@@ -29,9 +29,9 @@ import {
   History,
   Inbox,
   ListTodo,
+  LibraryBig,
   Milestone,
   PanelLeft,
-  Puzzle,
   Route,
   Settings as SettingsIcon,
   ShoppingBasket,
@@ -416,7 +416,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.capability",
     label: "能力中心",
-    icon: Puzzle,
+    // 2026-11-24：拼图在 18px 下偏糊（用户反馈），换回书架 LibraryBig。
+    icon: LibraryBig,
     tabs: ["capability"],
     group: "planning",
     defaults: {
