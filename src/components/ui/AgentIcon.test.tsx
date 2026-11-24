@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-//! AgentIcon：机器人图标的几何、默认属性与可访问性约定。
+//! AgentIcon：智能体核心图标的几何、默认属性与可访问性约定。
 //!
 //! 守卫点：统一组件一旦被改动（换图形、改默认线宽、加固定颜色、丢掉 aria-hidden），
 //! 全项目十几处 Agent 图标会一起变；这里把「契约」写死。
@@ -17,13 +17,13 @@ function svgOf(ui: React.ReactElement): SVGSVGElement {
   return svg;
 }
 
-describe("AgentIcon（机器人）", () => {
+describe("AgentIcon（智能体核心）", () => {
   it("固定 24 视窗、currentColor 描边，不写死颜色", () => {
     const svg = svgOf(<AgentIcon />);
     expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
     expect(svg.getAttribute("stroke")).toBe("currentColor");
     expect(svg.getAttribute("fill")).toBe("none");
-    // 不允许自带品牌色/底板：没有 color 属性、渐变，机器人底板是描边矩形
+    // 不允许自带品牌色/底板：没有 color 属性、渐变，内核是描边多边形
     expect(svg.getAttribute("color")).toBeNull();
     expect(svg.querySelector("linearGradient")).toBeNull();
   });
@@ -40,8 +40,8 @@ describe("AgentIcon（机器人）", () => {
     expect(svg.getAttribute("width")).toBe("10");
     expect(svg.getAttribute("height")).toBe("10");
     expect(svg.getAttribute("stroke-width")).toBe("2");
-    expect(svg.getAttribute("class")).toContain("lucide-bot");
-    expect(svg.getAttribute("class")).toContain("cap-agent");
+    // 已从 Lucide Bot 换成自绘六边形内核：不再带 lucide 生成组件的 class。
+    expect(svg.getAttribute("class")).toBe("cap-agent");
   });
 
   it("默认 aria-hidden，不参与重复朗读", () => {
@@ -50,13 +50,15 @@ describe("AgentIcon（机器人）", () => {
     expect(svg.getAttribute("role")).toBeNull();
   });
 
-  it("图形契约：机器人头部/天线/双眼/两侧听筒，不使用旧 Orbit Core 轨道弧", () => {
+  it("图形契约：六边形内核 + 双眼 + 口线，不再使用机械头/轨道弧", () => {
     const svg = svgOf(<AgentIcon />);
-    expect(svg.getAttribute("data-agent-icon")).toBe("robot");
-    // Lucide Bot 的主体轮廓用一个圆角矩形表示头部/身体。
-    expect(svg.querySelectorAll("rect")).toHaveLength(1);
-    expect(svg.querySelectorAll("path").length).toBeGreaterThanOrEqual(4);
-    expect(svg.querySelectorAll("circle")).toHaveLength(0);
-    expect(svg.querySelectorAll("path")).not.toHaveLength(3);
+    expect(svg.getAttribute("data-agent-icon")).toBe("core");
+    // 六边形轮廓与口线各一条 path；没有 Lucide Bot 的头部矩形。
+    expect(svg.querySelectorAll("path")).toHaveLength(2);
+    expect(svg.querySelectorAll("rect")).toHaveLength(0);
+    // 双眼：两个等半径圆
+    const circles = Array.from(svg.querySelectorAll("circle"));
+    expect(circles).toHaveLength(2);
+    expect(circles[0].getAttribute("r")).toBe(circles[1].getAttribute("r"));
   });
 });
