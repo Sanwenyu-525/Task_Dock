@@ -24,7 +24,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
-  AlertTriangle, FolderOpen, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
+  AlertTriangle, AppWindow, FolderOpen, Info, LayoutGrid, Link2, Loader2, MoreHorizontal, OctagonX, Pencil, Plus,
   Power, RefreshCw, SquareX, Star, Trash2, EyeOff, Eye, X,
 } from "lucide-react";
 import { useUiStore } from "../../store/useUiStore";
@@ -1005,7 +1005,7 @@ export default function AppsPanel() {
     <div className="apps-panel page-fill">
       {/* 页面级页头（2026-11-15 统一）：主要操作进入页头右侧动作区。 */}
       <WorkbenchPageHeader
-        icon={LayoutGrid}
+        icon={AppWindow}
         title={tr("apps.title")}
         subtitle={tr("apps.subtitle")}
         actions={

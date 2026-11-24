@@ -5,7 +5,7 @@
 //! 无后台任务：搜索是纯函数、最近浏览只在打开文章时写一次 localStorage。
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Clock3, LifeBuoy } from "lucide-react";
+import { ArrowLeft, BookOpen, CircleHelp, Clock3 } from "lucide-react";
 import { SearchField, StatusBadge } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
@@ -95,7 +95,7 @@ export default function HelpCenterPanel() {
   return (
     <div className={`help-panel ui-page-frame page-fill${openArticle ? " has-article" : ""}`}>
       <WorkbenchPageHeader
-        icon={LifeBuoy}
+        icon={CircleHelp}
         title={t("help.title")}
         subtitle={t("help.subtitle")}
         actions={

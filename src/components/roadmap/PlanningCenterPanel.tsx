@@ -8,7 +8,7 @@
 //! 保留 roadmap Tab 身份：导航、快捷键（Ctrl+9）与既有测试不受改名影响。
 
 import { useState } from "react";
-import { Map as MapIcon } from "lucide-react";
+import { Milestone } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import ContextHelpButton from "../help/ContextHelpButton";
 import FeatureRoadmapPanel from "./FeatureRoadmapPanel";
@@ -34,7 +34,7 @@ export default function PlanningCenterPanel() {
     <div className="planning-panel page-fill">
       {/* 页面级页头（2026-11-15 统一）；项目中枢为默认入口，原规划编辑保留。 */}
       <WorkbenchPageHeader
-        icon={MapIcon}
+        icon={Milestone}
         title={t("nav.roadmap")}
         subtitle={t("planning.pageSubtitle")}
         actions={<ContextHelpButton articleId="help.workflows.planning-center" />}

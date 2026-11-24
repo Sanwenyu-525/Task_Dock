@@ -17,6 +17,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Route,
   Sparkles,
   Trash2,
   Workflow as WorkflowIcon,
@@ -325,7 +326,7 @@ export default function WorkflowsPanel() {
         <>
       {/* 页面级页头（2026-11-15 统一）：图标 + 标题 + 副标题，四个创建入口收进右侧动作区。 */}
       <WorkbenchPageHeader
-        icon={WorkflowIcon}
+        icon={Route}
         title={tr("workflows.title")}
         subtitle={tr("workflows.subtitle")}
         actions={

@@ -5,7 +5,7 @@
 //! 不把功能塞进设置页；MCP Server 端管理仍在设置页，这里只做统一总览与外部 Server。
 
 import { useState } from "react";
-import { ArrowUpRight, BookOpen, FlaskConical, LibraryBig, Layers3, Plug } from "lucide-react";
+import { ArrowUpRight, BookOpen, FlaskConical, LibraryBig, Layers3, Plug, Puzzle } from "lucide-react";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n";
@@ -42,7 +42,7 @@ export default function CapabilityCenterPanel() {
   return (
     <div className="capability-panel">
       <WorkbenchPageHeader
-        icon={LibraryBig}
+        icon={Puzzle}
         title={t("cap.title")}
         subtitle={t("cap.subtitle")}
       />

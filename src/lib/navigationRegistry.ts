@@ -24,9 +24,9 @@ import {
   CircleHelp,
   Clipboard,
   FolderOpen,
+  Gauge,
   HardDrive,
   History,
-  House,
   Inbox,
   ListTodo,
   Milestone,
@@ -134,7 +134,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     surfaces: ["left"],
     labelKey: "nav.workbench",
     label: "工作台",
-    icon: House,
+    // 2026-11-24：原 LayoutDashboard（四分格分栏）与「应用」的 LayoutGrid 几乎同形；
+    // 换成仪表盘，表达工作台是全局控制台（首页/总览），而不是「布局」。
+    icon: Gauge,
     tabs: ["workbench"],
     group: "core",
     badge: "intervention",
