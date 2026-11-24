@@ -120,6 +120,14 @@ describe("任务页卡面归位", () => {
     expect(actions).toContain("grid-row: 2");
   });
 
+  it("状态药丸轨道留横向内缩，激活药丸不被 overflow 裁掉左边", () => {
+    // `.seg-group` 基础类是 overflow: hidden，`.subtle` 又是 padding: 2px 0；
+    // 少了横向内缩时首个药丸（未完成）正好贴在裁剪边界，左侧环/圆角被吃掉。
+    expect(tasksLayoutCss).toMatch(
+      /\.tasks-panel \.tasks-filterbar \.seg-group \{[^}]*padding: 2px;/,
+    );
+  });
+
   it("tasks-layout.css 统计卡是次级面（避免卡中卡同白底）", () => {
     const card = ruleBody(
       tasksLayoutCss,

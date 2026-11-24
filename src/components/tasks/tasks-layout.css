@@ -272,9 +272,14 @@
   min-width: 0;
 }
 
+/* 状态药丸轨道：基础 `.seg-group` 是 `overflow: hidden`（保住圆角与滑块动画），
+   `.seg-group.subtle` 又是 `padding: 2px 0`。两者组合让激活药丸正好贴在裁剪边界，
+   左侧 1px 环和圆角阴影被吃掉——看起来像「未完成」被截断（2026-11-24 修）。
+   这里补上横向 2px，和日期轨道（`.tasks-views` 的 `padding: 2px`）保持同一内缩。 */
 .tasks-panel .tasks-filterbar .seg-group {
   flex: 0 0 auto;
   min-width: 0;
+  padding: 2px;
 }
 
 .tasks-panel .tasks-filterbar .sort-select {
