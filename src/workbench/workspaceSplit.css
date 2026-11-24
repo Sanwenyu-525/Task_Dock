@@ -62,7 +62,8 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 14px 12px 18px;
-  border-right: 1px solid var(--color-border-default);
+  /* 右侧分界线由分栏拖拽条绘制（见 `.workspace-split__resizer`）：侧栏自己
+     再画 border-right 会与拖拽线并排成两根竖线（2026-11-22 修复）。 */
   /* 侧栏用 bg-sidebar，靠色阶而不是渐变区分（v1.0 §10：不铺渐变）。 */
   background: var(--color-bg-sidebar);
 }
@@ -75,49 +76,20 @@
   overflow: hidden;
 }
 
-/* 分隔条本体不覆盖内容：8px 网格列 + 中央 2px 视觉线，命中区在自身列内。 */
+/* 分隔条只保留布局：8px 网格列是命中带，本体不覆盖内容。
+   可见线、悬停 / 聚焦 / 拖拽配色与拖拽期整窗光标统一由全局
+   `styles-resizer.css` 的 `.ui-resizer` 提供（2026-11-22 收敛），
+   这里不再画 `::before` 线或把手图标，避免出现第二套拖拽条视觉。 */
 .workspace-split__resizer {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 8px;
   min-height: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: col-resize;
-  position: relative;
   z-index: 1;
-}
-.workspace-split__resizer::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 3px;
-  width: 2px;
-  border-radius: 999px;
-  background: transparent;
-  transition: background-color 120ms ease;
-}
-.workspace-split__resizer:hover::before,
-.workspace-split__resizer:focus-visible::before {
-  background: color-mix(in srgb, var(--accent) 46%, transparent);
-}
-.workspace-split__resizer:focus-visible {
-  outline: none;
-}
-.workspace-split__resizer svg {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-.workspace-split__resizer:hover svg,
-.workspace-split__resizer:focus-visible svg {
-  opacity: 1;
-}
-body.workspace-split-resizing {
-  cursor: col-resize;
-  user-select: none;
+  /* 拖拽条就是这条内部分界线：静止画 1px 边框色，悬停/聚焦/拖拽只改颜色。
+     线落在命中带起始边（= 侧栏右边界），整条命中带覆盖它，点线即可拖。 */
+  --ui-resizer-line: var(--color-border-default);
 }
 
 /* 统一的侧栏标题：页面专用内容只补分组，不另造字号/颜色体系。 */
@@ -199,8 +171,8 @@ body.workspace-split-resizing {
        到轨道的 42%，筛选项被裁掉）。 */
     max-height: none;
     padding: 10px 10px 12px;
-    border-right: none;
-    /* 底部分隔线与右边界同用中性边框（v1.0），不再是旧的 --border-subtle。 */
+    /* 分隔条在窄模式隐藏，上下分区的边界由侧栏自己的底边线承担；
+       右边界线只属于宽态的分栏拖拽条，这里不需要再补。 */
     border-bottom: 1px solid var(--color-border-default);
   }
   /* display:none 同时移除 8px 网格列与命中区，不残留不可见拖拽区域。 */
@@ -209,9 +181,4 @@ body.workspace-split-resizing {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workspace-split__resizer::before,
-  .workspace-split__resizer svg {
-    transition: none;
-  }
-}
+/* 拖拽条的动效收敛在全局 `styles-resizer.css`（含 reduced-motion），本文件只剩布局。 */

@@ -390,6 +390,8 @@ export default function WorkbenchShell() {
 
   // ── 布局（宽度/右栏/上次路由） ────────────────────────────────────────
   const [navWidth, setNavWidth] = useState(224);
+  /** 正在拖拽的分栏：挂 `.is-dragging`（全局拖拽条的拖拽态），松手即清。 */
+  const [resizingPane, setResizingPane] = useState<"nav" | "detail" | "tray" | null>(null);
   const [detailWidth, setDetailWidth] = useState(320);
   const [detailOpen, setDetailOpen] = useState(true);
   const [compact, setCompact] = useState(false);
@@ -2011,7 +2013,9 @@ export default function WorkbenchShell() {
       // 松手以最后一次 move 的值为准：ref 要等下一次渲染才更新，事件之间可能差一帧。
       let live = start;
       if (kind === "nav") navResizingRef.current = true;
-      document.body.classList.add("wb-resizing");
+      setResizingPane(kind);
+      document.body.classList.add("ui-resizer-dragging");
+      document.body.dataset.resizeAxis = "x";
       const onMove = (moveEvent: PointerEvent) => {
         const delta =
           kind === "nav" ? moveEvent.clientX - startX : startX - moveEvent.clientX;
@@ -2025,9 +2029,12 @@ export default function WorkbenchShell() {
       };
       const onUp = () => {
         navResizingRef.current = false;
-        document.body.classList.remove("wb-resizing");
+        setResizingPane(null);
+        document.body.classList.remove("ui-resizer-dragging");
+        delete document.body.dataset.resizeAxis;
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
         if (kind === "nav") {
           // 松手才吸附：名称放不下就收成图标轨；拖拽过程中保持连续跟手，
           // 名称在过程中按 data-nav-compact 规则隐藏，不会出现被遮住的半截名称。
@@ -2048,6 +2055,7 @@ export default function WorkbenchShell() {
       };
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp, { once: true });
+      window.addEventListener("pointercancel", onUp, { once: true });
     },
     [],
   );
@@ -2102,18 +2110,24 @@ export default function WorkbenchShell() {
     event.preventDefault();
     const startX = event.clientX;
     const start = useTransferStore.getState().panel.width;
-    document.body.classList.add("wb-resizing");
+    setResizingPane("tray");
+    document.body.classList.add("ui-resizer-dragging");
+    document.body.dataset.resizeAxis = "x";
     const onMove = (moveEvent: PointerEvent) => {
       const next = clamp(start + (startX - moveEvent.clientX), 240, 900);
       useTransferStore.getState().resizePanel(next);
     };
     const onUp = () => {
-      document.body.classList.remove("wb-resizing");
+      setResizingPane(null);
+      document.body.classList.remove("ui-resizer-dragging");
+      delete document.body.dataset.resizeAxis;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp, { once: true });
+    window.addEventListener("pointercancel", onUp, { once: true });
   }, []);
 
   const toggleTray = useCallback(() => {
@@ -2576,7 +2590,7 @@ export default function WorkbenchShell() {
       </nav>
 
       <div
-        className="wb-resizer wb-resizer-nav"
+        className={`ui-resizer wb-resizer wb-resizer-nav${resizingPane === "nav" ? " is-dragging" : ""}`}
         role="separator"
         aria-orientation="vertical"
         aria-label="调整导航栏宽度"
@@ -2951,7 +2965,7 @@ export default function WorkbenchShell() {
           {trayDockVisible && (
             <>
               <div
-                className="wb-resizer wb-resizer-tray"
+                className={`ui-resizer ui-resizer--edge-end wb-resizer wb-resizer-tray${resizingPane === "tray" ? " is-dragging" : ""}`}
                 role="separator"
                 aria-orientation="vertical"
                 aria-label={t("transfer.resizeHandle")}
@@ -2986,7 +3000,7 @@ export default function WorkbenchShell() {
           {contextVisible && (
             <>
               <div
-                className="wb-resizer wb-resizer-detail"
+                className={`ui-resizer ui-resizer--edge-end wb-resizer wb-resizer-detail${resizingPane === "detail" ? " is-dragging" : ""}`}
                 role="separator"
                 aria-orientation="vertical"
                 aria-label="调整上下文栏宽度"

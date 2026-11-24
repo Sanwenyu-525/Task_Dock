@@ -63,10 +63,12 @@ describe("WorkspaceSplit 卡面归位（workspaceSplit.css）", () => {
     expect(body).toContain("background: var(--color-bg-surface)");
   });
 
-  it("侧栏背景是 bg-sidebar 平色，不再使用旧渐变（v1.0 §10）", () => {
+  it("侧栏背景是 bg-sidebar 平色，右边界交给分栏拖拽条（v1.0 §10）", () => {
     const body = ruleBody(splitCss, ".workspace-split__sidebar");
     expect(body).toContain("background: var(--color-bg-sidebar)");
-    expect(body).toContain("border-right: 1px solid var(--color-border-default)");
+    // 2026-11-22 收敛：右侧分界线由拖拽条绘制（全局 `.ui-resizer` 的
+    // `--ui-resizer-line`）。侧栏再画 border-right 就会在拖拽线旁并排成两根竖线。
+    expect(body).not.toContain("border-right");
     expect(stripComments(splitCss).split(".workspace-split__sidebar")[0]).not.toBe("");
     // 渐变背景只允许出现在预设预览等适配场景，分栏侧栏不再有。
     const sidebarRule = body;

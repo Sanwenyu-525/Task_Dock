@@ -488,56 +488,30 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 /* ── 分栏拖拽 ───────────────────────────────────────────────────────── */
-/* 命中带仍是 4px（好抓），但可见的只有正中 1px 细线：整根 4px 实条在浅色
-   导航旁过深过粗，会被误读成一条分界线而不是拖拽把手。导航分栏是例外：
-   细线画在命中带边缘、压在导航右边界上（见 `.wb-resizer-nav`）。 */
+/* 本文件只保留**布局**：4px 命中带（好抓）、导航分栏跨在边界上、层级。
+   可见细线、悬停 / 聚焦 / 拖拽配色与拖拽期整窗光标统一由全局
+   `styles-resizer.css` 的 `.ui-resizer` 负责（2026-11-22 收敛），
+   不要再在这里写 `::after` / hover 规则，否则会出现第二套拖拽条视觉。 */
 .wb-resizer {
-  position: relative;
   flex: 0 0 4px;
   width: 4px;
-  cursor: col-resize;
-  background: transparent;
 }
-.wb-resizer::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 50%;
-  width: 1px;
-  transform: translateX(-50%);
-  background: transparent;
-  transition: background 120ms ease;
-}
-.wb-resizer:hover::after {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.wb-resizer:focus-visible::after {
-  background: color-mix(in srgb, var(--accent) 38%, transparent);
-}
-.wb-resizer:focus-visible {
-  outline: none;
-}
-/* 导航分栏拖拽条：命中带 4px，跨在导航右边界（轨道左 2px + 右 2px）。
-   可见 1px 细线结束于边界那一列，等价于导航原来的 border-right：
-   悬停/聚焦只改颜色，不会在边界旁多出第二根线。 */
+/* 导航分栏拖拽条：命中带 4px，跨在导航右边界（轨道左 2px + 右 2px），
+   细线因此正好落在边界那一列，等价于导航原来的 border-right。 */
 .wb-resizer-nav {
   grid-area: res;
   justify-self: start;
   width: 4px;
   margin-left: -2px;
   z-index: 2;
+  /* 静止可见的边界线：导航自身不画 border-right，避免与悬停线并排成两根。 */
+  --ui-resizer-line: var(--color-border-default);
 }
-.wb-resizer-nav::after {
-  transform: translateX(-100%);
-  background: var(--border-subtle);
-}
-@media (prefers-reduced-motion: reduce) {
-  .wb-resizer::after {
-    transition: none;
-  }
-}
-body.wb-resizing {
-  cursor: col-resize;
-  user-select: none;
+/* 工作篮 / 右侧上下文栏：命中带贴在面板左侧，分界线由拖拽条画在命中带右缘，
+   面板自己不再画 border-left（见下方相邻选择器与 transfer.css）。 */
+.wb-resizer-tray,
+.wb-resizer-detail {
+  --ui-resizer-line: var(--color-border-default);
 }
 
 /* ── 主区域 ────────────────────────────────────────────────────────── */
@@ -784,6 +758,11 @@ body.wb-resizing {
   padding: 14px 14px 20px;
   border-left: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+/* 右栏左边界由 `.wb-resizer-detail` 绘制：只在拖拽条紧邻时去掉面板边框，
+   页面自己挂的 `.wb-context`（例如剪贴板本地预览栏）保留原边框。 */
+.wb-resizer-detail + .wb-context {
+  border-left: 0;
 }
 
 .wb-context-head h3 {

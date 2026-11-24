@@ -12,6 +12,8 @@ import "../components/global-search/global-search.css";
 import "../styles-components.css";
 // 页面级适配层在页面 CSS 之后加载：统一工作区分栏、筛选栏、设置卡面。
 import "../styles-pages.css";
+// 全局拖拽条（分栏 / 分隔条）唯一视觉层，与主窗共用同一份口径。
+import "../styles-resizer.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

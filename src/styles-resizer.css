@@ -1,0 +1,137 @@
+/* ════════════════════════════════════════════════════════════════
+   TaskDock Design System · 全局拖拽条（分栏 / 分隔条 resizer）
+   ────────────────────────────────────────────────────────────────
+   全站唯一拖拽条视觉口径（2026-11-22 收敛，基准取自工作台左导航分栏）：
+
+   - **可见部分只有正中 1px 细线**：4–8px 实条在浅色面板旁会被误读成硬分界线，
+     所以命中带保持透明，只画一根与面板边框同粗细的线；
+   - **可见线就是分界线，不能与面板边框并排**：单卡片内部分栏（WorkspaceSplit）
+     由拖拽条自己画 1px 边界线（`--ui-resizer-line` + `.ui-resizer--edge-line`
+     贴在命中带起始边界）；
+     以卡片边框为空档的布局（任务筛选栏 / 文件窗格）保留卡片边框，拖拽线画在
+     空档中心或贴边，不对已有边框再叠一根同色线；
+   - **状态**：悬停 30% 品牌色 → 键盘聚焦 38% → 拖拽中 46%。拖拽中用
+     `.is-dragging` 显式标记而不是只靠 `:hover`，指针拖出命中带也不丢反馈；
+   - **方向由 ARIA 决定**：`aria-orientation="vertical"` = 竖向分隔线（左右分栏，
+     col-resize）；`horizontal` = 横向分隔线（上下分栏，row-resize）。标记里已有
+     `role="separator"` + `aria-orientation`，视觉层不再需要第二套方向类；
+   - **拖拽期全局态**：`body.ui-resizer-dragging` + `data-resize-axis` 统一整窗
+     光标与禁止选中文本，替代原先 wb-resizing / workspace-split-resizing /
+     fw-resizing(-col/-row) 三套各自实现。
+
+   落地位置：本文件是**未分层**的全局层，在两个窗口入口（main.tsx /
+   workspaceEntry.tsx）最后导入。页面 CSS 随动态 chunk 后插入 head，同特异性下
+   晚插入者生效——因此页面 CSS 只保留拖拽条的**布局**（网格列 / flex 基准 /
+   命中带宽度 / 层级），视觉一律由本文件的 `.ui-resizer` 负责。
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* 命中带内可见线宽：全站 1px（与设计规范 §16「分栏拖拽条只显 1px 细线」一致）。 */
+  --ui-resizer-line-width: 1px;
+  /* 静止色：默认透明；边界型拖拽条在各自 CSS 里覆盖为边框色。 */
+  --ui-resizer-line: transparent;
+  /* 交互状态色：悬停 / 键盘聚焦 / 拖拽中，逐级加强。 */
+  --ui-resizer-line-hover: color-mix(in srgb, var(--color-brand) 30%, transparent);
+  --ui-resizer-line-focus: color-mix(in srgb, var(--color-brand) 38%, transparent);
+  --ui-resizer-line-drag: color-mix(in srgb, var(--color-brand) 46%, transparent);
+  --ui-resizer-transition: background-color 120ms ease;
+}
+
+.ui-resizer {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.ui-resizer[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+
+.ui-resizer::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: var(--ui-resizer-line);
+  transition: var(--ui-resizer-transition);
+  /* 细线只是视觉：命中判定始终落在整条透明命中带上。 */
+  pointer-events: none;
+}
+
+.ui-resizer[aria-orientation="vertical"]::after {
+  inset-block: 0;
+  inset-inline-start: 50%;
+  width: var(--ui-resizer-line-width);
+  transform: translateX(-50%);
+}
+
+.ui-resizer[aria-orientation="horizontal"]::after {
+  inset-inline: 0;
+  inset-block-start: 50%;
+  height: var(--ui-resizer-line-width);
+  transform: translateY(-50%);
+}
+
+/* 线压在命中带的**起始边界**上：分栏容器本身已有内部分界线时（例如
+   WorkspaceSplit 的侧栏右边界），拖拽条接管这条线，而不是在空档里再画一根。
+   线落在命中带第一像素，命中带整条覆盖它——点线即拖。 */
+.ui-resizer--edge-line[aria-orientation="vertical"]::after {
+  inset-inline-start: 0;
+  transform: none;
+}
+
+.ui-resizer--edge-line[aria-orientation="horizontal"]::after {
+  inset-block-start: 0;
+  transform: none;
+}
+
+/* 线压在命中带的**结束边界**上：命中带在分界线左侧时（工作篮 / 右侧上下文栏），
+   线贴着右侧面板的左缘，面板自身不再画 border-left。 */
+.ui-resizer--edge-end[aria-orientation="vertical"]::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: none;
+}
+
+.ui-resizer--edge-end[aria-orientation="horizontal"]::after {
+  inset-block-start: auto;
+  inset-block-end: 0;
+  transform: none;
+}
+
+.ui-resizer:hover::after {
+  background: var(--ui-resizer-line-hover);
+}
+
+.ui-resizer:focus-visible::after {
+  background: var(--ui-resizer-line-focus);
+}
+
+.ui-resizer.is-dragging::after {
+  background: var(--ui-resizer-line-drag);
+}
+
+/* 拖拽进行中的整窗状态：同一光标 + 不刷蓝。轴由组件写入
+   `data-resize-axis="x|y"`，不按组件各写一套选择器。 */
+body.ui-resizer-dragging {
+  user-select: none;
+}
+
+body.ui-resizer-dragging[data-resize-axis="x"],
+body.ui-resizer-dragging[data-resize-axis="x"] * {
+  cursor: col-resize !important;
+}
+
+body.ui-resizer-dragging[data-resize-axis="y"],
+body.ui-resizer-dragging[data-resize-axis="y"] * {
+  cursor: row-resize !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-resizer::after {
+    transition: none;
+  }
+}

@@ -88,7 +88,8 @@
   gap: 6px;
 }
 
-/* 分隔条不覆盖内容：8px 网格列 + 中央 2px 线，命中区只在自身列内。 */
+/* 分隔条只保留布局：8px 网格列 + 自身列内命中带。1px 可见线、悬停 / 聚焦 /
+   拖拽配色与拖拽期整窗光标由全局 `styles-resizer.css` 的 `.ui-resizer` 统一。 */
 .tasks-rail-resizer {
   grid-column: 2;
   grid-row: 2 / 4;
@@ -97,40 +98,7 @@
   justify-content: center;
   width: 8px;
   min-height: 0;
-  color: var(--text-muted);
-  cursor: col-resize;
-  position: relative;
   z-index: 1;
-}
-
-.tasks-rail-resizer::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 3px;
-  width: 2px;
-  border-radius: 999px;
-  background: transparent;
-  transition: background-color 120ms ease;
-}
-
-.tasks-rail-resizer:hover::before,
-.tasks-rail-resizer:focus-visible::before {
-  background: color-mix(in srgb, var(--accent) 46%, transparent);
-}
-
-.tasks-rail-resizer:focus-visible {
-  outline: none;
-}
-
-.tasks-rail-resizer svg {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.tasks-rail-resizer:hover svg,
-.tasks-rail-resizer:focus-visible svg {
-  opacity: 1;
 }
 
 /* 容器查询触发的单列降级：分隔条隐藏，筛选项回到上方，任务列表保持可滚动。

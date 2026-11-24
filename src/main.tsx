@@ -22,6 +22,9 @@ import "./components/global-search/global-search.css";
 import "./styles-components.css";
 // 页面级适配层在页面 CSS 之后加载：统一工作区分栏、筛选栏、设置卡面。
 import "./styles-pages.css";
+// 全局拖拽条（分栏 / 分隔条）唯一视觉层：命中带内 1px 细线与悬停/聚焦/拖拽
+// 状态由 `.ui-resizer` 统一，页面 CSS 只保留布局（见文件头注）。
+import "./styles-resizer.css";
 
 // 启动协议阶段信号（tmp/acceptance/startup-experience-v1/BOOT_PROTOCOL.md §3）：
 // main.tsx 模块开始执行。只记时间不写诊断；此前的异常由 index.html 看门狗捕获。

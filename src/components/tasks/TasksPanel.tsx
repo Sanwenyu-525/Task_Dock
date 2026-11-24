@@ -26,7 +26,6 @@ import { Select, SearchField, DropdownMenu } from "../ui";
 import {
   ArrowLeft,
   BarChart3,
-  GripVertical,
   ListChecks,
   AlertTriangle,
   Inbox,
@@ -131,6 +130,8 @@ export default function TasksPanel() {
   const listScrollTop = useRef(0);
   const railRef = useRef<HTMLDivElement>(null);
   const [railWidth, setRailWidth] = useState(readTasksRailWidth);
+  /** 拖拽中：给分隔条挂 `.is-dragging`（全局拖拽条的拖拽态）。 */
+  const [railDragging, setRailDragging] = useState(false);
 
   const commitRailWidth = useCallback((next: number) => {
     const clamped = Math.min(TASKS_RAIL_MAX, Math.max(TASKS_RAIL_MIN, Math.round(next)));
@@ -150,12 +151,16 @@ export default function TasksPanel() {
       };
       const onUp = (upEvent: globalThis.PointerEvent) => {
         if (upEvent.pointerId !== pointerId) return;
-        document.body.classList.remove("workspace-split-resizing");
+        document.body.classList.remove("ui-resizer-dragging");
+        delete document.body.dataset.resizeAxis;
+        setRailDragging(false);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
       };
-      document.body.classList.add("workspace-split-resizing");
+      document.body.classList.add("ui-resizer-dragging");
+      document.body.dataset.resizeAxis = "x";
+      setRailDragging(true);
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
@@ -623,7 +628,7 @@ export default function TasksPanel() {
           </div>
 
           <div
-            className="tasks-rail-resizer"
+            className={`tasks-rail-resizer ui-resizer${railDragging ? " is-dragging" : ""}`}
             role="separator"
             aria-orientation="vertical"
             aria-label="调整任务筛选栏宽度"
@@ -635,9 +640,7 @@ export default function TasksPanel() {
             onKeyDown={onRailResizerKeyDown}
             onDoubleClick={() => commitRailWidth(TASKS_RAIL_DEFAULT)}
             data-tip="拖动调整筛选栏宽度；方向键微调，双击恢复默认"
-          >
-            <GripVertical size={13} aria-hidden="true" />
-          </div>
+          />
         </>
       )}
 

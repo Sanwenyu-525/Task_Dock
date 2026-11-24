@@ -1232,7 +1232,7 @@ describe("导航宽度临界点与名称 tooltip", () => {
 
   it("拖拽条跨在导航右边界；名称折叠阈值按文字固有宽度量取", () => {
     // 命中带不占独立 4px 列：0px 轨道 + 负边距让 4px 拖拽条跨在边界上，
-    // 可见细线结束于原 `border-right` 那一列，悬停不会出现并排双线。
+    // 可见细线落在原 `border-right` 那一列，悬停不会出现并排双线。
     const css = readFileSync(resolve(process.cwd(), "src/workbench/workbench.css"), "utf8");
     expect(css).toContain(
       "grid-template-columns: var(--wb-nav-width, 200px) 0px minmax(0, 1fr)",
@@ -1240,8 +1240,19 @@ describe("导航宽度临界点与名称 tooltip", () => {
     expect(cssRule(".wb-nav")).not.toContain("border-right");
     expect(cssRule(".wb-resizer-nav")).toContain("width: 4px");
     expect(cssRule(".wb-resizer-nav")).toContain("margin-left: -2px");
-    expect(cssRule(".wb-resizer-nav::after")).toContain("translateX(-100%)");
-    expect(cssRule(".wb-resizer-nav::after")).toContain("var(--border-subtle)");
+    // 1px 细线与悬停/聚焦/拖拽配色收敛到全局拖拽条层（styles-resizer.css），
+    // 导航这里只声明「静止也画边界」的取值，不再自绘 ::after。
+    expect(cssRule(".wb-resizer-nav")).toContain(
+      "--ui-resizer-line: var(--color-border-default)",
+    );
+    expect(cssRule(".wb-resizer-nav::after")).toBe("");
+    const resizerCss = readFileSync(
+      resolve(process.cwd(), "src/styles-resizer.css"),
+      "utf8",
+    );
+    expect(resizerCss).toContain("--ui-resizer-line-width: 1px");
+    expect(resizerCss).toContain(".ui-resizer.is-dragging::after");
+    expect(resizerCss).toContain("--ui-resizer-line-hover: color-mix");
     // 测量态把名称按 max-content 排：不能把 1fr 的可用列宽当成名称所需宽度。
     expect(cssRule('.wb-root[data-nav-measuring="true"] .wb-nav-label')).toContain(
       "width: max-content",

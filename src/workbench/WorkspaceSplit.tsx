@@ -31,7 +31,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { GripVertical } from "lucide-react";
 import "./workspaceSplit.css";
 
 const STORAGE_PREFIX = "taskdock.workspace.split.";
@@ -96,6 +95,8 @@ export default function WorkspaceSplit({
   const frameRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<ResizeSession | null>(null);
   const [width, setWidth] = useState(() => readWidth(id, defaultWidth, minWidth, maxWidth));
+  /** 拖拽中：给分隔条挂 `.is-dragging`（全局拖拽条的拖拽态）。 */
+  const [dragging, setDragging] = useState(false);
   const sidebarId = `${useId()}-sidebar`;
 
   useEffect(() => {
@@ -152,7 +153,9 @@ export default function WorkspaceSplit({
         window.removeEventListener("pointercancel", onCancel);
         window.removeEventListener("blur", onBlur);
         document.removeEventListener("visibilitychange", onVisibility);
-        document.body.classList.remove("workspace-split-resizing");
+        document.body.classList.remove("ui-resizer-dragging");
+        delete document.body.dataset.resizeAxis;
+        setDragging(false);
         sessionRef.current = null;
         if (persist) persistWidth(id, draft);
       };
@@ -181,7 +184,9 @@ export default function WorkspaceSplit({
         done: false,
         cleanup: () => finish(false),
       };
-      document.body.classList.add("workspace-split-resizing");
+      document.body.classList.add("ui-resizer-dragging");
+      document.body.dataset.resizeAxis = "x";
+      setDragging(true);
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);
@@ -239,7 +244,7 @@ export default function WorkspaceSplit({
           {sidebar}
         </aside>
         <div
-          className="workspace-split__resizer"
+          className={`workspace-split__resizer ui-resizer ui-resizer--edge-line${dragging ? " is-dragging" : ""}`}
           role="separator"
           aria-orientation="vertical"
           aria-label={`调整${sidebarLabel}宽度`}
@@ -252,9 +257,7 @@ export default function WorkspaceSplit({
           onKeyDown={onResizerKeyDown}
           onDoubleClick={() => commitWidth(defaultWidth)}
           data-tip="拖动调整宽度；方向键微调，双击恢复默认"
-        >
-          <GripVertical size={13} aria-hidden="true" />
-        </div>
+        />
         <section className="workspace-split__main">{children}</section>
       </div>
     </div>

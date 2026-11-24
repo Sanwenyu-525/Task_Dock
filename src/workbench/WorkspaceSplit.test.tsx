@@ -40,6 +40,9 @@ describe("WorkspaceSplit", () => {
     expect(separator.getAttribute("aria-valuemin")).toBe("200");
     expect(separator.getAttribute("aria-valuemax")).toBe("340");
     expect(separator.getAttribute("aria-valuenow")).toBe("236");
+    // 分隔条就是侧栏的内部分界线：线贴命中带起始边，而不是浮在空档中间。
+    expect(separator.classList.contains("ui-resizer")).toBe(true);
+    expect(separator.classList.contains("ui-resizer--edge-line")).toBe(true);
   });
 
   it("键盘微调、边界与 Enter 恢复默认都会持久化", () => {
@@ -85,7 +88,7 @@ describe("WorkspaceSplit", () => {
       ({ left: 100, top: 0, width: 800, height: 600, right: 900, bottom: 600, x: 100, y: 0, toJSON: () => ({}) }) as DOMRect;
 
     fireEvent.pointerDown(separator, { button: 0, pointerId: 7, clientX: 336 });
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(true);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(true);
 
     // 拖拽期只更新视觉宽度，不写 localStorage（避免每次 move 同步持久化）。
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 380 });
@@ -99,7 +102,7 @@ describe("WorkspaceSplit", () => {
     // 松手提交最终值一次。
     fireEvent.pointerUp(window, { pointerId: 7, clientX: 460 });
     expect(window.localStorage.getItem(KEY)).toBe("340");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 
   it("pointercancel 提交当前草稿并完成清理", () => {
@@ -116,7 +119,7 @@ describe("WorkspaceSplit", () => {
     fireEvent.pointerCancel(window, { pointerId: 7 });
     // 取消策略：与屏幕上的最终视觉一致，提交草稿宽度。
     expect(window.localStorage.getItem(KEY)).toBe("300");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
     // 会话已终止：迟到事件不再产生效果。
     fireEvent.pointerMove(window, { pointerId: 7, clientX: 480 });
     expect(separator.getAttribute("aria-valuenow")).toBe("300");
@@ -134,7 +137,7 @@ describe("WorkspaceSplit", () => {
 
     fireEvent.blur(window);
     expect(window.localStorage.getItem(KEY)).toBe("320");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 
   it("document visibilitychange(hidden) 终止拖拽，恢复可见不再残留会话", () => {
@@ -153,7 +156,7 @@ describe("WorkspaceSplit", () => {
     });
     fireEvent(document, new Event("visibilitychange"));
     expect(window.localStorage.getItem(KEY)).toBe("312");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
 
     Object.defineProperty(document, "visibilityState", {
       configurable: true,
@@ -176,7 +179,7 @@ describe("WorkspaceSplit", () => {
 
     unmount();
     expect(window.localStorage.getItem(KEY)).toBeNull();
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
 
     // 卸载后迟到的 pointer 事件不得再改任何状态。
     expect(() => fireEvent.pointerUp(window, { pointerId: 7, clientX: 500 })).not.toThrow();
@@ -201,7 +204,7 @@ describe("WorkspaceSplit", () => {
       fireEvent.pointerUp(window, { pointerId: 7, clientX: 500 });
     }).not.toThrow();
     expect(window.localStorage.getItem(KEY)).toBe("340");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 
   it("已有活跃会话时新的 pointerdown 被忽略，不同 pointerId 的事件互不影响", () => {
@@ -214,19 +217,19 @@ describe("WorkspaceSplit", () => {
     fireEvent.pointerDown(separator, { button: 0, pointerId: 7, clientX: 336 });
     // 第二根指针按下：不建立第二个会话。
     fireEvent.pointerDown(separator, { button: 0, pointerId: 8, clientX: 500 });
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(true);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(true);
 
     // 指针 8 的移动/抬起不改变指针 7 的会话状态与宽度。
     fireEvent.pointerMove(window, { pointerId: 8, clientX: 600 });
     expect(separator.getAttribute("aria-valuenow")).toBe("236");
     fireEvent.pointerUp(window, { pointerId: 8, clientX: 600 });
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(true);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(true);
     expect(window.localStorage.getItem(KEY)).toBeNull();
 
     // 指针 7 正常结束。
     fireEvent.pointerUp(window, { pointerId: 7, clientX: 336 });
     expect(window.localStorage.getItem(KEY)).toBe("236");
-    expect(document.body.classList.contains("workspace-split-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 
   it("外层查询容器是本轮修复的宿主：只有它声明 container-type（不再自引用）", () => {
@@ -275,6 +278,13 @@ describe("workspaceSplit.css 容器查询契约", () => {
     expect(splitCss).toContain("@container workspace-split (min-width: 560px) and (max-width: 879px)");
     const block = splitCss.slice(splitCss.indexOf("@container workspace-split (min-width: 560px)"));
     expect(block).toMatch(/min\(var\(--workspace-split-sidebar\),\s*38%\)\s*8px\s*minmax\(0,\s*1fr\)/);
+  });
+
+  it("侧栏分界线只由拖拽条绘制：侧栏不再自带 border-right，线贴边并保留静止色", () => {
+    // 侧栏自画 border-right + 拖拽条自画线 = 悬停时并排两根竖线（2026-11-22 修复）。
+    expect(ruleBody(".workspace-split__sidebar")).not.toMatch(/border-right/);
+    const resizer = ruleBody(".workspace-split__resizer");
+    expect(resizer).toMatch(/--ui-resizer-line:\s*var\(--color-border-default\)/);
   });
 
   it("侧栏宽度变量仍由组件写入，窄窗降级不写回记忆值（CSS 侧不覆盖变量）", () => {
