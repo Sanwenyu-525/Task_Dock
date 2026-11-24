@@ -255,25 +255,29 @@ export default function FilePdfPreview({ path, size, revisionKey }: Props) {
             type="button"
             className={`fw-preview-hud-btn${mode === "width" ? " is-on" : ""}`}
             aria-pressed={mode === "width"}
+            aria-label={t("fw.preview.pdf.fitWidth")}
+            data-tip={t("fw.preview.pdf.fitWidth")}
             onClick={() => {
               setMode("width");
               setZoom(100);
             }}
           >
             <Rows3 size={12} aria-hidden="true" />
-            {t("fw.preview.pdf.fitWidth")}
+            <span className="fw-preview-hud-label">{t("fw.preview.pdf.fitWidth")}</span>
           </button>
           <button
             type="button"
             className={`fw-preview-hud-btn${mode === "page" ? " is-on" : ""}`}
             aria-pressed={mode === "page"}
+            aria-label={t("fw.preview.pdf.fitPage")}
+            data-tip={t("fw.preview.pdf.fitPage")}
             onClick={() => {
               setMode("page");
               setZoom(100);
             }}
           >
             <Maximize size={12} aria-hidden="true" />
-            {t("fw.preview.pdf.fitPage")}
+            <span className="fw-preview-hud-label">{t("fw.preview.pdf.fitPage")}</span>
           </button>
           <span className="fw-preview-hud-sep" aria-hidden="true" />
           <button

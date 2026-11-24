@@ -87,9 +87,12 @@ export interface PersistedPreviewPane {
   width: number;
 }
 
-/** 预览检查器宽度边界（与界面拖拽的钳制共用同一组常量）。 */
+/** 预览检查器宽度边界（与界面拖拽的钳制共用同一组常量）。
+ * 上限 720：检查器嵌在目录窗格内，实际宽度还会被「列表至少 340px + 窗格实测宽度」再收一次
+ * （见 `FilesWorkspacePanel.previewPaneMaxWidth`），所以这里只是硬天花板，
+ * 保证它在宽窗格里能拉到 720 而不是被 520 卡住。 */
 export const PREVIEW_PANE_MIN_WIDTH = 280;
-export const PREVIEW_PANE_MAX_WIDTH = 520;
+export const PREVIEW_PANE_MAX_WIDTH = 720;
 export const PREVIEW_PANE_DEFAULT_WIDTH = 360;
 
 
@@ -287,7 +290,8 @@ function normalizeState(raw: unknown): PersistedState | null {
 }
 
 /**
- * 预览检查器状态归一化：宽度钳制到 [280, 520]，非整数四舍五入。
+ * 预览检查器状态归一化：宽度钳制到 [280, 720]（硬天花板；实际渲染还会按窗格宽度与列表 340px 再收），
+ * 非整数四舍五入。
  * 损坏/缺失 → undefined（读取侧用默认关闭 + 360px），绝不因一个字段回退整个布局。
  */
 export function normalizePreviewPane(raw: unknown): PersistedPreviewPane | undefined {

@@ -547,3 +547,52 @@ B/C 通道真机验收。
 3000 节点 JSON 的折叠交互手感、150%/200% DPI 下表格字号与行高、真实超大 CSV（>512 KiB 读取上限前的边界）。
 （黏性表头、行号列、600×40 渲染上限与「切源码」提示已在原生窗口用截图取证，见
 `docs/acceptance/files-workspace.md §14.7`。）
+
+## 15. R14.2 检查器嵌入目录窗格（2026-11-24）
+
+### 15.1 命令与结果
+
+| 命令 | 工作目录 | 退出码 | 结果 |
+|---|---|---|---|
+| `npm run typecheck` | 仓库根 | 0 | 无类型错误 |
+| `npx vitest run src/components/files` | 仓库根 | 0 | 46 文件 **490 passed**（首轮曾在并行负载下出现 1 例 `FileTextPreview.test.tsx`「6000 行搜索范围」超时，单独复跑 14/14 passed；收尾复跑全绿） |
+| `npx vitest run src/components/files/FilePane.inspector.test.tsx` | 仓库根 | 0 | 3 passed（新用例） |
+| `npx vitest run src/components/files/FilesWorkspacePanel.previewPane.test.tsx` | 仓库根 | 0 | 9 passed（含 2 例新增） |
+
+### 15.2 新增/扩展用例
+
+| 文件 | 用例数 | 覆盖 |
+|---|---|---|
+| `FilePane.inspector.test.tsx`（新） | 3 | 插槽渲染在 `.fw-pane-body` 内且顺序为「内容列 → 检查器」、不再是 `.fw-pane` 同级节点；无插槽时主体只有内容列；主体宽度经 ResizeObserver 上报给插槽 |
+| `FilesWorkspacePanel.previewPane.test.tsx` | +2 | 检查器只进入活动窗格（非活动窗格无 `#fw-preview-pane`）；`fitPreviewPaneWidth` / `previewPaneMaxWidth` 收敛（未实测 / 700px → 360 / 380px → 280 / 1200px → 720 硬天花板） |
+
+### 15.3 静态 CSS 走查（非原生验收）
+
+`tmp/acceptance/files-workspace/round14-2/harness.html` 只加载 `src/styles*.css` + `src/components/files/files.css`
+并复刻新结构（窗格卡片 → 标签栏/工具栏 → `.fw-pane-body`（列表 + resizer + 检查器）→ 状态条），
+用 Chrome `--headless=new --screenshot` 出图：
+`tmp/acceptance/files-workspace/round14-2/harness-both.png`（宽 1200×720 内联 + 窄 760×520 浮层）。
+确认：检查器不再有独立外框、分隔线只有一根、状态条横跨整卡、浮层抽屉只在窗格主体内覆盖且不挤压列表。
+这是合成 DOM 的样式走查，**不等价**于 WebView2 真机效果。
+
+### 15.4 本轮未覆盖（不得标 PASS）
+
+- 原生 Dev 功能验收：1420 端口上已有非本轮的 dev 实例在运行（窗口标题 `TaskDock CrossTab Dev`），
+  未抢占其窗口与数据，故未在真实 WebView2 中走查；DPR/材质/明暗四组合、拖拽手感仍待真机。
+- 多窗格（左右/上下/四宫格）切换活动窗格时检查器随窗格搬家的视觉连续性（仅 jsdom 结构覆盖）。
+- 干净 `npm run build` 未执行（构建守卫与并行构建占用）。
+
+## 17. R14.2 检查器头部与工具栏压缩测试记录（2026-11-24）
+
+用户反馈嵌入后「检查器顶部占位太大、正文被推低」，本轮压 `.fw-preview-pane` 的头部 chrome。
+
+| 项 | 证据 |
+|---|---|
+| 命令 | `npm run typecheck`（退 0）；`npx vitest run src/components/files/preview src/components/files/FilePreviewPane.test.tsx` → 9 文件 187 用例全绿（含 `FileTextPreview.test.tsx` 14 例、`FilePreviewPane.test.tsx` 22 例）。机器同时跑着 dev 实例，默认并发下曾出现 1 例超时，`--maxWorkers=1` 复跑 187/187 通过 |
+| 静态样式走查 | Chrome `--headless=new` 渲染 `tmp/acceptance/files-workspace/round14-2/harness.html`（七组：1200×560 内嵌、404px、760×460 浮层抽屉、280px 下限、520px + 图片 HUD、520px 文本、720px 新上限），输出 `harness-dense.png`；文件信息头为「名称+类型徽标 / 大小·时间 + 截断路径」**两行**，不再出现孤立的「·」行；HUD 的「适应窗口 / 原始比例」在检查器里只剩图标，不再把中文拆成两行 |
+| 布局数值 | 同一页面加 `?metrics=1` 用 `--dump-dom` 读 `getBoundingClientRect`：404px 检查器 `HEAD=58 TABS=29 TOOLBAR=39 META=23`，正文起点距顶部 **149px**；520px 与 720px 同为 149px（工具栏一行）；360px 工具栏两行、**180px**；280px 下限 181px |
+| 紧凑模式生效边界 | 紧凑规则按宿主类 `.fw-preview-pane` 命中（不用容器查询：检查器宽度是动态的 280-720，`@container ... (max-width: 520px)` 在边界会失效，实测用户窗口下未生效）；快速预览弹窗是 `.fw-preview-dialog`，保持带文字的原样式 |
+| 断言真实性 | 测试在 jsdom 里跑，CSS 不参与断言，`FileTextPreview.test.tsx` 既有断言（段按钮可见文字、复制按钮文案、`fw.preview.noMatch`）继续成立；`FilePreviewPane.test.tsx` 22 例未改仍全绿。本轮未新增布局数值断言 |
+
+未覆盖：原生 WebView2 下 720px 上限时的实际观感（静态走查用的是同一份 CSS，但未在真机截图复核）、
+150%/200% DPI 下的折行位置、`data-tip` 提示在窄检查器里的定位（`Popover` 适配器未改，风险低）。

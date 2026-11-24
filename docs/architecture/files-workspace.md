@@ -1059,18 +1059,19 @@ SVG 安全：SVG 只以 `Blob(image/svg+xml)` 喂给 `<img>`；不在 DOM 注入
 
 本轮新增：清空处置计划 4 个、准入与补扫 3 个、分层锁 5 个、孤儿/缺失数据不复活 2 个、状态判定 1 个、回收站验证 11 个。普通单测不触碰真实回收站：清空用纯状态机 + 子进程退出码映射；批量回收用 `shell_seam` 测试替身（mock 内真实删除临时文件）；符号链接用例在环境无法创建链接时跳过并打印「未执行」，不伪造通过。
 
-## 15. R14 专业预览与右侧检查器架构（2026-11-23）
+## 15. R14 专业预览与目录内嵌检查器架构（2026-11-23，R14.2 修订 2026-11-24）
 
 ### 15.1 组件职责（没有第二套预览引擎）
 
 ```text
 FilePane（活动窗格）
-  └─ effect: buildPreviewSelection(selectedPaths, visibleEntries, paneId, dirPath)
-        → onPreviewSelectionChange(snapshot)            [逐层透传 SplitRender → SplitWithDivider]
+  ├─ effect: buildPreviewSelection(selectedPaths, visibleEntries, paneId, dirPath)
+  │     → onPreviewSelectionChange(snapshot)            [逐层透传 SplitRender → SplitWithDivider]
+  └─ renderInspector(availableWidth) 插槽 → 渲染在 .fw-pane-body 右列
 FilesWorkspacePanel
   ├─ handlePreviewSelectionChange（校验 paneId === activePaneId）
   ├─ QuickPreviewDialog → FilePreviewContent → File{Text,Image,Pdf,Video,Audio}Preview
-  └─ FilePreviewPane（右侧检查器）→ FilePreviewContent（同一个组件）
+  └─ FilePreviewPane（内嵌检查器，实例唯一）→ FilePreviewContent（同一个组件）
 ```
 
 - `previewKind.ts` 仍是类型判定的唯一入口（新增 `isMarkdownExt` / `isDelimitedExt` / `isJsonExt`，不新建词表）。
@@ -1078,7 +1079,30 @@ FilesWorkspacePanel
 - `FileTextPreview` 是文本/Markdown 的唯一渲染通道；`useTextPreview` 是唯一读取点。
 - CSV/TSV 表格与 JSON 树形是 `FileTextPreview` 的**模式分支**（`CsvTableView` / `JsonTreeView`
   只接收已解析结构），不是新的预览器，`FilePreviewContent` 仍只按 `kind=text` 分发。
-- 检查器归属整个文件工作区（面板层），不挂在 `FilePane` 上：N 个窗格不会产生 N 套播放器/PDF worker。
+- 检查器的**实例归属**是面板层（`FilesWorkspacePanel` 持有唯一 `FilePreviewPane` 元素与状态），
+  但**渲染位置**在活动目录窗格内（R14.2）：`FilePane` 的 `renderInspector(availableWidth)` 插槽
+  把它放进 `.fw-pane-body` 的右列，`SplitRender` 只对 `activePaneId` 对应窗格传入插槽。
+  实例唯一 ⇒ N 个窗格不会产生 N 套播放器/PDF worker；位置随活动窗格移动 ⇒ 检查器仍然属于「正在看的那个目录」。
+- 布局契约（R14.2）：`.fw-pane`（列）→ 标签栏 / 工具栏 / `.fw-pane-body`（行：`.fw-pane-content` + 检查器）
+  / 状态条。`.fw-pane-content` 是 `position: relative`，因为选中操作条是浮层；
+  `.fw-pane-body` 也是 `position: relative`，因为窄窗格把检查器降级成窗格内浮层抽屉。
+  检查器自身不画边框/圆角（外框由窗格卡片提供），分隔线由 8px `ui-resizer` 画，避免双线。
+- 宽度基准是窗格主体实测宽度（`FilePane` 内 ResizeObserver，只在有插槽时建立，4px 粒度），
+  不再用整页宽度：`fitPreviewPaneWidth(width, availableWidth)` 先按「列表至少 340px」收敛，
+  `< 900px` 降级浮层；`availableWidth = 0` 表示未实测，退回持久化宽度。
+- 密度契约（R14.2）：检查器是窄列（280-720px），内部 chrome 必须按宿主降级，不能靠整页宽度办事。约定：
+  ① 紧凑规则按**宿主类** `.fw-preview-pane` 命中（`preview.css` / `files.css`），不按容器宽度：
+  检查器宽度是动态的（280-720，还要再被「列表 340px」收敛），把阈值写成容器查询会在边界附近时紧时松
+  （R14.2 实测：上限 520px 时 `(max-width: 520px)` 在用户窗口下就未命中）；快速预览弹窗是
+  `.fw-preview-dialog`，不含该宿主类，天然不受影响；
+  ② 隐藏文字必须补可访问名（`aria-label` + `data-tip` 由组件提供，CSS 只做 `display: none`），
+  否则图标按钮在窄宽度下失去语义；③ 信息头元信息按语义分组：`fw-file-head-facts`（大小 · 时间）
+  作为一组 `inline-flex`，路径与它**并排**（`flex: 1 1 60px` + 省略号截断，完整路径在
+  「详细信息」页和 `复制路径` 里），禁止让分隔符 `·` 成为独立 flex 子项（会独占一行）；
+  ④ 页签、头部、底部操作的内边距在同一宿主作用域里收紧，但控件命中高度不得低于 24px（WCAG 2.5.8）；
+  ⑤ 预览内的缩放条（HUD）按钮 `white-space: nowrap` + `flex: 0 0 auto`，容器 `flex-wrap: wrap`——
+  宁可整块换行，也不允许把「适应窗口」拆成两行把 HUD 撑高。
+  目标是顶部固定 chrome ≤200px：360px 实测 180px，404-720px 实测 149px（工具栏 404px 起压到一行）。
 
 ### 15.2 选择联动时序与竞态
 
@@ -1136,14 +1160,14 @@ fsReadText(path, 512 KiB)            ← 唯一磁盘读取
 | CSV 渲染 | 600 行 × 40 列 | 超出提示切源码视图（不假装渲染了整张表） |
 | JSON 结构 | 2,000,000 字符 / 3,000 节点 / 200 子项 / 64 层 | 超字符上限 → `too-large` 不解析；超节点/子项/层级 → `truncated` |
 | 详细信息 | 每路径 1 次 `fs_stat`，LRU 32 | 切换选择不重复 IPC；失败可重试 |
-| 面板宽度 | 280-520，内联至少给列表留 340px | 内容宽度 <900px 改浮层抽屉 |
+| 面板宽度 | 280-720 硬天花板的范围内再受「列表至少 340px」收敛 | 内容宽度 <900px 改浮层抽屉 |
 
 ### 15.6 持久化与兼容
 
 - 只扩展既有设置键 `file_workspace_layouts` 的 `PersistedState`：新增可选
   `previewPane { open: boolean, width: number }`。**不新增设置键、不新增 SQLite 表。**
 - 归一化：非对象 → 视为缺失（关闭 + 360）；`open` 非布尔 → false；`width` 非有限数 → 360；
-  宽度钳制 280-520 并取整。
+  宽度钳制 280-720 并取整（旧存档 520 及以下照常读取，不需要迁移）。
 - 旧数据/旧备份缺少该字段 → 面板关闭，布局、标签、收藏目录完全不受影响（版本号仍为 1）。
 - 每次开关/宽度提交走既有 600ms 防抖串行写入链；拖拽过程只改本地草稿。
 

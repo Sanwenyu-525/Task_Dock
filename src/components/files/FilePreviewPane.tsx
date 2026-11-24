@@ -55,6 +55,8 @@ export interface FilePreviewPaneProps {
   target: FilePreviewTarget | null;
   summary: PreviewSelectionSummary;
   width: number;
+  /** 当前宿主能给的最大内联宽度（已扣掉列表最小宽度）；缺省时只按硬天花板钳制。 */
+  maxWidth?: number;
   /** 弹窗打开期间挂起面板内容，避免同一文件出现两个播放器 / 两份 PDF 文档。 */
   suspended: boolean;
   /** 窄窗抽屉模式：不显示拖拽条，改为浮层。 */
@@ -133,6 +135,7 @@ export default function FilePreviewPane({
   target,
   summary,
   width,
+  maxWidth,
   suspended,
   overlay = false,
   pageActive,
@@ -242,9 +245,14 @@ export default function FilePreviewPane({
     };
   }, [tab, effectiveTarget, pageActive, statAttempt]);
 
+  // 上限同时受硬天花板和宿主给的可用宽度约束：拖到一半被渲染层再收窄会显得「拖不动」。
+  const ceiling = Math.max(
+    PREVIEW_PANE_MIN_WIDTH,
+    Math.min(PREVIEW_PANE_MAX_WIDTH, maxWidth ?? PREVIEW_PANE_MAX_WIDTH),
+  );
   const clampWidth = useCallback(
-    (value: number) => Math.min(PREVIEW_PANE_MAX_WIDTH, Math.max(PREVIEW_PANE_MIN_WIDTH, Math.round(value))),
-    [],
+    (value: number) => Math.min(ceiling, Math.max(PREVIEW_PANE_MIN_WIDTH, Math.round(value))),
+    [ceiling],
   );
 
   // 拖拽会话：pointermove 只改本地草稿，终止时提交一次（不每次写设置）。
@@ -490,7 +498,7 @@ export default function FilePreviewPane({
           aria-orientation="vertical"
           aria-label={t("fw.inspector.resizeAria")}
           aria-valuemin={PREVIEW_PANE_MIN_WIDTH}
-          aria-valuemax={PREVIEW_PANE_MAX_WIDTH}
+          aria-valuemax={ceiling}
           aria-valuenow={effectiveWidth}
           tabIndex={0}
           data-dragging={dragging ? "true" : undefined}
@@ -512,7 +520,7 @@ export default function FilePreviewPane({
               onCommitWidth(PREVIEW_PANE_MIN_WIDTH);
             } else if (event.key === "End") {
               event.preventDefault();
-              onCommitWidth(PREVIEW_PANE_MAX_WIDTH);
+              onCommitWidth(ceiling);
             } else if (event.key === "Enter") {
               event.preventDefault();
               onCommitWidth(PREVIEW_PANE_DEFAULT_WIDTH);

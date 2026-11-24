@@ -210,25 +210,30 @@ export default function FileImagePreview({ path, name, size, revisionKey }: Prop
           type="button"
           className={`fw-preview-hud-btn${fit ? " is-on" : ""}`}
           aria-pressed={fit}
+          aria-label={t("fw.preview.fitAction")}
+          data-tip={t("fw.preview.fitAction")}
           onClick={() => {
             setFit(true);
             setZoom(100);
           }}
         >
           <Maximize2 size={12} aria-hidden="true" />
-          {t("fw.preview.fitAction")}
+          {/* 检查器里由 CSS 隐藏文字，只留图标（aria-label 在前）。 */}
+          <span className="fw-preview-hud-label">{t("fw.preview.fitAction")}</span>
         </button>
         <button
           type="button"
           className={`fw-preview-hud-btn${!fit && zoom === 100 ? " is-on" : ""}`}
           aria-pressed={!fit && zoom === 100}
+          aria-label={t("fw.preview.actualSize")}
+          data-tip={t("fw.preview.actualSize")}
           onClick={() => {
             setFit(false);
             setZoom(100);
           }}
         >
           <Scan size={12} aria-hidden="true" />
-          {t("fw.preview.actualSize")}
+          <span className="fw-preview-hud-label">{t("fw.preview.actualSize")}</span>
         </button>
       </div>
     </div>

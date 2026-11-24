@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   Columns2,
@@ -181,6 +182,29 @@ const PREVIEW_INLINE_MIN_WIDTH = 900;
 /** 内联时至少留给文件列表的宽度（宽度钳制的下限依据）。 */
 const PREVIEW_LIST_MIN_WIDTH = 340;
 
+/**
+ * 检查器宽度的**硬上限**：受硬天花板（720）与「列表至少保留 340px」双重约束。
+ * 没有实测宽度（`availableWidth = 0`，首帧 / jsdom）时只返回硬天花板。
+ */
+export function previewPaneMaxWidth(availableWidth: number): number {
+  if (availableWidth <= 0) return PREVIEW_PANE_MAX_WIDTH;
+  return Math.max(
+    PREVIEW_PANE_MIN_WIDTH,
+    Math.min(PREVIEW_PANE_MAX_WIDTH, availableWidth - PREVIEW_LIST_MIN_WIDTH),
+  );
+}
+
+/**
+ * 检查器内联宽度：受持久化宽度、目录窗格实测宽度和「列表至少保留 340px」三重约束。
+ * `availableWidth = 0` 表示尚未实测（首帧 / jsdom），此时退回持久化值，
+ * 不把「暂时测不到宽度」当成窄窗格处理。
+ */
+export function fitPreviewPaneWidth(width: number, availableWidth: number): number {
+  if (availableWidth <= 0) return width;
+  const max = previewPaneMaxWidth(availableWidth);
+  return Math.min(max, Math.max(PREVIEW_PANE_MIN_WIDTH, width));
+}
+
 // store 的串行写入链绑定设置存储（模块加载即绑定，幂等）。
 bindSettingsStore(() => useSettingsStore.getState());
 
@@ -195,8 +219,13 @@ interface SplitRenderProps {
   onHoverZone: (zone: FwDropZone | null) => void;
   layoutEditMode: boolean;
   projectRoot: string | null;
-  /** 活动窗格选择变化 → 右侧检查器（逐层透传，不在分栏层另建状态）。 */
+  /** 活动窗格选择变化 → 内嵌预览检查器（逐层透传，不在分栏层另建状态）。 */
   onPreviewSelectionChange?: (selection: PreviewSelectionSnapshot) => void;
+  /**
+   * 目录内嵌检查器插槽：只透传给**活动窗格**，同一时刻仍然只有一个检查器实例。
+   * 入参是该窗格主体的实测宽度，用于内联宽度钳制与窄窗格浮层判定。
+   */
+  renderInspector?: (availableWidth: number) => ReactNode;
 }
 
 function SplitRender({
@@ -209,20 +238,23 @@ function SplitRender({
   layoutEditMode,
   projectRoot,
   onPreviewSelectionChange,
+  renderInspector,
 }: SplitRenderProps) {
   const store = useFilesWorkspaceStore;
   if (node.type === "pane") {
+    const active = store.getState().activePaneId === node.paneId;
     return (
       <Suspense fallback={<div className="fw-pane-loading" role="status" />}>
         <FilePane
           paneId={node.paneId}
-          active={store.getState().activePaneId === node.paneId}
+          active={active}
           pageActive={pageActive}
           onHoverZone={onHoverZone}
           dropHint={dropHintPane === node.paneId ? dropHint : null}
           layoutEditMode={layoutEditMode}
           projectRoot={projectRoot}
           onPreviewSelectionChange={onPreviewSelectionChange}
+          renderInspector={active ? renderInspector : undefined}
         />
       </Suspense>
     );
@@ -238,6 +270,7 @@ function SplitRender({
       layoutEditMode={layoutEditMode}
       projectRoot={projectRoot}
       onPreviewSelectionChange={onPreviewSelectionChange}
+      renderInspector={renderInspector}
     />
   );
 }
@@ -301,6 +334,7 @@ export function SplitWithDivider({
   layoutEditMode,
   projectRoot,
   onPreviewSelectionChange,
+  renderInspector,
 }: SplitRenderProps & { node: Extract<SplitNode, { type: "split" }> }) {
   const { t } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
@@ -494,6 +528,7 @@ export function SplitWithDivider({
           layoutEditMode={layoutEditMode}
           projectRoot={projectRoot}
           onPreviewSelectionChange={onPreviewSelectionChange}
+          renderInspector={renderInspector}
         />
       </div>
       <div
@@ -586,6 +621,7 @@ export function SplitWithDivider({
           layoutEditMode={layoutEditMode}
           projectRoot={projectRoot}
           onPreviewSelectionChange={onPreviewSelectionChange}
+          renderInspector={renderInspector}
         />
       </div>
     </div>
@@ -1056,14 +1092,33 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         : emptyPreviewSelection(activePaneId, ""),
     [previewSelection, activePaneId],
   );
-  const previewPaneOverlay = containerWidth > 0 && containerWidth < PREVIEW_INLINE_MIN_WIDTH;
-  /** 内联宽度上限同时受内容和「列表至少保留 340px」约束，避免把列表挤到不可用。 */
-  const previewPaneEffectiveWidth = useMemo(() => {
-    if (containerWidth <= 0) return previewPaneWidth;
-    const inlineMax = Math.min(PREVIEW_PANE_MAX_WIDTH, containerWidth - PREVIEW_LIST_MIN_WIDTH);
-    const max = Math.max(PREVIEW_PANE_MIN_WIDTH, inlineMax);
-    return Math.min(max, Math.max(PREVIEW_PANE_MIN_WIDTH, previewPaneWidth));
-  }, [containerWidth, previewPaneWidth]);
+  /**
+   * 内嵌检查器渲染器：只交给活动窗格（`SplitRender`/`FilePane` 负责二次判定）。
+   * 宽度按**窗格主体实测宽度**收敛，面板尚未实测时退回容器宽度，两者都没有时用持久化值；
+   * 窄窗格（< 900px）退回窗格内浮层抽屉，不把文件列表挤到不可用。
+   */
+  const renderInspector = useCallback(
+    (availableWidth: number) => {
+      const basis = availableWidth > 0 ? availableWidth : containerWidth;
+      return (
+        <FilePreviewPane
+          target={activePreviewSelection.target}
+          summary={activePreviewSelection.summary}
+          width={fitPreviewPaneWidth(previewPaneWidth, basis)}
+          maxWidth={previewPaneMaxWidth(basis)}
+          suspended={previewRequest !== null}
+          overlay={basis > 0 && basis < PREVIEW_INLINE_MIN_WIDTH}
+          pageActive={pageActive}
+          onClose={() => store.getState().setPreviewPaneOpen(false)}
+          onCommitWidth={(width) => store.getState().setPreviewPaneWidth(width)}
+          onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
+        />
+      );
+    },
+    [activePreviewSelection, containerWidth, pageActive, previewPaneWidth, previewRequest, showToast, store],
+  );
+  /** 检查器只对「文件」数据源且开关打开时生效；回收站索引视图不挂检查器。 */
+  const inspectorSlot = source === "files" && previewPaneOpen ? renderInspector : undefined;
 
   // ── 应用内拖拽/快速传输共用的真实文件操作 ────────────────────────────
   const applyFileDrop = useCallback(
@@ -2413,7 +2468,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             type="button"
             className={`btn sm fw-preview-toggle${previewPaneOpen ? " is-on" : ""}`}
             aria-pressed={previewPaneOpen}
-            aria-controls="fw-preview-pane"
+            aria-controls={previewPaneOpen ? "fw-preview-pane" : undefined}
             data-tip={t("fw.inspector.toggleTip")}
             onClick={togglePreviewPane}
           >
@@ -2461,12 +2516,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         </div>
       )}
 
-      {/* 主区域：普通文件分割树 / 回收站数据源（同一外壳，独立权限） */}
-      <div
-        className={`fw-workarea${source === "files" && previewPaneOpen ? " has-preview" : ""}${
-          previewPaneOverlay ? " is-preview-overlay" : ""
-        }`}
-      >
+      {/* 主区域：普通文件分割树 / 回收站数据源（同一外壳，独立权限）。
+          预览检查器不再占用工作区右侧的独立列，改为嵌进活动目录窗格（见 renderInspector）。 */}
+      <div className="fw-workarea">
         <div className="fw-workarea-main">
         {source === "recycle" ? (
           <Suspense fallback={<div className="fw-pane-loading" role="status" />}>
@@ -2483,6 +2535,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             layoutEditMode={false}
             projectRoot={viewDefaultRoot}
             onPreviewSelectionChange={handlePreviewSelectionChange}
+            renderInspector={inspectorSlot}
           />
         ) : (
           <SplitRender
@@ -2495,22 +2548,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             layoutEditMode={layoutEditMode}
             projectRoot={viewDefaultRoot}
             onPreviewSelectionChange={handlePreviewSelectionChange}
+            renderInspector={inspectorSlot}
           />
         )}
         </div>
-        {source === "files" && previewPaneOpen && (
-          <FilePreviewPane
-            target={activePreviewSelection.target}
-            summary={activePreviewSelection.summary}
-            width={previewPaneEffectiveWidth}
-            suspended={previewRequest !== null}
-            overlay={previewPaneOverlay}
-            pageActive={pageActive}
-            onClose={() => store.getState().setPreviewPaneOpen(false)}
-            onCommitWidth={(width) => store.getState().setPreviewPaneWidth(width)}
-            onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
-          />
-        )}
       </div>
 
       {/* 布局抽屉（非侵入 Popover） */}

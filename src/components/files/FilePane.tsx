@@ -8,12 +8,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type MouseEvent as ReactMouseEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   ArrowLeft,
@@ -149,6 +151,12 @@ interface Props {
    * 只上报「选中了什么」，不读文件内容；非活动窗格不回调（避免旧窗格覆盖新选择）。
    */
   onPreviewSelectionChange?: (selection: PreviewSelectionSnapshot) => void;
+  /**
+   * 目录内嵌检查器插槽：只有**活动窗格**会拿到渲染器（R14.2 起检查器嵌在目录窗格内，
+   * 不再是工作区右侧的独立列）；同一时刻仍然只有这一个检查器实例。
+   * 入参是窗格主体的实测宽度（px），用于内联宽度钳制与窄窗格浮层判定。
+   */
+  renderInspector?: (availableWidth: number) => ReactNode;
 }
 
 interface PendingOp {
@@ -357,6 +365,7 @@ export default function FilePane({
   layoutEditMode,
   projectRoot,
   onPreviewSelectionChange,
+  renderInspector,
 }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
@@ -409,6 +418,9 @@ export default function FilePane({
 
   const tabbarRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLElement>(null);
+  /** 窗格主体（列表 + 内嵌检查器）容器：检查器宽度按这里的实测宽度收敛，不按整页宽度。 */
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [bodyWidth, setBodyWidth] = useState(0);
   const dragCandidate = useRef<{ x: number; y: number; entry: FsEntry | null; tabId: string | null; paneDrag: boolean } | null>(null);
   /** 文件拖拽手势（与 FileList 的 marquee-* 通过命中目标互斥，不另建协调器）。 */
   const gestureRef = useRef<FilePointerGesture>("idle");
@@ -417,6 +429,26 @@ export default function FilePane({
   /** Ctrl 点击已选项的取消选择延迟到 pointerup；若随后形成拖拽则保留整组选择。 */
   const pendingCtrlToggle = useRef<string | null>(null);
   const lastZoneRef = useRef<FwDropZone | null>(null);
+
+  /**
+   * 内嵌检查器的宽度基准：只有本窗格拿到 `renderInspector`（即活动窗格 + 检查器打开）时
+   * 才监听主体尺寸并建立 ResizeObserver；没有检查器就不建观察者。
+   * 4px 粒度比较：拖拽分栏/窗口缩放时不因亚像素抖动反复重渲染。
+   */
+  const hasInspector = Boolean(renderInspector);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!hasInspector || !el) return;
+    const measure = () => {
+      const width = Math.round(el.getBoundingClientRect().width);
+      setBodyWidth((prev) => (Math.abs(prev - width) >= 4 ? width : prev));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasInspector]);
 
   const tab: FolderTab | null = pane?.tabs.find((x) => x.tabId === pane.activeTabId) ?? null;
   const dirPath = tab?.path ?? "";
@@ -1624,44 +1656,49 @@ export default function FilePane({
             </div>
           )}
         </div>
-        <div className="fw-empty-pane" onContextMenu={onEmptyContextMenu}>
-          <span className="fw-empty-icon" aria-hidden="true">
-            <FolderOpen size={26} strokeWidth={1.4} />
-          </span>
-          <h3 className="fw-empty-title">{t("fw.pane.noDir")}</h3>
-          <p className="fw-empty-hint">{t("fw.pane.emptyHint")}</p>
-          <div className="fw-empty-actions">
-            <button type="button" className="btn sm primary" onClick={() => void browseAndOpen()}>
-              <FolderOpen size={13} aria-hidden="true" />
-              {t("fw.pane.browseFolder")}
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId }))}
-            >
-              {t("fw.pane.inputPath")}
-            </button>
+        <div className="fw-pane-body" ref={bodyRef}>
+          <div className="fw-pane-content">
+            <div className="fw-empty-pane" onContextMenu={onEmptyContextMenu}>
+              <span className="fw-empty-icon" aria-hidden="true">
+                <FolderOpen size={26} strokeWidth={1.4} />
+              </span>
+              <h3 className="fw-empty-title">{t("fw.pane.noDir")}</h3>
+              <p className="fw-empty-hint">{t("fw.pane.emptyHint")}</p>
+              <div className="fw-empty-actions">
+                <button type="button" className="btn sm primary" onClick={() => void browseAndOpen()}>
+                  <FolderOpen size={13} aria-hidden="true" />
+                  {t("fw.pane.browseFolder")}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => window.dispatchEvent(new CustomEvent("taskdock-fw-open-folder", { detail: paneId }))}
+                >
+                  {t("fw.pane.inputPath")}
+                </button>
+              </div>
+              {pinnedOnly.length > 0 && (
+                <div className="fw-empty-group">
+                  <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
+                  <div className="fw-empty-chips">{pinnedOnly.map(chip)}</div>
+                </div>
+              )}
+              {recentOnly.length > 0 && (
+                <div className="fw-empty-group">
+                  <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
+                  <div className="fw-empty-chips">{recentOnly.map(chip)}</div>
+                </div>
+              )}
+              {projectRoot && (
+                <div className="fw-empty-group">
+                  <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
+                  <div className="fw-empty-chips">{chip(projectRoot)}</div>
+                </div>
+              )}
+              <p className="fw-empty-drop">{t("fw.pane.dropFolderHint")}</p>
+            </div>
           </div>
-          {pinnedOnly.length > 0 && (
-            <div className="fw-empty-group">
-              <span className="fw-empty-label">{t("fw.pane.pinnedDirs")}</span>
-              <div className="fw-empty-chips">{pinnedOnly.map(chip)}</div>
-            </div>
-          )}
-          {recentOnly.length > 0 && (
-            <div className="fw-empty-group">
-              <span className="fw-empty-label">{t("fw.pane.recentDirs")}</span>
-              <div className="fw-empty-chips">{recentOnly.map(chip)}</div>
-            </div>
-          )}
-          {projectRoot && (
-            <div className="fw-empty-group">
-              <span className="fw-empty-label">{t("fw.pane.projectRoot")}</span>
-              <div className="fw-empty-chips">{chip(projectRoot)}</div>
-            </div>
-          )}
-          <p className="fw-empty-drop">{t("fw.pane.dropFolderHint")}</p>
+          {renderInspector ? renderInspector(bodyWidth) : null}
         </div>
         <div className="fw-pane-status">
           <span className="fw-status-count">{t("fw.status.noDir")}</span>
@@ -2007,204 +2044,211 @@ export default function FilePane({
         </div>
       )}
 
-      {/* 选中上下文操作区：高频操作按选择出现，常驻工具栏保持收敛。
-          绝对定位悬浮在底部状态条上方（不参与布局流）：选中/清空不引起列表
-          位移，无需为首次选中预留占位行（那会在表头上方留出常驻空白）。 */}
-      {selectedPaths.length > 0 && (
-        <div className="fw-selection-bar" role="toolbar" aria-label={t("fw.selection.aria")}>
-          <span className="fw-selection-count">{t("fw.status.selected", { count: selectedPaths.length })}</span>
-          {totalPanes > 1 && (
-            <>
+      {/* 窗格主体：文件列表（左）+ 内嵌检查器（右）。检查器属于本目录窗格，
+          不再作为工作区右侧的独立列；只有活动窗格拿到检查器实例。 */}
+      <div className="fw-pane-body" ref={bodyRef}>
+        <div className="fw-pane-content">
+          {/* 选中上下文操作区：高频操作按选择出现，常驻工具栏保持收敛。
+              绝对定位悬浮在底部状态条上方（不参与布局流）：选中/清空不引起列表
+              位移，无需为首次选中预留占位行（那会在表头上方留出常驻空白）。 */}
+          {selectedPaths.length > 0 && (
+            <div className="fw-selection-bar" role="toolbar" aria-label={t("fw.selection.aria")}>
+              <span className="fw-selection-count">{t("fw.status.selected", { count: selectedPaths.length })}</span>
+              {totalPanes > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className="fw-selection-btn"
+                    aria-label={t("fw.action.copyTo")}
+                    onClick={() => requestCrossPane("copy")}
+                    data-tip={t("fw.action.copyTo")}
+                  >
+                    <Copy size={13} aria-hidden="true" />
+                    <span>{t("fw.action.copyTo")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="fw-selection-btn"
+                    aria-label={t("fw.action.moveTo")}
+                    onClick={() => requestCrossPane("move")}
+                    data-tip={t("fw.action.moveTo")}
+                  >
+                    <Move size={13} aria-hidden="true" />
+                    <span>{t("fw.action.moveTo")}</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="fw-selection-btn"
-                aria-label={t("fw.action.copyTo")}
-                onClick={() => requestCrossPane("copy")}
-                data-tip={t("fw.action.copyTo")}
+                aria-label={t("fw.action.toShelf")}
+                onClick={() => void sendToShelf(selectedPaths)}
+                data-tip={t("fw.action.toShelf")}
               >
-                <Copy size={13} aria-hidden="true" />
-                <span>{t("fw.action.copyTo")}</span>
+                <Send size={13} aria-hidden="true" />
+                <span>{t("fw.action.toShelf")}</span>
               </button>
               <button
                 type="button"
                 className="fw-selection-btn"
-                aria-label={t("fw.action.moveTo")}
-                onClick={() => requestCrossPane("move")}
-                data-tip={t("fw.action.moveTo")}
+                aria-label={t("fw.action.copyPath")}
+                onClick={() => void copySelectedPaths()}
+                data-tip={t("fw.action.copyPath")}
               >
-                <Move size={13} aria-hidden="true" />
-                <span>{t("fw.action.moveTo")}</span>
+                <ClipboardCopy size={13} aria-hidden="true" />
+                <span>{t("fw.action.copyPath")}</span>
               </button>
-            </>
-          )}
-          <button
-            type="button"
-            className="fw-selection-btn"
-            aria-label={t("fw.action.toShelf")}
-            onClick={() => void sendToShelf(selectedPaths)}
-            data-tip={t("fw.action.toShelf")}
-          >
-            <Send size={13} aria-hidden="true" />
-            <span>{t("fw.action.toShelf")}</span>
-          </button>
-          <button
-            type="button"
-            className="fw-selection-btn"
-            aria-label={t("fw.action.copyPath")}
-            onClick={() => void copySelectedPaths()}
-            data-tip={t("fw.action.copyPath")}
-          >
-            <ClipboardCopy size={13} aria-hidden="true" />
-            <span>{t("fw.action.copyPath")}</span>
-          </button>
-          {selectedPaths.length > 1 && (
-            <button
-              type="button"
-              className="fw-selection-btn"
-              aria-label={t("fw.props.selectionCount")}
-              onClick={() => setSelectionInfoOpen(true)}
-              data-tip={t("fw.props.selectionCount")}
-            >
-              <Info size={13} aria-hidden="true" />
-              <span>{t("fw.props.selectionCount")}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="fw-selection-btn"
-            aria-label={t("fw.action.reveal")}
-            onClick={() => void revealSelected()}
-            data-tip={t("fw.action.reveal")}
-          >
-            <ExternalLink size={13} aria-hidden="true" />
-            <span>{t("fw.action.reveal")}</span>
-          </button>
-          {selectedPaths.length === 1 && (
-            <button
-              type="button"
-              className="fw-selection-btn"
-              aria-label={t("fw.action.preview")}
-              onClick={() => previewSelected()}
-              data-tip={t("fw.action.preview")}
-            >
-              <Eye size={13} aria-hidden="true" />
-              <span>{t("fw.action.preview")}</span>
-            </button>
-          )}
-          {selectedPaths.length > 1 && (
-            <button
-              type="button"
-              className="fw-selection-btn"
-              aria-label={t("fw.action.batchRename")}
-              onClick={() => batchRenameSelected()}
-              data-tip={t("fw.action.batchRename")}
-            >
-              <ListChecks size={13} aria-hidden="true" />
-              <span>{t("fw.action.batchRename")}</span>
-            </button>
-          )}
-          {totalPanes > 1 && (
-            <button
-              type="button"
-              className="fw-selection-btn"
-              aria-label={t("fw.action.compare")}
-              onClick={compareSelected}
-              data-tip={t("fw.action.compare")}
-            >
-              <GitCompare size={13} aria-hidden="true" />
-              <span>{t("fw.action.compare")}</span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 分页停滞警示：不阻断列表与已有操作，仅提示目录未读完、可刷新重试。 */}
-      {pagingStalled && (
-        <div className="fw-paging-stalled" role="status" aria-live="polite">
-          <span className="fw-paging-stalled-text">{t("fw.status.pagingStalled")}</span>
-          <button
-            type="button"
-            className="fw-paging-stalled-refresh"
-            onClick={() => void refreshActiveDir()}
-            data-tip={t("fw.pane.refresh")}
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            {t("fw.menu.refresh")}
-          </button>
-        </div>
-      )}
-
-      {/* 手动刷新失败：保留已有列表，行内给出错误与重试（不整块报错、不变空目录）。 */}
-      {refreshNote?.kind === "error" && (
-        <div className="fw-refresh-error" role="alert">
-          <span className="fw-refresh-error-text">{t("fw.refresh.failed", { error: refreshNote.error })}</span>
-          <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
-            {t("common.retry")}
-          </button>
-        </div>
-      )}
-
-      {/* 内容区 */}
-      {dirError ? (
-        <div className="fw-body-error" role="alert">
-          <p>{t("fw.pane.dirMissing")}</p>
-          <code className="fw-error-path">{dirPath}</code>
-          <div className="fw-error-actions">
-            <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
-              {t("common.retry")}
-            </button>
-            {parentOf(dirPath) && (
+              {selectedPaths.length > 1 && (
+                <button
+                  type="button"
+                  className="fw-selection-btn"
+                  aria-label={t("fw.props.selectionCount")}
+                  onClick={() => setSelectionInfoOpen(true)}
+                  data-tip={t("fw.props.selectionCount")}
+                >
+                  <Info size={13} aria-hidden="true" />
+                  <span>{t("fw.props.selectionCount")}</span>
+                </button>
+              )}
               <button
                 type="button"
-                className="btn sm"
-                onClick={() => store.getState().openInPane(paneId, parentOf(dirPath)!, "replace")}
+                className="fw-selection-btn"
+                aria-label={t("fw.action.reveal")}
+                onClick={() => void revealSelected()}
+                data-tip={t("fw.action.reveal")}
               >
-                {t("fw.pane.goParent")}
+                <ExternalLink size={13} aria-hidden="true" />
+                <span>{t("fw.action.reveal")}</span>
               </button>
-            )}
-          </div>
-        </div>
-      ) : dirState?.loading && !dirState.listing ? (
-        <div className="fw-body-loading" role="status" aria-label={t("nav.loading")} />
-      ) : visibleEntries.length === 0 ? (
-        // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
-        // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
-        <div className="fw-body-empty" onContextMenu={onBodyContextMenu}>
-          <p>{tab.search ? t("fw.pane.noMatch") : t("fw.pane.emptyDir")}</p>
-        </div>
-      ) : (
-        <FileList
-          entries={visibleEntries}
-          dirPath={dirPath}
-          viewMode={tab.viewMode}
-          selectedPaths={selectedSet}
-          activePath={focusedPath ?? (selectedPaths.length === 1 ? selectedPaths[0] : null)}
-          dropTargetPath={dropHint?.type === "folder" ? dropHint.path : null}
-          cutPaths={cutPaths ?? undefined}
-          thumbnails={tab.viewMode === "grid"}
-          onEntryPointerDown={onEntryPointerDown}
-          onEntryActivate={onEntryActivate}
-          onEntryContextMenu={onEntryContextMenu}
-          onBodyPointerDown={onBodyPointerDown}
-          onBodyContextMenu={onBodyContextMenu}
-          onMarqueeChange={onMarqueeChange}
-          onBlankClick={onBlankClick}
-          onGridColsChange={setGridCols}
-          marqueeEnabled={!layoutEditMode}
-        >
-          {/* 超限目录翻页续拉（万级目录不再只能看前 8000 项）。 */}
-          {dirState?.hasMore && (
-            <button
-              type="button"
-              className="fw-load-more"
-              disabled={dirState.loading}
-              onClick={() => loadMore(dirPath, showHidden)}
-            >
-              {dirState.loading ? t("nav.loading") : t("fw.status.loadMore")}
-            </button>
+              {selectedPaths.length === 1 && (
+                <button
+                  type="button"
+                  className="fw-selection-btn"
+                  aria-label={t("fw.action.preview")}
+                  onClick={() => previewSelected()}
+                  data-tip={t("fw.action.preview")}
+                >
+                  <Eye size={13} aria-hidden="true" />
+                  <span>{t("fw.action.preview")}</span>
+                </button>
+              )}
+              {selectedPaths.length > 1 && (
+                <button
+                  type="button"
+                  className="fw-selection-btn"
+                  aria-label={t("fw.action.batchRename")}
+                  onClick={() => batchRenameSelected()}
+                  data-tip={t("fw.action.batchRename")}
+                >
+                  <ListChecks size={13} aria-hidden="true" />
+                  <span>{t("fw.action.batchRename")}</span>
+                </button>
+              )}
+              {totalPanes > 1 && (
+                <button
+                  type="button"
+                  className="fw-selection-btn"
+                  aria-label={t("fw.action.compare")}
+                  onClick={compareSelected}
+                  data-tip={t("fw.action.compare")}
+                >
+                  <GitCompare size={13} aria-hidden="true" />
+                  <span>{t("fw.action.compare")}</span>
+                </button>
+              )}
+            </div>
           )}
-        </FileList>
-      )}
+
+          {/* 分页停滞警示：不阻断列表与已有操作，仅提示目录未读完、可刷新重试。 */}
+          {pagingStalled && (
+            <div className="fw-paging-stalled" role="status" aria-live="polite">
+              <span className="fw-paging-stalled-text">{t("fw.status.pagingStalled")}</span>
+              <button
+                type="button"
+                className="fw-paging-stalled-refresh"
+                onClick={() => void refreshActiveDir()}
+                data-tip={t("fw.pane.refresh")}
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+                {t("fw.menu.refresh")}
+              </button>
+            </div>
+          )}
+
+          {/* 手动刷新失败：保留已有列表，行内给出错误与重试（不整块报错、不变空目录）。 */}
+          {refreshNote?.kind === "error" && (
+            <div className="fw-refresh-error" role="alert">
+              <span className="fw-refresh-error-text">{t("fw.refresh.failed", { error: refreshNote.error })}</span>
+              <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
+                {t("common.retry")}
+              </button>
+            </div>
+          )}
+
+          {/* 内容区 */}
+          {dirError ? (
+            <div className="fw-body-error" role="alert">
+              <p>{t("fw.pane.dirMissing")}</p>
+              <code className="fw-error-path">{dirPath}</code>
+              <div className="fw-error-actions">
+                <button type="button" className="btn sm" onClick={() => void refreshActiveDir()}>
+                  {t("common.retry")}
+                </button>
+                {parentOf(dirPath) && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => store.getState().openInPane(paneId, parentOf(dirPath)!, "replace")}
+                  >
+                    {t("fw.pane.goParent")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : dirState?.loading && !dirState.listing ? (
+            <div className="fw-body-loading" role="status" aria-label={t("nav.loading")} />
+          ) : visibleEntries.length === 0 ? (
+            // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
+            // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
+            <div className="fw-body-empty" onContextMenu={onBodyContextMenu}>
+              <p>{tab.search ? t("fw.pane.noMatch") : t("fw.pane.emptyDir")}</p>
+            </div>
+          ) : (
+            <FileList
+              entries={visibleEntries}
+              dirPath={dirPath}
+              viewMode={tab.viewMode}
+              selectedPaths={selectedSet}
+              activePath={focusedPath ?? (selectedPaths.length === 1 ? selectedPaths[0] : null)}
+              dropTargetPath={dropHint?.type === "folder" ? dropHint.path : null}
+              cutPaths={cutPaths ?? undefined}
+              thumbnails={tab.viewMode === "grid"}
+              onEntryPointerDown={onEntryPointerDown}
+              onEntryActivate={onEntryActivate}
+              onEntryContextMenu={onEntryContextMenu}
+              onBodyPointerDown={onBodyPointerDown}
+              onBodyContextMenu={onBodyContextMenu}
+              onMarqueeChange={onMarqueeChange}
+              onBlankClick={onBlankClick}
+              onGridColsChange={setGridCols}
+              marqueeEnabled={!layoutEditMode}
+            >
+              {/* 超限目录翻页续拉（万级目录不再只能看前 8000 项）。 */}
+              {dirState?.hasMore && (
+                <button
+                  type="button"
+                  className="fw-load-more"
+                  disabled={dirState.loading}
+                  onClick={() => loadMore(dirPath, showHidden)}
+                >
+                  {dirState.loading ? t("nav.loading") : t("fw.status.loadMore")}
+                </button>
+              )}
+            </FileList>
+          )}
+        </div>
+        {renderInspector ? renderInspector(bodyWidth) : null}
+      </div>
 
       {/* 状态条 */}
       <div className="fw-pane-status">

@@ -15,7 +15,7 @@ describe("normalizePreviewPane", () => {
     expect(normalizePreviewPane([])).toBeUndefined();
   });
 
-  it("宽度钳制到 280-520，非整数四舍五入", () => {
+  it("宽度钳制到 280-720（硬天花板），非整数四舍五入", () => {
     expect(normalizePreviewPane({ open: true, width: 999 })).toEqual({
       open: true,
       width: PREVIEW_PANE_MAX_WIDTH,

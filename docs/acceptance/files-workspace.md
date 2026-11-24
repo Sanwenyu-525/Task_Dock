@@ -594,3 +594,79 @@ Windows 原生视觉/DPI 走查与一次干净的 `npm run build` 之前，不�
 |---|---|---|
 | Windows 原生 `npm run tauri dev` 走查 | **已补验（非 `tauri dev` 启动）** | 未另起 dev server：复用已运行的 Vite 1420 + `src-tauri/target/debug/task-dock.exe` + CDP 附加完成原生窗口走查，见 §14.7；`tauri dev` 全流程本身仍未单独执行 |
 | 验收提交 | **未提交** | `FilesWorkspacePanel.tsx` 与 `files.css` 同时含本任务与另一 Agent 的 `ui-resizer` 收敛改动（`fw-divider ui-resizer`、`styles-resizer.css`），无法按精确路径分离；不代提交、不整文件覆盖 |
+
+## 15. R14.2 检查器嵌入目录窗格（2026-11-24）
+
+### 15.1 需求与改动范围
+
+- 需求：预览检查器不再是工作区右侧的独立列，改为嵌进**目录窗格**（与列表同卡片、共享标签栏/工具栏/状态条）。
+- 改动位置：`src/components/files/FilePane.tsx`（`renderInspector` 插槽 + `.fw-pane-body`/`.fw-pane-content` + 主体宽度 ResizeObserver）、
+  `src/components/files/FilesWorkspacePanel.tsx`（`renderInspector` 逐层透传 + `fitPreviewPaneWidth`，删除工作区级检查器列与 `has-preview`/`is-preview-overlay`）、
+  `src/components/files/files.css`（窗格主体布局 + 检查器去掉自带边框/圆角、浮层改以窗格主体为基准）。
+- 行为变化：检查器位置随 `activePaneId` 移动；宽度基准改为窗格主体宽度；窄窗格（<900px）退回窗格内浮层抽屉；
+  选中操作条绝对定位基准改为内容列，不再遮挡检查器底部操作。持久化键 `previewPane { open, width }` 不变，旧设置照常读取。
+
+### 15.2 验证与证据
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| `npm run typecheck` | 退出码 0 | — |
+| `npx vitest run src/components/files` | **46 文件 490 passed**（首轮并行负载下曾有 1 例 `FileTextPreview` 6000 行用例超时，单独复跑通过；收尾全绿） | 见 [测试记录 §15](../testing/files-workspace.md) |
+| `npx vitest run src/components/files/FilePane.inspector.test.tsx` | 3 passed | 新用例 |
+| `npx vitest run src/components/files/FilesWorkspacePanel.previewPane.test.tsx` | 9 passed | 含内嵌位置与宽度收敛 2 例 |
+| 静态 CSS 走查（Chrome headless 截图） | 内联/浮层两种形态结构正确 | `tmp/acceptance/files-workspace/round14-2/harness-both.png` |
+
+**Dev 功能验收：未执行（ENVIRONMENT/CONTENTION）。** 1420 端口上已有非本轮的 dev 实例在运行，
+未抢占其窗口与数据；本轮结论仅覆盖 jsdom 结构/行为与静态样式走查，不证明 WebView2 真机观感。
+
+### 15.3 遗留与风险
+
+- 多窗格切换活动窗格时检查器随窗格搬家的视觉连续性未在真机观察（结构上有用例，观感无证据）。
+- 真机 DPR（125%/150%/200%）、明暗与材质组合、拖拽手感未验。
+- `FileTextPreview` 6000 行用例对并行负载敏感，属既有抖动，另案处理（不在本轮修）。
+- 共享工作区存在其他在途任务的未提交改动，本轮未提交（避免把他人改动带入同一次提交）。
+
+### 15.4 第二轮与第三轮反馈：检查器头部、工具栏与缩放条压缩（2026-11-24）
+
+- 第二轮反馈原文：「箭头指向的遮罩区域占的面积太大，空间利用率不够」；按截图逐点采样确认列表侧是纯白（无遮罩层），
+  因此按箭头落点判定为检查器顶部 chrome——`FileTextPreview` 工具栏在 360px 宽容器里 `flex-wrap` 成 3-4 行，
+  `FileInfoHeader`（panel 变体）的元信息把「大小 / · / 日期 / 路径」拆成 4 个独立子项，撑到约 150px，
+  正文被推低；截图里「A 12 A+ 复制内容」行左端被裁切，说明按钮行还横向溢出。
+- 第三轮反馈（两张截图，无文字）：红框圈住整个「头信息 + 页签 + 工具栏 + 编码条」，红箭头指向图片预览
+  悬浮缩放条的「适应窗口」「原始比例」两个按钮——按钮文字被压成「适应窗/口」「原始比/例」两行，HUD 反而变高。
+  同时暴露第一轮方案的真实缺陷：紧凑规则写在 `@container fw-inspector (max-width: 520px)`，
+  而当时的检查器宽度上限正是 520px，用户窗口下该查询未命中，整块 chrome 仍是「旧」高度
+  （上限已在本节之后的 §15.5 提到 720）。
+- 改动：`preview/FileTextPreview.tsx`（段按钮/复制按钮文字加 `fw-preview-segment-label`/`fw-preview-copy-label` + 复制按钮补状态化 `aria-label`、无查询不渲染匹配计数）、
+  `preview/FileInfoHeader.tsx`（「大小 · 修改时间」收进 `fw-file-head-facts`）、
+  `preview/FileImagePreview.tsx` / `preview/FilePdfPreview.tsx`（HUD 按钮文字包进 `fw-preview-hud-label`，补 `aria-label`/`data-tip`——隐藏文字后仍可读）、
+  `preview/preview.css`（紧凑规则改为**宿主类 `.fw-preview-pane` 作用域**：隐藏标签文字、查找框 140-320px、头信息「大小 · 时间 + 截断路径」并排一行；
+  另修 HUD：按钮 `white-space: nowrap` + `flex: 0 0 auto`，容器 `flex-wrap: wrap`）、
+  `files.css`（同一宿主作用域收紧 `.fw-preview-pane-head` 6/6/4/8、`.fw-preview-pane-tabs` 2px 6px、页签高度保持 24px（不低于 WCAG 2.5.8 命中尺寸）、`.fw-preview-pane-actions` 4px 8px）。
+- 结果（Chrome headless 实测 `getBoundingClientRect`，见 `harness.html?metrics=1`）：404px 与 520px 检查器
+  `head=58 / tabs=29 / toolbar=39（一行）/ meta=23`，**正文起点距检查器顶部 149px**；360px 工具栏两行、**180px**；280px 下限 181px。
+  改动前同结构是 5 行头信息（含孤立的「·」）+ 3 行工具栏，估约 300px；宽度 >520px 的快速预览弹窗样式不变。
+- 验证：`npm run typecheck` 退 0；`src/components/files/preview` 8 文件 165 passed、`FilePreviewPane.test.tsx` 22 passed（合跑时机器负载下出现过 1 例超时，单跑与 `--maxWorkers=1` 均全绿）；
+  静态走查 `tmp/acceptance/files-workspace/round14-2/harness-dense.png`（1200×560 内嵌 / 404px / 760×460 浮层 / 280px 下限 / 520px 上限 + 图片 HUD）。
+- 未覆盖：原生 WebView2 真机截图复核（仍属 `ENVIRONMENT/CONTENTION`，1420 实例属别的会话，未抢占）与高 DPI 折行位置。
+
+### 15.5 第四轮反馈：检查器宽度上限 520 → 720（2026-11-24）
+
+- 反馈原文：「预览面板宽度怎么这么小？」——检查器宽度上限写死 `PREVIEW_PANE_MAX_WIDTH = 520`，
+  窗口拉宽后右侧最多只能到 520px，余量全给了列表。
+- 改动：`src/lib/filesWorkspace/persist.ts`（`PREVIEW_PANE_MAX_WIDTH` 520 → 720，`normalizePreviewPane` 钳制范围同步，
+  旧存档 520 及以下照常读取、不需要迁移）；
+  `src/components/files/FilesWorkspacePanel.tsx`（新增导出 `previewPaneMaxWidth(availableWidth) = max(280, min(720, 可用宽度 - 340))`，
+  `fitPreviewPaneWidth` 复用它，并把 `maxWidth` 传给检查器）；
+  `src/components/files/FilePreviewPane.tsx`（新增 `maxWidth` 属性：拖拽 `clampWidth`、`aria-valuemax`、键盘 `End`
+  全部收敛到 `min(720, 宿主可用宽度)`，不再出现「拖到 700 却只画出 520」的错位）；
+  `preview/preview.css`（查找框上限 320px → `min(420px, 55%)`，宽检查器里不再留一条死白）。
+- 效果与边界：720 是硬天花板，实际宽度仍由 `availableWidth - 340` 决定（列表不会被压到 340px 以下）；
+  窗格 <900px 仍走窗格内浮层抽屉；`availableWidth = 0` 时只返回硬天花板、渲染退回持久化宽度。
+- 验证：`FilePreviewPane.test.tsx`（23，新增「宿主上限收敛」用例：`maxWidth=560` 时 `aria-valuemax`/End/步进都收到 560）、
+  `FilesWorkspacePanel.previewPane.test.tsx`（9，`fit` 用例改为 600px→600、800px→720，并覆盖 `previewPaneMaxWidth`）、
+  `previewPanePersist.test.ts`（5）共 **37 passed**；`npm run typecheck` 除另一任务在途文件
+  `src/components/shelf/ShelfWorkspace.tsx`（22:42 被他人改动，TS6133 未使用导入）外无新增错误。
+- 静态走查：`harness.html` 增加 720px 组；`?metrics=1` 实测 720px 检查器 `HEAD=58 TABS=29 TOOLBAR=39 META=23`，
+  正文起点 **149px**（与 404/520 一致，工具栏仍是一行），截图 `inspector-720.png`。
+- 未覆盖：原生 WebView2 真机拖动到 720 的手感与 150%/200% DPI 下的观感。

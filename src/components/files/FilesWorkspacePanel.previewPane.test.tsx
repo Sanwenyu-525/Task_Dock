@@ -10,6 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { FsEntry } from "../../lib/bridge";
 
 const previewMock = vi.hoisted(() => ({
@@ -45,10 +46,12 @@ vi.mock("../../hooks/useLocale", () => ({
   }),
 }));
 // FilePane 懒加载：联动测试只关心「选择变化如何进入检查器」。
+// 检查器是嵌在目录窗格里的插槽（renderInspector），桩件按 1200px 窗格宽度渲染它。
 vi.mock("./FilePane", () => ({
   default: (props: {
     paneId: string;
     onPreviewSelectionChange?: (snapshot: unknown) => void;
+    renderInspector?: (availableWidth: number) => ReactNode;
   }) => (
     <div data-testid={`stub-pane-${props.paneId}`}>
       <button
@@ -63,11 +66,12 @@ vi.mock("./FilePane", () => ({
       >
         publish
       </button>
+      {props.renderInspector?.(1200)}
     </div>
   ),
 }));
 
-import FilesWorkspacePanel from "./FilesWorkspacePanel";
+import FilesWorkspacePanel, { fitPreviewPaneWidth, previewPaneMaxWidth } from "./FilesWorkspacePanel";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 import { FILE_WORKSPACE_SETTING_KEY } from "../../lib/filesWorkspace/persist";
@@ -215,6 +219,34 @@ describe("选择联动", () => {
     publish({ target: { ...target, paneId: "pane-2", name: "b.ts", path: "D:\\demo\\b.ts" }, summary: singleSummary }, "pane-2");
     expect(screen.getByText("a.ts")).toBeTruthy();
     expect(screen.queryByText("b.ts")).toBeNull();
+  });
+});
+
+describe("内嵌位置与宽度", () => {
+  it("检查器渲染在活动目录窗格内，不进入非活动窗格", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(screen.getByText("fw.inspector.toggle")).toBeTruthy());
+    fireEvent.click(screen.getByText("fw.inspector.toggle"));
+
+    const activePane = screen.getByTestId("stub-pane-pane-1");
+    expect(activePane.querySelector('[aria-label="fw.inspector.aria"]')).toBeTruthy();
+    expect(screen.getByTestId("stub-pane-pane-2").querySelector('[aria-label="fw.inspector.aria"]')).toBeNull();
+  });
+
+  it("`fitPreviewPaneWidth`：未实测 / 窄窗格 / 宽裕窗格分别收敛", () => {
+    // 尚未实测（首帧、jsdom）：按持久化值渲染，不假装成窄窗格。
+    expect(fitPreviewPaneWidth(360, 0)).toBe(360);
+    // 窗格 700px：把余量让给列表（700 - 340 = 360）。
+    expect(fitPreviewPaneWidth(520, 700)).toBe(360);
+    // 窗格窄到连 340px 列表都留不出：退回检查器最小宽度 280。
+    expect(fitPreviewPaneWidth(520, 380)).toBe(280);
+    // 窗格宽裕：先按持久化宽度，再受「列表 340px」与 720 硬天花板约束。
+    expect(fitPreviewPaneWidth(360, 1200)).toBe(360);
+    expect(fitPreviewPaneWidth(600, 1200)).toBe(600);
+    expect(fitPreviewPaneWidth(800, 1200)).toBe(720);
+    expect(previewPaneMaxWidth(1200)).toBe(720);
+    expect(previewPaneMaxWidth(700)).toBe(360);
+    expect(previewPaneMaxWidth(0)).toBe(720);
   });
 });
 

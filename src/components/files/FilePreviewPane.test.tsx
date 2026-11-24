@@ -240,8 +240,20 @@ describe("宽度调整", () => {
     expect(props.onCommitWidth).toHaveBeenLastCalledWith(400);
     fireEvent.keyDown(resizer, { key: "Home" });
     expect(props.onCommitWidth).toHaveBeenLastCalledWith(280);
+    // 没有宿主上限时按硬天花板 720；`aria-valuemax` 与之一致。
+    expect(resizer.getAttribute("aria-valuemax")).toBe("720");
     fireEvent.keyDown(resizer, { key: "End" });
-    expect(props.onCommitWidth).toHaveBeenLastCalledWith(520);
+    expect(props.onCommitWidth).toHaveBeenLastCalledWith(720);
+  });
+
+  it("宿主给了可用上限时，End / 拖拽 / aria 都收敛到该上限", async () => {
+    const { props } = renderPane({ width: 360, maxWidth: 560 });
+    const resizer = screen.getByRole("separator");
+    expect(resizer.getAttribute("aria-valuemax")).toBe("560");
+    fireEvent.keyDown(resizer, { key: "End" });
+    expect(props.onCommitWidth).toHaveBeenLastCalledWith(560);
+    fireEvent.keyDown(resizer, { key: "ArrowRight", shiftKey: true });
+    expect(props.onCommitWidth).toHaveBeenLastCalledWith(400);
   });
 
   it("窄窗抽屉模式不渲染拖拽条", () => {

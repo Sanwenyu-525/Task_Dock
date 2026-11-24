@@ -1,8 +1,8 @@
 # 文件工作区唯一功能登记表（Feature Registry）
 
-- 日期：2026-11-23（Asia/Shanghai）
-- 阶段：**R14 预览系统升级与检查器交付**（快速预览重做、Markdown 双模式、文件内搜索、右侧检查器；
-  Dev 自动化验证完成，原生验收未执行）
+- 日期：2026-11-24（Asia/Shanghai）
+- 阶段：**R14.2 检查器嵌入目录窗格**（沿用 R14 预览系统：快速预览重做、Markdown 双模式、文件内搜索；
+  R14.2 把检查器由「工作区右侧独立列」改为嵌进活动目录窗格；jsdom 全绿 + 静态样式走查，原生验收未执行）
 - 模块：`workspace/files`
 - 相关文档：[技术架构与数据模型](../architecture/files-workspace.md)、
   [测试矩阵](../testing/files-workspace.md)、[验收矩阵](../acceptance/files-workspace.md)
@@ -650,29 +650,54 @@ fsops::start_delete（任务收尾，整批一次）
   超过 160k 字符仍降级纯文本；文件类型图标与标签按语义色区分；不支持类型仍给信息头部与外部打开入口。
   Markdown 不再走通用代码高亮，改由 FW-PREVIEW-003 承担。
 
-#### FW-PREVIEW-002 右侧文件检查器 `P0` · `TESTING`
+#### FW-PREVIEW-002 目录内嵌文件检查器 `P0` · `TESTING`
 - 目的/场景：不打开弹窗也能持续查看当前选中文件的预览与完整元数据；多选给统计，不擅自预览第一个文件。
 - 现有（2026-11-23）：`FilePreviewPane.tsx`（预览 / 详细信息双视图、快捷操作、空态、挂起态）
   + `preview/FilePreviewContent.tsx`（与弹窗共用同一套类型组件）
   + `lib/filesWorkspace/previewSelection.ts`（纯函数：`resolvePreviewSelection` /
   `summarizePreviewSelection` / `buildPreviewSelection`）。
+- R14.2 归属（2026-11-24）：检查器不再占用工作区右侧的独立列，改为嵌进**活动目录窗格**——
+  `FilePane` 新增 `renderInspector(availableWidth)` 插槽，渲染在 `.fw-pane-body`（行）内的
+  `.fw-pane-content`（列）右侧，与列表共用窗格标签栏/工具栏/状态条和外框卡片。
+  `SplitRender` 只把插槽交给 `activePaneId` 对应窗格（非活动窗格拿到 `undefined`），
+  「同一时刻只有一个检查器实例」的约束不变；空窗格（未打开目录）同样有插槽，
+  避免开关状态与视觉不一致。
 - 选择联动：`FilePane` 在**活动窗格**发布选择快照（签名去重，目录轮询不重复推送）；
   `FilesWorkspacePanel` 只接受 `paneId === activePaneId` 的上报，非活动窗格晚到回调被忽略；
   选择权威仍是 `useFilesWorkspaceStore.selection`，没有第二套 selectedPaths。
 - 面板开关：工具栏眼睛按钮 / 更多菜单 / `Alt+P` 三个入口同一动作；回收站数据源明确提示不适用。
-- 宽度：拖拽 8px `ui-resizer` 命中带（280-520），键盘 ←/→ ±16、Shift ±40、Home/End 到边界、
-  Enter/双击复位 360；拖拽只改本地草稿，松开提交一次；窄内容区（<900px）改为右侧浮层抽屉，
-  不挤压主列表。
+- 宽度：拖拽 8px `ui-resizer` 命中带（280-720），键盘 ←/→ ±16、Shift ±40、Home/End 到边界、
+  Enter/双击复位 360；拖拽只改本地草稿，松开提交一次。**720 是硬天花板**，实际能拉多宽还要看窗格：
+  `previewPaneMaxWidth(availableWidth) = max(280, min(720, availableWidth - 340))` 同时喂给渲染宽度
+  （`fitPreviewPaneWidth`）、拖拽钳制和 `aria-valuemax`，所以不会出现「拖到 700 却只画出 520」的错位。
+  R14.2 起宽度基准是**窗格主体实测宽度**
+  （`FilePane` 内 ResizeObserver，4px 粒度、无检查器时不建观察者）：`fitPreviewPaneWidth`
+  先按「列表至少 340px」收敛，窄窗格（<900px）退回**窗格主体内**的浮层抽屉，不挤压列表；
+  `availableWidth = 0`（首帧 / jsdom）退回持久化宽度，不误判成窄窗格。
+- 选中操作条（R14.2）：绝对定位基准从窗格改为 `.fw-pane-content`，只在列表底部悬浮，
+  不再横跨检查器遮住它的底部操作。
+- 头部密度（R14.2）：检查器宽度回到 280-720px 后，`FileTextPreview` 工具栏（段按钮 + 查找 + 大小写/上下翻 + 换行/行号 + A-/A+ + 复制）原本会折成 3-4 行、`FileInfoHeader` 的 panel 元信息会因「大小 / · / 日期 / 路径」四项独立成行而撑到约 150px。现在：
+  段按钮/复制按钮/HUD 按钮的文字分别包进 `fw-preview-segment-label` / `fw-preview-copy-label` / `fw-preview-hud-label`，在**检查器**里隐藏文字只留图标（`aria-label` + `data-tip` 保留可访问名），查找框 `flex-basis` 140px、上限 `min(420px, 55%)`（跟着检查器宽度长，不留死白），工具栏 `gap`/`padding` 收紧 → 360/280px 两行、404px 起一行；
+  元信息把「大小 · 修改时间」收进 `fw-file-head-facts` 单行，再与路径并排（路径按剩余宽度截断，悬停看全文、详细信息页有完整路径），孤立的「·」不再出现；页签/头部/底部操作的内边距同步收紧，页签高度仍保持 24px；
+  无查询时不再渲染空的匹配计数。这些规则按**宿主类 `.fw-preview-pane`** 命中，不用容器查询（检查器宽度是动态的 280-720，阈值卡在边界会失效）。
+  实测顶部固定 chrome（头信息 + 页签 + 工具栏 + 编码条）：360px 为 **180px**，404-720px 为 **149px**。快速预览弹窗（`.fw-preview-dialog`）与其中的图片/PDF 缩放条保持带文字的原样式。
+- 预览内缩放条（R14.2）：`fw-preview-hud` / `fw-preview-pdf-zoom` 的按钮改 `white-space: nowrap` + `flex: 0 0 auto`，
+  HUD 容器自己 `flex-wrap: wrap` —— 修掉此前「适应窗口」被拆成「适应窗 / 口」、「原始比例」折成两行、
+  HUD 变高并盖住画面的问题；检查器里两个模式按钮只留图标（`aria-label` 保留全名）。
 - 详细信息：先用 `FsEntry` 即时展示，仅在切到该页时按路径调用一次 `fs_stat`（模块级 LRU 32），
   失败给出错误与重试；不新增 SQLite 表。
 - 持久化：`PersistedState.previewPane { open, width }`（旧数据缺失 → 关闭 + 360；
-  宽度钳制 280-520；损坏字段逐项回退）。
+  宽度钳制 280-720（旧存档里的 520 及以下照常读取）；损坏字段逐项回退）。
 - 快捷操作：打开（`fs_open`）、定位（`fs_reveal`）、复制路径、加入暂存架（文件）、
   固定目录（文件夹，`pinnedDirs`）。**文件收藏尚未实现，因此不渲染收藏按钮**。
 - 弹窗互斥：快速预览打开期间检查器主体替换为挂起提示，卸载侧栏预览内容，避免两个播放器/两份 PDF。
-- 测试：`FilePreviewPane.test.tsx`（10）、`FilesWorkspacePanel.previewPane.test.tsx`（7）、
+- 测试：`FilePreviewPane.test.tsx`（23，含上限随宿主收窄与 Home/End、`aria-valuemax` 同源）、
+  `FilePane.inspector.test.tsx`（3，R14.2 插槽位置 / 无插槽不留空占位 / 主体宽度上报）、
+  `FilesWorkspacePanel.previewPane.test.tsx`（9，含内嵌位置与 `fitPreviewPaneWidth` 收敛）、
   `previewSelection.test.ts`（9）、`previewPanePersist.test.ts`（5）。
 - 未完成：真实 Windows 下的拖拽宽度手感和高 DPI；文件收藏/标签（依赖 FW-FAV-002/FW-TAG-001）。
+  R14.2 的原生 WebView2 走查未执行（当时 1420 端口的 dev 实例属于另一个在途任务，
+  未抢占其窗口与数据），仅有 jsdom + 静态 CSS 走查证据。
 - 兼容：不新增设置键；旧备份/旧设置读取后保持「面板关闭」，不改变既有布局。
 
 #### FW-PREVIEW-003 Markdown 阅读 / 源码双模式 `P1` · `TESTING`

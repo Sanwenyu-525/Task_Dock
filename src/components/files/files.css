@@ -3654,7 +3654,7 @@ body.fw-resizing-row * {
 
 /* ── 右侧文件检查器（预览 / 详细信息）───────────────────────────────── */
 
-/* 主列表与检查器的主轴容器：检查器开启时横向溢出只发生在主列表内部，
+/* 主列表与检查器的主轴容器：检查器嵌入窗格主体，横向溢出只发生在窗格内部，
    不把整页推成横向滚动（否则检查器会随页面一起被滚走）。 */
 .fw-workarea-main {
   flex: 1 1 auto;
@@ -3663,15 +3663,24 @@ body.fw-resizing-row * {
   display: flex;
 }
 
-.fw-workarea.has-preview {
-  overflow: hidden;
+/* 窗格主体：文件列表（左）/ 内嵌检查器（右）。
+   检查器是目录窗格的一部分（R14.2），不再占用工作区右侧的独立列；
+   定位基准留给窄窗格里的浮层抽屉。 */
+.fw-pane-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  position: relative;
 }
 
-.fw-workarea.has-preview .fw-workarea-main {
-  overflow: auto;
-}
-
-.fw-workarea.is-preview-overlay {
+.fw-pane-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* 选中操作条是绝对定位浮层：基准是本窗格内容列，不覆盖内嵌检查器。 */
   position: relative;
 }
 
@@ -3683,31 +3692,31 @@ body.fw-resizing-row * {
   --ui-resizer-line: var(--border-subtle);
 }
 
+/* 内嵌检查器：窗格卡片已提供外框与圆角，这里不再画自己的边框/圆角。
+   背景与窗格同面，靠拖拽条的分隔线与自身头部边线区分。 */
 .fw-preview-pane {
   flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-subtle);
-  border-left: 0;
-  border-radius: var(--radius-card);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
   background: var(--surface-raised);
   overflow: hidden;
   container-type: inline-size;
   container-name: fw-inspector;
 }
 
-/* 窄内容区：不挤压主列表，改为浮在内容右侧的抽屉。 */
+/* 窄窗格（<900px）：不挤压列表，改为浮在窗格主体右侧的抽屉。
+   右缘贴住窗格内边界（由 .fw-pane 的 overflow 裁切），只补左/上/下三边与左侧圆角。 */
 .fw-preview-pane.is-overlay {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
   width: min(380px, 86%);
-  border-left: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  border-inline-end: 0;
+  border-start-start-radius: var(--radius-card);
+  border-end-start-radius: var(--radius-card);
   box-shadow: var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 22%));
   z-index: 6;
 }
@@ -3912,6 +3921,24 @@ body.fw-resizing-row * {
   .fw-preview-pane-actions .btn.sm {
     padding: 0 6px;
   }
+}
+
+/* 检查器（`aside.fw-preview-pane`，宽度 280-720px）的头部、页签、底部操作统一收紧内边距，
+   把省下的行高让给正文。按宿主类命中而不是容器查询：检查器宽度是动态的 280-720，
+   把阈值写成容器查询会在边界附近时紧时松（见 preview.css 同名说明）。快速预览弹窗不含该宿主类，保持原间距。 */
+.fw-preview-pane .fw-preview-pane-head {
+  padding: 6px 6px 4px 8px;
+}
+.fw-preview-pane .fw-preview-pane-tabs {
+  padding: 2px 6px;
+}
+.fw-preview-pane .fw-preview-pane-tab {
+  /* 22px 会低于 WCAG 2.5.8 的 24px 最小命中尺寸，只收内边距、不动高度。 */
+  height: 24px;
+  padding: 0 8px;
+}
+.fw-preview-pane .fw-preview-pane-actions {
+  padding: 4px 8px;
 }
 
 /* PDF 页码直达输入。 */
