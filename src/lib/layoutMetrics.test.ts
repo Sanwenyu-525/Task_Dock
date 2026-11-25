@@ -207,7 +207,9 @@ describe("工作空间项目页宽度契约（2026-11-17 P0 回归）", () => {
 
   it("项目页确实使用 inline-size 容器，防守规则必须保留", () => {
     expect(projectPanelSource).toContain("wb-project wb-project-empty ui-page-frame");
-    expect(projectPanelSource).toContain('className="wb-project ui-page-frame"');
+    // 沉浸模式（ADR-0013）把根 className 改成模板串，ui-page-frame 不能因此丢；
+    // 修饰类 `wb-project-immersive` 只能由有效沉浸态追加。
+    expect(projectPanelSource).toContain("`wb-project ui-page-frame${immersiveMode");
   });
 
   it("空态内容在可用空间居中且有 560–680px 最大宽度", () => {

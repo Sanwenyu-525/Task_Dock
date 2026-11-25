@@ -727,6 +727,197 @@ describe("WorkbenchShell", () => {
   });
 });
 
+// ── 沉浸式工作空间 P0（ADR-0013）──────────────────────────────────────────
+//
+// 壳层职责只有三件事：算有效沉浸态、在顶栏提供模式开关与「全局功能」召回、
+// 把有效态传给项目工作空间。偏好写库失败时不得显示假成功。
+
+describe("沉浸式工作空间（P0 / ADR-0013）", () => {
+  const PROJECT = {
+    id: "A",
+    name: "项目 A",
+    kind: "novel",
+    status: "active",
+    itemCount: 0,
+    taskLinkCount: 0,
+  };
+
+  function root(): HTMLElement {
+    const element = document.querySelector(".wb-root");
+    expect(element).toBeTruthy();
+    return element as HTMLElement;
+  }
+
+  function layoutPatch(): Record<string, unknown> {
+    const update = useSettingsStore.getState().update as unknown as {
+      mock: { calls: Array<[{ workbench_layout?: Record<string, unknown> }]> };
+    };
+    const call = update.mock.calls.at(-1)?.[0];
+    return (call?.workbench_layout ?? {}) as Record<string, unknown>;
+  }
+
+  /**
+   * 直接以「已选中项目 + workspace 路由」启动。
+   * `presentation` 传 null 模拟 v1 老配置（没有 workspacePresentation 字段）。
+   */
+  async function renderWorkspace(presentation: "global" | "immersive" | null): Promise<void> {
+    bridge.workspaceProjectList.mockResolvedValue({ projects: [PROJECT] });
+    useSettingsStore.setState({
+      settings: {
+        ...SETTINGS,
+        workspace_active_project: "A",
+        workbench_layout: {
+          version: presentation === null ? 1 : 2,
+          route: "workspace",
+          projectId: "A",
+          detailOpen: true,
+          navWidth: 224,
+          detailWidth: 320,
+          ...(presentation === null ? {} : { workspacePresentation: presentation }),
+        },
+      } as never,
+      // 真实设置 store 的 update 会写库并回填完整快照：这里用同语义替身，
+      // 让「点按钮 → 偏好落库 → 有效态变化」整条链路可断言。
+      update: vi.fn(async (patch: Record<string, unknown>) => {
+        const current = (useSettingsStore.getState().settings ?? {}) as Record<string, unknown>;
+        const next = { ...current, ...patch };
+        useSettingsStore.setState({ settings: next as never });
+        return next;
+      }) as never,
+    });
+    render(<WorkbenchShell />);
+    // 项目上下文恢复完成后再断言，避免与启动读竞态。
+    await waitFor(() =>
+      expect(screen.getByRole("combobox").textContent).toContain("项目 A"),
+    );
+  }
+
+  it("默认（global）停在项目工作空间也不进入沉浸：只出现入口按钮", async () => {
+    await renderWorkspace("global");
+    expect(root().hasAttribute("data-workspace-immersive")).toBe(false);
+    expect(screen.queryByRole("button", { name: "打开全局功能菜单" })).toBeNull();
+    // 全局导航仍在（Global 模式不改导航结构）。
+    expect(screen.getByRole("navigation", { name: "工作台功能导航" })).toBeTruthy();
+  });
+
+  it("点击入口：写入 workspacePresentation 并进入有效沉浸态", async () => {
+    await renderWorkspace("global");
+    fireEvent.click(screen.getByRole("button", { name: "沉浸模式" }));
+
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+    // 只改模式，不动 route / 项目 / 分栏（否则进出沉浸会顺带改布局）。
+    await waitFor(() => {
+      const patch = layoutPatch();
+      expect(patch.workspacePresentation).toBe("immersive");
+      expect(patch.route).toBe("workspace");
+      expect(patch.projectId).toBe("A");
+      expect(patch.navWidth).toBe(224);
+      expect(patch.detailWidth).toBe(320);
+    });
+    // 隐藏全局导航后仍有等价召回入口。
+    expect(screen.getByRole("button", { name: "打开全局功能菜单" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "退出沉浸" })).toBeTruthy();
+  });
+
+  it("v1 老配置（无 workspacePresentation）按 global 处理，界面不变", async () => {
+    await renderWorkspace(null);
+    expect(root().hasAttribute("data-workspace-immersive")).toBe(false);
+    // 迁移不制造噪音：没有写入失败/回退提示，只是按默认呈现。
+    expect(screen.getByRole("button", { name: "沉浸模式" })).toBeTruthy();
+  });
+
+  it("离开 workspace 自动回退全局导航，但偏好保留（回到项目再恢复）", async () => {
+    await renderWorkspace("immersive");
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "任务" }));
+    expect(await screen.findByTestId("tasks-panel")).toBeTruthy();
+
+    await waitFor(() => expect(root().hasAttribute("data-workspace-immersive")).toBe(false));
+    expect(screen.queryByRole("button", { name: "打开全局功能菜单" })).toBeNull();
+    // 偏好没被改写：回到工作空间仍按沉浸呈现。
+    const settings = useSettingsStore.getState().settings as {
+      workbench_layout: { workspacePresentation: string };
+    };
+    expect(settings.workbench_layout.workspacePresentation).toBe("immersive");
+    // 入口本身不随路由消失：用户在任务页也能看到并再次进入。
+    expect(screen.getByRole("button", { name: "沉浸模式" })).toBeTruthy();
+  });
+
+  it("非 workspace 路由点入口：既落偏好也把用户带到项目工作空间", async () => {
+    await renderWorkspace("global");
+    fireEvent.click(screen.getByRole("button", { name: "任务" }));
+    expect(await screen.findByTestId("tasks-panel")).toBeTruthy();
+
+    // 文件/任务/首页这类页面同样能看到切换入口（否则用户找不到开关）。
+    fireEvent.click(screen.getByRole("button", { name: "沉浸模式" }));
+
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+    expect(screen.getByRole("button", { name: "退出沉浸" })).toBeTruthy();
+    expect(layoutPatch().workspacePresentation).toBe("immersive");
+  });
+
+  it("沉浸态「全局功能」菜单复用注册中心，可直接召回并撤销沉浸", async () => {
+    await renderWorkspace("immersive");
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "打开全局功能菜单" }));
+    const menu = await screen.findByRole("menu");
+    const labels = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["任务", "Agent"]));
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "任务" }));
+    expect(await screen.findByTestId("tasks-panel")).toBeTruthy();
+    await waitFor(() => expect(root().hasAttribute("data-workspace-immersive")).toBe(false));
+  });
+
+  it("写入失败：不显示假成功，仍是 Global 呈现", async () => {
+    await renderWorkspace("global");
+    const update = useSettingsStore.getState().update as unknown as ReturnType<typeof vi.fn>;
+    update.mockRejectedValueOnce(new Error("数据库繁忙"));
+
+    fireEvent.click(screen.getByRole("button", { name: "沉浸模式" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+
+    expect(root().hasAttribute("data-workspace-immersive")).toBe(false);
+    expect(screen.getByRole("button", { name: "沉浸模式" })).toBeTruthy();
+  });
+
+  it("全局菜单提供 Profile 专属快速创建，并预选当前项目类型", async () => {
+    await renderWorkspace("immersive");
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "打开全局功能菜单" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "新建「小说」项目" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "新建项目" });
+    // 预选不等于锁定：类型仍可改，但默认就是当前 Profile，避免从通用入口重选。
+    expect(within(dialog).getByRole("combobox", { name: "项目类型" }).textContent).toContain("小说");
+  });
+
+  it("全局菜单「最近访问」显示本机记录过的入口", async () => {
+    window.localStorage.setItem(
+      "taskdock.workbench.recentFeatures.v1",
+      JSON.stringify(["agents"]),
+    );
+    await renderWorkspace("immersive");
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+
+    fireEvent.click(screen.getByRole("button", { name: "打开全局功能菜单" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "最近访问 · Agent" })).toBeTruthy();
+  });
+
+  it("快捷键事件走同一条 togglePresentation 路径", async () => {
+    await renderWorkspace("global");
+    window.dispatchEvent(new CustomEvent("taskdock:workbench-immersive-toggle"));
+    await waitFor(() => expect(layoutPatch().workspacePresentation).toBe("immersive"));
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+  });
+});
+
 describe("WorkbenchShell 创建幂等（§九 参数摘要派生 requestId）", () => {
   beforeEach(() => {
     bridge.projectCreate.mockClear();

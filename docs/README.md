@@ -34,6 +34,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 模块职责、数据与安全 | [ARCHITECTURE](ARCHITECTURE.md) 对应模块；有专题文档则优先读专题、再补总览交叉约束 |
 | 为什么这样设计 | [ADR 索引](adr/README.md)；只读相关决策，Proposed 不等于 Accepted |
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
+| 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
 
 ## 模块入口
 
@@ -47,6 +48,8 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 剪贴板 | `docs/clipboard/` 下按安全、架构、测试专题检索；总览在 ARCHITECTURE「智能剪贴板」 |
 | Agent 接入与导航 | [适配器](AGENT_ADAPTERS.md)、[覆盖矩阵](../AGENT_COVERAGE_MATRIX.md)、[导航矩阵](../APP_NAVIGATION_MATRIX.md) |
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |
+| 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0/P1 已实施，P2 部分） |
+| AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；领域模型、六模块、响应式、测试与开发提示词 |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |

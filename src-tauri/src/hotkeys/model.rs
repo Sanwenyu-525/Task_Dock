@@ -169,6 +169,12 @@ pub const ACTIONS: &[ActionDef] = &[
         "应用内：完整模式下切到设置页",
         "Ctrl+0",
     ),
+    app(
+        "toggle_workbench_immersive",
+        "切换工作空间呈现模式",
+        "应用内：完整模式下切换项目工作空间的沉浸 / 全局导航（需已选中项目）",
+        "Ctrl+Shift+I",
+    ),
 ];
 
 pub fn find_def(action: &str) -> Option<&'static ActionDef> {
@@ -508,6 +514,19 @@ mod tests {
             "Ctrl+0"
         );
         assert!(find_def("switch_tab_apps").is_none());
+    }
+
+    #[test]
+    fn immersive_toggle_is_app_local_and_default_bound() {
+        // P1：沉浸切换是应用内动作（不抢系统级热键），且默认组合不与已有动作冲突
+        // （冲突由 `defaults_are_complete_and_unique` 统一校验）。
+        let binding = default_bindings(true)
+            .into_iter()
+            .find(|binding| binding.action == "toggle_workbench_immersive")
+            .expect("沉浸切换动作必须登记在 ACTIONS");
+        assert_eq!(binding.scope, HotkeyScope::AppLocal);
+        assert_eq!(binding.accelerator, "Ctrl+Shift+I");
+        assert!(binding.enabled);
     }
 
     #[test]

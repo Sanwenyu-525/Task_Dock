@@ -560,6 +560,15 @@ pub fn validate_setting(key: &str, v: &serde_json::Value) -> AppResult<()> {
                     ));
                 }
             }
+            // 工作台呈现模式（ADR-0013，v2 新增）：字段可缺失以兼容 v1 老配置；
+            // 一旦出现只接受两个枚举，避免把任意字符串灌进设置表。
+            if let Some(presentation) = obj.get("workspacePresentation") {
+                enum_of(
+                    presentation,
+                    "workbench_layout.workspacePresentation",
+                    &["global", "immersive"],
+                )?;
+            }
             // 宽度按字段分别校验：导航栏与详情栏的合法区间不同，
             // 必须与前端 `src/lib/workbenchLayout.ts` 的常量保持一致，
             // 否则前端归一化出的合法值会被后端拒收（表现为“保存失败 + 宽度回退”）。
@@ -1118,8 +1127,7 @@ mod tests {
     /// 设置页「诊断与日志」可直接修改这四项；白名单缺失会让 update_settings 报
     /// “未知设置键”，并让诊断中心记录一次真实的 IPC 失败。
     #[test]
-    fn agent_retention_and_perf_settings_are_allowlisted() {
-        for key in [
+    fn agent_retention_and_perf_settings_are_allowlisted() {        for key in [
             "agent_event_retention_days",
             "agent_event_max_rows",
             "agent_event_archive",
@@ -1355,6 +1363,44 @@ mod tests {
         assert_eq!(Settings::default().workbench_layout, serde_json::Value::Null);
     }
 
+    /// 呈现模式（ADR-0013 / workbench_layout v2）：缺失兼容 v1，出现时只接受两个枚举。
+    #[test]
+    fn workbench_layout_presentation_is_enum_checked() {
+        let layout = |presentation: serde_json::Value| {
+            serde_json::json!({
+                "version": 2,
+                "route": "workspace",
+                "workspacePresentation": presentation
+            })
+        };
+
+        // 字段缺失：v1 老配置继续可写，不能因为新枚举缺省就拒收。
+        assert!(validate_setting(
+            "workbench_layout",
+            &serde_json::json!({ "version": 1, "route": "home" })
+        )
+        .is_ok());
+        for allowed in ["global", "immersive"] {
+            assert!(validate_setting("workbench_layout", &layout(serde_json::json!(allowed))).is_ok());
+        }
+        // 大小写不符 / 空串 / 数字 / 布尔 / 对象 / 数组一律拒绝，且错误信息带字段路径。
+        for invalid in [
+            serde_json::json!("Immersive"),
+            serde_json::json!(""),
+            serde_json::json!(1),
+            serde_json::json!(true),
+            serde_json::json!({ "mode": "immersive" }),
+            serde_json::json!([]),
+        ] {
+            let err = validate_setting("workbench_layout", &layout(invalid))
+                .expect_err("非法 workspacePresentation 必须拒绝");
+            assert!(
+                err.to_string().contains("workspacePresentation"),
+                "错误信息必须包含字段路径，实际: {err}"
+            );
+        }
+    }
+
     /// 工作台分栏宽度：navWidth 与 detailWidth 的合法区间不同，必须按字段分别校验。
     /// 契约（与前端 `src/lib/workbenchLayout.ts` 常量一一对应）：
     /// navWidth 72–320、detailWidth 260–480，两端点都必须接受。
@@ -1418,14 +1464,20 @@ mod tests {
     /// 错误信息必须写明该字段自己的范围（前端据此区分是哪一个字段被拒）。
     #[test]
     fn workbench_layout_width_error_message_names_own_range() {
+        // 2026-11-25：本条断言仍停留在旧契约（navWidth 下限 96），而实现早已按
+        // ADR-0013 前的一次收敛改为 72（图标轨），导致提交内自带一条红灯。
+        // 这里按当前契约取 71（真正的越界值），并断言新范围 72。
         let nav_err = validate_setting(
             "workbench_layout",
-            &serde_json::json!({ "version": 1, "route": "home", "navWidth": 95 }),
+            &serde_json::json!({ "version": 1, "route": "home", "navWidth": 71 }),
         )
-        .expect_err("navWidth=95 必须被拒绝");
+        .expect_err("navWidth=71 必须被拒绝");
         let nav_msg = nav_err.to_string();
         assert!(nav_msg.contains("navWidth"), "错误信息必须点名字段：{nav_msg}");
-        assert!(nav_msg.contains("96") && nav_msg.contains("320"), "错误信息必须写明范围：{nav_msg}");
+        assert!(
+            nav_msg.contains("72") && nav_msg.contains("320"),
+            "错误信息必须写明范围：{nav_msg}"
+        );
         assert!(!nav_msg.contains("800"), "不得残留旧范围 800：{nav_msg}");
 
         let detail_err = validate_setting(

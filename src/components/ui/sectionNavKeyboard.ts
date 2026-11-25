@@ -6,8 +6,25 @@ const NAV_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "En
 
 export type NavKey = (typeof NAV_KEYS)[number];
 
+/** 导航轨道方向：横向（模块条）或纵向（侧栏列表）。 */
+export type SectionNavOrientation = "horizontal" | "vertical";
+
 export function isNavKey(key: string): key is NavKey {
   return (NAV_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * 按呈现方向挑选移动键：横向轨道四个方向键都推进列表（沿用旧 `moveNavFocus`
+ * 行为，`↑/↓` 也能左右走）；纵向列表只认 `↑/↓`，`←/→` 留给宿主页面或滚动容器，
+ * 避免在侧栏里按下左右键就把焦点跳到别的模块。
+ */
+export function isNavKeyForOrientation(
+  key: string,
+  orientation: SectionNavOrientation,
+): key is NavKey {
+  if (!isNavKey(key)) return false;
+  if (orientation !== "vertical") return true;
+  return key === "ArrowUp" || key === "ArrowDown" || key === "Home" || key === "End";
 }
 
 /**

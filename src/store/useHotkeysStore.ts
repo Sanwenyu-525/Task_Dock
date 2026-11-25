@@ -13,6 +13,7 @@ import { errorMessage, invokeCommand } from "../lib/errors";
 import { useSettingsStore } from "./useSettingsStore";
 import { TAB_ORDER, useUiStore } from "./useUiStore";
 import { resolveWindowMode } from "../lib/windowMode";
+import { WORKBENCH_IMMERSIVE_TOGGLE_EVENT } from "../lib/workbenchLayout";
 import { isWorkbenchHost } from "../lib/windowHost";
 import type { Tab } from "./useUiStore";
 import {
@@ -207,6 +208,13 @@ export function applyHotkeyAction(action: string): boolean {
     const tab = TAB_ACTIONS[action];
     if (!tab) return false;
     ui.setTab(tab);
+    return true;
+  }
+  // P1 呈现模式切换（ADR-0013）：运行时只派发事件，由工作空间外壳消费。
+  // 非完整模式（小组件/快速捕获）没有工作空间外壳，明确返回 false 表示未处理。
+  if (action === "toggle_workbench_immersive") {
+    if (!isFullMode()) return false;
+    window.dispatchEvent(new CustomEvent(WORKBENCH_IMMERSIVE_TOGGLE_EVENT));
     return true;
   }
   return false;

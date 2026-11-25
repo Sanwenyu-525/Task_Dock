@@ -83,6 +83,18 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-primary);
 }
 
+/* 沉浸模式（ADR-0013）：全局导航与拖拽条同时让位，nav/res 两列归零。
+   顶栏、工作区、状态栏仍跨全宽；右侧上下文栏与工作篮由 `.wb-workarea`
+   自己负责，不在这里改动。不用负边距抵消旧宽度，也不留空白列。 */
+.wb-root[data-workspace-immersive="true"] {
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+
+.wb-root[data-workspace-immersive="true"] .wb-nav,
+.wb-root[data-workspace-immersive="true"] .wb-resizer-nav {
+  display: none;
+}
+
 /* ── 左侧全局导航（唯一注册中心驱动）────────────────────────────────── */
 .wb-nav {
   grid-area: nav;
@@ -3158,25 +3170,142 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
      这里只保留窗口级顶栏收纳、搜索收窄与窗口控制。 */
 }
 
-/* 档位 1（full，≥1100）：搜索字段脱离右侧动作簇，水平中心锚定在窗口 40%。
+/* 档位 1（full，≥1100）：搜索字段脱离右侧动作簇，水平中心锚定。
    绝对定位以顶栏为基准，transform 负责回中；字段仍是下拉层锚点——
    Popover/floating-ui 按实时 getBoundingClientRect 定位，含 transform。
-   脱流后 flex-basis 不再生效，宽度按「不压左侧品牌/项目选择器」自适应：
-   左簇末端 ≈ 16 + 108(品牌) + 12 + 180(项目选择器) + 12 = 328px，留 8px 余隙
-   → 左缘 = 40vw − w/2 ≥ 336 → w = min(392, 80vw − 672)。右簇（创建 +
-   窗口控制 ≈ 370px）在该档恒有富余，不构成约束。 */
+   脱流后 flex-basis 不再生效，宽度按「不压左侧簇」自适应：
+   左簇末端 = 16 + 108(品牌) + 12 + 180(项目选择器) + 12 + 模式开关。
+   模式开关在 1100–1399 只显示两个图标（约 68px），左簇末端 ≈ 396px；
+   1400 起恢复文字（约 188px），左簇末端 ≈ 516px。搜索中心因此分两档右移，
+   保证左缘始终留出 8px 余隙——旧公式只算了品牌与项目选择器，P0 模式开关
+   加入后会在 1200–1500 窗口压住开关，导致「退出沉浸」不可点击。 */
 @media (min-width: 1100px) {
   .wb-topbar {
     position: relative;
   }
   .wb-search-field {
     position: absolute;
-    left: 40%;
+    left: 45%;
     transform: translateX(-50%);
     width: min(var(--layout-search-max, 392px), calc(80vw - 672px));
+  }
+}
+@media (min-width: 1400px) {
+  .wb-search-field {
+    left: 55%;
   }
 }
 /* 长路径/URL 不撑破网格（页面若已自行处理，这里是统一兜底） */
 .wb-route :is(pre, code) {
   overflow-wrap: anywhere;
+}
+
+/* ── 顶栏呈现模式开关 + 全局功能召回（ADR-0013）────────────────────────────
+ * 只在项目工作空间出现；无项目或离开 workspace 时不占位，避免窄窗挤压
+ * 项目选择器与窗口控制。全局功能按钮与图标按钮同语言（无框、悬停才有底）。 */
+.wb-topbar-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wb-global-features {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.wb-global-features:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wb-global-features:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 窄窗口只留图标：名称收进 aria-label，菜单语义不依赖可见文字。
+   1400px 起才恢复文字，与搜索字段右移档位同步，避免文字态压住搜索框。 */
+@media (max-width: 1399px) {
+  .wb-global-features-label {
+    display: none;
+  }
+
+  .wb-global-features {
+    padding: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-global-features {
+    transition: none;
+  }
+}
+/* 沉浸模式开关：与「全局功能」同一条胶囊语言，宽窗口带文字、窄窗口只留图标。
+ * 入口只在「已选项目」时出现，不依赖当前路由（文件/任务页也要能找到）。
+ * 文字态同样从 1400px 起恢复，和上方全局功能按钮同步。 */
+.wb-mode-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.wb-mode-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.wb-mode-btn.is-on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.wb-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wb-mode-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@media (max-width: 1399px) {
+  .wb-mode-btn-label {
+    display: none;
+  }
+
+  .wb-mode-btn {
+    padding: 0 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-mode-btn {
+    transition: none;
+  }
 }

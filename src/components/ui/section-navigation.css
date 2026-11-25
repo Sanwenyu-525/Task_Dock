@@ -95,6 +95,41 @@
   font-size: 12px;
 }
 
+/* ── 纵向轨道（沉浸模式专属侧栏）───────────────────────────────────────
+ * 只把 `flex-direction` 改成 column 会得到一个「贴着旧轨道背景的窄条」：
+ * 纵向还要求占满侧栏宽度、纵向滚动、项左对齐，滚动交给导航自身而不是整页。
+ * 默认横向规则完全不变，既有调用方不传 orientation 即维持原样。 */
+.section-nav[data-orientation="vertical"] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.section-nav[data-orientation="vertical"] .section-nav-item {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: start;
+}
+
+.section-nav[data-orientation="vertical"] .section-nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.section-nav[data-orientation="vertical"][data-size="sm"] .section-nav-item {
+  min-height: 30px;
+  padding-inline: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .section-nav-item {
     transition: none;

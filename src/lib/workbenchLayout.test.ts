@@ -2,7 +2,20 @@
 //!
 //! 这些用例锁定「旧数据能读、坏配置不白屏、用户偏好不被静默扩大」三条底线。
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// 写入链测试要碰真实 `useSettingsStore`，因此把 bridge 换成可控替身：
+// 读侧返回 store 里的当前设置，写侧按补丁合并，失败用例可注入一次 reject。
+const bridge = vi.hoisted(() => ({
+  getSettings: vi.fn(async () => ({})),
+  updateSettings: vi.fn(async (patch: Record<string, unknown>) => ({ ...patch })),
+  applyMode: vi.fn(async () => {}),
+  applyWindowMaterial: vi.fn(async () => {}),
+  applyWindowRadius: vi.fn(async () => {}),
+}));
+
+vi.mock("./bridge", () => bridge);
+
 import {
   WORKBENCH_DETAIL_WIDTH_MAX,
   WORKBENCH_DETAIL_WIDTH_MIN,
@@ -10,16 +23,21 @@ import {
   WORKBENCH_NAV_WIDTH_MAX,
   WORKBENCH_NAV_WIDTH_MIN,
   WORKBENCH_NAV_WIDTH_RAIL,
+  __resetWorkbenchLayoutWritesForTests,
   defaultWorkbenchLayout,
   hasStoredWorkbenchLayout,
+  isEffectiveImmersive,
   isWorkbenchRoute,
   normalizeProjectId,
   normalizeWorkbenchLayout,
   resolveWorkbenchNavPresentation,
   resolveWorkbenchNavWidth,
   selectWorkbenchLayout,
+  setWorkbenchNavWidth,
+  setWorkbenchPresentation,
   shouldCompactWorkbenchNavLabels,
 } from "./workbenchLayout";
+import { useSettingsStore } from "../store/useSettingsStore";
 
 describe("workbenchLayout", () => {
   it("缺失/损坏输入回退默认值且不抛错", () => {
@@ -49,6 +67,7 @@ describe("workbenchLayout", () => {
       detailOpen: false,
       navWidth: 260,
       detailWidth: 360,
+      workspacePresentation: "global",
     });
   });
 
@@ -196,5 +215,144 @@ describe("workbenchLayout", () => {
     expect(selectWorkbenchLayout(settings).route).toBe("history");
     expect(hasStoredWorkbenchLayout(settings)).toBe(true);
     expect(hasStoredWorkbenchLayout({})).toBe(false);
+  });
+});
+
+// ── 呈现模式偏好（ADR-0013 / v1 → v2）────────────────────────────────────
+//
+// 底线：v1 老配置升级后界面不变（默认 global）、模式只控制呈现、写入串行不丢字段。
+
+describe("workspacePresentation（v2）", () => {
+  beforeEach(() => {
+    __resetWorkbenchLayoutWritesForTests();
+    // 后端写入返回「完整快照」：与真实 `update_settings` 语义一致，
+    // 这样串行读-改-写用例才能验证字段没有被旧快照吞掉。
+    bridge.updateSettings.mockImplementation(async (patch: Record<string, unknown>) => ({
+      ...((useSettingsStore.getState().settings ?? {}) as Record<string, unknown>),
+      ...patch,
+    }));
+  });
+
+  afterEach(() => {
+    useSettingsStore.setState({ settings: null });
+    bridge.updateSettings.mockReset();
+  });
+
+  function seedLayout(layout: Record<string, unknown> | undefined): void {
+    useSettingsStore.setState({ settings: { workbench_layout: layout } as never });
+  }
+
+  it("LYT-01/02：v1 配置迁移 v2，旧字段保留、模式补 global 且不算丢弃", () => {
+    const result = normalizeWorkbenchLayout({
+      version: 1,
+      route: "tasks",
+      projectId: "p1",
+      detailOpen: false,
+      navWidth: 264,
+      detailWidth: 360,
+    });
+    expect(result.migrated).toBe(true);
+    expect(result.source).toBe("settings");
+    expect(result.dropped).toBe(0);
+    expect(result.config).toEqual({
+      version: WORKBENCH_LAYOUT_VERSION,
+      route: "tasks",
+      projectId: "p1",
+      detailOpen: false,
+      navWidth: 264,
+      detailWidth: 360,
+      workspacePresentation: "global",
+    });
+  });
+
+  it("LYT-03/04：v2 的 global / immersive 原样保留", () => {
+    for (const presentation of ["global", "immersive"] as const) {
+      const result = normalizeWorkbenchLayout({
+        version: 2,
+        route: "workspace",
+        workspacePresentation: presentation,
+      });
+      expect(result.migrated).toBe(false);
+      expect(result.config.workspacePresentation).toBe(presentation);
+    }
+  });
+
+  it("LYT-05/06：非法枚举与错误类型回退 global，并计入 dropped", () => {
+    for (const raw of ["Immersive", "", 1, true, {}, []]) {
+      const result = normalizeWorkbenchLayout({
+        version: 2,
+        route: "workspace",
+        workspacePresentation: raw,
+      });
+      expect(result.config.workspacePresentation).toBe("global");
+      expect(result.dropped).toBeGreaterThan(0);
+    }
+  });
+
+  it("有效沉浸态只由偏好 + 路由 + 已选项目三者共同派生", () => {
+    expect(isEffectiveImmersive("immersive", "workspace", true)).toBe(true);
+    // 离开 workspace（全局功能召回）自动失效，但偏好不变。
+    expect(isEffectiveImmersive("immersive", "tasks", true)).toBe(false);
+    // 无项目：不能进入沉浸，回退全局导航。
+    expect(isEffectiveImmersive("immersive", "workspace", false)).toBe(false);
+    // 偏好 global：即使停在项目里也保留全局导航。
+    expect(isEffectiveImmersive("global", "workspace", true)).toBe(false);
+  });
+
+  it("LYT-07：setWorkbenchPresentation 只改模式，不动 route/项目/宽度", async () => {
+    seedLayout({
+      version: 2,
+      route: "workspace",
+      projectId: "p1",
+      detailOpen: false,
+      navWidth: 264,
+      detailWidth: 360,
+      workspacePresentation: "global",
+    });
+    await setWorkbenchPresentation("immersive");
+    const layout = selectWorkbenchLayout(useSettingsStore.getState().settings);
+    expect(layout.workspacePresentation).toBe("immersive");
+    expect(layout.version).toBe(WORKBENCH_LAYOUT_VERSION);
+    expect(layout.route).toBe("workspace");
+    expect(layout.projectId).toBe("p1");
+    expect(layout.detailOpen).toBe(false);
+    expect(layout.navWidth).toBe(264);
+    expect(layout.detailWidth).toBe(360);
+  });
+
+  it("LYT-08：连续模式与宽度写入串行落库，字段不互相覆盖", async () => {
+    seedLayout({
+      version: 1,
+      route: "workspace",
+      projectId: "p1",
+      detailOpen: true,
+      navWidth: 200,
+      detailWidth: 304,
+    });
+    // 不 await 第一条，模拟用户快速连点模式按钮并同时拖动分栏。
+    const first = setWorkbenchPresentation("immersive");
+    const second = setWorkbenchNavWidth(240);
+    await Promise.all([first, second]);
+    const layout = selectWorkbenchLayout(useSettingsStore.getState().settings);
+    expect(layout.workspacePresentation).toBe("immersive");
+    expect(layout.navWidth).toBe(240);
+    expect(layout.route).toBe("workspace");
+    expect(layout.projectId).toBe("p1");
+    expect(layout.detailOpen).toBe(true);
+  });
+
+  it("LYT-09：一次写入失败后，写入链仍可继续", async () => {
+    seedLayout({ version: 2, route: "workspace", workspacePresentation: "global" });
+    bridge.updateSettings.mockRejectedValueOnce(new Error("数据库繁忙"));
+    await expect(setWorkbenchPresentation("immersive")).rejects.toThrow("数据库繁忙");
+    // 失败不制造假成功：偏好仍是 global。
+    expect(
+      selectWorkbenchLayout(useSettingsStore.getState().settings).workspacePresentation,
+    ).toBe("global");
+    // 后续写入不被前一次失败毒化。
+    await expect(setWorkbenchPresentation("immersive")).resolves.toBeUndefined();
+    expect(
+      selectWorkbenchLayout(useSettingsStore.getState().settings).workspacePresentation,
+    ).toBe("immersive");
   });
 });

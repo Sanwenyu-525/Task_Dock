@@ -22,6 +22,7 @@ function renderNav(overrides?: {
   activeId?: string;
   onSelect?: (id: string) => void;
   items?: SectionNavItem[];
+  orientation?: "horizontal" | "vertical";
 }) {
   const onSelect = overrides?.onSelect ?? vi.fn();
   const view = render(
@@ -30,6 +31,7 @@ function renderNav(overrides?: {
       activeId={overrides?.activeId ?? "overview"}
       onSelect={onSelect}
       aria-label="工作空间模块"
+      orientation={overrides?.orientation}
     />,
   );
   return { onSelect, ...view };
@@ -97,5 +99,81 @@ describe("SectionNavigation", () => {
     for (const button of buttons) {
       expect(button.getAttribute("tabindex")).toBeNull();
     }
+  });
+});
+
+describe("SectionNavigation（vertical）", () => {
+  it("纵向轨道带 data-orientation，默认仍是 horizontal", () => {
+    renderNav();
+    expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("horizontal");
+    cleanup();
+    renderNav({ orientation: "vertical" });
+    expect(screen.getByRole("navigation").getAttribute("data-orientation")).toBe("vertical");
+    // 语义不变：仍是 nav landmark + aria-current=page。
+    expect(screen.getAllByRole("button")[0].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("↑/↓ 只移动焦点，跳过长文本 disabled 项且不激活", () => {
+    const { onSelect } = renderNav({ orientation: "vertical" });
+    const nav = screen.getByRole("navigation");
+    screen.getByRole("button", { name: "概览" }).focus();
+    fireEvent.keyDown(nav, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "开发事项" }));
+    // 再下移：仓库与风险 disabled，越过它落到「设置」
+    fireEvent.keyDown(nav, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "设置" }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("纵向 Home / End 移到首末项", () => {
+    const { onSelect } = renderNav({ orientation: "vertical" });
+    const nav = screen.getByRole("navigation");
+    screen.getByRole("button", { name: "开发事项" }).focus();
+    fireEvent.keyDown(nav, { key: "End" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "设置" }));
+    fireEvent.keyDown(nav, { key: "Home" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "概览" }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("纵向 ←/→ 不劫持焦点（留给宿主页面）", () => {
+    const { onSelect } = renderNav({ orientation: "vertical" });
+    const nav = screen.getByRole("navigation");
+    const first = screen.getByRole("button", { name: "概览" });
+    first.focus();
+    fireEvent.keyDown(nav, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(nav, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(first);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("Enter / Space 不自行切换，激活仍走原生 click", () => {
+    const { onSelect } = renderNav({ orientation: "vertical" });
+    const nav = screen.getByRole("navigation");
+    const second = screen.getByRole("button", { name: "开发事项" });
+    second.focus();
+    fireEvent.keyDown(nav, { key: "Enter" });
+    fireEvent.keyDown(nav, { key: " " });
+    expect(onSelect).not.toHaveBeenCalled();
+    // 原生 button 的激活语义：click 才触发 onSelect。
+    fireEvent.click(second);
+    expect(onSelect).toHaveBeenCalledWith("items");
+  });
+
+  it("纵向仍可复用 sm 尺寸（小说二级子导航）", () => {
+    renderNav({
+      orientation: "vertical",
+      items: [
+        { id: "characters", label: "人物" },
+        { id: "worldview", label: "世界观" },
+      ],
+      activeId: "worldview",
+    });
+    const nav = screen.getByRole("navigation");
+    expect(nav.getAttribute("data-orientation")).toBe("vertical");
+    expect(screen.getByRole("button", { name: "世界观" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
   });
 });

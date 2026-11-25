@@ -13,8 +13,11 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import globalStyles from "../styles.css?raw";
+import { WorkbenchDetailHostProvider } from "./pageDetail";
 
 const bridge = vi.hoisted(() => ({
   agentSnapshot: vi.fn(),
@@ -193,15 +196,27 @@ function resetContext(layout: WorkspaceLayoutConfig) {
   });
 }
 
+function DetailHostShell({ node }: { node: ReactNode }) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return (
+    <WorkbenchDetailHostProvider host={host}>
+      <div data-testid="wb-detail-host" ref={setHost} />
+      {node}
+    </WorkbenchDetailHostProvider>
+  );
+}
+
 function renderPanel(options?: {
   kind?: WorkspaceKind;
   layout?: WorkspaceLayoutConfig;
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
+  immersiveMode?: boolean;
+  withDetailHost?: boolean;
 }) {
   const kind = options?.kind ?? "novel";
   const profile = WORKSPACE_PROFILES[kind];
   resetContext(options?.layout ?? defaultLayout(profile));
-  const view = render(
+  const node = (
     <ProjectWorkspacePanel
       project={project(kind)}
       devProjects={[]}
@@ -213,7 +228,11 @@ function renderPanel(options?: {
       onCreateProject={() => undefined}
       moduleRequest={options?.moduleRequest ?? null}
       onNotice={() => undefined}
-    />,
+      immersiveMode={options?.immersiveMode}
+    />
+  );
+  const view = render(
+    options?.withDetailHost ? <DetailHostShell node={node} /> : node,
   );
   return view;
 }
@@ -494,5 +513,205 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
 
     expect(within(primaryNav()).queryByRole("button", { name: "编辑模块布局" })).toBeNull();
     expect(screen.getByRole("button", { name: "编辑模块布局" })).toBeTruthy();
+  });
+});
+
+// ── 沉浸模式专属导航（ADR-0013 P0）──────────────────────────────────────
+//
+// 只换导航呈现：纵向侧栏 + 隐藏横向模块条；切换事务、正文 flush、模块落库
+// 仍必须走 ProjectWorkspacePanel 的 switchModule / switchGroup。
+
+describe("沉浸模式专属导航", () => {
+  function sidebar() {
+    return screen.getByRole("complementary", { name: "项目专属导航" });
+  }
+
+  it("小说沉浸态：纵向分组侧栏替代横向模块条", async () => {
+    renderPanel({ immersiveMode: true });
+
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+    expect(within(aside).getByText("小说工作空间")).toBeTruthy();
+    // 横向一级模块条整体收起，不出现双导航。
+    expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
+    // 一级分组仍固定在五个入口，默认概览。
+    const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
+    expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "概览",
+      "正文",
+      "设定",
+      "推进",
+      "项目设置",
+    ]);
+    expect(currentOf(groups)).toEqual(["概览"]);
+    // 专属侧栏的 nav 仍是纵向轨道（SectionNavigation vertical 契约）。
+    expect(screen.queryByRole("navigation", { name: /子模块$/ })).toBeNull();
+  });
+
+  it("沉浸态点击分组仍走 switchGroup：设定展开二级并落到人物", async () => {
+    renderPanel({ immersiveMode: true });
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+
+    fireEvent.click(within(aside).getByRole("button", { name: "设定" }));
+    await waitFor(() => expect(activeModule()).toBe("characters"));
+    expect(moduleApi.saveModule).toHaveBeenCalledWith("characters");
+
+    const sub = await screen.findByRole("navigation", { name: "设定子模块" });
+    expect(sub.getAttribute("data-orientation")).toBe("vertical");
+    expect(currentOf(sub)).toEqual(["人物"]);
+  });
+
+  it("沉浸态二级子模块点击走 switchModule 并保存 activeModule", async () => {
+    renderPanel({ immersiveMode: true });
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+    fireEvent.click(within(aside).getByRole("button", { name: "设定" }));
+    const sub = await screen.findByRole("navigation", { name: "设定子模块" });
+
+    fireEvent.click(within(sub).getByRole("button", { name: "世界观" }));
+    await waitFor(() => expect(activeModule()).toBe("worldview"));
+    expect(moduleApi.saveModule).toHaveBeenCalledWith("worldview");
+  });
+
+  it("沉浸态离开正文仍需先 flush：失败则停留在正文", async () => {
+    const layout = {
+      ...defaultLayout(WORKSPACE_PROFILES.novel),
+      activeModule: "manuscript" as const,
+    };
+    renderPanel({ immersiveMode: true, layout });
+    await screen.findByTestId("manuscript-stub");
+
+    flushStore.flush = vi.fn(async () => false);
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "设定" }));
+    await waitFor(() => expect(flushStore.flush).toHaveBeenCalled());
+    // 失败保留原模块与草稿，不写入 activeModule。
+    expect(activeModule()).toBe("manuscript");
+    expect(screen.queryByTestId("creative-stub")).toBeNull();
+
+    flushStore.flush = vi.fn(async () => true);
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "设定" }));
+    await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
+  });
+
+  it("沉浸态布局入口在侧栏底部，且不是导航项", async () => {
+    renderPanel({ immersiveMode: true });
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+    const layoutButton = within(aside).getByRole("button", { name: "编辑模块布局" });
+    expect(layoutButton.className).toContain("ws-nav-layout");
+    // 导航容器里不该出现业务操作按钮。
+    const groups = within(aside).getByRole("navigation", { name: "工作空间分组" });
+    expect(within(groups).queryByRole("button", { name: "编辑模块布局" })).toBeNull();
+  });
+
+  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后四组、自定义顺序生效", async () => {
+    const layout = {
+      ...defaultLayout(WORKSPACE_PROFILES.novel),
+      hiddenModules: ["characters" as const, "worldview" as const],
+      moduleOrder: [
+        "settings" as const,
+        "overview" as const,
+        "manuscript" as const,
+        "items" as const,
+        "links" as const,
+      ],
+    };
+    renderPanel({ immersiveMode: true, layout });
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+    const groups = within(aside).getByRole("navigation", { name: "工作空间分组" });
+
+    await waitFor(() =>
+      expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "项目设置",
+        "概览",
+        "正文",
+        "推进",
+      ]),
+    );
+    expect(within(groups).queryByRole("button", { name: "设定" })).toBeNull();
+  });
+
+  it("平铺 Profile（通用）沉浸态：一条纵向模块列表，无分组二级条", async () => {
+    renderPanel({ kind: "general", immersiveMode: true });
+    const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
+    expect(within(aside).getByText("通用工作空间")).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "工作空间分组" })).toBeNull();
+
+    const list = within(aside).getByRole("navigation", { name: "通用工作空间模块" });
+    expect(list.getAttribute("data-orientation")).toBe("vertical");
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(
+      WORKSPACE_PROFILES.general.modules.map((module) => module.label),
+    );
+  });
+
+  it("Global 模式（默认）不渲染专属侧栏，横向模块条方向仍是 horizontal", async () => {
+    renderPanel();
+    await waitFor(() => expect(primaryNav()).toBeTruthy());
+    expect(screen.queryByRole("complementary", { name: "项目专属导航" })).toBeNull();
+    expect(primaryNav().getAttribute("data-orientation")).toBe("horizontal");
+  });
+
+  it("项目类型变化后专属侧栏不再显示旧 Profile 的模块", async () => {
+    const view = renderPanel({ immersiveMode: true, kind: "novel" });
+    await screen.findByRole("complementary", { name: "项目专属导航" });
+    expect(screen.getByRole("navigation", { name: "工作空间分组" })).toBeTruthy();
+
+    // 同一项目从小说切成通用：Profile 与导航必须整体重算。
+    const generalProfile = WORKSPACE_PROFILES.general;
+    resetContext(defaultLayout(generalProfile));
+    view.rerender(
+      <ProjectWorkspacePanel
+        project={{ ...project("general"), id: "p2", name: "通用项目" }}
+        devProjects={[]}
+        onProjectsChanged={async () => []}
+        onSelectProject={() => undefined}
+        onRefreshDevProjects={async () => undefined}
+        onNavigateWorkbench={() => "pending"}
+        onOpenDevWorkbench={() => undefined}
+        onCreateProject={() => undefined}
+        moduleRequest={null}
+        onNotice={() => undefined}
+        immersiveMode
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("navigation", { name: "工作空间分组" })).toBeNull(),
+    );
+    expect(
+      within(sidebar()).getByRole("navigation", { name: "通用工作空间模块" }).getAttribute(
+        "data-orientation",
+      ),
+    ).toBe("vertical");
+  });
+
+  it("moduleRequest 在沉浸态仍有效，两级 aria-current 同步", async () => {
+    renderPanel({ immersiveMode: true, moduleRequest: { token: 1, module: "worldview" } });
+    await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
+    const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
+    const sub = screen.getByRole("navigation", { name: "设定子模块" });
+    // 一级分组有一部分子导航嵌套在分组容器里，这里只取分组级按钮。
+    const activeGroup = within(groups)
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("data-nav-group"))
+      .filter((button) => button.getAttribute("aria-current") === "page")
+      .map((button) => button.textContent);
+    expect(activeGroup).toEqual(["设定"]);
+    expect(currentOf(sub)).toEqual(["世界观"]);
+  });
+});
+
+describe("右侧上下文栏（P1）", () => {
+  it("沉浸态把当前模块的专业信息投送到详情宿主", async () => {
+    renderPanel({ immersiveMode: true, withDetailHost: true });
+    // 详情卡是 <section aria-label>，在 jsdom 下按 aria-label 定位。
+    const card = await screen.findByLabelText("小说工作空间");
+    expect(within(card).getByText("项目类型")).toBeTruthy();
+    expect(within(card).getByText("当前模块")).toBeTruthy();
+    expect(within(card).getAllByText(/^概览$/).length).toBeGreaterThan(0);
+    expect(within(card).getByRole("button", { name: "编辑模块布局" })).toBeTruthy();
+  });
+
+  it("全局模式不投送详情卡，右栏保持原样", async () => {
+    renderPanel({ immersiveMode: false, withDetailHost: true });
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "工作空间模块" })).toBeTruthy());
+    expect(screen.queryByText("项目类型")).toBeNull();
   });
 });

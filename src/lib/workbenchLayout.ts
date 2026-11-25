@@ -19,7 +19,41 @@ import { useSettingsStore } from "../store/useSettingsStore";
 export const WORKBENCH_LAYOUT_SETTING_KEY = "workbench_layout";
 
 /** 结构版本：合并语义或字段含义发生破坏性变化时才递增。 */
-export const WORKBENCH_LAYOUT_VERSION = 1;
+export const WORKBENCH_LAYOUT_VERSION = 2;
+
+/**
+ * 工作台呈现模式（ADR-0013）：用户级偏好，只描述「进入项目工作空间时用哪套导航」。
+ *
+ * - `global`：保留全局左侧导航，项目内继续用横向模块导航（v1 用户升级后的默认）；
+ * - `immersive`：隐藏全局左侧导航，由当前项目 Profile 的纵向专属导航替代。
+ *
+ * 偏好不等于有效状态：是否真的呈现沉浸态由 `isEffectiveImmersive()` 派生，
+ * 不另建 `isImmersive` state，避免偏好与当前 route/项目脱节。
+ */
+export const WORKBENCH_PRESENTATIONS = ["global", "immersive"] as const;
+
+export type WorkbenchPresentation = (typeof WORKBENCH_PRESENTATIONS)[number];
+
+/**
+ * 呈现模式切换的应用内事件名（P1，ADR-0013）。
+ * 快捷键运行时只派发事件，不直接持有外壳状态：工作空间外壳监听后调用
+ * `togglePresentation()`；外壳未挂载时事件无人消费，不产生副作用。
+ */
+export const WORKBENCH_IMMERSIVE_TOGGLE_EVENT = "taskdock:workbench-immersive-toggle";
+
+/**
+ * 有效沉浸态：偏好为沉浸 **且** 当前确实停在已选项目的工作空间。
+ *
+ * 离开 `workspace` 路由（例如从顶栏召回全局功能）或没有项目时自动失效，
+ * 但不改用户偏好——回到项目后按偏好恢复。
+ */
+export function isEffectiveImmersive(
+  presentation: WorkbenchPresentation,
+  route: WorkbenchRoute,
+  hasSelectedProject: boolean,
+): boolean {
+  return presentation === "immersive" && route === "workspace" && hasSelectedProject;
+}
 
 /**
  * 工作台可路由功能：`home`（工作台首页）+ 全部逻辑 Tab。
@@ -65,6 +99,8 @@ export interface WorkbenchLayout {
   navWidth: number;
   /** 右侧上下文栏宽度（CSS px）。 */
   detailWidth: number;
+  /** 呈现模式偏好（v2）；缺失/非法按 `global` 兜底，老用户升级不改界面。 */
+  workspacePresentation: WorkbenchPresentation;
 }
 
 /**
@@ -153,6 +189,8 @@ const DEFAULTS = {
   // 把剩余宽度留给中央内容区（1180 窗口下中央 ≈ 660px，与效果图比例一致）。
   navWidth: 200,
   detailWidth: 304,
+  // 升级默认必须是 global：v1 老用户不应因为新增字段就突然看不到全局导航。
+  workspacePresentation: "global" as WorkbenchPresentation,
 };
 
 /**
@@ -255,6 +293,18 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
     return clamp(rounded, min, max);
   };
 
+  // 模式偏好是 v2 新增字段：v1 缺失时静默补 `global`（不算丢弃，否则老用户首次
+  // 读取就会看到一条“配置已回退”的噪音）；只有显式写了非法值才计入 dropped。
+  let workspacePresentation: WorkbenchPresentation = DEFAULTS.workspacePresentation;
+  if (
+    typeof raw.workspacePresentation === "string" &&
+    (WORKBENCH_PRESENTATIONS as readonly string[]).includes(raw.workspacePresentation)
+  ) {
+    workspacePresentation = raw.workspacePresentation as WorkbenchPresentation;
+  } else if (raw.workspacePresentation !== undefined) {
+    dropped += 1;
+  }
+
   return {
     config: {
       version: WORKBENCH_LAYOUT_VERSION,
@@ -273,6 +323,7 @@ export function normalizeWorkbenchLayout(raw: unknown): WorkbenchLayoutNormaliza
         WORKBENCH_DETAIL_WIDTH_MIN,
         WORKBENCH_DETAIL_WIDTH_MAX,
       ),
+      workspacePresentation,
     },
     migrated,
     dropped,
@@ -345,6 +396,16 @@ export function setWorkbenchNavWidth(navWidth: number): Promise<void> {
 
 export function setWorkbenchDetailWidth(detailWidth: number): Promise<void> {
   return persistWorkbenchLayout((current) => ({ ...current, detailWidth }));
+}
+
+/**
+ * 切换呈现模式（ADR-0013）。只改这一个字段：route、项目、右栏与分栏宽度原样保留，
+ * 因此“进入/退出沉浸”不会顺带改动用户的工作台布局。
+ */
+export function setWorkbenchPresentation(
+  workspacePresentation: WorkbenchPresentation,
+): Promise<void> {
+  return persistWorkbenchLayout((current) => ({ ...current, workspacePresentation }));
 }
 
 /**

@@ -50,8 +50,11 @@ import {
   GripVertical,
   Inbox,
   LayoutDashboard,
+  LayoutGrid,
   ListTodo,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRight,
   Plus,
   RotateCcw,
@@ -70,6 +73,7 @@ import Toast from "../components/Toast";
 import TooltipLayer from "../components/ui/TooltipLayer";
 import WindowResizeGrips from "../components/WindowResizeGrips";
 import { ConfirmDialog, Dialog, DropdownMenu, Select } from "../components/ui";
+import type { DropdownMenuItem } from "../components/ui/DropdownMenu";
 import ClipboardDrawer from "../components/clipboard/ClipboardDrawer";
 import { WIDGET_SOURCES } from "../components/widgets/liveSources";
 import { GlobalSearchDialog } from "../components/global-search/GlobalSearchDialog";
@@ -125,18 +129,27 @@ import {
   WORKBENCH_NAV_WIDTH_RAIL,
   isWorkbenchRoute,
   normalizeProjectId,
+  isEffectiveImmersive,
   resolveWorkbenchNavPresentation,
   resolveWorkbenchNavWidth,
   selectWorkbenchLayout,
   setWorkbenchDetailOpen,
   setWorkbenchDetailWidth,
   setWorkbenchNavWidth,
+  setWorkbenchPresentation,
   setWorkbenchProject,
   setWorkbenchRoute,
   useWorkbenchLayout,
+  WORKBENCH_IMMERSIVE_TOGGLE_EVENT,
   useWorkbenchLayoutReady,
+  type WorkbenchPresentation,
   type WorkbenchRoute,
 } from "../lib/workbenchLayout";
+import {
+  pushRecentFeatureId,
+  readRecentFeatureIds,
+  writeRecentFeatureIds,
+} from "../lib/workbenchRecentFeatures";
 // 窗口档位唯一事实源：外壳只按窗口宽度决定「顶栏工具收纳 / 右栏显隐」，
 // 页面内部按内容容器宽度响应（见 docs/ui-responsive-layout.md）。
 import { shouldCollapseWorkbenchDetail } from "../lib/layoutMetrics";
@@ -783,6 +796,23 @@ export default function WorkbenchShell() {
     () => projects.find((p) => p.id === selectedId) ?? null,
     [projects, selectedId],
   );
+  /** 当前项目所属 Profile（P1 快速创建用；无选中项目时为 null，不猜默认类型）。 */
+  const activeProfile = useMemo(
+    () => (selected ? resolveWorkspaceProfile(selected.kind) : null),
+    [selected],
+  );
+
+  // ── 呈现模式（ADR-0013）───────────────────────────────────────────────
+  // 偏好是用户级设置；有效沉浸态是**派生值**：偏好为沉浸、当前停在
+  // workspace、且确实选中了项目。离开 workspace（例如召回全局功能）或项目被
+  // 清空时自动回退全局导航，但偏好本身不变，回到项目后按偏好恢复。
+  const effectiveImmersive = isEffectiveImmersive(
+    storedLayout.workspacePresentation,
+    route,
+    selected !== null,
+  );
+  /** 模式写入在途：按钮显示占用态，失败时给明确提示（不显示假成功）。 */
+  const [presentationBusy, setPresentationBusy] = useState(false);
 
   // 统一项目上下文（ADR-0010）：把 Shell 唯一持有的项目根状态透传给路由页面。
   // Provider 覆盖 <main> 内全部 RouteSlot 页面；Context 不复制状态、不写持久化。
@@ -834,6 +864,50 @@ export default function WorkbenchShell() {
     },
     [goRoute, setCollectionSub],
   );
+
+  /** 写偏好并给出失败提示；在途期间禁用按钮，避免连点产生两条乱序目标。 */
+  const persistPresentation = useCallback(
+    async (next: WorkbenchPresentation) => {
+      setPresentationBusy(true);
+      try {
+        await setWorkbenchPresentation(next);
+      } catch (e) {
+        showNotice("error", t("workbench.immersiveFailed", { message: errorMessage(e) }));
+      } finally {
+        setPresentationBusy(false);
+      }
+    },
+    [showNotice, t],
+  );
+
+  const togglePresentation = useCallback(async () => {
+    // 没有项目时沉浸态不可能生效：不写入一个永远显示不出来的偏好，
+    // 也不把用户莫名其妙带到空的 workspace（快捷键可能在任何页面触发）。
+    if (!selected) {
+      showNotice("info", t("workbench.immersiveNeedProject"));
+      return;
+    }
+    if (effectiveImmersive) {
+      await persistPresentation("global");
+      return;
+    }
+    // 从其他页面（文件、任务、首页…）点「进入沉浸」时，同一动作把用户带到
+    // 项目工作空间：只写偏好而界面毫无变化，会让按钮看起来“点了没反应”。
+    // 导航可能被草稿守卫拦为 pending，此时偏好已落库，用户解决草稿后照常进入。
+    await persistPresentation("immersive");
+    if (route !== "workspace") goRoute("workspace");
+  }, [effectiveImmersive, persistPresentation, route, goRoute, selected, showNotice, t]);
+
+  // P1：快捷键运行时的「切换呈现模式」事件（Ctrl+Shift+I）。运行时只派发事件，
+  // 这里消费并复用同一个 togglePresentation，保证按钮与快捷键行为完全一致；
+  // 外壳卸载时解绑，不在窗口级留下悬挂监听。
+  useEffect(() => {
+    const handler = () => {
+      void togglePresentation();
+    };
+    window.addEventListener(WORKBENCH_IMMERSIVE_TOGGLE_EVENT, handler);
+    return () => window.removeEventListener(WORKBENCH_IMMERSIVE_TOGGLE_EVENT, handler);
+  }, [togglePresentation]);
 
   /**
    * 同窗口「打开开发工作台」事务：
@@ -914,6 +988,18 @@ export default function WorkbenchShell() {
   }, [goRoute]);
 
   const openCreateProject = useCallback(() => {
+    // 通用入口一律回到默认类型：Profile 快速创建预选过的类型不能泄漏到下一次
+    // 「新建项目」，否则用户会以为类型被意外锁定。
+    setCreateKind("general");
+    setCreateOpen(true);
+  }, []);
+
+  /**
+   * Profile 专属快速创建（P1）：在不选中任何项目的入口上，仍能按当前 Profile
+   * 预选类型打开「新建项目」。类型只做预选，弹层里可改，不锁定。
+   */
+  const openCreateProjectForKind = useCallback((kind: WorkspaceKind) => {
+    setCreateKind(kind);
     setCreateOpen(true);
   }, []);
 
@@ -1643,6 +1729,17 @@ export default function WorkbenchShell() {
   const lockedIds = lockedEntryIds("left");
   const currentEntry = atHome ? undefined : LEFT_ENTRIES.find((entry) => entry.tabs.includes(tab));
 
+  // P1 全局功能菜单「最近访问」（ADR-0013）：只记真实进入过的入口 id，本机持久化、
+  // 上限 4 条；以存储为事实源（切窗口/重挂载后仍能恢复），状态只负责渲染。
+  const [recentFeatureIds, setRecentFeatureIds] = useState<string[]>(() => readRecentFeatureIds());
+  useEffect(() => {
+    // 路由未水合前先不记：默认落点会被误当成「访问过」，污染最近列表。
+    if (!routeHydrated || !currentEntry) return;
+    const next = pushRecentFeatureId(readRecentFeatureIds(), currentEntry.id);
+    writeRecentFeatureIds(next);
+    setRecentFeatureIds(next);
+  }, [routeHydrated, currentEntry]);
+
   // 固定入口判定与注册中心同一份元数据：锁定入口（设置）与未知 ID 不参与排序。
   const isFixedNavEntry = useCallback((id: string) => {
     const entry = navEntry(id);
@@ -1853,6 +1950,70 @@ export default function WorkbenchShell() {
     .map((id) => navEntry(id))
     .filter((entry): entry is NavEntry => entry !== undefined);
   const hiddenEntries = LEFT_ENTRIES.filter((entry) => !navOrderIds.includes(entry.id));
+
+  // 全局功能召回（ADR-0013）：复用同一份 `navigationRegistry` + 用户排序/显隐，
+  // 这里只把它们排成一份紧凑菜单，不另建「全局功能 ID 数组」。
+  // 必须在 `booted` 早返回之前定义：hooks 数量不能随启动态变化。
+  const globalFeatureItems = useMemo<DropdownMenuItem[]>(() => {
+    const ordered = [...fixedEntries, ...entriesToRender].filter(
+      (entry, index, list) => list.findIndex((other) => other.id === entry.id) === index,
+    );
+    // 最近访问只取仍在菜单里可达的入口：被隐藏/下线后自然消失，不制造死链接。
+    const recentItems = recentFeatureIds
+      .map((id) => ordered.find((entry) => entry.id === id))
+      .filter((entry): entry is NavEntry => entry !== undefined)
+      .map((entry) => {
+        const Icon = entry.icon;
+        return {
+          key: `recent-${entry.id}`,
+          label: t("workbench.recentFeature", { label: navLabel(entry, t) }),
+          icon: <Icon size={14} aria-hidden="true" />,
+          onSelect: () => openEntry(entry),
+        };
+      });
+    return [
+      {
+        key: "home",
+        label: t("workbench.home"),
+        icon: <LayoutDashboard size={14} aria-hidden="true" />,
+        onSelect: () => goRoute("home"),
+      },
+      // P1 Profile 专属快速创建：只有选中项目、能确定 Profile 时才出现；
+      // 入口文案带 Profile 名，点击后预选类型，不与通用「新建项目」混淆。
+      ...(activeProfile
+        ? [
+            {
+              key: "quick-create-profile",
+              label: t("workbench.createProfileProject", { profile: activeProfile.label }),
+              icon: <Plus size={14} aria-hidden="true" />,
+              onSelect: () => openCreateProjectForKind(activeProfile.kind),
+            },
+          ]
+        : []),
+      ...(recentItems.length > 0
+        ? [{ key: "recent-separator", separator: true as const }, ...recentItems]
+        : []),
+      ...(recentItems.length > 0 ? [{ key: "all-separator", separator: true as const }] : []),
+      ...ordered.map((entry) => {
+        const Icon = entry.icon;
+        return {
+          key: entry.id,
+          label: navLabel(entry, t),
+          icon: <Icon size={14} aria-hidden="true" />,
+          onSelect: () => openEntry(entry),
+        };
+      }),
+    ];
+  }, [
+    fixedEntries,
+    entriesToRender,
+    t,
+    goRoute,
+    openEntry,
+    activeProfile,
+    openCreateProjectForKind,
+    recentFeatureIds,
+  ]);
 
   // 导航分节：只把连续且同属一个分组的入口归为一段。分组归属来自
   // `navigation_layout.leftGroups`（跨组拖拽时与顺序一起落库）；缺省按注册中心
@@ -2355,6 +2516,7 @@ export default function WorkbenchShell() {
       className={`wb-root${compact ? " is-compact" : ""}`}
       style={rootStyle}
       data-nav-compact={navLabelsCompact ? "true" : undefined}
+      data-workspace-immersive={effectiveImmersive ? "true" : undefined}
     >
       <nav ref={navRef} className="wb-nav" aria-label={t("workbench.navAria")}>
         <div className="wb-nav-items" ref={navListRef}>
@@ -2647,6 +2809,65 @@ export default function WorkbenchShell() {
               align="start"
             />
           </div>
+          {/* 沉浸模式入口与全局功能召回（ADR-0013）：只要选中项目就出现，
+              不限于 workspace 路由——否则用户在文件/任务页根本找不到开关。
+              视觉状态按有效沉浸态；点击「进入」会同时把用户带到项目工作空间。 */}
+          {selected !== null && (
+            <div className="wb-topbar-mode" data-tauri-drag-region="false">
+              {effectiveImmersive && (
+                <DropdownMenu
+                  menuLabel={t("workbench.globalFeaturesAria")}
+                  placement="bottom-start"
+                  trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                    <button
+                      ref={ref}
+                      type="button"
+                      className="wb-global-features"
+                      aria-haspopup="menu"
+                      aria-expanded={expanded}
+                      aria-label={t("workbench.globalFeaturesAria")}
+                      onClick={onClick}
+                      onKeyDown={onKeyDown}
+                    >
+                      <LayoutGrid size={14} aria-hidden="true" />
+                      <span className="wb-global-features-label">
+                        {t("workbench.globalFeatures")}
+                      </span>
+                    </button>
+                  )}
+                  items={globalFeatureItems}
+                />
+              )}
+              <button
+                type="button"
+                className={`wb-mode-btn${effectiveImmersive ? " is-on" : ""}`}
+                aria-label={
+                  effectiveImmersive
+                    ? t("workbench.immersiveExit")
+                    : t("workbench.immersiveEnter")
+                }
+                aria-pressed={effectiveImmersive}
+                data-tip={
+                  effectiveImmersive
+                    ? t("workbench.immersiveExitHint")
+                    : t("workbench.immersiveEnterHint")
+                }
+                disabled={presentationBusy}
+                onClick={() => void togglePresentation()}
+              >
+                {effectiveImmersive ? (
+                  <PanelLeftOpen size={15} aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose size={15} aria-hidden="true" />
+                )}
+                <span className="wb-mode-btn-label">
+                  {effectiveImmersive
+                    ? t("workbench.immersiveExit")
+                    : t("workbench.immersiveEnter")}
+                </span>
+              </button>
+            </div>
+          )}
           <div className="wb-topbar-actions">
             {/* 字段是下拉层的锚点容器：关闭态显示占位/快捷键（按钮），打开态
                 由 GlobalSearchDialog 把输入行 portal 进来，本身变成可输入的搜索框——
@@ -2859,6 +3080,7 @@ export default function WorkbenchShell() {
                   registerProjectLeaveGuard={registerWorkspaceLeaveGuard}
                   registerCloseModule={registerCloseModule}
                   moduleRequest={moduleRequest}
+                  immersiveMode={effectiveImmersive}
                 />
               )}
             </RouteSlot>

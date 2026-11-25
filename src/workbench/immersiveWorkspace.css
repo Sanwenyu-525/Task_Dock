@@ -1,0 +1,214 @@
+/*
+ * 沉浸式工作空间的专属侧栏与内容列（ADR-0013，P0/P1）。
+ *
+ * 为什么独立成文件：`ProjectWorkspacePanel.css` 同时承载专业模块的大量既有
+ * 样式，本任务的侧栏规则只依赖语义 Token，独立文件能让改动边界、评审和回退
+ * 都落在「沉浸模式」这一件事上。
+ *
+ * 生效条件：项目根容器带 `.wb-project-immersive`（仅在有效沉浸态）。
+ * Global 模式不加该类，结构、间距与横向模块导航完全不变。
+ */
+
+/* ── 两列：专属侧栏 + 内容 ───────────────────────────────────────────── */
+.wb-project.wb-project-immersive {
+  display: grid;
+  /* 侧栏宽度随内容区收缩：宽屏 224px，窄到放不下名称时逐级收窄，
+     但不小于图标轨（72px），避免把中央内容压成横向溢出。 */
+  grid-template-columns: clamp(72px, 24%, 224px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* 内容列：仍是纵向 flex（与 .ui-page-frame 原行为一致，不加 gap，避免
+   改变既有页头/导航/内容的间距）。同时作为页内容器查询的新容器：
+   侧栏占用宽度后，卡片网格按「内容列」而不是整块面板宽度折叠。 */
+.wb-project-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  container-name: ui-page;
+}
+
+/* 工作空间页内的二级模块导航不参与纵向压缩：内容区再长，子导航也保持
+   完整高度，否则 flex 容器会把 28px 的导航压成几像素的细条。 */
+.wb-project-main > .section-nav {
+  flex: 0 0 auto;
+}
+
+/* ── 专属侧栏 ──────────────────────────────────────────────────────── */
+.ws-nav {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 8px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.ws-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-size-secondary);
+  color: var(--text-secondary);
+}
+
+.ws-nav-head-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.ws-nav-head-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium, 600);
+}
+
+.ws-nav-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 8px;
+}
+
+/* 侧栏内的 SectionNavigation 不再画沉降轨道：轨道背景是给页内模块条用的，
+   放进侧栏会形成「面板里再套一个面板」。选中态改用低对比强调底。 */
+.ws-nav .section-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.ws-nav .section-nav-item.is-active {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+
+/* 小说分组：一级入口与 SectionNavigation 项同密度；激活分组再展开二级子模块。 */
+.ws-nav-groups {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.ws-nav-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ws-nav-group-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary);
+  text-align: start;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.ws-nav-group-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.ws-nav-group-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ws-nav-group-btn[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--font-weight-medium, 600);
+}
+
+.ws-nav-icon {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+.ws-nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 二级子模块缩进，明确层级；宽度仍占满侧栏，点击区不缩水。 */
+.ws-nav .ws-nav-sub {
+  padding-inline-start: 12px;
+}
+
+.ws-nav-foot {
+  flex: 0 0 auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ws-nav-layout {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* 侧栏收窄到放不下名称时只留图标轨（名称视觉隐藏但保留 accessible name）。 */
+@container ui-page (max-width: 560px) {
+  .ws-nav-head-label,
+  .ws-nav-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ws-nav-group-btn,
+  .ws-nav .section-nav-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .ws-nav .ws-nav-sub {
+    padding-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-nav-group-btn {
+    transition: none;
+  }
+}

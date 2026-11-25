@@ -7,7 +7,11 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { ComponentType } from "react";
-import { isNavKey, nextNavIndex } from "./sectionNavKeyboard";
+import {
+  isNavKeyForOrientation,
+  nextNavIndex,
+  type SectionNavOrientation,
+} from "./sectionNavKeyboard";
 import "./section-navigation.css";
 
 export interface SectionNavItem<T extends string = string> {
@@ -23,6 +27,11 @@ export interface SectionNavigationProps<T extends string = string> {
   onSelect: (id: T) => void;
   "aria-label": string;
   size?: "md" | "sm";
+  /**
+   * 轨道方向，默认 `horizontal`；所有既有调用方不传即保持原横向行为。
+   * `vertical` 用于沉浸模式的专属侧栏：纵向排列、`↑/↓` 移焦点、`←/→` 不劫持。
+   */
+  orientation?: SectionNavOrientation;
   className?: string;
 }
 
@@ -31,40 +40,46 @@ export default function SectionNavigation<T extends string = string>({
   activeId,
   onSelect,
   size = "md",
+  orientation = "horizontal",
   className,
   "aria-label": ariaLabel,
 }: SectionNavigationProps<T>) {
   const navRef = useRef<HTMLElement>(null);
 
-  // 横向溢出时保证当前模块可见
+  // 溢出时保证当前模块可见：横向看 inline 轴，纵向看 block 轴；
+  // 两个方向都传 `nearest`，不会把整页滚到顶。
   useEffect(() => {
     navRef.current
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId]);
+  }, [activeId, orientation]);
 
-  const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>) => {
-    if (!isNavKey(event.key)) return;
-    // 单一事实源 = DOM 列表（沿用工作空间旧 moveNavFocus 契约）：
-    // 方向键/Home/End 只移动焦点，激活交给 Enter/Space 原生 click。
-    const navItems = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        '[data-nav-item="true"]:not(:disabled)',
-      ),
-    );
-    if (navItems.length === 0) return;
-    const current = navItems.indexOf(document.activeElement as HTMLButtonElement);
-    const next = nextNavIndex(event.key, current, navItems.length);
-    if (next < 0) return;
-    event.preventDefault();
-    navItems[next]?.focus();
-  }, []);
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      if (!isNavKeyForOrientation(event.key, orientation)) return;
+      // 单一事实源 = DOM 列表（沿用工作空间旧 moveNavFocus 契约）：
+      // 方向键/Home/End 只移动焦点，激活交给 Enter/Space 原生 click。
+      const navItems = Array.from(
+        event.currentTarget.querySelectorAll<HTMLButtonElement>(
+          '[data-nav-item="true"]:not(:disabled)',
+        ),
+      );
+      if (navItems.length === 0) return;
+      const current = navItems.indexOf(document.activeElement as HTMLButtonElement);
+      const next = nextNavIndex(event.key, current, navItems.length);
+      if (next < 0) return;
+      event.preventDefault();
+      navItems[next]?.focus();
+    },
+    [orientation],
+  );
 
   return (
     <nav
       ref={navRef}
       aria-label={ariaLabel}
       data-size={size}
+      data-orientation={orientation}
       className={`section-nav${className ? ` ${className}` : ""}`}
       onKeyDown={onKeyDown}
     >
