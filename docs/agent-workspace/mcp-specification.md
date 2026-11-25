@@ -164,6 +164,17 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 
 `taskdock_get_project_domain_manifest` 返回当前项目的已注册操作。[功能矩阵](feature-matrix.md)
 列出操作 ID 与工具名。新增读取工具使用 `project_id`，列表支持 `limit`、`offset`。
-任务证据列表还需要 `task_id`。新增写入工具使用 `project_id`、`requestId` 和 `input`，
+任务证据列表与构建追溯列表还需要 `task_id`。新增写入工具使用 `project_id`、`requestId` 和 `input`，
 `input` 的字段与 [REST 请求体](rest-api-specification.md)一致。
 重试时保持 `requestId` 和业务输入一致，工具会按当前授权判定能否重放。
+
+| 工具 | 必填外层参数 | input / 返回规则 |
+|---|---|---|
+| `taskdock_game_save_asset` | `project_id`、`requestId`、`input` | `kind/name/relative_path` 必填，更新增加 `id/expected_revision`；16 KiB，只登记项目相对引用 |
+| `taskdock_general_get_material` | `project_id`、`material_id` | 返回登记元数据、`id/revision`，隐藏目标 |
+| `taskdock_general_save_material` | `project_id`、`requestId`、`input` | 创建需 `title/url`，更新需 `id/expected_revision`；32 KiB，只新建 HTTP(S) 链接，已有资料可改元数据 |
+| `taskdock_development_list_build_trace` | `project_id`、`task_id` | 可选 `limit/offset`；需项目与任务读取权限，返回已有构建关联和台账白名单摘要 |
+
+资源和资料保存均返回 ID/版本，省略字段保留及清空规则见 REST 专题。工具不会访问资料链接、
+读取资源文件或发起构建。构建追溯不暴露台账路径、原始日志与产物内容，`record=null` 时不猜测结果。
+这些能力为增量扩展，Breaking Change: No。

@@ -243,7 +243,7 @@ fn front_value(front: &str, key: &str) -> Option<String> {
     })
 }
 
-pub const KINDS: &[&str] = &[
+const COMMON_KINDS: &[&str] = &[
     "task.create",
     "task.update",
     "task.complete",
@@ -251,27 +251,22 @@ pub const KINDS: &[&str] = &[
     "decision.create",
     "handoff.create",
     "report.create",
-    // 领域受限导入（Phase 1）：只开放少量更新型操作，字段与版本要求见
-    // `domain_import::validate_envelope`。
-    "novel.chapter.content.update",
-    "comic.media.update",
-    "comic.media.adopt",
-    "game.build.create",
-    "game.test.create",
-    "general.milestone.save",
-    "development.task_link.create",
 ];
 
+pub(crate) fn supported_kinds() -> Vec<&'static str> {
+    COMMON_KINDS.iter().copied().chain(domain_import::kinds()).collect()
+}
+
 fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
-    if !KINDS.contains(&envelope.kind.as_str()) {
-        return Err(validation(format!(
-            "kind 必须是 {} 之一（当前 {}）",
-            KINDS.join("|"),
-            envelope.kind
-        )));
-    }
     if domain_import::is_domain_kind(&envelope.kind) {
         return domain_import::validate_envelope(envelope);
+    }
+    if !COMMON_KINDS.contains(&envelope.kind.as_str()) {
+        return Err(validation(format!(
+            "kind 必须是 {} 之一（当前 {}）",
+            supported_kinds().join("|"),
+            envelope.kind
+        )));
     }
     let payload = envelope
         .payload

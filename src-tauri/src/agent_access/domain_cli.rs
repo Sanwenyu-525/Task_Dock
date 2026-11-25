@@ -94,6 +94,12 @@ pub fn execute(
                     let (items, info) = game::list_assets(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
                 }
+                ("game", "asset", "save") => {
+                    let input = parse_payload(args, "game.asset.save")?;
+                    unpaged(to_value(game::save_asset_with_request(
+                        db, principal, &project, input, request_id, guard,
+                    )?)?)
+                }
                 ("game", "build", "list") => {
                     let (items, info) = game::list_builds(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
@@ -110,6 +116,16 @@ pub fn execute(
                     let (items, info) = general::list_materials(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
                 }
+                ("general", "material", "get") => {
+                    let id = required(args, "--material-id")?;
+                    unpaged(to_value(general::read_material(db, principal, &project, &id)?)?)
+                }
+                ("general", "material", "save") => {
+                    let input = parse_payload(args, "general.material.save")?;
+                    unpaged(to_value(general::save_material_with_request(
+                        db, principal, &project, input, request_id, guard,
+                    )?)?)
+                }
                 ("general", "stats", "get") =>
                     unpaged(to_value(general::read_stats(db, principal, &project)?)?),
                 ("development", "summary", "get") =>
@@ -120,6 +136,12 @@ pub fn execute(
                     let task = required(args, "--task-id")?;
                     let (items, info) =
                         development::list_task_evidence(db, principal, &project, &task, limit, offset)?;
+                    page(to_value(items)?, info)
+                }
+                ("development", "build-trace", "list") => {
+                    let task = required(args, "--task-id")?;
+                    let (items, info) =
+                        development::list_build_trace(db, principal, &project, &task, limit, offset)?;
                     page(to_value(items)?, info)
                 }
                 ("game", "build", "create") => {

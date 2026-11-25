@@ -91,13 +91,17 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "game", "tests"])
             | ("GET", ["projects", _, "general", "milestones"])
             | ("GET", ["projects", _, "general", "materials"])
+            | ("GET", ["projects", _, "general", "materials", _])
             | ("GET", ["projects", _, "general", "stats"])
             | ("GET", ["projects", _, "development", "summary"])
             | ("GET", ["projects", _, "development", "git-snapshot"])
             | ("GET", ["projects", _, "development", "task-evidence"])
+            | ("GET", ["projects", _, "development", "build-trace"])
+            | ("POST", ["projects", _, "game", "assets"])
             | ("POST", ["projects", _, "game", "builds"])
             | ("POST", ["projects", _, "game", "tests"])
             | ("POST", ["projects", _, "general", "milestones"])
+            | ("POST", ["projects", _, "general", "materials"])
             | ("POST", ["projects", _, "development", "task-links"])
     );
     if !matched {
@@ -115,6 +119,10 @@ pub(crate) fn handle(
                 let (items, page) = game::list_assets(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             },
+            ("POST", ["projects", _, "game", "assets"]) => {
+                let input = parse_sized("game.asset.save", body)?;
+                (serde_json::to_value(game::save_asset_with_guard(db, principal, raw_project, input, guard)?)?, None)
+            }
             ("GET", ["projects", _, "game", "builds"]) => {
                 let (items, page) = game::list_builds(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
@@ -131,6 +139,14 @@ pub(crate) fn handle(
                 let (items, page) = general::list_materials(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             },
+            ("GET", ["projects", _, "general", "materials", id]) => (
+                serde_json::to_value(general::read_material(db, principal, raw_project, id)?)?,
+                None,
+            ),
+            ("POST", ["projects", _, "general", "materials"]) => {
+                let input = parse_sized("general.material.save", body)?;
+                (serde_json::to_value(general::save_material_with_guard(db, principal, raw_project, input, guard)?)?, None)
+            }
             ("GET", ["projects", _, "general", "stats"]) => {
                 (serde_json::to_value(general::read_stats(db, principal, raw_project)?)?, None)
             },
@@ -144,6 +160,14 @@ pub(crate) fn handle(
                 let (items, page) = development::list_task_evidence(db, principal, raw_project, q(query, "task_id").ok_or_else(|| AppError::Validation("缺少 task_id".into()))?, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             },
+            ("GET", ["projects", _, "development", "build-trace"]) => {
+                let task = q(query, "task_id")
+                    .ok_or_else(|| AppError::Validation("缺少 task_id".into()))?;
+                let (items, page) = development::list_build_trace(
+                    db, principal, raw_project, task, limit, offset,
+                )?;
+                (serde_json::to_value(items)?, Some(page))
+            }
             ("POST", ["projects", _, "game", "builds"]) => {
                 (serde_json::to_value(game::create_build_with_guard(db, principal, raw_project, parse_sized("game.build.create", body)?, guard)?)?, None)
             },

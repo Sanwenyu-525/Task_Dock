@@ -46,14 +46,18 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("comic.media.adopt", "taskdock_comic_adopt_media_version"),
     ("game.facts.get", "taskdock_game_get_facts"),
     ("game.asset.list", "taskdock_game_list_assets"),
+    ("game.asset.save", "taskdock_game_save_asset"),
     ("game.build.list", "taskdock_game_list_builds"),
     ("game.test.list", "taskdock_game_list_tests"),
     ("general.milestone.list", "taskdock_general_list_milestones"),
     ("general.material.list", "taskdock_general_list_materials"),
+    ("general.material.read", "taskdock_general_get_material"),
+    ("general.material.save", "taskdock_general_save_material"),
     ("general.stats.read", "taskdock_general_get_stats"),
     ("development.summary.get", "taskdock_development_get_summary"),
     ("development.git.snapshot.get", "taskdock_development_get_git_snapshot"),
     ("development.task_evidence.list", "taskdock_development_list_task_evidence"),
+    ("development.build_trace.list", "taskdock_development_list_build_trace"),
     ("game.build.create", "taskdock_game_create_build"),
     ("game.test.create", "taskdock_game_create_test"),
     ("general.milestone.save", "taskdock_general_save_milestone"),
@@ -248,10 +252,38 @@ fn schema_for(op_id: &str) -> Option<Value> {
         "game.test.list" => (list_props(json!({})), &["project_id"]),
         "general.milestone.list" => (list_props(json!({})), &["project_id"]),
         "general.material.list" => (list_props(json!({})), &["project_id"]),
+        "general.material.read" => (
+            json!({"project_id": project_prop(), "material_id": str_prop("资料 ID", 128)}),
+            &["project_id", "material_id"],
+        ),
         "general.stats.read" => (json!({"project_id": project_prop()}), &["project_id"]),
         "development.summary.get" => (json!({"project_id": project_prop()}), &["project_id"]),
         "development.git.snapshot.get" => (json!({"project_id": project_prop()}), &["project_id"]),
-        "development.task_evidence.list" => (list_props(json!({"task_id": str_prop("已关联到该项目的任务 ID", 128)})), &["project_id", "task_id"]),
+        "development.task_evidence.list" | "development.build_trace.list" =>
+            (list_props(json!({"task_id": str_prop("已关联到该项目的任务 ID", 128)})), &["project_id", "task_id"]),
+        "game.asset.save" => return Some(write_schema(
+            json!({
+                "id": str_prop("更新时提供资源 ID，创建时省略", 128),
+                "kind": enum_prop("资源类型", &["image", "model", "audio", "animation", "scene", "config", "other"]),
+                "name": str_prop("资源名称", 240),
+                "relative_path": str_prop("项目内相对引用", 4096),
+                "item_id": str_prop("当前项目的事项 ID", 128),
+                "note": str_prop("备注", 2000),
+                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+            }),
+            &["kind", "name", "relative_path"],
+        )),
+        "general.material.save" => return Some(write_schema(
+            json!({
+                "id": str_prop("更新时提供资料 ID，创建时省略", 128),
+                "kind": str_prop("创建时可标记为 link；更新不可变更类型", 16),
+                "title": str_prop("资料标题，创建必填", 240),
+                "url": str_prop("无内嵌凭据的 HTTP(S) 链接，创建必填", 2048),
+                "note": str_prop("备注", 4000),
+                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+            }),
+            &[],
+        )),
         "game.build.create" => return Some(write_schema(
             json!({
                 "target": str_prop("构建目标", 500),
@@ -643,6 +675,11 @@ pub(crate) fn call(
             "general.stats.read" => {
                 (serde_json::to_value(general::read_stats(db, &principal, &raw_project)?)?, raw_project.clone())
             },
+            "general.material.read" => {
+                let id = need(args, "material_id")?;
+                let item = general::read_material(db, &principal, &raw_project, &id)?;
+                (serde_json::to_value(item)?, id)
+            }
             "development.summary.get" => {
                 (serde_json::to_value(development::get_summary(db, &principal, &raw_project)?)?, raw_project.clone())
             },
@@ -653,7 +690,14 @@ pub(crate) fn call(
                 let (items, page) = development::list_task_evidence(db, &principal, &raw_project, &need(args, "task_id")?, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
             },
-            "game.build.create" | "game.test.create" | "general.milestone.save" | "development.task_link.create" => {
+            "development.build_trace.list" => {
+                let (items, page) = development::list_build_trace(
+                    db, &principal, &raw_project, &need(args, "task_id")?, limit, offset,
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            }
+            "game.build.create" | "game.test.create" | "game.asset.save" | "general.milestone.save"
+            | "general.material.save" | "development.task_link.create" => {
                 let conn = conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 need_request_id(args)?;
                 let input = args.get("input").cloned().ok_or_else(|| AppError::Validation("缺少 input".into()))?;
@@ -666,7 +710,13 @@ pub(crate) fn call(
                     "game.test.create" => serde_json::to_value(game::create_test_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,
+                    "game.asset.save" => serde_json::to_value(game::save_asset_in_conn(
+                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                    )?)?,
                     "general.milestone.save" => serde_json::to_value(general::save_milestone_in_conn(
+                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                    )?)?,
+                    "general.material.save" => serde_json::to_value(general::save_material_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,
                     "development.task_link.create" => serde_json::to_value(development::create_task_link_in_conn(

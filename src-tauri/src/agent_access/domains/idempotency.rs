@@ -202,7 +202,9 @@ where
         let target = match operation_id {
             "novel.chapter.content.update" => payload["chapterId"].as_str(),
             "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
-            "general.milestone.save" => payload["input"]["id"].as_str(),
+            "general.milestone.save" | "general.material.save" | "game.asset.save" => {
+                payload["input"]["id"].as_str()
+            }
             _ => None,
         };
         operations::try_start(

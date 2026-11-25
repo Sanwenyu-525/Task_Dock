@@ -828,12 +828,84 @@ pub fn game_project_facts_get_impl(db: &Db, project_id: &str) -> AppResult<GameF
 
 // ── 游戏资源 ───────────────────────────────────────────────────────────
 
-fn row_to_asset(
-    row: &rusqlite::Row<'_>,
-    root: Option<&Path>,
-    conn: &Connection,
-) -> rusqlite::Result<GameAsset> {
-    let mut asset = row_to_asset_metadata(row, conn)?;
+/// 外部入口只登记相对引用；验证完全词法化，不检查文件、链接或目录是否存在。
+pub(crate) fn validate_game_asset_relative_path(raw: &str) -> AppResult<String> {
+    let value = raw.replace('\\', "/");
+    if raw.trim() != raw
+        || value.is_empty()
+        || value.chars().count() > MAX_PATH_CHARS
+        || value.starts_with('/')
+        || value
+            .chars()
+            .any(|c| c.is_control() || ":<>\"|?*".contains(c))
+    {
+        return Err(AppError::Validation(
+            "资源引用必须是项目内安全相对路径".into(),
+        ));
+    }
+    for component in value.split('/') {
+        let base = component
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches(' ')
+            .to_ascii_uppercase();
+        let device = matches!(
+            base.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        ) || ["COM", "LPT"].iter().any(|&prefix| {
+            base.strip_prefix(prefix).is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        });
+        if component.is_empty()
+            || matches!(component, "." | "..")
+            || component.ends_with('.')
+            || component.ends_with(' ')
+            || device
+        {
+            return Err(AppError::Validation(
+                "资源引用必须是项目内安全相对路径".into(),
+            ));
+        }
+    }
+    Ok(value)
+}
+
+pub(crate) enum GameAssetPathPolicy {
+    LocalFile,
+    ProjectRelativeReference,
+}
+
+fn resolve_asset_path(mut asset: GameAsset, root: Option<&Path>) -> GameAsset {
+    if !Path::new(&asset.path).is_absolute() {
+        // Agent 登记的相对引用仅在桌面读取时解析；没有项目根时保持未知，
+        // 绝不能相对应用工作目录探测或打开。
+        let reference = match validate_game_asset_relative_path(&asset.path) {
+            Ok(reference) => reference,
+            Err(_) => return asset,
+        };
+        let Some(root) = root else { return asset };
+        if !root.is_absolute() {
+            return asset;
+        }
+        let candidate = root.join(&reference);
+        asset.path = candidate.to_string_lossy().into_owned();
+        // UI 只给实际位于当前项目根内的相对登记显示打开入口；失效根、
+        // 缺失文件或链接越界都保持 path_exists=false。
+        if let (Ok(root), Ok(resolved)) = (root.canonicalize(), candidate.canonicalize()) {
+            asset.path_exists = resolved
+                .strip_prefix(&root)
+                .is_ok_and(|relative| !relative.as_os_str().is_empty());
+            if !asset.path_exists {
+                asset.location = "outside".into();
+            }
+        }
+        return asset;
+    }
     asset.path_exists = Path::new(&asset.path).exists();
     // 相对关系按当前根目录重新计算（根目录可能被修改）。
     let (relative_path, location) = match Path::new(&asset.path).canonicalize() {
@@ -842,7 +914,7 @@ fn row_to_asset(
     };
     asset.relative_path = relative_path;
     asset.location = location;
-    Ok(asset)
+    asset
 }
 
 fn row_to_asset_metadata(
@@ -895,7 +967,7 @@ pub(crate) fn game_asset_list_page_in_conn(
 }
 
 pub fn game_asset_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<GameAsset>> {
-    db.with_read(|conn| {
+    let (root, assets) = db.with_read(|conn| {
         ensure_game_project(conn, project_id, false)?;
         let root = project_root(conn, project_id)?;
         let mut stmt = conn.prepare(
@@ -907,14 +979,15 @@ pub fn game_asset_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<GameAsse
              LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![project_id, MAX_LIST_ROWS], |r| {
-            row_to_asset(r, root.as_deref(), conn)
+            row_to_asset_metadata(r, conn)
         })?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
-    })
+        let assets = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok((root, assets))
+    })?;
+    Ok(assets
+        .into_iter()
+        .map(|asset| resolve_asset_path(asset, root.as_deref()))
+        .collect())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -928,28 +1001,117 @@ pub fn game_asset_save_impl(
     item_id: Option<String>,
     note: Option<String>,
 ) -> AppResult<GameAsset> {
+    let (saved, root) = db.with_transaction(|conn| {
+        let before = match id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
+            Some(id) => game_asset_get_in_conn(conn, project_id.trim(), id)?,
+            None => None,
+        };
+        let saved = game_asset_save_in_conn(
+            conn,
+            id,
+            project_id.clone(),
+            kind,
+            name,
+            path,
+            item_id,
+            note,
+            GameAssetPathPolicy::LocalFile,
+        )?;
+        crate::agent_access::domains::revision::note_ui_write(
+            conn,
+            "game.asset",
+            &saved.id,
+            before.as_ref().map_or("", |row| row.updated_at.as_str()),
+            &saved.updated_at,
+        )?;
+        let root = project_root(conn, &saved.project_id)?;
+        Ok((saved, root))
+    })?;
+    Ok(resolve_asset_path(saved, root.as_deref()))
+}
+
+/// 共用业务校验与 SQL；外部模式无任何文件系统访问，事务由入口持有。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn game_asset_save_in_conn(
+    conn: &Connection,
+    id: Option<String>,
+    project_id: String,
+    kind: String,
+    name: String,
+    path: String,
+    item_id: Option<String>,
+    note: Option<String>,
+    path_policy: GameAssetPathPolicy,
+) -> AppResult<GameAsset> {
     let project_id = project_id.trim().to_string();
     let kind = validate_enum(&kind, "资源类型", ASSET_KINDS)?;
     let name = validate_text(&name, "资源名称", MAX_NAME_CHARS, false)?;
-    let path = validate_optional_path(Some(path), "资源路径")?;
-    if path.is_empty() {
-        return Err(AppError::Validation("资源路径不能为空".into()));
-    }
     let item_id = normalize_optional_id(item_id, "关联事项")?;
     let note = validate_text(&note.unwrap_or_default(), "备注", MAX_NOTE_CHARS, true)?;
 
-    let saved_id = db.with_conn(|conn| {
+    let saved_id = {
         ensure_game_project(conn, &project_id, true)?;
         ensure_item_belongs(conn, &project_id, item_id.as_deref())?;
-        let root = project_root(conn, &project_id)?;
-        let abs = normalize_lexical(Path::new(&path));
-        let (relative_path, location) = rel_and_location(root.as_deref(), &abs);
-        let (size_bytes, modified_at) = metadata_of(&abs);
+        let (path, relative_path, location, size_bytes, modified_at) = match path_policy {
+            GameAssetPathPolicy::LocalFile => {
+                let path = validate_optional_path(Some(path), "资源路径")?;
+                if path.is_empty() {
+                    return Err(AppError::Validation("资源路径不能为空".into()));
+                }
+                let root = project_root(conn, &project_id)?;
+                let abs = normalize_lexical(Path::new(&path));
+                let existing = id
+                    .as_deref()
+                    .map(str::trim)
+                    .map(|id| game_asset_get_in_conn(conn, &project_id, id))
+                    .transpose()?
+                    .flatten();
+                let retained_reference = existing.as_ref().and_then(|row| {
+                    let reference = validate_game_asset_relative_path(&row.path).ok()?;
+                    let candidate = normalize_lexical(&root.as_ref()?.join(&reference));
+                    (candidate == abs).then_some(reference)
+                });
+                if let Some(reference) = retained_reference {
+                    // UI 只改名称/类型/关联时保留相对登记，Agent 后续仍可更新。
+                    (
+                        reference.clone(),
+                        reference,
+                        "inside".into(),
+                        0,
+                        String::new(),
+                    )
+                } else {
+                    let (relative_path, location) = rel_and_location(root.as_deref(), &abs);
+                    let (size_bytes, modified_at) = metadata_of(&abs);
+                    (
+                        abs.to_string_lossy().into_owned(),
+                        relative_path,
+                        location,
+                        size_bytes,
+                        modified_at,
+                    )
+                }
+            }
+            GameAssetPathPolicy::ProjectRelativeReference => {
+                let reference = validate_game_asset_relative_path(&path)?;
+                if let Some(id) = id.as_deref() {
+                    let existing = game_asset_get_in_conn(conn, &project_id, id.trim())?
+                        .ok_or_else(|| AppError::NotFound("资源不存在".into()))?;
+                    // 旧绝对路径和无法验证的历史链接只允许桌面 UI 管理。
+                    validate_game_asset_relative_path(&existing.path)?;
+                }
+                (
+                    reference.clone(),
+                    reference,
+                    "inside".into(),
+                    0,
+                    String::new(),
+                )
+            }
+        };
         let now = now_iso();
 
-        let id = id
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
+        let id = id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         match id {
             None => {
                 let id = uuid::Uuid::new_v4().to_string();
@@ -959,8 +1121,18 @@ pub fn game_asset_save_impl(
                       modified_at, item_id, note, created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
                     params![
-                        id, project_id, kind, name, abs.to_string_lossy(), relative_path, location,
-                        size_bytes, modified_at, item_id, note, now
+                        id,
+                        project_id,
+                        kind,
+                        name,
+                        path,
+                        relative_path,
+                        location,
+                        size_bytes,
+                        modified_at,
+                        item_id,
+                        note,
+                        now
                     ],
                 )?;
                 Ok::<String, AppError>(id)
@@ -986,27 +1158,52 @@ pub fn game_asset_save_impl(
                          updated_at = ?10
                      WHERE id = ?11",
                     params![
-                        kind, name, abs.to_string_lossy(), relative_path, location, size_bytes,
-                        modified_at, item_id, note, now, id
+                        kind,
+                        name,
+                        path,
+                        relative_path,
+                        location,
+                        size_bytes,
+                        modified_at,
+                        item_id,
+                        note,
+                        now,
+                        id
                     ],
                 )?;
                 Ok(id)
             }
         }
-    })?;
+    }?;
 
-    db.with_read(|conn| {
-        let root = project_root(conn, &project_id)?;
-        conn.query_row(
-            "SELECT id, project_id, kind, name, path, relative_path, location, size_bytes,
-                    modified_at, item_id, note, created_at, updated_at
-             FROM game_assets WHERE id = ?1",
-            params![saved_id],
-            |r| row_to_asset(r, root.as_deref(), conn),
-        )
-        .optional()?
+    game_asset_get_in_conn(conn, &project_id, &saved_id)?
         .ok_or_else(|| AppError::NotFound(format!("资源不存在: {saved_id}")))
-    })
+}
+
+pub(crate) fn game_asset_get_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<Option<GameAsset>> {
+    conn.query_row(
+        "SELECT id, project_id, kind, name, path, relative_path, location, size_bytes,
+                    modified_at, item_id, note, created_at, updated_at
+             FROM game_assets WHERE id = ?1 AND project_id = ?2",
+        params![id, project_id],
+        |r| row_to_asset_metadata(r, conn),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+pub(crate) fn game_asset_updated_at_in_conn(conn: &Connection, id: &str) -> AppResult<String> {
+    conn.query_row(
+        "SELECT updated_at FROM game_assets WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("资源不存在".into()))
 }
 
 pub fn game_asset_delete_impl(db: &Db, id: &str) -> AppResult<()> {
@@ -1853,6 +2050,113 @@ mod tests {
             None,
         )
         .expect("创建游戏项目")
+    }
+
+    #[test]
+    fn relative_asset_registration_preserves_unknown_metadata_and_ui_edits_advance_revision() {
+        let db = memdb();
+        let root = temp_dir("relative-asset");
+        std::fs::write(root.join("hero.glb"), "nonempty-file").unwrap();
+        let project = make_game_project(&db, "相对资源", Some(&root));
+        let saved = db
+            .with_transaction(|conn| {
+                game_asset_save_in_conn(
+                    conn,
+                    None,
+                    project.id.clone(),
+                    "model".into(),
+                    "角色".into(),
+                    "hero.glb".into(),
+                    None,
+                    None,
+                    GameAssetPathPolicy::ProjectRelativeReference,
+                )
+            })
+            .unwrap();
+        assert_eq!(
+            (
+                saved.size_bytes,
+                saved.modified_at.as_str(),
+                saved.path_exists
+            ),
+            (0, "", false)
+        );
+        let native = game_asset_list_impl(&db, &project.id).unwrap().remove(0);
+        assert!(native.path_exists);
+        assert_eq!(native.path, root.join("hero.glb").to_string_lossy());
+        for name in ["桌面改名", "桌面再改名"] {
+            game_asset_save_impl(
+                &db,
+                Some(saved.id.clone()),
+                project.id.clone(),
+                "model".into(),
+                name.into(),
+                native.path.clone(),
+                None,
+                None,
+            )
+            .unwrap();
+        }
+        db.with_read(|conn| {
+            let row = game_asset_get_in_conn(conn, &project.id, &saved.id)?.unwrap();
+            assert_eq!(row.path, "hero.glb");
+            assert_eq!(row.name, "桌面再改名");
+            assert_eq!(crate::agent_access::domains::revision::read_revision_snapshot(
+                conn, "game.asset", &row.id, &row.updated_at)?.revision, 2);
+            let source: String = conn.query_row("SELECT source FROM agent_resource_revisions WHERE resource_kind='game.asset' AND resource_id=?1", [&row.id], |r| r.get(0))?;
+            assert_eq!(source, "ui");
+            Ok(())
+        }).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(!game_asset_list_impl(&db, &project.id).unwrap()[0].path_exists);
+    }
+
+    #[test]
+    fn relative_asset_reference_blocks_outside_link_in_native_open_state() {
+        let db = memdb();
+        let root = temp_dir("relative-link-root");
+        let outside = temp_dir("relative-link-outside");
+        let outside_file = outside.join("private.glb");
+        std::fs::write(&outside_file, "private").unwrap();
+        let link = root.join("linked-assets");
+        #[cfg(windows)]
+        {
+            // 目录联接不要求文件符号链接权限。
+            let result = std::process::Command::new("cmd.exe")
+                .args(["/D", "/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&outside)
+                .output()
+                .expect("启动目录联接夹具");
+            assert!(result.status.success(), "创建目录联接夹具失败: {result:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).expect("创建目录链接夹具");
+        assert!(link.join("private.glb").is_file(), "夹具须指向项目外的文件");
+        let project = make_game_project(&db, "链接边界", Some(&root));
+        db.with_transaction(|conn| {
+            game_asset_save_in_conn(
+                conn,
+                None,
+                project.id.clone(),
+                "model".into(),
+                "相对链接".into(),
+                "linked-assets/private.glb".into(),
+                None,
+                None,
+                GameAssetPathPolicy::ProjectRelativeReference,
+            )
+        })
+        .unwrap();
+        let native = game_asset_list_impl(&db, &project.id).unwrap().remove(0);
+        assert!(!native.path_exists);
+        assert_eq!(native.location, "outside");
+        #[cfg(windows)]
+        std::fs::remove_dir(link).unwrap();
+        #[cfg(unix)]
+        std::fs::remove_file(link).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(outside).unwrap();
     }
 
     /// 构造最小但结构真实的 Unity / Godot / 自定义 / 空目录 fixtures。

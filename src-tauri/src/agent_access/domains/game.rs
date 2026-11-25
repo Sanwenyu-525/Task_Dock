@@ -9,15 +9,19 @@ use serde::{Deserialize, Serialize};
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
 use crate::commands::game_workspace::{
-    game_asset_list_page_in_conn, game_build_get_in_conn, game_build_list_page_in_conn,
-    game_build_save_in_conn, game_project_facts_get_in_conn, game_test_get_in_conn,
-    game_test_list_page_in_conn, game_test_save_in_conn, GameAsset, GameBuild, GameTestRecord,
+    game_asset_get_in_conn, game_asset_list_page_in_conn, game_asset_save_in_conn,
+    game_build_get_in_conn, game_build_list_page_in_conn, game_build_save_in_conn,
+    game_project_facts_get_in_conn, game_test_get_in_conn, game_test_list_page_in_conn,
+    game_test_save_in_conn, validate_game_asset_relative_path, GameAsset, GameAssetPathPolicy,
+    GameBuild, GameTestRecord,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, project_relative_path, resolve_authorized_project, resource_access_error};
+use super::policy::{
+    page_window, project_relative_path, resolve_authorized_project, resource_access_error,
+};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
@@ -45,6 +49,23 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         revision_required: false,
         request_id_required: false,
         max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "game.asset.save",
+        domain: DomainKind::Game,
+        access: OperationAccess::Write,
+        resource_kind: "game.asset",
+        permission: Capability::ProjectsWrite,
+        interfaces: &[
+            Interface::Cli,
+            Interface::Mcp,
+            Interface::Rest,
+            Interface::File,
+        ],
+        // 新建没有旧版本；更新必须在领域核心提供 expected_revision。
+        revision_required: false,
+        request_id_required: true,
+        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
     },
     DomainOperationDef {
         id: "game.build.list",
@@ -101,6 +122,19 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
     },
 ];
+
+/// 仅登记项目相对引用，不读取文件；更新省略 note/item_id 时保留，空串可清空。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaveAssetInput {
+    pub id: Option<String>,
+    pub kind: String,
+    pub name: String,
+    pub relative_path: String,
+    pub item_id: Option<String>,
+    pub note: Option<String>,
+    pub expected_revision: Option<i64>,
+}
 
 /// 只允许登记元数据：ID 与来源由服务端决定，不接收本机路径或执行参数。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -218,7 +252,11 @@ fn linked_item(conn: &Connection, project: &str, id: Option<String>) -> AppResul
 fn asset_dto(conn: &Connection, root: &str, row: GameAsset) -> AppResult<AgentGameAsset> {
     let revision = read_revision_snapshot(conn, "game.asset", &row.id, &row.updated_at)?.revision;
     Ok(AgentGameAsset {
-        relative_path: project_relative_path(Path::new(root), Path::new(&row.path)),
+        relative_path: if Path::new(&row.path).is_absolute() {
+            project_relative_path(Path::new(root), Path::new(&row.path))
+        } else {
+            validate_game_asset_relative_path(&row.path).ok()
+        },
         item_id: linked_item(conn, &row.project_id, row.item_id)?,
         id: row.id,
         project_id: row.project_id,
@@ -397,6 +435,144 @@ fn ensure_links(
         }
     }
     Ok(())
+}
+
+pub(crate) fn save_asset_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    input: SaveAssetInput,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameAsset> {
+    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    validate_payload(&input)?;
+    let before = match input.id.as_deref() {
+        Some(id) if id.trim().is_empty() => {
+            return Err(AppError::Validation("资源 ID 不能为空".into()));
+        }
+        Some(id) => Some(
+            game_asset_get_in_conn(conn, &project, id.trim())?.ok_or_else(resource_access_error)?,
+        ),
+        None => None,
+    };
+    if let Some(row) = &before {
+        let expected = input
+            .expected_revision
+            .ok_or_else(|| AppError::Validation("更新资源必须提供 expected_revision".into()))?;
+        let current = read_revision_snapshot(conn, "game.asset", &row.id, &row.updated_at)?;
+        if expected != current.revision {
+            return Err(AppError::Conflict(format!(
+                "版本冲突：expected_revision={expected}，当前 revision={}",
+                current.revision
+            )));
+        }
+    } else if input.expected_revision.is_some() {
+        return Err(AppError::Validation(
+            "创建资源不接受 expected_revision".into(),
+        ));
+    }
+    let item_id = input
+        .item_id
+        .or_else(|| before.as_ref().and_then(|row| row.item_id.clone()));
+    let note = input
+        .note
+        .or_else(|| before.as_ref().map(|row| row.note.clone()));
+    ensure_links(conn, &project, item_id.as_deref(), None)?;
+    guard.check(conn)?;
+    let saved = game_asset_save_in_conn(
+        conn,
+        input.id,
+        project,
+        input.kind,
+        input.name,
+        input.relative_path,
+        item_id,
+        note,
+        GameAssetPathPolicy::ProjectRelativeReference,
+    )?;
+    bump_revision_from(
+        conn,
+        "game.asset",
+        &saved.id,
+        input.expected_revision,
+        principal,
+        before.as_ref().map_or("", |row| row.updated_at.as_str()),
+        &saved.updated_at,
+        "",
+    )?;
+    guard.record_operation(conn, "game.asset", &saved.id)?;
+    // 相对引用无需项目本机根路径即可返回；不读取 root 或探测文件。
+    asset_dto(conn, "", saved)
+}
+
+pub fn save_asset_with_guard(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: SaveAssetInput,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameAsset> {
+    db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let saved = save_asset_in_conn(conn, principal, project_ref, input, guard)?;
+        guard.complete(conn)?;
+        Ok(saved)
+    })
+}
+
+fn recover_asset(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    id: &str,
+) -> AppResult<AgentGameAsset> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
+    let root: String = conn.query_row(
+        "SELECT root_path FROM workspace_projects WHERE id = ?1",
+        [&project],
+        |r| r.get(0),
+    )?;
+    asset_dto(
+        conn,
+        &root,
+        game_asset_get_in_conn(conn, &project, id)?.ok_or_else(resource_access_error)?,
+    )
+}
+
+pub fn save_asset_with_request(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: SaveAssetInput,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameAsset> {
+    let payload = serde_json::json!({"projectId": project_ref, "input": input});
+    super::idempotency::execute(
+        db,
+        principal,
+        "game.asset.save",
+        project_ref,
+        request_id,
+        &payload,
+        guard,
+        |conn, kind, id| {
+            if kind != "game.asset" {
+                return Err(resource_access_error());
+            }
+            recover_asset(conn, principal, project_ref, id)
+        },
+        |conn, stacked| save_asset_in_conn(conn, principal, project_ref, input, stacked),
+    )
+}
+
+pub fn rebuild_asset_committed(
+    db: &Db,
+    principal: &Principal,
+    id: &str,
+) -> AppResult<serde_json::Value> {
+    rebuild_committed(db, principal, "game.asset.save", id)
 }
 
 pub(crate) fn create_build_in_conn(
@@ -592,6 +768,7 @@ pub fn rebuild_committed(
 ) -> AppResult<serde_json::Value> {
     db.with_read(|conn| {
         let table = match operation_id {
+            "game.asset.save" => "game_assets",
             "game.build.create" => "game_builds",
             "game.test.create" => "game_tests",
             _ => return Err(AppError::Validation("不支持的游戏登记操作".into())),
@@ -605,6 +782,12 @@ pub fn rebuild_committed(
             .optional()?
             .ok_or_else(resource_access_error)?;
         match operation_id {
+            "game.asset.save" => Ok(serde_json::json!(recover_asset(
+                conn,
+                principal,
+                &project,
+                resource_id
+            )?)),
             "game.build.create" => Ok(serde_json::json!(recover_build(
                 conn,
                 principal,
@@ -662,6 +845,233 @@ mod tests {
             "build_id": build_id, "title": "首章回归", "result": "passed"
         }))
         .unwrap()
+    }
+
+    fn asset_input() -> SaveAssetInput {
+        serde_json::from_value(serde_json::json!({
+            "kind": "model", "name": "角色", "relative_path": "Assets\\Models\\hero.glb",
+            "note": "登记引用，未经文件验证"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn asset_save_create_update_and_stale_revision_share_native_data() {
+        let (db, principal) = setup();
+        let root =
+            std::env::temp_dir().join(format!("taskdock-asset-missing-{}", uuid::Uuid::new_v4()));
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE workspace_projects SET root_path=?1 WHERE id='game-a'",
+                [root.to_string_lossy().as_ref()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let created =
+            save_asset_with_guard(&db, &principal, "game-a", asset_input(), &NoGuard).unwrap();
+        assert_eq!(created.revision, 1);
+        assert_eq!(
+            created.relative_path.as_deref(),
+            Some("Assets/Models/hero.glb")
+        );
+        assert_eq!((created.size_bytes, created.modified_at.as_str()), (0, ""));
+        let mut update = asset_input();
+        update.id = Some(created.id.clone());
+        update.name = "新角色".into();
+        update.note = None;
+        update.expected_revision = Some(1);
+        let saved =
+            save_asset_with_guard(&db, &principal, "game-a", update.clone(), &NoGuard).unwrap();
+        assert_eq!(saved.id, created.id);
+        assert_eq!(saved.revision, 2);
+        assert_eq!(saved.note, created.note);
+        assert!(matches!(
+            save_asset_with_guard(&db, &principal, "game-a", update.clone(), &NoGuard),
+            Err(AppError::Conflict(_))
+        ));
+        update.expected_revision = None;
+        assert!(save_asset_with_guard(&db, &principal, "game-a", update, &NoGuard).is_err());
+        let rows = crate::commands::game_workspace::game_asset_list_impl(&db, "game-a").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "新角色");
+        assert!(!rows[0].path_exists);
+        crate::commands::game_workspace::game_asset_save_impl(
+            &db,
+            Some(created.id.clone()),
+            "game-a".into(),
+            "model".into(),
+            "UI 改名".into(),
+            rows[0].path.clone(),
+            None,
+            Some(created.note.clone()),
+        )
+        .unwrap();
+        let mut after_ui = asset_input();
+        after_ui.id = Some(created.id.clone());
+        after_ui.expected_revision = Some(2);
+        assert!(matches!(
+            save_asset_with_guard(&db, &principal, "game-a", after_ui.clone(), &NoGuard),
+            Err(AppError::Conflict(_))
+        ));
+        after_ui.expected_revision = Some(3);
+        assert_eq!(
+            save_asset_with_guard(&db, &principal, "game-a", after_ui, &NoGuard)
+                .unwrap()
+                .revision,
+            4
+        );
+        let rebuilt = rebuild_asset_committed(&db, &principal, &created.id).unwrap();
+        assert_eq!(rebuilt["revision"], 4);
+        assert_eq!(rebuilt["relativePath"], "Assets/Models/hero.glb");
+        assert!(rebuilt.get("path").is_none());
+    }
+
+    #[test]
+    fn asset_save_rejects_unsafe_references_without_writes() {
+        let (db, principal) = setup();
+        for reference in [
+            "",
+            "/tmp/secret",
+            "C:\\secret.glb",
+            "C:secret.glb",
+            "\\\\server\\share\\x",
+            "../secret",
+            "Assets/../secret",
+            "Assets\\..\\secret",
+            "./hero.glb",
+            "Assets//hero",
+            "Assets/hero:secret",
+            "Assets/NUL.png",
+            "CON",
+            "Assets/com1.glb",
+            "LPT9/file",
+            "Assets/CONIN$",
+            "Assets/COM¹.png",
+            "Assets/a.",
+            "Assets/a /x",
+            "file:///tmp/x",
+            "https://host/x",
+            "Assets/x?",
+            "Assets/x\n",
+        ] {
+            let mut input = asset_input();
+            input.relative_path = reference.into();
+            assert!(
+                save_asset_with_guard(&db, &principal, "game-a", input, &NoGuard).is_err(),
+                "{reference:?}"
+            );
+        }
+        let mut input = asset_input();
+        input.expected_revision = Some(0);
+        assert!(save_asset_with_guard(&db, &principal, "game-a", input, &NoGuard).is_err());
+        let mut oversized = asset_input();
+        oversized.note = Some("x".repeat(MAX_CREATE_PAYLOAD_BYTES));
+        assert!(save_asset_with_guard(&db, &principal, "game-a", oversized, &NoGuard).is_err());
+        for field in ["path", "size_bytes", "modified_at", "source", "command"] {
+            let mut input = serde_json::to_value(asset_input()).unwrap();
+            input[field] = serde_json::json!("injected");
+            assert!(serde_json::from_value::<SaveAssetInput>(input).is_err());
+        }
+        assert_eq!(
+            list_assets(&db, &principal, "game-a", None, None)
+                .unwrap()
+                .1
+                .total,
+            0
+        );
+    }
+
+    #[test]
+    fn asset_save_checks_real_project_and_item_ownership_and_rejects_legacy_paths() {
+        let (db, principal) = setup();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO workspace_items (id,project_id,title,created_at,updated_at)
+                VALUES ('foreign-item','game-b','事项','2026-01-01','2026-01-01')",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO game_assets (id,project_id,kind,name,path,created_at,updated_at)
+                VALUES ('legacy','game-a','model','旧绝对路径',?1,'2026-01-01','2026-01-01')",
+                [std::env::temp_dir()
+                    .join("private.glb")
+                    .to_string_lossy()
+                    .as_ref()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let mut input = asset_input();
+        input.item_id = Some("foreign-item".into());
+        let foreign_item =
+            save_asset_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard).unwrap_err();
+        input.item_id = Some("missing-item".into());
+        assert_eq!(
+            foreign_item.to_string(),
+            save_asset_with_guard(&db, &principal, "game-a", input, &NoGuard)
+                .unwrap_err()
+                .to_string()
+        );
+        let foreign =
+            save_asset_with_guard(&db, &principal, "game-b", asset_input(), &NoGuard).unwrap();
+        let mut input = asset_input();
+        input.expected_revision = Some(1);
+        input.id = Some(foreign.id);
+        let denied =
+            save_asset_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard).unwrap_err();
+        input.id = Some("missing".into());
+        assert_eq!(
+            denied.to_string(),
+            save_asset_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard)
+                .unwrap_err()
+                .to_string()
+        );
+        input.id = Some("legacy".into());
+        input.expected_revision = Some(0);
+        assert!(save_asset_with_guard(&db, &principal, "game-a", input, &NoGuard).is_err());
+        for project in ["archived", "other-kind"] {
+            assert!(
+                save_asset_with_guard(&db, &principal, project, asset_input(), &NoGuard).is_err()
+            );
+        }
+        let mut read_only = principal.clone();
+        read_only.read_only = true;
+        assert!(save_asset_with_guard(&db, &read_only, "game-a", asset_input(), &NoGuard).is_err());
+        assert!(save_asset_with_guard(
+            &db,
+            &Principal::file_import("unapproved"),
+            "game-a",
+            asset_input(),
+            &NoGuard
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn asset_save_rolls_back_business_and_revision_on_outer_or_completion_failure() {
+        let (db, principal) = setup();
+        let result: AppResult<()> = db.with_transaction(|conn| {
+            save_asset_in_conn(conn, &principal, "game-a", asset_input(), &NoGuard)?;
+            Err(AppError::Validation("外层失败".into()))
+        });
+        assert!(result.is_err());
+        assert!(
+            save_asset_with_guard(&db, &principal, "game-a", asset_input(), &RejectCompletion)
+                .is_err()
+        );
+        db.with_read(|conn| {
+            let assets: i64 =
+                conn.query_row("SELECT COUNT(*) FROM game_assets", [], |r| r.get(0))?;
+            let revisions: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM agent_resource_revisions WHERE resource_kind='game.asset'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!((assets, revisions), (0, 0));
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

@@ -179,12 +179,37 @@ Content-Type: application/json
 GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`。
 新增 POST 需要有效的 `Idempotency-Key`，业务入参直接放在 JSON 对象中，字段使用 snake_case。
 
+| GET 路径后缀 | 参数 | 结果 |
+|---|---|---|
+| `general/materials/{materialId}` | 资料 ID | 资料登记元数据及 `id`、`revision`；不返回目标 |
+| `development/build-trace` | 必填 `task_id`；可选 `limit`、`offset` | 当前项目任务已有构建关联的分页追溯摘要 |
+
 | POST 路径后缀 | 必填业务字段 | 可选业务字段 |
 |---|---|---|
+| `game/assets` | `kind`、`name`、`relative_path` | `note`、`item_id`；更新另需 `id`、`expected_revision` |
 | `game/builds` | `target`、`status` | `engine`、`config`、`built_at`、`log_summary`、`item_id`、`note` |
 | `game/tests` | `title`、`result` | `build_id`、`scope`、`tested_at`、`summary`、`defect_count`、`item_id`、`note` |
 | `general/milestones` | `title` | `target_date`、`status`、`note`、`sort_order`。更新另需 `id`、`expected_revision` |
+| `general/materials` | 创建需 `title`、`url`；更新需 `id`、`expected_revision` | `kind`、`title`、`url`、`note`，约束见下文 |
 | `development/task-links` | `task_id`，以及 `handoff_pack_id`、`acceptance_record_id` 至少一个 | `note` |
 
-写入响应为统一信封，`data` 为创建或更新的对象。项目授权撤销后拒绝查询或重放。
-现有路径和响应契约保持兼容。
+写入响应为统一信封，`data` 为创建或更新的对象。两个 save 操作在创建时省略 `id` 与
+`expected_revision`，更新必须同时提供两者；详情或分页回读的 `revision` 用于后续更新。
+项目授权撤销后拒绝查询或重放。Breaking Change: No，现有路径、旧表和桌面 IPC 保持兼容。
+
+- `game/assets` 载荷上限 16 KiB。`kind` 为 `image/model/audio/animation/scene/config/other`，
+  `name` 最多 240 字符，`relative_path` 最多 4096 字符，`note` 最多 2000 字符。
+  相对引用按组件校验，拒绝绝对路径、UNC、盘符、`.`/`..` 等逃逸形式；不会读取磁盘内容或运行引擎。
+  不允许 Agent 更新旧绝对路径登记。更新省略 `note` 或 `item_id` 保留原值，空串清空；关联事项须属于本项目。
+  保存返回 `id`、`revision`、安全 `relativePath`，未知 `sizeBytes=0`、`modifiedAt=""` 不代表已探测文件。
+- `general/materials` 载荷上限 32 KiB。创建 `kind` 省略或为 `link`，`title` 最多 240 字符、
+  `note` 最多 4000 字符；`url` 必须是最多 2048 字符、无内嵌账号密码的 HTTP(S) 绝对网址。
+  登记不会访问或下载链接。更新各类型资料时，省略标题/备注保留，空 `note` 清空；类型不可改变，
+  仅现有 `link` 可提供新 `url`，禁止通过 `path`、`target` 或笔记 ID 替换文件路径/笔记绑定。
+  列表、详情、保存和恢复仅含登记元数据及 ID/版本，不返回 URL、文件路径、笔记 ID/标题或可用性探测。
+- `development/build-trace` 仅有读取接口，要求 `projects.read` 与该任务的 `tasks.read`，任务须已关联本项目。
+  仓库取构建关联指定的仓库，未指定时取登记主仓库。每项为 `{linkId, buildId, record}`；
+  `record` 在台账缺失、不可读、越界、ID 不匹配或读取预算用尽时为 `null`，无效历史构建 ID 也隐藏为 `null`。
+  存在时只返回 `status/platform/commit/dirty/exitCode/finishedAt/artifactCount`，平台包括 `desktop`、`android`、
+  `web`。不返回路径、原始日志或产物内容，
+  不启动构建、实时探测或创建构建关联；这些摘要不能替代验收结论。

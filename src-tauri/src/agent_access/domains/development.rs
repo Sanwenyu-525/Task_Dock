@@ -1,4 +1,4 @@
-//! 开发领域只读取库内快照与证据元信息。Agent 可关联已有证据，验收结论由验收记录提供。
+//! 开发领域读取已保存的快照、证据和关联构建的台账元信息。
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -7,12 +7,15 @@ use serde_json::{json, Value};
 use crate::agent_access::permissions;
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
-use crate::commands::development_workspace::dws_task_link_save_in_conn;
+use crate::commands::development_workspace::{
+    dws_task_link_save_in_conn, read_linked_build_record, valid_linked_build_id,
+    MAX_LEDGER_TOTAL_BYTES,
+};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, resolve_authorized_project, resource_access_error};
+use super::policy::{page_window, read_snapshot, resolve_authorized_project, resource_access_error};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 
 const INTERFACES: &[Interface] = &[Interface::Cli, Interface::Mcp, Interface::Rest];
@@ -26,6 +29,7 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         "development.task_evidence.list",
         "development.task_evidence",
     ),
+    read_def("development.build_trace.list", "development.build_trace"),
     DomainOperationDef {
         id: CREATE_LINK,
         domain: DomainKind::Development,
@@ -185,6 +189,64 @@ pub fn list_task_evidence(
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok((rows, Page::new(limit, offset, total)))
     })
+}
+
+/// 从当前任务已存在的构建关联定位仓库台账。先完成授权与分页，再读取该页台账。
+pub fn list_build_trace(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    task: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<(Vec<Value>, Page)> {
+    let (limit, offset) = page_window(limit, offset);
+    let task = task.trim();
+    let (links, total) = read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Development, false)?;
+        require_project_task(conn, principal, &project, task)?;
+        let total = conn.query_row(
+            "SELECT COUNT(*) FROM dws_task_links WHERE project_id = ?1 AND task_id = ?2 AND build_id <> ''",
+            params![project, task],
+            |row| row.get(0),
+        )?;
+        let mut stmt = conn.prepare(
+            "SELECT l.id, l.build_id, repo.root_path
+             FROM dws_task_links l
+             JOIN workspace_projects p ON p.id = l.project_id
+             LEFT JOIN dev_projects repo ON repo.id = COALESCE(l.dev_project_id, p.dev_project_id)
+             WHERE l.project_id = ?1 AND l.task_id = ?2 AND l.build_id <> ''
+             ORDER BY l.updated_at DESC, l.id LIMIT ?3 OFFSET ?4",
+        )?;
+        let links = stmt
+            .query_map(params![project, task, limit, offset], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok((links, total))
+    })?;
+    let mut budget = MAX_LEDGER_TOTAL_BYTES;
+    let items = links
+        .into_iter()
+        .map(|(link_id, build_id, repo)| {
+            let build_id = valid_linked_build_id(&build_id).then_some(build_id);
+            let record = repo
+                .as_deref()
+                .zip(build_id.as_deref())
+                .and_then(|(root, id)| read_linked_build_record(root, id, &mut budget));
+            json!({
+                "linkId": link_id,
+                "buildId": build_id,
+                "record": record,
+            })
+        })
+        .collect();
+    Ok((items, Page::new(limit, offset, total)))
 }
 
 #[derive(Deserialize, Serialize)]

@@ -202,4 +202,13 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 
 ```powershell
 taskdock general milestone save --project-id <项目ID> --request-id <请求ID> --payload '{"title":"完成首轮评审"}' --json
+taskdock game asset save --project-id <游戏项目ID> --request-id <请求ID> --payload '{"kind":"model","name":"角色","relative_path":"Assets/hero.glb"}' --json
+taskdock general material save --project-id <通用项目ID> --request-id <请求ID> --payload '{"title":"参考资料","url":"https://example.com/docs"}' --json
+taskdock general material get --project-id <通用项目ID> --material-id <资料ID> --json
+taskdock development build-trace list --project-id <开发项目ID> --task-id <已关联任务ID> --limit 50 --offset 0 --json
 ```
+
+`game asset save` 与 `general material save` 创建省略载荷中的 `id`/`expected_revision`，
+更新时提供两者；从资源列表或资料详情/列表取得 `revision`。载荷上限分别为 16 KiB、32 KiB。
+游戏只登记项目相对引用，资料只新建无内嵌凭据的 HTTP(S) 链接；字段、缺省保留与目标安全规则
+见 [REST 请求体](rest-api-specification.md)。构建追溯为已有任务构建关联的分页只读摘要，不产生构建或验收结论。

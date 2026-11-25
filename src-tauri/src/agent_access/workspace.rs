@@ -357,7 +357,7 @@ pub fn manifest_value(db: &Db, row: &WorkspaceRow) -> AppResult<Value> {
         "filesystem": {
             "import_dirs": IMPORT_DIRS,
             "envelope": "{\"schema\":\"taskdock.import/1\",\"kind\":\"task.create\",\"base_revision\":0,\"payload\":{...}}",
-            "kinds": super::sync::KINDS,
+            "kinds": super::sync::supported_kinds(),
             "max_file_bytes": super::MAX_IMPORT_BYTES,
         },
         "cli": {

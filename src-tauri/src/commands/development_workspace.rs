@@ -22,6 +22,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::State;
@@ -1048,7 +1049,7 @@ pub fn dws_task_handoff_impl(db: &Db, project_id: &str, task_id: &str) -> AppRes
 /// 单个台账 JSON 文件字节上限（超过直接拒绝，不解析半截内容）。
 const MAX_LEDGER_JSON_BYTES: u64 = 512 * 1024;
 /// 单次追溯全部 JSON 读取的字节预算（多仓库累计）。
-const MAX_LEDGER_TOTAL_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_LEDGER_TOTAL_BYTES: u64 = 8 * 1024 * 1024;
 /// 单个台账目录最多扫描的条目数（防止超大目录拖住 UI）。
 const MAX_LEDGER_DIR_ENTRIES: usize = 500;
 /// 每类台账记录上限（超出按时间倒序截断并标记 truncated）。
@@ -1227,16 +1228,96 @@ fn read_json_entry(
             "本次读取字节预算已用尽".to_string(),
         ));
     }
-    let bytes = std::fs::read(&canon)
+    let limit = (*budget).min(MAX_LEDGER_JSON_BYTES);
+    let mut bytes = Vec::new();
+    std::fs::File::open(&canon)
+        .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
         .map_err(|e| LedgerReadError::Skipped(format!("读取失败: {e}")))?;
-    if bytes.len() as u64 > MAX_LEDGER_JSON_BYTES {
+    *budget = budget.saturating_sub(bytes.len() as u64);
+    if bytes.len() as u64 > limit {
         return Err(LedgerReadError::Skipped(
-            "实际内容超过单文件上限".to_string(),
+            "实际内容超过单文件上限或剩余预算".to_string(),
         ));
     }
-    *budget = budget.saturating_sub(bytes.len() as u64);
     serde_json::from_slice(&bytes)
         .map_err(|e| LedgerReadError::Invalid(format!("JSON 无法解析: {e}")))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LinkedBuildRecord {
+    status: &'static str,
+    platform: Option<&'static str>,
+    commit: Option<String>,
+    dirty: Option<bool>,
+    exit_code: Option<i64>,
+    finished_at: Option<String>,
+    artifact_count: usize,
+}
+
+pub(crate) fn valid_linked_build_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+/// 单个显式关联的构建只读仓库台账元信息。路径、日志和产物内容留在工作台。
+pub(crate) fn read_linked_build_record(
+    repo_root: &str,
+    build_id: &str,
+    budget: &mut u64,
+) -> Option<LinkedBuildRecord> {
+    if !valid_linked_build_id(build_id) || *budget == 0 || !Path::new(repo_root).is_absolute() {
+        return None;
+    }
+    let repo = std::fs::canonicalize(repo_root).ok()?;
+    let ledger = ledger_for_repo(repo_root, None).dir?.canonicalize().ok()?;
+    if ledger == repo || !ledger.starts_with(&repo) {
+        return None;
+    }
+    let build_dir = ledger.join("builds").join(build_id);
+    let canonical_dir = build_dir.canonicalize().ok()?;
+    if canonical_dir != build_dir {
+        return None;
+    }
+    let record = read_json_entry(&canonical_dir.join("build.json"), &canonical_dir, budget).ok()?;
+    if record["id"].as_str() != Some(build_id) {
+        return None;
+    }
+    let status = match record["status"].as_str() {
+        Some("succeeded") => "succeeded",
+        Some("failed") => "failed",
+        Some("running") => "running",
+        Some("interrupted") => "interrupted",
+        _ => "unknown",
+    };
+    let platform = match record["platform"].as_str() {
+        Some("desktop") => Some("desktop"),
+        Some("android") => Some("android"),
+        Some("web") => Some("web"),
+        _ => None,
+    };
+    let commit = record["commit"]
+        .as_str()
+        .filter(|value| {
+            matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(str::to_string);
+    let finished_at = record["finishedAt"]
+        .as_str()
+        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+        .map(|date| date.to_rfc3339());
+    Some(LinkedBuildRecord {
+        status,
+        platform,
+        commit,
+        dirty: record["dirty"].as_bool(),
+        exit_code: record["exitCode"].as_i64(),
+        finished_at,
+        artifact_count: record["artifacts"].as_array().map_or(0, Vec::len),
+    })
 }
 
 /// 枚举目录下的 `.json` 文件（按文件名排序，保证多次读取顺序稳定）。

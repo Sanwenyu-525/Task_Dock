@@ -1123,7 +1123,7 @@ fn cli_domain_value(
     let mut cli_principal = principal.clone();
     cli_principal.source = Source::Cli;
     let mut args = args;
-    let operation = write.map(|id| {
+    let operation = write.filter(|_| cli_principal.identity != super::Identity::RegisteredAgent).map(|id| {
         let def = registry::find_operation(id).unwrap();
         let project = args
             .windows(2)
@@ -1181,6 +1181,200 @@ fn cli_domain_value(
             Err(err)
         }
     }
+}
+
+#[test]
+fn deeper_resource_writes_share_cli_rest_mcp_versions_and_project_scope() {
+    let db = memdb();
+    let root = std::env::temp_dir().join(format!("taskdock-game-agent-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&root).unwrap();
+    let game = seed_project(&db, "game", "active", root.to_str().unwrap());
+    let general = seed_project(&db, "general", "active", "");
+    let other = seed_project(&db, "general", "active", "");
+    let (principal, token) = agent(&db, "deeper-resources", "project_rw",
+        &["projects.read", "projects.write"], &[&game, &general, &other]);
+    let ctx = ToolCtx { db: db.clone(), agent: agent_row(&db, &token), emit: collector() };
+    let rest = DomainRestFixture::start(&db);
+
+    let asset = mcp_ok(&ctx, "taskdock_game_save_asset", json!({
+        "project_id": game, "requestId": "asset-register",
+        "input": { "kind":"model", "name":"树", "relative_path":"assets/tree.glb" }
+    }));
+    assert_eq!(asset["revision"], 1);
+    assert_eq!(asset["relativePath"], "assets/tree.glb");
+    let assets_path = format!("/api/v1/projects/{game}/game/assets");
+    let asset_edit = json!({
+        "id": asset["id"], "kind": "model", "name":"松树",
+        "relative_path": "assets/tree.glb", "expected_revision": 1,
+    });
+    let (status, edited) = rest.post(&assets_path, &token, &asset_edit, "asset-edit");
+    assert_eq!(status, 201, "{edited}");
+    assert_eq!(edited["data"]["revision"], 2);
+    let (status, replay) = rest.post(&assets_path, &token, &asset_edit, "asset-edit");
+    assert_eq!(status, 201);
+    assert_eq!(replay["data"], edited["data"]);
+    assert_eq!(operations_of(&db, "game.asset.save").len(), 1);
+    let (status, _) = rest.post(&assets_path, &token, &asset_edit, "asset-edit-stale");
+    assert_eq!(status, 409);
+    let rows = cli_domain_value(&db, &principal, "game", "asset",
+        vec!["list".into(), "--project-id".into(), game.clone()], "asset-list", None).unwrap();
+    assert_eq!(rows[0]["name"], "松树");
+    assert_eq!(rows[0]["revision"], 2);
+    assert!(!rows.to_string().contains(root.to_str().unwrap()));
+
+    let material_path = format!("/api/v1/projects/{general}/general/materials");
+    let input = json!({ "title":"需求说明", "url":"https://example.invalid/private-target", "note":"旧备注" });
+    let (status, posted) = rest.post(&material_path, &token, &input, "material-register");
+    assert_eq!(status, 201, "{posted}");
+    let material = &posted["data"];
+    assert_eq!(material["revision"], 1);
+    assert!(!material.to_string().contains("private-target"));
+    let id = material["id"].as_str().unwrap();
+    let edit = json!({ "id": id, "title":"更新说明", "expected_revision": 1 });
+    let cli_args = vec!["save".into(), "--project-id".into(), general.clone(), "--payload".into(), edit.to_string()];
+    let edited = cli_domain_value(&db, &principal, "general", "material",
+        cli_args.clone(), "material-edit", Some("general.material.save")).unwrap();
+    assert_eq!(edited["revision"], 2);
+    assert_eq!(edited["note"], "旧备注");
+    let replay = cli_domain_value(&db, &principal, "general", "material",
+        cli_args, "material-edit", Some("general.material.save")).unwrap();
+    assert_eq!(replay, edited);
+    assert_eq!(operations_of(&db, "general.material.save").len(), 2, "REST 和 CLI 各提交一次");
+    let read = mcp_ok(&ctx, "taskdock_general_get_material",
+        json!({"project_id": general, "material_id": id}));
+    assert_eq!(read, edited);
+    let (status, read) = rest.get(&format!("{material_path}/{id}"), &token);
+    assert_eq!(status, 200);
+    assert_eq!(read["data"], edited);
+    let (status, _) = rest.get(&format!("/api/v1/projects/{other}/general/materials/{id}"), &token);
+    assert_eq!(status, 403);
+
+    let statuses = std::thread::scope(|scope| {
+        let writers = [("writer-a", "同时修改甲"), ("writer-b", "同时修改乙")].map(|(key, title)| {
+            let rest = &rest;
+            let path = &material_path;
+            let token = &token;
+            scope.spawn(move || {
+                let input = json!({ "id": id, "expected_revision": 2, "title": title });
+                rest.post(path, token, &input, key).0
+            })
+        });
+        writers.map(|handle| handle.join().unwrap())
+    });
+    let mut statuses = statuses;
+    statuses.sort_unstable();
+    assert_eq!(statuses, [201, 409]);
+    let (status, read) = rest.get(&format!("{material_path}/{id}"), &token);
+    assert_eq!(status, 200);
+    assert_eq!(read["data"]["revision"], 3);
+    assert!(matches!(read["data"]["title"].as_str(), Some("同时修改甲" | "同时修改乙")));
+    std::fs::remove_dir(root).unwrap();
+}
+
+#[test]
+fn development_build_trace_reads_only_linked_repo_records_without_exposing_paths() {
+    let db = memdb();
+    let root = std::env::temp_dir().join(format!("taskdock-build-trace-{}", uuid::Uuid::new_v4()));
+    let build = "b01-desktop-r1";
+    for (repo, status) in [("repo-a", "succeeded"), ("repo-b", "failed")] {
+        let dir = root.join(repo).join("tmp").join("integration").join("builds").join(build);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("build.json"), json!({
+            "id": build,
+            "status": status,
+            "platform": "desktop",
+            "commit": "a".repeat(40),
+            "exitCode": 0,
+            "finishedAt": "2026-11-25T10:00:00Z",
+            "dirty": false,
+            "tasks": ["private-ledger-task"],
+            "logPath": "D:/private-log",
+            "artifacts": [{"path": "D:/private-artifact", "name":"secret-artifact-name"}],
+        }).to_string()).unwrap();
+    }
+    let project = seed_project(&db, "development", "active", "");
+    db.with_transaction(|conn| {
+        for (repository, task) in [("repo-a", "own-task"), ("repo-b", "untouchable-task")] {
+            let path = root.join(repository);
+            conn.execute(
+                "INSERT INTO dev_projects (id, name, root_path, created_at, updated_at)
+                 VALUES (?1, ?1, ?2, '2026-11-25', '2026-11-25')",
+                rusqlite::params![repository, path.to_str().unwrap()],
+            )?;
+            conn.execute(
+                "INSERT INTO tasks (id, title, created_at, updated_at)
+                 VALUES (?1, ?1, '2026-11-25', '2026-11-25')", [task],
+            )?;
+            conn.execute(
+                "INSERT INTO workspace_task_links (project_id, task_id, created_at)
+                 VALUES (?1, ?2, '2026-11-25')", rusqlite::params![project, task],
+            )?;
+            conn.execute(
+                "INSERT INTO dws_task_links (id, project_id, dev_project_id, task_id, build_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?1, ?3, ?4, '2026-11-25', '2026-11-25')",
+                rusqlite::params![repository, project, task, build],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO dws_task_links (id, project_id, dev_project_id, task_id, build_id, created_at, updated_at)
+             VALUES ('unsafe', ?1, 'repo-a', 'own-task', '../private-escalation', '2026-11-25', '2026-11-25')",
+            [&project],
+        )?;
+        Ok(())
+    }).unwrap();
+    let (principal, token) = agent(&db, "trace-boundary", "project_rw", &["projects.read"], &[&project]);
+    mcp_perm::grant(&db, principal.agent_row_id.as_deref().unwrap(), "tasks.read", "own-task").unwrap();
+    let ctx = ToolCtx { db: db.clone(), agent: agent_row(&db, &token), emit: collector() };
+    let response = mcp_ok(&ctx, "taskdock_development_list_build_trace",
+        json!({"project_id": project, "task_id":"own-task", "limit":1}));
+    assert_eq!(response["page"]["total"], 2);
+    assert_eq!(response["items"][0]["record"]["status"], "succeeded");
+    assert_eq!(response["items"][0]["record"]["artifactCount"], 1);
+    let text = response.to_string();
+    for excluded in ["private-log", "private-artifact", "secret-artifact-name", "private-ledger-task", "verdict"] {
+        assert!(!text.contains(excluded), "{excluded}");
+    }
+    let rest = DomainRestFixture::start(&db);
+    let (status, data) = rest.get(
+        &format!("/api/v1/projects/{project}/development/build-trace?task_id=own-task&offset=1"), &token,
+    );
+    assert_eq!(status, 200, "{data}");
+    assert!(data["data"][0]["buildId"].is_null());
+    assert!(data["data"][0]["record"].is_null());
+    let (status, _) = rest.get(
+        &format!("/api/v1/projects/{project}/development/build-trace?task_id=untouchable-task"), &token,
+    );
+    assert_eq!(status, 403);
+    let local = Principal::local(Source::Cli);
+    let args = vec!["list".into(), "--project-id".into(), project.clone(),
+        "--task-id".into(), "untouchable-task".into()];
+    assert_eq!(cli_domain_value(&db, &local, "development", "build-trace",
+        args.clone(), "trace-other-repo", None).unwrap()[0]["record"]["status"], "failed");
+    let file = root.join("repo-b/tmp/integration/builds").join(build).join("build.json");
+    for invalid in [
+        json!({"id":"other-build","status":"succeeded"}).to_string(),
+        json!({"id":build,"status":"succeeded","private":"x".repeat(512 * 1024)}).to_string(),
+    ] {
+        std::fs::write(&file, invalid).unwrap();
+        assert!(cli_domain_value(&db, &local, "development", "build-trace",
+            args.clone(), "trace-invalid-record", None).unwrap()[0]["record"].is_null());
+    }
+    let web_build = "b02-web-r1";
+    let web_dir = root.join("repo-b/tmp/integration/builds").join(web_build);
+    std::fs::create_dir(&web_dir).unwrap();
+    std::fs::write(
+        web_dir.join("build.json"),
+        json!({"id":web_build,"status":"interrupted","platform":"web"}).to_string(),
+    ).unwrap();
+    db.with_conn(|conn| {
+        conn.execute("UPDATE dws_task_links SET build_id=?1 WHERE id='repo-b'", [web_build])?;
+        Ok(())
+    }).unwrap();
+    let web = cli_domain_value(&db, &local, "development", "build-trace",
+        args, "trace-web", None).unwrap();
+    assert_eq!(web[0]["record"]["status"], "interrupted");
+    assert_eq!(web[0]["record"]["platform"], "web");
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

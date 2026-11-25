@@ -87,14 +87,18 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock comic scene list --project-id ID
   taskdock game facts get --project-id ID
   taskdock game asset list --project-id ID
+  taskdock game asset save --project-id ID --payload JSON
   taskdock game build list|create --project-id ID [--payload JSON]
   taskdock game test list|create --project-id ID [--payload JSON]
   taskdock general stats get --project-id ID
   taskdock general milestone list|save --project-id ID [--payload JSON]
   taskdock general material list --project-id ID
+  taskdock general material get --project-id ID --material-id ID
+  taskdock general material save --project-id ID --payload JSON
   taskdock development summary get --project-id ID
   taskdock development git-snapshot get --project-id ID
   taskdock development task-evidence list --project-id ID --task-id ID
+  taskdock development build-trace list --project-id ID --task-id ID
   taskdock development task-link create --project-id ID --payload JSON
 
 全局:
@@ -135,7 +139,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("comic", "episode|shot|media|character|scene", "漫剧领域：剧集/镜头/素材/角色/场景"),
     ("game", "facts|asset|build|test", "游戏领域：引擎事实、资源、构建与测试"),
     ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
-    ("development", "summary|git-snapshot|task-evidence|task-link", "开发领域：Git 快照与任务证据"),
+    ("development", "summary|git-snapshot|task-evidence|task-link|build-trace", "开发领域：Git 快照与任务、构建证据"),
 ];
 
 /// 供帮助输出与诊断使用的命令描述。
@@ -300,7 +304,9 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         ("comic", "media", Some("adopt")) => ("comic.media.adopt", "comic.media_version"),
         ("game", "build", Some("create")) => ("game.build.create", "game.build"),
         ("game", "test", Some("create")) => ("game.test.create", "game.test"),
+        ("game", "asset", Some("save")) => ("game.asset.save", "game.asset"),
         ("general", "milestone", Some("save")) => ("general.milestone.save", "general.milestone"),
+        ("general", "material", Some("save")) => ("general.material.save", "general.material"),
         ("development", "task-link", Some("create")) => ("development.task_link.create", "development.task_link"),
         _ => return None,
     };
@@ -310,7 +316,7 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         flag_value(args, "--chapter-id").unwrap_or_default()
     } else if action.starts_with("comic.media.") {
         flag_value(args, "--media-id").unwrap_or_default()
-    } else if action == "general.milestone.save" {
+    } else if matches!(action, "general.milestone.save" | "general.material.save" | "game.asset.save") {
         flag_value(args, "--payload")
             .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())
             .and_then(|value| value["id"].as_str().map(str::to_string))

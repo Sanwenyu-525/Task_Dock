@@ -9,7 +9,10 @@ use crate::agent_access::{forbidden, permissions as perms, validation, Principal
 use crate::commands::comic_workspace::{
     owner_project_id, read_media, validate_media_meta,
 };
-use crate::commands::general_workspace::general_milestone_read_in_conn;
+use crate::commands::game_workspace::game_asset_updated_at_in_conn;
+use crate::commands::general_workspace::{
+    general_material_updated_at_in_conn, general_milestone_read_in_conn,
+};
 use crate::commands::project_workspace::novel_chapter_updated_at;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -18,42 +21,35 @@ use crate::mcp::permissions::Capability;
 use super::domains::{comic, development, game, general, novel, read_revision_snapshot, registry, DomainKind};
 use super::sync::{ImportEnvelope, ParsedDocument};
 
-/// 文件通道开放的领域导入类型（与 `sync::KINDS` 保持同步）。
-pub const KINDS: &[&str] = &[
-    "novel.chapter.content.update",
-    "comic.media.update",
-    "comic.media.adopt",
-    "game.build.create",
-    "game.test.create",
-    "general.milestone.save",
-    "development.task_link.create",
-];
-
 /// 正文上限：与单文件导入上限一致，不再额外放大。
 const MAX_TEXT_BYTES: usize = super::MAX_IMPORT_BYTES as usize;
 
+fn supports_file(op: &registry::DomainOperationDef) -> bool {
+    op.access == registry::OperationAccess::Write && op.interfaces.contains(&registry::Interface::File)
+}
+
+fn file_operation(kind: &str) -> Option<&'static registry::DomainOperationDef> {
+    registry::find_operation(kind).filter(|op| supports_file(op))
+}
+
+pub(crate) fn kinds() -> impl Iterator<Item = &'static str> {
+    registry::all_operations().iter().filter(|op| supports_file(op)).map(|op| op.id)
+}
+
 pub fn is_domain_kind(kind: &str) -> bool {
-    KINDS.contains(&kind)
+    file_operation(kind).is_some()
 }
 
 pub fn requires_project_policy(kind: &str) -> bool {
-    matches!(kind, "game.build.create" | "game.test.create" | "general.milestone.save" | "development.task_link.create")
+    matches!(
+        file_operation(kind).map(|op| op.domain),
+        Some(DomainKind::Game | DomainKind::General | DomainKind::Development)
+    )
 }
 
 /// 领域导入类型对应的真实写能力（与 `permissions::resolve_import_capability` 共用）。
 pub fn capability(kind: &str) -> Option<Capability> {
-    is_domain_kind(kind).then_some(Capability::ProjectsWrite)
-}
-
-pub fn domain_of(kind: &str) -> Option<DomainKind> {
-    Some(match kind {
-        "novel.chapter.content.update" => DomainKind::Novel,
-        "comic.media.update" | "comic.media.adopt" => DomainKind::Comic,
-        "game.build.create" | "game.test.create" => DomainKind::Game,
-        "general.milestone.save" => DomainKind::General,
-        "development.task_link.create" => DomainKind::Development,
-        _ => return None,
-    })
+    file_operation(kind).map(|op| op.permission)
 }
 
 /// 信封校验：字段完整性 + 更新类必须带 `base_revision`。
@@ -105,7 +101,15 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
             require_text(payload, "media_id")?;
         }
         "general.milestone.save" => {
-            read_general_input(envelope)?;
+            read_milestone_input(envelope)?;
+            return Ok(());
+        }
+        "general.material.save" => {
+            read_material_input(envelope)?;
+            return Ok(());
+        }
+        "game.asset.save" => {
+            read_asset_input(envelope)?;
             return Ok(());
         }
         "game.build.create" | "game.test.create" | "development.task_link.create" => {
@@ -137,18 +141,36 @@ fn read_payload<T: serde::de::DeserializeOwned>(envelope: &ImportEnvelope) -> Ap
         .map_err(|_| validation("payload 不符合该领域操作的参数契约"))
 }
 
-fn read_general_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMilestoneInput> {
+fn read_milestone_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMilestoneInput> {
     let mut input: general::SaveMilestoneInput = read_payload(envelope)?;
-    if input.expected_revision.is_some() {
-        return Err(validation("里程碑文件版本只使用信封 base_revision"));
+    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    Ok(input)
+}
+
+fn read_material_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMaterialInput> {
+    let mut input: general::SaveMaterialInput = read_payload(envelope)?;
+    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    Ok(input)
+}
+
+fn read_asset_input(envelope: &ImportEnvelope) -> AppResult<game::SaveAssetInput> {
+    let mut input: game::SaveAssetInput = read_payload(envelope)?;
+    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    Ok(input)
+}
+
+fn envelope_revision(
+    envelope: &ImportEnvelope,
+    id: Option<&str>,
+    payload_revision: Option<i64>,
+) -> AppResult<Option<i64>> {
+    if payload_revision.is_some() {
+        return Err(validation("文件版本只使用信封 base_revision"));
     }
-    match (&input.id, envelope.base_revision) {
-        (None, None) => Ok(input),
-        (Some(id), Some(revision)) if !id.trim().is_empty() && revision >= 0 => {
-            input.expected_revision = Some(revision);
-            Ok(input)
-        }
-        _ => Err(validation("创建里程碑省略 id 与 base_revision，更新需同时提供两者")),
+    match (id, envelope.base_revision) {
+        (None, None) => Ok(None),
+        (Some(id), Some(revision)) if !id.trim().is_empty() && revision >= 0 => Ok(Some(revision)),
+        _ => Err(validation("创建时省略 id 与 base_revision，更新需同时提供两者")),
     }
 }
 
@@ -158,15 +180,9 @@ pub fn resource_project(
     kind: &str,
     doc: &ParsedDocument,
 ) -> AppResult<Option<String>> {
-    let id = match kind {
-        "novel.chapter.content.update" => field(doc, "chapter_id")?,
-        "comic.media.update" | "comic.media.adopt" => field(doc, "media_id")?,
-        _ => return Ok(None),
-    };
-    let table = match domain_of(kind) {
-        Some(DomainKind::Novel) => "novel_chapters",
-        Some(DomainKind::Comic) => "comic_media_versions",
-        _ => return Ok(None),
+    let id = resource_id_of(doc, kind);
+    let Some(table) = resource_table(kind).filter(|_| !id.is_empty()) else {
+        return Ok(None);
     };
     db.with_read(|conn| match owner_project_id(conn, table, &id) {
         Ok(project_id) => Ok(Some(project_id)),
@@ -181,19 +197,25 @@ pub(crate) fn conflict_project_in_conn(
     kind: &str,
     resource_id: &str,
 ) -> AppResult<String> {
-    let table = match kind {
-        "novel.chapter.content.update" => "novel_chapters",
-        "comic.media.update" | "comic.media.adopt" => "comic_media_versions",
-        "general.milestone.save" => "general_milestones",
-        "game.build.create" => "game_builds",
-        "game.test.create" => "game_tests",
-        "development.task_link.create" => "dws_task_links",
-        _ => return Err(super::domains::resource_access_error()),
-    };
+    let table = resource_table(kind).ok_or_else(super::domains::resource_access_error)?;
     match owner_project_id(conn, table, resource_id) {
         Err(AppError::NotFound(_)) => Err(super::domains::resource_access_error()),
         result => result,
     }
+}
+
+fn resource_table(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "novel.chapter.content.update" => "novel_chapters",
+        "comic.media.update" | "comic.media.adopt" => "comic_media_versions",
+        "general.milestone.save" => "general_milestones",
+        "general.material.save" => "general_materials",
+        "game.asset.save" => "game_assets",
+        "game.build.create" => "game_builds",
+        "game.test.create" => "game_tests",
+        "development.task_link.create" => "dws_task_links",
+        _ => return None,
+    })
 }
 
 /// 审计/冲突记录用的真实资源 ID（章节或素材版本）。
@@ -205,7 +227,7 @@ fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
     let key = match kind {
         "novel.chapter.content.update" => "chapter_id",
         "comic.media.update" | "comic.media.adopt" => "media_id",
-        "general.milestone.save" => "id",
+        "general.milestone.save" | "general.material.save" | "game.asset.save" => "id",
         _ => return String::new(),
     };
     doc.envelope
@@ -250,6 +272,17 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
                 Ok(read_revision_snapshot(conn, "general.milestone", &id, &milestone.updated_at)?.revision)
             })
         }
+        "general.material.save" | "game.asset.save" => {
+            let id = field(doc, "id")?;
+            db.with_read(|conn| {
+                let (kind, updated_at) = if doc.envelope.kind == "general.material.save" {
+                    ("general.material", general_material_updated_at_in_conn(conn, &id)?)
+                } else {
+                    ("game.asset", game_asset_updated_at_in_conn(conn, &id)?)
+                };
+                Ok(read_revision_snapshot(conn, kind, &id, &updated_at)?.revision)
+            })
+        }
         _ => Ok(0),
     }
 }
@@ -266,7 +299,7 @@ pub fn import_document_guarded(
     guard: &dyn WriteGuard,
 ) -> AppResult<String> {
     let kind = doc.envelope.kind.as_str();
-    domain_of(kind).ok_or_else(|| validation(format!("未支持的领域导入类型: {kind}")))?;
+    let write = capability(kind).ok_or_else(|| validation(format!("未支持的领域导入类型: {kind}")))?;
     validate_envelope(&doc.envelope)?;
     let base = doc.envelope.base_revision.unwrap_or(0);
     let project_id = project_id.trim();
@@ -276,7 +309,7 @@ pub fn import_document_guarded(
         ));
     }
     // 入口层已判过；服务层不依赖调用方，写入前再验一次能力/身份。
-    perms::require(db, principal, Capability::ProjectsWrite, project_id)?;
+    perms::require(db, principal, write, project_id)?;
 
     if requires_project_policy(kind) {
         let grant = principal.import.as_ref().ok_or_else(|| forbidden("领域写入缺少项目导入授权"))?;
@@ -396,10 +429,22 @@ pub fn import_document_guarded(
                 "game.test", row.id, Some(row.revision))
         }
         "general.milestone.save" => {
-            let input = read_general_input(&doc.envelope)?;
+            let input = read_milestone_input(&doc.envelope)?;
             let row = general::save_milestone_with_guard(db, principal, project_id, input, guard)?;
             (format!("保存通用里程碑 {}（revision {}）", row.id, row.revision),
                 "general.milestone", row.id, Some(row.revision))
+        }
+        "general.material.save" => {
+            let input = read_material_input(&doc.envelope)?;
+            let row = general::save_material_with_guard(db, principal, project_id, input, guard)?;
+            (format!("保存通用资料 {}（revision {}）", row.id, row.revision),
+                "general.material", row.id, Some(row.revision))
+        }
+        "game.asset.save" => {
+            let input = read_asset_input(&doc.envelope)?;
+            let row = game::save_asset_with_guard(db, principal, project_id, input, guard)?;
+            (format!("保存游戏资源 {}（revision {}）", row.id, row.revision),
+                "game.asset", row.id, Some(row.revision))
         }
         "development.task_link.create" => {
             let input = read_payload(&doc.envelope)?;
@@ -666,8 +711,9 @@ mod tests {
     #[test]
     fn every_domain_kind_is_consistent_across_registry_sync_and_permissions() {
         // 单一事实源契约：文件 kind ↔ 注册中心操作 ↔ Manifest 接口 ↔ 能力映射。
-        for kind in KINDS {
-            assert!(sync::KINDS.contains(kind), "sync::KINDS 缺少 {kind}");
+        let advertised = sync::supported_kinds();
+        for kind in kinds() {
+            assert!(advertised.contains(&kind), "文件 Manifest 缺少 {kind}");
             assert_eq!(
                 perms::resolve_import_capability(kind),
                 Some(Capability::ProjectsWrite),
@@ -680,6 +726,7 @@ mod tests {
                 op.interfaces.contains(&super::super::domains::Interface::File),
                 "{kind} 的 Manifest 未声明 file 接口"
             );
+            assert!(resource_table(kind).is_some(), "{kind} 缺少资源归属映射");
         }
     }
 
@@ -1046,6 +1093,61 @@ mod tests {
     }
 
     #[test]
+    fn asset_and_material_file_saves_replay_and_conflict_on_the_envelope_revision() {
+        for (project_kind, kind, table, mut payload, label_key) in [
+            ("game", "game.asset.save", "game_assets", serde_json::json!({
+                "kind": "image", "name": "地形", "relative_path": "textures/terrain.png"
+            }), "name"),
+            ("general", "general.material.save", "general_materials", serde_json::json!({
+                "title": "设计资料", "url": "https://example.invalid/design"
+            }), "title"),
+        ] {
+            let fx = Fixture::new(project_kind);
+            let project = fx.project(project_kind, "active");
+            fx.db.with_conn(|conn| {
+                conn.execute("UPDATE workspace_projects SET root_path=?1 WHERE id=?2",
+                    rusqlite::params![fx.root.to_str().unwrap(), project])?;
+                Ok(())
+            }).unwrap();
+            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+            let mut doc = serde_json::json!({
+                "schema": "taskdock.import/1", "kind": kind, "payload": payload
+            });
+            let create = doc.to_string();
+            fx.write("create.json", &create);
+            let first = fx.scan();
+            assert_eq!(first.imported, 1, "{kind}: {first:?}");
+            fx.write("create.json", &create);
+            assert_eq!(fx.scan().skipped, 1);
+            let id: String = fx.db.with_read(|conn| {
+                let sql = format!("SELECT id FROM {table} WHERE project_id=?1");
+                Ok(conn.query_row(&sql, [&project], |row| row.get(0))?)
+            }).unwrap();
+            payload["id"] = serde_json::json!(id);
+            payload[label_key] = serde_json::json!("首次修改");
+            doc["payload"] = payload;
+            doc["base_revision"] = serde_json::json!(1);
+            fx.write("update.json", &doc.to_string());
+            let edited = fx.scan();
+            assert_eq!(edited.imported, 1, "{kind}: {edited:?}");
+            doc["payload"][label_key] = serde_json::json!("保留供审核的修改");
+            fx.write("stale.json", &doc.to_string());
+            let stale = fx.scan();
+            assert_eq!(stale.conflicts, 1, "{kind}: {stale:?}");
+            let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
+            assert_eq!(conflict.resource_id, id);
+            assert_eq!(conflict.db_revision, 2);
+            sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), &conflict.id, "file").unwrap();
+            fx.db.with_read(|conn| {
+                let sql = format!("SELECT {label_key} FROM {table} WHERE id=?1 AND project_id=?2");
+                let saved: String = conn.query_row(&sql, [&id, &project], |row| row.get(0))?;
+                assert_eq!(saved, "保留供审核的修改");
+                Ok(())
+            }).unwrap();
+        }
+    }
+
+    #[test]
     fn explicit_file_writes_recheck_policy_inside_each_business_transaction() {
         struct RevokePolicy;
         impl WriteGuard for RevokePolicy {
@@ -1060,7 +1162,9 @@ mod tests {
         for (kind, project_kind, payload) in [
             ("game.build.create", "game", game_build_payload()),
             ("game.test.create", "game", serde_json::json!({"title":"回归","result":"passed"})),
+            ("game.asset.save", "game", serde_json::json!({"kind":"image","name":"地形","relative_path":"textures/terrain.png"})),
             ("general.milestone.save", "general", serde_json::json!({"title":"里程碑"})),
+            ("general.material.save", "general", serde_json::json!({"title":"资料","url":"https://example.invalid/docs"})),
             ("development.task_link.create", "development", serde_json::json!({"task_id":"task","acceptance_record_id":"record"})),
         ] {
             let fx = Fixture::new("policy-in-transaction");

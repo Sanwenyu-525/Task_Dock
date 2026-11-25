@@ -152,14 +152,18 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 |---|---|---|---|
 | `game.facts.get` | `taskdock_game_get_facts` | `GET game/facts` | `game facts get` |
 | `game.asset.list` | `taskdock_game_list_assets` | `GET game/assets` | `game asset list` |
+| `game.asset.save` | `taskdock_game_save_asset` | `POST game/assets` | `game asset save` |
 | `game.build.list` | `taskdock_game_list_builds` | `GET game/builds` | `game build list` |
 | `game.test.list` | `taskdock_game_list_tests` | `GET game/tests` | `game test list` |
 | `general.milestone.list` | `taskdock_general_list_milestones` | `GET general/milestones` | `general milestone list` |
 | `general.material.list` | `taskdock_general_list_materials` | `GET general/materials` | `general material list` |
+| `general.material.read` | `taskdock_general_get_material` | `GET general/materials/{materialId}` | `general material get --material-id ID` |
+| `general.material.save` | `taskdock_general_save_material` | `POST general/materials` | `general material save` |
 | `general.stats.read` | `taskdock_general_get_stats` | `GET general/stats` | `general stats get` |
 | `development.summary.get` | `taskdock_development_get_summary` | `GET development/summary` | `development summary get` |
 | `development.git.snapshot.get` | `taskdock_development_get_git_snapshot` | `GET development/git-snapshot` | `development git-snapshot get` |
 | `development.task_evidence.list` | `taskdock_development_list_task_evidence` | `GET development/task-evidence` | `development task-evidence list` |
+| `development.build_trace.list` | `taskdock_development_list_build_trace` | `GET development/build-trace?task_id=ID` | `development build-trace list --task-id ID` |
 | `game.build.create` | `taskdock_game_create_build` | `POST game/builds` | `game build create` |
 | `game.test.create` | `taskdock_game_create_test` | `POST game/tests` | `game test create` |
 | `general.milestone.save` | `taskdock_general_save_milestone` | `POST general/milestones` | `general milestone save` |
@@ -167,13 +171,18 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 
 - **游戏**返回已登记的引擎事实、资源、构建和测试。构建与测试创建由服务端生成 ID，外部登记
   通过 `verificationStatus=unverified` 表明验证状态。提交测试时可关联当前项目的构建。
+  资源保存只登记安全的项目相对引用，不读取文件，未知大小与修改时间返回 `sizeBytes=0`、
+  `modifiedAt=""`；旧绝对路径登记仍由桌面管理。
 - **通用**保存 `general_milestones`。创建省略 `id` 与 `expected_revision`，更新提供两者。
   必填 `title`，可选 `target_date`、`status`、`note` 和 `sort_order`。更新省略字段时保留
-  原值与既有任务、事项关联，空字符串可清除日期或备注。资料返回登记元信息。
+  原值与既有任务、事项关联，空字符串可清除日期或备注。资料可新建无内嵌凭据的 HTTP(S) 链接，
+  已有各类型资料可编辑标题/备注；详情、分页和保存返回 ID/revision，不返回 URL、文件路径或笔记绑定。
 - **开发**查询最近一次已保存的 Git 快照，尚无记录时返回 `null`。任务证据操作需要 `task_id`，
   关联创建还需要 `handoff_pack_id` 或 `acceptance_record_id` 至少一项，可附 `note`。
-  关联回读可核对 `linked`，人工验收结论来自既有记录。
+  关联回读可核对 `linked`，人工验收结论来自既有记录。构建追溯按已关联任务分页读取已有构建关联，
+  只返回台账白名单元数据；缺失、越界或不匹配的记录为 `null`，不能据此认定验收通过。
 
-后续能力包括游戏引擎确认及资源写入、通用资料写入、开发实时探测及构建台账查询和关联。
+后续能力包括游戏引擎确认、开发实时探测和 Agent 创建构建关联。
 
-本节的四个写操作也支持[受限 JSON 文件导入](synchronization.md)。列表与详情通过 CLI、MCP、REST 查询。
+本节的六个写操作也支持[受限 JSON 文件导入](synchronization.md)。列表与详情通过 CLI、MCP、REST 查询。
+2026-11-25 新增资源保存、资料详情/保存和构建追溯查询；Breaking Change: No，沿用旧表与桌面 IPC。

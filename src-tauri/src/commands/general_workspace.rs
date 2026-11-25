@@ -136,6 +136,42 @@ pub struct GeneralMaterialSummary {
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+    pub revision: i64,
+}
+
+/// 仅供共享业务核心使用的登记行；不探测文件系统、不读取关联笔记。
+pub(crate) struct GeneralMaterialRecord {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub title: String,
+    pub path: String,
+    pub note: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl GeneralMaterialRecord {
+    pub(crate) fn summary(&self, conn: &Connection) -> AppResult<GeneralMaterialSummary> {
+        let snapshot = crate::agent_access::domains::revision::read_revision_snapshot(
+            conn,
+            "general.material",
+            &self.id,
+            &self.updated_at,
+        )?;
+        Ok(GeneralMaterialSummary {
+            id: self.id.clone(),
+            project_id: self.project_id.clone(),
+            kind: self.kind.clone(),
+            title: self.title.clone(),
+            note: self.note.clone(),
+            sort_order: self.sort_order,
+            created_at: self.created_at.clone(),
+            updated_at: self.updated_at.clone(),
+            revision: snapshot.revision,
+        })
+    }
 }
 
 /// 项目内聚合计数，不读取关联资源正文或探测文件系统。
@@ -949,16 +985,74 @@ pub(crate) fn general_material_summary_page_in_conn(
             sort_order: row.get(5)?,
             created_at: row.get(6)?,
             updated_at: row.get(7)?,
+            revision: 0,
         })
     })?;
-    Ok((rows.collect::<rusqlite::Result<Vec<_>>>()?, total))
+    let mut out = Vec::new();
+    for row in rows {
+        let mut row = row?;
+        row.revision = crate::agent_access::domains::revision::read_revision_snapshot(
+            conn,
+            "general.material",
+            &row.id,
+            &row.updated_at,
+        )?
+        .revision;
+        out.push(row);
+    }
+    Ok((out, total))
 }
 
-fn validate_material_path(
+pub(crate) fn general_material_read_in_conn(
     conn: &Connection,
-    kind: &str,
-    path: &str,
+    id: &str,
+) -> AppResult<GeneralMaterialRecord> {
+    conn.query_row(
+        "SELECT id, project_id, kind, title, path, note, sort_order, created_at, updated_at
+         FROM general_materials WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok(GeneralMaterialRecord {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                kind: row.get(2)?,
+                title: row.get(3)?,
+                path: row.get(4)?,
+                note: row.get(5)?,
+                sort_order: row.get(6)?,
+                created_at: row.get(7)?,
+                updated_at: row.get(8)?,
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("资料关联不存在或已被删除".into()))
+}
+
+pub(crate) fn general_material_updated_at_in_conn(
+    conn: &Connection,
+    id: &str,
 ) -> AppResult<String> {
+    Ok(general_material_read_in_conn(conn, id)?.updated_at)
+}
+
+pub(crate) fn validate_material_url(raw: &str) -> AppResult<String> {
+    let path = raw.trim();
+    validate_url(path)?;
+    let url = reqwest::Url::parse(path)
+        .map_err(|_| AppError::Validation("资料链接不是合法的 URL".into()))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(AppError::Validation(
+            "资料链接必须是 HTTP(S) 绝对网址".into(),
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(AppError::Validation("资料链接不能包含账号密码".into()));
+    }
+    Ok(path.to_string())
+}
+
+fn validate_material_path(conn: &Connection, kind: &str, path: &str) -> AppResult<String> {
     let path = path.trim();
     if path.chars().count() > MAX_PATH_CHARS {
         return Err(AppError::Validation("资料路径过长".into()));
@@ -977,11 +1071,9 @@ fn validate_material_path(
                 return Err(AppError::Validation("笔记 ID 非法".into()));
             }
             let note_exists = conn
-                .query_row(
-                    "SELECT 1 FROM notes WHERE id = ?1",
-                    params![path],
-                    |_| Ok(()),
-                )
+                .query_row("SELECT 1 FROM notes WHERE id = ?1", params![path], |_| {
+                    Ok(())
+                })
                 .optional()?
                 .is_some();
             if !note_exists {
@@ -1002,6 +1094,45 @@ pub fn general_material_save_impl(
     path: String,
     note: Option<String>,
 ) -> AppResult<GeneralMaterialSaved> {
+    db.with_transaction(|conn| {
+        let before = id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(|id| general_material_updated_at_in_conn(conn, id))
+            .transpose()?
+            .unwrap_or_default();
+        let saved =
+            general_material_save_in_conn(conn, id, project_id, kind, title, path, note, true)?;
+        crate::agent_access::domains::revision::note_ui_write(
+            conn,
+            "general.material",
+            &saved.id,
+            &before,
+            &saved.updated_at,
+        )?;
+        let material = conn.query_row(
+            "SELECT id, project_id, kind, title, path, note, sort_order, created_at, updated_at
+             FROM general_materials WHERE id = ?1",
+            params![saved.id],
+            |row| row_to_material(conn, row),
+        )?;
+        Ok(GeneralMaterialSaved { material })
+    })
+}
+
+/// UI 与 Agent 复用登记写入；不打开或下载来源，事务及版本推进由调用方负责。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn general_material_save_in_conn(
+    conn: &Connection,
+    id: Option<String>,
+    project_id: String,
+    kind: String,
+    title: String,
+    path: String,
+    note: Option<String>,
+    validate_existing_target: bool,
+) -> AppResult<GeneralMaterialRecord> {
     let kind = kind.trim().to_string();
     if !MATERIAL_KINDS.contains(&kind.as_str()) {
         return Err(AppError::Validation(format!(
@@ -1010,66 +1141,53 @@ pub fn general_material_save_impl(
         )));
     }
     let title = validate_text(&title, "资料标题", MAX_TITLE_CHARS, false)?;
-    let note = validate_text(&note.unwrap_or_default(), "资料备注", MAX_NOTE_CHARS, true)?;
     let project_id = project_id.trim().to_string();
-    let id = id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let id = id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
 
-    let saved_id = db.with_transaction(|conn| {
-        ensure_general_project(conn, &project_id, true)?;
-        let path = validate_material_path(conn, &kind, &path)?;
-        match id {
-            None => {
-                let new_id = uuid::Uuid::new_v4().to_string();
-                let now = now_iso();
-                conn.execute(
-                    "INSERT INTO general_materials
+    ensure_general_project(conn, &project_id, true)?;
+    let before = id
+        .as_deref()
+        .map(|id| general_material_read_in_conn(conn, id))
+        .transpose()?;
+    if before
+        .as_ref()
+        .is_some_and(|row| row.project_id != project_id)
+    {
+        return Err(AppError::Validation("资料所属项目不可变更".into()));
+    }
+    let note = validate_text(&note.unwrap_or_default(), "资料备注", MAX_NOTE_CHARS, true)?;
+    // Agent 元数据编辑允许失效来源；UI 保留每次保存都校验来源的既有行为。
+    let path = match before.as_ref() {
+        Some(row) if !validate_existing_target && row.kind == kind && row.path == path.trim() => {
+            row.path.clone()
+        }
+        _ => validate_material_path(conn, &kind, &path)?,
+    };
+    let saved_id = match id {
+        None => {
+            let new_id = uuid::Uuid::new_v4().to_string();
+            let now = now_iso();
+            conn.execute(
+                "INSERT INTO general_materials
                      (id, project_id, kind, title, path, note, sort_order,
                       created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?7)",
-                    params![new_id, project_id, kind, title, path, note, now],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let existing_project: Option<String> = conn
-                    .query_row(
-                        "SELECT project_id FROM general_materials WHERE id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(existing_project) = existing_project else {
-                    return Err(AppError::NotFound(format!("资料关联不存在: {id}")));
-                };
-                if existing_project != project_id {
-                    return Err(AppError::Validation("资料所属项目不可变更".into()));
-                }
-                let now = now_iso();
-                conn.execute(
-                    "UPDATE general_materials
+                params![new_id, project_id, kind, title, path, note, now],
+            )?;
+            new_id
+        }
+        Some(id) => {
+            let now = now_iso();
+            conn.execute(
+                "UPDATE general_materials
                      SET kind = ?1, title = ?2, path = ?3, note = ?4, updated_at = ?5
                      WHERE id = ?6",
-                    params![kind, title, path, note, now, id],
-                )?;
-                Ok::<String, AppError>(id)
-            }
+                params![kind, title, path, note, now, id],
+            )?;
+            id
         }
-    })?;
-
-    db.with_read(|conn| {
-        conn.query_row(
-            "SELECT id, project_id, kind, title, path, note, sort_order,
-                    created_at, updated_at
-             FROM general_materials WHERE id = ?1",
-            params![saved_id],
-            |row| row_to_material(conn, row),
-        )
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("资料关联不存在: {saved_id}")))
-    })
-    .map(|material| GeneralMaterialSaved { material })
+    };
+    general_material_read_in_conn(conn, &saved_id)
 }
 
 /// 删除关联：只删登记行，绝不删除、移动或重命名原始文件/笔记/链接目标。

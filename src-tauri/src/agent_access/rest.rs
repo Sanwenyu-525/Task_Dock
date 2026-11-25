@@ -145,13 +145,17 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/projects/{id}/game/tests", "游戏测试记录列表"),
     ("GET", "/api/v1/projects/{id}/general/milestones", "通用工作台里程碑列表"),
     ("GET", "/api/v1/projects/{id}/general/materials", "通用资料登记列表"),
+    ("GET", "/api/v1/projects/{id}/general/materials/{materialId}", "通用资料摘要与版本"),
     ("GET", "/api/v1/projects/{id}/general/stats", "通用项目统计"),
     ("GET", "/api/v1/projects/{id}/development/summary", "开发项目摘要"),
     ("GET", "/api/v1/projects/{id}/development/git-snapshot", "最新已保存 Git 快照"),
     ("GET", "/api/v1/projects/{id}/development/task-evidence", "任务的开发交接与人工验收证据"),
+    ("GET", "/api/v1/projects/{id}/development/build-trace", "任务已关联构建的台账摘要"),
+    ("POST", "/api/v1/projects/{id}/game/assets", "登记或更新游戏资源引用"),
     ("POST", "/api/v1/projects/{id}/game/builds", "登记构建结果"),
     ("POST", "/api/v1/projects/{id}/game/tests", "登记测试结果"),
     ("POST", "/api/v1/projects/{id}/general/milestones", "创建或更新通用里程碑"),
+    ("POST", "/api/v1/projects/{id}/general/materials", "登记链接或更新通用资料元信息"),
     ("POST", "/api/v1/projects/{id}/development/task-links", "关联开发任务与已有证据"),
 ];
 
@@ -1122,8 +1126,10 @@ fn rebuild_committed_response(
         "novel.chapter" => novel::rebuild_committed(db, principal, operation_id),
         "comic.media_version" => comic::rebuild_committed(db, principal, operation_id),
         "game.build" => game::rebuild_committed(db, principal, "game.build.create", operation_id),
+        "game.asset" => game::rebuild_asset_committed(db, principal, operation_id),
         "game.test" => game::rebuild_committed(db, principal, "game.test.create", operation_id),
         "general.milestone" => general::rebuild_committed(db, principal, operation_id),
+        "general.material" => general::rebuild_material_committed(db, principal, operation_id),
         "development.task_link" => development::rebuild_committed(db, principal, operation_id),
         other => Err(AppError::Conflict(format!(
             "operation_kind={other} 不是可恢复的创建类操作，禁止重新执行"
