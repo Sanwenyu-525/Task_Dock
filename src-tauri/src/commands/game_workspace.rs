@@ -756,6 +756,36 @@ pub fn game_project_facts_save_impl(
     evidence: Option<String>,
     engine_version: Option<String>,
 ) -> AppResult<GameProjectFact> {
+    db.with_transaction(|conn| {
+        let before = game_project_facts_get_in_conn(conn, project_id.trim())?;
+        let saved = game_project_facts_save_in_conn(
+            conn,
+            project_id,
+            engine,
+            detection_method,
+            evidence,
+            engine_version,
+        )?;
+        crate::agent_access::domains::revision::note_ui_write(
+            conn,
+            "game.facts",
+            &saved.id,
+            before.as_ref().map_or("", |row| row.updated_at.as_str()),
+            &saved.updated_at,
+        )?;
+        Ok(saved)
+    })
+}
+
+/// 共用事实校验与项目唯一写入；事务和版本推进由入口负责。
+pub(crate) fn game_project_facts_save_in_conn(
+    conn: &Connection,
+    project_id: String,
+    engine: String,
+    detection_method: String,
+    evidence: Option<String>,
+    engine_version: Option<String>,
+) -> AppResult<GameProjectFact> {
     let project_id = project_id.trim().to_string();
     let engine = validate_enum(&engine, "引擎类型", ENGINES)?;
     let detection_method = validate_enum(&detection_method, "识别方式", DETECTION_METHODS)?;
@@ -772,7 +802,7 @@ pub fn game_project_facts_save_impl(
         true,
     )?;
 
-    let saved_id = db.with_conn(|conn| {
+    let saved_id = {
         ensure_game_project(conn, &project_id, true)?;
         let now = now_iso();
         let existing: Option<String> = conn
@@ -791,7 +821,7 @@ pub fn game_project_facts_save_impl(
                      WHERE id = ?6",
                     params![engine, detection_method, engine_version, evidence, now, id],
                 )?;
-                Ok::<String, AppError>(id)
+                id
             }
             None => {
                 let id = uuid::Uuid::new_v4().to_string();
@@ -800,24 +830,40 @@ pub fn game_project_facts_save_impl(
                      (id, project_id, engine, detection_method, engine_version, evidence,
                       created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                    params![id, project_id, engine, detection_method, engine_version, evidence, now],
+                    params![
+                        id,
+                        project_id,
+                        engine,
+                        detection_method,
+                        engine_version,
+                        evidence,
+                        now
+                    ],
                 )?;
-                Ok(id)
+                id
             }
         }
-    })?;
+    };
 
-    db.with_read(|conn| {
-        conn.query_row(
-            "SELECT id, project_id, engine, detection_method, engine_version, evidence,
+    conn.query_row(
+        "SELECT id, project_id, engine, detection_method, engine_version, evidence,
                     created_at, updated_at
              FROM game_project_facts WHERE id = ?1",
-            params![saved_id],
-            row_to_fact,
-        )
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("引擎事实不存在: {saved_id}")))
-    })
+        params![saved_id],
+        row_to_fact,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("引擎事实不存在: {saved_id}")))
+}
+
+pub(crate) fn game_facts_updated_at_in_conn(conn: &Connection, id: &str) -> AppResult<String> {
+    conn.query_row(
+        "SELECT updated_at FROM game_project_facts WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or_else(crate::agent_access::domains::policy::resource_access_error)
 }
 
 pub fn game_project_facts_get_impl(db: &Db, project_id: &str) -> AppResult<GameFactGot> {
@@ -2463,6 +2509,32 @@ mod tests {
             None,
         )
         .is_err());
+    }
+
+    #[test]
+    fn facts_ui_write_rolls_back_when_revision_cannot_advance() {
+        let db = memdb();
+        let project = make_game_project(&db, "事实版本回滚", None);
+        db.with_conn(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER reject_game_facts_revision
+                 BEFORE INSERT ON agent_resource_revisions
+                 WHEN NEW.resource_kind='game.facts'
+                 BEGIN SELECT RAISE(ABORT, 'reject game facts revision'); END;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(game_project_facts_save_impl(
+            &db,
+            project.id.clone(),
+            "godot".into(),
+            "auto".into(),
+            Some("project.godot".into()),
+            Some("4.3".into()),
+        )
+        .is_err());
+        assert!(fact_get_impl(&db, &project.id).unwrap().is_none());
     }
 
     #[test]

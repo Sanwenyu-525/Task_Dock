@@ -11,9 +11,9 @@ use crate::agent_access::{Page, Principal};
 use crate::commands::game_workspace::{
     game_asset_get_in_conn, game_asset_list_page_in_conn, game_asset_save_in_conn,
     game_build_get_in_conn, game_build_list_page_in_conn, game_build_save_in_conn,
-    game_project_facts_get_in_conn, game_test_get_in_conn, game_test_list_page_in_conn,
-    game_test_save_in_conn, validate_game_asset_relative_path, GameAsset, GameAssetPathPolicy,
-    GameBuild, GameTestRecord,
+    game_project_facts_get_in_conn, game_project_facts_save_in_conn, game_test_get_in_conn,
+    game_test_list_page_in_conn, game_test_save_in_conn, validate_game_asset_relative_path,
+    GameAsset, GameAssetPathPolicy, GameBuild, GameProjectFact, GameTestRecord,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -26,6 +26,7 @@ use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
 pub const MAX_CREATE_PAYLOAD_BYTES: usize = 16 * 1024;
+pub(crate) const CONFIRMABLE_ENGINES: &[&str] = &["unity", "unreal", "godot", "custom"];
 
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
@@ -38,6 +39,23 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         revision_required: false,
         request_id_required: false,
         max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "game.facts.confirm",
+        domain: DomainKind::Game,
+        access: OperationAccess::Write,
+        resource_kind: "game.facts",
+        permission: Capability::ProjectsWrite,
+        interfaces: &[
+            Interface::Cli,
+            Interface::Mcp,
+            Interface::Rest,
+            Interface::File,
+        ],
+        // 仅首次创建不需要版本；已有事实必须提供 ID 和当前版本。
+        revision_required: false,
+        request_id_required: true,
+        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
     },
     DomainOperationDef {
         id: "game.asset.list",
@@ -122,6 +140,16 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
     },
 ];
+
+/// 人工确认引擎，不接收扫描证据、路径或执行参数；省略版本表示未知。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmFactsInput {
+    pub id: Option<String>,
+    pub engine: String,
+    pub engine_version: Option<String>,
+    pub expected_revision: Option<i64>,
+}
 
 /// 仅登记项目相对引用，不读取文件；更新省略 note/item_id 时保留，空串可清空。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -317,6 +345,20 @@ fn test_dto(conn: &Connection, row: GameTestRecord) -> AppResult<AgentGameTest> 
     })
 }
 
+fn facts_dto(conn: &Connection, row: GameProjectFact) -> AppResult<AgentGameFact> {
+    let revision = read_revision_snapshot(conn, "game.facts", &row.id, &row.updated_at)?.revision;
+    Ok(AgentGameFact {
+        id: row.id,
+        project_id: row.project_id,
+        engine: row.engine,
+        detection_method: row.detection_method,
+        engine_version: row.engine_version,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        revision,
+    })
+}
+
 pub fn get_facts(
     db: &Db,
     principal: &Principal,
@@ -326,20 +368,7 @@ pub fn get_facts(
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         game_project_facts_get_in_conn(conn, &project)?
-            .map(|row| {
-                let revision =
-                    read_revision_snapshot(conn, "game.facts", &row.id, &row.updated_at)?.revision;
-                Ok(AgentGameFact {
-                    id: row.id,
-                    project_id: row.project_id,
-                    engine: row.engine,
-                    detection_method: row.detection_method,
-                    engine_version: row.engine_version,
-                    created_at: row.created_at,
-                    updated_at: row.updated_at,
-                    revision,
-                })
-            })
+            .map(|row| facts_dto(conn, row))
             .transpose()
     })
 }
@@ -435,6 +464,141 @@ fn ensure_links(
         }
     }
     Ok(())
+}
+
+pub(crate) fn confirm_facts_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    input: ConfirmFactsInput,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameFact> {
+    let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    validate_payload(&input)?;
+    if !CONFIRMABLE_ENGINES.contains(&input.engine.trim()) {
+        return Err(AppError::Validation(
+            "人工确认只允许 unity | unreal | godot | custom".into(),
+        ));
+    }
+    if input.expected_revision.is_some_and(|revision| revision < 0) {
+        return Err(AppError::Validation("expected_revision 不得小于 0".into()));
+    }
+    let before = game_project_facts_get_in_conn(conn, &project)?;
+    match (input.id.as_deref(), before.as_ref()) {
+        (Some(id), _) if id.trim().is_empty() => {
+            return Err(AppError::Validation("引擎事实 ID 不能为空".into()));
+        }
+        (Some(id), Some(row)) if id.trim() == row.id => {
+            let expected = input.expected_revision.ok_or_else(|| {
+                AppError::Validation("更新引擎事实必须提供 expected_revision".into())
+            })?;
+            let current = read_revision_snapshot(conn, "game.facts", &row.id, &row.updated_at)?;
+            if expected != current.revision {
+                return Err(AppError::Conflict(format!(
+                    "版本冲突：expected_revision={expected}，当前 revision={}",
+                    current.revision
+                )));
+            }
+        }
+        (Some(_), _) => return Err(resource_access_error()),
+        (None, Some(_)) => {
+            return Err(AppError::Validation(
+                "项目已有引擎事实，请先查询当前事实，并提供 id 和 expected_revision 更新".into(),
+            ));
+        }
+        (None, None) if input.expected_revision.is_some() => {
+            return Err(AppError::Validation(
+                "首次确认引擎事实不接受 expected_revision".into(),
+            ));
+        }
+        (None, None) => {}
+    }
+    guard.check(conn)?;
+    let saved = game_project_facts_save_in_conn(
+        conn,
+        project,
+        input.engine,
+        "manual".into(),
+        None,
+        input.engine_version,
+    )?;
+    bump_revision_from(
+        conn,
+        "game.facts",
+        &saved.id,
+        input.expected_revision,
+        principal,
+        before.as_ref().map_or("", |row| row.updated_at.as_str()),
+        &saved.updated_at,
+        "",
+    )?;
+    guard.record_operation(conn, "game.facts", &saved.id)?;
+    facts_dto(conn, saved)
+}
+
+pub fn confirm_facts_with_guard(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: ConfirmFactsInput,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameFact> {
+    db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let saved = confirm_facts_in_conn(conn, principal, project_ref, input, guard)?;
+        guard.complete(conn)?;
+        Ok(saved)
+    })
+}
+
+fn recover_facts(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    id: &str,
+) -> AppResult<AgentGameFact> {
+    // 恢复的是已授权写入的响应，沿用原写操作的能力。
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let row = game_project_facts_get_in_conn(conn, &project)?
+        .filter(|row| row.id == id)
+        .ok_or_else(resource_access_error)?;
+    facts_dto(conn, row)
+}
+
+pub fn confirm_facts_with_request(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: ConfirmFactsInput,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<AgentGameFact> {
+    let payload = serde_json::json!({"projectId": project_ref, "input": input});
+    super::idempotency::execute(
+        db,
+        principal,
+        "game.facts.confirm",
+        project_ref,
+        request_id,
+        &payload,
+        guard,
+        |conn, kind, id| {
+            if kind != "game.facts" {
+                return Err(resource_access_error());
+            }
+            recover_facts(conn, principal, project_ref, id)
+        },
+        |conn, stacked| confirm_facts_in_conn(conn, principal, project_ref, input, stacked),
+    )
+}
+
+pub fn rebuild_facts_committed(
+    db: &Db,
+    principal: &Principal,
+    id: &str,
+) -> AppResult<serde_json::Value> {
+    rebuild_committed(db, principal, "game.facts.confirm", id)
 }
 
 pub(crate) fn save_asset_in_conn(
@@ -768,6 +932,7 @@ pub fn rebuild_committed(
 ) -> AppResult<serde_json::Value> {
     db.with_read(|conn| {
         let table = match operation_id {
+            "game.facts.confirm" => "game_project_facts",
             "game.asset.save" => "game_assets",
             "game.build.create" => "game_builds",
             "game.test.create" => "game_tests",
@@ -782,6 +947,12 @@ pub fn rebuild_committed(
             .optional()?
             .ok_or_else(resource_access_error)?;
         match operation_id {
+            "game.facts.confirm" => Ok(serde_json::json!(recover_facts(
+                conn,
+                principal,
+                &project,
+                resource_id
+            )?)),
             "game.asset.save" => Ok(serde_json::json!(recover_asset(
                 conn,
                 principal,
@@ -853,6 +1024,222 @@ mod tests {
             "note": "登记引用，未经文件验证"
         }))
         .unwrap()
+    }
+
+    fn facts_input() -> ConfirmFactsInput {
+        serde_json::from_value(serde_json::json!({
+            "engine": "unity", "engine_version": "6000.1"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn facts_confirmation_shares_ui_data_and_advances_versions_on_every_write() {
+        let (db, principal) = setup();
+        let created = confirm_facts_with_request(
+            &db,
+            &principal,
+            "game-a",
+            facts_input(),
+            "first-confirmation",
+            &NoGuard,
+        )
+        .unwrap();
+        assert_eq!(created.revision, 1);
+        assert_eq!(created.detection_method, "manual");
+        assert!(matches!(
+            confirm_facts_with_request(
+                &db,
+                &principal,
+                "game-a",
+                facts_input(),
+                "second-confirmation",
+                &NoGuard
+            ),
+            Err(AppError::Validation(_))
+        ));
+        let ui = crate::commands::game_workspace::game_project_facts_save_impl(
+            &db,
+            "game-a".into(),
+            "godot".into(),
+            "auto".into(),
+            Some("project.godot".into()),
+            Some("4.3".into()),
+        )
+        .unwrap();
+        assert_eq!(ui.id, created.id);
+        let mut input = facts_input();
+        input.id = Some(created.id.clone());
+        input.expected_revision = Some(1);
+        assert!(matches!(
+            confirm_facts_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard),
+            Err(AppError::Conflict(_))
+        ));
+        input.expected_revision = Some(2);
+        input.engine_version = None;
+        let confirmed =
+            confirm_facts_with_guard(&db, &principal, "game-a", input, &NoGuard).unwrap();
+        assert_eq!(confirmed.revision, 3);
+        assert_eq!(confirmed.id, created.id);
+        assert_eq!(confirmed.detection_method, "manual");
+        assert!(confirmed.engine_version.is_empty());
+        db.with_read(|conn| {
+            let native = game_project_facts_get_in_conn(conn, "game-a")?.unwrap();
+            assert!(native.evidence.is_empty());
+            let facts: i64 =
+                conn.query_row("SELECT COUNT(*) FROM game_project_facts", [], |row| {
+                    row.get(0)
+                })?;
+            assert_eq!(facts, 1);
+            let source: String = conn.query_row(
+                "SELECT source FROM agent_resource_revisions
+                 WHERE resource_kind='game.facts' AND resource_id=?1",
+                [&created.id],
+                |row| row.get(0),
+            )?;
+            assert_eq!(source, "cli");
+            Ok(())
+        })
+        .unwrap();
+        let rebuilt = rebuild_facts_committed(&db, &principal, &created.id).unwrap();
+        assert_eq!(rebuilt["revision"], 3);
+        assert!(rebuilt.get("evidence").is_none());
+    }
+
+    #[test]
+    fn legacy_facts_at_zero_require_explicit_id_and_revision() {
+        let (db, principal) = setup();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO game_project_facts
+                 (id,project_id,engine,detection_method,evidence,created_at,updated_at)
+                 VALUES ('legacy-facts','game-a','godot','auto','project.godot','2026-01-01','2026-01-01')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            get_facts(&db, &principal, "game-a")
+                .unwrap()
+                .unwrap()
+                .revision,
+            0
+        );
+        assert!(matches!(
+            confirm_facts_with_guard(&db, &principal, "game-a", facts_input(), &NoGuard),
+            Err(AppError::Validation(_))
+        ));
+        let mut input = facts_input();
+        input.expected_revision = Some(0);
+        assert!(matches!(
+            confirm_facts_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard),
+            Err(AppError::Validation(_))
+        ));
+        input.id = Some("legacy-facts".into());
+        input.expected_revision = None;
+        assert!(matches!(
+            confirm_facts_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard),
+            Err(AppError::Validation(_))
+        ));
+        input.expected_revision = Some(-1);
+        assert!(matches!(
+            confirm_facts_with_guard(&db, &principal, "game-a", input.clone(), &NoGuard),
+            Err(AppError::Validation(_))
+        ));
+        input.expected_revision = Some(0);
+        input.engine_version = Some("  ".into());
+        let saved = confirm_facts_with_guard(&db, &principal, "game-a", input, &NoGuard).unwrap();
+        assert_eq!(saved.revision, 1);
+        assert!(saved.engine_version.is_empty());
+        assert_eq!(saved.id, "legacy-facts");
+    }
+
+    #[test]
+    fn facts_confirmation_enforces_strict_input() {
+        let (db, principal) = setup();
+        for extra in [
+            "evidence",
+            "detection_method",
+            "source",
+            "path",
+            "root_path",
+            "command",
+            "script",
+        ] {
+            let mut value = serde_json::to_value(facts_input()).unwrap();
+            value[extra] = serde_json::json!("injected");
+            assert!(
+                serde_json::from_value::<ConfirmFactsInput>(value).is_err(),
+                "{extra}"
+            );
+        }
+        for engine in ["", "unknown", "running", "Unity"] {
+            let mut input = facts_input();
+            input.engine = engine.into();
+            assert!(confirm_facts_with_guard(&db, &principal, "game-a", input, &NoGuard).is_err());
+        }
+        let mut oversized = facts_input();
+        oversized.engine_version = Some("x".repeat(MAX_CREATE_PAYLOAD_BYTES));
+        assert!(confirm_facts_with_guard(&db, &principal, "game-a", oversized, &NoGuard).is_err());
+        let mut input = facts_input();
+        input.expected_revision = Some(0);
+        assert!(confirm_facts_with_guard(&db, &principal, "game-a", input, &NoGuard).is_err());
+        assert!(get_facts(&db, &principal, "game-a").unwrap().is_none());
+    }
+
+    struct RejectFactsPointer;
+    impl WriteGuard for RejectFactsPointer {
+        fn check(&self, _: &Connection) -> AppResult<()> {
+            Ok(())
+        }
+        fn record_operation(&self, _: &Connection, kind: &str, _: &str) -> AppResult<()> {
+            assert_eq!(kind, "game.facts");
+            Err(resource_access_error())
+        }
+        fn complete(&self, _: &Connection) -> AppResult<()> {
+            unreachable!("登记资源指针失败后不得完成提交")
+        }
+    }
+
+    #[test]
+    fn facts_confirmation_rolls_back_business_revision_and_failed_pointer() {
+        let (db, principal) = setup();
+        let outer: AppResult<()> = db.with_transaction(|conn| {
+            confirm_facts_in_conn(conn, &principal, "game-a", facts_input(), &NoGuard)?;
+            Err(AppError::Validation("外层失败".into()))
+        });
+        assert!(outer.is_err());
+        assert!(confirm_facts_with_guard(
+            &db,
+            &principal,
+            "game-a",
+            facts_input(),
+            &RejectCompletion
+        )
+        .is_err());
+        assert!(confirm_facts_with_guard(
+            &db,
+            &principal,
+            "game-a",
+            facts_input(),
+            &RejectFactsPointer
+        )
+        .is_err());
+        db.with_read(|conn| {
+            let facts: i64 =
+                conn.query_row("SELECT COUNT(*) FROM game_project_facts", [], |row| {
+                    row.get(0)
+                })?;
+            let revisions: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM agent_resource_revisions WHERE resource_kind='game.facts'",
+                [],
+                |row| row.get(0),
+            )?;
+            assert_eq!((facts, revisions), (0, 0));
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

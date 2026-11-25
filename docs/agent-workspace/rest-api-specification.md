@@ -181,11 +181,13 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
 
 | GET 路径后缀 | 参数 | 结果 |
 |---|---|---|
+| `game/facts` | 无 | 已登记事实摘要及 `id`、`revision`；尚未确认时为 `null` |
 | `general/materials/{materialId}` | 资料 ID | 资料登记元数据及 `id`、`revision`；不返回目标 |
 | `development/build-trace` | 必填 `task_id`；可选 `limit`、`offset` | 当前项目任务已有构建关联的分页追溯摘要 |
 
 | POST 路径后缀 | 必填业务字段 | 可选业务字段 |
 |---|---|---|
+| `game/facts` | `engine` | `engine_version`；更新另需 `id`、`expected_revision` |
 | `game/assets` | `kind`、`name`、`relative_path` | `note`、`item_id`；更新另需 `id`、`expected_revision` |
 | `game/builds` | `target`、`status` | `engine`、`config`、`built_at`、`log_summary`、`item_id`、`note` |
 | `game/tests` | `title`、`result` | `build_id`、`scope`、`tested_at`、`summary`、`defect_count`、`item_id`、`note` |
@@ -197,6 +199,15 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
 `expected_revision`，更新必须同时提供两者；详情或分页回读的 `revision` 用于后续更新。
 项目授权撤销后拒绝查询或重放。Breaking Change: No，现有路径、旧表和桌面 IPC 保持兼容。
 
+- `POST /api/v1/projects/{id}/game/facts` 对应 `game.facts.confirm`，要求 `projects.write` 与
+  当前项目授权，body 上限 16 KiB。严格接受 snake_case 的 `engine`、`engine_version`、`id`、
+  `expected_revision`，拒绝其他字段。`engine` 必填且只能为 `unity/unreal/godot/custom`；
+  `engine_version` 省略或为空表示未知。首次确认省略 `id` 与 `expected_revision`；已有事实（包括
+  旧桌面登记）必须通过 GET 取得真实 ID 与 revision，再同时提供两者更新，不能省略版本覆盖。
+  旧事实的 `revision=0` 仍是有效版本。服务端固定 `detectionMethod=manual`、证据为空；
+  不接受 `detection_method`、`evidence`、路径或命令，不运行扫描。保存及业务提交后的幂等恢复均返回
+  已登记事实摘要（ID、引擎、版本、识别方式、时间与 revision），不暴露证据；恢复不重复写入或推进版本。
+  桌面写入共用 `game.facts` revision。Breaking Change: No，无新迁移或桌面 IPC 签名变化。
 - `game/assets` 载荷上限 16 KiB。`kind` 为 `image/model/audio/animation/scene/config/other`，
   `name` 最多 240 字符，`relative_path` 最多 4096 字符，`note` 最多 2000 字符。
   相对引用按组件校验，拒绝绝对路径、UNC、盘符、`.`/`..` 等逃逸形式；不会读取磁盘内容或运行引擎。

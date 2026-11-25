@@ -45,6 +45,7 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("comic.media.update", "taskdock_comic_save_media_version"),
     ("comic.media.adopt", "taskdock_comic_adopt_media_version"),
     ("game.facts.get", "taskdock_game_get_facts"),
+    ("game.facts.confirm", "taskdock_game_confirm_facts"),
     ("game.asset.list", "taskdock_game_list_assets"),
     ("game.asset.save", "taskdock_game_save_asset"),
     ("game.build.list", "taskdock_game_list_builds"),
@@ -247,6 +248,15 @@ fn schema_for(op_id: &str) -> Option<Value> {
             ],
         ),
         "game.facts.get" => (json!({"project_id": project_prop()}), &["project_id"]),
+        "game.facts.confirm" => return Some(write_schema(
+            json!({
+                "id": str_prop("已有事实的 ID；首次确认时省略", 128),
+                "engine": enum_prop("确认的引擎", game::CONFIRMABLE_ENGINES),
+                "engine_version": str_prop("引擎版本，省略或为空表示未知", 500),
+                "expected_revision": int_prop("更新必填，首次确认时省略", 0, None),
+            }),
+            &["engine"],
+        )),
         "game.asset.list" => (list_props(json!({})), &["project_id"]),
         "game.build.list" => (list_props(json!({})), &["project_id"]),
         "game.test.list" => (list_props(json!({})), &["project_id"]),
@@ -696,14 +706,17 @@ pub(crate) fn call(
                 )?;
                 (page_list(items, page)?, raw_project.clone())
             }
-            "game.build.create" | "game.test.create" | "game.asset.save" | "general.milestone.save"
-            | "general.material.save" | "development.task_link.create" => {
+            "game.facts.confirm" | "game.build.create" | "game.test.create" | "game.asset.save"
+            | "general.milestone.save" | "general.material.save" | "development.task_link.create" => {
                 let conn = conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 need_request_id(args)?;
                 let input = args.get("input").cloned().ok_or_else(|| AppError::Validation("缺少 input".into()))?;
                 registry::validate_payload_size(op, input.to_string().len())?;
                 let guard = crate::agent_access::store::NoGuard;
                 let value = match op {
+                    "game.facts.confirm" => serde_json::to_value(game::confirm_facts_in_conn(
+                        conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
+                    )?)?,
                     "game.build.create" => serde_json::to_value(game::create_build_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,

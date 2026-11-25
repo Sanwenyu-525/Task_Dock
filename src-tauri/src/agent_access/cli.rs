@@ -86,6 +86,7 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock comic character list --project-id ID
   taskdock comic scene list --project-id ID
   taskdock game facts get --project-id ID
+  taskdock game facts confirm --project-id ID --payload JSON
   taskdock game asset list --project-id ID
   taskdock game asset save --project-id ID --payload JSON
   taskdock game build list|create --project-id ID [--payload JSON]
@@ -305,6 +306,7 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         ("game", "build", Some("create")) => ("game.build.create", "game.build"),
         ("game", "test", Some("create")) => ("game.test.create", "game.test"),
         ("game", "asset", Some("save")) => ("game.asset.save", "game.asset"),
+        ("game", "facts", Some("confirm")) => ("game.facts.confirm", "game.facts"),
         ("general", "milestone", Some("save")) => ("general.milestone.save", "general.milestone"),
         ("general", "material", Some("save")) => ("general.material.save", "general.material"),
         ("development", "task-link", Some("create")) => ("development.task_link.create", "development.task_link"),
@@ -316,7 +318,10 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         flag_value(args, "--chapter-id").unwrap_or_default()
     } else if action.starts_with("comic.media.") {
         flag_value(args, "--media-id").unwrap_or_default()
-    } else if matches!(action, "general.milestone.save" | "general.material.save" | "game.asset.save") {
+    } else if matches!(
+        action,
+        "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm"
+    ) {
         flag_value(args, "--payload")
             .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())
             .and_then(|value| value["id"].as_str().map(str::to_string))

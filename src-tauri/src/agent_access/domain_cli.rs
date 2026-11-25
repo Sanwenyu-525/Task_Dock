@@ -90,6 +90,12 @@ pub fn execute(
             match (group, sub, action.as_str()) {
                 ("game", "facts", "get") =>
                     unpaged(to_value(game::get_facts(db, principal, &project)?)?),
+                ("game", "facts", "confirm") => {
+                    let input = parse_payload(args, "game.facts.confirm")?;
+                    unpaged(to_value(game::confirm_facts_with_request(
+                        db, principal, &project, input, request_id, guard,
+                    )?)?)
+                }
                 ("game", "asset", "list") => {
                     let (items, info) = game::list_assets(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)

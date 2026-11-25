@@ -1272,6 +1272,134 @@ fn deeper_resource_writes_share_cli_rest_mcp_versions_and_project_scope() {
 }
 
 #[test]
+fn game_engine_confirmation_round_trips_and_recovers_committed_rest_write() {
+    let db = memdb();
+    let project = seed_project(&db, "game", "active", "");
+    let other = seed_project(&db, "game", "active", "");
+    let (principal, token) = agent(
+        &db,
+        "engine-confirmation",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&project, &other],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+    let rest = DomainRestFixture::start(&db);
+    let path = format!("/api/v1/projects/{project}/game/facts");
+    assert_eq!(rest.get(&path, &token).1["data"], Value::Null);
+    let create = json!({
+        "project_id": project, "requestId": "engine-create",
+        "input": {"engine":"godot", "engine_version":"4.5"}
+    });
+    let first = mcp_ok(&ctx, "taskdock_game_confirm_facts", create.clone());
+    assert_eq!(first["revision"], 1);
+    assert_eq!(first["detectionMethod"], "manual");
+    assert_eq!(
+        mcp_ok(&ctx, "taskdock_game_confirm_facts", create.clone()),
+        first
+    );
+    assert!(first.get("evidence").is_none());
+
+    let id = first["id"].as_str().unwrap();
+    let cli_payload = json!({"id":id,"engine":"custom","expected_revision":1});
+    let cli_args = vec![
+        "confirm".into(),
+        "--project-id".into(),
+        project.clone(),
+        "--payload".into(),
+        cli_payload.to_string(),
+    ];
+    let edited = cli_domain_value(
+        &db,
+        &principal,
+        "game",
+        "facts",
+        cli_args.clone(),
+        "engine-cli",
+        Some("game.facts.confirm"),
+    )
+    .unwrap();
+    assert_eq!(edited["revision"], 2);
+    assert_eq!(edited["engineVersion"], "");
+
+    let update = json!({"id":id,"engine":"unreal","engine_version":"5.7","expected_revision":2});
+    let key = "engine-rest";
+    let (status, saved) = rest.post(&path, &token, &update, key);
+    assert_eq!(status, 201, "{saved}");
+    assert_eq!(saved["data"]["id"], id);
+    assert_eq!(saved["data"]["revision"], 3);
+    db.with_conn(|conn| {
+        let changed = conn.execute(
+            "UPDATE agent_request_cache SET state='committed', response_json=''
+             WHERE idempotency_key=?1 AND operation_kind='game.facts'",
+            [key],
+        )?;
+        assert_eq!(changed, 1, "确认应保存可恢复的业务资源指针");
+        Ok(())
+    })
+    .unwrap();
+    let row_id = principal.agent_row_id.as_deref().unwrap();
+    mcp_perm::revoke(&db, row_id, "projects.read", "").unwrap();
+    assert_eq!(rest.get(&path, &token).0, 403);
+    let (status, recovered) = rest.post(&path, &token, &update, key);
+    assert_eq!(status, 201, "{recovered}");
+    assert_eq!(recovered["data"], saved["data"]);
+    assert_eq!(recovered["meta"]["replayed"], true);
+    mcp_perm::grant(&db, row_id, "projects.read", "").unwrap();
+    assert_eq!(rest.get(&path, &token).1["data"], saved["data"]);
+    assert_eq!(
+        operations_of(&db, "game.facts.confirm").len(),
+        2,
+        "CLI 和 REST 各提交一次"
+    );
+
+    let (status, _) = rest.post(&path, &token, &update, "engine-stale");
+    assert_eq!(status, 409);
+    let other_path = format!("/api/v1/projects/{other}/game/facts");
+    let (status, _) = rest.post(&other_path, &token, &update, "engine-wrong-project");
+    assert_eq!(status, 403, "持有两个项目的授权也不能移用资源 ID");
+    assert_eq!(rest.get(&other_path, &token).1["data"], Value::Null);
+    let start = std::sync::Barrier::new(2);
+    let mut results = std::thread::scope(|scope| {
+        let writers = ["godot", "unity"].map(|engine| {
+            let (rest, path, token, start) = (&rest, &other_path, &token, &start);
+            scope.spawn(move || {
+                start.wait();
+                rest.post(path, token, &json!({"engine":engine}), engine).0
+            })
+        });
+        writers.map(|writer| writer.join().unwrap())
+    });
+    results.sort_unstable();
+    assert_eq!(results, [201, 400], "两个首次确认只允许提交一个");
+    assert_eq!(rest.get(&other_path, &token).1["data"]["revision"], 1);
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200);
+    let route = &api["data"]["paths"]["/api/v1/projects/{id}/game/facts"];
+    assert!(route["get"].is_object() && route["post"].is_object());
+
+    mcp_auth::revoke_project(&db, principal.agent_row_id.as_deref().unwrap(), &project).unwrap();
+    mcp_permission_denied(&ctx, "taskdock_game_confirm_facts", create);
+    let denied = cli_domain_value(
+        &db,
+        &principal,
+        "game",
+        "facts",
+        cli_args,
+        "engine-cli",
+        Some("game.facts.confirm"),
+    )
+    .unwrap_err();
+    assert_eq!(super::error_code(&denied), "FORBIDDEN");
+    assert_eq!(rest.post(&path, &token, &update, key).0, 403);
+}
+
+#[test]
 fn development_build_trace_reads_only_linked_repo_records_without_exposing_paths() {
     let db = memdb();
     let root = std::env::temp_dir().join(format!("taskdock-build-trace-{}", uuid::Uuid::new_v4()));

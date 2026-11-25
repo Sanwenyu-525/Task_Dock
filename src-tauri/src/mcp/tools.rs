@@ -490,7 +490,7 @@ fn operation_target(tool: &str, args: &Value) -> (String, String, String) {
         "knowledge" => pick(&["document_id", "doc_id"]),
         "novel.chapter" => pick(&["chapter_id"]),
         "comic.media_version" => pick(&["media_id"]),
-        "general.milestone" | "general.material" | "game.asset" => {
+        "general.milestone" | "general.material" | "game.asset" | "game.facts" => {
             args["input"]["id"].as_str().unwrap_or("").trim().to_string()
         }
         _ => String::new(),

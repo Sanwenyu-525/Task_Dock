@@ -9,7 +9,9 @@ use crate::agent_access::{forbidden, permissions as perms, validation, Principal
 use crate::commands::comic_workspace::{
     owner_project_id, read_media, validate_media_meta,
 };
-use crate::commands::game_workspace::game_asset_updated_at_in_conn;
+use crate::commands::game_workspace::{
+    game_asset_updated_at_in_conn, game_facts_updated_at_in_conn,
+};
 use crate::commands::general_workspace::{
     general_material_updated_at_in_conn, general_milestone_read_in_conn,
 };
@@ -112,6 +114,10 @@ pub fn validate_envelope(envelope: &ImportEnvelope) -> AppResult<()> {
             read_asset_input(envelope)?;
             return Ok(());
         }
+        "game.facts.confirm" => {
+            read_facts_input(envelope)?;
+            return Ok(());
+        }
         "game.build.create" | "game.test.create" | "development.task_link.create" => {
             if envelope.base_revision.is_some() {
                 return Err(validation("创建类导入禁止提供 base_revision"));
@@ -155,6 +161,12 @@ fn read_material_input(envelope: &ImportEnvelope) -> AppResult<general::SaveMate
 
 fn read_asset_input(envelope: &ImportEnvelope) -> AppResult<game::SaveAssetInput> {
     let mut input: game::SaveAssetInput = read_payload(envelope)?;
+    input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
+    Ok(input)
+}
+
+fn read_facts_input(envelope: &ImportEnvelope) -> AppResult<game::ConfirmFactsInput> {
+    let mut input: game::ConfirmFactsInput = read_payload(envelope)?;
     input.expected_revision = envelope_revision(envelope, input.id.as_deref(), input.expected_revision)?;
     Ok(input)
 }
@@ -211,6 +223,7 @@ fn resource_table(kind: &str) -> Option<&'static str> {
         "general.milestone.save" => "general_milestones",
         "general.material.save" => "general_materials",
         "game.asset.save" => "game_assets",
+        "game.facts.confirm" => "game_project_facts",
         "game.build.create" => "game_builds",
         "game.test.create" => "game_tests",
         "development.task_link.create" => "dws_task_links",
@@ -227,7 +240,7 @@ fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
     let key = match kind {
         "novel.chapter.content.update" => "chapter_id",
         "comic.media.update" | "comic.media.adopt" => "media_id",
-        "general.milestone.save" | "general.material.save" | "game.asset.save" => "id",
+        "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => "id",
         _ => return String::new(),
     };
     doc.envelope
@@ -281,6 +294,13 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
                     ("game.asset", game_asset_updated_at_in_conn(conn, &id)?)
                 };
                 Ok(read_revision_snapshot(conn, kind, &id, &updated_at)?.revision)
+            })
+        }
+        "game.facts.confirm" => {
+            let id = field(doc, "id")?;
+            db.with_read(|conn| {
+                let updated_at = game_facts_updated_at_in_conn(conn, &id)?;
+                Ok(read_revision_snapshot(conn, "game.facts", &id, &updated_at)?.revision)
             })
         }
         _ => Ok(0),
@@ -445,6 +465,16 @@ pub fn import_document_guarded(
             let row = game::save_asset_with_guard(db, principal, project_id, input, guard)?;
             (format!("保存游戏资源 {}（revision {}）", row.id, row.revision),
                 "game.asset", row.id, Some(row.revision))
+        }
+        "game.facts.confirm" => {
+            let input = read_facts_input(&doc.envelope)?;
+            let row = game::confirm_facts_with_guard(db, principal, project_id, input, guard)?;
+            (
+                format!("确认游戏引擎 {}（revision {}）", row.engine, row.revision),
+                "game.facts",
+                row.id,
+                Some(row.revision),
+            )
         }
         "development.task_link.create" => {
             let input = read_payload(&doc.envelope)?;
@@ -1148,6 +1178,55 @@ mod tests {
     }
 
     #[test]
+    fn engine_confirmation_file_create_and_conflict_use_registered_facts() {
+        let fx = Fixture::new("engine-facts");
+        let project = fx.project("game", "active");
+        fx.policy(
+            permissions::ImportMode::Trusted,
+            &["projects.write"],
+            &project,
+        );
+        let kind = "game.facts.confirm";
+        let create = game_envelope(kind, None, serde_json::json!({"engine": "godot"}));
+        fx.write("engine.json", &create);
+        assert_eq!(fx.scan().imported, 1);
+        fx.write("engine.json", &create);
+        assert_eq!(fx.scan().skipped, 1);
+        let principal = Principal::local(Source::Ui);
+        let first = game::get_facts(&fx.db, &principal, &project)
+            .unwrap()
+            .unwrap();
+        assert_eq!((first.engine.as_str(), first.revision), ("godot", 1));
+
+        fx.write(
+            "duplicate.json",
+            &game_envelope(kind, None, serde_json::json!({"engine": "unreal"})),
+        );
+        let duplicate = fx.scan();
+        assert_eq!(duplicate.failed, 1, "{duplicate:?}");
+        assert_eq!(duplicate.conflicts, 0, "没有事实 ID 的创建不可进入冲突队列");
+        fs::remove_file(fx.root.join("inbox/duplicate.json")).unwrap();
+
+        let doc = serde_json::json!({
+            "schema": "taskdock.import/1",
+            "kind": kind,
+            "base_revision": 0,
+            "payload": {"id": first.id, "engine": "unity", "engine_version": "6000.0"}
+        });
+        fx.write("update.json", &doc.to_string());
+        assert_eq!(fx.scan().conflicts, 1);
+        let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
+        assert_eq!(conflict.resource_id, first.id);
+        assert_eq!(conflict.db_revision, 1);
+        sync::resolve_conflict(&fx.db, &principal, &conflict.id, "file").unwrap();
+        let accepted = game::get_facts(&fx.db, &principal, &project)
+            .unwrap()
+            .unwrap();
+        assert_eq!(accepted.id, first.id);
+        assert_eq!((accepted.engine.as_str(), accepted.revision), ("unity", 2));
+    }
+
+    #[test]
     fn explicit_file_writes_recheck_policy_inside_each_business_transaction() {
         struct RevokePolicy;
         impl WriteGuard for RevokePolicy {
@@ -1160,6 +1239,7 @@ mod tests {
             }
         }
         for (kind, project_kind, payload) in [
+            ("game.facts.confirm", "game", serde_json::json!({"engine":"unity"})),
             ("game.build.create", "game", game_build_payload()),
             ("game.test.create", "game", serde_json::json!({"title":"回归","result":"passed"})),
             ("game.asset.save", "game", serde_json::json!({"kind":"image","name":"地形","relative_path":"textures/terrain.png"})),
@@ -1187,7 +1267,7 @@ mod tests {
             ).unwrap_err();
             assert!(err.user_message().contains("策略已变化"), "{kind}: {err}");
             fx.db.with_read(|conn| {
-                for table in ["game_builds", "game_tests", "general_milestones", "dws_task_links", "agent_resource_revisions"] {
+                for table in ["game_project_facts", "game_builds", "game_tests", "general_milestones", "dws_task_links", "agent_resource_revisions"] {
                     let count: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
                     assert_eq!(count, 0, "{kind}: {table} 不得写入");
                 }

@@ -201,12 +201,21 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 领域写入取得幂等执行权后才记录操作。重放已提交结果或收到在途冲突时，操作历史保留原记录。
 
 ```powershell
+taskdock game facts confirm --project-id <游戏项目ID> --request-id <请求ID> --payload '{"engine":"godot","engine_version":""}' --json
+
 taskdock general milestone save --project-id <项目ID> --request-id <请求ID> --payload '{"title":"完成首轮评审"}' --json
 taskdock game asset save --project-id <游戏项目ID> --request-id <请求ID> --payload '{"kind":"model","name":"角色","relative_path":"Assets/hero.glb"}' --json
 taskdock general material save --project-id <通用项目ID> --request-id <请求ID> --payload '{"title":"参考资料","url":"https://example.com/docs"}' --json
 taskdock general material get --project-id <通用项目ID> --material-id <资料ID> --json
 taskdock development build-trace list --project-id <开发项目ID> --task-id <已关联任务ID> --limit 50 --offset 0 --json
 ```
+
+`game facts confirm --project-id ID --request-id ID --payload JSON` 对应 `game.facts.confirm`，
+要求 `projects.write`，载荷上限 16 KiB，严格使用 snake_case。`engine` 必填且只能为
+`unity/unreal/godot/custom`，`engine_version` 省略或为空表示未知。首次确认省略 `id/expected_revision`；
+已有事实先执行 `game facts get --project-id ID --json` 取得真实 ID 与 revision，再同时提供
+`id/expected_revision` 更新。旧桌面事实的 `revision=0` 是有效版本，不能据此当作新建。
+保存返回已登记事实摘要，服务端固定手动确认且证据为空；拒绝识别方式、证据、路径与命令字段，不执行扫描。
 
 `game asset save` 与 `general material save` 创建省略载荷中的 `id`/`expected_revision`，
 更新时提供两者；从资源列表或资料详情/列表取得 `revision`。载荷上限分别为 16 KiB、32 KiB。

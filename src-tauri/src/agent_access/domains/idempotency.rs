@@ -142,7 +142,7 @@ where
             })?;
             return serde_json::from_str::<T>(&response_json).map_err(|_| {
                 AppError::Conflict(
-                    "IDEMPOTENCY_RECOVERY_REQUIRED: 幂等响应无法解析，请使用新 requestId 重试".into(),
+                    "IDEMPOTENCY_RECOVERY_REQUIRED: 缓存响应无法解析，请保留原 requestId 并核对操作记录和资源状态".into(),
                 )
             });
         }
@@ -202,7 +202,7 @@ where
         let target = match operation_id {
             "novel.chapter.content.update" => payload["chapterId"].as_str(),
             "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
-            "general.milestone.save" | "general.material.save" | "game.asset.save" => {
+            "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => {
                 payload["input"]["id"].as_str()
             }
             _ => None,

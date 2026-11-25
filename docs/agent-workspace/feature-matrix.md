@@ -151,6 +151,7 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 | 操作 | MCP 工具 | REST | CLI |
 |---|---|---|---|
 | `game.facts.get` | `taskdock_game_get_facts` | `GET game/facts` | `game facts get` |
+| `game.facts.confirm` | `taskdock_game_confirm_facts` | `POST game/facts` | `game facts confirm` |
 | `game.asset.list` | `taskdock_game_list_assets` | `GET game/assets` | `game asset list` |
 | `game.asset.save` | `taskdock_game_save_asset` | `POST game/assets` | `game asset save` |
 | `game.build.list` | `taskdock_game_list_builds` | `GET game/builds` | `game build list` |
@@ -169,7 +170,10 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
 | `general.milestone.save` | `taskdock_general_save_milestone` | `POST general/milestones` | `general milestone save` |
 | `development.task_link.create` | `taskdock_development_create_task_link` | `POST development/task-links` | `development task-link create` |
 
-- **游戏**返回已登记的引擎事实、资源、构建和测试。构建与测试创建由服务端生成 ID，外部登记
+- **游戏**返回已登记的引擎事实、资源、构建和测试。引擎确认要求 `projects.write`，仅接受手动指定的
+  `unity/unreal/godot/custom` 与可选版本，不扫描项目、运行命令或接受证据。首次确认省略 `id` 与
+  `expected_revision`；已有事实必须从查询取得真实 ID/版本后更新，包括旧桌面事实的 `revision=0`。
+  保存返回事实摘要，与桌面写入共用 `game.facts` revision。构建与测试创建由服务端生成 ID，外部登记
   通过 `verificationStatus=unverified` 表明验证状态。提交测试时可关联当前项目的构建。
   资源保存只登记安全的项目相对引用，不读取文件，未知大小与修改时间返回 `sizeBytes=0`、
   `modifiedAt=""`；旧绝对路径登记仍由桌面管理。
@@ -182,7 +186,7 @@ REST 路径以 `/api/v1/projects/{id}/` 为前缀，CLI 命令使用 `taskdock` 
   关联回读可核对 `linked`，人工验收结论来自既有记录。构建追溯按已关联任务分页读取已有构建关联，
   只返回台账白名单元数据；缺失、越界或不匹配的记录为 `null`，不能据此认定验收通过。
 
-后续能力包括游戏引擎确认、开发实时探测和 Agent 创建构建关联。
+后续能力包括开发实时探测和 Agent 创建构建关联。
 
-本节的六个写操作也支持[受限 JSON 文件导入](synchronization.md)。列表与详情通过 CLI、MCP、REST 查询。
-2026-11-25 新增资源保存、资料详情/保存和构建追溯查询；Breaking Change: No，沿用旧表与桌面 IPC。
+本节的七个写操作也支持[受限 JSON 文件导入](synchronization.md)。列表与详情通过 CLI、MCP、REST 查询。
+2026-11-25 新增引擎确认、资源保存、资料详情/保存和构建追溯查询；Breaking Change: No，沿用旧表与桌面 IPC。

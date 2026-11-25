@@ -170,10 +170,17 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 
 | 工具 | 必填外层参数 | input / 返回规则 |
 |---|---|---|
+| `taskdock_game_confirm_facts` | `project_id`、`requestId`、`input` | `engine` 必填，可选 `engine_version`；首次省略 `id/expected_revision`，更新同时提供；16 KiB，返回已登记事实摘要 |
 | `taskdock_game_save_asset` | `project_id`、`requestId`、`input` | `kind/name/relative_path` 必填，更新增加 `id/expected_revision`；16 KiB，只登记项目相对引用 |
 | `taskdock_general_get_material` | `project_id`、`material_id` | 返回登记元数据、`id/revision`，隐藏目标 |
 | `taskdock_general_save_material` | `project_id`、`requestId`、`input` | 创建需 `title/url`，更新需 `id/expected_revision`；32 KiB，只新建 HTTP(S) 链接，已有资料可改元数据 |
 | `taskdock_development_list_build_trace` | `project_id`、`task_id` | 可选 `limit/offset`；需项目与任务读取权限，返回已有构建关联和台账白名单摘要 |
+
+引擎确认对应 `game.facts.confirm`，要求 `projects.write`。`input` 严格使用 snake_case，只接受
+`engine`、`engine_version`、`id`、`expected_revision`。已有事实必须先以 `taskdock_game_get_facts`
+取得真实 ID 与 revision（旧桌面事实可能为 0），不能省略两者覆盖。服务端固定
+`detectionMethod=manual`、证据为空，不接受 `detection_method`、`evidence`、路径或命令，也不扫描项目。
+引擎枚举与版本未知规则见 [REST 请求体](rest-api-specification.md)。
 
 资源和资料保存均返回 ID/版本，省略字段保留及清空规则见 REST 专题。工具不会访问资料链接、
 读取资源文件或发起构建。构建追溯不暴露台账路径、原始日志与产物内容，`record=null` 时不猜测结果。

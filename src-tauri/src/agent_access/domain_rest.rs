@@ -86,6 +86,7 @@ pub(crate) fn handle(
             | ("PUT", ["projects", _, "comic", "media-versions", _])
             | ("POST", ["projects", _, "comic", "media-versions", _, "adopt"])
             | ("GET", ["projects", _, "game", "facts"])
+            | ("POST", ["projects", _, "game", "facts"])
             | ("GET", ["projects", _, "game", "assets"])
             | ("GET", ["projects", _, "game", "builds"])
             | ("GET", ["projects", _, "game", "tests"])
@@ -115,6 +116,11 @@ pub(crate) fn handle(
             ("GET", ["projects", _, "game", "facts"]) => {
                 (serde_json::to_value(game::get_facts(db, principal, raw_project)?)?, None)
             },
+            ("POST", ["projects", _, "game", "facts"]) => {
+                let input = parse_sized("game.facts.confirm", body)?;
+                let facts = game::confirm_facts_with_guard(db, principal, raw_project, input, guard)?;
+                (serde_json::to_value(facts)?, None)
+            }
             ("GET", ["projects", _, "game", "assets"]) => {
                 let (items, page) = game::list_assets(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))

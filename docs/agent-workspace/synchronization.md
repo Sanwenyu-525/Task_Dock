@@ -155,6 +155,7 @@ scan() 逐文件：
 
 | kind | payload | 版本要求 |
 |---|---|---|
+| `game.facts.confirm` | 必填 `engine`，可选 `engine_version` | 首次省略 `id` 与 `base_revision`；已有事实更新提供 payload 的真实 `id` 与信封的 `base_revision` |
 | `game.asset.save` | `kind`、`name`、`relative_path`，可选 `note`、`item_id` | 创建省略 `id` 与 `base_revision`；更新提供 payload 的 `id` 与信封的 `base_revision` |
 | `game.build.create` | 构建登记字段 | 省略 `base_revision` |
 | `game.test.create` | 测试登记字段 | 省略 `base_revision` |
@@ -162,14 +163,17 @@ scan() 逐文件：
 | `general.material.save` | 创建需 `title`、`url`；更新可选 `title`、`note`、`url`；类型不可变 | 创建省略 `id` 与 `base_revision`；更新提供 payload 的 `id` 与信封的 `base_revision` |
 | `development.task_link.create` | 任务与交接包或验收记录 ID | 省略 `base_revision` |
 
-业务字段见 [REST 请求体](rest-api-specification.md)。三个 save 操作的文件更新统一使用信封
+业务字段见 [REST 请求体](rest-api-specification.md)。引擎确认与三个 save 操作的文件更新统一使用信封
 `base_revision`，payload 中省略 `expected_revision`；同时提供载荷版本会被拒绝。
 冲突版本包含 UI 写入，解决冲突时重新核对资源真实项目与命中的项目策略。
 创建使用服务端 ID，同一路径和内容按既有导入租约去重。
 
-`game.asset.save` 与 `general.material.save` 的 payload 上限分别为 16 KiB、32 KiB，
+`game.facts.confirm` 与 `game.asset.save` 的 payload 上限为 16 KiB，`general.material.save` 为 32 KiB，
 信封仍受单文件 256 KiB 限制。目录策略必须显式绑定项目，文件声明不会授予项目权限。
-前者只保存项目内安全相对引用，不能改旧绝对路径登记；后者只新建 HTTP(S) 链接、编辑登记元数据，
+引擎确认只接受 `unity/unreal/godot/custom` 与可选版本，省略或空版本表示未知；服务端固定手动确认、
+证据为空，拒绝识别方式、证据、路径与命令字段，不扫描项目。已有事实不能省略 ID/版本当作新建，
+更新前从 `game.facts.get` 读取真实 ID 与 revision，旧桌面事实的 `revision=0` 可作为 `base_revision`。
+资源保存只保存项目内安全相对引用，不能改旧绝对路径登记；资料保存只新建 HTTP(S) 链接、编辑登记元数据，
 不能替换文件路径或笔记绑定。不会读取资源文件或访问链接；具体字段校验复用领域核心。
 `development.build_trace.list` 仅经 CLI/MCP/REST 查询，不接受文件导入或创建构建关联。
 
