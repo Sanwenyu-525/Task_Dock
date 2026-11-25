@@ -13,13 +13,31 @@ import {
   comicCharacterDelete,
   comicCharacterList,
   comicCharacterSave,
+  comicEpisodeList,
+  comicMediaList,
   comicSceneDelete,
   comicSceneList,
   comicSceneSave,
+  comicShotList,
 } from "./ipc";
-import type { ComicCharacter, ComicScene } from "./types";
+import type {
+  ComicCharacter,
+  ComicEpisode,
+  ComicMediaVersion,
+  ComicScene,
+  ComicShot,
+} from "./types";
+import { EPISODE_STATUS_LABELS } from "./types";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
 import { MediaPreview, MediaThumb } from "./MediaPreview";
+import {
+  ComicEmpty,
+  ComicMetric,
+  ComicPanel,
+  ComicWorkbench,
+  ComicWorkspace,
+  ComicWorkspaceHeader,
+} from "./workspaceUI";
 
 const REF_IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"];
 
@@ -151,7 +169,12 @@ function ReferenceImageField({
   );
 }
 
-export function CharactersPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function CharactersPanel({
+  projectId,
+  archived,
+  onNotice,
+  switchModule,
+}: CreativeModuleProps) {
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
   const [scenes, setScenes] = useState<ComicScene[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,6 +187,12 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [pickingRef, setPickingRef] = useState(false);
+  /** 使用情况是只读派生数据；拿不到时只隐藏统计，不影响档案编辑。 */
+  const [usageShots, setUsageShots] = useState<ComicShot[]>([]);
+  const [usageEpisodes, setUsageEpisodes] = useState<ComicEpisode[]>([]);
+  const [usageMedia, setUsageMedia] = useState<ComicMediaVersion[]>([]);
+  const [usageError, setUsageError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const seqRef = useRef(0);
 
@@ -190,6 +219,43 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // 使用情况：只读派生；测试/裁剪环境没有这些命令时静默降级，不影响档案编辑。
+  useEffect(() => {
+    if (
+      typeof comicShotList !== "function" ||
+      typeof comicEpisodeList !== "function" ||
+      typeof comicMediaList !== "function"
+    ) {
+      setUsageError("当前环境未提供使用情况接口");
+      return;
+    }
+    let cancelled = false;
+    Promise.allSettled([
+      comicShotList(projectId, null),
+      comicEpisodeList(projectId),
+      comicMediaList(projectId),
+    ]).then(([shotResult, episodeResult, mediaResult]) => {
+      if (cancelled) return;
+      if (shotResult.status === "fulfilled") setUsageShots(shotResult.value.shots ?? []);
+      if (episodeResult.status === "fulfilled") {
+        setUsageEpisodes(episodeResult.value.episodes ?? []);
+      }
+      if (mediaResult.status === "fulfilled") {
+        setUsageMedia(mediaResult.value.versions ?? []);
+      }
+      setUsageError(
+        shotResult.status === "rejected" ||
+          episodeResult.status === "rejected" ||
+          mediaResult.status === "rejected"
+          ? "使用情况加载失败，档案编辑不受影响"
+          : null,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   function selectCharacter(character: ComicCharacter) {
     setSelection({ kind: "character", id: character.id });
@@ -340,68 +406,260 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     }
   }
 
+  const filteredCharacters = characters.filter((character) => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return true;
+    return `${character.name} ${character.role} ${character.description}`.toLowerCase().includes(keyword);
+  });
+  const filteredScenes = scenes.filter((scene) => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return true;
+    return `${scene.name} ${scene.description}`.toLowerCase().includes(keyword);
+  });
+
+  const selectedCharacterUsage =
+    selection?.kind === "character"
+      ? {
+          shots: usageShots.filter((shot) => shot.characterIds.includes(selection.id)).length,
+          episodes: usageEpisodes.filter((episode) =>
+            episode.characterIds.includes(selection.id),
+          ).length,
+          media: usageMedia.filter((version) => version.characterId === selection.id).length,
+        }
+      : null;
+  const selectedSceneUsage =
+    selection?.kind === "scene"
+      ? {
+          shots: usageShots.filter((shot) => shot.sceneId === selection.id).length,
+          episodes: new Set(
+            usageShots
+              .filter((shot) => shot.sceneId === selection.id)
+              .map((shot) => shot.episodeId),
+          ).size,
+          media: usageMedia.filter((version) => version.sceneId === selection.id).length,
+        }
+      : null;
+  const selectedEpisodes = selection
+    ? usageEpisodes.filter((episode) =>
+        selection.kind === "character"
+          ? episode.characterIds.includes(selection.id)
+          : usageShots.some(
+              (shot) => shot.episodeId === episode.id && shot.sceneId === selection.id,
+            ),
+      )
+    : [];
+
   return (
-    <div className="comic-layout">
-      <aside className="comic-pane comic-pane-list" aria-label="角色与场景列表">
-        <div className="comic-toolbar">
-          <button type="button" className="ws-btn" disabled={archived} onClick={startNewCharacter}>
-            新角色
+    <ComicWorkspace className="comic-roles-workspace">
+      <ComicWorkspaceHeader
+        eyebrow="AI 漫剧 · 角色与场景"
+        title={
+          selection
+            ? selection.id
+              ? `${selection.kind === "character" ? "角色" : "场景"} · ${
+                  selection.kind === "character" ? characterDraft.name : sceneDraft.name
+                }`
+              : `新建${selection.kind === "character" ? "角色" : "场景"}`
+            : "角色与场景档案"
+        }
+        meta={
+          <>
+            <span>{characters.length} 个角色</span>
+            <span>{scenes.length} 个场景</span>
+            {usageError ? <span>{usageError}</span> : null}
+          </>
+        }
+        actions={
+          <button
+            type="button"
+            className="ws-btn"
+            disabled={!selection}
+            onClick={() => switchModule?.("shots")}
+          >
+            打开分镜查看使用
           </button>
-          <button type="button" className="ws-btn" disabled={archived} onClick={startNewScene}>
-            新场景
-          </button>
-        </div>
+        }
+      />
+      {archived && <ArchivedBanner />}
 
-        {loadError && <LoadError message={loadError} onRetry={() => void loadAll()} />}
-        {loading && !loadError && <p className="ws-empty">加载中…</p>}
-
-        <h3 className="ws-subhead">角色</h3>
-        <ul className="ws-list">
-          {characters.map((character) => (
-            <li key={character.id}>
-              <button
-                type="button"
-                className={`comic-list-row comic-row-main${
-                  selection?.kind === "character" && selection.id === character.id ? " is-active" : ""
-                }`}
-                onClick={() => selectCharacter(character)}
-              >
-                <span className="comic-row-title">{character.name}</span>
-                <span className="ws-meta">
-                  {character.role || "未定位"}
-                  {character.refImagePath && !character.refImageExists ? " · 参考图缺失" : ""}
-                </span>
+      <ComicWorkbench
+        sidebar={
+          <aside className="comic-roles-sidebar" aria-label="角色与场景列表">
+            <div className="comic-roles-sidebar-head">
+              <strong>资源档案</strong>
+              <span>{characters.length + scenes.length} 条</span>
+            </div>
+            <input
+              type="search"
+              className="ws-input"
+              placeholder="搜索角色或场景"
+              aria-label="搜索角色或场景"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <div className="comic-toolbar">
+              <button type="button" className="ws-btn" disabled={archived} onClick={startNewCharacter}>
+                新角色
               </button>
-            </li>
-          ))}
-          {!loading && characters.length === 0 && <li className="ws-empty">暂无角色。</li>}
-        </ul>
-
-        <h3 className="ws-subhead">场景</h3>
-        <ul className="ws-list">
-          {scenes.map((scene) => (
-            <li key={scene.id}>
-              <button
-                type="button"
-                className={`comic-list-row comic-row-main${
-                  selection?.kind === "scene" && selection.id === scene.id ? " is-active" : ""
-                }`}
-                onClick={() => selectScene(scene)}
-              >
-                <span className="comic-row-title">{scene.name}</span>
-                <span className="ws-meta">
-                  {scene.description || "未填写描述"}
-                  {scene.refImagePath && !scene.refImageExists ? " · 参考图缺失" : ""}
-                </span>
+              <button type="button" className="ws-btn" disabled={archived} onClick={startNewScene}>
+                新场景
               </button>
-            </li>
-          ))}
-          {!loading && scenes.length === 0 && <li className="ws-empty">暂无场景。</li>}
-        </ul>
-      </aside>
+            </div>
 
-      <div className="comic-pane comic-pane-detail">
-        {archived && <ArchivedBanner />}
+            {loadError && <LoadError message={loadError} onRetry={() => void loadAll()} />}
+            {loading && !loadError && <p className="ws-empty">加载中…</p>}
+
+            <h3 className="ws-subhead">角色</h3>
+            <ul className="ws-list">
+              {filteredCharacters.map((character) => (
+                <li key={character.id}>
+                  <button
+                    type="button"
+                    className={`comic-list-row comic-row-main${
+                      selection?.kind === "character" && selection.id === character.id
+                        ? " is-active"
+                        : ""
+                    }`}
+                    onClick={() => selectCharacter(character)}
+                  >
+                    <span className="comic-roles-row">
+                      <MediaThumb
+                        path={character.refImagePath}
+                        kind="image"
+                        exists={character.refImageExists}
+                        placeholder="无参考图"
+                      />
+                      <span className="comic-roles-row-copy">
+                        <span className="comic-row-title">{character.name}</span>
+                        <span className="ws-meta">
+                          {character.role || "未定位"}
+                          {character.refImagePath && !character.refImageExists
+                            ? " · 参考图缺失"
+                            : ""}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {!loading && filteredCharacters.length === 0 && (
+                <li className="ws-empty">
+                  {characters.length === 0 ? "暂无角色。" : "没有匹配的角色。"}
+                </li>
+              )}
+            </ul>
+
+            <h3 className="ws-subhead">场景</h3>
+            <ul className="ws-list">
+              {filteredScenes.map((scene) => (
+                <li key={scene.id}>
+                  <button
+                    type="button"
+                    className={`comic-list-row comic-row-main${
+                      selection?.kind === "scene" && selection.id === scene.id ? " is-active" : ""
+                    }`}
+                    onClick={() => selectScene(scene)}
+                  >
+                    <span className="comic-roles-row">
+                      <MediaThumb
+                        path={scene.refImagePath}
+                        kind="image"
+                        exists={scene.refImageExists}
+                        placeholder="无参考图"
+                      />
+                      <span className="comic-roles-row-copy">
+                        <span className="comic-row-title">{scene.name}</span>
+                        <span className="ws-meta">
+                          {scene.description || "未填写描述"}
+                          {scene.refImagePath && !scene.refImageExists ? " · 参考图缺失" : ""}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {!loading && filteredScenes.length === 0 && (
+                <li className="ws-empty">
+                  {scenes.length === 0 ? "暂无场景。" : "没有匹配的场景。"}
+                </li>
+              )}
+            </ul>
+          </aside>
+        }
+        inspector={
+          selection ? (
+            <ComicPanel title="使用情况" meta="只读派生" bodyClassName="is-flush" ariaLabel="档案使用情况">
+              <div className="comic-roles-inspector">
+                <div className="comic-roles-inspector-metrics">
+                  <ComicMetric
+                    label="关联镜头"
+                    value={
+                      selection.kind === "character"
+                        ? selectedCharacterUsage?.shots ?? 0
+                        : selectedSceneUsage?.shots ?? 0
+                    }
+                  />
+                  <ComicMetric
+                    label="关联剧集"
+                    value={
+                      selection.kind === "character"
+                        ? selectedCharacterUsage?.episodes ?? 0
+                        : selectedSceneUsage?.episodes ?? 0
+                    }
+                  />
+                  <ComicMetric
+                    label="关联素材"
+                    value={
+                      selection.kind === "character"
+                        ? selectedCharacterUsage?.media ?? 0
+                        : selectedSceneUsage?.media ?? 0
+                    }
+                  />
+                </div>
+
+                <div className="comic-roles-inspector-section">
+                  <strong>出现剧集</strong>
+                  {selectedEpisodes.length === 0 ? (
+                    <p className="ws-meta">还没有剧集引用该档案。</p>
+                  ) : (
+                    <ul className="comic-roles-episode-list">
+                      {selectedEpisodes.map((episode) => (
+                        <li key={episode.id}>
+                          <span>第 {episode.episodeNo} 集 · {episode.title}</span>
+                          <span>{EPISODE_STATUS_LABELS[episode.status]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="comic-roles-inspector-section">
+                  <strong>{selection.kind === "character" ? "全局档案" : "场景档案"}</strong>
+                  <p className="ws-meta">
+                    {selection.kind === "character"
+                      ? characterDraft.description || "未填写角色设定"
+                      : sceneDraft.description || "未填写场景设定"}
+                  </p>
+                </div>
+
+                <div className="comic-roles-inspector-actions">
+                  <button type="button" className="ws-btn" onClick={() => switchModule?.("episodes")}>
+                    查看剧集
+                  </button>
+                  <button type="button" className="ws-btn" onClick={() => switchModule?.("shots")}>
+                    查看分镜
+                  </button>
+                </div>
+              </div>
+            </ComicPanel>
+          ) : (
+            <ComicPanel title="使用情况" meta="选择档案后显示" bodyClassName="is-flush">
+              <ComicEmpty title="未选择档案" hint="从左侧选择角色或场景，查看关联剧集、镜头与素材。" />
+            </ComicPanel>
+          )
+        }
+      >
+        <div className="comic-roles-main">
 
         {!selection && !loading && (
           <p className="ws-empty">从左侧选择角色或场景，或新建档案。</p>
@@ -545,7 +803,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
             </div>
           </div>
         )}
-      </div>
-    </div>
+        </div>
+      </ComicWorkbench>
+    </ComicWorkspace>
   );
 }

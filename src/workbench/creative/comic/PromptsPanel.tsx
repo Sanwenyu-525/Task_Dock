@@ -40,6 +40,7 @@ import {
   type PromptCategory,
 } from "./types";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
+import { ComicWorkspace, ComicWorkspaceHeader } from "./workspaceUI";
 
 const CATEGORY_OPTIONS: SelectOption<PromptCategory | "all">[] = [
   { value: "all", label: "全部分类" },
@@ -583,9 +584,23 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
   ];
 
   return (
-    <div className="comic-layout">
-      <aside className="comic-pane comic-pane-list" aria-label="提示词与 Skill 导航">
-        <div className="comic-toolbar">
+    <ComicWorkspace className="comic-prompts-workspace">
+      <ComicWorkspaceHeader
+        eyebrow="AI 漫剧 · 提示词与 Skill"
+        title={selectedTemplate?.name || (creatingTemplate ? "新建模板" : "提示词与 Skill")}
+        meta={
+          <>
+            <span>{templates.length} 个模板</span>
+            <span>
+              {selectedTemplate
+                ? `默认 ${selectedTemplate.defaultVersionNo ? `v${selectedTemplate.defaultVersionNo}` : "无版本"}`
+                : "未选择模板"}
+            </span>
+            <span>{versions.length} 个版本</span>
+            <span>{skills.length} 个 Skill</span>
+          </>
+        }
+        actions={
           <button
             type="button"
             className="ws-btn ws-btn-primary"
@@ -594,7 +609,11 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
           >
             新建模板
           </button>
-        </div>
+        }
+      />
+      {archived && <ArchivedBanner />}
+      <div className="comic-prompts-grid">
+      <aside className="comic-prompts-sidebar" aria-label="提示词与 Skill 导航">
 
         {loadError && <LoadError message={loadError} onRetry={() => void loadTemplates()} />}
         {loading && !loadError && <p className="ws-empty">加载中…</p>}
@@ -642,53 +661,7 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
           </ul>
         </section>
 
-        {selectedTemplate && (
-          <section className="comic-prompts-section" aria-label="版本历史">
-            <div className="comic-stats-head">
-              <span className="comic-field-label">版本历史</span>
-              <span className="ws-meta">旧版本只读</span>
-            </div>
-            <ul className="ws-list">
-              {versions.map((version) => (
-                <li key={version.id}>
-                  <div
-                    className={`comic-list-row${version.id === selectedVersionId ? " is-active" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="comic-row-main"
-                      onClick={() => selectVersion(version)}
-                    >
-                      <span className="comic-row-title">
-                        v{version.versionNo}
-                        {version.isDefault ? " · 默认" : ""}
-                      </span>
-                      <span className="ws-meta">
-                        Hash {shortHash(version.contentHash)} ·{" "}
-                        {version.changeNote || "无修改说明"}
-                      </span>
-                    </button>
-                    {!version.isDefault && (
-                      <span className="comic-row-actions">
-                        <button
-                          type="button"
-                          className="ws-btn ws-btn-quiet"
-                          disabled={archived || saving}
-                          onClick={() => void setDefaultVersion(version)}
-                        >
-                          设为默认
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
-              {versions.length === 0 && (
-                <li className="ws-empty">该模板还没有版本，在右侧创建 v1。</li>
-              )}
-            </ul>
-          </section>
-        )}
+        
 
         <section className="comic-prompts-section" aria-label="Skill 列表">
           <div className="comic-stats-head">
@@ -777,8 +750,54 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
         </section>
       </aside>
 
-      <div className="comic-pane comic-pane-detail">
-        {archived && <ArchivedBanner />}
+      <main className="comic-prompts-editor">
+{selectedTemplate && (
+          <section className="comic-prompts-section" aria-label="版本历史">
+            <div className="comic-stats-head">
+              <span className="comic-field-label">版本历史</span>
+              <span className="ws-meta">旧版本只读</span>
+            </div>
+            <ul className="ws-list">
+              {versions.map((version) => (
+                <li key={version.id}>
+                  <div
+                    className={`comic-list-row${version.id === selectedVersionId ? " is-active" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      className="comic-row-main"
+                      onClick={() => selectVersion(version)}
+                    >
+                      <span className="comic-row-title">
+                        v{version.versionNo}
+                        {version.isDefault ? " · 默认" : ""}
+                      </span>
+                      <span className="ws-meta">
+                        Hash {shortHash(version.contentHash)} ·{" "}
+                        {version.changeNote || "无修改说明"}
+                      </span>
+                    </button>
+                    {!version.isDefault && (
+                      <span className="comic-row-actions">
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-quiet"
+                          disabled={archived || saving}
+                          onClick={() => void setDefaultVersion(version)}
+                        >
+                          设为默认
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+              {versions.length === 0 && (
+                <li className="ws-empty">该模板还没有版本，在右侧创建 v1。</li>
+              )}
+            </ul>
+          </section>
+        )}
 
         {rightMode === "template" && !selectedTemplate && !creatingTemplate && (
           <p className="ws-empty">
@@ -962,105 +981,7 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
                   </div>
                 )}
 
-                {selectedTemplate && (
-                <section className="comic-prompt-preview" aria-label="提示词预览">
-                  <div className="comic-stats-head">
-                    <span className="comic-field-label">按真实数据预览</span>
-                    <span className="ws-meta">只读：不写库、不调用模型</span>
-                  </div>
-                  <div className="ws-grid">
-                    <Field label="剧集">
-                      <Select
-                        value={previewEpisodeId}
-                        options={previewEpisodeOptions}
-                        onChange={setPreviewEpisodeId}
-                        placeholder="选择剧集"
-                        ariaLabel="预览剧集"
-                        disabled={previewing || episodes.length === 0}
-                      />
-                    </Field>
-                    <Field label="镜头" hint="可选；不选则按整集上下文">
-                      <Select
-                        value={previewShotId}
-                        options={previewShotOptions}
-                        onChange={setPreviewShotId}
-                        ariaLabel="预览镜头"
-                        disabled={previewing || previewShots.length === 0}
-                      />
-                    </Field>
-                  </div>
-                  <p className="ws-meta">
-                    预览使用已保存的 v{selectedVersion?.versionNo ?? "—"}，不包含上方未保存的修改。
-                  </p>
-                  <div className="ws-form-actions">
-                    <button
-                      type="button"
-                      className="ws-btn"
-                      disabled={previewing || !previewEpisodeId || !selectedVersionId}
-                      onClick={() => void runPreview()}
-                    >
-                      {previewing ? "渲染中…" : "渲染预览"}
-                    </button>
-                  </div>
-
-                  {previewError && (
-                    <p className="ws-notice" data-tone="error" role="alert">
-                      <span>{previewError}</span>
-                    </p>
-                  )}
-
-                  {previewStale && !preview && (
-                    <p className="ws-notice" data-tone="info" role="status">
-                      <span>选择已变化，之前的预览已过期并被清除，请重新渲染。</span>
-                    </p>
-                  )}
-
-                  {preview && (
-                    <div className="comic-prompt-preview-result">
-                      <div className="comic-stats-head">
-                        <span className="ws-meta">
-                          模板「{preview.templateName}」v{preview.versionNo} · Hash{" "}
-                          {shortHash(preview.contentHash)} · 角色{" "}
-                          {preview.context.characters.length} 个 · 场景{" "}
-                          {preview.context.scenes.length} 个
-                          {preview.context.shot
-                            ? ` · 镜头 ${preview.context.shot.shotNo}`
-                            : " · 整集"}
-                        </span>
-                        <button
-                          type="button"
-                          className="ws-btn ws-btn-quiet"
-                          disabled={!preview.rendered.trim()}
-                          onClick={() => void copyPreview()}
-                        >
-                          {previewCopied ? (
-                            <>
-                              <Check size={13} aria-hidden="true" /> 已复制
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={13} aria-hidden="true" /> 复制提示词
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      {preview.context.characters.length > 0 && (
-                        <p className="ws-meta">
-                          实际使用角色：
-                          {preview.context.characters
-                            .map((character) =>
-                              character.usingOverride
-                                ? `${character.name}（本集形象${character.appearanceLabel ? `：${character.appearanceLabel}` : ""}）`
-                                : `${character.name}（全局形象）`,
-                            )
-                            .join("、")}
-                        </p>
-                      )}
-                      <pre className="comic-prompt-pre">{preview.rendered}</pre>
-                    </div>
-                  )}
-                </section>
-                )}
+                
               </>
             )}
 
@@ -1160,7 +1081,141 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
             )}
           </div>
         )}
+      </main>
+      <aside className="comic-prompts-context" aria-label="预览与上下文">
+        <div className="comic-pane-head">
+          <h3 className="comic-pane-title">预览与上下文</h3>
+          <p className="ws-meta">只读：预览使用已保存版本，不写入数据库，也不调用模型。</p>
+        </div>
+{selectedTemplate && (
+                <section className="comic-prompt-preview" aria-label="提示词预览">
+                  <div className="comic-stats-head">
+                    <span className="comic-field-label">按真实数据预览</span>
+                    <span className="ws-meta">只读：不写库、不调用模型</span>
+                  </div>
+                  <div className="ws-grid">
+                    <Field label="剧集">
+                      <Select
+                        value={previewEpisodeId}
+                        options={previewEpisodeOptions}
+                        onChange={setPreviewEpisodeId}
+                        placeholder="选择剧集"
+                        ariaLabel="预览剧集"
+                        disabled={previewing || episodes.length === 0}
+                      />
+                    </Field>
+                    <Field label="镜头" hint="可选；不选则按整集上下文">
+                      <Select
+                        value={previewShotId}
+                        options={previewShotOptions}
+                        onChange={setPreviewShotId}
+                        ariaLabel="预览镜头"
+                        disabled={previewing || previewShots.length === 0}
+                      />
+                    </Field>
+                  </div>
+                  <p className="ws-meta">
+                    预览使用已保存的 v{selectedVersion?.versionNo ?? "—"}，不包含上方未保存的修改。
+                  </p>
+                  <div className="ws-form-actions">
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      disabled={previewing || !previewEpisodeId || !selectedVersionId}
+                      onClick={() => void runPreview()}
+                    >
+                      {previewing ? "渲染中…" : "渲染预览"}
+                    </button>
+                  </div>
+
+                  {previewError && (
+                    <p className="ws-notice" data-tone="error" role="alert">
+                      <span>{previewError}</span>
+                    </p>
+                  )}
+
+                  {previewStale && !preview && (
+                    <p className="ws-notice" data-tone="info" role="status">
+                      <span>选择已变化，之前的预览已过期并被清除，请重新渲染。</span>
+                    </p>
+                  )}
+
+                  {preview && (
+                    <div className="comic-prompt-preview-result">
+                      <div className="comic-stats-head">
+                        <span className="ws-meta">
+                          模板「{preview.templateName}」v{preview.versionNo} · Hash{" "}
+                          {shortHash(preview.contentHash)} · 角色{" "}
+                          {preview.context.characters.length} 个 · 场景{" "}
+                          {preview.context.scenes.length} 个
+                          {preview.context.shot
+                            ? ` · 镜头 ${preview.context.shot.shotNo}`
+                            : " · 整集"}
+                        </span>
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-quiet"
+                          disabled={!preview.rendered.trim()}
+                          onClick={() => void copyPreview()}
+                        >
+                          {previewCopied ? (
+                            <>
+                              <Check size={13} aria-hidden="true" /> 已复制
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} aria-hidden="true" /> 复制提示词
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {preview.context.characters.length > 0 && (
+                        <p className="ws-meta">
+                          实际使用角色：
+                          {preview.context.characters
+                            .map((character) =>
+                              character.usingOverride
+                                ? `${character.name}（本集形象${character.appearanceLabel ? `：${character.appearanceLabel}` : ""}）`
+                                : `${character.name}（全局形象）`,
+                            )
+                            .join("、")}
+                        </p>
+                      )}
+                      <pre className="comic-prompt-pre">{preview.rendered}</pre>
+                    </div>
+                  )}
+                </section>
+                )}
+        {rightMode === "template" && (
+          <section className="comic-prompt-skill-context" aria-label="Skill 快照上下文">
+            <div className="comic-stats-head">
+              <span className="comic-field-label">Skill 快照</span>
+              <span className="ws-meta">{skillSnapshots.length} 个</span>
+            </div>
+            {skillSnapshots.length === 0 ? (
+              <p className="ws-meta">
+                还没有不可变快照；先在左栏选择能力中心 Skill，再捕获当前版本。
+              </p>
+            ) : (
+              <ul>
+                {skillSnapshots.slice(0, 3).map((snapshot) => (
+                  <li key={snapshot.id}>
+                    {snapshot.skillName} · 声明 {snapshot.declaredVersion || "未声明"} · 内容{" "}
+                    {shortHash(snapshot.contentHash)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="ws-meta">
+              当前 Skill：{selectedSkill?.name || "未选择"}；生成记录请在「素材与产物」中按镜头追溯。
+            </p>
+          </section>
+        )}
+        {rightMode !== "template" && (
+          <p className="ws-empty">当前查看 Skill：右侧只展示选择结果，Skill 详情仍在编辑区。</p>
+        )}
+      </aside>
       </div>
-    </div>
+    </ComicWorkspace>
   );
 }

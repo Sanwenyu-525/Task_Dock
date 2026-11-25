@@ -5,6 +5,7 @@
 
 import type { CreativeModuleMap } from "../types";
 import "./comic.css";
+import { ComicOverviewPanel } from "./ComicOverviewPanel";
 import { EpisodesPanel } from "./EpisodesPanel";
 import { ShotsPanel } from "./ShotsPanel";
 import { CharactersPanel } from "./CharactersPanel";
@@ -12,6 +13,7 @@ import { AssetsPanel } from "./AssetsPanel";
 import { PromptsPanel } from "./PromptsPanel";
 
 export const COMIC_CREATIVE_MODULES: CreativeModuleMap = {
+  overview: ComicOverviewPanel,
   episodes: EpisodesPanel,
   shots: ShotsPanel,
   characters: CharactersPanel,

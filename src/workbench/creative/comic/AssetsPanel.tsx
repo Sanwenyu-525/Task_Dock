@@ -53,6 +53,11 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
 import { MediaPreview, MediaThumb } from "./MediaPreview";
+import {
+  ComicEmpty,
+  ComicWorkspace,
+  ComicWorkspaceHeader,
+} from "./workspaceUI";
 
 type TargetKind = "shot" | "character" | "scene";
 
@@ -677,30 +682,46 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
   const compareReady = compareVersions.length === 2;
 
   return (
-    <div className="comic-layout">
-      <aside className="comic-pane comic-pane-list" aria-label="素材版本列表">
-        <div className="comic-toolbar">
-          <button
-            type="button"
-            className="ws-btn ws-btn-primary"
-            disabled={archived}
-            onClick={() => setShowImport((value) => !value)}
-          >
-            {showImport ? "收起导入" : "导入本地素材"}
-          </button>
-          <button
-            type="button"
-            className="ws-btn"
-            disabled={archived}
-            aria-expanded={showGeneration}
-            onClick={() => {
-              setShowGeneration((value) => !value);
-              setGenerationError(null);
-            }}
-          >
-            {showGeneration ? "收起生成登记" : "登记外部生成"}
-          </button>
-        </div>
+    <ComicWorkspace className="comic-assets-workspace">
+      <ComicWorkspaceHeader
+        eyebrow="AI 漫剧 · 素材与产物"
+        title={selected ? selected.versionLabel || "未命名版本" : "素材与产物"}
+        meta={
+          <>
+            <span>{versions.length} 个版本</span>
+            <span>{versions.filter((version) => version.status === "adopted").length} 个采用</span>
+            <span>{runs.length} 条生成记录</span>
+            {selected ? <span>{targetSummary(selected)}</span> : null}
+          </>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className="ws-btn ws-btn-primary"
+              disabled={archived}
+              onClick={() => setShowImport((value) => !value)}
+            >
+              {showImport ? "收起导入" : "导入本地素材"}
+            </button>
+            <button
+              type="button"
+              className="ws-btn"
+              disabled={archived}
+              aria-expanded={showGeneration}
+              onClick={() => {
+                setShowGeneration((value) => !value);
+                setGenerationError(null);
+              }}
+            >
+              {showGeneration ? "收起生成登记" : "登记外部生成"}
+            </button>
+          </>
+        }
+      />
+      {archived && <ArchivedBanner />}
+      <div className="comic-assets-grid">
+      <aside className="comic-assets-sidebar" aria-label="素材版本列表">
 
         {showImport && !archived && (
           <div className="ws-card comic-import-form">
@@ -1179,8 +1200,43 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
         </ul>
       </aside>
 
-      <div className="comic-pane comic-pane-detail">
-        {archived && <ArchivedBanner />}
+      <main className="comic-assets-stage" aria-label="素材预览">
+        {selected ? (
+          <div className="comic-assets-preview">
+            <div className="comic-assets-preview-head">
+              <div>
+                <span className="comic-workspace-eyebrow">素材预览</span>
+                <h3>{selected.versionLabel || "未命名版本"}</h3>
+              </div>
+              <div className="comic-assets-preview-badges">
+                <span className="ws-badge">{MEDIA_KIND_LABELS[selected.mediaKind]}</span>
+                <span className="ws-meta">{MEDIA_STATUS_LABELS[selected.status]}</span>
+              </div>
+            </div>
+            <div className="comic-assets-preview-stage">
+              <MediaPreview
+                path={selected.filePath}
+                kind={selected.mediaKind}
+                exists={selected.fileExists}
+                label={selected.versionLabel}
+              />
+            </div>
+            <p className="ws-meta comic-assets-preview-path">{selected.filePath}</p>
+            {!selected.fileExists ? (
+              <p className="ws-meta" data-tone="error" role="status">
+                引用路径当前不存在：文件可能被移动或删除；记录保留，不会自动清理引用。
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <ComicEmpty
+            title="选择素材版本查看大图"
+            hint="左侧列表只负责查找；中间预览与右侧元数据分离，避免详情表单挤占画面。"
+          />
+        )}
+      </main>
+
+      <aside className="comic-assets-detail" aria-label="素材详情">
 
         {compareReady && (
           <section className="ws-card comic-compare" aria-label="版本比较">
@@ -1247,10 +1303,6 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
           <p className="ws-meta">已选 1 个版本，再选同一镜头的另一个图片版本即可并排比较。</p>
         )}
 
-        {!selected && !loading && !compareReady && (
-          <p className="ws-empty">从左侧选择版本，或导入本地素材。</p>
-        )}
-
         {selected && (
           <div className="comic-form">
             <div className="ws-form-row">
@@ -1267,15 +1319,6 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
                 {MEDIA_STATUS_LABELS[selected.status]}
               </span>
               <span className="ws-meta">{targetSummary(selected)}</span>
-            </div>
-
-            <div className="comic-detail-stage">
-              <MediaPreview
-                path={selected.filePath}
-                kind={selected.mediaKind}
-                exists={selected.fileExists}
-                label={selected.versionLabel}
-              />
             </div>
 
             <Field label="文件路径" htmlFor="comic-media-detail-path">
@@ -1473,7 +1516,8 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
             ))}
           </ul>
         </section>
+      </aside>
       </div>
-    </div>
+    </ComicWorkspace>
   );
 }

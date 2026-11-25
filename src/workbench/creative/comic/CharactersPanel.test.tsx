@@ -13,9 +13,12 @@ const api = vi.hoisted(() => ({
   comicCharacterList: vi.fn(),
   comicCharacterSave: vi.fn(),
   comicCharacterDelete: vi.fn(),
+  comicEpisodeList: vi.fn(),
+  comicMediaList: vi.fn(),
   comicSceneList: vi.fn(),
   comicSceneSave: vi.fn(),
   comicSceneDelete: vi.fn(),
+  comicShotList: vi.fn(),
 }));
 
 const fs = vi.hoisted(() => ({
@@ -81,6 +84,9 @@ beforeEach(() => {
   api.comicSceneSave.mockResolvedValue({ scene });
   api.comicCharacterDelete.mockResolvedValue({ ok: true });
   api.comicSceneDelete.mockResolvedValue({ ok: true });
+  api.comicEpisodeList.mockResolvedValue({ episodes: [] });
+  api.comicShotList.mockResolvedValue({ shots: [] });
+  api.comicMediaList.mockResolvedValue({ versions: [] });
   fs.fsThumbnail.mockResolvedValue(null);
   fs.fsReadBinary.mockRejectedValue(new Error("读取失败"));
   fs.fsPreviewImage.mockResolvedValue(null);

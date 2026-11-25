@@ -35,6 +35,10 @@ import {
 import { indexOverrides, episodeLookLabel, getEffectiveEpisodeCharacter } from "./episodeCharacters";
 import { ArchivedBanner, errorText, Field, LoadError } from "./shared";
 import { MediaPreview, MediaThumb } from "./MediaPreview";
+import {
+  ComicWorkspace,
+  ComicWorkspaceHeader,
+} from "./workspaceUI";
 
 const STATUS_OPTIONS: SelectOption<ShotStatus>[] = (
   Object.keys(SHOT_STATUS_LABELS) as ShotStatus[]
@@ -82,6 +86,9 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
+  /** 分镜表筛选：只影响当前剧集的可见行，不改变任何持久化数据。 */
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | ShotStatus>("all");
   /** 展开查看的素材版本（大图 + 标注 + 修改意见）；null = 未展开。 */
   const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   /** 当前剧集角色形象覆盖（v96）：只用于角色选项展示，不改分镜数据。 */
@@ -223,6 +230,8 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
     setPreviewVersionId(null);
     setSaveError(null);
     setDeleteArmed(false);
+    setQuery("");
+    setStatusFilter("all");
   }, [activeEpisodeId]);
 
   // 本集形象覆盖随剧集刷新；失败只提示，不阻断分镜编辑（角色名仍可用全局档案）。
@@ -360,8 +369,48 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
   const sceneName = (sceneId: string | null) =>
     scenes.find((scene) => scene.id === sceneId)?.name ?? "未指定场景";
 
+  const characterName = (characterId: string) =>
+    characters.find((character) => character.id === characterId)?.name ?? "—";
+
+  /** 表格缩略图只展示真实已关联素材；没有素材就明确留空，不生成占位画面。 */
+  const shotThumb = (shot: ComicShot): ComicMediaVersion | null => {
+    const versions = mediaByShot.get(shot.id) ?? [];
+    return versions.find((version) => version.status === "adopted") ?? versions[0] ?? null;
+  };
+
   const selected = shots.find((shot) => shot.id === selectedId) ?? null;
   const editorOpen = creating || selected !== null;
+
+  const visibleShots = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return shots.filter((shot) => {
+      if (statusFilter !== "all" && shot.status !== statusFilter) return false;
+      if (!keyword) return true;
+      const characterNames = shot.characterIds
+        .map((id) => characters.find((character) => character.id === id)?.name ?? "")
+        .join(" ");
+      return `${shot.shotNo} ${shot.description} ${shot.dialogue} ${shot.shotSize} ${shot.cameraMove} ${characterNames}`
+        .toLowerCase()
+        .includes(keyword);
+    });
+  }, [shots, query, statusFilter, characters]);
+
+  const episodeStatusCounts = useMemo(() => {
+    const counts: Record<ShotStatus, number> = { todo: 0, doing: 0, blocked: 0, done: 0 };
+    for (const shot of shots) counts[shot.status] += 1;
+    return counts;
+  }, [shots]);
+
+  const mediaByShot = useMemo(() => {
+    const map = new Map<string, ComicMediaVersion[]>();
+    for (const version of media) {
+      if (!version.shotId) continue;
+      const list = map.get(version.shotId) ?? [];
+      list.push(version);
+      map.set(version.shotId, list);
+    }
+    return map;
+  }, [media]);
 
   /** 当前镜头关联的素材版本（正式关联：`shot_id`）。 */
   const shotMedia = useMemo(
@@ -393,8 +442,48 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
   }, [media, selected, shotMedia]);
 
   return (
-    <div className="comic-layout">
-      <aside className="comic-pane comic-pane-list" aria-label="镜头列表">
+    <ComicWorkspace className="comic-shots-workspace">
+      <ComicWorkspaceHeader
+        eyebrow="AI 漫剧 · 分镜工作台"
+        title={
+          activeEpisode
+            ? `第 ${activeEpisode.episodeNo} 集 · ${activeEpisode.title}`
+            : "分镜工作台"
+        }
+        meta={
+          activeEpisode ? (
+            <>
+              <span>{episodeOptions.length} 集项目</span>
+              <span>{shots.length} 个镜头</span>
+              <span>完成 {episodeStatusCounts.done}/{shots.length}</span>
+              <span>出场角色 {availableCharacters.length}</span>
+            </>
+          ) : (
+            <span>先选择一个剧集，再查看与编辑该集镜头。</span>
+          )
+        }
+        actions={
+          <button
+            type="button"
+            className="ws-btn ws-btn-primary"
+            disabled={archived || !activeEpisodeId}
+            onClick={startNew}
+          >
+            加镜头
+          </button>
+        }
+      />
+      {archived && <ArchivedBanner />}
+      <div className="comic-shots-grid">
+      <aside className="comic-shots-sidebar" aria-label="剧集与镜头导航">
+        <div className="comic-shots-sidebar-head">
+          <span className="comic-workspace-eyebrow">剧集</span>
+          <strong>{activeEpisode ? `第 ${activeEpisode.episodeNo} 集` : "未选择剧集"}</strong>
+          <span className="comic-shots-sidebar-meta">
+            {episodeStatusCounts.done} 完成 · {episodeStatusCounts.doing} 制作中 ·{" "}
+            {episodeStatusCounts.todo} 待办
+          </span>
+        </div>
         <div className="comic-toolbar">
           <Select
             value={activeEpisodeId}
@@ -404,9 +493,6 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
             ariaLabel="剧集"
             disabled={archived || episodeOptions.length === 0}
           />
-          <button type="button" className="ws-btn ws-btn-primary" disabled={archived || !activeEpisodeId} onClick={startNew}>
-            加镜头
-          </button>
         </div>
 
         {loadError && <LoadError message={loadError} onRetry={() => void loadShots(activeEpisodeId)} />}
@@ -421,9 +507,7 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
                   className="comic-row-main"
                   onClick={() => selectShot(shot)}
                 >
-                  <span className="comic-row-title">
-                    镜头 {shot.shotNo} · {shot.description || "（无描述）"}
-                  </span>
+                  <span className="comic-row-title">镜头 {shot.shotNo}</span>
                   <span className="ws-meta">
                     {SHOT_STATUS_LABELS[shot.status]} · {sceneName(shot.sceneId)} ·{" "}
                     {shot.durationSec > 0 ? `${shot.durationSec}s` : "时长未定"}
@@ -454,13 +538,145 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
             </li>
           ))}
           {!loading && shots.length === 0 && !loadError && (
-            <li className="ws-empty">本集暂无镜头，点击「加镜头」开始。</li>
+            <li className="ws-empty">暂无镜头</li>
           )}
         </ul>
       </aside>
 
-      <div className="comic-pane comic-pane-detail">
-        {archived && <ArchivedBanner />}
+      <section className="comic-shots-main" aria-label="分镜表">
+        <div className="comic-shots-main-head">
+          <div>
+            <span className="comic-workspace-eyebrow">本集分镜</span>
+            <h3>分镜表</h3>
+          </div>
+          <div className="comic-shots-filters">
+            <input
+              type="search"
+              className="ws-input"
+              placeholder="搜索编号、描述、台词、角色"
+              aria-label="搜索镜头"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <Select
+              value={statusFilter}
+              options={[
+                { value: "all", label: "全部状态" },
+                ...STATUS_OPTIONS,
+              ]}
+              onChange={(value) => setStatusFilter(value as "all" | ShotStatus)}
+              ariaLabel="镜头状态筛选"
+            />
+          </div>
+        </div>
+        <div className="comic-shots-table-scroll">
+          <table className="comic-shots-table">
+            <thead>
+              <tr>
+                <th scope="col">编号</th>
+                <th scope="col">画面</th>
+                <th scope="col">镜头描述</th>
+                <th scope="col">角色</th>
+                <th scope="col">场景</th>
+                <th scope="col">时长</th>
+                <th scope="col">状态</th>
+                <th scope="col">素材</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleShots.map((shot) => {
+                const thumb = shotThumb(shot);
+                return (
+                  <tr
+                    key={shot.id}
+                    className={shot.id === selectedId ? "is-active" : undefined}
+                    tabIndex={0}
+                    aria-selected={shot.id === selectedId}
+                    onClick={() => selectShot(shot)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectShot(shot);
+                      }
+                    }}
+                  >
+                    <td className="comic-shots-table-no">{shot.shotNo}</td>
+                    <td>
+                      <span className="comic-shots-thumb">
+                        {thumb ? (
+                          <MediaThumb
+                            path={thumb.filePath}
+                            kind={thumb.mediaKind}
+                            exists={thumb.fileExists}
+                            placeholder={thumb.fileExists ? undefined : "文件缺失"}
+                          />
+                        ) : (
+                          <span className="comic-shots-no-thumb">无画面</span>
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="comic-shots-desc">{shot.description || "未填写镜头描述"}</span>
+                      {shot.dialogue ? (
+                        <span className="comic-shots-dialogue">台词：{shot.dialogue}</span>
+                      ) : null}
+                    </td>
+                    <td>
+                      {shot.characterIds.length === 0 ? (
+                        <span className="ws-meta">未指定</span>
+                      ) : (
+                        <span className="comic-shots-chip-row">
+                          {shot.characterIds.map((id) => (
+                            <span key={id} className="comic-shots-chip">
+                              {characterName(id)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </td>
+                    <td className="comic-shots-scene">{sceneName(shot.sceneId)}</td>
+                    <td className="comic-shots-duration">
+                      {shot.durationSec > 0 ? `${shot.durationSec}s` : "—"}
+                    </td>
+                    <td>
+                      <span className="comic-shots-status" data-status={shot.status}>
+                        {SHOT_STATUS_LABELS[shot.status]}
+                      </span>
+                    </td>
+                    <td className="comic-shots-media-count">
+                      {mediaByShot.get(shot.id)?.length ?? 0}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!loading && visibleShots.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="comic-shots-table-empty">
+                    {shots.length === 0
+                      ? "本集暂无镜头，点击「加镜头」开始。"
+                      : "当前筛选没有匹配的镜头，调整搜索词或状态筛选。"}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {loading && <p className="comic-shots-loading">加载中…</p>}
+      </section>
+
+      <aside className="comic-shots-inspector" aria-label="镜头详情">
+        <div className="comic-shots-inspector-head">
+          <div>
+            <span className="comic-workspace-eyebrow">当前镜头</span>
+            <h3>{selected ? `镜头 ${selected.shotNo}` : creating ? "新建镜头" : "镜头详情"}</h3>
+          </div>
+          {selected ? (
+            <span className="comic-shots-status" data-status={selected.status}>
+              {SHOT_STATUS_LABELS[selected.status]}
+            </span>
+          ) : null}
+        </div>
+        <div className="comic-shots-inspector-body">
 
         {/* P0：本集没有出场角色时，即使还没打开镜头编辑也要给出明确空状态与出口。 */}
         {activeEpisode && availableCharacters.length === 0 && (
@@ -775,7 +991,9 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
             </div>
           </div>
         )}
+        </div>
+      </aside>
       </div>
-    </div>
+    </ComicWorkspace>
   );
 }
