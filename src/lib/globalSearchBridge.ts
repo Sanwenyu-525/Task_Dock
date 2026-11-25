@@ -54,6 +54,17 @@ export const GLOBAL_SEARCH_CATEGORIES = [
 export type GlobalSearchCategory = (typeof GLOBAL_SEARCH_CATEGORIES)[number];
 export type GlobalSearchCategoryFilter = GlobalSearchCategory | "all";
 
+/**
+ * 项目作用域下仍有效的分类（与 Rust `global_search::SCOPE_CATEGORIES` 一致）：
+ * 任务 / 文件暂存 / 工作现场 / 规划，均是项目有显式关联的数据。
+ */
+export const GLOBAL_SEARCH_SCOPE_CATEGORIES: readonly GlobalSearchCategory[] = [
+  "tasks",
+  "shelf",
+  "workspace",
+  "planning",
+];
+
 export const GLOBAL_SEARCH_CATEGORY_LABELS: Record<GlobalSearchCategoryFilter, string> = {
   all: "全部",
   tasks: "任务",
@@ -100,15 +111,23 @@ export const GLOBAL_SEARCH_KIND_LABELS: Record<string, string> = {
 
 // ── 命令封装 ────────────────────────────────────────────────
 
+/**
+ * 全局搜索。
+ * - `workspaceProjectId`：可选项目作用域（沉浸工作空间 P1）。传入后后端只搜
+ *   与该项目有显式关联的分类（tasks/shelf/workspace/planning），其余分类不返回；
+ *   缺省为全局搜索。空串按缺省处理（后端会再收敛一次）。
+ */
 export function globalSearch(
   query: string,
   categories?: string[] | null,
   limitPerCategory?: number | null,
+  workspaceProjectId?: string | null,
 ): Promise<GlobalSearchResponse> {
   return invoke<GlobalSearchResponse>("global_search", {
     query,
     categories: categories ?? null,
     limitPerCategory: limitPerCategory ?? null,
+    workspaceProjectId: workspaceProjectId ?? null,
   });
 }
 

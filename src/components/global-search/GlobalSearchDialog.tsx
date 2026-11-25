@@ -14,13 +14,14 @@
 
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { X, CircleX, Search, Clock, RotateCw, Wand2 } from "lucide-react";
+import { X, CircleX, Search, Clock, RotateCw, Wand2, FolderSearch } from "lucide-react";
 
 import Popover from "../ui/Popover";
 import { useOverlayLayer, useFocusTrap } from "../ui/overlay";
 import {
   GLOBAL_SEARCH_CATEGORIES,
   GLOBAL_SEARCH_CATEGORY_LABELS,
+  GLOBAL_SEARCH_SCOPE_CATEGORIES,
   type GlobalSearchCategoryFilter,
 } from "../../lib/globalSearchBridge";
 import { SEARCH_METRICS } from "../../lib/layoutMetrics";
@@ -65,6 +66,8 @@ export function GlobalSearchDialog({
   const open = useGlobalSearchStore((s) => s.open);
   const query = useGlobalSearchStore((s) => s.query);
   const activeCategory = useGlobalSearchStore((s) => s.activeCategory);
+  const scopeProjectId = useGlobalSearchStore((s) => s.scopeProjectId);
+  const scopeProjectName = useGlobalSearchStore((s) => s.scopeProjectName);
   const results = useGlobalSearchStore((s) => s.results);
   const loading = useGlobalSearchStore((s) => s.loading);
   const error = useGlobalSearchStore((s) => s.error);
@@ -80,6 +83,7 @@ export function GlobalSearchDialog({
   const closeSearch = useGlobalSearchStore((s) => s.closeSearch);
   const setQuery = useGlobalSearchStore((s) => s.setQuery);
   const setActiveCategory = useGlobalSearchStore((s) => s.setActiveCategory);
+  const suspendScope = useGlobalSearchStore((s) => s.suspendScope);
   const retry = useGlobalSearchStore((s) => s.retry);
   const moveActive = useGlobalSearchStore((s) => s.moveActive);
   const setActiveIndex = useGlobalSearchStore((s) => s.setActiveIndex);
@@ -199,6 +203,12 @@ export function GlobalSearchDialog({
     !showCommands &&
     !phrase &&
     hints.length === 0;
+  const scoped = scopeProjectId !== null;
+  // 项目作用域下只展示有意义的分类：剪贴板/应用等没有项目关联，
+  // 暴露按钮只会得到必然为空的列表。
+  const categoryTabs: GlobalSearchCategoryFilter[] = scoped
+    ? ["all", ...GLOBAL_SEARCH_SCOPE_CATEGORIES]
+    : ["all", ...GLOBAL_SEARCH_CATEGORIES];
 
   // 输入行：模态留在面板首行；下拉形态下由顶栏字段把输入行 portal 进去，
   // 面板里不再出现第二个输入框。输入行在面板外时事件不会冒泡到弹层，
@@ -215,7 +225,11 @@ export function GlobalSearchDialog({
         className="gs-input input-embedded"
         type="text"
         value={query}
-        placeholder="搜索任务、剪贴板、收集箱、文件、应用、Agent、现场与规划…"
+        placeholder={
+          scoped
+            ? "搜索当前项目内的任务、文件、工作现场与规划…"
+            : "搜索任务、剪贴板、收集箱、文件、应用、Agent、现场与规划…"
+        }
         aria-label="搜索关键词"
         maxLength={200}
         onChange={(e) => setQuery(e.target.value)}
@@ -261,7 +275,7 @@ export function GlobalSearchDialog({
     <>
       {portaledInput ? null : inputRow}
       <div className="gs-cats" role="tablist" aria-label="搜索分类">
-        {(["all", ...GLOBAL_SEARCH_CATEGORIES] as GlobalSearchCategoryFilter[]).map((c) => (
+        {categoryTabs.map((c) => (
           <button
             key={c}
             type="button"
@@ -274,6 +288,23 @@ export function GlobalSearchDialog({
           </button>
         ))}
       </div>
+
+      {scoped ? (
+        <div className="gs-scope" role="status">
+          <FolderSearch size={13} strokeWidth={2} aria-hidden="true" className="gs-scope-icon" />
+          <span className="gs-scope-label">
+            当前项目内搜索：
+            <span className="gs-scope-name">{scopeProjectName ?? "当前项目"}</span>
+          </span>
+          <button
+            type="button"
+            className="gs-scope-exit"
+            onClick={() => suspendScope()}
+          >
+            搜索全部
+          </button>
+        </div>
+      ) : null}
 
       <div className="gs-body">
         {error ? (
@@ -354,7 +385,13 @@ export function GlobalSearchDialog({
                 ))}
               </div>
             ) : null}
-            {showEmpty ? <div className="gs-state">没有匹配的结果</div> : null}
+            {showEmpty ? (
+              <div className="gs-state">
+                {scoped
+                  ? "当前项目内没有匹配的结果，可点「搜索全部」扩大范围"
+                  : "没有匹配的结果"}
+              </div>
+            ) : null}
             {results && flatItems.length > 0 ? (
               <GlobalSearchResults
                 groups={results.groups}

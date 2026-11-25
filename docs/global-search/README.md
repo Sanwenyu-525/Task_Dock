@@ -15,9 +15,9 @@ GlobalSearchDialog（常挂载，open 控制渲染）
   ├─ 工作台顶栏：锚定搜索字段的下拉层（ui/Popover，overlayStack "menu" 层）  ← 2026-11-16
   └─ 主窗口：居中模态弹窗（overlayStack "dialog" 层 + 焦点陷阱）
   └─ useGlobalSearchStore（防抖 220ms → seq 乱序防护 → globalSearchBridge）
-        └─ invoke("global_search", { query, categories?, limitPerCategory? })
+        └─ invoke("global_search", { query, categories?, limitPerCategory?, workspaceProjectId? })
               └─ commands::global_search（spawn_blocking，不阻塞主线程）
-                    └─ global_search::run_search
+                    └─ global_search::run_search_scoped（run_search 为其无作用域兼容入口）
                           └─ Db::with_read（同一个只读连接，PRAGMA query_only）
                                 ├─ tasks / clipboard_items / quick_capture_items / shelf_items
                                 ├─ navigation_targets / agent_sessions+runs / workspace_snapshots
@@ -49,13 +49,22 @@ GlobalSearchDialog（常挂载，open 控制渲染）
 ## 3. 查询接口
 
 ```ts
-globalSearch(query: string, categories?: string[] | null, limitPerCategory?: number | null)
-  → GlobalSearchResponse
+globalSearch(
+  query: string,
+  categories?: string[] | null,
+  limitPerCategory?: number | null,
+  workspaceProjectId?: string | null,
+) → GlobalSearchResponse
 ```
 
 - `query`：后端 trim、按字符截断到 100 字符；空白返回空结果（不发 SQL）。
 - `categories`：缺省/空数组 = 全部分类；非法值返回 Validation 错误；选中分类只查该类。
 - `limitPerCategory`：缺省 6、上限 20（越界收敛）；SQL `LIMIT limit+1` 探测 `has_more`。
+- `workspaceProjectId`：可选项目作用域（`workspace_projects.id`，沉浸工作空间 P1）。
+  提供时只搜与该项目存在**显式关联**的数据：`workspace_task_links`（任务/工作现场）、
+  `shelf_project_links`（暂存）、`planning_projects.workspace_project_id`（规划根）；
+  其余分类不返回（后端 `SCOPE_CATEGORIES` 收敛，前端同步隐藏分类按钮）。空串/未知 id
+  分别按「无作用域」和「空结果」处理，不按标题猜测归属，也不回退成全局搜索。
 
 ## 4. 搜索结果结构（serde snake_case，前端逐字段镜像）
 
@@ -72,17 +81,21 @@ interface GlobalSearchResult {
   priority: number | null;  // 任务 0-3；规划功能 P0→0/P1→1/P2→2
   target_id: string | null; // 跳转目标（通常即定位 id）
   parent_id: string | null; // 父级（run→session、snapshot→task、feature/milestone→project）
+  workspace_project_id: string | null; // 规划分类的项目根；项目作用域下的 tasks/shelf/workspace 也回填作用域 id
 }
 interface GlobalSearchGroup { category: string; items: GlobalSearchResult[]; has_more: boolean; }
 interface GlobalSearchResponse { query: string; groups: GlobalSearchGroup[]; total_returned: number; }
 ```
 
-组顺序固定（tasks → planning），只返回有命中的分组。
+组顺序固定（tasks → clipboard → capture → shelf → apps → agents → workspace → planning → notes → life → knowledge），
+只返回有命中的分组；项目作用域下顺序不变，只是无关联分类整体缺席。
 
 ## 5. 分类规则
 
-前端分类筛选（全部 + 8 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
+前端分类筛选（全部 + 11 类）与后端一一对应；选择分类后仅查询该类别，避免无用请求。
 分类名常量：后端 `global_search::CATEGORIES`、前端 `GLOBAL_SEARCH_CATEGORIES`，两侧一一对应。
+项目作用域下只剩 `SCOPE_CATEGORIES`（tasks / shelf / workspace / planning）；前端
+`GLOBAL_SEARCH_SCOPE_CATEGORIES` 与后端同名常量必须同步修改。
 
 ## 6. 结果排序（确定性，可测试）
 
@@ -149,8 +162,8 @@ SQL 全部参数绑定；LIKE 模式转义 `\ % _` + `ESCAPE '\'`（对齐 `clip
 
 ## 12. 测试与证据
 
-- Rust：`src-tauri/src/global_search/mod.rs` 模块内 15 个用例（转义/等级/全类命中/Agent 隔离/
-  排序/limit+1/空查询/特殊字符/超长/非法分类/同名异 ID/Unicode/失效标注/万级基准）。
+- Rust：`src-tauri/src/global_search/mod.rs` 模块内 20 个用例（转义/等级/全类命中/Agent 隔离/
+  排序/limit+1/空查询/特殊字符/超长/非法分类/同名异 ID/Unicode/失效标注/万级基准/项目作用域收敛）。
 - 前端：`src/store/useGlobalSearchStore.test.ts`（防抖/乱序/失败保旧/分类/四类跳转分发/最近搜索）、
   `src/components/global-search/GlobalSearchDialog.test.tsx`（渲染/键盘循环/Enter/Escape 弹层/最近搜索/点击；
   2026-11-16 起含 5 个下拉形态用例：无遮罩+输入框聚焦、Escape 一次收起、层外点击收起、

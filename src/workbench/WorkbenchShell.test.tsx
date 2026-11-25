@@ -83,6 +83,7 @@ import { useTasksStore } from "../store/useTasksStore";
 import { useActionsStore } from "../store/useActionsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useUiStore } from "../store/useUiStore";
+import { useGlobalSearchStore } from "../store/useGlobalSearchStore";
 
 const SETTINGS = {
   mode: "full",
@@ -149,6 +150,15 @@ beforeEach(() => {
     tab: "tasks",
     pendingTab: null,
     context: { open: false, task: null },
+  });
+  useGlobalSearchStore.setState({
+    open: false,
+    query: "",
+    activeCategory: "all",
+    scopeProjectId: null,
+    scopeProjectName: null,
+    scopeDefaultProjectId: null,
+    scopeDefaultProjectName: null,
   });
 });
 
@@ -915,6 +925,20 @@ describe("沉浸式工作空间（P0 / ADR-0013）", () => {
     window.dispatchEvent(new CustomEvent("taskdock:workbench-immersive-toggle"));
     await waitFor(() => expect(layoutPatch().workspacePresentation).toBe("immersive"));
     await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+  });
+
+  it("沉浸态把全局搜索收敛到当前项目；退出沉浸自动回到全局", async () => {
+    await renderWorkspace("immersive");
+    await waitFor(() => expect(root().getAttribute("data-workspace-immersive")).toBe("true"));
+    await waitFor(() =>
+      expect(useGlobalSearchStore.getState().scopeProjectId).toBe("A"),
+    );
+    expect(useGlobalSearchStore.getState().scopeProjectName).toBe("项目 A");
+
+    // 退出沉浸只改呈现偏好：搜索作用域必须同步清空，避免全局入口被静默限制。
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" }));
+    await waitFor(() => expect(root().hasAttribute("data-workspace-immersive")).toBe(false));
+    await waitFor(() => expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull());
   });
 });
 

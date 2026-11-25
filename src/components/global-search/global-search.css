@@ -174,6 +174,61 @@
     outline-offset: 1px;
   }
 
+  /* 项目作用域提示：沉浸工作空间内搜索只覆盖当前 Profile 的关联数据。
+     用一条窄带说明范围并给出「搜索全部」，避免用户以为全局结果丢失。 */
+  .gs-scope {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 12px 6px;
+    padding: 5px 8px 5px 10px;
+    flex: none;
+    border: 1px solid var(--color-border-subtle, var(--border-subtle));
+    border-radius: var(--radius-sm, 8px);
+    background: var(--color-bg-subtle, var(--hover-bg));
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .gs-scope-icon {
+    color: var(--accent);
+    flex: none;
+  }
+
+  .gs-scope-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gs-scope-name {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .gs-scope-exit {
+    margin-left: auto;
+    flex: none;
+    padding: 1px 6px;
+    border: none;
+    border-radius: var(--radius-sm, 6px);
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .gs-scope-exit:hover {
+    background: var(--hover-bg);
+  }
+
+  .gs-scope-exit:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--accent));
+    outline-offset: 1px;
+  }
+
   /* 结果区 */
   .gs-body {
     flex: 1;

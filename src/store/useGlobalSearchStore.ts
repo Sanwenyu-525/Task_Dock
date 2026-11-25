@@ -15,6 +15,7 @@ import { create } from "zustand";
 
 import {
   globalSearch,
+  GLOBAL_SEARCH_SCOPE_CATEGORIES,
   loadRecentSearches,
   persistRecentSearches,
   clearRecentSearches as clearRecentPersisted,
@@ -70,6 +71,15 @@ interface GlobalSearchState {
   query: string;
   /** 仅筛选维度；"all" = 全部分类。 */
   activeCategory: GlobalSearchCategoryFilter;
+  /**
+   * 项目作用域（沉浸工作空间 P1）：非空时只搜与该 Profile 有显式关联的数据。
+   * 由 WorkbenchShell 随「有效沉浸态 + 选中项目」同步；退出沉浸态自动清空。
+   */
+  scopeProjectId: string | null;
+  scopeProjectName: string | null;
+  /** 当前可见态下应恢复的作用域（用户点「搜索全部」只暂停本次，关窗后恢复）。 */
+  scopeDefaultProjectId: string | null;
+  scopeDefaultProjectName: string | null;
   results: Awaited<ReturnType<typeof globalSearch>> | null;
   loading: boolean;
   error: string | null;
@@ -99,6 +109,16 @@ interface GlobalSearchState {
   toggleSearch: () => void;
   setQuery: (q: string) => void;
   setActiveCategory: (c: GlobalSearchCategoryFilter) => void;
+  /**
+   * 设置项目作用域。`id = null` 回到全局搜索；`name` 仅用于弹窗展示。
+   * 作用域变化会收敛分类筛选（离开有效分类时回落到"all"），进行中的查询立即重查。
+   */
+  setScopeProject: (id: string | null, name?: string | null) => void;
+  /**
+   * 暂停项目作用域（弹窗「搜索全部」）：本次搜索回到全局，但保留默认作用域，
+   * 关窗后下一次打开仍按当前 Profile 收敛。
+   */
+  suspendScope: () => void;
   retry: () => void;
   moveActive: (delta: number) => void;
   setActiveIndex: (i: number) => void;
@@ -160,6 +180,10 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
   open: false,
   query: "",
   activeCategory: "all",
+  scopeProjectId: null,
+  scopeProjectName: null,
+  scopeDefaultProjectId: null,
+  scopeDefaultProjectName: null,
   results: null,
   loading: false,
   error: null,
@@ -195,12 +219,30 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
     clearDebounce();
     clearPhraseDebounce();
     phraseSeq += 1;
+    const s = get();
+    // 本次「搜索全部」只是临时越权：关窗后恢复当前 Profile 作用域，
+    // 否则用户下次在沉浸工作空间按 Ctrl+Shift+F 会静默变成全局搜索。
+    const restoreScope =
+      s.scopeProjectId === null && s.scopeDefaultProjectId !== null;
+    const restoreCategory =
+      restoreScope &&
+      s.activeCategory !== "all" &&
+      !(GLOBAL_SEARCH_SCOPE_CATEGORIES as readonly string[]).includes(
+        s.activeCategory,
+      );
     set({
       open: false,
       phrase: null,
       phraseLoading: false,
       phraseArmed: null,
       phraseExecuting: false,
+      ...(restoreScope
+        ? {
+            scopeProjectId: s.scopeDefaultProjectId,
+            scopeProjectName: s.scopeDefaultProjectName,
+          }
+        : {}),
+      ...(restoreCategory ? { activeCategory: "all" as const } : {}),
     });
   },
 
@@ -249,8 +291,48 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
     if (get().query.trim()) void get().retry();
   },
 
+  setScopeProject: (id, name) => {
+    const nextId = id?.trim() || null;
+    const current = get();
+    if (current.scopeProjectId === nextId) {
+      // 同一项目只更新展示名，避免每次 Shell 渲染都触发重查。
+      if (name !== undefined && current.scopeProjectName !== name) {
+        set({ scopeProjectName: name ?? null });
+      }
+      return;
+    }
+    // 有作用域时只允许停留在有效分类；否则分类按钮会查出必然为空的结果。
+    const categoryStillValid =
+      nextId === null ||
+      current.activeCategory === "all" ||
+      (GLOBAL_SEARCH_SCOPE_CATEGORIES as readonly string[]).includes(
+        current.activeCategory,
+      );
+    set({
+      scopeProjectId: nextId,
+      scopeProjectName: name ?? null,
+      scopeDefaultProjectId: nextId,
+      scopeDefaultProjectName: name ?? null,
+      activeIndex: 0,
+      ...(categoryStillValid ? {} : { activeCategory: "all" as const }),
+    });
+    // 结果集随作用域切换：已有关键词时立即重查，避免旧全局结果留在项目态。
+    if (current.open && current.query.trim()) void get().retry();
+  },
+
+  suspendScope: () => {
+    const current = get();
+    if (current.scopeProjectId === null) return;
+    set({
+      scopeProjectId: null,
+      scopeProjectName: null,
+      activeIndex: 0,
+    });
+    if (current.open && current.query.trim()) void get().retry();
+  },
+
   retry: async () => {
-    const { query, activeCategory } = get();
+    const { query, activeCategory, scopeProjectId } = get();
     const trimmed = query.trim();
     if (!trimmed) return;
     const seq = ++searchSeq;
@@ -258,7 +340,7 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
     try {
       const categories =
         activeCategory === "all" ? null : ([activeCategory] as string[]);
-      const res = await globalSearch(trimmed, categories, null);
+      const res = await globalSearch(trimmed, categories, null, scopeProjectId);
       if (seq !== searchSeq) return; // 旧响应丢弃
       // 句式区已占据选中/武装时，迟到的数据结果不得把选中挪回命令组，
       // 否则「Enter 确认执行」会变成给另一个候选重新武装。

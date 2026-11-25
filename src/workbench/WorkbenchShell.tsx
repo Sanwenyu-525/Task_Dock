@@ -814,6 +814,18 @@ export default function WorkbenchShell() {
   /** 模式写入在途：按钮显示占用态，失败时给明确提示（不显示假成功）。 */
   const [presentationBusy, setPresentationBusy] = useState(false);
 
+  // 全局搜索的项目作用域跟随「有效沉浸态 + 选中项目」：沉浸时只搜当前
+  // Profile 的关联数据；离开 workspace 或清空项目自动回到全局搜索。
+  // 快捷键 Ctrl+Shift+F 在任何入口打开都读同一份状态，不依赖按钮路径。
+  useEffect(() => {
+    useGlobalSearchStore
+      .getState()
+      .setScopeProject(
+        effectiveImmersive ? selectedId : null,
+        effectiveImmersive ? selected?.name ?? null : null,
+      );
+  }, [effectiveImmersive, selectedId, selected?.name]);
+
   // 统一项目上下文（ADR-0010）：把 Shell 唯一持有的项目根状态透传给路由页面。
   // Provider 覆盖 <main> 内全部 RouteSlot 页面；Context 不复制状态、不写持久化。
   const projectContextValue = useMemo(

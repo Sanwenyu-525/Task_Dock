@@ -186,17 +186,26 @@ fn invalid_category(c: &str) -> AppError {
 
 // ── 各分类查询（同一 &Connection 内执行）─────────────────────
 
-fn search_tasks(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
+fn search_tasks(
+    conn: &Connection,
+    q: &str,
+    pat: &str,
+    limit: i64,
+    scope: Option<&str>,
+) -> AppResult<Vec<Candidate>> {
     let mut stmt = conn.prepare(
         "SELECT t.id, t.title, t.description, t.status, t.priority, t.category, t.tags, \
                 t.due_at, t.completed_at, t.updated_at \
          FROM tasks t \
-         WHERE t.title LIKE ?1 ESCAPE '\\' OR t.description LIKE ?1 ESCAPE '\\' \
-            OR t.category LIKE ?1 ESCAPE '\\' OR t.tags LIKE ?1 ESCAPE '\\' \
+         WHERE (t.title LIKE ?1 ESCAPE '\\' OR t.description LIKE ?1 ESCAPE '\\' \
+            OR t.category LIKE ?1 ESCAPE '\\' OR t.tags LIKE ?1 ESCAPE '\\') \
+           AND (?3 IS NULL OR EXISTS ( \
+                SELECT 1 FROM workspace_task_links l \
+                WHERE l.task_id = t.id AND l.project_id = ?3)) \
          ORDER BY (t.status = 'pending') DESC, t.updated_at DESC, t.id DESC \
          LIMIT ?2",
     )?;
-    let rows = stmt.query_map(params![pat, limit], |r| {
+    let rows = stmt.query_map(params![pat, limit, scope], |r| {
         let id: String = r.get(0)?;
         let title: String = r.get(1)?;
         let description: Option<String> = r.get(2)?;
@@ -260,7 +269,7 @@ fn search_tasks(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<
                 priority: Some(priority),
                 target_id: Some(id),
                 parent_id: None,
-                workspace_project_id: None,
+                workspace_project_id: scope.map(str::to_string),
             },
         ));
     }
@@ -436,18 +445,28 @@ fn search_capture(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResul
     Ok(out)
 }
 
-fn search_shelf(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
+fn search_shelf(
+    conn: &Connection,
+    q: &str,
+    pat: &str,
+    limit: i64,
+    scope: Option<&str>,
+) -> AppResult<Vec<Candidate>> {
+    // 项目作用域只认 `shelf_project_links`（用户显式投递到项目的条目）。
     let mut stmt = conn.prepare(
         "SELECT s.id, s.kind, s.display_name, s.note, s.exists_state, s.byte_size, \
                 s.storage_mode, s.updated_at \
          FROM shelf_items s \
-         WHERE s.display_name LIKE ?1 ESCAPE '\\' OR s.content LIKE ?1 ESCAPE '\\' \
+         WHERE (s.display_name LIKE ?1 ESCAPE '\\' OR s.content LIKE ?1 ESCAPE '\\' \
             OR s.note LIKE ?1 ESCAPE '\\' \
-            OR s.original_path LIKE ?1 ESCAPE '\\' OR s.managed_path LIKE ?1 ESCAPE '\\' \
+            OR s.original_path LIKE ?1 ESCAPE '\\' OR s.managed_path LIKE ?1 ESCAPE '\\') \
+           AND (?3 IS NULL OR EXISTS ( \
+                SELECT 1 FROM shelf_project_links pl \
+                WHERE pl.item_id = s.id AND pl.project_id = ?3)) \
          ORDER BY s.pinned DESC, s.updated_at DESC, s.id DESC \
          LIMIT ?2",
     )?;
-    let rows = stmt.query_map(params![pat, limit], |r| {
+    let rows = stmt.query_map(params![pat, limit, scope], |r| {
         let id: String = r.get(0)?;
         let kind: String = r.get(1)?;
         let display_name: String = r.get(2)?;
@@ -500,7 +519,8 @@ fn search_shelf(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<
                 priority: None,
                 target_id: Some(id),
                 parent_id: None,
-                workspace_project_id: None,
+                // 项目内搜索命中时直接带上项目根，前端无需再从 shelf 关联反查。
+                workspace_project_id: scope.map(str::to_string),
             },
         ));
     }
@@ -690,14 +710,21 @@ fn search_workspace(
     q: &str,
     pat: &str,
     limit: i64,
+    scope: Option<&str>,
 ) -> AppResult<Vec<Candidate>> {
+    // 工作现场（快照）没有项目列：项目作用域经 `workspace_task_links` 收敛到
+    // 「关联任务属于该项目」的快照；未关联任务的快照不进入项目内搜索。
     let mut stmt = conn.prepare(
         "SELECT w.id, w.task_id, t.title, w.name, w.note, w.source, w.item_count, w.updated_at \
          FROM workspace_snapshots w LEFT JOIN tasks t ON t.id = w.task_id \
-         WHERE w.name LIKE ?1 ESCAPE '\\' OR w.note LIKE ?1 ESCAPE '\\' OR t.title LIKE ?1 ESCAPE '\\' \
+         WHERE (w.name LIKE ?1 ESCAPE '\\' OR w.note LIKE ?1 ESCAPE '\\' \
+            OR t.title LIKE ?1 ESCAPE '\\') \
+           AND (?3 IS NULL OR EXISTS ( \
+                SELECT 1 FROM workspace_task_links l \
+                WHERE l.task_id = w.task_id AND l.project_id = ?3)) \
          ORDER BY w.updated_at DESC, w.id DESC LIMIT ?2",
     )?;
-    let rows = stmt.query_map(params![pat, limit], |r| {
+    let rows = stmt.query_map(params![pat, limit, scope], |r| {
         let id: String = r.get(0)?;
         let task_id: Option<String> = r.get(1)?;
         let task_title: Option<String> = r.get(2)?;
@@ -747,24 +774,31 @@ fn search_workspace(
                 priority: None,
                 target_id: Some(id),
                 parent_id: task_id,
-                workspace_project_id: None,
+                workspace_project_id: scope.map(str::to_string),
             },
         ));
     }
     Ok(out)
 }
 
-fn search_planning(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
+fn search_planning(
+    conn: &Connection,
+    q: &str,
+    pat: &str,
+    limit: i64,
+    scope: Option<&str>,
+) -> AppResult<Vec<Candidate>> {
     let mut out = Vec::new();
     // 项目（含归档，前端/文档标注语义；不修改任何规划数据）。
     {
         let mut stmt = conn.prepare(
             "SELECT p.id, p.name, p.description, p.status, p.archived, p.updated_at, p.workspace_project_id \
              FROM planning_projects p \
-             WHERE p.name LIKE ?1 ESCAPE '\\' OR p.description LIKE ?1 ESCAPE '\\' \
+             WHERE (p.name LIKE ?1 ESCAPE '\\' OR p.description LIKE ?1 ESCAPE '\\') \
+               AND (?3 IS NULL OR p.workspace_project_id = ?3) \
              ORDER BY p.archived ASC, p.updated_at DESC, p.id DESC LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![pat, limit], |r| {
+        let rows = stmt.query_map(params![pat, limit, scope], |r| {
             let id: String = r.get(0)?;
             let name: String = r.get(1)?;
             let description: Option<String> = r.get(2)?;
@@ -806,10 +840,11 @@ fn search_planning(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
         let mut stmt = conn.prepare(
             "SELECT f.id, f.project_id, f.title, f.description, f.status, f.priority, p.name, f.updated_at, p.workspace_project_id \
              FROM planning_features f JOIN planning_projects p ON p.id = f.project_id \
-             WHERE f.title LIKE ?1 ESCAPE '\\' OR f.description LIKE ?1 ESCAPE '\\' \
+             WHERE (f.title LIKE ?1 ESCAPE '\\' OR f.description LIKE ?1 ESCAPE '\\') \
+               AND (?3 IS NULL OR p.workspace_project_id = ?3) \
              ORDER BY f.updated_at DESC, f.id DESC LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![pat, limit], |r| {
+        let rows = stmt.query_map(params![pat, limit, scope], |r| {
             let id: String = r.get(0)?;
             let project_id: String = r.get(1)?;
             let title: String = r.get(2)?;
@@ -874,10 +909,11 @@ fn search_planning(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
         let mut stmt = conn.prepare(
             "SELECT m.id, m.project_id, m.name, m.description, p.name, m.updated_at, p.workspace_project_id \
              FROM planning_milestones m JOIN planning_projects p ON p.id = m.project_id \
-             WHERE m.name LIKE ?1 ESCAPE '\\' OR m.description LIKE ?1 ESCAPE '\\' \
+             WHERE (m.name LIKE ?1 ESCAPE '\\' OR m.description LIKE ?1 ESCAPE '\\') \
+               AND (?3 IS NULL OR p.workspace_project_id = ?3) \
              ORDER BY m.updated_at DESC, m.id DESC LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![pat, limit], |r| {
+        let rows = stmt.query_map(params![pat, limit, scope], |r| {
             let id: String = r.get(0)?;
             let project_id: String = r.get(1)?;
             let name: String = r.get(2)?;
@@ -886,7 +922,13 @@ fn search_planning(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResu
             let updated_at: String = r.get(5)?;
             let root_id: Option<String> = r.get(6)?;
             Ok((
-                id, project_id, name, description, project_name, updated_at, root_id,
+                id,
+                project_id,
+                name,
+                description,
+                project_name,
+                updated_at,
+                root_id,
             ))
         })?;
         for row in rows {
@@ -1017,12 +1059,7 @@ fn search_knowledge(
 ///
 /// 只查有效记录（`deleted_at IS NULL`），参数化 LIKE 并限制每类条数；
 /// 结果携带稳定 target_id，供前端打开生活详情。
-fn search_life(
-    conn: &Connection,
-    q: &str,
-    pat: &str,
-    limit: i64,
-) -> AppResult<Vec<Candidate>> {
+fn search_life(conn: &Connection, q: &str, pat: &str, limit: i64) -> AppResult<Vec<Candidate>> {
     let mut out: Vec<Candidate> = Vec::new();
     let short_date = |iso: &str| -> String { iso.chars().take(10).collect() };
 
@@ -1225,17 +1262,37 @@ fn search_life(
 
 /// 执行统一搜索。`categories` 为空/None 表示全部分类；非法分类名返回 Validation 错误。
 /// 全程单只读连接（`with_read`），不写任何表。
+/// 项目作用域下仍有意义的分类：只有与 `workspace_projects` 存在显式关联的
+/// 任务 / 暂存 / 工作现场，以及可回指项目根的规划数据。
+pub const SCOPE_CATEGORIES: [&str; 4] = ["tasks", "shelf", "workspace", "planning"];
+
+/// 兼容入口：不带项目作用域的全局搜索（既有调用方与测试保持原签名）。
 pub fn run_search(
     db: &Db,
     query: &str,
     categories: &[String],
     limit_per_category: u32,
 ) -> AppResult<GlobalSearchResponse> {
+    run_search_scoped(db, query, categories, limit_per_category, None)
+}
+
+pub fn run_search_scoped(
+    db: &Db,
+    query: &str,
+    categories: &[String],
+    limit_per_category: u32,
+    workspace_project_id: Option<&str>,
+) -> AppResult<GlobalSearchResponse> {
     for c in categories {
         if !CATEGORIES.contains(&c.as_str()) {
             return Err(invalid_category(c));
         }
     }
+    // 作用域 id 只做长度与空白收敛；不额外查库验证存在性——查询本身按外键/
+    // 关联过滤，未知 id 自然返回空组，没必要把「项目不存在」和「无命中」分开。
+    let scope = workspace_project_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.chars().count() <= 64);
     let trimmed = query.trim();
     let query = truncate(trimmed, MAX_QUERY_CHARS);
     let empty = |q: String| GlobalSearchResponse {
@@ -1250,7 +1307,12 @@ pub fn run_search(
     let limit = norm_limit(limit_per_category);
     // limit+1：多取一条用于 has_more 探测（结果在 finish_group 截回 limit）。
     let sql_limit = limit as i64 + 1;
-    let want = |c: &str| categories.is_empty() || categories.iter().any(|x| x == c);
+    let want = |c: &str| {
+        if scope.is_some() && !SCOPE_CATEGORIES.contains(&c) {
+            return false;
+        }
+        categories.is_empty() || categories.iter().any(|x| x == c)
+    };
 
     let mut groups: Vec<GlobalSearchGroup> = Vec::new();
     db.with_read(|conn| {
@@ -1262,7 +1324,7 @@ pub fn run_search(
             Ok(())
         };
         if want("tasks") {
-            push("tasks", search_tasks(conn, &query, &pat, sql_limit))?;
+            push("tasks", search_tasks(conn, &query, &pat, sql_limit, scope))?;
         }
         if want("clipboard") {
             push("clipboard", search_clipboard(conn, &query, &pat, sql_limit))?;
@@ -1271,7 +1333,7 @@ pub fn run_search(
             push("capture", search_capture(conn, &query, &pat, sql_limit))?;
         }
         if want("shelf") {
-            push("shelf", search_shelf(conn, &query, &pat, sql_limit))?;
+            push("shelf", search_shelf(conn, &query, &pat, sql_limit, scope))?;
         }
         if want("apps") {
             push("apps", search_apps(conn, &query, &pat, sql_limit))?;
@@ -1280,10 +1342,16 @@ pub fn run_search(
             push("agents", search_agents(conn, &query, &pat, sql_limit))?;
         }
         if want("workspace") {
-            push("workspace", search_workspace(conn, &query, &pat, sql_limit))?;
+            push(
+                "workspace",
+                search_workspace(conn, &query, &pat, sql_limit, scope),
+            )?;
         }
         if want("planning") {
-            push("planning", search_planning(conn, &query, &pat, sql_limit))?;
+            push(
+                "planning",
+                search_planning(conn, &query, &pat, sql_limit, scope),
+            )?;
         }
         if want("notes") {
             push("notes", search_notes(conn, &query, sql_limit))?;
@@ -1423,6 +1491,27 @@ mod tests {
                  VALUES ('m1','p1','登录上线里程碑','','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z')",
                 [],
             )?;
+            // 项目作用域（P1）：一个项目 + 显式关联（任务 t1 / 暂存 s1 / 规划 p1）。
+            // t2、s2 故意不关联，用来证明项目内搜索不会按标题猜测归属。
+            c.execute(
+                "INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at) \
+                 VALUES ('wp1','登录工作空间','novel','active','2026-11-01T10:00:00Z','2026-11-01T10:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO workspace_task_links (project_id,task_id,created_at) \
+                 VALUES ('wp1','t1','2026-11-01T10:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO shelf_project_links (project_id,item_id,created_at) \
+                 VALUES ('wp1','s1','2026-11-01T10:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "UPDATE planning_projects SET workspace_project_id = 'wp1' WHERE id = 'p1'",
+                [],
+            )?;
             Ok::<_, AppError>(())
         })
         .unwrap();
@@ -1500,7 +1589,8 @@ mod tests {
                 "搜索结果不得泄露密文"
             );
         }
-        let _ = std::fs::remove_dir_all(&dir);    }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn search_hits_all_categories() {
@@ -1765,17 +1855,29 @@ mod tests {
         let rs = run_search(&db, "大米", &["life".into()], 0).unwrap();
         assert_eq!(rs.groups.len(), 1);
         let items = &rs.groups[0].items;
-        assert!(items.iter().any(|i| i.kind == "life_item" && i.target_id.as_deref() == Some("li1")));
-        assert!(items.iter().any(|i| i.kind == "life_event" && i.target_id.as_deref() == Some("le1")));
-        assert!(items.iter().any(|i| i.kind == "life_receipt" && i.target_id.as_deref() == Some("le1")));
+        assert!(items
+            .iter()
+            .any(|i| i.kind == "life_item" && i.target_id.as_deref() == Some("li1")));
+        assert!(items
+            .iter()
+            .any(|i| i.kind == "life_event" && i.target_id.as_deref() == Some("le1")));
+        assert!(items
+            .iter()
+            .any(|i| i.kind == "life_receipt" && i.target_id.as_deref() == Some("le1")));
         assert!(
-            items.iter().all(|i| i.id != "li-dead" && i.target_id.as_deref() != Some("li-dead")),
+            items
+                .iter()
+                .all(|i| i.id != "li-dead" && i.target_id.as_deref() != Some("li-dead")),
             "软删除商品不得返回"
         );
 
         // 票据名称单独命中，仍带 owner 稳定 ID 与 link 作为 parent_id。
         let receipt = run_search(&db, "大米小票", &["life".into()], 0).unwrap();
-        let hit = receipt.groups[0].items.iter().find(|i| i.kind == "life_receipt").unwrap();
+        let hit = receipt.groups[0]
+            .items
+            .iter()
+            .find(|i| i.kind == "life_receipt")
+            .unwrap();
         assert_eq!(hit.target_id.as_deref(), Some("le1"));
         assert_eq!(hit.parent_id.as_deref(), Some("ld1"));
         assert_eq!(hit.status.as_deref(), Some("local"));
@@ -1875,5 +1977,51 @@ mod tests {
         let none = run_search(&db, "不存在词xyzzy", &["knowledge".into()], 6).unwrap();
         assert!(none.groups.is_empty());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// 项目作用域（ADR-0013 P1）：只保留与项目存在显式关联的分类，其余分类
+    /// 即使被显式请求也不返回；未知项目不得回退成全局搜索。
+    #[test]
+    fn workspace_scope_limits_to_linked_categories() {
+        let (_dir, db) = temp_db("scope");
+        seed_all(&db);
+
+        let scoped = run_search_scoped(&db, "登录", &[], 0, Some("wp1")).unwrap();
+        let categories: Vec<&str> = scoped.groups.iter().map(|g| g.category.as_str()).collect();
+        assert_eq!(categories, vec!["tasks", "shelf", "workspace", "planning"]);
+        // 显式关联命中；未关联的同名数据不得混入。
+        assert!(hit(&scoped, "tasks", "t1"));
+        assert!(!hit(&scoped, "tasks", "t2"));
+        assert!(hit(&scoped, "shelf", "s1"));
+        assert!(!hit(&scoped, "shelf", "s2"));
+        assert!(hit(&scoped, "workspace", "w1"));
+        assert!(hit(&scoped, "planning", "p1"));
+        // 命中行都带上项目根，前端可据此继续做项目内导航。
+        for group in &scoped.groups {
+            for item in &group.items {
+                assert_eq!(item.workspace_project_id.as_deref(), Some("wp1"));
+            }
+        }
+
+        // 显式请求无关分类：作用域优先，不返回剪贴板/应用等全局分类。
+        let asked = run_search_scoped(
+            &db,
+            "登录",
+            &["clipboard".into(), "tasks".into()],
+            0,
+            Some("wp1"),
+        )
+        .unwrap();
+        assert!(asked.groups.iter().all(|g| g.category == "tasks"));
+        assert!(asked.groups.iter().all(|g| g.category != "clipboard"));
+
+        // 未知 / 空项目 id：未知返回空，空串按未提供作用域处理（保持旧行为）。
+        let unknown = run_search_scoped(&db, "登录", &[], 0, Some("missing")).unwrap();
+        assert_eq!(unknown.total_returned, 0);
+        assert!(unknown.groups.is_empty());
+        let unscoped = run_search_scoped(&db, "登录", &[], 0, Some("   ")).unwrap();
+        assert!(hit(&unscoped, "tasks", "t2"));
+        assert!(unscoped.groups.iter().any(|g| g.category == "clipboard"));
+        std::fs::remove_dir_all(_dir).ok();
     }
 }

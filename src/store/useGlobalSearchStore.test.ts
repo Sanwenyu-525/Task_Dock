@@ -32,9 +32,11 @@ vi.mock("../lib/globalSearchBridge", () => ({
     "workspace",
     "planning",
   ],
+  GLOBAL_SEARCH_SCOPE_CATEGORIES: ["tasks", "shelf", "workspace", "planning"],
   GLOBAL_SEARCH_CATEGORY_LABELS: { all: "全部", tasks: "任务" },
   GLOBAL_SEARCH_KIND_LABELS: {},
-  globalSearch: (q: unknown, c: unknown, l: unknown) => globalSearchMock(q, c, l),
+  globalSearch: (q: unknown, c: unknown, l: unknown, s: unknown) =>
+    globalSearchMock(q, c, l, s),
   RECENT_SEARCH_KEY: "taskdock.global_search.recent",
   RECENT_SEARCH_MAX: 10,
   loadRecentSearches: () => [],
@@ -68,6 +70,10 @@ beforeEach(() => {
     open: false,
     query: "",
     activeCategory: "all",
+    scopeProjectId: null,
+    scopeProjectName: null,
+    scopeDefaultProjectId: null,
+    scopeDefaultProjectName: null,
     results: null,
     loading: false,
     error: null,
@@ -105,7 +111,7 @@ describe("查询与乱序防护", () => {
     expect(globalSearchMock).not.toHaveBeenCalled(); // 未到防抖窗口
     await flush(320);
     expect(globalSearchMock).toHaveBeenCalledTimes(1);
-    expect(globalSearchMock).toHaveBeenCalledWith("登录", null, null);
+    expect(globalSearchMock).toHaveBeenCalledWith("登录", null, null, null);
   });
 
   it("旧响应不覆盖新结果（seq 防乱序）", async () => {
@@ -149,7 +155,76 @@ describe("分类筛选", () => {
     await flush(320);
     useGlobalSearchStore.getState().setActiveCategory("tasks");
     await flush(20);
-    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", ["tasks"], null);
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", ["tasks"], null, null);
+  });
+});
+
+describe("项目作用域", () => {
+  it("设置作用域后查询带上项目 id；同一项目只更新展示名不重复查询", async () => {
+    globalSearchMock.mockResolvedValue({ query: "登录", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "登录" });
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪");
+    await flush(20);
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", null, null, "wp1");
+    expect(useGlobalSearchStore.getState().scopeProjectName).toBe("群生纪");
+
+    const calls = globalSearchMock.mock.calls.length;
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪（改名）");
+    await flush(20);
+    expect(globalSearchMock.mock.calls.length).toBe(calls); // 不重复请求
+    expect(useGlobalSearchStore.getState().scopeProjectName).toBe("群生纪（改名）");
+  });
+
+  it("作用域下的无效分类回落到「全部」，不留下必然为空的筛选", async () => {
+    globalSearchMock.mockResolvedValue({ query: "登录", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "登录", activeCategory: "clipboard" });
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪");
+    await flush(20);
+    expect(useGlobalSearchStore.getState().activeCategory).toBe("all");
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", null, null, "wp1");
+
+    // 作用域内的分类保留。
+    useGlobalSearchStore.getState().setActiveCategory("shelf");
+    useGlobalSearchStore.getState().setScopeProject("wp2", "另一个项目");
+    await flush(20);
+    expect(useGlobalSearchStore.getState().activeCategory).toBe("shelf");
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", ["shelf"], null, "wp2");
+  });
+
+  it("清除作用域回到全局搜索", async () => {
+    globalSearchMock.mockResolvedValue({ query: "登录", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "登录" });
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪");
+    await flush(20);
+    useGlobalSearchStore.getState().setScopeProject(null);
+    await flush(20);
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
+    expect(useGlobalSearchStore.getState().scopeProjectName).toBeNull();
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", null, null, null);
+  });
+
+  it("「搜索全部」只暂停本次作用域；关窗后恢复当前项目，分类同时收敛", async () => {
+    globalSearchMock.mockResolvedValue({ query: "登录", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "登录" });
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪");
+    await flush(20);
+    useGlobalSearchStore.getState().suspendScope();
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
+    // 暂停后可切到全局分类（例如剪贴板）
+    useGlobalSearchStore.getState().setActiveCategory("clipboard");
+    await flush(20);
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", ["clipboard"], null, null);
+
+    useGlobalSearchStore.getState().closeSearch();
+    const s = useGlobalSearchStore.getState();
+    expect(s.scopeProjectId).toBe("wp1");
+    expect(s.scopeProjectName).toBe("群生纪");
+    expect(s.activeCategory).toBe("all"); // 项目内没有剪贴板分类
+  });
+
+  it("空白 id 视为无作用域", () => {
+    useGlobalSearchStore.getState().setScopeProject("   ");
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
   });
 });
 

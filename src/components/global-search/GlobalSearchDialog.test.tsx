@@ -19,6 +19,7 @@ vi.mock("../../lib/globalSearchBridge", () => ({
     "workspace",
     "planning",
   ],
+  GLOBAL_SEARCH_SCOPE_CATEGORIES: ["tasks", "shelf", "workspace", "planning"],
   GLOBAL_SEARCH_CATEGORY_LABELS: {
     all: "全部",
     tasks: "任务",
@@ -54,6 +55,10 @@ beforeEach(() => {
     open: false,
     query: "",
     activeCategory: "all",
+    scopeProjectId: null,
+    scopeProjectName: null,
+    scopeDefaultProjectId: null,
+    scopeDefaultProjectName: null,
     results: null,
     loading: false,
     error: null,
@@ -134,6 +139,27 @@ describe("弹窗渲染", () => {
     expect(screen.getByText("任务", { selector: ".gs-group-head span" })).toBeTruthy();
     // 关键词高亮
     expect(document.querySelector(".gs-hit")).toBeTruthy();
+  });
+
+  it("项目作用域：只露出项目相关分类、显示范围并提供「搜索全部」退出", () => {
+    useGlobalSearchStore.setState({
+      open: true,
+      scopeProjectId: "wp1",
+      scopeProjectName: "群生纪",
+    });
+    render(<GlobalSearchDialog />);
+    const scope = screen.getByRole("status");
+    expect(scope.textContent).toContain("当前项目内搜索");
+    expect(scope.textContent).toContain("群生纪");
+    // 无项目关联的分类不暴露（否则点击只会得到必然为空的列表）。
+    expect(screen.queryByRole("tab", { name: "剪贴板" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "任务" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "文件暂存" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "规划中心" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "搜索全部" }));
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
+    expect(screen.getByRole("tab", { name: "剪贴板" })).toBeTruthy();
   });
 
   it("空结果与错误态、加载态分别展示", () => {
