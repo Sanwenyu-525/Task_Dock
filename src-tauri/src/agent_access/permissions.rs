@@ -17,6 +17,7 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::auth::McpScope;
 use crate::mcp::permissions::{self as mcp_perm, Capability};
 
+use super::domains::resource_access_error;
 use super::{forbidden, validation, Identity, ImportGrant, Principal};
 
 /// 读取当前身份在库内的 scope（每次请求重读，撤销即时生效）。
@@ -1061,9 +1062,10 @@ pub fn check_import_project_scope(grant: &ImportGrant, project_id: &str) -> AppR
         )));
     }
     if project_id != grant.project_id {
+        // 不回显目标项目 ID：该错误会回到外部 Agent，目标归属可能属于其他项目。
         return Err(forbidden(format!(
-            "导入授权仅允许项目 {}（目标 {}）",
-            grant.project_id, project_id
+            "导入授权仅允许项目 {}，目标资源不在该授权范围内",
+            grant.project_id
         )));
     }
     Ok(())
@@ -1163,6 +1165,10 @@ pub fn check_import_resource_scope(
     if !declared.trim().is_empty() && kind.starts_with("knowledge") {
         if let Some(real) = kb_owner_project(db, doc)? {
             if !real.trim().is_empty() && real.trim() != declared.trim() {
+                if grant.is_some() {
+                    // 注册 Agent：知识库真实归属不得回显（本机主体保留原始原因）。
+                    return Err(resource_access_error());
+                }
                 return Err(forbidden(format!(
                     "文件声明的 project_id={declared} 与知识库真实归属 {real} 不一致"
                 )));

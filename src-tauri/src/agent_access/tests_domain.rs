@@ -1825,3 +1825,358 @@ fn development_transports_reject_other_task_evidence_and_read_back_real_links() 
         .unwrap();
     assert_eq!(count, 1, "拒绝的跨任务关联不得落库");
 }
+
+// ── P1-2：跨项目资源不可探测 ─────────────────────────────────────
+
+/// 领域错误的最小可见性断言：错误码、HTTP 状态、用户文案，且不含外部项目 ID。
+fn assert_resource_unavailable(err: &crate::error::AppError, foreign_project: &str) {
+    let code = super::error_code(err);
+    assert_eq!(code, "FORBIDDEN", "{err:?}");
+    assert_eq!(super::http_status(code), 403, "{err:?}");
+    assert_eq!(err.user_message(), "资源不可访问", "错误文案必须统一");
+    assert!(
+        !format!("{err:?}").contains(foreign_project),
+        "错误不得含外部项目 ID: {err:?}"
+    );
+}
+
+/// MCP 失败载荷 `(error_code, message)`：兼容 RPC 错误与 isError 结果。
+fn mcp_failure(ctx: &ToolCtx, tool: &str, args: Value) -> (String, String) {
+    match run_tool_call(ctx, tool, &args) {
+        Err(err) => {
+            assert_eq!(
+                err.code,
+                crate::mcp::protocol::ERR_FORBIDDEN,
+                "{tool}: {err:?}"
+            );
+            ("PERMISSION_DENIED".to_string(), err.message)
+        }
+        Ok(value) => {
+            assert_eq!(value["isError"], true, "{tool}: {value}");
+            let error: Value =
+                serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap();
+            (
+                error["error"].as_str().unwrap_or_default().to_string(),
+                error["message"].as_str().unwrap_or_default().to_string(),
+            )
+        }
+    }
+}
+
+fn seed_chapter_without_volume(db: &Db, project: &str, id: &str, content: &str) {
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO novel_chapters
+               (id, project_id, volume_id, title, content, word_count, sort_order,
+                created_at, updated_at)
+             VALUES (?1, ?2, NULL, '第01章', ?3, 0, 0,
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            rusqlite::params![id, project, content],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn seed_comic_media(db: &Db, project: &str, media: &str) {
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO comic_episodes
+               (id, project_id, episode_no, title, synopsis, script, status, progress,
+                character_ids_json, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, 1, '第1集', '', '', 'draft', 0, '[]', 0,
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            rusqlite::params![format!("ep-{media}"), project],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_shots
+               (id, project_id, episode_id, shot_no, description, character_ids_json,
+                scene_id, dialogue, shot_size, camera_move, duration_sec, status,
+                asset_refs_json, note, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, 1, '镜头', '[]', NULL, '', '', '', 0, 'todo',
+                '[]', '', 0, '2026-01-01', '2026-01-01')",
+            rusqlite::params![format!("shot-{media}"), project, format!("ep-{media}")],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_media_versions
+               (id, project_id, shot_id, character_id, scene_id, file_path, media_kind,
+                version_label, status, review_note, source, created_at, updated_at)
+             VALUES (?1, ?2, ?3, NULL, NULL, '', 'image', 'v1', 'candidate', '',
+                'imported', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            rusqlite::params![media, project, format!("shot-{media}")],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn chapter_content(db: &Db, id: &str) -> String {
+    db.with_read(|conn| {
+        Ok(conn.query_row(
+            "SELECT content FROM novel_chapters WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )?)
+    })
+    .unwrap()
+}
+
+fn committed_operations(db: &Db, action: &str) -> usize {
+    operations_of(db, action)
+        .into_iter()
+        .filter(|(_, _, _, status, _)| status == "committed")
+        .count()
+}
+
+/// 注册 Agent 只拥有项目 A：B 的真实资源 ID 与随机不存在的 ID 必须表现完全一致。
+#[test]
+fn cross_project_resource_ids_are_indistinguishable_from_missing_ids() {
+    let db = memdb();
+    let novel_a = seed_project(&db, "novel", "active", "");
+    let novel_b = seed_project(&db, "novel", "active", "");
+    seed_chapter_without_volume(&db, &novel_a, "ch-a", "A 的正文");
+    seed_chapter_without_volume(&db, &novel_b, "ch-b", "B 的正文");
+    let comic_a = seed_project(&db, "ai_comic", "active", "");
+    let comic_b = seed_project(&db, "ai_comic", "active", "");
+    seed_comic_media(&db, &comic_a, "m-a");
+    seed_comic_media(&db, &comic_b, "m-b");
+
+    let (principal, token) = agent(
+        &db,
+        "resource-isolation",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&novel_a, &comic_a],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+
+    // 读：get / content.read；跨项目与不存在必须同一错误码与同一文案。
+    for tool in [
+        "taskdock_novel_get_chapter",
+        "taskdock_novel_get_chapter_content",
+    ] {
+        let (foreign_code, foreign_msg) = mcp_failure(
+            &ctx,
+            tool,
+            json!({"project_id": novel_a, "chapter_id": "ch-b"}),
+        );
+        let (missing_code, missing_msg) = mcp_failure(
+            &ctx,
+            tool,
+            json!({"project_id": novel_a, "chapter_id": "ch-does-not-exist"}),
+        );
+        assert_eq!(foreign_code, "PERMISSION_DENIED", "{tool}");
+        assert_eq!(foreign_code, missing_code, "{tool} 错误码必须一致");
+        assert_eq!(foreign_msg, missing_msg, "{tool} 错误文案必须一致");
+        assert_eq!(foreign_msg, "资源不可访问", "{tool}");
+        assert!(!foreign_msg.contains(&novel_b), "{tool} 不得泄露外部项目 ID");
+        assert!(!foreign_msg.contains("ch-b"), "{tool} 不得回显资源 ID");
+    }
+
+    // 写：跨项目章节不得落库，也不得留下已提交 Operation。
+    let (code, msg) = mcp_failure(
+        &ctx,
+        "taskdock_novel_update_chapter_content",
+        json!({
+            "project_id": novel_a,
+            "chapter_id": "ch-b",
+            "content": "越权覆盖",
+            "expected_revision": 0,
+            "requestId": "iso-novel-update",
+        }),
+    );
+    assert_eq!(code, "PERMISSION_DENIED");
+    assert_eq!(msg, "资源不可访问");
+    assert!(!msg.contains(&novel_b));
+    assert_eq!(chapter_content(&db, "ch-b"), "B 的正文", "跨项目写入不得落库");
+    assert_eq!(
+        committed_operations(&db, "taskdock_novel_update_chapter_content"),
+        0,
+        "被拒绝的写入不得产生已提交 Operation"
+    );
+    // 本机直接调用同一核心：错误类型、状态码与文案必须一致。
+    let direct = novel::update_chapter_content_with_guard(
+        &db,
+        &principal,
+        &novel_a,
+        "ch-b",
+        "越权覆盖".into(),
+        0,
+        &crate::agent_access::store::NoGuard,
+    )
+    .unwrap_err();
+    assert_resource_unavailable(&direct, &novel_b);
+
+    // 漫剧：get / update / adopt
+    let (code, msg) = mcp_failure(
+        &ctx,
+        "taskdock_comic_get_media_version",
+        json!({"project_id": comic_a, "media_id": "m-b"}),
+    );
+    let (missing_code, missing_msg) = mcp_failure(
+        &ctx,
+        "taskdock_comic_get_media_version",
+        json!({"project_id": comic_a, "media_id": "m-does-not-exist"}),
+    );
+    assert_eq!(code, "PERMISSION_DENIED");
+    assert_eq!(code, missing_code);
+    assert_eq!(msg, missing_msg);
+    assert_eq!(msg, "资源不可访问");
+    assert!(!msg.contains(&comic_b));
+
+    let (code, msg) = mcp_failure(
+        &ctx,
+        "taskdock_comic_save_media_version",
+        json!({
+            "project_id": comic_a,
+            "media_id": "m-b",
+            "version_label": "越权",
+            "expected_revision": 0,
+            "requestId": "iso-comic-update",
+        }),
+    );
+    assert_eq!(code, "PERMISSION_DENIED");
+    assert_eq!(msg, "资源不可访问");
+    assert_eq!(
+        committed_operations(&db, "taskdock_comic_save_media_version"),
+        0
+    );
+
+    let (code, msg) = mcp_failure(
+        &ctx,
+        "taskdock_comic_adopt_media_version",
+        json!({
+            "project_id": comic_a,
+            "media_id": "m-b",
+            "expected_revision": 0,
+            "requestId": "iso-comic-adopt",
+        }),
+    );
+    assert_eq!(code, "PERMISSION_DENIED");
+    assert_eq!(msg, "资源不可访问");
+    assert_eq!(
+        committed_operations(&db, "taskdock_comic_adopt_media_version"),
+        0
+    );
+    let status: String = db
+        .with_read(|conn| {
+            Ok(conn.query_row(
+                "SELECT status FROM comic_media_versions WHERE id = 'm-b'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(status, "candidate", "跨项目 adopt 不得改变素材状态");
+
+    // 列表过滤参数同样不得探测其他项目：B 的镜头/剧集与随机 ID 表现一致。
+    let filter_args = |filter_key: &str, value: &str| {
+        let mut args = serde_json::Map::new();
+        args.insert("project_id".into(), json!(comic_a));
+        args.insert(filter_key.to_string(), json!(value));
+        Value::Object(args)
+    };
+    let filter_case = |ctx: &ToolCtx, tool: &str, filter_key: &str, foreign: &str, missing: &str| {
+        let (foreign_code, foreign_msg) = mcp_failure(ctx, tool, filter_args(filter_key, foreign));
+        let (missing_code, missing_msg) = mcp_failure(ctx, tool, filter_args(filter_key, missing));
+        assert_eq!(foreign_code, "PERMISSION_DENIED", "{tool}");
+        assert_eq!(foreign_code, missing_code, "{tool} 错误码必须一致");
+        assert_eq!(foreign_msg, missing_msg, "{tool} 错误文案必须一致");
+        assert!(!foreign_msg.contains("m-b"), "{tool} 不得回显外部资源 ID");
+    };
+    filter_case(
+        &ctx,
+        "taskdock_comic_list_media_versions",
+        "shot_id",
+        "shot-m-b",
+        "shot-does-not-exist",
+    );
+    filter_case(
+        &ctx,
+        "taskdock_comic_list_shots",
+        "episode_id",
+        "ep-m-b",
+        "ep-does-not-exist",
+    );
+
+    // 无项目授权：项目门禁必须先于任何资源读取，真实资源 ID 与随机 ID 表现一致。
+    let (unauthorized, _) = agent(&db, "no-project", "project_rw", &["projects.read"], &[]);
+    let foreign = novel::get_chapter(&db, &unauthorized, &novel_b, "ch-b").unwrap_err();
+    let missing = novel::get_chapter(&db, &unauthorized, &novel_b, "ch-missing").unwrap_err();
+    // 项目门禁错误由 `forbidden()` 产生（AppError::Agent / Forbidden 都映射 FORBIDDEN/403）。
+    assert_eq!(super::error_code(&foreign), "FORBIDDEN", "{foreign:?}");
+    assert_eq!(super::http_status("FORBIDDEN"), 403);
+    assert_eq!(
+        foreign.user_message(),
+        missing.user_message(),
+        "未授权项目不得先探测资源归属"
+    );
+}
+
+/// 文件导入：指向项目 B 的资源时，注册 Agent 只能拿到统一错误，
+/// 且错误里不能出现 B 的项目 ID / 资源 ID，也不能产生业务写入。
+#[test]
+fn file_import_hides_foreign_project_and_missing_resource_equally() {
+    use std::path::Path;
+
+    let db = memdb();
+    let project_a = seed_project(&db, "novel", "active", "");
+    let project_b = seed_project(&db, "novel", "active", "");
+    seed_chapter_without_volume(&db, &project_a, "ch-a", "A 的正文");
+    seed_chapter_without_volume(&db, &project_b, "ch-b", "B 的正文");
+
+    let grant = super::ImportGrant {
+        authorization_id: "policy-1".into(),
+        capabilities: vec![mcp_perm::Capability::ProjectsWrite],
+        project_id: project_a.clone(),
+        agent_row_id: None,
+        approved_by: "test".into(),
+    };
+    let doc = |chapter: &str, declared: &str| {
+        let raw = json!({
+            "schema": "taskdock.import/1",
+            "kind": "novel.chapter.content.update",
+            "base_revision": 0,
+            "project_id": declared,
+            "payload": { "chapter_id": chapter, "content": "越权覆盖" },
+        })
+        .to_string();
+        super::sync::parse_external_document(&raw, Path::new("import.json")).unwrap()
+    };
+    let kind = "novel.chapter.content.update";
+    let foreign = super::sync::effective_import_project(
+        &db,
+        Some(&grant),
+        kind,
+        &doc("ch-b", &project_a),
+    )
+    .unwrap_err();
+    let missing = super::sync::effective_import_project(
+        &db,
+        Some(&grant),
+        kind,
+        &doc("ch-missing", &project_a),
+    )
+    .unwrap_err();
+    let foreign_declared = super::sync::effective_import_project(
+        &db,
+        Some(&grant),
+        kind,
+        &doc("ch-b", &project_b),
+    )
+    .unwrap_err();
+
+    assert_resource_unavailable(&foreign, &project_b);
+    assert_eq!(
+        foreign.user_message(),
+        missing.user_message(),
+        "不存在与跨项目必须同一文案"
+    );
+    assert_eq!(foreign.user_message(), foreign_declared.user_message());
+    assert!(!foreign_declared.user_message().contains(&project_b));
+    assert_eq!(chapter_content(&db, "ch-b"), "B 的正文", "导入不得产生写入");
+}

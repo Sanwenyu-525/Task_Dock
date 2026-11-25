@@ -20,7 +20,10 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::domains::{comic, development, game, general, novel, read_revision_snapshot, registry, DomainKind};
+use super::domains::{
+    comic, development, game, general, novel, read_revision_snapshot, registry, DomainKind,
+};
+use super::domains::policy::read_snapshot;
 use super::sync::{ImportEnvelope, ParsedDocument};
 
 /// 正文上限：与单文件导入上限一致，不再额外放大。
@@ -255,11 +258,14 @@ fn resource_id_of(doc: &ParsedDocument, kind: &str) -> String {
 /// 目标资源的**有效 revision**（把 UI 直接改业务行也计入）。
 ///
 /// 冲突恢复时用它作为新的 `base_revision`，避免拿旧计数器继续冲突。
+///
+/// 业务行的 `updated_at` 与版本计数器必须来自同一 SQLite 快照：否则可能读到
+/// 「新更新时间 + 旧 revision」，把冲突恢复引到错误的基线上。
 pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
     match doc.envelope.kind.as_str() {
         "novel.chapter.content.update" => {
             let id = field(doc, "chapter_id")?;
-            db.with_read(|conn| {
+            read_snapshot(db, |conn| {
                 // 先确认章节存在，避免把「已删除」当成 revision=0。
                 let updated_at = novel_chapter_updated_at(conn, &id)?;
                 Ok(read_revision_snapshot(conn, "novel.chapter", &id, &updated_at)?.revision)
@@ -267,7 +273,7 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
         }
         "comic.media.update" | "comic.media.adopt" => {
             let id = field(doc, "media_id")?;
-            db.with_read(|conn| {
+            read_snapshot(db, |conn| {
                 let media = read_media(conn, &id)?;
                 Ok(read_revision_snapshot(
                     conn,
@@ -280,14 +286,14 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
         }
         "general.milestone.save" => {
             let id = field(doc, "id")?;
-            db.with_read(|conn| {
+            read_snapshot(db, |conn| {
                 let milestone = general_milestone_read_in_conn(conn, &id)?;
                 Ok(read_revision_snapshot(conn, "general.milestone", &id, &milestone.updated_at)?.revision)
             })
         }
         "general.material.save" | "game.asset.save" => {
             let id = field(doc, "id")?;
-            db.with_read(|conn| {
+            read_snapshot(db, |conn| {
                 let (kind, updated_at) = if doc.envelope.kind == "general.material.save" {
                     ("general.material", general_material_updated_at_in_conn(conn, &id)?)
                 } else {
@@ -298,7 +304,7 @@ pub fn current_revision(db: &Db, doc: &ParsedDocument) -> AppResult<i64> {
         }
         "game.facts.confirm" => {
             let id = field(doc, "id")?;
-            db.with_read(|conn| {
+            read_snapshot(db, |conn| {
                 let updated_at = game_facts_updated_at_in_conn(conn, &id)?;
                 Ok(read_revision_snapshot(conn, "game.facts", &id, &updated_at)?.revision)
             })

@@ -537,3 +537,39 @@ Windows 测试二进制本轮通过 `cargo test --lib --no-run`（exit 0，54 wa
 | 响应丢失后撤销读取能力，保留原写入权限 | 项目读取请求拒绝，原写请求可恢复该次提交的摘要 |
 | 文件重复导入、旧版本更新和人工接受冲突 | 文件重放跳过，按信封版本识别冲突。接受后可回读新版本和同一事实 ID |
 | 桌面扫描完成后、自动保存前，Agent 确认另一引擎 | 自动保存返回当前人工事实，保留原 ID、引擎、证据、时间与版本。界面提示已保留手动结果，继续显示本次扫描建议 |
+
+## 23. 读取快照与跨项目资源隔离（2026-11-25）
+
+新增模块 `agent_access::tests_domain_snapshot`（真实数据库文件 + **两个独立 `Db` 连接**）与
+`tests_domain` 的 RegisteredAgent 资源隔离用例。
+
+### 并发快照
+
+| 场景 | 预期 |
+|---|---|
+| 章节读取：同一读事务内先读业务行，另一连接提交新正文 + 新 revision，再读 revision | 返回「旧正文 + 旧 revision」；事务结束后重读得到新正文 + 新 revision |
+| 漫剧素材：业务行与 revision 同快照；并发更新后列表总数与页内容一致 | 旧 label + 旧 revision；提交后读到新 label |
+| 游戏引擎事实：事实行与 revision 同快照 | 旧引擎 + 旧 revision |
+| 通用资料：摘要与 revision 同快照 | 旧标题 + 旧 revision |
+| 分页：读事务建立后并发插入，事务内总数与页内容不变 | 两次读取 total/rows 一致；提交后新行可见 |
+| 章节归属查询项目作用域 | `ch-b`（跨项目）与随机不存在 ID 同一错误码、同一文案 |
+
+### 资源隔离（真实 RegisteredAgent，只授权项目 A）
+
+| 请求 | 期望 |
+|---|---|
+| `novel.chapter.get` / `content.read`：B 的章节 vs 随机不存在 ID | `PERMISSION_DENIED` / 403 / 文案完全一致，均不含 B 的项目 ID 与资源 ID |
+| `novel.chapter.content.update`：B 的章节 | 拒绝；`novel_chapters` 零写入；无 `committed` Operation；本机直调同一核心文案一致 |
+| `comic.media.get` / `update` / `adopt`：B 的素材 | 同上；素材状态保持 `candidate` |
+| 无项目授权的 Agent | 项目门禁先于资源读取：B 的真实资源与随机 ID 表现一致 |
+| 文件导入（授权项目 A）指向 B 的章节 / 不存在的章节 / 声明为 B | 三者同一错误；不含 B 的项目 ID；不产生业务写入 |
+
+### 本轮执行记录
+
+见 `development-progress.md` 同日条目；命令与退出码如下（隔离数据库，非本机库）。
+
+```text
+npm run cargo -- test --lib agent_access::        # 领域 + v82 + 导入 + REST 全量
+npm run arch:guard / arch:boundary / arch:deps    # 架构守卫
+npm run typecheck                                 # 前端全局类型
+```

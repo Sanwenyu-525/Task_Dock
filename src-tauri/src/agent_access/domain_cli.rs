@@ -24,8 +24,50 @@ fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
 
 fn usage(detail: &str) -> AppError {
     AppError::Validation(format!(
-        "{detail}；用法：taskdock domain manifest|ops --project-id ID | taskdock novel <chapter|character|worldview|ref> <action> --project-id ID | taskdock comic <episode|shot|media|character|scene> <action> --project-id ID"
+        "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
+         | taskdock novel <chapter|character|worldview|ref> <action> --project-id ID \
+         | taskdock comic <episode|shot|media|character|scene> <action> --project-id ID \
+         | taskdock game <facts|asset|build|test> <action> --project-id ID \
+         | taskdock general <milestone|material|stats> <action> --project-id ID \
+         | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 错误提示必须覆盖五个命令组，且与 `cli.rs` 的 `USAGE` / 参数解析保持一致。
+    #[test]
+    fn usage_covers_all_five_domain_groups() {
+        let message = usage("测试").to_string();
+        for (group, subs) in [
+            ("domain", "manifest|ops"),
+            ("novel", "chapter|character|worldview|ref"),
+            ("comic", "episode|shot|media|character|scene"),
+            ("game", "facts|asset|build|test"),
+            ("general", "milestone|material|stats"),
+            (
+                "development",
+                "summary|git-snapshot|task-evidence|build-trace|task-link",
+            ),
+        ] {
+            let marker = format!("taskdock {group} <");
+            let start = message
+                .find(&marker)
+                .unwrap_or_else(|| panic!("错误提示缺少 {group}: {message}"))
+                + marker.len();
+            let end = start
+                + message[start..]
+                    .find('>')
+                    .unwrap_or_else(|| panic!("错误提示 {group} 尖括号未闭合: {message}"));
+            assert_eq!(
+                &message[start..end],
+                subs,
+                "命令组 {group} 的子命令必须与实际参数解析一致"
+            );
+        }
+    }
 }
 
 fn take_action(args: &mut Vec<String>) -> String {

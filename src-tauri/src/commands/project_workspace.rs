@@ -1037,12 +1037,57 @@ pub(crate) fn read_chapter_summary(conn: &Connection, id: &str) -> AppResult<Nov
     .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
 }
 
+/// 项目作用域章节摘要：不存在与跨项目返回**同一个** `NotFound`。
+///
+/// Agent 领域入口用它替代「先查归属再查摘要」，由领域层统一映射为
+/// 「资源不可访问」，外部主体无法通过错误差异探测其他项目的章节。
+pub(crate) fn read_chapter_summary_in_project(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<NovelChapterSummary> {
+    conn.query_row(
+        "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at
+         FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
+        params![id, project_id],
+        row_to_chapter_summary,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
+}
+
 pub(crate) fn read_chapter(conn: &Connection, id: &str) -> AppResult<NovelChapter> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
                 created_at, updated_at
          FROM novel_chapters WHERE id = ?1",
         params![id],
+        |row| {
+            let summary = row_to_chapter_summary(row)?;
+            Ok(NovelChapter {
+                summary,
+                content: row.get("content")?,
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
+}
+
+/// 项目作用域章节正文：单条 SQL 同时限定章节 ID 与项目归属。
+///
+/// 不存在与跨项目返回同一个 `NotFound`；正文与归属一次读出，不会出现
+/// 「取到归属后再读正文时资源已变化」的窗口。
+pub(crate) fn read_chapter_in_project(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<NovelChapter> {
+    conn.query_row(
+        "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
+                created_at, updated_at
+         FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
+        params![id, project_id],
         |row| {
             let summary = row_to_chapter_summary(row)?;
             Ok(NovelChapter {

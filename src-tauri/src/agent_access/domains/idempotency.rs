@@ -137,7 +137,7 @@ where
             if status_code >= 400 {
                 return Err(AppError::Conflict("缓存的幂等结果不是成功响应".into()));
             }
-            db.with_read(|conn| {
+            super::policy::read_snapshot(db, |conn| {
                 super::policy::authorize_write_replay(conn, principal, project_id, def, &payload["input"])
             })?;
             return serde_json::from_str::<T>(&response_json).map_err(|_| {
@@ -159,7 +159,8 @@ where
                 ));
             }
             // 业务已提交、响应未写：只重建，绝不重新执行。
-            let recovered = db.with_read(|conn| {
+            // 授权检查与恢复读取同快照；recover 内部含业务行 + revision 多条读语句。
+            let recovered = super::policy::read_snapshot(db, |conn| {
                 super::policy::authorize_write_replay(conn, principal, project_id, def, &payload["input"])?;
                 recover(conn, &operation_kind, &committed_operation_id)
             });

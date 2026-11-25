@@ -98,7 +98,9 @@ pub fn build_for_principal(
     if raw.is_empty() {
         return Err(AppError::Validation("项目 ID 不能为空".into()));
     }
-    db.with_read(|conn| {
+    // 授权与 kind/status 必须同快照：项目在请求中途被删除/改型时，
+    // 不得出现「用旧授权读出新类型」的混合结论。
+    super::policy::read_snapshot(db, |conn| {
         let root = permissions::resolve_project_root(conn, raw)?
             .ok_or_else(|| AppError::NotFound("项目不存在".into()))?;
         permissions::require_in_conn(conn, principal, Capability::ProjectsRead, &root)?;

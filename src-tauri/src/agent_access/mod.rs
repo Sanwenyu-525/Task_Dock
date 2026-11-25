@@ -41,6 +41,8 @@ mod tests_v82_import;
 mod tests_v82_rest;
 #[cfg(test)]
 mod tests_domain;
+#[cfg(test)]
+mod tests_domain_snapshot;
 pub mod watch;
 pub mod workspace;
 

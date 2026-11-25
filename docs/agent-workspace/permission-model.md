@@ -316,3 +316,26 @@ CLI、MCP、REST 的写入重放重新检查当前项目授权和领域门禁。
 
 三个领域的文件写入要求显式绑定项目的目录策略。开发证据关联另需绑定注册 Agent，
 调用时按真实任务 ID 校验该身份的 `tasks.read`。
+
+### 跨项目资源访问的统一语义（2026-11-25）
+
+外部主体只能证明「这个资源我能不能用」，不能证明「这个资源在别处存在」。
+
+- **项目作用域查询**：`novel.chapter.get` / `content.read` / `content.update`、
+  `comic.media.get` / `update` / `adopt` 直接以 `WHERE id = ? AND project_id = ?` 读取，
+  不再「先查归属再比对」。资源不存在与属于其他项目返回**同一个**错误：
+  `FORBIDDEN` / `资源不可访问`。
+- **顺序固定**：先 `resolve_authorized_project`（身份 → scope → 能力 → 项目 grant →
+  项目 kind/status），再做资源读取。未授权项目在资源查询之前就被拒绝，错误与资源
+  是否存在无关。
+- **失败不写入**：被拒绝的更新/采用不得改动业务行，不得产生 `committed` Operation，
+  不得推进 revision。版本冲突（409）与资源不可访问（403）严格区分，不得互相映射。
+- **归属由服务端反查的路径**（REST/MCP 重放的 `rebuild_committed`、游戏/通用恢复）
+  在快照内一次取「资源行 + 归属项目 + revision」，授权失败统一为 `资源不可访问`，
+  不回显归属项目 ID、项目名称或项目类型。
+- **文件导入**：`effective_import_project` 对注册 Agent 只返回统一错误；文件声明与真实
+  归属不一致、授权范围不匹配、资源不存在三种情况表现完全一致，错误里只允许出现
+  **授权项目自身**的 ID（`check_import_project_scope` 不再回显目标项目 ID）。
+  本机用户处理冲突所需的内部信息保留在本地审计/冲突记录中，不进入 Agent 响应。
+
+覆盖这些语义的真实 RegisteredAgent 用例见 [测试计划](test-plan.md) 的「资源隔离」一节。

@@ -2564,6 +2564,24 @@ pub(crate) fn read_media(conn: &Connection, id: &str) -> AppResult<ComicMediaVer
         .ok_or_else(|| AppError::NotFound("素材版本不存在或已被删除".into()))
 }
 
+/// 项目作用域素材版本：不存在与跨项目返回**同一个** `NotFound`。
+///
+/// Agent 领域入口用它替代「先读素材再比对 project_id」，由领域层统一映射为
+/// 「资源不可访问」，不泄露其他项目素材是否存在。
+pub(crate) fn read_media_in_project(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<ComicMediaVersion> {
+    let sql = format!(
+        "SELECT {MEDIA_COLUMNS} FROM comic_media_versions m {MEDIA_JOINS}
+         WHERE m.id = ?1 AND m.project_id = ?2"
+    );
+    conn.query_row(&sql, params![id, project_id], row_to_media)
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("素材版本不存在或已被删除".into()))
+}
+
 pub fn comic_media_list_impl(
     db: &Db,
     project_id: &str,

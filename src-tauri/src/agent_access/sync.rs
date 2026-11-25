@@ -25,6 +25,7 @@ use super::{
     domain_import, forbidden, handoff, operations, service, store, validation, workspace, Identity,
     ImportGrant, Principal, MAX_IMPORT_BYTES, MAX_SCAN_FILES,
 };
+use super::domains::resource_access_error;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ImportEnvelope {
@@ -540,17 +541,16 @@ pub(crate) fn effective_import_project(
             // 本机/内部主体：归属以业务层的 NotFound 为准，这里只给能算到的值。
             return Ok(real.unwrap_or(declared));
         };
-        let real = real.ok_or_else(|| {
-            forbidden(format!(
-                "无法确定 {kind} 目标的真实项目归属；项目授权下不允许写入无归属资源"
-            ))
-        })?;
+        // 以下错误会直接回到外部 Agent。资源不存在、资源属于其他项目、
+        // 授权范围不匹配必须返回**同一个**错误：任何差异都会让外部主体
+        // 用错误信息探测其他项目资源是否存在，或反推真实归属项目 ID。
+        let real = real.ok_or_else(resource_access_error)?;
         if !declared.is_empty() && declared != real {
-            return Err(forbidden(format!(
-                "文件声明的 project_id={declared} 与资源真实归属 {real} 不一致"
-            )));
+            return Err(resource_access_error());
         }
-        perms::check_import_project_scope(grant, &real)?;
+        if perms::check_import_project_scope(grant, &real).is_err() {
+            return Err(resource_access_error());
+        }
         return Ok(real);
     }
 
@@ -562,11 +562,10 @@ pub(crate) fn effective_import_project(
             )));
         }
         // 创建类也要校验「借壳」：载荷指向的资源（如 kb_id / handoff_id）若已属其他项目，一律拒绝。
+        // 目标资源真实归属不得回显：错误会回到外部 Agent（与更新类同一语义）。
         if let Some(real) = non_empty(resource_project(db, kind, doc, "")?) {
             if real != scope {
-                return Err(forbidden(format!(
-                    "导入授权仅允许项目 {scope}（目标资源属于 {real}）"
-                )));
+                return Err(resource_access_error());
             }
         }
         // 报告的真实归属来自 handoff：必须与授权项目一致，
@@ -574,9 +573,7 @@ pub(crate) fn effective_import_project(
         if kind == "report.create" {
             if let Some(real) = handoff_project(db, doc)? {
                 if real != scope {
-                    return Err(forbidden(format!(
-                        "导入授权仅允许项目 {scope}（交接属于 {real}）"
-                    )));
+                    return Err(resource_access_error());
                 }
             }
         }
@@ -587,6 +584,10 @@ pub(crate) fn effective_import_project(
     if kind == "report.create" {
         if let Some(real) = handoff_project(db, doc)? {
             if !declared.is_empty() && declared != real {
+                if grant.is_some() {
+                    // 外部 Agent：交接真实归属不得回显（本机主体保留原始原因）。
+                    return Err(resource_access_error());
+                }
                 return Err(forbidden(format!(
                     "文件声明的 project_id={declared} 与交接所属项目 {real} 不一致"
                 )));

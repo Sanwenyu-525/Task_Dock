@@ -150,7 +150,8 @@ pub fn list_task_evidence(
     offset: Option<i64>,
 ) -> AppResult<(Vec<Value>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 授权、总数、页内容与每行「是否已关联」必须来自同一 SQLite 快照。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Development, false)?;
         let task = task.trim();
@@ -401,5 +402,6 @@ pub fn create_task_link_with_request(
 }
 
 pub fn rebuild_committed(db: &Db, principal: &Principal, id: &str) -> AppResult<Value> {
-    db.with_read(|conn| read_link(conn, principal, id))
+    // 关联行与归属项目必须同快照：重放期间关联被删除时不得用旧授权放行。
+    read_snapshot(db, |conn| read_link(conn, principal, id))
 }

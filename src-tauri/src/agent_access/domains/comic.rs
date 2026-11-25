@@ -16,14 +16,17 @@ use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
     comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
     comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
-    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_media, ComicEpisode,
-    ComicMediaVersion, ComicShot,
+    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_media,
+    read_media_in_project, ComicEpisode, ComicMediaVersion, ComicShot,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, project_relative_path, read_snapshot, resolve_authorized_project, resource_access_error};
+use super::policy::{
+    hide_missing_resource, page_window, project_relative_path, read_snapshot,
+    resolve_authorized_project, resource_access_error, resource_owner_scope,
+};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
@@ -260,14 +263,12 @@ fn is_link(metadata: &std::fs::Metadata) -> bool {
     }
 }
 
-fn media_dto(
-    conn: &Connection,
-    root_path: &str,
-    media: ComicMediaVersion,
-) -> AppResult<AgentMediaVersion> {
-    let snapshot =
-        read_revision_snapshot(conn, "comic.media_version", &media.id, &media.updated_at)?;
-    Ok(AgentMediaVersion {
+/// 素材 DTO：`revision` 必须由调用方在同一数据库快照内取好。
+///
+/// 这里只做拼装与文件安全检查，**不读数据库**：文件系统探测必须在数据库快照
+/// 结束之后执行，不能为了 stat 文件而长时间占用只读快照。
+fn media_dto(root_path: &str, media: ComicMediaVersion, revision: i64) -> AgentMediaVersion {
+    AgentMediaVersion {
         id: media.id,
         project_id: media.project_id,
         shot_id: media.shot_id,
@@ -282,9 +283,9 @@ fn media_dto(
         generation_label: media.generation_label,
         created_at: media.created_at,
         updated_at: media.updated_at,
-        revision: snapshot.revision,
+        revision,
         file: safe_file_ref(root_path, &media.file_path),
-    })
+    }
 }
 
 fn episode_dto(conn: &Connection, episode: ComicEpisode) -> AppResult<AgentEpisodeSummary> {
@@ -319,7 +320,8 @@ pub fn list_episodes(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentEpisodeSummary>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 授权、总数、页内容与每条 revision 必须来自同一 SQLite 快照。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let (rows, total) = comic_episode_list_page_in_conn(conn, &project, limit, offset)?;
@@ -340,11 +342,18 @@ pub fn list_shots(
     offset: Option<i64>,
 ) -> AppResult<(Vec<ComicShot>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let (rows, total) =
-            comic_shot_list_page_in_conn(conn, &project, episode_id, limit, offset)?;
+            comic_shot_list_page_in_conn(conn, &project, episode_id, limit, offset)
+                .map_err(|err| match (episode_id, err) {
+                    // 过滤参数指向其他项目或不存在的剧集时，不得泄露存在性差异。
+                    (Some(_), AppError::Validation(_) | AppError::NotFound(_)) => {
+                        resource_access_error()
+                    }
+                    (_, other) => other,
+                })?;
         Ok((rows, Page::new(limit, offset, total)))
     })
 }
@@ -358,18 +367,40 @@ pub fn list_media(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentMediaVersion>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 快照内只做数据库读取；文件存在性检查在快照结束后执行。
+    let (root, rows, total) = read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let root = project_root(conn, &project)?;
         let (rows, total) =
-            comic_media_list_page_in_conn(conn, &project, shot_id, limit, offset)?;
-        let items = rows
+            comic_media_list_page_in_conn(conn, &project, shot_id, limit, offset)
+                .map_err(|err| match (shot_id, err) {
+                    // 过滤参数指向其他项目或不存在的镜头时，不得泄露存在性差异。
+                    (Some(_), AppError::Validation(_) | AppError::NotFound(_)) => {
+                        resource_access_error()
+                    }
+                    (_, other) => other,
+                })?;
+        let rows = rows
             .into_iter()
-            .map(|row| media_dto(conn, &root, row))
+            .map(|row| {
+                let revision = read_revision_snapshot(
+                    conn,
+                    "comic.media_version",
+                    &row.id,
+                    &row.updated_at,
+                )?
+                .revision;
+                Ok((row, revision))
+            })
             .collect::<AppResult<Vec<_>>>()?;
-        Ok((items, Page::new(limit, offset, total)))
-    })
+        Ok((root, rows, total))
+    })?;
+    let items = rows
+        .into_iter()
+        .map(|(row, revision)| media_dto(&root, row, revision))
+        .collect();
+    Ok((items, Page::new(limit, offset, total)))
 }
 
 pub fn get_media(
@@ -382,16 +413,17 @@ pub fn get_media(
     if id.is_empty() {
         return Err(AppError::Validation("素材 ID 不能为空".into()));
     }
-    db.with_read(|conn| {
+    let (root, media, revision) = read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let root = project_root(conn, &project)?;
-        let media = read_media(conn, id)?;
-        if media.project_id != project {
-            return Err(resource_access_error());
-        }
-        media_dto(conn, &root, media)
-    })
+        // 项目作用域单条查询：不存在与跨项目都表现为「不可访问」。
+        let media = read_media_in_project(conn, &project, id).map_err(hide_missing_resource)?;
+        let revision =
+            read_revision_snapshot(conn, "comic.media_version", id, &media.updated_at)?.revision;
+        Ok((root, media, revision))
+    })?;
+    Ok(media_dto(&root, media, revision))
 }
 
 pub fn list_characters(
@@ -549,10 +581,8 @@ pub(crate) fn update_media_in_conn(
 ) -> AppResult<(AgentMediaVersion, i64)> {
     let project =
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, true)?;
-    let before = read_media(conn, media_id)?;
-    if before.project_id != project {
-        return Err(resource_access_error());
-    }
+    // 项目作用域读取：跨项目素材与不存在的素材返回同一个错误。
+    let before = read_media_in_project(conn, &project, media_id).map_err(hide_missing_resource)?;
     let snapshot = read_revision_snapshot(
         conn,
         "comic.media_version",
@@ -565,11 +595,8 @@ pub(crate) fn update_media_in_conn(
             snapshot.revision
         )));
     }
-    let (owner, saved_at) =
+    let (_owner, saved_at) =
         comic_media_save_in_conn(conn, media_id, version_label, status, review_note)?;
-    if owner != project {
-        return Err(resource_access_error());
-    }
     let revision = bump_revision_from(
         conn,
         "comic.media_version",
@@ -583,9 +610,7 @@ pub(crate) fn update_media_in_conn(
     guard.record_operation(conn, "comic.media_version", media_id)?;
     let root = project_root(conn, &project)?;
     let media = read_media(conn, media_id)?;
-    let mut dto = media_dto(conn, &root, media)?;
-    dto.revision = revision;
-    Ok((dto, revision))
+    Ok((media_dto(&root, media, revision), revision))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -658,10 +683,7 @@ pub(crate) fn adopt_media_in_conn(
 ) -> AppResult<(AgentMediaVersion, i64)> {
     let project =
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, true)?;
-    let before = read_media(conn, media_id)?;
-    if before.project_id != project {
-        return Err(resource_access_error());
-    }
+    let before = read_media_in_project(conn, &project, media_id).map_err(hide_missing_resource)?;
     let snapshot = read_revision_snapshot(
         conn,
         "comic.media_version",
@@ -674,10 +696,7 @@ pub(crate) fn adopt_media_in_conn(
             snapshot.revision
         )));
     }
-    let (owner, _shot_id, saved_at, replaced) = comic_media_adopt_in_conn(conn, media_id)?;
-    if owner != project {
-        return Err(resource_access_error());
-    }
+    let (_owner, _shot_id, saved_at, replaced) = comic_media_adopt_in_conn(conn, media_id)?;
     // 被替换的旧 adopted 版本一并推进版本（文档 §7.4）。
     for (old_id, old_before) in &replaced {
         let old_saved_at: String = conn.query_row(
@@ -709,21 +728,23 @@ pub(crate) fn adopt_media_in_conn(
     guard.record_operation(conn, "comic.media_version", media_id)?;
     let root = project_root(conn, &project)?;
     let media = read_media(conn, media_id)?;
-    let mut dto = media_dto(conn, &root, media)?;
-    dto.revision = revision;
-    Ok((dto, revision))
+    Ok((media_dto(&root, media, revision), revision))
 }
 
 /// REST 幂等恢复：只读已提交素材版本，重建 `{ media, revision }`。
+///
+/// 项目由素材真实归属反查，资源不存在或归属项目不可访问时统一为
+/// 「资源不可访问」，不回显其他项目 ID。
 pub fn rebuild_committed(
     db: &Db,
     principal: &Principal,
     media_id: &str,
 ) -> AppResult<serde_json::Value> {
-    db.with_read(|conn| {
-        let media = read_media(conn, media_id)?;
+    read_snapshot(db, |conn| {
+        let media = read_media(conn, media_id).map_err(hide_missing_resource)?;
         let project = media.project_id.clone();
-        let (dto, revision) = recover_media(conn, principal, &project, media_id)?;
+        let (dto, revision) =
+            resource_owner_scope(recover_media(conn, principal, &project, media_id))?;
         Ok(serde_json::json!({ "media": dto, "revision": revision }))
     })
 }
@@ -736,13 +757,11 @@ fn recover_media(
 ) -> AppResult<(AgentMediaVersion, i64)> {
     let project =
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
-    let media = read_media(conn, media_id)?;
-    if media.project_id != project {
-        return Err(resource_access_error());
-    }
+    let media = read_media_in_project(conn, &project, media_id).map_err(hide_missing_resource)?;
     let root = project_root(conn, &project)?;
-    let dto = media_dto(conn, &root, media)?;
-    Ok((dto.clone(), dto.revision))
+    let revision =
+        read_revision_snapshot(conn, "comic.media_version", media_id, &media.updated_at)?.revision;
+    Ok((media_dto(&root, media, revision), revision))
 }
 
 #[cfg(test)]

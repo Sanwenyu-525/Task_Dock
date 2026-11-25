@@ -19,7 +19,10 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, resolve_authorized_project, resource_access_error};
+use super::policy::{
+    hide_missing_resource, page_window, read_snapshot, resolve_authorized_project,
+    resource_access_error, resource_owner_scope,
+};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
@@ -175,7 +178,8 @@ pub fn list_milestones(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentMilestone>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 授权、总数、页内容与每条 revision 必须来自同一 SQLite 快照。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::General, false)?;
         let (rows, total) = general_milestone_list_page_in_conn(conn, &project, limit, offset)?;
@@ -195,7 +199,8 @@ pub fn list_materials(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentMaterial>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 资料摘要逐行读 revision：总数、页内容与 revision 必须同快照。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::General, false)?;
         let (rows, total) = general_material_summary_page_in_conn(conn, &project, limit, offset)?;
@@ -209,7 +214,7 @@ pub fn read_material(
     project_ref: &str,
     id: &str,
 ) -> AppResult<AgentMaterial> {
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::General, false)?;
         owned_material(conn, &project, id)?.summary(conn)
@@ -221,7 +226,8 @@ pub fn read_stats(
     principal: &Principal,
     project_ref: &str,
 ) -> AppResult<AgentGeneralStats> {
-    db.with_read(|conn| {
+    // 统计由多条 COUNT 组成，必须同快照，否则各项计数可能来自不同时刻。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::General, false)?;
         general_stats_summary_in_conn(conn, &project)
@@ -527,15 +533,16 @@ pub fn rebuild_material_committed(
     principal: &Principal,
     id: &str,
 ) -> AppResult<serde_json::Value> {
-    db.with_read(|conn| {
-        let row = general_material_read_in_conn(conn, id)?;
-        let project = resolve_authorized_project(
+    // 归属项目由资料行反查：资源不存在与归属项目不可访问统一为「资源不可访问」。
+    read_snapshot(db, |conn| {
+        let row = general_material_read_in_conn(conn, id).map_err(hide_missing_resource)?;
+        let project = resource_owner_scope(resolve_authorized_project(
             conn,
             principal,
             &row.project_id,
             DomainKind::General,
             false,
-        )?;
+        ))?;
         Ok(serde_json::to_value(
             owned_material(conn, &project, id)?.summary(conn)?,
         )?)
@@ -544,15 +551,15 @@ pub fn rebuild_material_committed(
 
 /// REST 提交响应丢失后的恢复只读已提交资源，不执行第二次写入。
 pub fn rebuild_committed(db: &Db, principal: &Principal, id: &str) -> AppResult<serde_json::Value> {
-    db.with_read(|conn| {
-        let row = general_milestone_read_in_conn(conn, id)?;
-        let project = resolve_authorized_project(
+    read_snapshot(db, |conn| {
+        let row = general_milestone_read_in_conn(conn, id).map_err(hide_missing_resource)?;
+        let project = resource_owner_scope(resolve_authorized_project(
             conn,
             principal,
             &row.project_id,
             DomainKind::General,
             false,
-        )?;
+        ))?;
         let result = milestone_dto(conn, owned_milestone(conn, &project, id)?)?;
         Ok(serde_json::to_value(result)?)
     })

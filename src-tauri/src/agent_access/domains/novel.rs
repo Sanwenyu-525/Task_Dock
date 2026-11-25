@@ -20,14 +20,16 @@ use crate::commands::novel_workspace::{
 };
 use crate::commands::project_workspace::{
     chapter_project_id, novel_chapter_list_page_in_conn, novel_chapter_save_content_in_conn,
-    novel_chapter_updated_at, read_chapter, read_chapter_summary, NovelChapterSummary,
+    read_chapter_in_project, read_chapter_summary, read_chapter_summary_in_project,
+    NovelChapterSummary,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
 use super::policy::{
-    page_window, read_snapshot, resolve_authorized_project, resource_access_error,
+    hide_missing_resource, page_window, read_snapshot, resolve_authorized_project,
+    resource_owner_scope,
 };
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
@@ -157,7 +159,9 @@ pub fn list_chapters(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentChapterSummary>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 多条语句（授权、总数、页内容、每条 revision）必须来自同一 SQLite 快照，
+    // 否则会出现「旧正文 + 新 revision」，让旧版本的写请求通过乐观并发校验。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
         let (rows, total) =
@@ -177,15 +181,14 @@ pub fn get_chapter(
     project_ref: &str,
     chapter_id: &str,
 ) -> AppResult<AgentChapterSummary> {
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        // 权限与领域类型通过后，才反查真实归属，避免未授权探测。
-        let owner = chapter_project_id(conn, chapter_id)?;
-        if owner != project {
-            return Err(resource_access_error());
-        }
-        chapter_dto(conn, read_chapter_summary(conn, chapter_id)?)
+        // 项目作用域单条查询：不存在与跨项目都表现为「不可访问」，
+        // 外部主体无法用错误差异探测其他项目的章节。
+        let summary = read_chapter_summary_in_project(conn, &project, chapter_id)
+            .map_err(hide_missing_resource)?;
+        chapter_dto(conn, summary)
     })
 }
 
@@ -196,14 +199,11 @@ pub fn read_chapter_content(
     project_ref: &str,
     chapter_id: &str,
 ) -> AppResult<AgentChapterContent> {
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let owner = chapter_project_id(conn, chapter_id)?;
-        if owner != project {
-            return Err(resource_access_error());
-        }
-        let chapter = read_chapter(conn, chapter_id)?;
+        let chapter = read_chapter_in_project(conn, &project, chapter_id)
+            .map_err(hide_missing_resource)?;
         let snapshot = read_revision_snapshot(
             conn,
             "novel.chapter",
@@ -336,14 +336,18 @@ pub fn update_chapter_content_with_request(
 }
 
 /// REST 幂等恢复：只读已提交章节，重建 `{ summary, revision }`。
+///
+/// 章节由操作记录里的资源 ID 定位，归属项目因此是**服务端反查**得到的；
+/// 资源不存在、归属项目未授权都统一为「资源不可访问」，不回显项目 ID。
 pub fn rebuild_committed(
     db: &Db,
     principal: &Principal,
     chapter_id: &str,
 ) -> AppResult<serde_json::Value> {
-    db.with_read(|conn| {
-        let project = chapter_project_id(conn, chapter_id)?;
-        let (summary, revision) = recover_update(conn, principal, &project, chapter_id)?;
+    read_snapshot(db, |conn| {
+        let project = chapter_project_id(conn, chapter_id).map_err(hide_missing_resource)?;
+        let (summary, revision) =
+            resource_owner_scope(recover_update(conn, principal, &project, chapter_id))?;
         Ok(serde_json::json!({ "summary": summary, "revision": revision }))
     })
 }
@@ -357,11 +361,8 @@ fn recover_update(
 ) -> AppResult<(AgentChapterSummary, i64)> {
     let project =
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-    let owner = chapter_project_id(conn, chapter_id)?;
-    if owner != project {
-        return Err(resource_access_error());
-    }
-    let summary = read_chapter_summary(conn, chapter_id)?;
+    let summary = read_chapter_summary_in_project(conn, &project, chapter_id)
+        .map_err(hide_missing_resource)?;
     let snapshot = read_revision_snapshot(
         conn,
         "novel.chapter",
@@ -396,14 +397,12 @@ pub(crate) fn update_chapter_content_in_conn(
             MAX_CHAPTER_BYTES
         )));
     }
-    // 顺序固定：授权与领域类型通过后，才反查资源归属。
+    // 顺序固定：授权与领域类型通过后，才按项目作用域读取资源。
     let project =
         resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, true)?;
-    let owner = chapter_project_id(conn, chapter_id)?;
-    if owner != project {
-        return Err(resource_access_error());
-    }
-    let before = novel_chapter_updated_at(conn, chapter_id)?;
+    let before = read_chapter_summary_in_project(conn, &project, chapter_id)
+        .map_err(hide_missing_resource)?
+        .updated_at;
     let snapshot = read_revision_snapshot(conn, "novel.chapter", chapter_id, &before)?;
     if snapshot.revision != expected_revision {
         return Err(AppError::Conflict(format!(
@@ -423,12 +422,16 @@ pub(crate) fn update_chapter_content_in_conn(
         "",
     )?;
     guard.record_operation(conn, "novel.chapter", chapter_id)?;
+    // 刚写入的版本必须采用本次返回值，避免同一秒内多次写入时
+    // 快照口径与返回值不一致（不再额外读一次计数器）。
     let summary = read_chapter_summary(conn, chapter_id)?;
-    let mut dto = chapter_dto(conn, summary)?;
-    // `chapter_dto` 的 revision 来自版本快照；刚写入的版本必须采用本次返回值，
-    // 避免同一秒内多次写入时快照口径与返回值不一致。
-    dto.revision = revision;
-    Ok((dto, revision))
+    Ok((
+        AgentChapterSummary {
+            chapter: summary,
+            revision,
+        },
+        revision,
+    ))
 }
 
 /// 供读取响应附加版本信息（文档 §7.2）。
@@ -438,15 +441,12 @@ pub fn chapter_revision(
     project_ref: &str,
     chapter_id: &str,
 ) -> AppResult<super::revision::RevisionSnapshot> {
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let owner = chapter_project_id(conn, chapter_id)?;
-        if owner != project {
-            return Err(resource_access_error());
-        }
-        let updated_at = novel_chapter_updated_at(conn, chapter_id)?;
-        read_revision_snapshot(conn, "novel.chapter", chapter_id, &updated_at)
+        let summary = read_chapter_summary_in_project(conn, &project, chapter_id)
+            .map_err(hide_missing_resource)?;
+        read_revision_snapshot(conn, "novel.chapter", chapter_id, &summary.updated_at)
     })
 }
 

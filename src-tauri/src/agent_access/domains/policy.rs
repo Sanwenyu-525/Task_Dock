@@ -97,6 +97,29 @@ pub fn resource_access_error() -> AppError {
     AppError::Forbidden("资源不可访问".into())
 }
 
+/// 资源查询失败统一映射：`NotFound` 一律表现为「资源不可访问」。
+///
+/// 领域边界只映射「资源不存在」，版本冲突、校验失败与数据库错误必须原样返回，
+/// 否则会把真实的并发冲突误报成权限问题。
+pub(crate) fn hide_missing_resource(err: AppError) -> AppError {
+    match err {
+        AppError::NotFound(_) => resource_access_error(),
+        other => other,
+    }
+}
+
+/// 以资源**真实归属**反解项目时使用：资源不存在、归属项目未授权或已归档写入
+/// 都表现为「资源不可访问」，不回显归属项目 ID、项目名称或项目类型。
+///
+/// 只在「项目由服务端从资源反查」的路径上使用；请求自带项目 ID 的路径仍由
+/// `resolve_authorized_project` 直接返回原始错误，保留本机排查信息。
+pub(crate) fn resource_owner_scope<T>(result: AppResult<T>) -> AppResult<T> {
+    result.map_err(|err| match err {
+        AppError::NotFound(_) | AppError::Forbidden(_) => resource_access_error(),
+        other => other,
+    })
+}
+
 /// 领域统一分页窗口：默认 50，最大 200；offset 负数归零。
 pub fn page_window(limit: Option<i64>, offset: Option<i64>) -> (u32, u32) {
     let limit = limit.unwrap_or(50).clamp(1, 200) as u32;

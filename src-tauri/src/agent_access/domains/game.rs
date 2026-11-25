@@ -20,7 +20,8 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
 use super::policy::{
-    page_window, project_relative_path, resolve_authorized_project, resource_access_error,
+    page_window, project_relative_path, read_snapshot, resolve_authorized_project,
+    resource_access_error, resource_owner_scope,
 };
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
@@ -364,7 +365,8 @@ pub fn get_facts(
     principal: &Principal,
     project_ref: &str,
 ) -> AppResult<Option<AgentGameFact>> {
-    db.with_read(|conn| {
+    // 事实行与 revision 必须在同一快照，否则会返回「旧事实 + 新 revision」。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         game_project_facts_get_in_conn(conn, &project)?
@@ -381,7 +383,8 @@ pub fn list_assets(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentGameAsset>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    // 资源行、总数、关联事项状态与每条 revision 必须来自同一 SQLite 快照。
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         let root: String = conn.query_row(
@@ -406,7 +409,7 @@ pub fn list_builds(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentGameBuild>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         let (rows, total) = game_build_list_page_in_conn(conn, &project, limit, offset)?;
@@ -426,7 +429,7 @@ pub fn list_tests(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentGameTest>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    db.with_read(|conn| {
+    read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
         let (rows, total) = game_test_list_page_in_conn(conn, &project, limit, offset)?;
@@ -930,7 +933,9 @@ pub fn rebuild_committed(
     operation_id: &str,
     resource_id: &str,
 ) -> AppResult<serde_json::Value> {
-    db.with_read(|conn| {
+    // 归属由资源行反查，因此多条读语句必须同快照，且归属项目不可访问时
+    // 统一表现为「资源不可访问」，不回显其他项目 ID。
+    read_snapshot(db, |conn| {
         let table = match operation_id {
             "game.facts.confirm" => "game_project_facts",
             "game.asset.save" => "game_assets",
@@ -946,33 +951,22 @@ pub fn rebuild_committed(
             )
             .optional()?
             .ok_or_else(resource_access_error)?;
-        match operation_id {
-            "game.facts.confirm" => Ok(serde_json::json!(recover_facts(
-                conn,
-                principal,
-                &project,
-                resource_id
-            )?)),
-            "game.asset.save" => Ok(serde_json::json!(recover_asset(
-                conn,
-                principal,
-                &project,
-                resource_id
-            )?)),
-            "game.build.create" => Ok(serde_json::json!(recover_build(
-                conn,
-                principal,
-                &project,
-                resource_id
-            )?)),
-            "game.test.create" => Ok(serde_json::json!(recover_test(
-                conn,
-                principal,
-                &project,
-                resource_id
-            )?)),
+        let recovered = match operation_id {
+            "game.facts.confirm" => {
+                recover_facts(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
+            }
+            "game.asset.save" => {
+                recover_asset(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
+            }
+            "game.build.create" => {
+                recover_build(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
+            }
+            "game.test.create" => {
+                recover_test(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
+            }
             _ => unreachable!(),
-        }
+        };
+        resource_owner_scope(recovered)
     })
 }
 

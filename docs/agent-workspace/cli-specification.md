@@ -200,6 +200,20 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 注册 Agent 应为每次逻辑写入使用独立的 `--request-id`，遇到超时以原 ID 和原载荷重试。
 领域写入取得幂等执行权后才记录操作。重放已提交结果或收到在途冲突时，操作历史保留原记录。
 
+领域命令结构（与 `domain_cli.rs` 错误提示一致，五个组同一格式）：
+
+```text
+taskdock domain manifest|ops --project-id ID
+taskdock novel <chapter|character|worldview|ref> <action> --project-id ID
+taskdock comic <episode|shot|media|character|scene> <action> --project-id ID
+taskdock game <facts|asset|build|test> <action> --project-id ID
+taskdock general <milestone|material|stats> <action> --project-id ID
+taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID
+```
+
+`--project-id` 接受项目根 ID 或可解析到项目根的计划 ID。参数缺失、命令拼错或残留未知
+`--xxx` 都返回 `USAGE`（退出码 2），提示文本包含上述全部五组命令结构。
+
 ```powershell
 taskdock game facts confirm --project-id <游戏项目ID> --request-id <请求ID> --payload '{"engine":"godot","engine_version":""}' --json
 

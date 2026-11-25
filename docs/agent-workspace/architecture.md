@@ -84,6 +84,9 @@ DB ──export──▶ 文件（记录 exported_hash + exported_revision 到 a
 - 所有外部写要求 `base_revision`；不一致返回 409/`Conflict`，携带当前 revision。
 - MCP 已有工具保持 `expected_revision` 语义不变；新增工具沿用同一规则。
 - REST 写接口支持 `Idempotency-Key`：命中 `agent_request_cache` 直接返回首次结果。
+- 领域读取：单条 SQL 可直接 `db.with_read`；同一响应里有多条读语句（业务行 + 计数 +
+  revision + 关联状态）必须走 `domains::policy::read_snapshot`，见 §12.5。文件系统探测
+  一律在快照提交之后执行。
 
 ## 6. 上下文装配（Context Engine）
 
@@ -296,6 +299,32 @@ UI 命令层（`novel_chapter_save_impl`、`novel_chapter_save_content_impl`、
 `comic_media_save_impl`、`comic_media_adopt_impl`）通过 `revision::note_ui_write`
 在**同一业务事务**推进版本；因此即使 Agent 从未建立基线，首次 UI 修改后读取也是
 revision=1，而不是无基线 0。Agent 领域核心只调用 `_in_conn`，不会重复推进。
+
+### 12.5 多语句读取的快照规则（2026-11-25）
+
+**问题**：SQLite 自动提交模式下每条语句各自取得读快照。领域响应同时包含业务行与
+`revision` 时，读取之间可能有其他连接提交新数据，出现**旧正文 + 新 revision**。
+若客户端把这个 revision 当作 `expectedRevision` 写回，乐观并发校验会被绕过，
+覆盖其他 Agent 已提交的新数据。
+
+**规则**：
+
+1. 单条 SQL（`SELECT ... WHERE id=?`）→ 直接 `db.with_read`，不额外开事务。
+2. 同一响应里有多条读语句（业务行 + 总数 + 页内容 + revision + 关联事项状态）→
+   `domains::policy::read_snapshot`：在只读连接上开 `BEGIN DEFERRED`，全部语句共用一个
+   快照，读完 `COMMIT`。禁止在快照闭包里再调 `db.with_read` / `with_transaction`
+   （读连接池互斥，嵌套会自锁）。
+3. **文件系统探测必须在快照外**：先在快照内取业务行、`revision` 与项目根，提交后再
+   调用 `safe_file_ref` 逐级 `symlink_metadata`。不为 stat 文件长期占用只读快照。
+4. 写路径不变：`*_with_guard` / `*_with_request` 仍是**唯一**业务事务（`IMMEDIATE`），
+   事务内多条读语句本来就同快照，不额外包 `read_snapshot`，也不改变事务所有权。
+5. 归属项目由资源反查的重放路径（`rebuild_committed`）同样在快照内完成「资源行 →
+   项目 → 授权」，避免用两次读拼出不一致结论。
+
+**覆盖范围**：`novel`（章节列表/详情/正文/版本）、`comic`（剧集/分镜/素材/角色/场景）、
+`game`（事实/资源/构建/测试）、`general`（里程碑/资料/统计）、`development`
+（任务证据/构建追溯）与 `domain_import::current_revision`。并发回归用真实数据库文件 +
+两个独立 `Db` 连接验证，见 [测试计划](test-plan.md)。
 
 ## 游戏、通用、开发领域接入（2026-11-24）
 

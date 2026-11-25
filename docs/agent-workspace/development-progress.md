@@ -509,3 +509,57 @@ Windows 独立 CLI 在隔离 SQLite 数据库完成首次确认、条件更新�
 
 隔离 Rust 回归覆盖游戏领域、桌面命令、领域入口和文件导入，共 79 项通过。
 隔离前端的游戏资源面板 8 项组件测试通过。
+
+## 2026-11-25 Agent 领域读取快照与跨项目资源隔离（第二轮修复）
+
+### 根因与修复
+
+1. **读取快照不一致（P1-1）**：领域读取此前多处用 `db.with_read` 连续执行多条语句
+   （业务行、总数、页内容、revision、关联状态），SQLite 自动提交模式下每条语句各自取
+   快照，可能出现「旧正文 + 新 revision」，旧版本的写请求能通过乐观并发校验并覆盖
+   其他 Agent 已提交的数据。现在统一规则（架构文档 §12.5）：单条 SQL 保持 `with_read`；
+   多条语句一律走 `domains::policy::read_snapshot`（只读连接上的 `BEGIN DEFERRED` 快照）；
+   文件系统探测在快照提交后执行（漫剧 `media_dto` 不再持有连接）；写路径事务所有权不变。
+   覆盖 novel（列表/详情/正文/版本）、comic（剧集/分镜/素材/角色/场景）、game（事实/资源/
+   构建/测试）、general（里程碑/资料/统计）、development（任务证据）以及
+   `domain_import::current_revision`、领域重放与幂等恢复路径。
+2. **资源存在性泄露（P1-2）**：`chapter_project_id` / `read_media` 先按资源 ID 查找，
+   「不存在」与「属于其他项目」返回不同错误，外部 Agent 可据此探测其他项目的资源。
+   新增项目作用域查询 `read_chapter_summary_in_project` / `read_chapter_in_project` /
+   `read_media_in_project`；领域层统一映射 `NotFound → 资源不可访问`；由资源反查归属的
+   重放路径（novel/comic/game/general/development `rebuild_committed`）经
+   `resource_owner_scope` 统一，不回显归属项目 ID；漫剧列表按镜头/剧集过滤时同样不再
+   区分「不存在」与「跨项目」。
+3. **文件导入错误最小化**：`effective_import_project` 对注册 Agent 只返回统一错误——
+   资源不存在、归属其他项目、声明不一致、授权范围不匹配四种情况表现完全一致；
+   `check_import_project_scope` 不再回显目标项目 ID；创建类「借壳」与知识库归属校验
+   同步收紧（本机主体保留可排查的原始原因）。
+4. **CLI 使用说明**：`domain_cli.rs` 的错误提示补齐 game / general / development 五组
+   命令结构，并用单测锁定与实际参数解析一致；`cli-specification.md` 同步命令结构。
+
+### 文件范围
+
+`agent_access/domains/{novel,comic,game,general,development,policy,manifest,idempotency}.rs`、
+`agent_access/{domain_cli,domain_import,sync,permissions,mod}.rs`、
+`agent_access/tests_domain.rs`、新增 `agent_access/tests_domain_snapshot.rs`、
+`commands/{project_workspace,comic_workspace}.rs`（新增项目作用域读取），
+文档 5 份。未改动写事务所有权、revision 兼容规则、导入租约与 UI 命令。
+
+### 验证
+
+- `npm run cargo -- test --lib agent_access::`：**367 通过 / 0 失败**（基线 358 + 新增 9），
+  含 7 个真实双连接并发快照用例与 2 个真实 RegisteredAgent 资源隔离用例（错误码/403/
+  文案/零写入/零 committed Operation/无归属项目 ID 六类断言）。
+- `npm run cargo -- test --lib mcp::`：91 通过；5 个 `task_context_*` 失败均位于其他
+  Agent 未提交的 `capability/context.rs`（Skill 作用域）与新增测试（4 个为未提交新增），
+  与本轮改动无关（本轮未触碰 context/knowledge/skill 代码）。
+- `npm run arch:guard` / `arch:boundary` / `arch:deps`：与基线一致（报告模式，0 违规，
+  既有 ERROR-001/DUP-001/CIRC-001 基线项未变化）。
+- `npm run typecheck`：0 错误（本轮无前端改动；比较基线未见新增诊断）。
+
+### 未覆盖
+
+- Release 正式验收（安装包/升级）与真实 REST 服务端口联测未执行（本轮为 Dev 回归）。
+- `tests_v82_rest` 的 REST 服务用例在本轮合并运行中全部通过，但未单独重跑 HTTP 层性能。
+- 其他 Agent 在途改动（capability/context、knowledge）导致的 5 个 MCP 用例失败未处理，
+  归属其任务范围。
