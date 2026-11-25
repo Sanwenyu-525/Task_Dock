@@ -662,6 +662,25 @@ pub fn import_document(
     import_document_guarded(db, principal, doc, &store::NoGuard)
 }
 
+/// 文件入口提供真实工作空间和相对路径，禁止用文件声明补出策略上下文。
+pub(crate) fn import_file_document_guarded(
+    db: &Db,
+    principal: &Principal,
+    doc: &ParsedDocument,
+    workspace_row_id: &str,
+    rel_path: &str,
+    allow_review: bool,
+    guard: &dyn store::WriteGuard,
+) -> AppResult<String> {
+    if !domain_import::requires_project_policy(&doc.envelope.kind) {
+        return import_document_guarded(db, principal, doc, guard);
+    }
+    let policy_guard = perms::ImportPolicyGuard::new(
+        db, principal, workspace_row_id, rel_path, Capability::ProjectsWrite, allow_review, guard,
+    )?;
+    import_document_guarded(db, principal, doc, &policy_guard)
+}
+
 /// 带**事务内守卫**的导入（v82：租约 fencing）。
 ///
 /// `guard` 的 `check` / `complete` 与业务写入处于**同一个写事务**：
@@ -1325,7 +1344,7 @@ pub fn scan(db: &Db, actor: &Principal, row: &workspace::WorkspaceRow) -> AppRes
                 .unwrap_or_default(),
         );
         let guarded = operations::CompositeGuard::new(&lease_guard, &operation_guard);
-        match import_document_guarded(db, &import_principal, &doc, &guarded) {
+        match import_file_document_guarded(db, &import_principal, &doc, &row.id, &rel, false, &guarded) {
             Ok(message) => {
                 // 租约已在业务事务内置 ok（与业务数据同事务提交），此处无需再收尾。
                 report.imported += 1;
@@ -1619,7 +1638,7 @@ pub fn approve_import(
             .unwrap_or_default(),
     );
     let guarded = operations::CompositeGuard::new(&lease_guard, &operation_guard);
-    match import_document_guarded(db, &principal, &doc, &guarded) {
+    match import_file_document_guarded(db, &principal, &doc, &row.id, &request.rel_path, true, &guarded) {
         Ok(message) => {
             // 租约已在业务事务内置 ok（与业务数据同事务提交）。
             let note = if note.trim().is_empty() {
@@ -1953,9 +1972,23 @@ pub fn resolve_conflict(
         )));
     }
     let capability = capability_for_conflict(&conflict.resource_kind)?;
-    // 领域更新的资源 ID 是章节/素材，不是项目 ID：项目型能力的预检放到
-    // `import_document` 内用真实归属项目完成，避免拿资源 ID 当项目 ID 误拒。
-    if !domain_import::is_domain_kind(&conflict.resource_kind) {
+    // 保留数据库/忽略同样会解决冲突，外部主体必须按数据库里的真实资源归属授权。
+    // 本机仍允许处理已删除资源留下的冲突，不依赖外部文件存在或文件自称的项目。
+    if domain_import::is_domain_kind(&conflict.resource_kind) {
+        if principal.is_trusted_local() {
+            perms::require(db, principal, capability, "")?;
+        } else {
+            db.with_read(|conn| {
+                let project = domain_import::conflict_project_in_conn(
+                    conn, &conflict.resource_kind, &conflict.resource_id,
+                )?;
+                if let Some(grant) = principal.import.as_ref() {
+                    perms::check_import_project_scope(grant, &project)?;
+                }
+                perms::require_in_conn(conn, principal, capability, &project)
+            })?;
+        }
+    } else {
         perms::require(db, principal, capability, &conflict.resource_id)?;
     }
     let root = PathBuf::from(&row.root_path);
@@ -2016,7 +2049,10 @@ pub fn resolve_conflict(
                     db, importer.import.as_ref(), &doc.envelope.kind, &doc,
                 )?;
                 perms::require(db, principal, capability, &project)?;
-                import_document(db, &importer, &doc)?;
+                import_file_document_guarded(
+                    db, &importer, &doc, &row.id, &conflict.rel_path,
+                    principal.is_trusted_local(), &store::NoGuard,
+                )?;
             } else {
                 import_document(db, principal, &doc)?;
             }

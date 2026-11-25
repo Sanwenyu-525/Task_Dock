@@ -446,6 +446,7 @@ fn like_pattern(raw: &str) -> String {
     format!("%{escaped}%")
 }
 
+
 pub fn novel_character_list_impl(
     db: &Db,
     project_id: &str,
@@ -453,31 +454,65 @@ pub fn novel_character_list_impl(
 ) -> AppResult<Vec<NovelCharacter>> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
-        let keyword = query.map(|q| q.trim().to_string()).filter(|q| !q.is_empty());
-        let mut sql = format!(
-            "{CHARACTER_SELECT} WHERE project_id = ?1
-             ORDER BY sort_order, created_at, id
-             LIMIT {LIST_LIMIT}"
-        );
-        let mut values: Vec<String> = vec![project_id.to_string()];
-        if let Some(keyword) = &keyword {
-            values.push(like_pattern(keyword));
-            sql = format!(
-                "{CHARACTER_SELECT} WHERE project_id = ?1
-                 AND (name LIKE ?2 ESCAPE '\\' OR aliases LIKE ?2 ESCAPE '\\'
-                      OR tags LIKE ?2 ESCAPE '\\')
-                 ORDER BY sort_order, created_at, id
-                 LIMIT {LIST_LIMIT}"
-            );
-        }
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(values), row_to_character)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        let (sql, values) = novel_character_query(project_id, query);
+        novel_list_rows(conn, &format!("{sql} {NOVEL_MASTER_LIST_ORDER} LIMIT {LIST_LIMIT}"), &values, row_to_character)
     })
+}
+
+const NOVEL_MASTER_LIST_ORDER: &str = "ORDER BY sort_order, created_at, id";
+
+fn novel_list_rows<T>(
+    conn: &Connection,
+    sql: &str,
+    values: &[String],
+    map_row: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> AppResult<Vec<T>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(params_from_iter(values), map_row)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn novel_list_page<T>(
+    conn: &Connection,
+    sql: &str,
+    order: &str,
+    values: &[String],
+    window: (u32, u32),
+    map_row: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> AppResult<(Vec<T>, u32)> {
+    let (limit, offset) = window;
+    let total = conn.query_row(
+        &format!("SELECT COUNT(*) FROM ({sql})"),
+        params_from_iter(values),
+        |row| row.get(0),
+    )?;
+    let rows = novel_list_rows(
+        conn,
+        &format!("{sql} {order} LIMIT {limit} OFFSET {offset}"),
+        values,
+        map_row,
+    )?;
+    Ok((rows, total))
+}
+
+fn novel_character_query(project_id: &str, query: Option<&str>) -> (String, Vec<String>) {
+    let mut sql = format!("{CHARACTER_SELECT} WHERE project_id = ?1");
+    let mut values = vec![project_id.to_string()];
+    if let Some(keyword) = query.map(str::trim).filter(|value| !value.is_empty()) {
+        values.push(like_pattern(keyword));
+        sql.push_str(" AND (name LIKE ?2 ESCAPE '\\' OR aliases LIKE ?2 ESCAPE '\\' OR tags LIKE ?2 ESCAPE '\\')");
+    }
+    (sql, values)
+}
+
+pub(crate) fn novel_character_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    query: Option<&str>,
+    window: (u32, u32),
+) -> AppResult<(Vec<NovelCharacter>, u32)> {
+    let (sql, values) = novel_character_query(project_id, query);
+    novel_list_page(conn, &sql, NOVEL_MASTER_LIST_ORDER, &values, window, row_to_character)
 }
 
 pub fn novel_character_get_impl(db: &Db, id: &str) -> AppResult<NovelCharacter> {
@@ -836,6 +871,7 @@ const WORLDVIEW_SELECT: &str = "
     SELECT id, project_id, kind, name, description, tags, sort_order, created_at, updated_at
     FROM novel_worldview_entries";
 
+
 pub fn novel_worldview_list_impl(
     db: &Db,
     project_id: &str,
@@ -844,43 +880,41 @@ pub fn novel_worldview_list_impl(
 ) -> AppResult<Vec<NovelWorldviewEntry>> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
-        let kind = match kind {
-            Some(value) => Some(validate_enum(value, "设定类型", WORLDVIEW_KINDS)?),
-            None => None,
-        };
-        let keyword = query.map(|q| q.trim().to_string()).filter(|q| !q.is_empty());
-        let mut sql = format!(
-            "{WORLDVIEW_SELECT} WHERE project_id = ?1
-             ORDER BY sort_order, created_at, id LIMIT {LIST_LIMIT}"
-        );
-        let mut values: Vec<String> = vec![project_id.to_string()];
-        if let Some(kind) = &kind {
-            values.push(kind.clone());
-            sql = format!(
-                "{WORLDVIEW_SELECT} WHERE project_id = ?1 AND kind = ?2
-                 ORDER BY sort_order, created_at, id LIMIT {LIST_LIMIT}"
-            );
-        }
-        if let Some(keyword) = &keyword {
-            values.push(like_pattern(keyword));
-            let idx = values.len();
-            sql = format!(
-                "{WORLDVIEW_SELECT} WHERE project_id = ?1
-                 {kind_clause} AND (name LIKE ?{idx} ESCAPE '\\' OR description LIKE ?{idx} ESCAPE '\\'
-                      OR tags LIKE ?{idx} ESCAPE '\\')
-                 ORDER BY sort_order, created_at, id LIMIT {LIST_LIMIT}",
-                kind_clause = kind.is_some().then_some("AND kind = ?2").unwrap_or_default(),
-                idx = idx
-            );
-        }
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(values), row_to_worldview)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        let (sql, values) = novel_worldview_query(project_id, kind, query)?;
+        novel_list_rows(conn, &format!("{sql} {NOVEL_MASTER_LIST_ORDER} LIMIT {LIST_LIMIT}"), &values, row_to_worldview)
     })
+}
+
+fn novel_worldview_query(
+    project_id: &str,
+    kind: Option<&str>,
+    query: Option<&str>,
+) -> AppResult<(String, Vec<String>)> {
+    let mut sql = format!("{WORLDVIEW_SELECT} WHERE project_id = ?1");
+    let mut values = vec![project_id.to_string()];
+    if let Some(kind) = kind {
+        values.push(validate_enum(kind, "设定类型", WORLDVIEW_KINDS)?);
+        sql.push_str(" AND kind = ?2");
+    }
+    if let Some(keyword) = query.map(str::trim).filter(|value| !value.is_empty()) {
+        values.push(like_pattern(keyword));
+        let idx = values.len();
+        sql.push_str(&format!(
+            " AND (name LIKE ?{idx} ESCAPE '\\' OR description LIKE ?{idx} ESCAPE '\\' OR tags LIKE ?{idx} ESCAPE '\\')"
+        ));
+    }
+    Ok((sql, values))
+}
+
+pub(crate) fn novel_worldview_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    kind: Option<&str>,
+    query: Option<&str>,
+    window: (u32, u32),
+) -> AppResult<(Vec<NovelWorldviewEntry>, u32)> {
+    let (sql, values) = novel_worldview_query(project_id, kind, query)?;
+    novel_list_page(conn, &sql, NOVEL_MASTER_LIST_ORDER, &values, window, row_to_worldview)
 }
 
 pub fn novel_worldview_get_impl(db: &Db, id: &str) -> AppResult<NovelWorldviewEntry> {
@@ -1020,11 +1054,11 @@ const REF_SELECT: &str = "
     SELECT r.id, r.project_id, r.entity_type, r.entity_id, r.chapter_id, r.note, r.created_at,
            c.title AS chapter_title,
            COALESCE(
-             (SELECT name FROM novel_characters WHERE id = r.entity_id),
-             (SELECT name FROM novel_worldview_entries WHERE id = r.entity_id)
+             (SELECT name FROM novel_characters WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'character'),
+             (SELECT name FROM novel_worldview_entries WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'worldview')
            ) AS entity_name
     FROM novel_entity_refs r
-    LEFT JOIN novel_chapters c ON c.id = r.chapter_id";
+    LEFT JOIN novel_chapters c ON c.id = r.chapter_id AND c.project_id = r.project_id";
 
 pub fn novel_entity_ref_list_impl(
     db: &Db,
@@ -1034,30 +1068,44 @@ pub fn novel_entity_ref_list_impl(
 ) -> AppResult<Vec<NovelEntityRef>> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
-        let entity_type = match entity_type {
-            Some(value) => Some(validate_enum(value, "实体类型", ENTITY_TYPES)?),
-            None => None,
-        };
-        let mut sql = format!("{REF_SELECT} WHERE r.project_id = ?1");
-        let mut values: Vec<String> = vec![project_id.to_string()];
-        if let Some(et) = &entity_type {
-            values.push(et.clone());
-            sql.push_str(" AND r.entity_type = ?2");
-        }
-        if let Some(eid) = entity_id {
-            values.push(eid.trim().to_string());
-            let idx = values.len();
-            sql.push_str(&format!(" AND r.entity_id = ?{idx}"));
-        }
+        let (mut sql, values) = novel_ref_query(project_id, entity_type, entity_id)?;
         sql.push_str(" ORDER BY r.created_at, r.id");
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(values), row_to_ref)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        novel_list_rows(conn, &sql, &values, row_to_ref)
     })
+}
+
+fn novel_ref_query(
+    project_id: &str,
+    entity_type: Option<&str>,
+    entity_id: Option<&str>,
+) -> AppResult<(String, Vec<String>)> {
+    let entity_type = match entity_type {
+        Some(value) => Some(validate_enum(value, "实体类型", ENTITY_TYPES)?),
+        None => None,
+    };
+    let mut sql = format!("{REF_SELECT} WHERE r.project_id = ?1");
+    let mut values: Vec<String> = vec![project_id.to_string()];
+    if let Some(et) = &entity_type {
+        values.push(et.clone());
+        sql.push_str(" AND r.entity_type = ?2");
+    }
+    if let Some(eid) = entity_id {
+        values.push(eid.trim().to_string());
+        let idx = values.len();
+        sql.push_str(&format!(" AND r.entity_id = ?{idx}"));
+    }
+    Ok((sql, values))
+}
+
+pub(crate) fn novel_entity_ref_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    entity_type: Option<&str>,
+    entity_id: Option<&str>,
+    window: (u32, u32),
+) -> AppResult<(Vec<NovelEntityRef>, u32)> {
+    let (sql, values) = novel_ref_query(project_id, entity_type, entity_id)?;
+    novel_list_page(conn, &sql, "ORDER BY r.created_at, r.id", &values, window, row_to_ref)
 }
 
 pub fn novel_entity_ref_add_impl(

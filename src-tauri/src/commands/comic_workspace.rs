@@ -1957,20 +1957,38 @@ pub fn comic_character_list_impl(
 ) -> AppResult<Vec<ComicCharacter>> {
     db.with_read(|conn| {
         ensure_comic_project(conn, project_id, false)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, name, role, description, ref_image_path, sort_order,
-                    created_at, updated_at
-             FROM comic_characters WHERE project_id = ?1
-             ORDER BY sort_order, created_at, id
-             LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![project_id, MAX_LIST_ROWS], row_to_character)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        read_character_page(conn, project_id, MAX_LIST_ROWS as u32, 0)
     })
+}
+
+fn read_character_page(
+    conn: &Connection,
+    project_id: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<Vec<ComicCharacter>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, name, role, description, ref_image_path, sort_order,
+                created_at, updated_at
+         FROM comic_characters WHERE project_id = ?1
+         ORDER BY sort_order, created_at, id LIMIT ?2 OFFSET ?3",
+    )?;
+    let rows = stmt.query_map(params![project_id, limit, offset], row_to_character)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub(crate) fn comic_character_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<(Vec<ComicCharacter>, u32)> {
+    let total = conn.query_row(
+        "SELECT COUNT(*) FROM comic_characters WHERE project_id = ?1",
+        [project_id],
+        |row| row.get(0),
+    )?;
+    Ok((read_character_page(conn, project_id, limit, offset)?, total))
 }
 
 pub fn comic_character_save_impl(
@@ -2375,20 +2393,38 @@ fn read_scene(conn: &Connection, id: &str) -> AppResult<ComicScene> {
 pub fn comic_scene_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<ComicScene>> {
     db.with_read(|conn| {
         ensure_comic_project(conn, project_id, false)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, name, description, ref_image_path, sort_order,
-                    created_at, updated_at
-             FROM comic_scenes WHERE project_id = ?1
-             ORDER BY sort_order, created_at, id
-             LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![project_id, MAX_LIST_ROWS], row_to_scene)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        read_scene_page(conn, project_id, MAX_LIST_ROWS as u32, 0)
     })
+}
+
+fn read_scene_page(
+    conn: &Connection,
+    project_id: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<Vec<ComicScene>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, name, description, ref_image_path, sort_order,
+                created_at, updated_at
+         FROM comic_scenes WHERE project_id = ?1
+         ORDER BY sort_order, created_at, id LIMIT ?2 OFFSET ?3",
+    )?;
+    let rows = stmt.query_map(params![project_id, limit, offset], row_to_scene)?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub(crate) fn comic_scene_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    limit: u32,
+    offset: u32,
+) -> AppResult<(Vec<ComicScene>, u32)> {
+    let total = conn.query_row(
+        "SELECT COUNT(*) FROM comic_scenes WHERE project_id = ?1",
+        [project_id],
+        |row| row.get(0),
+    )?;
+    Ok((read_scene_page(conn, project_id, limit, offset)?, total))
 }
 
 pub fn comic_scene_save_impl(

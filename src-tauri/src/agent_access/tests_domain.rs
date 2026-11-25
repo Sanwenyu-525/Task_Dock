@@ -294,6 +294,116 @@ fn novel_and_comic_reference_reads_do_not_reenter_the_database_lock() {
     worker.join().unwrap();
 }
 
+#[test]
+fn reference_lists_page_beyond_desktop_limits_with_filtered_totals() {
+    let db = memdb();
+    let novel_id = seed_project(&db, "novel", "active", "");
+    let comic_id = seed_project(&db, "ai_comic", "active", "");
+    seed_chapter(&db, &novel_id, "ref-page-chapter", "");
+    db.with_transaction(|conn| {
+        for index in 0..203 {
+            let character = format!("hero-{index:03}");
+            conn.execute(
+                "INSERT INTO novel_characters (id, project_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, '入选_人物', ?3, '2026-11-25', '2026-11-25')",
+                rusqlite::params![character, novel_id, index],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_entity_refs (id, project_id, entity_type, entity_id, chapter_id, created_at)
+                 VALUES (?1, ?2, 'character', ?1, 'ref-page-chapter', '2026-11-25')",
+                rusqlite::params![character, novel_id],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_worldview_entries (id, project_id, kind, name, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, 'location', '入选_设定', ?3, '2026-11-25', '2026-11-25')",
+                rusqlite::params![format!("world-{index:03}"), novel_id, index],
+            )?;
+            let comic_row = format!("comic-{index:03}");
+            conn.execute(
+                "INSERT INTO comic_characters (id, project_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, '角色', ?3, '2026-11-25', '2026-11-25')",
+                rusqlite::params![comic_row, comic_id, index],
+            )?;
+            conn.execute(
+                "INSERT INTO comic_scenes (id, project_id, name, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, '场景', ?3, '2026-11-25', '2026-11-25')",
+                rusqlite::params![comic_row, comic_id, index],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO novel_characters (id, project_id, name, sort_order, created_at, updated_at)
+             VALUES ('excluded', ?1, '入选X人物', 0, '2026-11-25', '2026-11-25')",
+            [&novel_id],
+        )?;
+        conn.execute(
+            "INSERT INTO novel_worldview_entries (id, project_id, kind, name, sort_order, created_at, updated_at)
+             VALUES ('excluded', ?1, 'faction', '入选_设定', 0, '2026-11-25', '2026-11-25')",
+            [&novel_id],
+        )?;
+        Ok(())
+    }).unwrap();
+    let local = Principal::local(Source::Cli);
+    let assert_page = |page: super::Page| {
+        assert_eq!(page.total, 203);
+        assert_eq!(page.next_offset, Some(202));
+    };
+    let (rows, page) = novel::list_characters(&db, &local, &novel_id, Some("入选_"), Some(2), Some(200)).unwrap();
+    assert_eq!(rows[0].id, "hero-200");
+    assert_eq!(rows.len(), 2);
+    assert_page(page);
+    let (rows, page) = novel::list_worldview(&db, &local, &novel_id, Some("location"), Some("入选_"), Some(2), Some(200)).unwrap();
+    assert_eq!(rows[0].id, "world-200");
+    assert_page(page);
+    let (rows, page) = novel::list_refs(&db, &local, &novel_id, Some("character"), None, Some(2), Some(200)).unwrap();
+    assert_eq!(rows[0].id, "hero-200");
+    assert_page(page);
+    let (rows, page) = comic::list_characters(&db, &local, &comic_id, Some(2), Some(200)).unwrap();
+    assert_eq!(rows[0].id, "comic-200");
+    assert_page(page);
+    let (rows, page) = comic::list_scenes(&db, &local, &comic_id, Some(2), Some(200)).unwrap();
+    assert_eq!(rows[0].id, "comic-200");
+    assert_page(page);
+    let (rows, page) = comic::list_scenes(&db, &local, &comic_id, Some(2), Some(500)).unwrap();
+    assert!(rows.is_empty());
+    assert_eq!(page.total, 203);
+    assert_eq!(page.next_offset, None);
+}
+
+#[test]
+fn novel_reference_labels_omit_unowned_and_mismatched_entity_names() {
+    let db = memdb();
+    let owned = seed_project(&db, "novel", "active", "");
+    let other = seed_project(&db, "novel", "active", "");
+    seed_chapter(&db, &owned, "ref-own-chapter", "");
+    seed_chapter(&db, &other, "ref-other-chapter", "");
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO novel_characters (id, project_id, name, created_at, updated_at)
+             VALUES ('poly-entity', ?1, '他处角色', '2026-11-25', '2026-11-25')",
+            [&other],
+        )?;
+        conn.execute(
+            "INSERT INTO novel_worldview_entries (id, project_id, kind, name, created_at, updated_at)
+             VALUES ('poly-entity', ?1, 'location', '本项目设定', '2026-11-25', '2026-11-25')",
+            [&owned],
+        )?;
+        conn.execute(
+            "INSERT INTO novel_entity_refs (id, project_id, entity_type, entity_id, chapter_id, created_at) VALUES
+             ('foreign-labels', ?1, 'character', 'poly-entity', 'ref-other-chapter', '2026-11-25'),
+             ('own-label', ?1, 'worldview', 'poly-entity', 'ref-own-chapter', '2026-11-25')",
+            [&owned],
+        )?;
+        Ok(())
+    }).unwrap();
+    let (principal, _) = agent(&db, "reference-ownership", "project_rw", &["projects.read"], &[&owned]);
+    let (rows, _) = novel::list_refs(&db, &principal, &owned, None, None, None, None).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].id, "foreign-labels");
+    assert!(rows[0].entity_name.is_empty());
+    assert!(rows[0].chapter_title.is_empty());
+    assert_eq!(rows[1].entity_name, "本项目设定");
+}
+
 // ── MCP 写事务：死锁、幂等、Operation、失败回滚 ────────────────────
 
 #[test]

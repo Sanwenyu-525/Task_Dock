@@ -198,6 +198,7 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 游戏、通用、开发命令见[功能矩阵](feature-matrix.md)。读取列表用 `--limit` 和 `--offset`。
 新增写命令用 `--payload JSON`，对象字段与 [REST 请求体](rest-api-specification.md)一致。
 注册 Agent 应为每次逻辑写入使用独立的 `--request-id`，遇到超时以原 ID 和原载荷重试。
+领域写入取得幂等执行权后才记录操作。重放已提交结果或收到在途冲突时，操作历史保留原记录。
 
 ```powershell
 taskdock general milestone save --project-id <项目ID> --request-id <请求ID> --payload '{"title":"完成首轮评审"}' --json

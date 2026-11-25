@@ -3,8 +3,8 @@
 //! CLI 只做参数解析与结果封装，全部业务调用走 `agent_access::domains`，
 //! 不自行访问业务表。操作 ID 与注册中心一致。
 //!
-//! 事务所有权：CLI 外层已经创建唯一 Operation 并持有 `OperationGuard`；
-//! 本模块把该守卫传入领域写事务，禁止再创建第二份 Operation 或随机 requestId。
+//! 注册 Agent 的领域写入先取得幂等占位，再由领域幂等包装创建 Operation。
+//! 本机 CLI 沿用外层 `OperationGuard`。两条路径沿用入口的 requestId。
 
 use serde::Serialize;
 use serde_json::{json, Value};

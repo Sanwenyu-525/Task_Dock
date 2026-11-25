@@ -175,6 +175,27 @@ pub fn resource_project(
     })
 }
 
+/// 冲突入口只信任记录中的资源 ID，再由业务表反查真实归属。
+pub(crate) fn conflict_project_in_conn(
+    conn: &rusqlite::Connection,
+    kind: &str,
+    resource_id: &str,
+) -> AppResult<String> {
+    let table = match kind {
+        "novel.chapter.content.update" => "novel_chapters",
+        "comic.media.update" | "comic.media.adopt" => "comic_media_versions",
+        "general.milestone.save" => "general_milestones",
+        "game.build.create" => "game_builds",
+        "game.test.create" => "game_tests",
+        "development.task_link.create" => "dws_task_links",
+        _ => return Err(super::domains::resource_access_error()),
+    };
+    match owner_project_id(conn, table, resource_id) {
+        Err(AppError::NotFound(_)) => Err(super::domains::resource_access_error()),
+        result => result,
+    }
+}
+
 /// 审计/冲突记录用的真实资源 ID（章节或素材版本）。
 pub fn resource_id(doc: &ParsedDocument) -> String {
     resource_id_of(doc, doc.envelope.kind.as_str())
@@ -460,7 +481,7 @@ mod tests {
     use super::*;
     use crate::agent_access::{permissions, sync, workspace, Source};
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// 临时工作空间 + 内存库（完整扫描路径需要真实目录与 marker）。
     struct Fixture {
@@ -1009,11 +1030,181 @@ mod tests {
         let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
         assert_eq!(conflict.resource_id, rows[0].id);
         assert_eq!(conflict.db_revision, 2);
+        fx.policy(permissions::ImportMode::Review, &["projects.write"], &project);
+        let agent = crate::mcp::auth::create_agent(&fx.db, "review-conflict-agent", "冲突审核").unwrap();
+        crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
+        crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &project).unwrap();
+        crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
+        let external = Principal::agent(agent.info.id, agent.info.agent_id, Source::Rest);
+        assert!(sync::resolve_conflict(&fx.db, &external, &conflict.id, "file").is_err(), "外部 Agent 不能代替本机审核 review 策略");
+        assert_eq!(store::get_conflict(&fx.db, &conflict.id).unwrap().status, "open");
         sync::resolve_conflict(&fx.db, &principal, &conflict.id, "file").unwrap();
         let (final_rows, _) = general::list_milestones(&fx.db, &principal, &project, None, None).unwrap();
         assert_eq!(final_rows.len(), 1);
         assert_eq!(final_rows[0].revision, 3);
         assert_eq!(final_rows[0].title, "人工接受外部版本");
+    }
+
+    #[test]
+    fn explicit_file_writes_recheck_policy_inside_each_business_transaction() {
+        struct RevokePolicy;
+        impl WriteGuard for RevokePolicy {
+            fn check(&self, conn: &rusqlite::Connection) -> AppResult<()> {
+                conn.execute("UPDATE agent_import_policies SET mode='off'", [])?;
+                Ok(())
+            }
+            fn complete(&self, _: &rusqlite::Connection) -> AppResult<()> {
+                panic!("授权失效不能提交租约或操作记录")
+            }
+        }
+        for (kind, project_kind, payload) in [
+            ("game.build.create", "game", game_build_payload()),
+            ("game.test.create", "game", serde_json::json!({"title":"回归","result":"passed"})),
+            ("general.milestone.save", "general", serde_json::json!({"title":"里程碑"})),
+            ("development.task_link.create", "development", serde_json::json!({"task_id":"task","acceptance_record_id":"record"})),
+        ] {
+            let fx = Fixture::new("policy-in-transaction");
+            let project = fx.project(project_kind, "active");
+            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+            let row = workspace::active(&fx.db).unwrap().unwrap();
+            let rel = "inbox/write.json";
+            let principal = match permissions::authorize_file_import(
+                &fx.db, &row.id, rel, &permissions::ImportIdentity::Unknown,
+                Capability::ProjectsWrite, "",
+            ).unwrap() {
+                permissions::FileImportDecision::Allowed(principal) => principal,
+                decision => panic!("预授权失败: {decision:?}"),
+            };
+            let doc = sync::parse_external_document(
+                &game_envelope(kind, None, payload), Path::new("write.json"),
+            ).unwrap();
+            let err = sync::import_file_document_guarded(
+                &fx.db, &principal, &doc, &row.id, rel, false, &RevokePolicy,
+            ).unwrap_err();
+            assert!(err.user_message().contains("策略已变化"), "{kind}: {err}");
+            fx.db.with_read(|conn| {
+                for table in ["game_builds", "game_tests", "general_milestones", "dws_task_links", "agent_resource_revisions"] {
+                    let count: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
+                    assert_eq!(count, 0, "{kind}: {table} 不得写入");
+                }
+                let mode: String = conn.query_row("SELECT mode FROM agent_import_policies", [], |r| r.get(0))?;
+                assert_eq!(mode, "trusted", "事务内策略变动也应回滚");
+                Ok(())
+            }).unwrap();
+        }
+    }
+
+    #[test]
+    fn file_policy_snapshot_rejects_rewrite_and_more_specific_policy() {
+        for sql in [
+            "DELETE FROM agent_import_policies",
+            "UPDATE agent_import_policies SET mode='off'",
+            "UPDATE agent_import_policies SET mode='review'",
+            "UPDATE agent_import_policies SET capabilities='[\"tasks.write\"]'",
+            "UPDATE agent_import_policies SET project_id='other-project'",
+            "UPDATE agent_import_policies SET updated_at='changed-after-authorization'",
+            "INSERT INTO agent_import_policies (id,workspace_row_id,rel_dir,mode,agent_row_id,capabilities,project_id,created_at,updated_at)
+             SELECT 'narrower',workspace_row_id,'inbox/nested',mode,agent_row_id,capabilities,project_id,created_at,updated_at FROM agent_import_policies",
+        ] {
+            let fx = Fixture::new("policy-snapshot");
+            let project = fx.project("game", "active");
+            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+            let row = workspace::active(&fx.db).unwrap().unwrap();
+            let rel = "inbox/nested/build.json";
+            let principal = permissions::explicit_domain_write_principal(
+                &fx.db, &row.id, rel, &permissions::ImportIdentity::Unknown,
+                Capability::ProjectsWrite, "", "本机审批",
+            ).unwrap();
+            let guard = permissions::ImportPolicyGuard::new(
+                &fx.db, &principal, &row.id, rel, Capability::ProjectsWrite, true, &store::NoGuard,
+            ).unwrap();
+            fx.db.with_conn(|conn| { conn.execute(sql, [])?; Ok(()) }).unwrap();
+            let err = fx.db.with_transaction(|conn| guard.check(conn)).unwrap_err();
+            assert!(matches!(err, AppError::Agent(_) | AppError::Forbidden(_)), "{sql}: {err}");
+        }
+    }
+
+    #[test]
+    fn file_policy_guard_rechecks_bound_agent_inside_business_transaction() {
+        struct RevokeAgent;
+        impl WriteGuard for RevokeAgent {
+            fn check(&self, conn: &rusqlite::Connection) -> AppResult<()> {
+                conn.execute("UPDATE mcp_agents SET revoked_at='2026-11-25'", [])?;
+                Ok(())
+            }
+            fn complete(&self, _: &rusqlite::Connection) -> AppResult<()> {
+                panic!("已撤销 Agent 不能提交")
+            }
+        }
+        let fx = Fixture::new("agent-revoked-in-transaction");
+        let project = fx.project("game", "active");
+        let agent = crate::mcp::auth::create_agent(&fx.db, "bound-agent", "文件导入").unwrap();
+        crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
+        crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &project).unwrap();
+        crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
+        let row = workspace::active(&fx.db).unwrap().unwrap();
+        permissions::upsert_import_authorization(
+            &fx.db, &row.id, "inbox", permissions::ImportMode::Trusted,
+            Some(&agent.info.id), &["projects.write".into()], &project,
+        ).unwrap();
+        let principal = permissions::explicit_domain_write_principal(
+            &fx.db, &row.id, "inbox/build.json", &permissions::ImportIdentity::Unknown,
+            Capability::ProjectsWrite, "", "policy",
+        ).unwrap();
+        let doc = sync::parse_external_document(
+            &game_envelope("game.build.create", None, game_build_payload()), Path::new("build.json"),
+        ).unwrap();
+        assert!(sync::import_file_document_guarded(
+            &fx.db, &principal, &doc, &row.id, "inbox/build.json", false, &RevokeAgent,
+        ).is_err());
+        assert_eq!(game_counts(&fx), (0, 0));
+    }
+
+    #[test]
+    fn domain_conflict_db_and_dismiss_require_real_resource_project_for_external_agent() {
+        for resolution in ["db", "dismiss"] {
+            let fx = Fixture::new("conflict-project-authorization");
+            let own = fx.project("novel", "active");
+            let other = fx.project("novel", "active");
+            fx.chapter(&other, "chapter");
+            fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &other);
+            let rel = fx.write("chapter.md", &markdown_chapter("chapter", &other, 99, "外部正文"));
+            assert_eq!(fx.scan().conflicts, 1);
+            let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
+            let agent = crate::mcp::auth::create_agent(&fx.db, "conflict-agent", "冲突测试").unwrap();
+            crate::mcp::auth::set_agent_scope(&fx.db, &agent.info.id, "project_rw").unwrap();
+            crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &own).unwrap();
+            crate::mcp::permissions::grant(&fx.db, &agent.info.id, "projects.write", "").unwrap();
+            let principal = Principal::agent(agent.info.id.clone(), agent.info.agent_id, Source::Rest);
+            // 伪造文件归属也不能把真实章节移入自己有权访问的项目。
+            fs::write(fx.root.join(&rel), markdown_chapter("chapter", &own, 99, "冒充归属")).unwrap();
+            assert!(sync::resolve_conflict(&fx.db, &principal, &conflict.id, resolution).is_err());
+            assert!(fx.root.join(&rel).exists(), "越权保留数据库不能删除文件");
+            assert_eq!(store::get_conflict(&fx.db, &conflict.id).unwrap().status, "open");
+            crate::mcp::auth::grant_project(&fx.db, &agent.info.id, &other).unwrap();
+            assert!(sync::resolve_conflict(&fx.db, &principal, &conflict.id, resolution).is_ok());
+        }
+    }
+
+    #[test]
+    fn local_user_can_dismiss_domain_conflict_after_resource_deleted() {
+        let fx = Fixture::new("local-deleted-conflict");
+        let project = fx.project("novel", "active");
+        fx.chapter(&project, "chapter");
+        fx.policy(permissions::ImportMode::Trusted, &["projects.write"], &project);
+        let rel_path = fx.write("chapter.md", &markdown_chapter("chapter", &project, 99, "外部正文"));
+        assert_eq!(fx.scan().conflicts, 1);
+        let conflict = sync::list_conflicts(&fx.db).unwrap().remove(0);
+        fx.db.with_conn(|conn| { conn.execute("DELETE FROM novel_chapters WHERE id='chapter'", [])?; Ok(()) }).unwrap();
+        let mut read_only = Principal::local(Source::Cli);
+        read_only.read_only = true;
+        for resolution in ["db", "file", "dismiss"] {
+            let error = sync::resolve_conflict(&fx.db, &read_only, &conflict.id, resolution).unwrap_err();
+            assert_eq!(super::super::error_code(&error), "FORBIDDEN");
+        }
+        assert!(fx.root.join(rel_path).is_file());
+        let result = sync::resolve_conflict(&fx.db, &Principal::local(Source::Ui), &conflict.id, "dismiss").unwrap();
+        assert_eq!(result.status, "dismissed");
     }
 
     #[test]

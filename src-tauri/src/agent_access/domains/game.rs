@@ -1,7 +1,7 @@
 //! 游戏领域的登记数据能力；不执行引擎、构建、测试或读取登记文件。
 //! 写核心复用 Game 命令层，在入口持有的同一事务内完成归属、版本和操作记录。
 
-use std::path::{Component, Path};
+use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, resolve_authorized_project, resource_access_error};
+use super::policy::{page_window, project_relative_path, resolve_authorized_project, resource_access_error};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
@@ -203,43 +203,6 @@ pub struct AgentGameTest {
     pub revision: i64,
 }
 
-fn safe_relative_path(root: &str, raw: &str) -> Option<String> {
-    let root = Path::new(root);
-    let file = Path::new(raw);
-    if !root.is_absolute() || !file.is_absolute() {
-        return None;
-    }
-    let root: Vec<_> = root.components().collect();
-    let file: Vec<_> = file.components().collect();
-    if file.len() <= root.len()
-        || root
-            .iter()
-            .chain(file.iter())
-            .any(|c| matches!(c, Component::ParentDir))
-    {
-        return None;
-    }
-    for (a, b) in root.iter().zip(file.iter()) {
-        let equal = if cfg!(windows) {
-            a.as_os_str().to_string_lossy().to_lowercase()
-                == b.as_os_str().to_string_lossy().to_lowercase()
-        } else {
-            a == b
-        };
-        if !equal {
-            return None;
-        }
-    }
-    file[root.len()..]
-        .iter()
-        .map(|c| match c {
-            Component::Normal(value) => Some(value.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(|parts| parts.join("/"))
-}
-
 fn linked_item(conn: &Connection, project: &str, id: Option<String>) -> AppResult<Option<String>> {
     let Some(id) = id else {
         return Ok(None);
@@ -255,7 +218,7 @@ fn linked_item(conn: &Connection, project: &str, id: Option<String>) -> AppResul
 fn asset_dto(conn: &Connection, root: &str, row: GameAsset) -> AppResult<AgentGameAsset> {
     let revision = read_revision_snapshot(conn, "game.asset", &row.id, &row.updated_at)?.revision;
     Ok(AgentGameAsset {
-        relative_path: safe_relative_path(root, &row.path),
+        relative_path: project_relative_path(Path::new(root), Path::new(&row.path)),
         item_id: linked_item(conn, &row.project_id, row.item_id)?,
         id: row.id,
         project_id: row.project_id,
@@ -898,13 +861,12 @@ mod tests {
         let child = root.join("Assets/tree.glb");
         let traversal = root.join("..").join("private.glb");
         let sibling = root.with_file_name("game-root-other").join("private.glb");
-        let root_str = root.to_string_lossy();
         assert_eq!(
-            safe_relative_path(&root_str, &child.to_string_lossy()).as_deref(),
+            project_relative_path(&root, &child).as_deref(),
             Some("Assets/tree.glb")
         );
-        assert!(safe_relative_path(&root_str, &traversal.to_string_lossy()).is_none());
-        assert!(safe_relative_path(&root_str, &sibling.to_string_lossy()).is_none());
+        assert!(project_relative_path(&root, &traversal).is_none());
+        assert!(project_relative_path(&root, &sibling).is_none());
     }
 
     #[test]

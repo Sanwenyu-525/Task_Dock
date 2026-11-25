@@ -15,7 +15,7 @@ use serde::Serialize;
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
 use crate::commands::novel_workspace::{
-    novel_character_list_impl, novel_entity_ref_list_impl, novel_worldview_list_impl,
+    novel_character_list_page_in_conn, novel_entity_ref_list_page_in_conn, novel_worldview_list_page_in_conn,
     NovelCharacter, NovelEntityRef, NovelWorldviewEntry,
 };
 use crate::commands::project_workspace::{
@@ -27,7 +27,7 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
 use super::policy::{
-    page_window, resolve_authorized_project, resource_access_error,
+    page_window, read_snapshot, resolve_authorized_project, resource_access_error,
 };
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
@@ -148,17 +148,6 @@ fn chapter_dto(conn: &Connection, chapter: NovelChapterSummary) -> AppResult<Age
     })
 }
 
-fn paginate<T>(items: Vec<T>, limit: u32, offset: u32) -> (Vec<T>, Page) {
-    let total = items.len() as u32;
-    let page = Page::new(limit, offset, total);
-    let out = items
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
-        .collect();
-    (out, page)
-}
-
 /// 列表只返回摘要（不返回正文），符合文档 §9.1「禁止一次性读取整本小说正文」。
 pub fn list_chapters(
     db: &Db,
@@ -239,10 +228,11 @@ pub fn list_characters(
     offset: Option<i64>,
 ) -> AppResult<(Vec<NovelCharacter>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    let project = db.with_read(|conn| {
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)
-    })?;
-    Ok(paginate(novel_character_list_impl(db, &project, query)?, limit, offset))
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        let (rows, total) = novel_character_list_page_in_conn(conn, &project, query, (limit, offset))?;
+        Ok((rows, Page::new(limit, offset, total)))
+    })
 }
 
 pub fn list_worldview(
@@ -255,10 +245,11 @@ pub fn list_worldview(
     offset: Option<i64>,
 ) -> AppResult<(Vec<NovelWorldviewEntry>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    let project = db.with_read(|conn| {
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)
-    })?;
-    Ok(paginate(novel_worldview_list_impl(db, &project, kind, query)?, limit, offset))
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        let (rows, total) = novel_worldview_list_page_in_conn(conn, &project, kind, query, (limit, offset))?;
+        Ok((rows, Page::new(limit, offset, total)))
+    })
 }
 
 pub fn list_refs(
@@ -271,11 +262,11 @@ pub fn list_refs(
     offset: Option<i64>,
 ) -> AppResult<(Vec<NovelEntityRef>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    let project = db.with_read(|conn| {
-        resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)
-    })?;
-    // Agent 侧暂不按章节筛选，保持原有「按实体」语义（章节筛选只给桌面 UI 用）。
-    Ok(paginate(novel_entity_ref_list_impl(db, &project, entity_type, entity_id, None)?, limit, offset))
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        let (rows, total) = novel_entity_ref_list_page_in_conn(conn, &project, entity_type, entity_id, (limit, offset))?;
+        Ok((rows, Page::new(limit, offset, total)))
+    })
 }
 
 /// 正文更新（REST / 独立调用）：入口已持有守卫，本函数负责唯一业务事务。

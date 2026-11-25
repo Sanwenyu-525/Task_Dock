@@ -256,24 +256,24 @@ Agent 侧所有「项目」引用统一解析到 `workspace_projects.id`：
 3. 在**调用方传入的 Connection** 上读取 revision、推进 revision、登记操作；
 4. 组装 Agent 专用 DTO（最小化字段、相对路径、revision/updatedAt）。
 
-领域层提供三种显式入口，禁止入口层再包一层事务：
+领域层按入口复用业务事务：
 
 | 入口 | 领域包装 | 事务所有权 | 守卫 |
 |---|---|---|---|
 | MCP | `*_in_conn` | `mcp::tools::run_tool_call` | `NoGuard`（MCP 外层幂等/操作已持锁） |
 | REST | `*_with_guard` | 领域包装内开启唯一业务事务（HTTP 层不持 Db 锁） | `RequestCacheGuard + OperationGuard` |
-| CLI | `*_with_request` | `domains::idempotency::execute` 内单事务 | 外层 `OperationGuard` + cache 占位 |
+| CLI | `*_with_request` | `domains::idempotency::execute` 内单事务 | 注册 Agent 取得 cache 占位后创建 `OperationGuard`；本机使用入口守卫 |
 | 文件 | `*_in_conn` | `domain_import` 的导入租约事务 | `ImportLeaseGuard` |
 
-`domains::idempotency::execute` 不再创建 `AgentOperation`、不再自开写事务；它只把
-cache 占位叠加到入口守卫（`StackedGuard`）。事务内核心**不得**调用
+`domains::idempotency::execute` 负责注册 Agent 的幂等占位与操作记录。取得执行权后才登记
+Operation，并把守卫叠入业务事务。完成态重放与在途拒绝不产生新的操作记录。事务内核心**不得**调用
 `db.with_conn` / `db.with_read` / `db.with_transaction`——`Db::writer` 是
 `Mutex<Connection>`，外层事务已持锁，嵌套必然自锁。
 
 ### 12.2 一次外部写请求的唯一性
 
 - 一条权威 Operation（MCP 由 `run_tool_call`，REST 由 `begin_rest_operation`，
-  CLI 由 `operations::try_start`，文件导入由导入租约记录）；
+  CLI 注册 Agent 由幂等包装取得占位后登记，文件导入由导入租约记录）；
 - 一个权威幂等身份（MCP `requestId`、REST `Idempotency-Key` + 指纹、CLI 外层 requestId）；
 - 一个业务写事务（业务行、操作终态、幂等占位同事务）；
 - 一份成功审计（MCP 外层审计；REST/CLI 走各自活动记录，不重复写）；
@@ -312,5 +312,12 @@ revision=1，而不是无基线 0。Agent 领域核心只调用 `_in_conn`，不
 
 兼容性为增量扩展，沿用现有迁移及桌面 IPC 签名。
 
-小说人物、世界观、引用与漫剧角色、场景读取会在完成项目授权后释放数据库连接，再调用已有列表
-服务。内存数据库在读取时使用写连接，旧实现嵌套借用连接会等待同一把锁。
+小说人物、世界观、引用以及漫剧角色、场景在同一数据库读快照完成授权、按项目筛选、计数和分页。
+领域层复用命令层的查询逻辑，桌面列表保留原有上限和排序。引用的名称与标题还需匹配项目归属，
+无法解析的关联名称和标题返回空字符串。
+
+漫剧和游戏共用项目相对路径组件校验。漫剧读取文件存在状态时按登记的项目根逐级检查；
+遇到符号链接或 Windows 重解析点时隐藏引用。
+
+显式项目文件写入在业务事务内重新选择当前最长前缀目录策略，核对模式、项目、能力、绑定以及
+Agent 当前授权。策略更改使旧授权快照失效。领域文件冲突的外部解决请求按数据库记录的资源归属授权。

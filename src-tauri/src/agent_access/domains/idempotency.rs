@@ -2,10 +2,10 @@
 //!
 //! 本模块只服务**没有外层幂等占位的独立执行入口**（目前是 CLI）：
 //! 由它取得 `agent_request_cache` 占位，并与调用方传入的 `WriteGuard`
-//! （CLI 的 `OperationGuard`）叠加成同一个事务守卫：
+//! 叠加成同一个事务守卫；已注册 Agent 的 CLI Operation 只在占位成功后创建：
 //!
 //! ```text
-//! cache_claim → 事务内 [缓存占位校验 + 外层守卫校验]
+//! cache_claim → Acquired 后启动 CLI Operation → 事务内 [缓存占位校验 + 入口守卫校验]
 //!             → 业务写入（事务内领域核心）
 //!             → guard.record_operation（缓存资源指针 + 外层操作终态）
 //!             → guard.complete（缓存置 committed + 操作置 committed）
@@ -13,7 +13,7 @@
 //! ```
 //!
 //! 关键约束：
-//! - **不创建 Operation**：Operation 由入口（CLI）在外层创建，一次请求只有一条；
+//! - **重放不创建 Operation**：仅取得执行权的注册 CLI Agent 创建一次操作；本地身份复用外层操作；
 //! - **不创建第二个幂等身份**：`request_id` 由入口传入，不在这里随机生成；
 //! - `Committed` 状态必须利用 `operation_kind/operation_id` 重建响应（`recover`），
 //!   禁止重新执行业务，也禁止只返回泛化错误。
@@ -27,7 +27,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::agent_access::store::{self, RequestCacheGuard, WriteGuard};
-use crate::agent_access::Principal;
+use crate::agent_access::{operations, Identity, Principal, Source};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
@@ -44,33 +44,37 @@ pub fn fingerprint(operation_id: &str, payload: &serde_json::Value) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 幂等占位 + 入口守卫的叠加守卫：业务写入前两者都校验，收尾时两者都提交。
+/// 缓存、入口与操作守卫共用业务事务；严格执行权校验在前，操作收尾在后。
 struct StackedGuard<'a> {
     cache: &'a RequestCacheGuard,
     outer: &'a dyn WriteGuard,
+    operation: &'a operations::OperationGuard,
 }
 
 impl WriteGuard for StackedGuard<'_> {
     fn check(&self, conn: &Connection) -> AppResult<()> {
         self.cache.check(conn)?;
-        self.outer.check(conn)
+        self.outer.check(conn)?;
+        self.operation.check(conn)
     }
 
     fn record_operation(&self, conn: &Connection, kind: &str, id: &str) -> AppResult<()> {
         self.cache.record_operation(conn, kind, id)?;
-        self.outer.record_operation(conn, kind, id)
+        self.outer.record_operation(conn, kind, id)?;
+        self.operation.record_operation(conn, kind, id)
     }
 
     fn complete(&self, conn: &Connection) -> AppResult<()> {
         self.cache.complete(conn)?;
-        self.outer.complete(conn)
+        self.outer.complete(conn)?;
+        self.operation.complete(conn)
     }
 }
 
 /// 带幂等的领域写事务（独立执行入口专用）。
 ///
 /// - `request_id`：入口提供的唯一请求 ID；
-/// - `guard`：入口已持有的操作守卫（CLI 为 `OperationGuard`）；
+/// - `guard`：入口已有的事务守卫；注册 CLI Agent 的 Operation 在取得占位后创建；
 /// - `recover`：`Committed` 恢复回调，入参是缓存里记录的 `(operation_kind, operation_id)`，
 ///   只能读已提交的业务数据重建响应；
 /// - `body`：事务内领域核心，不得再调用 `db.with_conn` / `db.with_transaction`。
@@ -188,6 +192,37 @@ where
         }
     };
 
+    let operation = if principal.identity == Identity::RegisteredAgent
+        && principal.source == Source::Cli
+    {
+        let project_root = db
+            .with_read(|conn| crate::agent_access::permissions::resolve_project_root(conn, project_id))
+            .ok()
+            .flatten();
+        let target = match operation_id {
+            "novel.chapter.content.update" => payload["chapterId"].as_str(),
+            "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
+            "general.milestone.save" => payload["input"]["id"].as_str(),
+            _ => None,
+        };
+        operations::try_start(
+            db,
+            principal,
+            &operations::OperationInput {
+                action: operation_id,
+                resource_kind: def.resource_kind,
+                resource_id: target.unwrap_or(""),
+                project_id: project_root.as_deref().unwrap_or(""),
+                request_id,
+                detail: "",
+            },
+        )
+    } else {
+        None
+    };
+    let operation_guard = operations::OperationGuard::new(
+        operation.as_ref().map(|op| op.id.clone()).unwrap_or_default(),
+    );
     let claim_guard = RequestCacheGuard::new(
         &agent_row_id,
         interface,
@@ -198,6 +233,7 @@ where
     let stacked = StackedGuard {
         cache: &claim_guard,
         outer: guard,
+        operation: &operation_guard,
     };
     let outcome = db.with_transaction(|conn| {
         stacked.check(conn)?;
@@ -208,6 +244,13 @@ where
 
     match outcome {
         Ok(value) => {
+            if let Some(op) = &operation {
+                // 终态已与业务提交；调用 complete 释放续租，补发已提交状态。
+                match operations::complete(db, &op.id, &operations::OperationResult::new()) {
+                    Ok(Some(_)) => {}
+                    _ => operations::notify_current(db, &op.id),
+                }
+            }
             if let Ok(json) = serde_json::to_string(&value) {
                 let _ = store::cache_complete(
                     db,
@@ -223,6 +266,9 @@ where
             Ok(value)
         }
         Err(err) => {
+            if let Some(op) = &operation {
+                let _ = operations::fail(db, &op.id, &err);
+            }
             let _ = store::cache_fail(
                 db,
                 &agent_row_id,
@@ -239,7 +285,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_access::Source;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
@@ -261,6 +306,13 @@ mod tests {
         .unwrap();
         crate::mcp::permissions::grant(db, "ar1", "projects.write", "").unwrap();
         crate::mcp::auth::grant_project(db, "ar1", "p1").unwrap();
+    }
+
+    fn operation_count(db: &Db) -> i64 {
+        db.with_read(|conn| {
+            Ok(conn.query_row("SELECT COUNT(*) FROM agent_operations", [], |row| row.get(0))?)
+        })
+        .unwrap()
     }
 
     #[test]
@@ -295,8 +347,81 @@ mod tests {
         let replay = run("idem-1", 1, 1).unwrap();
         assert_eq!(first, replay);
         assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(operation_count(&db), 1, "完成重放不能创建第二条 Operation");
         assert!(run("idem-1", 2, 2).is_err());
         assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert_eq!(operation_count(&db), 1, "requestId 内容冲突不能创建 Operation");
+    }
+
+    #[test]
+    fn inflight_claim_does_not_start_operation_or_execute_body() {
+        let db = Db::open_in_memory().unwrap();
+        seed_agent(&db);
+        let p = Principal::agent("ar1".into(), "agent-1".into(), Source::Cli);
+        let payload = serde_json::json!({"projectId": "p1", "chapterId": "ch-1"});
+        let fp = fingerprint("novel.chapter.content.update", &payload);
+        assert!(matches!(
+            store::cache_claim(
+                &db, "ar1", "cli", "idem-inflight", &fp, "", "novel.chapter.content.update", 300, 24,
+            )
+            .unwrap(),
+            store::CacheClaim::Acquired { .. }
+        ));
+
+        let err = execute::<serde_json::Value>(
+            &db,
+            &p,
+            "novel.chapter.content.update",
+            "p1",
+            "idem-inflight",
+            &payload,
+            &store::NoGuard,
+            |_, _, _| panic!("占位冲突不能恢复响应"),
+            |_, _| panic!("占位冲突不能执行业务"),
+        )
+        .unwrap_err();
+        assert!(err.user_message().contains("IDEMPOTENCY_IN_PROGRESS"));
+        assert_eq!(operation_count(&db), 0, "未取得执行权不能创建 Operation");
+    }
+
+    #[test]
+    fn failed_acquired_write_closes_only_its_operation_and_releases_claim() {
+        let db = Db::open_in_memory().unwrap();
+        seed_agent(&db);
+        let p = Principal::agent("ar1".into(), "agent-1".into(), Source::Cli);
+        let payload = serde_json::json!({"projectId": "p1", "chapterId": "ch-1"});
+        let err = execute::<serde_json::Value>(
+            &db,
+            &p,
+            "novel.chapter.content.update",
+            "p1",
+            "idem-failed",
+            &payload,
+            &store::NoGuard,
+            |_, _, _| panic!("首次请求不能恢复响应"),
+            |conn, _| {
+                conn.execute("UPDATE workspace_projects SET note='须回滚' WHERE id='p1'", [])?;
+                Err(AppError::Conflict("业务版本冲突".into()))
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+        let result = db
+            .with_read(|conn| {
+                let operation: (String, String, String, String) = conn.query_row(
+                    "SELECT status, resource_id, project_id, request_id FROM agent_operations",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )?;
+                let claims: i64 = conn.query_row("SELECT COUNT(*) FROM agent_request_cache", [], |row| row.get(0))?;
+                let note: String = conn.query_row("SELECT note FROM workspace_projects WHERE id='p1'", [], |row| row.get(0))?;
+                Ok((operation, claims, note))
+            })
+            .unwrap();
+        assert_eq!(operation_count(&db), 1);
+        assert_eq!(result.0, ("conflict".into(), "ch-1".into(), "p1".into(), "idem-failed".into()));
+        assert_eq!(result.1, 0, "业务回滚后释放占位");
+        assert_eq!(result.2, "", "业务失败不能提交部分写入");
     }
 
     #[test]
@@ -371,6 +496,7 @@ mod tests {
         .unwrap();
         assert_eq!(recovered, ("recovered".to_string(), 9));
         assert_eq!(calls.load(Ordering::Relaxed), 1, "恢复不得重新执行业务");
+        assert_eq!(operation_count(&db), 1, "Committed 恢复不能创建新的 Operation");
         let _ = fp;
     }
 }

@@ -7,12 +7,75 @@
 //! 权限规则复用 `permissions::require_in_conn`，不建立第二套权限系统。
 
 use rusqlite::{Connection, OptionalExtension};
+use std::path::{Component, Path};
 
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
 use super::registry::DomainKind;
 use crate::agent_access::{permissions, Principal};
+use crate::db::Db;
+
+/// 多条读语句使用同一 SQLite 快照，授权、过滤后的总数和页内容保持一致。
+pub(crate) fn read_snapshot<T>(
+    db: &Db,
+    read: impl FnOnce(&Connection) -> AppResult<T>,
+) -> AppResult<T> {
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = read(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    })
+}
+
+/// 路径仅作项目内引用。先检查组件，再用登记的项目根组装后续检查路径。
+pub(crate) fn project_relative_path(root: &Path, file: &Path) -> Option<String> {
+    if !root.is_absolute() || !file.is_absolute() {
+        return None;
+    }
+    let normal = |component: Component<'_>| match component {
+        Component::ParentDir => false,
+        Component::Normal(name) => name.to_str().is_some_and(|name| {
+            !name.chars().any(char::is_control)
+                && (!cfg!(windows)
+                    || (!name.contains(':') && !name.ends_with([' ', '.'])))
+        }),
+        Component::Prefix(prefix) if cfg!(windows) => matches!(
+            prefix.kind(),
+            std::path::Prefix::Disk(_)
+                | std::path::Prefix::VerbatimDisk(_)
+                | std::path::Prefix::UNC(..)
+                | std::path::Prefix::VerbatimUNC(..)
+        ),
+        _ => true,
+    };
+    let root_parts = root.components().collect::<Vec<_>>();
+    let file_parts = file.components().collect::<Vec<_>>();
+    if file_parts.len() <= root_parts.len()
+        || !root_parts.iter().chain(&file_parts).copied().all(normal)
+    {
+        return None;
+    }
+    for (root, target) in root_parts.iter().zip(&file_parts) {
+        let equal = if cfg!(windows) {
+            root.as_os_str().to_str()?.to_lowercase() == target.as_os_str().to_str()?.to_lowercase()
+        } else {
+            root == target
+        };
+        if !equal {
+            return None;
+        }
+    }
+    file_parts[root_parts.len()..]
+        .iter()
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.join("/"))
+}
 
 pub(crate) fn authorize_write_replay(
     conn: &Connection,

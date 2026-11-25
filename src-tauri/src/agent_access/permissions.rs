@@ -731,7 +731,7 @@ impl ImportMode {
 }
 
 /// 一条目录授权策略（`agent_import_policies` 的一行）。
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ImportAuthorization {
     pub id: String,
     pub workspace_row_id: String,
@@ -803,7 +803,13 @@ pub fn list_import_authorizations(
     db: &Db,
     workspace_row_id: &str,
 ) -> AppResult<Vec<ImportAuthorization>> {
-    db.with_read(|conn| {
+    db.with_read(|conn| list_import_authorizations_in_conn(conn, workspace_row_id))
+}
+
+fn list_import_authorizations_in_conn(
+    conn: &Connection,
+    workspace_row_id: &str,
+) -> AppResult<Vec<ImportAuthorization>> {
         let mut stmt = conn.prepare(
             "SELECT id, workspace_row_id, rel_dir, mode, agent_row_id, capabilities,
                     project_id, created_at, updated_at
@@ -830,7 +836,6 @@ pub fn list_import_authorizations(
             out.push(row?);
         }
         Ok(out)
-    })
 }
 
 /// 写一条目录策略（插入或按 `(workspace, rel_dir)` 覆盖）。仅本机用户可调用。
@@ -923,7 +928,15 @@ fn policy_for(
     workspace_row_id: &str,
     rel_path: &str,
 ) -> AppResult<Option<ImportPolicy>> {
-    let all = list_import_authorizations(db, workspace_row_id)?;
+    db.with_read(|conn| policy_for_in_conn(conn, workspace_row_id, rel_path))
+}
+
+fn policy_for_in_conn(
+    conn: &Connection,
+    workspace_row_id: &str,
+    rel_path: &str,
+) -> AppResult<Option<ImportPolicy>> {
+    let all = list_import_authorizations_in_conn(conn, workspace_row_id)?;
     let mut best: Option<ImportAuthorization> = None;
     for item in all {
         if !dir_matches(&item.rel_dir, rel_path) {
@@ -948,6 +961,92 @@ fn policy_for(
             capabilities,
         }
     }))
+}
+
+/// 在业务写事务内复核同一路径当前生效策略，旧授权快照不代表继续拥有执行权。
+pub(crate) fn check_import_policy_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    expected: &ImportAuthorization,
+    rel_path: &str,
+    capability: Capability,
+    allow_review: bool,
+) -> AppResult<()> {
+    let grant = principal.import.as_ref()
+        .ok_or_else(|| forbidden("导入缺少显式授权上下文"))?;
+    let policy = policy_for_in_conn(conn, &expected.workspace_row_id, rel_path)?
+        .ok_or_else(|| forbidden("导入目录授权已撤销"))?;
+    let auth = policy.authorization;
+    let mode_allowed = auth.mode == ImportMode::Trusted
+        || (allow_review && auth.mode == ImportMode::Review);
+    if !mode_allowed
+        || &auth != expected
+        || auth.id != grant.authorization_id
+        || auth.project_id.trim().is_empty()
+        || auth.project_id.trim() != grant.project_id.trim()
+        || auth.agent_row_id != grant.agent_row_id
+        || auth.agent_row_id != principal.agent_row_id
+        || !policy.capabilities.contains(&capability)
+        || policy.capabilities.iter().any(|cap| !grant.capabilities.contains(cap))
+        || grant.capabilities.iter().any(|cap| !policy.capabilities.contains(cap))
+    {
+        return Err(forbidden("导入目录策略已变化，请按当前授权重新处理"));
+    }
+    if let Some(agent) = auth.agent_row_id.as_deref() {
+        if bound_agent_id(conn, agent)? != principal.agent_id {
+            return Err(forbidden("导入授权绑定的 Agent 身份已变化"));
+        }
+    }
+    // 绑定 Agent 的 scope / 项目授权 / 撤销也使用本次事务的同一快照。
+    require_in_conn(conn, principal, capability, &grant.project_id)
+}
+
+/// 显式项目文件写入的目录策略守卫；业务、租约与操作记录共用同一事务。
+pub(crate) struct ImportPolicyGuard<'a> {
+    principal: &'a Principal,
+    expected: ImportAuthorization,
+    rel_path: &'a str,
+    capability: Capability,
+    allow_review: bool,
+    inner: &'a dyn super::store::WriteGuard,
+}
+
+impl<'a> ImportPolicyGuard<'a> {
+    pub(crate) fn new(
+        db: &Db,
+        principal: &'a Principal,
+        workspace_row_id: &str,
+        rel_path: &'a str,
+        capability: Capability,
+        allow_review: bool,
+        inner: &'a dyn super::store::WriteGuard,
+    ) -> AppResult<Self> {
+        let expected = db.with_read(|conn| {
+            let expected = policy_for_in_conn(conn, workspace_row_id, rel_path)?
+                .ok_or_else(|| forbidden("导入目录授权已撤销"))?
+                .authorization;
+            check_import_policy_in_conn(conn, principal, &expected, rel_path, capability, allow_review)?;
+            Ok(expected)
+        })?;
+        Ok(Self { principal, expected, rel_path, capability, allow_review, inner })
+    }
+}
+
+impl super::store::WriteGuard for ImportPolicyGuard<'_> {
+    fn check(&self, conn: &Connection) -> AppResult<()> {
+        self.inner.check(conn)?;
+        check_import_policy_in_conn(
+            conn, self.principal, &self.expected, self.rel_path, self.capability, self.allow_review,
+        )
+    }
+
+    fn complete(&self, conn: &Connection) -> AppResult<()> {
+        self.inner.complete(conn)
+    }
+
+    fn record_operation(&self, conn: &Connection, kind: &str, id: &str) -> AppResult<()> {
+        self.inner.record_operation(conn, kind, id)
+    }
 }
 
 /// 项目范围校验：策略限定项目时，目标项目必须一致且非空。

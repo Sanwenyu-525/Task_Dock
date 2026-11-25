@@ -431,6 +431,12 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     // **必须在 start 之前启用**：`start` 只在运行期已启动时登记操作；
     // 顺序颠倒会让整个 CLI 进程的操作都不被续租。
     let write_action = classify_cli_write(&argv);
+    // 已注册 Agent 的领域写入必须先取得幂等占位；领域封装在 Acquired 后
+    // 创建并收尾 Operation，重放或占位冲突不能生成新的操作历史。
+    let defer_operation = principal.identity == Identity::RegisteredAgent
+        && write_action.as_ref().is_some_and(|(action, _, _)| {
+            super::domains::find_operation(action).is_some()
+        });
     // 操作终态提取需要写命令的资源类型：项目创建返回嵌套形状（project.id），
     // 与任务/决策等顶层 id 形状的提取路径不同。
     let write_kind = write_action
@@ -462,20 +468,22 @@ pub fn main_entry(args: Vec<String>) -> i32 {
     }
     // 认证已完成 → 开始记录操作（读命令不记录）。CLI 在 UI 关闭时照常运行，
     // 前端通过 SQLite 游标增量感知，不依赖任何桌面端进程。
-    let operation = write_action.and_then(|(action, kind, target)| {
-        operations::try_start(
-            &db,
-            &principal,
-            &operations::OperationInput {
-                action,
-                resource_kind: kind,
-                resource_id: &target,
-                project_id: write_project_hint.as_deref().unwrap_or(""),
-                request_id: &request_id,
-                detail: "",
-            },
-        )
-    });
+    let operation = write_action
+        .filter(|_| !defer_operation)
+        .and_then(|(action, kind, target)| {
+            operations::try_start(
+                &db,
+                &principal,
+                &operations::OperationInput {
+                    action,
+                    resource_kind: kind,
+                    resource_id: &target,
+                    project_id: write_project_hint.as_deref().unwrap_or(""),
+                    request_id: &request_id,
+                    detail: "",
+                },
+            )
+        });
     let compact_context = argv.first().is_some_and(|group| group == "context")
         && take_flag(&mut argv.clone(), "--format").as_deref() == Some("compact_json");
     // v86.1：写命令的业务事务与操作终态同事务提交。
@@ -1942,6 +1950,59 @@ mod create_gate_tests {
         assert_eq!(ops[0].2, project);
         assert_eq!(ops[0].3, "committed");
         assert_eq!(guard.operation_id(), operation.id.as_str());
+    }
+
+    #[test]
+    fn registered_cli_novel_replay_keeps_original_operation_and_revision() {
+        let db = Db::open_in_memory().expect("内存库");
+        let (principal, agent_row_id) =
+            agent_principal(&db, "novel-replay", &[("projects.write", "")]);
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at)
+                 VALUES ('p-cli-replay','CLI 幂等小说','novel','active','2026-01-01','2026-01-01')",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_chapters
+                   (id,project_id,title,content,word_count,sort_order,created_at,updated_at)
+                 VALUES ('ch-cli-replay','p-cli-replay','第01章','初始',0,0,'2026-01-01','2026-01-01')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        crate::mcp::auth::grant_project(&db, &agent_row_id, "p-cli-replay").unwrap();
+        let argv = args(&[
+            "novel", "chapter", "update-content", "--project-id", "p-cli-replay",
+            "--chapter-id", "ch-cli-replay", "--content", "注册 Agent 正文", "--expected-revision", "0",
+        ]);
+
+        let run = || {
+            execute_with_request(
+                &db, &principal, &cli(), argv.clone(), "cli-novel-replay", &store::NoGuard,
+            )
+            .expect("领域 CLI 执行或重放")
+        };
+        let first = run();
+        let replay = run();
+        assert_eq!(first.data, replay.data);
+        assert_eq!(replay.data["revision"], 1);
+        let ops = db
+            .with_read(|conn| {
+                let count: i64 = conn.query_row("SELECT COUNT(*) FROM agent_operations", [], |row| row.get(0))?;
+                let operation: (String, String, String, String, i64) = conn.query_row(
+                    "SELECT status,resource_id,project_id,request_id,revision FROM agent_operations",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                )?;
+                Ok((count, operation))
+            })
+            .unwrap();
+        assert_eq!(ops.0, 1, "重放不追加 Operation");
+        assert_eq!(ops.1, (
+            "committed".into(), "ch-cli-replay".into(), "p-cli-replay".into(), "cli-novel-replay".into(), 1,
+        ));
     }
 
     #[test]

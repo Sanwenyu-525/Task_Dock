@@ -6,7 +6,7 @@
 //! 事务所有权与小说一致：MCP 由 `run_tool_call` 持事务；REST/CLI 传入入口
 //! `WriteGuard`；文件导入使用导入租约守卫。
 
-use std::path::{Component, Path};
+use std::path::Path;
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -14,16 +14,16 @@ use serde::Serialize;
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
-    comic_character_list_impl, comic_episode_list_page_in_conn,
+    comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
     comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
-    comic_scene_list_impl, comic_shot_list_page_in_conn, read_media, ComicCharacter, ComicEpisode,
-    ComicMediaVersion, ComicScene, ComicShot,
+    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_media, ComicEpisode,
+    ComicMediaVersion, ComicShot,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::mcp::permissions::Capability;
 
-use super::policy::{page_window, resolve_authorized_project, resource_access_error};
+use super::policy::{page_window, project_relative_path, read_snapshot, resolve_authorized_project, resource_access_error};
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
@@ -197,17 +197,6 @@ pub struct AgentComicScene {
     pub reference_image: AgentFileRef,
 }
 
-fn paginate<T>(items: Vec<T>, limit: u32, offset: u32) -> (Vec<T>, Page) {
-    let total = items.len() as u32;
-    let page = Page::new(limit, offset, total);
-    let out = items
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
-        .collect();
-    (out, page)
-}
-
 fn project_root(conn: &Connection, project_id: &str) -> AppResult<String> {
     Ok(conn
         .query_row(
@@ -230,10 +219,23 @@ fn safe_file_ref(root_path: &str, raw_path: &str) -> AgentFileRef {
     }
     let root = Path::new(root_path.trim());
     let file = Path::new(raw_path.trim());
-    let Some(relative) = relative_within(root, file) else {
+    let Some(relative) = project_relative_path(root, file) else {
         return none;
     };
-    let exists = file.is_file();
+    let mut checked = root.to_path_buf();
+    let mut exists = false;
+    for part in relative.split('/') {
+        checked.push(part);
+        match std::fs::symlink_metadata(&checked) {
+            Ok(metadata) if is_link(&metadata) => return none,
+            Ok(metadata) => exists = metadata.is_file(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                exists = false;
+                break;
+            }
+            Err(_) => return none,
+        }
+    }
     let file_type = file
         .extension()
         .and_then(|e| e.to_str())
@@ -245,39 +247,16 @@ fn safe_file_ref(root_path: &str, raw_path: &str) -> AgentFileRef {
     }
 }
 
-/// 跨平台比较路径组件；Windows 下大小写不敏感，其他平台保持敏感。
-fn component_eq(a: &Component<'_>, b: &Component<'_>) -> bool {
-    let a = a.as_os_str().to_string_lossy();
-    let b = b.as_os_str().to_string_lossy();
-    if cfg!(windows) {
-        a.to_lowercase() == b.to_lowercase()
-    } else {
-        a == b
+fn is_link(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
     }
-}
-
-fn relative_within(root: &Path, file: &Path) -> Option<String> {
-    let root_components: Vec<Component<'_>> = root.components().collect();
-    let file_components: Vec<Component<'_>> = file.components().collect();
-    if file_components.len() <= root_components.len() {
-        return None;
-    }
-    for (a, b) in root_components.iter().zip(file_components.iter()) {
-        if !component_eq(a, b) {
-            return None;
-        }
-    }
-    let rest: Vec<String> = file_components[root_components.len()..]
-        .iter()
-        .filter_map(|c| match c {
-            Component::Normal(v) => Some(v.to_string_lossy().to_string()),
-            _ => None,
-        })
-        .collect();
-    if rest.is_empty() {
-        None
-    } else {
-        Some(rest.join("/"))
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
     }
 }
 
@@ -423,14 +402,13 @@ pub fn list_characters(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentComicCharacter>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    let (project, root) = db.with_read(|conn| {
+    let (root, rows, total) = read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let root = project_root(conn, &project)?;
-        Ok((project, root))
+        let (rows, total) = comic_character_list_page_in_conn(conn, &project, limit, offset)?;
+        Ok((root, rows, total))
     })?;
-    let rows: Vec<ComicCharacter> = comic_character_list_impl(db, &project)?;
-    let (rows, page) = paginate(rows, limit, offset);
     let items = rows
         .into_iter()
         .map(|c| AgentComicCharacter {
@@ -445,7 +423,7 @@ pub fn list_characters(
             reference_image: safe_file_ref(&root, &c.ref_image_path),
         })
         .collect();
-    Ok((items, page))
+    Ok((items, Page::new(limit, offset, total)))
 }
 
 pub fn list_scenes(
@@ -456,14 +434,13 @@ pub fn list_scenes(
     offset: Option<i64>,
 ) -> AppResult<(Vec<AgentComicScene>, Page)> {
     let (limit, offset) = page_window(limit, offset);
-    let (project, root) = db.with_read(|conn| {
+    let (root, rows, total) = read_snapshot(db, |conn| {
         let project =
             resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
         let root = project_root(conn, &project)?;
-        Ok((project, root))
+        let (rows, total) = comic_scene_list_page_in_conn(conn, &project, limit, offset)?;
+        Ok((root, rows, total))
     })?;
-    let rows: Vec<ComicScene> = comic_scene_list_impl(db, &project)?;
-    let (rows, page) = paginate(rows, limit, offset);
     let items = rows
         .into_iter()
         .map(|s| AgentComicScene {
@@ -477,7 +454,7 @@ pub fn list_scenes(
             reference_image: safe_file_ref(&root, &s.ref_image_path),
         })
         .collect();
-    Ok((items, page))
+    Ok((items, Page::new(limit, offset, total)))
 }
 
 /// 素材版本编辑（REST / 独立调用）：入口守卫 + 唯一业务事务。
@@ -1011,5 +988,44 @@ mod tests {
         let p = local();
         let novel = seed_project(&db, "novel", "active", "");
         assert!(list_episodes(&db, &p, &novel, None, None).is_err());
+    }
+
+    #[test]
+    fn file_references_reject_parent_components_before_probing() {
+        let root = std::env::temp_dir().join("comic-ref-root");
+        let outside = root.join("..").join("outside.png");
+        let reference = safe_file_ref(&root.to_string_lossy(), &outside.to_string_lossy());
+        assert!(reference.relative_path.is_none());
+        assert!(!reference.exists);
+        assert!(reference.file_type.is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn file_references_do_not_probe_through_windows_junctions() {
+        use std::os::windows::process::CommandExt;
+
+        let fixture = std::env::temp_dir().join(format!("taskdock-comic-path-{}", uuid::Uuid::new_v4()));
+        let root = fixture.join("project");
+        let outside = fixture.join("outside");
+        let junction = root.join("linked-directory");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("image.png"), b"fixture").unwrap();
+        let output = std::process::Command::new("cmd.exe")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&outside)
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "测试目录联接创建失败: {:?}", output.status);
+        let path = junction.join("image.png");
+        let reference = safe_file_ref(&root.to_string_lossy(), &path.to_string_lossy());
+        std::fs::remove_dir(junction).unwrap();
+        std::fs::remove_dir_all(fixture).unwrap();
+        assert!(reference.relative_path.is_none());
+        assert!(!reference.exists);
+        assert!(reference.file_type.is_none());
     }
 }
