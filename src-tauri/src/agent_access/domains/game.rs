@@ -1036,6 +1036,7 @@ mod tests {
     #[test]
     fn facts_confirmation_shares_ui_data_and_advances_versions_on_every_write() {
         let (db, principal) = setup();
+        assert!(get_facts(&db, &principal, "game-a").unwrap().is_none());
         let created = confirm_facts_with_request(
             &db,
             &principal,
@@ -1058,12 +1059,31 @@ mod tests {
             ),
             Err(AppError::Validation(_))
         ));
-        let ui = crate::commands::game_workspace::game_project_facts_save_impl(
+        // 扫描时尚无事实，Agent 已在自动保存到达之前完成人工确认。
+        let preserved = crate::commands::game_workspace::game_project_facts_save_impl(
             &db,
             "game-a".into(),
             "godot".into(),
             "auto".into(),
             Some("project.godot".into()),
+            Some("4.3".into()),
+        )
+        .unwrap();
+        assert_eq!(preserved.id, created.id);
+        assert_eq!(preserved.engine, "unity");
+        assert_eq!(preserved.detection_method, "manual");
+        assert_eq!(preserved.engine_version, "6000.1");
+        assert_eq!(preserved.updated_at, created.updated_at);
+        assert!(preserved.evidence.is_empty());
+        let current = get_facts(&db, &principal, "game-a").unwrap().unwrap();
+        assert_eq!((current.engine.as_str(), current.revision), ("unity", 1));
+
+        let ui = crate::commands::game_workspace::game_project_facts_save_impl(
+            &db,
+            "game-a".into(),
+            "godot".into(),
+            "manual".into(),
+            Some("用户手动指定".into()),
             Some("4.3".into()),
         )
         .unwrap();

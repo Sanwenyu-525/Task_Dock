@@ -151,23 +151,26 @@ export default function GameAssetsPanel({
       const det = await api.gameProjectDetect(projectId);
       setDetection(det.detection);
       setFacts(det.facts);
-      // 已保存的手动指定事实优先：自动扫描结果仅作展示参考，不静默覆盖用户的显式选择。
-      const persistedManual = det.facts?.detectionMethod === "manual";
-      if (det.detection.engine !== "unknown") {
-        if (persistedManual) {
-          onNotice("info", "已保留手动指定的引擎；本次扫描结果仅作参考，可在下方重新保存手动指定");
-        } else {
-          await api.gameProjectFactsSave({
+      if (det.detection.engine === "unknown") {
+        onNotice("info", "未识别到已知引擎特征，可手动指定");
+      } else {
+        let persisted = det.facts;
+        if (persisted?.detectionMethod !== "manual") {
+          const saved = await api.gameProjectFactsSave({
             projectId,
             engine: det.detection.engine,
             detectionMethod: "auto",
             evidence: det.detection.evidence.join("; "),
             engineVersion: det.detection.engineVersion || null,
           });
+          persisted = saved.facts;
+          setFacts(persisted);
+        }
+        if (persisted.detectionMethod === "manual") {
+          onNotice("info", "已保留手动指定的引擎；本次扫描结果仅作参考，可在下方重新保存手动指定");
+        } else {
           onNotice("ok", "已按真实文件特征识别引擎并保存");
         }
-      } else {
-        onNotice("info", "未识别到已知引擎特征，可手动指定");
       }
       await reload();
     } catch (e) {

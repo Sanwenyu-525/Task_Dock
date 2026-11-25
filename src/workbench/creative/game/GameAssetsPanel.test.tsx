@@ -181,6 +181,77 @@ describe("GameAssetsPanel", () => {
     await waitFor(() => expect(api.gameProjectFactsSave).not.toHaveBeenCalled());
   });
 
+  it("扫描后保存返回并发写入的手动事实时提示保留并刷新展示", async () => {
+    const detection = {
+      engine: "godot",
+      engineVersion: "4.3",
+      evidence: ["project.godot"],
+      conflicts: [],
+      rootExists: true,
+      rootPath: "D:\\proj",
+    };
+    const manualFacts = {
+      id: "f1",
+      projectId: "p1",
+      engine: "unity",
+      detectionMethod: "manual",
+      engineVersion: "2021.3.0f1",
+      evidence: "用户手动指定",
+      createdAt: "2026-11-16T09:00:00+08:00",
+      updatedAt: "2026-11-16T09:00:00+08:00",
+    };
+    api.gameProjectDetect
+      .mockResolvedValue({ detection, facts: manualFacts })
+      .mockResolvedValueOnce({ detection, facts: null })
+      .mockResolvedValueOnce({ detection, facts: null });
+    api.gameProjectFactsSave.mockResolvedValue({ facts: manualFacts });
+    render(<GameAssetsPanel {...baseProps} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("game-engine-badge").textContent).toContain("Godot"),
+    );
+
+    fireEvent.click(screen.getByText("重新识别"));
+
+    await waitFor(() =>
+      expect(baseProps.onNotice).toHaveBeenCalledWith(
+        "info",
+        "已保留手动指定的引擎；本次扫描结果仅作参考，可在下方重新保存手动指定",
+      ),
+    );
+    expect(api.gameProjectFactsSave).toHaveBeenCalledWith({
+      projectId: "p1",
+      engine: "godot",
+      detectionMethod: "auto",
+      evidence: "project.godot",
+      engineVersion: "4.3",
+    });
+    expect(baseProps.onNotice).not.toHaveBeenCalledWith("ok", expect.any(String));
+    await waitFor(() =>
+      expect(screen.getByTestId("game-engine-badge").textContent).toContain("Unity"),
+    );
+    expect(screen.getByTestId("game-facts-method").textContent).toBe("手动指定 · 2021.3.0f1");
+    expect(screen.getByText(/本次扫描建议：Godot/)).toBeTruthy();
+    expect(api.gameProjectDetect).toHaveBeenCalledTimes(3);
+  });
+
+  it("自动保存返回自动事实时继续提示识别成功并刷新", async () => {
+    api.gameProjectFactsSave.mockResolvedValue({ facts: { detectionMethod: "auto" } });
+    render(<GameAssetsPanel {...baseProps} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("game-engine-badge").textContent).toContain("Godot"),
+    );
+
+    fireEvent.click(screen.getByText("重新识别"));
+
+    await waitFor(() =>
+      expect(baseProps.onNotice).toHaveBeenCalledWith("ok", "已按真实文件特征识别引擎并保存"),
+    );
+    expect(api.gameProjectFactsSave).toHaveBeenCalledWith(
+      expect.objectContaining({ detectionMethod: "auto" }),
+    );
+    await waitFor(() => expect(api.gameProjectDetect).toHaveBeenCalledTimes(3));
+  });
+
   it("保存事项时写入分类元数据并刷新", async () => {
     const { container } = render(<GameAssetsPanel {...baseProps} />);
     await waitFor(() => expect(container.textContent).toContain("关卡设计"));

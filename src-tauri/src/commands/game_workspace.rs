@@ -756,6 +756,7 @@ pub fn game_project_facts_save_impl(
     evidence: Option<String>,
     engine_version: Option<String>,
 ) -> AppResult<GameProjectFact> {
+    let automatic = detection_method.trim() == "auto";
     db.with_transaction(|conn| {
         let before = game_project_facts_get_in_conn(conn, project_id.trim())?;
         let saved = game_project_facts_save_in_conn(
@@ -766,6 +767,9 @@ pub fn game_project_facts_save_impl(
             evidence,
             engine_version,
         )?;
+        if automatic && saved.detection_method == "manual" {
+            return Ok(saved);
+        }
         crate::agent_access::domains::revision::note_ui_write(
             conn,
             "game.facts",
@@ -805,23 +809,21 @@ pub(crate) fn game_project_facts_save_in_conn(
     let saved_id = {
         ensure_game_project(conn, &project_id, true)?;
         let now = now_iso();
-        let existing: Option<String> = conn
-            .query_row(
-                "SELECT id FROM game_project_facts WHERE project_id = ?1",
-                params![project_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match existing {
-            Some(id) => {
+        match game_project_facts_get_in_conn(conn, &project_id)? {
+            // 扫描返回与保存之间可能已有桌面或 Agent 完成人工确认。
+            // 以写事务内的当前事实为准。
+            Some(facts) if detection_method == "auto" && facts.detection_method == "manual" => {
+                return Ok(facts);
+            }
+            Some(facts) => {
                 conn.execute(
                     "UPDATE game_project_facts
                      SET engine = ?1, detection_method = ?2, engine_version = ?3,
                          evidence = ?4, updated_at = ?5
                      WHERE id = ?6",
-                    params![engine, detection_method, engine_version, evidence, now, id],
+                    params![engine, detection_method, engine_version, evidence, now, facts.id],
                 )?;
-                id
+                facts.id
             }
             None => {
                 let id = uuid::Uuid::new_v4().to_string();
@@ -2480,6 +2482,18 @@ mod tests {
         let db = memdb();
         let project = make_game_project(&db, "事实项目", None);
 
+        let automatic = game_project_facts_save_impl(
+            &db,
+            project.id.clone(),
+            "unity".into(),
+            "auto".into(),
+            Some("ProjectSettings/ProjectVersion.txt".into()),
+            Some("6000.1".into()),
+        )
+        .unwrap();
+        assert_eq!(automatic.engine, "unity");
+        assert_eq!(automatic.detection_method, "auto");
+
         let saved = game_project_facts_save_impl(
             &db,
             project.id.clone(),
@@ -2489,6 +2503,7 @@ mod tests {
             Some("4.3".into()),
         )
         .unwrap();
+        assert_eq!(saved.id, automatic.id);
         assert_eq!(saved.engine, "godot");
         assert_eq!(saved.detection_method, "manual");
 
