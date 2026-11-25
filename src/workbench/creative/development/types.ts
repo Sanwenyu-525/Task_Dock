@@ -172,6 +172,14 @@ export interface DwsBuildTrace {
   builds: DwsLedgerBuild[];
   links: DwsTaskLink[];
   acceptanceRecords: DevAcceptanceRecord[];
+  /** 人工验收记录读取失败原因；部分任务失败时仍保留已读到的记录。 */
+  acceptanceError: string | null;
+  /** 验收记录是否因总量上限被截断。 */
+  acceptanceRecordsTruncated: boolean;
+  /** 成功读取过验收记录的任务数（该任务无记录也算已覆盖）。 */
+  acceptanceTasksCovered: number;
+  /** 台账关联任务总数，可能大于 covered（任务上限截断或单任务读取失败）。 */
+  acceptanceTasksTotal: number;
   /** 本次参与解析的台账来源（可用与不可用都列出，便于排查「为什么没数据」）。 */
   sources: DwsLedgerSource[];
 }

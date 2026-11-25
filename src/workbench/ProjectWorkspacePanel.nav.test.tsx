@@ -17,6 +17,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import globalStyles from "../styles.css?raw";
+import panelStyles from "./ProjectWorkspacePanel.css?raw";
 import { WorkbenchDetailHostProvider } from "./pageDetail";
 
 const bridge = vi.hoisted(() => ({
@@ -183,7 +184,7 @@ const link = {
   createdAt: "2026-11-20T08:00:00+00:00",
 };
 
-function resetContext(layout: WorkspaceLayoutConfig) {
+function resetContext(layout: WorkspaceLayoutConfig, overrides?: Record<string, unknown>) {
   ctxStore.reset({
     projectId: "p1",
     status: "ready",
@@ -193,6 +194,7 @@ function resetContext(layout: WorkspaceLayoutConfig) {
     instance: null,
     layout,
     layoutRepaired: false,
+    ...overrides,
   });
 }
 
@@ -209,13 +211,14 @@ function DetailHostShell({ node }: { node: ReactNode }) {
 function renderPanel(options?: {
   kind?: WorkspaceKind;
   layout?: WorkspaceLayoutConfig;
+  context?: Record<string, unknown>;
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
   immersiveMode?: boolean;
   withDetailHost?: boolean;
 }) {
   const kind = options?.kind ?? "novel";
   const profile = WORKSPACE_PROFILES[kind];
-  resetContext(options?.layout ?? defaultLayout(profile));
+  resetContext(options?.layout ?? defaultLayout(profile), options?.context);
   const node = (
     <ProjectWorkspacePanel
       project={project(kind)}
@@ -695,6 +698,82 @@ describe("沉浸模式专属导航", () => {
       .map((button) => button.textContent);
     expect(activeGroup).toEqual(["设定"]);
     expect(currentOf(sub)).toEqual(["世界观"]);
+  });
+});
+
+describe("开发工作空间（D1）文案、空态与设置顺序", () => {
+  const devLayout = (activeModule: WorkspaceModuleId) => ({
+    ...defaultLayout(WORKSPACE_PROFILES.development),
+    activeModule,
+  });
+
+  it("开发概览 loading 时统计显示占位，不把未知当成 0", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "loading", items: [], links: [] },
+    });
+    const stats = await screen.findByLabelText("开发统计");
+    expect(within(stats).getAllByText("—")).toHaveLength(4);
+    expect(within(stats).queryByText("0")).toBeNull();
+  });
+
+  it("开发概览 error 时统计仍为占位，并明确提示读取失败", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "error", error: "db unavailable", items: [], links: [] },
+    });
+    const stats = await screen.findByLabelText("开发统计");
+    expect(within(stats).getAllByText("—")).toHaveLength(4);
+    expect(screen.getByText(/项目数据读取失败：db unavailable；统计不显示为 0/)).toBeTruthy();
+  });
+
+  it("开发概览 ready 空项目显示真实 0 与开发事项引导", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "ready", items: [], links: [] },
+    });
+    const stats = await screen.findByLabelText("开发统计");
+    expect(within(stats).getAllByText("0")).toHaveLength(4);
+    expect(screen.getByText(/暂无开发事项；可在「开发事项」中新建/)).toBeTruthy();
+  });
+
+  it("开发事项空态使用开发文案，不落到写作分支", async () => {
+    renderPanel({
+      kind: "development",
+      layout: devLayout("items"),
+      context: { status: "ready", items: [], links: [] },
+    });
+    expect(await screen.findByText(/还没有开发事项/)).toBeTruthy();
+    expect(screen.getByText(/快速添加开发事项/)).toBeTruthy();
+    expect(screen.queryByText(/写作事项/)).toBeNull();
+    expect(screen.queryByText(/还没有写作事项/)).toBeNull();
+  });
+
+  it("开发任务关联 banner 使用开发事项，不出现写作", async () => {
+    renderPanel({
+      kind: "development",
+      layout: devLayout("links"),
+      context: { status: "ready", items: [], links: [] },
+    });
+    expect(await screen.findByText(/将开发事项与项目中的任务建立关联/)).toBeTruthy();
+    expect(screen.queryByText(/将写作与/)).toBeNull();
+  });
+
+  it("项目设置 DOM 顺序为 信息 → 能力 → 资源 → 管理，CSS 不再用 order 重排", async () => {
+    renderPanel({
+      kind: "development",
+      layout: devLayout("settings"),
+    });
+    expect(await screen.findByText(/资源与开发流程的协同/)).toBeTruthy();
+    const settings = document.querySelector(".ws-settings");
+    expect(settings).not.toBeNull();
+    const children = Array.from(settings!.children);
+    expect(children[0].className).toContain("ws-settings-info");
+    expect(children[1].className).toContain("ws-settings-cap");
+    expect(children[2].getAttribute("data-testid")).toBe("resources-stub");
+    expect(children[3].className).toContain("ws-settings-danger");
+    // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
+    expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);
   });
 });
 

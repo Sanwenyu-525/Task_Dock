@@ -219,6 +219,10 @@ const traceUnavailable = {
       },
     ],
     acceptanceRecords: [],
+    acceptanceError: null,
+    acceptanceRecordsTruncated: false,
+    acceptanceTasksCovered: 0,
+    acceptanceTasksTotal: 0,
   },
 };
 
@@ -269,7 +273,7 @@ describe("GitRiskPanel", () => {
             rootPath: "D:/repo-a",
             exists: true,
             git: okGit,
-            changedFiles: [{ path: "src/a.ts", status: "M", group: "src" }],
+            changedFiles: [{ path: "src/a.ts", status: " M", group: "src" }],
             truncated: false,
             changedFilesKnown: true,
             risks: [],
@@ -285,10 +289,11 @@ describe("GitRiskPanel", () => {
     render(<GitRiskPanel {...props()} />);
 
     await screen.findByText("repo-a");
-    expect(screen.getByText("分支：main")).toBeTruthy();
-    expect(screen.getByText("提交：abc12345")).toBeTruthy();
+    expect(screen.getByText("main")).toBeTruthy();
+    expect(screen.getByText("abc12345")).toBeTruthy();
     expect(screen.getByText("改动文件（1）")).toBeTruthy();
-    expect(screen.getByText("src/a.ts")).toBeTruthy();
+    expect(screen.getByText("修改")).toBeTruthy();
+    expect(screen.getAllByText("src/a.ts").length).toBeGreaterThan(0);
     expect(screen.getByText("建议人工处理，不要自动清理。")).toBeTruthy();
     expect(screen.getByText("本机探测快照（0）")).toBeTruthy();
   });
@@ -324,6 +329,11 @@ describe("GitRiskPanel", () => {
     // 改动清单未读取 ≠ 零改动。
     expect(screen.getByText("改动文件（未读取）")).toBeTruthy();
     expect(screen.queryByText("改动文件（0）")).toBeNull();
+    // 后端只有 info/warn 两级；info 不得被写成没有契约的「中风险」。
+    expect(screen.getByText("提示")).toBeTruthy();
+    expect(screen.queryByText("中")).toBeNull();
+    // 探测成功但快照落库失败必须可见，且不能冒充验收历史。
+    expect(await screen.findByText(/未能写入本机探测快照/)).toBeTruthy();
   });
 
   it("改动清单读取失败（超时）不显示为零改动", async () => {
@@ -359,7 +369,8 @@ describe("GitRiskPanel", () => {
     render(<GitRiskPanel {...props()} />);
 
     await screen.findByText("slow-repo");
-    expect(screen.getByText("未提交：未读取")).toBeTruthy();
+    // 事实条：未提交数读不到时如实显示「未读取」，而不是 0。
+    expect(screen.getByText("未读取")).toBeTruthy();
     expect(screen.getAllByText(/这不代表没有改动/).length).toBeGreaterThan(0);
     expect(screen.queryByText("改动文件（0）")).toBeNull();
   });
@@ -713,6 +724,29 @@ describe("describeBuildStatus", () => {
     expect(view.label).toBe("成功");
   });
 
+  it("成功/失败别名都参与退出码冲突判定", () => {
+    const cases = [
+      ["succeeded", 0, "ok"],
+      ["success", 0, "ok"],
+      ["succeeded", 2, "bad"],
+      ["success", 2, "bad"],
+      ["failed", 0, "bad"],
+      ["failure", 0, "bad"],
+      ["failed", 1, "bad"],
+      ["failure", 1, "bad"],
+      ["unknown", 0, "warn"],
+      ["", 0, "warn"],
+    ] as const;
+    for (const [status, exitCode, tone] of cases) {
+      const view = describeBuildStatus(status, exitCode);
+      expect(view.tone, `${status || "空状态"} + exitCode=${exitCode}`).toBe(tone);
+      if (tone !== "ok") expect(view.label).not.toBe("成功");
+    }
+    expect(describeBuildStatus("success", 0).label).toBe("成功");
+    expect(describeBuildStatus("success", 2).label).toContain("状态冲突");
+    expect(describeBuildStatus("failure", 0).label).toContain("状态冲突");
+  });
+
   it("中文状态映射与未知状态原样回显", () => {
     expect(describeBuildStatus("running", null).label).toBe("进行中");
     expect(describeBuildStatus("CANCELLED", null).label).toBe("已取消");
@@ -764,7 +798,9 @@ describe("BuildTracePanel", () => {
     await waitFor(() => {
       expect(screen.queryByText(/关联任务清单加载失败/)).toBeNull();
     });
-    expect(screen.getByRole("option", { name: "任务一" })).toBeTruthy();
+    const taskSelect = screen.getByRole("combobox", { name: "关联任务" });
+    fireEvent.click(taskSelect);
+    expect(await screen.findByRole("option", { name: "任务一" })).toBeTruthy();
   });
 
   it("构建状态冲突与未知状态在界面上按异常 / 未知展示", async () => {
@@ -919,5 +955,44 @@ describe("BuildTracePanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByText(/集成台账暂不可用/);
+  });
+
+  it("人工验收记录读取失败时保留台账数据并给出原因与重试", async () => {
+    api.dwsBuildTrace.mockResolvedValue({
+      trace: {
+        ...traceUnavailable.trace,
+        ledgerAvailable: true,
+        acceptanceRecords: [],
+        acceptanceError: "task-1：数据库只读",
+        acceptanceTasksCovered: 0,
+        acceptanceTasksTotal: 1,
+      },
+    });
+
+    render(<BuildTracePanel {...props()} />);
+
+    await screen.findByText(/人工验收记录读取失败：task-1：数据库只读/);
+    expect(screen.queryByText("暂无人工验收记录")).toBeNull();
+    expect(screen.getByText("验收记录未全部读取，暂不展示「暂无记录」结论。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("验收记录截断时展示覆盖任务数与部分数据说明", async () => {
+    api.dwsBuildTrace.mockResolvedValue({
+      trace: {
+        ...traceUnavailable.trace,
+        ledgerAvailable: true,
+        acceptanceRecords: [handoffV1.handoff.acceptanceRecords[0]],
+        acceptanceTasksCovered: 20,
+        acceptanceTasksTotal: 25,
+        acceptanceRecordsTruncated: true,
+      },
+    });
+
+    render(<BuildTracePanel {...props()} />);
+
+    await screen.findByText("覆盖 20/25 个任务");
+    expect(screen.getByText(/超过 100 条/)).toBeTruthy();
+    expect(screen.getByText("改动未通过")).toBeTruthy();
   });
 });

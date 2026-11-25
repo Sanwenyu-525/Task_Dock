@@ -31,10 +31,18 @@ const GIT_STATUS_LABELS: Record<string, string> = {
   "": "未知",
 };
 
+const RISK_LEVEL_LABELS: Record<string, string> = {
+  warn: "警告",
+  info: "提示",
+};
+
 function RiskFlag({ flag }: { flag: DwsRiskFlag }) {
   const tone = flag.level === "warn" ? "error" : "info";
   return (
     <li className="dws-risk" data-tone={tone}>
+      <span className={`ws-badge dws-risk-level ${flag.level === "warn" ? "ws-badge-unavailable" : "ws-badge-soft"}`}>
+        {RISK_LEVEL_LABELS[flag.level] ?? "提示"}
+      </span>
       <span className={`ws-badge dws-risk-badge ${flag.level === "warn" ? "ws-badge-unavailable" : "ws-badge-soft"}`}>
         {flag.code}
       </span>
@@ -47,6 +55,31 @@ function RiskFlag({ flag }: { flag: DwsRiskFlag }) {
       )}
     </li>
   );
+}
+
+/** 按变更类型分组（porcelain 首字符：M/A/D/R/C，`??` 视为新增）。
+ *  indexed 状态可能带前导空格（" M"），先 trim 再判断；未命中的才落到「其他」。 */
+const CHANGE_GROUPS: Array<{ key: string; label: string; match: (status: string) => boolean }> = [
+  { key: "modify", label: "修改", match: (s) => /^M/.test(s) },
+  { key: "add", label: "新增", match: (s) => /^(A|\?\?)/.test(s) },
+  { key: "delete", label: "删除", match: (s) => /^D/.test(s) },
+  { key: "rename", label: "重命名", match: (s) => /^(R|C)/.test(s) },
+];
+
+function groupChangedFiles(files: DwsRepoRisk["changedFiles"]) {
+  const buckets = new Map<string, DwsRepoRisk["changedFiles"]>();
+  for (const file of files) {
+    const status = file.status.trim();
+    const matched = CHANGE_GROUPS.find((group) => group.match(status));
+    const key = matched?.key ?? "other";
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(file);
+    else buckets.set(key, [file]);
+  }
+  return [
+    ...CHANGE_GROUPS.map((group) => ({ ...group, files: buckets.get(group.key) ?? [] })),
+    { key: "other", label: "其他", files: buckets.get("other") ?? [] },
+  ].filter((group) => group.files.length > 0);
 }
 
 function ProbeHistory({ history }: { history: DwsProbeSnapshot[] }) {
@@ -119,23 +152,39 @@ function RepoCard({
         </span>
       </div>
 
-      <div className="ws-row dws-facts">
-        <span className="ws-badge ws-badge-soft">{statusLabel}</span>
-        {/* 只在真的读到 Git 事实时才展示分支 / 提交 / 改动数，避免失效目录出现假状态。 */}
-        {gitFactsUsable && git.branch && <span className="dws-fact">分支：{git.branch}</span>}
-        {gitFactsUsable && git.detached && <span className="ws-badge ws-badge-limited">detached HEAD</span>}
-        {gitFactsUsable && headShort && (
-          <span className="dws-fact" data-tip={git.headSha ?? ""}>提交：{headShort}</span>
-        )}
-        {gitFactsUsable && (
-          <span className="dws-fact">
-            {git.dirtyCount === null ? "未提交：未读取" : `未提交：${git.dirtyCount} 处`}
-          </span>
-        )}
-        {gitFactsUsable && git.isWorktree && (
-          <span className="dws-fact" data-tip={git.mainRepoPath ?? ""}>linked worktree</span>
-        )}
-      </div>
+      {gitFactsUsable ? (
+        <div className="dws-repo-facts">
+          <div className="dws-repo-fact">
+            <span>分支</span>
+            <strong>{git.detached ? "detached" : git.branch || "未知"}</strong>
+          </div>
+          <div className="dws-repo-fact">
+            <span>当前 HEAD</span>
+            <strong className="dws-num">{headShort ?? "未读取"}</strong>
+          </div>
+          <div className="dws-repo-fact">
+            <span>未提交</span>
+            <strong className={git.dirtyCount !== null && git.dirtyCount > 0 ? "dws-fact-warn" : undefined}>
+              {git.dirtyCount === null ? "未读取" : `${git.dirtyCount} 处`}
+            </strong>
+          </div>
+          <div className="dws-repo-fact">
+            <span>风险</span>
+            <strong className={repo.risks.length > 0 ? "dws-fact-warn" : undefined}>
+              {repo.risks.length > 0 ? `${repo.risks.length} 项` : "无风险"}
+            </strong>
+          </div>
+        </div>
+      ) : (
+        <div className="ws-state" data-tone={repo.exists ? "muted" : "error"}>
+          <span className="ws-badge ws-badge-soft">{statusLabel}</span>
+          <span>{repo.exists ? "未读取到 Git 事实（不显示分支 / 提交 / 改动数）" : "仓库目录已失效，未读取 Git 状态"}</span>
+        </div>
+      )}
+
+      {gitFactsUsable && git.isWorktree && (
+        <div className="dws-run-sub" data-tip={git.mainRepoPath ?? ""}>linked worktree · {git.mainRepoPath ?? "主仓库未知"}</div>
+      )}
 
       {repo.rootPath && <div className="dws-path" data-tip={repo.rootPath}>{repo.rootPath}</div>}
 
@@ -157,15 +206,24 @@ function RepoCard({
         ) : repo.changedFiles.length === 0 ? (
           <div className="dws-run-sub">当前没有未提交改动。</div>
         ) : (
-          <ul className="ws-list">
-            {repo.changedFiles.map((f) => (
-              <li className="ws-row" key={`${f.status}:${f.path}`}>
-                <span className="dws-file-status">{f.status}</span>
-                <span className="dws-file-path" data-tip={f.path}>{f.path}</span>
-                <span className="ws-badge ws-badge-soft">{f.group}</span>
-              </li>
+          <div className="dws-change-groups">
+            {groupChangedFiles(repo.changedFiles).map((group) => (
+              <section className="dws-change-group" key={group.key} aria-label={`${group.label} ${group.files.length} 个文件`}>
+                <header className="dws-change-head">
+                  <span>{group.label}</span>
+                  <span className="ws-badge ws-badge-soft">{group.files.length}</span>
+                </header>
+                <ul className="ws-list">
+                  {group.files.map((f) => (
+                    <li className="ws-row" key={`${f.status}:${f.path}`}>
+                      <span className="dws-file-status">{f.status}</span>
+                      <span className="dws-file-path" data-tip={f.path}>{f.path}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
         {repo.changedFilesKnown && repo.truncated && (
           <div className="dws-truncated">
@@ -196,6 +254,7 @@ export default function GitRiskPanel({
   const [risk, setRisk] = useState<DwsRepoRisk[] | null>(null);
   const [history, setHistory] = useState<DwsProbeSnapshot[]>([]);
   const [advice, setAdvice] = useState<string>("");
+  const [persisted, setPersisted] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
@@ -210,6 +269,7 @@ export default function GitRiskPanel({
         setRisk(risk.repos);
         setAdvice(risk.advice);
         setHistory(risk.history ?? []);
+        setPersisted(risk.persisted);
       })
       .catch((e) => {
         if (seq !== seqRef.current) return;
@@ -263,7 +323,13 @@ export default function GitRiskPanel({
 
       {archived && (
         <div className="ws-notice" data-tone="info">
-          <span>项目已归档：探测结果只读展示，不写入新的关联。</span>
+          <span>项目已归档：探测结果只读展示，不写入新的关联，也不写入本机探测快照。</span>
+        </div>
+      )}
+
+      {!error && !loading && risk !== null && !archived && persisted === false && (
+        <div className="ws-notice" data-tone="warn">
+          <span>本次 Git 探测已完成，但结果未能写入本机探测快照；只影响历史留痕，不影响上方当前结果。</span>
         </div>
       )}
 

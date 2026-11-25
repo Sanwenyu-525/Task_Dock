@@ -152,6 +152,24 @@ const ITEMS_EMPTY_HINT: Record<WorkspaceKind, string> = {
   general: "还没有事项。上方填写标题（可附阶段，可选）即可添加。",
 };
 
+/** 共享模块里会复用的领域文案：避免在 JSX 里散落 kind 三元表达式，
+ *  也避免 development 落入小说默认分支（写作 / 章节）。 */
+const TASK_LINK_SUBJECT: Record<WorkspaceKind, string> = {
+  development: "开发事项",
+  game: "游戏制作",
+  ai_comic: "漫剧制作",
+  novel: "写作",
+  general: "项目事项",
+};
+
+const SETTINGS_COOP_PROCESS: Record<WorkspaceKind, string> = {
+  development: "开发流程",
+  game: "游戏制作流程",
+  ai_comic: "漫剧制作流程",
+  novel: "写作流程",
+  general: "项目流程",
+};
+
 export type ProjectPanelNoticeKind = "ok" | "error" | "info";
 export type ProjectPanelNavResult = "switched" | "pending" | "blocked";
 
@@ -1202,6 +1220,10 @@ export default function ProjectWorkspacePanel({
       return status === "doing" || status === "in_progress";
     }).length;
     const done = ctx.items.filter((it) => it.status === "done").length;
+    // loading / error 时项目上下文尚未给出事实，不能把空数组显示成真实 0。
+    // ready 后即使为空才是 loaded-empty，显示真实 0。
+    const statsReady = ctx.status === "ready";
+    const statValue = (value: number) => (statsReady ? value : "—");
     const devCard = (body: string, extra?: ReactNode) => {
       const card = profile.homeCards.find((c) => c.body === body);
       if (!card) return null;
@@ -1270,22 +1292,30 @@ export default function ProjectWorkspacePanel({
           </header>
           <div className="ws-dev-stats" aria-label="开发统计">
             <div className="ws-dev-stat">
-              <strong>{ctx.items.length}</strong>
+              <strong>{statValue(ctx.items.length)}</strong>
               <span>开发事项</span>
             </div>
             <div className="ws-dev-stat">
-              <strong>{doing}</strong>
+              <strong>{statValue(doing)}</strong>
               <span>进行中</span>
             </div>
             <div className="ws-dev-stat">
-              <strong>{done}</strong>
+              <strong>{statValue(done)}</strong>
               <span>已完成</span>
             </div>
             <div className="ws-dev-stat">
-              <strong>{ctx.links.length}</strong>
+              <strong>{statValue(ctx.links.length)}</strong>
               <span>关联任务</span>
             </div>
           </div>
+          {statsReady && ctx.items.length === 0 && (
+            <p className="ws-meta">暂无开发事项；可在「开发事项」中新建，或从任务关联开始。</p>
+          )}
+          {ctx.status === "error" && (
+            <div className="ws-state" data-tone="error">
+              项目数据读取失败：{ctx.error ?? "未知错误"}；统计不显示为 0，请刷新后重试。
+            </div>
+          )}
           {project.rootPath && !project.rootExists && (
             <div className="ws-state" data-tone="error">
               工作目录不存在（登记仍保留，可在项目设置中重新指定）
@@ -1924,7 +1954,7 @@ export default function ProjectWorkspacePanel({
           <div className="ws-links-banner">
             <Info size={15} aria-hidden="true" />
             <span>
-              将{profile.kind === "ai_comic" ? "漫剧制作" : "写作"}与项目中的任务建立关联，便于统一跟踪进度；关联不会复制原任务，
+              将{TASK_LINK_SUBJECT[profile.kind]}与项目中的任务建立关联，便于统一跟踪进度；关联不会复制原任务，
               仍由原任务所在项目统一管理。
             </span>
             <span className="ws-badge ws-badge-soft">
@@ -2093,7 +2123,7 @@ export default function ProjectWorkspacePanel({
             <header className="ws-card-head ws-settings-info-head">
               <div className="ws-settings-info-title">
                 <h3>项目信息</h3>
-                <span className="ws-meta">基础信息与关联设置；修改后用于任务、资源与写作流程的协同。</span>
+                <span className="ws-meta">基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。</span>
               </div>
               {!editing && (
                 <button type="button" className="ws-btn ws-settings-edit" onClick={startEdit}>
@@ -2215,14 +2245,6 @@ export default function ProjectWorkspacePanel({
             )}
           </section>
 
-          <ProjectResourcesCard
-            projectId={selectedId}
-            archived={project.status === "archived"}
-            onNotice={(message, kind) =>
-              onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
-            }
-          />
-
           <section className="ws-card ws-settings-cap" aria-label="能力与实现说明">
             <header className="ws-card-head">
               <h3>能力与实现说明（{profile.label}）</h3>
@@ -2297,6 +2319,14 @@ export default function ProjectWorkspacePanel({
             </CollapsibleSection>
           </section>
 
+          <ProjectResourcesCard
+            projectId={selectedId}
+            archived={project.status === "archived"}
+            onNotice={(message, kind) =>
+              onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
+            }
+          />
+
           <section className="ws-card ws-settings-danger" aria-label="项目管理">
             <header className="ws-card-head">
               <div className="ws-settings-info-title">
@@ -2329,7 +2359,7 @@ export default function ProjectWorkspacePanel({
                 ) : (
                   <div className="ws-confirm" role="alertdialog" aria-label="确认删除项目">
                     <AlertCircle size={14} />
-                    <span>删除后不可恢复；项目下的事项、关联、章节与专业模块数据将一并删除。</span>
+                    <span>删除后不可恢复；项目下的事项、任务关联与各专业模块数据将一并删除。</span>
                     <button type="button" className="ws-btn ws-btn-danger" disabled={busy} onClick={() => void deleteProject()}>
                       确认删除
                     </button>

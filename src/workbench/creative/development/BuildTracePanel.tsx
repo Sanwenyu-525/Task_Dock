@@ -29,6 +29,7 @@ import type {
   DwsTaskLink,
 } from "./types";
 import { VERDICT_LABELS } from "./types";
+import Select from "../../../components/ui/Select";
 
 /** 台账状态 → 中文。未知状态原样回显，不冒充已知语义。 */
 const BUILD_STATUS_LABELS: Record<string, string> = {
@@ -61,7 +62,7 @@ export interface BuildStatusView {
  * 构建状态判定（导出以便单测）：状态优先、退出码做交叉校验。
  *
  * 优先级：
- * 1. 状态与退出码冲突（failed+0 / succeeded+非 0）→ 异常（红）；
+ * 1. 状态与退出码冲突（failed/failure + 0、succeeded/success + 非 0）→ 异常（红）；
  * 2. 状态明确成功且退出码为 0 → 成功（绿）；成功但无退出码 → 琥珀（证据不足）；
  * 3. 状态明确失败 / 非 0 退出码 → 失败（红）；
  * 4. 状态缺失或未知 → 琥珀，绝不因 `exitCode=0` 单独判成功。
@@ -70,9 +71,12 @@ export function describeBuildStatus(status: string, exitCode: number | null): Bu
   const raw = (status ?? "").trim();
   const key = raw.toLowerCase();
   const label = BUILD_STATUS_LABELS[key] ?? (raw || "未知");
+  const successStatus = key === "succeeded" || key === "success";
+  const failureStatus = key === "failed" || key === "failure";
+  // 成功/失败别名必须一起参与冲突判定，否则 success + 2 会漏进绿色成功分支。
   const conflict =
-    (key === "succeeded" && exitCode !== null && exitCode !== 0) ||
-    (key === "failed" && exitCode === 0);
+    (successStatus && exitCode !== null && exitCode !== 0) ||
+    (failureStatus && exitCode === 0);
   if (conflict) {
     return {
       tone: "bad",
@@ -80,7 +84,7 @@ export function describeBuildStatus(status: string, exitCode: number | null): Bu
       hint: "构建状态与退出码不一致，按异常处理；请核对构建日志后再判定。",
     };
   }
-  if (key === "succeeded" || key === "success") {
+  if (successStatus) {
     if (exitCode === null) {
       return {
         tone: "warn",
@@ -90,7 +94,7 @@ export function describeBuildStatus(status: string, exitCode: number | null): Bu
     }
     return { tone: "ok", label: "成功", hint: null };
   }
-  if (key === "failed" || key === "failure") {
+  if (failureStatus) {
     return { tone: "bad", label: "失败", hint: exitCode === null ? "台账未记录退出码。" : null };
   }
   if (!raw || key === "unknown") {
@@ -374,6 +378,10 @@ export default function BuildTracePanel({ projectId, archived, onNotice }: Creat
   };
 
   const tasks = summary?.tasks ?? [];
+  const taskOptions = useMemo(
+    () => tasks.map((t) => ({ value: t.taskId, label: t.title })),
+    [tasks],
+  );
 
   // 构建按 startedAt 倒序；快照按 createdAt 倒序（后端已排序，这里再兜一层，
   // 避免手工指定台账 / 多个来源拼接后顺序退化）。
@@ -419,6 +427,10 @@ export default function BuildTracePanel({ projectId, archived, onNotice }: Creat
           <span>关联任务清单加载失败：{summaryError}</span>
           <button type="button" className="ws-btn ws-btn-quiet" onClick={loadSummary}>重试</button>
         </div>
+      )}
+
+      {!error && trace === null && loading && (
+        <div className="ws-state" data-tone="muted">正在读取构建追溯…</div>
       )}
 
       {!error && trace && !trace.ledgerAvailable && (
@@ -514,18 +526,16 @@ export default function BuildTracePanel({ projectId, archived, onNotice }: Creat
 
             {!archived && (
               <div className="dws-link-form">
-                <select
-                  className="ws-input"
+                <Select
+                  className="dws-link-select"
                   value={formTaskId}
-                  onChange={(e) => setFormTaskId(e.target.value)}
-                  aria-label="关联任务"
+                  options={taskOptions}
+                  onChange={setFormTaskId}
+                  placeholder={summaryLoading ? "任务加载中…" : "选择任务"}
+                  ariaLabel="关联任务"
                   disabled={summaryLoading}
-                >
-                  <option value="">{summaryLoading ? "任务加载中…" : "选择任务"}</option>
-                  {tasks.map((t) => (
-                    <option key={t.taskId} value={t.taskId}>{t.title}</option>
-                  ))}
-                </select>
+                  block
+                />
                 <input
                   className="ws-input"
                   placeholder="构建 buildId（如 b02-web-r1）"
@@ -582,9 +592,33 @@ export default function BuildTracePanel({ projectId, archived, onNotice }: Creat
           </section>
 
           <section className="dws-section">
-            <div className="dws-subhead">人工验收记录（{trace.acceptanceRecords.length}）</div>
+            <div className="dws-subhead">
+              人工验收记录（{trace.acceptanceRecords.length}）
+              {trace.acceptanceTasksTotal > 0 && (
+                <span className="dws-latest">
+                  覆盖 {trace.acceptanceTasksCovered}/{trace.acceptanceTasksTotal} 个任务
+                </span>
+              )}
+            </div>
+            {trace.acceptanceError && (
+              <div className="ws-notice" data-tone="error">
+                <span>
+                  人工验收记录读取失败：{trace.acceptanceError}。台账与构建记录仍可查看，不能据此判定为「暂无验收记录」。
+                </span>
+                <button type="button" className="ws-btn ws-btn-quiet" onClick={reload}>重试</button>
+              </div>
+            )}
+            {trace.acceptanceRecordsTruncated && (
+              <div className="ws-notice" data-tone="warn">
+                <span>人工验收记录超过 100 条，这里只展示最近 100 条；更早记录请在 DevWorkbench 中查看。</span>
+              </div>
+            )}
             {trace.acceptanceRecords.length === 0 ? (
-              <div className="ws-empty">暂无人工验收记录。</div>
+              trace.acceptanceError ? (
+                <div className="ws-empty">验收记录未全部读取，暂不展示「暂无记录」结论。</div>
+              ) : (
+                <div className="ws-empty">暂无人工验收记录。</div>
+              )
             ) : (
               <ul className="ws-list">
                 {trace.acceptanceRecords.map((rec) => (

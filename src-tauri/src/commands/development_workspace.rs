@@ -88,6 +88,8 @@ const MAX_NOTE_CHARS: usize = 500;
 const CHANGED_FILE_CAP: usize = 50;
 /// 构建追溯一次合并的任务数上限。
 const TRACE_TASK_CAP: usize = 20;
+/// 构建追溯一次返回的人工验收记录上限。
+const TRACE_ACCEPTANCE_CAP: usize = 100;
 /// 每个项目保留的探测快照条数上限（超出按时间倒序回收旧快照，避免表无界增长）。
 const PROBE_SNAPSHOT_KEEP: i64 = 20;
 /// 探测历史一次返回的条数上限（仅用于核对，不是验收历史）。
@@ -301,6 +303,14 @@ pub struct DwsBuildTrace {
     pub builds: Vec<DwsLedgerBuild>,
     pub links: Vec<DwsTaskLink>,
     pub acceptance_records: Vec<dev::DevAcceptanceRecord>,
+    /// 人工验收记录读取失败时的可识别原因；部分失败仍保留已读到的记录。
+    pub acceptance_error: Option<String>,
+    /// 人工验收记录是否因总量上限被截断（只影响展示，不改变构建台账）。
+    pub acceptance_records_truncated: bool,
+    /// 本次成功读取过验收记录的任务数（即使该任务没有记录也算已覆盖）。
+    pub acceptance_tasks_covered: usize,
+    /// 台账关联任务总数；可能大于 covered（任务上限截断或读取失败）。
+    pub acceptance_tasks_total: usize,
     /// 本次参与解析的全部台账来源（可用与不可用都列出，便于排查「为什么没数据」）。
     pub sources: Vec<DwsLedgerSource>,
 }
@@ -1585,6 +1595,7 @@ pub fn dws_build_trace_impl(
 
     let mut links: Vec<DwsTaskLink> = Vec::new();
     let mut trace_task_ids: Vec<String> = Vec::new();
+    let mut acceptance_tasks_total = 0usize;
     let mut bases: Vec<DwsDevProjectBase> = Vec::new();
 
     db.with_read(|conn| {
@@ -1593,7 +1604,8 @@ pub fn dws_build_trace_impl(
         bases = dev_project_bases(conn, project_id)?;
 
         let mut stmt = conn.prepare(
-            "SELECT task_id FROM workspace_task_links WHERE project_id = ?1",
+            "SELECT task_id FROM workspace_task_links WHERE project_id = ?1
+             ORDER BY created_at, task_id",
         )?;
         let ws = stmt.query_map(params![project_id], |r| r.get::<_, String>(0))?;
         for w in ws {
@@ -1607,23 +1619,55 @@ pub fn dws_build_trace_impl(
                 trace_task_ids.push(l.task_id.clone());
             }
         }
+        // 先按稳定顺序排序再截断：任务上限命中时，「覆盖了哪些任务」不能随
+        // 查询计划或链接创建顺序漂移。total 保留截断前数量，供 UI 显示覆盖比例。
+        trace_task_ids.sort();
+        acceptance_tasks_total = trace_task_ids.len();
         trace_task_ids.truncate(TRACE_TASK_CAP);
         Ok(())
     })?;
 
     let mut acceptance_records: Vec<dev::DevAcceptanceRecord> = Vec::new();
+    let mut acceptance_tasks_covered = 0usize;
+    let mut acceptance_failures: Vec<String> = Vec::new();
     for tid in &trace_task_ids {
-        if let Ok(records) = dev::dev_acceptance_record_list_impl(
+        match dev::dev_acceptance_record_list_impl(
             db,
             Some("task".to_string()),
             Some(tid.clone()),
             Some(20),
         ) {
-            acceptance_records.extend(records);
+            Ok(records) => {
+                // 成功读取即视为覆盖；该任务没有记录也属于「已读且为空」。
+                acceptance_tasks_covered += 1;
+                acceptance_records.extend(records);
+            }
+            Err(e) => acceptance_failures.push(format!("{tid}：{e}")),
         }
     }
-    acceptance_records.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    acceptance_records.truncate(100);
+    let acceptance_records_truncated = acceptance_records.len() > TRACE_ACCEPTANCE_CAP;
+    acceptance_records.sort_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    acceptance_records.truncate(TRACE_ACCEPTANCE_CAP);
+    let acceptance_error = if acceptance_failures.is_empty() {
+        None
+    } else {
+        let shown = acceptance_failures
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("；");
+        let rest = acceptance_failures.len().saturating_sub(3);
+        Some(if rest > 0 {
+            format!("{shown}；另有 {rest} 个任务的验收记录读取失败")
+        } else {
+            format!("{shown}")
+        })
+    };
 
     // 台账来源：显式目录（本次调用显式配置）> 每个关联仓库自己的 tmp/integration。
     let mut out_sources: Vec<DwsLedgerSource> = Vec::new();
@@ -1772,6 +1816,10 @@ pub fn dws_build_trace_impl(
         builds,
         links,
         acceptance_records,
+        acceptance_error,
+        acceptance_records_truncated,
+        acceptance_tasks_covered,
+        acceptance_tasks_total,
         sources: out_sources,
     })
 }
@@ -2660,6 +2708,93 @@ mod tests {
         assert_eq!(trace.builds[0].artifacts[0].sha256.as_deref(), Some("abc"));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn build_trace_reports_partial_acceptance_failure_without_dropping_readable_records() {
+        let db = Db::open_in_memory().unwrap();
+        let now = now_iso();
+        let (pa, _parch, _pg, _dev) = seed_projects(&db, &now);
+        insert_task(&db, "task-2", "任务二", &now);
+        link_workspace_task(&db, &pa, "task-2", &now);
+
+        dev::dev_acceptance_record_create_impl(
+            &db,
+            "task".into(),
+            "task-1".into(),
+            "pass".into(),
+            "人工通过".into(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        // 只有 task-2 的 created_at 列是 BLOB，row.get::<String> 会失败；
+        // 这样能验证「单个任务失败不影响其他任务」，而不是整表失败。
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO dev_acceptance_records
+                 (id, subject_kind, subject_id, verdict, summary, evidence, created_at)
+                 VALUES ('bad-row', 'task', 'task-2', 'pass', '', '[]', x'00')",
+                [],
+            )
+            .map_err(AppError::from)?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_tasks_total, 2);
+        assert_eq!(trace.acceptance_tasks_covered, 1);
+        assert_eq!(trace.acceptance_records.len(), 1);
+        assert_eq!(trace.acceptance_records[0].summary, "人工通过");
+        let error = trace.acceptance_error.clone().unwrap_or_default();
+        assert!(error.contains("task-2"), "错误必须指向失败任务: {error}");
+        assert!(!trace.acceptance_records_truncated);
+    }
+
+    #[test]
+    fn build_trace_caps_tasks_and_acceptance_records_with_stable_order() {
+        let db = Db::open_in_memory().unwrap();
+        let now = now_iso();
+        let (pa, _parch, _pg, _dev) = seed_projects(&db, &now);
+
+        // 25 个任务、每任务 6 条验收记录：超过 20 任务上限，且读取结果超过 100 条。
+        for i in 1..=25 {
+            let task_id = format!("task-{i:02}");
+            let title = format!("任务 {i}");
+            insert_task(&db, &task_id, &title, &now);
+            link_workspace_task(&db, &pa, &task_id, &now);
+            for j in 0..6 {
+                dev::dev_acceptance_record_create_impl(
+                    &db,
+                    "task".into(),
+                    task_id.clone(),
+                    "pass".into(),
+                    format!("验收 {i}-{j}"),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+            }
+        }
+
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_tasks_total, 26, "task-1 + 25 个任务都应计入总数");
+        assert_eq!(trace.acceptance_tasks_covered, TRACE_TASK_CAP);
+        assert_eq!(trace.acceptance_records.len(), TRACE_ACCEPTANCE_CAP);
+        assert!(trace.acceptance_records_truncated);
+        assert!(trace.acceptance_error.is_none());
+
+        // 稳定顺序：同一数据集重复读取，任务覆盖与首尾记录必须一致。
+        let again = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(again.acceptance_tasks_covered, trace.acceptance_tasks_covered);
+        let first_ids: Vec<_> = trace.acceptance_records.iter().map(|r| r.id.clone()).collect();
+        let second_ids: Vec<_> = again.acceptance_records.iter().map(|r| r.id.clone()).collect();
+        assert_eq!(first_ids, second_ids, "验收记录排序必须稳定（created_at + id）");
     }
 
     #[test]
