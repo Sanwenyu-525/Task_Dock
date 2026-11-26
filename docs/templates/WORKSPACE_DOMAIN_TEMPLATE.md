@@ -2,13 +2,16 @@
 
 > 文档状态：Draft
 > 文档类型：Workspace Domain Specification
-> 工作空间类型：<development / game / ai_comic / novel / general 等实际 Profile key>
 > 责任模块：<模块>
 > 维护角色：<模块维护角色>
 > 最后更新：YYYY-MM-DD
 > 最后源码核对：未核对 / YYYY-MM-DD
-> 核对基准：<git commit 或未核对>
-> 关联文档：<Project Hub / Immersive Workspace / Agent Workspace 等>
+> 核对基准：<commit> / 未核对
+> 适用范围：Desktop / Mobile / Shared / Agent
+> 事实依据：<源码路径、测试、Accepted ADR 或用户确认>
+> 替代关系：无 / Supersedes <文档路径>；Superseded by <文档路径>
+> 模板扩展字段：工作空间类型：<development / game / ai_comic / novel / general 等实际 Profile key>
+> 模板扩展字段：关联文档：<Project Hub / Immersive Workspace / Agent Workspace 等>
 
 > 本模板用于五类专业工作空间。先核对当前 `workspaceProfiles`、导航注册、工作空间入口和实际业务模块，再填写；不得把规划中的 Tab、Agent 工具或数据表写成已实现能力。
 
@@ -37,16 +40,18 @@
 
 ## 2. 真实入口与调用链
 
-| 层次 | 文件/符号 | 责任 | 当前状态 |
+| 层次 | 文件/符号 | 责任 | 实现状态（C） |
 |---|---|---|---|
-| Profile 注册 | <path:symbol> | 类型/能力声明 | implemented / 未核对 |
-| 工作空间入口 | <path:symbol> | 页面装配 | ... |
+| Profile 注册 | <path:symbol> | 类型/能力声明 | implemented |
+| 工作空间入口 | <path:symbol> | 页面装配 | planned |
 | 专属导航 | <path:symbol> | Tab/导航 | ... |
 | 领域 UI | <path:symbol> | 用户操作 | ... |
 | IPC/Service | <path:symbol> | 业务调用 | ... |
 | Rust Domain | <path:symbol> | 领域规则 | ... |
 | Repository/DB | <path:symbol> | 持久化 | ... |
 | Agent Access | <path:symbol> | 外部 Agent 访问 | ... |
+
+「实现状态（C）」只能填：implemented / partial / planned / in_progress / blocked / unavailable / not_applicable；核对情况与验证证据在 §11 实现矩阵与证据表体现，不在此列填「未核对」。
 
 必须画出至少一条完整主路径：
 
@@ -61,9 +66,9 @@ flowchart TD
 
 ## 3. 工作空间导航与页面职责
 
-| Tab/页面 | 核心任务 | 主要数据 | 主要动作 | 是否高频 | 当前状态 |
+| Tab/页面 | 核心任务 | 主要数据 | 主要动作 | 是否高频 | 实现状态（C） |
 |---|---|---|---|---|---|
-| 概览 | <任务> | <数据> | <动作> | Yes/No | implemented/planned |
+| 概览 | <任务> | <数据> | <动作> | Yes/No | planned |
 | <Tab> | <任务> | <数据> | <动作> | Yes/No | ... |
 
 约束：
@@ -98,13 +103,12 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draft
-    Draft --> Active
-    Active --> Archived
-    Archived --> Active
+    [*] --> <初始业务状态>
+    <初始业务状态> --> <处理中/启用状态>
+    <处理中/启用状态> --> <终态/归档状态>
 ```
 
-替换成实际状态；不存在的状态不要保留。
+替换成实际业务状态；不要直接套用文档生命周期 `Draft / Proposed / Active / Archived`，两者语义不同。
 
 ### 5.3 领域规则
 
@@ -191,11 +195,14 @@ stateDiagram-v2
 
 ## 11. 实现矩阵与验证证据
 
-| 能力 | 实现文件 | 测试文件 | 已实现 | 有测试 | 本轮已执行 | Runtime 验证 | 未覆盖 |
+| 能力 | 实现文件 | 实现状态（C） | test_covered | test_executed | runtime_verified | 验收结论（E） | 未覆盖 |
 |---|---|---|---|---|---|---|---|
-| <能力> | <path> | <path> | Yes/No | Yes/No | Yes/No | Yes/No | <说明> |
+| <能力> | <path> | planned | Yes/No | Yes/No | Yes/No | NOT_ASSESSED | <说明> |
 
-所有状态必须有对应源码或证据，不允许仅凭功能规划、截图或 Agent 自述填写“已完成”。
+- 实现状态（C 维，互斥单值）：implemented / partial / planned / in_progress / blocked / unavailable / not_applicable。
+- test_covered / test_executed / runtime_verified 为 D 维可叠加证据；`release_verified` 证据记入「未覆盖/备注」并关联真实 buildId。
+- 验收结论（E 维）由主 Agent 独立填写：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED。
+- 所有状态必须有对应源码或证据，不允许仅凭功能规划、截图或 Agent 自述填写“已完成”。
 
 ## 12. 已知缺口与路线图
 

@@ -1,10 +1,19 @@
 # Task Dock 工程任务分配单
 
-> 用途：主 Agent 向开发 Agent 分配一个边界明确、可独立验证的任务。
-> 文档状态：Draft（复制后填写）
-> 任务类型：Implementation / Bugfix / Refactor / Security / Performance / Documentation
-> 执行模式：Review Only / Plan Only / Authorized Implementation
-> 优先级：P0 / P1 / P2 / P3
+> 文档状态：Draft
+> 文档类型：Task Sheet
+> 责任模块：<模块名称>
+> 维护角色：<角色或模块维护者，不写 Agent 实例名>
+> 最后更新：YYYY-MM-DD
+> 最后源码核对：未核对 / YYYY-MM-DD
+> 核对基准：<commit> / 未核对
+> 适用范围：Desktop / Mobile / Shared / Agent
+> 事实依据：<源码路径、测试、Accepted ADR 或用户确认>
+> 替代关系：无 / Supersedes <文档路径>；Superseded by <文档路径>
+> 模板扩展字段：用途：主 Agent 向开发 Agent 分配一个边界明确、可独立验证的任务。
+> 模板扩展字段：任务类型：Implementation / Bugfix / Refactor / Security / Performance / Documentation
+> 模板扩展字段：执行模式：Review Only / Plan Only / Authorized Implementation
+> 模板扩展字段：优先级：P0 / P1 / P2 / P3
 
 ---
 
@@ -160,13 +169,15 @@
 
 ## 8. 测试与验收要求
 
-| 层级 | 测试/验收内容 | 命令/步骤 | 必须执行 | 结果 |
+| 层级 | 测试/验收内容 | 命令/步骤 | 必须执行 | 逐项证据结果 |
 |---|---|---|---|---|
 | Unit | <规则/边界> | <command> | Yes/No | NOT_RUN |
 | Contract | <接口/DTO> | <command> | Yes/No | NOT_RUN |
 | Integration | <完整调用链> | <command> | Yes/No | NOT_RUN |
 | Dev Runtime | <真实桌面行为> | <步骤> | Yes/No | NOT_RUN |
 | Device/Release | <专项行为> | <步骤> | Yes/No | NOT_RUN |
+
+「逐项证据结果」列为每条证据的单项结果，取值：PASS / FAIL / BLOCKED / NOT_RUN / ENVIRONMENT BLOCKED。
 
 要求：
 
@@ -176,6 +187,17 @@
 - 未执行写 `NOT_RUN`；环境阻塞写 `ENVIRONMENT BLOCKED`。
 - Dev 通过不代表 Release 通过；测试文件存在不代表本轮已执行。
 - 不跳过失败测试来制造通过结论。
+- 验收通道与证据标准以 [ACCEPTANCE_ROUTING.md](../ACCEPTANCE_ROUTING.md) 为准，本模板不另立口径。
+
+### 8.1 验收结论（E 维，由主 Agent 填写）
+
+> 子 Agent 自报不算最终结论；以下结论由主 Agent 独立核对代码、接口与测试证据后填写。
+
+- 验收结论：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED
+- 绑定对象：<具体功能 / 任务轮次 / buildId>
+- 结论依据：<证据路径与复核步骤>
+
+E 维结论独立于 C 维实现状态：实现状态为 `implemented` 不直接推出 `PASS`；verified 类弱证据不推出 `test_executed` / `release_verified`。
 
 ## 9. 文档影响
 
@@ -207,16 +229,19 @@
 
 ### 11.1 结果
 
-- 结论：Completed / Partial / Blocked / Failed
+- 实现状态（C 维，子 Agent 自报）：planned / in_progress / partial / implemented / blocked / unavailable / not_applicable
+- 验收结论（E 维，由主 Agent 独立填写，子 Agent 自报不算）：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED
 - 实际修改文件：
 - 实际新增接口/数据结构：
 - 与任务范围不一致的变化及原因：
 
 ### 11.2 验证证据
 
-| 命令/步骤 | 工作目录 | 时间 | 退出码/结果 | 证据路径 | 未覆盖 |
-|---|---|---|---|---|---|
-| <command> | <cwd> | <time> | <result> | <path> | <gap> |
+| 命令/步骤 | 工作目录 | 时间 | 适用版本 | 证据类别（D 维） | 退出码/结果 | 证据路径 | 未覆盖 |
+|---|---|---|---|---|---|---|---|
+| <command> | <cwd> | <time> | <version> | test_covered / test_executed / runtime_verified / release_verified | <result> | <path> | <gap> |
+
+每条证据必须标注适用版本、时间与证据路径；`release_verified` 必须关联真实 buildId，无 buildId 不得填该类别。
 
 ### 11.3 遗留事项
 

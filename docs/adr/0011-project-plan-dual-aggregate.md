@@ -5,7 +5,7 @@
 | 状态 | Accepted |
 | 日期 | 2026-11-22 |
 | 决策范围 | project_hub / agent_access（REST、CLI） / mcp / commands::planning |
-| 关联 | [0008](0008-unified-project-identity-and-creation.md)（统一项目身份）、[0010](0010-unified-project-context.md)（前端统一项目上下文，编号由并行任务占用，本 ADR 顺延为 0011） |
+| 关联 | [0008](0008-unified-project-identity-and-creation.md)（统一项目身份）、[0010](0010-unified-project-context-and-lifecycle-workbench.md)（前端统一项目上下文，编号由并行任务占用，本 ADR 顺延为 0011） |
 
 ## 1. 背景
 

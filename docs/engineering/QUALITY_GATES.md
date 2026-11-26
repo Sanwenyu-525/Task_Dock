@@ -2,10 +2,16 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档状态 | 生效（Phase 1，待评审；Phase 2 落地工具） |
-| 最后更新 | 2026-11-19 |
+| 文档状态 | Active（Phase 1 规则；工具落地状态单独记录） |
+| 文档类型 | Engineering Standard |
+| 责任模块 | 工程质量 / CI |
+| 维护角色 | 工程治理负责人 |
+| 最后更新 | 2026-11-26 |
+| 最后源码核对 | 2026-11-26 |
+| 核对基准 | `main@e06183d` |
 | 适用范围 | 全项目 CI/本地提交前检查 |
-| 相关 | [架构守卫设计](../refactoring/REFACTOR_ROADMAP.md#phase-2自动化架构守卫) |
+| 事实依据 | `package.json`、`scripts/architecture/architecture-guard.mjs`、`scripts/architecture/architecture-rules.json`、`scripts/docs-check.mjs` |
+| 替代关系 | 无 |
 
 ---
 
@@ -20,7 +26,8 @@
 | 单元测试 | 提交前 | `npm test` 强制；`cargo test` 强制 |
 | 格式 | 提交前 | `cargo fmt --check` 强制；前端格式工具待引入 |
 | Lint | 提交前 | ESLint/Biome 待评估引入 |
-| 架构守卫 | 提交前 | **报告模式 → 逐步强制**（见 §3） |
+| 架构守卫 | 提交前 | **报告模式 → 逐步强制**（见 §3）；当前只做架构与有限文档数字检查 |
+| 文档结构检查 | 文档改动 / 提交前 | `npm run docs:check` 报告；`npm run docs:check:strict` 在历史债务清理后作为门禁 |
 | 契约测试 | 提交前 | 待建立（Phase 2/3） |
 | Dev 功能验证 | 日常开发 / 模块交付 | `npm run tauri dev` 真实桌面实例（**默认门禁**，不需安装包） |
 | 集成/真机 | 按功能风险 | 走 Integration Snapshot，真机按 ACCEPTANCE_ROUTING |
@@ -84,8 +91,34 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 
 ## 5. 文档一致性门禁
 
-- README/架构文档的关键数字（迁移版本、备份表数、featureCatalog 数）由架构守卫校验，漂移即报告。
-- 文档与源码冲突以源码为准，发现偏差更新文档（当前已知 v33/v43 漂移待修正）。
+### 5.1 架构守卫的文档检查边界
+
+`architecture-guard.mjs` 的 `DOC-001` 规则**不是完整的文档质量检查**：
+
+- `doc-number-drift` 只读取根 `README.md`，只匹配两个历史数字（`v33` 和 `43 张`）。
+- 规则 `scope` 只有 `README.md`，并且配置了已知漂移例外；它不会检查 `docs/**` 的其他文档。
+- 默认 stage 为 `report`；报告模式只输出结果，不阻断构建，当前退出码为 0。
+- 因此不能用架构守卫证明文档链接、命令或架构事实全部一致。
+
+根 README 的过期数字由仓库根入口的维护任务修正；本轮文档治理不修改根 `README.md`，也不把其历史数字当作当前事实。
+
+### 5.2 独立的文档结构检查
+
+`scripts/docs-check.mjs`（`npm run docs:check` / `npm run docs:check:strict`）是独立的**只读**文档检查器，零第三方依赖：
+
+- 扫描 `docs/**/*.md` 的本地相对文件/目录链接；目录必须有 `README.md`/`index.md` 入口。
+- 忽略 HTTP(S)、`mailto:`、`tel:`、`data:`、`file://` 等非本地链接；跳过代码围栏和行内代码中的伪链接。
+- 从原文提取 `npm run <script>`，与根 `package.json` 及 `apps/mobile/package.json` 的 scripts 并集比对；明确标注“不存在”的命令不当作待执行命令。
+- 普通模式报告错误但退出 0；严格模式有当前文档错误时退出 1。
+- 已标记 `> 文档状态：Archived` 的历史归档文档中的失效链接计入 `historicalBrokenLinks`，作为 warning，不阻断当前门禁；这不是把历史报告升级为当前证据。
+- 不检查标题锚点、源码符号、数据库迁移版本、自动修复或自动改写文档。
+
+当前最低要求：核心文档与 `docs-check` 自身测试通过；严格模式在历史归档 warning 之外必须为 0 错误。若历史文档需要重新作为当前依据，必须先移除 Archived 标记并修复链接，不能继续依赖 warning 豁免。
+
+### 5.3 源码事实
+
+迁移版本、备份表数、接口命令等关键数字以源码和实际测试为准；文档只记录核对日期与 commit，不把历史验收结果写成当前通过。当前数据库事实见 [DATABASE_ARCHITECTURE](../architecture/DATABASE_ARCHITECTURE.md)。
+
 
 ## 6. 真机与性能门禁
 

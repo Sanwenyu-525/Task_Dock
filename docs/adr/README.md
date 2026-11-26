@@ -2,9 +2,18 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档状态 | 生效 |
-| 最后更新 | 2026-11-20（战略草案 ADR-A01–A12 状态调整为 Proposed，见下） |
-| 适用范围 | 全项目重大架构决策 |
+| 文档状态 | Active（本索引；ADR 决策状态以各正文为准） |
+| 文档类型 | Architecture Decision Index |
+| 责任模块 | 全项目架构 |
+| 维护角色 | 架构治理负责人 |
+| 最后更新 | 2026-11-26 |
+| 最后源码核对 | 未核对（本轮只核对 ADR 正文状态与索引路径） |
+| 核对基准 | 未核对（文档治理基线 `main@e06183d`；未重新验证 ADR 实现事实） |
+| 适用范围 | Shared |
+| 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
+| 替代关系 | 无 |
+
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0014）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -12,14 +21,16 @@
 
 ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复推翻。ADR 一旦记录不轻易删除；推翻旧决策时保留原记录并说明原因（新 ADR 标注 Supersedes）。
 
-## 现有 ADR（治理前已存在，保留）
+## 全局 ADR（docs/adr）
+
+### 历史基线
 
 | 编号 | 标题 | 路径 |
 |---|---|---|
-| 0001 | 确定性命令短语 | `docs/adr/0001-deterministic-command-phrases.md` |
-| 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | `docs/personal-hub/adr/` |
+| 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
+| 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-## 本次治理新增 ADR
+### 全局 ADR 0002–0014
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -34,8 +45,8 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0010](0010-unified-project-context-and-lifecycle-workbench.md) | 统一项目上下文与项目生命周期工作台（ProjectContext + Plan 语义收敛） | Accepted |
 | [0011](0011-project-plan-dual-aggregate.md) | Project Root 与 Plan 双聚合及 API 契约（v93 根 revision；第五轮收紧：授权仅首次创建、权限令牌必填、计划 PATCH 不含根字段） | Accepted |
 | [0012](0012-clipboard-static-encryption.md) | 剪贴板历史静态加密：DPAPI 封装随机 CEK + 独立备份加密层 | Accepted（分批落地，见 §14） |
-| [0013](0013-immersive-workspace-p0.md) | 统一工作台增加沉浸式专业工作空间模式（呈现偏好 + 项目专属导航 + 全局召回） | Accepted（P0 已实施；P1/P2 未实施） |
-| [0014](0014-game-content-object-registry.md) | 游戏内容对象注册表与关系模型（通用注册表 + 类型扩展 + 语义关系；v101 与 M0 已落地） | Accepted（2026-11-26） |
+| [0013](0013-immersive-workspace-p0.md) | 统一工作台增加沉浸式专业工作空间模式（呈现偏好 + 项目专属导航 + 全局召回） | Accepted（P0、P1、工作空间范围搜索基础版、P2-2 对象级导航、P2-3 五 Profile 双模式五尺寸矩阵已实施；P2-4 Release 未进入；以正文为准） |
+| [0014](0014-game-content-object-registry.md) | 游戏内容对象注册表与关系模型（通用注册表 + 类型扩展 + 语义关系；v101 与 M0 已落地） | Accepted（2026-11-26，v101 迁移与前端 M0 已实现；以正文为准） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
@@ -49,11 +60,11 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 
 ### 战略草案与正式 ADR 的区分
 
-| | 正式 ADR（0001–0007） | 战略草案（ADR-A01–A12） |
+| | 正式 ADR（0001–0014） | 战略草案（ADR-A01–A12） |
 |---|---|---|
 | 存放 | `docs/adr/00xx-*.md` 独立条目 | 战略文档 §12 表格 |
-| 状态 | Accepted（经用户治理确认） | Proposed（事实核对已完成，**待产品战略确认**） |
-| 约束力 | 已作为开发约束生效 | 在用户确认前仅作方向参考，不得作为验收依据 |
+| 状态 | 正文标注的 Accepted / Rejected / Superseded（本索引只同步） | Proposed（事实核对已完成，**待产品战略确认**） |
+| 约束力 | Accepted 条目作为开发约束；Proposed / Rejected 不作为实现依据 | 在用户确认前仅作方向参考，不得作为验收依据 |
 | 转正方式 | — | 用户确认战略方向后，按需逐条拆出 `00xx-*.md` 并标 Accepted |
 
 这 12 条已在战略文档中作为候选约束列出，但尚未拆为独立的 `docs/adr/00xx-*.md` 条目，也未获
@@ -78,3 +89,11 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 ```
 
 重大决策（架构方向、公共接口、数据结构、跨端协议、安全模型）必须写 ADR；普通代码改动不写。
+
+## 索引维护规则
+
+1. ADR 正文是决策状态的唯一事实源；索引只同步摘要，不自行把 Proposed 改成 Accepted，也不自行降级 Accepted。
+2. 新增、删除或替代 ADR 时必须同时更新本索引；索引路径必须真实存在。
+3. 全局 ADR 和 Personal Hub ADR 分属两个目录命名空间，编号可以重复，引用必须带目录作用域。
+4. 已归档/被替代的 ADR 保留原文件与编号，不重编号、不删除历史；由新 ADR 在正文中声明 Supersedes 关系。
+5. 只有用户确认的决策才能进入 Accepted；Agent 不得根据实现存在反推用户批准。

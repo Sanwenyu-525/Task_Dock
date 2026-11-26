@@ -1,5 +1,9 @@
 # Task Dock v0.5 第二轮工程验收与缺陷整改 · 最终报告
 
+> 文档状态：Archived｜文档类型：Acceptance Report｜最后更新：2026-10-31｜适用范围：Desktop｜事实依据：提交 `356bc44` 的 v0.5 第二轮验收记录
+>
+> 本报告是历史证据，结论只绑定上述提交和当时的运行环境，不代表当前版本通过。正文中的源码行号与链接按当时提交保留，不用于当前实现核对。
+
 - 验收日期：2026-10-30 22:20 → 2026-10-31 00:35（本地）
 - 被验收提交：`356bc44fade4c400bfffa17de4c9fa3bd7e184ee`（tree `247a0cdbaf75ae7d60cf6eafa95ac779c0da3b4f`）
 - 验收执行：独立 worktree `D:\Develop\task_dock-r2-acc`（固定在上述提交；`node_modules` 用 junction 指向主仓库）

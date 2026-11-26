@@ -1561,6 +1561,10 @@ planning_activity         （v0.7 进度历史：note/status_change/step_done �
 
 task_categories · notification_history (UNIQUE(kind, ref_id, occurrence)) · application_settings
 task_reminder_links        （v41 任务提醒联动：一任务一条；target_kind workspace|scene；删任务级联）
+
+-- v95–v101 专业工作空间表（小说、漫剧、游戏内容对象）以及工作区未提交的 v102
+-- 小说故事企划表，字段与迁移边界以 architecture/DATABASE_ARCHITECTURE.md 为准；
+-- 本节不重复展开，避免与数据库专题产生第二套事实源。
 ```
 
 时间一律以 UTC ISO8601 字符串存储，展示层转本地时区。
@@ -1903,7 +1907,7 @@ unsupported`，字节与流落到 `data_dir/drag-incoming` 的暂存副本，前
 | Auxiliary | `capture` / `notification` / `context-menu` / `tab-hint` / `widget-*` | 职责与生命周期不变 |
 
 没有第三个大型窗口：`workspace` 沿用 v49 的 label、创建命令、几何键
-`workspace_window_rect`、显示器收敛与关闭语义；`workspace.html` / `src/workspace/main.tsx` 保留。
+`workspace_window_rect`、显示器收敛与关闭语义；`workspace.html` / `src/workspace/workspaceEntry.tsx` 保留。注意：`workspace.html` 内注释仍写旧文件名 `main.tsx`，实际 Vite 入口以 `vite.config.ts` 和 `workspaceEntry.tsx` 为准；源码注释清理另立任务，不在本轮文档治理修改业务文件。
 `WorkspaceApp` 收敛为「初始化 + 组合 `WorkbenchShell`」的薄入口，旧的项目列表/顶栏 JSX
 不再作为第二套导航外壳存在。
 

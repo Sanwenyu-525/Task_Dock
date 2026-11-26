@@ -121,7 +121,7 @@ exe 后可正常运行；主程序 exe 自带清单不受影响。该问题与�
 | Windows 桌面原生验收 | 本轮未执行：现有 Task Dock 实例与用户应用正在使用；不操作用户剪贴板、前台焦点或真实目标窗口。Round 4 证据只保留为历史，不并入本轮结论 |
 
 本轮增加了有界实时快照统计、快照外 keyset 续页及共享历史事件监听的定向覆盖。Rust 高活动量新增用例源码尚未通过编译执行，真实 Windows Agent / 剪贴板 / 吸附 / 通知 / 音频验收仍待单独完成；完整范围与 O-1～O-8 现状见
-[`historical-task-closure-round5/report.md`](../tmp/acceptance/historical-task-closure-round5/report.md)。
+`historical-task-closure-round5/report.md`（未提交历史归档，当前不可访问）。
 
 ### Round 5 二次验收整改（2026-11-06 同日，followup）
 
@@ -927,7 +927,7 @@ E/F）。隔离浏览器预览（通道 B）只验证布局与状态渲染，不
 | `src/lib/format.test.ts` | `describeRecurrence` 旧规则语义不变 + 工作日 / 每月第 N 个 / 最后一个 / 每 N 月；`formatCountdown` >1h「时:分」、≤1h「分:秒」、到期与负值钳制 |
 | `src/components/tasks/QuickReminder.test.tsx` | 预设 5/10/15/30/60 分钟、自定义时/分校验（1..1440）、创建成功 Toast 含真实提醒时间、失败弹真实错误、创建中防连点 |
 | `src/components/tasks/ActiveReminders.test.tsx` | 无提醒不渲染、倒计时口径与已到期态、延后走 `snoozeReminder`、延后失败显示后端原因、重复任务不提供取消、已延后标记、卸载释放事件订阅 |
-| `src/components/tasks/TaskEditor.test.tsx` | 高级每月模式（第 N 个 / 最后一个星期X / 最后一个工作日）、规则预览、非法组合拒绝、只改标题不清空重复规则 |
+| `src/components/tasks/TaskEditorView.test.tsx` | 高级每月模式（第 N 个 / 最后一个星期X / 最后一个工作日）、规则预览、非法组合拒绝、只改标题不清空重复规则 |
 | `src/components/tasks/TaskItem.test.tsx` | 任务卡下次提醒时间与延后菜单（真实命令） |
 | `src/notifications/*` | 任务提醒通知操作（查看 / 稍后 / 完成）与 `ref_id` 路由 |
 

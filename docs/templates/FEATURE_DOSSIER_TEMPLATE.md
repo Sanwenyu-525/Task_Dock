@@ -6,10 +6,12 @@
 > 维护角色：<模块维护角色>
 > 最后更新：YYYY-MM-DD
 > 最后源码核对：未核对 / YYYY-MM-DD
-> 核对基准：<git commit；未核对时写“未核对”>
+> 核对基准：<commit> / 未核对
 > 适用范围：Desktop / Mobile / Shared / Agent
-> 相关文档：<链接>
-> 关联 ADR：<编号或无>
+> 事实依据：<源码路径、测试、Accepted ADR 或用户确认>
+> 替代关系：无 / Supersedes <文档路径>；Superseded by <文档路径>
+> 模板扩展字段：相关文档：<链接>
+> 模板扩展字段：关联 ADR：<编号或无>
 
 > 使用说明：适用于跨模块、跨端、数据库/接口/权限变化和复杂工作空间。小型局部修改不要求填写完整档案。不得用设计稿或旧验收报告冒充当前源码事实。
 
@@ -22,9 +24,11 @@
 | 文档负责人 | <角色/模块> |
 | 产品决策人 | <角色；未确认则写待确认> |
 | 技术负责人 | <角色/Agent> |
-| 当前阶段 | Discovery / Proposed / Approved / Implementing / Verifying / Released |
+| 当前工作阶段（过程描述，不属于任何状态维度） | Discovery / Designing / Implementing / Verifying / Delivered |
 | 本轮基准 | <分支、commit、工作区状态> |
-| 文档状态 | Draft / Proposed / Active / Deprecated / Superseded |
+| 文档状态（A 维） | Draft / Proposed / Active / Deprecated / Superseded / Archived |
+
+> 「当前工作阶段」只是过程描述，禁止在此处使用 `Proposed` / `Approved` / `Accepted` / `Active` 等生命周期或 ADR 决策状态词；生命周期与决策状态分别归入 A、B 维，定义见 [DOCUMENTATION_GOVERNANCE.md](../engineering/DOCUMENTATION_GOVERNANCE.md) §4。
 
 ## 1. 一页摘要
 
@@ -91,11 +95,14 @@ flowchart TD
 
 需求 ID 在本专题内保持稳定，不建立重复的全局需求编号库。
 
-| 需求 ID | 需求描述 | 优先级 | 可观察验收标准 | 责任模块 | 测试/证据 | 状态 |
-|---|---|---|---|---|---|---|
-| REQ-<DOMAIN>-001 | <需求> | P0/P1/P2/P3 | <明确判定条件> | <模块> | <测试路径/证据> | planned |
+| 需求 ID | 需求描述 | 优先级 | 可观察验收标准 | 责任模块 | 测试/证据 | 实现状态（C） | 验证证据（D，可叠加） | 验收结论（E） |
+|---|---|---|---|---|---|---|---|---|
+| REQ-<DOMAIN>-001 | <需求> | P0/P1/P2/P3 | <明确判定条件> | <模块> | <测试路径/证据> | planned | test_covered | NOT_ASSESSED |
 
-状态必须区分 `planned / in_progress / implemented / test_covered / test_executed / runtime_verified / release_accepted / blocked`。
+- 实现状态（C 维，互斥单值）：planned / in_progress / partial / implemented / blocked / unavailable / not_applicable。
+- 验证证据（D 维，非互斥可叠加）：test_covered / test_executed / runtime_verified / release_verified；每类必须记录适用版本、时间、证据路径，`release_verified` 必须关联真实 buildId。
+- 验收结论（E 维，互斥单值，由主 Agent 独立填写，子 Agent 自报不算）：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED，绑定具体需求、任务轮次或 buildId。
+- 五维相互独立：`C=implemented` 不得推出 `E=PASS`；verified 类弱证据不得推出 `test_executed` / `release_verified`。
 
 ## 5. 当前实现审计（必须以源码为依据）
 
@@ -130,12 +137,15 @@ flowchart TD
 
 ### 5.4 当前测试与证据
 
-| 测试/验收 | 文件/命令 | 最近执行时间 | 本轮是否执行 | 结果/限制 |
-|---|---|---|---|---|
-| 单元测试 | <path/command> | <date> | Yes/No | <result> |
-| 契约测试 | <path/command> | <date> | Yes/No | <result> |
-| 集成测试 | <path/command> | <date> | Yes/No | <result> |
-| Dev/真机/Release | <证据路径> | <date> | Yes/No | <result> |
+| 测试/验收 | 文件/命令 | 最近执行时间 | 证据类别（D） | 本轮是否执行（test_executed） | 结果/限制 | 验收结论（E） |
+|---|---|---|---|---|---|---|
+| 单元测试 | <path/command> | <date> | test_covered / test_executed | Yes/No | <PASS / FAIL / BLOCKED / NOT_RUN / ENVIRONMENT BLOCKED> | <由主 Agent 填写> |
+| 契约测试 | <path/command> | <date> | test_covered / test_executed | Yes/No | <result> | <由主 Agent 填写> |
+| 集成测试 | <path/command> | <date> | test_executed / runtime_verified | Yes/No | <result> | <由主 Agent 填写> |
+| Dev/真机/Release | <证据路径> | <date> | runtime_verified / release_verified | Yes/No | <result> | <由主 Agent 填写> |
+
+- 「本轮是否执行」对应 D 维 `test_executed`；「结果/限制」填写逐项证据结果：PASS / FAIL / BLOCKED / NOT_RUN / ENVIRONMENT BLOCKED。
+- 验收结论（E 维）由主 Agent 独立填写：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED；子 Agent 自报不算。`release_verified` 须关联真实 buildId。
 
 ## 6. 目标架构与设计
 

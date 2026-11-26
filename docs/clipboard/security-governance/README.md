@@ -14,7 +14,7 @@
 | 01 | [当前真实数据流与明文盘点](./01-current-data-flow.md) | 目录布局、库字段明文等级、图片资产位置、WAL/SHM/临时文件、备份覆盖、清理联动、Agent 导出路径、跨用户隔离现状、现有过滤边界 |
 | 02 | [威胁模型](./02-threat-model.md) | 资产清单、信任边界、威胁参与者、静态存储/访问控制/采集识别/迁移恢复四类威胁、残余风险与 P0–P3 分级 |
 | 03 | [加密方案对比与选型](./03-encryption-options.md) | 分层定义（DEK/KEK/备份/迁移/恢复）、DPAPI / Credential Manager / 独立主口令对比矩阵、推荐结构与字段策略 |
-| 04 | [ADR-0012](../adr/0012-clipboard-static-encryption.md) | 正式架构决策：DPAPI 封装随机剪贴板 CEK + 独立备份加密层；取舍、密钥丢失风险、恢复方式、回滚条件 |
+| 04 | [ADR-0012](../../adr/0012-clipboard-static-encryption.md) | 正式架构决策：DPAPI 封装随机剪贴板 CEK + 独立备份加密层；取舍、密钥丢失风险、恢复方式、回滚条件 |
 | 05 | [隐私授权设计](./04-privacy-consent.md) | 首次授权、图片单独授权、监听/保留期/排除名单、过滤局限文案、清理联动、Agent 导出授权 |
 | 06 | [迁移方案](./05-migration-plan.md) | 明文→密文状态机、前置备份、断点续跑、校验与哨兵扫描、WAL checkpoint、旧文件处理、中断回滚 |
 | 07 | [备份与恢复方案](./06-backup-recovery.md) | BEK 双 slot、bundle 格式演进、加密包/旧明文包恢复流程、跨设备恢复材料、审计可见性 |

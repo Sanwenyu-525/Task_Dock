@@ -5,6 +5,7 @@
 [TESTING.md](TESTING.md)：
 
 - Git/数据/架构红线、报告字段、P0–P3 与结论四态以 [AGENTS.md](../AGENTS.md) 为准；
+  跨文档的五维验收标签映射见 [文档治理 §4.5](engineering/DOCUMENTATION_GOVERNANCE.md#45-维度-e验收结论互斥单值)，不改变四态展示口径；
 - 测试结果与历史记录由 [TESTING.md](TESTING.md) 记录，本文不写结果；
 - 证据清单的机器校验契约见
   [.agents/skills/taskdock-acceptance/references/evidence-contract.md](../.agents/skills/taskdock-acceptance/references/evidence-contract.md)。
@@ -350,7 +351,10 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
 | **P2** | 边界错误、次要缺陷、文档与实现不一致 | 某 DPI 下圆角残留、窄窗溢出、设置键文档过期 |
 | **P3** | 体验、格式、低风险改进 | 提示文案、间距、非关键动画 |
 
-- 结论只能用 **通过 / 部分通过 / 不通过 / 证据不足**。
+- 用户可读结论仍用 **通过 / 部分通过 / 不通过 / 证据不足**；跨文档机器标签见
+  [文档治理 §4.5](engineering/DOCUMENTATION_GOVERNANCE.md#45-维度-e验收结论互斥单值)。
+  `PASS` 对应通过，`CONDITIONAL_PASS` 对应部分通过，`FAIL` 对应不通过；`BLOCKED`（环境/依赖阻塞）
+  与 `NOT_ASSESSED`（尚未开展验收）都归入“证据不足”，但报告必须分别写明，不能互相替代。
 - `ENVIRONMENT BLOCKED` 单列阻塞项，不并入通过，也不折算为失败代码缺陷。
 - 通过率分母不含 `NOT_RUN` 与 `BLOCKED`；未执行项必须逐条列出。
 - 无证据的问题最多标「待确认」，不得凭推测定级。
@@ -374,13 +378,13 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
       Dev 结论未写成「Release 正式验收通过」，未伪造 `buildId`。
 - [ ] 每条结论都有「通道 + 操作 + 可观察结果 + 证据路径 + 未覆盖边界」。
 - [ ] 六要素齐全（命令、工作目录、退出码、时间、证据路径、样本条件）。
-- [ ] `PASS/FAIL/BLOCKED/NOT_RUN` 与四态结论一致；`BLOCKED` 未计入通过。
+- [ ] `PASS/CONDITIONAL_PASS/FAIL/BLOCKED/NOT_ASSESSED` 与“通过/部分通过/不通过/证据不足”展示一致；`BLOCKED` 与 `NOT_ASSESSED` 已区分，未计入通过。
 - [ ] 未执行项明确写「未执行」，没有用历史输出或推测替代。
 - [ ] 截图按 B/C/E/F 正确标注；原生结论附独立背景基线与采集条件。
 - [ ] 性能结论附采样条件、样本数与分位，措辞未夸大为「无泄漏」。
 - [ ] 隔离数据目录、WebView2 缓存、登记构建目录已清理或给出回收命令。
 - [ ] 无残留进程/端口/CDP 连接；剪贴板与前台状态已恢复或已记录。
-- [ ] 报告字段齐全、P0–P3 有证据、结论为四态之一。
+- [ ] 报告字段齐全、P0–P3 有证据、结论为四态展示之一并带对应五维标签。
 - [ ] 未提交、未推送、未执行破坏性 Git 操作；无敏感数据进入可提交文件。
 
 ## 十一、禁止事项

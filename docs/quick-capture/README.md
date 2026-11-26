@@ -1,8 +1,8 @@
 # 全局快速捕获（Quick Capture）
 
 > 模块文档：功能与用户说明 / 交互语义 / 数据模型 / 隐私与限制。
-> 实现契约见 [`tmp/acceptance/quick-capture/PLAN.md`](../../tmp/acceptance/quick-capture/PLAN.md)
-> （`tmp/` 不提交）；**实现细节与接口以代码为准**，本文与代码冲突时以代码为准并回写本文。
+> 历史实施计划曾位于 `tmp/acceptance/quick-capture/PLAN.md`（`tmp/` 不提交，当前不可作为契约）；
+> **实现细节与接口以代码为准**，本文与代码冲突时以代码为准并回写本文。
 > 状态口径：本文描述功能设计；真机验收结论只在验收报告中记录，本文不代填验证结果。
 
 ## 1. 功能范围

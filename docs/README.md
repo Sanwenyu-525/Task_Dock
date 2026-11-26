@@ -32,15 +32,17 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 验收通道、原生边界、证据/报告格式 | [ACCEPTANCE_ROUTING](ACCEPTANCE_ROUTING.md) §2/§4/§6–9 |
 | 过去测过什么、缺口与失败 | [TESTING](TESTING.md) 按模块/日期检索；历史结果不代表当前通过 |
 | 模块职责、数据与安全 | [ARCHITECTURE](ARCHITECTURE.md) 对应模块；有专题文档则优先读专题、再补总览交叉约束 |
+| 数据库迁移、备份恢复、桌面/移动端 schema | [DATABASE_ARCHITECTURE](architecture/DATABASE_ARCHITECTURE.md)；版本与备份数量以正文核对基准为准 |
 | 为什么这样设计 | [ADR 索引](adr/README.md)；只读相关决策，Proposed 不等于 Accepted |
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
 | 文档治理与模板 | [文档治理规范](engineering/DOCUMENTATION_GOVERNANCE.md)、[模板索引](templates/README.md) |
+| 工程门禁 | [QUALITY_GATES](engineering/QUALITY_GATES.md)；文档检查命令 `npm run docs:check` / `docs:check:strict` |
 
 ## 模块入口
 
 | 模块/任务 | 文档入口 |
 |---|---|
-| 桌面视觉、Token、交互 | [设计规格](ui-themes/01-design-spec.md)；按该目录文件名选择专题 |
+| 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)；当前规范优先 01/08/09/14/15，历史版本见目录索引的归档段 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
 | 文件工作区 | [需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)；按任务选读 |
@@ -49,7 +51,10 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 收集与暂存（快速捕获、收集箱、图片附件、拖入收集） | [收集领域索引](collection/README.md)；窗口细节见 [quick-capture](quick-capture/README.md)，原生 OLE 见 [DRAG_INPUT](DRAG_INPUT.md)，暂存架见 [shelf](shelf/README.md) |
 | Agent 接入与导航 | [适配器](AGENT_ADAPTERS.md)、[覆盖矩阵](../AGENT_COVERAGE_MATRIX.md)、[导航矩阵](../APP_NAVIGATION_MATRIX.md) |
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |
-| 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0/P1 已实施，P2 部分） |
+| 开发效率中枢 | [模块索引](developer-efficiency/README.md)；八项开发效率能力、迭代状态与验收档案 |
+| 协作与可视化中心 | [模块索引](collab-center/README.md)；需求、方案可视化、审批、任务拆解与证据闭环 |
+| 知识与 AI 能力中心 | [模块索引](ai-capability-center/README.md)；知识库、Skill、MCP、项目上下文与能力配方 |
+| 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；领域模型、六模块、响应式、测试与开发提示词 |
 | 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)；v1.1 目标包已登记，Phase 0 基线核对完成 |
