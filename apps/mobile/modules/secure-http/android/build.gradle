@@ -16,4 +16,12 @@ android {
     versionCode 1
     versionName "0.1.0"
   }
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+}
+
+dependencies {
+  // 仅测试依赖：与 device-identity 模块一致（仓库已有，不引入新的运行时依赖）。
+  testImplementation "junit:junit:4.13.2"
 }

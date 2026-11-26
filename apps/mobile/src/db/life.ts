@@ -29,6 +29,7 @@ import { newId } from "../lib/id";
 
 import { getDatabase } from "./database";
 import { getSetting, setSetting } from "./kv";
+import { withLocalWrite } from "./localWrite";
 
 const DEFAULT_CURRENCY_KEY = "life.default_currency";
 
@@ -254,7 +255,7 @@ export async function createPurchase(input: LifePurchaseInput): Promise<CreatePu
   const itemRowId = newId("lei");
   let itemId = "";
 
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     const item = await ensureItemInTx(db, values.name, values.category, now);
     itemId = item.id;
 
@@ -312,7 +313,7 @@ export async function updatePurchase(eventId: string, input: LifePurchaseInput):
   );
   const now = Date.now();
 
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     const event = await db.getFirstAsync<EventRow>(
       "SELECT * FROM life_events WHERE id = ? AND deleted_at IS NULL",
       [eventId],
@@ -369,7 +370,8 @@ export async function updatePurchase(eventId: string, input: LifePurchaseInput):
 export async function deletePurchase(eventId: string): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  let changed = false;
+  const body = async (): Promise<void> => {
     const event = await db.getFirstAsync<EventRow>(
       "SELECT * FROM life_events WHERE id = ? AND deleted_at IS NULL",
       [eventId],
@@ -392,7 +394,10 @@ export async function deletePurchase(eventId: string): Promise<void> {
     );
     // 桌面端在事件墓碑里连带删除子行与关联，手机端只发事件墓碑，避免重复/乱序墓碑。
     await enqueue(db, "life_event", eventId, event.server_rev ?? 0, "delete", now);
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
 }
 
 export async function loadDefaultCurrency(): Promise<string> {
@@ -659,8 +664,9 @@ export async function createDocumentLink(input: LifeDocumentLinkInput): Promise<
   const db = getDatabase();
   const now = Date.now();
   let linkId = "";
+  let changed = false;
 
-  await db.withTransactionAsync(async () => {
+  const body = async (): Promise<void> => {
     if (!(await ownerExists(db, input.ownerType, input.ownerId))) {
       throw new Error("关联的生活记录已不存在，无法添加票据");
     }
@@ -712,7 +718,10 @@ export async function createDocumentLink(input: LifeDocumentLinkInput): Promise<
       ],
     );
     await enqueue(db, "life_document_link", linkId, 0, "create", now);
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
 
   return linkId;
 }
@@ -752,7 +761,8 @@ export async function getDocumentLink(linkId: string): Promise<LifeDocumentLink 
 export async function deleteDocumentLink(linkId: string): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  let changed = false;
+  const body = async (): Promise<void> => {
     const row = await db.getFirstAsync<LinkRow>(
       "SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL",
       [linkId],
@@ -764,7 +774,10 @@ export async function deleteDocumentLink(linkId: string): Promise<void> {
       [now, now, linkId],
     );
     await enqueue(db, "life_document_link", linkId, row.server_rev ?? 0, "delete", now);
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
 }
 
 /** 文件实际传输状态：与元数据同步分开记录，远端尚无文件时保持 metadata_only。 */
@@ -774,7 +787,8 @@ export async function setDocumentLinkTransferState(
 ): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  let changed = false;
+  const body = async (): Promise<void> => {
     const row = await db.getFirstAsync<{ server_rev: number } & LinkRow>(
       "SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL",
       [linkId],
@@ -787,7 +801,10 @@ export async function setDocumentLinkTransferState(
       [state, now, linkId],
     );
     await enqueue(db, "life_document_link", linkId, row.server_rev, "update", now);
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
 }
 
 /**
@@ -800,7 +817,7 @@ export async function markDocumentFileUploaded(
 ): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     const row = await db.getFirstAsync<{ server_rev: number } & LinkRow>(
       "SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL",
       [linkId],
@@ -837,7 +854,7 @@ export async function markDocumentUploaded(
 ): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     const row = await db.getFirstAsync<{ server_rev: number } & LinkRow>(
       "SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL",
       [linkId],
@@ -873,7 +890,8 @@ export async function relinkDocument(
   const db = getDatabase();
   const now = Date.now();
   let resultId = linkId;
-  await db.withTransactionAsync(async () => {
+  let changed = false;
+  const body = async (): Promise<void> => {
     const row = await db.getFirstAsync<LinkRow>(
       "SELECT * FROM life_document_links WHERE id = ? AND deleted_at IS NULL",
       [linkId],
@@ -916,6 +934,7 @@ export async function relinkDocument(
       );
       await enqueue(db, "life_document_link", linkId, row.server_rev ?? 0, "delete", now);
       resultId = duplicate.id;
+      changed = true;
       return;
     }
 
@@ -949,7 +968,10 @@ export async function relinkDocument(
     );
     await enqueue(db, "life_document_link", linkId, row.server_rev ?? 0, "delete", now);
     resultId = newLinkId;
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
   return resultId;
 }
 
@@ -1076,7 +1098,7 @@ export async function createReceiptEvent(input: {
   const eventId = newId("le");
   const linkId = newId("ld");
 
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     const asset = await db.getFirstAsync<{ local_path: string | null; name: string }>(
       "SELECT local_path, name FROM capture_assets WHERE id = ?",
       [input.assetId],

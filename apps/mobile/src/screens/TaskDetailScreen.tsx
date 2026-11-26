@@ -56,10 +56,13 @@ function formatDateTime(ms: number | null): string {
 export function TaskDetailScreen({
   taskId,
   nav,
+  version = 0,
   onDataChanged,
 }: {
   taskId: string;
   nav: Nav;
+  /** 数据版本：同步/本机写入后重新读取，桌面端改或删这条任务时详情不能停在旧值 */
+  version?: number;
   onDataChanged: () => void;
 }) {
   const { tokens } = useTheme();
@@ -72,6 +75,8 @@ export function TaskDetailScreen({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
+  /** 首次进入才显示整页加载；同步触发的重读静默进行，不打断阅读位置。 */
+  const firstLoad = useRef(true);
 
   const { showToast } = useToast();
 
@@ -88,7 +93,7 @@ export function TaskDetailScreen({
       setError("缺少有效的任务 id，无法打开详情。");
       return;
     }
-    setLoading(true);
+    if (firstLoad.current) setLoading(true);
     setError(null);
     try {
       const next = await getTask(taskId);
@@ -101,12 +106,14 @@ export function TaskDetailScreen({
     } finally {
       if (!mounted.current) return;
       setLoading(false);
+      firstLoad.current = false;
     }
   }, [taskId]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // version = 同步落地或本机其它页面写入：重新读取本条任务
+  }, [load, version]);
 
   const handleToggle = useCallback(async () => {
     if (!task || busy) return;

@@ -272,6 +272,9 @@ export function SyncScreen({ nav }: { nav: Nav }) {
         );
       } else if (outcome.sent > 0) {
         showToast(`已发送 ${outcome.sent} 个附件到电脑`, "success", "bottom");
+      } else if (outcome.skipped > 0) {
+        // 自动同步正在传同一批附件：不重复上传，也不报成失败
+        showToast(`${outcome.skipped} 个附件正在传输，本次已跳过`, "info", "bottom");
       } else {
         showToast("没有待发送的附件", "info", "bottom");
       }

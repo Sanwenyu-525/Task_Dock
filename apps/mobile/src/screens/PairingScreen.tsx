@@ -68,8 +68,19 @@ function formatFingerprint(value: string): string {
   return value || "—";
 }
 
+/** SPKI 指纹按 8 位分组：手动配对后需要与桌面端逐段核对，截断显示无法核对。 */
+function formatSpki(value: string): string {
+  const hex = value.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hex)) return value || "—";
+  return hex.match(/.{1,8}/g)?.join(" ") ?? hex;
+}
+
 interface SuccessState {
   serverName: string;
+  /** 落库钉住的桌面端证书 SPKI 指纹；空串表示没观察到（不应发生） */
+  tlsFingerprint: string;
+  /** true = 手动输码首轮首用信任，需要用户带外核对指纹 */
+  tofu: boolean;
 }
 
 export function PairingScreen({ nav }: { nav: Nav }) {
@@ -215,6 +226,9 @@ export function PairingScreen({ nav }: { nav: Nav }) {
       });
       setSuccess({
         serverName: result.serverName || candidate.serverName || addressInfo.host,
+        tlsFingerprint,
+        // 扫码路径的指纹来自二维码，属于带外预置；手动路径只能首用信任。
+        tofu: !candidate.tlsFingerprint,
       });
       setTarget(null);
       setCode("");
@@ -441,6 +455,22 @@ export function PairingScreen({ nav }: { nav: Nav }) {
               配对成功不代表电脑一直在线：若之后显示离线，先确认电脑已启动并处于同一局域网。
               可在「同步」页点「重新检测连接」确认当前连接状态。
             </Text>
+            <View style={[styles.metaRow, { alignItems: "flex-start" }]}>
+              <Text style={[styles.metaLabel, { color: tokens.muted }]}>TLS 指纹</Text>
+              <Text
+                selectable
+                style={[styles.metaValue, styles.mono, { color: tokens.text, flex: 1 }]}
+              >
+                {formatSpki(success.tlsFingerprint)}
+              </Text>
+            </View>
+            {success.tofu ? (
+              <Text style={[styles.successWarn, { color: tokens.warn }]}>
+                手动输入没有预置指纹，本次为「首用信任」：已把连接观察到的指纹钉住，后续同步会校验它。
+                为排除首次连接被中间人替换，请核对上面的指纹与桌面端「手机互传」页显示的一致；
+                不一致请解除配对并改用二维码配对。
+              </Text>
+            ) : null}
             <PressableScale
               onPress={nav.back}
               accessibilityLabel="完成配对"
@@ -1031,6 +1061,13 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     lineHeight: 19,
     textAlign: "center",
+    paddingHorizontal: space.sm,
+  },
+  /** 首用信任提示：需要用户带外核对指纹，不能当成普通说明文字 */
+  successWarn: {
+    fontSize: font.meta,
+    lineHeight: 17,
+    textAlign: "left",
     paddingHorizontal: space.sm,
   },
   /** 成功卡是居中列布局，按钮必须显式拉满，否则两个汉字会被挤成竖排 */

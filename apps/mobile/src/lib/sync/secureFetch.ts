@@ -44,6 +44,31 @@ export interface SecureFetchOptions {
 
 let nativeModule: SecureHttpNative | null = null;
 
+/**
+ * 整个 JS 运行时共享的请求 ID 分配器。
+ *
+ * 为什么不能放在 createSecureFetch 内部：同步、文件互传、配对三个客户端各自构造
+ * FetchLike，实例内计数器都从 1 开始 → 三个请求会拿到相同 ID，原生层按 ID 取消时
+ * 会错误地中断别人的请求。ID 必须在整个 JS 运行时内唯一。
+ *
+ * 生命周期：模块加载时从 1 开始，单调递增；到达 Kotlin Int 上限前回绕到 1。
+ * 回绕只会在约 21 亿次请求后发生，且原生层对「仍有在途请求的 ID」返回
+ * E_DUPLICATE_REQUEST（不会覆盖或取消他人），因此回绕与应用重载都不会造成串扰。
+ */
+const REQUEST_ID_LIMIT = 0x7ffffffe;
+let sharedRequestSeq = 0;
+
+export function nextSecureRequestId(): number {
+  sharedRequestSeq += 1;
+  if (sharedRequestSeq > REQUEST_ID_LIMIT) sharedRequestSeq = 1;
+  return sharedRequestSeq;
+}
+
+/** 仅供测试：重置共享计数器（生产代码不调用）。 */
+export function resetSecureRequestIdForTest(): void {
+  sharedRequestSeq = 0;
+}
+
 /** 惰性获取原生模块；测试通过 createSecureFetch 的第二参注入，不经过这里。 */
 function resolveNative(): SecureHttpNative {
   if (nativeModule) return nativeModule;
@@ -92,7 +117,6 @@ export function createSecureFetch(
   const pin = assertPin(options.pin);
   const timeoutMs = options.timeoutMs ?? 30_000;
   const impl = native ?? resolveNative();
-  let nextRequestId = 1;
 
   return async (url: string, init: FetchInitLike): Promise<HttpResponseLike> => {
     if (!/^https:\/\//i.test(url)) {
@@ -107,10 +131,15 @@ export function createSecureFetch(
       throw new AppError("network", "请求已取消", undefined, "cancelled");
     }
 
-    const requestId = nextRequestId;
-    nextRequestId += 1;
+    const requestId = nextSecureRequestId();
     const onAbort = () => impl.cancel(requestId);
     init.signal?.addEventListener("abort", onAbort, { once: true });
+    // 注册监听与真正发起调用之间不能再有 await：原生侧在 AsyncFunction 入口同步登记
+    // 请求，取消调用一定晚于它到达，因此不需要「提前取消」的墓碑集合。
+    if (init.signal?.aborted) {
+      init.signal.removeEventListener("abort", onAbort);
+      throw new AppError("network", "请求已取消", undefined, "cancelled");
+    }
 
     try {
       const result = await impl.request({
@@ -170,6 +199,15 @@ export function createSecureFetch(
           "请求超时，未收到桌面端响应",
           error,
           "request_timeout",
+        );
+      }
+      // 原生线程池/在途名额已满：明确可重试，不伪装成离线或未知错误。
+      if (nativeCode === "E_BUSY") {
+        throw new AppError(
+          "network",
+          "安全通道并发已满，请稍后重试",
+          error,
+          "busy",
         );
       }
       if (nativeCode === "E_NETWORK") {

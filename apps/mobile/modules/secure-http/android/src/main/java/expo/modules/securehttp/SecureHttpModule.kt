@@ -12,10 +12,8 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
@@ -48,22 +46,23 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * - AsyncFunction("request"): { url, method, headers, body, timeoutMs, pin, requestId }
  *   → { status: Int, body: String, observedFingerprint: String? }
  * - Function("cancel"): requestId → 取消在途请求（interrupt + 断开底层连接）；
+ *   只影响该 ID 自己的请求，未登记的 ID 直接忽略；
  * - Property("lastServerFingerprint"): 最近一次成功连接观察到的对端 SPKI 指纹。
+ *
+ * 请求生命周期（顺序不可调换）：
+ * 1. 校验 URL / 分配 slot → 先登记 inFlight（同 ID 重复登记直接拒绝）；
+ * 2. 构造连接对象（不产生网络 IO），挂到 slot 上供取消时断开；
+ * 3. 把 FutureTask 挂到 slot，再提交给有界线程池；
+ * 4. 任务 finally 统一清理登记表并断开连接；
+ * 5. cancel 只标记 slot 并中断任务，登记表由任务线程清理。
  */
 class SecureHttpModule : Module() {
-  private val executor = Executors.newCachedThreadPool { runnable ->
-    Thread(runnable).apply {
-      isDaemon = true
-      name = "secure-http-worker"
-    }
-  }
-  private val requestSeq = AtomicInteger(1)
-  private val inFlight = ConcurrentHashMap<Int, InFlight>()
-  private val cancelledIds: MutableSet<Int> = Collections.newSetFromMap(ConcurrentHashMap())
+  private val executor = SecureHttpExecutors.create()
+  /** 仅在 JS 未提供 requestId 时使用；与 JS 分配区间错开，避免碰撞。 */
+  private val fallbackSeq = AtomicInteger(FALLBACK_ID_BASE)
+  private val inFlight = InFlightRegistry()
   @Volatile
   private var lastFingerprint: String? = null
-
-  private class InFlight(val future: Future<*>, val connection: HttpsURLConnection?)
 
   override fun definition() = ModuleDefinition {
     Name("SecureHttp")
@@ -73,18 +72,19 @@ class SecureHttpModule : Module() {
     }
 
     Function("cancel") { requestId: Int ->
-      cancelledIds.add(requestId)
-      val running = inFlight.remove(requestId) ?: return@Function
-      running.future.cancel(true)
+      // 不删除登记：任务线程负责清理，避免旧任务未结束时同 ID 被重新登记。
+      val slot = inFlight.cancel(requestId) ?: return@Function
+      slot.future?.cancel(true)
       try {
-        running.connection?.disconnect()
+        slot.connection?.disconnect()
       } catch (_: Exception) {
         // 取消时连接可能已关闭；不影响取消语义。
       }
     }
 
     AsyncFunction("request") { options: Map<String, Any?>, promise: Promise ->
-      val requestId = (options["requestId"] as? Number)?.toInt() ?: requestSeq.getAndIncrement()
+      val requestId = (options["requestId"] as? Number)?.toInt()
+        ?: fallbackSeq.getAndIncrement()
       val url = options["url"] as? String
       val method = (options["method"] as? String)?.uppercase() ?: "GET"
       val headers = options["headers"] as? Map<*, *> ?: emptyMap<Any, Any?>()
@@ -96,70 +96,97 @@ class SecureHttpModule : Module() {
         promise.reject("E_INSECURE_URL", "SecureHttp 只接受 https:// 请求", null)
         return@AsyncFunction
       }
-      if (cancelledIds.remove(requestId)) {
-        promise.reject("E_CANCELLED", "请求已取消", null)
+
+      // 先登记再提交：cancel 只可能发生在登记之后，不存在「找不到 ID 就静默放过」。
+      val slot = inFlight.register(requestId)
+      if (slot == null) {
+        promise.reject(
+          "E_DUPLICATE_REQUEST",
+          if (inFlight.size() >= InFlightRegistry.DEFAULT_CAPACITY) {
+            "安全通道在途请求已满，请稍后重试"
+          } else {
+            "请求 ID 已被占用，请重试"
+          },
+          null,
+        )
         return@AsyncFunction
       }
 
-      // 先建连接对象（不产生网络 IO），挂进 inFlight 供 cancel 断开；
-      // 真正的连接/读写在工作线程里进行。
-      val connection = URL(url).openConnection() as HttpsURLConnection
-      configure(connection, timeoutMs, pin)
-      // 请求方法与头部必须显式落到 connection 上：HttpsURLConnection 默认 GET、
-      // 不带自定义头。漏掉时配对 POST 在服务端变成 GET（405 method_not_allowed）、
-      // Bearer 鉴权头丢失（401），同步与文件上传全断——2026-11-13 真机 v2 配对实测。
-      connection.requestMethod = method
-      for ((rawName, rawValue) in headers) {
-        val headerName = rawName as? String ?: continue
-        val headerValue = rawValue as? String ?: continue
-        connection.setRequestProperty(headerName, headerValue)
-      }
-      val requestBody = body
-      if (requestBody != null) {
-        connection.doOutput = true
-      }
-
-      val future = executor.submit {
-        try {
-          if (requestBody != null) {
-            if (Thread.currentThread().isInterrupted || cancelledIds.contains(requestId)) {
-              throw InterruptedException("请求已取消")
-            }
-            connection.outputStream.use { it.write(requestBody.toByteArray(Charsets.UTF_8)) }
+      val connection = try {
+        (URL(url).openConnection() as HttpsURLConnection).also {
+          configure(it, timeoutMs, pin)
+          // 请求方法与头部必须显式落到 connection 上：HttpsURLConnection 默认 GET、
+          // 不带自定义头。漏掉时配对 POST 在服务端变成 GET（405 method_not_allowed）、
+          // Bearer 鉴权头丢失（401），同步与文件上传全断——2026-11-13 真机 v2 配对实测。
+          it.requestMethod = method
+          for ((rawName, rawValue) in headers) {
+            val headerName = rawName as? String ?: continue
+            val headerValue = rawValue as? String ?: continue
+            it.setRequestProperty(headerName, headerValue)
           }
-          val result = execute(requestId, connection)
-          if (cancelledIds.remove(requestId)) {
-            promise.reject("E_CANCELLED", "请求已取消", null)
-            return@submit
-          }
-          promise.resolve(result)
-        } catch (error: Exception) {
-          val wasCancelled = cancelledIds.remove(requestId) || Thread.currentThread().isInterrupted
-          if (wasCancelled) {
-            promise.reject("E_CANCELLED", "请求已取消", null)
-          } else {
-            // 证书/指纹错误常被 HttpsURLConnection 包在 SSLHandshakeException 里：
-            // 沿 cause 链判定，否则「指纹不匹配」会被误报成普通网络错误。
-            val code = when {
-              isCertificateFailure(error) -> "E_PIN_MISMATCH"
-              isHandshakeFailure(error) -> "E_TLS_HANDSHAKE"
-              isTimeoutFailure(error) -> "E_REQUEST_TIMEOUT"
-              isSslFailure(error) -> "E_TLS_HANDSHAKE"
-              isOfflineFailure(error) -> "E_NETWORK"
-              else -> "E_UNKNOWN"
-            }
-            // 错误消息只含原因摘要，不含 URL 查询参数、证书或指纹原文。
-            promise.reject(code, error.message ?: error.javaClass.simpleName, error)
-          }
-        } finally {
-          inFlight.remove(requestId)
-          try {
-            connection.disconnect()
-          } catch (_: Exception) {
+          if (body != null) {
+            it.doOutput = true
           }
         }
+      } catch (error: Exception) {
+        inFlight.complete(requestId, slot)
+        promise.reject("E_UNKNOWN", error.message ?: error.javaClass.simpleName, error)
+        return@AsyncFunction
       }
-      inFlight[requestId] = InFlight(future, connection)
+      slot.connection = connection
+
+      val work = FutureTask(
+        {
+          try {
+            if (slot.cancelled || Thread.currentThread().isInterrupted) {
+              throw InterruptedException("请求已取消")
+            }
+            if (body != null) {
+              connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val result = execute(slot, connection)
+            if (slot.cancelled) {
+              promise.reject("E_CANCELLED", "请求已取消", null)
+            } else {
+              promise.resolve(result)
+            }
+          } catch (error: Exception) {
+            val wasCancelled = slot.cancelled || Thread.currentThread().isInterrupted
+            if (wasCancelled) {
+              promise.reject("E_CANCELLED", "请求已取消", null)
+            } else {
+              // 证书/指纹错误常被 HttpsURLConnection 包在 SSLHandshakeException 里：
+              // 沿 cause 链判定，否则「指纹不匹配」会被误报成普通网络错误。
+              val code = when {
+                isCertificateFailure(error) -> "E_PIN_MISMATCH"
+                isHandshakeFailure(error) -> "E_TLS_HANDSHAKE"
+                isTimeoutFailure(error) -> "E_REQUEST_TIMEOUT"
+                isSslFailure(error) -> "E_TLS_HANDSHAKE"
+                isOfflineFailure(error) -> "E_NETWORK"
+                else -> "E_UNKNOWN"
+              }
+              // 错误消息只含原因摘要，不含 URL 查询参数、证书或指纹原文。
+              promise.reject(code, error.message ?: error.javaClass.simpleName, error)
+            }
+          } finally {
+            inFlight.complete(requestId, slot)
+            try {
+              connection.disconnect()
+            } catch (_: Exception) {
+            }
+          }
+        },
+        null,
+      )
+      slot.future = work
+
+      try {
+        executor.execute(work)
+      } catch (_: RejectedExecutionException) {
+        // 有界队列也满：明确拒绝，不占住 slot，也不影响其他在途请求。
+        inFlight.complete(requestId, slot)
+        promise.reject("E_BUSY", "安全通道并发已满，请稍后重试", null)
+      }
     }
   }
 
@@ -175,22 +202,22 @@ class SecureHttpModule : Module() {
   }
 
   private fun execute(
-    requestId: Int,
+    slot: InFlightSlot,
     connection: HttpsURLConnection,
   ): Map<String, Any?> {
-    if (Thread.currentThread().isInterrupted || cancelledIds.contains(requestId)) {
+    if (slot.cancelled || Thread.currentThread().isInterrupted) {
       throw InterruptedException("请求已取消")
     }
     val status = try {
       connection.responseCode
     } catch (error: IOException) {
-      if (Thread.currentThread().isInterrupted || cancelledIds.contains(requestId)) {
+      if (slot.cancelled || Thread.currentThread().isInterrupted) {
         throw InterruptedException("请求已取消")
       }
       throw error
     }
     val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
-    val responseBody = if (stream != null) readAll(requestId, stream) else ""
+    val responseBody = if (stream != null) readAll(slot, stream) else ""
     stream?.close()
 
     val observed = connection.serverCertificates?.firstOrNull() as? X509Certificate
@@ -206,11 +233,11 @@ class SecureHttpModule : Module() {
     )
   }
 
-  private fun readAll(requestId: Int, stream: InputStream): String {
+  private fun readAll(slot: InFlightSlot, stream: InputStream): String {
     val buffer = ByteArray(16 * 1024)
     val out = ByteArrayOutputStream()
     while (true) {
-      if (Thread.currentThread().isInterrupted || cancelledIds.contains(requestId)) {
+      if (slot.cancelled || Thread.currentThread().isInterrupted) {
         throw InterruptedException("请求已取消")
       }
       val read = stream.read(buffer)
@@ -275,6 +302,8 @@ class SecureHttpModule : Module() {
     const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
     /** cause 链深度上限：防御病态异常链导致的无界遍历。 */
     const val MAX_CAUSE_DEPTH = 8
+    /** JS 未传 requestId 时的回退 ID 起点：与 JS 计数器区间（从 1 起）错开。 */
+    const val FALLBACK_ID_BASE = 0x40000000
   }
 }
 

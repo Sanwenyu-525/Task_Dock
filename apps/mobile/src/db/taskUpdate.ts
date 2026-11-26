@@ -6,6 +6,7 @@ import { newId } from "../lib/id";
 import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
+import { withLocalWrite } from "./localWrite";
 import type { TaskPatch } from "./tasks";
 import {
   clampPriority,
@@ -43,8 +44,10 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task | n
   const now = Date.now();
 
   let updated: Task | null = null;
+  /** 空补丁 / 目标不存在时保持 false：不制造一次无意义的同步请求 */
+  let changed = false;
 
-  await db.withTransactionAsync(async () => {
+  const body = async (): Promise<void> => {
     // 在事务内读取当前行：base_rev 与业务字段必须来自同一快照。
     const currentRow = await db.getFirstAsync<TaskDbRow & { deleted_at: number | null }>(
       `SELECT ${TASK_COLUMNS}, deleted_at FROM tasks WHERE id = ?`,
@@ -176,7 +179,10 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<Task | n
     );
 
     updated = mapTaskRow(row);
-  });
+    changed = true;
+  };
+
+  await withLocalWrite(db, body, { changed: () => changed });
 
   return updated;
 }

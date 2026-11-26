@@ -17,8 +17,8 @@
     "test:watch": "vitest",
     "icons:generate": "node scripts/gen-ui-icons.mjs",
     "icons:check": "node scripts/gen-ui-icons.mjs --check",
-    "build:android": "cd android && gradlew.bat assembleRelease",
-    "build:android:raw": "cd android && gradlew.bat assembleRelease"
+    "build:android": "cd android && gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false",
+    "build:android:raw": "cd android && gradlew.bat assembleRelease -Pandroid.enableMinifyInReleaseBuilds=false"
   },
   "dependencies": {
     "expo": "~58.0.23",
