@@ -19,7 +19,20 @@ const api = vi.hoisted(() => ({
   novelChapterDelete: vi.fn(),
 }));
 
+/** 本章资料检查器走自己的 IPC 包装层；这里给空数据，只验证正文保存机制不被干扰。 */
+const novelContextApi = vi.hoisted(() => ({
+  novelCharacterList: vi.fn(),
+  novelWorldviewList: vi.fn(),
+  novelEntityRefList: vi.fn(),
+  novelEntityRefAdd: vi.fn(),
+  novelEntityRefUpdate: vi.fn(),
+  novelEntityRefDelete: vi.fn(),
+  novelChapterList: vi.fn(),
+  novelVolumeList: vi.fn(),
+}));
+
 vi.mock("../lib/bridge", () => api);
+vi.mock("./creative/novel/ipc", () => novelContextApi);
 
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 import {
@@ -79,6 +92,9 @@ beforeEach(() => {
   );
   api.novelChapterDelete.mockResolvedValue(undefined);
   api.novelVolumeDelete.mockResolvedValue(undefined);
+  novelContextApi.novelCharacterList.mockResolvedValue({ characters: [] });
+  novelContextApi.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
+  novelContextApi.novelEntityRefList.mockResolvedValue({ refs: [] });
 });
 
 /** 每个用例安装的关闭协调器：必须 stop，否则销毁兜底计时器会跨用例触发。 */
@@ -93,6 +109,8 @@ function renderPanel(options?: {
   archived?: boolean;
   projectId?: string;
   onNotice?: ReturnType<typeof vi.fn>;
+  initialChapterId?: string | null;
+  onInitialChapterApplied?: () => void;
 }) {
   const onNotice = options?.onNotice ?? vi.fn();
   const flushRef: { current: (() => Promise<boolean>) | null } = { current: null };
@@ -104,6 +122,8 @@ function renderPanel(options?: {
       registerFlush={(flush) => {
         flushRef.current = flush;
       }}
+      initialChapterId={options?.initialChapterId}
+      onInitialChapterApplied={options?.onInitialChapterApplied}
     />,
   );
   return { onNotice, flushRef, view };
@@ -904,6 +924,81 @@ describe("NovelManuscriptPanel · 关闭门禁", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(h.close).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("NovelManuscriptPanel · 概览最近章节精准跳转（第四轮）", () => {
+  const ch2 = { ...chapter, id: "c2", title: "第二章", sortOrder: 1, wordCount: 6 };
+  const ch3 = { ...chapter, id: "c3", title: "第三章", sortOrder: 2, wordCount: 0 };
+
+  beforeEach(() => {
+    // 三个章节按顺序排列；每章正文内容不同，便于确认真的打开了目标章节。
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, ch2, ch3] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: { ...([chapter, ch2, ch3].find((row) => row.id === id) ?? chapter), content: `正文-${id}` },
+    }));
+  });
+
+  it("最近编辑章节存在：直接打开该章，并通知父级已消费", async () => {
+    const applied = vi.fn();
+    renderPanel({ initialChapterId: "c2", onInitialChapterApplied: applied });
+
+    expect(await screen.findByLabelText("第二章正文")).toBeTruthy();
+    expect(api.novelChapterGet).toHaveBeenCalledWith("c2");
+    expect((screen.getByLabelText("第二章正文") as HTMLTextAreaElement).value).toBe("正文-c2");
+    await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+  });
+
+  it("最近编辑章节已删除：回退到第一章，仍然算消费完成", async () => {
+    const applied = vi.fn();
+    renderPanel({ initialChapterId: "deleted-chapter", onInitialChapterApplied: applied });
+
+    expect(await screen.findByLabelText("第一章正文")).toBeTruthy();
+    expect(api.novelChapterGet).toHaveBeenCalledWith("c1");
+    expect(api.novelChapterGet).not.toHaveBeenCalledWith("deleted-chapter");
+    await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+  });
+
+  it("目标章节不属于当前项目：拒绝跨项目跳转，回退第一章", async () => {
+    api.novelChapterList.mockResolvedValue({
+      chapters: [chapter, { ...ch2, projectId: "p2" }],
+    });
+    renderPanel({ initialChapterId: "c2", onInitialChapterApplied: vi.fn() });
+
+    expect(await screen.findByLabelText("第一章正文")).toBeTruthy();
+    expect(api.novelChapterGet).not.toHaveBeenCalledWith("c2");
+  });
+
+  it("未指定章节时保持原有默认选择（第一章）", async () => {
+    renderPanel();
+    expect(await screen.findByLabelText("第一章正文")).toBeTruthy();
+    expect(api.novelChapterGet).toHaveBeenCalledWith("c1");
+  });
+
+  it("未分卷章节也能精准打开（volumeId 为空）", async () => {
+    const loose = { ...chapter, id: "c-loose", title: "楔子", volumeId: null, sortOrder: 0 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, loose] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: { ...(id === "c-loose" ? loose : chapter), content: `正文-${id}` },
+    }));
+    renderPanel({ initialChapterId: "c-loose", onInitialChapterApplied: vi.fn() });
+
+    expect(await screen.findByLabelText("楔子正文")).toBeTruthy();
+    expect(api.novelChapterGet).toHaveBeenCalledWith("c-loose");
+  });
+
+  it("正文有未保存内容时，精准跳转仍遵守原有保存守卫", async () => {
+    const saveRequest = deferred<ReturnType<typeof saveResult>>();
+    api.novelChapterSaveContent.mockReturnValueOnce(saveRequest.promise);
+    renderPanel({ initialChapterId: "c2" });
+    const textarea = (await screen.findByLabelText("第二章正文")) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "还没保存的正文" } });
+    // 自动保存被挂起时切换章节：仍走原有的「先保存再切」路径。
+    fireEvent.click(screen.getByRole("button", { name: "第三章" }));
+    await waitFor(() => expect(api.novelChapterSaveContent).toHaveBeenCalled());
+    saveRequest.resolve(saveResult("c2", "还没保存的正文"));
+    expect(await screen.findByLabelText("第三章正文")).toBeTruthy();
   });
 });
 

@@ -19,8 +19,10 @@ const api = vi.hoisted(() => ({
   novelWorldviewDelete: vi.fn(),
   novelEntityRefList: vi.fn(),
   novelEntityRefAdd: vi.fn(),
+  novelEntityRefUpdate: vi.fn(),
   novelEntityRefDelete: vi.fn(),
   novelChapterList: vi.fn(),
+  novelVolumeList: vi.fn(),
 }));
 
 vi.mock("./ipc", () => api);
@@ -98,8 +100,12 @@ const ref = {
   entityType: "character" as const,
   entityId: "ca",
   entityName: "林雷",
+  entityKind: "",
   chapterId: "ch1",
   chapterTitle: "第一章",
+  volumeTitle: "第一卷",
+  appearanceType: "on_stage" as const,
+  sortOrder: 0,
   note: "",
   createdAt: "2026-11-16T09:00:00+00:00",
 };
@@ -117,6 +123,7 @@ beforeEach(() => {
   api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
   api.novelEntityRefList.mockResolvedValue({ refs: [ref] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelCharacterSave.mockResolvedValue({ character: charA });
   api.novelCharacterDelete.mockResolvedValue({ ok: true });
   api.novelCharacterRelationSave.mockResolvedValue({ relation });
@@ -138,7 +145,10 @@ describe("CharactersPanel", () => {
       expect(screen.getByDisplayValue("林雷")).toBeTruthy();
     });
     expect(await screen.findByText(/挚友/)).toBeTruthy();
-    expect(await screen.findByText("第一章")).toBeTruthy();
+    // 出场章节显示「卷名 / 章名」，不再只显示章标题。
+    expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
+    // 出现类型既有行内标签，也有新增区的下拉回显，这里只要求至少出现一次。
+    expect(screen.getAllByText("实际出场").length).toBeGreaterThan(0);
   });
 
   it("集合为空时只有 toolbar 一个创建入口，右侧不放大卡片", async () => {

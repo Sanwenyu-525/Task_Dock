@@ -55,9 +55,16 @@ interface Notice {
 export function ProjectProgressCard({
   projectId,
   archived,
+  variant = "default",
 }: {
   projectId: string | null;
   archived: boolean;
+  /**
+   * `novel`：小说项目的通用事项/关联任务进度只作补充。
+   * 没有任何可计算百分比时不渲染整张卡片（否则「暂无可计算进度」会成为概览主体），
+   * 只留一行说明；一旦有真实百分比仍按普通卡片展示。
+   */
+  variant?: "default" | "novel";
 }) {
   const [progress, setProgress] = useState<WorkspaceProjectProgress | null>(null);
   const [loading, setLoading] = useState(false);
@@ -92,6 +99,18 @@ export function ProjectProgressCard({
 
   const itemsPercent = progress?.itemsPercent;
   const tasksPercent = progress?.linkedTasksPercent;
+  const emptyForNovel =
+    variant === "novel" && (!progress || (itemsPercent === null && tasksPercent === null));
+
+  if (emptyForNovel) {
+    return (
+      <p className="ws-meta ws-progress-quiet" role="status">
+        {loading ? "正在读取通用事项进度…" : "通用事项与关联任务暂无可计算进度"}
+        {error ? `（读取失败：${error}）` : ""}
+        {" · "}写作进度以上方章节 / 字数 / 目标为准。
+      </p>
+    );
+  }
 
   return (
     <div className="ws-card ws-progress-card">

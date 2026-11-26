@@ -2180,10 +2180,16 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 统一项目身份第三轮（v93）：项目根乐观并发版本列（Project/Plan 双聚合 revision 分离）。
     crate::project_hub::schema::MIGRATION_93,
     crate::collab::schema::MIGRATION_94,
+    // 小说章节资料（v95，2026-11-23）：novel_entity_refs 追加人物出现类型与章节内排序，
+    // 历史人物引用回填 on_stage、世界观引用回填空串。纯追加列，不改 v59 已发布迁移。
+    crate::commands::novel_workspace::MIGRATION_95,
     // 漫剧第三阶段（v96）：每集角色形象覆盖、提示词不可变版本、Skill 内容快照、
     // 外部生成追溯；并在迁移内回填「历史镜头角色 → 剧集出场名单」，避免新校验卡住旧数据。
     // 注意：v95 已被小说章节资料占用（并行任务），此处顺延，不能复用版本号。
     crate::commands::comic_workspace::MIGRATION_96,
+    // 小说概览升级（v97，2026-11-23）：novel_project_settings 只存「全书目标字数」，
+    // 概览的完成率读取它；空行即未设置，不显示虚假完成率。
+    crate::commands::novel_workspace::MIGRATION_97,
     // 剪贴板项目关联（v98，2026-11-23）：条目/分组 ↔ 项目根的多对多关联表。
     // 只是引用关系，不复制正文；删除项目只级联删关联。v97 已被小说概览占用，顺延。
     crate::clipboard::MIGRATION_98,

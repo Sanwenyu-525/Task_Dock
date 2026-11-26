@@ -44,6 +44,9 @@ Task Dock 已有三类容易与「项目」混淆的对象，本功能不替换�
 | `shelf_project_links` | 暂存条目 ↔ 项目弱关联（v51） | 两端外键级联；只存关联 |
 | `novel_volumes` | 小说卷（B1，v58） | `project_id` 级联删除；`sort_order` 控制卷内顺序 |
 | `novel_chapters` | 小说章与正文（B1，v58） | `project_id`、`volume_id`（可空=未分卷）均级联；正文为 `TEXT`，`word_count` 由保存时更新 |
+| `novel_characters` / `novel_character_relations` | 全局人物档案与有向关系（B2，v59） | `project_id` 级联；关系两端指向人物并级联；同一对人物 + 关系类型唯一 |
+| `novel_worldview_entries` | 全局设定库（地点/势力/事件/道具/能力/自定义，B2，v59） | `project_id` 级联；`kind` 由命令层白名单校验；标签为 JSON 数组文本 |
+| `novel_entity_refs` | 人物/设定 ↔ 章节的多态引用（B2，v59；v95 扩展） | `project_id` 级联；`chapter_id` 级联；`(project_id, entity_type, entity_id, chapter_id)` 唯一；v95 增加 `appearance_type`（人物出现类型，CHECK 白名单）与 `sort_order`（章节内顺序）；`entity_id` 归属由命令层校验 |
 
 不做的事：
 
@@ -51,12 +54,13 @@ Task Dock 已有三类容易与「项目」混淆的对象，本功能不替换�
 - 不引入第二套任务系统；任务仍由 `tasks` 管理。
 - 不实现游戏/漫画专用流水线（分镜生成、资源打包、引擎构建）；小说只实现**纯文本**
   正文与卷→章树（B1），不实现富文本/Markdown、版本历史与 AI 生成；人物/世界观已于 B2
-  接入并登记为 `limited`，AI 生成仍为 `planned`。（「人物/世界观未实现」为 B1 阶段历史口径，
-  当前状态见 §14.2。）
+  接入，2026-11-23 补齐章节资料后登记为 `available`，AI 生成仍为 `planned`。
+  （「人物/世界观未实现」为 B1 阶段历史口径，当前状态见 §17。）
 
 > 版本口径：本节标题的「迁移 v49；v57 扩展类型，v58 增加小说卷/章」是小说功能引入时的
 > 历史版本，上表只列与本主题相关的表。当前数据库迁移头以 `src-tauri/src/db/mod.rs` 的注册
-> 序列为准（第三轮修复读到 v86，仍由其他任务在推进）；第三轮可靠性修复未新增迁移、未改表结构。
+> 序列为准（2026-11-23 已读到 v97：小说章节资料占 v95，小说概览设置占 v97，v96 归属漫剧）；
+> 小说两轮都只追加新迁移，未改任何已发布迁移。
 
 ## 3. 能力声明与「诚实可用」
 
@@ -870,3 +874,404 @@ src-tauri/src/commands/backup.rs           # BACKUP_TABLES / EXTENDED_TABLES 登
 `WORKSPACE_CAPABILITIES` 为准（`novel.characters` / `novel.worldview` 为 `limited`，不写
 `available`）。本轮验证结果见 `tmp/acceptance/novel-workspace-round3/report.md`。
   **未验证**：多显示器、系统 DPI 缩放、原生窗口拖拽（尺寸走查使用 CDP 视口仿真）。
+
+> 2026-11-23 更新：人物 / 世界观已补齐章节资料管理并通过测试，能力状态升至 `available`，
+> 详见 §17；§14.2 / §16.4 的 `limited` 是当时历史状态，不再代表当前实现。
+
+## 17. 章节级创作管理与 UI 精修（2026-11-23，第二阶段）
+
+本轮只扩展小说工作空间，不新增一级导航，不重构 Project Workspace，也不改正文自动保存状态机。
+
+### 17.1 数据模型与迁移
+
+- 追加迁移 **v95**（当前迁移头 v96，其他任务占用 v96）：给 `novel_entity_refs` 增加
+  `appearance_type TEXT NOT NULL DEFAULT 'on_stage'`（CHECK 白名单 `'' / on_stage / mentioned /
+  offscreen / voice / flashback`）与 `sort_order INTEGER NOT NULL DEFAULT 0`，并新增
+  `(chapter_id, entity_type, sort_order, created_at)` 索引。
+- 历史人物引用按默认值回填 `on_stage`；世界观引用显式置 `''`（不使用人物出现类型）。
+  原唯一约束 `(project_id, entity_type, entity_id, chapter_id)` 不变；没有改任何已发布迁移。
+- 多态引用的实体归属仍由 Rust 命令层校验，不能只信前端传入的 `projectId`。
+- 迁移用例覆盖旧数据保留、FK / 唯一约束检查、Full Backup 与 Quick Backup 往返。
+
+### 17.2 命令与 IPC
+
+- `novel_entity_ref_list` 增加可选 `chapter_id`，支持「人物 / 设定 / 章节」组合筛选；
+  按章节查询前先校验章节归属，返回里带 `entityKind`、`volumeTitle` 供 UI 分组与层级命名。
+- 新增 `novel_entity_ref_update(id, projectId, note?, appearanceType?, sortOrder?)`，
+  可改本章备注、人物出现类型与顺序；更新时重新校验引用 / 章节 / 实体归属和归档状态。
+- `novel_entity_ref_add` 接受出现类型与排序，重复关联返回 `Conflict`；枚举非法、跨项目、
+  归档项目写入返回明确错误。
+- `novel_entity_ref_delete` 仍只删除引用行，人物、设定、章节都保留。
+- 前端 `src/workbench/creative/novel/ipc.ts` 统一封装
+  `novelEntityRefList(projectId, entityType?, entityId?, chapterId?)` 与
+  `novelEntityRefUpdate(...)`；React 组件不直接调用 Tauri invoke。
+- `agent_access::domains::novel` 的读取适配新列表签名（仅参数透传，不改授权规则）。
+
+### 17.3 章节资料面板与异步隔离
+
+- 新增 `ChapterContextPanel.tsx`：按当前章节管理人物、地点（`kind=location`）与其他世界观引用；
+  支持搜索全局档案、添加 / 解绑、出现类型、排序、本章备注；折叠「其他设定」，不改全局档案。
+- `RefSection.tsx` 拆分 `chapterListSeqRef` / `entityRefSeqRef`，各自管理 loading / error，
+  支持卸载保护、项目与实体切换保护、独立重试；失败不再显示成空列表。章节选项显示
+  「卷名 / 章名」，未分卷显示「未分卷 / 章名」。
+- 章节切换时旧章节引用不得显示在新章节；项目切换后旧响应不能污染新项目。
+- `workspaceProfiles.ts` 中 `novel.characters` / `novel.worldview` 升级为 `available`：
+  前端交互、IPC、Rust 权限、备份、测试与真实桌面链路均已有证据；AI 辅助仍为 `planned`。
+
+### 17.4 正文集成与布局
+
+- `NovelManuscriptPanel.tsx` 保持既有 `WorkspaceSplit id="novel-manuscript"` 与 900ms 防抖、
+  同章串行保存、失焦 / 切章 / 切模块 / 切项目 flush、失败阻止离开、归档只读。
+- 右侧编辑区增加同层「中央正文 + 本章资料检查器」：宽窗口并列，窄容器转下方抽屉；
+  容器查询必须挂在外层 `.manuscript-workbench-frame`，因为 CSS 容器不能查询自身。
+  实测 1600 下正文 447px（并列），1280 / 1024 下正文 444 / 476px（上下布局），
+  800 下正文 557px；折叠资料栏后正文占满编辑区。
+- 编辑器顶部统一展示章节标题、本章 / 全书字数、保存状态、人物 / 地点数与资料栏开关。
+
+### 17.5 验证与已知边界
+
+- 前端：`npx vitest run src/workbench/creative/novel src/workbench/NovelManuscriptPanel.test.tsx
+  src/workspace/workspaceProfiles.test.ts` → 6 文件 / 107 项通过；`npx tsc --noEmit` 通过。
+- Rust：`npm run cargo -- test -j 1 --lib novel` 全量通过（含 v95 迁移、备份往返与归档门禁）；
+  `npm run arch:guard` 通过。末尾因共享 target 被其他任务占用，最后一次复跑遇到 `.cargo-lock`
+  拒绝访问，未改变此前通过结论；环境阻塞与成功记录分开看。
+- Dev 桌面验收：`tmp/acceptance/novel-chapter-context/run-20261123-205629/`，
+  独立数据目录、真实 WebView2、28/28 通过，含两章资料隔离、全局改名不影响章节备注、
+  解绑不删实体、四种宽度与明暗主题截图。
+- **未验证**：Release 安装包 / 升级卸载、多显示器与系统 DPI 原生拖拽、长篇性能压测。
+  后续路线（章节大纲 / 场景 / 剧情 / 创作辅助）仍为规划，不得放置假按钮。
+
+## 18. 小说工作空间第三轮：异步一致性 + 资料检查器 + 小说概览（2026-11-23）
+
+本轮是已实现功能的质量提升，不新增一级导航，不改正文自动保存状态机，也不动漫剧 / 移动端 /
+文件工作区的改动。
+
+### 18.1 章节资料面板的异步作用域（P1，根因与修法）
+
+- **根因 1（请求序号缺一条路径）**：`loadRefs` 在 `chapterId` 为空时提前 `return`，
+  没有递增请求序号。切到「无章节」再切回同一章、或 A→B→A 时，旧代请求仍被当成当前请求。
+- **根因 2（旧闭包回写）**：`addRef` / `removeRef` / `updateRef` 在 `finally` 里调用闭包捕获的
+  `loadRefs()`；切章后旧闭包会把**旧章节的列表**刷进新章节，`setBusy(null)` 还会释放
+  新章节自己的忙碌态。
+- **根因 3（一帧旧数据）**：计数由 `useMemo` 基于 `refs` 计算，而 `refs` 在 `useEffect`
+  执行前仍是旧章节的值 → 切换瞬间新章节会显示旧章节的人数与字数。
+- **根因 4（表单状态按 key 覆盖）**：`patchForm` 只按当前 key 合并，key 变化后第一次点击
+  会被判成「与当前 scope 不一致」而静默丢弃（并发用例 A/B/C 暴露的真实 bug）。
+- **修法**：`scopeRef = { key: projectId + chapterId, projectId, chapterId, version }`，
+  同一 key 保持对象引用稳定（可作 memo 依赖），key 变化才递增 `version`；
+  `isCurrentScope(target)` 同时校验 `version` 与 `key`，解决 A→B→A 同一章仍必须作废旧代请求。
+- 所有可见状态按作用域键存放：`refsState{key,…}` / `catalogState{projectId,…}` /
+  `notesState{key,…}` / `formState{key,…}` / `busyState{key,id}`；
+  `refsReady = refsState.key === 当前 key && status === "ready"`，键不匹配一律按「加载中」处理，
+  因此**不可能**在新章节渲染旧章节的行或数字。
+- 两条独立请求链：`refsSeqRef` / `catalogSeqRef`；`loadRefs(target, mode)` **每次调用先递增序号**
+  （`chapterId` 为空也递增，让在途旧请求立即失效），响应需同时通过 token 与 `isCurrentScope`；
+  `reset` 立即清空，`refresh` 保留最后有效数据、失败只追加错误条（不把失败渲染成空列表）；
+  卸载时两条序号都自增。
+- 写操作开始时记录 `opScope` 与章节标签，写库使用开始时的 `chapterId`；完成后只有
+  `isCurrentScope` 才刷新列表 / 清草稿 / 更新行；`clearBusyFor(key,id)` 仅在 key + id 匹配时
+  释放忙碌态，旧作用域的 `finally` 不会解除新章节的按钮禁用。
+- 计数只在 `refsReady` 时用当前 refs 计算，未就绪时用模块级空常量（引用稳定，避免
+  `effect → setState → 新数组 → 再渲染` 的循环）；`onCountsChange` 经 `onCountsRef` 回传并受
+  `mountedRef` 保护，卸载后不再触发有效 UI 更新。
+
+### 18.2 章节引用排序原子化（P1/P2）
+
+- 旧实现用两次 `novel_entity_ref_update` 交换 `sort_order`：两个独立事务，第二次失败会留下
+  两个人同序号的半成品。
+- 新增 `novel_entity_ref_reorder(project_id, chapter_id, entity_type, entity_kind?, ordered_ref_ids)`：
+  单个 `with_transaction`；校验项目为 `novel` 且 active（归档只读）、章节归属、ID 非空 / 不重复 /
+  ≤ 500（`MAX_REF_GROUP`）、实体类型白名单、`worldview` 必须给 `kind` 且人物组禁传 `kind`；
+  用数据库现有分组成员做**集合全等**比对（缺成员、多成员、跨项目、跨章节引用一律拒绝），
+  再一次写入连续 `sort_order = 0..n-1`，事务内读回最新行返回。任何失败整体回滚。
+- **排序范围统一**（前后端同一口径）：`character` 按「章节 + 实体类型」；`worldview` 再按
+  `novel_worldview_entries.kind`（地点 / 势力 / 事件 / 道具 / 能力 / 自定义各自分组）。
+  `next_ref_sort_order()`、列表排序、添加时的追加序号、重排的分组判定共用这一口径；
+  修正了此前「查询按类型、添加按 kind」导致地点序号被势力占位跳号的问题。
+- IPC：`novelEntityRefReorder({ projectId, chapterId, entityType, entityKind?, orderedRefIds })`；
+  前端 `moveRef` 一次提交整组顺序，成功后用返回行按（entity_type, sort_order, created_at, id）
+  替换本地，失败提示「顺序未改变」且不重读（事务已回滚）。
+
+### 18.3 小说专属概览（P2）
+
+- 新表 `novel_project_settings`（**v97**）：`project_id` 主键 + `ON DELETE CASCADE`、
+  `target_words INTEGER NOT NULL DEFAULT 0 CHECK (0..=50000000)`、`updated_at`；`0` 表示未设置。
+  已登记 `BACKUP_TABLES` / 恢复顺序（Full 与 Quick 备份往返覆盖）。
+- 新命令 `novel_overview_stats(project_id)`：整表聚合返回分卷数、章节数、`SUM(word_count)`、
+  人物数、地点数、世界观条目数、最近编辑章节（`ORDER BY updated_at DESC LIMIT 1`）、
+  近 7 天有保存的章节数与其当前字数（`julianday(updated_at) >= julianday('now','-7 days')`）、
+  目标字数。**前端不遍历章节正文**，字数全部来自已有 `word_count`。
+- 新命令 `novel_project_goal_save(project_id, target_words)`：校验 `1..=5000 万`（`0` 删除设置行），
+  归档只读拒绝。
+- 前端 `NovelOverviewSummary`（`section[aria-label="小说进度"]`）只在 `kind = novel` 时渲染，
+  位置在「项目进度」之后、通用卡片之前：六格摘要 + 最近编辑（含「继续写」）+ 「近 7 天更新」
+  + 全书目标进度。未设置目标时只显示「未设置目标，设置后才显示完成率」，不出现 0% 假完成率；
+  空书显示「还没有章节」；读取失败保留上次统计并可重试；归档只读。
+- 「近 7 天更新」口径在文案与提示里写明是「近 7 天内有保存的章节及其当前字数合计」，
+  不是按日增量（本地没有按日历史，不冒充「近七天新写了多少字」）。
+- 通用能力不变：写作事项统计、任务关联、项目信息、项目进度卡仍原样保留。
+
+### 18.4 章节资料检查器 UI（P2）
+
+- 已关联项改为**紧凑行**：姓名 + 出现类型 / 设定类型 chip + 上移 / 下移 / 解绑图标按钮；
+  备注收成一行可点击的摘要（有内容截断显示，无内容显示「记录本章表现 / 用途」），
+  点开才展开出现类型选择与备注输入（Enter / blur 提交）。不再为每个人物常驻一个输入框。
+- 「添加人物 / 添加地点 / 添加其他设定」是三个独立入口，默认收起；展开后出现搜索框
+  （人物：姓名 / 别名 / 标签；地点与其他：名称 / 描述 / 标签）、竖排候选（最多 8 条，
+  超出显示「共 N 条匹配，先输入关键词缩小范围」）、无结果文案；已在本章的实体从候选中去重；
+  地点候选只取 `kind = location`；「其他设定」默认折叠，按势力 / 事件 / 道具 / 能力 / 自定义分组，
+  不与人物、地点混排。
+- 检查器在 280–300px 宽度下逐行收紧内边距与 chip，没有新增嵌套卡片，关键操作
+  （添加 / 解绑 / 排序 / 编辑备注）全部保留。
+- 窄容器（主区 ≤ 720px，检查器转为下方抽屉）补了两处布局约束：`.manuscript-editor`
+  改 `overflow: hidden`、正文 `min-height` 由 320 降到 96。修复前 800×900 下正文底部说明
+  会画到资料栏标题上（「停止输入约 0.9 秒…」压住「第一卷 / 第一章」）；验收脚本对四种宽度
+  增加几何断言（上下分区比纵向边界、左右分区比横向边界），不再只看有没有横向滚动条。
+
+### 18.5 人物 / 世界观空状态（P2）
+
+`CharactersPanel` / `WorldviewPanel` 未选中条目时不再渲染高而窄的虚线容器，改为居中自然空态
+（18px 图标 + 标题 + 一行说明，最大宽度 320px）；选中条目立即显示原表单，双栏结构与容器查询不变。
+
+### 18.6 验证与边界
+
+- 前端：`npx vitest run src/workbench/creative/novel src/workbench/NovelManuscriptPanel.test.tsx`
+  → 6 文件 / **101 项通过**（含 `ChapterContextPanel` 的 A–F 并发用例与 `NovelOverviewSummary` 8 项）；
+  `npm run typecheck` 通过。
+- Rust：`npm run cargo -- test --lib novel_workspace` → **13 passed**（含新增
+  `entity_ref_reorder_is_atomic_and_group_scoped` 与 `overview_stats_aggregate_and_hide_rate_without_goal`）。
+  收尾时用隔离 target（`src-tauri/target-novel-r3`）复跑，编译阶段被**其他任务**的在途测试代码打断：
+  15 个错误全部在 `src/agent_access/tests_v82_rest.rs`（`br#"…"` 里写了中文字面量，非 ASCII），
+  与小说模块无关；`npm run cargo -- check`（lib + bin，不含 `cfg(test)`）同一份代码 exit 0。
+  按 ENVIRONMENT BLOCKED 记录，未用「代码看起来对」代替结果；错误全文见
+  `tmp/acceptance/novel-chapter-context/rust-errors.log`。
+- Dev 桌面验收：`tmp/acceptance/novel-chapter-context/run-20261123-234643/`（最终一轮覆盖窄容器
+  布局断言；早前同脚本 `run-20261123-231243/` 为 80 项），独立数据目录、真实 WebView2、
+  **84/84 通过**：两章资料隔离、候选搜索（姓名 / 别名 / 标签）、排序整组提交、
+  非法排序（重复 ID / 缺成员 / 跨章节 / 跨项目）被拒且顺序不变、添加与删除在途切章、
+  备注修改在途切项目、小说概览与后端聚合对账、1600/1280/1024/800 四种宽度（含正文说明与
+  资料栏边界不重叠）与明暗主题截图。
+- **未验证**：Release 安装包 / 升级卸载、多显示器与系统 DPI 原生拖拽、万字以上长篇性能压测；
+  章节大纲 / 场景 / 剧情 / 创作辅助仍为规划，不得放置假按钮。
+
+### 18.7 候选安装包验收（2026-11-24，非正式 buildId）
+
+集成侧于 2026-11-24 19:58 发布了候选包 `tmp/release-candidate/20261124-1958/`（NSIS 16,022,658 B /
+SHA256 `A0D0FA9A…343B`，MSI 21,782,528 B / SHA256 `47C2870F…4335`，均与截图和 `SHA256SUMS.txt` 一致）。
+该包由**共享工作区（dirty，172 项）**在 HEAD `0a0b315` 上构建，因此包含本轮未提交的小说改动。
+
+- **包内含本轮代码的实证**：用 `msiexec /a` 把 MSI 解到 `tmp/acceptance/novel-r3-package/extract`
+  （管理安装，不写注册表、不改动他人已安装副本），解出的 `task-dock.exe` 为 0.5.0 release；
+  二进制内可检出 `novel_entity_ref_reorder` / `novel_overview_stats` / `novel_project_goal_save` /
+  `novel_project_settings`。
+- **功能验收**：验收脚本新增候选包模式（`ACCEPTANCE_EXE` + `ACCEPTANCE_SKIP_VITE=1`，页面匹配
+  `1420` 或 `tauri.localhost`），对解包后的 release exe 跑完整 84 项 →
+  `tmp/acceptance/novel-r3-package/run-20261124-200424/` **84/84 通过**。主窗口
+  `http://tauri.localhost/`、工作台 `http://tauri.localhost/workspace.html` 证明生产资源加载正常
+  （不依赖 Vite）；异步竞态注入、排序原子性、概览对账、四档宽度与明暗主题均在 release 包内复现通过。
+  截图页脚显示「构建 0a0b315（构建时未提交）· release · 11-24 19:45」。
+- **边界**：本结论绑定候选包而非 `buildId`，不可用于 `integrate accept --build`；候选包未签名、
+  未做安装 / 升级 / 卸载与运行时签名校验；release 下的真实窗口拖拽、多显示器、系统 DPI 仍未验证。
+
+## 19. 小说工作空间第四轮：验收遗留问题修复（2026-11-24）
+
+本轮是第三轮真机验收后的定向修复，不重新开发小说模块、不新增一级导航、不改正文自动保存状态机，
+也不改数据库 schema（没有新增迁移）。工作树中其他模块的改动未触碰。
+
+> 本节是当前实现口径。§18.1 的单一 `busyState{key,id}` 已被 §19.1 的领域操作锁取代；
+> §18.4 的「≤720px 转下方抽屉」在 ≤560px 时进一步改为覆盖式抽屉 + 默认收起，见 §19.5。
+
+### 19.1 章节资料写操作锁（P1）
+
+**根因**（三个叠加，不是单点）：
+
+1. `busyState` 只有一个 `{key,id}` 槽。第一章的操作在途时切到第二章，第二章的 `setBusyFor`
+   会把槽覆盖；切回第一章后旧操作仍在途，但界面已不知道，输入框重新可编辑，两个写请求可能
+   逆序完成，旧值覆盖新值。
+2. 锁只存在 `ChapterContextPanel` 组件内。`ProjectWorkspacePanel` 只在
+   `activeModule === "manuscript"` 时挂载 `NovelManuscriptPanel`，从正文切概览 / 设定会销毁
+   `ChapterContextPanel`；重新挂载后组件内 `busyState` 归零，锁等于凭空释放。
+3. 旧 `finally` 用闭包刷新列表并 `setBusy`，卸载后既可能对旧页面报 Toast，也可能让旧请求
+   的完成去清掉新挂载页面的忙碌态。
+
+**目标架构**：新增领域级轻量协调器 `src/workbench/creative/novel/chapterRefOps.ts`，
+不建全局通用任务系统：
+
+- 模块级 `buckets: Map<scopeKey, Set<operationId>>`，`scopeKey = projectId + "\u0000" + chapterId`；
+- 导出 `acquireChapterRefOp(projectId, chapterId)`（同章节已有任意写操作时返回 `null`，
+  不同章节互不影响）、`releaseChapterRefOp(projectId, chapterId, opId)`（只删除自己持有的
+  `opId`，不存在的 id 不会误删别人）、`listChapterRefOps`、`subscribeChapterRefOps`、
+  `__resetChapterRefOpsForTests`；
+- 组件用 `useSyncExternalStore` 订阅，快照按 scope 过滤并缓存数组引用，避免每次渲染新数组；
+- 四个写路径 `addRef` / `updateRef` / `removeRef` / `moveRef` 都先 acquire，成功才发 IPC；
+  `finally` 释放自己的 `opId`。UI 按当前 `projectId + chapterId` 取 busy，行编辑、添加与排序
+  按钮只在当前章节有锁时禁用。
+- **卸载语义**：卸载只递增请求序号、作废旧列表回写，**不释放锁**；已发出的 Promise 继续完成。
+  `mountedRef` 拦住卸载后的 `onNotice` / 状态更新，不把「组件卸载」伪装成「数据库写入取消」，
+  也不出现旧页面 Toast。锁在 Promise 真正结束后才释放。
+- **重挂后的数据一致性**：旧卸载组件的写操作完成时，新挂载的面板订阅到 busy→idle；
+  若释放不是本组件自己发起（`selfReleaseRef` 不匹配），就触发一次 `loadRefs(refresh)`，
+  否则旧写成功但新页面一直显示旧行。自己发起的写在 `finally` 不额外重读，避免重排失败被
+  误读成「顺序已变」和多余 IPC。
+
+**多窗口结论**：`src-tauri/src/project_workspace_window.rs` 使用固定
+`WINDOW_LABEL = "workspace"` + `OPEN_LOCK`，同一时刻只有一个工作台窗口，同一章节不可能
+在两个窗口同时编辑。因此本轮**没有**新增 `revision` / CAS / 迁移；这是产品当前限制，
+不是「跨窗口已经安全」。若未来放开多工作台窗口，必须在 `novel_entity_ref_add/update/delete/
+reorder` 上引入版本号与 `expected_revision`，冲突返回明确错误，不能沿用纯前端锁。
+
+### 19.2 人物 / 地点 / 其他设定候选改服务端搜索（P2）
+
+旧 `loadCatalog()` 一次拉 200 条人物 + 200 条世界观再前端过滤，长篇里既慢又搜不到第 201 条
+之后的实体。本轮删除该路径，改为三组独立候选状态：
+
+- 人物：`novelCharacterList(projectId, query)`；地点：`novelWorldviewList(projectId, "location", query)`；
+  其他设定按 `form.otherKind` 调 `novelWorldviewList(projectId, kind, query)`。复用现有 IPC，
+  没有新增重复业务命令。
+- 每组 `{ key, query, status, items, truncated, error }` + 独立请求序号
+  （`charSeqRef` / `locationSeqRef` / `otherSeqRef`），项目或章节切换后旧响应因序号/作用域
+  不匹配被丢弃。
+- 300ms 防抖；空关键词不发请求，只提示「输入关键词」；已关联实体在展示层按
+  `entityType:entityId` 排除；每次最多展示 8 条，后端返回超过 8 条时显示
+  「结果较多，请继续输入关键词」，不把 200 条上限当成真实匹配总数。
+- 每组独立 `LoadError` 与重试入口；失败只影响该组，不把人物失败渲染成地点空态。
+
+### 19.3 最近编辑章节精准跳转（P2）
+
+- `NovelOverviewSummary.onOpenManuscript` 改为 `(chapterId?: string) => void`；
+  「继续写」传 `stats.lastChapter.chapterId`，「开始写作」不传。
+- `ProjectWorkspacePanel` 用 `pendingManuscriptChapterId` 暂存目标，再走原有
+  `switchModule("manuscript")`（保留 flush / 布局保存）；切项目 effect 清空，避免把 A 的章节
+  带到 B。
+- `NovelManuscriptPanel` 新增 `initialChapterId` / `onInitialChapterApplied`。`loadTree` 时
+  优先选 `id === initialChapterId && projectId === 当前项目` 的章节；无效（已删除 / 其他项目）
+  回退第一章；未指定时保持原来的「当前选择仍有效则保留，否则第一章」。消费后父级清空暂存。
+- 不直接操作 DOM 选章节；正文自动保存、`registerFlush`、900ms 防抖与离开守卫未改。
+
+### 19.4 排序实体归属校验（P2）
+
+`novel_entity_ref_reorder_impl` 在原有的引用 ID / 项目 / 章节 / `entity_type` /
+worldview `kind` / 分组集合全等校验之后，逐行比对实体 owner：
+
+- `character` → `owner_of_character(conn, entity_id)`，owner 必须等于请求 `project_id`；
+- `worldview` → `owner_of_worldview(conn, entity_id)`，同上；
+- 实体不存在返回 `NotFound`，归属不符返回 `Validation`；仍在同一 `with_transaction` 内，
+  失败整体回滚，`sort_order` 保持原值。
+
+新增 Rust 用例 `entity_ref_reorder_rejects_foreign_or_missing_entity_owner`：用原始 SQL 绕过
+add 校验制造四类脏数据（A 引用指向 B 人物 / B 世界观、人物实体不存在、世界观实体不存在），
+四类请求全部拒绝且顺序不变；清理脏行后合法组仍可重排，B 项目自引用合法。没有为测试放宽正式
+业务约束。
+
+### 19.5 P3 UI 修复
+
+**800px 正文高度**：
+
+- 根因是窄容器仍让检查器参与纵向 flex 分高，正文只剩约 107px。`manuscript.css` 在
+  `≤560px` 容器把 `.manuscript-inspector` 改为绝对定位覆盖式抽屉
+  （`width: min(360px, 92%)`、`background: var(--surface-raised)`、`--wing-panel-shadow`、
+  `--z-sticky`），不再参与主区高度；抽屉自带「收起本章资料」按钮。
+- `NovelManuscriptPanel` 用 `ResizeObserver` 监听 `.manuscript-workbench-frame`：≤560px
+  自动收起；容器变宽且用户没手动开关过时恢复展开；用户手动开关后不再自动回弹。
+- 实测（run-20261124-222324）：800px 窗口主区 557px，textarea 高 278px（修复前约 107px）；
+  1024 / 1280 收起后 528px；1600 并列布局 516px。1024 与 1280 的主区实际只有 476 / 444px，
+  按同一规则默认收起、可随时展开抽屉；1600 不受影响。抽屉展开前后 textarea 宽高不变，
+  证明覆盖层不挤压正文。
+- 未使用固定超大高度；正文仍可滚动，1024 / 1280 / 1600 无横向溢出。
+
+**小说概览压噪**：`ProjectProgressCard` 增加 `variant="novel"`。小说项目在
+`progress` 为空或「事项 / 关联任务」两项百分比都为 null 时，不再渲染整张通用进度卡，
+只保留一行 `ws-meta` 说明（「通用事项与关联任务暂无可计算进度 · 写作进度以上方章节 / 字数 /
+目标为准」）；一旦有真实百分比仍按普通卡片展示。小说概览顺序改为
+`NovelOverviewSummary` → 通用进度卡（空时压缩）→ 其他资源，章节 / 字数 / 目标仍是视觉主体，
+事项与任务关联能力未删除。
+
+### 19.6 验证与边界
+
+- **源码实现**：完成（前端 P1/P2/P3 与后端 owner 校验均已在工作树，未提交）。
+- **自动化测试**：`npx vitest run src/workbench/creative/novel
+  src/workbench/NovelManuscriptPanel.test.tsx` → **6 文件 / 115 项通过**
+  （`ChapterContextPanel` 29，含 A→B→A、跨卸载重挂、不同章节并行、逆序返回、250+ 搜索；
+  `NovelManuscriptPanel` 35，含 6 个 `initialChapterId` 跳转用例；`NovelOverviewSummary` 10；
+  `RefSection` 14；`CharactersPanel` 18；`WorldviewPanel` 9）。
+  `npx tsc --noEmit` → **0 错误**（exit 0）。
+- **Rust**：`cargo test --lib novel_workspace` → **14 passed / 0 failed**，含
+  `entity_ref_reorder_rejects_foreign_or_missing_entity_owner`、v95 迁移、
+  `novel_workspace_project_roundtrips_in_full_and_quick_backup`（Full + Quick）、
+  `novel_b2_tables_roundtrip_in_full_and_quick_backup`；v97 表随迁移链建立，并通过概览与备份
+  往返用例覆盖（没有单独构造旧库 v96→v97 升级 fixture）。共享 target 首次 `cargo test` 因
+  `STATUS_ENTRYPOINT_NOT_FOUND` 失败，换用默认 target 后同一测试二进制 2/2 通过；不是业务失败。
+- **真实 Dev 桌面验证**：`tmp/acceptance/novel-chapter-context/run-20261124-222324/`
+  （独立数据目录、真实 WebView2、`task-dock.exe` debug + Vite 1420）→ **118/118 通过**，
+  15 张截图。覆盖 A→B→A（第一章在途、第二章并行、回第一章忙碌、重复修改被禁、请求完成后
+  才可编辑、最新值不被逆序覆盖）、正文卸载到概览再重挂（锁仍有效、原请求照常落库、结束后释放）、
+  250+ 人物 / 地点（各 250 条 + 5 势力，最后创建者能搜到、人物与地点不串、候选 8 条上限）、
+  最近编辑章节「继续写」精准打开第二章、800/1024/1280/1600 四档宽度、浅色 / 深色主题。
+- **候选安装包验证：ENVIRONMENT BLOCKED（未生成、未验证）**。本轮执行
+  `node scripts/build-candidate.mjs`（输出目录 `tmp/release-candidate/20261124-223003/`），
+  前端构建通过，但 release lib 在共享工作树中被他线未完成的
+  `src-tauri/src/commands/shelf.rs:1558` 类型错误阻断（`error[E0308]`），按规则未修改无关模块、
+  未生成 NSIS/MSI。旧候选 `tmp/release-candidate/20261124-1958/` 早于本轮 P3 抽屉阈值与后端
+  owner 校验，只能证明第三轮代码，不作为本轮证据；任何候选包都不得称为正式发布包。
+- **未验证**：多工作台窗口（当前产品限制为单窗口）、多显示器 / 系统 DPI 原生拖拽、安装 /
+  升级 / 卸载与签名、长篇性能压测；章节大纲 / 场景 / 剧情 / 创作辅助仍为规划。
+
+## 20. 小说工作空间第五轮：七页效果图重构（2026-11-24）
+
+**目标**：以 `效果图/小说工作空间/` 的七张设计稿为视觉基线（概览、正文、人物、世界观、
+写作事项、任务关联、项目设置），在保留 TaskDock 既有设计语言与全部真实功能的前提下重排页面。
+**不改数据模型、IPC 命令签名、正文自动保存 / 写锁 / flush 门禁、归档只读、任务弱引用语义。**
+
+### 20.1 视觉基线与实现约束
+
+- 页面底、白/浅色大圆角卡片、1px 细边框、轻阴影、紫蓝主色、图标放在浅色圆角方块；不使用
+  效果图中的演示数据或效果图专有栏目来伪造入口。
+- 所有新增样式只用现有语义 Token：`--color-bg-surface`、`--surface-raised`、`--border-subtle`
+  / `--color-border-default`、`--shadow-raised`、`--accent`、`--accent-soft`、`--icon-violet`、
+  `--status-success` / `--status-error` / `--status-warning`、`--radius-card`，不新增色板。
+- 页面宽度判断继续用 `.ui-page-frame`（`ui-page`）与 `workspace-split` 容器查询；960/900/760/640
+  /560 容器断点只调布局，不改变数据请求。
+
+### 20.2 七个页面的结构变化
+
+| 页面 | 重构内容（全部来自真实字段） |
+|---|---|
+| 概览 | `NovelOverviewSummary` 改为仪表盘：Hero「继续创作」（最近卷章 / 近 7 天 / 全书完成率）、7 个指标卡、项目进度环与全书目标编辑、4 张最近编辑章节卡（点击精准跳转）、近 7 天写作节奏柱状图、人物 / 地点 / 世界观速览、分卷大纲；`renderNovelOverview()` 只保留工作目录错误提示 + 新仪表盘，原项目信息 / 事项 / 关联三张通用卡与 `ProjectProgressCard` 仍在。统计失败只降级明细，不把总数清零。 |
+| 正文 | 三栏皮肤：卷章目录卡、白底稿纸编辑器、右侧本章资料检查器；目录树、自动保存状态、字数、资料候选搜索、检查器抽屉与原有保存 / 写锁逻辑不变。未伪造富文本工具栏或「章节笔记」。 |
+| 人物 | 左栏头像列表 + 搜索/新建；右栏档案指标条（出场章节 / 人物关系 / 章节引用 / 当前状态）、双列分组表单（基础资料跨列，简介 / 成长背景 / 外貌性格 / 动机 / 备注）、前后人物导航；`RefSection.onRefsChange` 提供真实引用计数；820px 以下单列。 |
+| 世界观 | 顶部 7 个类型统计按钮（总数 + 6 类），点击切换真实 `kindFilter`；统计由独立全量 `novelWorldviewList` 前端分桶，失败保留旧值并显示重试，不把未知渲染成 0；列表行增加类型图标 / 标签，详情头增加类型、关联章节数。 |
+| 写作事项 | 快速添加卡 + 左分组表 + 右栏；新增状态 / 阶段 / 标题筛选，按真实阶段分组，表内列 事项 / 阶段 / 状态 / 更新 / 操作；状态轮转沿用 `cycleItemStatus`，删除沿用 `removeItem`。右栏为「写作节奏与全书目标」（真实 `novel_overview_stats`：总字数、近 7 天更新、全书目标与完成率、最近章节）、「阶段工作量概览」（完成率环 + 总数/完成/进行中/受阻 + 各阶段占比）与「待推进事项」（受阻→进行中→待办前 6 项）。没有优先级、目标日期、卷章等模型外字段。 |
+| 任务关联 | 顶部说明横幅 + 两张全宽任务表：已关联 / 可关联。表格列 任务名称 / 状态 / 截止或更新 / 操作；已关联表用本地搜索与「全部/待办/已完成」分段，可关联表继续走服务端 `useWorkspaceTaskPicker` 查询；关联、取消关联、加载更多、重新查询、200 条窗口与空态全部保留。未展示模型没有的来源 / 项目 / 描述 / 优先级列。 |
+| 项目设置 | 显式 grid 保持 DOM 阅读顺序：左「项目信息」+ 右「能力与实现说明」，项目资源整行，项目管理整行。信息字段改为行式（名称 / 类型 / 状态 / 工作目录 / 关联开发项目 / 概要），状态为彩色 chip，工作目录可打开；能力卡为静态摘要三行 + 可展开完整清单，计数来自 `capabilityStats`；归档 / 删除拆成两张危险操作卡，确认流程不变。900px 以下单列并按 info → cap → resources → danger 排序。 |
+
+### 20.3 共用修复
+
+- `.wb-project > .section-nav { flex: 0 0 auto; }`：修复二级模块导航被 flex 压到约 5.6px 高的问题，恢复为约 31.6px；该规则只作用于工作空间页内导航。
+- 新增 `formatTaskDay()`：任务关联表日期截到天，避免长 ISO 时间撑爆「截止 / 更新」列。
+- 事项页新卡异步遵循作用域规则：项目切换、离开模块后到达的统计结果丢弃；失败只显示错误与重试。
+
+### 20.4 验证
+
+- `npx tsc --noEmit` → 0 错误（exit 0）。
+- `npm run build`（`tsc --noEmit && vite build`）→ 成功，2313 modules transformed；仅保留既有的
+  chunk 体积与动态/静态 import 提示，无新增错误。
+- 目标回归：`npx vitest run src/workbench/creative/novel src/workbench/NovelManuscriptPanel.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx src/workspace/useWorkspaceProjectContext.test.tsx` → **8 文件 / 154 项通过**（概览 11、世界观 10、人物 18、正文 35、导航 12、上下文 14 等）。
+- 真实 Dev 桌面走查：独立数据目录 `tmp/acceptance/novel-workspace-redesign/probe/data`，debug
+  `task-dock.exe` + Vite 1420 + WebView2，CDP 17601。用探针项目播种 3 卷 6 章 / 20,005 字 /
+  目标 28,000（71.4%）、12 条写作事项（5 阶段）、8 个全局任务并关联 4 个。七页 1600×1000
+  截图见 `tmp/acceptance/novel-workspace-redesign/probe/final-*.png`；另检查写作事项与项目设置
+  深色主题（`items-dark-1600.png`、`settings-dark-1600.png`）、1280/900/640 响应式
+  （`items-1280.png`、`items-900.png`、`items-640.png`、`settings-1280.png`、`settings-900.png`、
+  `links-1280.png`）与交互冒烟（事项状态筛选、状态轮转、任务分段空态、设置编辑弹层）。
+- **全量回归残余**：`npx vitest run` → 460 文件 / 6,409 项，**6,382 通过 / 27 失败（13 文件）**。
+  失败文件集中在帮助 health（`visible-feature-without-guide`）、文件列宽边界、FileTextPreview
+  超时、导航显隐 / 排序、Clipboard / Tasks 离场、FullView 导航契约（`vault` 与「项目中枢」
+  词条）等，均不在本轮改动文件；未逐条判定归属，**不能把全量套件称为全绿**。
+  `npm run arch:guard` 为 report 模式，31 违规 / 有效 10，均为既有架构例外，与本轮新增文件无直接对应。
+- **未提交**：本轮改动仍在共享工作树，未创建 commit、未推送、未生成安装包；同树含其他任务
+  未提交改动，不能据此宣称集成完成。
+- **已知边界**：效果图的「本周 / 本月写作目标」在数据模型里只有全书目标，未伪造周期目标；
+  任务关联不展示模型没有的来源 / 项目 / 描述列；概览仍保留真实通用入口卡，未按效果图删除。
+- **旧验收脚本待同步**：`scripts/acceptance-novel-chapter-context.mjs` 仍用
+  `section[aria-label="小说进度"]` 与旧概览文案，无法匹配当前 `小说工作台概览`；本轮证据改用
+  `tmp/acceptance/novel-workspace-redesign/probe/` 下的独立走查脚本，旧脚本需在后续验收修复时更新。

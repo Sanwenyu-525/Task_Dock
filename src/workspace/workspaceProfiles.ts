@@ -272,22 +272,21 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
   "novel.characters": {
     id: "novel.characters",
     label: "人物设定",
-    summary: "人物档案（姓名/别名/简介/外貌/背景/动机/阵营/状态/标签）、人物关系与出场章节引用。",
-    state: "limited",
-    provider: "novel_characters / novel_character_relations / novel_entity_refs（v59）",
-    condition: "小说项目；归档只读",
-    // 诚实边界：前端 6/6 与 cargo check 通过，但 Rust 功能测试因本机页面文件耗尽未执行成功，
-    // 运行期语义（隔离/归档/解绑不删主实体）尚无测试证据，故只能声明受限。
-    fallback: "前端交互与编译检查通过；后端 Rust 用例已于 2026-11-17 实测通过；真实桌面窗口验收待统一构建后执行，异常会显示错误并可重试",
+    summary: "人物档案、人物关系，以及按章节记录实际出场/仅提及与本章专属备注。",
+    state: "available",
+    provider:
+      "novel_characters / novel_character_relations / novel_entity_refs（v59 + v95 appearance_type/sort_order）",
+    condition: "小说项目；章节关联需章节属于同一项目；归档只读",
+    fallback: "出场类型为固定白名单（实际出场/仅提及/画外/声音/回忆），不做 AI 推断；人物关系图尚未可视化",
   },
   "novel.worldview": {
     id: "novel.worldview",
     label: "世界观设定",
-    summary: "结构化设定库：地点/国家组织/历史事件/物品/规则体系/自定义类型，可检索可关联。",
-    state: "limited",
-    provider: "novel_worldview_entries / novel_entity_refs（v59）",
-    condition: "小说项目；归档只读",
-    fallback: "前端交互与编译检查通过；后端 Rust 用例已于 2026-11-17 实测通过；真实桌面窗口验收待统一构建后执行",
+    summary: "结构化设定库（地点/势力/事件/物品/规则/自定义），地点可关联到具体章节并记录场景用途。",
+    state: "available",
+    provider: "novel_worldview_entries / novel_entity_refs（v59 + v95 sort_order）",
+    condition: "小说项目；地点候选只取 kind=location；归档只读",
+    fallback: "设定以纯文本描述保存，不解析 Markdown；跨设定一致性检查尚未接入",
   },
   "novel.aiAssist": {
     id: "novel.aiAssist",

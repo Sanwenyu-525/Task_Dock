@@ -45,7 +45,9 @@
 | PW-6 | 游戏制作闭环 | 工作空间 P1 | 仅事项阶段 | 事项承载关卡/系统阶段 | 资源关联、构建/测试登记、引擎跳转 | not_started | unverified |
 | PW-7 | AI 漫剧闭环 | 工作空间 P1 + 漫剧 C1 | `src/workbench/creative/comic/`、`commands/comic_workspace.rs`（v61 五表） | 剧集与剧本、分镜排序、角色与场景、素材版本与采用；**2026-11-23 第二轮**：镜头↔素材统一为 `comic_media_versions.shot_id`（历史 `asset_refs_json` 只读兼容）、素材缩略图/大图预览、同镜头两版本比较、参考图选择与预览、按剧集派生镜头统计 | AI 生成管线（unavailable）、视频内嵌播放与时间线、像素差异比较、制作看板与 Agent 协作 | implemented | verified（前端 37/37 + Rust `comic_` 用例；原生走查见 `tmp/acceptance/comic-round2/`） |
 | PW-8 | 跨项目资源与产出物关系 | 工作空间 P2 | 无 | 无 | — | not_started | unverified |
-| PW-10 | 小说正文与章节（创作工作台 B1） | 2026-11-16 | v58 迁移、`commands/project_workspace.rs`、`commands/backup.rs`、`src/workspace/workspaceProfiles.ts`、`src/lib/bridge.ts`、`NovelManuscriptPanel.tsx`、`ProjectWorkspacePanel.tsx`、`workspace.css` | v58 卷/章两表三索引；8 个卷/章命令（列表/读取/保存/正文保存/删除）；`manuscript` 模块与 `novel.manuscript` available；卷→章树 + 纯文本编辑器（单章节串行保存、0.9s 防抖、模块/项目离开前 async flush、保存失败阻止离开并保留草稿、实时字数、归档全入口只读、Rust kind/status 门禁） | 富文本/Markdown、版本历史、导入导出、全文搜索；人物/世界观/剧情/伏笔/AI；跨卷拖拽移动；应用关闭握手 | implemented | partially_verified（前端 26/26 通过；Rust 用例已落盘但本轮共享工作树被其他模块编译错误阻塞，已在隔离 worktree 复跑 6/6；原生窗口未逐页走查） | 无 | 原生走查：新建卷/章、自动保存、切换章节、归档只读、备份恢复 |
+| PW-10 | 小说正文与章节（创作工作台 B1） | 2026-11-16 | v58 迁移、`commands/project_workspace.rs`、`commands/backup.rs`、`src/workspace/workspaceProfiles.ts`、`src/lib/bridge.ts`、`NovelManuscriptPanel.tsx`、`ProjectWorkspacePanel.tsx`、`workspace.css` | v58 卷/章两表三索引；8 个卷/章命令（列表/读取/保存/正文保存/删除）；`manuscript` 模块与 `novel.manuscript` available；卷→章树 + 纯文本编辑器（单章节串行保存、0.9s 防抖、模块/项目离开前 async flush、保存失败阻止离开并保留草稿、实时字数、归档全入口只读、Rust kind/status 门禁） | 富文本/Markdown、版本历史、导入导出、全文搜索；剧情/伏笔/AI；跨卷拖拽移动；应用关闭握手 | implemented | verified（前端 26/26 + Rust 复跑 6/6；2026-11-23 增量回归与原生走查见 PW-11） | 无 | 原生走查：新建卷/章、自动保存、切换章节、归档只读、备份恢复 |
+| PW-11 | 小说章节级创作管理（第二阶段） | 2026-11-23 | v95 迁移、`commands/novel_workspace.rs`、`agent_access/domains/novel.rs`、`lib.rs`、`novel/{types,ipc,RefSection,ChapterContextPanel,chapterLabels}.ts(x)`、`NovelManuscriptPanel.tsx`、`novel.css`/`manuscript.css`、`workspaceProfiles.ts` | 复用 `novel_entity_refs`，追加 `appearance_type`/`sort_order`；list 按章节筛选；新增 update；归属/归档/白名单/重复全在命令层校验；章节资料面板管理人物出场与地点；RefSection 双请求序号并发隔离；正文页右侧资料检查器与响应式容器查询 | 章节大纲、场景、剧情/伏笔/时间线、版本历史、Markdown/全文搜索、AI 辅助仍 planned；多显示器/DPI 与 Release 包未验证 | implemented | verified（前端 107/107、Rust novel 用例通过、arch:guard 通过、Dev 桌面 28/28；证据见 `tmp/acceptance/novel-chapter-context/run-20261123-205629/`） | v96 被其他任务占用，本任务只用 v95 | 章节资料双向查询与归档只读；全局改名不污染章节备注；解绑不删实体 |
+| PW-12 | 小说第三轮：异步一致性 + 资料检查器 + 小说概览 | 2026-11-23 | v97 迁移、`commands/novel_workspace.rs`、`lib.rs`、`commands/backup.rs`、`novel/{ChapterContextPanel,NovelOverviewSummary,ipc,types}.ts(x)`、`novelOverview.css`、`manuscript.css`、`novel.css`、`CharactersPanel.tsx`、`WorldviewPanel.tsx`、`ProjectWorkspacePanel.tsx`、`scripts/acceptance-novel-chapter-context.mjs` | 章节资料面板引入 `scopeRef`（projectId+chapterId+version）与双请求序号，切章/切项目后旧请求不得写回、不得清空新章节备注、不得释放新章节 busy；新增 `novel_entity_ref_reorder` 单事务原子重排并统一排序分组（人物按章节+类型，世界观再按 kind）；新增 v97 `novel_project_settings`、`novel_overview_stats`、`novel_project_goal_save`，概览展示分卷/章节/字数/人物/地点/世界观/最近编辑/近 7 天/目标完成率（未设目标不显示完成率）；检查器改紧凑行 + 独立添加入口 + 候选搜索 + 折叠备注 | 章节大纲、场景、剧情/伏笔/时间线、版本历史、Markdown/全文搜索、AI 辅助仍 planned；Release 包、DPI/多显示器、长篇压测未验证 | implemented | verified（前端 6 文件 / 101 项、`npm run typecheck` 通过、Rust `novel_workspace` 13/13、Dev 桌面 84/84（`run-20261123-234643/`）、候选包 84/84（`tmp/acceptance/novel-r3-package/run-20261124-200424/`，非正式 buildId）） | v97 与漫剧 v96 互不冲突；v95 未改 | 正文 900ms 自动保存状态机未动；五个一级导航不变；概览保留项目事项/关联任务能力 |
 
 ## 4. 旧任务编号映射（不丢失追踪）
 
@@ -251,3 +253,71 @@ v59–v63 迁移引用、17 张新表的备份登记（`EXTENDED_TABLES` + `BACK
 回收站恢复/回收站永久删除/清空）后端已具备并接入删除路径；复制/移动的 UI 仍使用既有
 阻塞 IPC 以保留逐条报告语义。`recycle.index`（持久化回收站索引）与 `resource.cleanup`
 （授权清理）保持独立能力，不合并为同一模块。
+
+## 11. 2026-11-23 小说章节级创作管理（第二阶段）
+
+| 层 | 改动 | 证据 |
+|---|---|---|
+| 数据库 | 追加 v95：`novel_entity_refs` 增加 `appearance_type`（`on_stage`/`mentioned`/`offscreen`/`voice`/`flashback`，世界观为 `''`）与 `sort_order`；历史人物引用回填 `on_stage`，唯一约束不变；未改历史迁移 | `v95_migration_preserves_entity_refs_and_backfills_appearance`；Full/Quick 备份往返 |
+| Rust | list 支持 `chapter_id` 与组合筛选；新增 `novel_entity_ref_update`；add/update/delete 全部事务化并重新校验项目归属、章节归属、实体归属、枚举白名单、重复引用与归档只读；解绑只删引用行 | `novel_chapter_refs_track_appearance_note_and_order`、`refs_link_chapter_unbind_keeps_entity_and_chapter`、`archived_project_is_readonly_and_wrong_kind_rejected` |
+| 前端并发 | `RefSection` 拆分章节/实体两个请求序号，独立 loading/error/重试与卸载保护；项目/实体切换不串扰；章节选项显示「卷名 / 章名」 | `RefSection.test.tsx`（并发、逆序、失败重试、项目切换、归档等） |
+| 章节资料 | 新增 `ChapterContextPanel`：人物实际出场/仅提及统计、搜索全局档案、出现类型、排序、本章备注、地点与其他设定分组、折叠、归档只读 | `ChapterContextPanel.test.tsx`（增删改、筛选、切换、归档、重复关联） |
+| 正文集成 | 不嵌套第二套 WorkspaceSplit；同层「正文 + 资料检查器」；容器查询挂外层 frame；容器 <720px 时转上下布局，正文不再被压到几十像素；900ms 防抖与 flush 状态机原样保留 | `NovelManuscriptPanel.test.tsx` 与 Dev 截图/布局日志 |
+| UI | 人物状态文案改「状态未知」、出场章节独立分区；世界观紧凑类型选择器、全量/筛选数量分离；正文阅读宽度与独立滚动 | `CharactersPanel.test.tsx`、`WorldviewPanel.test.tsx`、`NovelManuscriptPanel.test.tsx` |
+| 能力状态 | `novel.characters` / `novel.worldview` 由 `limited` → `available`（全链路与验收齐备）；`novel.aiAssist` 仍 `planned` | `workspaceProfiles.test.ts` |
+
+**验收结论**：`npx tsc --noEmit` 通过；`npx vitest run ...` 6 文件 / 107 项通过；
+`npm run cargo -- test -j 1 --lib novel` 通过（末次复跑因共享 target 的 `.cargo-lock` 被其他任务
+占用而环境阻塞，已有通过结论不被覆盖）；`npm run arch:guard` 通过；Dev 桌面 28/28 通过，
+证据 `tmp/acceptance/novel-chapter-context/run-20261123-205629/`。
+
+**仍未实现**：章节大纲、场景、剧情线/伏笔、正文版本历史、全文检索、导入导出、Markdown 与 AI
+辅助。不得因为表存在或本轮资料面板上线就把这些能力标为 available。
+
+## 12. 2026-11-23 小说第三轮（异步一致性 + 资料检查器 + 小说概览）
+
+| 层 | 改动 | 证据 |
+|---|---|---|
+| 前端作用域 | `ChapterContextPanel` 用 `scopeRef`（`key = projectId+chapterId`、`version` 代次）替代单一请求序号；`loadRefs` 每次调用都递增序号（`chapterId` 为空也递增），响应同时校验 token 与 `isCurrentScope`；refs/catalog/notes/form/busy 全部按作用域键存放，键不匹配一律按「加载中」渲染 | `ChapterContextPanel.test.tsx` 用例 A–F：添加/删除/改备注/排序在途切章或切项目、`chapterId → null` 回到同章、重排被拒 |
+| 计数与草稿 | 计数只在 `refsReady` 时按当前 refs 计算，切章立即归零；`clearBusyFor(key,id)` 只在 key+id 匹配时释放；`patchForm` 按目标 key 重建默认表单（修掉切章后首次点击被静默丢弃） | 同上（计数、草稿、busy 断言） |
+| 排序事务 | 新增 `novel_entity_ref_reorder`：单 `with_transaction`，校验 novel/active、章节归属、ID 无重复、`MAX_REF_GROUP = 500`、类型白名单、worldview 需 `kind`、分组集合全等，失败整体回滚；统一排序分组口径（人物按章节+类型，世界观再按 kind），`next_ref_sort_order` 同步 | Rust `entity_ref_reorder_is_atomic_and_group_scoped`；Dev 桌面非法排序（重复 ID/缺成员/跨章节/跨项目）全部被拒且顺序不变 |
+| 概览 | v97 `novel_project_settings`（目标字数，0 视为未设置）+ `novel_overview_stats`（整表聚合，含近 7 天与最近编辑）+ `novel_project_goal_save`；备份表清单/恢复顺序登记 | `overview_stats_aggregate_and_hide_rate_without_goal`、备份往返用例；Dev 桌面概览与后端聚合逐项对账 |
+| UI | 检查器紧凑行 + 折叠备注 + 三个独立添加入口 + 候选搜索（8 条上限、姓名/别名/标签、地点只取 location、无结果文案）；人物/世界观空状态去虚线框改自然空态 | Dev 桌面 1600/1280/1024/800 与明暗主题截图；`CharactersPanel.test.tsx`、`WorldviewPanel.test.tsx` |
+| 回归保护 | 正文 900ms 自动保存状态机、同章串行、失焦/切章/切模块/切项目 flush、保存失败阻止离开均未改动 | `NovelManuscriptPanel.test.tsx` 29 项通过 |
+
+**验收结论**：`npm run typecheck` 通过；`npx vitest run src/workbench/creative/novel
+src/workbench/NovelManuscriptPanel.test.tsx` 6 文件 / 101 项通过；
+`npm run cargo -- test --lib novel_workspace` 13/13 通过（后续复跑被共享工作树中其他任务的
+在途编译错误阻塞，按 ENVIRONMENT BLOCKED 记录）；Dev 桌面
+`tmp/acceptance/novel-chapter-context/run-20261123-234643/` 84/84 通过（真实 WebView2、
+独立数据目录、10 张真实窗口截图；含 1600/1280/1024/800 四档宽度下「正文说明不压资料栏」的
+几何断言，修复了 800×900 上下分区时正文页脚压住检查器标题的重叠）。
+次日对集成侧候选包 `tmp/release-candidate/20261124-1958/` 解包出的 release exe 复跑同一脚本
+（`ACCEPTANCE_EXE` + `ACCEPTANCE_SKIP_VITE=1`），`tmp/acceptance/novel-r3-package/run-20261124-200424/`
+同样 84/84 通过，页面为 `http://tauri.localhost/workspace.html`（生产资源加载，不依赖 Vite）；
+结论基于候选包、**非正式 buildId**。
+
+## 13. 2026-11-24 小说第四轮（第三轮验收遗留问题修复）
+
+| 层 | 改动 | 证据 |
+|---|---|---|
+| 写操作锁 | 新增 `chapterRefOps.ts`：模块级 `projectId+chapterId -> Set<opId>`，独立 acquire/release，只有持锁者能释放；`useSyncExternalStore` 订阅。四个写操作先 acquire 再 IPC，`finally` 释放；卸载只作废请求序号、不释放锁；卸载后不回写状态、不弹 Toast；busy→idle 若由旧卸载组件释放则刷新新面板 | `ChapterContextPanel.test.tsx` 29 项（A→B→A、跨卸载重挂、不同章节并行、逆序返回）；Dev `run-20261124-222324` 用延迟 IPC 真机复跑同样场景 |
+| 多窗口边界 | 调查确认 `WINDOW_LABEL="workspace"` + `OPEN_LOCK` 单工作台窗口，同一章节不能双窗口编辑；本轮不加 revision/CAS/迁移，限制登记在 `WORKSPACE_PROJECTS §19.1` | 源码事实；未做多窗口真机（产品当前不支持） |
+| 服务端候选 | 删除一次拉 200 条再前端过滤的 `loadCatalog`；人物 `novelCharacterList(projectId, query)`、地点 `novelWorldviewList(...,"location",query)`、其他按 kind；三组独立状态 + 独立序号 + 300ms 防抖；空关键词不发请求；最多 8 条、超出提示继续输入；已关联排除；每组独立错误/重试 | 前端用例准备 250 人物 + 250 地点 + 5 势力，验证最后创建者、类型不串、8 条上限；Dev 实际建 250+250 后同验 |
+| 精准跳转 | `onOpenManuscript(chapterId?)` → `ProjectWorkspacePanel.pendingManuscriptChapterId` → `NovelManuscriptPanel.initialChapterId`；校验 `id+projectId`，无效回退第一章；切项目清空暂存；不操作 DOM | `NovelOverviewSummary.test.tsx` +2、`NovelManuscriptPanel.test.tsx` +6（有效/已删除/未分卷/切项目/保存守卫）；Dev「继续写」打开最近编辑第二章 |
+| 排序归属 | `novel_entity_ref_reorder_impl` 逐行加 `owner_of_character` / `owner_of_worldview` 校验，实体不存在或跨项目直接 Validation，事务整体回滚；正式约束未放宽 | Rust `entity_ref_reorder_rejects_foreign_or_missing_entity_owner`（A→B 人物/B 世界观/不存在人物/不存在世界观四类脏数据全拒绝且顺序不变） |
+| 窄容器 | `≤560px` 检查器改绝对定位覆盖式抽屉并默认收起；ResizeObserver 自动收起/恢复，用户手动后不回弹；正文高度 800px 107→278、1024/1280 528、1600 516 | Dev 四档宽度 + 抽屉开合几何断言；`width-800-remount.png` 验证重新进入默认收起 |
+| 概览压噪 | `ProjectProgressCard variant="novel"`：无通用进度时只留一行说明，不渲染整卡；小说章节/字数/目标为主要信息 | 源码 + Dev 概览截图 |
+
+**验证分层**：
+
+- 源码实现：完成（工作树未提交）。
+- 自动化：前端 6 文件 / **115 项通过**；`tsc --noEmit` 0 错误；Rust `novel_workspace` **14/14**
+  （含 v95、Full/Quick 备份往返；v97 表随迁移链与备份路径覆盖，无单独旧库升级 fixture）。
+- 真实 Dev 桌面：`tmp/acceptance/novel-chapter-context/run-20261124-222324/` **118/118 通过**，
+  独立数据目录 + 真实 WebView2 + 延迟 IPC；含 A→B→A、卸载重挂、250+ 搜索、精准跳转、
+  1600/1280/1024/800、明暗主题、15 张截图。
+- 候选包：**ENVIRONMENT BLOCKED**。`node scripts/build-candidate.mjs` 前端构建通过，release lib
+  被他线 `src/commands/shelf.rs:1558` 的 `error[E0308]` 阻断，未产出 NSIS/MSI；未修改该无关模块。
+  旧候选 `20261124-1958` 早于本轮改动，不能当本轮证据，也不是正式发布包。
+- 未验证：多窗口（产品限制）、多显示器/DPI、安装升级卸载与签名、长篇性能压测。

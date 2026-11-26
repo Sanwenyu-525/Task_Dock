@@ -3,7 +3,8 @@
 //! 约束：不自行反查项目；切项目由壳层换 key 重挂；异步回调做代次校验；
 //! 归档态所有写入口置灰并说明原因；失败可见 + 可重试；正文保存机制不受影响。
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Link2, Tags, Users, Waypoints } from "lucide-react";
 import { EmptyState, Select, type SelectOption } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
@@ -22,6 +23,7 @@ import {
   type CharacterStatus,
   type NovelCharacter,
   type NovelCharacterRelation,
+  type NovelEntityRef,
   type RelationType,
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
@@ -62,6 +64,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const [deleteArmed, setDeleteArmed] = useState(false);
 
   const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
+  const [entityRefs, setEntityRefs] = useState<NovelEntityRef[]>([]);
   const [relationTarget, setRelationTarget] = useState<string | "">("");
   const [relationType, setRelationType] = useState<RelationType>("friend");
   const [relationDesc, setRelationDesc] = useState("");
@@ -97,6 +100,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     relationListSeqRef.current += 1;
     setCharacters([]);
     setRelations([]);
+    setEntityRefs([]);
     setSelectedId(null);
     setCreating(false);
     setDraft(EMPTY_DRAFT);
@@ -162,6 +166,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     });
     setSaveError(null);
     setDeleteArmed(false);
+    setEntityRefs([]);
     void loadRelations(character.id);
   }
 
@@ -170,6 +175,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setCreating(openForCreate);
     setDraft(EMPTY_DRAFT);
     setRelations([]);
+    setEntityRefs([]);
     setSaveError(null);
     setDeleteArmed(false);
     setRelationTarget("");
@@ -182,6 +188,19 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
   // 已选中/正在新建时不依赖列表里是否还能找到该条：搜索过滤掉当前编辑项不应关闭表单。
   const editorOpen = creating || selectedId !== null;
+
+  const selectedIndex = selectedId
+    ? characters.findIndex((character) => character.id === selectedId)
+    : -1;
+  const prevCharacter = selectedIndex > 0 ? characters[selectedIndex - 1] : null;
+  const nextCharacter =
+    selectedIndex >= 0 && selectedIndex < characters.length - 1
+      ? characters[selectedIndex + 1]
+      : null;
+  const appearedChapters = useMemo(
+    () => new Set(entityRefs.map((ref) => ref.chapterId)).size,
+    [entityRefs],
+  );
 
   // 列表五态：过滤生效时的空结果与「整个集合为空」必须区分开。
   // 已有数据时保持列表可见（保存后刷新不闪回空态），失败提示由上方 LoadError 承担。
@@ -332,10 +351,26 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 className={`novel-list-row${character.id === selectedId ? " is-active" : ""}`}
                 onClick={() => selectCharacter(character)}
               >
-                <span className="novel-row-name">{character.name}</span>
-                <span className="novel-row-meta">
-                  {CHARACTER_STATUS_LABELS[character.status]}
-                  {character.tags.length > 0 ? ` · ${character.tags.join("、")}` : ""}
+                <span className="novel-row-avatar" aria-hidden="true">
+                  {character.name.trim().slice(0, 1) || "?"}
+                </span>
+                <span className="novel-row-main">
+                  <span className="novel-row-line">
+                    <span className="novel-row-name">{character.name}</span>
+                    <span className="novel-row-status" data-status={character.status}>
+                      {CHARACTER_STATUS_LABELS[character.status]}
+                    </span>
+                  </span>
+                  <span className="novel-row-meta">
+                    {character.faction.trim() || character.aliases.trim() || "未填写阵营 / 别名"}
+                  </span>
+                  {character.tags.length > 0 && (
+                    <span className="novel-row-tags" aria-hidden="true">
+                      {character.tags.slice(0, 3).map((tag) => (
+                        <span key={tag}>{tag}</span>
+                      ))}
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
@@ -386,7 +421,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         {!editorOpen && listState === "ready" && (
           <EmptyState
             className="novel-empty-detail"
-            framed
+            icon={<Users size={18} />}
             title="选择一个人物"
             hint="从左侧选择人物查看档案、关系与出场章节。"
           />
@@ -395,125 +430,220 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         {editorOpen && (
           <>
             <div className="novel-detail-head">
-              <div className="novel-detail-title-group">
-                <span className="novel-eyebrow">{creating ? "新建人物" : "人物档案"}</span>
-                <strong className="novel-detail-title">{draft.name.trim() || "未命名人物"}</strong>
+              <div className="novel-detail-identity">
+                <span className="novel-avatar-xl" aria-hidden="true">
+                  {draft.name.trim().slice(0, 1) || "?"}
+                </span>
+                <div className="novel-detail-title-group">
+                  <span className="novel-eyebrow">{creating ? "新建人物" : "人物档案"}</span>
+                  <strong className="novel-detail-title">{draft.name.trim() || "未命名人物"}</strong>
+                  <span className="novel-detail-chips">
+                    <span className="novel-chip">{CHARACTER_STATUS_LABELS[draft.status]}</span>
+                    {draft.faction.trim() && <span className="novel-chip">{draft.faction.trim()}</span>}
+                    {draft.tags.slice(0, 2).map((tag) => (
+                      <span key={tag} className="novel-chip novel-chip-sm">{tag}</span>
+                    ))}
+                  </span>
+                </div>
               </div>
-              <span className="novel-chip">{CHARACTER_STATUS_LABELS[draft.status]}</span>
+              {!creating && (
+                <div className="novel-detail-nav">
+                  <button
+                    type="button"
+                    className="novel-btn-icon"
+                    aria-label="上一个人物"
+                    disabled={!prevCharacter}
+                    onClick={() => prevCharacter && selectCharacter(prevCharacter)}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="novel-btn-icon"
+                    aria-label="下一个人物"
+                    disabled={!nextCharacter}
+                    onClick={() => nextCharacter && selectCharacter(nextCharacter)}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
             </div>
-            <div className="novel-form">
-              <FormSection
-                title="基础资料"
-                description="姓名、别名、状态与阵营用于列表检索与快速识别。"
-              >
-                <div className="novel-field-grid">
-                  <Field label="姓名" htmlFor="novel-char-name">
-                    <input
-                      id="novel-char-name"
-                      type="text"
-                      className="novel-input"
-                      disabled={archived || saving}
-                      value={draft.name}
-                      onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="别名" htmlFor="novel-char-aliases">
-                    <input
-                      id="novel-char-aliases"
-                      type="text"
-                      className="novel-input"
-                      disabled={archived || saving}
-                      value={draft.aliases}
-                      onChange={(event) => setDraft({ ...draft, aliases: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="人物状态">
-                    <Select
-                      value={draft.status}
-                      options={STATUS_OPTIONS}
-                      onChange={(value) => setDraft({ ...draft, status: value })}
-                      ariaLabel="人物状态"
-                      disabled={archived || saving}
-                    />
-                  </Field>
-                  <Field label="阵营 / 身份 / 组织" htmlFor="novel-char-faction">
-                    <input
-                      id="novel-char-faction"
-                      type="text"
-                      className="novel-input"
-                      disabled={archived || saving}
-                      value={draft.faction}
-                      onChange={(event) => setDraft({ ...draft, faction: event.target.value })}
-                    />
-                  </Field>
-                  <div className="novel-field-span">
-                    <Field label="标签">
-                      <TagEditor
-                        tags={draft.tags}
-                        disabled={archived || saving}
-                        onChange={(tags) => setDraft({ ...draft, tags })}
-                      />
-                    </Field>
+
+            {selectedId && !creating && (
+              <div className="novel-profile-metrics" aria-label="人物档案指标">
+                <div className="novel-profile-metric">
+                  <span className="novel-metric-symbol" data-tone="accent" aria-hidden="true">
+                    <Users size={16} />
+                  </span>
+                  <div>
+                    <strong>{appearedChapters} 章</strong>
+                    <span>出场章节</span>
+                    <small>{entityRefs.length > 0 ? `共 ${entityRefs.length} 条出场记录` : "尚未关联章节"}</small>
                   </div>
                 </div>
-              </FormSection>
-              <FormSection
-                title="人物设定"
-                description="长文本按写作需要自由组织；纯文本保存，不解析 Markdown。"
-              >
-                <div className="novel-field-stack">
+                <div className="novel-profile-metric">
+                  <span className="novel-metric-symbol" data-tone="violet" aria-hidden="true">
+                    <Waypoints size={16} />
+                  </span>
+                  <div>
+                    <strong>{relations.length} 条</strong>
+                    <span>人物关系</span>
+                    <small>双向可查，不复制档案</small>
+                  </div>
+                </div>
+                <div className="novel-profile-metric">
+                  <span className="novel-metric-symbol" data-tone="blue" aria-hidden="true">
+                    <Link2 size={16} />
+                  </span>
+                  <div>
+                    <strong>{entityRefs.length} 条</strong>
+                    <span>章节引用</span>
+                    <small>{appearedChapters > 0 ? `分布在 ${appearedChapters} 个章节` : "可在下方添加"}</small>
+                  </div>
+                </div>
+                <div className="novel-profile-metric">
+                  <span className="novel-metric-symbol" data-tone="green" aria-hidden="true">
+                    <Tags size={16} />
+                  </span>
+                  <div>
+                    <strong>{CHARACTER_STATUS_LABELS[draft.status]}</strong>
+                    <span>当前状态</span>
+                    <small>{draft.tags.length > 0 ? draft.tags.slice(0, 3).join(" · ") : "尚未添加标签"}</small>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="novel-form novel-form--profile">
+              <div className="novel-profile-sections">
+                <div className="novel-profile-wide">
+                  <FormSection
+                    title="基础资料"
+                    description="姓名、别名、状态与阵营用于列表检索与快速识别。"
+                  >
+                    <div className="novel-field-grid">
+                      <Field label="姓名" htmlFor="novel-char-name">
+                        <input
+                          id="novel-char-name"
+                          type="text"
+                          className="novel-input"
+                          disabled={archived || saving}
+                          value={draft.name}
+                          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                        />
+                      </Field>
+                      <Field label="别名" htmlFor="novel-char-aliases">
+                        <input
+                          id="novel-char-aliases"
+                          type="text"
+                          className="novel-input"
+                          disabled={archived || saving}
+                          value={draft.aliases}
+                          onChange={(event) => setDraft({ ...draft, aliases: event.target.value })}
+                        />
+                      </Field>
+                      <Field label="人物状态">
+                        <Select
+                          value={draft.status}
+                          options={STATUS_OPTIONS}
+                          onChange={(value) => setDraft({ ...draft, status: value })}
+                          ariaLabel="人物状态"
+                          disabled={archived || saving}
+                        />
+                      </Field>
+                      <Field label="阵营 / 身份 / 组织" htmlFor="novel-char-faction">
+                        <input
+                          id="novel-char-faction"
+                          type="text"
+                          className="novel-input"
+                          disabled={archived || saving}
+                          value={draft.faction}
+                          onChange={(event) => setDraft({ ...draft, faction: event.target.value })}
+                        />
+                      </Field>
+                      <div className="novel-field-span">
+                        <Field label="标签">
+                          <TagEditor
+                            tags={draft.tags}
+                            disabled={archived || saving}
+                            onChange={(tags) => setDraft({ ...draft, tags })}
+                          />
+                        </Field>
+                      </div>
+                    </div>
+                  </FormSection>
+                </div>
+
+                <FormSection
+                  title="人物简介"
+                  description="一句话说明这个人是谁、在故事里做什么。"
+                >
                   <Field label="简介" htmlFor="novel-char-intro">
                     <textarea
                       id="novel-char-intro"
                       className="novel-textarea"
                       disabled={archived || saving}
-                      rows={3}
+                      rows={4}
                       value={draft.intro}
                       onChange={(event) => setDraft({ ...draft, intro: event.target.value })}
                     />
                   </Field>
-                  <Field label="外貌与性格" htmlFor="novel-char-appearance">
-                    <textarea
-                      id="novel-char-appearance"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={3}
-                      value={draft.appearance}
-                      onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
-                    />
-                  </Field>
+                </FormSection>
+
+                <FormSection title="成长背景" description="出身、经历与关键转折；纯文本保存。">
                   <Field label="背景经历" htmlFor="novel-char-background">
                     <textarea
                       id="novel-char-background"
                       className="novel-textarea"
                       disabled={archived || saving}
-                      rows={4}
+                      rows={5}
                       value={draft.background}
                       onChange={(event) => setDraft({ ...draft, background: event.target.value })}
                     />
                   </Field>
+                </FormSection>
+
+                <FormSection title="外貌与性格" description="可被正文直接引用的外部特征与行为倾向。">
+                  <Field label="外貌与性格" htmlFor="novel-char-appearance">
+                    <textarea
+                      id="novel-char-appearance"
+                      className="novel-textarea"
+                      disabled={archived || saving}
+                      rows={4}
+                      value={draft.appearance}
+                      onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
+                    />
+                  </Field>
+                </FormSection>
+
+                <FormSection title="主要动机" description="目标、顾虑与不愿说出口的欲望。">
                   <Field label="目标与动机" htmlFor="novel-char-motivation">
                     <textarea
                       id="novel-char-motivation"
                       className="novel-textarea"
                       disabled={archived || saving}
-                      rows={3}
+                      rows={4}
                       value={draft.motivation}
                       onChange={(event) => setDraft({ ...draft, motivation: event.target.value })}
                     />
                   </Field>
-                  <Field label="备注" htmlFor="novel-char-notes">
-                    <textarea
-                      id="novel-char-notes"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={2}
-                      value={draft.notes}
-                      onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
-                    />
-                  </Field>
+                </FormSection>
+
+                <div className="novel-profile-wide">
+                  <FormSection title="备注" description="不属于以上分类的补充信息。">
+                    <Field label="备注" htmlFor="novel-char-notes">
+                      <textarea
+                        id="novel-char-notes"
+                        className="novel-textarea"
+                        disabled={archived || saving}
+                        rows={3}
+                        value={draft.notes}
+                        onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
+                      />
+                    </Field>
+                  </FormSection>
                 </div>
-              </FormSection>
+              </div>
 
               {saveError && (
                 <p className="novel-inline-error" role="alert">
@@ -621,6 +751,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   entityId={selectedId}
                   disabled={archived}
                   onNotice={onNotice}
+                  title="出场章节"
+                  onRefsChange={setEntityRefs}
                 />
               </>
             )}

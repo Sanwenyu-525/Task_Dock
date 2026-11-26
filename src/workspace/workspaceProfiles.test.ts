@@ -126,8 +126,8 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_CAPABILITIES["comic.shots"].state).toBe("limited");
     expect(WORKSPACE_CAPABILITIES["comic.shots"].provider).toContain("comic_shots");
 
-    // 小说专业能力：B1 正文已 available；B2 人物/世界观已落盘但运行期测试未取证 → limited；
-    // AI 辅助仍只登记、不实现。
+    // 小说专业能力：正文 v58、人物/世界观 v59 + 章节资料 v95 均已前后端打通
+    // （Rust 用例覆盖归属/归档/迁移/备份往返，前端覆盖并发与切换隔离）。
     const manuscript = WORKSPACE_CAPABILITIES["novel.manuscript"];
     expect(manuscript.state).toBe("available");
     expect(manuscript.provider).toContain("novel_volumes");
@@ -135,8 +135,9 @@ describe("Profile 注册中心", () => {
     expect(manuscript.action).toEqual({ kind: "module", target: "manuscript" });
     expect(manuscript.fallback).toBeTruthy();
     for (const id of ["novel.characters", "novel.worldview"] as const) {
-      expect(WORKSPACE_CAPABILITIES[id].state).toBe("limited");
+      expect(WORKSPACE_CAPABILITIES[id].state).toBe("available");
       expect(WORKSPACE_CAPABILITIES[id].provider).toContain("v59");
+      expect(WORKSPACE_CAPABILITIES[id].provider).toContain("v95");
       expect(WORKSPACE_CAPABILITIES[id].fallback).toBeTruthy();
     }
     expect(WORKSPACE_CAPABILITIES["novel.aiAssist"].state).toBe("planned");
@@ -532,9 +533,16 @@ describe("创作工作台五线模块注册（2026-11-16）", () => {
   });
 
   it("五线专业能力：状态诚实（非 planned 必须有真实 provider），未接入项永不可调用", () => {
+    // 本轮小说章节资料（v95）补齐前端/ IPC /后端/备份/测试与本机验收后，
+    // 人物与世界观从 limited 升级为 available；其余四线仍只能 limited。
+    const available = ["novel.characters", "novel.worldview"] as const;
+    for (const id of available) {
+      const cap = WORKSPACE_CAPABILITIES[id];
+      expect(cap.state, `能力 ${id} 状态`).toBe("available");
+      expect(cap.provider, `能力 ${id} provider`).toContain("v95");
+      expect(cap.fallback, `能力 ${id} 缺少边界说明`).toBeTruthy();
+    }
     const delivered = [
-      "novel.characters",
-      "novel.worldview",
       "game.projectDetect",
       "game.test",
       "game.assets",

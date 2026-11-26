@@ -3,12 +3,41 @@
 /** 人物状态白名单（与后端 CHARACTER_STATUSES 一致）。 */
 export type CharacterStatus = "unknown" | "active" | "missing" | "dead";
 
+/**
+ * 人物状态是**全局档案**属性，不是章节出场状态。
+ * `unknown` 只表示「档案里还没确认状态」，此前写作「未出场」会与章节出场类型混淆。
+ */
 export const CHARACTER_STATUS_LABELS: Record<CharacterStatus, string> = {
-  unknown: "未出场",
+  unknown: "状态未知",
   active: "在世",
   missing: "失踪",
   dead: "死亡",
 };
+
+/** 人物在章节中的出现类型白名单（与后端 APPEARANCE_TYPES 一致）。 */
+export type AppearanceType =
+  | "on_stage"
+  | "mentioned"
+  | "offscreen"
+  | "voice"
+  | "flashback";
+
+export const APPEARANCE_TYPE_LABELS: Record<AppearanceType, string> = {
+  on_stage: "实际出场",
+  mentioned: "仅提及",
+  offscreen: "画外",
+  voice: "声音/通讯",
+  flashback: "回忆/闪回",
+};
+
+/** 下拉选项顺序：实际出场 → 仅提及 → 画外 → 声音 → 回忆。 */
+export const APPEARANCE_TYPE_ORDER: AppearanceType[] = [
+  "on_stage",
+  "mentioned",
+  "offscreen",
+  "voice",
+  "flashback",
+];
 
 /** 人物关系类型白名单（与后端 RELATION_TYPES 一致）。 */
 export type RelationType =
@@ -100,11 +129,36 @@ export interface NovelEntityRef {
   entityType: EntityType;
   entityId: string;
   entityName: string;
+  /** 设定类型（location/faction/…）；人物引用为空串。 */
+  entityKind: string;
   chapterId: string;
   chapterTitle: string;
+  /** 章节所属卷名；空串 = 未分卷（展示层显示「未分卷」）。 */
+  volumeTitle: string;
+  /** 人物出现类型；世界观引用为空串（不参与该维度）。 */
+  appearanceType: AppearanceType | "";
+  /** 章节内顺序（同章节同类资料内升序）。 */
+  sortOrder: number;
   note: string;
   createdAt: string;
 }
+
+/** 章节资料计数：正文页头部与资料面板共用同一口径。 */
+export interface ChapterRefCounts {
+  characters: number;
+  onStage: number;
+  mentioned: number;
+  locations: number;
+  otherWorldview: number;
+}
+
+export const EMPTY_CHAPTER_REF_COUNTS: ChapterRefCounts = {
+  characters: 0,
+  onStage: 0,
+  mentioned: 0,
+  locations: 0,
+  otherWorldview: 0,
+};
 
 /** 章节摘要（复用 v58 `novel_chapter_list`，引用选择器用；不含正文）。 */
 export interface NovelChapterSummary {
@@ -138,4 +192,35 @@ export interface WorldviewDraft {
   name: string;
   description: string;
   tags: string[];
+}
+
+/** 最近编辑的章节（概览卡片的「继续写这一章」）。 */
+export interface NovelLastChapter {
+  chapterId: string;
+  title: string;
+  /** 所属卷名；未分卷为空串。 */
+  volumeTitle: string;
+  wordCount: number;
+  updatedAt: string;
+}
+
+/**
+ * 小说项目概览统计（第三轮，`novel_overview_stats`）。
+ *
+ * 口径说明：`recentChapters/recentWords` 是「近 7 天有保存的章节及其当前字数」，
+ * 本地没有按日字数历史，所以它不是「近七天新写了多少字」，界面必须写「近 7 天更新」。
+ * `targetWords === null` 表示未设置全书目标——此时**不允许**计算完成率。
+ */
+export interface NovelOverviewStats {
+  volumes: number;
+  chapters: number;
+  words: number;
+  characters: number;
+  locations: number;
+  worldviews: number;
+  recentChapters: number;
+  recentWords: number;
+  lastChapter: NovelLastChapter | null;
+  targetWords: number | null;
+  targetUpdatedAt: string | null;
 }

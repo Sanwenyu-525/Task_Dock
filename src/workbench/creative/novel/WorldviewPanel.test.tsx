@@ -3,7 +3,7 @@
  */
 //! 小说世界观模块（B2）前端测试：列表与类型筛选、空状态五态、归档只读、章节引用展示。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -18,8 +18,10 @@ const api = vi.hoisted(() => ({
   novelWorldviewDelete: vi.fn(),
   novelEntityRefList: vi.fn(),
   novelEntityRefAdd: vi.fn(),
+  novelEntityRefUpdate: vi.fn(),
   novelEntityRefDelete: vi.fn(),
   novelChapterList: vi.fn(),
+  novelVolumeList: vi.fn(),
 }));
 
 vi.mock("./ipc", () => api);
@@ -71,8 +73,12 @@ const ref = {
   entityType: "worldview" as const,
   entityId: "w1",
   entityName: "艾尔王国",
+  entityKind: "faction",
   chapterId: "ch1",
   chapterTitle: "第一章",
+  volumeTitle: "",
+  appearanceType: "" as const,
+  sortOrder: 0,
   note: "",
   createdAt: "2026-11-16T09:00:00+00:00",
 };
@@ -86,9 +92,10 @@ function createEntries() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.novelWorldviewList.mockResolvedValue({ entries: [kingdom, sword] });
+  api.novelWorldviewList.mockResolvedValue({ entries: [kingdom, sword], total: 2 });
   api.novelEntityRefList.mockResolvedValue({ refs: [ref] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelWorldviewSave.mockResolvedValue({ entry: kingdom });
   api.novelWorldviewDelete.mockResolvedValue({ ok: true });
 });
@@ -107,11 +114,11 @@ describe("WorldviewPanel", () => {
       expect(screen.getByDisplayValue("艾尔王国")).toBeTruthy();
     });
     expect(await screen.findByText("北部强权")).toBeTruthy();
-    expect(await screen.findByText("第一章")).toBeTruthy();
+    expect(await screen.findByText("未分卷 / 第一章")).toBeTruthy();
   });
 
   it("集合为空时只有 toolbar 一个创建入口，右侧不放大卡片", async () => {
-    api.novelWorldviewList.mockResolvedValue({ entries: [] });
+    api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     expect(await screen.findByText("还没有世界观设定")).toBeTruthy();
@@ -123,7 +130,7 @@ describe("WorldviewPanel", () => {
   it("空列表点击新建设定即可填写并保存首条设定", async () => {
     const newEntry = { ...kingdom, id: "wnew", name: "新设定" };
     api.novelWorldviewList
-      .mockResolvedValueOnce({ entries: [] })
+      .mockResolvedValueOnce({ entries: [], total: 0 })
       .mockResolvedValue({ entries: [newEntry] });
     api.novelWorldviewSave.mockResolvedValue({ entry: newEntry });
     const onNotice = vi.fn();
@@ -150,24 +157,50 @@ describe("WorldviewPanel", () => {
     });
   });
 
-  it("类型筛选是普通按钮组：按类型请求后端并暴露 aria-pressed", async () => {
+  it("顶部类型统计展示真实计数，点击即切换筛选", async () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
     await screen.findByText("艾尔王国");
 
-    expect(screen.getByRole("group", { name: "按类型筛选" })).toBeTruthy();
-    expect(screen.queryByRole("tablist")).toBeNull();
+    const stats = screen.getByRole("group", { name: "世界观类型统计" });
+    const totalButton = within(stats).getByRole("button", { name: /世界观条目总数/ });
+    await waitFor(() => expect(totalButton.textContent).toContain("2"));
+    const factionButton = within(stats).getByRole("button", { name: /国家\/组织\/势力/ });
+    expect(factionButton.textContent).toContain("1");
+    expect(factionButton.getAttribute("aria-pressed")).toBe("false");
 
     api.novelWorldviewList.mockClear();
-    const itemChip = screen.getByRole("button", { name: "物品道具" });
-    expect(itemChip.getAttribute("aria-pressed")).toBe("false");
-    itemChip.click();
+    fireEvent.click(factionButton);
+    await waitFor(() => {
+      expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "faction", null);
+    });
+    expect(factionButton.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("类型筛选是紧凑单选下拉：选中类型后按类型请求后端，且不常驻横向滚动条", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("艾尔王国");
+
+    // 旧实现是「全部 / 地点 / 势力 …」按钮组，窄侧栏必然长出横向滚动条。
+    expect(screen.queryByRole("group", { name: "按类型筛选" })).toBeNull();
+    expect(document.querySelector(".novel-kind-filters")).toBeNull();
+
+    const trigger = screen.getByRole("combobox", { name: "按类型筛选" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(trigger.textContent).toContain("全部类型");
+
+    api.novelWorldviewList.mockClear();
+    fireEvent.click(trigger);
+    const option = screen.getByRole("option", { name: "物品道具" });
+    fireEvent.click(option);
 
     await waitFor(() => {
       expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "item", null);
     });
-    expect(itemChip.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe(
-      "false",
+    // 选中的类型回显在触发按钮上，而不是靠 aria-pressed 的按钮组。
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "按类型筛选" }).textContent,
+      ).toContain("物品道具"),
     );
   });
 
@@ -183,13 +216,14 @@ describe("WorldviewPanel", () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
     await screen.findByText("艾尔王国");
 
-    api.novelWorldviewList.mockResolvedValue({ entries: [] });
+    api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
     fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "不存在" } });
     await waitFor(() => {
       expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", null, "不存在");
     });
 
-    screen.getByRole("button", { name: "物品道具" }).click();
+    fireEvent.click(screen.getByRole("combobox", { name: "按类型筛选" }));
+    fireEvent.click(await screen.findByRole("option", { name: "物品道具" }));
     await waitFor(() => {
       expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "item", "不存在");
     });
@@ -205,7 +239,10 @@ describe("WorldviewPanel", () => {
       expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", null, null);
     });
     expect((screen.getByLabelText("搜索设定") as HTMLInputElement).value).toBe("");
-    expect(screen.getByRole("button", { name: "全部" }).getAttribute("aria-pressed")).toBe("true");
+    // 类型筛选回到「全部类型」，不会残留上一次的类型条件。
+    expect(screen.getByRole("combobox", { name: "按类型筛选" }).textContent).toContain(
+      "全部类型",
+    );
   });
 
   it("加载失败时左侧可重试，右侧不误判为未选择", async () => {
@@ -237,7 +274,7 @@ describe("WorldviewPanel", () => {
   });
 
   it("归档且集合为空时不存在可点击的创建入口", async () => {
-    api.novelWorldviewList.mockResolvedValue({ entries: [] });
+    api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
     render(<WorldviewPanel {...base} archived onNotice={vi.fn()} />);
 
     expect(await screen.findByText("还没有世界观设定")).toBeTruthy();

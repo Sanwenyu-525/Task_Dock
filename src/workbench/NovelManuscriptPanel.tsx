@@ -15,6 +15,8 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  PanelRightClose,
+  PanelRightOpen,
   Pencil,
   Plus,
   Trash2,
@@ -35,6 +37,12 @@ import {
   type NovelChapterSummary,
   type NovelVolume,
 } from "../lib/bridge";
+import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import { refChapterLabel } from "./creative/novel/chapterLabels";
+import {
+  EMPTY_CHAPTER_REF_COUNTS,
+  type ChapterRefCounts,
+} from "./creative/novel/types";
 import { Dialog } from "../components/ui";
 import { errorMessage } from "../lib/errors";
 import { logEvent } from "../lib/diagnostics";
@@ -114,6 +122,14 @@ export interface NovelManuscriptPanelProps {
    * 返回 false 表示保存失败、应取消离开。卸载时注册 null。
    */
   registerFlush?: (flush: (() => Promise<boolean>) | null) => void;
+  /**
+   * 概览「继续写这一章」带来的目标章节（第四轮）。
+   * 只在首次加载章节树时消费一次：章节仍存在且属于当前项目才选中，
+   * 否则回退到第一章；普通进入正文不传，保持原有选择逻辑。
+   */
+  initialChapterId?: string | null;
+  /** 已消费 initialChapterId；父级据此清掉暂存的章节 ID，避免下次进入反复跳转。 */
+  onInitialChapterApplied?: () => void;
 }
 
 function byOrder<T extends { sortOrder: number; createdAt: string; id: string }>(a: T, b: T) {
@@ -140,6 +156,8 @@ export default function NovelManuscriptPanel({
   archived,
   onNotice,
   registerFlush,
+  initialChapterId,
+  onInitialChapterApplied,
 }: NovelManuscriptPanelProps) {
   const [volumes, setVolumes] = useState<NovelVolume[]>([]);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
@@ -156,6 +174,22 @@ export default function NovelManuscriptPanel({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /**
+   * 右侧「本章资料」检查器：默认展开，窄容器由 CSS 转为下方抽屉。
+   * 不改变正文保存状态机——面板只读章节 ID，不参与 flush 决策。
+   */
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  /**
+   * 窄容器（≤560px 容器宽度，约 800px 窗口）下检查器改为覆盖式抽屉并默认收起，
+   * 避免 800px 窗口里资料栏把正文压到约 107px。用户手动开关后不再自动改回。
+   */
+  const [narrowLayout, setNarrowLayout] = useState(false);
+  const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
+  const inspectorUserToggledRef = useRef(false);
+  const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
+    EMPTY_CHAPTER_REF_COUNTS,
+  );
 
   const mountedRef = useRef(true);
   const projectRef = useRef(projectId);
@@ -175,6 +209,13 @@ export default function NovelManuscriptPanel({
   // 通知回调只用于提示，不参与正文读取的 effect 依赖；父级重渲染不应触发重新读库。
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
+  /** 概览带来的目标章节与消费回调：只在首次读树时使用，避免 effect 依赖抖动。 */
+  const initialChapterIdRef = useRef(initialChapterId ?? null);
+  initialChapterIdRef.current = initialChapterId ?? null;
+  const onInitialChapterAppliedRef = useRef(onInitialChapterApplied);
+  onInitialChapterAppliedRef.current = onInitialChapterApplied;
+  /** 一次性消费标记：同一面板实例内只按概览目标跳一次，后续刷新保持当前选择。 */
+  const initialAppliedRef = useRef(false);
 
   selectedRef.current = selectedId;
   draftRef.current = draft;
@@ -185,6 +226,23 @@ export default function NovelManuscriptPanel({
     return () => {
       mountedRef.current = false;
     };
+  }, []);
+
+  /**
+   * 容器宽度监听：宽度 ≤720px 时资料检查器变成抽屉，并且**首次进入**默认收起。
+   * jsdom 没有 ResizeObserver：测试环境保持默认展开，真实桌面由这里接管。
+   */
+  useEffect(() => {
+    const frame = workbenchFrameRef.current;
+    if (!frame || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? frame.clientWidth;
+      const narrow = width <= 560;
+      setNarrowLayout(narrow);
+      if (!inspectorUserToggledRef.current) setInspectorOpen(!narrow);
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
   }, []);
 
   const clearTimer = useCallback(() => {
@@ -209,10 +267,24 @@ export default function NovelManuscriptPanel({
       }
       setVolumes(volumeResult.volumes);
       setChapters(chapterResult.chapters);
+      const requested = initialAppliedRef.current ? null : initialChapterIdRef.current;
       setSelectedId((current) => {
+        if (requested) {
+          // 必须同时校验章节存在且属于当前项目：不能把上一项目的 ID 当成有效目标。
+          const target = chapterResult.chapters.find(
+            (c) => c.id === requested && c.projectId === projectId,
+          );
+          // 目标已删除/不属于本项目时回退第一章，而不是停在旧选择。
+          return target?.id ?? chapterResult.chapters[0]?.id ?? null;
+        }
         if (current && chapterResult.chapters.some((c) => c.id === current)) return current;
         return chapterResult.chapters[0]?.id ?? null;
       });
+      if (requested) {
+        initialAppliedRef.current = true;
+        // 已消费（含回退场景）：父级清掉暂存 ID，下次普通进入正文不再重复跳转。
+        onInitialChapterAppliedRef.current?.();
+      }
     } catch (e) {
       if (mountedRef.current && token === loadTokenRef.current) {
         setError(errorMessage(e));
@@ -490,6 +562,22 @@ export default function NovelManuscriptPanel({
   );
   const visibleChapters = chapters.filter((c) => c.volumeId === null || volumes.some((v) => v.id === c.volumeId));
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
+
+  // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
+  const inspectorChapterLabel = useMemo(() => {
+    if (!selectedId) return "";
+    const item = chapters.find((c) => c.id === selectedId);
+    if (!item) return refChapterLabel({ volumeTitle: "", chapterTitle: chapter?.title ?? "" });
+    const volumeTitle = item.volumeId
+      ? (volumes.find((v) => v.id === item.volumeId)?.title ?? "")
+      : "";
+    return refChapterLabel({ volumeTitle, chapterTitle: item.title });
+  }, [selectedId, chapters, volumes, chapter]);
+
+  // 切章/切项目后先清零，等资料面板重新上报，避免把上一章的人数带到新章节。
+  useEffect(() => {
+    setChapterCounts(EMPTY_CHAPTER_REF_COUNTS);
+  }, [selectedId, projectId]);
 
   const runBusy = useCallback(async (action: () => Promise<void>) => {
     setBusy(true);
@@ -1114,7 +1202,11 @@ export default function NovelManuscriptPanel({
           </div>
         }
       >
-        {/* 右侧：纯文本写作区 */}
+        {/* 右侧：中央正文 + 本章资料检查器（同层 flex，不再嵌套 WorkspaceSplit）。
+            容器查询放在外层 frame：CSS 容器不能查询自身，把 container-type 写在本层
+            会导致 flex-direction 永远停在 row（1280 下正文被压到 76px）。 */}
+        <div className="manuscript-workbench-frame" ref={workbenchFrameRef}>
+        <div className="manuscript-workbench">
         <section className="manuscript-editor" aria-label="正文编辑器">
           {!selectedId && !chapterLoading && (
             <div className="manuscript-editor-empty">
@@ -1177,6 +1269,31 @@ export default function NovelManuscriptPanel({
                     重试保存
                   </button>
                 )}
+                <span className="manuscript-editor-facts">
+                  <span
+                    className="manuscript-fact"
+                    data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
+                  >
+                    人物 {chapterCounts.characters}
+                  </span>
+                  <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
+                    地点 {chapterCounts.locations}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="ws-btn manuscript-inspector-toggle"
+                  aria-expanded={inspectorOpen}
+                  aria-controls="manuscript-chapter-context"
+                  data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
+                  onClick={() => {
+                    inspectorUserToggledRef.current = true;
+                    setInspectorOpen((value) => !value);
+                  }}
+                >
+                  {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
+                  本章资料
+                </button>
               </header>
               {archived && (
                 <div className="ws-notice" data-tone="info">
@@ -1202,6 +1319,47 @@ export default function NovelManuscriptPanel({
             </>
           )}
         </section>
+
+        {/*
+          本章资料检查器：选中章节后才挂载；折叠用 hidden 而不是卸载，
+          这样头部计数与面板状态保持一致，重新展开也不会重复读库。
+        */}
+        {selectedId && (
+          <aside
+            id="manuscript-chapter-context"
+            className="manuscript-inspector"
+            aria-label="本章资料"
+            hidden={!inspectorOpen}
+          >
+            {/* 窄容器下检查器是覆盖式抽屉：必须自带关闭入口，否则头部切换按钮被盖住。 */}
+            {narrowLayout && (
+              <div className="manuscript-inspector-drawer-head">
+                <span className="novel-eyebrow">本章资料</span>
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-quiet"
+                  aria-label="收起本章资料"
+                  onClick={() => {
+                    inspectorUserToggledRef.current = true;
+                    setInspectorOpen(false);
+                  }}
+                >
+                  <PanelRightClose size={12} /> 收起
+                </button>
+              </div>
+            )}
+            <ChapterContextPanel
+              projectId={projectId}
+              chapterId={selectedId}
+              chapterLabel={inspectorChapterLabel}
+              archived={archived}
+              onNotice={onNotice}
+              onCountsChange={setChapterCounts}
+            />
+          </aside>
+        )}
+        </div>
+        </div>
       </WorkspaceSplit>
 
       {deleteTarget && deleteInfo && (

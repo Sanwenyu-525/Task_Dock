@@ -199,6 +199,8 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_character_relations",
     "novel_worldview_entries",
     "novel_entity_refs",
+    // 小说项目级设置（v97）：全书目标字数，属于用户创作目标。
+    "novel_project_settings",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -827,6 +829,15 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         618,
         &["novel_characters", "novel_worldview_entries", "novel_chapters"],
+        true
+    ),
+    // 小说项目级设置（v97）：目前只存「全书目标字数」，属于用户创作目标，quick 也保存。
+    rule!(
+        "novel_project_settings",
+        "core",
+        "all",
+        619,
+        &["workspace_projects"],
         true
     ),
     rule!(

@@ -1,5 +1,14 @@
-//! 章节引用区块：人物 / 设定 关联到真实章节，可查看、可解绑；
-//! 解绑只删除引用行，不删除人物、设定或章节（后端事务保证，前端不得提供删除实体入口）。
+//! 章节引用区块：人物 / 设定 关联到真实章节，可查看、可解绑。
+//!
+//! 解绑只删除引用行，不删除人物、设定或章节（后端事务保证，前端不提供删除实体入口）。
+//!
+//! ## 异步隔离（2026-11-23 修复）
+//! 章节列表与引用列表是**两条独立的请求链**，各自持有请求序号、loading 与 error：
+//! - 旧实现共用一个 `seqRef`，初次挂载时两个 effect 先后启动，后发的请求会让先发的
+//!   结果被丢弃（章节列表偶发空白）；
+//! - 现在人物/设定切换只会作废引用列表，不会连章节列表一起作废；
+//! - 卸载、切换项目、切换人物都会让在途结果失效，旧结果绝不写进当前界面；
+//! - 章节加载失败必须显示错误 + 独立重试，不能渲染成「没有章节」。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Select, type SelectOption } from "../../../components/ui";
@@ -8,8 +17,15 @@ import {
   novelEntityRefAdd,
   novelEntityRefDelete,
   novelEntityRefList,
+  novelVolumeList,
 } from "./ipc";
-import type { NovelChapterSummary, NovelEntityRef } from "./types";
+import {
+  APPEARANCE_TYPE_LABELS,
+  APPEARANCE_TYPE_ORDER,
+  type AppearanceType,
+  type NovelEntityRef,
+} from "./types";
+import { buildChapterOptions, refChapterLabel, type ChapterOption } from "./chapterLabels";
 import { errorText, LoadError } from "./shared";
 import type { CreativeNoticeKind } from "../types";
 
@@ -19,66 +35,154 @@ interface RefSectionProps {
   entityId: string | null;
   disabled: boolean;
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
+  /** 区块标题：人物页为「出场章节」，设定页为「关联章节」。 */
+  title?: string;
+  /** 引用列表变化时把当前条目的章节引用交给上层，用于档案页头指标。 */
+  onRefsChange?: (refs: NovelEntityRef[]) => void;
 }
 
-export function RefSection({ projectId, entityType, entityId, disabled, onNotice }: RefSectionProps) {
+const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
+  (value) => ({ value, label: APPEARANCE_TYPE_LABELS[value] }),
+);
+
+export function RefSection({
+  projectId,
+  entityType,
+  entityId,
+  disabled,
+  onNotice,
+  title,
+  onRefsChange,
+}: RefSectionProps) {
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [chapterError, setChapterError] = useState<string | null>(null);
+  const [refsLoading, setRefsLoading] = useState(false);
+  const [refsError, setRefsError] = useState<string | null>(null);
+
+  const [chapters, setChapters] = useState<ChapterOption[]>([]);
+  const [chaptersLoading, setChaptersLoading] = useState(true);
+  const [chaptersError, setChaptersError] = useState<string | null>(null);
+
   const [selectedChapterId, setSelectedChapterId] = useState<string | "">("");
+  const [appearance, setAppearance] = useState<AppearanceType>("on_stage");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const seqRef = useRef(0);
+
+  const mountedRef = useRef(true);
+  /** 当前界面真正对应的范围；异步结果回来时必须逐项比对。 */
+  const scopeRef = useRef({ projectId, entityType, entityId });
+  scopeRef.current = { projectId, entityType, entityId };
+  /** 上层指标回调：用 ref 保存最新函数，避免把 loadRefs 的依赖搅进父组件。 */
+  const onRefsChangeRef = useRef(onRefsChange);
+  onRefsChangeRef.current = onRefsChange;
+  /** 章节列表与引用列表各自独立序号，互不作废。 */
+  const chapterSeqRef = useRef(0);
+  const refsSeqRef = useRef(0);
+
+  const isCharacter = entityType === "character";
+  const sectionTitle = title ?? (isCharacter ? "出场章节" : "关联章节");
+
+  // 卸载保护：两个序号都作废，在途回调不再写已卸载组件。
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      chapterSeqRef.current += 1;
+      refsSeqRef.current += 1;
+    };
+  }, []);
+
+  // 切换项目：先作废两条链，再清掉与新项目无关的状态（顺序早于加载 effect）。
+  useEffect(() => {
+    chapterSeqRef.current += 1;
+    refsSeqRef.current += 1;
+    setChapters([]);
+    setChaptersError(null);
+    setChaptersLoading(true);
+    setRefs([]);
+    setRefsError(null);
+    setRefsLoading(false);
+    setSelectedChapterId("");
+    setNote("");
+    setAppearance("on_stage");
+  }, [projectId]);
 
   const loadChapters = useCallback(async () => {
-    const token = ++seqRef.current;
+    const token = ++chapterSeqRef.current;
+    const targetProject = projectId;
+    setChaptersLoading(true);
     try {
-      const result = await novelChapterList(projectId);
-      if (token !== seqRef.current) return;
-      setChapters(result.chapters ?? []);
-      setChapterError(null);
+      const [volumeResult, chapterResult] = await Promise.all([
+        novelVolumeList(targetProject),
+        novelChapterList(targetProject),
+      ]);
+      if (!mountedRef.current || token !== chapterSeqRef.current) return;
+      if (scopeRef.current.projectId !== targetProject) return;
+      setChapters(buildChapterOptions(chapterResult.chapters ?? [], volumeResult.volumes ?? []));
+      setChaptersError(null);
     } catch (error) {
-      if (token !== seqRef.current) return;
-      setChapterError(errorText(error));
+      if (!mountedRef.current || token !== chapterSeqRef.current) return;
+      if (scopeRef.current.projectId !== targetProject) return;
+      // 失败就是失败：清空候选并给出可重试错误，不能显示成「没有章节」。
+      setChapters([]);
+      setChaptersError(errorText(error));
+    } finally {
+      if (mountedRef.current && token === chapterSeqRef.current) setChaptersLoading(false);
     }
   }, [projectId]);
 
   const loadRefs = useCallback(async () => {
-    if (!entityId) {
+    const scope = scopeRef.current;
+    if (!scope.entityId) {
       setRefs([]);
-      setLoadError(null);
+      setRefsError(null);
+      setRefsLoading(false);
+      onRefsChangeRef.current?.([]);
       return;
     }
-    const token = ++seqRef.current;
+    const token = ++refsSeqRef.current;
+    setRefsLoading(true);
     try {
-      const result = await novelEntityRefList(projectId, entityType, entityId);
-      if (token !== seqRef.current) return;
+      const result = await novelEntityRefList(scope.projectId, scope.entityType, scope.entityId);
+      if (!mountedRef.current || token !== refsSeqRef.current) return;
+      const current = scopeRef.current;
+      if (
+        current.projectId !== scope.projectId ||
+        current.entityType !== scope.entityType ||
+        current.entityId !== scope.entityId
+      ) {
+        return;
+      }
       setRefs(result.refs ?? []);
-      setLoadError(null);
+      setRefsError(null);
+      onRefsChangeRef.current?.(result.refs ?? []);
     } catch (error) {
-      if (token !== seqRef.current) return;
-      setLoadError(errorText(error));
+      if (!mountedRef.current || token !== refsSeqRef.current) return;
+      setRefsError(errorText(error));
+    } finally {
+      if (mountedRef.current && token === refsSeqRef.current) setRefsLoading(false);
     }
-  }, [projectId, entityType, entityId]);
+  }, []);
 
+  // 章节列表只随项目变化重载；切换人物不再重新拉取、也不作废在途章节请求。
   useEffect(() => {
     void loadChapters();
   }, [loadChapters]);
 
+  // 引用列表随项目 + 实体变化重载，并清空添加表单。
   useEffect(() => {
-    void loadRefs();
     setSelectedChapterId("");
     setNote("");
-  }, [loadRefs]);
+    setAppearance("on_stage");
+    void loadRefs();
+  }, [loadRefs, projectId, entityType, entityId]);
 
   const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
     value: chapter.id,
-    label: chapter.title || "未命名章节",
+    label: chapter.label,
   }));
 
   async function addRef() {
-    if (!entityId || disabled) return;
+    if (!entityId || disabled || busy) return;
     if (!selectedChapterId) {
       onNotice("error", "请先选择要关联的章节");
       return;
@@ -91,40 +195,50 @@ export function RefSection({ projectId, entityType, entityId, disabled, onNotice
         entityId,
         chapterId: selectedChapterId,
         note: note.trim() || null,
+        appearanceType: isCharacter ? appearance : null,
       });
-      onNotice("ok", "已关联章节");
+      onNotice("ok", isCharacter ? "已加入本章出场记录" : "已关联章节");
       setSelectedChapterId("");
       setNote("");
+      setAppearance("on_stage");
+      // 只刷新引用列表；章节候选没有变化，不重复读取。
       await loadRefs();
     } catch (error) {
-      onNotice("error", `关联失败：${errorText(error)}`);
+      const message = errorText(error);
+      onNotice(
+        "error",
+        message.includes("已存在")
+          ? "该章节已经关联过当前条目，无需重复添加"
+          : `关联失败：${message}`,
+      );
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   }
 
-  async function removeRef(id: string) {
-    if (disabled) return;
+  async function removeRef(ref: NovelEntityRef) {
+    if (disabled || busy) return;
     setBusy(true);
     try {
-      await novelEntityRefDelete(id);
-      onNotice("ok", "已解除章节关联");
+      await novelEntityRefDelete(ref.id);
+      onNotice("ok", "已解除章节关联；人物/设定与章节本身均保留");
       await loadRefs();
     } catch (error) {
       onNotice("error", `解绑失败：${errorText(error)}`);
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   }
 
   return (
-    <section className="novel-section" aria-label="章节引用">
+    <section className="novel-section" aria-label={sectionTitle}>
       <header className="novel-section-head">
-        <h3 className="novel-section-title">章节引用</h3>
+        <h3 className="novel-section-title">{sectionTitle}</h3>
         <span className="novel-count">{refs.length} 章</span>
+        {isCharacter && (
+          <span className="novel-meta">出现类型记录在本章，不修改人物档案</span>
+        )}
       </header>
-
-      {loadError && <LoadError message={loadError} onRetry={() => void loadRefs()} />}
 
       {!entityId && (
         <p className="novel-empty-hint">先保存当前条目后，再把它关联到章节。</p>
@@ -136,48 +250,93 @@ export function RefSection({ projectId, entityType, entityId, disabled, onNotice
             value={selectedChapterId}
             options={chapterOptions}
             onChange={(value) => setSelectedChapterId(value)}
-            placeholder="选择章节"
-            ariaLabel="关联章节"
-            disabled={disabled || chapters.length === 0}
+            placeholder={
+              chaptersLoading
+                ? "章节加载中…"
+                : chaptersError
+                  ? "章节读取失败"
+                  : chapters.length === 0
+                    ? "还没有章节"
+                    : "选择章节"
+            }
+            ariaLabel="选择关联章节"
+            disabled={busy || chaptersLoading || chapters.length === 0}
           />
+          {isCharacter && (
+            <Select
+              value={appearance}
+              options={APPEARANCE_OPTIONS}
+              onChange={setAppearance}
+              ariaLabel="人物出现类型"
+              disabled={busy}
+            />
+          )}
           <input
             type="text"
             className="novel-input"
             value={note}
-            disabled={disabled}
-            placeholder="备注（可选）"
+            disabled={busy}
+            placeholder={isCharacter ? "本章表现 / 状态变化（可选）" : "本章场景用途（可选）"}
             aria-label="引用备注"
             onChange={(event) => setNote(event.target.value)}
           />
           <button
             type="button"
             className="novel-btn"
-            disabled={disabled || busy || !selectedChapterId}
+            disabled={busy || !selectedChapterId}
             onClick={() => void addRef()}
           >
-            关联章节
+            {busy ? "保存中…" : "关联章节"}
           </button>
         </div>
       )}
 
-      {chapterError && <p className="novel-inline-error">章节列表读取失败：{chapterError}</p>}
-
-      {refs.length === 0 ? (
+      {/* 章节读取失败：独立错误 + 独立重试，不占位成空列表。 */}
+      {chaptersError && (
+        <LoadError
+          message={`章节列表读取失败：${chaptersError}`}
+          onRetry={() => void loadChapters()}
+        />
+      )}
+      {!chaptersError && !chaptersLoading && chapters.length === 0 && entityId && (
         <p className="novel-empty-hint">
-          还没有关联章节。把当前条目关联到真实章节后，写作时可按章节回查出场位置。
+          这本书还没有章节。先到「正文」新建章节，再回来记录出场位置。
         </p>
-      ) : (
+      )}
+
+      {refsError && <LoadError message={`出场记录读取失败：${refsError}`} onRetry={() => void loadRefs()} />}
+      {refsLoading && refs.length === 0 && <p className="novel-muted">加载出场记录…</p>}
+
+      {!refsError && !refsLoading && refs.length === 0 && entityId && (
+        <p className="novel-empty-hint">
+          {isCharacter
+            ? "还没有出场记录。把当前人物关联到章节后，可按章节回查实际出场与仅提及。"
+            : "还没有关联章节。把当前设定关联到章节后，写作时可按章节回查场景用途。"}
+        </p>
+      )}
+
+      {refs.length > 0 && (
         <ul className="novel-ref-list">
           {refs.map((ref) => (
             <li key={ref.id} className="novel-ref-row">
-              <span className="novel-ref-title">{ref.chapterTitle || "未命名章节"}</span>
+              <span className="novel-ref-title" data-tip={refChapterLabel(ref)}>
+                {refChapterLabel(ref)}
+              </span>
+              {isCharacter && ref.appearanceType && (
+                <span
+                  className="novel-chip novel-chip-sm"
+                  data-appearance={ref.appearanceType}
+                >
+                  {APPEARANCE_TYPE_LABELS[ref.appearanceType]}
+                </span>
+              )}
               {ref.note ? <span className="novel-ref-note">{ref.note}</span> : null}
               <button
                 type="button"
                 className="novel-btn-ghost"
                 disabled={disabled || busy}
-                onClick={() => void removeRef(ref.id)}
-                aria-label={`解除与「${ref.chapterTitle || "章节"}」的关联`}
+                onClick={() => void removeRef(ref)}
+                aria-label={`解除与「${refChapterLabel(ref)}」的关联`}
               >
                 解绑
               </button>

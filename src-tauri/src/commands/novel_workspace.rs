@@ -109,10 +109,71 @@ CREATE INDEX idx_novel_refs_chapter
 "#,
 );
 
+/// v95（小说章节资料，2026-11-23）：`novel_entity_refs` 追加出现类型与章节内排序。
+///
+/// 为什么仍用同一张表：人物/设定 → 章节的关联只有一份事实（多态引用），
+/// 出现类型与排序是「这条关联」的属性，不是人物档案属性；再建一张
+/// `novel_chapter_characters` 会与唯一约束重复，且删除/备份要维护两套级联。
+///
+/// 兼容性：
+/// - 纯追加列，不重建表、不改已发布迁移 v59；
+/// - 历史人物引用由列默认值回填为 `on_stage`（实际出场），世界观引用显式回填为空串
+///   （世界观不参与人物出现类型，CHECK 白名单显式接受空串）；
+/// - 唯一约束 `(project_id, entity_type, entity_id, chapter_id)` 保持不变。
+pub const MIGRATION_95: (i64, &'static str) = (
+    95,
+    r#"
+-- 人物在章节中的出现类型：实际出场 / 仅提及 / 画外 / 声音通讯 / 回忆闪回。
+-- 世界观引用不使用该列，保留空串，因此白名单包含 ''。
+ALTER TABLE novel_entity_refs ADD COLUMN appearance_type TEXT NOT NULL DEFAULT 'on_stage'
+  CHECK (appearance_type IN ('', 'on_stage', 'mentioned', 'offscreen', 'voice', 'flashback'));
+-- 章节内排序：同一章节内按资料组（人物 / 地点 / 其他设定）升序展示。
+ALTER TABLE novel_entity_refs ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+
+UPDATE novel_entity_refs SET appearance_type = '' WHERE entity_type = 'worldview';
+
+CREATE INDEX idx_novel_refs_chapter_order
+  ON novel_entity_refs(chapter_id, entity_type, sort_order, created_at);
+"#,
+);
+
+/// v97：小说项目级设置（第三轮概览升级）。
+///
+/// 目前只有「全书目标字数」一个字段，但语义上它属于**整本书**：既不属于某一卷、
+/// 也不属于某一章，更不能寄生在章节引用或世界观条目上。放进独立表而不是塞进
+/// `workspace_projects`，是为了不把小说专属字段扩散到所有项目类型。
+///
+/// 空表（或 `target_words = 0` 被清除）表示「未设置目标」，此时概览只显示总字数，
+/// 不显示完成率——避免用 0 目标算出一个虚假的 100%。
+pub const MIGRATION_97: (i64, &'static str) = (
+    97,
+    r#"
+CREATE TABLE IF NOT EXISTS novel_project_settings (
+    project_id TEXT PRIMARY KEY NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+    target_words INTEGER NOT NULL DEFAULT 0 CHECK (target_words >= 0 AND target_words <= 50000000),
+    updated_at TEXT NOT NULL
+);
+"#,
+);
+
 // ── 枚举白名单与长度上限 ─────────────────────────────────────────────
 
 /// 人物状态（与前端下拉一致；未知值拒绝而非静默改写）。
 pub const CHARACTER_STATUSES: &[&str] = &["unknown", "active", "missing", "dead"];
+/// 人物在章节中的出现类型（固定白名单，世界观引用不使用）。
+pub const APPEARANCE_TYPES: &[&str] = &[
+    "on_stage",
+    "mentioned",
+    "offscreen",
+    "voice",
+    "flashback",
+];
+/// 默认出现类型：新建人物关联视为实际出场（与 v95 历史回填口径一致）。
+const DEFAULT_APPEARANCE: &str = "on_stage";
+/// 单条引用的排序上限：防止外部传入极端值破坏章节内顺序。
+const MAX_REF_SORT_ORDER: i64 = 1_000_000;
+/// 单次重排允许的成员上限：一组引用整体提交，超过这个量说明前端分组口径已失控。
+const MAX_REF_GROUP: usize = 500;
 /// 关系类型。
 pub const RELATION_TYPES: &[&str] = &[
     "family",
@@ -204,8 +265,16 @@ pub struct NovelEntityRef {
     pub entity_type: String,
     pub entity_id: String,
     pub entity_name: String,
+    /// 世界观条目类型（location/faction/…）；人物引用为空串。
+    /// 章节资料面板据此把世界观引用分到「地点」与「其他设定」。
+    pub entity_kind: String,
     pub chapter_id: String,
     pub chapter_title: String,
+    /// 章节所属卷名；未分卷为空串，由前端显示「未分卷」。
+    pub volume_title: String,
+    /// 人物出现类型；世界观引用为空串。
+    pub appearance_type: String,
+    pub sort_order: i64,
     pub note: String,
     pub created_at: String,
 }
@@ -214,6 +283,40 @@ pub struct NovelEntityRef {
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharactersList {
     pub characters: Vec<NovelCharacter>,
+}
+
+/// 最近编辑的一章（概览卡片的「继续写作」入口）。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelLastChapter {
+    pub chapter_id: String,
+    pub title: String,
+    /// 所属卷名；未分卷为空串。
+    pub volume_title: String,
+    pub word_count: i64,
+    pub updated_at: String,
+}
+
+/// 小说项目概览统计（第三轮）：全部来自整表聚合，前端不再遍历章节正文。
+///
+/// `recent_chapters` / `recent_words` 的口径是「近 7 天内有保存的章节，及其当前字数」。
+/// 本地没有按日字数增量历史，因此这两个字段**不等于**「近七天新写了多少字」，
+/// 前端文案必须写「近 7 天更新」，不能把它当增量展示。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelOverviewStats {
+    pub volumes: i64,
+    pub chapters: i64,
+    pub words: i64,
+    pub characters: i64,
+    pub locations: i64,
+    pub worldviews: i64,
+    pub recent_chapters: i64,
+    pub recent_words: i64,
+    pub last_chapter: Option<NovelLastChapter>,
+    /// 全书目标字数；`None` 表示未设置（此时不展示完成率）。
+    pub target_words: Option<i64>,
+    pub target_updated_at: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -244,6 +347,9 @@ pub struct NovelRelationSaved {
 #[serde(rename_all = "camelCase")]
 pub struct NovelWorldviewList {
     pub entries: Vec<NovelWorldviewEntry>,
+    /// 该项目全部设定条目数（忽略类型/关键词筛选）。
+    /// 列表页要同时显示「全量」与「筛选结果」，不能把筛选后的条数当成总数。
+    pub total: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -917,6 +1023,19 @@ pub(crate) fn novel_worldview_list_page_in_conn(
     novel_list_page(conn, &sql, NOVEL_MASTER_LIST_ORDER, &values, window, row_to_worldview)
 }
 
+/// 项目内设定总数（忽略类型/关键词），与筛选结果数并列展示。
+pub fn novel_worldview_count_impl(db: &Db, project_id: &str) -> AppResult<i64> {
+    db.with_read(|conn| {
+        ensure_novel_project(conn, project_id, false)?;
+        let total = conn.query_row(
+            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
+            params![project_id],
+            |row| row.get(0),
+        )?;
+        Ok(total)
+    })
+}
+
 pub fn novel_worldview_get_impl(db: &Db, id: &str) -> AppResult<NovelWorldviewEntry> {
     db.with_read(|conn| {
         let project_id = owner_of_worldview(conn, id)?;
@@ -1041,10 +1160,16 @@ fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
         entity_type: row.get("entity_type")?,
         entity_id: row.get("entity_id")?,
         entity_name: row.get::<_, Option<String>>("entity_name")?.unwrap_or_default(),
+        entity_kind: row.get::<_, Option<String>>("entity_kind")?.unwrap_or_default(),
         chapter_id: row.get("chapter_id")?,
         chapter_title: row
             .get::<_, Option<String>>("chapter_title")?
             .unwrap_or_default(),
+        volume_title: row
+            .get::<_, Option<String>>("volume_title")?
+            .unwrap_or_default(),
+        appearance_type: row.get("appearance_type")?,
+        sort_order: row.get("sort_order")?,
         note: row.get("note")?,
         created_at: row.get("created_at")?,
     })
@@ -1052,24 +1177,133 @@ fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
 
 const REF_SELECT: &str = "
     SELECT r.id, r.project_id, r.entity_type, r.entity_id, r.chapter_id, r.note, r.created_at,
+           r.appearance_type, r.sort_order,
            c.title AS chapter_title,
+           v.title AS volume_title,
            COALESCE(
              (SELECT name FROM novel_characters WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'character'),
              (SELECT name FROM novel_worldview_entries WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'worldview')
-           ) AS entity_name
+           ) AS entity_name,
+           (SELECT kind FROM novel_worldview_entries WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'worldview') AS entity_kind
     FROM novel_entity_refs r
-    LEFT JOIN novel_chapters c ON c.id = r.chapter_id AND c.project_id = r.project_id";
+    LEFT JOIN novel_chapters c ON c.id = r.chapter_id AND c.project_id = r.project_id
+    LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = r.project_id";
+
+/// 人物出现类型归一化：世界观引用只能为空串；人物引用缺省为实际出场。
+fn normalize_appearance_type(entity_type: &str, value: Option<&str>) -> AppResult<String> {
+    let raw = value.map(|v| v.trim()).unwrap_or("");
+    if entity_type == "worldview" {
+        if raw.is_empty() {
+            return Ok(String::new());
+        }
+        return Err(AppError::Validation(
+            "世界观引用不使用人物出现类型".into(),
+        ));
+    }
+    if raw.is_empty() {
+        return Ok(DEFAULT_APPEARANCE.to_string());
+    }
+    validate_enum(raw, "人物出现类型", APPEARANCE_TYPES)
+}
+
+fn validate_ref_sort_order(value: i64) -> AppResult<i64> {
+    if !(0..=MAX_REF_SORT_ORDER).contains(&value) {
+        return Err(AppError::Validation(format!(
+            "关联排序必须在 0 到 {MAX_REF_SORT_ORDER} 之间"
+        )));
+    }
+    Ok(value)
+}
+
+/// 章节引用的排序分组（**前后端唯一口径**，第三轮统一）：
+///
+/// - `character`：按「章节 + entity_type」分组；
+/// - `worldview`：再按世界观条目的 `kind` 细分（location / faction / event / item / ability / custom）。
+///
+/// 为什么必须带 kind：右侧检查器把地点、势力、事件…分成互相独立的小组，
+/// 每组各自「上移 / 下移」。若后端仍按 `entity_type` 一个计数器追加，
+/// 地点组的 sort_order 会被势力组占位（0、1、3…），前端出现的“顺序跳跃”
+/// 会让重排请求的连续性校验和用户看到的顺序对不上。
+fn next_ref_sort_order(
+    conn: &Connection,
+    chapter_id: &str,
+    entity_type: &str,
+    entity_kind: Option<&str>,
+) -> AppResult<i64> {
+    let max: i64 = match entity_kind {
+        // 世界观引用：kind 存在 novel_worldview_entries，不在引用行上冗余存储。
+        Some(kind) => conn.query_row(
+            "SELECT COALESCE(MAX(r.sort_order), -1) FROM novel_entity_refs r
+             JOIN novel_worldview_entries w ON w.id = r.entity_id
+             WHERE r.chapter_id = ?1 AND r.entity_type = ?2 AND w.kind = ?3",
+            params![chapter_id, entity_type, kind],
+            |row| row.get(0),
+        )?,
+        None => conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM novel_entity_refs
+             WHERE chapter_id = ?1 AND entity_type = ?2",
+            params![chapter_id, entity_type],
+            |row| row.get(0),
+        )?,
+    };
+    Ok(max.saturating_add(1))
+}
+
+/// 读取世界观条目的 kind（排序分组与重排校验都要用）。
+fn kind_of_worldview(conn: &Connection, id: &str) -> AppResult<String> {
+    conn.query_row(
+        "SELECT kind FROM novel_worldview_entries WHERE id = ?1",
+        params![id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("设定不存在或已被删除".into()))
+}
+
+/// 读取引用行并校验它确实属于 `project_id`（跨项目操作一律拒绝）。
+fn ref_scope(conn: &Connection, id: &str) -> AppResult<(String, String, String, String)> {
+    conn.query_row(
+        "SELECT project_id, entity_type, entity_id, chapter_id
+         FROM novel_entity_refs WHERE id = ?1",
+        params![id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("引用不存在或已被删除".into()))
+}
 
 pub fn novel_entity_ref_list_impl(
     db: &Db,
     project_id: &str,
     entity_type: Option<&str>,
     entity_id: Option<&str>,
+    chapter_id: Option<&str>,
 ) -> AppResult<Vec<NovelEntityRef>> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
-        let (mut sql, values) = novel_ref_query(project_id, entity_type, entity_id)?;
-        sql.push_str(" ORDER BY r.created_at, r.id");
+        // 只按章节筛选时也要校验章节归属：不能借他人章节 ID 读出本项目的「空列表」
+        // 或（更糟）把他项目章节的引用当成自己的。
+        let chapter_id = chapter_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        if let Some(chapter_id) = &chapter_id {
+            let owner = owner_of_chapter(conn, chapter_id)?;
+            if owner != project_id {
+                return Err(AppError::Validation("章节不属于当前项目".into()));
+            }
+        }
+        let (mut sql, mut values) = novel_ref_query(project_id, entity_type, entity_id)?;
+        if let Some(cid) = &chapter_id {
+            values.push(cid.clone());
+            let idx = values.len();
+            sql.push_str(&format!(" AND r.chapter_id = ?{idx}"));
+        }
+        // 章节内按「资料组 → 章节内顺序」排列；跨章节查询保持时间顺序。
+        if chapter_id.is_some() {
+            sql.push_str(" ORDER BY r.entity_type, r.sort_order, r.created_at, r.id");
+        } else {
+            sql.push_str(" ORDER BY r.created_at, r.id");
+        }
         novel_list_rows(conn, &sql, &values, row_to_ref)
     })
 }
@@ -1087,12 +1321,16 @@ fn novel_ref_query(
     let mut values: Vec<String> = vec![project_id.to_string()];
     if let Some(et) = &entity_type {
         values.push(et.clone());
-        sql.push_str(" AND r.entity_type = ?2");
+        let idx = values.len();
+        sql.push_str(&format!(" AND r.entity_type = ?{idx}"));
     }
     if let Some(eid) = entity_id {
-        values.push(eid.trim().to_string());
-        let idx = values.len();
-        sql.push_str(&format!(" AND r.entity_id = ?{idx}"));
+        let eid = eid.trim();
+        if !eid.is_empty() {
+            values.push(eid.to_string());
+            let idx = values.len();
+            sql.push_str(&format!(" AND r.entity_id = ?{idx}"));
+        }
     }
     Ok((sql, values))
 }
@@ -1115,6 +1353,8 @@ pub fn novel_entity_ref_add_impl(
     entity_id: String,
     chapter_id: String,
     note: Option<String>,
+    appearance_type: Option<String>,
+    sort_order: Option<i64>,
 ) -> AppResult<NovelEntityRef> {
     let project_id = project_id.trim().to_string();
     if project_id.is_empty() {
@@ -1130,6 +1370,8 @@ pub fn novel_entity_ref_add_impl(
         return Err(AppError::Validation("章节不能为空".into()));
     }
     let note = validate_text(note.as_deref().unwrap_or(""), "引用备注", MAX_REF_NOTE_CHARS, true)?;
+    let appearance_type = normalize_appearance_type(&entity_type, appearance_type.as_deref())?;
+    let requested_order = sort_order.map(validate_ref_sort_order).transpose()?;
 
     let saved_id = db.with_transaction(|conn| {
         ensure_novel_project(conn, &project_id, true)?;
@@ -1163,13 +1405,33 @@ pub fn novel_entity_ref_add_impl(
         if exists.is_some() {
             return Err(AppError::Conflict("该章节引用已存在".into()));
         }
+        // 排序分组必须在写入时就确定：世界观条目按 kind 分组，人物按 entity_type 分组。
+        let sort_kind = match entity_type.as_str() {
+            "worldview" => Some(kind_of_worldview(conn, &entity_id)?),
+            _ => None,
+        };
+        let order = match requested_order {
+            Some(value) => value,
+            None => next_ref_sort_order(conn, &chapter_id, &entity_type, sort_kind.as_deref())?,
+        };
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_iso();
         conn.execute(
             "INSERT INTO novel_entity_refs
-             (id, project_id, entity_type, entity_id, chapter_id, note, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![id, project_id, entity_type, entity_id, chapter_id, note, now],
+             (id, project_id, entity_type, entity_id, chapter_id, note,
+              appearance_type, sort_order, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id,
+                project_id,
+                entity_type,
+                entity_id,
+                chapter_id,
+                note,
+                appearance_type,
+                order,
+                now
+            ],
         )?;
         Ok::<String, AppError>(id)
     })?;
@@ -1178,6 +1440,94 @@ pub fn novel_entity_ref_add_impl(
         conn.query_row(
             &format!("{REF_SELECT} WHERE r.id = ?1"),
             params![saved_id],
+            row_to_ref,
+        )
+        .map_err(AppError::from)
+    })
+}
+
+/// 修改引用行：章节专属备注 / 人物出现类型 / 章节内排序。
+///
+/// 三个参数都是 `Option`：`None` = 保持原值，避免前端为了改备注而回传全部字段。
+/// 每次写入都重新校验项目、章节、实体归属与归档状态（不信任前端传入的 projectId）。
+#[allow(clippy::too_many_arguments)]
+pub fn novel_entity_ref_update_impl(
+    db: &Db,
+    id: &str,
+    project_id: &str,
+    note: Option<String>,
+    appearance_type: Option<String>,
+    sort_order: Option<i64>,
+) -> AppResult<NovelEntityRef> {
+    let id = id.trim();
+    if id.is_empty() {
+        return Err(AppError::Validation("引用 ID 不能为空".into()));
+    }
+    let project_id = project_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    if note.is_none() && appearance_type.is_none() && sort_order.is_none() {
+        return Err(AppError::Validation("没有需要更新的字段".into()));
+    }
+
+    db.with_transaction(|conn| {
+        let (owner, entity_type, entity_id, chapter_id) = ref_scope(conn, id)?;
+        if owner != project_id {
+            return Err(AppError::Validation("引用不属于当前项目".into()));
+        }
+        ensure_novel_project(conn, &project_id, true)?;
+        // 归属复检：章节/实体被移动到别的项目（理论不可达）时不允许继续写入。
+        if owner_of_chapter(conn, &chapter_id)? != project_id {
+            return Err(AppError::Validation("章节不属于当前项目".into()));
+        }
+        match entity_type.as_str() {
+            "character" => {
+                if owner_of_character(conn, &entity_id)? != project_id {
+                    return Err(AppError::Validation("人物不属于当前项目".into()));
+                }
+            }
+            "worldview" => {
+                if owner_of_worldview(conn, &entity_id)? != project_id {
+                    return Err(AppError::Validation("设定不属于当前项目".into()));
+                }
+            }
+            _ => {
+                return Err(AppError::Validation("引用实体类型非法".into()));
+            }
+        }
+
+        let current: (String, String, i64) = conn.query_row(
+            "SELECT note, appearance_type, sort_order FROM novel_entity_refs WHERE id = ?1",
+            params![id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        let (current_note, current_appearance, current_order) = current;
+        let next_note = match note {
+            Some(value) => validate_text(&value, "引用备注", MAX_REF_NOTE_CHARS, true)?,
+            None => current_note,
+        };
+        let next_appearance = match appearance_type {
+            Some(value) => normalize_appearance_type(&entity_type, Some(&value))?,
+            None => current_appearance,
+        };
+        let next_order = match sort_order {
+            Some(value) => validate_ref_sort_order(value)?,
+            None => current_order,
+        };
+        conn.execute(
+            "UPDATE novel_entity_refs
+             SET note = ?2, appearance_type = ?3, sort_order = ?4
+             WHERE id = ?1 AND project_id = ?5",
+            params![id, next_note, next_appearance, next_order, project_id],
+        )?;
+        Ok::<(), AppError>(())
+    })?;
+
+    db.with_read(|conn| {
+        conn.query_row(
+            &format!("{REF_SELECT} WHERE r.id = ?1"),
+            params![id],
             row_to_ref,
         )
         .map_err(AppError::from)
@@ -1199,6 +1549,362 @@ pub fn novel_entity_ref_delete_impl(db: &Db, id: &str) -> AppResult<()> {
         ensure_novel_project(conn, &project_id, true)?;
         // 解绑：只删除引用行，人物/设定/章节全部保留。
         conn.execute("DELETE FROM novel_entity_refs WHERE id = ?1", params![id])?;
+        Ok(())
+    })
+}
+
+/// 读取某个排序分组内的全部引用（按 sort_order 升序）。
+///
+/// 「分组」定义与 [`next_ref_sort_order`] 完全一致：人物按 entity_type，
+/// 世界观条目再按 kind 细分。查询、追加、重排三处共用同一口径，避免前端看到的
+/// 顺序与后端校验的分组不一致。
+fn read_ref_group(
+    conn: &Connection,
+    project_id: &str,
+    chapter_id: &str,
+    entity_type: &str,
+    entity_kind: Option<&str>,
+) -> AppResult<Vec<NovelEntityRef>> {
+    let mut sql = format!(
+        "{REF_SELECT} WHERE r.project_id = ?1 AND r.chapter_id = ?2 AND r.entity_type = ?3"
+    );
+    let mut values: Vec<String> = vec![
+        project_id.to_string(),
+        chapter_id.to_string(),
+        entity_type.to_string(),
+    ];
+    if let Some(kind) = entity_kind {
+        values.push(kind.to_string());
+        let idx = values.len();
+        sql.push_str(&format!(
+            " AND EXISTS (SELECT 1 FROM novel_worldview_entries w
+                 WHERE w.id = r.entity_id AND w.kind = ?{idx})"
+        ));
+    }
+    sql.push_str(" ORDER BY r.sort_order, r.created_at, r.id");
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(values), row_to_ref)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row.map_err(AppError::from)?);
+    }
+    Ok(out)
+}
+
+/// 排序分组的类型描述，用于错误文案（校验失败时必须说明是哪一个分组）。
+fn ref_group_label(entity_type: &str, entity_kind: Option<&str>) -> String {
+    match (entity_type, entity_kind) {
+        ("character", _) => "本章人物".to_string(),
+        ("worldview", Some(kind)) => {
+            let label = match kind {
+                "location" => "本章地点",
+                "faction" => "本章势力",
+                "event" => "本章事件",
+                "item" => "本章道具",
+                "ability" => "本章规则体系",
+                _ => "本章其他设定",
+            };
+            label.to_string()
+        }
+        _ => "本章资料".to_string(),
+    }
+}
+
+/// 章节资料重排（第三轮）：**单个事务**一次性写入整个分组的连续 `sort_order`。
+///
+/// 为什么不再用两次 `update` 交换：前端交换 A/B 需要两个独立事务，第二个失败时
+/// 只写了一半，`sort_order` 出现重复值；界面重读后顺序与用户操作不一致，且无法
+/// 判断是哪一步失败。整组提交把「排序」变成一个原子事实。
+///
+/// 校验（任何一项失败都整体回滚，不写入任何行）：
+/// 1. 项目必须是 `kind = novel` 且 `status = active`（归档只读）；
+/// 2. 章节必须属于该项目；
+/// 3. 每个 ID 都必须存在，且属于同一项目、同一章节、同一实体类型；
+/// 4. 世界观引用还要求 `kind` 一致（地点组不能提交势力 ID）；
+/// 5. 拒绝重复 ID，拒绝缺少或多出分组成员的请求（顺序必须覆盖整组）。
+#[allow(clippy::too_many_arguments)]
+pub fn novel_entity_ref_reorder_impl(
+    db: &Db,
+    project_id: &str,
+    chapter_id: &str,
+    entity_type: &str,
+    entity_kind: Option<&str>,
+    ordered_ref_ids: &[String],
+) -> AppResult<Vec<NovelEntityRef>> {
+    let project_id = project_id.trim().to_string();
+    let chapter_id = chapter_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    if chapter_id.is_empty() {
+        return Err(AppError::Validation("章节不能为空".into()));
+    }
+    let entity_type = validate_enum(entity_type, "实体类型", ENTITY_TYPES)?;
+    let entity_kind = match entity_type.as_str() {
+        "worldview" => {
+            let raw = entity_kind.map(|v| v.trim()).unwrap_or("");
+            if raw.is_empty() {
+                return Err(AppError::Validation(
+                    "世界观引用重排必须指定设定类型".into(),
+                ));
+            }
+            Some(validate_enum(raw, "世界观设定类型", WORLDVIEW_KINDS)?)
+        }
+        _ => {
+            // 人物组不接受 kind：传了就说明调用方把分组口径理解错了，宁可直接拒绝。
+            if entity_kind.map(|v| !v.trim().is_empty()).unwrap_or(false) {
+                return Err(AppError::Validation("人物引用重排不使用设定类型".into()));
+            }
+            None
+        }
+    };
+
+    let mut ids: Vec<String> = Vec::with_capacity(ordered_ref_ids.len());
+    for raw in ordered_ref_ids {
+        let id = raw.trim().to_string();
+        if id.is_empty() {
+            return Err(AppError::Validation("排序列表包含空引用 ID".into()));
+        }
+        if ids.contains(&id) {
+            return Err(AppError::Validation("排序列表包含重复引用 ID".into()));
+        }
+        ids.push(id);
+    }
+    if ids.is_empty() {
+        return Err(AppError::Validation("排序列表不能为空".into()));
+    }
+    if ids.len() > MAX_REF_GROUP {
+        return Err(AppError::Validation(format!(
+            "单个排序分组最多 {MAX_REF_GROUP} 条引用"
+        )));
+    }
+
+    let group_label = ref_group_label(&entity_type, entity_kind.as_deref());
+
+    let saved = db.with_transaction(|conn| {
+        ensure_novel_project(conn, &project_id, true)?;
+        if owner_of_chapter(conn, &chapter_id)? != project_id {
+            return Err(AppError::Validation("章节不属于当前项目".into()));
+        }
+
+        // 以数据库为唯一事实：先读出该分组现有成员，再与请求逐项比对。
+        let existing = read_ref_group(
+            conn,
+            &project_id,
+            &chapter_id,
+            &entity_type,
+            entity_kind.as_deref(),
+        )?;
+        if existing.len() != ids.len() {
+            return Err(AppError::Validation(format!(
+                "{group_label}排序请求缺少或多出成员（当前 {} 条，请求 {} 条）",
+                existing.len(),
+                ids.len()
+            )));
+        }
+        for id in &ids {
+            if !existing.iter().any(|row| &row.id == id) {
+                return Err(AppError::Validation(format!(
+                    "引用不属于{group_label}，排序请求被拒绝"
+                )));
+            }
+        }
+
+        // 逐行复核归属：防止历史脏数据/伪造 ID 绕过上面的集合比对。
+        for (index, id) in ids.iter().enumerate() {
+            let scope: Option<(String, String, String, String)> = conn
+                .query_row(
+                    "SELECT project_id, chapter_id, entity_type, entity_id
+                     FROM novel_entity_refs WHERE id = ?1",
+                    params![id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                )
+                .optional()?;
+            let Some((ref_project, ref_chapter, ref_type, ref_entity)) = scope else {
+                return Err(AppError::NotFound("引用不存在或已被删除".into()));
+            };
+            if ref_project != project_id {
+                return Err(AppError::Validation("引用不属于当前项目".into()));
+            }
+            if ref_chapter != chapter_id {
+                return Err(AppError::Validation("引用不属于当前章节".into()));
+            }
+            if ref_type != entity_type {
+                return Err(AppError::Validation("引用实体类型不一致".into()));
+            }
+            if let Some(kind) = entity_kind.as_deref() {
+                let actual = kind_of_worldview(conn, &ref_entity)?;
+                if actual != kind {
+                    return Err(AppError::Validation(format!(
+                        "引用设定类型与{group_label}不一致"
+                    )));
+                }
+            }
+            // 引用行与实体归属必须完全一致：项目 A 的引用不能指向项目 B 的人物/设定，
+            // 否则重排会成功写入一批“悬空且跨项目”的引用，破坏项目数据边界。
+            // 这里逐行复核实体存在性与 owner，和上面的 kind 校验互补。
+            match ref_type.as_str() {
+                "character" => {
+                    let owner = owner_of_character(conn, &ref_entity)?;
+                    if owner != project_id {
+                        return Err(AppError::Validation(format!(
+                            "引用指向的人物属于其他项目，{group_label}排序请求被拒绝"
+                        )));
+                    }
+                }
+                "worldview" => {
+                    let owner = owner_of_worldview(conn, &ref_entity)?;
+                    if owner != project_id {
+                        return Err(AppError::Validation(format!(
+                            "引用指向的设定属于其他项目，{group_label}排序请求被拒绝"
+                        )));
+                    }
+                }
+                _ => {
+                    return Err(AppError::Validation("引用实体类型不一致".into()));
+                }
+            }
+            // 连续排序值：0..n-1，不留空洞，供前端按组直接展示。
+            conn.execute(
+                "UPDATE novel_entity_refs SET sort_order = ?2 WHERE id = ?1 AND project_id = ?3",
+                params![id, index as i64, project_id],
+            )?;
+        }
+        // 事务内读回：返回值就是提交后的真实顺序，前端不需要再发一次读取请求。
+        read_ref_group(
+            conn,
+            &project_id,
+            &chapter_id,
+            &entity_type,
+            entity_kind.as_deref(),
+        )
+    })?;
+    Ok(saved)
+}
+
+// ── 小说概览统计与写作目标（第三轮） ────────────────────────────────
+
+/// 全书目标字数的上限：5000 万字，超过这个值几乎一定是误输入。
+const MAX_TARGET_WORDS: i64 = 50_000_000;
+
+/// 小说项目概览统计。
+///
+/// 只做整表聚合（`COUNT` / `SUM(word_count)` / 最近一行），**不读取正文**：
+/// 章节正文可能有几百万字，前端遍历正文汇总会把整个概览拖到秒级。
+/// `word_count` 由正文保存路径维护，是最可靠的现成口径。
+pub fn novel_overview_stats_impl(db: &Db, project_id: &str) -> AppResult<NovelOverviewStats> {
+    let project_id = project_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    db.with_read(|conn| {
+        // 归档项目仍然可读概览（只读不等于不可见）。
+        ensure_novel_project(conn, &project_id, false)?;
+        let count = |sql: &str| -> AppResult<i64> {
+            Ok(conn.query_row(sql, params![project_id], |row| row.get::<_, i64>(0))?)
+        };
+        let volumes = count("SELECT COUNT(*) FROM novel_volumes WHERE project_id = ?1")?;
+        let chapters = count("SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1")?;
+        let words = count(
+            "SELECT COALESCE(SUM(word_count), 0) FROM novel_chapters WHERE project_id = ?1",
+        )?;
+        let characters = count("SELECT COUNT(*) FROM novel_characters WHERE project_id = ?1")?;
+        let worldviews = count(
+            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
+        )?;
+        let locations = conn.query_row(
+            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1 AND kind = 'location'",
+            params![project_id],
+            |row| row.get::<_, i64>(0),
+        )?;
+        let last_chapter: Option<NovelLastChapter> = conn
+            .query_row(
+                "SELECT c.id, c.title, COALESCE(v.title, ''), c.word_count, c.updated_at
+                 FROM novel_chapters c
+                 LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = r.project_id
+                 WHERE c.project_id = ?1
+                 ORDER BY c.updated_at DESC, c.id DESC
+                 LIMIT 1",
+                params![project_id],
+                |row| {
+                    Ok(NovelLastChapter {
+                        chapter_id: row.get(0)?,
+                        title: row.get(1)?,
+                        volume_title: row.get(2)?,
+                        word_count: row.get(3)?,
+                        updated_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        // julianday 支持带时区偏移的 ISO8601，和 updated_at 的存储格式一致。
+        let (recent_chapters, recent_words): (i64, i64) = conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(word_count), 0) FROM novel_chapters
+             WHERE project_id = ?1 AND julianday(updated_at) >= julianday('now', '-7 days')",
+            params![project_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let target: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT target_words, updated_at FROM novel_project_settings WHERE project_id = ?1",
+                params![project_id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        // 0 表示「未设置」：不能拿 0 当分母算完成率。
+        let (target_words, target_updated_at) = match target {
+            Some((value, stamp)) if value > 0 => (Some(value), Some(stamp)),
+            _ => (None, None),
+        };
+        Ok(NovelOverviewStats {
+            volumes,
+            chapters,
+            words,
+            characters,
+            locations,
+            worldviews,
+            recent_chapters,
+            recent_words,
+            last_chapter,
+            target_words,
+            target_updated_at,
+        })
+    })
+}
+
+/// 保存/清除全书目标字数（`target_words = 0` 表示清除目标）。
+pub fn novel_project_goal_save_impl(
+    db: &Db,
+    project_id: &str,
+    target_words: i64,
+) -> AppResult<()> {
+    if !(0..=MAX_TARGET_WORDS).contains(&target_words) {
+        return Err(AppError::Validation(format!(
+            "全书目标字数需在 0 ~ {MAX_TARGET_WORDS} 之间（0 表示清除目标）"
+        )));
+    }
+    let project_id = project_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    db.with_transaction(|conn| {
+        ensure_novel_project(conn, &project_id, true)?;
+        if target_words == 0 {
+            conn.execute(
+                "DELETE FROM novel_project_settings WHERE project_id = ?1",
+                params![project_id],
+            )?;
+        } else {
+            let now = now_iso();
+            conn.execute(
+                "INSERT INTO novel_project_settings (project_id, target_words, updated_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(project_id) DO UPDATE SET
+                   target_words = excluded.target_words,
+                   updated_at = excluded.updated_at",
+                params![project_id, target_words, now],
+            )?;
+        }
         Ok(())
     })
 }
@@ -1317,9 +2023,9 @@ pub fn novel_worldview_list(
     kind: Option<String>,
     query: Option<String>,
 ) -> AppResult<NovelWorldviewList> {
-    Ok(NovelWorldviewList {
-        entries: novel_worldview_list_impl(&db, &project_id, kind.as_deref(), query.as_deref())?,
-    })
+    let entries = novel_worldview_list_impl(&db, &project_id, kind.as_deref(), query.as_deref())?;
+    let total = novel_worldview_count_impl(&db, &project_id)?;
+    Ok(NovelWorldviewList { entries, total })
 }
 
 #[tauri::command]
@@ -1366,9 +2072,16 @@ pub fn novel_entity_ref_list(
     project_id: String,
     entity_type: Option<String>,
     entity_id: Option<String>,
+    chapter_id: Option<String>,
 ) -> AppResult<NovelRefsList> {
     Ok(NovelRefsList {
-        refs: novel_entity_ref_list_impl(&db, &project_id, entity_type.as_deref(), entity_id.as_deref())?,
+        refs: novel_entity_ref_list_impl(
+            &db,
+            &project_id,
+            entity_type.as_deref(),
+            entity_id.as_deref(),
+            chapter_id.as_deref(),
+        )?,
     })
 }
 
@@ -1380,6 +2093,8 @@ pub fn novel_entity_ref_add(
     entity_id: String,
     chapter_id: String,
     note: Option<String>,
+    appearance_type: Option<String>,
+    sort_order: Option<i64>,
 ) -> AppResult<NovelRefSaved> {
     Ok(NovelRefSaved {
         reference: novel_entity_ref_add_impl(
@@ -1389,6 +2104,29 @@ pub fn novel_entity_ref_add(
             entity_id,
             chapter_id,
             note,
+            appearance_type,
+            sort_order,
+        )?,
+    })
+}
+
+#[tauri::command]
+pub fn novel_entity_ref_update(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    project_id: String,
+    note: Option<String>,
+    appearance_type: Option<String>,
+    sort_order: Option<i64>,
+) -> AppResult<NovelRefSaved> {
+    Ok(NovelRefSaved {
+        reference: novel_entity_ref_update_impl(
+            &db,
+            &id,
+            &project_id,
+            note,
+            appearance_type,
+            sort_order,
         )?,
     })
 }
@@ -1396,6 +2134,45 @@ pub fn novel_entity_ref_add(
 #[tauri::command]
 pub fn novel_entity_ref_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelOk> {
     novel_entity_ref_delete_impl(&db, &id)?;
+    Ok(NovelOk { ok: true })
+}
+
+/// 章节资料整组重排：单事务提交，返回提交后的真实顺序。
+#[tauri::command]
+pub fn novel_entity_ref_reorder(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    chapter_id: String,
+    entity_type: String,
+    entity_kind: Option<String>,
+    ordered_ref_ids: Vec<String>,
+) -> AppResult<NovelRefsList> {
+    Ok(NovelRefsList {
+        refs: novel_entity_ref_reorder_impl(
+            &db,
+            &project_id,
+            &chapter_id,
+            &entity_type,
+            entity_kind.as_deref(),
+            &ordered_ref_ids,
+        )?,
+    })
+}
+
+/// 小说项目概览统计（分卷 / 章节 / 总字数 / 人物 / 地点 / 世界观 / 最近编辑 / 目标）。
+#[tauri::command]
+pub fn novel_overview_stats(db: State<'_, Arc<Db>>, project_id: String) -> AppResult<NovelOverviewStats> {
+    novel_overview_stats_impl(&db, &project_id)
+}
+
+/// 保存全书目标字数（0 = 清除目标，概览随即不再显示完成率）。
+#[tauri::command]
+pub fn novel_project_goal_save(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    target_words: i64,
+) -> AppResult<NovelOk> {
+    novel_project_goal_save_impl(&db, &project_id, target_words)?;
     Ok(NovelOk { ok: true })
 }
 
@@ -1774,6 +2551,8 @@ mod tests {
             hero.id.clone(),
             chapter.id.clone(),
             Some("首次登场".into()),
+            Some("on_stage".into()),
+            None,
         )
         .unwrap();
         let world_ref = novel_entity_ref_add_impl(
@@ -1783,26 +2562,40 @@ mod tests {
             kingdom.id.clone(),
             chapter.id.clone(),
             None,
+            None,
+            None,
         )
         .unwrap();
 
         // 按实体查询：人物的章节引用。
         let hero_refs =
-            novel_entity_ref_list_impl(&db, &a.id, Some("character"), Some(&hero.id)).unwrap();
+            novel_entity_ref_list_impl(&db, &a.id, Some("character"), Some(&hero.id), None)
+                .unwrap();
         assert_eq!(hero_refs.len(), 1);
         assert_eq!(hero_refs[0].chapter_title, "第一章");
+        assert_eq!(hero_refs[0].volume_title, "第一卷");
         assert_eq!(hero_refs[0].entity_name, "林雷");
+        assert_eq!(hero_refs[0].appearance_type, "on_stage");
 
-        let all_refs = novel_entity_ref_list_impl(&db, &a.id, None, None).unwrap();
+        let all_refs = novel_entity_ref_list_impl(&db, &a.id, None, None, None).unwrap();
         assert_eq!(all_refs.len(), 2);
+        // 世界观引用不参与人物出现类型。
+        let world_row = all_refs
+            .iter()
+            .find(|r| r.entity_type == "worldview")
+            .expect("世界观引用");
+        assert_eq!(world_row.appearance_type, "");
+        assert_eq!(world_row.entity_kind, "faction");
 
         // 解绑引用：人物、设定、章节全部保留。
         novel_entity_ref_delete_impl(&db, &char_ref.id).unwrap();
         assert!(novel_character_get_impl(&db, &hero.id).is_ok());
         assert!(chapter_exists(&db, &chapter.id).unwrap());
-        assert!(novel_entity_ref_list_impl(&db, &a.id, Some("character"), Some(&hero.id))
-            .unwrap()
-            .is_empty());
+        assert!(
+            novel_entity_ref_list_impl(&db, &a.id, Some("character"), Some(&hero.id), None)
+                .unwrap()
+                .is_empty()
+        );
 
         // 解绑后同一实体同一章节可重新关联（不残留唯一约束幽灵）。
         let readd = novel_entity_ref_add_impl(
@@ -1812,15 +2605,20 @@ mod tests {
             hero.id.clone(),
             chapter.id.clone(),
             None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(readd.chapter_id, chapter.id);
+        assert_eq!(readd.appearance_type, "on_stage");
 
         // 删除设定会清理其引用，但章节保留。
         novel_worldview_delete_impl(&db, &kingdom.id).unwrap();
-        assert!(novel_entity_ref_list_impl(&db, &a.id, Some("worldview"), Some(&kingdom.id))
-            .unwrap()
-            .is_empty());
+        assert!(
+            novel_entity_ref_list_impl(&db, &a.id, Some("worldview"), Some(&kingdom.id), None)
+                .unwrap()
+                .is_empty()
+        );
         assert!(chapter_exists(&db, &chapter.id).unwrap());
         let _ = world_ref;
     }
@@ -1868,7 +2666,7 @@ mod tests {
         // 归档后读取仍允许。
         assert!(novel_character_list_impl(&db, &a.id, None).is_ok());
         assert!(novel_worldview_list_impl(&db, &a.id, None, None).is_ok());
-        assert!(novel_entity_ref_list_impl(&db, &a.id, None, None).is_ok());
+        assert!(novel_entity_ref_list_impl(&db, &a.id, None, None, None).is_ok());
 
         // 归档后所有写入拒绝。
         assert!(novel_character_save_impl(
@@ -1907,6 +2705,8 @@ mod tests {
             "character".into(),
             hero.id.clone(),
             "missing-chapter".into(),
+            None,
+            None,
             None,
         )
         .is_err());
@@ -1959,8 +2759,12 @@ mod tests {
             hero.id.clone(),
             chapter.id.clone(),
             Some("登场".into()),
+            Some("mentioned".into()),
+            Some(4),
         )
         .unwrap();
+        // v97 新增：全书目标字数必须随 Full / Quick 备份完整往返。
+        novel_project_goal_save_impl(&db, &a.id, 1_200_000).unwrap();
 
         let dir = std::env::temp_dir().join(format!(
             "td-novel-b2-backup-{}",
@@ -2008,11 +2812,1203 @@ mod tests {
             assert_eq!(entries[0].description, "北部强权");
             let _ = kingdom.id;
 
-            let refs = novel_entity_ref_list_impl(&dst, &pid, None, None).unwrap();
+            let refs = novel_entity_ref_list_impl(&dst, &pid, None, None, None).unwrap();
             assert_eq!(refs.len(), 1, "{:?} 恢复后章节引用丢失", kind);
             assert_eq!(refs[0].chapter_title, "第一章");
+            assert_eq!(refs[0].volume_title, "第一卷", "{:?} 卷名未还原", kind);
+            // v95 新列必须随 Full / Quick 备份完整往返（SELECT * 导出，列名恢复）。
+            assert_eq!(
+                refs[0].appearance_type, "mentioned",
+                "{:?} 恢复后出现类型丢失",
+                kind
+            );
+            assert_eq!(refs[0].sort_order, 4, "{:?} 恢复后章节内排序丢失", kind);
+            assert_eq!(refs[0].note, "登场", "{:?} 恢复后章节备注丢失", kind);
+
+            let stats = novel_overview_stats_impl(&dst, &pid).unwrap();
+            assert_eq!(
+                stats.target_words,
+                Some(1_200_000),
+                "{:?} 恢复后全书目标字数丢失",
+                kind
+            );
         }
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// v95：章节资料的出现类型、章节内排序与章节专属备注。
+    ///
+    /// 覆盖：白名单、世界观引用拒绝出现类型、重复关联、跨项目实体/章节、
+    /// 备注/排序/类型更新、人物档案修改不影响章节备注、解绑不删实体、删章级联、归档只读。
+    #[test]
+    fn novel_chapter_refs_track_appearance_note_and_order() {
+        use crate::commands::project_workspace::novel_chapter_delete_impl;
+
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let b = novel_project(&db, "小说 B");
+        let volume = novel_volume_save_impl(&db, None, a.id.clone(), "第一卷".into(), None).unwrap();
+        let ch1 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        let ch2 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第二章".into(),
+            None,
+        )
+        .unwrap();
+        let other_volume =
+            novel_volume_save_impl(&db, None, b.id.clone(), "B 卷".into(), None).unwrap();
+        let other_chapter = novel_chapter_save_impl(
+            &db,
+            None,
+            b.id.clone(),
+            Some(other_volume.id.clone()),
+            "B 第一章".into(),
+            None,
+        )
+        .unwrap();
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        let ally = save_character(&db, &a.id, "艾米", &[]);
+        let outsider = save_character(&db, &b.id, "外项目人物", &[]);
+        let gate = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "青云宗山门".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let faction = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "faction".into(),
+            "青云宗".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+
+        let hero_ch1 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            ch1.id.clone(),
+            Some("本章初登场".into()),
+            Some("on_stage".into()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(hero_ch1.volume_title, "第一卷");
+        assert_eq!(hero_ch1.appearance_type, "on_stage");
+        assert_eq!(hero_ch1.sort_order, 0);
+
+        // 同章节同类资料默认追加到末尾；跨章节重新从 0 开始。
+        let ally_ch1 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            ally.id.clone(),
+            ch1.id.clone(),
+            None,
+            Some("mentioned".into()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(ally_ch1.sort_order, 1);
+        let hero_ch2 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            ch2.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(hero_ch2.sort_order, 0, "章节内排序必须按章独立");
+        assert_eq!(hero_ch2.appearance_type, "on_stage", "缺省为实际出场");
+
+        let gate_ch1 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "worldview".into(),
+            gate.id.clone(),
+            ch1.id.clone(),
+            Some("山门初现".into()),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(gate_ch1.appearance_type, "", "世界观引用不使用人物出现类型");
+        assert_eq!(gate_ch1.entity_kind, "location");
+        let faction_ch1 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "worldview".into(),
+            faction.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(faction_ch1.entity_kind, "faction");
+
+        // 非法出现类型拒绝（白名单）。
+        assert!(novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            other_chapter.id.clone(),
+            None,
+            Some("ghost".into()),
+            None,
+        )
+        .is_err());
+        // 世界观引用不接受人物出现类型。
+        assert!(novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "worldview".into(),
+            faction.id.clone(),
+            other_chapter.id.clone(),
+            None,
+            Some("on_stage".into()),
+            None,
+        )
+        .is_err());
+        // 重复关联 → Conflict（唯一约束 + 明确错误）。
+        assert!(matches!(
+            novel_entity_ref_add_impl(
+                &db,
+                a.id.clone(),
+                "character".into(),
+                hero.id.clone(),
+                ch1.id.clone(),
+                None,
+                None,
+                None,
+            ),
+            Err(AppError::Conflict(_))
+        ));
+        // 跨项目实体与跨项目章节一律拒绝。
+        assert!(novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            outsider.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .is_err());
+        assert!(novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            other_chapter.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .is_err());
+
+        // 章节筛选：只返回本章引用；组合筛选只返回命中的那一行。
+        let ch1_refs = novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch1.id)).unwrap();
+        assert_eq!(ch1_refs.len(), 4);
+        assert!(ch1_refs.iter().all(|r| r.chapter_id == ch1.id));
+        let combo = novel_entity_ref_list_impl(
+            &db,
+            &a.id,
+            Some("character"),
+            Some(&hero.id),
+            Some(&ch1.id),
+        )
+        .unwrap();
+        assert_eq!(combo.len(), 1);
+        assert_eq!(combo[0].id, hero_ch1.id);
+        // 他项目章节 ID 不是「空列表」，而是明确拒绝。
+        assert!(
+            novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&other_chapter.id)).is_err()
+        );
+
+        // 更新：备注 / 出现类型 / 排序；未提供的字段保持原值。
+        let updated = novel_entity_ref_update_impl(
+            &db,
+            &hero_ch1.id,
+            &a.id,
+            Some("改为回忆".into()),
+            Some("flashback".into()),
+            Some(9),
+        )
+        .unwrap();
+        assert_eq!(updated.note, "改为回忆");
+        assert_eq!(updated.appearance_type, "flashback");
+        assert_eq!(updated.sort_order, 9);
+        let note_only = novel_entity_ref_update_impl(
+            &db,
+            &hero_ch1.id,
+            &a.id,
+            Some("再改一次".into()),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(note_only.appearance_type, "flashback");
+        assert_eq!(note_only.sort_order, 9);
+        assert!(novel_entity_ref_update_impl(
+            &db,
+            &hero_ch1.id,
+            &a.id,
+            None,
+            Some("ghost".into()),
+            None,
+        )
+        .is_err());
+        assert!(
+            novel_entity_ref_update_impl(&db, &hero_ch1.id, &b.id, None, None, Some(1)).is_err(),
+            "跨项目更新必须拒绝"
+        );
+        assert!(novel_entity_ref_update_impl(
+            &db,
+            &gate_ch1.id,
+            &a.id,
+            None,
+            Some("on_stage".into()),
+            None,
+        )
+        .is_err());
+        assert!(
+            novel_entity_ref_update_impl(&db, &hero_ch1.id, &a.id, None, None, None).is_err(),
+            "没有字段的更新应直接拒绝"
+        );
+
+        // 修改全局人物档案：章节备注与出现类型属于引用行，不受影响。
+        novel_character_save_impl(
+            &db,
+            Some(hero.id.clone()),
+            a.id.clone(),
+            "林雷改名".into(),
+            "新别名".into(),
+            "新简介".into(),
+            "新外貌".into(),
+            "新背景".into(),
+            "新动机".into(),
+            "新阵营".into(),
+            "dead".into(),
+            "新备注".into(),
+            vec!["主角".into()],
+            None,
+        )
+        .unwrap();
+        let after_profile =
+            novel_entity_ref_list_impl(&db, &a.id, Some("character"), Some(&hero.id), None).unwrap();
+        assert_eq!(after_profile.len(), 2);
+        let ch1_row = after_profile
+            .iter()
+            .find(|r| r.chapter_id == ch1.id)
+            .expect("第一章引用");
+        assert_eq!(ch1_row.appearance_type, "flashback");
+        assert_eq!(ch1_row.note, "再改一次");
+        assert_eq!(ch1_row.entity_name, "林雷改名");
+
+        // 解绑只删引用：人物与章节保留。
+        novel_entity_ref_delete_impl(&db, &ally_ch1.id).unwrap();
+        assert!(novel_character_get_impl(&db, &ally.id).is_ok());
+        assert!(chapter_exists(&db, &ch1.id).unwrap());
+
+        // 删除章节级联删除其引用，人物与设定保留。
+        novel_chapter_delete_impl(&db, &ch2.id).unwrap();
+        assert!(novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch2.id)).is_err());
+        assert!(novel_character_get_impl(&db, &hero.id).is_ok());
+        assert!(novel_worldview_get_impl(&db, &gate.id).is_ok());
+
+        // 归档后引用写入一律拒绝，读取仍允许。
+        workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
+        assert!(novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            ally.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .is_err());
+        assert!(novel_entity_ref_update_impl(
+            &db,
+            &hero_ch1.id,
+            &a.id,
+            Some("归档改备注".into()),
+            None,
+            None,
+        )
+        .is_err());
+        assert!(novel_entity_ref_delete_impl(&db, &hero_ch1.id).is_err());
+        assert!(novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch1.id)).is_ok());
+    }
+
+    /// 章节资料重排（第三轮）：整组单事务提交，任何非法请求都必须完整回滚。
+    #[test]
+    fn entity_ref_reorder_is_atomic_and_group_scoped() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let b = novel_project(&db, "小说 B");
+        let volume = novel_volume_save_impl(&db, None, a.id.clone(), "第一卷".into(), None).unwrap();
+        let ch1 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        let ch2 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第二章".into(),
+            None,
+        )
+        .unwrap();
+        let b_volume = novel_volume_save_impl(&db, None, b.id.clone(), "B 卷".into(), None).unwrap();
+        let b_chapter = novel_chapter_save_impl(
+            &db,
+            None,
+            b.id.clone(),
+            Some(b_volume.id.clone()),
+            "B 第一章".into(),
+            None,
+        )
+        .unwrap();
+
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        let ally = save_character(&db, &a.id, "艾米", &[]);
+        let third = save_character(&db, &a.id, "贝贝", &[]);
+        let outsider = save_character(&db, &b.id, "外项目人物", &[]);
+        let gate = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "青云宗山门".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let backhill = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "后山禁地".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let faction = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "faction".into(),
+            "青云宗".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+
+        let add = |entity_type: &str, entity_id: &str, chapter_id: &str| {
+            novel_entity_ref_add_impl(
+                &db,
+                a.id.clone(),
+                entity_type.to_string(),
+                entity_id.to_string(),
+                chapter_id.to_string(),
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        };
+
+        let hero_ref = add("character", &hero.id, &ch1.id);
+        let ally_ref = add("character", &ally.id, &ch1.id);
+        let third_ref = add("character", &third.id, &ch1.id);
+        let hero_ch2 = add("character", &hero.id, &ch2.id);
+        let gate_ref = add("worldview", &gate.id, &ch1.id);
+        let backhill_ref = add("worldview", &backhill.id, &ch1.id);
+        let faction_ref = add("worldview", &faction.id, &ch1.id);
+        assert_eq!(
+            (hero_ref.sort_order, ally_ref.sort_order, third_ref.sort_order),
+            (0, 1, 2),
+            "人物按章节 + 类型分组追加"
+        );
+        // 统一口径：世界观按 kind 分别从 0 开始，地点组不被势力组占位。
+        assert_eq!(gate_ref.sort_order, 0, "地点组独立计数");
+        assert_eq!(backhill_ref.sort_order, 1, "第二个地点追加到地点组末尾");
+        assert_eq!(faction_ref.sort_order, 0, "势力组独立计数，不与地点混排");
+
+        // 正常重排：整组提交后 sort_order 变成连续 0..n-1。
+        let reordered = novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[
+                third_ref.id.clone(),
+                hero_ref.id.clone(),
+                ally_ref.id.clone(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            reordered.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec![third_ref.id.as_str(), hero_ref.id.as_str(), ally_ref.id.as_str()]
+        );
+        assert_eq!(
+            reordered.iter().map(|r| r.sort_order).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
+        // 其他章节与其他分组不受影响。
+        let ch2_refs = novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch2.id)).unwrap();
+        assert_eq!(ch2_refs.len(), 1);
+        assert_eq!(ch2_refs[0].sort_order, 0);
+        let locations = novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch1.id))
+            .unwrap()
+            .into_iter()
+            .filter(|r| r.entity_kind == "location")
+            .collect::<Vec<_>>();
+        assert_eq!(locations.len(), 2);
+        assert_eq!(locations[0].sort_order, 0, "地点组顺序未受人物重排影响");
+
+        // 世界观按 kind 重排：只提交地点组，势力组不受影响。
+        let locations_after = novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "worldview",
+            Some("location"),
+            &[backhill_ref.id.clone(), gate_ref.id.clone()],
+        )
+        .unwrap();
+        assert_eq!(locations_after[0].id, backhill_ref.id);
+        let faction_after = novel_entity_ref_list_impl(&db, &a.id, None, None, Some(&ch1.id))
+            .unwrap()
+            .into_iter()
+            .find(|r| r.entity_id == faction.id)
+            .expect("势力引用仍在");
+        assert_eq!(faction_after.sort_order, 0, "势力组顺序不变");
+
+        // 记录当前顺序，后面每个非法请求都必须保持它不变（完整回滚）。
+        let snapshot = || -> Vec<(String, i64)> {
+            db.with_read(|conn| read_ref_group(conn, &a.id, &ch1.id, "character", None))
+                .unwrap()
+                .into_iter()
+                .map(|r| (r.id, r.sort_order))
+                .collect()
+        };
+        let before_order = snapshot();
+
+        // 重复 ID。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[
+                hero_ref.id.clone(),
+                hero_ref.id.clone(),
+                ally_ref.id.clone(),
+            ],
+        )
+        .is_err());
+        // 缺少成员（只提交 2/3）。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[hero_ref.id.clone(), ally_ref.id.clone()],
+        )
+        .is_err());
+        // 多出成员：混入第二章的引用。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[
+                hero_ref.id.clone(),
+                ally_ref.id.clone(),
+                third_ref.id.clone(),
+                hero_ch2.id.clone(),
+            ],
+        )
+        .is_err());
+        // 跨项目引用：B 项目人物引用（先建一条合法引用）。
+        let outsider_ref = novel_entity_ref_add_impl(
+            &db,
+            b.id.clone(),
+            "character".into(),
+            outsider.id.clone(),
+            b_chapter.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[
+                hero_ref.id.clone(),
+                ally_ref.id.clone(),
+                outsider_ref.id.clone(),
+            ],
+        )
+        .is_err());
+        // 空列表。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[],
+        )
+        .is_err());
+        // 世界观：把势力 ID 塞进地点组。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "worldview",
+            Some("location"),
+            &[gate_ref.id.clone(), faction_ref.id.clone()],
+        )
+        .is_err());
+        // 世界观重排不指定 kind（分组口径不明确）。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "worldview",
+            None,
+            &[gate_ref.id.clone(), backhill_ref.id.clone()],
+        )
+        .is_err());
+        // 人物组传 kind。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            Some("location"),
+            &[
+                hero_ref.id.clone(),
+                ally_ref.id.clone(),
+                third_ref.id.clone(),
+            ],
+        )
+        .is_err());
+        // 章节不属于该项目。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &b_chapter.id,
+            "character",
+            None,
+            &[outsider_ref.id.clone()],
+        )
+        .is_err());
+        // 非法实体类型。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "prophecy",
+            None,
+            &[hero_ref.id.clone(), ally_ref.id.clone(), third_ref.id.clone()],
+        )
+        .is_err());
+
+        // 全部非法请求都没有改动顺序。
+        assert_eq!(
+            snapshot(),
+            before_order,
+            "任一步失败必须完整回滚，顺序不能出现半成功"
+        );
+
+        // 归档项目：只读，重排同样拒绝。
+        workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[ally_ref.id.clone(), hero_ref.id.clone(), third_ref.id.clone()],
+        )
+        .is_err());
+        workspace_project_set_status_impl(&db, &a.id, "active".into()).unwrap();
+
+        // 跨项目重排（拿 B 项目身份改 A 的章节）被拒绝。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &b.id,
+            &ch1.id,
+            "character",
+            None,
+            &[hero_ref.id.clone(), ally_ref.id.clone(), third_ref.id.clone()],
+        )
+        .is_err());
+    }
+
+    /// 排序的实体归属校验（第四轮）：引用行所属项目必须与实体所属项目完全一致。
+    ///
+    /// 历史脏数据/跨项目伪造可能留下「项目 A 的引用行指向项目 B 的人物」，
+    /// 这种行在前面的项目/章节/类型/kind 校验里全部合法，只有对照实体 owner 才能发现。
+    #[test]
+    fn entity_ref_reorder_rejects_foreign_or_missing_entity_owner() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let b = novel_project(&db, "小说 B");
+        let volume = novel_volume_save_impl(&db, None, a.id.clone(), "第一卷".into(), None).unwrap();
+        let ch1 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        let b_volume = novel_volume_save_impl(&db, None, b.id.clone(), "B 卷".into(), None).unwrap();
+        let b_chapter = novel_chapter_save_impl(
+            &db,
+            None,
+            b.id.clone(),
+            Some(b_volume.id.clone()),
+            "B 第一章".into(),
+            None,
+        )
+        .unwrap();
+
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        let b_hero = save_character(&db, &b.id, "外项目人物", &[]);
+        let gate = novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "青云宗山门".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        let b_gate = novel_worldview_save_impl(
+            &db,
+            None,
+            b.id.clone(),
+            "location".into(),
+            "B 地点".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+
+        let hero_ref = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let gate_ref = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "worldview".into(),
+            gate.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        // 直接用 SQL 写入异常引用行：只有这样才能绕过 add 的归属校验，复现历史脏数据。
+        let now = now_iso();
+        let insert_raw = |id: &str, entity_type: &str, entity_id: &str, order: i64| {
+            db.with_transaction(|conn| {
+                conn.execute(
+                    "INSERT INTO novel_entity_refs
+                     (id, project_id, entity_type, entity_id, chapter_id, note,
+                      appearance_type, sort_order, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, '', ?6, ?7, ?8)",
+                    params![
+                        id,
+                        a.id,
+                        entity_type,
+                        entity_id,
+                        ch1.id,
+                        if entity_type == "character" { "on_stage" } else { "" },
+                        order,
+                        now
+                    ],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        };
+        insert_raw("ref-foreign-character", "character", &b_hero.id, 9);
+        insert_raw("ref-foreign-worldview", "worldview", &b_gate.id, 9);
+        insert_raw("ref-ghost-character", "character", "missing-character", 8);
+        insert_raw("ref-ghost-worldview", "worldview", "missing-worldview", 8);
+
+        let order_of = |entity_type: &str| -> Vec<(String, i64)> {
+            db.with_read(|conn| read_ref_group(conn, &a.id, &ch1.id, entity_type, None))
+                .unwrap()
+                .into_iter()
+                .map(|row| (row.id, row.sort_order))
+                .collect()
+        };
+        let char_order = order_of("character");
+        let world_order = order_of("worldview");
+
+        // 1) 项目 A 引用行指向项目 B 人物：拒绝，顺序不变。
+        assert!(
+            novel_entity_ref_reorder_impl(
+                &db,
+                &a.id,
+                &ch1.id,
+                "character",
+                None,
+                &[hero_ref.id.clone(), "ref-foreign-character".into()],
+            )
+            .is_err(),
+            "跨项目人物必须被拒绝"
+        );
+        // 2) 项目 A 引用行指向项目 B 世界观条目（kind=location 完全正确，只有 owner 错）：拒绝。
+        assert!(
+            novel_entity_ref_reorder_impl(
+                &db,
+                &a.id,
+                &ch1.id,
+                "worldview",
+                Some("location"),
+                &[gate_ref.id.clone(), "ref-foreign-worldview".into()],
+            )
+            .is_err(),
+            "kind 正确但实体归属错误必须被拒绝"
+        );
+        // 3) 人物实体不存在。
+        assert!(
+            novel_entity_ref_reorder_impl(
+                &db,
+                &a.id,
+                &ch1.id,
+                "character",
+                None,
+                &[hero_ref.id.clone(), "ref-ghost-character".into()],
+            )
+            .is_err(),
+            "人物实体不存在必须被拒绝"
+        );
+        // 4) 世界观实体不存在。
+        assert!(
+            novel_entity_ref_reorder_impl(
+                &db,
+                &a.id,
+                &ch1.id,
+                "worldview",
+                Some("location"),
+                &[gate_ref.id.clone(), "ref-ghost-worldview".into()],
+            )
+            .is_err(),
+            "世界观实体不存在必须被拒绝"
+        );
+        // 5) 合法归属仍然可以重排（证明新增校验没有误伤正常数据）。
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[
+                hero_ref.id.clone(),
+                "ref-foreign-character".into(),
+                "ref-ghost-character".into(),
+            ],
+        )
+        .is_err());
+
+        // 所有拒绝都发生在事务内，排序必须保持原样。
+        assert_eq!(order_of("character"), char_order, "人物组顺序必须不变");
+        assert_eq!(order_of("worldview"), world_order, "世界观组顺序必须不变");
+
+        // 清理异常行后，合法组仍可正常重排。
+        db.with_transaction(|conn| {
+            conn.execute(
+                "DELETE FROM novel_entity_refs
+                 WHERE id IN ('ref-foreign-character','ref-foreign-worldview',
+                              'ref-ghost-character','ref-ghost-worldview')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let single = novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "character",
+            None,
+            &[hero_ref.id.clone()],
+        )
+        .unwrap();
+        assert_eq!(single[0].sort_order, 0);
+        let single_gate = novel_entity_ref_reorder_impl(
+            &db,
+            &a.id,
+            &ch1.id,
+            "worldview",
+            Some("location"),
+            &[gate_ref.id.clone()],
+        )
+        .unwrap();
+        assert_eq!(single_gate[0].sort_order, 0);
+
+        // 项目 B 自身引用仍然合法（校验按 owner 而不是按“跨项目即拒绝”）。
+        let b_ref = novel_entity_ref_add_impl(
+            &db,
+            b.id.clone(),
+            "worldview".into(),
+            b_gate.id.clone(),
+            b_chapter.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(novel_entity_ref_reorder_impl(
+            &db,
+            &b.id,
+            &b_chapter.id,
+            "worldview",
+            Some("location"),
+            &[b_ref.id.clone()],
+        )
+        .is_ok());
+    }
+
+    /// 小说概览统计（第三轮）：整表聚合口径、近 7 天窗口、目标有无时的展示前提。
+    #[test]
+    fn overview_stats_aggregate_and_hide_rate_without_goal() {
+        use crate::commands::project_workspace::{novel_chapter_list_impl, novel_chapter_save_content_impl};
+
+        let db = memdb();
+        let a = novel_project(&db, "小说统计");
+        // 概览只服务小说项目：用项目类型把「别的领域」挡在外面。
+        let other = other_project(&db, "非小说项目", "game");
+        let v1 = novel_volume_save_impl(&db, None, a.id.clone(), "第一卷".into(), None).unwrap();
+        let v2 = novel_volume_save_impl(&db, None, a.id.clone(), "第二卷".into(), None).unwrap();
+        let ch1 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(v1.id.clone()),
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        let ch2 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(v2.id.clone()),
+            "第二章".into(),
+            None,
+        )
+        .unwrap();
+        novel_chapter_save_content_impl(&db, &ch1.id, "林雷走进了山门。".into()).unwrap();
+        novel_chapter_save_content_impl(&db, &ch2.id, "后山的风很冷，他把斗篷拉紧。".into())
+            .unwrap();
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        save_character(&db, &a.id, "艾米", &[]);
+        novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "青云宗山门".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "location".into(),
+            "后山禁地".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+        novel_worldview_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            "faction".into(),
+            "青云宗".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .unwrap();
+
+        let words_of = |chapter_id: &str| -> i64 {
+            novel_chapter_list_impl(&db, &a.id)
+                .unwrap()
+                .into_iter()
+                .find(|row| row.id == chapter_id)
+                .map(|row| row.word_count)
+                .unwrap_or(0)
+        };
+        let ch1_words = words_of(&ch1.id);
+        let ch2_words = words_of(&ch2.id);
+        assert!(ch1_words > 0 && ch2_words > 0, "正文保存必须维护 word_count");
+
+        let stats = novel_overview_stats_impl(&db, &a.id).unwrap();
+        assert_eq!(stats.volumes, 2);
+        assert_eq!(stats.chapters, 2);
+        assert_eq!(stats.words, ch1_words + ch2_words, "总字数只做 word_count 汇总");
+        assert_eq!(stats.characters, 2);
+        assert_eq!(stats.locations, 2);
+        assert_eq!(stats.worldviews, 3);
+        let last = stats.last_chapter.as_ref().expect("应能取到最近编辑章节");
+        assert_eq!(last.title, "第二章");
+        assert_eq!(last.volume_title, "第二卷");
+        assert_eq!(stats.recent_chapters, 2);
+        assert_eq!(stats.recent_words, ch1_words + ch2_words);
+        // 未设置目标：不给完成率（`None` 会被前端渲染成「未设置目标」）。
+        assert!(stats.target_words.is_none());
+        assert!(stats.target_updated_at.is_none());
+
+        // 目标设置 / 更新 / 清除；设置后概览给出目标值，清除后回到未设置。
+        novel_project_goal_save_impl(&db, &a.id, 100_000).unwrap();
+        let with_goal = novel_overview_stats_impl(&db, &a.id).unwrap();
+        assert_eq!(with_goal.target_words, Some(100_000));
+        assert!(with_goal.target_updated_at.is_some());
+        novel_project_goal_save_impl(&db, &a.id, 0).unwrap();
+        assert!(novel_overview_stats_impl(&db, &a.id).unwrap().target_words.is_none());
+        // 越界目标被拒绝，不写入任何行。
+        assert!(novel_project_goal_save_impl(&db, &a.id, -1).is_err());
+        assert!(novel_project_goal_save_impl(&db, &a.id, 50_000_001).is_err());
+
+        // 近 7 天窗口：把第二章的 updated_at 推到 30 天前，它就不该再计入。
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE novel_chapters SET updated_at = '2026-01-01T08:00:00+08:00' WHERE id = ?1",
+                params![ch2.id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let windowed = novel_overview_stats_impl(&db, &a.id).unwrap();
+        assert_eq!(windowed.recent_chapters, 1);
+        assert_eq!(windowed.recent_words, ch1_words);
+        assert_eq!(windowed.words, ch1_words + ch2_words, "总字数不受时间窗口影响");
+
+        // 归档项目仍然可读概览，但不能再改目标。
+        workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
+        assert!(novel_overview_stats_impl(&db, &a.id).is_ok());
+        assert!(novel_project_goal_save_impl(&db, &a.id, 200_000).is_err());
+        workspace_project_set_status_impl(&db, &a.id, "active".into()).unwrap();
+
+        // 非小说项目、空 ID 一律拒绝：概览不能读到别的领域数据。
+        assert!(novel_overview_stats_impl(&db, &other.id).is_err());
+        assert!(novel_overview_stats_impl(&db, "  ").is_err());
+
+        // 空项目：所有计数为 0、没有最近章节，但不报错（前端据此显示空状态）。
+        let empty = novel_project(&db, "空小说");
+        let empty_stats = novel_overview_stats_impl(&db, &empty.id).unwrap();
+        assert_eq!(empty_stats.chapters, 0);
+        assert_eq!(empty_stats.words, 0);
+        assert!(empty_stats.last_chapter.is_none());
+        assert!(empty_stats.target_words.is_none());
+        let _ = hero.id;
+    }
+
+    /// v95 迁移：v94 库升级后历史引用完整保留，人物回填 on_stage、世界观回填空串，
+    /// 唯一约束、CHECK 白名单与外键完整性不变。
+    #[test]
+    fn v95_migration_preserves_entity_refs_and_backfills_appearance() {
+        use crate::db::{apply_migrations, MIGRATIONS};
+
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        let idx95 = MIGRATIONS
+            .iter()
+            .position(|(v, _)| *v == 95)
+            .expect("v95 必须登记进 MIGRATIONS");
+        apply_migrations(&conn, 0, &MIGRATIONS[..idx95]).unwrap();
+        let before: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert!(before < 95, "升级前版本应低于 95，实际 {before}");
+
+        let now = "2026-11-23T00:00:00+08:00";
+        conn.execute(
+            "INSERT INTO workspace_projects (id, name, kind, created_at, updated_at)
+             VALUES ('p1','小说 A','novel',?1,?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_volumes (id, project_id, title, sort_order, created_at, updated_at)
+             VALUES ('v1','p1','第一卷',0,?1,?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_chapters
+             (id, project_id, volume_id, title, content, word_count, sort_order, created_at, updated_at)
+             VALUES ('c1','p1','v1','第一章','',0,0,?1,?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_characters (id, project_id, name, created_at, updated_at)
+             VALUES ('ch1','p1','林雷',?1,?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_worldview_entries (id, project_id, kind, name, created_at, updated_at)
+             VALUES ('w1','p1','location','山门',?1,?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_entity_refs
+             (id, project_id, entity_type, entity_id, chapter_id, note, created_at)
+             VALUES ('r1','p1','character','ch1','c1','旧备注',?1)",
+            params![now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO novel_entity_refs
+             (id, project_id, entity_type, entity_id, chapter_id, note, created_at)
+             VALUES ('r2','p1','worldview','w1','c1','山门',?1)",
+            params![now],
+        )
+        .unwrap();
+
+        apply_migrations(&conn, before, MIGRATIONS).unwrap();
+        let after: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        // 其他领域会继续追加迁移号（如 v96），这里只要求本迁移已生效且不被回退。
+        assert!(after >= 95, "v95 必须已应用，实际 user_version = {after}");
+
+        let (appearance, order, note): (String, i64, String) = conn
+            .query_row(
+                "SELECT appearance_type, sort_order, note FROM novel_entity_refs WHERE id = 'r1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(appearance, "on_stage", "历史人物引用回填为实际出场");
+        assert_eq!(order, 0);
+        assert_eq!(note, "旧备注", "历史备注不得被迁移改写");
+        let world_appearance: String = conn
+            .query_row(
+                "SELECT appearance_type FROM novel_entity_refs WHERE id = 'r2'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(world_appearance, "", "世界观引用不使用人物出现类型");
+
+        // 唯一约束仍然生效。
+        assert!(conn
+            .execute(
+                "INSERT INTO novel_entity_refs
+                 (id, project_id, entity_type, entity_id, chapter_id, note, created_at,
+                  appearance_type, sort_order)
+                 VALUES ('r3','p1','character','ch1','c1','',?1,'on_stage',1)",
+                params![now],
+            )
+            .is_err());
+        // CHECK 白名单生效。
+        assert!(conn
+            .execute(
+                "INSERT INTO novel_entity_refs
+                 (id, project_id, entity_type, entity_id, chapter_id, note, created_at,
+                  appearance_type, sort_order)
+                 VALUES ('r4','p1','character','ch1','c1','',?1,'ghost',1)",
+                params![now],
+            )
+            .is_err());
+        // 外键完整性。
+        let violations: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(violations, 0, "迁移后不得产生外键违例");
+        // 新索引已建立。
+        let index_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'index' AND name = 'idx_novel_refs_chapter_order'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(index_count, 1);
     }
 }

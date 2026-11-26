@@ -5,11 +5,13 @@
 
 import { creativeInvoke } from "../ipc";
 import type {
+  AppearanceType,
   CharacterDraft,
   NovelChapterSummary,
   NovelCharacter,
   NovelCharacterRelation,
   NovelEntityRef,
+  NovelOverviewStats,
   NovelWorldviewEntry,
   RelationType,
   WorldviewDraft,
@@ -99,11 +101,14 @@ export function novelWorldviewList(
   kind?: WorldviewKind | null,
   query?: string | null,
 ) {
-  return creativeInvoke<{ entries: NovelWorldviewEntry[] }>("novel_worldview_list", {
-    projectId,
-    kind: kind ?? null,
-    query: query ?? null,
-  });
+  return creativeInvoke<{ entries: NovelWorldviewEntry[]; total: number }>(
+    "novel_worldview_list",
+    {
+      projectId,
+      kind: kind ?? null,
+      query: query ?? null,
+    },
+  );
 }
 
 export function novelWorldviewGet(id: string) {
@@ -132,15 +137,23 @@ export function novelWorldviewDelete(id: string) {
 
 // ── 章节引用 ──────────────────────────────────────────────────────────
 
+/**
+ * 引用列表：可按实体、章节或其组合筛选。
+ *
+ * 章节筛选用于「本章资料」检查器；服务端会校验章节确实属于该项目，
+ * 因此前端传错章节 ID 会得到明确错误而不是静默空列表。
+ */
 export function novelEntityRefList(
   projectId: string,
   entityType?: string | null,
   entityId?: string | null,
+  chapterId?: string | null,
 ) {
   return creativeInvoke<{ refs: NovelEntityRef[] }>("novel_entity_ref_list", {
     projectId,
     entityType: entityType ?? null,
     entityId: entityId ?? null,
+    chapterId: chapterId ?? null,
   });
 }
 
@@ -150,6 +163,8 @@ export function novelEntityRefAdd(input: {
   entityId: string;
   chapterId: string;
   note?: string | null;
+  appearanceType?: AppearanceType | null;
+  sortOrder?: number | null;
 }) {
   return creativeInvoke<{ reference: NovelEntityRef }>("novel_entity_ref_add", {
     projectId: input.projectId,
@@ -157,6 +172,25 @@ export function novelEntityRefAdd(input: {
     entityId: input.entityId,
     chapterId: input.chapterId,
     note: input.note ?? null,
+    appearanceType: input.appearanceType ?? null,
+    sortOrder: input.sortOrder ?? null,
+  });
+}
+
+/** 修改引用行（备注 / 人物出现类型 / 章节内排序）；不传的字段保持原值。 */
+export function novelEntityRefUpdate(input: {
+  id: string;
+  projectId: string;
+  note?: string | null;
+  appearanceType?: AppearanceType | null;
+  sortOrder?: number | null;
+}) {
+  return creativeInvoke<{ reference: NovelEntityRef }>("novel_entity_ref_update", {
+    id: input.id,
+    projectId: input.projectId,
+    note: input.note ?? null,
+    appearanceType: input.appearanceType ?? null,
+    sortOrder: input.sortOrder ?? null,
   });
 }
 
@@ -164,9 +198,60 @@ export function novelEntityRefDelete(id: string) {
   return creativeInvoke<{ ok: true }>("novel_entity_ref_delete", { id });
 }
 
+/**
+ * 整组重排章节引用：一次事务写入连续 `sortOrder`，返回提交后的真实顺序。
+ *
+ * 必须提交**完整分组**（人物组 / 地点组 / 某个世界观 kind 组），
+ * 后端会校验成员集合与每个 ID 的项目、章节、类型、kind 归属；
+ * 任何一项不合法都会整体回滚，前端不能只提交被拖动的两行。
+ */
+export function novelEntityRefReorder(input: {
+  projectId: string;
+  chapterId: string;
+  entityType: "character" | "worldview";
+  /** 世界观分组必填（location / faction / …）；人物分组必须为 null。 */
+  entityKind?: WorldviewKind | null;
+  orderedRefIds: string[];
+}) {
+  return creativeInvoke<{ refs: NovelEntityRef[] }>("novel_entity_ref_reorder", {
+    projectId: input.projectId,
+    chapterId: input.chapterId,
+    entityType: input.entityType,
+    entityKind: input.entityKind ?? null,
+    orderedRefIds: input.orderedRefIds,
+  });
+}
+
 /** 复用 v58 既有命令：章节摘要列表（引用选择器；不含正文）。 */
 export function novelChapterList(projectId: string) {
   return creativeInvoke<{ chapters: NovelChapterSummary[] }>("novel_chapter_list", {
     projectId,
+  });
+}
+
+/** 复用 v58 既有命令：卷列表（只用于拼 `卷名 / 章名` 标签）。 */
+export function novelVolumeList(projectId: string) {
+  return creativeInvoke<{
+    volumes: Array<{ id: string; projectId: string; title: string; sortOrder: number }>;
+  }>("novel_volume_list", { projectId });
+}
+
+// ── 小说概览（第三轮） ───────────────────────────────────────────────
+
+/**
+ * 小说项目概览统计：后端一次聚合，前端不遍历章节正文。
+ *
+ * `recentChapters/recentWords` 是「近 7 天有保存的章节及其当前字数」，
+ * 不是按日增量（本地没有该历史），界面文案必须写成「近 7 天更新」。
+ */
+export function novelOverviewStats(projectId: string) {
+  return creativeInvoke<NovelOverviewStats>("novel_overview_stats", { projectId });
+}
+
+/** 保存全书目标字数；传 0 表示清除目标（概览随即不显示完成率）。 */
+export function novelProjectGoalSave(projectId: string, targetWords: number) {
+  return creativeInvoke<{ ok: true }>("novel_project_goal_save", {
+    projectId,
+    targetWords,
   });
 }
