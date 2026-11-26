@@ -231,6 +231,7 @@ npm run cargo -- check --lib
 npm run cargo -- check --bins --tests
 # Finished dev profile, exit 0（覆盖应用 bin 与 tests，不包含 examples）
 # log: tmp/acceptance/development-workspace-round3/evidence/rust-check-bins-tests.log
+# final recheck: tmp/acceptance/development-workspace-round3/evidence/rust-check-bins-tests-final.log
 
 npm run arch:guard    # exit 0，报告模式：31 条报告 / 有效 10 / 例外 21；本轮未新增
 npm run arch:boundary # exit 0，features 文件 0 / 违规 0
