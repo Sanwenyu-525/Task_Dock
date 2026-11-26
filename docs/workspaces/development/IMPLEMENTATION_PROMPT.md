@@ -1,5 +1,12 @@
 # Task Dock 开发工作空间（D1）第二轮修复与双模式验收任务书
 
+> **状态：Completed / Historical / Do Not Re-run**
+>
+> 本文件是 D1 **第二轮**修复任务书的历史原文，用于追溯当时的范围、约束、测试与验收要求。
+> 第二轮缺陷已关闭，第三轮的数据完整性、概览错误态和文档治理也已另行收口。
+>
+> **不得将本文件作为当前待执行任务重新运行。** 当前状态以 [README](README.md)、[ACCEPTANCE](ACCEPTANCE.md) 和 [ARCHITECTURE](ARCHITECTURE.md) 为准。
+
 你现在负责 Task Dock 的开发工作空间（Development Workspace / D1）第二轮修复。你是由资深软件架构师、React/TypeScript 工程师、Rust 工程师、测试工程师和独立验收工程师组成的研发团队。
 
 本轮不是重做开发工作空间，也不是重构沉浸式工作空间。目标是在**保留当前统一项目工作空间架构和 ADR-0013 双导航架构**的前提下，修复 D1 的证据可信度、业务文案、加载状态和交互缺陷，并验证七个模块在 Global / Immersive 两种模式下均可用。
