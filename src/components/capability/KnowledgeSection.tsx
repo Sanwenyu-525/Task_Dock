@@ -110,6 +110,23 @@ export default function KnowledgeSection() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // ── 异步代次隔离（复用 useWorkspaceProjectContext 的思想，不新建全局 Store）──
+  // 作用域/项目切换即换代号；旧请求返回时只比对代次，不写新作用域的 state。
+  const listGenRef = useRef(0);
+  const docsGenRef = useRef(0);
+  const detailGenRef = useRef(0);
+  const searchGenRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /** 项目视图下的文档作用域；管理视图（all/global/unowned）保持全量管理权限。 */
+  const docProjectId = scope === "project" ? (activeProjectId ?? undefined) : undefined;
+
   const [kbDialog, setKbDialog] = useState<{ mode: "create" | "edit" } | null>(null);
   const [kbName, setKbName] = useState("");
   const [kbDescription, setKbDescription] = useState("");
@@ -136,6 +153,9 @@ export default function KnowledgeSection() {
   );
 
   const loadLists = useCallback(async (keepSelection = true) => {
+    const gen = listGenRef.current + 1;
+    listGenRef.current = gen;
+    const current = () => mountedRef.current && listGenRef.current === gen;
     setLoading(true);
     setError(null);
     try {
@@ -149,6 +169,8 @@ export default function KnowledgeSection() {
           scope === "project" ? (activeProjectId ?? undefined) : undefined,
         ),
       ]);
+      // 过期响应不得覆盖新作用域的列表（A → B → A 快速切换）。
+      if (!current()) return;
       setStats(nextStats);
       setBases(nextBases);
       setSelectedId((previous) => {
@@ -158,9 +180,10 @@ export default function KnowledgeSection() {
         return nextBases[0]?.id ?? null;
       });
     } catch (e) {
+      if (!current()) return;
       setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [scope, activeProjectId]);
 
@@ -175,21 +198,41 @@ export default function KnowledgeSection() {
     if (next !== scope) setScopeState(next);
   }, [activeProjectId, scope]);
 
+  // 作用域（scope + 项目）切换：立即清除不属于新作用域的文档、详情与搜索结果。
+  // 仅凭 document.hidden 或请求完成顺序都不够，必须由代次拒绝旧响应。
+  const docScopeKey = `${scope}:${docProjectId ?? ""}`;
+  useEffect(() => {
+    docsGenRef.current += 1;
+    detailGenRef.current += 1;
+    searchGenRef.current += 1;
+    setDocs([]);
+    setDocTotal(0);
+    setSelectedDoc(null);
+    setSearchResult(null);
+    setSelectedId(null);
+  }, [docScopeKey]);
+
   const loadDocs = useCallback(
     async (kbId: string, query: string, status: "" | KnowledgeDocStatus) => {
+      const gen = docsGenRef.current + 1;
+      docsGenRef.current = gen;
+      const current = () => mountedRef.current && docsGenRef.current === gen;
       try {
         const page = await capabilityDocumentList(kbId, {
           query: query.trim() || undefined,
           status: status || undefined,
           limit: 100,
+          projectId: docProjectId,
         });
+        if (!current()) return;
         setDocs(page.documents);
         setDocTotal(page.total);
       } catch (e) {
+        if (!current()) return;
         setError(errorMessage(e));
       }
     },
-    [],
+    [docProjectId],
   );
 
   useEffect(() => {
@@ -212,17 +255,29 @@ export default function KnowledgeSection() {
       setDocTotal(0);
       return;
     }
+    // 选中对象或查询条件变化：作废在途搜索，避免旧结果落到新选择上。
+    searchGenRef.current += 1;
     setSearchResult(null);
     void loadDocs(selectedId, docQuery, docStatus);
   }, [selectedId, docQuery, docStatus, loadDocs]);
 
-  const selectDoc = useCallback(async (id: string) => {
-    try {
-      setSelectedDoc(await capabilityDocumentGet(id));
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }, []);
+  const selectDoc = useCallback(
+    async (id: string) => {
+      const gen = detailGenRef.current + 1;
+      detailGenRef.current = gen;
+      const current = () => mountedRef.current && detailGenRef.current === gen;
+      try {
+        const detail = await capabilityDocumentGet(id, docProjectId);
+        // 旧请求不得覆盖当前选择（快速点选 / 切换作用域）。
+        if (!current()) return;
+        setSelectedDoc(detail);
+      } catch (e) {
+        if (!current()) return;
+        setError(errorMessage(e));
+      }
+    },
+    [docProjectId],
+  );
 
   // 全局搜索「知识」结果：一次性定位到对应知识库与文档。
   const pendingLocate = useGlobalSearchStore((s) => s.pendingLocate);
@@ -244,16 +299,24 @@ export default function KnowledgeSection() {
       await loadDocs(selectedId, "", docStatus);
       return;
     }
+    const gen = searchGenRef.current + 1;
+    searchGenRef.current = gen;
+    const current = () => mountedRef.current && searchGenRef.current === gen;
     setBusy(true);
     setError(null);
     try {
-      setSearchResult(
-        await capabilityKnowledgeSearch(query, { kbIds: [selectedId], limit: 50 }),
-      );
+      const page = await capabilityKnowledgeSearch(query, {
+        kbIds: [selectedId],
+        projectId: docProjectId,
+        limit: 50,
+      });
+      if (!current()) return;
+      setSearchResult(page);
     } catch (e) {
+      if (!current()) return;
       setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   }
 
@@ -533,6 +596,7 @@ export default function KnowledgeSection() {
         linkKind,
         linkId.trim(),
         linkLabel.trim(),
+        docProjectId,
       );
       setSelectedDoc({ ...selectedDoc, links });
       setLinkId("");

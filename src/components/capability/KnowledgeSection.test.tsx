@@ -127,6 +127,24 @@ function resetMocks() {
 beforeEach(resetMocks);
 afterEach(cleanup);
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+function page(documents: (typeof indexedDoc)[]) {
+  return {
+    documents,
+    total: documents.length,
+    offset: 0,
+    limit: 100,
+    hasMore: false,
+  };
+}
+
 describe("KnowledgeSection", () => {
   it("创建 personal 知识库时不绑定项目/工作区", async () => {
     render(<KnowledgeSection />);
@@ -215,7 +233,7 @@ describe("KnowledgeSection", () => {
   it("失败文档展示诊断原因，重建与删除调用真实命令", async () => {    render(<KnowledgeSection />);
     await screen.findByText("丢失.md");
     fireEvent.click(screen.getByText("丢失.md"));
-    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledWith("d2"));
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledWith("d2", undefined));
     expect(await screen.findByText("[source_missing] 原始文件不存在")).toBeTruthy();
     expect(screen.getAllByText("索引失败").length).toBeGreaterThan(0);
 
@@ -260,5 +278,94 @@ describe("KnowledgeSection", () => {
     await waitFor(() =>
       expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "unowned", undefined),
     );
+  });
+
+  it("作用域切换后旧列表响应不覆盖新列表", async () => {
+    const stale = deferred<(typeof base)[]>();
+    api.capabilityKbList.mockImplementationOnce(() => stale.promise);
+    render(<KnowledgeSection />);
+
+    api.capabilityKbList.mockResolvedValueOnce([
+      { ...base, id: "g1", name: "全局库", ownership: "global" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await screen.findAllByText("全局库");
+
+    // 第一个（旧作用域）请求迟到：不得把旧列表写回新作用域。
+    stale.resolve([{ ...base, id: "old", name: "旧库", ownership: "global" }]);
+    await waitFor(() => expect(screen.queryByText("旧库")).toBeNull());
+    expect(screen.getAllByText("全局库").length).toBeGreaterThan(0);
+  });
+
+  it("快速切换知识库时旧的文档请求不覆盖新选择", async () => {
+    const kb1 = { ...base, id: "kb1", name: "库一" };
+    const kb2 = { ...base, id: "kb2", name: "库二" };
+    api.capabilityKbList.mockResolvedValue([kb1, kb2]);
+    const doc1 = { ...indexedDoc, id: "d1", kbId: "kb1", title: "一文档" };
+    const doc2 = { ...indexedDoc, id: "d2", kbId: "kb2", title: "二文档" };
+    api.capabilityDocumentList.mockImplementation(async (kbId: string) =>
+      page([kbId === "kb1" ? doc1 : doc2]),
+    );
+    render(<KnowledgeSection />);
+    await screen.findByText("一文档");
+
+    // 切到库二：请求挂起；随后切回库一，库一的响应先到。
+    const pending = deferred<ReturnType<typeof page>>();
+    api.capabilityDocumentList.mockImplementationOnce(() => pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: /库二/ }));
+    await waitFor(() =>
+      expect(api.capabilityDocumentList).toHaveBeenLastCalledWith(
+        "kb2",
+        expect.objectContaining({ projectId: undefined }),
+      ),
+    );
+    api.capabilityDocumentList.mockResolvedValueOnce(page([doc1]));
+    fireEvent.click(screen.getByRole("button", { name: /库一/ }));
+    await screen.findByText("一文档");
+
+    pending.resolve(page([doc2]));
+    await waitFor(() => expect(screen.queryByText("二文档")).toBeNull());
+    expect(screen.getByText("一文档")).toBeTruthy();
+  });
+
+  it("快速点选文档时旧详情响应不覆盖当前选择", async () => {
+    const doc1 = { ...indexedDoc, id: "d1", title: "文档一" };
+    const doc2 = { ...indexedDoc, id: "d2", title: "文档二" };
+    api.capabilityDocumentList.mockResolvedValue(page([doc1, doc2]));
+    const detail = (doc: typeof indexedDoc, content: string) => ({
+      ...doc,
+      content,
+      truncated: false,
+      links: [],
+    });
+    api.capabilityDocumentGet.mockImplementation(async (id: string) =>
+      id === "d1" ? detail(doc1, "正文一") : detail(doc2, "正文二"),
+    );
+    render(<KnowledgeSection />);
+    await screen.findByText("文档一");
+
+    const pending = deferred<ReturnType<typeof detail>>();
+    api.capabilityDocumentGet.mockImplementationOnce(() => pending.promise);
+    fireEvent.click(screen.getByText("文档一"));
+    api.capabilityDocumentGet.mockResolvedValueOnce(detail(doc2, "正文二"));
+    fireEvent.click(screen.getByText("文档二"));
+    await screen.findByText("正文二");
+
+    pending.resolve(detail(doc1, "正文一"));
+    await waitFor(() => expect(screen.queryByText("正文一")).toBeNull());
+    expect(screen.getByText("正文二")).toBeTruthy();
+  });
+
+  it("作用域切换立即清除不属于新作用域的文档与详情", async () => {
+    render(<KnowledgeSection />);
+    await screen.findByText("丢失.md");
+    fireEvent.click(screen.getByText("丢失.md"));
+    await screen.findAllByText("正文");
+
+    // 新作用域没有知识库：清空后不应被旧文档重新填充。
+    api.capabilityKbList.mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await waitFor(() => expect(screen.queryAllByText("正文")).toHaveLength(0));
+    expect(screen.queryByText("丢失.md")).toBeNull();
   });
 });

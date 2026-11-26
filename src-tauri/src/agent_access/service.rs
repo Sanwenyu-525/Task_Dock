@@ -1500,7 +1500,7 @@ fn doc_out(db: &Db, detail: kb::KnowledgeDocumentDetail) -> AppResult<KnowledgeD
 
 pub fn get_knowledge(db: &Db, principal: &Principal, id: &str) -> AppResult<KnowledgeDoc> {
     // 先读文档取真实知识库归属，再按知识库授权判定（资源级，不是前端过滤）。
-    let detail = kb::get_document_impl(db, id)?;
+    let detail = kb::get_document_impl(db, id, None)?;
     let kb_id = detail.document.kb_id.clone();
     match authorized_knowledge_base_ids(db, principal)? {
         None => {}
@@ -1645,7 +1645,7 @@ pub fn create_knowledge_guarded(
             }
         }
     };
-    let detail = kb::get_document_impl(db, &doc_id)?;
+    let detail = kb::get_document_impl(db, &doc_id, None)?;
     let revision = match created_revision {
         Some(revision) => revision,
         // 重复内容：既有文档没有新写入，回读当前有效版本，不额外推进。
@@ -1790,7 +1790,7 @@ pub fn update_knowledge_guarded(
             });
         }
     }
-    let detail = kb::get_document_impl(db, id)?;
+    let detail = kb::get_document_impl(db, id, None)?;
     let project_id = knowledge_project_id(db, &detail.document.kb_id);
     store::log_activity(
         db,

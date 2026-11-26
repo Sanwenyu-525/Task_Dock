@@ -2496,6 +2496,301 @@ fn task_context_uses_project_binding_and_skills() {
     assert_eq!(cross.message, missing.message);
 }
 
+/// 能力中心作用域夹具：B 的私有知识库 + 多项目关联任务（配合 `seed_capability_fixture`）。
+fn seed_scope_extras(db: &Db) {
+    let now = "2026-11-18T00:00:00Z";
+    db.with_conn(|conn| {
+        for id in ["t-b", "t-multi"] {
+            conn.execute(
+                "INSERT INTO tasks(id,title,description,priority,status,category,tags,advance_minutes,created_at,updated_at) \
+                 VALUES(?1,?1,'',2,'pending','','[]',0,?2,?2)",
+                rusqlite::params![id, now],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES('ws-b','t-b',?1)",
+            [now],
+        )?;
+        for project in ["ws-a", "ws-b"] {
+            conn.execute(
+                "INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES(?1,'t-multi',?2)",
+                rusqlite::params![project, now],
+            )?;
+        }
+        conn.execute(
+            "INSERT INTO knowledge_bases(id,name,description,kind,project_id,created_at,updated_at) \
+             VALUES('kb-b','B 私有','','project','ws-b',?1,?1)",
+            [now],
+        )?;
+        conn.execute(
+            "INSERT INTO knowledge_documents(id,kb_id,title,source_kind,source_mode,source_path,mime,size_bytes,content,content_hash,status,error,chunk_count,indexed_at,created_at,updated_at) \
+             VALUES('doc-b','kb-b','B 设定.md','file','reference','D:\\\\b\\\\setting.md','text/markdown',11,'Beta 项目私有','hash-b','indexed','',1,?1,?1,?1)",
+            [now],
+        )?;
+        conn.execute(
+            "INSERT INTO knowledge_chunks(doc_id,kb_id,ordinal,start_offset,content) \
+             VALUES('doc-b','kb-b',0,0,'Beta 项目私有')",
+            [],
+        )?;
+        Ok::<_, crate::error::AppError>(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn project_context_profile_rejects_cross_project_bindings() {
+    let db = memdb();
+    let (project_a, _project_b) = seed_capability_fixture(&db);
+    seed_scope_extras(&db);
+    let save = |project: Option<&str>, kb_ids: Vec<String>, task_ids: Vec<String>| {
+        crate::capability::context::save_impl(
+            &db,
+            crate::capability::context::ContextInput {
+                id: None,
+                name: "作用域上下文".into(),
+                description: String::new(),
+                project_id: project.map(str::to_string),
+                config: crate::capability::context::ContextConfig {
+                    kb_ids,
+                    task_ids,
+                    ..Default::default()
+                },
+            },
+        )
+    };
+
+    // 6) Profile A 绑定 B 的私有知识库：保存被拒绝。
+    let err = save(Some(project_a.as_str()), vec!["kb-b".into()], Vec::new()).unwrap_err();
+    assert!(err.to_string().contains("其他项目"), "{err}");
+    // 7) Profile A 绑定属于 B 的任务：保存被拒绝。
+    let err = save(Some(project_a.as_str()), Vec::new(), vec!["t-b".into()]).unwrap_err();
+    assert!(err.to_string().contains("当前项目"), "{err}");
+    // 8) 全局 Context 不能绑定项目私有知识。
+    let err = save(None, vec!["kb-a".into()], Vec::new()).unwrap_err();
+    assert!(err.to_string().contains("全局"), "{err}");
+
+    // 装配阶段重新判定：直接写入历史配置（Profile A 绑定 B 的库），必须拒绝装配。
+    let now = "2026-11-18T00:00:00Z";
+    let legacy = serde_json::to_string(&crate::capability::context::ContextConfig {
+        kb_ids: vec!["kb-b".into()],
+        ..Default::default()
+    })
+    .unwrap();
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at) \
+             VALUES('legacy-a','旧配置','','ws-a',?1,?2,?2)",
+            rusqlite::params![legacy, now],
+        )?;
+        conn.execute(
+            "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at) \
+             VALUES('legacy-global','旧全局','',NULL,?1,?2,?2)",
+            rusqlite::params![legacy, now],
+        )?;
+        Ok::<_, crate::error::AppError>(())
+    })
+    .unwrap();
+    assert!(crate::capability::context::assemble_impl(
+        &db,
+        Some("legacy-a"),
+        None,
+        None,
+        None,
+        None,
+        None
+    )
+    .is_err());
+    assert!(
+        crate::capability::context::assemble_impl(
+            &db,
+            Some("legacy-global"),
+            None,
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err(),
+        "全局 Context 不得装配项目私有知识"
+    );
+}
+
+#[test]
+fn task_context_project_rw_requires_matching_project_grant() {
+    let db = memdb();
+    let (project_a, project_b) = seed_capability_fixture(&db);
+    seed_scope_extras(&db);
+    let (agent, _) = make_agent(&db, "ctx-rw", "project_rw");
+    crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
+    // 只授予 A；B 没有 Grant。
+    crate::mcp::auth::grant_project(&db, &agent.row_id, &project_a).unwrap();
+    let ctx = ctx_for(&db, &agent);
+
+    // 1) 有 A Grant，读取 A 成功。
+    let ok = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-ctx", "query": "Alpha" }),
+    );
+    assert_eq!(ok["projectId"], project_a);
+    assert!(ok["bundle"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|section| section["kind"] == "knowledge"));
+
+    // 2) 有 A Grant、无 B Grant，读取 B 被拒绝。
+    let denied = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-b" }),
+    );
+    let missing = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "no-such-task" }),
+    );
+    assert_eq!(denied.message, missing.message, "无权访问不得泄露任务存在性");
+
+    // 4) 指定 project_id 但任务未关联该项目：拒绝且同文案。
+    let mismatch = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-ctx", "project_id": project_b }),
+    );
+    assert_eq!(mismatch.message, missing.message);
+
+    // 任务关联 B、但项目无 Grant：即使显式指定也拒绝。
+    let no_grant = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-b", "project_id": project_b }),
+    );
+    assert_eq!(no_grant.message, missing.message);
+}
+
+#[test]
+fn task_context_never_picks_a_project_silently_when_multiple_links() {
+    let db = memdb();
+    let (project_a, project_b) = seed_capability_fixture(&db);
+    seed_scope_extras(&db);
+    let (agent, _) = make_agent(&db, "ctx-multi", "project_rw");
+    crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
+    crate::mcp::auth::grant_project(&db, &agent.row_id, &project_a).unwrap();
+    crate::mcp::auth::grant_project(&db, &agent.row_id, &project_b).unwrap();
+    let ctx = ctx_for(&db, &agent);
+
+    // 5) 任务关联 A、B，未指定项目时不得静默取第一个。
+    let ambiguous = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-multi" }),
+    );
+    assert!(
+        ambiguous.message.contains("显式指定"),
+        "应要求显式项目: {}",
+        ambiguous.message
+    );
+
+    // 显式指定后按该项目装配，且只带该项目的知识。
+    let ok = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-multi", "project_id": project_b, "query": "Beta" }),
+    );
+    assert_eq!(ok["projectId"], project_b);
+    let knowledge = ok["bundle"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["kind"] == "knowledge");
+    assert!(knowledge.is_some(), "B 的项目库应进入装配");
+}
+
+#[test]
+fn task_context_readonly_keeps_global_read_semantics() {
+    let db = memdb();
+    let (project_a, project_b) = seed_capability_fixture(&db);
+    seed_scope_extras(&db);
+    let agent = db
+        .with_conn(|conn| crate::mcp::auth::find_active_agent_by_row_id(conn, "row-a"))
+        .unwrap()
+        .unwrap();
+    crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
+    let ctx = ctx_for(&db, &agent);
+
+    // 3) readonly 维持既有全局只读语义：不逐项目 Grant，单项目任务可读。
+    let ok_a = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-ctx", "query": "Alpha" }),
+    );
+    assert_eq!(ok_a["projectId"], project_a);
+    let ok_b = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-b", "query": "Beta" }),
+    );
+    assert_eq!(ok_b["projectId"], project_b);
+
+    // 多项目任务仍必须显式选择，不能按 first() 猜。
+    let ambiguous = rpc_err(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-multi" }),
+    );
+    assert!(ambiguous.message.contains("显式指定"));
+    let explicit = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-multi", "project_id": project_a, "query": "Alpha" }),
+    );
+    assert_eq!(explicit["projectId"], project_a);
+}
+
+#[test]
+fn task_context_profile_project_id_reaches_assembly() {
+    let db = memdb();
+    let (project_a, _project_b) = seed_capability_fixture(&db);
+    seed_scope_extras(&db);
+    let profile = crate::capability::context::save_impl(
+        &db,
+        crate::capability::context::ContextInput {
+            id: None,
+            name: "A 项目上下文".into(),
+            description: String::new(),
+            project_id: Some(project_a.clone()),
+            config: crate::capability::context::ContextConfig {
+                kb_ids: vec!["kb-a".into()],
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap();
+    let agent = db
+        .with_conn(|conn| crate::mcp::auth::find_active_agent_by_row_id(conn, "row-a"))
+        .unwrap()
+        .unwrap();
+    crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
+    crate::mcp::permissions::grant(&db, &agent.row_id, "skills.read", "").unwrap();
+    let ctx = ctx_for(&db, &agent);
+
+    // Profile 绑定的是项目私有知识库：只有 project_id 真正传到装配层才可能成功；
+    // 丢失项目身份会被全局作用域拒绝。
+    let ok = call_ok(
+        &ctx,
+        "taskdock_get_task_context",
+        json!({ "task_id": "t-ctx", "query": "Alpha" }),
+    );
+    assert_eq!(ok["contextProfileId"], profile.id);
+    assert_eq!(ok["projectId"], project_a);
+    assert!(ok["bundle"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|section| section["kind"] == "knowledge"));
+}
+
 // ── Agent 操作生命周期（v86）──────────────────────────────────────
 
 /// 写工具：一次真实写入只产生一条 committed 操作；幂等重放不新建操作。

@@ -5,7 +5,8 @@
 //!
 //! 权限与过滤：
 //! - 列表/读取 Skill 需要 `skills.read` 全局授权；
-//! - 任务上下文需要 `knowledge.read` 全局授权；
+//! - 任务上下文需要 `knowledge.read` 全局授权；`project_rw` 还必须持有目标项目 Grant，
+//!   `readonly` 保持既有全局只读语义（不逐项目授权）；
 //! - Skill 必须 enabled、未 missing，且作用域匹配当前项目/工作区/Agent；
 //! - 上下文只使用项目绑定的知识库与适用 Skill，不自动读取全部知识库；
 //! - MCP 工具只列出元数据，不在本工具内执行。
@@ -48,7 +49,7 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_get_task_context",
-            description: "为指定任务装配上下文包（项目规则 + 当前任务 + 项目绑定知识 + 适用 Skill + 允许的 MCP 工具元数据），有字符上限与来源清单。需要 knowledge.read 全局授权。",
+            description: "为指定任务装配上下文包（项目规则 + 当前任务 + 项目绑定知识 + 适用 Skill + 允许的 MCP 工具元数据），有字符上限与来源清单。需要 knowledge.read 全局授权；scope=project_rw 时还必须持有目标项目 Grant，任务关联多个项目时需显式指定 project_id。",
             input_schema: schema(
                 json!({
                     "task_id": { "type": "string" },
@@ -224,42 +225,88 @@ pub(crate) fn call(
             let task = ctx
                 .db
                 .with_read(|conn| {
-                    conn.query_row(
-                        "SELECT title, description, status FROM tasks WHERE id=?1",
-                        [&task_id],
-                        |r| {
-                            Ok((
-                                r.get::<_, String>(0)?,
-                                r.get::<_, String>(1)?,
-                                r.get::<_, String>(2)?,
-                            ))
-                        },
-                    )
-                    .optional()
-                    .map_err(AppError::from)
-                })
-                .map_err(ToolError::Failed)?;
-            let Some((title, description, status)) = task else {
-                return Err(ToolError::Authz(UNAVAILABLE.into()));
-            };
-            let linked_projects: Vec<String> = ctx
-                .db
-                .with_read(|conn| {
+                    let task = conn
+                        .query_row(
+                            "SELECT title, description, status FROM tasks WHERE id=?1",
+                            [&task_id],
+                            |r| {
+                                Ok((
+                                    r.get::<_, String>(0)?,
+                                    r.get::<_, String>(1)?,
+                                    r.get::<_, String>(2)?,
+                                ))
+                            },
+                        )
+                        .optional()?;
+                    let Some((title, description, status)) = task else {
+                        return Ok(None);
+                    };
                     let mut stmt = conn.prepare(
                         "SELECT project_id FROM workspace_task_links WHERE task_id=?1 ORDER BY created_at",
                     )?;
                     let rows = stmt.query_map([&task_id], |r| r.get::<_, String>(0))?;
-                    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+                    let projects = rows.collect::<Result<Vec<_>, _>>()?;
+                    Ok::<_, AppError>(Some((title, description, status, projects)))
                 })
-                .map_err(ToolError::Failed)?;
-            let project_id = match requested_project {
+                .map_err(ToolError::Failed)?
+                .ok_or_else(|| ToolError::Authz(UNAVAILABLE.into()))?;
+            let (title, description, status, linked_projects) = task;
+
+            // 项目选择：先校验任务关联，再校验项目 Grant；任何失败都使用统一文案，
+            // 不泄露任务/项目是否存在。
+            let project_id: Option<String> = match requested_project {
                 Some(requested) => {
-                    if !linked_projects.contains(&requested) {
+                    if !linked_projects.iter().any(|p| p == &requested) {
                         return Err(ToolError::Authz(UNAVAILABLE.into()));
                     }
+                    ctx.db
+                        .with_read(|conn| {
+                            crate::agent_access::permissions::ensure_project_grant(
+                                conn,
+                                &ctx.agent.row_id,
+                                &requested,
+                                ctx.agent.scope,
+                            )
+                        })
+                        .map_err(|_| ToolError::Authz(UNAVAILABLE.into()))?;
                     Some(requested)
                 }
-                None => linked_projects.first().cloned(),
+                None => {
+                    if linked_projects.is_empty() {
+                        // 全局任务：没有项目私有数据，允许按全局上下文装配。
+                        None
+                    } else {
+                        let authorized = ctx
+                            .db
+                            .with_read(|conn| {
+                                let mut out = Vec::new();
+                                for project in &linked_projects {
+                                    if crate::agent_access::permissions::ensure_project_grant(
+                                        conn,
+                                        &ctx.agent.row_id,
+                                        project,
+                                        ctx.agent.scope,
+                                    )
+                                    .is_ok()
+                                    {
+                                        out.push(project.clone());
+                                    }
+                                }
+                                Ok::<_, AppError>(out)
+                            })
+                            .map_err(ToolError::Failed)?;
+                        match authorized.len() {
+                            0 => return Err(ToolError::Authz(UNAVAILABLE.into())),
+                            1 => Some(authorized[0].clone()),
+                            // 多个合法候选时不得静默取第一个：必须由调用方明确项目。
+                            _ => {
+                                return Err(ToolError::Authz(
+                                    "任务关联多个已授权项目，请显式指定 project_id".into(),
+                                ))
+                            }
+                        }
+                    }
+                }
             };
 
             let profile = match &project_id {
@@ -331,10 +378,15 @@ pub(crate) fn call(
                 config.task_ids.push(task_id.clone());
             }
             let assemble_query = query.as_deref().unwrap_or(&title);
+            // Profile 的项目身份必须一直传到装配层：不能把 config 当临时配置后丢失
+            // project_id，否则装配会退化为「全局」并可能读到项目私有内容。
             let bundle = context::assemble_impl(
                 &ctx.db,
                 None,
                 Some(config),
+                project_id.as_deref(),
+                // 真实 Agent 身份：agent 级 Skill 只对当前 Agent 可见。
+                Some(&ctx.agent.row_id),
                 Some(assemble_query),
                 Some(max_chars),
             )

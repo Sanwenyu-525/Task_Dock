@@ -69,8 +69,12 @@ pub fn capability_kb_list(
 }
 
 #[tauri::command]
-pub fn capability_kb_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<KnowledgeBaseDetail> {
-    knowledge::get_base_impl(&db, &id)
+pub fn capability_kb_get(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    project_id: Option<String>,
+) -> AppResult<KnowledgeBaseDetail> {
+    knowledge::get_base_impl(&db, &id, project_id.as_deref())
 }
 
 #[tauri::command]
@@ -119,6 +123,7 @@ pub fn capability_document_list(
     source_kind: Option<String>,
     offset: Option<usize>,
     limit: Option<usize>,
+    project_id: Option<String>,
 ) -> AppResult<DocumentPage> {
     knowledge::list_documents_impl(
         &db,
@@ -128,6 +133,7 @@ pub fn capability_document_list(
         source_kind.as_deref(),
         offset.unwrap_or(0),
         limit.unwrap_or(50),
+        project_id.as_deref(),
     )
 }
 
@@ -135,8 +141,9 @@ pub fn capability_document_list(
 pub fn capability_document_get(
     db: State<'_, Arc<Db>>,
     id: String,
+    project_id: Option<String>,
 ) -> AppResult<KnowledgeDocumentDetail> {
-    knowledge::get_document_impl(&db, &id)
+    knowledge::get_document_impl(&db, &id, project_id.as_deref())
 }
 
 #[tauri::command]
@@ -263,6 +270,7 @@ pub fn capability_knowledge_link_add(
     target_kind: String,
     target_id: String,
     label: Option<String>,
+    project_id: Option<String>,
 ) -> AppResult<Vec<KnowledgeLink>> {
     knowledge::add_link_impl(
         &db,
@@ -270,6 +278,7 @@ pub fn capability_knowledge_link_add(
         &target_kind,
         &target_id,
         label.as_deref().unwrap_or(""),
+        project_id.as_deref(),
     )
 }
 
@@ -295,8 +304,9 @@ pub fn capability_knowledge_backlinks(
     db: State<'_, Arc<Db>>,
     target_kind: String,
     target_id: String,
+    project_id: Option<String>,
 ) -> AppResult<Vec<KnowledgeBacklink>> {
-    knowledge::backlinks_impl(&db, &target_kind, &target_id)
+    knowledge::backlinks_impl(&db, &target_kind, &target_id, project_id.as_deref())
 }
 
 // ── Skill ─────────────────────────────────────────────────────────
@@ -532,10 +542,20 @@ pub fn capability_context_assemble(
     db: State<'_, Arc<Db>>,
     id: Option<String>,
     config: Option<ContextConfig>,
+    project_id: Option<String>,
     query: Option<String>,
     max_chars: Option<usize>,
 ) -> AppResult<ContextBundle> {
-    context::assemble_impl(&db, id.as_deref(), config, query.as_deref(), max_chars)
+    context::assemble_impl(
+        &db,
+        id.as_deref(),
+        config,
+        project_id.as_deref(),
+        // UI 预览没有 Agent 身份：agent 级 Skill 不进入预览。
+        None,
+        query.as_deref(),
+        max_chars,
+    )
 }
 
 // ── 配方 ───────────────────────────────────────────────────────────

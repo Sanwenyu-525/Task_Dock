@@ -570,6 +570,48 @@ const BASE_COLUMNS: &str = "kb.id, kb.name, kb.description, kb.kind, kb.project_
     (SELECT COUNT(*) FROM knowledge_documents d WHERE d.kb_id = kb.id AND d.status = 'failed'), \
     kb.created_at, kb.updated_at";
 
+/// 项目视图下的知识库可见范围（列表 / 详情共用同一口径）：
+///
+/// 1. 归属该项目的知识库（含旧 `workspace` 绑定）；
+/// 2. 全局知识库中**被明确关联到该项目**的文档来源。
+///
+/// `knowledge_links` 是资源关联，不是权限授权：其他项目的私有知识库即使有一条
+/// 文档被关联到本项目，也不能整库进入项目视图（P1 跨项目泄露根因）。
+fn project_kb_visibility(kb_alias: &str, project_param: usize) -> String {
+    let p = project_param;
+    format!(
+        "({kb}.project_id = ?{p} OR {kb}.workspace_id = ?{p} OR (\
+           {kb}.kind = 'personal' AND {kb}.project_id IS NULL AND {kb}.workspace_id IS NULL \
+           AND EXISTS(SELECT 1 FROM knowledge_links l JOIN knowledge_documents d ON d.id = l.doc_id \
+                      WHERE l.target_kind = 'project' AND l.target_id = ?{p} AND d.kb_id = {kb}.id)))",
+        kb = kb_alias,
+        p = p
+    )
+}
+
+/// 单篇文档在项目视图下的可见范围（文档列表 / 详情 / 检索 / 反向链接共用）：
+///
+/// 1. 所属知识库归属该项目；
+/// 2. 所属知识库是全局库，且该文档被明确关联到该项目。
+///
+/// 其他项目私有库中的文档**即使被关联**也不可见——关联不等于授权。
+pub(crate) fn project_doc_visibility(doc_alias: &str, kb_alias: &str, project_param: usize) -> String {
+    let p = project_param;
+    format!(
+        "({kb}.project_id = ?{p} OR {kb}.workspace_id = ?{p} OR (\
+           {kb}.kind = 'personal' AND {kb}.project_id IS NULL AND {kb}.workspace_id IS NULL \
+           AND EXISTS(SELECT 1 FROM knowledge_links l WHERE l.doc_id = {doc}.id \
+                      AND l.target_kind = 'project' AND l.target_id = ?{p})))",
+        doc = doc_alias,
+        kb = kb_alias,
+        p = p
+    )
+}
+
+fn normalize_project_ref<'a>(project_id: Option<&'a str>) -> Option<&'a str> {
+    project_id.map(str::trim).filter(|v| !v.is_empty())
+}
+
 fn row_to_doc(row: &rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeDocument> {
     Ok(KnowledgeDocument {
         id: row.get(0)?,
@@ -593,10 +635,34 @@ fn row_to_doc(row: &rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeDocument> {
 const DOC_COLUMNS: &str = "id, kb_id, title, source_kind, source_mode, source_path, mime, \
     size_bytes, content_hash, status, error, chunk_count, indexed_at, created_at, updated_at";
 
+/// 带表别名的文档列（顺序必须与 [`row_to_doc`] 的索引一致）。
+fn doc_columns(alias: &str) -> String {
+    DOC_COLUMNS
+        .split(", ")
+        .map(|column| format!("{alias}.{column}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn read_base(conn: &Connection, id: &str) -> AppResult<KnowledgeBase> {
     conn.query_row(
         &format!("SELECT {BASE_COLUMNS} FROM knowledge_bases kb WHERE kb.id = ?1"),
         [id],
+        row_to_base,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("知识库不存在: {id}")))
+}
+
+/// 项目视图下读取知识库：不可见与不存在使用同一文案，避免泄露存在性。
+fn read_base_scoped(conn: &Connection, id: &str, project: &str) -> AppResult<KnowledgeBase> {
+    conn.query_row(
+        &format!(
+            "SELECT {BASE_COLUMNS} FROM knowledge_bases kb \
+             WHERE kb.id = ?1 AND {}",
+            project_kb_visibility("kb", 2)
+        ),
+        params![id, project],
         row_to_base,
     )
     .optional()?
@@ -652,7 +718,9 @@ pub fn list_bases_impl(db: &Db, query: Option<&str>, kind: Option<&str>) -> AppR
 /// 按作用域列出知识库（规范 §9.4 / §9.5）：管理全量、全局、项目、未归属是四种查询意图。
 ///
 /// 项目视图必须显式传 `project_id`：返回「该项目拥有（含旧 workspace 绑定）」以及
-/// 「有文档明确关联到该项目」的知识库；其他项目的私有知识库不会出现在结果里。
+/// 「全局知识库中确有文档明确关联到该项目」的知识库。
+///
+/// 其他项目的私有知识库**不会**因为一条文档关联就整库出现在结果里：关联不是授权。
 pub fn list_bases_scoped_impl(
     db: &Db,
     query: Option<&str>,
@@ -687,11 +755,8 @@ pub fn list_bases_scoped_impl(
                AND kb.project_id IS NULL AND kb.workspace_id IS NULL",
         ),
         "project" => {
-            sql.push_str(
-                " AND (kb.project_id = ?3 OR kb.workspace_id = ?3 OR EXISTS( \
-                    SELECT 1 FROM knowledge_links l JOIN knowledge_documents d ON d.id = l.doc_id \
-                    WHERE l.target_kind = 'project' AND l.target_id = ?3 AND d.kb_id = kb.id))",
-            );
+            sql.push_str(" AND ");
+            sql.push_str(&project_kb_visibility("kb", 3));
             values.push(Box::new(project.unwrap_or_default().to_string()));
         }
         _ => {}
@@ -705,13 +770,28 @@ pub fn list_bases_scoped_impl(
     })
 }
 
-pub fn get_base_impl(db: &Db, id: &str) -> AppResult<KnowledgeBaseDetail> {    db.with_read(|conn| {
-        let base = read_base(conn, id)?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {DOC_COLUMNS} FROM knowledge_documents WHERE kb_id = ?1 \
-             ORDER BY updated_at DESC, id LIMIT 20"
-        ))?;
-        let rows = stmt.query_map([id], row_to_doc)?;
+/// 知识库详情。`project_id` 非空时按项目视图过滤：
+/// 全局库只返回明确关联到该项目的文档，其他项目私有库直接不可见。
+pub fn get_base_impl(
+    db: &Db,
+    id: &str,
+    project_id: Option<&str>,
+) -> AppResult<KnowledgeBaseDetail> {
+    let project = normalize_project_ref(project_id);
+    db.with_read(|conn| {
+        let base = match project {
+            Some(project) => read_base_scoped(conn, id, project)?,
+            None => read_base(conn, id)?,
+        };
+        let sql = format!(
+            "SELECT {} FROM knowledge_documents d JOIN knowledge_bases kb ON kb.id = d.kb_id \
+             WHERE d.kb_id = ?1 AND (?2 IS NULL OR {}) \
+             ORDER BY d.updated_at DESC, d.id LIMIT 20",
+            doc_columns("d"),
+            project_doc_visibility("d", "kb", 2)
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![id, project], row_to_doc)?;
         let docs = rows.collect::<Result<Vec<_>, _>>()?;
         Ok(KnowledgeBaseDetail {
             base,
@@ -817,6 +897,9 @@ fn safe_managed_path(root: &Path, rel: &str) -> Option<PathBuf> {
 
 // ── 文档列表与详情 ────────────────────────────────────────────────
 
+/// 列出知识库文档。`project_id` 非空时执行项目视图作用域：
+/// 只能列出该项目可见的文档（全局库仅限明确关联的文档），
+/// 其他项目的私有库与不存在使用同一文案。
 #[allow(clippy::too_many_arguments)]
 pub fn list_documents_impl(
     db: &Db,
@@ -826,9 +909,11 @@ pub fn list_documents_impl(
     source_kind: Option<&str>,
     offset: usize,
     limit: usize,
+    project_id: Option<&str>,
 ) -> AppResult<DocumentPage> {
     let limit = limit.clamp(1, 200);
     let q = query.map(str::trim).filter(|v| !v.is_empty());
+    let project = normalize_project_ref(project_id);
     if let Some(s) = status.map(str::trim).filter(|v| !v.is_empty()) {
         if !matches!(s, "pending" | "indexed" | "failed") {
             return Err(AppError::Validation("文档状态筛选非法".into()));
@@ -838,25 +923,48 @@ pub fn list_documents_impl(
         normalize_source_kind(k)?;
     }
     db.with_read(|conn| {
-        ensure_kb(conn, kb_id)?;
+        match project {
+            Some(project) => {
+                // 不可见的库按「不存在」处理，避免跨项目探测。
+                read_base_scoped(conn, kb_id, project)?;
+            }
+            None => ensure_kb(conn, kb_id)?,
+        }
         let pat = q.map(like_pattern);
         let status = status.map(str::trim).filter(|v| !v.is_empty());
         let source_kind = source_kind.map(str::trim).filter(|v| !v.is_empty());
         let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM knowledge_documents WHERE kb_id=?1 \
-             AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\') \
-             AND (?3 IS NULL OR status=?3) AND (?4 IS NULL OR source_kind=?4)",
-            params![kb_id, pat, status, source_kind],
+            &format!(
+                "SELECT COUNT(*) FROM knowledge_documents d \
+                 JOIN knowledge_bases kb ON kb.id = d.kb_id WHERE d.kb_id=?1 \
+                 AND (?2 IS NULL OR d.title LIKE ?2 ESCAPE '\\') \
+                 AND (?3 IS NULL OR d.status=?3) AND (?4 IS NULL OR d.source_kind=?4) \
+                 AND (?5 IS NULL OR {})",
+                project_doc_visibility("d", "kb", 5)
+            ),
+            params![kb_id, pat, status, source_kind, project],
             |r| r.get(0),
         )?;
         let mut stmt = conn.prepare(&format!(
-            "SELECT {DOC_COLUMNS} FROM knowledge_documents WHERE kb_id=?1 \
-             AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\') \
-             AND (?3 IS NULL OR status=?3) AND (?4 IS NULL OR source_kind=?4) \
-             ORDER BY updated_at DESC, id LIMIT ?5 OFFSET ?6"
+            "SELECT {} FROM knowledge_documents d JOIN knowledge_bases kb ON kb.id = d.kb_id \
+             WHERE d.kb_id=?1 \
+             AND (?2 IS NULL OR d.title LIKE ?2 ESCAPE '\\') \
+             AND (?3 IS NULL OR d.status=?3) AND (?4 IS NULL OR d.source_kind=?4) \
+             AND (?7 IS NULL OR {}) \
+             ORDER BY d.updated_at DESC, d.id LIMIT ?5 OFFSET ?6",
+            doc_columns("d"),
+            project_doc_visibility("d", "kb", 7)
         ))?;
         let rows = stmt.query_map(
-            params![kb_id, pat, status, source_kind, limit as i64, offset as i64],
+            params![
+                kb_id,
+                pat,
+                status,
+                source_kind,
+                limit as i64,
+                offset as i64,
+                project
+            ],
             row_to_doc,
         )?;
         let documents = rows.collect::<Result<Vec<_>, _>>()?;
@@ -871,14 +979,25 @@ pub fn list_documents_impl(
     })
 }
 
-pub fn get_document_impl(db: &Db, id: &str) -> AppResult<KnowledgeDocumentDetail> {
+/// 文档详情。`project_id` 非空时按项目视图过滤，不可见与不存在同文案。
+pub fn get_document_impl(
+    db: &Db,
+    id: &str,
+    project_id: Option<&str>,
+) -> AppResult<KnowledgeDocumentDetail> {
+    let project = normalize_project_ref(project_id);
     db.with_read(|conn| {
+        let sql = format!(
+            "SELECT {}, d.content FROM knowledge_documents d \
+             JOIN knowledge_bases kb ON kb.id = d.kb_id \
+             WHERE d.id=?1 AND (?2 IS NULL OR {})",
+            doc_columns("d"),
+            project_doc_visibility("d", "kb", 2)
+        );
         let (doc, content): (KnowledgeDocument, String) = conn
-            .query_row(
-                &format!("SELECT {DOC_COLUMNS}, content FROM knowledge_documents WHERE id=?1"),
-                [id],
-                |row| Ok((row_to_doc(row)?, row.get::<_, String>(15)?)),
-            )
+            .query_row(&sql, params![id, project], |row| {
+                Ok((row_to_doc(row)?, row.get::<_, String>(15)?))
+            })
             .optional()?
             .ok_or_else(|| AppError::NotFound(format!("知识文档不存在: {id}")))?;
         let links = read_links(conn, id)?;
@@ -1667,6 +1786,7 @@ pub fn search_in_conn(
     }
 
     {
+        let hit_scope = project_doc_visibility("d", "kb", 5);
         let sql = format!(
             "SELECT c.doc_id, c.kb_id, kb.name, d.title, d.source_kind, d.source_path, c.content, \
                     c.start_offset, d.status, d.updated_at, \
@@ -1677,9 +1797,7 @@ pub fn search_in_conn(
              JOIN knowledge_bases kb ON kb.id = d.kb_id \
              WHERE d.status = 'indexed' \
                AND (?4 IS NULL OR d.source_kind = ?4) \
-               AND (?5 IS NULL OR kb.project_id = ?5 OR kb.workspace_id = ?5 OR EXISTS( \
-                     SELECT 1 FROM knowledge_links l WHERE l.doc_id = d.id \
-                     AND l.target_kind = 'project' AND l.target_id = ?5)) \
+               AND (?5 IS NULL OR {hit_scope}) \
                AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\'){kb_filter} \
              ORDER BY rank, d.updated_at DESC, c.ordinal \
              LIMIT ?6 OFFSET ?7"
@@ -1738,15 +1856,14 @@ pub fn search_in_conn(
             }
         }
         // 同一过滤条件下的文档总数（去重）。
-        let mut count_sql = String::from(
+        let count_scope = project_doc_visibility("d", "kb", 2);
+        let mut count_sql = format!(
             "SELECT COUNT(DISTINCT d.id) FROM knowledge_chunks c \
              JOIN knowledge_documents d ON d.id = c.doc_id \
              JOIN knowledge_bases kb ON kb.id = d.kb_id \
              WHERE d.status='indexed' \
                AND (?1 IS NULL OR d.source_kind = ?1) \
-               AND (?2 IS NULL OR kb.project_id = ?2 OR kb.workspace_id = ?2 OR EXISTS( \
-                     SELECT 1 FROM knowledge_links l WHERE l.doc_id = d.id \
-                     AND l.target_kind = 'project' AND l.target_id = ?2)) \
+               AND (?2 IS NULL OR {count_scope}) \
                AND (c.content LIKE ?3 ESCAPE '\\' OR d.title LIKE ?3 ESCAPE '\\')",
         );
         if !kb_ids.is_empty() {
@@ -1818,12 +1935,28 @@ fn target_exists(conn: &Connection, kind: &str, id: &str) -> AppResult<bool> {
         .map_err(AppError::from)
 }
 
+/// 文档在项目视图中是否可见（与列表 / 详情同一口径）。供写入前校验复用。
+fn doc_visible_in_project(conn: &Connection, doc_id: &str, project: &str) -> AppResult<bool> {
+    conn.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM knowledge_documents d \
+             JOIN knowledge_bases kb ON kb.id = d.kb_id \
+             WHERE d.id = ?1 AND {})",
+            project_doc_visibility("d", "kb", 2)
+        ),
+        params![doc_id, project],
+        |r| r.get(0),
+    )
+    .map_err(AppError::from)
+}
+
 pub fn add_link_impl(
     db: &Db,
     doc_id: &str,
     target_kind: &str,
     target_id: &str,
     label: &str,
+    project_id: Option<&str>,
 ) -> AppResult<Vec<KnowledgeLink>> {
     let target_id = target_id.trim();
     if target_id.is_empty() || target_id.chars().count() > 4096 {
@@ -1832,8 +1965,26 @@ pub fn add_link_impl(
     if label.chars().count() > 120 || label.chars().any(char::is_control) {
         return Err(AppError::Validation("关联标签超过 120 字符或含控制字符".into()));
     }
+    let project = normalize_project_ref(project_id);
     db.with_conn(|conn| {
-        read_doc(conn, doc_id)?;
+        let doc = read_doc(conn, doc_id)?;
+        let base = read_base(conn, &doc.kb_id)?;
+        if let Some(project) = project {
+            if !doc_visible_in_project(conn, doc_id, project)? {
+                return Err(AppError::NotFound(format!("知识文档不存在: {doc_id}")));
+            }
+        }
+        // 项目私有文档只能关联到所属项目：跨项目共享必须另行设计显式授权，
+        // 不能靠一条 knowledge_links 记录把私有内容“关联”给其他项目。
+        if target_kind == "project" {
+            if let Some(owner) = base.project_id.as_deref().or(base.workspace_id.as_deref()) {
+                if owner != target_id {
+                    return Err(AppError::Validation(
+                        "项目私有知识文档只能关联到所属项目；跨项目共享需要独立授权".into(),
+                    ));
+                }
+            }
+        }
         if !target_exists(conn, target_kind, target_id)? {
             return Err(AppError::NotFound(format!(
                 "关联目标不存在: {target_kind}/{target_id}"
@@ -1867,15 +2018,33 @@ pub fn list_links_impl(db: &Db, doc_id: &str) -> AppResult<Vec<KnowledgeLink>> {
     })
 }
 
-pub fn backlinks_impl(db: &Db, target_kind: &str, target_id: &str) -> AppResult<Vec<KnowledgeBacklink>> {
+/// 反向链接（某任务/项目/笔记关联了哪些知识文档）。
+///
+/// `project_id` 非空时按项目视图过滤；`target_kind='project'` 默认以目标项目作为
+/// 作用域——反向链接本身属于项目视图，不能让其他项目的私有文档标题出现在这里。
+pub fn backlinks_impl(
+    db: &Db,
+    target_kind: &str,
+    target_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<Vec<KnowledgeBacklink>> {
+    let project = normalize_project_ref(project_id).or_else(|| {
+        if target_kind == "project" {
+            normalize_project_ref(Some(target_id))
+        } else {
+            None
+        }
+    });
     db.with_read(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT l.id, d.id, d.title, d.kb_id, kb.name, l.target_kind, l.target_id \
              FROM knowledge_links l JOIN knowledge_documents d ON d.id = l.doc_id \
              JOIN knowledge_bases kb ON kb.id = d.kb_id \
-             WHERE l.target_kind=?1 AND l.target_id=?2 ORDER BY d.updated_at DESC",
-        )?;
-        let rows = stmt.query_map(params![target_kind, target_id], |r| {
+             WHERE l.target_kind=?1 AND l.target_id=?2 AND (?3 IS NULL OR {}) \
+             ORDER BY d.updated_at DESC",
+            project_doc_visibility("d", "kb", 3)
+        ))?;
+        let rows = stmt.query_map(params![target_kind, target_id, project], |r| {
             Ok(KnowledgeBacklink {
                 link_id: r.get(0)?,
                 doc_id: r.get(1)?,
@@ -2088,7 +2257,7 @@ mod tests {
         let kb_id = kb(&db, "资料");
         let (_, doc_id) = import_file_impl(&db, &data, &kb_id, file.to_str().unwrap(), "reference", None).unwrap();
         let doc_id = doc_id.unwrap();
-        assert!(add_link_impl(&db, &doc_id, "task", "missing", "").is_err());
+        assert!(add_link_impl(&db, &doc_id, "task", "missing", "", None).is_err());
         let now = now_iso();
         db.with_conn(|conn| {
             conn.execute(
@@ -2099,9 +2268,9 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        let links = add_link_impl(&db, &doc_id, "task", "t1", "关联任务").unwrap();
+        let links = add_link_impl(&db, &doc_id, "task", "t1", "关联任务", None).unwrap();
         assert_eq!(links.len(), 1);
-        let back = backlinks_impl(&db, "task", "t1").unwrap();
+        let back = backlinks_impl(&db, "task", "t1", None).unwrap();
         assert_eq!(back[0].doc_id, doc_id);
         let remaining = remove_link_impl(&db, &doc_id, &links[0].id).unwrap();
         assert!(remaining.is_empty());
@@ -2192,6 +2361,39 @@ mod tests {
         )
         .unwrap()
         .id;
+        // B 的私有库即使有一条文档被关联到 p1，也不能整库进入 p1 的项目视图。
+        let kb_b_shared = create_base_impl(
+            &db,
+            KnowledgeBaseInput {
+                name: "B 共享文档库".into(),
+                description: String::new(),
+                kind: "project".into(),
+                project_id: Some("p2".into()),
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
+        let b_file = data.join("b-private.md");
+        std::fs::write(&b_file, "B 私有内容").unwrap();
+        let (_, b_doc) = import_file_impl(
+            &db,
+            &data,
+            &kb_b_shared,
+            b_file.to_str().unwrap(),
+            "reference",
+            None,
+        )
+        .unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO knowledge_links(id,doc_id,target_kind,target_id,label,created_at) \
+                 VALUES('lk-b-p1',?1,'project','p1','',?2)",
+                params![b_doc.unwrap(), now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
         // 全局库里的文档明确关联到 p1 后，才允许出现在 p1 的项目视图。
         let file = data.join("shared.md");
         std::fs::write(&file, "共享约定").unwrap();
@@ -2204,7 +2406,7 @@ mod tests {
             None,
         )
         .unwrap();
-        add_link_impl(&db, doc.as_deref().unwrap(), "project", "p1", "").unwrap();
+        add_link_impl(&db, doc.as_deref().unwrap(), "project", "p1", "", None).unwrap();
 
         let ids = |scope: &str, project: Option<&str>| {
             let mut out: Vec<String> = list_bases_scoped_impl(&db, None, None, Some(scope), project)
@@ -2216,15 +2418,26 @@ mod tests {
             out
         };
         assert_eq!(ids("all", None), {
-            let mut all = vec![kb_global.clone(), kb_a.clone(), kb_b.clone()];
+            let mut all = vec![
+                kb_global.clone(),
+                kb_a.clone(),
+                kb_b.clone(),
+                kb_b_shared.clone(),
+            ];
             all.sort();
             all
         });
         assert_eq!(ids("global", None), vec![kb_global.clone()]);
         let mut p1_view = vec![kb_a.clone(), kb_global.clone()];
         p1_view.sort();
-        assert_eq!(ids("project", Some("p1")), p1_view, "A 看不到 B 的私有库");
-        assert_eq!(ids("project", Some("p2")), vec![kb_b.clone()]);
+        assert_eq!(
+            ids("project", Some("p1")),
+            p1_view,
+            "A 看不到 B 的私有库（即使 B 的文档被关联到 A）"
+        );
+        let mut p2_view = vec![kb_b.clone(), kb_b_shared.clone()];
+        p2_view.sort();
+        assert_eq!(ids("project", Some("p2")), p2_view);
         assert!(list_bases_scoped_impl(&db, None, None, Some("project"), None).is_err());
 
         // 项目删除：绑定被 SET NULL，库只能进入 unowned，不能被当成全局。
@@ -2233,11 +2446,142 @@ mod tests {
             Ok::<_, AppError>(())
         })
         .unwrap();
-        assert_eq!(ids("unowned", None), vec![kb_b.clone()]);
+        let mut unowned = vec![kb_b.clone(), kb_b_shared.clone()];
+        unowned.sort();
+        assert_eq!(ids("unowned", None), unowned);
         assert!(!ids("global", None).contains(&kb_b));
-        let base = get_base_impl(&db, &kb_b).unwrap().base;
+        let base = get_base_impl(&db, &kb_b, None).unwrap().base;
         assert_eq!(base.ownership, "unowned");
         assert_eq!(base.doc_count, 0);
+        std::fs::remove_dir_all(data).ok();
+    }
+
+    #[test]
+    fn project_scope_keeps_other_projects_documents_out() {
+        let db = Db::open_in_memory().unwrap();
+        let data = temp_dir("scope-docs");
+        let now = now_iso();
+        for (id, name) in [("p1", "项目一"), ("p2", "项目二")] {
+            db.with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO workspace_projects(id,name,kind,root_path,dev_project_id,note,status,created_at,updated_at) \
+                     VALUES(?1,?2,'general','',NULL,'','active',?3,?3)",
+                    params![id, name, now],
+                )?;
+                Ok::<_, AppError>(())
+            })
+            .unwrap();
+        }
+        let project_kb = |name: &str, project: &str| {
+            create_base_impl(
+                &db,
+                KnowledgeBaseInput {
+                    name: name.into(),
+                    description: String::new(),
+                    kind: "project".into(),
+                    project_id: Some(project.into()),
+                    workspace_id: None,
+                },
+            )
+            .unwrap()
+            .id
+        };
+        let kb_a = project_kb("A 库", "p1");
+        let kb_b = project_kb("B 库", "p2");
+        let kb_global = kb(&db, "全局库");
+        let write = |name: &str, body: &str| {
+            let file = data.join(name);
+            std::fs::write(&file, body).unwrap();
+            file
+        };
+        let import = |kb_id: &str, name: &str, body: &str| {
+            let file = write(name, body);
+            import_file_impl(&db, &data, kb_id, file.to_str().unwrap(), "reference", None)
+                .unwrap()
+                .1
+                .unwrap()
+        };
+        let _doc_a = import(&kb_a, "a.md", "AlphaOnly");
+        let doc_b = import(&kb_b, "b.md", "BetaOnly");
+        let shared = import(&kb_global, "shared.md", "SharedToken");
+        let global_only = import(&kb_global, "only.md", "GlobalOnly");
+
+        // 模拟历史/外部写入：B 的私有文档有一条到 p1 的关联（关联不是授权）。
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO knowledge_links(id,doc_id,target_kind,target_id,label,created_at) \
+                 VALUES('lk-b-p1',?1,'project','p1','',?2)",
+                params![doc_b, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        add_link_impl(&db, &shared, "project", "p1", "", None).unwrap();
+
+        // 文档列表：其他项目私有库直接不可见，且与不存在同一类错误（不泄露归属）。
+        let denied =
+            list_documents_impl(&db, &kb_b, None, None, None, 0, 50, Some("p1")).unwrap_err();
+        let denied_other =
+            list_documents_impl(&db, &kb_b, None, None, None, 0, 50, Some("project-x"))
+                .unwrap_err();
+        assert_eq!(denied.to_string(), denied_other.to_string());
+        let missing = list_documents_impl(&db, "no-such-kb", None, None, None, 0, 50, Some("p1"))
+            .unwrap_err();
+        // 消息只保留「类别 + 调用方已知的知识库 id」，不同调用必须同构。
+        let unify = |text: &str| {
+            text.rsplit_once(": ")
+                .map(|(prefix, _)| prefix.to_string())
+                .unwrap_or_else(|| text.to_string())
+        };
+        assert_eq!(unify(&denied.to_string()), unify(&missing.to_string()));
+        assert!(denied.to_string().contains("知识库不存在"));
+
+        // 全局库在项目视图只返回明确关联的文档。
+        let global_docs =
+            list_documents_impl(&db, &kb_global, None, None, None, 0, 50, Some("p1")).unwrap();
+        assert_eq!(global_docs.total, 1);
+        assert_eq!(global_docs.documents[0].id, shared);
+
+        // 详情：跨项目文档、未关联的全局文档都不可见；已关联的全局文档可见。
+        assert!(get_document_impl(&db, &doc_b, Some("p1")).is_err());
+        assert!(get_document_impl(&db, &global_only, Some("p1")).is_err());
+        assert!(get_document_impl(&db, &shared, Some("p1")).is_ok());
+        assert!(get_base_impl(&db, &kb_b, Some("p1")).is_err());
+        let detail = get_base_impl(&db, &kb_global, Some("p1")).unwrap();
+        assert_eq!(detail.recent_documents.len(), 1);
+        assert_eq!(detail.recent_documents[0].id, shared);
+
+        // 检索：其他项目私有文档不出现，已关联的全局文档仍可命中。
+        assert_eq!(
+            search_impl(&db, "BetaOnly", &[], None, Some("p1"), 20, 0)
+                .unwrap()
+                .total,
+            0
+        );
+        assert!(search_impl(&db, "BetaOnly", &[], None, Some("p2"), 20, 0)
+            .unwrap()
+            .total
+            >= 1);
+        assert_eq!(
+            search_impl(&db, "SharedToken", &[], None, Some("p1"), 20, 0)
+                .unwrap()
+                .total,
+            1
+        );
+        assert_eq!(
+            search_impl(&db, "GlobalOnly", &[], None, Some("p1"), 20, 0)
+                .unwrap()
+                .total,
+            0
+        );
+
+        // 反向链接：B 的私有文档不能出现在 p1 的反向链接里。
+        let back = backlinks_impl(&db, "project", "p1", None).unwrap();
+        assert!(back.iter().all(|item| item.doc_id != doc_b));
+        assert!(back.iter().any(|item| item.doc_id == shared));
+
+        // 私有文档不允许再被关联到其他项目：跨项目共享需要独立授权。
+        assert!(add_link_impl(&db, &doc_b, "project", "p1", "", None).is_err());
         std::fs::remove_dir_all(data).ok();
     }
 
@@ -2322,7 +2666,7 @@ mod tests {
 
         let error = reindex_document_impl(&db, &data, &doc_id).unwrap_err();
         assert!(error.to_string().contains("source_missing"), "{error}");
-        let doc = get_document_impl(&db, &doc_id).unwrap();
+        let doc = get_document_impl(&db, &doc_id, None).unwrap();
         assert_eq!(doc.document.status, "failed");
         assert!(doc.document.error.contains("source_missing"));
         assert_eq!(doc.document.chunk_count, 0);

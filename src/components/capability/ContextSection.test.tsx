@@ -28,6 +28,7 @@ const kb = {
   name: "资料库",
   description: "",
   kind: "personal" as const,
+  ownership: "global" as const,
   projectId: null,
   workspaceId: null,
   favorite: false,
@@ -196,5 +197,57 @@ describe("ContextSection", () => {
     const confirm = await screen.findByRole("dialog");
     fireEvent.click(within(confirm).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(api.capabilityContextDelete).toHaveBeenCalledWith("ctx1"));
+  });
+
+  it("按项目作用域展示可绑定知识库并显示归属，装配传递 projectId", async () => {
+    const globalKb = { ...kb, id: "g1", name: "全局库", ownership: "global" as const };
+    const kbA = {
+      ...kb,
+      id: "ka",
+      name: "A 库",
+      kind: "project" as const,
+      ownership: "project" as const,
+      projectId: "p1",
+    };
+    const kbB = {
+      ...kb,
+      id: "kbb",
+      name: "B 库",
+      kind: "project" as const,
+      ownership: "project" as const,
+      projectId: "p2",
+    };
+    const emptyProfile = {
+      ...profile,
+      projectId: null,
+      config: { kbIds: [], skillIds: [], mcpTools: [], taskIds: [], rules: "" },
+    };
+    api.capabilityKbList.mockResolvedValue([globalKb, kbA, kbB]);
+    api.capabilityContextList.mockResolvedValue([emptyProfile]);
+    api.capabilityContextGet.mockResolvedValue(emptyProfile);
+    api.workspaceProjectList.mockResolvedValue({
+      projects: [
+        { id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" },
+        { id: "p2", name: "项目B", kind: "general", rootPath: "", status: "active" },
+      ],
+    });
+
+    render(<ContextSection />);
+    await screen.findByText(/全局库（全局/);
+    // 全局 Context 不展示项目私有知识库作为可选项。
+    expect(screen.queryByText(/A 库/)).toBeNull();
+    expect(screen.queryByText(/B 库/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
+    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
+    expect(await screen.findByText(/A 库（项目 · 项目A · 1）/)).toBeTruthy();
+    expect(screen.queryByText(/B 库/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "装配" }));
+    await waitFor(() =>
+      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: "p1" }),
+      ),
+    );
   });
 });

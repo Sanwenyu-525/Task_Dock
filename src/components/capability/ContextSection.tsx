@@ -138,6 +138,87 @@ export default function ContextSection() {
     [servers],
   );
 
+  const draftProjectId = draft?.projectId ?? "";
+  const projectName = useCallback(
+    (id: string) => projects.find((project) => project.id === id)?.name ?? id,
+    [projects],
+  );
+
+  /** 知识库在当前 Context 作用域内是否可绑定：全局库始终可用，项目库仅限当前项目。 */
+  const kbAllowed = useCallback(
+    (kb: KnowledgeBase, projectId: string) => {
+      if (kb.ownership === "global") return true;
+      if (!projectId) return false;
+      return (kb.projectId ?? kb.workspaceId) === projectId;
+    },
+    [],
+  );
+
+  const ownershipText = useCallback(
+    (kb: KnowledgeBase) => {
+      switch (kb.ownership) {
+        case "global":
+          return t("cap.kb.owner.global");
+        case "project":
+          return t("cap.kb.owner.project", { name: projectName(kb.projectId ?? "") });
+        case "workspaceLegacy":
+          return t("cap.kb.owner.workspaceLegacy", {
+            name: projectName(kb.workspaceId ?? ""),
+          });
+        default:
+          return t("cap.kb.owner.unowned");
+      }
+    },
+    [projectName, t],
+  );
+
+  // 可选项按作用域展示；已绑定但越界的旧配置仍显示（标记归属），否则无法取消绑定。
+  const visibleKbs = useMemo(() => {
+    const allowed = kbs.filter((kb) => kbAllowed(kb, draftProjectId));
+    const selectedOnly = kbs.filter(
+      (kb) =>
+        draft?.config.kbIds.includes(kb.id) && !allowed.some((item) => item.id === kb.id),
+    );
+    return [...allowed, ...selectedOnly];
+  }, [kbs, draftProjectId, draft?.config.kbIds, kbAllowed, draft]);
+
+  const skillAllowed = useCallback(
+    (skill: SkillSummary, projectId: string) => {
+      if (skill.scope === "global") return true;
+      if (!projectId) return false;
+      if (skill.scope === "project") return skill.projectId === projectId;
+      if (skill.scope === "workspace") return skill.workspaceId === projectId;
+      // agent 级 Skill 只对具体 Agent 可见，Context Profile 没有 Agent 身份。
+      return false;
+    },
+    [],
+  );
+
+  const visibleSkills = useMemo(() => {
+    const allowed = skills.filter((skill) => skillAllowed(skill, draftProjectId));
+    const selectedOnly = skills.filter(
+      (skill) =>
+        draft?.config.skillIds.includes(skill.id) &&
+        !allowed.some((item) => item.id === skill.id),
+    );
+    return [...allowed, ...selectedOnly];
+  }, [skills, draftProjectId, draft?.config.skillIds, skillAllowed, draft]);
+
+  function skillScopeLabel(skill: SkillSummary): string {
+    switch (skill.scope) {
+      case "global":
+        return t("cap.kb.owner.global");
+      case "project":
+        return t("cap.kb.owner.project", { name: projectName(skill.projectId ?? "") });
+      case "workspace":
+        return t("cap.kb.owner.workspaceLegacy", {
+          name: projectName(skill.workspaceId ?? ""),
+        });
+      default:
+        return "Agent";
+    }
+  }
+
   function updateDraft(patch: Partial<Draft>) {
     setDraft((current) => (current ? { ...current, ...patch } : current));
     setDirty(true);
@@ -207,6 +288,8 @@ export default function ContextSection() {
             .map((item) => item.trim())
             .filter(Boolean),
         },
+        // 未保存 / 新建配置也必须显式传项目身份，后端据此重新校验资源归属。
+        projectId: draft.projectId || null,
         query: query.trim() || undefined,
         maxChars: Number(budget) || undefined,
       });
@@ -384,32 +467,34 @@ export default function ContextSection() {
               <div className="cap-card">
                 <div className="cap-card-title">{t("cap.ctx.bindKb")}</div>
                 <div className="cap-check-grid">
-                  {kbs.map((kb) => (
+                  {visibleKbs.map((kb) => (
                     <Checkbox
                       key={kb.id}
                       checked={draft.config.kbIds.includes(kb.id)}
                       onChange={() => updateConfig({ kbIds: toggle(draft.config.kbIds, kb.id) })}
-                      label={`${kb.name}（${kb.indexedCount}）`}
+                      label={`${kb.name}（${ownershipText(kb)} · ${kb.indexedCount}）`}
                     />
                   ))}
-                  {kbs.length === 0 ? <span className="cap-muted">{t("cap.ctx.noKb")}</span> : null}
+                  {visibleKbs.length === 0 ? (
+                    <span className="cap-muted">{t("cap.ctx.noKb")}</span>
+                  ) : null}
                 </div>
               </div>
 
               <div className="cap-card">
                 <div className="cap-card-title">{t("cap.ctx.bindSkills")}</div>
                 <div className="cap-check-grid">
-                  {skills.map((skill) => (
+                  {visibleSkills.map((skill) => (
                     <Checkbox
                       key={skill.id}
                       checked={draft.config.skillIds.includes(skill.id)}
                       onChange={() =>
                         updateConfig({ skillIds: toggle(draft.config.skillIds, skill.id) })
                       }
-                      label={skill.name}
+                      label={`${skill.name}（${skillScopeLabel(skill)}）`}
                     />
                   ))}
-                  {skills.length === 0 ? (
+                  {visibleSkills.length === 0 ? (
                     <span className="cap-muted">{t("cap.ctx.noSkill")}</span>
                   ) : null}
                 </div>
