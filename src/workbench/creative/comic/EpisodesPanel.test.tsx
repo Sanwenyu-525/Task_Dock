@@ -139,6 +139,67 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("EpisodesPanel", () => {
+  it("对象级导航：选中目标剧集并在消费后清除请求", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <EpisodesPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-ep",
+          createdAt: 0,
+          target: { moduleId: "episodes", episodeId: "e2" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue("第二集")).toBeTruthy());
+    expect(onConsumed).toHaveBeenCalledWith("nav-ep");
+  });
+
+  it("对象级导航：目标剧集不存在时提示并清除，不误选第一集", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <EpisodesPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-missing",
+          createdAt: 0,
+          target: { moduleId: "episodes", episodeId: "missing" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-missing"));
+    expect(onNotice).toHaveBeenCalledWith("info", "目标剧集已不存在，无法定位。");
+    expect(screen.queryByDisplayValue("第一集")).toBeNull();
+  });
+
+  it("打开分镜携带当前剧集 ID；没有导航注入时退回仅切模块", async () => {
+    const navigateTo = vi.fn();
+    const view = render(
+      <EpisodesPanel {...base} archived={false} onNotice={vi.fn()} navigateTo={navigateTo} />,
+    );
+    await screen.findByText(/第一集/);
+    screen.getByText(/第一集/).click();
+    await screen.findByDisplayValue("第一集");
+    fireEvent.click(screen.getByRole("button", { name: "打开分镜" }));
+    expect(navigateTo).toHaveBeenCalledWith({ moduleId: "shots", episodeId: "e1" });
+    expect(base.switchModule).not.toHaveBeenCalled();
+    view.unmount();
+
+    render(<EpisodesPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText(/第一集/);
+    screen.getByText(/第一集/).click();
+    await screen.findByDisplayValue("第一集");
+    fireEvent.click(screen.getByRole("button", { name: "打开分镜" }));
+    expect(base.switchModule).toHaveBeenCalledWith("shots");
+  });
+
   it("渲染剧集列表，选中后展示标题、剧本与出场角色", async () => {
     render(<EpisodesPanel {...base} archived={false} onNotice={vi.fn()} />);
 

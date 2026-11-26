@@ -41,7 +41,11 @@ import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
 import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
-import type { CreativeModuleId } from "./creative/types";
+import type {
+  CreativeModuleId,
+  CreativeNavigationRequest,
+  CreativeNavigationTarget,
+} from "./creative/types";
 import Select from "../components/ui/Select";
 import CollapsibleSection from "../components/ui/CollapsibleSection";
 import SectionNavigation from "../components/ui/SectionNavigation";
@@ -243,6 +247,12 @@ export default function ProjectWorkspacePanel({
   const devContext = useWorkspaceDevContext(project?.devProjectId ?? null);
 
   const [localModule, setLocalModule] = useState<WorkspaceModuleId | null>(null);
+  /**
+   * 对象级跨模块导航（P2-2）：壳层本地一次性请求，不写布局、不进全局 store。
+   * 目标模块消费后清空；项目切换/切换失败/超时都会丢弃，避免返回时残留定位。
+   */
+  const [creativeNavigation, setCreativeNavigation] =
+    useState<CreativeNavigationRequest | null>(null);
   /** 概览「继续写这一章」暂存的目标章节；正文面板消费后清空，普通切换模块不传。 */
   const [pendingManuscriptChapterId, setPendingManuscriptChapterId] = useState<string | null>(
     null,
@@ -278,6 +288,8 @@ export default function ProjectWorkspacePanel({
   selectedIdRef.current = selectedId;
   /** 模块点击序号：异步保存完成后只让最后一次点击更新本地状态。 */
   const moduleClickSeqRef = useRef(0);
+  /** 导航请求序号：同一毫秒内多次请求也必须得到不同 id。 */
+  const creativeNavigationSeqRef = useRef(0);
   /** 正文模块注册的落盘回调；null 表示当前未挂载正文编辑器。 */
   const manuscriptFlushRef = useRef<(() => Promise<boolean>) | null>(null);
   const activeModuleRef = useRef<WorkspaceModuleId>("overview");
@@ -532,17 +544,17 @@ export default function ProjectWorkspacePanel({
   }, [ctx.lastStaleNotice, ctx, onNotice]);
 
   const switchModule = useCallback(
-    async (m: WorkspaceModuleId) => {
+    async (m: WorkspaceModuleId): Promise<boolean> => {
       // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
       if (m !== activeModule && activeModule === "manuscript") {
         const flush = manuscriptFlushRef.current;
-        if (flush && !(await flush())) return;
+        if (flush && !(await flush())) return false;
       }
       const seq = moduleClickSeqRef.current + 1;
       moduleClickSeqRef.current = seq;
       setLocalModule(m);
       const result = await context.saveModule(m);
-      if (moduleClickSeqRef.current !== seq) return;
+      if (moduleClickSeqRef.current !== seq) return false;
       if (result === "failed") {
         setModuleSaveFailed(true);
         onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
@@ -552,12 +564,56 @@ export default function ProjectWorkspacePanel({
         setModuleSaveFailed(false);
         setLocalModule(null);
       }
+      return true;
     },
     [activeModule, context, onNotice],
   );
 
   const switchModuleRef = useRef(switchModule);
   switchModuleRef.current = switchModule;
+
+  /** 目标模块消费后清除；只接受当前请求 id，避免迟到的消费清掉后续请求。 */
+  const consumeCreativeNavigation = useCallback((requestId: string) => {
+    setCreativeNavigation((current) => (current?.id === requestId ? null : current));
+  }, []);
+
+  /**
+   * 一步完成「切模块 + 选中对象」。请求先落壳层状态再切换，目标模块（按
+   * activeModule 以 key 重挂）挂载时即可读到；切换被正文 flush 拦下时撤回请求。
+   */
+  const navigateToCreative = useCallback(
+    (target: CreativeNavigationTarget) => {
+      const id = `${Date.now().toString(36)}-${++creativeNavigationSeqRef.current}`;
+      const request: CreativeNavigationRequest = {
+        id,
+        target,
+        createdAt: Date.now(),
+      };
+      setCreativeNavigation(request);
+      void switchModule(target.moduleId as WorkspaceModuleId).then((switched) => {
+        if (!switched) {
+          setCreativeNavigation((current) => (current?.id === id ? null : current));
+        }
+      });
+    },
+    [switchModule],
+  );
+
+  // 项目切换立即作废旧请求：旧对象 ID 不得落到新项目；模块重挂后也不会补发。
+  useEffect(() => {
+    setCreativeNavigation(null);
+  }, [selectedId]);
+
+  // 目标对象不存在/未挂载时不能让请求无限期驻留；按 createdAt 计算剩余寿命，最多 20s。
+  useEffect(() => {
+    if (!creativeNavigation) return;
+    const requestId = creativeNavigation.id;
+    const remaining = Math.max(0, 20_000 - (Date.now() - creativeNavigation.createdAt));
+    const timer = window.setTimeout(() => {
+      setCreativeNavigation((current) => (current?.id === requestId ? null : current));
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [creativeNavigation]);
 
   /**
    * 一级分组切换：所有模块跳转仍然统一经过 `switchModule`（含正文 flush 与
@@ -1984,7 +2040,10 @@ export default function ProjectWorkspacePanel({
           onNotice={onNotice}
           // 开发工作台导航统一交给壳层事务（不在专业模块里另写一套跳转）。
           onOpenDevWorkbench={onOpenDevWorkbench}
-          switchModule={(id) => void switchModule(id as WorkspaceModuleId)}
+          switchModule={(id) => switchModule(id as WorkspaceModuleId)}
+          navigationRequest={creativeNavigation}
+          onNavigationConsumed={consumeCreativeNavigation}
+          navigateTo={navigateToCreative}
         />
       )}
 

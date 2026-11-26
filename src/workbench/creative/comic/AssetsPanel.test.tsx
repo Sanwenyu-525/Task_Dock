@@ -271,6 +271,94 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("AssetsPanel", () => {
+  it("对象级导航：按素材版本 ID 选中详情并消费请求", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <AssetsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-asset",
+          createdAt: 0,
+          target: { moduleId: "assets", assetId: "m2" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("D:/exists/b.png")).toBeTruthy();
+    });
+    expect(onConsumed).toHaveBeenCalledWith("nav-asset");
+  });
+
+  it("对象级导航：只有镜头 ID 时优先选中采用版本", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <AssetsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-shot",
+          createdAt: 0,
+          target: { moduleId: "assets", shotId: "h1" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("D:/exists/b.png")).toBeTruthy();
+    });
+    expect(onConsumed).toHaveBeenCalledWith("nav-shot");
+  });
+
+  it("素材详情提供对象级回跳所属镜头，携带剧集与镜头 ID", async () => {
+    const navigateTo = vi.fn();
+    render(
+      <AssetsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigateTo={navigateTo}
+        navigationRequest={{
+          id: "nav-open",
+          createdAt: 0,
+          target: { moduleId: "assets", assetId: "m2" },
+        }}
+        onNavigationConsumed={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue("D:/exists/b.png")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "查看所属镜头" }));
+    expect(navigateTo).toHaveBeenCalledWith({
+      moduleId: "shots",
+      episodeId: "e1",
+      shotId: "h1",
+    });
+  });
+
+  it("对象级导航：目标素材不存在时不选中任何版本并提示", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <AssetsPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-gone",
+          createdAt: 0,
+          target: { moduleId: "assets", assetId: "missing" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-gone"));
+    expect(onNotice).toHaveBeenCalledWith("info", "目标素材或镜头已不存在，无法定位。");
+    expect(screen.queryByDisplayValue("D:/exists/b.png")).toBeNull();
+  });
+
   it("渲染版本列表：版本名称、关联镜头、采用状态与文件缺失", async () => {
     render(<AssetsPanel {...base} archived={false} onNotice={vi.fn()} />);
 

@@ -1,6 +1,6 @@
 # ADR-0013：统一工作台增加沉浸式专业工作空间模式
 
-- 状态：**Accepted（P0 已实施；P1 已实施：Profile 专属快速创建、右栏模块信息、最近访问、快捷键切换；工作空间范围搜索基础版已实施（`global_search` 可选项目作用域，覆盖任务/暂存/现场/规划）；P2 其余项未实施）**
+- 状态：**Accepted（P0 已实施；P1 已实施：Profile 专属快速创建、右栏模块信息、最近访问、快捷键切换；工作空间范围搜索基础版已实施；P2-2 漫剧对象级跨模块导航已实施；P2 其余项未实施）**
 - 日期：2026-11-25
 - 决策范围：桌面端 `WorkbenchShell` / `ProjectWorkspacePanel`
 - 相关文档：`docs/immersive-workspace/`
@@ -102,6 +102,13 @@ selectedProject !== null
 
 P1 首轮的实施范围、边界与未实施项（工作空间范围搜索需后端作用域参数）记录在
 `docs/immersive-workspace/08-分阶段实施计划.md` §5.1，不在本 ADR 重复维护。
+
+P2-2 对象级跨模块导航（2026-11-26）在本 ADR 的“单一业务宿主”前提下扩展共享协议：
+`CreativeModuleProps` 增加可选的 `navigationRequest` / `onNavigationConsumed` /
+`navigateTo`，目标为受控联合类型；请求只由 `ProjectWorkspacePanel` 内存持有，目标模块
+加载后按真实 ID 选中并消费，项目切换清空、20 秒过期，不落布局、数据库或全局 store。
+不新增 `ComicNavigationContext`，不在模块内复制 `activeModule`。范围限漫剧五模块，
+概览与任务关联仍为模块级入口。
 
 如果未来希望“每个项目独立记忆沉浸模式”，应新建 ADR 评估作用域变化，不能直接把当前用户级字段复制到项目 layout_json。
 

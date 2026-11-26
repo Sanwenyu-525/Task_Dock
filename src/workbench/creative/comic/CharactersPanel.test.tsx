@@ -96,6 +96,46 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("CharactersPanel", () => {
+  it("对象级导航：按角色 ID 选中档案并消费请求", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <CharactersPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-char",
+          createdAt: 0,
+          target: { moduleId: "characters", characterId: "c2" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue("队友")).toBeTruthy());
+    expect(onConsumed).toHaveBeenCalledWith("nav-char");
+  });
+
+  it("对象级导航：角色不存在时提示并清除，不默认选中第一个", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <CharactersPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-missing-char",
+          createdAt: 0,
+          target: { moduleId: "characters", characterId: "missing" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-missing-char"));
+    expect(onNotice).toHaveBeenCalledWith("info", "目标角色已不存在，无法定位档案。");
+    expect(screen.queryByDisplayValue("黑发少年")).toBeNull();
+  });
+
   it("渲染角色与场景，选中角色后展示档案字段", async () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 

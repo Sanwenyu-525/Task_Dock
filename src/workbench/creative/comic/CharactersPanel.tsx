@@ -174,6 +174,9 @@ export function CharactersPanel({
   archived,
   onNotice,
   switchModule,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
 }: CreativeModuleProps) {
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
   const [scenes, setScenes] = useState<ComicScene[]>([]);
@@ -268,6 +271,21 @@ export function CharactersPanel({
     setSaveError(null);
     setDeleteArmed(false);
   }
+
+  /** 对象级导航（P2-2）：角色请求按真实档案 ID 选中；找不到提示后清除。 */
+  useEffect(() => {
+    if (!navigationRequest) return;
+    const target = navigationRequest.target;
+    if (target.moduleId !== "characters") return;
+    if (loading) return;
+    const character = characters.find((item) => item.id === target.characterId);
+    if (character) {
+      selectCharacter(character);
+    } else {
+      onNotice("info", "目标角色已不存在，无法定位档案。");
+    }
+    onNavigationConsumed?.(navigationRequest.id);
+  }, [navigationRequest, loading, characters, onNotice, onNavigationConsumed]);
 
   function selectScene(scene: ComicScene) {
     setSelection({ kind: "scene", id: scene.id });
@@ -627,6 +645,18 @@ export function CharactersPanel({
                         <li key={episode.id}>
                           <span>第 {episode.episodeNo} 集 · {episode.title}</span>
                           <span>{EPISODE_STATUS_LABELS[episode.status]}</span>
+                          {navigateTo ? (
+                            <button
+                              type="button"
+                              className="ws-btn ws-btn-quiet"
+                              aria-label={`查看第 ${episode.episodeNo} 集`}
+                              onClick={() =>
+                                navigateTo({ moduleId: "episodes", episodeId: episode.id })
+                              }
+                            >
+                              查看
+                            </button>
+                          ) : null}
                         </li>
                       ))}
                     </ul>

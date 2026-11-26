@@ -54,6 +54,32 @@ export type CreativeModuleId =
 export type CreativeNoticeKind = "ok" | "error" | "info";
 
 /**
+ * 对象级跨模块导航目标（P2-2，ADR-0013）。
+ *
+ * 唯一允许的「跳到某模块并选中业务对象」形状。目标模块只能消费 moduleId 与自身
+ * 一致的请求；对象不存在、项目已切换或请求过期时必须安全丢弃，不允许按序号/
+ * 标题猜测目标。新增对象类型需扩展本联合，不允许在模块内传任意字符串。
+ */
+export type CreativeNavigationTarget =
+  | { moduleId: "episodes"; episodeId: string }
+  | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
+  | { moduleId: "characters"; characterId: string }
+  | { moduleId: "assets"; shotId?: string | null; assetId?: string | null }
+  | {
+      moduleId: "prompts";
+      episodeId?: string | null;
+      shotId?: string | null;
+      templateId?: string | null;
+    };
+
+/** 一次性导航请求：`id` 用于防重复消费，`createdAt` 用于过期丢弃。 */
+export interface CreativeNavigationRequest {
+  id: string;
+  target: CreativeNavigationTarget;
+  createdAt: number;
+}
+
+/**
  * 专业模块统一入参。
  *
  * 壳层只传**已经过项目门禁的事实**：项目 ID、类型、归档态、根目录状态。
@@ -76,7 +102,18 @@ export interface CreativeModuleProps {
   /** 统一提示通道：成功/失败/信息都走壳层横幅，便于验收观察。 */
   onNotice: (kind: CreativeNoticeKind, text: string) => void;
   /** 请求壳层切到另一个模块（跨模块跳转必须走它，不自己改 state）。 */
-  switchModule: (id: CreativeModuleId) => void;
+  switchModule: (id: CreativeModuleId) => Promise<boolean> | void;
+  /**
+   * 一次性对象级导航（P2-2）：壳层持有，目标模块消费后必须调用
+   * `onNavigationConsumed(request.id)` 清除；不得持久化或写入全局 store。
+   */
+  navigationRequest?: CreativeNavigationRequest | null;
+  onNavigationConsumed?: (requestId: string) => void;
+  /**
+   * 发起「切模块 + 选中对象」的一步导航。未注入时必须退回 `switchModule`
+   * 并保持「只跳模块」的诚实文案，不得假装已定位。
+   */
+  navigateTo?: (target: CreativeNavigationTarget) => void;
   /**
    * 打开开发工作台（由壳层执行导航事务：未保存确认、开发项目上下文提交、失败回退）。
    *

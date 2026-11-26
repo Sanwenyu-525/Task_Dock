@@ -11,7 +11,7 @@
 //! 键盘契约：Tab 逐个聚焦；Enter / Space 由原生按钮 click 激活；
 //! 方向键 / Home / End 只在同一导航容器内移动焦点（循环），不激活模块。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -32,6 +32,14 @@ const flushStore = vi.hoisted(() => ({
 const moduleApi = vi.hoisted(() => ({
   saveModule: vi.fn(),
   saveLayout: vi.fn(),
+}));
+
+/** 模拟一次被后发模块操作抢占的保存：用于验证请求撤回。 */
+const saveGate = vi.hoisted(() => ({
+  blockModule: null as string | null,
+  pending: null as Promise<void> | null,
+  release: null as (() => void) | null,
+  seq: 0,
 }));
 
 const pickerApi = vi.hoisted(() => ({
@@ -74,10 +82,46 @@ vi.mock("./NovelManuscriptPanel", () => ({
   },
 }));
 
+const creativeHost = vi.hoisted(() => ({
+  props: null as null | {
+    moduleId: string;
+    navigationRequest?: { id: string; target: { moduleId: string } } | null;
+    onNavigationConsumed?: (id: string) => void;
+    navigateTo?: (target: { moduleId: string; episodeId?: string }) => void;
+  },
+}));
+
 vi.mock("./creative/CreativeModuleHost", () => ({
-  default: ({ moduleId }: { moduleId: string }) => (
-    <div data-testid="creative-stub">{moduleId}</div>
-  ),
+  default: (props: {
+    moduleId: string;
+    navigationRequest?: { id: string; target: { moduleId: string } } | null;
+    onNavigationConsumed?: (id: string) => void;
+    navigateTo?: (target: { moduleId: string; episodeId?: string }) => void;
+  }) => {
+    creativeHost.props = props;
+    return (
+      <>
+        <div data-testid="creative-stub">{props.moduleId}</div>
+        <span data-testid="creative-nav-request">
+          {props.navigationRequest?.target.moduleId ?? "none"}
+        </span>
+        <button
+          type="button"
+          onClick={() =>
+            props.navigateTo?.({ moduleId: "shots", episodeId: "e1" })
+          }
+        >
+          跳到镜头
+        </button>
+        <button
+          type="button"
+          onClick={() => props.onNavigationConsumed?.(props.navigationRequest?.id ?? "")}
+        >
+          消费导航
+        </button>
+      </>
+    );
+  },
 }));
 
 vi.mock("../workspace/ProjectWorkspaceExtras", () => ({
@@ -95,7 +139,11 @@ vi.mock("../workspace/useWorkspaceProjectContext", async () => {
         ...ctx,
         reload: async () => undefined,
         saveModule: async (module: string) => {
+          const seq = ++saveGate.seq;
           moduleApi.saveModule(module);
+          if (saveGate.blockModule === module && saveGate.pending) await saveGate.pending;
+          // 模拟真实上下文的过期写入保护：后发保存已开始时，先前保存不得回写布局。
+          if (seq !== saveGate.seq) return "stale";
           const layout = ctxStore.get().layout as Record<string, unknown>;
           ctxStore.set({ ...ctxStore.get(), layout: { ...layout, activeModule: module } });
           return "ok";
@@ -280,6 +328,10 @@ beforeEach(() => {
   });
   flushStore.flush = null;
   pickerApi.tasks = [];
+  saveGate.blockModule = null;
+  saveGate.pending = null;
+  saveGate.release = null;
+  saveGate.seq = 0;
 });
 
 afterEach(() => cleanup());
@@ -707,6 +759,101 @@ describe("沉浸模式专属导航", () => {
       .map((button) => button.textContent);
     expect(activeGroup).toEqual(["设定"]);
     expect(currentOf(sub)).toEqual(["世界观"]);
+  });
+});
+
+describe("对象级跨模块导航（P2-2）", () => {
+  const comicLayout = {
+    ...defaultLayout(WORKSPACE_PROFILES.ai_comic),
+    activeModule: "episodes" as const,
+  };
+
+  it("请求先投递到目标模块，消费后清除且只清匹配 id", async () => {
+    renderPanel({ kind: "ai_comic", layout: comicLayout });
+    await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toContain("episodes"));
+    expect(screen.getByTestId("creative-nav-request").textContent).toBe("none");
+
+    fireEvent.click(screen.getByRole("button", { name: "跳到镜头" }));
+    await waitFor(() => expect(activeModule()).toBe("shots"));
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("shots"));
+    expect(creativeHost.props?.navigationRequest?.target).toEqual({
+      moduleId: "shots",
+      episodeId: "e1",
+    });
+
+    // 迟到/错误的消费 id 不得清掉当前请求。
+    act(() => creativeHost.props?.onNavigationConsumed?.("stale-id"));
+    expect(screen.getByTestId("creative-nav-request").textContent).toBe("shots");
+
+    fireEvent.click(screen.getByRole("button", { name: "消费导航" }));
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("none"));
+  });
+
+  it("对象级导航被后发模块切换抢占时，撤回请求而不是迟到落地", async () => {
+    saveGate.blockModule = "shots";
+    saveGate.pending = new Promise<void>((resolve) => {
+      saveGate.release = resolve;
+    });
+    renderPanel({ kind: "ai_comic", layout: comicLayout });
+    await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toContain("episodes"));
+
+    fireEvent.click(screen.getByRole("button", { name: "跳到镜头" }));
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("shots"));
+
+    // 第一次切换仍停在保存 Promise 上；用户随后点角色与场景，序号抢占。
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "角色与场景" }));
+    await waitFor(() => expect(activeModule()).toBe("characters"));
+    saveGate.release?.();
+
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("none"));
+    expect(screen.getByTestId("creative-stub").textContent).toBe("characters");
+  });
+
+  it("切换项目立即作废旧请求，不把旧对象 ID 带到新项目", async () => {
+    const view = renderPanel({ kind: "ai_comic", layout: comicLayout });
+    await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toContain("episodes"));
+    fireEvent.click(screen.getByRole("button", { name: "跳到镜头" }));
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("shots"));
+
+    resetContext(comicLayout);
+    view.rerender(
+      <ProjectWorkspacePanel
+        project={{ ...project("ai_comic"), id: "p2", name: "另一部漫剧" }}
+        devProjects={[]}
+        onProjectsChanged={async () => []}
+        onSelectProject={() => undefined}
+        onRefreshDevProjects={async () => undefined}
+        onNavigateWorkbench={() => "pending"}
+        onOpenDevWorkbench={() => undefined}
+        onCreateProject={() => undefined}
+        moduleRequest={null}
+        onNotice={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId("creative-nav-request").textContent).toBe("none"));
+  });
+
+  it("20 秒内没有模块消费时自动过期，避免请求无限期驻留", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPanel({ kind: "ai_comic", layout: comicLayout });
+      await waitFor(() =>
+        expect(screen.getByTestId("creative-stub").textContent).toContain("episodes"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "跳到镜头" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("creative-nav-request").textContent).toBe("shots"),
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(20_001);
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId("creative-nav-request").textContent).toBe("none"),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

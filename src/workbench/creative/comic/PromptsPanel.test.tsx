@@ -198,6 +198,58 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("PromptsPanel", () => {
+  it("对象级导航：同时定位模板、剧集与镜头，加载完成后消费一次", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <PromptsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-prompt",
+          createdAt: 0,
+          target: {
+            moduleId: "prompts",
+            templateId: "t1",
+            episodeId: "e1",
+            shotId: "h1",
+          },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-prompt"));
+    expect(onConsumed).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByDisplayValue("角色参考模板")).toBeTruthy());
+    // 预览选择器已按真实镜头 ID 选中，而不是落到默认“整集”。
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "预览镜头" }).textContent).toContain("起跳投篮"),
+    );
+  });
+
+  it("对象级导航：目标镜头不存在时提示并清除，不沿用默认镜头", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <PromptsPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-prompt-missing",
+          createdAt: 0,
+          target: { moduleId: "prompts", episodeId: "e1", shotId: "missing" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-prompt-missing"));
+    expect(onNotice).toHaveBeenCalledWith(
+      "info",
+      "目标 Prompt 模板、剧集或镜头已不存在，部分定位未生效。",
+    );
+  });
+
   it("展示模板与版本历史；选择旧版本后保存会创建新版本而不是改写历史", async () => {
     const onNotice = vi.fn();
     render(<PromptsPanel {...base} archived={false} onNotice={onNotice} />);

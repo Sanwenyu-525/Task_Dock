@@ -147,6 +147,52 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ShotsPanel", () => {
+  it("对象级导航：切到目标剧集并选中指定镜头，消费后只清一次", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <ShotsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-1",
+          createdAt: 0,
+          target: { moduleId: "shots", episodeId: "e1", shotId: "h1" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("A-镜头1描述")).toBeTruthy();
+    });
+    expect(onConsumed).toHaveBeenCalledTimes(1);
+    expect(onConsumed).toHaveBeenCalledWith("nav-1");
+  });
+
+  it("对象级导航：目标镜头不存在时提示并清除，不猜第一镜", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <ShotsPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-gone",
+          createdAt: 0,
+          target: { moduleId: "shots", episodeId: "e1", shotId: "missing" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-gone"));
+    expect(onNotice).toHaveBeenCalledWith("info", "目标镜头已不存在，已停留在当前剧集。");
+    expect(screen.queryByDisplayValue("A-镜头1描述")).toBeNull();
+    expect(screen.queryByDisplayValue("A-镜头2描述")).toBeNull();
+  });
+
   it("渲染镜头列表，选中后展示描述、台词、景别与场景", async () => {
     render(<ShotsPanel {...base} archived={false} onNotice={vi.fn()} />);
 

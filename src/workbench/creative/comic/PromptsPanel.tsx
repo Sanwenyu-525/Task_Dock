@@ -83,7 +83,14 @@ function prettyJson(raw: string): string {
   }
 }
 
-export function PromptsPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function PromptsPanel({
+  projectId,
+  archived,
+  onNotice,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
+}: CreativeModuleProps) {
   // ── 提示词模板 ─────────────────────────────────────────────────────
   const [templates, setTemplates] = useState<ComicPromptTemplate[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<PromptCategory | "all">("all");
@@ -110,6 +117,8 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
   const [previewEpisodeId, setPreviewEpisodeId] = useState("");
   const [previewShots, setPreviewShots] = useState<ComicShot[]>([]);
   const [previewShotId, setPreviewShotId] = useState("");
+  /** 已完成加载的预览剧集：对象级导航必须等它匹配后再选镜头。 */
+  const [previewLoadedEpisodeId, setPreviewLoadedEpisodeId] = useState("");
   const [preview, setPreview] = useState<ComicPromptPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -189,14 +198,17 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
     if (!previewEpisodeId) {
       setPreviewShots([]);
       setPreviewShotId("");
+      setPreviewLoadedEpisodeId("");
       return;
     }
     let cancelled = false;
+    setPreviewLoadedEpisodeId("");
     comicShotList(projectId, previewEpisodeId)
       .then((result) => {
         if (cancelled) return;
         setPreviewShots(result.shots ?? []);
         setPreviewShotId("");
+        setPreviewLoadedEpisodeId(previewEpisodeId);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -344,6 +356,51 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
     setPreview(null);
     setPreviewError(null);
   }
+
+  /**
+   * 对象级导航（P2-2）：Prompt 请求可同时带模板与预览上下文。
+   * 模板按真实 ID 选中；剧集先切换并等该集镜头加载，再选镜头；缺一项只提示该项。
+   */
+  useEffect(() => {
+    if (!navigationRequest) return;
+    const request = navigationRequest;
+    const target = request.target;
+    if (target.moduleId !== "prompts") return;
+    if (loading) return;
+    let failed = false;
+
+    if (target.templateId) {
+      const template = templates.find((item) => item.id === target.templateId);
+      if (template) selectTemplate(template);
+      else failed = true;
+    }
+    if (target.episodeId) {
+      if (!episodes.some((episode) => episode.id === target.episodeId)) {
+        failed = true;
+      } else if (target.episodeId !== previewEpisodeId) {
+        setPreviewEpisodeId(target.episodeId);
+        return; // 等该集镜头加载后再选镜头/消费
+      }
+    }
+    if (target.shotId) {
+      if (previewLoadedEpisodeId !== previewEpisodeId) return;
+      const shot = previewShots.find((item) => item.id === target.shotId);
+      if (shot) setPreviewShotId(shot.id);
+      else failed = true;
+    }
+    if (failed) onNotice("info", "目标 Prompt 模板、剧集或镜头已不存在，部分定位未生效。");
+    onNavigationConsumed?.(request.id);
+  }, [
+    navigationRequest,
+    loading,
+    templates,
+    episodes,
+    previewEpisodeId,
+    previewLoadedEpisodeId,
+    previewShots,
+    onNotice,
+    onNavigationConsumed,
+  ]);
 
   function toggleRequiredVariable(name: string) {
     setRequiredVariables((prev) =>
@@ -1125,6 +1182,21 @@ export function PromptsPanel({ projectId, archived, onNotice }: CreativeModulePr
                       onClick={() => void runPreview()}
                     >
                       {previewing ? "渲染中…" : "渲染预览"}
+                    </button>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-quiet"
+                      disabled={!navigateTo || !previewEpisodeId}
+                      onClick={() => {
+                        if (!navigateTo || !previewEpisodeId) return;
+                        navigateTo({
+                          moduleId: "shots",
+                          episodeId: previewEpisodeId,
+                          shotId: previewShotId || null,
+                        });
+                      }}
+                    >
+                      {previewShotId ? "查看该镜头分镜" : "查看本集分镜"}
                     </button>
                   </div>
 

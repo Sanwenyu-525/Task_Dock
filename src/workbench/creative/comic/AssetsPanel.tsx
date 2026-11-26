@@ -113,7 +113,14 @@ export function mediaKindOfPath(path: string): MediaKind {
   return "other";
 }
 
-export function AssetsPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function AssetsPanel({
+  projectId,
+  archived,
+  onNotice,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
+}: CreativeModuleProps) {
   const [versions, setVersions] = useState<ComicMediaVersion[]>([]);
   const [shots, setShots] = useState<ComicShot[]>([]);
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
@@ -212,6 +219,29 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  /**
+   * 对象级导航（P2-2）：素材请求优先按版本 ID 选中；只有镜头 ID 时选该镜头
+   * 已采用版本，否则选排序后的第一个候选。找不到就提示后清除，不猜同名素材。
+   */
+  useEffect(() => {
+    if (!navigationRequest || navigationRequest.target.moduleId !== "assets") return;
+    if (loading) return;
+    const target = navigationRequest.target;
+    let version = target.assetId
+      ? versions.find((item) => item.id === target.assetId) ?? null
+      : null;
+    if (!version && target.shotId) {
+      const linked = versions.filter((item) => item.shotId === target.shotId);
+      version = linked.find((item) => item.status === "adopted") ?? linked[0] ?? null;
+    }
+    if (version) {
+      setSelectedId(version.id);
+    } else {
+      onNotice("info", "目标素材或镜头已不存在，无法定位。");
+    }
+    onNavigationConsumed?.(navigationRequest.id);
+  }, [navigationRequest, loading, versions, onNotice, onNavigationConsumed]);
 
   // 模板变化 → 拉该模板版本并把默认版本作为预选（只读引用，不改默认）。
   useEffect(() => {
@@ -1319,6 +1349,26 @@ export function AssetsPanel({ projectId, archived, onNotice }: CreativeModulePro
                 {MEDIA_STATUS_LABELS[selected.status]}
               </span>
               <span className="ws-meta">{targetSummary(selected)}</span>
+              {selected.shotId && navigateTo ? (
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-quiet"
+                  onClick={() => {
+                    const shot = shots.find((item) => item.id === selected.shotId);
+                    if (!shot) {
+                      onNotice("info", "所属镜头已不存在，无法定位。");
+                      return;
+                    }
+                    navigateTo({
+                      moduleId: "shots",
+                      episodeId: shot.episodeId,
+                      shotId: shot.id,
+                    });
+                  }}
+                >
+                  查看所属镜头
+                </button>
+              ) : null}
             </div>
 
             <Field label="文件路径" htmlFor="comic-media-detail-path">

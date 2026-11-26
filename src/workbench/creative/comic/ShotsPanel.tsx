@@ -70,13 +70,23 @@ const EMPTY_DRAFT: ShotDraft = {
   note: "",
 };
 
-export function ShotsPanel({ projectId, archived, onNotice, switchModule }: CreativeModuleProps) {
+export function ShotsPanel({
+  projectId,
+  archived,
+  onNotice,
+  switchModule,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
+}: CreativeModuleProps) {
   const [episodes, setEpisodes] = useState<ComicEpisode[]>([]);
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
   const [scenes, setScenes] = useState<ComicScene[]>([]);
   const [shots, setShots] = useState<ComicShot[]>([]);
   const [media, setMedia] = useState<ComicMediaVersion[]>([]);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>("");
+  /** 已完成加载的剧集 ID：对象级导航必须等它匹配后再选中镜头，避免拿到上一集数据。 */
+  const [loadedEpisodeId, setLoadedEpisodeId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -122,10 +132,12 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
     async (episodeId: string) => {
       if (!episodeId) {
         setShots([]);
+        setLoadedEpisodeId("");
         return;
       }
       const token = ++seqRef.current;
       setLoading(true);
+      setLoadedEpisodeId("");
       try {
         // 素材版本是镜头↔素材的正式关联来源：随镜头一起刷新，保证两页数据一致。
         const [shotResult, mediaResult] = await Promise.all([
@@ -135,6 +147,7 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
         if (token !== seqRef.current) return;
         setShots(shotResult.shots ?? []);
         setMedia(mediaResult.versions ?? []);
+        setLoadedEpisodeId(episodeId);
         setLoadError(null);
       } catch (error) {
         if (token !== seqRef.current) return;
@@ -233,6 +246,56 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
     setQuery("");
     setStatusFilter("all");
   }, [activeEpisodeId]);
+
+  /**
+   * 对象级导航（P2-2）：只消费 moduleId="shots" 的请求。
+   * 先切到目标剧集并等该集镜头加载完成，再选中镜头；任何一步对象不存在都
+   * 提示后清除，不回退成「第一集第一镜」猜测。
+   */
+  useEffect(() => {
+    if (!navigationRequest) return;
+    const request = navigationRequest;
+    const target = request.target;
+    if (target.moduleId !== "shots") return;
+    if (loading) return;
+    const requestedEpisode = target.episodeId ?? null;
+    const consume = () => onNavigationConsumed?.(request.id);
+
+    if (requestedEpisode && !episodes.some((episode) => episode.id === requestedEpisode)) {
+      onNotice("info", "目标剧集已不存在，无法定位分镜。");
+      consume();
+      return;
+    }
+    if (requestedEpisode && requestedEpisode !== activeEpisodeId) {
+      setActiveEpisodeId(requestedEpisode);
+      return; // 等该集镜头加载完成后再选中，避免拿到上一集数据
+    }
+    if (!episodes.length) {
+      onNotice("info", "项目内还没有剧集，无法定位分镜。");
+      consume();
+      return;
+    }
+    if (loadedEpisodeId !== activeEpisodeId) return;
+    if (target.shotId) {
+      const shot = shots.find((item) => item.id === target.shotId);
+      if (!shot) {
+        onNotice("info", "目标镜头已不存在，已停留在当前剧集。");
+        consume();
+        return;
+      }
+      selectShot(shot);
+    }
+    consume();
+  }, [
+    navigationRequest,
+    loading,
+    episodes,
+    activeEpisodeId,
+    loadedEpisodeId,
+    shots,
+    onNotice,
+    onNavigationConsumed,
+  ]);
 
   // 本集形象覆盖随剧集刷新；失败只提示，不阻断分镜编辑（角色名仍可用全局档案）。
   useEffect(() => {
@@ -929,7 +992,13 @@ export function ShotsPanel({ projectId, archived, onNotice, switchModule }: Crea
                   type="button"
                   className="ws-btn"
                   disabled={!selectedId}
-                  onClick={() => switchModule("assets")}
+                  onClick={() => {
+                    if (selectedId && navigateTo) {
+                      navigateTo({ moduleId: "assets", shotId: selectedId });
+                    } else {
+                      switchModule("assets");
+                    }
+                  }}
                 >
                   去素材与产物管理
                 </button>

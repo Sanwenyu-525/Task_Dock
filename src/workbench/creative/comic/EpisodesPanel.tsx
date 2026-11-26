@@ -121,6 +121,9 @@ export function EpisodesPanel({
   archived,
   onNotice,
   switchModule,
+  navigationRequest,
+  onNavigationConsumed,
+  navigateTo,
 }: CreativeModuleProps) {
   const [episodes, setEpisodes] = useState<ComicEpisode[]>([]);
   const [characters, setCharacters] = useState<ComicCharacter[]>([]);
@@ -227,6 +230,21 @@ export function EpisodesPanel({
     setAppearanceError(null);
     setResetArmedId(null);
   }
+
+  /** 对象级导航（P2-2）：剧集请求只按真实存在的剧集 ID 选中，找不到就提示后清除。 */
+  useEffect(() => {
+    if (!navigationRequest) return;
+    const target = navigationRequest.target;
+    if (target.moduleId !== "episodes") return;
+    if (loading) return;
+    const episode = episodes.find((item) => item.id === target.episodeId);
+    if (episode) {
+      selectEpisode(episode);
+    } else {
+      onNotice("info", "目标剧集已不存在，无法定位。");
+    }
+    onNavigationConsumed?.(navigationRequest.id);
+  }, [navigationRequest, loading, episodes, onNotice, onNavigationConsumed]);
 
   function resetDetail(openForCreate: boolean) {
     setSelectedId(null);
@@ -499,7 +517,13 @@ export function EpisodesPanel({
               type="button"
               className="ws-btn"
               disabled={!selected}
-              onClick={() => switchModule("shots")}
+              onClick={() => {
+                if (selected && navigateTo) {
+                  navigateTo({ moduleId: "shots", episodeId: selected.id });
+                } else {
+                  switchModule("shots");
+                }
+              }}
             >
               打开分镜
             </button>
@@ -658,7 +682,13 @@ export function EpisodesPanel({
                     type="button"
                     className="ws-btn"
                     disabled={!selected}
-                    onClick={() => switchModule("shots")}
+                    onClick={() => {
+                      if (selected && navigateTo) {
+                        navigateTo({ moduleId: "shots", episodeId: selected.id });
+                      } else {
+                        switchModule("shots");
+                      }
+                    }}
                   >
                     查看本集分镜
                   </button>
