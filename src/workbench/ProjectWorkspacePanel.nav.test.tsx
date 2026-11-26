@@ -34,6 +34,10 @@ const moduleApi = vi.hoisted(() => ({
   saveLayout: vi.fn(),
 }));
 
+const pickerApi = vi.hoisted(() => ({
+  tasks: [] as Array<Record<string, unknown>>,
+}));
+
 const ctxStore = vi.hoisted(() => {
   let snapshot: Record<string, unknown> | null = null;
   const listeners = new Set<() => void>();
@@ -119,7 +123,7 @@ vi.mock("../workspace/useWorkspaceProjectContext", async () => {
       refresh: async () => undefined,
     }),
     useWorkspaceTaskPicker: () => ({
-      tasks: [],
+      tasks: pickerApi.tasks,
       loading: false,
       error: null,
       query: "",
@@ -212,6 +216,7 @@ function renderPanel(options?: {
   kind?: WorkspaceKind;
   layout?: WorkspaceLayoutConfig;
   context?: Record<string, unknown>;
+  archived?: boolean;
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
   immersiveMode?: boolean;
   withDetailHost?: boolean;
@@ -221,7 +226,10 @@ function renderPanel(options?: {
   resetContext(options?.layout ?? defaultLayout(profile), options?.context);
   const node = (
     <ProjectWorkspacePanel
-      project={project(kind)}
+      project={{
+        ...project(kind),
+        status: options?.archived ? "archived" : "active",
+      }}
       devProjects={[]}
       onProjectsChanged={async () => []}
       onSelectProject={() => undefined}
@@ -271,6 +279,7 @@ beforeEach(() => {
     sessions: [],
   });
   flushStore.flush = null;
+  pickerApi.tasks = [];
 });
 
 afterEach(() => cleanup());
@@ -757,6 +766,58 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     });
     expect(await screen.findByText(/将开发事项与项目中的任务建立关联/)).toBeTruthy();
     expect(screen.queryByText(/将写作与/)).toBeNull();
+  });
+
+  it("归档项目禁用事项新增、状态切换和删除，保留只读浏览", async () => {
+    renderPanel({
+      kind: "development",
+      archived: true,
+      layout: devLayout("items"),
+    });
+    expect(await screen.findByText(/该项目已归档，事项、任务关联和项目信息只读/)).toBeTruthy();
+    expect((screen.getByLabelText("事项标题") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("阶段") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /添加/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: /切换「第一章推进」状态/ }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: /删除事项「第一章推进」/ }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getAllByText("第一章推进").length).toBeGreaterThan(0);
+  });
+
+  it("归档项目禁用任务关联的新增与解除，仍展示已关联任务", async () => {
+    pickerApi.tasks = [
+      {
+        id: "t2",
+        title: "可关联任务",
+        status: "pending",
+        priority: 1,
+        due_at: null,
+        updated_at: "2026-11-20T08:00:00+00:00",
+      },
+    ];
+    renderPanel({
+      kind: "development",
+      archived: true,
+      layout: devLayout("links"),
+    });
+    expect(await screen.findByText(/将开发事项与项目中的任务建立关联/)).toBeTruthy();
+    expect(screen.getByText("写作任务")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "解除关联" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "关联" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("归档项目禁用项目信息编辑，但保留恢复为进行中的生命周期入口", async () => {
+    renderPanel({
+      kind: "development",
+      archived: true,
+      layout: devLayout("settings"),
+    });
+    expect(await screen.findByText(/该项目已归档，事项、任务关联和项目信息只读/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "编辑" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "恢复为进行中" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("项目设置 DOM 顺序为 信息 → 能力 → 资源 → 管理，CSS 不再用 order 重排", async () => {

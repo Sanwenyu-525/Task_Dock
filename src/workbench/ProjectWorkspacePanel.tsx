@@ -239,6 +239,7 @@ export default function ProjectWorkspacePanel({
   const context = useWorkspaceProjectContext(selectedId, profile);
   // 首渲染隔离：项目切换那一帧不渲染上一个项目的数据。
   const ctx = scopeWorkspaceContext(context, selectedId, profile);
+  const archived = project?.status === "archived";
   const devContext = useWorkspaceDevContext(project?.devProjectId ?? null);
 
   const [localModule, setLocalModule] = useState<WorkspaceModuleId | null>(null);
@@ -287,6 +288,11 @@ export default function ProjectWorkspacePanel({
       mountedRef.current = false;
     };
   }, []);
+
+  // 项目被归档时立即退出编辑表单，避免归档期间继续保存项目元数据。
+  useEffect(() => {
+    if (archived) setEditing(false);
+  }, [archived]);
 
   const modules = useMemo(
     () => resolveModuleOrder(profile, ctx.layout),
@@ -581,6 +587,10 @@ export default function ProjectWorkspacePanel({
 
   const addItem = useCallback(async () => {
     if (!selectedId) return;
+    if (archived) {
+      onNotice("error", "项目已归档：请先恢复为进行中，再修改事项");
+      return;
+    }
     const title = newItemTitle.trim();
     if (!title) {
       onNotice("error", "事项标题不能为空");
@@ -595,42 +605,58 @@ export default function ProjectWorkspacePanel({
     } else {
       onNotice("info", "项目已切换，本次输入未提交");
     }
-  }, [selectedId, newItemTitle, newItemStage, context, onNotice]);
+  }, [selectedId, archived, newItemTitle, newItemStage, context, onNotice]);
 
   const cycleItemStatus = useCallback(
     async (item: Parameters<typeof context.cycleItemStatus>[0]) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再修改事项状态");
+        return;
+      }
       const result = await context.cycleItemStatus(item);
       if (result === "failed") onNotice("error", "修改事项状态失败");
       if (result === "stale") onNotice("info", "项目已切换，本次操作未提交");
     },
-    [context, onNotice],
+    [context, onNotice, archived],
   );
 
   const removeItem = useCallback(
     async (item: Parameters<typeof context.removeItem>[0]) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再删除事项");
+        return;
+      }
       const result = await context.removeItem(item);
       if (result === "failed") onNotice("error", "删除事项失败");
       if (result === "stale") onNotice("info", "项目已切换，本次操作未提交");
     },
-    [context, onNotice],
+    [context, onNotice, archived],
   );
 
   const addTaskLink = useCallback(
     async (taskId: string) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再关联任务");
+        return;
+      }
       const result = await context.addTaskLink(taskId);
       if (result === "failed") onNotice("error", "关联任务失败");
       if (result === "stale") onNotice("info", "项目已切换，本次关联未提交");
     },
-    [context, onNotice],
+    [context, onNotice, archived],
   );
 
   const removeTaskLink = useCallback(
     async (taskId: string) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再解除任务关联");
+        return;
+      }
       const result = await context.removeTaskLink(taskId);
       if (result === "failed") onNotice("error", "取消关联失败");
       if (result === "stale") onNotice("info", "项目已切换，本次关联未提交");
     },
-    [context, onNotice],
+    [context, onNotice, archived],
   );
 
   const openFolder = useCallback(
@@ -677,6 +703,10 @@ export default function ProjectWorkspacePanel({
 
   const saveEdit = useCallback(async () => {
     if (!project) return;
+    if (project.status === "archived") {
+      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
+      return;
+    }
     const targetId = project.id;
     setBusy(true);
     try {
@@ -738,6 +768,10 @@ export default function ProjectWorkspacePanel({
 
   const startEdit = useCallback(() => {
     if (!project) return;
+    if (project.status === "archived") {
+      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
+      return;
+    }
     setEditName(project.name);
     setEditKind(project.kind);
     setEditRoot(project.rootPath);
@@ -745,7 +779,7 @@ export default function ProjectWorkspacePanel({
     setEditNote(project.note);
     setEditing(true);
     setConfirmDelete(false);
-  }, [project]);
+  }, [project, onNotice]);
 
   const gitSummary = useMemo(() => {
     const probe = devContext.probe;
@@ -1420,9 +1454,9 @@ export default function ProjectWorkspacePanel({
           ) : null
         }
       />
-      {project.status === "archived" && (
+      {archived && (
         <div className="ws-notice" data-tone="info">
-          该项目已归档，事项与关联仍可查看；恢复为进行中后可继续日常使用。
+          该项目已归档，事项、任务关联和项目信息只读；恢复为进行中后可继续修改与日常使用。
         </div>
       )}
       {ctx.error && (
@@ -1609,6 +1643,7 @@ export default function ProjectWorkspacePanel({
                 aria-label="事项标题"
                 value={newItemTitle}
                 onChange={(e) => setNewItemTitle(e.target.value)}
+                disabled={archived}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void addItem();
                 }}
@@ -1620,6 +1655,7 @@ export default function ProjectWorkspacePanel({
                 list="ws-item-stage-options"
                 value={newItemStage}
                 onChange={(e) => setNewItemStage(e.target.value)}
+                disabled={archived}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void addItem();
                 }}
@@ -1633,7 +1669,8 @@ export default function ProjectWorkspacePanel({
                 type="button"
                 className="ws-btn ws-btn-primary ws-items-add"
                 onClick={() => void addItem()}
-                disabled={!newItemTitle.trim()}
+                disabled={archived || !newItemTitle.trim()}
+                data-tip={archived ? "项目已归档，恢复后可新增事项" : undefined}
               >
                 <Plus size={12} /> 添加
               </button>
@@ -1710,7 +1747,8 @@ export default function ProjectWorkspacePanel({
                             className="ws-btn ws-status-btn ws-item-status-chip"
                             data-status={it.status}
                             onClick={() => void cycleItemStatus(it)}
-                            data-tip="点击切换状态"
+                            disabled={archived}
+                            data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击切换状态"}
                             aria-label={`切换「${it.title}」状态`}
                           >
                             {ITEM_STATUS_LABEL[it.status] ?? it.status}
@@ -1724,8 +1762,9 @@ export default function ProjectWorkspacePanel({
                             type="button"
                             className="ws-btn ws-btn-quiet"
                             onClick={() => void removeItem(it)}
+                            disabled={archived}
                             aria-label={`删除事项「${it.title}」`}
-                            data-tip="删除事项"
+                            data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除事项"}
                           >
                             <Trash2 size={12} />
                           </button>
@@ -2019,6 +2058,8 @@ export default function ProjectWorkspacePanel({
                       type="button"
                       className="ws-btn ws-task-action"
                       onClick={() => void removeTaskLink(link.taskId)}
+                      disabled={archived}
+                      data-tip={archived ? "项目已归档，恢复后可解除关联" : undefined}
                     >
                       <Link2 size={12} /> 解除关联
                     </button>
@@ -2093,7 +2134,10 @@ export default function ProjectWorkspacePanel({
                       {t.due_at ? `截止 ${formatTaskDay(t.due_at)}` : `更新 ${formatTaskDay(t.updated_at)}`}
                     </span>
                     <span>
-                      <button type="button" className="ws-btn ws-task-action" onClick={() => void addTaskLink(t.id)}>
+                      <button type="button" className="ws-btn ws-task-action" onClick={() => void addTaskLink(t.id)}
+                        disabled={archived}
+                        data-tip={archived ? "项目已归档，恢复后可关联任务" : undefined}
+                      >
                         <Plus size={12} /> 关联
                       </button>
                     </span>
@@ -2126,7 +2170,13 @@ export default function ProjectWorkspacePanel({
                 <span className="ws-meta">基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。</span>
               </div>
               {!editing && (
-                <button type="button" className="ws-btn ws-settings-edit" onClick={startEdit}>
+                <button
+                  type="button"
+                  className="ws-btn ws-settings-edit"
+                  onClick={startEdit}
+                  disabled={archived}
+                  data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
+                >
                   <Pencil size={12} /> 编辑
                 </button>
               )}
