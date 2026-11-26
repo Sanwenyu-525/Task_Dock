@@ -3119,6 +3119,9 @@ export const capabilityContextSave = (input: {
 }) => invoke<CapabilityContextProfile>("capability_context_save", { input });
 export const capabilityContextDelete = (id: string) =>
   invoke<boolean>("capability_context_delete", { id });
+/** 仅用于原项目已删除的孤儿 Profile；后端会按全局作用域重新校验资源归属。 */
+export const capabilityContextOrphanToGlobal = (id: string) =>
+  invoke<CapabilityContextProfile>("capability_context_orphan_to_global", { id });
 export const capabilityContextDuplicate = (id: string) =>
   invoke<CapabilityContextProfile>("capability_context_duplicate", { id });
 export const capabilityContextAssemble = (opts: {

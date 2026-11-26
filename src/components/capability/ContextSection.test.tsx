@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   capabilityContextDuplicate: vi.fn(),
   capabilityContextGet: vi.fn(),
   capabilityContextList: vi.fn(),
+  capabilityContextOrphanToGlobal: vi.fn(),
   capabilityContextSave: vi.fn(),
   capabilityKbList: vi.fn(),
   capabilityMcpServersList: vi.fn(),
@@ -309,6 +310,33 @@ describe("ContextSection", () => {
         expect.objectContaining({ id: "ctx1", projectId: "p1" }),
       ),
     );
+  });
+
+  it("孤儿上下文只能通过显式操作转为全局", async () => {
+    const orphan = {
+      ...profile,
+      projectId: null,
+      scopeKind: "orphaned" as const,
+      orphanProjectId: "p1",
+    };
+    const converted = {
+      ...orphan,
+      scopeKind: "global" as const,
+      orphanProjectId: null,
+    };
+    api.capabilityContextList.mockResolvedValue([orphan]);
+    api.capabilityContextGet.mockResolvedValue(orphan);
+    api.capabilityContextOrphanToGlobal.mockResolvedValue(converted);
+    api.workspaceProjectList.mockResolvedValue({ projects: [] });
+
+    render(<ContextSection />);
+    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
+    expect(await screen.findByText(/原项目已删除（p1）/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "转为全局" }));
+    await waitFor(() => expect(api.capabilityContextOrphanToGlobal).toHaveBeenCalledWith("ctx1"));
+    await waitFor(() => expect(screen.queryByText(/原项目已删除/)).toBeNull());
+    expect(await screen.findByText("上下文已转为全局")).toBeTruthy();
   });
 
   it("未保存的新草稿可以直接装配", async () => {

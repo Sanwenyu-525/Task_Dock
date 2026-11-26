@@ -12,7 +12,7 @@
 >
 > 本规范扩展现有项目上下文，不重新定义项目身份，不替代各领域现有数据模型，也不授权一次性全局重构。
 
-## 0. 实施状态（2026-11-26 第二轮）
+## 0. 实施状态（2026-11-26，第二轮 + 第三轮风险收口）
 
 本轮在原 P1 修复基础上继续收口：修复 1 个 P1（MCP 知识库授权契约）与 4 个 P2
 （Context 草稿预览、Context Profile 删除项目后的归属、知识文档关联信息作用域、
@@ -41,8 +41,8 @@ KnowledgeSection 异步状态），并新增**迁移 v100**（库内最高版本
 
 1.  **MCP 知识库授权契约（P1）**：`knowledge_tools.rs` 原先对全局 `knowledge.read`
     一律全量放行（列表返回全部库、搜索不过滤、详情可读任意项目私有库）。
-    现收紧为「全局授权只覆盖全局库；项目私有库还要求该项目 Grant；未归属库只能靠
-    知识库级授权；`readonly` 保留既有全局只读语义（明示例外）」。
+    现收紧为「全局授权只覆盖全局库；项目私有库（含 workspace 绑定）还要求该项目 Grant；
+    未归属库只能靠知识库级授权」。`readonly` 已在第三轮进一步收紧为同样需要项目 Grant。
 2.  **Context 草稿预览（P2）**：前端一直同时传 `id` 与草稿 `config`，后端在 `id`
     存在时只用库内已保存配置，改完规则/知识库/项目立刻预览仍是旧结果。
     现在 **`config` 存在即为草稿配置**，`id` 仅用于解析已保存归属；按 ID 装配不变。
@@ -57,6 +57,17 @@ KnowledgeSection 异步状态），并新增**迁移 v100**（库内最高版本
 5.  **KnowledgeSection 异步状态（P2）**：搜索与写操作共用 `busy`，旧搜索被作废后
     `busy` 会永远停在 true，且失败时保留旧列表/旧文档。现在搜索使用独立
     `searchBusy`，作废点显式复位，失败清空旧结果。
+
+**第三轮风险收口（同日追加）**：
+
+1.  **`workspace` 知识库归属**：明确 `workspace_id` 复用 `workspace_projects.id`，
+    与项目库共用项目 Grant 判定；`workspaceLegacy` 仅为历史命名，UI 不再显示「旧工作区」。
+2.  **`readonly` 逐项目授权**：只读 Agent 读取项目私有库也必须持有项目 Grant，
+    不再保留「全局只读可越项目隔离」的例外。
+3.  **孤儿 Profile 显式转全局**：新增 `capability_context_orphan_to_global`，仅在用户
+    显式操作时执行，并按全局作用域重新校验资源归属；普通编辑不会触发转换。
+4.  **file 关联路径边界**：`file` 关联改用规范化路径 + 项目根包含判定，拒绝 `..`、
+    同名前缀目录与符号链接逃逸；项目视图删除使用同一口径。
 
 **全局管理接口与项目视图的区别**：管理接口（`scope=all|global|unowned`、
 未传 `projectId` 的文档/详情/关联/反向链接）保留全量管理能力，用于导入、索引、重建、
@@ -610,7 +621,8 @@ type KnowledgeScopeFilter =
     项目视图收紧而丢失导入、索引、重建、删除与未归属恢复能力。
 -   **关联元数据的作用域**：项目视图请求文档详情/关联列表时，只返回「本项目合法可见」
     的关联：`target_kind='project'` 且目标即当前项目；`task` 需任务真实关联到该项目；
-    `file` 需路径位于该项目 `root_path` 之下（按路径分隔符比较，避免同名前缀误判）；
+    `file` 需路径规范化后确实位于该项目 `root_path` 之下（拒绝 `..`、同名前缀与符号链接
+    逃逸，不再只做字符串前缀比较）；
     `note`/`agent_session`/`workflow` 在项目视图一律隐藏（fail-closed，这些对象没有
     可靠的项目列）。全局管理视图（不传 `projectId`）仍返回全部关联，
     保证一个全局文档可以同时关联多个项目。
@@ -625,7 +637,7 @@ MCP 知识工具（`taskdock_list_knowledge_bases` / `taskdock_search_knowledge`
 | --- | --- | --- | --- |
 | 无 `knowledge.read` | 拒绝 | 拒绝 | 拒绝 |
 | 仅全局 `knowledge.read`（`resource_id=''`）且 `project_rw` | 可读 | 需该项目 Grant，否则拒绝 | 拒绝 |
-| 仅全局 `knowledge.read` 且 `readonly` | 可读 | 可读（既有「全局只读」语义，明示例外） | 拒绝 |
+| 仅全局 `knowledge.read` 且 `readonly` | 可读 | 需该项目 Grant，否则拒绝 | 拒绝 |
 | 仅知识库级授权（`resource_id=知识库 id`） | 仅该库可读 | 仅该库可读（与项目 Grant 独立） | 仅该库可读 |
 | 知识库级 + 全局 | 按知识库级优先（`access='knowledge_base'`） | 该库可读 | 该库可读 |
 
@@ -633,12 +645,14 @@ MCP 知识工具（`taskdock_list_knowledge_bases` / `taskdock_search_knowledge`
 
 -   **全局 `knowledge.read` 不是「读取所有知识库」**：它是高权限授权，但只覆盖全局库；
     项目私有库仍要项目 Grant。Agent 接入 UI（设置 → MCP 接入）已显式说明该范围。
+-   **`readonly` 不代表可越过项目隔离**：只读 Agent 读取项目私有库同样需要项目 Grant；
+    该语义由 `knowledge_readonly_requires_project_grant` 测试固定，不再作为全局只读例外。
+-   **`workspace` 类型知识库按项目归属处理**：`workspace_id` 复用 `workspace_projects.id`，
+    与 `project` 类型共用同一项目 Grant 判定；`workspaceLegacy` 只是历史字段命名，
+    不代表无主或全局。
 -   **列表是需要全局授权的高权限操作**：只有知识库级授权时不能枚举库清单；
     搜索在「有授权但作用域内没有可读库」时返回空页，不把「无可读库」伪装成授权失败，
     更不会用空 `kb_ids` 表达「搜索全部」（`search_in_conn` 的 None 过滤是另一个入口）。
--   **`readonly` 例外必须保持**：它沿用全产品既有「全局只读」语义，不逐项目授权；
-    该语义已被 `task_context_readonly_keeps_global_read_semantics` 测试固定，
-    后续不得把它当作缺陷「修复」而悄悄收紧。
 -   **`knowledge_links` 不参与授权**：关联只影响文档在项目视图中的可见性，
     不授予任何读取权限，也不扩大 MCP 可读集合。
 -   **不泄露存在性**：不存在与无权访问使用同一错误文案与同一错误类型。
@@ -726,7 +740,7 @@ EffectiveContext(projectId) =
 | --- | --- | --- |
 | `project` | `project_id` 非空 | 正常项目上下文；保存/装配按项目校验 |
 | `global` | `project_id` 空、`orphan_project_id` 空 | 全局上下文，不受项目删除影响 |
-| `orphaned` | `project_id` 空、`orphan_project_id` 保留原项目 id | 保留用户配置；不能装配；UI 提示重新绑定 |
+| `orphaned` | `project_id` 空、`orphan_project_id` 保留原项目 id | 保留用户配置；不能装配；UI 提示重新绑定或显式转全局 |
 
 -   项目删除的唯一应用层入口 `project_hub::service::delete_project_tx` 会显式把归属该项目的
     Profile 标记为 orphaned；v100 的 `BEFORE DELETE` 触发器提供兜底（绕过应用层直接删库也生效）。
@@ -735,6 +749,9 @@ EffectiveContext(projectId) =
     静默升级成全局上下文。
 -   孤儿 Profile 可以改名/改配置但保持 orphaned；重新指定项目即恢复为 `project` 并清空
     `orphan_project_id`；孤儿不能被复制（复制会产出「全局副本」，必须先重新绑定）。
+-   孤儿转全局只能由用户显式触发（UI「转为全局」→ `capability_context_orphan_to_global`），
+    转换前按全局作用域重新执行 `validate_config`：项目私有知识库、跨项目任务等资源会被
+    拒绝，不能借转换把项目资源带进全局；普通编辑/清空项目绝不会触发该转换。
 -   恢复项目（同 id）或人工重新绑定后可再次装配；重新绑定前的装配请求返回明确错误，
     不返回空上下文、也不退化为全局。
 -   备份/恢复使用按表 `SELECT *` 的通用导出，新增列随行往返；旧备份缺少这两列时按
@@ -886,7 +903,8 @@ EffectiveContext(projectId) =
 
 -   全局管理列表与项目视图分开。
 -   展示全局知识库、项目知识库、关联文档来源。
--   处理 `workspace` 旧类型的兼容展示。
+-   处理 `workspace` 旧类型的兼容展示：`workspace_id` 复用 `workspace_projects.id`，
+    按项目归属处理，不再显示为「旧工作区」。
 -   补齐项目链接校验与删除清理。
 -   为未归属知识库提供显式恢复入口。
 
@@ -933,8 +951,12 @@ EffectiveContext(projectId) =
     可直接预览；草稿不能绕过 `validate_config()`。
 -   **孤儿 Profile**：删除项目后原 Profile 保留 `orphan_project_id`、状态为 orphaned，
     不会变成 Global，也不能被 Agent 装配；重新绑定项目后恢复。
--   **MCP `knowledge.read` 边界**：全局授权只覆盖全局库；项目私有库还要求项目 Grant；
-    知识库级授权只放行该库；`readonly` 保留全局只读语义；列表/搜索/详情授权结果一致。
+    只有用户显式「转为全局」才允许清除孤儿标记，且转换前必须按全局作用域重新校验资源。
+-   **MCP `knowledge.read` 边界**：全局授权只覆盖全局库；项目私有库（含 workspace 绑定）
+    还要求项目 Grant；知识库级授权只放行该库；`readonly` 与 `project_rw` 一样需要项目
+    Grant；列表/搜索/详情授权结果一致。
+-   **file 关联边界**：项目视图只显示规范化后确实位于项目根内的文件关联，
+    `..`、同名前缀目录、符号链接逃逸一律隐藏；全局管理视图保留全部关联。
 
 ### Phase 5：全局一致性治理
 
@@ -987,13 +1009,17 @@ EffectiveContext(projectId) =
 
   Context                 `src-tauri/src/capability/context.rs::row_to_context`      scope_kind / orphan_project_id 归一化，孤儿不得显示为全局
 
+  Context 孤儿恢复        `src-tauri/src/capability/context.rs::orphan_to_global_impl`  显式转全局，转换前按全局作用域校验资源
+
   Context 删除项目        `src-tauri/src/project_hub/service.rs::delete_project_tx`  显式标记 orphaned，不级联删除用户配置
 
-  MCP 知识授权            `src-tauri/src/mcp/knowledge_tools.rs::kb_access`          列表/搜索/详情统一授权（全局只读边界见 §9.6）
+  MCP 知识授权            `src-tauri/src/mcp/knowledge_tools.rs::kb_access`          列表/搜索/详情统一授权；项目私有库（含 workspace）按项目 Grant，readonly 同样受限
 
   Knowledge Schema        `src-tauri/src/capability/schema.rs::MIGRATION_100`       追加 scope_kind / orphan_project_id 与删除前触发器，只追加迁移
 
   Knowledge 关联          `src-tauri/src/capability/knowledge.rs::read_links`        项目视图过滤关联元数据，全局视图保留全部
+
+  Knowledge 文件边界      `src-tauri/src/capability/knowledge.rs::path_within_project_root`  规范化路径包含判定，拒绝 `..`/同名前缀/符号链接逃逸
 
   文档                    `docs/adr/README.md`                                     方案 Accepted 后登记 ADR-0013
 
@@ -1047,15 +1073,18 @@ Diff。上表是入口清单，不是允许覆盖现有未提交修改的授权�
 
 -   MCP：无 `knowledge.read` 时列表/搜索/详情全部拒绝；只有知识库级授权只能读该库；
     有 A 项目 Grant、无 B Grant 时不能读 B 私有库；全局授权不会读取未归属库；
-    `readonly` 保留全局只读语义（与 `project_rw` 不互相污染）；
-    可见库为空时搜索返回空页而不是「搜索全部」；不存在与无权使用同一文案。
+    `readonly` 与 `project_rw` 一样需要项目 Grant（不再有全局只读例外）；
+    `workspace` 绑定按项目 Grant 判定；可见库为空时搜索返回空页而不是「搜索全部」；
+    不存在与无权使用同一文案。
 -   Context：改规则/改知识库绑定/改项目归属后立刻预览必须用草稿配置；
-    非法跨项目配置仍被拒绝；未保存的新 Profile 可直接预览；孤儿 Profile 装配被拒绝。
+    非法跨项目配置仍被拒绝；未保存的新 Profile 可直接预览；孤儿 Profile 装配被拒绝；
+    孤儿只能显式转全局（项目私有资源在转换时被拒绝），普通编辑不触发转换。
 -   删除项目：应用层入口与直接删库（触发器兜底）都把 Profile 标记为 orphaned；
     只含全局知识库的项目 Profile 也不会变成全局；全局 Profile 不受影响；
     改名保持 orphaned；孤儿不能复制；重新绑定后恢复装配。
 -   知识关联：全局文档同时关联 A、B 时，A 视图看不到 B 的关联元数据，
-    全局管理视图仍看到全部；项目视图删不到其他项目关联。
+    全局管理视图仍看到全部；项目视图删不到其他项目关联；`..` 逃逸与同名前缀目录
+    的文件关联在项目视图不可见、不可删。
 -   KnowledgeSection：搜索被查询条件/作用域作废后按钮恢复；搜索不占用写操作 busy；
     搜索失败清空旧结果；项目切换清空旧文档/详情/搜索结果。
 
@@ -1104,6 +1133,30 @@ Diff。上表是入口清单，不是允许覆盖现有未提交修改的授权�
 
 说明：测试记录只承认本轮真实执行结果；历史轮次的通过结论不能替代本轮回归。日志位于
 `tmp/acceptance/global-project-data-scope-phase4/`。
+
+第三轮风险收口（同日追加）的真实执行：
+
+| 命令 | 范围 | 结果 |
+| --- | --- | --- |
+| `npm run typecheck` | 全前端 | 退出码 0 |
+| `npm run arch:guard` | 架构守卫（报告模式） | 退出码 0；DUP-001/CIRC-001 为历史基线 |
+| `npx vitest run src/components/capability/ContextSection.test.tsx` | Context 孤儿转全局 UI | 8 passed |
+| `npx vitest run src/components/capability/KnowledgeSection.test.tsx` | 作用域/搜索异步 | 13 passed |
+| `npx vitest run src/components/settings/McpAccessSection.test.tsx` | Agent 接入权限范围说明 | 14 passed |
+| `cargo test --lib mcp::tests::knowledge` | MCP 知识库授权（含 workspace/readonly） | 9 passed |
+| `cargo test --lib capability::context::tests` | 孤儿显式转全局 | 7 passed |
+| `cargo test --lib capability::knowledge::tests` | file 关联路径边界 | 17 passed |
+| `cd src-tauri && cargo test --lib` | Rust 全量 | 3261 passed / 4 failed / 14 ignored，退出码 101 |
+| `npm test` | 前端全量 | 6557 passed / 30 failed；失败文件均不在本轮改动范围 |
+
+全量失败处理：`sealed_bundle_exports_portable_plaintext_from_encrypted_source`
+与 `large_log_export_is_bounded` 单独复跑通过（并发资源竞争）；
+`migration_v101_creates_tables_and_registers_backup` 为并行任务未完成改动；
+`decide_update_snaps_side_width_on_first_attach_and_rotation` 为 HEAD 既有失败。
+前端 12 个失败文件隔离复跑后 3 个通过、9 个仍失败（21 条），均未改动。
+第三轮日志位于 `tmp/acceptance/global-project-data-scope-phase5/`，含
+`README.md`、`cargo-targeted.log`、`cargo-test-lib.log`、`vitest-full.log`、
+`vitest-failed-rerun.log`。
 
 ## 17. 回滚策略
 

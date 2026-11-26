@@ -2569,6 +2569,63 @@ fn knowledge_project_grant_scoped_to_granted_project() {
     assert!(scope_denied.message.contains("不在授权范围内"), "{scope_denied:?}");
 }
 
+/// 契约 3b：`workspace` 类型知识库的 `workspace_id` 复用项目根 id，
+/// 因此与 `project` 类型共用同一项目 Grant 语义，不能被全局授权直接放行。
+#[test]
+fn knowledge_workspace_base_uses_project_grant() {
+    let db = memdb();
+    let (project_a, _) = seed_capability_fixture(&db);
+    let now = "2026-11-18T00:00:00Z";
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO knowledge_bases(id,name,description,kind,workspace_id,created_at,updated_at) \
+             VALUES('kb-ws','工作区资料','','workspace',?1,?2,?2)",
+            rusqlite::params![project_a, now],
+        )?;
+        conn.execute(
+            "INSERT INTO knowledge_documents(id,kb_id,title,source_kind,source_mode,source_path,mime,size_bytes,content,content_hash,status,error,chunk_count,indexed_at,created_at,updated_at) \
+             VALUES('doc-ws','kb-ws','工作区笔记.md','file','reference','D:\\\\ws\\\\note.md','text/markdown',12,'Workspace 笔记','h','indexed','',1,?1,?1,?1)",
+            [now],
+        )?;
+        conn.execute(
+            "INSERT INTO knowledge_chunks(doc_id,kb_id,ordinal,start_offset,content) \
+             VALUES('doc-ws','kb-ws',0,0,'Workspace 笔记')",
+            [],
+        )?;
+        Ok::<_, crate::error::AppError>(())
+    })
+    .unwrap();
+    let (agent, _) = make_agent(&db, "workspace-reader", "project_rw");
+    crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
+    let ctx = ctx_for(&db, &agent);
+
+    // 无项目 Grant：workspace 库必须与 project 私有库一样被拒绝。
+    let listed = call_ok(&ctx, "taskdock_list_knowledge_bases", json!({}));
+    assert!(!kb_ids_of(&listed).contains(&"kb-ws".to_string()), "{listed}");
+    let denied = rpc_err(
+        &ctx,
+        "taskdock_get_knowledge_document",
+        json!({ "document_id": "doc-ws" }),
+    );
+    assert!(denied.message.contains("不存在或不可访问"), "{denied:?}");
+
+    crate::mcp::auth::grant_project(&db, &agent.row_id, &project_a).unwrap();
+    let relisted = call_ok(&ctx, "taskdock_list_knowledge_bases", json!({}));
+    let entry = relisted["knowledgeBases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "kb-ws")
+        .expect("授予项目后应看到工作区库");
+    assert_eq!(entry["access"], "project", "{relisted}");
+    let ok = call_ok(
+        &ctx,
+        "taskdock_get_knowledge_document",
+        json!({ "document_id": "doc-ws" }),
+    );
+    assert!(ok["content"].as_str().unwrap().contains("Workspace"));
+}
+
 /// 契约 4：知识库级 Grant 与项目 Grant 相互独立——只放行该库，
 /// 且不能用来枚举库清单。
 #[test]
@@ -2654,31 +2711,50 @@ fn knowledge_global_grant_does_not_lift_orphaned_base() {
     assert_eq!(orphan_access.as_deref(), Some("knowledge_base"));
 }
 
-/// 契约 6：`readonly` 保留既有全局只读语义（不逐项目授权），
+/// 契约 6：`readonly` 只表示「不写」，不能越过项目隔离；项目私有库同样要求项目 Grant，
 /// 且不能反向污染 `project_rw`（见契约 3）。
 #[test]
-fn knowledge_readonly_keeps_global_read_semantics() {
+fn knowledge_readonly_requires_project_grant() {
     let db = memdb();
-    seed_capability_fixture(&db);
+    let (project_a, _) = seed_capability_fixture(&db);
     seed_scope_extras(&db);
     seed_knowledge_scope_extras(&db);
     let (agent, _) = make_agent(&db, "readonly-reader", "readonly");
     crate::mcp::permissions::grant(&db, &agent.row_id, "knowledge.read", "").unwrap();
     let ctx = ctx_for(&db, &agent);
 
+    // 只有全局授权、没有项目 Grant：只能看到全局库，项目私有库与孤儿库都不可读。
     let listed = call_ok(&ctx, "taskdock_list_knowledge_bases", json!({}));
     let ids = kb_ids_of(&listed);
-    assert!(ids.contains(&"kb-a".to_string()), "{listed}");
-    assert!(ids.contains(&"kb-b".to_string()), "{listed}");
-    assert!(ids.contains(&"kb-g".to_string()), "{listed}");
-    assert!(!ids.contains(&"kb-orphan".to_string()), "{listed}");
-    // 项目私有库在全局只读语义下可读（无项目 Grant）。
+    assert_eq!(ids, vec!["kb-g".to_string()], "{listed}");
+    for doc in ["doc-a", "doc-b", "doc-orphan"] {
+        let denied = rpc_err(
+            &ctx,
+            "taskdock_get_knowledge_document",
+            json!({ "document_id": doc }),
+        );
+        assert!(denied.message.contains("不存在或不可访问"), "{denied:?}");
+    }
+
+    // 显式授予项目 A 后，readonly 才能读 A 的私有库；B 仍然拒绝。
+    crate::mcp::auth::grant_project(&db, &agent.row_id, &project_a).unwrap();
+    let relisted = call_ok(&ctx, "taskdock_list_knowledge_bases", json!({}));
+    let ids = kb_ids_of(&relisted);
+    assert!(ids.contains(&"kb-a".to_string()), "{relisted}");
+    assert!(ids.contains(&"kb-g".to_string()), "{relisted}");
+    assert!(!ids.contains(&"kb-b".to_string()), "无 B Grant 不得看到 B: {relisted}");
     let ok = call_ok(
+        &ctx,
+        "taskdock_get_knowledge_document",
+        json!({ "document_id": "doc-a" }),
+    );
+    assert!(ok["content"].as_str().unwrap().contains("Alpha"));
+    let denied = rpc_err(
         &ctx,
         "taskdock_get_knowledge_document",
         json!({ "document_id": "doc-b" }),
     );
-    assert!(ok["content"].as_str().unwrap().contains("Beta"));
+    assert!(denied.message.contains("不存在或不可访问"), "{denied:?}");
 }
 
 /// 契约 7：可见库为空时返回空页，绝不退化成「搜索全部」。

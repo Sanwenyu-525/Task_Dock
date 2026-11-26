@@ -10,6 +10,7 @@ import {
   capabilityContextDuplicate,
   capabilityContextGet,
   capabilityContextList,
+  capabilityContextOrphanToGlobal,
   capabilityContextSave,
   capabilityKbList,
   capabilityMcpServersList,
@@ -308,6 +309,27 @@ export default function ContextSection() {
     }
   }
 
+  async function orphanToGlobal() {
+    if (!draft?.id) return;
+    if (dirty) {
+      setError(t("cap.ctx.toGlobalSaveFirst"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await capabilityContextOrphanToGlobal(draft.id);
+      setNotice(t("cap.ctx.toGlobalDone"));
+      await load();
+      setSelectedId(saved.id);
+      applyProfile(saved);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function duplicate() {
     if (!draft?.id) return;
     setBusy(true);
@@ -464,6 +486,14 @@ export default function ContextSection() {
                       <span>
                         {t("cap.ctx.orphan", { project: draft.orphanProjectId ?? "" })}
                       </span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={busy}
+                        onClick={() => void orphanToGlobal()}
+                      >
+                        {t("cap.ctx.toGlobal")}
+                      </button>
                     </div>
                   ) : null}
                   <label>

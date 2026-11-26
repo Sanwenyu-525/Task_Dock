@@ -1785,6 +1785,7 @@ pub fn run() {
             capability::commands::capability_context_get,
             capability::commands::capability_context_save,
             capability::commands::capability_context_delete,
+            capability::commands::capability_context_orphan_to_global,
             capability::commands::capability_context_duplicate,
             capability::commands::capability_context_assemble,
             capability::commands::capability_recipe_list,

@@ -532,6 +532,14 @@ pub fn capability_context_delete(db: State<'_, Arc<Db>>, id: String) -> AppResul
 }
 
 #[tauri::command]
+pub fn capability_context_orphan_to_global(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<ContextProfile> {
+    context::orphan_to_global_impl(&db, &id)
+}
+
+#[tauri::command]
 pub fn capability_context_duplicate(
     db: State<'_, Arc<Db>>,
     id: String,

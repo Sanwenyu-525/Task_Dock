@@ -431,6 +431,28 @@ pub fn save_impl(db: &Db, input: ContextInput) -> AppResult<ContextProfile> {
     })
 }
 
+/// 把孤儿 Profile 显式转为全局上下文（仅用于「原项目已删除」的配置）。
+///
+/// 只在调用方明确触发时执行，绝不因为编辑/清空项目而静默转换；转全局前必须按全局
+/// 作用域重新校验资源归属，项目私有知识库、跨项目任务等配置会被拒绝（fail-closed）。
+pub fn orphan_to_global_impl(db: &Db, id: &str) -> AppResult<ContextProfile> {
+    db.with_transaction(|conn| {
+        let profile = read_context(conn, id)?;
+        if profile.scope_kind != "orphaned" {
+            return Err(AppError::Validation(
+                "只有所属项目已删除的上下文可以转为全局".into(),
+            ));
+        }
+        validate_config(conn, &profile.config, ContextScope::Global, None)?;
+        conn.execute(
+            "UPDATE capability_contexts SET scope_kind='global', orphan_project_id=NULL, \
+             project_id=NULL, updated_at=?2 WHERE id=?1",
+            params![id, now_iso()],
+        )?;
+        read_context(conn, id)
+    })
+}
+
 pub fn delete_impl(db: &Db, id: &str) -> AppResult<bool> {
     db.with_conn(|conn| {
         let n = conn.execute("DELETE FROM capability_contexts WHERE id=?1", [id])?;
@@ -1527,5 +1549,88 @@ mod tests {
         assert_eq!(rebound.project_id.as_deref(), Some("p3"));
         assert!(rebound.orphan_project_id.is_none());
         assert!(assemble_impl(&db, Some(&rebound.id), None, Some("p3"), None, None, None).is_ok());
+    }
+
+    #[test]
+    fn orphaned_profile_can_explicitly_become_global() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        seed_project(&db, "p2", "项目二");
+        let global_kb = knowledge::create_base_impl(
+            &db,
+            KnowledgeBaseInput {
+                name: "全局库".into(),
+                description: String::new(),
+                kind: "personal".into(),
+                project_id: None,
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
+        let kb_a = project_kb(&db, "A 库", "p1");
+        // 绑定项目私有库的孤儿：转全局必须被拒绝，不能把项目资源带进全局。
+        let bound = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "A 上下文".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig {
+                    kb_ids: vec![kb_a],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        // 只含全局库的项目配置：删除项目后允许显式转全局。
+        let convertible = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "B 上下文".into(),
+                description: String::new(),
+                project_id: Some("p2".into()),
+                config: ContextConfig {
+                    kb_ids: vec![global_kb.clone()],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        let already_global = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "全局上下文".into(),
+                description: String::new(),
+                project_id: None,
+                config: ContextConfig {
+                    kb_ids: vec![global_kb],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+
+        crate::project_hub::service::delete_project(&db, "p1").unwrap();
+        crate::project_hub::service::delete_project(&db, "p2").unwrap();
+
+        let denied = orphan_to_global_impl(&db, &bound.id).unwrap_err();
+        assert!(
+            denied.to_string().contains("项目私有") || denied.to_string().contains("全局"),
+            "项目私有资源不得随转换进入全局: {denied}"
+        );
+        assert_eq!(get_impl(&db, &bound.id).unwrap().scope_kind, "orphaned");
+
+        let converted = orphan_to_global_impl(&db, &convertible.id).unwrap();
+        assert_eq!(converted.scope_kind, "global");
+        assert_eq!(converted.project_id, None);
+        assert!(converted.orphan_project_id.is_none());
+        assert!(assemble_impl(&db, Some(&convertible.id), None, None, None, None, None).is_ok());
+
+        // 非孤儿（包括本来就是全局的配置）不允许走这条恢复路径。
+        assert!(orphan_to_global_impl(&db, &already_global.id).is_err());
     }
 }

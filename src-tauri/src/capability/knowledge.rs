@@ -43,6 +43,8 @@ pub struct KnowledgeBase {
     /// 工作区类型知识库的真实绑定；复用 `workspace_projects.id`。
     pub workspace_id: Option<String>,
     /// 归属分类（派生字段，不落库）：`global` / `project` / `workspaceLegacy` / `unowned`。
+    /// `workspaceLegacy` 是历史命名：`workspace_id` 实际复用 `workspace_projects.id`，
+    /// 授权与项目视图都按项目归属处理（MCP 侧同样要求项目 Grant），不代表无主或全局。
     /// 项目删除后 `project_id/workspace_id` 被置空的知识库必须显示为 `unowned`，
     /// 绝不能被当成全局知识库（否则会静默扩大可见范围）。
     pub ownership: String,
@@ -1896,6 +1898,85 @@ pub fn search_in_conn(
 
 // ── 关联 ───────────────────────────────────────────────────────────
 
+/// 项目根路径（解析项目/计划 id 后读取 `root_path`）；空路径视为无根。
+fn project_root_path(conn: &Connection, project: &str) -> AppResult<Option<String>> {
+    let Some(root_id) = crate::project_hub::service::resolve_project_root(conn, project)? else {
+        return Ok(None);
+    };
+    let root: Option<String> = conn
+        .query_row(
+            "SELECT root_path FROM workspace_projects WHERE id=?1",
+            [&root_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(root.filter(|p| !p.trim().is_empty()))
+}
+
+fn canonical_best_effort(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return canonical;
+    }
+    // 文件可能尚不存在：规范化父目录后拼回文件名，仍能识别 `..`/符号链接逃逸。
+    if let Some(parent) = path.parent() {
+        if let Ok(canonical_parent) = std::fs::canonicalize(parent) {
+            return canonical_parent.join(path.file_name().unwrap_or_default());
+        }
+    }
+    path.to_path_buf()
+}
+
+fn comparable_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
+/// 文件是否确实位于项目根之下：规范化路径并拒绝 `..`、同名前缀与符号链接逃逸。
+///
+/// 仅比较字符串前缀会误放行 `root\..\secret` 与 `root-backup\x`；这里用
+/// `canonicalize`（父目录兜底）后按路径分隔符比较，大小写按 Windows 语义忽略。
+fn path_within_project_root(path: &str, root: &str) -> bool {
+    let (Ok(path), Ok(root)) = (
+        crate::file_workspace::validate_abs_path(path),
+        crate::file_workspace::validate_abs_path(root),
+    ) else {
+        return false;
+    };
+    let path = comparable_path(&canonical_best_effort(&path));
+    let root = comparable_path(&canonical_best_effort(&root));
+    if root.is_empty() {
+        return false;
+    }
+    path == root || path.starts_with(&format!("{root}\\"))
+}
+
+/// 单条关联在项目视图下是否可见。
+fn link_visible_in_project(
+    conn: &Connection,
+    link: &KnowledgeLink,
+    project: &str,
+) -> AppResult<bool> {
+    match link.target_kind.as_str() {
+        "project" => Ok(link.target_id == project),
+        "task" => conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_task_links tl \
+                 WHERE tl.task_id=?1 AND tl.project_id=?2)",
+                params![link.target_id, project],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(AppError::from),
+        "file" => match project_root_path(conn, project)? {
+            Some(root) => Ok(path_within_project_root(&link.target_id, &root)),
+            None => Ok(false),
+        },
+        // note / agent_session / workflow 没有项目归属，项目视图一律隐藏（fail-closed）。
+        _ => Ok(false),
+    }
+}
+
 /// 读取文档关联。
 ///
 /// `project = None` 是全局管理视图，返回全部关联（一个全局文档可以同时关联多个项目）。
@@ -1903,7 +1984,7 @@ pub fn search_in_conn(
 /// 关联 id / 标签 / 资源元数据：
 /// - `project`：目标就是当前项目；
 /// - `task`：任务确实关联到当前项目（`workspace_task_links`）；
-/// - `file`：路径位于该项目 `root_path` 之下（按分隔符比较，避免同名前缀误判）；
+/// - `file`：路径规范化后确实位于该项目 `root_path` 之下（拒绝 `..`/符号链接逃逸）；
 /// - 其余类型（note / agent_session / workflow）在项目视图下一律隐藏（fail-closed）。
 /// 这条规则只作用于「关联元数据」，文档正文与文档可见性仍由 `project_doc_visibility`
 /// 独立判定，两者不互相放行。
@@ -1914,19 +1995,9 @@ fn read_links(
 ) -> AppResult<Vec<KnowledgeLink>> {
     let mut stmt = conn.prepare(
         "SELECT l.id, l.doc_id, l.target_kind, l.target_id, l.label, l.created_at \
-         FROM knowledge_links l \
-         WHERE l.doc_id=?1 AND (?2 IS NULL OR \
-           (l.target_kind='project' AND l.target_id=?2) \
-           OR (l.target_kind='task' AND EXISTS(SELECT 1 FROM workspace_task_links tl \
-                WHERE tl.task_id=l.target_id AND tl.project_id=?2)) \
-           OR (l.target_kind='file' AND EXISTS(SELECT 1 FROM workspace_projects p \
-                WHERE p.id=?2 AND p.root_path<>'' AND ( \
-                  lower(l.target_id) = lower(rtrim(p.root_path, char(92,47))) \
-                  OR lower(l.target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || char(92) || '%' \
-                  OR lower(l.target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || '/%') ))) \
-         ORDER BY l.created_at, l.id",
+         FROM knowledge_links l WHERE l.doc_id=?1 ORDER BY l.created_at, l.id",
     )?;
-    let rows = stmt.query_map(params![doc_id, project], |r| {
+    let rows = stmt.query_map(params![doc_id], |r| {
         Ok(KnowledgeLink {
             id: r.get(0)?,
             doc_id: r.get(1)?,
@@ -1936,7 +2007,17 @@ fn read_links(
             created_at: r.get(5)?,
         })
     })?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    let mut links = Vec::new();
+    for row in rows {
+        let link = row?;
+        if let Some(project) = project {
+            if !link_visible_in_project(conn, &link, project)? {
+                continue;
+            }
+        }
+        links.push(link);
+    }
+    Ok(links)
 }
 
 fn target_exists(conn: &Connection, kind: &str, id: &str) -> AppResult<bool> {
@@ -2039,25 +2120,27 @@ pub fn remove_link_impl(
             if !doc_visible_in_project(conn, doc_id, project)? {
                 return Err(AppError::NotFound(format!("知识文档不存在: {doc_id}")));
             }
+            // 项目视图只允许删除本项目可见的关联（与 read_links 同一口径）；
+            // 跨项目/越界路径一律按不存在处理，不形成探测入口。
+            let links = read_links(conn, doc_id, Some(project))?;
+            if !links.iter().any(|link| link.id == link_id) {
+                return Err(AppError::NotFound("知识关联不存在".into()));
+            }
         } else {
             read_doc(conn, doc_id)?;
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM knowledge_links WHERE id=?1 AND doc_id=?2)",
+                params![link_id, doc_id],
+                |r| r.get(0),
+            )?;
+            if !exists {
+                return Err(AppError::NotFound("知识关联不存在".into()));
+            }
         }
-        let n = conn.execute(
-            "DELETE FROM knowledge_links WHERE id=?1 AND doc_id=?2 AND (?3 IS NULL OR \
-               (target_kind='project' AND target_id=?3) \
-               OR (target_kind='task' AND EXISTS(SELECT 1 FROM workspace_task_links tl \
-                    WHERE tl.task_id=knowledge_links.target_id AND tl.project_id=?3)) \
-               OR (target_kind='file' AND EXISTS(SELECT 1 FROM workspace_projects p \
-                    WHERE p.id=?3 AND p.root_path<>'' AND ( \
-                      lower(target_id) = lower(rtrim(p.root_path, char(92,47))) \
-                      OR lower(target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || char(92) || '%' \
-                      OR lower(target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || '/%') )))",
-            params![link_id, doc_id, project],
+        conn.execute(
+            "DELETE FROM knowledge_links WHERE id=?1 AND doc_id=?2",
+            params![link_id, doc_id],
         )?;
-        if n == 0 {
-            // 项目视图下删不到的项目外关联与「不存在」同一文案，避免跨项目探测。
-            return Err(AppError::NotFound("知识关联不存在".into()));
-        }
         read_links(conn, doc_id, project)
     })
 }
@@ -2434,6 +2517,84 @@ mod tests {
         // 但全局管理视图仍能读取。
         assert!(get_document_impl(&db, &doc, Some("p1")).is_err());
         assert!(get_document_impl(&db, &doc, None).is_ok());
+        std::fs::remove_dir_all(data).ok();
+    }
+
+    /// 文件关联必须按真实路径归属判定：`..` 逃逸、同名前缀目录都不能进入项目视图。
+    #[test]
+    fn file_link_path_cannot_escape_project_root() {
+        let db = Db::open_in_memory().unwrap();
+        let data = temp_dir("link-escape");
+        let root = data.join("proj");
+        let outside = data.join("outside");
+        let sibling = data.join("proj-evil");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::create_dir_all(&sibling).unwrap();
+        let inner = root.join("inner.md");
+        std::fs::write(&inner, "项目内部").unwrap();
+        let escaped = outside.join("escape.md");
+        std::fs::write(&escaped, "项目外部").unwrap();
+        let sibling_file = sibling.join("other.md");
+        std::fs::write(&sibling_file, "同名前缀").unwrap();
+
+        let now = now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO workspace_projects(id,name,kind,root_path,dev_project_id,note,status,created_at,updated_at) \
+                 VALUES('p1','项目','general',?1,NULL,'','active',?2,?2)",
+                params![root.to_string_lossy().to_string(), now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        let kb_project = create_base_impl(
+            &db,
+            KnowledgeBaseInput {
+                name: "项目资料".into(),
+                description: String::new(),
+                kind: "project".into(),
+                project_id: Some("p1".into()),
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
+        let (_, doc) = create_text_impl(&db, &kb_project, "共享.md", "共享正文").unwrap();
+        let doc = doc.unwrap();
+        add_link_impl(&db, &doc, "file", inner.to_str().unwrap(), "内部文件", None).unwrap();
+        // 模拟历史/外部写入的越界关联：读取必须 fail-closed，而不是按字符串前缀放行。
+        let escape_target = root
+            .join("..")
+            .join("outside")
+            .join("escape.md")
+            .to_string_lossy()
+            .to_string();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO knowledge_links(id,doc_id,target_kind,target_id,label,created_at) \
+                 VALUES('l-escape',?1,'file',?2,'越界文件',?3)",
+                params![doc, escape_target, now],
+            )?;
+            conn.execute(
+                "INSERT INTO knowledge_links(id,doc_id,target_kind,target_id,label,created_at) \
+                 VALUES('l-sibling',?1,'file',?2,'同名前缀',?3)",
+                params![doc, sibling_file.to_string_lossy().to_string(), now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        let global = get_document_impl(&db, &doc, None).unwrap();
+        assert_eq!(global.links.len(), 3, "{:?}", global.links);
+        let view = get_document_impl(&db, &doc, Some("p1")).unwrap();
+        assert_eq!(view.links.len(), 1, "只允许项目根内文件: {:?}", view.links);
+        assert_eq!(view.links[0].label, "内部文件");
+
+        assert!(remove_link_impl(&db, &doc, "l-escape", Some("p1")).is_err());
+        assert!(remove_link_impl(&db, &doc, "l-sibling", Some("p1")).is_err());
+        let still = get_document_impl(&db, &doc, None).unwrap();
+        assert_eq!(still.links.len(), 3, "越界关联不得被项目视图删除");
         std::fs::remove_dir_all(data).ok();
     }
 

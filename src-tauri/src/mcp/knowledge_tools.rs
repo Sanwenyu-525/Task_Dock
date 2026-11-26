@@ -5,8 +5,8 @@
 //! - 列表/搜索/详情都必须先持有 `knowledge.read`（全局或知识库级），没有则一律拒绝；
 //! - 全局 `knowledge.read`（`resource_id=''`）**不等于**可读所有知识库：
 //!   * 全局库（`kind='personal'` 且无项目绑定）直接可读；
-//!   * 项目私有库还要求该项目的 Grant（`project_rw` 必须持有；`readonly` 保留既有
-//!     全局只读语义，不逐项目授权）；
+//!   * 项目私有库（含 `workspace` 绑定）还要求该项目的 Grant，`project_rw` 与
+//!     `readonly` 一致——只读不等于可越过项目隔离；
 //!   * 未归属（项目已删除）的知识库只能靠显式知识库级授权读取，不能因为全局授权
 //!     就变成全局库；
 //! - 知识库级授权（`resource_id = 知识库 id`）只放行该库，且与项目 Grant 相互独立；
@@ -26,7 +26,7 @@ pub(crate) fn defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "taskdock_list_knowledge_bases",
-            description: "列出当前 Agent 可读取的知识库（需要 knowledge.read 全局或知识库级授权）。全局 knowledge.read 只覆盖全局知识库；项目私有库还要求该项目 Grant（readonly 保留全局只读语义）。",
+            description: "列出当前 Agent 可读取的知识库（需要 knowledge.read 全局或知识库级授权）。全局 knowledge.read 只覆盖全局知识库；项目私有库（含 workspace 绑定）还要求该项目 Grant，project_rw 与 readonly 一致。",
             input_schema: schema(json!({}), &[]),
             write: false,
         },
@@ -137,18 +137,17 @@ fn kb_access<'a>(
         KbOwner::Global => Ok(Some("global")),
         KbOwner::Orphaned => Ok(None),
         KbOwner::Project(project) => {
-            // readonly 维持既有全局只读语义（不逐项目授权）；project_rw 必须持有该项目 Grant。
-            if crate::agent_access::permissions::ensure_project_grant(
-                conn,
-                &ctx.agent.row_id,
-                project,
-                ctx.agent.scope,
-            )
-            .is_ok()
-            {
-                Ok(Some("project"))
-            } else {
-                Ok(None)
+            // 项目私有库不分 scope：`project_rw` 与 `readonly` 都必须持有该项目 Grant。
+            // `readonly` 只表示「不写」，不是「可越过项目隔离」；全局授权只覆盖全局库。
+            match crate::project_hub::service::resolve_project_root(conn, project) {
+                Ok(Some(root))
+                    if crate::mcp::auth::has_project_grant(conn, &ctx.agent.row_id, &root)? =>
+                {
+                    Ok(Some("project"))
+                }
+                Ok(_) => Ok(None),
+                // 数据库错误按无权限处理（fail-closed），不因归属解析失败而放行。
+                Err(_) => Ok(None),
             }
         }
     }
