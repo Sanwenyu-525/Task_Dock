@@ -57,9 +57,9 @@
 
 - **implemented**：构建状态别名冲突、验收读取错误/覆盖/截断、Git `info/warn` 文案与 `persisted` 反馈、D1 业务文案映射、概览加载态、设置页 DOM/CSS 顺序、顶栏模式开关遮挡、归档项目事项/关联/项目信息只读均已落源码。
 - **test_executed**：D1 前端 6 个文件 / 170 项通过（新增归档只读 3 项）；Rust `commands::development_workspace::tests::` 16 项通过；`npm run typecheck` 通过；`cargo check --lib` 与 `cargo check --bins --tests` 均 exit 0；`arch:guard` / `arch:boundary` / `arch:dupes` 均退出 0（守卫为报告模式，既有仓库级有效违规未由本轮引入）。
-- **runtime_verified**：真实 Tauri 窗口完成 7 个模块 × Global/Immersive 共 14 张正式截图；另验证 960×640、Dark、归档项目写入口只读（12–14 号截图）、无项目、顶栏搜索/模式开关几何和纵向导航键盘。
+- **runtime_verified**：真实 Tauri 窗口完成 7 个模块 × Global/Immersive 共 14 张正式截图；另验证 960×640、Dark、归档项目写入口只读（12–14 号截图）、声明最小窗口 1200×750 与最大化/还原（15–18）、最小窗口七模块溢出扫描、工作篮双模式（19–20）、无项目空态（21）、顶栏搜索/模式开关几何和纵向导航键盘。
 - **交付提交**：D1 第二轮 `8b72a21`；归档项目前端只读 `0ca22ca`（两者均在 `main`）。
-- **未覆盖**：100% / 150% 系统 DPI（当前设备为 125%）、最大化/还原、最小窗口边界；不计入本轮 PASS 依据。
+- **未覆盖**：100% / 150% 系统 DPI（当前设备 DPI 120，即 125%）；最小窗口、最大化/还原、工作篮已补齐，不再列为缺口。
 - **仓库级既存问题**：`cargo check --all-targets` 仍因 `examples/windows_hello_poc.rs` 的 windows API 不兼容退出 101，不属于 D1 或应用运行目标，本轮未扩大范围修改。
 - **release_accepted**：未执行，本轮为 Dev 功能验收。
 

@@ -4,7 +4,7 @@
 
 ## 1. 验收结论
 
-**当前结论：CONDITIONAL PASS（核心 P0/P1、双模式 7×2、归档项目 UI 只读和自动化验证通过；完整桌面矩阵中的 DPI / 最大化与还原仍未覆盖）。**
+**当前结论：CONDITIONAL PASS（P0/P1、双模式 7×2、归档只读、最小窗口、最大化/还原、工作篮、模块溢出扫描和自动化验证均已通过；仅 100% / 150% 系统 DPI 未覆盖）。**
 
 已确认：
 
@@ -102,7 +102,7 @@
   设置              通过              通过                 信息 → 能力 → 资源 → 管理；DOM/CSS/焦点顺序一致
   -------------------------------------------------------------------------------------------------------
 
-> 截图：`tmp/acceptance/development-workspace-round2/evidence/screenshots/01-*` 至 `07-*`，两个呈现各 7 张，共 14 张；视口固定 1280×820，DPR 1。另附 `03b` 风险语义、`05b` 验收覆盖、`05c` 故障注入、`07b` 设置下半区、`08` 960×640、`09` Dark、`10` 归档（修复前）、`11` 无项目、`12` 归档事项只读、`13` 归档任务关联只读、`14` 归档设置只读证据。
+> 截图：`tmp/acceptance/development-workspace-round2/evidence/screenshots/01-*` 至 `07-*`，两个呈现各 7 张，共 14 张；视口固定 1280×820，DPR 1。另附 `03b` 风险语义、`05b` 验收覆盖、`05c` 故障注入、`07b` 设置下半区、`08` 960×640、`09` Dark、`10` 归档（修复前）、`11` 无项目、`12` 归档事项只读、`13` 归档任务关联只读、`14` 归档设置只读、`15`–`16` 最小窗口 Global/Immersive、`17`–`18` 最大化 Immersive/Global、`19`–`20` 工作篮 Global/Immersive、`21` 最小窗口无项目证据。
 
 ### 3.1 模式切换不变量
 
@@ -171,12 +171,13 @@ D1 前端本轮新增覆盖：构建成功/失败别名 × 退出码矩阵、初
 - Global / Immersive 两种模式、7 个 D1 模块：已完成，14 张正式截图。
 - 1280×820：已完成（CDP 固定视口，真实 Tauri 页面）。
 - 960×640：已完成（Global / Immersive 各一张）。
-- 实际最小窗口：未覆盖（NOT VERIFIED）。
-- 100% / 125% / 150% DPI：仅当前设备 125% 原生运行；100% / 150% NOT VERIFIED。
+- 实际最小窗口：已完成。`WM_GETMINMAXINFO` 声明最小轨道 1200×750（DPI 120）；真实窗口调整到该尺寸后，Global / Immersive 均无页面级横向溢出，`docScrollWidth == innerWidth == 1200`。截图 `15-min-window-global.png`、`16-min-window-immersive.png`，几何 `window-matrix.json`。
+- 100% / 125% / 150% DPI：当前设备为 125%（`GetDpiForWindow=120`）；100% / 150% 系统 DPI 仍 NOT VERIFIED。
 - Light / Dark：已完成（Immersive + Global 概览）。
-- 右侧上下文栏：已覆盖模块截图；工作篮未单独截图。
-- 最大化/还原：未覆盖（NOT VERIFIED）。
-- 项目切换：wp-a / wp-e（归档）/ wp-f（空）/ 无项目；已验证归档读取与无项目空态。
+- 右侧上下文栏：已覆盖模块截图；工作篮已单独完成：最小窗口下 Global / Immersive 打开均显示“工作篮还是空的”、筛选和发送目标，未出现挤压或横向溢出。截图 `19-workbasket-global.png`、`20-workbasket-immersive.png`，记录 `workbasket-check.json`。
+- 最大化/还原：已完成。原生 `ShowWindow(SW_MAXIMIZE)` 后窗口 2062×1118、客户区 2048×1104（DPI 120），Global / Immersive 均无横向溢出且顶栏模式/搜索无重叠；`SW_RESTORE` 精确回到 1200×750。截图 `17-maximized-immersive.png`、`18-maximized-global.png`。
+- 最小窗口七模块扫描：Global / Immersive 七模块逐页检查，页面与正文均无横向溢出，记录 `min-module-sweep.json`。
+- 项目切换：wp-a / wp-e（归档）/ wp-f（空）/ 无项目；已验证归档读取与无项目空态。无项目时无沉浸模式切换入口，仅保留 Global 工作空间外壳，截图 `21-no-project-min-global.png`，记录 `no-project-check.json`。
 - 从沉浸模式召回全局功能再返回：由 WorkbenchShell 测试覆盖；真实窗口仅验证模式切换与全局导航显隐。
 - 纵向导航键盘：真实窗口 ArrowDown 只移焦、Enter/Space 激活、Home/End 只移焦；日志 `runtime-invariants.json`。
 - 顶栏模式开关遮挡回归：960 / 1100 / 1200 / 1280 / 1400 / 1440 六档几何均无重叠，日志 `topbar-geometry.json`。
@@ -214,7 +215,12 @@ D1 前端本轮新增覆盖：构建成功/失败别名 × 退出码矩阵、初
 | 模式不变量 / 纵向键盘 | 8 项断言全部通过 | `evidence/runtime-invariants.json` |
 | 顶栏几何 | 6 档宽度无重叠 | `evidence/topbar-geometry.json` |
 | 故障注入：验收读取失败 | 错误原因、0/1 覆盖、重试可见；恢复后 1/1 | `screenshots/05c-*`，临时数据库已还原 |
-| 100% / 150% DPI、最小窗口、最大化/还原 | NOT VERIFIED | 当前环境为 125%，未伪造结果 |
+| 最小窗口 Global / Immersive | 1200×750 声明最小轨道下通过；无横向溢出 | `screenshots/15-*`、`16-*`，`evidence/window-matrix.json` |
+| 最小窗口七模块扫描 | Global / Immersive 各 7 模块，页面零横向溢出 | `evidence/min-module-sweep.json` |
+| 最大化 / 还原 | 原生窗口 2062×1118 / 客户区 2048×1104；还原 1200×750 | `screenshots/17-*`、`18-*`，`evidence/window-matrix.json` |
+| 工作篮 | Global / Immersive 空态与发送区正常，无挤压 | `screenshots/19-*`、`20-*`，`evidence/workbasket-check.json` |
+| 无项目空态 | 最小窗口 Global 空态正常，无模式切换入口 | `screenshots/21-*`，`evidence/no-project-check.json` |
+| 100% / 150% 系统 DPI | NOT VERIFIED | 当前环境 DPI 120（125%），未伪造结果 |
 
 Rust 复核说明：此前阻塞的 `src-tauri/src/shelf/url_download.rs` 已由并行任务修复为 `let mut response`；本轮在该文件保持未跟踪状态下重新执行 `cargo check --lib` 与 `cargo check --bins --tests`，均 exit 0，D1 定向测试 16 项通过。`cargo check --all-targets` 仍失败，但错误只落在既存 `examples/windows_hello_poc.rs` 的 `windows::Foundation::IAsyncOperation` / `HRESULT` / `windows_future::Async` API 不兼容，与本轮或应用运行目标无关，未修改。由于共享实例占用 `target/debug/task-dock.exe`，本轮未执行会重新链接该文件的 `cargo build`，以编译检查与真实运行实例作为证据。
 
@@ -227,7 +233,7 @@ Rust 复核说明：此前阻塞的 `src-tauri/src/shelf/url_download.rs` 已由
 ### 8.1 本轮判定
 
 - 条件 1–9、11 已满足并有证据。
-- 条件 10 的核心真实桌面验收已完成，但 DPI / 最小窗口 / 最大化还原未覆盖，按“明确标记未覆盖并降级”的规则不判 PASS。
+- 条件 10 的真实桌面验收已完成最小窗口、最大化/还原、工作篮、无项目空态和七模块最小窗口溢出扫描；仅 100% / 150% 系统 DPI 因当前设备限制未覆盖，按“明确标记未覆盖并降级”的规则不判 PASS。
 - 归档项目 UI 只读 P2 缺口已修复并在真实窗口验证，不再是降级原因。
 - `cargo check --all-targets` 的示例编译失败与本轮无关，登记为仓库级既存问题，不阻塞应用 lib/bins/tests 编译与 D1 结论。
-- **最终判定：CONDITIONAL PASS**。
+- **最终判定：CONDITIONAL PASS（唯一未覆盖项：100% / 150% 系统 DPI）。**
