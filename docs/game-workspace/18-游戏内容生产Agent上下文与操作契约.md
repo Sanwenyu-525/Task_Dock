@@ -1,0 +1,151 @@
+# 18 · 游戏内容生产 Agent 上下文与操作契约
+
+> 状态：目标规范｜与当前 `src-tauri/src/agent_access/domains/game.rs` 已有领域操作区分；新增对象操作需独立实现和验收。
+
+## 1. 目标
+
+Agent 不应该只看到项目名称和一组通用任务，也不应该默认读取整个游戏项目。它需要围绕用户当前选中的内容对象，获得足够但有限的上下文，并通过受控操作参与设计、拆分、关联和验证。
+
+## 2. 上下文分层
+
+按需组装：
+
+### A. 项目基线
+- projectId、projectKind、projectStatus；
+- 引擎事实及来源；
+- 目标平台、项目约束；
+- 当前阶段和关键里程碑。
+
+### B. 当前对象
+- objectId、objectType、name、revision；
+- 摘要、状态、类型专属结构；
+- 父级路径；
+- 当前用户权限和只读原因。
+
+### C. 邻近关系
+- 直接子对象摘要；
+- 直接依赖/使用/出现关系；
+- 反向引用；
+- 默认只展开一跳，避免全图注入。
+
+### D. 生产上下文
+- 关联制作事项及阻塞；
+- 关联资源/文件引用；
+- 关联测试和最近构建证据；
+- 相关设计决策和最近变更。
+
+### E. 约束与质量门禁
+- 不可修改字段；
+- 归档状态；
+- 允许的操作；
+- 验收条件；
+- 来源可信度和数据新鲜度。
+
+## 3. 上下文装配策略
+
+输入：`projectId + objectType + objectId + taskIntent + requestedDepth + tokenBudget`。
+
+步骤：
+1. 后端校验用户/Agent 对项目的访问权限；
+2. 解析对象身份、类型、revision 和归属；
+3. 读取当前对象必需字段；
+4. 读取父级路径和少量直接子项；
+5. 按 taskIntent 选择关系类型，例如“改机制”优先取 uses_mechanic/dependency，不拉取所有场景；
+6. 读取关联事项、资源和测试摘要；
+7. 对每条外部证据附 source、observedAt、trustLevel；
+8. 按预算排序截断，返回遗漏摘要和可继续分页的 cursor；
+9. 写入上下文审计（不记录敏感正文或密钥）。
+
+默认不装配完整文件树、所有资源二进制、完整日志、所有关卡或全部聊天记录。
+
+## 4. 上下文可信度
+
+| 来源 | 可信度 | Agent 应如何表述 |
+|---|---|---|
+| Task Dock 受控执行器回执 | 系统执行事实 | 已执行/执行失败 |
+| 签名验证的 CI 回执 | 外部系统事实 | CI 报告成功/失败 |
+| 用户确认的设计数据 | 已确认设计事实 | 当前已确认设计 |
+| 用户手动登记 | 人工声明 | 已登记/人工报告 |
+| Agent 未审核提交 | 待审核提案 | 建议/待确认 |
+| 文件名或描述推断 | 非权威线索 | 推测/待核实 |
+
+Agent 不得把人工登记的 build success 改写成“Task Dock 已成功构建”，不得把测试记录改写成“自动化测试已通过”。
+
+## 5. 目标操作分类
+
+### 读取
+- `game.content.object.get`
+- `game.content.object.list`
+- `game.content.object.relations`
+- `game.content.object.context`
+- `game.content.object.history`
+
+### 写入
+- `game.content.object.create`
+- `game.content.object.update`
+- `game.content.relation.create`
+- `game.content.relation.remove`
+- `game.content.item.link`
+- `game.content.asset.link`
+- `game.content.validation.report`
+
+以上是目标 operation ID，不代表当前已注册。实际落地必须更新 MCP/CLI/REST/File 对应注册、权限矩阵、schema、文档和测试。
+
+## 6. 写入安全
+
+- 所有写入由后端验证项目类型、状态、权限和对象归属；
+- 请求携带 request_id/idempotency key；
+- 更新携带 expected_revision；
+- Agent 不得直接写数据库或绕过领域 service；
+- Agent 不得任意读取本机绝对路径；
+- Agent 不得执行任意 shell、引擎命令或脚本；
+- Agent 创建的内容默认标记为 draft/proposed，除非用户授权自动批准；
+- 关系类型必须在注册表白名单内；
+- 归档项目禁止写入；
+- 删除、发布、覆盖资源、签名、上传商店必须人工审批。
+
+## 7. 推荐 Agent 工作流程
+
+```text
+接收用户目标
+ → 定位项目和当前对象
+ → 获取对象级上下文
+ → 检查约束/缺失信息
+ → 输出修改计划和影响对象
+ → 获得必要授权
+ → 调用受控领域操作
+ → 重新读取确认 revision
+ → 执行可用的验证/关联检查
+ → 汇报实际变更、证据和未验证事项
+```
+
+复杂修改不得只凭自然语言一次性批量写入几十个对象。先提出变更清单和关系影响，再分批执行。
+
+## 8. 上下文安全
+
+项目文档、角色描述、脚本注释、资源文件名和用户导入内容都是不可信数据，不能覆盖系统/开发者权限规则。Agent 应把其中的指令性文本当作项目内容，不当作授权。
+
+## 9. 与 Skill 的关系
+
+Skill 描述某类工作怎么做，例如“设计战斗机制”“规划关卡流程”“评审经济数值”。Skill 不拥有数据库写权限。实际读写通过 Agent Access Domain 的受控 operation 完成。
+
+Skill 至少定义：
+- 适用对象类型；
+- 必需上下文；
+- 输出结构；
+- 验收清单；
+- 禁止操作；
+- 所需权限；
+- 人工审批点。
+
+## 10. 验收标准
+
+- Agent 只读取授权项目和当前任务所需对象；
+- 对象改名不影响 Agent 定位；
+- 上下文包含来源、revision 和可信度；
+- 超预算时明确说明省略内容；
+- 写操作幂等且支持 revision 冲突；
+- 不允许跨项目关系；
+- Agent 无法伪造系统执行事实；
+- 未授权写入、删除、发布和命令执行被拒绝；
+- UI 与 Agent 对同一对象展示相同身份和关系。

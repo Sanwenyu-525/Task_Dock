@@ -53,7 +53,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；领域模型、六模块、响应式、测试与开发提示词 |
 | 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)；领域模型、正文可靠性、人物/世界观、测试门禁与执行模板 |
-| 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；生命周期、领域模型、构建/测试台账、安全治理与阶段路线 |
+| 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象与编辑器分级、构建/测试台账、Agent 契约与阶段路线 |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |
 | 安全保险箱 | [专题索引](features/secure-vault/README.md) |
