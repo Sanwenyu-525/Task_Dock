@@ -1,6 +1,6 @@
 # ADR-NOVEL-007｜大纲节点模型与章节弱引用
 
-- 状态：Proposed（Phase 1 实施前评审）
+- 状态：Accepted（Phase 1 已按本结构落地，v102）
 - 日期：2026-11-26
 - 关联：`target-v1.1/05-故事结构与大纲系统.md`、`16-领域数据模型与迁移策略.md`、`ADR-NOVEL-004`
 
@@ -20,9 +20,9 @@ Phase 1 需要 Story Brief、Outline、Plotline、Beat，同时保持“正文�
 8. **归档只读**：读取允许，任何 Brief/Outline/Plotline 写入必须校验 `kind=novel` 且 `status=active`。
 9. **不暴露 Agent 工具**：Phase 1 只做 UI/IPC 最小闭环；目标 operation 在权限、并发和测试齐备前不注册。
 
-## 候选表结构
+## 落地表结构（v102）
 
-> 迁移号尚未分配：当前工作区最新为他人未提交的 v101，本 ADR 不占用号码。以下为评审用结构，不是已应用迁移。
+> 迁移号已分配为 v102，落地于 `src-tauri/src/commands/novel_story_planning.rs`。以下为实际结构，与候选阶段的差异是父链改为 `(parent_id, project_id)` 复合外键，确保父子必定同项目。
 
 ### `novel_story_briefs`
 
@@ -50,7 +50,7 @@ updated_at TEXT NOT NULL
 ```sql
 id TEXT PRIMARY KEY NOT NULL,
 project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
-parent_id TEXT REFERENCES novel_outline_nodes(id) ON DELETE CASCADE,
+parent_id TEXT,
 node_kind TEXT NOT NULL CHECK (node_kind IN ('act','arc','plotline_ref','beat','chapter_ref','scene_ref','note')),
 title TEXT NOT NULL,
 summary TEXT NOT NULL DEFAULT '',
@@ -59,7 +59,11 @@ target_chapter_id TEXT REFERENCES novel_chapters(id) ON DELETE SET NULL,
 sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0 AND sort_order <= 1000000),
 created_at TEXT NOT NULL,
 updated_at TEXT NOT NULL,
-CHECK (parent_id IS NULL OR parent_id <> id)
+UNIQUE (id, project_id),
+CHECK (parent_id IS NULL OR parent_id <> id),
+FOREIGN KEY (parent_id, project_id)
+  REFERENCES novel_outline_nodes(id, project_id)
+  ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
 ```
 
 索引：`(project_id, parent_id, sort_order, created_at)`、`(project_id, node_kind, status)`、`(target_chapter_id)`。
@@ -86,10 +90,14 @@ updated_at TEXT NOT NULL
 ```sql
 id TEXT PRIMARY KEY NOT NULL,
 project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
-node_id TEXT NOT NULL REFERENCES novel_outline_nodes(id) ON DELETE CASCADE,
-plotline_id TEXT NOT NULL REFERENCES novel_plotlines(id) ON DELETE CASCADE,
+node_id TEXT NOT NULL,
+plotline_id TEXT NOT NULL,
 created_at TEXT NOT NULL,
-UNIQUE (project_id, node_id, plotline_id)
+UNIQUE (project_id, node_id, plotline_id),
+FOREIGN KEY (node_id, project_id)
+  REFERENCES novel_outline_nodes(id, project_id) ON DELETE CASCADE,
+FOREIGN KEY (plotline_id, project_id)
+  REFERENCES novel_plotlines(id, project_id) ON DELETE CASCADE
 ```
 
 索引：`(project_id, plotline_id, node_id)`。
@@ -117,8 +125,16 @@ UNIQUE (project_id, node_id, plotline_id)
 6. 归档项目写入拒绝；读取保留。
 7. 新增表必须登记 `BACKUP_TABLES`，并覆盖迁移升级/备份往返测试。
 
-## 待评审问题
+## 实施与验证（v102）
 
-- UI 采用一个“故事规划”模块内含企划/大纲/剧情线三个页签，还是拆成两个模块？本 ADR 建议单模块三页签，减少一级导航。
-- Phase 1 是否允许删除带子节点的 Outline 节点？建议弹窗展示影响后级联删除，事务提交。
-- `node_kind=chapter_ref` 是否只作为快捷引用而不承载子节点？建议 Phase 1 允许子节点，避免额外限制；后续按真实使用收紧。
+- 后端：`src-tauri/src/commands/novel_story_planning.rs`（迁移 + 10 个命令 + 10 个测试）；注册于 `commands/mod.rs`、`db/mod.rs`、`lib.rs`。
+- 前端：`StoryPlanningPanel.tsx` 单模块三页签；`storyPlanning.ts` 纯领域校验；`ipc.ts` 类型化包装；Profile 新增 `storyPlanning` 模块与 `novel.storyPlanning` 可用能力。
+- 备份：四表登记 `BACKUP_TABLES`（620–623）与 `EXTENDED_TABLES`；novel 全量/快速备份测试覆盖企划、两层大纲、剧情线、节点关联及章节弱引用往返。
+- 验证：`cargo test novel_story_planning` 10/10；Profile/导航定向测试 68/68；`npm run typecheck` 通过。真机 Dev 验收记录见 `tmp/acceptance/novel-phase1-foundation-20261126/`。
+
+## 已确认的评审结论
+
+- UI 采用一个「故事规划」模块内含企划/大纲/剧情线三个页签，不拆成两个一级模块。
+- 删除带子节点的大纲节点必须显式确认；确认后在同一事务内级联删除子节点，正文与人物不受影响。
+- `node_kind=chapter_ref` Phase 1 允许承载子节点，后续按真实使用情况再收紧。
+- Phase 1 不注册 Agent operation；AI 辅助写企划/大纲延后。

@@ -2144,6 +2144,17 @@ pub fn run() {
             commands::novel_workspace::novel_entity_ref_delete,
             commands::novel_workspace::novel_overview_stats,
             commands::novel_workspace::novel_project_goal_save,
+            // 小说 Phase 1（v102）：故事企划 / 大纲树 / 剧情线 / 节点关联
+            commands::novel_story_planning::novel_story_planning_snapshot,
+            commands::novel_story_planning::novel_story_brief_save,
+            commands::novel_story_planning::novel_outline_node_save,
+            commands::novel_story_planning::novel_outline_node_delete,
+            commands::novel_story_planning::novel_outline_node_move,
+            commands::novel_story_planning::novel_outline_reorder,
+            commands::novel_story_planning::novel_plotline_save,
+            commands::novel_story_planning::novel_plotline_delete,
+            commands::novel_story_planning::novel_plotline_reorder,
+            commands::novel_story_planning::novel_outline_node_plotlines_set,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
             // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。

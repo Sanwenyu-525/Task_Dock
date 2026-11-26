@@ -35,6 +35,8 @@ export type CreativeModuleId =
   // 小说 B2
   | "characters"
   | "worldview"
+  // 小说 Phase 1：故事企划 / 大纲 / 剧情线
+  | "storyPlanning"
   // 游戏 G1
   | "assets"
   | "builds"

@@ -35,6 +35,8 @@ export type WorkspaceModuleId =
   // 小说 B2
   | "characters"
   | "worldview"
+  // 小说 Phase 1：故事企划 / 大纲 / 剧情线
+  | "storyPlanning"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -71,6 +73,7 @@ export type WorkspaceCapabilityId =
   | "novel.manuscript"
   | "novel.characters"
   | "novel.worldview"
+  | "novel.storyPlanning"
   | "novel.aiAssist"
   // 创作工作台五线（2026-11-16）追加的专业能力
   | "game.projectDetect"
@@ -268,6 +271,17 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     condition: "小说项目；单章正文上限 8 MiB",
     fallback: "仅支持纯文本；Markdown/富文本、版本历史与导出尚未接入",
     action: { kind: "module", target: "manuscript" },
+  },
+  "novel.storyPlanning": {
+    id: "novel.storyPlanning",
+    label: "故事规划",
+    summary: "故事企划、多层大纲树、剧情线与情节节点；目标章节弱引用，不改写正文。",
+    state: "available",
+    provider:
+      "novel_story_briefs / novel_outline_nodes / novel_plotlines / novel_outline_node_plotlines（v102）",
+    condition: "小说项目；同一分组最多 500 个节点；归档只读",
+    fallback: "企划版本历史、人物/事件结构化关联与拖拽批量移动尚未接入；节点只存计划，不存正文",
+    action: { kind: "module", target: "storyPlanning" },
   },
   "novel.characters": {
     id: "novel.characters",
@@ -541,10 +555,11 @@ const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-/** 小说项目（B1 + B2）：正文 → 人物 → 世界观 → 写作事项。 */
+/** 小说项目（B1 + B2 + Phase 1）：正文 → 故事规划 → 人物 → 世界观 → 写作事项。 */
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "manuscript", label: "正文" },
+  { id: "storyPlanning", label: "故事规划" },
   { id: "characters", label: "人物" },
   { id: "worldview", label: "世界观" },
   { id: "items", label: "写作事项" },
@@ -553,8 +568,9 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 ];
 
 /**
- * 小说一级导航分组（2026-11-20）：七个模块 ID 不变，只把展示层归并为
- * 概览 / 正文 / 设定 / 推进 / 项目设置 五个入口；设定与推进下各有二级 Tab。
+ * 小说一级导航分组（2026-11-20，Phase 1 追加故事规划）：
+ * 概览 / 正文 / 故事规划 / 设定 / 推进 / 项目设置。
+ * 故事规划在单模块内用「企划 / 大纲 / 剧情线」三个页签，不按实体增加一级入口。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
@@ -562,6 +578,7 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
   { id: "manuscript", label: "正文", modules: ["manuscript"] },
+  { id: "planning", label: "故事规划", modules: ["storyPlanning"] },
   { id: "setting", label: "设定", modules: ["characters", "worldview"] },
   { id: "progress", label: "推进", modules: ["items", "links"] },
   { id: "settings", label: "项目设置", modules: ["settings"] },
@@ -682,6 +699,7 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
       "core.taskLinks",
       "core.layout",
       "novel.manuscript",
+      "novel.storyPlanning",
       "novel.characters",
       "novel.worldview",
       "novel.aiAssist",
@@ -785,6 +803,7 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "settings" ||
     value === "characters" ||
     value === "worldview" ||
+    value === "storyPlanning" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

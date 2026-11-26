@@ -17,6 +17,16 @@ import type {
   WorldviewDraft,
   WorldviewKind,
 } from "./types";
+import type {
+  NovelNodePlotlineLink,
+  NovelOutlineNode,
+  OutlineNodeDraft,
+  NovelPlotline,
+  NovelStoryBrief,
+  NovelStoryPlanningSnapshot,
+  PlotlineDraft,
+  StoryBriefDraft,
+} from "./storyPlanning";
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
@@ -255,3 +265,102 @@ export function novelProjectGoalSave(projectId: string, targetWords: number) {
     targetWords,
   });
 }
+
+// ── 故事规划（Phase 1，v102） ────────────────────────────────────────
+
+/** 一次拉取企划、大纲树、剧情线与节点关联；不含章节正文。 */
+export function novelStoryPlanningSnapshot(projectId: string) {
+  return creativeInvoke<NovelStoryPlanningSnapshot>("novel_story_planning_snapshot", {
+    projectId,
+  });
+}
+
+export function novelStoryBriefSave(projectId: string, draft: StoryBriefDraft) {
+  return creativeInvoke<NovelStoryBrief>("novel_story_brief_save", { projectId, draft });
+}
+
+export function novelOutlineNodeSave(
+  projectId: string,
+  draft: OutlineNodeDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelOutlineNode>("novel_outline_node_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelOutlineNodeDelete(
+  projectId: string,
+  id: string,
+  cascadeChildren: boolean,
+) {
+  return creativeInvoke<{ ok: true }>("novel_outline_node_delete", {
+    projectId,
+    id,
+    cascadeChildren,
+  });
+}
+
+export function novelOutlineNodeMove(
+  projectId: string,
+  nodeId: string,
+  parentId: string | null,
+  sortOrder: number,
+) {
+  return creativeInvoke<NovelOutlineNode[]>("novel_outline_node_move", {
+    projectId,
+    nodeId,
+    parentId,
+    sortOrder,
+  });
+}
+
+export function novelOutlineReorder(
+  projectId: string,
+  parentId: string | null,
+  orderedIds: string[],
+) {
+  return creativeInvoke<NovelOutlineNode[]>("novel_outline_reorder", {
+    projectId,
+    parentId,
+    orderedIds,
+  });
+}
+
+export function novelPlotlineSave(
+  projectId: string,
+  draft: PlotlineDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelPlotline>("novel_plotline_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelPlotlineDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_plotline_delete", { projectId, id });
+}
+
+export function novelPlotlineReorder(projectId: string, orderedIds: string[]) {
+  return creativeInvoke<NovelPlotline[]>("novel_plotline_reorder", {
+    projectId,
+    orderedIds,
+  });
+}
+
+export function novelOutlineNodePlotlinesSet(
+  projectId: string,
+  nodeId: string,
+  plotlineIds: string[],
+) {
+  return creativeInvoke<NovelNodePlotlineLink[]>("novel_outline_node_plotlines_set", {
+    projectId,
+    nodeId,
+    plotlineIds,
+  });
+}
+

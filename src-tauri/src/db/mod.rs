@@ -2205,6 +2205,9 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 纯新增表与索引，不改 v60 既有列；不回填 workspace_items（内容对象与事项是两类事实）。
     // v100 已被全局数据作用域占用，顺延。
     crate::commands::game_content::MIGRATION_101,
+    // 小说 Phase 1（v102，2026-11-26）：故事企划 + 单树大纲 + 剧情线 + 节点关联。
+    // 纯新增表；大纲节点不存正文，章节仅弱引用。v101 已被游戏内容对象占用，顺延。
+    crate::commands::novel_story_planning::MIGRATION_102,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

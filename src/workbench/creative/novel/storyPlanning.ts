@@ -6,7 +6,7 @@
 //! - Story Brief / Outline 节点草稿校验。
 //!
 //! 后端表结构见 `docs/novel-workspace/ADR-NOVEL-007-大纲节点模型与章节弱引用.md`。
-//! 在迁移号和 IPC 注册完成前，本模块不接 UI、不产生可点击入口。
+//! v102 已落库，UI 通过 `StoryPlanningPanel` 使用本模块；这里仍保持无 React/Tauri 依赖。
 
 export const OUTLINE_NODE_KINDS = [
   "act",
@@ -143,6 +143,23 @@ export interface NovelPlotline {
 }
 
 export type PlotlineDraft = Omit<NovelPlotline, "id" | "projectId" | "createdAt" | "updatedAt">;
+
+/** 节点 ↔ 剧情线关联（后端快照返回；删除任一实体由数据库级联清理）。 */
+export interface NovelNodePlotlineLink {
+  id: string;
+  projectId: string;
+  nodeId: string;
+  plotlineId: string;
+  createdAt: string;
+}
+
+/** 故事规划页一次加载的完整快照；不包含章节正文。 */
+export interface NovelStoryPlanningSnapshot {
+  brief: NovelStoryBrief | null;
+  nodes: NovelOutlineNode[];
+  plotlines: NovelPlotline[];
+  nodePlotlines: NovelNodePlotlineLink[];
+}
 
 export interface OutlineTreeNode {
   node: NovelOutlineNode;
@@ -425,6 +442,45 @@ export type OutlineNodeValidation =
   | { ok: false; errors: FieldErrors<keyof OutlineNodeDraft> };
 
 const MAX_SORT_ORDER = 1_000_000;
+
+export type PlotlineValidation =
+  | { ok: true; value: PlotlineDraft }
+  | { ok: false; errors: FieldErrors<keyof PlotlineDraft> };
+
+/** 校验并归一化剧情线草稿；关联节点的合法性由后端再次校验。 */
+export function validatePlotlineDraft(draft: PlotlineDraft): PlotlineValidation {
+  const errors: FieldErrors<keyof PlotlineDraft> = {};
+  const name = draft.name.trim();
+  if (!name) errors.name = "剧情线名称不能为空";
+  if (name.length > 200) errors.name = "剧情线名称最多 200 字";
+  if ((draft.coreQuestion ?? "").trim().length > 2_000) {
+    errors.coreQuestion = "核心问题最多 2000 字";
+  }
+  if ((draft.summary ?? "").trim().length > 20_000) {
+    errors.summary = "剧情线摘要最多 20000 字";
+  }
+  if (!PLOTLINE_KINDS.includes(draft.kind)) errors.kind = "剧情线类型不合法";
+  if (!PLOTLINE_STATUSES.includes(draft.status)) errors.status = "剧情线状态不合法";
+  if (
+    !Number.isInteger(draft.sortOrder) ||
+    draft.sortOrder < 0 ||
+    draft.sortOrder > MAX_SORT_ORDER
+  ) {
+    errors.sortOrder = "排序号需为 0..1000000 的整数";
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      name,
+      kind: draft.kind,
+      coreQuestion: (draft.coreQuestion ?? "").trim(),
+      summary: (draft.summary ?? "").trim(),
+      status: draft.status,
+      sortOrder: draft.sortOrder,
+    },
+  };
+}
 
 /** 校验并归一化 Outline 节点草稿；循环校验由 `moveOutlineNode` 负责。 */
 export function validateOutlineNodeDraft(

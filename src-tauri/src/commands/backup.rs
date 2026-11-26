@@ -201,6 +201,12 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_entity_refs",
     // 小说项目级设置（v97）：全书目标字数，属于用户创作目标。
     "novel_project_settings",
+    // 小说 Phase 1（v102）：企划 → 大纲节点 → 剧情线 → 节点/剧情线关联。
+    // 大纲节点自引用父链使用延迟外键，恢复顺序仍排在其依赖的章节之后。
+    "novel_story_briefs",
+    "novel_outline_nodes",
+    "novel_plotlines",
+    "novel_outline_node_plotlines",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -844,6 +850,41 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         619,
         &["workspace_projects"],
+        true
+    ),
+    // 小说 Phase 1（v102）：企划、大纲树、剧情线、节点关联。
+    // 大纲节点父子是同一张表的延迟外键，恢复在单事务提交时统一校验；
+    // 章节弱引用要求 novel_chapters 已先插入。
+    rule!(
+        "novel_story_briefs",
+        "core",
+        "all",
+        620,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_outline_nodes",
+        "core",
+        "all",
+        621,
+        &["workspace_projects", "novel_chapters"],
+        true
+    ),
+    rule!(
+        "novel_plotlines",
+        "core",
+        "all",
+        622,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_outline_node_plotlines",
+        "core",
+        "all",
+        623,
+        &["novel_outline_nodes", "novel_plotlines"],
         true
     ),
     rule!(
@@ -4985,6 +5026,11 @@ mod tests {
     /// 恢复到全新库后类型仍是 novel，计数与布局原样还原。
     #[test]
     fn novel_workspace_project_roundtrips_in_full_and_quick_backup() {
+        use crate::commands::novel_story_planning::{
+            node_plotlines_set_impl, outline_node_save_impl, plotline_save_impl,
+            story_brief_save_impl, story_planning_snapshot_impl, NovelOutlineNodeDraft,
+            NovelPlotlineDraft, NovelStoryBriefDraft,
+        };
         use crate::commands::project_workspace::{
             novel_chapter_get_impl, novel_chapter_list_impl, novel_chapter_save_content_impl,
             novel_chapter_save_impl, novel_volume_list_impl, novel_volume_save_impl,
@@ -5060,17 +5106,98 @@ mod tests {
         let raw = "第一章正文\n第二段。";
         novel_chapter_save_content_impl(&db, &chapter.id, raw.to_string()).unwrap();
 
+        // v102：企划、两层大纲、剧情线与节点关联也必须随备份往返，
+        // 并验证节点父链与章节弱引用在恢复后仍然成立。
+        story_brief_save_impl(
+            &db,
+            &project.id,
+            NovelStoryBriefDraft {
+                title: "长夜企划".into(),
+                genre: vec!["奇幻".into()],
+                audience: "青少年".into(),
+                premise: "失忆少年寻找名字".into(),
+                logline: String::new(),
+                theme: String::new(),
+                synopsis: String::new(),
+                tone: String::new(),
+                pov_strategy: String::new(),
+                tense: String::new(),
+                planned_deadline: Some("2027-06-30".into()),
+                constraints: vec!["不写穿越".into()],
+                status: "active".into(),
+            },
+        )
+        .unwrap();
+        let outline_root = outline_node_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelOutlineNodeDraft {
+                parent_id: None,
+                node_kind: "act".into(),
+                title: "第一幕".into(),
+                summary: String::new(),
+                status: "planned".into(),
+                target_chapter_id: None,
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        let outline_child = outline_node_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelOutlineNodeDraft {
+                parent_id: Some(outline_root.id.clone()),
+                node_kind: "chapter_ref".into(),
+                title: "第一章计划".into(),
+                summary: "开场".into(),
+                status: "drafting".into(),
+                target_chapter_id: Some(chapter.id.clone()),
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        let plotline = plotline_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelPlotlineDraft {
+                name: "寻名主线".into(),
+                kind: "main".into(),
+                core_question: "他能找回名字吗？".into(),
+                summary: String::new(),
+                status: "active".into(),
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            node_plotlines_set_impl(
+                &db,
+                &project.id,
+                &outline_child.id,
+                vec![plotline.id.clone()],
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+
         for kind in [BackupKind::Full, BackupKind::Quick] {
             let (_, read, dir) = write_then_read(&db, kind);
-            for table in [
-                "workspace_projects",
-                "workspace_instances",
-                "workspace_items",
-                "workspace_task_links",
-                "novel_volumes",
-                "novel_chapters",
+            for (table, expected) in [
+                ("workspace_projects", 1),
+                ("workspace_instances", 1),
+                ("workspace_items", 1),
+                ("workspace_task_links", 1),
+                ("novel_volumes", 1),
+                ("novel_chapters", 1),
+                ("novel_story_briefs", 1),
+                ("novel_outline_nodes", 2),
+                ("novel_plotlines", 1),
+                ("novel_outline_node_plotlines", 1),
             ] {
-                let expected = 1;
                 assert_eq!(
                     spilled_rows(&read, table).len(),
                     expected,
@@ -5116,6 +5243,52 @@ mod tests {
             let restored_chapter = novel_chapter_get_impl(&dst, &restored_chapters[0].id).unwrap();
             assert_eq!(restored_chapter.content, raw, "{:?} 恢复后正文不得改变", kind);
             assert_eq!(restored_chapter.summary.word_count, 9, "{:?} 字数必须还原", kind);
+
+            // v102：故事规划快照完整恢复，父子关系与章节弱引用不丢。
+            let planning = story_planning_snapshot_impl(&dst, &restored[0].id).unwrap();
+            let restored_brief = planning.brief.expect("恢复后企划丢失");
+            assert_eq!(restored_brief.title, "长夜企划");
+            assert_eq!(restored_brief.genre, vec!["奇幻"]);
+            assert_eq!(
+                restored_brief.planned_deadline.as_deref(),
+                Some("2027-06-30")
+            );
+            assert_eq!(planning.nodes.len(), 2, "{:?} 恢复后大纲节点丢失", kind);
+            let restored_root = planning
+                .nodes
+                .iter()
+                .find(|node| node.title == "第一幕")
+                .expect("恢复后顶层节点丢失");
+            assert_eq!(restored_root.parent_id, None);
+            let restored_child = planning
+                .nodes
+                .iter()
+                .find(|node| node.title == "第一章计划")
+                .expect("恢复后子节点丢失");
+            assert_eq!(
+                restored_child.parent_id.as_deref(),
+                Some(restored_root.id.as_str()),
+                "{:?} 恢复后大纲父链丢失",
+                kind
+            );
+            assert_eq!(
+                restored_child.target_chapter_id.as_deref(),
+                Some(restored_chapters[0].id.as_str()),
+                "{:?} 恢复后章节弱引用丢失",
+                kind
+            );
+            assert_eq!(planning.plotlines.len(), 1, "{:?} 恢复后剧情线丢失", kind);
+            assert_eq!(planning.plotlines[0].name, "寻名主线");
+            assert_eq!(
+                planning.node_plotlines.len(),
+                1,
+                "{:?} 恢复后节点/剧情线关联丢失",
+                kind
+            );
+            assert_eq!(
+                planning.node_plotlines[0].plotline_id.as_str(),
+                planning.plotlines[0].id.as_str()
+            );
             std::fs::remove_dir_all(dir).ok();
         }
     }

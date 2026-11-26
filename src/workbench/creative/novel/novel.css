@@ -1228,3 +1228,264 @@
     transition: none;
   }
 }
+
+/* ── Phase 1 故事规划（v102） ────────────────────────────────────── */
+.novel-planning-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 16px 20px 24px;
+  overflow: auto;
+}
+
+.novel-planning-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-planning-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary, 13px);
+  cursor: pointer;
+}
+
+.novel-planning-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.novel-planning-tab.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-planning-tab .novel-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.novel-planning-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(1120px, 100%);
+  margin-top: 16px;
+}
+
+.novel-planning-lead h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-title, 16px);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-planning-lead p {
+  margin: 4px 0 0;
+}
+
+.novel-planning-lead-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.novel-planning-grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.9fr) minmax(0, 1.35fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.novel-outline-pane {
+  max-height: 560px;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-planning-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-planning-tree > li {
+  width: 100%;
+  min-width: 0;
+}
+
+.novel-planning-list-row {
+  display: block;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-base) 54%, var(--surface-raised));
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-planning-list-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface-raised));
+}
+
+.novel-planning-list-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--surface-raised));
+}
+
+.novel-planning-node {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+}
+
+.novel-planning-node:hover {
+  background: var(--surface-hover);
+}
+
+.novel-planning-node.is-active {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-planning-node-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-planning-node-head,
+.novel-planning-node-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.novel-planning-node-meta {
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+}
+
+.novel-planning-node-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-outline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+}
+
+.novel-outline-plotlines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.novel-outline-plotlines legend {
+  padding: 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.novel-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.novel-outline-sort-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.novel-field-error {
+  color: var(--status-error);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.novel-banner-error {
+  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--status-error) 40%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-error) 8%, var(--surface-raised));
+}
+
+.novel-banner-warning {
+  color: var(--status-warning, var(--text-secondary));
+  border-color: color-mix(in srgb, var(--status-warning, var(--border-strong)) 40%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-warning, var(--border-strong)) 8%, var(--surface-raised));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (max-width: 900px) {
+  .novel-planning-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-outline-pane {
+    max-height: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-planning-tab,
+  .novel-planning-node {
+    transition: none;
+  }
+}
