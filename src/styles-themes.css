@@ -1143,7 +1143,12 @@
    任务列表；只要表面还有几个百分点的透明度，下面的标题就会以浅灰「重影」
    的形式透进菜单项和日历格里，读起来像渲染错位。
    所以弹层表面用不透明渐变（玻璃感由渐变、内高光、边缘反射和阴影承担），
-   而卡片这类「本身就是内容」的表面才保留半透明。 */
+   而卡片这类「本身就是内容」的表面才保留半透明。
+
+   ⚠ 弹窗（--dialog-*）的**生效值在 styles-tokens.css**（@layer tokens 晚于本层）：
+   本节各预设里的 --dialog-face / --dialog-shadow 是历史取值，已被 tokens 层的
+   2D 平面规范整体覆盖（实色面 + 1px 描边 + 两层小范围投影，无渐变/无外环）。
+   改弹窗视觉请改 tokens 层，不要在这里加回渐变与 insets。 */
 
 :root,
 :root[data-preset="dream-gradient"] {
@@ -3044,21 +3049,14 @@ textarea:focus {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 30%, transparent);
 }
 
-/* ── 12. 抽屉 / 弹窗：跟随预设表面 ──────────────────────────── */
+/* ── 12. 抽屉：跟随预设表面 ────────────────────────────────
+   弹窗（.ui-dialog / .modal）不再在此层另写表面与阴影：两者的取值统一来自
+   styles-tokens.css 的 --dialog-face / --dialog-border / --dialog-shadow，
+   否则这里一条 `box-shadow: 0 0 0 1px …` 就会把「双层壳」加回弹窗上。 */
 
-.modal,
 .clipboard-drawer,
 .context-drawer {
   border: none;
-}
-
-.modal {
-  background: var(--surface-overlay);
-  box-shadow: 0 0 0 1px var(--divider), 0 24px 60px -24px rgba(20, 24, 60, 0.55);
-}
-
-.clipboard-drawer,
-.context-drawer {
   background: var(--surface-overlay);
 }
 

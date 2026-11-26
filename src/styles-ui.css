@@ -825,9 +825,10 @@
   max-width: 520px;
   max-height: calc(100vh - 40px);
   background: var(--dialog-face);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-dialog);
+  /* 描边是唯一的边界表达：阴影不再带外环（见 styles-tokens 的 --dialog-shadow） */
   box-shadow: var(--dialog-shadow);
-  border: 1px solid var(--menu-border);
+  border: 1px solid var(--dialog-border, var(--menu-border));
   overflow: hidden;
   animation: ui-dialog-in 0.16s var(--ease-out);
 }

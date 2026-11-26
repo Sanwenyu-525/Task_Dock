@@ -245,6 +245,10 @@ Token 定义在 `src/styles-themes.css`，命名沿用 v0.5 的语义变量（`-
   这两条由 `src/styles-themes.test.ts` 守住。
 - 选中态不能只靠颜色，必须有形状或图标佐证（如勾选标记）。
 - 浮层圆角、阴影、进场动效由 Token 驱动；两套预设共用同一份动效时长。
+- **弹窗（模态）单独走 2D 平面规范**：实色面 + 1px 描边 + 两层小范围投影，不用内高光、
+  边缘反射或 30–60px 环境阴影；表面/描边/阴影/遮罩取值见
+  `docs/ui-themes/14-enterprise-design-system.md` §12 与 `--dialog-face` / `--dialog-border` /
+  `--dialog-shadow` / `--dialog-scrim`。菜单与 popover 继续用 `--menu-*`，两者不互相代理。
 
 ---
 
@@ -646,9 +650,23 @@ Token 定义在 `src/styles-themes.css`，命名沿用 v0.5 的语义变量（`-
   `::-webkit-scrollbar { width: 0 }` 兜底），滚轮 / 触控板 / 键盘聚焦仍可到达溢出项，与
   第 15 节「隐藏视觉、保留滚动能力」同一口径。原因：5px 灰 thumb 紧贴右侧分栏拖拽条时会
   并排出现两根竖线，被误读成多出来的一条分隔线。
-- **分栏拖拽条只显 1px 细线**：`.wb-resizer` 保持 4px 命中带（`role="separator"`、键盘
-  方向键调节不变），可见部分由 `::after` 画正中 1px：hover 用
-  `color-mix(in srgb, var(--accent) 30%, transparent)`，`focus-visible` 用 38%，不再整条
-  4px 铺 accent 45% 的实条（在浅色导航旁过深过粗，把拖拽把手看成硬分界线）。
-- **作用域**：`.wb-resizer` 同时服务左导航与右上下文栏，两条分栏共用同一细线口径；不改
-  导航 `border-right` 的 1px `--border-subtle`，分隔感由它承担。
+- **拖拽条视觉收敛到一个全局层**（2026-11-22）：`.ui-resizer`
+  （`src/styles-resizer.css`）负责左导航、右上下文栏、工作篮、页面级 `WorkspaceSplit`、
+  任务筛选栏与文件窗格分隔条的可见部分和状态——**正中 1px 细线**，悬停 30% 品牌色、
+  键盘聚焦 38%、拖拽中 46%。拖拽中用 `.is-dragging` 显式标记，指针拖出命中带也不丢
+  反馈；拖拽期整窗光标与禁止选中统一走 `body.ui-resizer-dragging[data-resize-axis]`。
+  命中带宽度（导航 4px、页面分栏 8px）与网格定位仍留在各组件 CSS，视觉不再各自实现。
+- **可见线就是分界线，不允许并排双线**：单卡片内部分栏（`WorkspaceSplit`）由拖拽条
+  接管侧栏右边界——侧栏不再画 `border-right`，线用 `.ui-resizer--edge-line` 贴在命中带
+  起始边（线在命中带第一像素内，点线即可拖）；悬停/拖拽只改颜色，
+  不会再出现「边框一根、拖拽线又一根」。工作篮与右侧上下文栏的命中带在面板左侧，
+  线用 `.ui-resizer--edge-end` 贴命中带右缘，面板的 `border-left` 只在拖拽条紧邻时移除
+  （`.wb-resizer-detail + .wb-context`、`.wb-resizer-tray + .wb-transfer-col .tp-panel`），
+  页面自己挂的 `.wb-context` 不受影响。以卡片边框为空档的布局（任务筛选栏、文件
+  窗格）保留卡片边框，线画在空档中心（文件窗格静止即可见），同样不与边框叠色。
+- **左导航分栏**：`.wb-resizer` 保持 4px 命中带（`role="separator"`、键盘方向键调节
+  不变）；导航分栏的命中带跨在导航右边界（`margin-left:-2px`），静止边线由
+  `--ui-resizer-line: var(--color-border-default)` 落在边界那一列，等价于原来的
+  `border-right`，悬停只改颜色。
+- **不再各自实现**：页面与组件 CSS 不再为拖拽条写 `::after` / hover 颜色、2px 实线、
+  把手图标或命中带底色；面板之间用 1px 边框表达结构，拖拽条只负责交互反馈。

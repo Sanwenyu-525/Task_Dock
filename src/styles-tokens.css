@@ -131,7 +131,9 @@
     --radius-2xl: 16px;
     --radius-control: 8px;
     --radius-card: 12px;
-    --radius-dialog: 16px;
+    /* 弹窗圆角：与卡片同档（10–12px），不对模态单独放大——
+       更大的圆角会把「平面容器」读成悬浮卡片。 */
+    --radius-dialog: 12px;
     --menu-radius: 10px;
 
     --elev-1: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -345,10 +347,15 @@
     --menu-text-dim: var(--color-text-muted);
     --menu-danger: var(--color-error);
     --menu-danger-hover: var(--color-error-bg);
-    --dialog-face: #ffffff;
-    --dialog-shadow: 0 0 0 1px var(--color-border-default),
-      0 26px 60px -24px rgba(15, 23, 42, 0.26);
-    --dialog-scrim: rgba(15, 23, 42, 0.38);
+    /* 弹窗 = 2D 平面卡片：层级只由「1px 描边 + 两层小范围投影」表达。
+       描边由 --dialog-border 承担，阴影不再带 `0 0 0 1px` 外环——
+       border 与外环同心会读成双层壳（浅色下那张外环还会比遮罩更亮）。
+       投影只服务层级：6px 位移/20px 模糊是上限，不用 30–60px 环境光晕。 */
+    --dialog-face: var(--color-bg-elevated);
+    --dialog-border: var(--color-border-default);
+    --dialog-shadow: 0 6px 20px rgba(20, 30, 50, 0.10), 0 2px 4px rgba(20, 30, 50, 0.05);
+    /* 遮罩独立于阴影：只负责压暗背景，不叠加背景模糊或环境阴影 */
+    --dialog-scrim: rgba(15, 23, 42, 0.30);
 
     /* 胶囊 / 停靠翼片 */
     --capsule-face: #ffffff;
@@ -646,10 +653,12 @@
     --menu-text-dim: var(--color-text-muted);
     --menu-danger: var(--color-error);
     --menu-danger-hover: var(--color-error-bg);
-    --dialog-face: #162032;
-    --dialog-shadow: 0 0 0 1px var(--color-border-default),
-      0 28px 64px -26px rgba(0, 0, 0, 0.70);
-    --dialog-scrim: rgba(2, 6, 23, 0.62);
+    /* 深色不复制浅色的黑色阴影：暗底上大范围黑影只会糊成灰雾，
+       层级改由「更亮的弹窗面 + 强一档的描边 + 收敛的投影」建立。 */
+    --dialog-face: var(--color-bg-elevated);
+    --dialog-border: var(--color-border-strong);
+    --dialog-shadow: 0 6px 20px rgba(0, 0, 0, 0.34), 0 2px 4px rgba(0, 0, 0, 0.24);
+    --dialog-scrim: rgba(2, 6, 23, 0.52);
 
     --capsule-face: #162032;
     --wing-near: #1e293b;

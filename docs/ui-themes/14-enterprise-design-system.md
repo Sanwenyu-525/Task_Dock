@@ -93,7 +93,7 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 | `--radius-md` | 10px | 弹层、浮层 |
 | `--radius-lg` | 12px | 卡片、区块 |
 | `--radius-card` | 12px | 卡片默认 |
-| `--radius-dialog` | 16px | 模态弹窗 |
+| `--radius-dialog` | 12px | 模态弹窗（与卡片同档，模态不单独放大） |
 | `--radius-pill` | 999px | 胶囊标签 |
 
 阴影只做层次提示，不做装饰：
@@ -151,10 +151,30 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 
 ## 12. 弹窗与浮层
 
-- 模态：`--radius-dialog`、`--elev-3`、24px 内边距；遮罩 `rgba(15,23,42,.38)`，不用重度模糊。
-- 菜单/popover：`--radius-md`、`--elev-2`、1px 边框；菜单项 32px 高、8px 圆角；危险项红色文字 + 红色图标。
+模态弹窗是**2D 平面卡片**，不是漂浮的立体物体。层级只由「1px 描边 + 两层小范围投影」表达：
+
+| 维度 | Token / 取值 | 说明 |
+|---|---|---|
+| 表面 | `--dialog-face` | 实色（浅色 `#ffffff` / 深色 `--color-bg-elevated`），不用渐变、不用内高光 |
+| 描边 | `--dialog-border` + `1px` | 浅色 `--color-border-default`，深色 `--color-border-strong`（暗底上细边看不见，需上一档） |
+| 圆角 | `--radius-dialog`（12px） | 与卡片同档；更大的圆角会把平面容器读成悬浮卡片 |
+| 投影 | `--dialog-shadow` | 浅色 `0 6px 20px rgba(20,30,50,.10)` + `0 2px 4px rgba(20,30,50,.05)`；深色换黑底同结构，不复制浅色阴影 |
+| 遮罩 | `--dialog-scrim` | 浅色 `rgba(15,23,42,.30)` / 深色 `rgba(2,6,23,.52)`；不用 `backdrop-filter` |
+
+硬性约束：
+
+- **描边只画一次**：`border` 已经是完整描边，`box-shadow` 里不得再带 `0 0 0 1px` 外环——两条同心线读成「双层壳」，浅色下外环还比遮罩更亮，就是那圈「白色边框」。
+- **阴影只服务层级**：禁止 30–60px 级环境光晕，禁止 inset 内阴影，禁止多层不同角度叠加伪造凸起；需要更「重」的层级时先看是不是重复阴影，而不是继续调高透明度。
+- **遮罩与阴影是两件事**：遮罩负责压暗背景，阴影负责区分层级；不允许用遮罩的加深来代替阴影，也不允许删掉遮罩。
+- **面板不画焦点环**：`.ui-dialog` / `.modal` 是 `tabIndex=-1` 的焦点容器，全局 `:focus-visible` 的 2px 品牌描边会在 border 之外叠出第三层同心边；焦点可见性由弹窗内真实控件承担。
+- **大弹窗的宽度写在面板上**：给遮罩（`.ui-dialog-mask`）写 `width` 会让背景只暗掉窗口的一条，遮罩必须铺满视口（`inset: 0`）。
+- 危险操作靠 `--color-error` 的文字与实心红按钮表达，**不靠加重阴影**；危险确认框默认焦点在「取消」，`dismissOnScrim=false`。
+- 统一由 `Dialog` / `ConfirmDialog`（`src/components/ui/Dialog.tsx`）承载；旧族 `.modal`（AppPicker / WorkspaceLauncher）消费同一套 `--dialog-*`，不另写表面与阴影。
+- 菜单/popover：`--radius-md`、`--menu-shadow`、1px 边框；菜单项 32px 高、8px 圆角；危险项红色文字 + 红色图标。
 - 所有弹层接入 `overlayStack`，一次 Escape 只关一层；焦点进入弹层、关闭后回到触发控件。
 - 位置统一由 `Popover` / `PointerMenu` 计算，禁止页面自己写 `getBoundingClientRect` 修边。
+
+回归守卫：`src/styles-dialog.test.ts`（阴影层数/模糊上限/无外环、`.ui-dialog` 与 `.modal` 同源、面板无焦点环、大弹窗宽度落点）。
 
 ## 13. 状态标签、徽标与优先级
 

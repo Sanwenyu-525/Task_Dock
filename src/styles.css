@@ -367,6 +367,14 @@ textarea:focus-visible {
   outline: none;
 }
 
+/* 弹窗面板（.ui-dialog / .modal 的 tabIndex=-1 容器，由焦点陷阱聚焦）同样不画焦点环：
+   环画在 1px 描边之外，会与阴影叠成第三层同心边，键盘打开弹窗时读成「发光外壳」。
+   焦点可见性由弹窗内的真实控件（按钮/输入框）承担，容器本身不重复描边。 */
+.ui-dialog:focus-visible,
+.modal:focus-visible {
+  outline: none;
+}
+
 code {
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: 11px;
@@ -3765,11 +3773,14 @@ code {
 
 /* ══ 弹窗 ═════════════════════════════════════════════════════ */
 
+/* 旧族（.modal / AppPicker / WorkspaceLauncher）与 .ui-dialog 共用同一套
+   2D 平面规范：表面、描边、圆角、阴影、遮罩全部走 --dialog-* 语义 Token，
+   不在这里另写一套（见 docs/ui-themes/14-enterprise-design-system.md §12）。 */
 .modal-mask,
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(10, 14, 24, 0.40);
+  background: var(--dialog-scrim, rgba(10, 14, 24, 0.40));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3782,10 +3793,10 @@ code {
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--surface-overlay);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-overlay);
+  background: var(--dialog-face);
+  border: 1px solid var(--dialog-border, var(--border-subtle));
+  border-radius: var(--radius-dialog, var(--radius-card));
+  box-shadow: var(--dialog-shadow);
   overflow: hidden;
 }
 
@@ -4995,16 +5006,6 @@ code {
   gap: 10px;
   /* 网格按应用页实际内容宽度响应式，而不是整窗宽度 */
   container-type: inline-size;
-}
-
-.apps-head {
-  flex-wrap: wrap;
-}
-
-.apps-filter-bar {
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
 }
 
 /* 搜索优先吃掉剩余空间；窄到放不下时搜索与刷新作为一组整体换行 */
