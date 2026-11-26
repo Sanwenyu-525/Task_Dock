@@ -1821,7 +1821,7 @@ pub fn novel_overview_stats_impl(db: &Db, project_id: &str) -> AppResult<NovelOv
             .query_row(
                 "SELECT c.id, c.title, COALESCE(v.title, ''), c.word_count, c.updated_at
                  FROM novel_chapters c
-                 LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = r.project_id
+                 LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = c.project_id
                  WHERE c.project_id = ?1
                  ORDER BY c.updated_at DESC, c.id DESC
                  LIMIT 1",
