@@ -6,6 +6,7 @@
 //! - 归档项目只读；非 game 类型防御性降级；失败可见 + 可重试。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
   FolderOpen,
@@ -262,6 +263,30 @@ export default function GameAssetsPanel({
       onNotice("error", errorMessage(e));
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** 原生文件选择：只回填绝对路径与缺省名称，不复制原文件。 */
+  async function pickAssetFile() {
+    try {
+      const selected = await openFileDialog({
+        multiple: false,
+        directory: false,
+        title: "选择游戏资源文件",
+      });
+      if (typeof selected !== "string" || !selected) return;
+      const baseName = selected.split(/[\\/]/).pop() ?? "";
+      setAssetForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              path: selected,
+              name: prev.name.trim() ? prev.name : baseName,
+            }
+          : prev,
+      );
+    } catch (e) {
+      onNotice("error", errorMessage(e));
     }
   }
 
@@ -580,6 +605,15 @@ export default function GameAssetsPanel({
               value={assetForm.path}
               onChange={(e) => setAssetForm({ ...assetForm, path: e.target.value })}
             />
+            <button
+              type="button"
+              className="ws-btn ws-btn-quiet"
+              aria-label="选择资源文件"
+              disabled={saving}
+              onClick={() => void pickAssetFile()}
+            >
+              <FolderOpen size={13} /> 选择文件
+            </button>
             <Select
               ariaLabel="关联制作事项"
               value={assetForm.itemId}

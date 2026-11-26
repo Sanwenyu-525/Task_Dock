@@ -197,6 +197,17 @@ export default function ProjectHubPanel({ onOpenPlanning }: ProjectHubPanelProps
     void reloadSnapshot(projectId);
   }, [projectId, reloadSnapshot]);
 
+  // 项目状态可能在其他页面变化（如项目设置里归档/恢复）。只依赖全局上下文里的
+  // selectedProject.status，避免为了同一条状态引入轮询；状态变化才重取快照。
+  const selectedStatus = selectedProject?.status;
+  useEffect(() => {
+    const current = snapshotRef.current;
+    if (!projectId || !selectedStatus) return;
+    if (current?.project.id === projectId && current.project.status !== selectedStatus) {
+      void reloadSnapshot(projectId, { keepCurrent: true });
+    }
+  }, [projectId, selectedStatus, reloadSnapshot]);
+
   // 渲染归属保护：快照只属于当前全局 projectId，竞态漏网时也不串数据。
   const active = snapshot?.project.id === projectId ? snapshot : null;
 

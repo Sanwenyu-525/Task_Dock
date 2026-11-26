@@ -358,6 +358,33 @@ describe("项目中枢面板", () => {
     expect(screen.queryByRole("heading", { name: "项目 A" })).toBeNull();
   });
 
+  it("项目状态在外部变化后重取快照（归档只读联动）", async () => {
+    let status: "active" | "archived" = "active";
+    bridge.projectHubGetProject.mockImplementation(async (id: string) =>
+      snapshot(id, { project: { ...summary(id, nameOf(id)), status } }),
+    );
+    const user = userEvent.setup();
+    const archivedProject = {
+      ...workspaceProject("p-a", "项目 A"),
+      status: "archived" as const,
+    };
+    render(
+      <SwitchableHub
+        contexts={[
+          makeContext(),
+          makeContext({ selectedProject: archivedProject, projects: [archivedProject] }),
+        ]}
+      />,
+    );
+    await screen.findByRole("heading", { name: "项目 A" });
+    expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(1);
+
+    status = "archived";
+    await user.click(screen.getByText("switch-global"));
+    // 项目设置里归档后，中枢必须重取快照，才能把 archived 传给专业摘要做只读收口。
+    await waitFor(() => expect(bridge.projectHubGetProject).toHaveBeenCalledTimes(2));
+  });
+
   it("创建项目携带功能草案并把新项目根提交给全局上下文", async () => {
     const user = userEvent.setup();
     const ctx = makeContext();

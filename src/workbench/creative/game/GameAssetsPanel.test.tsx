@@ -19,7 +19,10 @@ const api = vi.hoisted(() => ({
   fsOpen: vi.fn(),
 }));
 
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+
 vi.mock("./ipc", () => api);
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
 import GameAssetsPanel from "./GameAssetsPanel";
 
@@ -118,6 +121,27 @@ describe("GameAssetsPanel", () => {
     expect(screen.getByTestId("asset-lost").textContent).toContain("文件丢失");
     // 存在的资源提供打开原文件入口。
     expect(screen.getByLabelText("打开原文件")).toBeTruthy();
+  });
+
+  it("通过原生文件选择回填路径与名称", async () => {
+    dialog.open.mockResolvedValue("D:\\proj\\new-player.png");
+    render(<GameAssetsPanel {...baseProps} />);
+
+    await screen.findByText("登记资源");
+    fireEvent.click(screen.getByText("登记资源"));
+    fireEvent.click(screen.getByRole("button", { name: "选择资源文件" }));
+
+    await waitFor(() =>
+      expect(dialog.open).toHaveBeenCalledWith(
+        expect.objectContaining({ multiple: false, directory: false }),
+      ),
+    );
+    const pathInput = screen.getByPlaceholderText(
+      "绝对路径（不复制原文件）",
+    ) as HTMLInputElement;
+    expect(pathInput.value).toBe("D:\\proj\\new-player.png");
+    const nameInput = screen.getByPlaceholderText("资源名称") as HTMLInputElement;
+    expect(nameInput.value).toBe("new-player.png");
   });
 
   it("归档项目隐藏所有写入口", async () => {
