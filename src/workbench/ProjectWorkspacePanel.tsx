@@ -880,6 +880,21 @@ export default function ProjectWorkspacePanel({
 
   const cardBody = (card: WorkspaceCard) => {
     const cap = WORKSPACE_CAPABILITIES[card.capability];
+    const contextReadFailed = (label: string, hasStaleData: boolean) => {
+      const reason = ctx.error ?? "未知错误";
+      return (
+        <div className="ws-state" data-tone={hasStaleData ? "warn" : "error"}>
+          <span className="ws-flex">
+            {hasStaleData
+              ? `上次成功数据；本次刷新失败：${reason}`
+              : `${label}读取失败：${reason}`}
+          </span>
+          <button type="button" className="ws-btn ws-btn-quiet" onClick={() => void context.reload()}>
+            重试
+          </button>
+        </div>
+      );
+    };
     // 「后续创作功能」是纯说明卡片：只列该类型 planned/unavailable 的能力，
     // 不带任何动作，因此在 planned 状态下也允许渲染；其余卡片仍受
     // canInvokeCapability 闸门约束（planned/unavailable 不得给出可点击入口）。
@@ -918,8 +933,8 @@ export default function ProjectWorkspacePanel({
           <>
             <div className="ws-row"><span>类型</span><strong>{profile.label}</strong></div>
             <div className="ws-row"><span>状态</span><strong>{project.status === "archived" ? "已归档" : "进行中"}</strong></div>
-            <div className="ws-row"><span>事项</span><strong>{ctx.items.length}</strong></div>
-            <div className="ws-row"><span>关联任务</span><strong>{ctx.links.length}</strong></div>
+            <div className="ws-row"><span>事项</span><strong>{ctx.status === "ready" ? ctx.items.length : "—"}</strong></div>
+            <div className="ws-row"><span>关联任务</span><strong>{ctx.status === "ready" ? ctx.links.length : "—"}</strong></div>
             <div className="ws-row">
               <span>工作目录</span>
               <span className="ws-path">{project.rootPath || "未设置"}</span>
@@ -941,37 +956,59 @@ export default function ProjectWorkspacePanel({
         ) : (
           <div className="ws-empty">未填写项目简介；可在「项目设置」的备注里补充。</div>
         );
-      case "items":
+      case "items": {
+        const hasItems = ctx.items.length > 0;
         return (
           <>
-            {ctx.items.length === 0 && <div className="ws-empty">暂无事项</div>}
-            {ctx.items.slice(0, 6).map((it) => (
+            {(ctx.status === "loading" || ctx.status === "idle") && (
+              <div className="ws-state" data-tone="muted">
+                <Loader2 size={12} className="ws-spin" /> 正在加载事项…
+              </div>
+            )}
+            {ctx.status === "error" && contextReadFailed(card.title, hasItems)}
+            {ctx.status === "ready" && !hasItems && (
+              <div className="ws-empty">暂无事项</div>
+            )}
+            {hasItems && ctx.items.slice(0, 6).map((it) => (
               <div key={it.id} className="ws-row">
                 <span className="ws-flex" title={it.title}>{it.title}</span>
                 {it.stage && <span className="ws-badge">{it.stage}</span>}
                 <span className="ws-badge">{ITEM_STATUS_LABEL[it.status] ?? it.status}</span>
               </div>
             ))}
-            {ctx.items.length > 0 && (
+            {hasItems && (
               <div className="ws-meta">
                 {Object.entries(itemCounts).map(([k, v]) => `${ITEM_STATUS_LABEL[k] ?? k} ${v}`).join(" · ")}
               </div>
             )}
           </>
         );
-      case "links":
+      }
+      case "links": {
+        const hasLinks = ctx.links.length > 0;
         return (
           <>
-            {ctx.links.length === 0 && <div className="ws-empty">暂无关联任务</div>}
-            {ctx.links.slice(0, 6).map((l) => (
+            {(ctx.status === "loading" || ctx.status === "idle") && (
+              <div className="ws-state" data-tone="muted">
+                <Loader2 size={12} className="ws-spin" /> 正在加载关联任务…
+              </div>
+            )}
+            {ctx.status === "error" && contextReadFailed(card.title, hasLinks)}
+            {ctx.status === "ready" && !hasLinks && (
+              <div className="ws-empty">暂无关联任务</div>
+            )}
+            {hasLinks && ctx.links.slice(0, 6).map((l) => (
               <div key={l.taskId} className="ws-row">
                 <span className="ws-flex" title={l.title}>{l.title}</span>
                 <span className="ws-badge">{l.status}</span>
               </div>
             ))}
-            {ctx.links.length > 6 && <div className="ws-meta">共 {ctx.links.length} 条关联</div>}
+            {hasLinks && ctx.links.length > 6 && (
+              <div className="ws-meta">共 {ctx.links.length} 条关联</div>
+            )}
           </>
         );
+      }
       case "devProject": {
         if (!project?.devProjectId) {
           return (
@@ -1420,8 +1457,22 @@ export default function ProjectWorkspacePanel({
           {devCard("git", <span className="ws-badge ws-badge-soft">只读探测</span>)}
           {devCard("agents", <span className="ws-badge ws-badge-soft">实时快照</span>)}
           {devCard("acceptance")}
-          {devCard("items", ctx.items.length > 0 ? <span className="ws-badge ws-badge-soft">{ctx.items.length} 项</span> : null)}
-          {devCard("links", ctx.links.length > 0 ? <span className="ws-badge ws-badge-soft">{ctx.links.length} 个</span> : null)}
+          {devCard(
+            "items",
+            ctx.items.length > 0 ? (
+              <span className="ws-badge ws-badge-soft">
+                {ctx.status === "error" ? `上次成功 ${ctx.items.length} 项` : `${ctx.items.length} 项`}
+              </span>
+            ) : null,
+          )}
+          {devCard(
+            "links",
+            ctx.links.length > 0 ? (
+              <span className="ws-badge ws-badge-soft">
+                {ctx.status === "error" ? `上次成功 ${ctx.links.length} 个` : `${ctx.links.length} 个`}
+              </span>
+            ) : null,
+          )}
         </div>
       </>
     );

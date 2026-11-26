@@ -174,7 +174,7 @@ export interface DwsBuildTrace {
   acceptanceRecords: DevAcceptanceRecord[];
   /** 人工验收记录读取失败原因；部分任务失败时仍保留已读到的记录。 */
   acceptanceError: string | null;
-  /** 验收记录是否因总量上限被截断。 */
+  /** 验收记录是否因单任务读取上限或全局展示上限被截断。 */
   acceptanceRecordsTruncated: boolean;
   /** 成功读取过验收记录的任务数（该任务无记录也算已覆盖）。 */
   acceptanceTasksCovered: number;

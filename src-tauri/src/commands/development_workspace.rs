@@ -305,7 +305,7 @@ pub struct DwsBuildTrace {
     pub acceptance_records: Vec<dev::DevAcceptanceRecord>,
     /// 人工验收记录读取失败时的可识别原因；部分失败仍保留已读到的记录。
     pub acceptance_error: Option<String>,
-    /// 人工验收记录是否因总量上限被截断（只影响展示，不改变构建台账）。
+    /// 人工验收记录是否因单任务读取上限或全局展示上限被截断（只影响展示，不改变构建台账）。
     pub acceptance_records_truncated: bool,
     /// 本次成功读取过验收记录的任务数（即使该任务没有记录也算已覆盖）。
     pub acceptance_tasks_covered: usize,
@@ -1630,22 +1630,32 @@ pub fn dws_build_trace_impl(
     let mut acceptance_records: Vec<dev::DevAcceptanceRecord> = Vec::new();
     let mut acceptance_tasks_covered = 0usize;
     let mut acceptance_failures: Vec<String> = Vec::new();
+    // 单任务也必须读到上限之外的一条，否则 21..=100 条会在全局聚合前被
+    // 静默截掉，而全局数量仍未超过 100，截断标志会错误地保持 false。
+    let per_task_read_limit = (TRACE_ACCEPTANCE_CAP + 1) as i64;
+    let mut per_task_acceptance_truncated = false;
     for tid in &trace_task_ids {
         match dev::dev_acceptance_record_list_impl(
             db,
             Some("task".to_string()),
             Some(tid.clone()),
-            Some(20),
+            Some(per_task_read_limit),
         ) {
             Ok(records) => {
                 // 成功读取即视为覆盖；该任务没有记录也属于「已读且为空」。
                 acceptance_tasks_covered += 1;
+                if records.len() > TRACE_ACCEPTANCE_CAP {
+                    per_task_acceptance_truncated = true;
+                }
                 acceptance_records.extend(records);
             }
             Err(e) => acceptance_failures.push(format!("{tid}：{e}")),
         }
     }
-    let acceptance_records_truncated = acceptance_records.len() > TRACE_ACCEPTANCE_CAP;
+    let global_acceptance_truncated = acceptance_records.len() > TRACE_ACCEPTANCE_CAP;
+    let acceptance_records_truncated = per_task_acceptance_truncated || global_acceptance_truncated;
+    // 最多 20 个任务 × 101 条（读上限哨兵），聚合规模有界；再按统一键排序后
+    // 只保留 100 条。单任务溢出和全局溢出任一发生都必须向前端报告。
     acceptance_records.sort_by(|a, b| {
         b.created_at
             .cmp(&a.created_at)
@@ -2752,6 +2762,116 @@ mod tests {
         let error = trace.acceptance_error.clone().unwrap_or_default();
         assert!(error.contains("task-2"), "错误必须指向失败任务: {error}");
         assert!(!trace.acceptance_records_truncated);
+    }
+
+    #[test]
+    fn build_trace_single_task_acceptance_21_and_100_records_are_not_truncated() {
+        let db = Db::open_in_memory().unwrap();
+        let now = now_iso();
+        let (pa, _parch, _pg, _dev) = seed_projects(&db, &now);
+        let add = |i: usize| {
+            dev::dev_acceptance_record_create_impl(
+                &db,
+                "task".into(),
+                "task-1".into(),
+                "pass".into(),
+                format!("验收 {i}"),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        };
+
+        for i in 0..21 {
+            add(i);
+        }
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_tasks_total, 1);
+        assert_eq!(trace.acceptance_tasks_covered, 1);
+        assert_eq!(trace.acceptance_records.len(), 21);
+        assert!(
+            !trace.acceptance_records_truncated,
+            "21 条未超过任何读取上限，不得误报截断"
+        );
+
+        for i in 21..100 {
+            add(i);
+        }
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_records.len(), 100);
+        assert!(
+            !trace.acceptance_records_truncated,
+            "恰好 100 条仍完整，不得误报截断"
+        );
+    }
+
+    #[test]
+    fn build_trace_single_task_acceptance_101_records_marks_truncated() {
+        let db = Db::open_in_memory().unwrap();
+        let now = now_iso();
+        let (pa, _parch, _pg, _dev) = seed_projects(&db, &now);
+        for i in 0..101 {
+            dev::dev_acceptance_record_create_impl(
+                &db,
+                "task".into(),
+                "task-1".into(),
+                "pass".into(),
+                format!("验收 {i}"),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        }
+
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_tasks_total, 1);
+        assert_eq!(trace.acceptance_tasks_covered, 1);
+        assert_eq!(trace.acceptance_records.len(), TRACE_ACCEPTANCE_CAP);
+        assert!(
+            trace.acceptance_records_truncated,
+            "单任务超过 100 条必须在全局截断前识别并报告"
+        );
+        assert!(trace.acceptance_error.is_none());
+    }
+
+    #[test]
+    fn build_trace_multi_task_total_over_100_marks_truncated() {
+        let db = Db::open_in_memory().unwrap();
+        let now = now_iso();
+        let (pa, _parch, _pg, _dev) = seed_projects(&db, &now);
+        insert_task(&db, "task-2", "任务二", &now);
+        link_workspace_task(&db, &pa, "task-2", &now);
+
+        for (task_id, label) in [("task-1", "A"), ("task-2", "B")] {
+            for i in 0..60 {
+                dev::dev_acceptance_record_create_impl(
+                    &db,
+                    "task".into(),
+                    task_id.into(),
+                    "pass".into(),
+                    format!("{label}-{i}"),
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+            }
+        }
+
+        let trace = dws_build_trace_impl(&db, &pa, None).unwrap();
+        assert_eq!(trace.acceptance_tasks_total, 2);
+        assert_eq!(trace.acceptance_tasks_covered, 2);
+        assert_eq!(trace.acceptance_records.len(), TRACE_ACCEPTANCE_CAP);
+        assert!(
+            trace.acceptance_records_truncated,
+            "两个任务各 60 条，单任务均未溢出，但全局超过 100 必须报截断"
+        );
+        assert!(trace.acceptance_error.is_none());
     }
 
     #[test]

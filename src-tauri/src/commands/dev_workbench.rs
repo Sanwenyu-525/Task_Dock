@@ -699,7 +699,9 @@ pub fn dev_acceptance_record_list_impl(
             sql.push_str(&format!(" subject_id = ?{}", binds.len()));
         }
         sql.push_str(&format!(
-            " ORDER BY created_at DESC LIMIT ?{}",
+            // created_at 相同（同一秒内追加多条）时必须有稳定的第二排序键，
+            // 否则 LIMIT 边界行会随查询计划变化。id 升序是本查询的公共契约。
+            " ORDER BY created_at DESC, id ASC LIMIT ?{}",
             binds.len() + 1
         ));
         binds.push(limit.to_string());
@@ -1438,6 +1440,46 @@ mod tests {
         assert_eq!(default_list.len(), 50, "缺省 limit 必须是 50");
         let capped = dev_acceptance_record_list_impl(&db, None, None, Some(999)).unwrap();
         assert_eq!(capped.len(), 200, "limit 必须收敛到上限 200");
+    }
+
+    #[test]
+    fn acceptance_list_same_timestamp_is_stable_by_id_and_limit() {
+        let db = Db::open_in_memory().unwrap();
+        let created = "2026-01-01T00:00:00+00:00";
+        // 逆序插入，确保结果不是偶然沿用 rowid；同时间戳时必须按 id ASC。
+        db.with_conn(|conn| {
+            for id in ["rec-e", "rec-d", "rec-c", "rec-b", "rec-a"] {
+                conn.execute(
+                    "INSERT INTO dev_acceptance_records
+                     (id, subject_kind, subject_id, verdict, summary, evidence, created_at)
+                     VALUES (?1, 'task', 't-tie', 'pass', ?2, '[]', ?3)",
+                    params![id, format!("summary-{id}"), created],
+                )
+                .map_err(AppError::from)?;
+            }
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        let first = dev_acceptance_record_list_impl(
+            &db,
+            Some("task".into()),
+            Some("t-tie".into()),
+            Some(3),
+        )
+        .unwrap();
+        let ids: Vec<_> = first.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["rec-a", "rec-b", "rec-c"]);
+
+        let all = dev_acceptance_record_list_impl(
+            &db,
+            Some("task".into()),
+            Some("t-tie".into()),
+            None,
+        )
+        .unwrap();
+        let all_ids: Vec<_> = all.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(all_ids, ["rec-a", "rec-b", "rec-c", "rec-d", "rec-e"]);
     }
 
     #[test]

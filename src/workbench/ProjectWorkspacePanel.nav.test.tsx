@@ -46,6 +46,12 @@ const pickerApi = vi.hoisted(() => ({
   tasks: [] as Array<Record<string, unknown>>,
 }));
 
+/** 项目上下文重试入口：断言卡片复用 context.reload()，并可模拟重试成功。 */
+const reloadApi = vi.hoisted(() => ({
+  calls: 0,
+  next: null as null | (() => void),
+}));
+
 const ctxStore = vi.hoisted(() => {
   let snapshot: Record<string, unknown> | null = null;
   const listeners = new Set<() => void>();
@@ -137,7 +143,10 @@ vi.mock("../workspace/useWorkspaceProjectContext", async () => {
       const ctx = ctxStore.get();
       return {
         ...ctx,
-        reload: async () => undefined,
+        reload: async () => {
+          reloadApi.calls += 1;
+          reloadApi.next?.();
+        },
         saveModule: async (module: string) => {
           const seq = ++saveGate.seq;
           moduleApi.saveModule(module);
@@ -328,6 +337,8 @@ beforeEach(() => {
   });
   flushStore.flush = null;
   pickerApi.tasks = [];
+  reloadApi.calls = 0;
+  reloadApi.next = null;
   saveGate.blockModule = null;
   saveGate.pending = null;
   saveGate.release = null;
@@ -871,6 +882,12 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("—")).toHaveLength(4);
     expect(within(stats).queryByText("0")).toBeNull();
+    const itemsCard = screen.getByLabelText("开发事项");
+    const linksCard = screen.getByLabelText("关联任务");
+    expect(within(itemsCard).getByText(/正在加载/)).toBeTruthy();
+    expect(within(linksCard).getByText(/正在加载/)).toBeTruthy();
+    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
+    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
   });
 
   it("开发概览 error 时统计仍为占位，并明确提示读取失败", async () => {
@@ -881,6 +898,88 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("—")).toHaveLength(4);
     expect(screen.getByText(/项目数据读取失败：db unavailable；统计不显示为 0/)).toBeTruthy();
+  });
+
+  it("开发概览首次读取失败时事项/关联卡显示原因与重试，不显示空态", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "error", error: "db unavailable", items: [], links: [] },
+    });
+    await screen.findByText(/项目数据读取失败：db unavailable/);
+    const itemsCard = screen.getByLabelText("开发事项");
+    const linksCard = screen.getByLabelText("关联任务");
+
+    expect(within(itemsCard).getByText(/开发事项读取失败：db unavailable/)).toBeTruthy();
+    expect(within(linksCard).getByText(/关联任务读取失败：db unavailable/)).toBeTruthy();
+    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
+    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
+    expect(within(itemsCard).getByRole("button", { name: "重试" })).toBeTruthy();
+    expect(within(linksCard).getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("开发概览错误态重试复用 context.reload 并恢复真实数据", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "error", error: "db unavailable", items: [], links: [] },
+    });
+    await screen.findByText(/项目数据读取失败：db unavailable/);
+    reloadApi.next = () => {
+      ctxStore.set({
+        ...ctxStore.get(),
+        status: "ready",
+        error: null,
+        items: [item],
+        links: [link],
+      });
+    };
+
+    fireEvent.click(within(screen.getByLabelText("开发事项")).getByRole("button", { name: "重试" }));
+
+    await waitFor(() => expect(reloadApi.calls).toBe(1));
+    await waitFor(() => {
+      expect(within(screen.getByLabelText("开发事项")).getByText("第一章推进")).toBeTruthy();
+      expect(within(screen.getByLabelText("关联任务")).getByText("写作任务")).toBeTruthy();
+    });
+    expect(within(screen.getByLabelText("开发事项")).queryByText(/读取失败/)).toBeNull();
+  });
+
+  it("开发概览刷新失败但保留旧数据时明确标记上次成功数据", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "ready", error: null, items: [item], links: [link] },
+    });
+    await screen.findByText("第一章推进");
+
+    act(() => {
+      ctxStore.set({
+        ...ctxStore.get(),
+        status: "error",
+        error: "refresh failed",
+      });
+    });
+
+    const itemsCard = screen.getByLabelText("开发事项");
+    const linksCard = screen.getByLabelText("关联任务");
+    expect(within(itemsCard).getByText(/上次成功数据；本次刷新失败：refresh failed/)).toBeTruthy();
+    expect(within(itemsCard).getByText("第一章推进")).toBeTruthy();
+    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
+    expect(within(itemsCard).getByText("上次成功 1 项")).toBeTruthy();
+    expect(within(linksCard).getByText(/上次成功数据；本次刷新失败：refresh failed/)).toBeTruthy();
+    expect(within(linksCard).getByText("写作任务")).toBeTruthy();
+    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
+    expect(within(linksCard).getByText("上次成功 1 个")).toBeTruthy();
+    const stats = screen.getByLabelText("开发统计");
+    expect(within(stats).getAllByText("—")).toHaveLength(4);
+  });
+
+  it("开发概览 ready 且集合确实为空时仍显示真实空态", async () => {
+    renderPanel({
+      kind: "development",
+      context: { status: "ready", error: null, items: [], links: [] },
+    });
+    await screen.findByLabelText("开发统计");
+    expect(within(screen.getByLabelText("开发事项")).getByText("暂无事项")).toBeTruthy();
+    expect(within(screen.getByLabelText("关联任务")).getByText("暂无关联任务")).toBeTruthy();
   });
 
   it("开发概览 ready 空项目显示真实 0 与开发事项引导", async () => {

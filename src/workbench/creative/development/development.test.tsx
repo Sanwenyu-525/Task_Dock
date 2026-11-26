@@ -992,7 +992,7 @@ describe("BuildTracePanel", () => {
     render(<BuildTracePanel {...props()} />);
 
     await screen.findByText("覆盖 20/25 个任务");
-    expect(screen.getByText(/超过 100 条/)).toBeTruthy();
+    expect(screen.getByText(/验收记录超过读取上限：单任务最多读取 100 条/)).toBeTruthy();
     expect(screen.getByText("改动未通过")).toBeTruthy();
   });
 });

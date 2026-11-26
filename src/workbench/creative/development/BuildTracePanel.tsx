@@ -610,7 +610,7 @@ export default function BuildTracePanel({ projectId, archived, onNotice }: Creat
             )}
             {trace.acceptanceRecordsTruncated && (
               <div className="ws-notice" data-tone="warn">
-                <span>人工验收记录超过 100 条，这里只展示最近 100 条；更早记录请在 DevWorkbench 中查看。</span>
+                <span>验收记录超过读取上限：单任务最多读取 100 条，这里整体只展示最近 100 条；更早记录请在 DevWorkbench 中查看。</span>
               </div>
             )}
             {trace.acceptanceRecords.length === 0 ? (
