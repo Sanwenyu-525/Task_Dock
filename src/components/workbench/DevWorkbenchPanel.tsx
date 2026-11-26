@@ -1,11 +1,12 @@
 //! 开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。
 //!
-//! 四个区域（首屏优先级从高到低）：
+//! 五个区域（按实际使用流程自上而下）：
 //! A. 当前开发任务 —— 任务信息、关联 Agent 会话、工作现场、下一步动作；
 //! B. Agent 运行 —— 复用 `agent_snapshot` + `liveSummary` 六态聚合；
-//! C. 需要处理 —— 复用行动中心 intervention 分区 + 当前任务未读提醒
-//!    （notification 分区；不建第二套事件系统）；
-//! D. 快速继续 —— 最近待办任务及其工作现场，逐项反馈恢复结果。
+//! C. 验收工作台 —— 派生状态 + 追加式验收记录；
+//! D. 任务交接包 / 需要处理 —— 交接摘要与待干预事项分列，消除纵向堆叠空洞；
+//! E. 快速继续 —— 最近待办任务及其工作现场；原「快速操作」的任务/Agent
+//!    入口合并进本卡标题动作区，仍走 `setTabSafe`，不单独占一张低密度卡。
 //!
 //! Round 1 追加区块（2026-11，见 components/devwork/）：
 //! - 开发现场（DevProjectContext）：当前项目 + 只读 Git 摘要，位于区域 A 之后；
@@ -158,6 +159,38 @@ export default function DevWorkbenchPanel() {
   const [refreshTick, setRefreshTick] = useState(0);
   const bumpRefresh = useCallback(() => setRefreshTick((n) => n + 1), []);
 
+  /** 滚动容器 / 卡片栈：异步数据落地会把栈撑高，见下方底部锚定说明。 */
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    const stack = stackRef.current;
+    if (!scroll || !stack || typeof ResizeObserver === "undefined") return;
+    const atBottom = () => scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 4;
+    // 只在用户主动滚到底后锚定：首次挂载时内容还没撑开，不能把初始视口
+    // 直接拖到底部；中途展开/加载也不会抢走正在阅读的位置。
+    let pinned = false;
+    let raf = 0;
+    const onScroll = () => {
+      pinned = atBottom();
+    };
+    const observer = new ResizeObserver(() => {
+      if (!pinned) return;
+      if (raf) window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        scroll.scrollTop = scroll.scrollHeight;
+      });
+    });
+    scroll.addEventListener("scroll", onScroll, { passive: true });
+    observer.observe(stack);
+    return () => {
+      scroll.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
+
   useEffect(() => {
     const scope = createSubscriptionScope();
     scope.add(
@@ -266,8 +299,8 @@ export default function DevWorkbenchPanel() {
           </>
         }
       />
-      <div className="page-scroll wb-body">
-        <div className="wb-dev-stack">
+      <div className="page-scroll wb-body" ref={scrollRef}>
+        <div className="wb-dev-stack" ref={stackRef}>
           {/* 第一层：当前开发任务 + 项目 / Git 上下文（任务优先） */}
           <div className="wb-dev-grid wb-dev-grid--primary">
             <CurrentTaskSection
@@ -283,47 +316,29 @@ export default function DevWorkbenchPanel() {
             <DevProjectContext />
           </div>
 
-          {/* 第二层：核心操作。宽内容区按体量分两列——Agent 运行 + 交接包同列，
-              验收工作台独立一列（内容块多、需要更宽的可读宽度）；窄内容区顺序单列。 */}
-          <div className="wb-dev-grid wb-dev-grid--triple">
-            <div className="wb-dev-col">
-              <AgentSummarySection />
-              <DevHandoffSection />
-            </div>
+          {/* 第二层：Agent 运行与验收工作台并排。验收内容块多，保留略宽一列；
+              不再把交接包堆在 Agent 下方造成右侧大片空白。 */}
+          <div className="wb-dev-grid wb-dev-grid--runtime">
+            <AgentSummarySection />
             <DevAcceptanceSection />
           </div>
 
-          {/* 第三层：待处理事项（高密度列表）与「最近待办 + 快速操作」分列，
-              避免三列里出现一张几乎空白的卡片；窄内容区顺序单列。 */}
-          <div className="wb-dev-grid wb-dev-grid--tools">
+          {/* 第三层：任务交接包与需要处理并排，信息密度相近；窄内容区顺序单列。 */}
+          <div className="wb-dev-grid wb-dev-grid--queue">
+            <DevHandoffSection />
             <AttentionSection currentId={currentId} />
-            <div className="wb-dev-col">
-              <RecentSection
-                excludeId={currentId}
-                restores={restores}
-                onRestore={restoreSnapshot}
-                refreshTick={refreshTick}
-              />
-              <section className="wb-card" aria-label={t("workbench.quickActionsAria")}>
-                <div className="wb-section-head">
-                  <h3 className="wb-section-title">
-                    <Zap size={13} aria-hidden="true" /> {t("workbench.quickActions")}
-                  </h3>
-                </div>
-                <p className="endpoint-hint">{t("workbench.quickActionsHint")}</p>
-                <div className="wb-quick-grid">
-                  <button type="button" className="btn sm" onClick={() => setTabSafe("tasks")}>
-                    {t("nav.tasks")}
-                  </button>
-                  <button type="button" className="btn sm" onClick={() => setTabSafe("agents")}>
-                    {t("nav.agents")}
-                  </button>
-                </div>
-              </section>
-            </div>
           </div>
 
-          {/* 第四层：工作现场满宽（不是双列里的一格）。数据来自区域 A 已读取的快照。
+          {/* 第四层：快速继续满宽。原快速操作的任务 / Agent 入口移入标题动作区，
+              跳转仍走 setTabSafe（草稿/保存中门禁不变）。 */}
+          <RecentSection
+            excludeId={currentId}
+            restores={restores}
+            onRestore={restoreSnapshot}
+            refreshTick={refreshTick}
+          />
+
+          {/* 第五层：工作现场满宽（不是双列里的一格）。数据来自区域 A 已读取的快照。
               放在最后，保证它是页面底部独立、完整宽度的工作区域。 */}
           <WorkSiteSection
             currentId={currentId}
@@ -1220,9 +1235,19 @@ function RecentSection({
           <ListTodo size={13} aria-hidden="true" /> {t("workbench.recent")}
         </h3>
         <span className="flex-spacer" />
-        <button type="button" className="btn sm" onClick={() => setTabSafe("tasks")}>
-          {t("workbench.goTasks")}
-        </button>
+        <div className="wb-actions wb-recent-nav ui-toolbar-row">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => setTabSafe("tasks")}
+            data-tip={t("workbench.goTasks")}
+          >
+            {t("nav.tasks")}
+          </button>
+          <button type="button" className="btn sm" onClick={() => setTabSafe("agents")}>
+            {t("nav.agents")}
+          </button>
+        </div>
       </div>
       {error && recent === null && (
         <div className="wb-error-row" role="alert">
@@ -1270,29 +1295,24 @@ function RecentSection({
                   {task.due_at ? ` · ${formatDue(task.due_at)}` : ""}
                 </span>
               </span>
-              {latest ? (
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={restoreState?.phase === "running"}
-                  onClick={() => void onRestore(latest)}
-                >
-                  {restoreState?.phase === "running" ? t("workbench.restoreRunning") : t("workbench.restore")}
-                </button>
-              ) : (
-                <button type="button" className="btn sm" onClick={() => openContext(task)}>
-                  {t("workbench.openContext")}
-                </button>
-              )}
-              <button
-                type="button"
-                className="icon-btn sm"
-                aria-label={t("workbench.openContextAria", { title: task.title })}
-                data-tip={t("workbench.openContext")}
-                onClick={() => openContext(task)}
-              >
-                <ChevronRight size={13} aria-hidden="true" />
-              </button>
+              <div className="wb-recent-actions">
+                {latest ? (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={restoreState?.phase === "running"}
+                    onClick={() => void onRestore(latest)}
+                  >
+                    {restoreState?.phase === "running"
+                      ? t("workbench.restoreRunning")
+                      : t("workbench.restore")}
+                  </button>
+                ) : (
+                  <button type="button" className="btn sm" onClick={() => openContext(task)}>
+                    {t("workbench.openContext")}
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

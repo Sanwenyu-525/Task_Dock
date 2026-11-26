@@ -3,6 +3,7 @@
 //! 悄悄退回整页滚动（搜索框、筛选条又被列表带走）。
 import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
+import devWorkbenchCss from "./components/workbench/devWorkbenchPanel.css?raw";
 
 const css = themesCss.replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -91,5 +92,20 @@ describe("页面滚动骨架", () => {
 
   it("历史日期吸顶标签在页内滚动容器中不再保留 -10px 补偿", () => {
     expect(mergedRule(".history-timeline .history-day-label")).toMatch(/top:\s*0/);
+  });
+
+  it("开发工作台沿用统一滚动骨架，并给最后一张卡片留出滚动终点", () => {
+    const dev = devWorkbenchCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    const scrollRule = dev.match(/\.a02-dev-workbench\s*>\s*\.page-scroll\.wb-body\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(scrollRule).toMatch(/flex:\s*1 1 auto/);
+    expect(scrollRule).toMatch(/min-height:\s*0/);
+    expect(scrollRule).toMatch(/padding:\s*0 var\(--dev-page-pad\) var\(--space-6\)/);
+    // 不通过 overflow:hidden / 固定高度掩盖外壳滚动隔离问题
+    expect(scrollRule).not.toMatch(/overflow-y:\s*hidden/);
+    expect(scrollRule).not.toMatch(/(?<!min-)(?<!max-)height:\s*\d+px/);
+    // 极矮窗口：全局回退名单缺 workbench，页面层必须补同一策略
+    expect(dev).toMatch(
+      /@media \(max-height:\s*380px\)[\s\S]*\.tab-content-workbench:has\(\.a02-dev-workbench\)[\s\S]*overflow-y:\s*auto/,
+    );
   });
 });

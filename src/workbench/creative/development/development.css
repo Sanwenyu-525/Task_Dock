@@ -135,9 +135,9 @@
 }
 
 .dws-active {
-  border-color: var(--border-strong);
-  background: var(--surface-raised);
-  color: var(--text-primary);
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
 }
 
 .dws-section {
@@ -190,7 +190,8 @@
   flex-wrap: wrap;
 }
 
-.dws-link-form .ws-input {
+.dws-link-form .ws-input,
+.dws-link-form .dws-link-select {
   flex: 1 1 160px;
 }
 
@@ -206,10 +207,108 @@
   gap: 8px;
 }
 
+/* ── 2026-11-24 按效果图重构：仓库事实条 / 改动分组 / 风险分级 / 区块卡片 ── */
+
+/* 仓库事实条：分支、HEAD、未提交、风险计数做成四格，和效果图的「仓库状态」一致。
+   数值仍只来自 probe，失效目录走降级文案，不出现假 0。 */
+.dws-repo-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.dws-repo-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-secondary);
+  min-width: 0;
+}
+
+.dws-repo-fact span {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.dws-repo-fact strong {
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dws-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.dws-fact-warn {
+  color: var(--color-warning) !important;
+}
+
+/* 改动清单按变更类型分组（修改 / 新增 / 删除 / 重命名），组头带计数。 */
+.dws-change-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dws-change-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dws-change-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text-secondary);
+}
+
+/* 风险分级：高 / 中放在最前面，随后才是机器码与说明。 */
+.dws-risk-level {
+  min-width: 20px;
+  justify-content: center;
+}
+
+/* 模块内的分区统一成卡片层次：surface + 1px 边框 + 12px 圆角，不叠阴影。 */
+.dws-panel > .dws-section {
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+@container ui-page (max-width: 720px) {
+  .dws-repo-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @container ui-page (max-width: 720px) {
   .dws-link-form {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* 纵向排列后不再让输入框按 flex-basis 撑高（原生 select 曾因此变成 160px 高）。 */
+  .dws-link-form .ws-input,
+  .dws-link-form .dws-link-select {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  /* 纵向排列时主按钮保持内容宽度，不整行铺满。 */
+  .dws-link-form > .ws-btn {
+    align-self: flex-start;
   }
 }
 

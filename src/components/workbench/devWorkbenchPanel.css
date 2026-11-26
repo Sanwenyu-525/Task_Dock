@@ -1,101 +1,122 @@
-/* 开发工作台页面专属样式（A02，2026-11 响应式修复）。
+/* 开发工作台页面专属样式（A02，2026-11 UI 精修）。
  *
  * 仅被 DevWorkbenchPanel.tsx 引用；不追加到 workbench.css，不进入全局样式。
  * 网格断点仍来自外壳样式层 workbench.css 的 @container wb-content；本文件只补
- * 页面层的列宽比例与分组（复用同一组 1000 / 620 断点，不新增断点），
- * 以及主滚动分层、动作工具栏换行兜底、窄内容区最小宽度与长文本防溢出。
+ * 本页的列宽比例、页面边距、排版层级与滚动兜底，不新增断点。
  *
- * 纪律：按内容容器宽度响应，不写窗口媒体查询；不整体缩放；不用 overflow:hidden
- * 裁切内容；不新增断点、不使用固定高度或 !important。
+ * 纪律：按内容容器宽度响应，不写窗口媒体查询决定列数；不整体缩放；不用
+ * overflow:hidden 裁切内容；不使用固定高度或 !important；颜色/字号/间距
+ * 一律走 Design System 语义 Token。
  */
 
-/* 页面根挂钩类：同时承担 .ui-page-frame 查询容器与本文件作用域前缀。 */
 .a02-dev-workbench {
   min-width: 0;
+  /* .tab-content 自身已有 10px padding；这里补到 --page-pad-x，不重复叠满两份。 */
+  --dev-page-pad: calc(var(--page-pad-x) - 10px);
 }
 
-/* 主滚动分层：页头留在 flex-shrink:0 槽位，卡片栈在 .page-scroll 内独立滚动。 */
+/* ══ 滚动链：页头固定、卡片栈独立滚动、状态栏占据自己的网格行 ══
+ * 全局 .page-fill / .page-scroll 已给出 flex:1 + min-height:0，
+ * 这里只统一页头与卡片栈的左右边界，并给底部留出真正的滚动终点留白。 */
+.a02-dev-workbench > .wb-page-header {
+  padding: 0 var(--dev-page-pad) var(--space-3);
+}
+
 .a02-dev-workbench > .page-scroll.wb-body {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
+  padding: 0 var(--dev-page-pad) var(--space-6);
 }
 
 .a02-dev-workbench .wb-dev-stack {
+  gap: var(--card-gap);
   min-width: 0;
 }
 
-/* ══ 分层构图（2026-11 治理） ══
- * 外壳 workbench.css 负责网格与 @container wb-content 断点；这里只补本页的
- * 列宽比例与分组，不新增断点、不使用固定高度。
- * - 第一层：当前任务主卡主导（宽列），项目上下文收窄；两卡顶对齐，不互相拉伸成空洞。
- * - 第二层：Agent 运行 + 交接包同列（紧凑块），验收工作台独立一列（内容块多）。
- * - 第三层：待处理列表与「最近待办 + 快速操作」分列，避免出现几乎空白的卡片。
- * 窄内容区顺序降为单列（沿用 shell 的 1000 / 620 断点）。 */
+/* 极矮窗口（≤380px）：全局回退把 .page-fill 改成自然高度、.page-scroll 改为
+   visible，但 .tab-content-workbench 仍留在 overflow:hidden 名单里，内容会
+   被外壳直接裁掉。这里在页面层补齐同一策略，不改共享样式层。 */
+@media (max-height: 380px) {
+  .tab-content-workbench:has(.a02-dev-workbench) {
+    overflow-y: auto;
+  }
+}
+
+/* ══ 分层构图 ══
+ * 1 当前任务 / 开发现场（1.6:1）
+ * 2 Agent 运行 / 验收工作台（1:1.2）
+ * 3 任务交接包 / 需要处理（1:1）
+ * 4 快速继续（满宽，含原快速操作的任务 / Agent 入口）
+ * 5 工作现场（满宽）
+ * 卡片按内容自然增高，不拉伸、不固定高度。 */
 .a02-dev-workbench .wb-dev-grid {
+  gap: var(--card-gap);
   align-items: start;
-}
-
-.a02-dev-workbench .wb-dev-col {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.a02-dev-workbench .wb-dev-col > .wb-card {
-  min-width: 0;
 }
 
 .a02-dev-workbench .wb-dev-grid--primary {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 
-@container wb-content (min-width: 1000px) {
-  .a02-dev-workbench .wb-dev-grid--triple {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  }
-
-  .a02-dev-workbench .wb-dev-grid--tools {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
+.a02-dev-workbench .wb-dev-grid--runtime {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 }
 
-/* 中窄内容区：主任务仍保留「主 / 次」两列，其余长内容顺序单列，
- * 避免验收工作台（块多）被压进半列后过高。 */
+.a02-dev-workbench .wb-dev-grid--queue {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* 621–999：主任务仍保持主/次两列，其余长内容顺序单列。 */
 @container wb-content (max-width: 999px) and (min-width: 621px) {
   .a02-dev-workbench .wb-dev-grid--primary {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   }
 
-  .a02-dev-workbench .wb-dev-grid--triple,
-  .a02-dev-workbench .wb-dev-grid--tools {
+  .a02-dev-workbench .wb-dev-grid--runtime,
+  .a02-dev-workbench .wb-dev-grid--queue {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @container wb-content (max-width: 620px) {
+  .a02-dev-workbench > .wb-page-header,
+  .a02-dev-workbench > .page-scroll.wb-body {
+    --dev-page-pad: var(--space-2);
+  }
+
   .a02-dev-workbench .wb-dev-grid--primary,
-  .a02-dev-workbench .wb-dev-grid--triple,
-  .a02-dev-workbench .wb-dev-grid--tools {
+  .a02-dev-workbench .wb-dev-grid--runtime,
+  .a02-dev-workbench .wb-dev-grid--queue {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* 下一步动作组（继续工作 / 打开上下文 / 查看 Agent / 编辑 / 完成）：
- * 窄卡片内整按钮作为单位换行，按钮文字不被压缩、不逐字折行。 */
-.a02-dev-workbench .wb-actions.ui-toolbar-row {
-  flex-wrap: wrap;
-  gap: var(--layout-gap-compact, 6px);
+/* ══ 卡片内节奏 ══ */
+.a02-dev-workbench .wb-card {
+  min-width: 0;
 }
 
-.a02-dev-workbench .wb-actions .btn {
+.a02-dev-workbench .wb-card > .wb-section-head {
+  margin-bottom: var(--space-3);
+}
+
+.a02-dev-workbench .wb-section-head {
+  min-width: 0;
+}
+
+.a02-dev-workbench .wb-actions.ui-toolbar-row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.a02-dev-workbench .wb-actions .btn,
+.a02-dev-workbench .wb-page-header .btn {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* 项目选择行：标签 + 选择器在窄内容区允许换行；选择器保留最小可用宽度，
- * 不被标签压成截断条。（host 层布局兜底；选择器内部行为归 devwork 组件。） */
+/* 项目选择行：标签 + 选择器在窄内容区允许换行，选择器保留最小可用宽度。 */
 .a02-dev-workbench .wb-dev-select-row {
   flex-wrap: wrap;
 }
@@ -104,77 +125,52 @@
   flex: 1 1 160px;
 }
 
-/* 自适应栅格：最小列宽用 min(100%, …) 兜底，卡片比最小列宽更窄时收成单列，
- * 不产生横向溢出（列数仍由容器宽度自然算出，不写断点）。 */
-.a02-dev-workbench .wb-quick-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-}
-
-.a02-dev-workbench .wb-links {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-}
-
-/* 可折行的辅助文本：超长 token 允许断点折行兜底，避免单个长路径撑破卡片网格。
- * 标题主链路仍走省略号（nowrap + ellipsis），不在此覆盖。 */
-.a02-dev-workbench .wb-worksite-meta,
-.a02-dev-workbench .wb-accept-evidence-line {
-  overflow-wrap: anywhere;
-}
-
-/* ══ 交接包：摘要 / 编辑两态（2026-11 治理） ══ */
-
-/* 编辑面板收起时整体移出布局；表单控件仍挂载以保留草稿，仅视觉隐藏。 */
-.a02-dev-workbench .wb-handoff-body.is-collapsed {
-  display: none;
-}
-
-.a02-dev-workbench .wb-handoff-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--layout-gap-compact, 6px);
-}
-
-.a02-dev-workbench .wb-handoff-summary-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.a02-dev-workbench .wb-handoff-summary-head .wb-row-title {
+/* ══ 文字层级：任务名 14 / 辅助 12 / 徽标 12，数字等宽 ══ */
+.a02-dev-workbench .wb-row-title,
+.a02-dev-workbench .wb-task-title,
+.a02-dev-workbench .wb-empty-title {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-medium);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.a02-dev-workbench .wb-row-sub,
+.a02-dev-workbench .wb-meta-item,
+.a02-dev-workbench .wb-handoff-summary-meta,
+.a02-dev-workbench .wb-handoff-section-chip,
+.a02-dev-workbench .wb-chip {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.a02-dev-workbench .wb-row-sub {
+  color: var(--text-secondary);
+}
+
+.a02-dev-workbench .wb-task-meta {
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.a02-dev-workbench .wb-chip,
+.a02-dev-workbench .wb-meta-item,
+.a02-dev-workbench .wb-chip em,
 .a02-dev-workbench .wb-handoff-summary-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
-
-.a02-dev-workbench .wb-handoff-section-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.a02-dev-workbench .wb-handoff-section-chip {
-  font-size: 11px;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  padding: 1px 8px;
-}
-
-/* ══ Agent 五态：图标 + 形状 + 文字 + 数字徽标（不只靠颜色） ══ */
 
 .a02-dev-workbench .wb-chip {
+  min-height: 28px;
   gap: 6px;
+  padding: 3px 9px;
+}
+
+.a02-dev-workbench .wb-chip em {
+  font-size: var(--font-size-body);
 }
 
 .a02-dev-workbench .wb-chip-glyph {
@@ -218,13 +214,158 @@
   white-space: nowrap;
 }
 
-/* 计数为 0 时收敛为中性色：状态色只用来提示真实存在的条目，不让一排 0 抢占注意力。 */
+/* 计数为 0 时收敛为中性色：状态色只提示真实存在的条目。 */
 .a02-dev-workbench .wb-chip.is-zero em,
 .a02-dev-workbench .wb-chip.is-zero .wb-chip-glyph {
   color: var(--text-tertiary);
 }
 
-/* 列表行状态文字标签：与更新时间并排，不依赖圆点颜色传达状态。 */
+/* 列表行状态文字：与更新时间并排，不依赖圆点颜色传达状态。 */
 .a02-dev-workbench .wb-row-state {
   color: var(--text-secondary);
+}
+
+.a02-dev-workbench .wb-row {
+  min-height: 36px;
+  padding: var(--space-2) var(--space-1);
+  gap: var(--space-2);
+}
+
+.a02-dev-workbench .wb-task-head {
+  gap: var(--space-2);
+}
+
+.a02-dev-workbench .wb-task-head .priority-tag,
+.a02-dev-workbench .wb-task-head .badge,
+.a02-dev-workbench .wb-recent-row .priority-tag {
+  flex-shrink: 0;
+}
+
+/* ══ 快速继续：每行 = 优先级 + 主标题/辅助信息 + 右侧整组动作 ══ */
+.a02-dev-workbench .wb-recent-row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  min-height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.a02-dev-workbench .wb-recent-row:not(:last-child) {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.a02-dev-workbench .wb-recent-row > .wb-row-main {
+  flex: 1 1 220px;
+}
+
+.a02-dev-workbench .wb-recent-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.a02-dev-workbench .wb-recent-nav {
+  gap: var(--space-1);
+  margin: 0;
+}
+
+@container wb-content (max-width: 620px) {
+  .a02-dev-workbench .wb-recent-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* 自适应现场卡片：最小列宽用 min(100%, …) 兜底，避免窄卡横向溢出。 */
+.a02-dev-workbench .wb-worksite-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.a02-dev-workbench .wb-links {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+/* 可折行辅助文本：超长 token 允许断点折行，避免长路径撑破卡片网格；
+ * 标题主链路仍走单行省略号。 */
+.a02-dev-workbench .wb-worksite-meta,
+.a02-dev-workbench .wb-accept-evidence-line {
+  overflow-wrap: anywhere;
+}
+
+/* ══ 交接包：摘要 / 编辑两态 ══ */
+
+.a02-dev-workbench .wb-handoff-body.is-collapsed {
+  display: none;
+}
+
+.a02-dev-workbench .wb-handoff-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.a02-dev-workbench .wb-handoff-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.a02-dev-workbench .wb-handoff-summary-head .wb-row-title {
+  flex: 1 1 180px;
+}
+
+.a02-dev-workbench .wb-handoff-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-secondary);
+}
+
+.a02-dev-workbench .wb-handoff-section-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.a02-dev-workbench .wb-handoff-section-chip {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: 1px 8px;
+  color: var(--text-secondary);
+}
+
+/* 编辑面板是卡片内的次级面，不叠加第二层白色卡片。 */
+.a02-dev-workbench .wb-dev-form,
+.a02-dev-workbench .wb-handoff-preview {
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+/* ══ 验收工作台：状态优先、边界辅助、记录与动作分离 ══ */
+.a02-dev-workbench .wb-accept-block {
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.a02-dev-workbench .wb-accept-boundary {
+  margin-top: var(--space-1);
+}
+
+.a02-dev-workbench .wb-accept-criteria {
+  font-size: var(--font-size-caption);
+}
+
+.a02-dev-workbench .wb-actions.wb-accept-actions {
+  margin-top: var(--space-3);
+}
+
+.a02-dev-workbench .wb-accept-record .wb-row-title {
+  font-size: var(--font-size-secondary);
 }

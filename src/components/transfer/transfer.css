@@ -20,6 +20,12 @@
   overflow: hidden;
 }
 
+/* 停靠形态的左边界由 `.wb-resizer-tray` 绘制（拖拽条画在命中带右缘）；
+   抽屉形态不在 `.wb-transfer-col` 内，保留 `.tp-panel` 自己的 border-left。 */
+.wb-resizer-tray + .wb-transfer-col .tp-panel {
+  border-left: 0;
+}
+
 .tp-dock {
   flex: 0 0 auto;
   height: 100%;

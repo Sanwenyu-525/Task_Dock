@@ -261,6 +261,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   useSettingsStore.setState({ settings: null });
 });
 
@@ -487,16 +488,35 @@ describe("开发工作台", () => {
     // 主内容独立滚动层：页头之外的卡片栈在 .page-scroll 内
     expect(root?.querySelector(".page-scroll.wb-body")).toBeTruthy();
     expect(root?.querySelector(".wb-dev-stack")).toBeTruthy();
-    // 三层栅格（当前任务/项目、Agent/交接/验收、待处理/快速/最近）+ 满宽工作现场
+    // 五层构图：3 组双列栅格 + 满宽「快速继续」+ 满宽「工作现场」
     expect(root?.querySelectorAll(".wb-dev-grid").length).toBe(3);
-    // 核心操作与底部工具按体量分组：两列各自承载紧凑卡片，避免单卡被拉成长条
-    expect(root?.querySelectorAll(".wb-dev-col").length).toBe(2);
+    expect(root?.querySelector(".wb-dev-grid--primary")).toBeTruthy();
+    expect(root?.querySelector(".wb-dev-grid--runtime")).toBeTruthy();
+    expect(root?.querySelector(".wb-dev-grid--queue")).toBeTruthy();
+    // 不再把交接包堆在 Agent 下方，也不再单独渲染低密度的「快速操作」卡
+    expect(root?.querySelector(".wb-dev-col")).toBeNull();
+    expect(screen.queryByRole("region", { name: /快速操作/ })).toBeNull();
     expect(root?.querySelector(".wb-worksite-grid")).toBeTruthy();
     // 下一步动作组接入工具栏原语（窄卡片内整按钮换行，不压缩文字）
     const continueBtn = screen.getByRole("button", { name: "继续工作" });
     const actionsBar = continueBtn.closest(".wb-actions");
     expect(actionsBar).toBeTruthy();
     expect(actionsBar?.classList.contains("ui-toolbar-row")).toBe(true);
+  });
+
+  it("快速继续整合原快速操作：任务 / Agent 入口仍走 setTab 门禁", async () => {
+    seedSettings({ workbench_current_task: "a" });
+    render(<DevWorkbenchPanel />);
+    await screen.findByText("重构剪贴板模块");
+    const quick = screen.getByRole("region", { name: "快速继续" });
+    const nav = quick.querySelector(".wb-recent-nav");
+    expect(nav).toBeTruthy();
+    expect(within(nav as HTMLElement).getByRole("button", { name: "任务" })).toBeTruthy();
+    fireEvent.click(within(nav as HTMLElement).getByRole("button", { name: "Agent" }));
+    await waitFor(() => expect(useUiStore.getState().tab).toBe("agents"));
+    useUiStore.setState({ tab: "workbench" });
+    fireEvent.click(within(nav as HTMLElement).getByRole("button", { name: "任务" }));
+    await waitFor(() => expect(useUiStore.getState().tab).toBe("tasks"));
   });
 
   it("英文界面：工作台区域标题与动作全部本地化", async () => {
@@ -521,6 +541,37 @@ it("重复任务完成本期后不提供再次推进的撤销操作", async () =
   fireEvent.click(screen.getByRole("button", { name: "确认完成" }));
   await waitFor(() => expect(useUiStore.getState().toast?.message).toBe("已完成本期"));
   expect(useUiStore.getState().toast?.action).toBeUndefined();
+});
+
+it("底部锚定：已滚到底时异步增高仍保持最后一张卡片可达", async () => {
+  let notify: (() => void) | null = null;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) {
+      notify = callback;
+    }
+    observe() {}
+    disconnect() {}
+  });
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 0) as unknown as number);
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+
+  seedSettings({ workbench_current_task: "a" });
+  render(<DevWorkbenchPanel />);
+  await screen.findByText("重构剪贴板模块");
+
+  const scroll = document.querySelector(".a02-dev-workbench > .page-scroll") as HTMLElement;
+  expect(scroll).toBeTruthy();
+  Object.defineProperty(scroll, "clientHeight", { value: 500, configurable: true });
+  Object.defineProperty(scroll, "scrollHeight", { value: 1000, configurable: true });
+  Object.defineProperty(scroll, "scrollTop", { value: 500, writable: true, configurable: true });
+  scroll.dispatchEvent(new Event("scroll"));
+
+  // 任务详情 / 验收历史 / 现场摘要陆续落地，把卡片栈撑高
+  Object.defineProperty(scroll, "scrollHeight", { value: 1200, configurable: true });
+  await act(async () => {
+    notify?.();
+  });
+  await waitFor(() => expect(scroll.scrollTop).toBe(1200));
 });
 
 it("工作台撤销传回完成操作的版本", async () => {
