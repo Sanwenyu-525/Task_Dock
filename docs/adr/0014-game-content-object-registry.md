@@ -134,6 +134,10 @@
 - 表：`game_content_objects`、`game_content_edges`、`game_systems`、`game_mechanics`、`game_levels`；均在 `backup.rs` 的 `BACKUP_TABLES`（order 640–648）与恢复顺序清单登记。
 - 命令 7 个：`game_content_list` / `get` / `save` / `set_lifecycle` / `relation_list` / `relation_create` / `relation_delete`；`save` 与 `relation_create` 以单 struct `input` 传参。
 - 校验：类型/字段白名单、父级组合（仅 system 包含 mechanic）、父链深度 ≤64 与成环拒绝、关系 DFS 成环拒绝、跨项目引用拒绝、`expectedRevision` 乐观锁、归档对象只读、归档状态只能经 `set_lifecycle`。
-- 测试：`cargo test --lib commands::game_content::tests` 6 passed；前端 `GameContentDialog.test.tsx` 7 passed。
+- 测试：`cargo test --lib commands::game_content::tests` 6 passed；前端 `GameContentDialog.test.tsx` 9 passed。
 - 前端：`GameContentDialog` + `game-content.css`，入口在 `ProjectHubDomainSummary` 的 `ph-game-content-entry`（仅 `projectKind === "game"` 渲染）。
+- 真实桌面验收（隔离实例 + CDP）：建项目→建系统/机制→建 `uses_mechanic` 关系→归档→恢复→编辑保存全部走通，数据落盘；
+  磁盘 v100→v101 自动升级与备份导出/恢复往返通过。验收中发现两处缺陷并修复（`c1bedbf`）：
+  编辑保存误把详情返回的全字段回传导致后端类型白名单拒绝；动作错误提示只渲染在目录视图。
+  保存改为按 `GAME_CONTENT_FIELD_GROUPS[objectType]` 过滤字段，错误提示提升到对话框正文顶部。
 
