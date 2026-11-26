@@ -24,6 +24,7 @@ import * as api from "./ipc";
 import {
   GAME_BUILD_STATUSES,
   GAME_TEST_RESULTS,
+  buildSourceLabel,
   buildStatusLabel,
   testResultLabel,
   type GameBuild,
@@ -372,6 +373,13 @@ export default function GameBuildsPanel({
                   }`}
                 >
                   {buildStatusLabel(build.status)}
+                </span>
+                <span
+                  className="ws-badge ws-badge-soft"
+                  data-testid="build-source"
+                  data-tip="登记来源：不代表 Task Dock 执行了构建"
+                >
+                  {buildSourceLabel(build.source)}
                 </span>
                 <span className="ws-meta">{formatLocalizedDateTime(build.builtAt)}</span>
                 {build.logPath && (

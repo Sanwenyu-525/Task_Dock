@@ -162,6 +162,11 @@ export const GAME_BUILD_STATUSES: ReadonlyArray<{ value: GameBuildStatus; label:
   { value: "unknown", label: "未知" },
 ];
 
+export const GAME_BUILD_SOURCES: ReadonlyArray<{ value: GameBuild["source"]; label: string }> = [
+  { value: "manual", label: "手动登记" },
+  { value: "imported", label: "导入记录" },
+];
+
 export const GAME_TEST_RESULTS: ReadonlyArray<{ value: GameTestResult; label: string }> = [
   { value: "passed", label: "通过" },
   { value: "failed", label: "失败" },
@@ -188,6 +193,11 @@ export function assetKindLabel(value: string): string {
 
 export function buildStatusLabel(value: string): string {
   return GAME_BUILD_STATUSES.find((s) => s.value === value)?.label ?? value;
+}
+
+/** 构建记录来源：手动登记（本轮唯一真实来源）或导入；没有“系统执行”状态。 */
+export function buildSourceLabel(value: string): string {
+  return GAME_BUILD_SOURCES.find((s) => s.value === value)?.label ?? "手动登记";
 }
 
 export function testResultLabel(value: string): string {

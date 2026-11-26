@@ -91,6 +91,15 @@ describe("GameBuildsPanel", () => {
     );
     expect(screen.getByText("Windows")).toBeTruthy();
     expect(screen.getByText("通过")).toBeTruthy();
+    expect(screen.getByTestId("build-source").textContent).toContain("手动登记");
+  });
+
+  it("导入来源的构建记录显示对应标签", async () => {
+    api.gameBuildList.mockResolvedValue({ builds: [{ ...build, source: "imported" }] });
+    render(<GameBuildsPanel {...baseProps} />);
+
+    await waitFor(() => expect(screen.getByText("Windows")).toBeTruthy());
+    expect(screen.getByTestId("build-source").textContent).toContain("导入记录");
   });
 
   it("归档项目隐藏登记入口", async () => {
