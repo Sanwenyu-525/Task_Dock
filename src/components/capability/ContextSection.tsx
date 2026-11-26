@@ -31,6 +31,9 @@ interface Draft {
   name: string;
   description: string;
   projectId: string;
+  /** 已保存 Profile 的归属；新建草稿没有值（等价 global）。 */
+  scopeKind?: "global" | "project" | "orphaned";
+  orphanProjectId?: string | null;
   config: CapabilityContextConfig;
 }
 
@@ -101,6 +104,8 @@ export default function ContextSection() {
       name: profile.name,
       description: profile.description,
       projectId: profile.projectId ?? "",
+      scopeKind: profile.scopeKind,
+      orphanProjectId: profile.orphanProjectId ?? null,
       config: profile.config,
     });
     setTaskText(profile.config.taskIds.join("\n"));
@@ -110,7 +115,9 @@ export default function ContextSection() {
 
   useEffect(() => {
     if (!selectedId) {
-      setDraft(null);
+      // 只清掉「已保存 Profile 的草稿」；新建草稿（没有 id）必须保留，
+      // 否则点击「新建上下文」后草稿立刻被清空，无法预览也无法保存。
+      setDraft((current) => (current && !current.id ? current : null));
       return;
     }
     let alive = true;
@@ -451,6 +458,14 @@ export default function ContextSection() {
                       block
                     />
                   </label>
+                  {draft.scopeKind === "orphaned" && !draft.projectId ? (
+                    <div className="cap-warning" role="alert">
+                      <AlertTriangle size={13} aria-hidden="true" />
+                      <span>
+                        {t("cap.ctx.orphan", { project: draft.orphanProjectId ?? "" })}
+                      </span>
+                    </div>
+                  ) : null}
                   <label>
                     {t("cap.ctx.rules")}
                     <textarea

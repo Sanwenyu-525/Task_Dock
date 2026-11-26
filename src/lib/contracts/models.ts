@@ -4789,6 +4789,10 @@ export interface CapabilityContextProfile {
   name: string;
   description: string;
   projectId: string | null;
+  /** 归属：project（绑定项目）/ orphaned（原项目已删除）/ global（全局上下文）。 */
+  scopeKind?: "global" | "project" | "orphaned";
+  /** 原项目 id（仅孤儿配置有值），用于提示重新绑定。 */
+  orphanProjectId?: string | null;
   config: CapabilityContextConfig;
   createdAt: string;
   updatedAt: string;

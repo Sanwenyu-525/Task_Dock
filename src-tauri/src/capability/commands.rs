@@ -287,16 +287,18 @@ pub fn capability_knowledge_link_remove(
     db: State<'_, Arc<Db>>,
     doc_id: String,
     link_id: String,
+    project_id: Option<String>,
 ) -> AppResult<Vec<KnowledgeLink>> {
-    knowledge::remove_link_impl(&db, &doc_id, &link_id)
+    knowledge::remove_link_impl(&db, &doc_id, &link_id, project_id.as_deref())
 }
 
 #[tauri::command]
 pub fn capability_knowledge_links(
     db: State<'_, Arc<Db>>,
     doc_id: String,
+    project_id: Option<String>,
 ) -> AppResult<Vec<KnowledgeLink>> {
-    knowledge::list_links_impl(&db, &doc_id)
+    knowledge::list_links_impl(&db, &doc_id, project_id.as_deref())
 }
 
 #[tauri::command]

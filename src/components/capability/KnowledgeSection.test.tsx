@@ -356,6 +356,83 @@ describe("KnowledgeSection", () => {
     expect(screen.getByText("正文二")).toBeTruthy();
   });
 
+  it("搜索被查询条件作废后按钮恢复可用，旧结果不落地", async () => {
+    render(<KnowledgeSection />);
+    await screen.findByText("丢失.md");
+    const pending = deferred<{
+      query: string;
+      hits: Array<Record<string, unknown>>;
+      total: number;
+      limit: number;
+      offset: number;
+      hasMore: boolean;
+    }>();
+    api.capabilityKnowledgeSearch.mockImplementationOnce(() => pending.promise);
+    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    await waitFor(() => expect(api.capabilityKnowledgeSearch).toHaveBeenCalled());
+    const searchButton = () => screen.getByRole("button", { name: "搜索" }) as HTMLButtonElement;
+    expect(searchButton().disabled).toBe(true);
+
+    // 改查询条件即作废旧搜索：搜索按钮必须恢复，而不是永远停在禁用态。
+    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Beta" } });
+    await waitFor(() => expect(searchButton().disabled).toBe(false));
+
+    pending.resolve({
+      query: "Alpha",
+      total: 1,
+      hits: [
+        {
+          docId: "d1",
+          kbId: "kb1",
+          kbName: "资料库",
+          title: "过期命中",
+          sourceKind: "text",
+          sourcePath: null,
+          snippet: "Alpha",
+          chunkOffset: 0,
+          rank: 0,
+          status: "indexed",
+          updatedAt: "",
+        },
+      ],
+      limit: 50,
+      offset: 0,
+      hasMore: false,
+    });
+    await waitFor(() => expect(screen.queryByText("过期命中")).toBeNull());
+    expect(screen.queryByText(/共 1 条匹配/)).toBeNull();
+    expect(searchButton().disabled).toBe(false);
+  });
+
+  it("搜索不占用写操作忙碌态，切换作用域立即复位搜索态", async () => {
+    const detail = { ...failedDoc, content: "正文", truncated: false, links: [] };
+    api.capabilityDocumentGet.mockResolvedValue(detail);
+    render(<KnowledgeSection />);
+    await screen.findByText("丢失.md");
+    fireEvent.click(screen.getByText("丢失.md"));
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalled());
+
+    const pending = deferred<never>();
+    api.capabilityKnowledgeSearch.mockImplementationOnce(() => pending.promise);
+    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    await waitFor(() => expect(api.capabilityKnowledgeSearch).toHaveBeenCalled());
+
+    // 搜索在途时写操作按钮仍可用：两者不能共用一个 busy。
+    const reindex = screen.getAllByRole("button", { name: /重建索引/ }).at(-1) as HTMLButtonElement;
+    expect(reindex.disabled).toBe(false);
+
+    // 切换作用域：旧搜索作废，搜索按钮恢复且不残留结果。
+    api.capabilityKbList.mockResolvedValueOnce([{ ...base, id: "g1", name: "全局库", ownership: "global" }]);
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await screen.findAllByText("全局库");
+    const searchButton = () => screen.getByRole("button", { name: "搜索" }) as HTMLButtonElement;
+    await waitFor(() => expect(searchButton().disabled).toBe(false));
+    expect(screen.queryByText(/共 0 条匹配/)).toBeNull();
+    expect(screen.queryByText(/共 1 条匹配/)).toBeNull();
+  });
+
   it("作用域切换立即清除不属于新作用域的文档与详情", async () => {
     render(<KnowledgeSection />);
     await screen.findByText("丢失.md");

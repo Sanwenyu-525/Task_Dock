@@ -2197,6 +2197,10 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 变化不再复用旧元数据），生成记录补「实际提示词 Hash + 上下文摘要」与提示词快照
     // 不可变触发器；重建快照表时按原 id 回填，历史生成记录外键不失效。v98 已占用，顺延。
     crate::commands::comic_workspace::MIGRATION_99,
+    // 全局/项目数据作用域第二轮（v100，2026-11-26）：capability_contexts 追加
+    // scope_kind / orphan_project_id + 项目删除前触发器，让项目 Profile 删除项目后
+    // 保留「孤儿」身份，不被静默解释为全局上下文。v99 已占用，顺延。
+    crate::capability::schema::MIGRATION_100,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

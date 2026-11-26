@@ -866,6 +866,9 @@ export default function McpAccessSection() {
                           {t("settings.mcpAccess.capabilities.title")}
                         </h6>
                         <p className="setting-note">{t("settings.mcpAccess.capabilities.hint")}</p>
+                        <p className="setting-note">
+                          {t("settings.mcpAccess.capabilities.knowledgeReadScope")}
+                        </p>
                         {capBusy === agent.id && !agentCaps ? (
                           <p className="setting-note">
                             {t("settings.mcpAccess.capabilities.loading")}

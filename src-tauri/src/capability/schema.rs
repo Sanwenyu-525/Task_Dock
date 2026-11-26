@@ -205,6 +205,38 @@ CREATE TABLE external_mcp_confirmed_tools (
 "#,
 );
 
+/// 迁移 100：Context Profile 保留项目归属身份（孤儿化）。
+///
+/// 背景：v72 的 `capability_contexts.project_id` 用 `ON DELETE SET NULL`，项目删除后
+/// 该行变成 `project_id IS NULL`，与「全局 Profile」不可区分，会被静默当成全局上下文。
+/// 处理方式**不改已发布外键、不重建表、不级联删用户配置**，只追加归属标记：
+/// - `scope_kind`：`global | project | orphaned`，历史行按 `project_id` 回填；
+/// - `orphan_project_id`：原项目 id（仅 orphaned 有值），用于提示与重新绑定；
+/// - `BEFORE DELETE` 触发器：项目删除的同一事务内把归属该项目的 Profile 标记为
+///   orphaned 并置空 `project_id`，即使不经过应用层也不会退化成全局。
+///
+/// 备份/恢复使用按表的 `SELECT *` 通用导出，新增列随行往返，不改变备份格式版本；
+/// 旧备份缺少这两列时按列默认值（global / NULL）回填。
+pub const MIGRATION_100: (i64, &str) = (
+    100,
+    r#"
+ALTER TABLE capability_contexts
+  ADD COLUMN scope_kind TEXT NOT NULL DEFAULT 'global'
+  CHECK (scope_kind IN ('global','project','orphaned'));
+ALTER TABLE capability_contexts
+  ADD COLUMN orphan_project_id TEXT;
+UPDATE capability_contexts SET scope_kind='project' WHERE project_id IS NOT NULL;
+
+CREATE TRIGGER capability_contexts_orphan_on_project_delete
+BEFORE DELETE ON workspace_projects
+BEGIN
+  UPDATE capability_contexts
+     SET scope_kind='orphaned', orphan_project_id = OLD.id, project_id = NULL
+   WHERE project_id = OLD.id;
+END;
+"#,
+);
+
 #[cfg(test)]
 mod tests {
     use crate::db::Db;

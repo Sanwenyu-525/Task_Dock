@@ -1586,6 +1586,15 @@ pub(crate) fn delete_project_tx(
         "DELETE FROM knowledge_links WHERE target_kind = 'project' AND target_id = ?1",
         params![project_id],
     )?;
+    // 项目 Context 配置绝不级联删除用户数据：归属该项目的 Profile 保留原项目 id 并
+    // 标记为孤儿（迁移 v100 的 BEFORE DELETE 触发器同语义兜底），既不会被静默当成
+    // 全局上下文，也不会让用户配置凭空消失；重新绑定项目后即可再次装配。
+    conn.execute(
+        "UPDATE capability_contexts
+            SET scope_kind='orphaned', orphan_project_id=?1, project_id=NULL
+          WHERE project_id=?1",
+        params![project_id],
+    )?;
     conn.execute(
         "DELETE FROM workspace_projects WHERE id = ?1",
         params![project_id],

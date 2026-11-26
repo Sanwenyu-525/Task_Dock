@@ -107,6 +107,9 @@ export default function KnowledgeSection() {
   const [selectedDoc, setSelectedDoc] = useState<KnowledgeDocumentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  // 搜索必须独立的状态机：与导入/删除/重建等写操作共用 busy 会互相误清，
+  // 且旧的搜索被作废后若只按代次清 busy，会永远停在 true。
+  const [searchBusy, setSearchBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -181,7 +184,11 @@ export default function KnowledgeSection() {
       });
     } catch (e) {
       if (!current()) return;
+      // 失败时不能留下上一个作用域的旧列表与选中项（否则会拿旧库继续请求）。
       setError(errorMessage(e));
+      setStats(null);
+      setBases([]);
+      setSelectedId(null);
     } finally {
       if (current()) setLoading(false);
     }
@@ -210,6 +217,7 @@ export default function KnowledgeSection() {
     setSelectedDoc(null);
     setSearchResult(null);
     setSelectedId(null);
+    setSearchBusy(false);
   }, [docScopeKey]);
 
   const loadDocs = useCallback(
@@ -230,6 +238,9 @@ export default function KnowledgeSection() {
       } catch (e) {
         if (!current()) return;
         setError(errorMessage(e));
+        // 失败必须清空旧文档，避免显示上一个知识库/项目的结果。
+        setDocs([]);
+        setDocTotal(0);
       }
     },
     [docProjectId],
@@ -257,6 +268,7 @@ export default function KnowledgeSection() {
     }
     // 选中对象或查询条件变化：作废在途搜索，避免旧结果落到新选择上。
     searchGenRef.current += 1;
+    setSearchBusy(false);
     setSearchResult(null);
     void loadDocs(selectedId, docQuery, docStatus);
   }, [selectedId, docQuery, docStatus, loadDocs]);
@@ -274,6 +286,8 @@ export default function KnowledgeSection() {
       } catch (e) {
         if (!current()) return;
         setError(errorMessage(e));
+        // 详情失败不能保留上一个文档的内容与关联。
+        setSelectedDoc(null);
       }
     },
     [docProjectId],
@@ -302,7 +316,7 @@ export default function KnowledgeSection() {
     const gen = searchGenRef.current + 1;
     searchGenRef.current = gen;
     const current = () => mountedRef.current && searchGenRef.current === gen;
-    setBusy(true);
+    setSearchBusy(true);
     setError(null);
     try {
       const page = await capabilityKnowledgeSearch(query, {
@@ -315,8 +329,10 @@ export default function KnowledgeSection() {
     } catch (e) {
       if (!current()) return;
       setError(errorMessage(e));
+      setSearchResult(null);
     } finally {
-      if (current()) setBusy(false);
+      // 只有「当前这次搜索」才有权清除搜索态；被作废的搜索在作废点即被重置。
+      if (current()) setSearchBusy(false);
     }
   }
 
@@ -612,7 +628,13 @@ export default function KnowledgeSection() {
     if (!selectedDoc) return;
     setBusy(true);
     try {
-      const links = await capabilityKnowledgeLinkRemove(selectedDoc.id, linkIdValue);
+      // 项目视图必须带上项目身份：后端只允许操作本项目可见文档的关联，
+      // 并返回该项目可见的关联子集（不会把其他项目的关联元数据带回前端）。
+      const links = await capabilityKnowledgeLinkRemove(
+        selectedDoc.id,
+        linkIdValue,
+        docProjectId,
+      );
       setSelectedDoc({ ...selectedDoc, links });
     } catch (e) {
       setError(errorMessage(e));
@@ -797,7 +819,7 @@ export default function KnowledgeSection() {
                     }
                   }}
                 />
-                <button type="button" className="btn xs" disabled={busy} onClick={() => void runSearch()}>
+                <button type="button" className="btn xs" disabled={searchBusy} onClick={() => void runSearch()}>
                   <Search size={12} /> {t("cap.search")}
                 </button>
                 <Select

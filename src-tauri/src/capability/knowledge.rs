@@ -1000,7 +1000,7 @@ pub fn get_document_impl(
             })
             .optional()?
             .ok_or_else(|| AppError::NotFound(format!("知识文档不存在: {id}")))?;
-        let links = read_links(conn, id)?;
+        let links = read_links(conn, id, project)?;
         let truncated = content.len() > 1024 * 1024;
         let content = if truncated {
             cap_at_bytes(content, 1024 * 1024)
@@ -1896,12 +1896,37 @@ pub fn search_in_conn(
 
 // ── 关联 ───────────────────────────────────────────────────────────
 
-fn read_links(conn: &Connection, doc_id: &str) -> AppResult<Vec<KnowledgeLink>> {
+/// 读取文档关联。
+///
+/// `project = None` 是全局管理视图，返回全部关联（一个全局文档可以同时关联多个项目）。
+/// `project = Some(p)` 是项目视图：只返回「该项目合法可见」的关联，绝不泄露其他项目的
+/// 关联 id / 标签 / 资源元数据：
+/// - `project`：目标就是当前项目；
+/// - `task`：任务确实关联到当前项目（`workspace_task_links`）；
+/// - `file`：路径位于该项目 `root_path` 之下（按分隔符比较，避免同名前缀误判）；
+/// - 其余类型（note / agent_session / workflow）在项目视图下一律隐藏（fail-closed）。
+/// 这条规则只作用于「关联元数据」，文档正文与文档可见性仍由 `project_doc_visibility`
+/// 独立判定，两者不互相放行。
+fn read_links(
+    conn: &Connection,
+    doc_id: &str,
+    project: Option<&str>,
+) -> AppResult<Vec<KnowledgeLink>> {
     let mut stmt = conn.prepare(
-        "SELECT id, doc_id, target_kind, target_id, label, created_at FROM knowledge_links \
-         WHERE doc_id=?1 ORDER BY created_at, id",
+        "SELECT l.id, l.doc_id, l.target_kind, l.target_id, l.label, l.created_at \
+         FROM knowledge_links l \
+         WHERE l.doc_id=?1 AND (?2 IS NULL OR \
+           (l.target_kind='project' AND l.target_id=?2) \
+           OR (l.target_kind='task' AND EXISTS(SELECT 1 FROM workspace_task_links tl \
+                WHERE tl.task_id=l.target_id AND tl.project_id=?2)) \
+           OR (l.target_kind='file' AND EXISTS(SELECT 1 FROM workspace_projects p \
+                WHERE p.id=?2 AND p.root_path<>'' AND ( \
+                  lower(l.target_id) = lower(rtrim(p.root_path, char(92,47))) \
+                  OR lower(l.target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || char(92) || '%' \
+                  OR lower(l.target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || '/%') ))) \
+         ORDER BY l.created_at, l.id",
     )?;
-    let rows = stmt.query_map([doc_id], |r| {
+    let rows = stmt.query_map(params![doc_id, project], |r| {
         Ok(KnowledgeLink {
             id: r.get(0)?,
             doc_id: r.get(1)?,
@@ -1996,25 +2021,62 @@ pub fn add_link_impl(
              VALUES (?1,?2,?3,?4,?5,?6)",
             params![id, doc_id, target_kind, target_id, label.trim(), now_iso()],
         )?;
-        read_links(conn, doc_id)
+        read_links(conn, doc_id, project)
     })
 }
 
-pub fn remove_link_impl(db: &Db, doc_id: &str, link_id: &str) -> AppResult<Vec<KnowledgeLink>> {
+pub fn remove_link_impl(
+    db: &Db,
+    doc_id: &str,
+    link_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<Vec<KnowledgeLink>> {
+    let project = normalize_project_ref(project_id);
     db.with_conn(|conn| {
-        read_doc(conn, doc_id)?;
-        let n = conn.execute("DELETE FROM knowledge_links WHERE id=?1 AND doc_id=?2", params![link_id, doc_id])?;
+        // 项目视图下只能操作本项目可见的文档；跨项目删除一律按不存在处理，
+        // 不区分「无权」与「不存在」，避免形成跨项目探测入口。
+        if let Some(project) = project {
+            if !doc_visible_in_project(conn, doc_id, project)? {
+                return Err(AppError::NotFound(format!("知识文档不存在: {doc_id}")));
+            }
+        } else {
+            read_doc(conn, doc_id)?;
+        }
+        let n = conn.execute(
+            "DELETE FROM knowledge_links WHERE id=?1 AND doc_id=?2 AND (?3 IS NULL OR \
+               (target_kind='project' AND target_id=?3) \
+               OR (target_kind='task' AND EXISTS(SELECT 1 FROM workspace_task_links tl \
+                    WHERE tl.task_id=knowledge_links.target_id AND tl.project_id=?3)) \
+               OR (target_kind='file' AND EXISTS(SELECT 1 FROM workspace_projects p \
+                    WHERE p.id=?3 AND p.root_path<>'' AND ( \
+                      lower(target_id) = lower(rtrim(p.root_path, char(92,47))) \
+                      OR lower(target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || char(92) || '%' \
+                      OR lower(target_id) LIKE lower(rtrim(p.root_path, char(92,47))) || '/%') )))",
+            params![link_id, doc_id, project],
+        )?;
         if n == 0 {
+            // 项目视图下删不到的项目外关联与「不存在」同一文案，避免跨项目探测。
             return Err(AppError::NotFound("知识关联不存在".into()));
         }
-        read_links(conn, doc_id)
+        read_links(conn, doc_id, project)
     })
 }
 
-pub fn list_links_impl(db: &Db, doc_id: &str) -> AppResult<Vec<KnowledgeLink>> {
+pub fn list_links_impl(
+    db: &Db,
+    doc_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<Vec<KnowledgeLink>> {
+    let project = normalize_project_ref(project_id);
     db.with_read(|conn| {
-        read_doc(conn, doc_id)?;
-        read_links(conn, doc_id)
+        if let Some(project) = project {
+            if !doc_visible_in_project(conn, doc_id, project)? {
+                return Err(AppError::NotFound(format!("知识文档不存在: {doc_id}")));
+            }
+        } else {
+            read_doc(conn, doc_id)?;
+        }
+        read_links(conn, doc_id, project)
     })
 }
 
@@ -2272,8 +2334,106 @@ mod tests {
         assert_eq!(links.len(), 1);
         let back = backlinks_impl(&db, "task", "t1", None).unwrap();
         assert_eq!(back[0].doc_id, doc_id);
-        let remaining = remove_link_impl(&db, &doc_id, &links[0].id).unwrap();
+        let remaining = remove_link_impl(&db, &doc_id, &links[0].id, None).unwrap();
         assert!(remaining.is_empty());
+        std::fs::remove_dir_all(data).ok();
+    }
+
+    /// 项目视图不能拿到其他项目关联的 id / 标签 / 元数据；全局管理视图仍可见全部。
+    #[test]
+    fn link_metadata_respects_project_scope() {
+        let db = Db::open_in_memory().unwrap();
+        let data = temp_dir("link-scope");
+        let root_a = data.join("pa");
+        let root_b = data.join("pb");
+        let outside = data.join("outside");
+        std::fs::create_dir_all(&root_a).unwrap();
+        std::fs::create_dir_all(&root_b).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let file_a = root_a.join("inside.md");
+        std::fs::write(&file_a, "A 内部文件").unwrap();
+        let file_out = outside.join("outside.md");
+        std::fs::write(&file_out, "外部文件").unwrap();
+
+        let now = now_iso();
+        db.with_conn(|conn| {
+            for (id, root) in [("p1", &root_a), ("p2", &root_b)] {
+                conn.execute(
+                    "INSERT INTO workspace_projects(id,name,kind,root_path,dev_project_id,note,status,created_at,updated_at) \
+                     VALUES(?1,?1,'general',?2,NULL,'','active',?3,?3)",
+                    params![id, root.to_string_lossy().to_string(), now],
+                )?;
+            }
+            for (id, project) in [("t1", "p1"), ("t2", "p2")] {
+                conn.execute(
+                    "INSERT INTO tasks(id,title,description,priority,status,category,tags,advance_minutes,created_at,updated_at) \
+                     VALUES(?1,?1,'',2,'pending','','[]',0,?2,?2)",
+                    params![id, now],
+                )?;
+                conn.execute(
+                    "INSERT INTO workspace_task_links(project_id,task_id,created_at) VALUES(?1,?2,?3)",
+                    params![project, id, now],
+                )?;
+            }
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        let kb_global = kb(&db, "全局资料");
+        let (_, doc) = create_text_impl(&db, &kb_global, "共享.md", "共享正文").unwrap();
+        let doc = doc.unwrap();
+        // 全局管理视图下建立跨项目关联：同一全局文档分别关联 A、B（能力必须保留）。
+        add_link_impl(&db, &doc, "project", "p1", "A 关联", None).unwrap();
+        add_link_impl(&db, &doc, "project", "p2", "B 关联", None).unwrap();
+        add_link_impl(&db, &doc, "task", "t1", "A 任务", None).unwrap();
+        add_link_impl(&db, &doc, "task", "t2", "B 任务", None).unwrap();
+        add_link_impl(&db, &doc, "file", file_a.to_str().unwrap(), "A 文件", None).unwrap();
+        add_link_impl(&db, &doc, "file", file_out.to_str().unwrap(), "外部文件", None).unwrap();
+
+        // A 视图：项目 A + A 任务 + 项目根内的文件；不含 B 的关联与外部文件。
+        let view_a = get_document_impl(&db, &doc, Some("p1")).unwrap();
+        assert_eq!(view_a.links.len(), 3, "{:?}", view_a.links);
+        assert!(view_a.links.iter().all(|l| l.label.starts_with('A')));
+        let listed_a = list_links_impl(&db, &doc, Some("p1")).unwrap();
+        assert_eq!(listed_a.len(), 3);
+
+        // B 视图：不能看到 A 的关联元数据。
+        let view_b = get_document_impl(&db, &doc, Some("p2")).unwrap();
+        assert_eq!(view_b.links.len(), 2, "{:?}", view_b.links);
+        assert!(view_b.links.iter().all(|l| l.label.starts_with('B')));
+
+        // 全局管理视图仍返回全部关联（不破坏多项目关联能力）。
+        let all = get_document_impl(&db, &doc, None).unwrap();
+        assert_eq!(all.links.len(), 6, "{:?}", all.links);
+
+        // 项目视图删不到其他项目的关联：按不存在处理。
+        let b_link = all
+            .links
+            .iter()
+            .find(|l| l.label == "B 关联")
+            .unwrap()
+            .id
+            .clone();
+        assert!(remove_link_impl(&db, &doc, &b_link, Some("p1")).is_err());
+        let after = get_document_impl(&db, &doc, None).unwrap();
+        assert_eq!(after.links.len(), 6, "跨项目删除不得生效");
+
+        // 本项目可见的关联可以删，返回值仍按项目视图过滤。
+        let a_link = all
+            .links
+            .iter()
+            .find(|l| l.label == "A 关联")
+            .unwrap()
+            .id
+            .clone();
+        let remaining = remove_link_impl(&db, &doc, &a_link, Some("p1")).unwrap();
+        assert_eq!(remaining.len(), 2, "{remaining:?}");
+        assert!(remaining.iter().all(|l| l.label.starts_with('A')));
+
+        // 删掉项目 A 关联后，该全局文档在 A 视图不再可见（文档可见性独立于关联权限），
+        // 但全局管理视图仍能读取。
+        assert!(get_document_impl(&db, &doc, Some("p1")).is_err());
+        assert!(get_document_impl(&db, &doc, None).is_ok());
         std::fs::remove_dir_all(data).ok();
     }
 

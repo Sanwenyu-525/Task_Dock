@@ -50,6 +50,11 @@ pub struct ContextProfile {
     pub description: String,
     pub project_id: Option<String>,
     pub config: ContextConfig,
+    /// 归属：`project`（绑定项目）/ `orphaned`（原项目已删除，保留原项目 id）/ `global`。
+    /// 由 `scope_kind` 列归一化得到，确保孤儿配置不会被当成全局上下文。
+    pub scope_kind: String,
+    /// 原项目 id（仅 `orphaned` 有值），用于提示与重新绑定。
+    pub orphan_project_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -304,18 +309,33 @@ fn validate_config(
 
 fn row_to_context(row: &rusqlite::Row<'_>) -> rusqlite::Result<ContextProfile> {
     let raw: String = row.get(4)?;
+    let project_id: Option<String> = row.get(3)?;
+    let raw_kind: String = row.get(7)?;
+    let orphan_project_id: Option<String> = row.get(8)?;
+    // 归一化：project_id 存在即项目归属；orphaned 标记或原项目 id 存在即孤儿；
+    // 其余才是真正的全局 Context。任何情况下孤儿都不会被当成 Global。
+    let scope_kind = if project_id.is_some() {
+        "project".to_string()
+    } else if raw_kind == "orphaned" || raw_kind == "project" || orphan_project_id.is_some() {
+        "orphaned".to_string()
+    } else {
+        "global".to_string()
+    };
     Ok(ContextProfile {
         id: row.get(0)?,
         name: row.get(1)?,
         description: row.get(2)?,
-        project_id: row.get(3)?,
+        project_id,
         config: serde_json::from_str(&raw).unwrap_or_default(),
+        scope_kind,
+        orphan_project_id,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
 }
 
-const CONTEXT_COLUMNS: &str = "id, name, description, project_id, config_json, created_at, updated_at";
+const CONTEXT_COLUMNS: &str =
+    "id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id";
 
 fn read_context(conn: &Connection, id: &str) -> AppResult<ContextProfile> {
     conn.query_row(
@@ -356,11 +376,35 @@ pub fn save_impl(db: &Db, input: ContextInput) -> AppResult<ContextProfile> {
         let project_id = check_project(conn, input.project_id.as_deref())?;
         let scope = ContextScope::from_project(project_id.as_deref());
         validate_config(conn, &input.config, scope, None)?;
+        // 归属标记：指定项目 → project；清除项目时保留原 orphan 身份（编辑孤儿配置的
+        // 名称/规则不能把它静默变成全局）；其余才是 global。
+        let existing = match &input.id {
+            Some(id) => Some(read_context(conn, id)?),
+            None => None,
+        };
+        let (scope_kind, orphan_project_id) = match project_id.as_deref() {
+            Some(_) => ("project", None),
+            None => match existing.as_ref() {
+                Some(profile) if profile.scope_kind == "orphaned" => {
+                    ("orphaned", profile.orphan_project_id.clone())
+                }
+                _ => ("global", None),
+            },
+        };
         if let Some(id) = &input.id {
             let n = conn.execute(
                 "UPDATE capability_contexts SET name=?2, description=?3, project_id=?4, \
-                 config_json=?5, updated_at=?6 WHERE id=?1",
-                params![id, name, input.description.trim(), project_id, config_json, now],
+                 config_json=?5, updated_at=?6, scope_kind=?7, orphan_project_id=?8 WHERE id=?1",
+                params![
+                    id,
+                    name,
+                    input.description.trim(),
+                    project_id,
+                    config_json,
+                    now,
+                    scope_kind,
+                    orphan_project_id
+                ],
             )?;
             if n == 0 {
                 return Err(AppError::NotFound(format!("上下文配置不存在: {id}")));
@@ -369,9 +413,18 @@ pub fn save_impl(db: &Db, input: ContextInput) -> AppResult<ContextProfile> {
         } else {
             let id = uuid::Uuid::new_v4().to_string();
             conn.execute(
-                "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at) \
-                 VALUES (?1,?2,?3,?4,?5,?6,?6)",
-                params![id, name, input.description.trim(), project_id, config_json, now],
+                "INSERT INTO capability_contexts(id,name,description,project_id,config_json,created_at,updated_at,scope_kind,orphan_project_id) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?6,?7,?8)",
+                params![
+                    id,
+                    name,
+                    input.description.trim(),
+                    project_id,
+                    config_json,
+                    now,
+                    scope_kind,
+                    orphan_project_id
+                ],
             )?;
             read_context(conn, &id)
         }
@@ -390,6 +443,12 @@ pub fn delete_impl(db: &Db, id: &str) -> AppResult<bool> {
 
 pub fn duplicate_impl(db: &Db, id: &str) -> AppResult<ContextProfile> {
     let source = get_impl(db, id)?;
+    // 孤儿配置的原项目已不存在，直接复制会静默变成全局上下文，必须先重新绑定。
+    if source.scope_kind == "orphaned" {
+        return Err(AppError::Validation(
+            "上下文所属项目已删除，请先重新绑定项目后再复制".into(),
+        ));
+    }
     save_impl(
         db,
         ContextInput {
@@ -463,6 +522,15 @@ fn push_section(
     }
 }
 
+/// 读取 Profile，不存在返回 `None`；其他错误（含数据库错误）原样上抛。
+fn read_context_optional(db: &Db, id: &str) -> AppResult<Option<ContextProfile>> {
+    match get_impl(db, id) {
+        Ok(profile) => Ok(Some(profile)),
+        Err(AppError::NotFound(_)) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
 pub fn assemble_impl(
     db: &Db,
     id: Option<&str>,
@@ -472,28 +540,75 @@ pub fn assemble_impl(
     query: Option<&str>,
     max_chars: Option<usize>,
 ) -> AppResult<ContextBundle> {
-    let (config, profile_project) = match id.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(id) => {
-            let profile = get_impl(db, id)?;
-            (profile.config, profile.project_id)
-        }
-        None => (
-            config.ok_or_else(|| {
-                AppError::Validation("装配上下文需要配置 id 或临时 config".into())
-            })?,
-            None,
-        ),
-    };
+    let id = id.map(str::trim).filter(|v| !v.is_empty());
     let requested_project = project_id.map(str::trim).filter(|v| !v.is_empty());
-    // Profile 自带项目时以 Profile 为准：调用方传入不同项目说明上下文已错位，直接拒绝。
-    let project: Option<String> = match (profile_project.as_deref(), requested_project) {
-        (Some(saved), Some(requested)) if saved != requested => {
-            return Err(AppError::Validation(
-                "上下文配置的项目与请求项目不一致，请先保存后再装配".into(),
-            ))
+    // 草稿装配（UI 预览）：`config` 代表调用方当前看到的草稿配置，**必须优先于**
+    // 库内已保存的 config_json，否则「改完规则/知识库/项目立刻预览」会看到旧结果。
+    // `id` 在草稿路径只用于确认 Profile 是否存在并读取其归属项目。
+    // 按 ID 装配（MCP / CLI 等无草稿调用方）仍读库内配置，行为不变。
+    let draft_mode = config.is_some();
+    let (config, profile_project, profile_orphaned, orphan_project_id): (
+        ContextConfig,
+        Option<String>,
+        bool,
+        Option<String>,
+    ) = match config {
+        Some(draft) => {
+            let saved = match id {
+                Some(id) => read_context_optional(db, id)?,
+                None => None,
+            };
+            match saved {
+                Some(profile) => (
+                    draft,
+                    profile.project_id,
+                    profile.scope_kind == "orphaned",
+                    profile.orphan_project_id,
+                ),
+                None => (draft, None, false, None),
+            }
         }
-        (Some(saved), _) => Some(saved.to_string()),
-        (None, requested) => requested.map(str::to_string),
+        None => match id {
+            Some(id) => {
+                let profile = get_impl(db, id)?;
+                (
+                    profile.config,
+                    profile.project_id,
+                    profile.scope_kind == "orphaned",
+                    profile.orphan_project_id,
+                )
+            }
+            None => {
+                return Err(AppError::Validation(
+                    "装配上下文需要配置 id 或临时 config".into(),
+                ))
+            }
+        },
+    };
+    // 孤儿 Profile（原项目已删除）绝不能退化成全局上下文：按 ID 装配直接拒绝；
+    // 草稿装配只有在调用方明确选定新项目时才允许（即重新绑定的预览）。
+    if profile_orphaned && !(draft_mode && requested_project.is_some()) {
+        return Err(AppError::Validation(format!(
+            "上下文配置所属项目已删除（{}），请重新绑定项目后再装配",
+            orphan_project_id.unwrap_or_default()
+        )));
+    }
+    // 草稿自带作用域：调用方在草稿里改过项目归属时必须按新项目重新校验，
+    // 因此草稿路径以请求项目为准（不要求与已保存 Profile 的项目一致，
+    // 但项目本身必须真实存在，跨项目资源仍由 validate_config 拒绝）。
+    // 只有「按 ID 装配已保存 Profile」才要求两者一致，避免上下文错位。
+    let project: Option<String> = if draft_mode {
+        requested_project.map(str::to_string)
+    } else {
+        match (profile_project.as_deref(), requested_project) {
+            (Some(saved), Some(requested)) if saved != requested => {
+                return Err(AppError::Validation(
+                    "上下文配置的项目与请求项目不一致，请先保存后再装配".into(),
+                ))
+            }
+            (Some(saved), _) => Some(saved.to_string()),
+            (None, requested) => requested.map(str::to_string),
+        }
     };
     let scope = ContextScope::from_project(project.as_deref());
 
@@ -1162,5 +1277,255 @@ mod tests {
         assert!(small.total_chars <= 200);
         assert!(small.truncated);
         std::fs::remove_dir_all(data).ok();
+    }
+
+    /// 草稿预览：`config` 必须是「当前草稿」，不能被库内已保存配置覆盖。
+    #[test]
+    fn assemble_prefers_draft_config_over_saved_profile() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        seed_project(&db, "p2", "项目二");
+        let kb_old = project_kb(&db, "旧库", "p1");
+        let kb_new = project_kb(&db, "新库", "p1");
+        knowledge::create_text_impl(&db, &kb_old, "旧.md", "OldToken 内容").unwrap();
+        knowledge::create_text_impl(&db, &kb_new, "新.md", "NewToken 内容").unwrap();
+        let kb_b = project_kb(&db, "B 库", "p2");
+
+        let profile = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "已保存".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig {
+                    rules: "旧规则".into(),
+                    kb_ids: vec![kb_old.clone()],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+
+        // 1) 改规则后立即预览：必须反映新规则。
+        let draft = ContextConfig {
+            rules: "新规则".into(),
+            kb_ids: vec![kb_old.clone()],
+            ..Default::default()
+        };
+        let bundle =
+            assemble_impl(&db, Some(&profile.id), Some(draft), Some("p1"), None, None, None).unwrap();
+        let rules = bundle
+            .sections
+            .iter()
+            .find(|section| section.kind == "rules")
+            .expect("应包含规则段");
+        assert!(rules.items[0].excerpt.contains("新规则"), "草稿规则必须生效");
+        assert!(!rules.items[0].excerpt.contains("旧规则"));
+
+        // 2) 改知识库绑定后立即预览：必须使用新库。
+        let draft = ContextConfig {
+            rules: String::new(),
+            kb_ids: vec![kb_new.clone()],
+            ..Default::default()
+        };
+        let bundle =
+            assemble_impl(&db, Some(&profile.id), Some(draft), Some("p1"), None, None, None).unwrap();
+        let knowledge = bundle
+            .sections
+            .iter()
+            .find(|section| section.kind == "knowledge")
+            .expect("应包含知识段");
+        assert!(
+            knowledge.items.iter().any(|item| item.excerpt.contains("NewToken")),
+            "草稿知识库必须生效: {:?}",
+            knowledge.items
+        );
+        assert!(!knowledge.items.iter().any(|item| item.excerpt.contains("OldToken")));
+
+        // 3) 改项目归属后预览：按新项目校验（p1 私有库放到 p2 下必须被拒绝）。
+        let draft = ContextConfig {
+            kb_ids: vec![kb_old.clone()],
+            ..Default::default()
+        };
+        let err = assemble_impl(&db, Some(&profile.id), Some(draft), Some("p2"), None, None, None)
+            .unwrap_err();
+        assert!(err.to_string().contains("其他项目"), "{err}");
+
+        // 4) 非法跨项目配置仍然被拒绝（草稿里直接绑 B 的私有库）。
+        let draft = ContextConfig {
+            kb_ids: vec![kb_b],
+            ..Default::default()
+        };
+        assert!(
+            assemble_impl(&db, Some(&profile.id), Some(draft), Some("p1"), None, None, None).is_err()
+        );
+
+        // 5) 未保存的新 Profile 能直接预览（无 id）。
+        let draft = ContextConfig {
+            rules: "草稿规则".into(),
+            kb_ids: vec![kb_new],
+            ..Default::default()
+        };
+        let bundle = assemble_impl(&db, None, Some(draft), Some("p1"), None, None, None).unwrap();
+        assert!(bundle.sections.iter().any(|section| section.kind == "rules"));
+
+        // 6) 传入不存在的 id 但带草稿配置：按新建草稿处理，不报 NotFound。
+        let draft = ContextConfig {
+            rules: "未保存".into(),
+            ..Default::default()
+        };
+        assert!(assemble_impl(
+            &db,
+            Some("no-such-profile"),
+            Some(draft),
+            Some("p1"),
+            None,
+            None,
+            None
+        )
+        .is_ok());
+
+        // 7) 按 ID 装配（无草稿）仍读库内配置，且项目错位继续拒绝（MCP 路径不变）。
+        let bundle = assemble_impl(&db, Some(&profile.id), None, Some("p1"), None, None, None).unwrap();
+        let rules = bundle
+            .sections
+            .iter()
+            .find(|section| section.kind == "rules")
+            .expect("应包含规则段");
+        assert!(rules.items[0].excerpt.contains("旧规则"));
+        assert!(assemble_impl(&db, Some(&profile.id), None, Some("p2"), None, None, None).is_err());
+    }
+
+    /// 删除项目后 Context 必须保留「孤儿」身份：不是 Global、不能装配、可重新绑定。
+    #[test]
+    fn deleted_project_leaves_context_orphaned_not_global() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        seed_project(&db, "p2", "项目二");
+        let global_kb = knowledge::create_base_impl(
+            &db,
+            KnowledgeBaseInput {
+                name: "全局库".into(),
+                description: String::new(),
+                kind: "personal".into(),
+                project_id: None,
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
+
+        // 项目 A 的 Profile（绑定 A 私有库）与只含全局库的项目 B Profile。
+        let kb_a = project_kb(&db, "A 库", "p1");
+        let profile_a = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "A 上下文".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig {
+                    kb_ids: vec![kb_a],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        let profile_global_only = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "B 上下文".into(),
+                description: String::new(),
+                project_id: Some("p2".into()),
+                config: ContextConfig {
+                    kb_ids: vec![global_kb.clone()],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        let global_profile = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "全局上下文".into(),
+                description: String::new(),
+                project_id: None,
+                config: ContextConfig {
+                    kb_ids: vec![global_kb.clone()],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(global_profile.scope_kind, "global");
+
+        // 应用层入口删项目（p1）与直接删库（p2，只靠触发器兜底）都必须留下孤儿身份。
+        crate::project_hub::service::delete_project(&db, "p1").unwrap();
+        db.with_conn(|conn| {
+            conn.execute("DELETE FROM workspace_projects WHERE id='p2'", [])?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        for profile in [&profile_a, &profile_global_only] {
+            let after = get_impl(&db, &profile.id).unwrap();
+            assert_eq!(after.scope_kind, "orphaned", "{} 不得退化为全局", profile.id);
+            assert_eq!(after.project_id, None, "project_id 必须置空");
+            assert_eq!(
+                after.orphan_project_id.as_deref(),
+                profile.project_id.as_deref(),
+                "必须保留原项目 id"
+            );
+            let err =
+                assemble_impl(&db, Some(&profile.id), None, None, None, None, None).unwrap_err();
+            assert!(err.to_string().contains("所属项目已删除"), "{err}");
+        }
+
+        // 全局 Profile 完全不受影响。
+        let global_after = get_impl(&db, &global_profile.id).unwrap();
+        assert_eq!(global_after.scope_kind, "global");
+        assert!(assemble_impl(&db, Some(&global_profile.id), None, None, None, None, None).is_ok());
+
+        // 编辑孤儿配置但不改项目：必须保持孤儿，不能静默变成全局。
+        let renamed = save_impl(
+            &db,
+            ContextInput {
+                id: Some(profile_a.id.clone()),
+                name: "A 改名".into(),
+                description: String::new(),
+                project_id: None,
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+        assert_eq!(renamed.scope_kind, "orphaned");
+        assert_eq!(renamed.orphan_project_id.as_deref(), Some("p1"));
+
+        // 孤儿不能被复制成「全局副本」。
+        assert!(duplicate_impl(&db, &profile_a.id).is_err());
+
+        // 重新绑定到新项目：恢复可用，装配按新项目校验并通过。
+        seed_project(&db, "p3", "项目三");
+        let rebound = save_impl(
+            &db,
+            ContextInput {
+                id: Some(profile_a.id.clone()),
+                name: "A 上下文".into(),
+                description: String::new(),
+                project_id: Some("p3".into()),
+                config: ContextConfig {
+                    kb_ids: vec![global_kb],
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(rebound.scope_kind, "project");
+        assert_eq!(rebound.project_id.as_deref(), Some("p3"));
+        assert!(rebound.orphan_project_id.is_none());
+        assert!(assemble_impl(&db, Some(&rebound.id), None, Some("p3"), None, None, None).is_ok());
     }
 }

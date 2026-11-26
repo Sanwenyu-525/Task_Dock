@@ -250,4 +250,80 @@ describe("ContextSection", () => {
       ),
     );
   });
+
+  it("草稿修改后装配提交当前草稿配置，而不是已保存配置", async () => {
+    api.workspaceProjectList.mockResolvedValue({
+      projects: [{ id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" }],
+    });
+    render(<ContextSection />);
+    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
+
+    // 草稿里改规则 + 改项目归属，然后立即装配。
+    fireEvent.change(await screen.findByLabelText("规则与角色说明"), {
+      target: { value: "新的角色规则" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
+    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
+    fireEvent.click(screen.getByRole("button", { name: "装配" }));
+
+    await waitFor(() =>
+      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "ctx1",
+          projectId: "p1",
+          config: expect.objectContaining({ rules: "新的角色规则" }),
+        }),
+      ),
+    );
+    // 装配参数必须带草稿配置：不能只传 id 让后端读旧配置。
+    const payload = api.capabilityContextAssemble.mock.calls.at(-1)?.[0] as {
+      config?: { rules?: string };
+    };
+    expect(payload.config?.rules).toBe("新的角色规则");
+  });
+
+  it("原项目已删除的 Profile 提示重新绑定，而不是当成全局上下文", async () => {
+    const orphan = {
+      ...profile,
+      projectId: null,
+      scopeKind: "orphaned" as const,
+      orphanProjectId: "p1",
+    };
+    api.capabilityContextList.mockResolvedValue([orphan]);
+    api.capabilityContextGet.mockResolvedValue(orphan);
+    api.workspaceProjectList.mockResolvedValue({
+      projects: [{ id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" }],
+    });
+
+    render(<ContextSection />);
+    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
+    expect(await screen.findByText(/原项目已删除（p1）/)).toBeTruthy();
+
+    // 重新选择项目后提示消失，装配按新项目传递。
+    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
+    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
+    await waitFor(() => expect(screen.queryByText(/原项目已删除/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "装配" }));
+    await waitFor(() =>
+      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "ctx1", projectId: "p1" }),
+      ),
+    );
+  });
+
+  it("未保存的新草稿可以直接装配", async () => {
+    render(<ContextSection />);
+    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
+    fireEvent.click(screen.getByRole("button", { name: "新建上下文" }));
+    fireEvent.click(await screen.findByRole("button", { name: "装配" }));
+    await waitFor(() => expect(api.capabilityContextAssemble).toHaveBeenCalled());
+    const payload = api.capabilityContextAssemble.mock.calls.at(-1)?.[0] as {
+      id?: string;
+      projectId?: string | null;
+      config?: Record<string, unknown>;
+    };
+    expect(payload.id).toBeUndefined();
+    expect(payload.projectId).toBeNull();
+    expect(payload.config).toBeTruthy();
+  });
 });

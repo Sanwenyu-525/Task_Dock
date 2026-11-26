@@ -3025,10 +3025,15 @@ export const capabilityKnowledgeLinkAdd = (
     label,
     projectId,
   });
-export const capabilityKnowledgeLinkRemove = (docId: string, linkId: string) =>
-  invoke<KnowledgeLink[]>("capability_knowledge_link_remove", { docId, linkId });
-export const capabilityKnowledgeLinks = (docId: string) =>
-  invoke<KnowledgeLink[]>("capability_knowledge_links", { docId });
+export const capabilityKnowledgeLinkRemove = (
+  docId: string,
+  linkId: string,
+  projectId?: string,
+) =>
+  invoke<KnowledgeLink[]>("capability_knowledge_link_remove", { docId, linkId, projectId });
+/** 项目视图必须传 projectId：只返回该项目可见的关联，不暴露其他项目的关联元数据。 */
+export const capabilityKnowledgeLinks = (docId: string, projectId?: string) =>
+  invoke<KnowledgeLink[]>("capability_knowledge_links", { docId, projectId });
 
 export const capabilitySkillScan = (extraRoots: string[] = []) =>
   invoke<SkillScanReport>("capability_skill_scan", { extraRoots });

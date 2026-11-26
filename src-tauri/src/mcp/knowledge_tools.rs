@@ -1,16 +1,24 @@
 //! 知识库 MCP 工具（Agent 授权读取）。
 //!
-//! 权限边界：
-//! - 列表/搜索需要 `knowledge.read` **全局**授权（与 notes 列表口径一致，
-//!   避免用逐库授权绕过列表限制）；
-//! - 精确授权（`resource_id = 知识库 id`）只允许检索/读取该库；
-//! - 返回内容带来源（知识库名、文档标题、来源路径或笔记 id）与分块偏移；
-//! - 只读，不提供任何写工具；不返回其他知识库的存在性信息。
+//! 权限边界（统一授权契约，2026-11-26 第二轮收紧，详见
+//! `docs/architecture/TaskDock-Global-Project-Data-Scope-Architecture.md` §9.6）：
+//! - 列表/搜索/详情都必须先持有 `knowledge.read`（全局或知识库级），没有则一律拒绝；
+//! - 全局 `knowledge.read`（`resource_id=''`）**不等于**可读所有知识库：
+//!   * 全局库（`kind='personal'` 且无项目绑定）直接可读；
+//!   * 项目私有库还要求该项目的 Grant（`project_rw` 必须持有；`readonly` 保留既有
+//!     全局只读语义，不逐项目授权）；
+//!   * 未归属（项目已删除）的知识库只能靠显式知识库级授权读取，不能因为全局授权
+//!     就变成全局库；
+//! - 知识库级授权（`resource_id = 知识库 id`）只放行该库，且与项目 Grant 相互独立；
+//! - `knowledge_links` 只是资源关联，不参与授权；
+//! - 返回内容带来源（知识库名、文档标题、来源路径）与分块偏移；
+//! - 只读，不提供任何写工具；不存在与无权访问使用同一文案，不泄露存在性。
 
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, Connection};
 use serde_json::{json, Value};
 
 use crate::error::AppError;
+use crate::mcp::auth::McpScope;
 use crate::mcp::permissions::{self, Capability};
 use crate::mcp::tools::{outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
 
@@ -18,13 +26,13 @@ pub(crate) fn defs() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "taskdock_list_knowledge_bases",
-            description: "列出当前 Agent 被授权的知识库（需要 knowledge.read 全局授权）。",
+            description: "列出当前 Agent 可读取的知识库（需要 knowledge.read 全局或知识库级授权）。全局 knowledge.read 只覆盖全局知识库；项目私有库还要求该项目 Grant（readonly 保留全局只读语义）。",
             input_schema: schema(json!({}), &[]),
             write: false,
         },
         ToolDef {
             name: "taskdock_search_knowledge",
-            description: "在授权的知识库中检索文档片段，返回摘要与来源。需要 knowledge.read 全局或知识库级授权。",
+            description: "在授权范围内的知识库中检索文档片段，返回摘要与来源。需要 knowledge.read 全局或知识库级授权；项目私有库还要求该项目 Grant。",
             input_schema: schema(
                 json!({
                     "query": { "type": "string", "maxLength": 100 },
@@ -37,7 +45,7 @@ pub(crate) fn defs() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "taskdock_get_knowledge_document",
-            description: "读取单个知识文档正文（可分段）。需要该文档所属知识库的 knowledge.read 授权。",
+            description: "读取单个知识文档正文（可分段）。需要该文档所属知识库的授权：全局授权覆盖全局库，项目私有库还要求该项目 Grant，或显式知识库级授权。",
             input_schema: schema(
                 json!({
                     "document_id": { "type": "string" },
@@ -57,17 +65,93 @@ fn global_read(ctx: &ToolCtx) -> Result<bool, ToolError> {
         .map_err(ToolError::Failed)
 }
 
-fn granted_kb_ids(ctx: &ToolCtx) -> Result<Vec<String>, ToolError> {
+/// 是否持有任意 `knowledge.read`（全局或知识库级）；用于区分「完全没授权」
+/// 与「有授权但作用域内没有可读库」——前者一律拒绝，后者返回空结果。
+fn has_any_read(ctx: &ToolCtx) -> Result<bool, ToolError> {
     ctx.db
         .with_read(|conn| {
-            let grants = permissions::list_in_conn(conn, &ctx.agent.row_id)?;
-            Ok(grants
-                .into_iter()
-                .filter(|g| g.capability == "knowledge.read" && !g.resource_id.is_empty())
-                .map(|g| g.resource_id)
-                .collect())
+            let n: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM mcp_agent_capabilities \
+                 WHERE agent_row_id = ?1 AND capability = 'knowledge.read'",
+                [&ctx.agent.row_id],
+                |r| r.get(0),
+            )?;
+            Ok(n > 0)
         })
         .map_err(ToolError::Failed)
+}
+
+/// 知识库归属：全局 / 某项目 / 未归属（项目已删除）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KbOwner<'a> {
+    Global,
+    Project(&'a str),
+    Orphaned,
+}
+
+fn kb_owner<'a>(kind: &str, project_id: Option<&'a str>, workspace_id: Option<&'a str>) -> KbOwner<'a> {
+    let bound = project_id.or(workspace_id);
+    match (kind, bound) {
+        ("personal", None) => KbOwner::Global,
+        (_, Some(project)) => KbOwner::Project(project),
+        // `project`/`workspace` 类型但绑定字段为空：原项目已删除，必须显示为未归属，
+        // 绝不能当成全局库（否则全局授权会静默扩大到一个已失去归属的库）。
+        _ => KbOwner::Orphaned,
+    }
+}
+
+/// 该知识库上是否有**显式**的知识库级授权。
+///
+/// 不能用 `permissions::has()`：它把 `resource_id=''` 的全局授权也算命中，
+/// 会让全局授权被误判成「逐库授权」，从而绕过项目归属判定。
+fn has_kb_grant(conn: &Connection, agent_row_id: &str, kb_id: &str) -> crate::error::AppResult<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM mcp_agent_capabilities \
+         WHERE agent_row_id = ?1 AND capability = 'knowledge.read' AND resource_id = ?2",
+        rusqlite::params![agent_row_id, kb_id],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}
+
+/// 单库可读判定（列表 / 搜索 / 详情共用同一实现）。
+///
+/// 返回 `None` 表示不可读；`Some(label)` 描述命中哪一层授权，便于列表展示来源。
+fn kb_access<'a>(
+    conn: &Connection,
+    ctx: &ToolCtx,
+    kb_id: &str,
+    kind: &str,
+    project_id: Option<&'a str>,
+    workspace_id: Option<&'a str>,
+) -> crate::error::AppResult<Option<&'static str>> {
+    // 1) 知识库级授权：显式指向该库，与项目 Grant 独立。
+    if has_kb_grant(conn, &ctx.agent.row_id, kb_id)? {
+        return Ok(Some("knowledge_base"));
+    }
+    // 2) 全局授权：只覆盖全局库；项目私有库还需项目 Grant；未归属库不可读。
+    if !permissions::has_global(conn, &ctx.agent.row_id, Capability::KnowledgeRead)? {
+        return Ok(None);
+    }
+    match kb_owner(kind, project_id, workspace_id) {
+        KbOwner::Global => Ok(Some("global")),
+        KbOwner::Orphaned => Ok(None),
+        KbOwner::Project(project) => {
+            // readonly 维持既有全局只读语义（不逐项目授权）；project_rw 必须持有该项目 Grant。
+            if crate::agent_access::permissions::ensure_project_grant(
+                conn,
+                &ctx.agent.row_id,
+                project,
+                ctx.agent.scope,
+            )
+            .is_ok()
+            {
+                Ok(Some("project"))
+            } else {
+                Ok(None)
+            }
+        }
+    }
 }
 
 fn kb_name(conn: &rusqlite::Connection, kb_id: &str) -> crate::error::AppResult<Option<String>> {
@@ -78,6 +162,34 @@ fn kb_name(conn: &rusqlite::Connection, kb_id: &str) -> crate::error::AppResult<
     .map_err(AppError::from)
 }
 
+/// 当前 Agent 可读的知识库 ID 集合（搜索默认范围）。
+fn visible_kb_ids(ctx: &ToolCtx) -> Result<Vec<String>, ToolError> {
+    ctx.db
+        .with_read(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, kind, project_id, workspace_id FROM knowledge_bases \
+                 ORDER BY favorite DESC, updated_at DESC",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, kind, project, workspace) = row?;
+                if kb_access(conn, ctx, &id, &kind, project.as_deref(), workspace.as_deref())?.is_some() {
+                    out.push(id);
+                }
+            }
+            Ok(out)
+        })
+        .map_err(ToolError::Failed)
+}
+
 pub(crate) fn call(
     ctx: &ToolCtx,
     name: &str,
@@ -86,6 +198,7 @@ pub(crate) fn call(
 ) -> Result<Option<CallOutcome>, ToolError> {
     match name {
         "taskdock_list_knowledge_bases" => {
+            // 列表必须持有全局授权：知识库级授权只放行单库，不能用来枚举库清单。
             if !global_read(ctx)? {
                 return Err(ToolError::Authz(
                     "未授权 knowledge.read 能力（列表需要全局知识库读取）".into(),
@@ -101,19 +214,45 @@ pub(crate) fn call(
                          FROM knowledge_bases kb ORDER BY kb.favorite DESC, kb.updated_at DESC",
                     )?;
                     let rows = stmt.query_map([], |r| {
-                        Ok(json!({
-                            "id": r.get::<_, String>(0)?,
-                            "name": r.get::<_, String>(1)?,
-                            "description": r.get::<_, String>(2)?,
-                            "kind": r.get::<_, String>(3)?,
-                            "projectId": r.get::<_, Option<String>>(4)?,
-                            "workspaceId": r.get::<_, Option<String>>(5)?,
-                            "documentCount": r.get::<_, i64>(6)?,
-                            "indexedCount": r.get::<_, i64>(7)?,
-                            "access": "global"
-                        }))
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, String>(3)?,
+                            r.get::<_, Option<String>>(4)?,
+                            r.get::<_, Option<String>>(5)?,
+                            r.get::<_, i64>(6)?,
+                            r.get::<_, i64>(7)?,
+                        ))
                     })?;
-                    rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+                    let mut items = Vec::new();
+                    for row in rows {
+                        let (id, name, description, kind, project_id, workspace_id, docs, indexed) = row?;
+                        let access = match kb_access(
+                            conn,
+                            ctx,
+                            &id,
+                            &kind,
+                            project_id.as_deref(),
+                            workspace_id.as_deref(),
+                        )? {
+                            Some(access) => access,
+                            // 未授权的库连存在性都不返回。
+                            None => continue,
+                        };
+                        items.push(json!({
+                            "id": id,
+                            "name": name,
+                            "description": description,
+                            "kind": kind,
+                            "projectId": project_id,
+                            "workspaceId": workspace_id,
+                            "documentCount": docs,
+                            "indexedCount": indexed,
+                            "access": access,
+                        }));
+                    }
+                    Ok(items)
                 })
                 .map_err(ToolError::Failed)?;
             Ok(Some(outcome(
@@ -137,30 +276,42 @@ pub(crate) fn call(
                         .collect()
                 })
                 .unwrap_or_default();
-            let global = global_read(ctx)?;
-            let allowed = if global {
-                requested
+            // 授权范围由后端统一计算：请求里出现无权库时按「不在授权范围内」处理，
+            // 不区分「不存在」与「无权」，也不依赖前端过滤。
+            if !has_any_read(ctx)? {
+                return Err(ToolError::Authz(
+                    "未授权 knowledge.read 能力（全局或知识库级）".into(),
+                ));
+            }
+            let visible = visible_kb_ids(ctx)?;
+            if visible.is_empty() {
+                // 授权存在但当前作用域没有任何可读库：返回空页，不把「无可读库」
+                // 伪装成授权失败，也绝不用空数组表示「搜索全部」。
+                return Ok(Some(outcome(
+                    json!({
+                        "query": query,
+                        "total": 0,
+                        "hits": [],
+                        "note": "当前授权范围内没有可读取的知识库。"
+                    }),
+                    "knowledge_document",
+                    String::new(),
+                    None,
+                )));
+            }
+            let allowed: Vec<String> = if requested.is_empty() {
+                visible
             } else {
-                let grants = granted_kb_ids(ctx)?;
-                if grants.is_empty() {
+                let filtered: Vec<String> = requested
+                    .into_iter()
+                    .filter(|id| visible.iter().any(|v| v == id))
+                    .collect();
+                if filtered.is_empty() {
                     return Err(ToolError::Authz(
-                        "未授权 knowledge.read 能力（需要全局或知识库级授权）".into(),
+                        "请求的知识库不在授权范围内".into(),
                     ));
                 }
-                if requested.is_empty() {
-                    grants
-                } else {
-                    let filtered: Vec<String> = requested
-                        .into_iter()
-                        .filter(|id| grants.contains(id))
-                        .collect();
-                    if filtered.is_empty() {
-                        return Err(ToolError::Authz(
-                            "请求的知识库不在授权范围内".into(),
-                        ));
-                    }
-                    filtered
-                }
+                filtered
             };
             let page = ctx
                 .db
@@ -213,16 +364,21 @@ pub(crate) fn call(
                 .db
                 .with_read(|conn| {
                     conn.query_row(
-                        "SELECT kb_id, title, source_kind, source_path, content \
-                         FROM knowledge_documents WHERE id=?1",
+                        "SELECT d.kb_id, kb.kind, kb.project_id, kb.workspace_id, \
+                                d.title, d.source_kind, d.source_path, d.content \
+                         FROM knowledge_documents d JOIN knowledge_bases kb ON kb.id = d.kb_id \
+                         WHERE d.id=?1",
                         [&document_id],
                         |r| {
                             Ok((
                                 r.get::<_, String>(0)?,
                                 r.get::<_, String>(1)?,
-                                r.get::<_, String>(2)?,
+                                r.get::<_, Option<String>>(2)?,
                                 r.get::<_, Option<String>>(3)?,
                                 r.get::<_, String>(4)?,
+                                r.get::<_, String>(5)?,
+                                r.get::<_, Option<String>>(6)?,
+                                r.get::<_, String>(7)?,
                             ))
                         },
                     )
@@ -230,24 +386,25 @@ pub(crate) fn call(
                     .map_err(AppError::from)
                 })
                 .map_err(ToolError::Failed)?;
-            let Some((kb_id, title, source_kind, source_path, content)) = row else {
+            let Some((kb_id, kind, kb_project, kb_workspace, title, source_kind, source_path, content)) =
+                row
+            else {
                 return Err(ToolError::Authz(UNAVAILABLE.into()));
             };
             let allowed = ctx
                 .db
                 .with_read(|conn| {
-                    if permissions::has_global(conn, &ctx.agent.row_id, Capability::KnowledgeRead)? {
-                        return Ok(true);
-                    }
-                    permissions::has(
+                    kb_access(
                         conn,
-                        &ctx.agent.row_id,
-                        Capability::KnowledgeRead,
+                        ctx,
                         &kb_id,
+                        &kind,
+                        kb_project.as_deref(),
+                        kb_workspace.as_deref(),
                     )
                 })
                 .map_err(ToolError::Failed)?;
-            if !allowed {
+            if allowed.is_none() {
                 return Err(ToolError::Authz(UNAVAILABLE.into()));
             }
             let chars: Vec<char> = content.chars().collect();
