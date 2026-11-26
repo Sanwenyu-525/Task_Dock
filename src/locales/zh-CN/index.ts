@@ -3738,6 +3738,7 @@ export const zhCN = {
   "workbench.createProject": "新建项目",
   "workbench.openCollection": "收集内容",
   "workbench.searchPlaceholder": "搜索任务、项目、资源或输入指令…",
+  "workbench.searchPlaceholderProject": "搜索当前项目内的任务、文件、现场与规划…",
   "workbench.searchHint": "Ctrl+Shift+F",
   "workbench.statusAgentSessions": "Agent {count} 个会话",
   "workbench.statusDiskFree": "{volume} 剩余 {free}",

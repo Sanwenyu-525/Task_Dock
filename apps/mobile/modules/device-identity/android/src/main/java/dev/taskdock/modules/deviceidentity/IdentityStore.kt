@@ -73,7 +73,8 @@ internal class IdentityStore(context: Context) {
       if (seed.size != Ed25519Ops.SEED_BYTES) {
         throw IdentityStorageException("身份 seed 长度非法")
       }
-      val derivedPublic = Ed25519Ops.fromSeed(seed).publicKey
+      // 只推导公钥：不调用 fromSeed()，避免产生无法清零的 seed 副本。
+      val derivedPublic = Ed25519Ops.derivePublicKey(seed)
       val expectedPublic = Ed25519Ops.decodeBase64(record.publicKeyBase64)
       if (expectedPublic == null || !derivedPublic.contentEquals(expectedPublic)) {
         throw IdentityStorageException("身份密钥与公钥不匹配，已拒绝签名")

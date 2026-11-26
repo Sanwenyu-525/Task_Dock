@@ -42,6 +42,7 @@ pub mod commit;
 pub mod classify;
 pub mod codes;
 pub mod names;
+pub mod observe;
 pub mod payload;
 pub mod stage;
 pub mod text;

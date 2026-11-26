@@ -65,6 +65,7 @@ globalSearch(
   `shelf_project_links`（暂存）、`planning_projects.workspace_project_id`（规划根）；
   其余分类不返回（后端 `SCOPE_CATEGORIES` 收敛，前端同步隐藏分类按钮）。空串/未知 id
   分别按「无作用域」和「空结果」处理，不按标题猜测归属，也不回退成全局搜索。
+  弹窗内「搜索全部」只临时放宽并保留默认作用域，可直接点「仅当前项目」收回，关窗后自动恢复。
 
 ## 4. 搜索结果结构（serde snake_case，前端逐字段镜像）
 

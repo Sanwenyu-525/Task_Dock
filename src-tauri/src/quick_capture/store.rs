@@ -86,6 +86,9 @@ pub struct CaptureState {
     pub draft: Option<CaptureDraft>,
     pub last_type: String,
     pub inbox_count: u32,
+    /// 收集箱全部条目数（含已处理/已转任务），供列表「全部」计数使用：
+    /// 列表是分页的，前端不能拿已加载条数冒充总数。
+    pub total_count: u32,
 }
 
 /// 提交入参（前端每次打开窗口生成一个 `client_id`，重试复用同一个）。
@@ -417,10 +420,15 @@ pub fn state(db: &Db) -> AppResult<CaptureState> {
         )?;
         Ok::<_, AppError>(n.max(0) as u32)
     })?;
+    let total_count = db.with_read(|conn| {
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM quick_capture_items", [], |r| r.get(0))?;
+        Ok::<_, AppError>(n.max(0) as u32)
+    })?;
     Ok(CaptureState {
         draft,
         last_type: last_type(db),
         inbox_count,
+        total_count,
     })
 }
 

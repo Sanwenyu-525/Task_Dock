@@ -32,14 +32,44 @@ const bridgeMocks = vi.hoisted(() => ({
   fsJobCancel: vi.fn(),
   isFileJobTerminal: vi.fn(() => true),
   onRecycleJobProgress: vi.fn(async () => () => {}),
+  // 外部 OS 拖入的通用载荷通道（浏览器图片/虚拟文件）。
+  dragPayloadCommitFolder: vi.fn(),
+  dragPayloadDiscard: vi.fn(async () => true),
+  shelfDownloadImageToFolder: vi.fn(),
+  shelfDownloadFileToFolder: vi.fn(),
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);
-vi.mock("../../hooks/useLocale", () => ({
-  useLocale: () => ({ t: (k: string) => k, locale: "zh-CN" }),
-}));
+
+/** 捕获面板注册的外部拖入消费者，直接驱动 onPayload（物理 OLE 无法在 jsdom 复现）。 */
+const dropConsumer = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("../../lib/fileDrop", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/fileDrop")>();
+  return {
+    ...actual,
+    registerFileDropConsumer: (consumer: unknown) => {
+      dropConsumer.current = consumer;
+      return () => {
+        dropConsumer.current = null;
+      };
+    },
+  };
+});
+vi.mock("../../hooks/useLocale", () => {
+  // `t` 必须是稳定引用：面板里多个 effect 把它放进依赖数组，
+  // 每次渲染换新函数会让 effect 重跑并清空落点提示（真实 hook 用 useCallback）。
+  const t = (k: string) => k;
+  return { useLocale: () => ({ t, locale: "zh-CN" }) };
+});
 // 行内 pointerdown/hover 计算由协调器直接驱动，面板 UI 用桩即可。
-vi.mock("./FilePane", () => ({ default: () => <div data-testid="stub-pane" /> }));
+// 同时记录属性：外部拖入的落点提示（dropHint）必须在松手前传到对应窗格。
+const paneProps = vi.hoisted(() => ({ current: [] as Record<string, unknown>[] }));
+vi.mock("./FilePane", () => ({
+  default: (props: Record<string, unknown>) => {
+    paneProps.current.push(props);
+    return <div data-testid="stub-pane" />;
+  },
+}));
 
 import FilesWorkspacePanel from "./FilesWorkspacePanel";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -148,6 +178,7 @@ function expectNoFileIpc(): void {
 
 beforeEach(() => {
   Object.values(bridgeMocks).forEach((fn) => vi.mocked(fn).mockClear());
+  paneProps.current.length = 0;
   bridgeMocks.fsCopyJobStart.mockResolvedValue(jobSnapshot("copy"));
   bridgeMocks.fsMoveJobStart.mockResolvedValue(jobSnapshot("move"));
   bridgeMocks.fsJobReport.mockResolvedValue(report);
@@ -432,5 +463,214 @@ describe("剪切链路（FW-FILE-004）", () => {
       // 报告只确认 SOURCE_FILE 成功：b.txt 未确认，必须保留。
       expect(clip?.paths).toEqual([`${SRC}\b.txt`]);
     });
+  });
+});
+
+describe("外部拖入载荷：网页图片与暂存字节都能写进窗格目录", () => {
+  function mountPaneHit(): { restore: () => void } {
+    const el = document.createElement("div");
+    el.dataset.fwPaneId = "pane-2";
+    document.body.appendChild(el);
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => el;
+    return {
+      restore: () => {
+        document.elementFromPoint = original;
+        el.remove();
+      },
+    };
+  }
+
+  it("网页图片（无扩展名 CDN 地址）→ 下载到当前目录，不按链接拒绝", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    bridgeMocks.shelfDownloadImageToFolder.mockResolvedValue(report);
+
+    const hit = mountPaneHit();
+    const url = "https://files.oaiusercontent.com/file-abc123?se=2026";
+    try {
+      act(() => {
+        (
+          dropConsumer.current as {
+            onPayload: (
+              payload: Record<string, unknown>,
+              point: { x: number; y: number },
+              meta: Record<string, unknown>,
+            ) => void;
+          }
+        ).onPayload(
+          { kind: "url", url, isImage: true },
+          { x: 10, y: 10 },
+          { operationId: "op-img-url", failures: [], skipped: 0 },
+        );
+      });
+
+      await waitFor(() =>
+        expect(bridgeMocks.shelfDownloadImageToFolder).toHaveBeenCalledWith(DST, url),
+      );
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+      expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalled();
+      expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    } finally {
+      hit.restore();
+    }
+  });
+
+  it("图片字节 → 只传 operationId 提交到当前目录", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    bridgeMocks.dragPayloadCommitFolder.mockResolvedValue(report);
+
+    const hit = mountPaneHit();
+    try {
+      act(() => {
+        (
+          dropConsumer.current as {
+            onPayload: (
+              payload: Record<string, unknown>,
+              point: { x: number; y: number },
+              meta: Record<string, unknown>,
+            ) => void;
+          }
+        ).onPayload(
+          { kind: "image", count: 1, items: [{ name: "a.png", size: 1, itemKind: "image" }] },
+          { x: 10, y: 10 },
+          { operationId: "op-img", failures: [], skipped: 0 },
+        );
+      });
+
+      await waitFor(() =>
+        expect(bridgeMocks.dragPayloadCommitFolder).toHaveBeenCalledWith("op-img", DST),
+      );
+      expect(bridgeMocks.shelfDownloadImageToFolder).not.toHaveBeenCalled();
+      // 会话被提交命令消费，不能再 discard（否则会丢内容/重复释放）。
+      expect(bridgeMocks.dragPayloadDiscard).not.toHaveBeenCalled();
+    } finally {
+      hit.restore();
+    }
+  });
+});
+
+const FOLDER = "D:\\dst\\子目录";
+
+/** 让 elementFromPoint 返回「窗格里的一个目录行」（与真实 DOM 标记一致）。 */
+function mountFolderRow(): { restore: () => void } {
+  const pane = document.createElement("div");
+  pane.dataset.fwPaneId = "pane-2";
+  const row = document.createElement("div");
+  row.dataset.fwPath = FOLDER;
+  row.dataset.fwKind = "dir";
+  pane.appendChild(row);
+  document.body.appendChild(pane);
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => row;
+  return {
+    restore: () => {
+      document.elementFromPoint = original;
+      pane.remove();
+    },
+  };
+}
+
+type DropConsumer = {
+  onEnter: (p: { x: number; y: number }) => void;
+  onOver: (p: { x: number; y: number }) => void;
+  onDrop: (paths: string[], p: { x: number; y: number }) => void;
+  onPayload: (
+    payload: Record<string, unknown>,
+    point: { x: number; y: number },
+    meta: Record<string, unknown>,
+  ) => void;
+};
+
+function lastPaneProps(paneId: string): Record<string, unknown> | undefined {
+  const hits = paneProps.current.filter((p) => p.paneId === paneId);
+  return hits[hits.length - 1];
+}
+
+describe("外部拖入：鼠标下的子文件夹是独立落点", () => {
+  it("悬停目录行即高亮该行（dropHint.path），不是整片窗格", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const hit = mountFolderRow();
+    try {
+      act(() => {
+        (dropConsumer.current as DropConsumer).onEnter({ x: 10, y: 10 });
+      });
+      const props = lastPaneProps("pane-2");
+      expect(props?.dropHint).toMatchObject({ type: "folder", path: FOLDER });
+    } finally {
+      hit.restore();
+    }
+  });
+
+  it("本地文件落到目录行：目标目录就是该子目录，不是窗格当前目录", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    const hit = mountFolderRow();
+    try {
+      act(() => {
+        (dropConsumer.current as DropConsumer).onDrop([SOURCE_FILE], { x: 10, y: 10 });
+      });
+      await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+      const [, targetDir] = bridgeMocks.fsCopyJobStart.mock.calls[0];
+      expect(targetDir).toBe(FOLDER);
+    } finally {
+      hit.restore();
+    }
+  });
+
+  it("明确文件链接落到目录行：下载到该子目录（不走图片下载器）", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    bridgeMocks.shelfDownloadFileToFolder.mockResolvedValue(report);
+    const hit = mountFolderRow();
+    const url = "https://files.example/季度报告.pdf?token=1";
+    try {
+      act(() => {
+        (dropConsumer.current as DropConsumer).onPayload(
+          { kind: "url", url, isImage: false, isFile: true },
+          { x: 10, y: 10 },
+          { operationId: "op-file-url", failures: [], skipped: 0 },
+        );
+      });
+      await waitFor(() =>
+        expect(bridgeMocks.shelfDownloadFileToFolder).toHaveBeenCalledWith(FOLDER, url),
+      );
+      expect(bridgeMocks.shelfDownloadImageToFolder).not.toHaveBeenCalled();
+      expect(bridgeMocks.dragPayloadCommitFolder).not.toHaveBeenCalled();
+      expect(bridgeMocks.dragPayloadDiscard).toHaveBeenCalled();
+    } finally {
+      hit.restore();
+    }
+  });
+
+  it("网页图片落到目录行：保存进该子目录", async () => {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    await waitFor(() => expect(dropConsumer.current).toBeTruthy());
+    bridgeMocks.shelfDownloadImageToFolder.mockResolvedValue(report);
+    const hit = mountFolderRow();
+    const url = "https://files.oaiusercontent.com/file-abc?se=1";
+    try {
+      act(() => {
+        (dropConsumer.current as DropConsumer).onPayload(
+          { kind: "url", url, isImage: true, isFile: false },
+          { x: 10, y: 10 },
+          { operationId: "op-img-url", failures: [], skipped: 0 },
+        );
+      });
+      await waitFor(() =>
+        expect(bridgeMocks.shelfDownloadImageToFolder).toHaveBeenCalledWith(FOLDER, url),
+      );
+      expect(bridgeMocks.shelfDownloadFileToFolder).not.toHaveBeenCalled();
+    } finally {
+      hit.restore();
+    }
   });
 });

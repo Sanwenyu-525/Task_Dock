@@ -119,6 +119,8 @@ interface GlobalSearchState {
    * 关窗后下一次打开仍按当前 Profile 收敛。
    */
   suspendScope: () => void;
+  /** 恢复默认项目作用域（弹窗「仅当前项目」）；无默认作用域时为空操作。 */
+  resumeScope: () => void;
   retry: () => void;
   moveActive: (delta: number) => void;
   setActiveIndex: (i: number) => void;
@@ -329,6 +331,15 @@ export const useGlobalSearchStore = create<GlobalSearchState>((set, get) => ({
       activeIndex: 0,
     });
     if (current.open && current.query.trim()) void get().retry();
+  },
+
+  resumeScope: () => {
+    const current = get();
+    if (current.scopeProjectId !== null || current.scopeDefaultProjectId === null) return;
+    get().setScopeProject(
+      current.scopeDefaultProjectId,
+      current.scopeDefaultProjectName,
+    );
   },
 
   retry: async () => {

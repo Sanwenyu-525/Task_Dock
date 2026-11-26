@@ -229,6 +229,16 @@
     outline-offset: 1px;
   }
 
+  /* 「搜索全部」后的回退条：说明当前已放宽到全局，并允许一键收回项目范围。 */
+  .gs-scope-muted {
+    border-style: dashed;
+    background: transparent;
+  }
+
+  .gs-scope-muted .gs-scope-icon {
+    color: var(--text-secondary);
+  }
+
   /* 结果区 */
   .gs-body {
     flex: 1;

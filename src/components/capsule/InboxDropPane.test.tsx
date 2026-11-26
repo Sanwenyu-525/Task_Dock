@@ -32,6 +32,8 @@ const openDialog = vi.fn();
 // 原生桥（通用拖入）通道：提交/放弃都只传 operationId。
 const commitPayloadShelf = vi.fn();
 const commitPayloadDirectory = vi.fn();
+const downloadImageToFolder = vi.fn();
+const downloadFileToFolder = vi.fn();
 const discardPayload = vi.fn();
 
 // 导航结果可控：默认成功并执行 after；个别用例模拟被未保存草稿阻止。
@@ -110,6 +112,8 @@ vi.mock("../../lib/bridge", () => ({
   // 通用拖入：前端只传 operationId（内容留在后端暂存区）。
   dragPayloadCommitShelf: (...a: unknown[]) => commitPayloadShelf(...a),
   dragPayloadCommitDirectory: (...a: unknown[]) => commitPayloadDirectory(...a),
+  shelfDownloadImageToFolder: (...a: unknown[]) => downloadImageToFolder(...a),
+  shelfDownloadFileToFolder: (...a: unknown[]) => downloadFileToFolder(...a),
   dragPayloadDiscard: (...a: unknown[]) => discardPayload(...a),
   dragBridgeStatus: async () => ({
     active: true,
@@ -272,6 +276,8 @@ beforeEach(() => {
   bridgeHandlers.clear();
   commitPayloadShelf.mockReset();
   commitPayloadDirectory.mockReset();
+  downloadImageToFolder.mockReset();
+  downloadFileToFolder.mockReset();
   discardPayload.mockReset();
   discardPayload.mockResolvedValue(true);
   dropTargets.mockReset();
@@ -2133,6 +2139,91 @@ describe("InboxDropPane 重试失败项（W4）", () => {
     expect(commitPayloadDirectory.mock.calls[0][1]).toBe("op-3");
     expect(dropToDirectory).not.toHaveBeenCalled();
     expect(discardPayload).not.toHaveBeenCalled();
+    document.elementFromPoint = original;
+  });
+
+  it("原生桥：网页图片落在目录卡片 → 下载一次再保存，不按链接拒绝", async () => {
+    dropTargets.mockResolvedValue([target()]);
+    downloadImageToFolder.mockResolvedValue(report({ entries: [] }));
+    const { container } = render(<InboxDropPane />);
+    await screen.findByText("工作资料");
+    await waitBridgeReady();
+
+    const card = container.querySelector('[data-drop-target="t1"]') as HTMLElement;
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => card;
+
+    const url = "https://files.oaiusercontent.com/file-abc123?se=2026";
+    // 分类层已按 HTML 的 <img> 标成 isImage；探针据此给出「可投递」承诺，
+    // 松手后走下载而不是「链接不能进目录」。
+    const probe = {
+      kind: "url",
+      count: 1,
+      canShelf: true,
+      canDirectory: true,
+      formats: ["HTML Format", "text/uri-list"],
+    };
+    emitBridge(BRIDGE_PROBE, { phase: "enter", point: { x: 20, y: 20 }, probe });
+    emitBridge(BRIDGE_ACCEPTED, {
+      operationId: "op-img-url",
+      point: { x: 20, y: 20 },
+      probe,
+    });
+    emitBridge(BRIDGE_PAYLOAD, {
+      operationId: "op-img-url",
+      point: { x: 20, y: 20 },
+      payload: { kind: "url", url, isImage: true },
+      failures: [],
+      skipped: 0,
+    });
+
+    await waitFor(() =>
+      expect(downloadImageToFolder).toHaveBeenCalledWith("D:\\Work", url),
+    );
+    expect(discardPayload.mock.calls[0][0]).toBe("op-img-url");
+    expect(commitPayloadDirectory).not.toHaveBeenCalled();
+    expect(dropToDirectory).not.toHaveBeenCalled();
+    document.elementFromPoint = original;
+  });
+
+  it("原生桥：明确文件链接落在目录卡片 → 下载文件，不按链接拒绝", async () => {
+    dropTargets.mockResolvedValue([target()]);
+    downloadFileToFolder.mockResolvedValue(report({ entries: [] }));
+    const { container } = render(<InboxDropPane />);
+    await screen.findByText("工作资料");
+    await waitBridgeReady();
+
+    const card = container.querySelector('[data-drop-target="t1"]') as HTMLElement;
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => card;
+
+    const url = "https://files.example/季度报告.pdf?token=1";
+    const probe = {
+      kind: "url",
+      count: 1,
+      canShelf: true,
+      canDirectory: true,
+      formats: ["text/uri-list"],
+    };
+    emitBridge(BRIDGE_PROBE, { phase: "enter", point: { x: 20, y: 20 }, probe });
+    emitBridge(BRIDGE_ACCEPTED, {
+      operationId: "op-file-url",
+      point: { x: 20, y: 20 },
+      probe,
+    });
+    emitBridge(BRIDGE_PAYLOAD, {
+      operationId: "op-file-url",
+      point: { x: 20, y: 20 },
+      payload: { kind: "url", url, isImage: false, isFile: true },
+      failures: [],
+      skipped: 0,
+    });
+
+    await waitFor(() => expect(downloadFileToFolder).toHaveBeenCalledWith("D:\\Work", url));
+    // 图片下载器不能被误用（后缀/响应校验不同）。
+    expect(downloadImageToFolder).not.toHaveBeenCalled();
+    expect(discardPayload.mock.calls[0][0]).toBe("op-file-url");
+    expect(commitPayloadDirectory).not.toHaveBeenCalled();
     document.elementFromPoint = original;
   });
 

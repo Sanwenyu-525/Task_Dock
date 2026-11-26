@@ -10,6 +10,7 @@ import { newId } from "../lib/id";
 
 import { moveAttachmentsOwnerInTx } from "./attachments";
 import { getDatabase } from "./database";
+import { withLocalWrite } from "./localWrite";
 import { buildTask, insertTaskInTx } from "./tasks";
 
 /** 与桌面端 quick_capture::store::MAX_CONTENT 一致（按 Unicode 码点计数）。 */
@@ -112,9 +113,14 @@ export async function addCapture(
 ): Promise<AddCaptureResult> {
   const db = getDatabase();
   let outcome: { capture: Capture; duplicated: boolean } | null = null;
-  await db.withTransactionAsync(async () => {
-    outcome = await insertCaptureInTx(db, { content, clientId }, Date.now());
-  });
+  await withLocalWrite(
+    db,
+    async () => {
+      outcome = await insertCaptureInTx(db, { content, clientId }, Date.now());
+    },
+    // 幂等命中不产生新行：不触发自动同步（否则重复保存会反复发无用请求）
+    { changed: () => Boolean(outcome) && !outcome!.duplicated },
+  );
   if (!outcome) return { capture: null, duplicated: false };
   const result: { capture: Capture; duplicated: boolean } = outcome;
   return { capture: result.capture, duplicated: result.duplicated };
@@ -123,21 +129,27 @@ export async function addCapture(
 export async function deleteCapture(id: string): Promise<void> {
   const db = getDatabase();
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
-    // 在事务内读取 server_rev：base_rev 必须与本次软删除来自同一快照
-    const current = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
-      "SELECT server_rev, deleted_at FROM captures WHERE id = ?",
-      [id],
-    );
-    if (!current || current.deleted_at != null) return;
+  let changed = false;
+  await withLocalWrite(
+    db,
+    async () => {
+      // 在事务内读取 server_rev：base_rev 必须与本次软删除来自同一快照
+      const current = await db.getFirstAsync<{ server_rev: number; deleted_at: number | null }>(
+        "SELECT server_rev, deleted_at FROM captures WHERE id = ?",
+        [id],
+      );
+      if (!current || current.deleted_at != null) return;
 
-    await db.runAsync(`UPDATE captures SET deleted_at = ?, rev = rev + 1 WHERE id = ?`, [now, id]);
-    await db.runAsync(
-      `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [newId("op"), "capture", id, current.server_rev, JSON.stringify({ type: "delete" }), now],
-    );
-  });
+      await db.runAsync(`UPDATE captures SET deleted_at = ?, rev = rev + 1 WHERE id = ?`, [now, id]);
+      await db.runAsync(
+        `INSERT INTO outbox (op_id, entity, target_id, base_rev, payload, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [newId("op"), "capture", id, current.server_rev, JSON.stringify({ type: "delete" }), now],
+      );
+      changed = true;
+    },
+    { changed: () => changed },
+  );
 }
 
 /** 收集箱 → 任务：建任务与删条目在同一事务内，不会出现「两边都在」的中间态 */
@@ -154,7 +166,7 @@ export async function promoteCapture(id: string): Promise<string | null> {
   const title = firstLine.length > 60 ? `${firstLine.slice(0, 60)}…` : firstLine;
   const task = buildTask({ title: title || "未命名任务", description: row.content }, now);
 
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     await insertTaskInTx(db, task, now);
     // 附件跟着条目走：只改归属，不复制文件、不重建记录（转任务后原图仍可打开/发送）
     await moveAttachmentsOwnerInTx(db, { entity: "capture", id }, { entity: "task", id: task.id });

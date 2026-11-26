@@ -7,6 +7,7 @@ import type { NewTaskInput, Priority, Task, TaskStatus } from "../domain/types";
 import { newId } from "../lib/id";
 
 import { getDatabase } from "./database";
+import { withLocalWrite } from "./localWrite";
 import { clampPriority, mapTaskRow, TASK_COLUMNS, type TaskDbRow } from "./taskRows";
 
 export { updateTask } from "./taskUpdate";
@@ -145,7 +146,7 @@ export async function createTask(input: NewTaskInput): Promise<Task> {
   const db = getDatabase();
   const now = Date.now();
   const task = buildTask(input, now);
-  await db.withTransactionAsync(() => insertTaskInTx(db, task, now));
+  await withLocalWrite(db, () => insertTaskInTx(db, task, now));
   return task;
 }
 
@@ -186,7 +187,7 @@ export async function toggleTask(id: string): Promise<ToggleOutcome> {
         const nextRemind =
           current.remindAt == null ? null : offset != null ? nextDue - offset : nextDue;
 
-        await db.withTransactionAsync(async () => {
+        await withLocalWrite(db, async () => {
           // rev 自增：与桌面端一致，每次写入推进版本号，供后续同步判定冲突
           await db.runAsync(
             `UPDATE tasks SET due_at = ?, remind_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`,
@@ -219,7 +220,7 @@ export async function toggleTask(id: string): Promise<ToggleOutcome> {
   const nextStatus: TaskStatus = current.status === "pending" ? "completed" : "pending";
   const completedAt = nextStatus === "completed" ? now : null;
 
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     await db.runAsync(
       `UPDATE tasks SET status = ?, completed_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`,
       [nextStatus, completedAt, now, id],
@@ -244,7 +245,7 @@ export async function deleteTask(id: string): Promise<void> {
   if (!current) return;
 
   const now = Date.now();
-  await db.withTransactionAsync(async () => {
+  await withLocalWrite(db, async () => {
     await db.runAsync(
       `UPDATE tasks SET deleted_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`,
       [now, now, id],

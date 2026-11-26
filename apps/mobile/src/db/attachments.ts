@@ -296,6 +296,62 @@ export async function setAttachmentTransferState(
   );
 }
 
+/**
+ * 抢占上传权：只有 pending / failed 能进入 uploading。
+ *
+ * 返回 false 表示别的任务已经接管（uploading）或已经送达（sent）：
+ * 调用方必须跳过，不能重复创建远程文件。这是一层数据库级互斥，
+ * 与内存中的协调器互补——进程内并发靠协调器，状态本身也不允许回退。
+ */
+export async function beginAttachmentUpload(id: string): Promise<boolean> {
+  const db = getDatabase();
+  const result = await db.runAsync(
+    `UPDATE attachments
+        SET transfer_state = 'uploading', transfer_error = NULL, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL AND transfer_state IN ('pending', 'failed')`,
+    [Date.now(), id],
+  );
+  return result.changes > 0;
+}
+
+/** 记录本轮创建的远端文件 ID：进程中断后重试可据此对账，避免重复上传。 */
+export async function recordAttachmentRemoteFile(id: string, remoteFileId: string): Promise<void> {
+  const db = getDatabase();
+  await db.runAsync(
+    `UPDATE attachments SET remote_file_id = ?, updated_at = ?
+      WHERE id = ? AND transfer_state = 'uploading'`,
+    [remoteFileId, Date.now(), id],
+  );
+}
+
+/** 只在 uploading 时落 sent：已送达的附件不能被另一个任务改回 uploading/失败。 */
+export async function markAttachmentSent(
+  id: string,
+  remoteFileId: string | null,
+): Promise<boolean> {
+  const db = getDatabase();
+  const result = await db.runAsync(
+    `UPDATE attachments
+        SET transfer_state = 'sent', transfer_error = NULL,
+            remote_file_id = COALESCE(?, remote_file_id), updated_at = ?
+      WHERE id = ? AND transfer_state = 'uploading'`,
+    [remoteFileId, Date.now(), id],
+  );
+  return result.changes > 0;
+}
+
+/** 只在 uploading 时落 failed；已被其他任务结算的状态保持不变。 */
+export async function markAttachmentFailed(id: string, error: string): Promise<boolean> {
+  const db = getDatabase();
+  const result = await db.runAsync(
+    `UPDATE attachments
+        SET transfer_state = 'failed', transfer_error = ?, updated_at = ?
+      WHERE id = ? AND transfer_state = 'uploading'`,
+    [error, Date.now(), id],
+  );
+  return result.changes > 0;
+}
+
 /** 语音转写结果：用户手写或系统识别，三态（undefined 不改，null 清空）。 */
 export async function updateAttachmentTranscript(
   id: string,

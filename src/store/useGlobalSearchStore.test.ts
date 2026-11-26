@@ -222,6 +222,22 @@ describe("项目作用域", () => {
     expect(s.activeCategory).toBe("all"); // 项目内没有剪贴板分类
   });
 
+  it("暂停后可在弹窗内恢复默认项目作用域", async () => {
+    globalSearchMock.mockResolvedValue({ query: "登录", groups: [], total_returned: 0 });
+    useGlobalSearchStore.setState({ open: true, query: "登录" });
+    useGlobalSearchStore.getState().setScopeProject("wp1", "群生纪");
+    await flush(20);
+    useGlobalSearchStore.getState().suspendScope();
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
+
+    useGlobalSearchStore.getState().resumeScope();
+    await flush(20);
+    const s = useGlobalSearchStore.getState();
+    expect(s.scopeProjectId).toBe("wp1");
+    expect(s.scopeProjectName).toBe("群生纪");
+    expect(globalSearchMock).toHaveBeenLastCalledWith("登录", null, null, "wp1");
+  });
+
   it("空白 id 视为无作用域", () => {
     useGlobalSearchStore.getState().setScopeProject("   ");
     expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();

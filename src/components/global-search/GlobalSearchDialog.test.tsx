@@ -146,6 +146,8 @@ describe("弹窗渲染", () => {
       open: true,
       scopeProjectId: "wp1",
       scopeProjectName: "群生纪",
+      scopeDefaultProjectId: "wp1",
+      scopeDefaultProjectName: "群生纪",
     });
     render(<GlobalSearchDialog />);
     const scope = screen.getByRole("status");
@@ -160,6 +162,11 @@ describe("弹窗渲染", () => {
     fireEvent.click(screen.getByRole("button", { name: "搜索全部" }));
     expect(useGlobalSearchStore.getState().scopeProjectId).toBeNull();
     expect(screen.getByRole("tab", { name: "剪贴板" })).toBeTruthy();
+    // 暂停后残留默认作用域：可直接收回，不必关窗重开。
+    const resume = screen.getByRole("button", { name: /仅当前项目/ });
+    fireEvent.click(resume);
+    expect(useGlobalSearchStore.getState().scopeProjectId).toBe("wp1");
+    expect(screen.queryByRole("tab", { name: "剪贴板" })).toBeNull();
   });
 
   it("空结果与错误态、加载态分别展示", () => {

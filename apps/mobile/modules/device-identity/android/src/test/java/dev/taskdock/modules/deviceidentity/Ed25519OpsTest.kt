@@ -60,6 +60,14 @@ class Ed25519OpsTest {
   }
 
   @Test
+  fun `derivePublicKey matches fromSeed without copying the seed`() {
+    val expected = Ed25519Ops.fromSeed(seed)
+    assertArrayEquals(expected.publicKey, Ed25519Ops.derivePublicKey(seed))
+    // derivePublicKey 不得修改调用方的 seed
+    assertArrayEquals(ByteArray(Ed25519Ops.SEED_BYTES) { 0x01 }, seed)
+  }
+
+  @Test
   fun `signature is deterministic for same seed and payload`() {
     val first = Ed25519Ops.sign(seed, canonicalPayload)
     val second = Ed25519Ops.sign(seed, canonicalPayload)

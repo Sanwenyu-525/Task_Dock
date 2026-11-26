@@ -2904,7 +2904,11 @@ export default function WorkbenchShell() {
                 onClick={toggleSearch}
               >
                 <Search size={13} aria-hidden="true" />
-                <span className="wb-search-ph">{t("workbench.searchPlaceholder")}</span>
+                <span className="wb-search-ph">
+                  {effectiveImmersive
+                    ? t("workbench.searchPlaceholderProject")
+                    : t("workbench.searchPlaceholder")}
+                </span>
                 <kbd className="wb-search-kbd">{t("workbench.searchHint")}</kbd>
               </button>
             </div>

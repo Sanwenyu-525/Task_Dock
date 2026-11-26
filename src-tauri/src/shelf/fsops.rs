@@ -2495,6 +2495,17 @@ pub fn drop_diagnostic_events(
     report: &DropReport,
     duration_ms: u64,
 ) -> Vec<diagnostics::DiagnosticEvent> {
+    drop_diagnostic_events_for_action(report, duration_ms, "shelf_drop_to_directory")
+}
+
+/// 同上，但允许调用方登记自己的 IPC 动作名（例如文件夹条目落点）。
+///
+/// 只影响诊断的 `action` 字段，事件级别/计数/错误码判定完全同一套。
+pub fn drop_diagnostic_events_for_action(
+    report: &DropReport,
+    duration_ms: u64,
+    action: &str,
+) -> Vec<diagnostics::DiagnosticEvent> {
     use crate::diagnostics::batch::{self, BatchCounts, BatchSpec};
     use serde_json::Value as Json;
 
@@ -2508,7 +2519,7 @@ pub fn drop_diagnostic_events(
 
     batch::events(&BatchSpec {
         module: "file",
-        action: "shelf_drop_to_directory",
+        action,
         operation_id: &report.batch_id,
         counts: BatchCounts {
             total: report.total,

@@ -6,6 +6,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 
 import { LaunchOverlay } from "./src/components/LaunchOverlay";
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { PlaceholderPage } from "./src/components/PlaceholderPage";
 import { TabBar, type TabKey } from "./src/components/TabBar";
 import { ToastHost } from "./src/components/ToastHost";
@@ -34,6 +35,7 @@ import { SnippetsScreen } from "./src/features/tools/snippets/SnippetsScreen";
 import { TextCodecScreen } from "./src/features/tools/text/TextCodecScreen";
 import { TextToolsScreen } from "./src/features/tools/text/TextToolsScreen";
 import { TimestampScreen } from "./src/features/tools/timestamp/TimestampScreen";
+import { useDataVersion } from "./src/app/useDataVersion";
 import { useWindowInsets } from "./src/lib/insets";
 import { ensureEntryLayoutLoaded } from "./src/lib/entryLayoutStore";
 import { parseWidgetRouteUri, type CaptureIntent, type Route, type RouteKey } from "./src/lib/nav";
@@ -48,7 +50,6 @@ import { transferPendingAttachments } from "./src/lib/sync/attachmentTransfer";
 import { offerPairingUri } from "./src/lib/sync/pendingPairing";
 import { safeLog } from "./src/lib/safeLog";
 import { notifyWidgetDataChanged } from "./src/lib/widgetSnapshot";
-import { subscribeReminderActions } from "./src/notifications/actions";
 import { rebuildAllReminders, rescheduleAllReminders } from "./src/notifications/reminderEngine";
 import { ensureReminderCategory, installNotificationHandler } from "./src/notifications/reminders";
 import { CaptureScreen } from "./src/screens/CaptureScreen";
@@ -178,8 +179,8 @@ function Shell() {
   const { setActiveScope, syncActiveScope } = useToast();
   // 蓝青专业版：默认进入「首页」，任务仍是独立一级栏
   const [tab, setTab] = useState<TabKey>("home");
-  /** 数据版本号：前台恢复、收集箱转任务后自增，驱动列表重查 */
-  const [version, setVersion] = useState(0);
+  /** 数据版本号：同步落地、本机写入、通知动作统一由 useDataVersion 推进，驱动列表重查 */
+  const [version, bumpVersion] = useDataVersion();
   /** 首页/工作区的收集箱徽标：与收集箱页共用同一个数据源（只读计数） */
   const [inboxCount, setInboxCount] = useState(0);
   /** 首页「新建任务」快捷入口：切到任务栏并打开发编辑器（复用任务页现有弹层） */
@@ -192,10 +193,10 @@ function Shell() {
   /** 推送栈：非空时全屏盖在 Tab 之上（隐藏 TabBar），硬件返回 = pop */
   const [stack, setStack] = useState<Route[]>([]);
 
-  // 自动同步拉到远端改动时，列表必须重查一次；开启「自动传送附件」时顺手把待发送附件送出去。
+  // 自动同步拉到远端改动时，列表由 useDataVersion 统一失效；这里只负责
+  // 「开启自动传送附件」时顺手把待发送附件送出去。
   useEffect(() => {
-    const unsubscribe = subscribeSyncCompleted((result) => {
-      if (result.applied > 0) setVersion((v) => v + 1);
+    const unsubscribe = subscribeSyncCompleted(() => {
       void (async () => {
         const settings = await loadAutoSyncSettings().catch(() => null);
         if (!settings?.autoTransferAttachments) return;
@@ -205,24 +206,21 @@ function Shell() {
     return unsubscribe;
   }, []);
 
-  // 通知上的「完成 / 10 分钟后」会直接改库：处理完让列表重查一次，
-  // 否则前台时点动作，界面还停在旧数据上。
-  useEffect(() => {
-    return subscribeReminderActions(() => setVersion((v) => v + 1));
-  }, []);
-
   // 收集箱转任务后只刷新数据、不强制切页：用户通常要连续整理多条记录
   const handleDataChanged = useCallback(() => {
-    setVersion((v) => v + 1);
-  }, []);
+    bumpVersion();
+  }, [bumpVersion]);
 
   // 切 Tab 时自增数据版本：五个一级页常驻挂载，隐藏期间可能已被别的页改过数据
   // （任务页新建任务后回首页/我的，概览仍是旧的 0）。这里按「切页即重查」收敛；
   // 本地 SQLite 读取是毫秒级，代价远低于展示过期数据。重复点当前 Tab 也重查。
-  const handleTabChange = useCallback((key: TabKey) => {
-    setTab(key);
-    setVersion((v) => v + 1);
-  }, []);
+  const handleTabChange = useCallback(
+    (key: TabKey) => {
+      setTab(key);
+      bumpVersion();
+    },
+    [bumpVersion],
+  );
 
   // 数据变化（启动、前台恢复、收集箱转任务、提醒动作、分享保存）后刷新小组件快照；
   // 内部去抖，连续变更只读库并推送一次。无轮询、无常驻服务。
@@ -294,6 +292,9 @@ function Shell() {
   useEffect(() => {
     consumeLaunchAction();
     setAutoSyncForeground(true);
+    // 冷启动：数据库已初始化（Shell 只在 boot ready 后挂载）。这里显式做一次
+    // 前台同步检查——上次退出前的 outbox 可能仍有待发送内容，不能等用户手动点同步。
+    requestAutoSync("startup");
     const sub = AppState.addEventListener("change", (state) => {
       const active = state === "active";
       // 前台上限内才排重试定时器；退后台/被系统收走时立刻取消，不假装能准点后台执行
@@ -303,7 +304,7 @@ function Shell() {
         void safeLog.flush();
         return;
       }
-      setVersion((v) => v + 1);
+      bumpVersion();
       consumeLaunchAction();
       requestAutoSync("foreground");
     });
@@ -311,7 +312,7 @@ function Shell() {
       sub.remove();
       setAutoSyncForeground(false);
     };
-  }, [consumeLaunchAction]);
+  }, [bumpVersion, consumeLaunchAction]);
 
   // 深链配对：系统相机扫描 taskdock://pair?... 后唤起 App（冷启动与运行中都覆盖）。
   // 小组件点击：taskdock://route/<tab> 直达对应 Tab。载荷只进内存队列，不写日志；
@@ -357,9 +358,9 @@ function Shell() {
 
   const back = useCallback(() => {
     // 推送页返回后让已挂载的 Tab 页重查一次：配对/解除配对会改变设置页状态。
-    setVersion((v) => v + 1);
+    bumpVersion();
     setStack((prev) => prev.slice(0, -1));
-  }, []);
+  }, [bumpVersion]);
 
   const openCreateTask = useCallback(() => {
     // 复用任务页现有的 TaskEditorSheet：只发一个「打开新建」信号，不复制表单
@@ -393,12 +394,12 @@ function Shell() {
     if (stackDepth === 0) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       // 与顶栏返回一致：弹栈后让下层 Tab 页重查一次（配对状态可能已变化）。
-      setVersion((v) => v + 1);
+      bumpVersion();
       setStack((prev) => prev.slice(0, -1));
       return true;
     });
     return () => sub.remove();
-  }, [stackDepth]);
+  }, [bumpVersion, stackDepth]);
 
   const top = stack[stack.length - 1] ?? null;
   const activeScope = top ? `push:${top.key}` : `tab:${tab}`;
@@ -427,7 +428,7 @@ function Shell() {
       case "files":
         return <FilesScreen nav={nav} />;
       case "conflict":
-        return <ConflictScreen nav={nav} />;
+        return <ConflictScreen nav={nav} version={version} />;
       case "note_editor":
         return (
           <NoteEditorScreen
@@ -452,6 +453,7 @@ function Shell() {
       case "inbox":
         return (
           <InboxScreen
+            version={version}
             onPromoted={handleDataChanged}
             onOpenTasks={() => {
               // 「任务页 →」：先弹栈再切栏，避免二级页叠在任务页上
@@ -504,7 +506,12 @@ function Shell() {
       // 任务详情：真实任务数据；拿不到 id 时不渲染空壳，直接给可返回的说明页。
       case "task_detail":
         return route.taskId ? (
-          <TaskDetailScreen taskId={route.taskId} nav={nav} onDataChanged={handleDataChanged} />
+          <TaskDetailScreen
+            taskId={route.taskId}
+            nav={nav}
+            version={version}
+            onDataChanged={handleDataChanged}
+          />
         ) : (
           <PlaceholderPage
             title="任务详情"
@@ -515,9 +522,9 @@ function Shell() {
           />
         );
       case "life":
-        return <LifeScreen nav={nav} />;
+        return <LifeScreen nav={nav} version={version} />;
       case "sync_deferred":
-        return <DeferredSyncScreen nav={nav} />;
+        return <DeferredSyncScreen nav={nav} version={version} />;
       case "diagnostics":
         return <DiagnosticScreen nav={nav} onBack={back} version={version} />;
       // 工作台入口自定义：管理与「全部功能」共用同一个屏幕，按 initialView 区分落点
@@ -700,18 +707,21 @@ export default function App() {
   }
 
   return (
-    <MotionProvider>
-      <ToastProvider>
-        {boot.phase === "ready" ? (
-          <ThemeProvider initialMode={boot.mode}>
-            <Shell />
-          </ThemeProvider>
-        ) : null}
-      </ToastProvider>
-      {launchDone ? null : (
-        <LaunchOverlay ready={boot.phase === "ready"} onDone={finishLaunch} />
-      )}
-    </MotionProvider>
+    // 顶层错误边界：任何渲染期异常都落到可读错误页，避免白屏或半截界面覆盖数据
+    <ErrorBoundary>
+      <MotionProvider>
+        <ToastProvider>
+          {boot.phase === "ready" ? (
+            <ThemeProvider initialMode={boot.mode}>
+              <Shell />
+            </ThemeProvider>
+          ) : null}
+        </ToastProvider>
+        {launchDone ? null : (
+          <LaunchOverlay ready={boot.phase === "ready"} onDone={finishLaunch} />
+        )}
+      </MotionProvider>
+    </ErrorBoundary>
   );
 }
 

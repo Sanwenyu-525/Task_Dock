@@ -68,6 +68,8 @@ export function GlobalSearchDialog({
   const activeCategory = useGlobalSearchStore((s) => s.activeCategory);
   const scopeProjectId = useGlobalSearchStore((s) => s.scopeProjectId);
   const scopeProjectName = useGlobalSearchStore((s) => s.scopeProjectName);
+  const scopeDefaultProjectId = useGlobalSearchStore((s) => s.scopeDefaultProjectId);
+  const scopeDefaultProjectName = useGlobalSearchStore((s) => s.scopeDefaultProjectName);
   const results = useGlobalSearchStore((s) => s.results);
   const loading = useGlobalSearchStore((s) => s.loading);
   const error = useGlobalSearchStore((s) => s.error);
@@ -84,6 +86,7 @@ export function GlobalSearchDialog({
   const setQuery = useGlobalSearchStore((s) => s.setQuery);
   const setActiveCategory = useGlobalSearchStore((s) => s.setActiveCategory);
   const suspendScope = useGlobalSearchStore((s) => s.suspendScope);
+  const resumeScope = useGlobalSearchStore((s) => s.resumeScope);
   const retry = useGlobalSearchStore((s) => s.retry);
   const moveActive = useGlobalSearchStore((s) => s.moveActive);
   const setActiveIndex = useGlobalSearchStore((s) => s.setActiveIndex);
@@ -302,6 +305,20 @@ export function GlobalSearchDialog({
             onClick={() => suspendScope()}
           >
             搜索全部
+          </button>
+        </div>
+      ) : scopeDefaultProjectId ? (
+        // 「搜索全部」后仍可在本次会话内回到项目范围，不用先关窗再重开。
+        <div className="gs-scope gs-scope-muted" role="status">
+          <FolderSearch size={13} strokeWidth={2} aria-hidden="true" className="gs-scope-icon" />
+          <span className="gs-scope-label">全局搜索</span>
+          <button
+            type="button"
+            className="gs-scope-exit"
+            onClick={() => resumeScope()}
+          >
+            仅当前项目 ·{" "}
+            <span className="gs-scope-name">{scopeDefaultProjectName ?? ""}</span>
           </button>
         </div>
       ) : null}

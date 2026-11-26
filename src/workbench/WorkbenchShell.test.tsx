@@ -934,6 +934,8 @@ describe("沉浸式工作空间（P0 / ADR-0013）", () => {
       expect(useGlobalSearchStore.getState().scopeProjectId).toBe("A"),
     );
     expect(useGlobalSearchStore.getState().scopeProjectName).toBe("项目 A");
+    // 未点开搜索前也能看出范围，避免用户误以为仍是全局搜索。
+    expect(screen.getByRole("search").textContent).toContain("当前项目");
 
     // 退出沉浸只改呈现偏好：搜索作用域必须同步清空，避免全局入口被静默限制。
     fireEvent.click(screen.getByRole("button", { name: "退出沉浸" }));

@@ -234,6 +234,46 @@ pub fn commit_to_directory(
     target_id: &str,
     batch_id: &str,
 ) -> AppResult<DropReport> {
+    commit_to_target(
+        st,
+        drop_state,
+        operation_id,
+        |st| drop_targets::get(&st.db, target_id),
+        batch_id,
+    )
+}
+
+/// 提交到暂存架「文件夹条目」指向的真实目录（不落库的临时目标）。
+///
+/// 与目录目标卡片的判定/拒绝规则完全一致，只是落点从配置行换成用户拖到的
+/// 那张文件夹卡片；目标语义固定为复制 + 同名自动重命名。
+pub fn commit_to_folder(
+    st: &ShelfState,
+    drop_state: &DragDropState,
+    operation_id: &str,
+    folder_path: &str,
+    batch_id: &str,
+) -> AppResult<DropReport> {
+    commit_to_target(
+        st,
+        drop_state,
+        operation_id,
+        |_| Ok(drop_targets::adhoc_folder_target(folder_path)),
+        batch_id,
+    )
+}
+
+/// 目录类落点的公共实现：会话消费 → 可投递性判定 → 取出真实路径 → `drop_paths`。
+///
+/// `resolve_target` 在原位置解析目标（而不是提前做），保持「先判定内容、
+/// 再读目标」的既有错误优先级。
+fn commit_to_target(
+    st: &ShelfState,
+    drop_state: &DragDropState,
+    operation_id: &str,
+    resolve_target: impl FnOnce(&ShelfState) -> AppResult<drop_targets::DropTarget>,
+    batch_id: &str,
+) -> AppResult<DropReport> {
     let op = take_ready_op(drop_state, operation_id)?;
     let _commit = CommitGuard::new(drop_state, &op.id);
     let (phase, items, _failures, view) = op.snapshot();
@@ -264,7 +304,7 @@ pub fn commit_to_directory(
         )));
     }
 
-    let target = drop_targets::get(&st.db, target_id)?;
+    let target = resolve_target(st)?;
     let mut paths: Vec<String> = Vec::new();
     for item in &items {
         match item {
@@ -391,6 +431,7 @@ mod tests {
             DragPayloadView::Url {
                 url: url.into(),
                 is_image: false,
+                is_file: false,
             },
             vec![StagedItem::Url {
                 url: url.into(),

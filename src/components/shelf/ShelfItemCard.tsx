@@ -62,6 +62,7 @@ export default function ShelfItemCard({
   onInternalDragStart,
   isClickSuppressed,
   dragEnabled = false,
+  dropInto = false,
   resolveDragIds,
   onDragSettled,
   onDragError,
@@ -89,6 +90,8 @@ export default function ShelfItemCard({
   isClickSuppressed?: () => boolean;
   /** 只有 file/image/folder 且文件存在时为 true。 */
   dragEnabled?: boolean;
+  /** 正在被拖入内容悬停（仅文件夹条目）：显示可放入的落点形态。 */
+  dropInto?: boolean;
   /** 由父级决定拖单条还是整个多选集。 */
   resolveDragIds?: () => string[];
   onDragSettled?: (result: ShelfDragOutResult, ids: string[]) => void;
@@ -139,12 +142,16 @@ export default function ShelfItemCard({
 
   return (
     <div
-      className={`shelf-item surface-card ${selected ? "selected surface-card--selected" : ""} ${missing ? "missing" : ""} ${dragEnabled ? "is-draggable" : ""} ${focused ? "is-focused" : ""} shelf-item--${layout}`}
+      className={`shelf-item surface-card ${selected ? "selected surface-card--selected" : ""} ${missing ? "missing" : ""} ${dragEnabled ? "is-draggable" : ""} ${focused ? "is-focused" : ""} ${dropInto ? "is-drop-into" : ""} shelf-item--${layout}`}
       role="listitem"
       aria-selected={selected}
       aria-current={focused ? "true" : undefined}
       data-kind={item.kind}
       data-shelf-id={item.id}
+      // 文件夹条目本身是拖入落点：原生拖放按松手坐标命中这个属性。
+      data-shelf-folder={
+        item.kind === "folder" && !missing && item.original_path ? item.id : undefined
+      }
       tabIndex={-1}
       onContextMenu={onContextMenu}
       onClick={(event) => {

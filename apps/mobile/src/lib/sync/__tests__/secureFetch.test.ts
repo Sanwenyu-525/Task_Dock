@@ -7,6 +7,7 @@ import {
   createLazyPinnedFetch,
   createSecureFetch,
   lastObservedServerFingerprint,
+  resetSecureRequestIdForTest,
   type SecureHttpNative,
 } from "../secureFetch";
 
@@ -163,6 +164,82 @@ describe("createSecureFetch", () => {
       kind: "validation",
       code: "unknown",
     });
+  });
+});
+
+describe("请求 ID 与取消隔离", () => {
+  function controlledNative() {
+    const pending = new Map<
+      number,
+      { resolve: (value: { status: number; body: string; observedFingerprint: string | null }) => void; reject: (error: unknown) => void }
+    >();
+    const native: SecureHttpNative & {
+      requests: Array<{ requestId: number }>;
+      pending: typeof pending;
+    } = {
+      requests: [],
+      pending,
+      request: (options) => {
+        native.requests.push({ requestId: options.requestId });
+        return new Promise((resolve, reject) => {
+          pending.set(options.requestId, { resolve, reject });
+        });
+      },
+      cancel: vi.fn((requestId: number) => {
+        pending.get(requestId)?.reject(nativeFailure("E_CANCELLED"));
+      }),
+      lastServerFingerprint: null,
+    };
+    return native;
+  }
+
+  it("两个独立 Fetch 实例的请求 ID 不同（不能各自从 1 开始）", async () => {
+    resetSecureRequestIdForTest();
+    const native = controlledNative();
+    const syncClient = createSecureFetch({}, native);
+    const fileClient = createSecureFetch({}, native);
+
+    const first = syncClient("https://host/v1/changes", {});
+    const second = fileClient("https://host/v1/files", {});
+    const ids = native.requests.map((item) => item.requestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+
+    native.pending.get(ids[0])?.resolve({ status: 200, body: "{}", observedFingerprint: null });
+    native.pending.get(ids[1])?.resolve({ status: 200, body: "{}", observedFingerprint: null });
+    await Promise.all([first, second]);
+  });
+
+  it("取消 A 只影响 A，B 继续成功", async () => {
+    const native = controlledNative();
+    const clientA = createSecureFetch({}, native);
+    const clientB = createSecureFetch({}, native);
+    const controllerA = new AbortController();
+
+    const requestA = clientA("https://host/a", { signal: controllerA.signal });
+    const requestB = clientB("https://host/b", {});
+    const [idA, idB] = native.requests.map((item) => item.requestId);
+    expect(idA).not.toBe(idB);
+
+    controllerA.abort();
+    await expect(requestA).rejects.toMatchObject({ code: "cancelled" });
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+    expect(native.cancel).toHaveBeenCalledWith(idA);
+    // B 仍未决，没有被 A 的取消波及
+    expect(native.pending.has(idB)).toBe(true);
+
+    native.pending.get(idB)?.resolve({ status: 200, body: '{"ok":1}', observedFingerprint: null });
+    await expect(requestB).resolves.toMatchObject({ ok: true, status: 200 });
+  });
+
+  it("快速完成后再次请求不会复用或残留 ID", async () => {
+    resetSecureRequestIdForTest();
+    const native = fakeNative();
+    const client = createSecureFetch({}, native);
+    await client("https://host/a", {});
+    await client("https://host/b", {});
+    const ids = native.requests.map((item) => (item as { requestId: number }).requestId);
+    expect(ids[0]).not.toBe(ids[1]);
   });
 });
 

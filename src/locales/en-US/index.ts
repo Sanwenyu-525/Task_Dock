@@ -3754,6 +3754,7 @@ export const enUS: Record<MessageKey, string> = {
   "workbench.createProject": "New project",
   "workbench.openCollection": "Collect content",
   "workbench.searchPlaceholder": "Search tasks, projects, resources or type a command…",
+  "workbench.searchPlaceholderProject": "Search this project's tasks, files, snapshots and plans…",
   "workbench.searchHint": "Ctrl+Shift+F",
   "workbench.statusAgentSessions": "{count} agent sessions",
   "workbench.statusDiskFree": "{volume} {free} free",
