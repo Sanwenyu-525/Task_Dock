@@ -53,7 +53,7 @@
 
 ## 6. 当前验证声明
 
-2026-11-26 归档只读与 Rust 复核已追加，状态区分如下：
+2026-11-26 归档只读、Rust 复核与桌面窗口矩阵已追加，状态区分如下：
 
 - **implemented**：构建状态别名冲突、验收读取错误/覆盖/截断、Git `info/warn` 文案与 `persisted` 反馈、D1 业务文案映射、概览加载态、设置页 DOM/CSS 顺序、顶栏模式开关遮挡、归档项目事项/关联/项目信息只读均已落源码。
 - **test_executed**：D1 前端 6 个文件 / 170 项通过（新增归档只读 3 项）；Rust `commands::development_workspace::tests::` 16 项通过；`npm run typecheck` 通过；`cargo check --lib` 与 `cargo check --bins --tests` 均 exit 0；`arch:guard` / `arch:boundary` / `arch:dupes` 均退出 0（守卫为报告模式，既有仓库级有效违规未由本轮引入）。
