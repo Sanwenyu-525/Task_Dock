@@ -1,10 +1,10 @@
 # 开发工作空间（D1）第二轮验收基线
 
-> 文档状态：Current（第二轮执行记录已回填） 文档类型：Acceptance / Current Findings 责任模块：Development Workspace（D1）+ Workbench Integration 最后更新：2026-11-25 最后源码核对：2026-11-25 核对基准：`main@17005ef` + 当前未提交工作区（dirty）
+> 文档状态：Current（第二轮执行记录已回填，2026-11-26 归档只读与 Rust 复核追加） 文档类型：Acceptance / Current Findings 责任模块：Development Workspace（D1）+ Workbench Integration 最后更新：2026-11-26 最后源码核对：2026-11-26 核对基准：`main@0ca22ca`（D1 修复提交 `8b72a21` + 归档只读提交 `0ca22ca`）
 
 ## 1. 验收结论
 
-**当前结论：CONDITIONAL PASS（核心 P0/P1、双模式 7×2 和自动化验证通过；完整桌面矩阵中的 DPI / 最大化与还原未覆盖，另有一个既有归档项目 UI 只读提示缺口）。**
+**当前结论：CONDITIONAL PASS（核心 P0/P1、双模式 7×2、归档项目 UI 只读和自动化验证通过；完整桌面矩阵中的 DPI / 最大化与还原仍未覆盖）。**
 
 已确认：
 
@@ -74,6 +74,14 @@
 
 重新核对 JSX 顺序与 CSS `order`。确保视觉、DOM 和键盘焦点顺序一致。建议顺序：项目信息 → 能力说明 → 项目资源 → 项目管理。
 
+### P2-1：归档项目前端写入口未只读（已修复，test_executed + runtime_verified）
+
+文件：`src/workbench/ProjectWorkspacePanel.tsx`、`ProjectWorkspacePanel.nav.test.tsx`
+
+后端已拒绝归档项目写入，但事项新增/状态切换/删除、任务关联新增/解除、项目信息编辑仍可点击，用户只有点击后才收到错误。归档是“可读但禁止写入”，UI 应提前表达。
+
+修复标准： - 归档项目的写控件统一 `disabled`，并提供明确 `data-tip`。 - 打开归档项目时自动退出项目信息编辑表单。 - 回调层保留守卫，防止非点击路径或状态竞态绕过。 - 保留归档/恢复生命周期入口，避免误禁用恢复操作。 - 归档提示明确说明事项、任务关联、项目信息只读。
+
 ## 3. Global / Immersive 双模式验收矩阵
 
   -------------------------------------------------------------------------------------------------------
@@ -94,7 +102,7 @@
   设置              通过              通过                 信息 → 能力 → 资源 → 管理；DOM/CSS/焦点顺序一致
   -------------------------------------------------------------------------------------------------------
 
-> 截图：`tmp/acceptance/development-workspace-round2/evidence/screenshots/01-*` 至 `07-*`，两个呈现各 7 张，共 14 张；视口固定 1280×820，DPR 1。另附 `03b` 风险语义、`05b` 验收覆盖、`05c` 故障注入、`07b` 设置下半区、`08` 960×640、`09` Dark、`10` 归档、`11` 无项目证据。
+> 截图：`tmp/acceptance/development-workspace-round2/evidence/screenshots/01-*` 至 `07-*`，两个呈现各 7 张，共 14 张；视口固定 1280×820，DPR 1。另附 `03b` 风险语义、`05b` 验收覆盖、`05c` 故障注入、`07b` 设置下半区、`08` 960×640、`09` Dark、`10` 归档（修复前）、`11` 无项目、`12` 归档事项只读、`13` 归档任务关联只读、`14` 归档设置只读证据。
 
 ### 3.1 模式切换不变量
 
@@ -118,22 +126,34 @@ D1 Rust： - `src-tauri/src/commands/development_workspace.rs` 内真实测试�
 
 公共工作空间与沉浸模式： - `src/workbench/ProjectWorkspacePanel.nav.test.tsx` - `src/workbench/WorkbenchShell.test.tsx` - `src/lib/workbenchLayout.test.ts` - `src/components/ui/SectionNavigation.test.tsx` - `src/workspace/workspaceProfiles.test.ts`
 
-测试执行命令与结果（2026-11-25）：
+测试执行命令与结果（2026-11-26）：
 
 ```powershell
-npx vitest run src/workbench/creative/development/development.test.tsx `
-  src/workbench/ProjectWorkspacePanel.nav.test.tsx src/workbench/WorkbenchShell.test.tsx `
+npx vitest run src/workbench/ProjectWorkspacePanel.nav.test.tsx `
+  src/workbench/creative/development/development.test.tsx src/workbench/WorkbenchShell.test.tsx `
   src/lib/workbenchLayout.test.ts src/components/ui/SectionNavigation.test.tsx `
   src/workspace/workspaceProfiles.test.ts
-# 6 files / 167 tests passed, exit 0
-# log: tmp/acceptance/development-workspace-round2/evidence/frontend-tests.log
+# 6 files / 170 tests passed, exit 0（新增归档只读 3 项）
+# log: tmp/acceptance/development-workspace-round2/evidence/frontend-tests-after-archive-readonly.log
 
 npm run typecheck
 # tsc --noEmit, exit 0
+# log: tmp/acceptance/development-workspace-round2/evidence/typecheck-after-archive-readonly.log
 
-npm run cargo -- test --lib commands::development_workspace::tests:: -- --nocapture
-# 16 passed / 0 failed / 0 ignored / 3219 filtered out, exit 0
-# log: tmp/acceptance/development-workspace-round2/evidence/rust-development-tests.log
+npm run cargo -- test --lib development_workspace
+# 16 passed / 0 failed / 0 ignored, exit 0
+# log: tmp/acceptance/development-workspace-round2/evidence/rust-development-tests-after-fix.log
+
+npm run cargo -- check --lib
+# Finished dev profile, exit 0
+# log: tmp/acceptance/development-workspace-round2/evidence/rust-check-after-fix.log
+npm run cargo -- check --bins --tests
+# Finished dev profile, exit 0（覆盖应用 bin 与 tests，不包含 examples）
+# log: tmp/acceptance/development-workspace-round2/evidence/rust-check-bins-tests.log
+npm run cargo -- check --all-targets
+# exit 101：仅 examples/windows_hello_poc.rs 的既存 windows/windows_future API 不兼容
+# 该示例不属于 D1 或应用运行目标；本轮未扩大范围修改
+# log: tmp/acceptance/development-workspace-round2/evidence/rust-check-all-targets.log
 
 npm run arch:guard   # exit 0，报告模式；仓库级有效违规 10 条均非本轮 D1 引入
 npm run arch:boundary # features 文件 0 / 违规 0，exit 0
@@ -161,7 +181,7 @@ D1 前端本轮新增覆盖：构建成功/失败别名 × 退出码矩阵、初
 - 纵向导航键盘：真实窗口 ArrowDown 只移焦、Enter/Space 激活、Home/End 只移焦；日志 `runtime-invariants.json`。
 - 顶栏模式开关遮挡回归：960 / 1100 / 1200 / 1280 / 1400 / 1440 六档几何均无重叠，日志 `topbar-geometry.json`。
 
-**归档项目残余缺口（P2）**：后端 `link_save` 门禁会拒绝归档写入，但任务关联和开发事项的写按钮在新一轮源码中仍可点击，点击后由后端报错；本轮未扩大范围修改全部归档写入控件，记录为后续统一 UI 只读治理项。
+**归档项目只读（P2，已修复，runtime_verified）**：2026-11-26 在隔离 QA 实例中切到 `wp-e` 归档项目，临时加入 1 个归档事项和 1 个未关联任务后验证：事项标题/阶段输入、添加按钮、状态切换、删除、已关联任务「解除关联」、可关联任务「关联」、项目信息「编辑」全部 `disabled`；「恢复为进行中」保持可用。截图 `12-archived-items-global.png`、`13-archived-links-global.png`、`14-archived-settings-global.png`，断言记录 `archived-readonly-runtime.json`。临时夹具行已在验证后删除，数据库恢复原状。
 
 ### 5.1 截图交付
 
@@ -183,18 +203,20 @@ D1 前端本轮新增覆盖：构建成功/失败别名 × 退出码矩阵、初
 
 | 验证项 | 结果 | 证据 |
 |---|---|---|
-| D1 定向 Vitest + 工作空间回归 | 6 文件 / 167 项通过，exit 0 | `evidence/frontend-tests.log` |
-| TypeScript | `tsc --noEmit` 通过，exit 0 | `evidence/typecheck.log` |
-| Rust D1 测试 | 16 项通过，exit 0 | `evidence/rust-development-tests.log` |
+| D1 定向 Vitest + 工作空间回归 | 6 文件 / 170 项通过，exit 0 | `evidence/frontend-tests-after-archive-readonly.log` |
+| TypeScript | `tsc --noEmit` 通过，exit 0 | `evidence/typecheck-after-archive-readonly.log` |
+| Rust D1 测试 | 16 项通过，exit 0 | `evidence/rust-development-tests-after-fix.log` |
+| Rust 全 lib / bins / tests 编译检查 | `cargo check --lib`、`--bins --tests` 均 exit 0 | `evidence/rust-check-after-fix.log`、`rust-check-bins-tests.log` |
 | 架构守卫 | guard / boundary / dupes 均 exit 0（报告模式；既有仓库违规另列） | `evidence/arch-*.log` |
 | 真实 Tauri 窗口 | 7 模块 × 2 呈现通过 | `evidence/screenshots/01-*` … `07-*` |
 | 14 张正式截图 | 已完成 | `screenshots/`，1280×820 |
+| 归档项目 UI 只读 | 事项/关联/设置写入口全部 disabled，恢复入口可用 | `screenshots/12-*` … `14-*`，`evidence/archived-readonly-runtime.json` |
 | 模式不变量 / 纵向键盘 | 8 项断言全部通过 | `evidence/runtime-invariants.json` |
 | 顶栏几何 | 6 档宽度无重叠 | `evidence/topbar-geometry.json` |
 | 故障注入：验收读取失败 | 错误原因、0/1 覆盖、重试可见；恢复后 1/1 | `screenshots/05c-*`，临时数据库已还原 |
 | 100% / 150% DPI、最小窗口、最大化/还原 | NOT VERIFIED | 当前环境为 125%，未伪造结果 |
 
-Rust 测试与二进制构建期间，工作区存在其他任务未提交的 `src-tauri/src/shelf/url_download.rs` 编译错误和运行实例占用 `.exe` 锁；本轮使用临时且可还原的单文件编译补丁和独立构建产物完成验证，未提交、未覆盖该文件。日志见 `evidence/rust-development-tests.log` 与 `evidence/rust-bin-build.log`。
+Rust 复核说明：此前阻塞的 `src-tauri/src/shelf/url_download.rs` 已由并行任务修复为 `let mut response`；本轮在该文件保持未跟踪状态下重新执行 `cargo check --lib` 与 `cargo check --bins --tests`，均 exit 0，D1 定向测试 16 项通过。`cargo check --all-targets` 仍失败，但错误只落在既存 `examples/windows_hello_poc.rs` 的 `windows::Foundation::IAsyncOperation` / `HRESULT` / `windows_future::Async` API 不兼容，与本轮或应用运行目标无关，未修改。由于共享实例占用 `target/debug/task-dock.exe`，本轮未执行会重新链接该文件的 `cargo build`，以编译检查与真实运行实例作为证据。
 
 ## 8. PASS 条件
 
@@ -206,5 +228,6 @@ Rust 测试与二进制构建期间，工作区存在其他任务未提交的 `s
 
 - 条件 1–9、11 已满足并有证据。
 - 条件 10 的核心真实桌面验收已完成，但 DPI / 最小窗口 / 最大化还原未覆盖，按“明确标记未覆盖并降级”的规则不判 PASS。
-- 归档项目 UI 写按钮仍可点击（后端拒绝写入）是既有 P2 体验缺口，不改变本轮 P0/P1 结论。
+- 归档项目 UI 只读 P2 缺口已修复并在真实窗口验证，不再是降级原因。
+- `cargo check --all-targets` 的示例编译失败与本轮无关，登记为仓库级既存问题，不阻塞应用 lib/bins/tests 编译与 D1 结论。
 - **最终判定：CONDITIONAL PASS**。
