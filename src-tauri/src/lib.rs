@@ -2162,6 +2162,14 @@ pub fn run() {
             commands::game_workspace::game_test_delete,
             // 游戏 / 漫剧项目中枢摘要（只读聚合，不触发构建、探测或文件扫描）
             commands::game_workspace::game_overview_stats,
+            // 游戏内容对象 M0（v101）：目录 / 详情 / 保存 / 归档 / 关系
+            commands::game_content::game_content_list,
+            commands::game_content::game_content_get,
+            commands::game_content::game_content_save,
+            commands::game_content::game_content_set_lifecycle,
+            commands::game_content::game_content_relation_list,
+            commands::game_content::game_content_relation_create,
+            commands::game_content::game_content_relation_delete,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

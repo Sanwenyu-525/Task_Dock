@@ -206,6 +206,12 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_assets",
     "game_builds",
     "game_tests",
+    // 游戏内容对象 M0（v101）：注册表先于扩展表与关系表（复合外键依赖）。
+    "game_content_objects",
+    "game_systems",
+    "game_mechanics",
+    "game_levels",
+    "game_content_edges",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -870,6 +876,47 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         636,
         &["workspace_projects", "game_builds"],
+        true
+    ),
+    // 游戏内容对象 M0（v101）：注册表 → 扩展表 → 关系表（关系引用注册表复合键）。
+    rule!(
+        "game_content_objects",
+        "core",
+        "all",
+        640,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "game_systems",
+        "core",
+        "all",
+        642,
+        &["game_content_objects"],
+        true
+    ),
+    rule!(
+        "game_mechanics",
+        "core",
+        "all",
+        644,
+        &["game_content_objects"],
+        true
+    ),
+    rule!(
+        "game_levels",
+        "core",
+        "all",
+        646,
+        &["game_content_objects"],
+        true
+    ),
+    rule!(
+        "game_content_edges",
+        "core",
+        "all",
+        648,
+        &["game_content_objects"],
         true
     ),
     rule!(

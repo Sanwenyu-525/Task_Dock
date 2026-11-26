@@ -895,3 +895,16 @@
   color: var(--text-tertiary);
   font-size: 11px;
 }
+
+/* 游戏内容对象入口（M0，2026-11-26）：放在概览摘要区，不改六模块导航。 */
+.project-hub .ph-domain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.project-hub .ph-domain-actions .ph-muted {
+  font-size: 11px;
+}

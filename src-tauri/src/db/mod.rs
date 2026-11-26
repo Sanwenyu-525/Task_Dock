@@ -2201,6 +2201,10 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // scope_kind / orphan_project_id + 项目删除前触发器，让项目 Profile 删除项目后
     // 保留「孤儿」身份，不被静默解释为全局上下文。v99 已占用，顺延。
     crate::capability::schema::MIGRATION_100,
+    // 游戏内容对象（v101，2026-11-26）：注册表 + 语义关系 + system/mechanic/level 扩展表。
+    // 纯新增表与索引，不改 v60 既有列；不回填 workspace_items（内容对象与事项是两类事实）。
+    // v100 已被全局数据作用域占用，顺延。
+    crate::commands::game_content::MIGRATION_101,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

@@ -1,6 +1,6 @@
 # ADR-0014 · 游戏内容对象注册表与关系模型
 
-- 状态：**Proposed**（待用户确认后才允许落地 v101 迁移）
+- 状态：**Accepted**（2026-11-26 用户确认按本方案落地；v101 迁移、后端命令与前端 M0 已实现）
 - 日期：2026-11-26
 - 依据：`docs/game-workspace/13-游戏内容对象模型与层级体系.md`、`16-游戏内容对象上下文与关联关系规范.md`、`17-游戏专业编辑器渐进式建设规范.md`
 - 关联：[ADR-0004 迁移红线](0004-migration-redline.md)
@@ -121,9 +121,19 @@
 - 已发布后：不执行破坏性回滚（遵守 ADR-0004）；改为停用 UI 入口与 Agent operation，保留表与数据，另立 ADR 说明。
 - 数据损坏或备份不兼容：以发布前备份恢复，不手工改表。
 
-## 12. 未决问题（实施前需确认）
+## 12. 未决问题（已决策）
 
-1. 首批是否包含 `level` 扩展表，还是先 `system` + `mechanic` 两个类型。
-2. `slug` 唯一范围：同项目同类型，还是同父级范围。
-3. M0 入口位置：概览内嵌入口（推荐，符合 19 §3.1）还是新增一级「内容」模块。
-4. 是否同期开放 Agent 写操作，还是先只读上下文、写入延后到 M1。
+1. 首批类型：**`system` + `mechanic` + `level`**（用户 2026-11-26 确认）。
+2. `slug` 唯一范围：现实现为**同项目同类型唯一**（`UNIQUE(project_id, object_type, slug)`）；同父级范围保留为后续评估。
+3. M0 入口：**概览内嵌入口**，不改六模块 Profile。
+4. Agent 写操作：**本轮不注册**，先只读上下文；写入延后到 M1 再评估 request_id 与授权模型。
+
+## 13. 实施记录（2026-11-26）
+
+- 迁移：`MIGRATION_101`（`src-tauri/src/commands/game_content.rs`）在 `db/mod.rs` MIGRATIONS 末尾登记，`user_version` 100 → 101。
+- 表：`game_content_objects`、`game_content_edges`、`game_systems`、`game_mechanics`、`game_levels`；均在 `backup.rs` 的 `BACKUP_TABLES`（order 640–648）与恢复顺序清单登记。
+- 命令 7 个：`game_content_list` / `get` / `save` / `set_lifecycle` / `relation_list` / `relation_create` / `relation_delete`；`save` 与 `relation_create` 以单 struct `input` 传参。
+- 校验：类型/字段白名单、父级组合（仅 system 包含 mechanic）、父链深度 ≤64 与成环拒绝、关系 DFS 成环拒绝、跨项目引用拒绝、`expectedRevision` 乐观锁、归档对象只读、归档状态只能经 `set_lifecycle`。
+- 测试：`cargo test --lib commands::game_content::tests` 6 passed；前端 `GameContentDialog.test.tsx` 7 passed。
+- 前端：`GameContentDialog` + `game-content.css`，入口在 `ProjectHubDomainSummary` 的 `ph-game-content-entry`（仅 `projectKind === "game"` 渲染）。
+

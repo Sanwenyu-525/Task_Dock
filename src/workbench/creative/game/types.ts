@@ -197,3 +197,144 @@ export function testResultLabel(value: string): string {
 export function engineLabel(value: string): string {
   return GAME_ENGINES.find((e) => e.value === value)?.label ?? value;
 }
+
+// ── 游戏内容对象（M0，v101）───────────────────────────────────────────────
+//! 与 `src-tauri/src/commands/game_content.rs` 一一对应；内容对象不是制作事项。
+
+export type GameContentObjectType = "system" | "mechanic" | "level";
+export type GameContentLifecycle =
+  | "draft"
+  | "active"
+  | "review"
+  | "approved"
+  | "deprecated"
+  | "archived";
+/** M0 只开放这两种；`uses_scene` / `appears_in` 待 scene 类型落地。 */
+export type GameContentRelationType = "uses_mechanic" | "depends_on";
+
+export interface GameContentFields {
+  goal: string;
+  experience: string;
+  rules: string;
+  dependencies: string;
+  purpose: string;
+  triggers: string;
+  preconditions: string;
+  stateRules: string;
+  parameters: string;
+  failureCases: string;
+  objective: string;
+  flow: string;
+  entryExit: string;
+  gates: string;
+  rewards: string;
+}
+
+export interface GameContentObject {
+  id: string;
+  projectId: string;
+  objectType: GameContentObjectType;
+  name: string;
+  slug: string;
+  summary: string;
+  parentObjectId: string | null;
+  lifecycleStatus: GameContentLifecycle;
+  sortOrder: number;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  fields: GameContentFields;
+}
+
+export interface GameContentEdge {
+  id: string;
+  projectId: string;
+  sourceObjectId: string;
+  targetObjectId: string;
+  relationType: GameContentRelationType;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameContentList {
+  objects: GameContentObject[];
+  total: number;
+}
+
+export interface GameContentDetail {
+  object: GameContentObject;
+  relations: GameContentEdge[];
+  children: GameContentObject[];
+}
+
+export const GAME_CONTENT_TYPES: ReadonlyArray<{
+  value: GameContentObjectType;
+  label: string;
+}> = [
+  { value: "system", label: "系统" },
+  { value: "mechanic", label: "机制" },
+  { value: "level", label: "关卡" },
+];
+
+export const GAME_CONTENT_LIFECYCLES: ReadonlyArray<{
+  value: GameContentLifecycle;
+  label: string;
+}> = [
+  { value: "draft", label: "草稿" },
+  { value: "active", label: "进行中" },
+  { value: "review", label: "评审中" },
+  { value: "approved", label: "已批准" },
+  { value: "deprecated", label: "已弃用" },
+  { value: "archived", label: "已归档" },
+];
+
+export const GAME_CONTENT_RELATIONS: ReadonlyArray<{
+  value: GameContentRelationType;
+  label: string;
+  hint: string;
+}> = [
+  { value: "uses_mechanic", label: "使用机制", hint: "系统或关卡使用某个机制" },
+  { value: "depends_on", label: "依赖", hint: "对象依赖另一个对象" },
+];
+
+export function gameContentTypeLabel(value: string): string {
+  return GAME_CONTENT_TYPES.find((t) => t.value === value)?.label ?? value;
+}
+
+export function gameContentLifecycleLabel(value: string): string {
+  return GAME_CONTENT_LIFECYCLES.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameContentRelationLabel(value: string): string {
+  return GAME_CONTENT_RELATIONS.find((r) => r.value === value)?.label ?? value;
+}
+
+/** 字段分组：详情页按对象类型只渲染本类型字段，空值不渲染。 */
+export const GAME_CONTENT_FIELD_GROUPS: Record<
+  GameContentObjectType,
+  ReadonlyArray<{ key: keyof GameContentFields; label: string; multiline?: boolean }>
+> = {
+  system: [
+    { key: "goal", label: "系统目标", multiline: true },
+    { key: "experience", label: "玩家体验", multiline: true },
+    { key: "rules", label: "规则集合", multiline: true },
+    { key: "dependencies", label: "系统依赖", multiline: true },
+  ],
+  mechanic: [
+    { key: "purpose", label: "机制目的", multiline: true },
+    { key: "triggers", label: "触发条件", multiline: true },
+    { key: "preconditions", label: "前置条件", multiline: true },
+    { key: "stateRules", label: "状态与规则", multiline: true },
+    { key: "parameters", label: "数值参数（文本登记，M1 结构化）", multiline: true },
+    { key: "failureCases", label: "异常分支", multiline: true },
+  ],
+  level: [
+    { key: "objective", label: "关卡目标", multiline: true },
+    { key: "flow", label: "关卡流程", multiline: true },
+    { key: "entryExit", label: "入口与出口", multiline: true },
+    { key: "gates", label: "门禁与阻塞", multiline: true },
+    { key: "rewards", label: "奖励", multiline: true },
+  ],
+};
+

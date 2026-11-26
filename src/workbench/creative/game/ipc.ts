@@ -8,6 +8,14 @@ import type { WorkspaceItem, WorkspaceItemStatus } from "../../../lib/bridge";
 import type {
   GameAsset,
   GameBuild,
+  GameContentDetail,
+  GameContentEdge,
+  GameContentFields,
+  GameContentLifecycle,
+  GameContentList,
+  GameContentObject,
+  GameContentObjectType,
+  GameContentRelationType,
   GameDetectionReport,
   GameOverviewStats,
   GameProjectFact,
@@ -161,6 +169,103 @@ export function gameTestDelete(id: string) {
  */
 export function gameOverviewStats(projectId: string) {
   return creativeInvoke<GameOverviewStats>("game_overview_stats", { projectId });
+}
+
+// ── 游戏内容对象（M0，v101）──────────────────────────────────────────
+
+/** 内容对象目录：按项目作用域查询；`objectType` / `keyword` 为空时不过滤。 */
+export function gameContentList(input: {
+  projectId: string;
+  objectType?: GameContentObjectType | null;
+  keyword?: string | null;
+  limit?: number | null;
+  offset?: number | null;
+}) {
+  return creativeInvoke<GameContentList>("game_content_list", {
+    projectId: input.projectId,
+    objectType: input.objectType ?? null,
+    keyword: input.keyword ?? null,
+    limit: input.limit ?? null,
+    offset: input.offset ?? null,
+  });
+}
+
+export function gameContentGet(id: string) {
+  return creativeInvoke<GameContentDetail>("game_content_get", { id });
+}
+
+export function gameContentSave(input: {
+  projectId: string;
+  id?: string | null;
+  objectType: GameContentObjectType;
+  name: string;
+  slug?: string | null;
+  summary?: string | null;
+  parentObjectId?: string | null;
+  lifecycleStatus?: GameContentLifecycle | null;
+  sortOrder?: number | null;
+  expectedRevision?: number | null;
+  fields?: Partial<GameContentFields>;
+}) {
+  return creativeInvoke<GameContentObject>("game_content_save", {
+    input: {
+      projectId: input.projectId,
+      id: input.id ?? null,
+      objectType: input.objectType,
+      name: input.name,
+      slug: input.slug ?? null,
+      summary: input.summary ?? null,
+      parentObjectId: input.parentObjectId ?? null,
+      lifecycleStatus: input.lifecycleStatus ?? null,
+      sortOrder: input.sortOrder ?? null,
+      expectedRevision: input.expectedRevision ?? null,
+      fields: input.fields ?? {},
+    },
+  });
+}
+
+export function gameContentSetLifecycle(input: {
+  id: string;
+  archived: boolean;
+  expectedRevision: number;
+}) {
+  return creativeInvoke<GameContentObject>("game_content_set_lifecycle", {
+    id: input.id,
+    archived: input.archived,
+    expectedRevision: input.expectedRevision,
+  });
+}
+
+export function gameContentRelationList(input: {
+  projectId: string;
+  objectId?: string | null;
+}) {
+  return creativeInvoke<GameContentEdge[]>("game_content_relation_list", {
+    projectId: input.projectId,
+    objectId: input.objectId ?? null,
+  });
+}
+
+export function gameContentRelationCreate(input: {
+  projectId: string;
+  sourceObjectId: string;
+  targetObjectId: string;
+  relationType: GameContentRelationType;
+  note?: string | null;
+}) {
+  return creativeInvoke<GameContentEdge>("game_content_relation_create", {
+    input: {
+      projectId: input.projectId,
+      sourceObjectId: input.sourceObjectId,
+      targetObjectId: input.targetObjectId,
+      relationType: input.relationType,
+      note: input.note ?? null,
+    },
+  });
+}
+
+export function gameContentRelationDelete(id: string) {
+  return creativeInvoke<null>("game_content_relation_delete", { id });
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────

@@ -13,11 +13,12 @@
 //! - 不轮询、不重试循环：只有用户点「重试」或工具栏刷新（`refreshToken` 变化）才重新请求。
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronRight, Sparkles } from "lucide-react";
+import { AlertTriangle, ChevronRight, Layers, Sparkles } from "lucide-react";
 import { KIND_LABELS } from "../../lib/projectHub";
 import type { ProjectKind } from "../../lib/projectHub/types";
 import type { ComicOverviewStats } from "../../workbench/creative/comic/types";
 import type { DwsDevelopmentSummary } from "../../workbench/creative/development/types";
+import GameContentDialog from "../../workbench/creative/game/GameContentDialog";
 import { buildStatusLabel } from "../../workbench/creative/game/types";
 import type { GameOverviewStats } from "../../workbench/creative/game/types";
 import type { GeneralStats } from "../../workbench/creative/general/ipc";
@@ -39,6 +40,8 @@ export interface ProjectHubDomainSummaryProps {
   projectId: string;
   /** 项目类型来自项目根 `kind`（不按名称猜测）。 */
   projectKind: string;
+  /** 项目已归档：游戏内容对象入口改为只读。 */
+  projectArchived?: boolean;
   /** 用户显式刷新（工具栏）时递增；只做手动刷新，不做常驻轮询。 */
   refreshToken?: number;
 }
@@ -76,10 +79,12 @@ function emptyHint(kind: ProjectDomainSummary["kind"]): string {
 export default function ProjectHubDomainSummary({
   projectId,
   projectKind,
+  projectArchived = false,
   refreshToken = 0,
 }: ProjectHubDomainSummaryProps) {
   const [state, setState] = useState<SummaryState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [contentOpen, setContentOpen] = useState(false);
   const requestSeq = useRef(0);
 
   useEffect(() => {
@@ -188,6 +193,28 @@ export default function ProjectHubDomainSummary({
           </p>
         </>
       ) : null}
+      {projectKind === "game" ? (
+        <div className="ph-domain-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="ph-game-content-entry"
+            onClick={() => setContentOpen(true)}
+          >
+            <Layers size={14} /> 游戏内容对象
+          </button>
+          <span className="ph-muted">
+            系统 / 机制 / 关卡与制作事项分开管理；入口先放在概览，不改工作空间导航。
+          </span>
+        </div>
+      ) : null}
+
+      <GameContentDialog
+        open={contentOpen}
+        onClose={() => setContentOpen(false)}
+        projectId={projectId}
+        archived={projectArchived}
+      />
     </section>
   );
 }

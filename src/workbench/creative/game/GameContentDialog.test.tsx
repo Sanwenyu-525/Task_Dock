@@ -1,0 +1,223 @@
+/**
+ * @vitest-environment jsdom
+ */
+//! 游戏内容对象 M0 对话框测试：目录、空态、归档只读、新建、详情与关系、错误重试。
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  gameContentList: vi.fn(),
+  gameContentGet: vi.fn(),
+  gameContentSave: vi.fn(),
+  gameContentSetLifecycle: vi.fn(),
+  gameContentRelationList: vi.fn(),
+  gameContentRelationCreate: vi.fn(),
+  gameContentRelationDelete: vi.fn(),
+}));
+
+vi.mock("./ipc", () => api);
+
+import GameContentDialog from "./GameContentDialog";
+import type { GameContentDetail, GameContentFields, GameContentObject } from "./types";
+
+function fields(overrides: Partial<GameContentFields> = {}): GameContentFields {
+  return {
+    goal: "",
+    experience: "",
+    rules: "",
+    dependencies: "",
+    purpose: "",
+    triggers: "",
+    preconditions: "",
+    stateRules: "",
+    parameters: "",
+    failureCases: "",
+    objective: "",
+    flow: "",
+    entryExit: "",
+    gates: "",
+    rewards: "",
+    ...overrides,
+  };
+}
+
+function object(overrides: Partial<GameContentObject> = {}): GameContentObject {
+  return {
+    id: "o1",
+    projectId: "p1",
+    objectType: "system",
+    name: "战斗系统",
+    slug: "combat",
+    summary: "近战与节奏",
+    parentObjectId: null,
+    lifecycleStatus: "active",
+    sortOrder: 0,
+    revision: 1,
+    createdAt: "2026-11-26T09:00:00+08:00",
+    updatedAt: "2026-11-26T09:00:00+08:00",
+    fields: fields({ goal: "提供有节奏的近战体验" }),
+    ...overrides,
+  };
+}
+
+function detail(overrides: Partial<GameContentDetail> = {}): GameContentDetail {
+  return {
+    object: object(),
+    relations: [],
+    children: [],
+    ...overrides,
+  };
+}
+
+const baseProps = {
+  open: true,
+  onClose: vi.fn(),
+  projectId: "p1",
+  archived: false,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.gameContentList.mockResolvedValue({ objects: [object()], total: 1 });
+  api.gameContentGet.mockResolvedValue(detail());
+  api.gameContentSave.mockResolvedValue(object({ id: "o2", name: "闪避机制", objectType: "mechanic" }));
+  api.gameContentSetLifecycle.mockResolvedValue(
+    object({ lifecycleStatus: "archived", revision: 2 }),
+  );
+  api.gameContentRelationCreate.mockResolvedValue({
+    id: "e1",
+    projectId: "p1",
+    sourceObjectId: "o1",
+    targetObjectId: "o2",
+    relationType: "uses_mechanic",
+    note: "",
+    createdAt: "2026-11-26T09:00:00+08:00",
+    updatedAt: "2026-11-26T09:00:00+08:00",
+  });
+  api.gameContentRelationDelete.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("GameContentDialog", () => {
+  it("加载目录并展示对象、类型与总数", async () => {
+    render(<GameContentDialog {...baseProps} />);
+
+    await waitFor(() => expect(api.gameContentList).toHaveBeenCalledTimes(1));
+    expect(api.gameContentList.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      objectType: null,
+      keyword: null,
+    });
+
+    await waitFor(() => expect(screen.getByText("战斗系统")).toBeTruthy());
+    expect(screen.getByText("系统")).toBeTruthy();
+    expect(screen.getByTestId("game-content-total").textContent).toContain("共 1 个对象");
+  });
+
+  it("空目录展示空态与新建入口", async () => {
+    api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+    render(<GameContentDialog {...baseProps} />);
+
+    await waitFor(() => expect(screen.getByText("还没有内容对象")).toBeTruthy());
+    expect(screen.getByText("新建对象")).toBeTruthy();
+  });
+
+  it("项目归档时隐藏所有写入口", async () => {
+    render(<GameContentDialog {...baseProps} archived />);
+
+    await waitFor(() => expect(screen.getByText("战斗系统")).toBeTruthy());
+    expect(screen.queryByText("新建对象")).toBeNull();
+    expect(screen.getByText("（项目已归档，只读）")).toBeTruthy();
+  });
+
+  it("新建对象提交名称与结构化字段", async () => {
+    api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("新建对象"));
+    fireEvent.change(screen.getByLabelText("对象名称"), {
+      target: { value: "闪避机制" },
+    });
+    fireEvent.change(screen.getByLabelText("系统目标"), {
+      target: { value: "提供位移规避" },
+    });
+    fireEvent.click(screen.getByText("创建对象"));
+
+    await waitFor(() => expect(api.gameContentSave).toHaveBeenCalledTimes(1));
+    expect(api.gameContentSave.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      objectType: "system",
+      name: "闪避机制",
+      expectedRevision: null,
+      fields: { goal: "提供位移规避" },
+    });
+  });
+
+  it("打开详情展示字段、关系与子对象", async () => {
+    api.gameContentGet.mockResolvedValue(
+      detail({
+        relations: [
+          {
+            id: "e1",
+            projectId: "p1",
+            sourceObjectId: "o1",
+            targetObjectId: "o2",
+            relationType: "uses_mechanic",
+            note: "",
+            createdAt: "2026-11-26T09:00:00+08:00",
+            updatedAt: "2026-11-26T09:00:00+08:00",
+          },
+        ],
+        children: [object({ id: "o2", objectType: "mechanic", name: "闪避机制" })],
+      }),
+    );
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    expect(screen.getByText("提供有节奏的近战体验")).toBeTruthy();
+    expect(screen.getByTestId("game-content-relation").textContent).toContain("使用机制");
+    expect(screen.getByText("包含的机制")).toBeTruthy();
+  });
+
+  it("添加关系时提交源对象、目标与类型", async () => {
+    api.gameContentList.mockResolvedValue({
+      objects: [object(), object({ id: "o2", objectType: "mechanic", name: "闪避机制" })],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText("关系目标对象"));
+    fireEvent.click(await screen.findByText("闪避机制（机制）"));
+    fireEvent.click(screen.getByText("添加关系"));
+
+    await waitFor(() => expect(api.gameContentRelationCreate).toHaveBeenCalledTimes(1));
+    expect(api.gameContentRelationCreate.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      sourceObjectId: "o1",
+      targetObjectId: "o2",
+      relationType: "uses_mechanic",
+    });
+  });
+
+  it("目录加载失败展示错误并可重试", async () => {
+    api.gameContentList
+      .mockRejectedValueOnce(new Error("后端不可用"))
+      .mockResolvedValueOnce({ objects: [object()], total: 1 });
+    render(<GameContentDialog {...baseProps} />);
+
+    await waitFor(() => expect(screen.getByText("后端不可用")).toBeTruthy());
+    fireEvent.click(screen.getByText("重试"));
+
+    await waitFor(() => expect(api.gameContentList).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("战斗系统")).toBeTruthy());
+  });
+});

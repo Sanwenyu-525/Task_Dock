@@ -376,6 +376,7 @@ export default function ProjectHubPanel({ onOpenPlanning }: ProjectHubPanelProps
               <ProjectHubDomainSummary
                 projectId={active.project.id}
                 projectKind={active.project.kind}
+                projectArchived={active.project.status === "archived"}
                 refreshToken={domainRefreshToken}
               />
               <section className="ph-section">

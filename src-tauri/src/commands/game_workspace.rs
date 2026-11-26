@@ -381,7 +381,7 @@ fn project_kind_status(conn: &Connection, project_id: &str) -> AppResult<(String
 
 /// 游戏项目统一门禁：`kind = game`；`require_active` 为 true 时还要求 `status = active`
 /// （写入）。读取允许归档项目，保证归档后资源与记录仍可查看。
-fn ensure_game_project(
+pub(crate) fn ensure_game_project(
     conn: &Connection,
     project_id: &str,
     require_active: bool,
