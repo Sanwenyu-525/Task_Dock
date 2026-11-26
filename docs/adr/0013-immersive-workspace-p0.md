@@ -1,6 +1,6 @@
 # ADR-0013：统一工作台增加沉浸式专业工作空间模式
 
-- 状态：**Accepted（P0 已实施；P1 已实施：Profile 专属快速创建、右栏模块信息、最近访问、快捷键切换；工作空间范围搜索基础版已实施；P2-2 漫剧对象级跨模块导航已实施；P2 其余项未实施）**
+- 状态：**Accepted（P0 已实施；P1 已实施：Profile 专属快速创建、右栏模块信息、最近访问、快捷键切换；工作空间范围搜索基础版已实施；P2-2 漫剧对象级跨模块导航已实施并完成真实 WebView2 五路径验证；P2-3 五 Profile 双模式五尺寸矩阵已执行（Dev 页面视口）；P2-4 Release 未进入）**
 - 日期：2026-11-25
 - 决策范围：桌面端 `WorkbenchShell` / `ProjectWorkspacePanel`
 - 相关文档：`docs/immersive-workspace/`
