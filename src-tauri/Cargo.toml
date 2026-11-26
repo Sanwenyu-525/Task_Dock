@@ -213,6 +213,9 @@ reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "native-tls",
 ] }
+# 网页下载的文件名需要百分号解码（`%E6%8A%A5%E5%91%8A.pdf`）。与 reqwest
+# 传递依赖同版本，已在 Cargo.lock 中，不新增下载。
+percent-encoding = "2"
 
 # 开发构建的 PDB 体积控制（2026-11-05）：完整调试信息让 target/debug 下的 .pdb
 # 膨胀到 15 GiB 级别。line-tables-only 只保留文件/行号表（崩溃栈仍可定位到文件和行），

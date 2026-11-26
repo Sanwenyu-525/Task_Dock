@@ -249,64 +249,18 @@ html[data-theme="light"] .fw-root {
   flex: 1 1 auto;
 }
 
-/* 窗格分隔条：视觉为 1px 低存在感细分隔线，可拖拽命中区 8px（与组件 firstStyle
-   的半宽 4px 一致）；不再渲染中间把手药丸装饰。悬停/聚焦/拖拽中提亮线条并在
-   命中区叠加淡强调色作为交互反馈。 */
+/* 窗格分隔条：只保留布局。8px 透明命中带（与组件 firstStyle 的半宽 4px 一致），
+   本体不覆盖内容、不铺底色。1px 可见线、悬停 / 聚焦 / 拖拽配色与拖拽期整窗
+   光标由全局 `styles-resizer.css` 的 `.ui-resizer` 统一（2026-11-22 收敛），
+   不再单独渲染 `.fw-divider-line` 或把手药丸。 */
 .fw-divider {
   flex: 0 0 8px;
-  background: transparent;
   position: relative;
   z-index: 1;
-  cursor: default;
-  outline: none;
-  touch-action: none;
   user-select: none;
-  transition: background 120ms ease;
-}
-
-/* 交互反馈只落在命中区：悬停/键盘聚焦/拖拽中给 8px 命中区一层很淡的强调色，
-   配合 1px 线条提亮，既明确「可拖」又不制造常驻装饰。 */
-.fw-divider:hover,
-.fw-divider:focus-visible,
-.fw-divider.is-dragging {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  border-radius: var(--radius-xs);
-}
-
-.fw-divider-line {
-  position: absolute;
-  background: var(--border-subtle);
-  transition: background 120ms ease;
-}
-
-.fw-divider.is-horizontal {
-  cursor: col-resize;
-}
-
-.fw-divider.is-horizontal .fw-divider-line {
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  transform: translateX(-0.5px);
-}
-
-.fw-divider.is-vertical {
-  cursor: row-resize;
-}
-
-.fw-divider.is-vertical .fw-divider-line {
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: 1px;
-  transform: translateY(-0.5px);
-}
-
-.fw-divider:hover .fw-divider-line,
-.fw-divider:focus-visible .fw-divider-line,
-.fw-divider.is-dragging .fw-divider-line {
-  background: var(--accent);
+  /* 两张窗格卡片之间的分隔线由拖拽条自己画：静止 1px 边框色，交互时只改颜色。
+     卡片边框属于卡片本身，不能再让拖拽线贴上去叠成两根。 */
+  --ui-resizer-line: var(--color-border-default);
 }
 
 .fw-divider-ratio {
@@ -365,19 +319,7 @@ html[data-theme="light"] .fw-root {
   font-weight: 600;
 }
 
-body.fw-resizing {
-  user-select: none;
-}
-
-body.fw-resizing-col,
-body.fw-resizing-col * {
-  cursor: col-resize !important;
-}
-
-body.fw-resizing-row,
-body.fw-resizing-row * {
-  cursor: row-resize !important;
-}
+/* 拖拽期整窗光标与禁止选中由全局 `body.ui-resizer-dragging`（含 data-resize-axis）承担。 */
 
 /* ── 分栏 ───────────────────────────────────────────────────────────── */
 

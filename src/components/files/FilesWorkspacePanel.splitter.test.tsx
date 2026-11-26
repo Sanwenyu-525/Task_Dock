@@ -249,10 +249,13 @@ describe("容器尺寸变化后的 ARIA 边界", () => {
 });
 
 describe("分割线双击与右键比例菜单", () => {
-  it("双击复位为 50:50，且仍只渲染 1px 线条（无把手药丸）", () => {
+  it("双击复位为 50:50，且不再渲染独立的线/把手元素", () => {
     const els = renderSplitter();
+    // 可见线由全局 `.ui-resizer::after` 绘制（styles-resizer.css），
+    // 分隔条自身不再渲染 `.fw-divider-line` / 把手药丸。
     expect(els.divider.querySelector(".fw-divider-grip")).toBeNull();
-    expect(els.divider.querySelector(".fw-divider-line")).toBeTruthy();
+    expect(els.divider.querySelector(".fw-divider-line")).toBeNull();
+    expect(els.divider.classList.contains("ui-resizer")).toBe(true);
 
     fireEvent.keyDown(els.divider, { key: "ArrowRight" });
     els.refresh();
@@ -302,23 +305,25 @@ describe("分割线指针事务取消", () => {
   it("Escape 取消拖动事务：比例回滚，退出调整态", () => {
     const els = renderSplitter();
     fireEvent.pointerDown(els.divider, { button: 0, pointerId: 1, clientX: 400 });
-    expect(document.body.classList.contains("fw-resizing")).toBe(true);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(true);
+    expect(document.body.dataset.resizeAxis).toBe("x");
 
     fireEvent.keyDown(els.divider, { key: "Escape" });
     els.refresh();
     expectRatioConsistent(els, { ratio: 0.5, ...bounds800 });
-    expect(document.body.classList.contains("fw-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
+    expect(document.body.dataset.resizeAxis).toBeUndefined();
   });
 
   it("PointerCancel 回滚临时比例并退出调整态", () => {
     const els = renderSplitter();
     fireEvent.pointerDown(els.divider, { button: 0, pointerId: 2, clientX: 400 });
-    expect(document.body.classList.contains("fw-resizing")).toBe(true);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(true);
 
     fireEvent.pointerCancel(els.divider, { pointerId: 2 });
     els.refresh();
     expectRatioConsistent(els, { ratio: 0.5, ...bounds800 });
-    expect(document.body.classList.contains("fw-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 
   it("LostPointerCapture 回滚临时比例并退出调整态", () => {
@@ -331,6 +336,6 @@ describe("分割线指针事务取消", () => {
     fireEvent.lostPointerCapture(els.divider, { pointerId: 3 });
     els.refresh();
     expectRatioConsistent(els, { ratio: 0.5, ...bounds800 });
-    expect(document.body.classList.contains("fw-resizing")).toBe(false);
+    expect(document.body.classList.contains("ui-resizer-dragging")).toBe(false);
   });
 });

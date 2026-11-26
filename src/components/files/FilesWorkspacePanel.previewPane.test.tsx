@@ -90,7 +90,15 @@ const entry: FsEntry = {
   category: "code",
 };
 
-const target: FilePreviewTarget = { paneId: "pane-1", path: PATH, dir: DIR, name: "a.ts", size: 12, entry };
+const target: FilePreviewTarget = {
+  paneId: "pane-1",
+  path: PATH,
+  dir: DIR,
+  name: "a.ts",
+  size: 12,
+  revision: { path: PATH, size: 12, modifiedMs: 1_700_000_000_000 },
+  entry,
+};
 const singleSummary: PreviewSelectionSummary = { count: 1, files: 1, dirs: 0, bytes: 12, folder: null };
 const multiSummary: PreviewSelectionSummary = { count: 2, files: 2, dirs: 0, bytes: 24, folder: null };
 

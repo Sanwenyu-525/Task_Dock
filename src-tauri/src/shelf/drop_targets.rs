@@ -85,6 +85,39 @@ fn with_availability(mut target: DropTarget) -> DropTarget {
     target
 }
 
+/// 暂存架「文件夹条目」作为落点时的固定目标 id。
+///
+/// 必须是常量而不是目录路径：投递诊断的 metadata 会登记 `target_id`，
+/// 那里不能出现路径/文件名（隐私边界），多次投递也应聚合成同一类事件。
+pub const ADHOC_FOLDER_TARGET_ID: &str = "shelf-folder";
+
+/// 把一张文件夹条目指向的真实目录包成临时投递目标（**不落库**）。
+///
+/// 语义固定为「复制 + 同名自动重命名」：拖进文件夹只新增副本，
+/// 既不搬走源文件，也不覆盖目录里已有的同名文件。其余校验、冲突处理、
+/// 路径占用与投递日志全部复用 `fsops::drop_paths`，这里不重复实现。
+pub fn adhoc_folder_target(path: &str) -> DropTarget {
+    let dir = Path::new(path);
+    let fallback = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string());
+    let name = clean_name(&fallback, path).unwrap_or(fallback);
+    DropTarget {
+        id: ADHOC_FOLDER_TARGET_ID.to_string(),
+        name,
+        path: path.to_string(),
+        sort_order: 0,
+        show_in_capsule: false,
+        op_mode: OP_COPY.to_string(),
+        conflict: CONFLICT_RENAME.to_string(),
+        available: dir.is_dir(),
+        last_used_at: String::new(),
+        created_at: String::new(),
+        updated_at: String::new(),
+    }
+}
+
 /// 别名清洗：去首尾空白、拒绝空白名与控制字符、按字符截断上限。
 fn clean_name(raw: &str, fallback: &str) -> AppResult<String> {
     let trimmed = raw.trim();

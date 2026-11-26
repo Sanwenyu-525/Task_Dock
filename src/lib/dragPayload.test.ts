@@ -10,8 +10,11 @@ import { describe, expect, it } from "vitest";
 import {
   DIRECTORY_REJECT_MESSAGE,
   canDropToDirectory,
+  fileUrlOf,
   formatsLabel,
+  imageUrlOf,
   labelOf,
+  normalizePayloadView,
   parseProbe,
   payloadCount,
   probeFromPaths,
@@ -177,5 +180,150 @@ describe("payloadCount / formatsLabel", () => {
     expect(formatsLabel(null)).toBe("");
     expect(formatsLabel({ ...probe, formats: [] })).toBe("");
     expect(formatsLabel(probe)).toBe("PNG · CF_HDROP");
+  });
+});
+
+describe("imageUrlOf：只取「确实是图片本体」的网页地址", () => {
+  it("url.isImage 直接给地址；普通链接不给", () => {
+    expect(
+      imageUrlOf({
+        kind: "url",
+        url: "https://files.example/file-abc?se=1",
+        isImage: true,
+      }),
+    ).toBe("https://files.example/file-abc?se=1");
+    expect(
+      imageUrlOf({ kind: "url", url: "https://example.com/a", isImage: false }),
+    ).toBeNull();
+  });
+
+  it("HTML 只有没有正文时才用 imageUrl（带正文的选区不是图片本体）", () => {
+    expect(
+      imageUrlOf({
+        kind: "html",
+        textPreview: "   ",
+        hadImage: true,
+        imageUrl: "https://cdn.example/a.webp",
+      }),
+    ).toBe("https://cdn.example/a.webp");
+    expect(
+      imageUrlOf({
+        kind: "html",
+        textPreview: "一段选中的正文",
+        hadImage: true,
+        imageUrl: "https://cdn.example/a.webp",
+      }),
+    ).toBeNull();
+    expect(
+      imageUrlOf({ kind: "html", textPreview: "", hadImage: false }),
+    ).toBeNull();
+  });
+
+  it("文本 / 未识别 / 本地文件不产生下载地址", () => {
+    expect(imageUrlOf({ kind: "text", textPreview: "x", chars: 1 })).toBeNull();
+    expect(
+      imageUrlOf({
+        kind: "unsupported",
+        formats: [],
+        reason: "x",
+        code: "DRAG_FORMAT_UNSUPPORTED",
+      }),
+    ).toBeNull();
+    expect(imageUrlOf({ kind: "local-files", paths: [], count: 0 })).toBeNull();
+  });
+});
+
+describe("normalizePayloadView：兼容旧后端的 snake_case 字段", () => {
+  it("url.is_image → isImage，否则前端永远读不到图片语义", () => {
+    const raw = {
+      kind: "url",
+      url: "https://files.oaiusercontent.com/file-abc?se=1",
+      is_image: true,
+    } as unknown as DragPayloadView;
+    const v = normalizePayloadView(raw);
+    expect(v.kind).toBe("url");
+    if (v.kind === "url") expect(v.isImage).toBe(true);
+    expect(imageUrlOf(v)).toBe("https://files.oaiusercontent.com/file-abc?se=1");
+  });
+
+  it("html 的 text_preview / had_image / image_url 一并归一化", () => {
+    const v = normalizePayloadView({
+      kind: "html",
+      text_preview: "",
+      had_image: true,
+      image_url: "https://cdn.example/a.webp",
+    } as unknown as DragPayloadView);
+    expect(v.kind).toBe("html");
+    if (v.kind === "html") {
+      expect(v.textPreview).toBe("");
+      expect(v.hadImage).toBe(true);
+      expect(v.imageUrl).toBe("https://cdn.example/a.webp");
+    }
+    expect(imageUrlOf(v)).toBe("https://cdn.example/a.webp");
+  });
+
+  it("已是 camelCase 的载荷原样返回（不改写、不丢字段）", () => {
+    const payload: DragPayloadView = {
+      kind: "url",
+      url: "https://x/a",
+      isImage: false,
+      isFile: false,
+    };
+    expect(normalizePayloadView(payload)).toBe(payload);
+  });
+
+  it("旧后端的 is_file 也归一化（否则文件链接永远无法下载）", () => {
+    const v = normalizePayloadView({
+      kind: "url",
+      url: "https://x/report.pdf",
+      is_image: false,
+      is_file: true,
+    } as unknown as DragPayloadView);
+    expect(v.kind).toBe("url");
+    if (v.kind === "url") expect(v.isFile).toBe(true);
+    expect(fileUrlOf(v)).toBe("https://x/report.pdf");
+  });
+});
+
+describe("fileUrlOf：只取「明确是文件」的网页地址", () => {
+  it("isFile 为真才给地址；图片走图片下载器", () => {
+    expect(
+      fileUrlOf({
+        kind: "url",
+        url: "https://x/report.pdf?token=1",
+        isImage: false,
+        isFile: true,
+      }),
+    ).toBe("https://x/report.pdf?token=1");
+    // 图片：交给图像下载器（按魔数决定扩展名），文件下载器不接手。
+    expect(
+      fileUrlOf({
+        kind: "url",
+        url: "https://files.oaiusercontent.com/file-abc",
+        isImage: true,
+        isFile: false,
+      }),
+    ).toBeNull();
+    // 普通链接：不隐式下载。
+    expect(
+      fileUrlOf({ kind: "url", url: "https://example.com/article", isImage: false, isFile: false }),
+    ).toBeNull();
+    // 旧载荷没有 isFile 字段：视为不可下载，绝不猜。
+    expect(
+      fileUrlOf({ kind: "url", url: "https://x/a.pdf", isImage: false } as DragPayloadView),
+    ).toBeNull();
+  });
+
+  it("文本 / HTML / 本地文件不产生文件下载地址", () => {
+    expect(fileUrlOf({ kind: "text", textPreview: "x", chars: 1 })).toBeNull();
+    expect(
+      fileUrlOf({
+        kind: "html",
+        textPreview: "",
+        hadImage: false,
+        imageUrl: "https://x/a.pdf",
+      }),
+    ).toBeNull();
+    expect(fileUrlOf({ kind: "local-files", paths: [], count: 0 })).toBeNull();
   });
 });

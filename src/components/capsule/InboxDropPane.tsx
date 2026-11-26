@@ -36,6 +36,8 @@ import {
 } from "../../lib/fileDrop";
 import {
   canDropToDirectory,
+  fileUrlOf,
+  imageUrlOf,
   labelOf,
   payloadCount,
   type DragPayloadView,
@@ -768,6 +770,41 @@ export default function InboxDropPane() {
   );
 
   /**
+   * 网页内容（图片 / 明确文件链接）→ 目录卡片：浏览器多数只给 HTML/URL，
+   * 没有本地文件可复制；用户显式拖到目标卡片时由后端下载一次再落盘。
+   * 守卫与结果条复用 `useDropTargetsStore.saveImage/saveFile`。
+   */
+  const saveWebRemote = useCallback(
+    async (targetId: string, url: string, kind: "image" | "file") => {
+      const target = await resolveTarget(targetId);
+      if (!target) return;
+      try {
+        const store = useDropTargetsStore.getState();
+        const report =
+          kind === "image"
+            ? await store.saveImage(targetId, url)
+            : await store.saveFile(targetId, url);
+        if (!report || !alive.current) return;
+        announceReport(report, target.name);
+      } catch (e) {
+        if (alive.current) {
+          const code = dragCodeOf(e);
+          pushDragNotice({
+            tone: "error",
+            title: dragNoticeTitle(code, "drop"),
+            detail:
+              code === "DRAG_PAYLOAD_INVALID"
+                ? t("capsule.inboxDrop.noticeReadFailedDetail")
+                : compactDragDetail(errorMessage(e), code),
+            code,
+          });
+        }
+      }
+    },
+    [announceReport, dragNoticeTitle, pushDragNotice, resolveTarget, t],
+  );
+
+  /**
    * 拖入会话 → 最近暂存。
    *
    * 后端按真实类型落库：本地路径沿用引用语义、虚拟文件/图片字节为托管副本、
@@ -978,6 +1015,20 @@ export default function InboxDropPane() {
       };
 
       if (targetId) {
+        // 网页图片先于「链接不能进目录」判定：这类内容能由后端下载成真实文件。
+        const targetImageUrl = imageUrlOf(payload);
+        if (targetImageUrl) {
+          void discardOperation(meta.operationId, "directory-image-url");
+          void saveWebRemote(targetId, targetImageUrl, "image");
+          return;
+        }
+        // 明确带文件后缀的链接（pdf/zip/docx…）：下载后落盘，不写成 .txt。
+        const targetFileUrl = fileUrlOf(payload);
+        if (targetFileUrl) {
+          void discardOperation(meta.operationId, "directory-file-url");
+          void saveWebRemote(targetId, targetFileUrl, "file");
+          return;
+        }
         if (!canDropToDirectory(payload)) {
           // 先区分「内容本身读不出来」与「类型不适合文件夹」：
           // 前者必须给出准确码/详情/诊断入口，不能被一句 dirBlocked 覆盖。
@@ -1035,6 +1086,7 @@ export default function InboxDropPane() {
       hitShelfZone,
       hitVisible,
       pushDragNotice,
+      saveWebRemote,
       submit,
       t,
     ],

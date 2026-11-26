@@ -1153,6 +1153,12 @@ export const quickCaptureAttachmentThumb = (id: string) =>
 /** 附件原图（data URL）；仅用于大图预览，不参与列表渲染。 */
 export const quickCaptureAttachmentPreview = (id: string) =>
   invoke<string | null>("quick_capture_attachment_preview", { id });
+/**
+ * 把一张图片附件另存为暂存架的托管图片副本（逐张显式操作）。
+ * 原收集箱条目与附件保持不变；后端复用 `shelf::add_managed_png` 的配额与缩略图逻辑。
+ */
+export const quickCaptureAttachmentToShelf = (id: string) =>
+  invoke<ShelfItem>("quick_capture_attachment_to_shelf", { id });
 
 
 export const quickCaptureVoiceStart = () =>
@@ -1797,6 +1803,21 @@ export const dragPayloadCommitDirectory = (
     batchId: batchId ?? null,
   });
 
+/**
+ * 提交一次拖入会话到暂存架「文件夹条目」指向的真实目录。
+ * 仅本地文件/虚拟文件/图片可投递；链接与文本由后端明确拒绝（不隐式生成文件）。
+ */
+export const dragPayloadCommitFolder = (
+  operationId: string,
+  folderPath: string,
+  batchId?: string | null,
+) =>
+  invoke<ShelfDropReport>("drag_payload_commit_folder", {
+    operationId,
+    folderPath,
+    batchId: batchId ?? null,
+  });
+
 /** 放弃一次拖入会话：释放暂存副本（未命中落点/用户取消/消费者已卸载）。 */
 export const dragPayloadDiscard = (operationId: string) =>
   invoke<boolean>("drag_payload_discard", { operationId });
@@ -2031,6 +2052,43 @@ export const shelfDropToDirectory = (
     targetId,
     paths,
     batchId,
+  });
+
+/**
+ * 把拖入的「图片链接」保存进暂存架文件夹条目指向的真实目录。
+ *
+ * 只用于用户显式把网页图片拖到文件夹卡片：浏览器常常只给 HTML/URL
+ * （CDN 地址可能没有扩展名），没有本地文件可复制；后端下载后按实际字节
+ * 决定扩展名，并复用投递语义（复制 + 同名自动重命名）。
+ */
+export const shelfDownloadImageToFolder = (folderPath: string, url: string) =>
+  invoke<ShelfDropReport>("shelf_download_image_to_folder", { folderPath, url });
+
+/**
+ * 把「明确指向文件的网页链接」（`…/report.pdf`、`…/pkg.zip`）下载到真实目录。
+ *
+ * 只用于用户显式把文件链接拖到文件夹卡片 / 文件窗格；后端会再校验一次
+ * 文件后缀清单与响应类型（返回网页则明确失败），落盘仍复用投递语义
+ * （复制 + 同名自动重命名）。
+ */
+export const shelfDownloadFileToFolder = (folderPath: string, url: string) =>
+  invoke<ShelfDropReport>("shelf_download_file_to_folder", { folderPath, url });
+
+/**
+ * 把拖入的路径放进暂存架「文件夹条目」指向的真实目录。
+ * - 目标由用户拖到的那张卡片决定，这里只传目录字符串；
+ * - 语义固定为复制 + 同名自动重命名：只增副本，不搬走源文件、不覆盖已有文件；
+ * - 与目录目标卡片共用同一套后端实现（冲突处理、占用校验与投递日志）。
+ */
+export const shelfDropPathsToFolder = (
+  folderPath: string,
+  paths: string[],
+  batchId?: string | null,
+) =>
+  invoke<ShelfDropReport>("shelf_drop_paths_to_folder", {
+    folderPath,
+    paths,
+    batchId: batchId ?? null,
   });
 
 
@@ -2883,8 +2941,8 @@ export const capabilityKbList = (
   scope?: KnowledgeListScope,
   projectId?: string,
 ) => invoke<KnowledgeBase[]>("capability_kb_list", { query, kind, scope, projectId });
-export const capabilityKbGet = (id: string) =>
-  invoke<KnowledgeBaseDetail>("capability_kb_get", { id });
+export const capabilityKbGet = (id: string, projectId?: string) =>
+  invoke<KnowledgeBaseDetail>("capability_kb_get", { id, projectId });
 export const capabilityKbCreate = (input: {
   name: string;
   description?: string;
@@ -2914,10 +2972,12 @@ export const capabilityDocumentList = (
     sourceKind?: KnowledgeSourceKind;
     offset?: number;
     limit?: number;
+    /** 项目视图作用域：全局库只返回明确关联到该项目的文档。 */
+    projectId?: string;
   } = {},
 ) => invoke<KnowledgeDocumentPage>("capability_document_list", { kbId, ...opts });
-export const capabilityDocumentGet = (id: string) =>
-  invoke<KnowledgeDocumentDetail>("capability_document_get", { id });
+export const capabilityDocumentGet = (id: string, projectId?: string) =>
+  invoke<KnowledgeDocumentDetail>("capability_document_get", { id, projectId });
 export const capabilityDocumentImportFile = (
   kbId: string,
   path: string,
@@ -2956,7 +3016,15 @@ export const capabilityKnowledgeLinkAdd = (
   targetKind: KnowledgeLink["targetKind"],
   targetId: string,
   label = "",
-) => invoke<KnowledgeLink[]>("capability_knowledge_link_add", { docId, targetKind, targetId, label });
+  projectId?: string,
+) =>
+  invoke<KnowledgeLink[]>("capability_knowledge_link_add", {
+    docId,
+    targetKind,
+    targetId,
+    label,
+    projectId,
+  });
 export const capabilityKnowledgeLinkRemove = (docId: string, linkId: string) =>
   invoke<KnowledgeLink[]>("capability_knowledge_link_remove", { docId, linkId });
 export const capabilityKnowledgeLinks = (docId: string) =>
@@ -3051,6 +3119,8 @@ export const capabilityContextDuplicate = (id: string) =>
 export const capabilityContextAssemble = (opts: {
   id?: string;
   config?: CapabilityContextConfig;
+  /** 未保存 / 新建上下文也必须显式传递项目身份，后端按此重新校验资源归属。 */
+  projectId?: string | null;
   query?: string;
   maxChars?: number;
 }) => invoke<CapabilityContextBundle>("capability_context_assemble", opts);

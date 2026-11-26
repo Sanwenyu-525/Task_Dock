@@ -272,6 +272,13 @@
 - 目的/场景：从资源管理器拖文件进 TaskDock；从 TaskDock 拖到桌面/微信等外部应用。
 - 现有：是（部分）。`src/lib/fileDrop.ts:2-35`（单一消费者仲裁）；`FilesWorkspacePanel.tsx:1280-1330`
   （外部来源恒复制、释放后端会话）；`bridge.ts:6077` `fsDragOut`；Rust 复用暂存架 OLE 数据源。
+  2026-11-24 起外部载荷不再只认本地路径：网页图片（`url.isImage` / `html.imageUrl`）下载一次
+  写入窗格当前目录，图片字节 / 虚拟文件 / 混合载荷的文件分项走 `drag_payload_commit_folder`
+  （复制 + 同名自动重命名，完成后只失效目标目录缓存）；普通链接与文本仍明确拒绝。
+  2026-11-25 补齐两处：① 鼠标下的**目录行**（`[data-fw-path][data-fw-kind=dir]`）优先于
+  窗格当前目录，悬停高亮该行、松手写进该子目录（本地文件 / 网页图片 / 网页文件同一套命中）；
+  ② 明确文件链接（`url.isFile`，pdf/zip/docx…）走 `shelf_download_file_to_folder`
+  下载后落盘（拒绝网页响应、128 MiB 上限），不再按“普通链接”拒绝。
   缺口：OLE 物理拖入/拖出的原生手感与第三方应用兼容未在本轮验证。
 - 目标 UI：外部拖入落点提示、拖出 ghost、不允许时的明确反馈。
 - 目标 API/函数：`registerFileDropConsumer / dropTargetAt / fsDragOut`（已有）。
@@ -691,10 +698,21 @@ fsops::start_delete（任务收尾，整批一次）
 - 快捷操作：打开（`fs_open`）、定位（`fs_reveal`）、复制路径、加入暂存架（文件）、
   固定目录（文件夹，`pinnedDirs`）。**文件收藏尚未实现，因此不渲染收藏按钮**。
 - 弹窗互斥：快速预览打开期间检查器主体替换为挂起提示，卸载侧栏预览内容，避免两个播放器/两份 PDF。
-- 测试：`FilePreviewPane.test.tsx`（23，含上限随宿主收窄与 Home/End、`aria-valuemax` 同源）、
+- R14.1 生命周期（2026-11-23）：WorkbenchShell 的页面是 **keep 挂载**，切页只是 `hidden`，
+  因此 `pageActive=false` 与弹窗挂起走**同一条 suspend 路径**——卸载内容组件（媒体暂停并释放 token、
+  PDF 取消渲染并销毁文档、图片吊销 Blob URL），不用 `display:none` 假装停止；页面重新激活后按同一
+  revision 重新挂载（代价：每次进入页面重读一次正文/重建一次 PDF，不额外轮询）。
+- R14.1 版本与缓存：`PreviewRevision { path, size, modifiedMs }` 由 `FsEntry` 构造，
+  `FilePane` 选择签名、`FilePreviewContent` 的组件 key、`useTextPreview` / 媒体 / PDF / 图片的
+  effect 依赖都带版本；`statCache` 键 = 路径 + 版本，同路径改写后不会返回旧元数据。
+- R14.1 联动验证：新增真实组件 `FilePane.previewSelection.test.tsx`（7 例：单选/多选/文件夹/
+  筛选/目录切换/版本变化/非活动窗格），不再只用 mock FilePane 证明协调器。
+- 无障碍：`aside#fw-preview-pane` 与工具栏按钮 `aria-controls` 真实对应（关闭时不声明）；
+  `tablist/tab/tabpanel` 的 `aria-controls` 只在当前活动页声明并指向真实元素。
+- 测试：`FilePreviewPane.test.tsx`（19，含 inactive 释放、版本缓存失效、旧请求晚到不覆盖新版本、ARIA、拖拽/pointercancel）、
   `FilePane.inspector.test.tsx`（3，R14.2 插槽位置 / 无插槽不留空占位 / 主体宽度上报）、
   `FilesWorkspacePanel.previewPane.test.tsx`（9，含内嵌位置与 `fitPreviewPaneWidth` 收敛）、
-  `previewSelection.test.ts`（9）、`previewPanePersist.test.ts`（5）。
+  `previewSelection.test.ts`（9）、`previewPanePersist.test.ts`（5）、`FilePane.previewSelection.test.tsx`（7）。
 - 未完成：真实 Windows 下的拖拽宽度手感和高 DPI；文件收藏/标签（依赖 FW-FAV-002/FW-TAG-001）。
   R14.2 的原生 WebView2 走查未执行（当时 1420 端口的 dev 实例属于另一个在途任务，
   未抢占其窗口与数据），仅有 jsdom + 静态 CSS 走查证据。
@@ -718,13 +736,17 @@ fsops::start_delete（任务收尾，整批一次）
 - 目的/场景：在已打开文本/Markdown 中查找，不触发文件读取 IPC。
 - 函数：`findTextMatches(content, query, options)`、`getNextMatch(matches, currentIndex, direction)`、
   `getVisibleMatchRange(matches, position)`（`preview/textSearch.ts`）。
-- 能力：大小写敏感开关（工具栏当前固定不敏感，纯函数已支持）、上一个/下一个循环、
-  命中计数、当前命中高亮（`mark.is-active`）、清空查询清除高亮、500 条命中上限、
-  2,000,000 字符扫描上限、查询串 200 字符上限。
+- 能力：上一个/下一个循环、命中计数、当前命中高亮（`mark.is-active`）、清空查询清除高亮、
+  500 条命中上限、2,000,000 字符扫描上限、查询串 200 字符上限。
+- R14.1 大小写开关（2026-11-23）：工具栏 `CaseSensitive` 图标按钮（`aria-pressed` + `data-tip`，
+  中英文案），切换后重算全部命中并回到首个命中；只改内存，不触发 `fs_read_text`。
+- R14.1 范围一致性：搜索与渲染共用**同一份** `visibleContent`（最多 5000 行）。超过渲染上限时
+  工具栏出现「搜索仅覆盖已渲染的前 5000 行」警示 chip，**不显示未渲染区域命中数**，
+  也不会出现「计数有、DOM 无」的假定位。代价：未渲染部分需切源码或缩小文件后再查。
 - 一致性：展示与搜索共用 `normalizeNewlines`（CRLF → LF）后的同一份文本，命中偏移与渲染行偏移一致；
   复制仍使用原始读取内容。
-- 测试：`textSearch.test.ts`（12）、`FileTextPreview.test.tsx` 搜索两例。
-- 未完成：正则/全词匹配、跨行匹配、搜索结果侧栏。
+- 测试：`textSearch.test.ts`（12）、`FileTextPreview.test.tsx`（14，含大小写开关与 6000 行范围一致两例）。
+- 未完成：正则/全词匹配、跨行匹配、搜索结果侧栏、5000 行之外的虚拟化搜索（本轮取方案二：受限 + 明示）。
 
 #### FW-PREVIEW-005 CSV/TSV 表格视图与 JSON 树形视图 `P2` · `TESTING`
 - 目的/场景：`.csv` / `.tsv` 不再只能看逗号原文，`.json` 不再只能看压成一行的源码；
@@ -755,6 +777,9 @@ fsops::start_delete（任务收尾，整批一次）
   `tmp/acceptance/files-workspace/round14/run-20261123-214707/`，脚本
   `scripts/acceptance-files-structured-preview.mjs`。状态仍为 `TESTING`：干净 `npm run build` 未通过
   （构建守卫拦 dist 清理），滚动帧率未测。
+- R14.1 版本刷新：结构化视图吃到的仍是 `viewContent`（完整已读文本），但组件 key 与
+  `useTextPreview` 依赖现在带 `revision`（size / modifiedMs）；文件被外部改写后由目录刷新/页面重新激活
+  触发重读，表格与树随之重建，不会继续显示旧的 12 行/45 节点。
 - 未完成：排序 / 列宽拖拽 / 冻结列、分隔符与编码的手动选择、JSONPath 查询、超宽表格虚拟滚动。
 - 观察项已修复（P2，导航白名单漏项）：Rust `WORKBENCH_TABS` 此前漏登记 `files` / `life` / `vault` /
   `capability`，主窗口结构化导航到文件工作区会被拒（「未知的工作台导航目标: files」）；已按前端
@@ -1147,6 +1172,7 @@ P2：9
 | 2026-11-19 | R10 方案登记（未改代码）：FW-LAYOUT-001 扩展标签会话模型（openedPath/path 分离、tabTitle 取起始目录、duplicateTab 完整复制、空窗格关闭/批量清理、持久化兼容、三层职责边界）；三层数据模型与 UI 修复写入架构/测试/验收文档；本轮尚无实现或测试证据，不产生 PASS |
 | 2026-11-21 | P1/P2 治理（A/C/D）：删除后回收站索引统一失效（`note_deleted_paths`）；重复文件删除改为「身份快照 + 提交前复核 + 跳过并报告」，调度迁入 fsops（`delete_duplicates`，返回值改 `JobSnapshot`）；同步完成事件按结果分级。测试与原生验收证据见 `docs/acceptance/` 对应记录 |
 | 2026-11-21 | P1 治理（E/F）：目录变更监听（`ReadDirectoryChangesW`，TTL 续约 + 48 上限 + 事件合并），外部原地改写文件后界面秒级更新；复制暂存账本 + 启动崩溃恢复（标记+账本双证明，未知内容绝不删）；跨模块「在文件工作区打开」唯一入口（`filesWorkspace/reveal.ts`），资源磁盘分析接入 |
+| 2026-11-24 | R14.2 收尾：音视频元素在切页、关弹窗、切换文件/版本、卸载时真正 `pause()` + 清 `src` + `load()`，token 与元素职责分离；检查器 Tabs 补全 `tablist/tab/tabpanel`、`aria-controls`/`labelledby`、roving `tabIndex` 与方向键/Home/End/Enter/Space；快速预览用 requestKey 绑定索引，版本变化只提示并提供显式刷新。详见 §9 与 `docs/testing/files-workspace.md §16` |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 
@@ -1185,3 +1211,32 @@ P2：9
 | 最近访问 | 仅 `recentDirs`（目录 LRU） | 最近文件/项目 PLANNED |
 | CSV/TSV、JSON 结构化预览 | `preview/csvParse.ts` + `preview/jsonTree.ts`（纯函数）+ `CsvTableView` / `JsonTreeView`，挂在 `FileTextPreview` 模式内 | 已实现（FW-PREVIEW-005，TESTING）；排序 / 虚拟滚动仍缺 |
 | ZIP 压缩/解压 | Rust 未引入 zip 依赖 | 未实现，新增依赖需先申请 |
+
+## 9. R14.2 文件预览生命周期与快速预览版本语义（2026-11-24）
+
+### 9.1 媒体元素与 token 的职责边界
+
+- **媒体元素负责停止播放**：`preview/mediaLifecycle.ts` 的 `stopMediaElement(el)` 依次 `pause()` →
+  `removeAttribute("src")` →（有源时）`load()`；`useStopMediaOnUnmount` 在 effect 建立时捕获元素，
+  在元素真正离开文档后停止，URL 换 key 时旧元素不会漏停，StrictMode 的 effect 重放不会误停。
+- **token tracker 负责后端凭证**：`useMediaPreviewUrl` 以 `revisionKey`/`reloadKey` 为依赖，卸载或换版本时
+  释放上一轮 token；`releaseMediaToken` 只在仍活跃时发一次 IPC。两者不可互相替代。
+- 覆盖触发点：页面 inactive、关闭快速预览、切换文件、切换 revision、播放失败、组件卸载。
+
+### 9.2 检查器 Tabs 无障碍
+
+- `FilePreviewPane` 使用标准 Tabs 模式：`role=tablist` + `role=tab` + `role=tabpanel`；两个 tab **都**声明
+  `aria-controls`，两个 panel 都声明 `aria-labelledby` 回指；非活动 panel `hidden`（并显式 `display:none`）。
+- `ArrowLeft/ArrowRight` 循环切换、`Home/End` 跳首尾、`Enter/Space` 激活焦点 tab，并同步 roving `tabIndex`、
+  焦点与可见 panel。
+- 保留 ARIA 容器不等于保留重内容：只有 `tab === "preview"` 才挂载 `FilePreviewContent`，详情页激活时
+  媒体/PDF Worker 仍会被卸载。
+
+### 9.3 快速预览的请求身份与版本一致性
+
+- `requestKey = paneId + dir + path + entries.length + 目标 size/modifiedMs`；导航索引 `{key,index}` 与请求身份绑定，
+  request 变化时首次渲染直接使用新目录的 foundIndex，不再先挂旧文件再由 effect 修正。
+- 弹窗打开期间**内容稳定**：订阅目录事件只更新 `live` 条目并比较 `revisionKey`；发现同路径版本变化时显示
+  「文件已修改」提示与「刷新预览」，不自动替换播放器/PDF Worker。
+- 用户显式刷新才 `fsStat` 取新 revision、释放旧 token、重建内容；刷新失败保留旧内容并提示，不静默展示旧版本。
+- 仍不提供弹窗打开期间的自动热更新；该语义已由 `docs/testing/files-workspace.md §16` 覆盖。

@@ -2845,6 +2845,9 @@ pub mod rules;
 pub mod sendto;
 pub mod tags;
 pub mod trash;
+pub mod url_download;
+pub mod url_file;
+pub mod url_image;
 
 #[cfg(test)]
 mod tests;

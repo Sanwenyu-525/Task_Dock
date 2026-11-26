@@ -32,7 +32,7 @@ export type DragPayloadView =
   | { kind: "local-files"; paths: string[]; count: number }
   | { kind: "virtual-files"; items: DragItemView[]; count: number }
   | { kind: "image"; items: DragItemView[]; count: number }
-  | { kind: "url"; url: string; isImage: boolean }
+  | { kind: "url"; url: string; isImage: boolean; isFile?: boolean }
   | {
       kind: "html";
       textPreview: string;
@@ -49,7 +49,13 @@ export interface DragProbe {
   count: number;
   /** 松手即可暂存（文本/链接也可以） */
   canShelf: boolean;
-  /** 能否直接投递到真实文件夹（只有会变成文件的类型为 true） */
+  /**
+   * 能否直接投递到真实目录。
+   *
+   * 文件类为 true；网页图片链接（`url.isImage` / `html.imageUrl`）与明确带
+   * 文件后缀的链接（`url.isFile`）也为 true——显式拖到目录时会由后端下载一次
+   * 再落盘。普通链接/文本仍为 false。
+   */
   canDirectory: boolean;
   /** 系统实际提供的格式名（只有名字，不含内容） */
   formats: string[];
@@ -124,6 +130,70 @@ export function canDropToDirectory(view: {
     );
   }
   return false;
+}
+
+/**
+ * 兼容已运行中的旧后端：早期构建把枚举字段序列化成 snake_case
+ * （`is_image` / `image_url` / `text_preview` / `had_image`），前端按 camelCase
+ * 读取会全部拿到 undefined，图片链接就被当成普通链接。新后端已改为
+ * camelCase；这里把两种形态归一化，避免「前端已更新、进程还没重启」时功能静默失效。
+ */
+export function normalizePayloadView(raw: DragPayloadView): DragPayloadView {
+  const o = raw as unknown as Record<string, unknown>;
+  if (raw.kind === "url") {
+    if (raw.isImage !== undefined && raw.isFile !== undefined) return raw;
+    return {
+      ...raw,
+      isImage: raw.isImage ?? o.is_image === true,
+      isFile: raw.isFile ?? o.is_file === true,
+    };
+  }
+  if (raw.kind === "html" && raw.textPreview === undefined) {
+    return {
+      ...raw,
+      textPreview: typeof o.text_preview === "string" ? o.text_preview : "",
+      hadImage: o.had_image === true,
+      imageUrl: typeof o.image_url === "string" ? o.image_url : undefined,
+    };
+  }
+  if (raw.kind === "text" && raw.textPreview === undefined) {
+    return {
+      ...raw,
+      textPreview: typeof o.text_preview === "string" ? o.text_preview : "",
+    };
+  }
+  return raw;
+}
+
+/**
+ * 取出「可下载的网页图片地址」（供目录落点下载保存）。
+ *
+ * - `url.isImage`：分类层已用扩展名或 HTML `<img>` 判定是图片；
+ * - `html`：只有在**没有正文**时才采用 `imageUrl`。带正文的 HTML 是用户选区，
+ *   把第一张图当成拖入内容会丢掉选中的文字，因此仍按文本拒绝。
+ *
+ * 普通链接、带正文的 HTML、文本一律返回 null。
+ */
+export function imageUrlOf(view: DragPayloadView): string | null {
+  if (view.kind === "url") return view.isImage ? view.url : null;
+  if (view.kind === "html") {
+    return view.imageUrl && view.textPreview.trim() === "" ? view.imageUrl : null;
+  }
+  return null;
+}
+
+/**
+ * 取出「可下载的网页文件地址」（供目录落点下载保存）。
+ *
+ * 只有分类层明确标了 `isFile`（路径带 pdf/zip/docx… 等文件后缀）才返回；
+ * 图片地址一律返回 null——它走图片下载器（按魔数决定扩展名）。
+ *
+ * 普通链接、动态地址、文本与 HTML 一律返回 null：不做隐式下载。
+ */
+export function fileUrlOf(view: DragPayloadView): string | null {
+  if (view.kind !== "url") return null;
+  if (view.isImage) return null;
+  return view.isFile === true ? view.url : null;
 }
 
 /**

@@ -595,6 +595,48 @@ Windows 原生视觉/DPI 走查与一次干净的 `npm run build` 之前，不�
 | Windows 原生 `npm run tauri dev` 走查 | **已补验（非 `tauri dev` 启动）** | 未另起 dev server：复用已运行的 Vite 1420 + `src-tauri/target/debug/task-dock.exe` + CDP 附加完成原生窗口走查，见 §14.7；`tauri dev` 全流程本身仍未单独执行 |
 | 验收提交 | **未提交** | `FilesWorkspacePanel.tsx` 与 `files.css` 同时含本任务与另一 Agent 的 `ui-resizer` 收敛改动（`fw-divider ui-resizer`、`styles-resizer.css`），无法按精确路径分离；不代提交、不整文件覆盖 |
 
+### 14.8 R14.1 预览缺陷修复（Dev 原生验收，2026-11-23 23:26）
+
+- 通道：**Dev 功能验收**，真实 `task-dock.exe`（debug）+ 原生 WebView2，复用已运行的 Vite 1420；不推进 Release 状态机、不生成 `buildId`。
+- 脚本：`node scripts/acceptance-files-r14-1.mjs`（`--keep` 保留窗口）；隔离 `TASK_DOCK_DATA_DIR` / WebView2 缓存。
+- 环境：工作台视口 1200×760 CSS px，`devicePixelRatio=1.25`（Windows 125% 实机）。
+
+| # | 场景 | 结论 | 实测证据 |
+|---|---|---|---|
+| 1 | 工作区列出夹具 | 通过 | 3 项：`07-tone.wav` / `08-long.txt` / `09-live.txt` |
+| 2 | 检查器读取文本 | 通过 | 选中 `09-live.txt` 后正文含 `VERSION=1` |
+| 3 | 外部改写同路径文件（size 变化）→ 工具栏刷新 | 通过 | 脚本原地覆盖为 `VERSION=2`，点「刷新目录」后正文切到 V2，无需重启/重开窗口 |
+| 4 | 页面切走释放音频、切回恢复 | 通过 | 切到「任务」后 `.tab-content-files` `hidden=true`、`.fw-preview-audio` 实例 0、检查器显示「未激活」；切回后音频组件重新挂载 |
+| 5 | 页面切走期间外部改写 → 切回自动重列 | 通过 | 在任务页把文件改为 `VERSION=3`，切回文件页重新选中后正文 V3（不点刷新按钮） |
+| 6 | 预览弹窗与检查器互斥 | 通过 | 弹窗音频实例 1、检查器音频 0、检查器挂起提示可见 |
+| 7 | 检查器拖拽宽度并持久化 | 通过 | 360px → 454px，`file_workspace_layouts.states.global.previewPane.width=454`，`ui-resizer-dragging` 已清理 |
+| 8 | 运行期错误 | 通过 | `pageerror=0`、`console.error=0` |
+
+- 前端回归：`npx vitest run src/components/files` **42 文件 / 470 passed**；`npm run typecheck` 首次 23:19 通过，
+  23:30 复跑时被两个并行任务文件阻塞（`DataBackupSettingsPage.tsx:184`、`comic/AssetsPanel.tsx:412`），
+  `tsc` 输出 0 条命中 R14.1 改动路径，详见 `docs/testing/files-workspace.md §14.6`。
+- 结论：**R14.1 的 Dev 原生验收 8/8 通过**（`tmp/acceptance/files-workspace/round14-1/run-20261123-232621/`，含 `summary.md`、`acceptance.log`、`screenshots/` 7 张）。
+- 仍不标 `PASS`：干净 `npm run build` 仍被删除守卫拦（§14.6）、150%/200% DPI 与多显示器、滚动帧率、
+  原生「默认程序打开失败」toast 未测（由单测覆盖）。
+- 台账口径：`FW-PREVIEW-001～005` 保持 `TESTING`；本轮修复只更新条目事实，不改变 Feature ID 与状态。
+
+### 14.9 候选 Release 包 R14.1 验收（2026-11-24 20:03）
+
+- 对象：`tmp/release-candidate/20261124-1958/`（工作区构建候选包，**非正式 `buildId`**，不可用于 `integrate accept`）。
+- 包哈希核对：NSIS `A0D0FA9A…C343B`、MSI `47C2870F…D4335`，与 `BUILD_INFO.md` 完全一致；产物时间 2026-11-24 19:58。
+- 入包核对：生产 `dist/` 内含 R14.1 文案（`当前页面未激活`、`搜索仅覆盖已渲染`），构建起点 19:45 晚于本轮源码改动，确认修复已入包。
+- 运行时通道：`FW_EXE=<exe> node scripts/acceptance-files-r14-1.mjs`（release 模式，不启动 Vite，原生 WebView2 + CDP，1200×760 / DPR 1.25，隔离数据目录）。
+
+| 被测二进制 | SHA256 | 结果 | 证据 |
+|---|---|---|---|
+| `src-tauri/target-integration/release/task-dock.exe` | `93225713…2320F` | **9/9 PASS** | `tmp/acceptance/files-workspace/round14-1/run-20261124-200607/` |
+| 已安装副本 `tmp/acceptance/clipboard-encryption/release-20261124-1958/install/task-dock.exe` | `D2D948D4…46B6`（0.5.0，43,452,416 字节） | **9/9 PASS** | `tmp/acceptance/files-workspace/round14-1/run-20261124-200629/` |
+
+- 覆盖项：夹具、V1 读取、外部改写（size 变）→刷新 V2、**等长改写（size 270→270 不变 / mtime 变）→刷新 V2b**、切页音频归零/切回恢复、切页期间改写 V3 自动重列、弹窗互斥、拖拽 360→454 持久化、`pageerror=0`/`console.error=0`。原生层面同时证明了 revision 不只依赖 size。
+- 安装说明：安装动作由并行的剪贴板验收任务先期执行（同一候选包），本轮未重复安装/覆盖；只对已安装副本与 release 二进制做运行期验收。
+- 仍不标 `PASS`：未执行升级/卸载/签名校验；未覆盖 150%/200% DPI、多显示器、滚动帧率；候选包含共享工作区未提交改动，结论不能替代正式集成 buildId 验收。
+- 台账口径不变：`FW-PREVIEW-001～005` 保持 `TESTING`。
+
 ## 15. R14.2 检查器嵌入目录窗格（2026-11-24）
 
 ### 15.1 需求与改动范围
@@ -670,3 +712,57 @@ Windows 原生视觉/DPI 走查与一次干净的 `npm run build` 之前，不�
 - 静态走查：`harness.html` 增加 720px 组；`?metrics=1` 实测 720px 检查器 `HEAD=58 TABS=29 TOOLBAR=39 META=23`，
   正文起点 **149px**（与 404/520 一致，工具栏仍是一行），截图 `inspector-720.png`。
 - 未覆盖：原生 WebView2 真机拖动到 720 的手感与 150%/200% DPI 下的观感。
+
+## 16. R14.2 媒体生命周期、Tab 无障碍与快速预览一致性（Dev 原生验收，2026-11-24）
+
+> 并行的「检查器嵌入目录窗格」切片负责布局，本节负责媒体生命周期、Tabs WAI-ARIA、
+> 快速预览请求索引与版本一致性；两者共用同一工作区，互不覆盖。
+
+- 通道：**Dev 功能验收**，真实 debug `task-dock.exe` + 原生 WebView2，复用已运行的 Vite 1420；
+  不推进 Release 状态机、不生成 `buildId`；提交范围仅限本任务路径，不含他人在途改动。
+- 脚本：`node scripts/acceptance-files-r14-1.mjs`（已扩展为 14 项）；隔离 `TASK_DOCK_DATA_DIR` 与
+  WebView2 缓存；工作台视口 **1200×760 CSS px / devicePixelRatio=1.25**。
+- 证据目录：`tmp/acceptance/files-workspace/round14-1/run-20261124-215806/`
+  （`summary.md`、`acceptance.log`、`gui.log`、`vitest-*.log`、`typecheck.log`、`screenshots/` 13 张）。
+
+| # | 场景 | 结论 | 实测证据 |
+|---|---|---|---|
+| 1 | 工作区列出夹具（含视频） | 通过 | 4 项：`07-tone.wav` / `08-long.txt` / `09-live.txt` / `10-clip.mp4` |
+| 2 | 检查器读取文本 V1 | 通过 | 正文含 `VERSION=1` |
+| 3 | 外部改写（size 变）→刷新 → V2 | 通过 | 正文切到 V2，无需重开窗口 |
+| 3b | 等长改写（size 270→270，仅 mtime 变）→刷新 → V2b | 通过 | 预览切到「第 9 版」，证明 revision 不只依赖 size |
+| 4 | 页面切走/切回检查器音频 | 通过 | 切到「任务」后 `.tab-content-files hidden=true`、音频实例 0、显示未激活；切回重新挂载 |
+| 5 | 切走期间外部改写 → 切回自动重列 | 通过 | 重新选中后正文 V3，无需手动刷新 |
+| 6 | 弹窗与检查器互斥 | 通过 | 弹窗音频 1 / 检查器音频 0 / 检查器挂起 |
+| 7 | 检查器宽度模式 | 通过 | 当前窄窗格为浮层（无 resizer），实宽 380px，无拖拽残留；内联拖拽断言仅在 resizer 存在时执行 |
+| 9 | 音频真实播放 → 切页暂停并释放 | 通过 | 点击自定义播放按钮后 `paused=false`；切页后旧元素 `paused=true`、`srcAttr=null`、`srcProp=""`；**同一 token 探测：释放前可加载元数据，释放后返回媒体错误 4（协议 404）** |
+| 10 | 视频真实播放 → 切页暂停并释放 | 通过 | 原生控制条点击后 `paused=false`；切页后 `paused=true`、`srcAttr=null`；token 探测同「前可加载 / 后 404」 |
+| 11 | 弹窗关闭 → 音频暂停并释放 | 通过 | 关闭后旧元素 `paused=true`、`srcAttr=null`；token 探测释放后 404 |
+| 12 | Tab 键盘导航 | 通过 | `ArrowRight` → `fw-preview-tab-details` 选中、preview panel `hidden`、焦点在 details；`Home` → 回到 preview tab 且 panel 可见 |
+| 13 | 弹窗文件版本变化 → 显式刷新 | 通过 | 外部写 V5 后仅出现「刷新预览」提示、正文仍 V3；点击刷新后正文 V5，`.fw-preview-stage` 仍只有 1 个（无重复播放器/文档） |
+| 14 | 运行期错误 | 通过 | `pageerror=0`；非预期 `console.error=0`；另有 3 条 token 探针**预期** 404 |
+
+**关键修复与失败对照**
+
+- 首跑 `run-20261124-212624` 为 **8 PASS / 3 FAIL**：直接 `HTMLMediaElement.play()` 在 WebView2 无用户手势时
+  长时间 pending，最终被 `pause()` 打断（`The play() request was interrupted by a call to pause()`）。
+  脚本改为**真实点击**（音频自定义播放按钮、视频原生控制条）后，`paused=false` 稳定成立。
+- 同时发现并修复了 StrictMode 下的清理时序问题：`useStopMediaOnUnmount` 不能在 effect 销毁回调里同步清源，
+  否则 StrictMode 的「挂载→销毁→再挂载」会把刚挂载的媒体元素变成无 `src` 空元素。现改为微任务中执行，
+  且仅当元素 `isConnected === false`（真实卸载或 URL 换 key）才停止，避免误停与重复释放。
+- token 释放不能靠包装 `window.__TAURI_INTERNALS__.invoke` 取证：该属性
+  `writable=false / configurable=false`，赋值与 `defineProperty` 都被拒绝。因此改用**行为探针**：
+  对同一 token 以 `?probe=<ts>` 绕开媒体缓存再次加载，释放前 `loadedmetadata`，释放后 404。
+  这同时证明了「停止播放」与「后端凭证失效」两件不同的事都发生。
+
+**回归与结论**
+
+- `npm run typecheck`：退出码 **0**（本轮收尾时并行任务错误已消失）。
+- `npx vitest run src/components/files`：默认并发首轮 45/46 文件、489/490 用例，唯一失败为既有
+  `FileTextPreview.test.tsx`「6000 行搜索范围」5s 超时；该文件单独复跑 **14/14**，全量
+  `--maxWorkers=2` 复跑 **46 文件 / 490 passed**。详见 `docs/testing/files-workspace.md §16`。
+- 结论：**R14.2（媒体生命周期 / Tab 无障碍 / 快速预览一致性）Dev 原生验收 14/14 通过**。
+- 仍不标 `PASS`：本轮未重新构建候选包或正式 `buildId`（现有 `20261124-1958` 包不含本节代码）；
+  150%/200% DPI、多显示器、滚动帧率、默认程序不可用 toast 未在原生复测；`FW-PREVIEW-001～005`
+  保持 `TESTING`。快速预览采用「打开期间内容稳定 + 变化提示 + 显式刷新」，未实现目录事件自动换内容，
+  避免播放器/PDF Worker 抖动；用户需接受该版本语义。

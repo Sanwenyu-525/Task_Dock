@@ -496,6 +496,14 @@
   box-shadow: var(--focus-ring);
 }
 
+/* 文件夹卡片作为落点：与投递目标卡同语义（accent-soft 面 + 内描边）。
+   只加样式层，不新增元素，不改变 elementFromPoint 命中的卡片本身。 */
+.shelf-item.is-drop-into {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 /* ── 列表 / 网格双视图（只改变布局，保留筛选、排序与选择）── */
 .shelf-list.shelf-list--grid {
   display: grid;

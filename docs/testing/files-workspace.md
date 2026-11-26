@@ -548,6 +548,43 @@ B/C 通道真机验收。
 （黏性表头、行号列、600×40 渲染上限与「切源码」提示已在原生窗口用截图取证，见
 `docs/acceptance/files-workspace.md §14.7`。）
 
+### 14.6 R14.1 缺陷修复执行记录（2026-11-23）
+
+| 命令 | 工作目录 | 结果 |
+|---|---|---|
+| `npm run typecheck` | 仓库根 | 首次（23:19）退出码 0。收尾复跑（23:30）全仓出现 2 个**并行任务**错误：`settings/pages/DataBackupSettingsPage.tsx:184`（`'settings' possibly null`，该文件有他人 +5 未提交改动）、`workbench/creative/comic/AssetsPanel.tsx:412`（`renderedPromptSnapshot` 缺失）。`tsc` 输出中 **0 条**命中 `components/files` / `lib/filesWorkspace` / `locales`，即 R14.1 改动本身无类型错误；全仓闸门需待并行任务修正后复跑 |
+| `npx vitest run src/components/files/preview src/components/files/FilePreviewPane.test.tsx src/components/files/FilePane.previewSelection.test.tsx` | 仓库根 | 9 文件 **184 passed**（含 6000 行范围一致、大小写开关、inactive 释放、拖拽/pointercancel） |
+| 定向复跑：`FilePreviewPane` / `QuickPreviewDialog.preview` / `FilesWorkspacePanel.previewPane` / `previewSelection` / `pathUtils` / `previewRevision` | 仓库根 | 6 文件 **75 passed**（`FilePreviewPane` 单文件后补竞态用例后为 19 passed） |
+| `npx vitest run src/components/files` | 仓库根 | 最终 **42 文件 / 470 passed**（29.86s；首轮 469，新增旧请求晚到竞态用例） |
+| `node scripts/acceptance-files-r14-1.mjs` | 仓库根 | 原生 WebView2 **8/8 PASS**（`run-20261123-232621`） |
+
+新增/扩展用例（映射既有 Feature ID，不新增 ID）：
+
+| 文件 | 数量 | 覆盖 |
+|---|---|---|
+| `src/lib/filesWorkspace/previewRevision.test.ts` | 5 | 版本构造、键归一、size / mtime / 路径变化判定 |
+| `src/lib/filesWorkspace/pathUtils.test.ts` | +3（共 8） | `isSameOrChildPath` 兄弟目录 / 盘符根 / UNC 根 |
+| `src/components/files/FilePane.previewSelection.test.tsx` | 7 | 真实 FilePane：单选/多选/文件夹/筛选/目录切换/mtime 变化/非活动窗格 |
+| `src/components/files/FilePreviewPane.test.tsx` | +9（共 19） | inactive 释放与恢复、音频 token 释放、快速切换单播放器、stat 缓存按版本失效、旧请求晚到不覆盖新版本、ARIA、拖拽与 pointercancel |
+| `src/components/files/preview/FileTextPreview.test.tsx` | +2（共 14） | 大小写敏感开关、6000 行搜索范围一致性（无假命中 + 范围提示） |
+| `src/components/files/QuickPreviewDialog.preview.test.tsx` | +2（共 28） | `fs_open` 失败可读 toast、短时重复失败不重复提示、弹窗保持可用 |
+
+未覆盖（不得据此标 PASS）：150%/200% DPI、多显示器、滚动帧率、干净 `npm run build`、
+原生默认程序不可用场景、`FilePane` 页面重新激活强制重列的独立单测（当前由原生验收第 5 项证明）。
+
+### 14.7 候选 Release 包复验（2026-11-24）
+
+验收脚本新增 release 模式：设置 `FW_EXE` 即使用生产 `dist/`、跳过 Vite，可对候选包二进制或已安装副本取证。
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| `$env:FW_EXE='src-tauri\target-integration\release\task-dock.exe'; node scripts/acceptance-files-r14-1.mjs` | **9/9 PASS**；release 模式无 Vite，DPR 1.25；含等长改写 | `tmp/acceptance/files-workspace/round14-1/run-20261124-200607/` |
+| `$env:FW_EXE='tmp\acceptance\clipboard-encryption\release-20261124-1958\install\task-dock.exe'; node scripts/acceptance-files-r14-1.mjs` | **9/9 PASS**；已安装副本（0.5.0） | `tmp/acceptance/files-workspace/round14-1/run-20261124-200629/` |
+
+- 包哈希与 `BUILD_INFO.md` 一致；生产 `dist/` 命中 R14.1 文案，确认修复入包。
+- 两轮 `summary.md` 均自动记录被测二进制 SHA256 与数据目录，便于复核。
+- 未执行：安装/升级/卸载、签名校验；候选包非正式 `buildId`，该结果不替代集成验收。
+
 ## 15. R14.2 检查器嵌入目录窗格（2026-11-24）
 
 ### 15.1 命令与结果
@@ -581,6 +618,50 @@ B/C 通道真机验收。
   未抢占其窗口与数据，故未在真实 WebView2 中走查；DPR/材质/明暗四组合、拖拽手感仍待真机。
 - 多窗格（左右/上下/四宫格）切换活动窗格时检查器随窗格搬家的视觉连续性（仅 jsdom 结构覆盖）。
 - 干净 `npm run build` 未执行（构建守卫与并行构建占用）。
+
+## 16. R14.2 媒体生命周期、Tab 无障碍与快速预览一致性测试记录（2026-11-24）
+
+### 16.1 命令与真实结果
+
+| 命令 | 工作目录 | 退出码 | 结果 |
+|---|---|---|---|
+| `npm run typecheck` | 仓库根 | 0 | 无输出、无类型错误（收尾时并行 `novel` 错误已修复） |
+| `npx vitest run src/components/files/preview` | 仓库根 | 0 | **8 文件 / 165 passed** |
+| `npx vitest run src/components/files/FilePreviewPane.test.tsx src/components/files/FilePane.previewSelection.test.tsx src/components/files/QuickPreviewDialog.preview.test.tsx` | 仓库根 | 0 | **3 文件 / 58 passed**（分别 22 / 7 / 29） |
+| `npx vitest run src/components/files`（默认并发） | 仓库根 | 1 | 45/46 文件、489/490：唯一失败为既有 `FileTextPreview.test.tsx`「6000 行搜索范围」`Test timed out in 5000ms`；同文件单独复跑 **14/14 passed** |
+| `npx vitest run src/components/files --maxWorkers=2` | 仓库根 | 0 | **46 文件 / 490 passed**（105.91s，消除并行负载抖动后全绿） |
+| `node scripts/acceptance-files-r14-1.mjs` | 仓库根 | 0 | 原生 WebView2 **14/14 PASS**，`run-20261124-215806` |
+
+原始输出保存在 `tmp/acceptance/files-workspace/round14-1/run-20261124-215806/`
+（`vitest-preview-dir.log`、`vitest-targeted.log`、`vitest-files.log`、`vitest-files-limited.log`、
+`typecheck.log`、`acceptance.log`、`summary.md`）。
+
+### 16.2 新增/扩展用例
+
+| 文件 | 数量 | 覆盖 |
+|---|---|---|
+| `src/components/files/preview/mediaLifecycle.test.tsx`（新） | 6 | 音频/视频卸载时 `pause` + 清 `src` + `load`，token 只释放一次；`play()` reject 清理；版本切换旧 token 释放且新 URL 取到；**50 次版本切换 51 个 token 全部唯一释放**；视频解码错误清理 |
+| `src/components/files/FilePreviewPane.test.tsx` | 22 | 两个 tab 都有真实 `tabpanel`、`aria-selected`/`aria-controls`/`aria-labelledby` 双向、非活动 panel `hidden`；ArrowLeft/Right/Home/End/Enter/Space 与焦点一致；详情页激活卸载预览内容、切回只重建一个；页面切走显式 pause/清 src/load |
+| `src/components/files/QuickPreviewDialog.preview.test.tsx` | 29 | 含新增：Harness + Escape 关闭弹窗后音频 `pause`/清 `src`/`load`/token 一次 |
+| `src/components/files/QuickPreviewDialog.requestIndex.test.tsx`（新） | 3 | request A→B 首次渲染直接用 B 的 foundIndex，不读 A 目录同索引文件；两个目录顺序不同；旧请求晚到不覆盖新内容 |
+| `src/components/files/QuickPreviewDialog.revision.test.tsx`（新） | 2 | 目录事件带来新版本仅显示 `fw.preview.staleHint`、不重建播放器；点击刷新后取新 token、旧 token 释放一次、仍只有一个 video、刷新失败保留旧内容 |
+
+### 16.3 断言真实性
+
+- 媒体停止不是「DOM 不存在」：用例 `vi.spyOn(HTMLMediaElement.prototype, "pause"/"load")`，
+  验证 `pause` 被真正调用、`removeAttribute("src")`、有源时 `load()`，并断言旧 token 的 release 次数。
+- 资源恰好一次：`createPreviewTokenTracker` 的 active/history 集合 + mock IPC 计数；50 次切换断言
+  51 个 token 注册、51 次释放，无重复。React StrictMode 下 cleanup 走微任务且 `isConnected=false` 才执行。
+- 原生 token 失效：脚本对同一 URL 加 `?probe=<ts>` 绕开媒体缓存，释放前 `loadedmetadata`、
+  释放后 `media-error-4`（协议 404）；这是行为证据，不依赖不可写 `__TAURI_INTERNALS__.invoke` 的包装日志。
+
+### 16.4 未覆盖（不得据此标 PASS）
+
+- 150% / 200% DPI、多显示器、滚动帧率。
+- 干净 `npm run build` 与 R14.2 新候选包（现有候选包不含本节代码）。
+- 原生默认程序不可用 toast。
+- 默认全量并发下的 `FileTextPreview` 6000 行超时是既有负载抖动，本轮不改该用例；
+  结论采用「单独复跑通过 + `--maxWorkers=2` 全绿」，不把默认并发失败隐藏为通过。
 
 ## 17. R14.2 检查器头部与工具栏压缩测试记录（2026-11-24）
 

@@ -1,8 +1,9 @@
 //! 拖入提交命令：前端只拿 `operation_id`，**拿不到也传不进任意路径**。
 //!
-//! 三个入口：
+//! 四个入口：
 //! - `drag_payload_commit_shelf`：落到最近暂存（shelf 库）；
 //! - `drag_payload_commit_directory`：落到目录目标卡片；
+//! - `drag_payload_commit_folder`：落到暂存架「文件夹条目」指向的真实目录；
 //! - `drag_payload_discard`：未命中任何落点/用户取消时释放暂存副本。
 //!
 //! 失败一律写诊断中心（含稳定错误码），因为拖入失败最常见的就是「看起来没反应」，
@@ -250,6 +251,59 @@ pub async fn drag_payload_commit_directory(
             .error_category(&category)
             .message(format!("拖入内容投递到目录失败: {e}"))
             .build(),
+        );
+    }
+    result
+}
+
+/// 把一次拖入会话提交到暂存架「文件夹条目」指向的真实目录。
+///
+/// 与 [`drag_payload_commit_directory`] 同一套判定与拒绝规则，落点从配置表里的
+/// 目标卡片换成用户拖到的那张文件夹卡片；目标语义固定为复制 + 同名自动重命名。
+#[tauri::command]
+pub async fn drag_payload_commit_folder(
+    state: State<'_, Arc<ShelfState>>,
+    drag: State<'_, Arc<DragDropState>>,
+    diag: State<'_, Arc<Diagnostics>>,
+    operation_id: String,
+    folder_path: String,
+    batch_id: Option<String>,
+) -> AppResult<DropReport> {
+    let st = state.inner().clone();
+    let ds = drag.inner().clone();
+    let op_id = operation_id.clone();
+    let batch = batch_id.unwrap_or_else(|| format!("drag-{op_id}"));
+    let started = std::time::Instant::now();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        commit::commit_to_folder(&st, &ds, &operation_id, &folder_path, &batch)
+    })
+    .await
+    .map_err(|e| AppError::Agent(format!("文件夹投递任务失败: {e}")))?;
+
+    if let Ok(report) = &result {
+        let elapsed = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        for event in crate::shelf::fsops::drop_diagnostic_events_for_action(
+            report,
+            elapsed,
+            "drag_payload_commit_folder",
+        ) {
+            let _ = diag.record(event);
+        }
+    } else if let Err(e) = &result {
+        let drag_code = stable_drag_code(e);
+        let category = drag_code
+            .map(|code| codes::category(code).to_string())
+            .unwrap_or_else(|| e.category().as_str().to_string());
+        let _ = diag.record(
+            diagnostics::event(DiagLevel::Warn, "dragdrop", "commit-folder", "drag-payload")
+                .status(DiagStatus::Failed)
+                .stage("persist")
+                .operation(&op_id)
+                .error_code(drag_code.unwrap_or_else(|| e.code()))
+                .error_category(&category)
+                .message(format!("拖入内容放入文件夹失败: {e}"))
+                .build(),
         );
     }
     result

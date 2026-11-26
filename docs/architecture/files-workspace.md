@@ -1250,3 +1250,40 @@ fsReadText(path, 512 KiB)            ← 唯一磁盘读取
   属基线失败，待列宽任务处理）。
 - `npx tsc --noEmit` 只剩 `src/workbench/ProjectWorkspacePanel.tsx(877,11)`（他人未提交的
   `NovelOverviewSummary` 改动引入，本批文件无类型错误）。
+
+## 17. R14.1 预览版本、生命周期与搜索范围（2026-11-23）
+
+### 17.1 预览版本（PreviewRevision）
+
+- 类型：`{ path, size: number | null, modifiedMs: number | null }`，由 `lib/filesWorkspace/previewRevision.ts`
+  从目录条目构造，**零额外 IPC**；`revisionKey()` 小写归一路径并拼接 size/mtime，用于 `key`、签名与缓存键。
+- 参与范式：`FilePane` 选择快照签名、`FilePreviewContent` 组件 key、`useTextPreview` /
+  `useMediaPreviewUrl` / `FilePdfPreview` / `FileImagePreview` 的 effect 依赖、`FilePreviewPane` 的
+  `statCache` 键。任何一处只按路径缓存都会导致同路径改写后显示旧内容。
+- 刷新来源：目录工具栏刷新 / 目录事件（增删改名）/ **页面重新激活时强制重列一次**。
+- 已知限制：FAT 2s、网络盘 1s 的 mtime 粒度内做「等长改写」时两字段都不变，revision 判为未变；
+  显式刷新路径为「刷新目录后重新选择」或「离开页面再回来」，不新增轮询源，也不假装完全可靠。
+
+### 17.2 active / suspended 生命周期
+
+- `WorkbenchShell` 页面 keep 挂载，切页只是 `hidden`；`FilePreviewPane` 把 `pageActive=false` 与
+  弹窗挂起合并成同一条 `contentSuspended`，**卸载内容组件**：音视频停止并释放媒体 token、
+  PDF 取消渲染/销毁文档、图片吊销 Blob URL；不做 `display:none` 假暂停。
+- 重新激活按同一 revision 重新挂载；代价是每次进页面重读一次正文（≤ 512KB）与重建 PDF，
+  换取「后台绝无仍在播放的媒体 / 不持有 worker」。
+- 弹窗与侧栏仍互斥：`suspended` 由面板传入，任何时刻只有一个播放器实例。
+
+### 17.3 搜索范围与渲染范围
+
+- 方案二（有界 + 明示）：搜索只扫描**实际渲染**的 `visibleContent`（最多 5000 行），命中计数、
+  上一个/下一个、滚动定位与高亮全部基于同一偏移口径；超出渲染预算时工具栏出现范围警示，
+  不显示未渲染区域的命中数。
+- 方案一（有界虚拟化）保留为后续优化；当前未实现，理由是 5000 行文本 + 高亮 + 命中的虚拟化
+  会改动渲染主链，收益低于本轮缺陷修复的稳定性要求。
+
+### 17.4 路径边界与无障碍
+
+- `selectedPaths` 过滤改用 `isSameOrChildPath`（路径分量比较）：`D:\Projects\A` 不再包含
+  `D:\Projects\AB`；盘符根与 UNC 根同样成立。
+- 检查器 `aside#fw-preview-pane` 与工具栏 `aria-controls` 真实对应（关闭时不声明）；
+  tab 只在活动页声明 `aria-controls` 并指向存在的 tabpanel，双向 `aria-labelledby`。

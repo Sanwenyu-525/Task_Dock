@@ -24,6 +24,8 @@ import {
   shelfDropTargetUpdate,
   shelfDropTargets,
   shelfDropToDirectory,
+  shelfDownloadFileToFolder,
+  shelfDownloadImageToFolder,
   type DropTargetOpMode,
   type ShelfConflictStrategy,
   type ShelfDropReport,
@@ -85,6 +87,20 @@ interface DropTargetsState {
     operationId: string,
     count?: number,
   ) => Promise<ShelfDropReport | null>;
+  /**
+   * 把一张**网页图片**保存到目标目录（拖入只给 HTML/URL 时）。
+   *
+   * 与 `drop/commit` 共用同一套在途守卫与结果条；但条目结果里没有可重试的
+   * 本地源路径（下载临时文件提交后即删除），因此报告不保留 `entries`。
+   */
+  saveImage: (targetId: string, url: string) => Promise<ShelfDropReport | null>;
+  /**
+   * 把一条**明确指向文件**的网页链接（pdf/zip/docx…）下载到目标目录。
+   *
+   * 与 `saveImage` 共用同一套在途守卫与结果条；区别只在下载器与格式校验
+   * （文件按后缀清单 + 拒绝网页响应，图片按魔数嗅探）。
+   */
+  saveFile: (targetId: string, url: string) => Promise<ShelfDropReport | null>;
   clearReport: (targetId: string) => void;
   requestManage: () => void;
   consumeManage: () => void;
@@ -178,6 +194,58 @@ export const useDropTargetsStore = create<DropTargetsState>((set, get) => {
       set({ error: errorMessage(e) });
     } finally {
       if (seq === loadSeq) set({ loading: false });
+    }
+  };
+
+  /**
+   * 网页内容（图片 / 普通文件）→ 目标目录的共用实现。
+   *
+   * 与 `drop/commit` 共用同一套在途守卫与结果条；但条目结果里没有可重试的
+   * 本地源路径（下载临时文件提交后即删除），因此报告不保留 `entries`。
+   */
+  const saveRemote = async (
+    targetId: string,
+    url: string,
+    run: (dir: string, url: string) => Promise<ShelfDropReport>,
+  ): Promise<ShelfDropReport | null> => {
+    if (!url) return null;
+    const state = get();
+    if (state.ops[targetId]) return null;
+    const target = state.targets.find((t) => t.id === targetId);
+    if (!target) return null;
+    const key = batchKey(targetId, [url]);
+    const now = Date.now();
+    if (lastSubmit && lastSubmit.key === key && now - lastSubmit.at < DUPLICATE_WINDOW_MS) {
+      return null;
+    }
+    lastSubmit = { key, at: now };
+
+    set((s) => ({
+      ops: { ...s.ops, [targetId]: { targetId, total: 1, startedAt: now } },
+      reportNames: { ...s.reportNames, [targetId]: target.name },
+    }));
+    try {
+      const report = await run(target.path, url);
+      // 下载的临时源路径提交后即删除：不保留 entries，避免「重试失败项」
+      // 去复制一个已不存在的临时文件。
+      const visible = { ...report, entries: [] };
+      set((s) => {
+        const ops = { ...s.ops };
+        delete ops[targetId];
+        return {
+          ops,
+          reports: { ...s.reports, [targetId]: visible },
+          lastTargetId: targetId,
+        };
+      });
+      return visible;
+    } catch (e) {
+      set((s) => {
+        const ops = { ...s.ops };
+        delete ops[targetId];
+        return { ops, error: errorMessage(e) };
+      });
+      throw e;
     }
   };
 
@@ -336,6 +404,10 @@ export const useDropTargetsStore = create<DropTargetsState>((set, get) => {
         throw e;
       }
     },
+
+    saveImage: (targetId, url) => saveRemote(targetId, url, shelfDownloadImageToFolder),
+
+    saveFile: (targetId, url) => saveRemote(targetId, url, shelfDownloadFileToFolder),
 
     clearReport: (targetId) =>
       set((s) => {

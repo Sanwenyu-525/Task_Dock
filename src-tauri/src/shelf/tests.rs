@@ -3492,3 +3492,54 @@ fn recent_sort_ignores_pinned_and_is_stable() {
         "未知排序参数必须明确报错，不能静默改变语义"
     );
 }
+
+/// 文件夹条目作为落点：临时目标不落库，但语义必须与投递目标一致
+/// （复制 + 同名自动重命名），且诊断 metadata 用的 target_id 不能带用户路径。
+#[test]
+fn adhoc_folder_target_copies_without_overwrite_and_keeps_path_out_of_target_id() {
+    let tmp = TempRoot::new();
+    let db = Db::open_in_memory().unwrap();
+    let root = tmp.shelf();
+
+    let src_dir = tmp.0.join("src");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    let src = src_dir.join("封面.png");
+    std::fs::write(&src, b"png").unwrap();
+
+    let folder = tmp.0.join("小说工作空间");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("封面.png"), b"old").unwrap();
+
+    let target = drop_targets::adhoc_folder_target(&folder.to_string_lossy());
+    assert_eq!(target.id, drop_targets::ADHOC_FOLDER_TARGET_ID);
+    assert!(
+        !target.id.contains("小说工作空间"),
+        "target_id 会进诊断 metadata，绝不能包含用户路径"
+    );
+    assert_eq!(target.op_mode, "copy", "拖进文件夹只增副本，绝不默认搬走源文件");
+    assert_eq!(target.conflict, "rename", "同名必须自动重命名，不覆盖已有文件");
+    assert!(target.available);
+    assert_eq!(target.path, folder.to_string_lossy());
+
+    let report = fsops::drop_paths(
+        &db,
+        &root,
+        &target,
+        &[src.to_string_lossy().into_owned()],
+        "adhoc-1",
+    )
+    .unwrap();
+    assert_eq!(report.success, 1, "{:?}", report.entries);
+    assert_eq!(report.target_id, drop_targets::ADHOC_FOLDER_TARGET_ID);
+    assert_eq!(
+        std::fs::read(folder.join("封面.png")).unwrap(),
+        b"old",
+        "已有同名文件必须保持原样"
+    );
+    assert_eq!(std::fs::read(folder.join("封面 (1).png")).unwrap(), b"png");
+    assert!(src.exists(), "复制语义：源文件必须保留");
+
+    // 目录已消失（外接盘拔出/被删）时临时目标必须自报不可用，投递前就会被拒绝。
+    let missing = drop_targets::adhoc_folder_target(&tmp.0.join("gone").to_string_lossy());
+    assert!(!missing.available);
+}

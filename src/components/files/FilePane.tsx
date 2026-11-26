@@ -67,7 +67,16 @@ import {
   type DirState,
 } from "../../lib/filesWorkspace/dirCache";
 import { formatSize, CATEGORY_LABEL } from "../../lib/filesWorkspace/fileMeta";
-import { basename, breadcrumbSegments, joinPath, normalizePath, parentOf, samePath } from "../../lib/filesWorkspace/pathUtils";
+import {
+  basename,
+  breadcrumbSegments,
+  isSameOrChildPath,
+  joinPath,
+  normalizePath,
+  parentOf,
+  samePath,
+} from "../../lib/filesWorkspace/pathUtils";
+import { revisionKey, revisionOf } from "../../lib/filesWorkspace/previewRevision";
 import { filterTransferablePaths } from "../../lib/filesWorkspace/transfer";
 import {
   buildPreviewSelection,
@@ -531,6 +540,20 @@ export default function FilePane({
     };
   }, [pageActive, dirPath, showHidden]);
 
+  /**
+   * 页面重新激活（如从任务页切回文件工作区）：强制重列一次当前目录。
+   * 目录 mtime 只反映增删/改名，**文件内容原地改写不会改变目录 mtime**，
+   * 仅靠 4s 签名轮询发现不了同目录文件的 size / mtime 变化；重列后 revision 才会更新。
+   * 只在 false→true 的切换点触发，不引入新的轮询源。
+   */
+  const pageWasActiveRef = useRef(pageActive);
+  useEffect(() => {
+    const wasActive = pageWasActiveRef.current;
+    pageWasActiveRef.current = pageActive;
+    if (!pageActive || wasActive || !dirPath) return;
+    void refreshDir(dirPath, showHidden, true);
+  }, [pageActive, dirPath, showHidden]);
+
   // 目录切换时清空选择（区域内状态独立）。
   useEffect(() => {
     store.getState().clearSelection(paneId);
@@ -598,7 +621,8 @@ export default function FilePane({
 
   const selectedSet = useMemo(() => new Set(selection?.paths ?? []), [selection?.paths]);
   const selectedPaths = useMemo(
-    () => (selection?.paths ?? []).filter((p) => p.startsWith(dirPath)),
+    // 按路径分量比较：`D:\Projects\A` 不能把兄弟目录 `D:\Projects\AB` 的选中项算进来。
+    () => (selection?.paths ?? []).filter((p) => isSameOrChildPath(dirPath, p)),
     [selection?.paths, dirPath],
   );
 
@@ -658,11 +682,14 @@ export default function FilePane({
     const snapshot = buildPreviewSelection(selectedPaths, visibleEntries, paneId, dirPath);
     const signature = [
       snapshot.target?.path ?? "",
+      // 版本（size / modifiedMs）参与签名：外部改写文件后，路径不变也要重新上报。
+      snapshot.target ? revisionKey(snapshot.target.revision) : "",
       snapshot.summary.count,
       snapshot.summary.files,
       snapshot.summary.dirs,
       snapshot.summary.bytes,
       snapshot.summary.folder?.path ?? "",
+      snapshot.summary.folder ? revisionKey(revisionOf(snapshot.summary.folder.path, snapshot.summary.folder.entry)) : "",
     ].join("|");
     if (signature === previewSignatureRef.current) return;
     previewSignatureRef.current = signature;

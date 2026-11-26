@@ -73,6 +73,9 @@ import {
   fsDeleteVerifiedDuplicates,
   fsPlaces,
   fsStat,
+  shelfDownloadFileToFolder,
+  dragPayloadCommitFolder,
+  shelfDownloadImageToFolder,
   type FsOpReport,
   type FsPlace,
   type VerifiedDuplicateDeleteGroup,
@@ -117,7 +120,12 @@ import {
   normalizePersisted,
 } from "../../lib/filesWorkspace/persist";
 import { dropTargetAt, registerFileDropConsumer, discardOperation } from "../../lib/fileDrop";
-import type { DragPayloadView } from "../../lib/dragPayload";
+import {
+  canDropToDirectory,
+  fileUrlOf,
+  imageUrlOf,
+  type DragPayloadView,
+} from "../../lib/dragPayload";
 import {
   useFilesWorkspaceStore,
   tabTitle,
@@ -398,7 +406,8 @@ export function SplitWithDivider({
   };
 
   const endResizeVisual = useCallback((pointerId?: number, divider?: HTMLElement | null) => {
-    document.body.classList.remove("fw-resizing", "fw-resizing-col", "fw-resizing-row");
+    document.body.classList.remove("ui-resizer-dragging");
+    delete document.body.dataset.resizeAxis;
     if (pointerId !== undefined) {
       try {
         divider?.releasePointerCapture(pointerId);
@@ -457,7 +466,8 @@ export function SplitWithDivider({
       raf: 0,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    document.body.classList.add("fw-resizing", horizontal ? "fw-resizing-col" : "fw-resizing-row");
+    document.body.classList.add("ui-resizer-dragging");
+    document.body.dataset.resizeAxis = horizontal ? "x" : "y";
     setHint(node.ratio);
   };
 
@@ -532,7 +542,7 @@ export function SplitWithDivider({
         />
       </div>
       <div
-        className={`fw-divider${horizontal ? " is-horizontal" : " is-vertical"}${ratioHint ? " is-dragging" : ""}`}
+        className={`fw-divider ui-resizer${horizontal ? " is-horizontal" : " is-vertical"}${ratioHint ? " is-dragging" : ""}`}
         role="separator"
         aria-orientation={horizontal ? "vertical" : "horizontal"}
         aria-label={t("fw.divider.aria")}
@@ -584,7 +594,6 @@ export function SplitWithDivider({
           }
         }}
       >
-        <span className="fw-divider-line" aria-hidden="true" />
         {ratioHint && <span className="fw-divider-ratio">{ratioHint}</span>}
       </div>
       {ratioMenu && (
@@ -1249,6 +1258,83 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   );
 
   /**
+   * 网页图片 → 当前窗格目录。
+   *
+   * 浏览器拖 `<img>` 时常只给 HTML/URL（CDN 地址可能没有扩展名），没有本地文件
+   * 可复制；用户显式拖进窗格即「保存到当前目录」，后端下载一次后按投递语义落盘
+   * （复制 + 同名自动重命名），完成后只失效目标目录的缓存，不整窗格刷新。
+   */
+  const saveWebRemoteInto = useCallback(
+    async (dir: string, url: string, kind: "image" | "file") => {
+      // 下载有网络耗时：先给一次明确反馈，避免「拖进去没反应」。
+      showToast(t(kind === "image" ? "fw.flash.imageSaving" : "fw.flash.fileSaving"), {
+        kind: "info",
+      });
+      try {
+        const report =
+          kind === "image"
+            ? await shelfDownloadImageToFolder(dir, url)
+            : await shelfDownloadFileToFolder(dir, url);
+        invalidateDirs([dir]);
+        if (report.success > 0) {
+          showToast(t(kind === "image" ? "fw.flash.imageSaved" : "fw.flash.fileSaved"), {
+            kind: "success",
+          });
+          return;
+        }
+        const failed = report.entries?.find((e) => e.status !== "ok");
+        if (failed?.reason) {
+          showToast(t("fw.error.payloadDropFailed", { message: failed.reason }), {
+            kind: "error",
+          });
+        }
+      } catch (e) {
+        showToast(
+          t(kind === "image" ? "fw.error.imageSaveFailed" : "fw.error.fileSaveFailed", {
+            message: errorMessage(e),
+          }),
+          { kind: "error" },
+        );
+      }
+    },
+    [showToast, t],
+  );
+
+  /**
+   * 图片字节 / 虚拟文件 → 当前窗格目录（会话式，前端不持有字节）。
+   * 会话由提交命令消费，成功后只失效目标目录缓存。
+   */
+  const commitPayloadInto = useCallback(
+    async (dir: string, operationId: string) => {
+      try {
+        const report = await dragPayloadCommitFolder(operationId, dir);
+        invalidateDirs([dir]);
+        if (report.success > 0) {
+          showToast(t("fw.flash.payloadSaved", { count: report.success }), {
+            kind: "success",
+          });
+        }
+        if (report.failed > 0 || report.partial > 0) {
+          const failed = report.entries?.find((e) => e.status !== "ok");
+          showToast(
+            failed?.reason
+              ? t("fw.error.payloadDropFailed", { message: failed.reason })
+              : t("fw.error.payloadDropFailedCount", {
+                  count: report.failed + report.partial,
+                }),
+            { kind: "error" },
+          );
+        }
+      } catch (e) {
+        showToast(t("fw.error.payloadDropFailed", { message: errorMessage(e) }), {
+          kind: "error",
+        });
+      }
+    },
+    [showToast, t],
+  );
+
+  /**
    * 预演确认（FW-OPS-003）：预演不是执行授权——确认瞬间重新验证磁盘状态，
    * 后端执行阶段还会再做一次路径与权限校验。
    * 1) 目标目录仍存在且是目录；2) 源条目仍存在（不完整预演只处理可访问项）；
@@ -1561,17 +1647,41 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
 
   // ── 外部 OS 拖入（fileDrop 仲裁认领）────────────────────────────────
   useEffect(() => {
-    /** 命中窗格：返回窗格 ID 与其当前目录（空窗格 dir 为 null）。 */
-    const hitPane = (point: { x: number; y: number } | null): { paneId: string; dir: string | null } | null => {
+    /**
+     * 命中窗格 + 鼠标下的目标目录。
+     *
+     * 外部 OS 拖入不经过 `interactions`，所以子文件夹行要在这里自己命中：
+     * `[data-fw-path]` + `data-fw-kind="dir"` 与内部拖拽完全同一套标记，
+     * 命不中才退回窗格当前目录（空窗格 dir 为 null）。
+     */
+    const hitPane = (
+      point: { x: number; y: number } | null,
+    ): { paneId: string; dir: string | null; folder: string | null } | null => {
       if (!point) return null;
       const paneId = dropTargetAt(point, "data-fw-pane-id");
       if (!paneId) return null;
       const s = store.getState();
       const pane = s.panes[paneId];
       const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path ?? null;
-      return { paneId, dir };
+      const el =
+        typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(point.x, point.y)
+          : null;
+      const row = el?.closest?.("[data-fw-path]") as HTMLElement | null;
+      const folder = row?.dataset.fwKind === "dir" ? row.dataset.fwPath ?? null : null;
+      return { paneId, dir, folder: folder && folder.length > 0 ? folder : null };
     };
-    const hitPaneDir = (point: { x: number; y: number } | null): string | null => hitPane(point)?.dir ?? null;
+    /** 最终落点目录：鼠标下的子文件夹优先于窗格当前目录。 */
+    const hitDirOf = (hit: { dir: string | null; folder: string | null }): string | null =>
+      hit.folder ?? hit.dir;
+    /** 外部拖入的悬停提示：命中子文件夹就高亮该行，否则高亮窗格中心。 */
+    const hoverZoneOf = (
+      hit: { paneId: string; dir: string | null; folder: string | null } | null,
+    ): FwDropZone | null => {
+      if (!hit) return null;
+      if (hit.folder) return { type: "folder", paneId: hit.paneId, path: hit.folder };
+      return hit.dir ? { type: "center", paneId: hit.paneId, dir: hit.dir } : null;
+    };
     /**
      * 空窗格 + 单个目录 = 「拖入文件夹打开它」；空窗格 + 文件 = 无效（没有目标目录）。
      * 两种语义按 §4.4 区分，绝不把目录当文件复制。
@@ -1595,12 +1705,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       priority: 20,
       claim: () => pageActive && !nativeDragOut.current,
       onEnter: (point: { x: number; y: number } | null) => {
-        const dir = point ? hitPaneDir(point) : null;
-        onHoverZone(dir && point ? { type: "center", paneId: dropTargetAt(point, "data-fw-pane-id") ?? "", dir } : null);
+        // 悬停就命中子文件夹行：用户能在松手前看到「会放进哪个目录」。
+        onHoverZone(hoverZoneOf(point ? hitPane(point) : null));
       },
       onOver: (point: { x: number; y: number } | null) => {
-        const dir = point ? hitPaneDir(point) : null;
-        onHoverZone(dir && point ? { type: "center", paneId: dropTargetAt(point, "data-fw-pane-id") ?? "", dir } : null);
+        onHoverZone(hoverZoneOf(point ? hitPane(point) : null));
       },
       onLeave: () => onHoverZone(null),
       onDrop: (paths: string[], point: { x: number; y: number } | null) => {
@@ -1610,7 +1719,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           if (paths.length > 0) showToast(t("fw.error.dropOutside"), { kind: "warning" });
           return;
         }
-        if (!hit.dir) {
+        // 子文件夹行优先：拖进列表里的目录就是「放进这个目录」。
+        const dir = hitDirOf(hit);
+        if (!dir) {
           if (paths.length === 1) {
             void openFolderIntoEmptyPane(hit, paths[0]).then((ok) => {
               if (!ok) showToast(t("fw.error.dropOutside"), { kind: "warning" });
@@ -1620,18 +1731,44 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           }
           return;
         }
-        void requestTransfer(paths, hit.dir, "copy");
+        void requestTransfer(paths, dir, "copy");
       },
       onPayload: (payload: DragPayloadView, point: { x: number; y: number } | null, meta: { operationId: string }) => {
         onHoverZone(null);
+        const hit = point ? hitPane(point) : null;
+        // 最终目录：鼠标下的子文件夹 > 窗格当前目录；都没有时才是「没有落点」。
+        const dir = hit ? hitDirOf(hit) : null;
+        // 网页图片：浏览器只给 HTML/URL，没有本地文件；拖进窗格即保存到该目录。
+        const imageUrl = imageUrlOf(payload);
+        if (imageUrl) {
+          if (!dir) {
+            void discardOperation(meta.operationId, "files-workspace-no-pane");
+            showToast(t("fw.error.dropOutside"), { kind: "warning" });
+            return;
+          }
+          void discardOperation(meta.operationId, "files-workspace-image-url");
+          void saveWebRemoteInto(dir, imageUrl, "image");
+          return;
+        }
+        // 明确带文件后缀的链接（pdf/zip/docx…）：下载后落盘到该目录。
+        const fileUrl = fileUrlOf(payload);
+        if (fileUrl) {
+          if (!dir) {
+            void discardOperation(meta.operationId, "files-workspace-no-pane");
+            showToast(t("fw.error.dropOutside"), { kind: "warning" });
+            return;
+          }
+          void discardOperation(meta.operationId, "files-workspace-file-url");
+          void saveWebRemoteInto(dir, fileUrl, "file");
+          return;
+        }
         if (payload.kind === "local-files" && payload.paths.length) {
-          const hit = hitPane(point);
           if (!hit) {
             void discardOperation(meta.operationId, "files-workspace-no-pane");
             showToast(t("fw.error.dropOutside"), { kind: "warning" });
             return;
           }
-          if (!hit.dir) {
+          if (!dir) {
             if (payload.paths.length === 1) {
               void openFolderIntoEmptyPane(hit, payload.paths[0]).then((ok) => {
                 if (!ok) showToast(t("fw.error.dropOutside"), { kind: "warning" });
@@ -1644,9 +1781,20 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             return;
           }
           // 外部来源恒为复制语义：绝不删用户源文件；消费后释放后端会话。
-          void requestTransfer(payload.paths, hit.dir, "copy").then(() =>
+          void requestTransfer(payload.paths, dir, "copy").then(() =>
             discardOperation(meta.operationId, "files-workspace-committed"),
           );
+          return;
+        }
+        // 图片字节 / 虚拟文件 / 混合载荷里的文件分项：内容已在后端暂存区，
+        // 前端只传 operationId，写进当前窗格目录（复制 + 同名自动重命名）。
+        if (canDropToDirectory(payload)) {
+          if (!dir) {
+            void discardOperation(meta.operationId, "files-workspace-no-pane");
+            showToast(t("fw.error.dropOutside"), { kind: "warning" });
+            return;
+          }
+          void commitPayloadInto(dir, meta.operationId);
           return;
         }
         void discardOperation(meta.operationId, "files-workspace-unsupported-kind");
@@ -1657,7 +1805,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     return () => {
       unregister();
     };
-  }, [requestTransfer, pageActive, showToast, store, t]);
+  }, [commitPayloadInto, requestTransfer, pageActive, saveWebRemoteInto, showToast, store, t]);
 
   // ── 键盘快捷键（活动窗格）───────────────────────────────────────────
   useEffect(() => {
