@@ -85,6 +85,19 @@ function emptyForm(objectType: GameContentObjectType = "system"): ContentForm {
   };
 }
 
+/** 保存只提交本类型的字段：后端按类型白名单校验，详情接口会带出全部字段（含空串）。 */
+function pickTypeFields(form: ContentForm): Partial<GameContentFields> {
+  const allowed = new Set(
+    GAME_CONTENT_FIELD_GROUPS[form.objectType].map((group) => group.key),
+  );
+  const picked: Partial<GameContentFields> = {};
+  for (const [key, value] of Object.entries(form.fields)) {
+    if (!allowed.has(key as keyof GameContentFields)) continue;
+    picked[key as keyof GameContentFields] = value ?? "";
+  }
+  return picked;
+}
+
 function formFromObject(object: GameContentObject): ContentForm {
   return {
     mode: "edit",
@@ -246,7 +259,7 @@ export default function GameContentDialog({
         lifecycleStatus: form.lifecycleStatus,
         sortOrder: Number(form.sortOrder) || 0,
         expectedRevision: form.mode === "edit" ? form.revision ?? null : null,
-        fields: form.fields,
+        fields: pickTypeFields(form),
       });
       setForm(null);
       setSelectedId(saved.id);
@@ -380,13 +393,6 @@ export default function GameContentDialog({
           </button>
         ) : null}
       </div>
-
-      {actionError ? (
-        <div className="gc-alert" role="alert" data-testid="game-content-action-error">
-          <AlertTriangle size={14} />
-          <span>{actionError}</span>
-        </div>
-      ) : null}
 
       {loading ? (
         <p className="gc-muted" role="status">正在加载内容对象…</p>
@@ -777,6 +783,13 @@ export default function GameContentDialog({
     </div>
   ) : null;
 
+  const actionAlert = actionError ? (
+    <div className="gc-alert" role="alert" data-testid="game-content-action-error">
+      <AlertTriangle size={14} />
+      <span>{actionError}</span>
+    </div>
+  ) : null;
+
   return (
     <Dialog
       open={open}
@@ -790,6 +803,7 @@ export default function GameContentDialog({
       size="lg"
       ariaLabel="游戏内容对象"
     >
+      {actionAlert}
       {formBody ?? detailBody ?? listBody}
       {formBody ? null : detailPlaceholder}
 

@@ -208,6 +208,53 @@ describe("GameContentDialog", () => {
     });
   });
 
+  it("编辑对象时携带 expectedRevision 与修改后的字段", async () => {
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    fireEvent.click(screen.getByText("编辑"));
+
+    fireEvent.change(screen.getByLabelText("系统目标"), {
+      target: { value: "提供有节奏的近战体验（已验收）" },
+    });
+    fireEvent.click(screen.getByText("保存修改"));
+
+    await waitFor(() => expect(api.gameContentSave).toHaveBeenCalledTimes(1));
+    expect(api.gameContentSave.mock.calls[0][0]).toMatchObject({
+      id: "o1",
+      expectedRevision: 1,
+      objectType: "system",
+      name: "战斗系统",
+      fields: { goal: "提供有节奏的近战体验（已验收）" },
+    });
+    // 详情接口会带出全部字段（含空串），保存时只能提交本类型字段，否则后端按类型白名单拒绝。
+    expect(Object.keys(api.gameContentSave.mock.calls[0][0].fields)).toEqual([
+      "goal",
+      "experience",
+      "rules",
+      "dependencies",
+    ]);
+  });
+
+  it("保存失败时在表单内可见错误提示", async () => {
+    api.gameContentSave.mockRejectedValueOnce(new Error("提交的字段与对象类型不匹配"));
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+    fireEvent.click(screen.getByText("编辑"));
+
+    fireEvent.change(screen.getByLabelText("系统目标"), {
+      target: { value: "改过的目标" },
+    });
+    fireEvent.click(screen.getByText("保存修改"));
+
+    const alert = await screen.findByTestId("game-content-action-error");
+    expect(alert.textContent).toContain("提交的字段与对象类型不匹配");
+    expect(screen.getByText("保存修改")).toBeTruthy();
+  });
+
   it("目录加载失败展示错误并可重试", async () => {
     api.gameContentList
       .mockRejectedValueOnce(new Error("后端不可用"))
