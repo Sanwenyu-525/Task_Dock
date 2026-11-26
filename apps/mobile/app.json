@@ -15,12 +15,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundImage": "./assets/adaptive-background.png"
-      },
-      "allowBackup": false,
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.READ_EXTERNAL_STORAGE"
-      ]
+      }
     },
     "plugins": [
       "expo-sqlite",
@@ -30,7 +25,6 @@
       "./plugins/withToolShareProvider.js",
       "./plugins/withCapturePermissions.js",
       "./plugins/withShortcuts.js",
-      "./plugins/withReleaseBuildConfig.js",
       [
         "expo-camera",
         {

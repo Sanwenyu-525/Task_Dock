@@ -35,13 +35,10 @@ function CardSeparator() {
 }
 
 export function InboxScreen({
-  version = 0,
   onPromoted,
   onOpenTasks,
   onBack,
 }: {
-  /** 数据版本：同步/本机写入后重新读取收集箱 */
-  version?: number;
   /** 数据已变化：通知外层递增版本号，切回任务页时能拿到新数据 */
   onPromoted: () => void;
   /** 用户主动查看任务页（转任务后不再强制跳转，避免打断连续整理） */
@@ -82,8 +79,7 @@ export function InboxScreen({
 
   useEffect(() => {
     void refresh();
-    // version 变化代表同步/本机其它页面改动：静默重查，输入框与列表状态不受影响
-  }, [refresh, version]);
+  }, [refresh]);
 
   // 相对时间会随停留时长变化，每分钟刷新一次即可（不需要更密的定时器）
   useEffect(() => {

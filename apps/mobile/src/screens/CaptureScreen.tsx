@@ -46,6 +46,7 @@ import {
 } from "../db/captureStash";
 import { saveCapture, type SaveDestination } from "../db/captureSave";
 import { loadConnection } from "../db/syncConnection";
+import { notifyLocalChange } from "../lib/sync/localChange";
 import { requestAutoSync } from "../lib/sync/autoSync";
 import { transferAttachmentsByIds } from "../lib/sync/attachmentTransfer";
 import {
@@ -837,13 +838,8 @@ export function CaptureScreen({
           if (outcome.failed > 0) {
             message += `；${outcome.failed} 个发送失败：${outcome.errors.slice(0, 2).join("；")}`;
           }
-          if (outcome.skipped > 0) {
-            // 同一附件已有自动同步任务在传：跳过是预期行为，不是失败
-            message += `；${outcome.skipped} 个正在传输，未重复发送`;
-          }
-          const pending = saved.attachmentIds.length - outcome.handledIds.length - outcome.skipped;
-          if (pending > 0) {
-            message += `；${pending} 个未处理，可在同步页重试`;
+          if (outcome.handledIds.length < saved.attachmentIds.length) {
+            message += `；${saved.attachmentIds.length - outcome.handledIds.length} 个未处理，可在同步页重试`;
           }
         }
       } else if (items.length > 0) {
@@ -866,7 +862,7 @@ export function CaptureScreen({
       }
       await clearCaptureDraft().catch(() => undefined);
       sessionId.current = newId("cap");
-      // 变更信号由 db/captureSave 在事务提交后统一发出，这里只表达「用户刚保存完，尽快同步」。
+      notifyLocalChange();
       requestAutoSync("manual_after_save");
       onDataChanged();
       setMode("compose");

@@ -2051,11 +2051,6 @@ export interface CaptureState {
   /** 后端 Settings.quick_capture_last_type；前端仍需归一兜底 */
   last_type: CaptureKind;
   inbox_count: number;
-  /**
-   * 收集箱全部条目数（含已处理/已转任务）。
-   * 列表分页加载，前端不得用已加载条数冒充总数；旧后端可能没有该字段。
-   */
-  total_count?: number;
 }
 
 /**

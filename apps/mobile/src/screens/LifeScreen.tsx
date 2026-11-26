@@ -131,7 +131,7 @@ function emptyForm(currency: string): PurchaseForm {
   };
 }
 
-export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number }) {
+export function LifeScreen({ nav }: { nav: Nav }) {
   const { tokens } = useTheme();
   const insets = useWindowInsets();
   const { showToast } = useToast();
@@ -176,14 +176,10 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
   /** 页面列表与详情各自有请求代际：快速切换/刷新时旧响应不得覆盖新状态。 */
   const refreshGeneration = useRef(createRequestGeneration());
   const detailGeneration = useRef(createRequestGeneration());
-  /** 只有首次加载显示整页 loading；后续刷新静默进行，保留滚动位置。 */
-  const firstLoad = useRef(true);
 
   const refresh = useCallback(async () => {
     const seq = refreshGeneration.current.next();
-    // 首次进入才显示整页加载；同步/本地写入触发的刷新必须静默，
-    // 否则整页 Spinner 会卸载 ScrollView，滚动位置与展开状态全部丢失。
-    if (firstLoad.current) setLoading(true);
+    setLoading(true);
     try {
       const [nextOverview, nextRecent, nextLinks, nextItems, lifeTasks] = await Promise.all([
         lifeOverview(),
@@ -205,17 +201,13 @@ export function LifeScreen({ nav, version = 0 }: { nav: Nav; version?: number })
       if (!refreshGeneration.current.isCurrent(seq)) return;
       setError(describeError(reason));
     } finally {
-      if (refreshGeneration.current.isCurrent(seq)) {
-        setLoading(false);
-        firstLoad.current = false;
-      }
+      if (refreshGeneration.current.isCurrent(seq)) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void refresh();
-    // version 变化 = 远端同步或本机其它页面写入：重查数据但保留输入与滚动位置
-  }, [refresh, version]);
+  }, [refresh]);
 
   useEffect(() => {
     const keyword = query.trim();

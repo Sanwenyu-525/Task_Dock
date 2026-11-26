@@ -14,10 +14,7 @@
 //! 顺序有单测钉住，改顺序必须先改用例。
 
 use crate::dragdrop::payload::{DragPayloadView, MixedPart, PayloadItemView};
-use crate::dragdrop::text::{
-    extract_html, is_memory_only_url, looks_like_download_url, looks_like_image_url, normalize_text,
-    preview, single_url_in_text,
-};
+use crate::dragdrop::text::{extract_html, looks_like_image_url, normalize_text, preview, single_url_in_text};
 use crate::dragdrop::{codes, MAX_TEXT_BYTES};
 
 /// 图片字节的来源格式（决定后续怎么转 PNG）。
@@ -37,13 +34,7 @@ pub enum Classification {
     /// OLE 虚拟文件描述符，条数已知，内容稍后从流里读。
     VirtualFiles { count: usize },
     Image(ImageSource),
-    /// 网页链接。`is_image` / `is_file` 只是分类提示：图片与显式文件后缀
-    /// 在拖到目录时允许后端下载一次（不代表已经有字节）。
-    Url {
-        url: String,
-        is_image: bool,
-        is_file: bool,
-    },
+    Url { url: String, is_image: bool },
     Html { text: String, image_url: Option<String> },
     Text(String),
     /// 同一拖放确实包含多种可投递类型（例如「本地文件 + 虚拟文件」）。
@@ -71,14 +62,9 @@ impl Classification {
                 items: Vec::new(),
                 count: 1,
             },
-            Classification::Url {
-                url,
-                is_image,
-                is_file,
-            } => DragPayloadView::Url {
+            Classification::Url { url, is_image } => DragPayloadView::Url {
                 url: url.clone(),
                 is_image: *is_image,
-                is_file: *is_file,
             },
             Classification::Html { text, image_url } => DragPayloadView::Html {
                 text_preview: preview(text, 120),
@@ -198,59 +184,21 @@ pub fn classify(facts: &DragFacts) -> Classification {
                 .and_then(crate::dragdrop::text::normalize_http_url)
         })
         .or_else(|| facts.text.as_deref().and_then(single_url_in_text));
-    // HTML 只解析一次：浏览器拖 <img> 时 uri-list 往往是无扩展名的 CDN 地址
-    // （例如 ChatGPT 生成图 `files.oaiusercontent.com/file-…`），图片语义只在
-    // `<img src>` 里；但正文非空时仍按链接/文本处理，避免把选区里的图片误当成本体。
-    let html_extract = facts.html.as_deref().map(extract_html);
     if let Some(url) = url_candidate {
-        let is_image = looks_like_image_url(&url);
-        if !is_image {
-            if let Some(extract) = html_extract.as_ref() {
-                if extract.text.trim().is_empty() {
-                    if let Some(img) = extract.image_url.clone() {
-                        // 只有页面内存图（blob:/data:）时不能当成可下载的图片链接：
-                        // 后端拿不到字节，前端也不该发起一次注定失败的下载。
-                        if is_memory_only_url(&img) {
-                            return Classification::Unsupported {
-                                reason: "来源只提供页面内存里的图片（blob:/data:），无法读取原图字节"
-                                    .into(),
-                                code: codes::DRAG_FORMAT_UNSUPPORTED,
-                            };
-                        }
-                        return Classification::Url {
-                            is_image: true,
-                            is_file: false,
-                            url: img,
-                        };
-                    }
-                }
-            }
-        }
-        // 明确带文件后缀（pdf/zip/docx…）才标 is_file：拖到目录时后端会下载一次。
-        // 普通网页、动态地址（download.php?id=…）仍按链接处理，不做隐式下载。
-        let is_file = !is_image && looks_like_download_url(&url);
         return Classification::Url {
-            is_image,
-            is_file,
+            is_image: looks_like_image_url(&url),
             url,
         };
     }
     // 6) HTML 富文本：只提取纯文本 + 首个图片地址。
-    if let Some(extract) = html_extract {
+    if let Some(raw) = facts.html.as_deref() {
+        let extract = extract_html(raw);
         if !extract.text.trim().is_empty() || extract.image_url.is_some() {
             // HTML 里只有图片地址、没有正文：当成「图片链接」而不是空文本。
             if extract.text.trim().is_empty() {
                 if let Some(url) = extract.image_url.clone() {
-                    if is_memory_only_url(&url) {
-                        return Classification::Unsupported {
-                            reason: "来源只提供页面内存里的图片（blob:/data:），无法读取原图字节"
-                                .into(),
-                            code: codes::DRAG_FORMAT_UNSUPPORTED,
-                        };
-                    }
                     return Classification::Url {
                         is_image: true,
-                        is_file: false,
                         url,
                     };
                 }
@@ -258,16 +206,6 @@ pub fn classify(facts: &DragFacts) -> Classification {
             return Classification::Html {
                 text: extract.text,
                 image_url: extract.image_url,
-            };
-        }
-    }
-    // 6b) 只有 blob:/data: 地址：来源页面里确实有图，但没有可读取的字节。
-    //     明确拒绝，而不是退化成一条「看起来像图片地址」的文本。
-    if let Some(raw) = facts.text.as_deref() {
-        if crate::dragdrop::text::is_memory_only_url(raw) {
-            return Classification::Unsupported {
-                reason: "来源只提供页面内存里的图片（blob:/data:），无法读取原图字节".into(),
-                code: codes::DRAG_FORMAT_UNSUPPORTED,
             };
         }
     }
@@ -356,100 +294,11 @@ mod tests {
         };
         match classify(&f) {
             // uri-list 先命中：图片地址，明确标成 is_image
-            Classification::Url { url, is_image, .. } => {
+            Classification::Url { url, is_image } => {
                 assert_eq!(url, "https://cdn.example/cat.png");
                 assert!(is_image);
             }
             other => panic!("应识别为图片链接，实际 {other:?}"),
-        }
-    }
-
-    #[test]
-    fn 无扩展名的图片_CDN_地址按_HTML_里的图片语义归类() {
-        // ChatGPT 网页生成图：uri-list 是 files.oaiusercontent.com/file-…（无扩展名），
-        // 只有 HTML 的 <img src> 能证明它是图片。不能退化成普通链接。
-        let f = DragFacts {
-            formats: vec![
-                "HTML Format".into(),
-                "text/uri-list".into(),
-                "text/plain".into(),
-            ],
-            html: Some(
-                r#"<img src="https://files.oaiusercontent.com/file-abc123?se=2026" width="512">"#
-                    .into(),
-            ),
-            url: Some("https://files.oaiusercontent.com/file-abc123?se=2026".into()),
-            text: Some("https://files.oaiusercontent.com/file-abc123?se=2026".into()),
-            ..facts()
-        };
-        match classify(&f) {
-            Classification::Url { url, is_image, .. } => {
-                assert!(is_image, "HTML 里明确的 <img> 必须给出图片语义");
-                assert_eq!(url, "https://files.oaiusercontent.com/file-abc123?se=2026");
-            }
-            other => panic!("应识别为图片链接，实际 {other:?}"),
-        }
-    }
-
-    #[test]
-    fn html_只有_blob_图片且无正文时明确拒绝() {
-        // 页面内预览常常是 blob:，拖拽只带 HTML；没有真实字节时不能当图片链接下载。
-        let f = DragFacts {
-            formats: vec!["HTML Format".into()],
-            html: Some(r#"<img src="blob:https://chat.example/9f0c" width="512">"#.into()),
-            ..facts()
-        };
-        match classify(&f) {
-            Classification::Unsupported { code, .. } => {
-                assert_eq!(code, codes::DRAG_FORMAT_UNSUPPORTED);
-            }
-            other => panic!("应明确拒绝，实际 {other:?}"),
-        }
-    }
-
-    #[test]
-    fn 只有_URI_没有_HTML_的签名图片链接仍按图片() {
-        // 有些浏览器只给 text/uri-list（没有 HTML Format）：图片语义只能来自
-        // `rscd` 里的 filename。缺这条证据就会退化成普通链接。
-        let f = DragFacts {
-            formats: vec!["text/uri-list".into()],
-            url: Some(
-                "https://files.oaiusercontent.com/file-abc123?rscd=attachment%3B%20filename%3Dcat.webp&sig=x"
-                    .into(),
-            ),
-            ..facts()
-        };
-        match classify(&f) {
-            Classification::Url {
-                url,
-                is_image,
-                is_file,
-            } => {
-                assert!(is_image, "rscd 文件名是图片扩展名时必须给出图片语义");
-                assert!(!is_file);
-                assert!(url.contains("files.oaiusercontent.com"));
-            }
-            other => panic!("应识别为图片链接，实际 {other:?}"),
-        }
-    }
-
-    #[test]
-    fn 带正文的选区链接不被误判为图片() {
-        let f = DragFacts {
-            formats: vec!["HTML Format".into(), "text/uri-list".into()],
-            html: Some(
-                r#"<p>看这张图</p><img src="https://cdn.example/preview.png"><a href="https://example.com/a">原文</a>"#
-                    .into(),
-            ),
-            url: Some("https://example.com/a".into()),
-            ..facts()
-        };
-        match classify(&f) {
-            Classification::Url { url, is_image, .. } => {
-                assert!(!is_image, "带正文的选区仍按用户拖的链接处理");
-                assert_eq!(url, "https://example.com/a");
-            }
-            other => panic!("实际 {other:?}"),
         }
     }
 
@@ -462,7 +311,7 @@ mod tests {
             ..facts()
         };
         match classify(&f) {
-            Classification::Url { url, is_image, .. } => {
+            Classification::Url { url, is_image } => {
                 assert!(is_image);
                 assert_eq!(url, "https://x.example/i.jpg");
             }
@@ -485,39 +334,6 @@ mod tests {
             }
             other => panic!("blob 地址不得被当作图片或链接，实际 {other:?}"),
         }
-    }
-
-    #[test]
-    fn data_地址没有真实字节时明确拒绝() {
-        // 内联 data: 图既没有本地文件，也不能当 URL 下载；只有它时绝不能
-        // 假装「已拿到图片」或存成空文件。
-        let f = DragFacts {
-            formats: vec!["HTML Format".into(), "text/uri-list".into()],
-            html: Some(r#"<img src="data:image/png;base64,iVBORw0KGgo="> "#.into()),
-            url: Some("data:image/png;base64,iVBORw0KGgo=".into()),
-            text: Some("data:image/png;base64,iVBORw0KGgo=".into()),
-            ..facts()
-        };
-        match classify(&f) {
-            Classification::Unsupported { code, .. } => {
-                assert_eq!(code, codes::DRAG_FORMAT_UNSUPPORTED);
-            }
-            other => panic!("data: 地址不得被当作可投递内容，实际 {other:?}"),
-        }
-    }
-
-    #[test]
-    fn 真实_PNG_字节优先于同批_DIB_预览() {
-        // 浏览器/画图工具可能同时给真实 PNG 与拖拽预览 DIB：必须用真实字节，
-        // 不能把跟随光标的小预览图当成用户要保存的原图。
-        let f = DragFacts {
-            formats: vec!["PNG".into(), "CF_DIB".into(), "HTML Format".into()],
-            has_png_bytes: true,
-            has_dib: true,
-            html: Some(r#"<img src="https://cdn.example/preview.png">"#.into()),
-            ..facts()
-        };
-        assert_eq!(classify(&f), Classification::Image(ImageSource::Png));
     }
 
     #[test]
@@ -685,7 +501,7 @@ mod tests {
             ..facts()
         };
         match classify(&f) {
-            Classification::Url { url, is_image, .. } => {
+            Classification::Url { url, is_image } => {
                 assert_eq!(url, "https://example.com/path");
                 assert!(!is_image);
             }
@@ -743,7 +559,6 @@ mod tests {
             Classification::Url {
                 url: "https://a".into(),
                 is_image: false,
-                is_file: false,
             }
             .to_probe_view(),
             Classification::Html {

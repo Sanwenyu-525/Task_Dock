@@ -8,7 +8,6 @@ import { newId } from "../lib/id";
 import { buildPatchPayload } from "../lib/sync/protocol";
 
 import { getDatabase } from "./database";
-import { withLocalWrite } from "./localWrite";
 
 interface NoteDbRow {
   id: string;
@@ -100,7 +99,7 @@ export async function createNote(input: NewNoteInput): Promise<Note> {
     rev: 0,
     serverRev: 0,
   };
-  await withLocalWrite(db, () => insertNoteInTx(db, note, now));
+  await db.withTransactionAsync(() => insertNoteInTx(db, note, now));
   return note;
 }
 
@@ -134,10 +133,8 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | n
   const now = Date.now();
 
   let updated: Note | null = null;
-  /** 空补丁 / 目标不存在时保持 false：不制造一次无意义的同步请求 */
-  let changed = false;
 
-  const body = async (): Promise<void> => {
+  await db.withTransactionAsync(async () => {
     // 在事务内读取当前行：base_rev 与业务字段必须来自同一快照
     const currentRow = await db.getFirstAsync<NoteDbRow & { deleted_at: number | null }>(
       `SELECT ${NOTE_COLUMNS}, deleted_at FROM notes WHERE id = ?`,
@@ -217,10 +214,7 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | n
     );
 
     updated = mapNoteRow(row);
-    changed = true;
-  };
-
-  await withLocalWrite(db, body, { changed: () => changed });
+  });
 
   return updated;
 }
@@ -232,7 +226,7 @@ export async function deleteNote(id: string): Promise<void> {
   if (!current) return;
 
   const now = Date.now();
-  await withLocalWrite(db, async () => {
+  await db.withTransactionAsync(async () => {
     await db.runAsync(
       `UPDATE notes SET deleted_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ?`,
       [now, now, id],

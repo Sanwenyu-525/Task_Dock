@@ -123,41 +123,6 @@
 - **验收状态**：无头会话无法产生真实 OS 拖拽 → ENVIRONMENT BLOCKED，待真机
   复验（证据见 `tmp/acceptance/file-shelf/report.md`）。
 
-### 拖到文件夹卡片（2026-11-24）
-
-- 列表/网格里的**文件夹条目本身是落点**：卡片带 `data-shelf-folder`（值 = 条目 id），
-  松手坐标命中即把拖入内容放进该目录，不再落到暂存架根；悬停时卡片显示
-  `is-drop-into` 高亮，整页「松开以暂存」遮罩同时隐藏。
-- 语义固定为**复制 + 同名自动重命名**：只增副本，不搬走源文件、不覆盖目录里
-  已有的同名文件（不会因为目标卡片配置了 move 就删源）。多格式共用同一条链路，
-  不按扩展名分支；文件夹保持层级与空目录。
-- 两个入口共用后端 `fsops::drop_paths`：本地路径走 `shelf_drop_paths_to_folder`，
-  图片字节/虚拟文件走 `drag_payload_commit_folder`（临时目标不落库，
-  `target_id` 固定为 `shelf-folder`，诊断 metadata 不含路径）。链接与文本仍明确拒绝。
-- **网页图片**（含 ChatGPT 网页端生成图）：浏览器多数只给 HTML/URL，CDN 地址还可能
-  没有扩展名；「看起来是图片」的判定是**路径扩展名或来源声明的文件名**（`rscd` /
-  `Content-Disposition` 里的 `filename`，含 RFC 5987），不按域名白名单整片认定。
-  拖到文件夹卡片时走 `shelf_download_image_to_folder` 下载一次再按实际字节落盘，
-  不会把链接写成 `.url`/`.txt`。下载边界：仅 http/https（拒绝内嵌凭证）；
-  **SSRF 防护**——请求前解析并校验全部地址（loopback / 私有 / link-local / CGNAT /
-  保留段 / IPv4-mapped 内网一律拒绝），解析结果钉扎给客户端，防止 DNS rebinding；
-  **逐跳重定向**（每跳重新校验、拒绝 https→http、最多 5 跳）、20s 总超时、32 MiB；
-  按魔数识别 PNG/JPEG/GIF/WebP/BMP/ICO/TIFF/AVIF/HEIC/HEIF 并据实定扩展名。
-  **SVG 默认拒绝**：只检查 `<svg` 不能证明安全（`foreignObject`/`xlink:href`/内联事件
-  都能绕过），拒绝时不写任何文件。登录页/错误页/空响应一律不落盘，错误文案不含
-  带签名的 URL。拖进暂存架仍按既有规则保存为链接（**不隐式下载**）。同一能力也用于
-  「投递目标卡片」与「文件工作区窗格」：三个目录落点的行为一致。
-- **网页文件链接**（`…/report.pdf`、`…/pkg.zip`、`…/报告.docx`）：路径末段带明确
-  文件后缀，或源站用 `Content-Disposition`/`rscd` 声明了清单内的文件名（清单见
-  `dragdrop::text::DOWNLOAD_EXTS`，不含 html/php 等网页后缀）；拖到目录落点时走
-  `shelf_download_file_to_folder` 下载一次
-  （与图片相同的 URL/地址校验与逐跳重定向上限、128 MiB）；文件名优先取
-  `Content-Disposition`（含 RFC 5987 中文名），否则用 URL 末段；源站返回 HTML
-  （登录页/错误页）直接拒绝，不把网页存成 `.pdf`。拖进暂存架仍保存为链接，
-  **不隐式下载**。
-- 失效/托管文件夹条目、以及目录在松手时已不可用的情形一律不投递（fail-closed），
-  由现有 `normalize_target_dir` 与投递报告给出可读原因。
-
 ### 添加结果分级与诊断（2026-11-12）
 
 - `ShelfAddReport.failed[]` 在 `path` / `reason` 之外新增可选 `code` / `category`
@@ -516,9 +481,6 @@
 | `shelf_drop_target_move` | `up`/`down` 相邻移动；重复/不连续 `sort_order` 按位置规范化为 `0..n-1`（单事务，只写真正变化的行） |
 | `shelf_drop_target_open` | 在资源管理器中打开（不存在时明确报错） |
 | `shelf_drop_to_directory` | 投递一批路径到目标目录，返回 `DropReport` |
-| `shelf_drop_paths_to_folder` | 暂存架「文件夹条目」落点：按目录字符串复制；临时目标不落库（`target_id = shelf-folder`），固定 copy + 同名自动重命名 |
-| `shelf_download_image_to_folder` | 网页图片链接落点：下载一次后按同一投递语义落盘（仅 http/https、20s、5 跳、32 MiB、魔数校验；错误文案不含 URL） |
-| `shelf_download_file_to_folder` | 明确文件链接落点：下载一次后落盘（pdf/zip/docx… 后缀清单、拒绝 HTML 响应、128 MiB；文件名取 `Content-Disposition` / URL 末段） |
 
 `DropReport`：`batch_id / target_id / target_path / op / total / success / skipped /
 failed / partial / entries[]`；`entries[]` 每项含 `source / display_name / target? /

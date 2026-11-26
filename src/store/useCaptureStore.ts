@@ -15,7 +15,7 @@ import { formatError } from "../capture/captureUtils";
 
 export type CaptureFilter = "inbox" | "all";
 
-/** 一次拉取的条数：收集箱首屏 50 条，需要更多时由「加载更多」按 offset 续拉。 */
+/** 一次拉取的条数：收集箱是轻量收件箱，首屏 50 条足够，翻页暂不做。 */
 export const CAPTURE_PAGE_SIZE = 50;
 
 interface CaptureStore {
@@ -23,16 +23,10 @@ interface CaptureStore {
   filter: CaptureFilter;
   loading: boolean;
   error: string | null;
-  /** 后端还有没有下一页（按「是否取满一页」估计，下一次加载会校正） */
-  hasMore: boolean;
-  loadingMore: boolean;
   /** 未处理条数：侧边栏徽标与筛选共用同一口径（以后端 inbox_count 为准） */
   inboxCount: number;
   /** 是否从后端读到过未处理数（false 时徽标显示中性，不伪装成 0） */
   inboxCountLoaded: boolean;
-  /** 全部条目数（后端快照；列表分页，不能拿已加载条数当总数） */
-  totalCount: number;
-  totalCountLoaded: boolean;
   /**
    * 收集箱胶囊面板的轻量切片：未处理前 8 条。
    * null = 面板未打开。与完整页的 items/filter/loading 互不读写。
@@ -42,13 +36,11 @@ interface CaptureStore {
   /** 轻量切片最近一次查询的错误；失败时旧 lite 原样保留 */
   liteError: string | null;
   setFilter: (filter: CaptureFilter) => void;
-  /** 按当前筛选拉取列表 + 刷新计数 */
+  /** 按当前筛选拉取列表 + 刷新未处理计数 */
   load: () => Promise<void>;
-  /** 续拉下一页（同一筛选；已加载条数作为 offset） */
-  loadMore: () => Promise<void>;
   /** 手动刷新（保留当前筛选） */
   refresh: () => Promise<void>;
-  /** 只刷新未处理/全部计数（App 收到 quick-capture-created 时调用） */
+  /** 只刷新未处理计数（App 收到 quick-capture-created 时调用） */
   refreshInboxCount: () => Promise<void>;
   /** 读一次轻量切片（收集箱胶囊面板挂载时调用；失败不清除已成功数据） */
   loadInboxLite: () => Promise<void>;
@@ -73,19 +65,15 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   filter: "inbox",
   loading: false,
   error: null,
-  hasMore: false,
-  loadingMore: false,
   inboxCount: 0,
   inboxCountLoaded: false,
-  totalCount: 0,
-  totalCountLoaded: false,
   lite: null,
   liteLoading: false,
   liteError: null,
 
   setFilter: (filter) => {
     if (get().filter === filter) return;
-    set({ filter, hasMore: false });
+    set({ filter });
     void get().load();
   },
 
@@ -103,15 +91,7 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
       set({
         items,
         loading: false,
-        hasMore: items.length >= CAPTURE_PAGE_SIZE,
-        ...(state && {
-          inboxCount: state.inbox_count,
-          inboxCountLoaded: true,
-          ...(state.total_count !== undefined && {
-            totalCount: state.total_count,
-            totalCountLoaded: true,
-          }),
-        }),
+        ...(state && { inboxCount: state.inbox_count, inboxCountLoaded: true }),
       });
       // 收集箱胶囊面板开着就顺带刷新轻量切片：全应用只有 App.tsx 的一条
       // quick-capture-created 监听驱动这里，lite 不自建第二条监听。
@@ -122,45 +102,12 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     }
   },
 
-  loadMore: async () => {
-    const { loading, loadingMore, hasMore, filter } = get();
-    if (loading || loadingMore || !hasMore) return;
-    const seq = loadSeq; // 只接受「仍属于当前列表」的续拉
-    const offset = get().items.length;
-    set({ loadingMore: true, error: null });
-    try {
-      const page = await quickCaptureList(
-        filter === "inbox" ? "inbox" : "all",
-        CAPTURE_PAGE_SIZE,
-        offset,
-      );
-      if (seq !== loadSeq) return;
-      set((state) => {
-        const known = new Set(state.items.map((item) => item.id));
-        const fresh = page.filter((item) => !known.has(item.id));
-        return {
-          items: [...state.items, ...fresh],
-          loadingMore: false,
-          hasMore: page.length >= CAPTURE_PAGE_SIZE,
-        };
-      });
-    } catch (error) {
-      if (seq !== loadSeq) return;
-      set({ loadingMore: false, error: formatError(error) });
-    }
-  },
-
   refresh: () => get().load(),
 
   refreshInboxCount: async () => {
     try {
       const state = await quickCaptureState();
-      set({
-        inboxCount: state.inbox_count,
-        inboxCountLoaded: true,
-        totalCount: state.total_count ?? get().totalCount,
-        totalCountLoaded: state.total_count !== undefined,
-      });
+      set({ inboxCount: state.inbox_count, inboxCountLoaded: true });
     } catch {
       // 计数刷新失败不影响列表；徽标保留上一次的已知值
     }
@@ -233,9 +180,6 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     set((state) => ({
       items: state.items.filter((item) => item.id !== id),
       inboxCount: wasInbox ? Math.max(0, state.inboxCount - 1) : state.inboxCount,
-      totalCount: state.totalCountLoaded
-        ? Math.max(0, state.totalCount - 1)
-        : state.totalCount,
     }));
   },
 }));

@@ -43,13 +43,11 @@
 ③ 暂存区（后端独占）  src-tauri/src/dragdrop/stage.rs
    data_dir/drag-incoming/<op>/<NN>-<cleaned-name>；*.part → sync → 原子改名
    TTL 10 分钟 / 最多 8 会话 / 退出清理 + 启动 sweep；前端只拿 operationId
-        │  命令 drag_payload_commit_shelf / drag_payload_commit_directory /
-        │       drag_payload_commit_folder
+        │  命令 drag_payload_commit_shelf / drag_payload_commit_directory
         ▼
 ④ 提交与持久化  src-tauri/src/dragdrop/commit.rs
    最近暂存 → shelf::add_reference / add_managed / add_managed_from / add_link / add_text
    目录卡片 → shelf::fsops::drop_paths（沿用既有复制/移动与冲突策略）
-   文件夹条目 → shelf::fsops::drop_paths（临时目标：复制 + 同名自动重命名）
         │
         ▼
 ⑤ 前端仲裁（唯一）  src/lib/fileDrop.ts + src/lib/dragPayload.ts
@@ -82,7 +80,7 @@
 | 1 | `CF_HDROP` 且路径非空 | `local-files`（保持引用/托管语义，不复制） |
 | 2 | `FileGroupDescriptorW` + `FileContents` | `virtual-files`（流式写盘为托管副本） |
 | 3 | 注册格式 `PNG` 且字节头合法 | `image`（PNG 直通） |
-| 4 | `UniformResourceLocatorW` / `text/uri-list` | `url`（`is_image` 由扩展名或 `rscd`/`Content-Disposition` 文件名语义判定） |
+| 4 | `UniformResourceLocatorW` / `text/uri-list` | `url`（`is_image` 由扩展名判定） |
 | 5 | `HTML Format` | `html`（安全解析出文本与首个图片地址，**不保留富文本**） |
 | 6 | `CF_UNICODETEXT` | `text`（或从文本里识别出的单个 URL） |
 | 7 | 本地路径 + 虚拟文件同时存在 | `mixed`（按分项计数，目录侧只看文件类） |
@@ -91,15 +89,6 @@
 
 `CF_DIB` 排在最后是有意的：很多来源同时提供「预览位图」和「真实内容」，把预览当原图
 会静默降低质量。
-
-`url` 的 `isImage` 先看路径扩展名，再看**来源自己声明的文件名**：ChatGPT 生成图是
-`files.oaiusercontent.com/file-…`（无扩展名），但查询串里带
-`rscd=attachment%3B%20filename%3D….webp`（CloudFront/S3 把 `Content-Disposition` 编码进
-`rscd` / `response-content-disposition`）。解析 `filename`（含 `filename*`）得到扩展名，
-比按域名猜可靠——同一 CDN 上既有图也有普通文件。除此之外，第 5 步在
-「URL 不像图片 + HTML 无正文 + HTML 有 `<img src>`」时改用 HTML 里的图片地址并标
-`is_image=true`；带正文的选区仍按用户拖的链接处理，避免把网页当图片。
-`blob:`/`data:` 整段文本（没有真实字节）明确走 `unsupported`，不退化成文本条目。
 
 ## 5. 载荷协议（前后端同源）
 
@@ -113,62 +102,24 @@ unsupported { formats, reason, code }
 ```
 
 - 预览字段有界（文本 512KB / HTML 1MB / 条数 32），**正文与字节始终留在后端**；
-- **字段命名是契约**：`kind` 用 kebab-case，枚举/结构字段一律 camelCase
-  （`Url.isImage` / `Html.imageUrl` / `Html.textPreview` / `Text.textPreview`）。Rust 侧必须
-  同时声明 `rename_all = "kebab-case"` 与 `rename_all_fields = "camelCase"`——只写前者
-  会让 `is_image` 这类字段以 snake_case 下发，前端读到 undefined，网页图片被静默当普通链接；
-  `src/lib/dragPayload.ts` 的 `normalizePayloadView` 对旧进程保留 snake_case 兼容，并有
-  Rust 序列化契约测试钉住；
 - `DragProbe`（`kind/count/canShelf/canDirectory/formats`）只用于提示，`formats` 只有名字；
 - 命令：`drag_bridge_status`、`drag_payload_commit_shelf`、`drag_payload_commit_directory`、
-  `drag_payload_commit_folder`、`drag_payload_discard`、`drag_report_client_issue`；
-  参数一律 camelCase，路径不落前端。
+  `drag_payload_discard`、`drag_report_client_issue`；参数一律 camelCase，路径不落前端。
 
-## 6. 落点语义（四个接收区）
+## 6. 落点语义（两个接收区）
 
-| 类型 | 最近暂存 | 目录类落点 |
+| 类型 | 最近暂存 | 目录卡片 |
 |---|---|---|
 | 本地文件/文件夹 | 引用（或托管，遵循“添加即复制”开关） | 复制 / 移动（沿用既有策略与冲突处理） |
 | 虚拟文件 | 托管副本（流式） | 导出为真实文件（流式，同语义） |
-| 图片字节 | 托管 PNG | 导出为 PNG / 原字节 |
-| 网页链接 | 链接条目 | 普通链接**拒绝**；图片链接（`isImage` 或 HTML `<img>`）与明确文件链接（`isFile`，如 `…/report.pdf`）下载后保存 |
-| 纯文本 / HTML | 文本条目（HTML 提取纯文本） | **拒绝**（不做隐式转换；HTML 里只有图片地址时按上一行处理） |
+| 图片字节 | 托管 PNG | 导出为 PNG |
+| 网页链接 | 链接条目 | **拒绝**：`此内容不能直接投递到文件夹` |
+| 纯文本 / HTML | 文本条目（HTML 提取纯文本） | **拒绝**（不做隐式转换） |
 | 混合 | 按分项分别入库 | 仅文件类分项投递，其余丢弃并计入 `skipped` |
 | 未识别 | 拒绝 + 诊断 | 拒绝 + 诊断 |
 
 「移动并删除源文件」只对**真实本地路径**生效。虚拟文件、浏览器数据、暂存副本永远没有
 「源文件」可删，因此不会因为目标卡片配置了 move 就执行无意义的删除。
-
-**目录类落点有三个入口**（同一套后端，语义一致）：
-
-1. 配置目标卡片（完整面板「投递目标」与胶囊「收集箱 → 文件」）：`data-drop-target`，
-   后端按 id 解析真实目录，保留卡片自身的 copy/move 配置；
-2. 暂存架列表里的**文件夹条目**：`data-shelf-folder`，后端用临时目标
-   （固定 `target_id = shelf-folder`，不落库），固定「复制 + 同名自动重命名」；
-3. **文件工作区窗格**：`data-fw-pane-id`，写进窗格当前目录，同样固定复制语义；
-   窗格内的**目录行**（`[data-fw-path][data-fw-kind=dir]`）是更精确的落点：
-   外部拖入按鼠标坐标命中该行时，悬停高亮这一行、松手写进这个子目录，
-   而不是窗格当前目录。命中规则与内部拖拽共用同一套 DOM 标记。
-
-本地路径 / 虚拟文件 / 图片字节统一交给 `fsops::drop_paths`；网页图片
-（`DragPayloadView::Url { is_image }` 或 `Html { image_url }`）由 `shelf::url_image`
-**下载一次**再走同一条投递实现；明确文件链接（`Url.is_file`，路径末段带
-pdf/zip/docx 等后缀）由 `shelf::url_file` 下载并校验（拒绝网页响应、128 MiB 上限）。
-因此「图片/文件拖进文件夹」在三个入口行为一致，普通链接与文本仍明确拒绝
-（不生成 `.url`/`.txt`）。
-
-图片链接下载边界：仅 http/https（拒绝内嵌凭证）；**请求前解析并校验主机地址**，
-loopback / 私有 / link-local / CGNAT / 保留段 / IPv4-mapped 内网地址一律拒绝，并把
-解析结果钉扎给下载客户端（防 DNS rebinding）；**逐跳重定向**（每跳重新校验 URL 与地址、
-拒绝 https→http、最多 5 跳）、20s 总超时（所有跳共享）、32 MiB 上限；
-按魔数识别 PNG/JPEG/GIF/WebP/BMP/ICO/TIFF/AVIF/HEIC/HEIF 并据实定扩展名；
-**SVG 默认拒绝**（只检查 `<svg` 不足以证明安全，拒绝时不写文件）；
-登录页/错误页/非图片响应一律不落盘；错误文案不含带签名的 URL。
-`blob:`/`data:`/`file:` 不作为可下载来源（浏览器通常会同时提供图片字节）。
-
-浏览器拖 `<img>` 时 uri-list 常是无扩展名的 CDN 地址（如 ChatGPT 生成图）：
-先按 `rscd` 里的 `filename` 判定，再以 HTML 无正文时的 `<img src>` 兜底，
-否则会被误判成普通链接。
 
 ## 7. 安全与资源上限（集中在 `dragdrop/mod.rs`）
 
@@ -187,10 +138,8 @@ loopback / 私有 / link-local / CGNAT / 保留段 / IPv4-mapped 内网地址一
 - 虚拟文件写盘用 `open_part` → `write_all` → `sync_all` → `fsync` 后 `finalize`，
   失败路径 `drop_part` 清理；目标路径由「暂存目录 + 清洗后的名字」拼接，不接受来源给出的
   任何目录信息；符号链接/重解析点不会被跟随（只写新建文件）；
-- 执行外部内容：HTML 只做文本提取，不保留脚本/属性，不加载远程资源；
-- **拖入/探测/暂存阶段不做任何下载**（不预取、不预览远程内容）；唯一的下载是用户把
-  **网页图片或明确文件链接显式拖到目录类落点**时的一次取回（`shelf::url_image` /
-  `shelf::url_file`，边界见 §6）。`DRAG_REMOTE_FETCH_DENIED`/`FAILED` 仍只是错误码预留；
+- 不执行外部内容：HTML 只做文本提取，不保留脚本/属性，不加载远程资源；
+- 不做自动下载：`DRAG_REMOTE_FETCH_DENIED`/`FAILED` 仅作为错误码预留；
   `blob:`/`data:`/`file:` URL 一律不当作可读来源；
 - 日志只记录类型、格式名、计数、字节数、耗时、错误码——不记录正文、URL、路径、图片字节。
 
@@ -453,53 +402,3 @@ OLE 没有「取回上一个 `IDropTarget`」的 API，`RevokeDragDrop` 之后�
   用户可在暂存架「⋯」菜单启用/停用，停用删除本应用创建的键。
 - 真实 Explorer 菜单、多文件、长路径、被移动后的旧注册项仍需 Windows 真机验收；
   当前单元测试只覆盖参数解析、命令引用与键名生成，不写用户注册表。
-
-## 14. 第五轮：ChatGPT 生成图拖入（2026-11-25）
-
-### 14.1 现象与根因（按调用链）
-
-现象：从 ChatGPT 网页把生成图拖到「暂存架 / 文件夹卡片 / 文件工作区」时，不落图，
-表现为普通链接或直接无反应。
-
-根因不是单点，而是同一链路上四处同时成立：
-
-1. **载荷字段被序列化成 snake_case**：`DragPayloadView` 只声明了
-   `rename_all = "kebab-case"`（只作用于变体名），字段 `is_image` / `image_url`
-   按 Rust 原名下发；前端读 `payload.isImage` 得到 `undefined`，图片链接被静默
-   当成普通链接。修复：补 `rename_all_fields = "camelCase"`，前端
-   `normalizePayloadView` 保留旧进程兼容，Rust 序列化契约测试钉住字段名。
-2. **无扩展名的签名地址无法判定图片**：ChatGPT 的 uri-list 是
-   `files.oaiusercontent.com/file-…`，路径没有扩展名；只按扩展名判定必然失败。
-   修复：解析 `rscd` / `Content-Disposition` / `response-content-disposition` 的
-   `filename`（含 RFC 5987），扩展名在图片清单内即标 `is_image`，**不按域名白名单**。
-3. **下载侧安全边界不足**：`shelf::url_download` 之前没有内网地址校验、重定向交给
-   reqwest 自动跟随、SVG 仅凭 `<svg` 字符串即接受。修复：请求前校验并钉扎解析地址、
-   逐跳重定向校验、SVG 默认拒绝（见 §6、`docs/shelf/README.md` §6）。
-4. **`data:`/`blob:` 文本可能退化成文本条目**：整段文本只是内存内地址时，分类层现在
-   明确 `unsupported`（`DRAG_FORMAT_UNSUPPORTED`），不假装「已经拿到图片」。
-
-前端消费链路（`fileDrop` 单消费者、`operationId` 会话、两处落点的高亮/命中一致、
-文件夹条目优先于窗格当前目录）在前几轮已实现；本轮只补了契约与测试，没有新建第二套仲裁。
-
-### 14.2 安全诊断（默认关闭）
-
-`TASKDOCK_DRAG_OBSERVE=1` 时，每次 Drop 向 `<数据目录>/drag-observe.jsonl` 追加一行：
-格式名 + 每个格式的 TYMED、HTML 是否存在/含 `<img>`/`img src` scheme、URI 的
-scheme/host/路径段数/末段扩展名、文本字符数、`FileGroupDescriptorW` 数量、
-PNG/DIB 标志、分类 kind 与错误码。**不记录**完整 URL（含签名 query）、Cookie、
-图片字节、正文、本地绝对路径或错误说明原文。实现见 `src-tauri/src/dragdrop/observe.rs`。
-它是真机验收的取证入口，不是诊断中心的第二条日志流。
-
-### 14.3 本轮验证（截至 2026-11-25）
-
-- Rust 单测：`dragdrop::text`（rscd/S3 文件名、`blob:`/`data:` 拒绝、SVG 不进图片清单）
-  ／`dragdrop::classify`（真实 PNG 优先于 DIB、真实虚拟文件优先于预览图、HTML 有正文不误判）
-  ／`shelf::url`（魔数、SVG 拒绝、Content-Disposition、SSRF 拒绝、内网不发请求）
-  ／`dragdrop::observe`（观测不落敏感字段）全部通过；
-- 前端：`dragPayload` 契约、暂存架拖入（48 例）、文件工作区拖入生命周期（22 例）、
-  收集箱（18 例）、捕获窗口（48 例）以及 `pnpm typecheck` 通过；
-- **Windows 实机 ChatGPT 拖拽：BLOCKED**。当前会话没有可复现的 ChatGPT 登录态与
-  可控的跨应用鼠标拖拽条件；仓库内的 `ole_test_source` 是 `cfg(test)` 的受控
-  `IDataObject`，只能证明 `GetData`/TYMED 契约，不能证明 `RegisterDragDrop` 接管、
-  WebView2 窗口链与真实鼠标时序。因此 P0-B（真机证据）**不标通过**，
-  结论按 `docs/collection/ACCEPTANCE_MATRIX.md` 记录。

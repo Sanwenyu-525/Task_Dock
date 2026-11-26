@@ -32,7 +32,7 @@ import {
 import { useTheme } from "../theme/ThemeProvider";
 import { font, radius, space } from "../theme/tokens";
 
-export function DeferredSyncScreen({ nav, version = 0 }: { nav: Nav; version?: number }) {
+export function DeferredSyncScreen({ nav }: { nav: Nav }) {
   const { tokens } = useTheme();
   const { showToast } = useToast();
   const [rows, setRows] = useState<DeferredLifeChange[]>([]);
@@ -67,8 +67,7 @@ export function DeferredSyncScreen({ nav, version = 0 }: { nav: Nav; version?: n
 
   useEffect(() => {
     void load();
-    // 同步可能新增/消化待处理记录：版本变化时重新读取（隐藏期间也保持数据新鲜）
-  }, [load, version]);
+  }, [load]);
 
   const retryOne = useCallback(
     async (row: DeferredLifeChange) => {

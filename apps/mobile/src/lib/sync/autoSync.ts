@@ -84,7 +84,6 @@ export type AutoSyncSkipReason =
   | "in_flight"
   | "backoff"
   | "too_soon"
-  | "background"
   | "ok";
 
 export interface AutoSyncDecisionInput {
@@ -158,8 +157,6 @@ export function describeSkipReason(reason: AutoSyncSkipReason): string {
       return "等待重试冷却";
     case "too_soon":
       return "距上次成功同步不足 5 分钟";
-    case "background":
-      return "应用不在前台，已推迟到回前台";
     case "ok":
       return "可同步";
   }
@@ -270,13 +267,8 @@ export async function loadSyncStatus(): Promise<SyncStatusSnapshot> {
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let runInFlight: Promise<AutoSyncOutcome> | null = null;
-/** 应用是否在前台：只有前台才允许排定时器、发起自动请求（Android 不保证后台准点执行） */
+/** 应用是否在前台：只有前台才允许排重试定时器（Android 不保证后台准点执行） */
 let foreground = false;
-/**
- * 后台期间发生过本地写入：outbox 本身已经是持久化的「待同步」状态，
- * 这个标记只用于回到前台时立即补一次检查，避免被「5 分钟最小间隔」吞掉。
- */
-let pendingWhileBackground = false;
 
 export interface AutoSyncOutcome {
   ran: boolean;
@@ -302,62 +294,41 @@ export function cancelAutoSync(): void {
 }
 
 /**
- * 前台状态变化：退后台取消所有待执行调度；回前台重新检查待同步数据与退避。
+ * 前台状态变化：退后台取消待执行的重试；回前台按持久化的 next_attempt_at 重新排。
  *
- * 这是「后台不发请求」与「前台不丢数据」的落点：
- * - 退后台必须同时取消防抖计时与重试计时，否则 8 秒防抖到期仍会在后台拉起网络请求；
- * - 回前台不能只依赖 next_attempt_at：后台期间的本地写入没有任何计时器，
- *   必须按 outbox 实际待发送条数补一次（仍受防抖/单飞/退避约束）。
+ * 这是「失败退避到期真的会重试」的落点：只写 next_attempt_at 不会自己触发，
+ * 必须有一个在前台存活、可取消的定时器把时间带到下一次请求。
  */
 export function setAutoSyncForeground(active: boolean): void {
   foreground = active;
   if (!active) {
-    cancelAutoSync();
+    clearRetryTimer();
     return;
   }
-  void resumeAfterForeground();
+  void scheduleRetryIfDue();
 }
 
-async function resumeAfterForeground(): Promise<void> {
-  try {
-    const settings = await loadAutoSyncSettings();
-    if (!settings.enabled || !foreground) return;
-    const [state, pendingOps] = await Promise.all([
-      readAutoSyncState(),
-      countPendingSyncOps().catch(() => 0),
-    ]);
-    // 读库期间又退到后台：不排任何计时器
-    if (!foreground) return;
-    if (state.nextAttemptAt > Date.now()) {
-      scheduleRetryAt(state.nextAttemptAt);
-      return;
-    }
-    if (state.nextAttemptAt > 0) {
-      // 退避已过（例如进程重启后回到前台）：直接走一次请求，仍受防抖/单飞约束
-      void runAutoSync("retry");
-      return;
-    }
-    if (pendingOps > 0 || pendingWhileBackground) {
-      pendingWhileBackground = false;
-      requestAutoSync("foreground");
-    }
-  } catch {
-    // 读设置失败不排任何网络行为
-  }
-}
-
-function scheduleRetryAt(at: number): void {
+async function scheduleRetryIfDue(): Promise<void> {
   clearRetryTimer();
   if (!foreground) return;
-  const delay = at - Date.now();
-  retryTimer = setTimeout(
-    () => {
+  try {
+    const [settings, state] = await Promise.all([loadAutoSyncSettings(), readAutoSyncState()]);
+    if (!settings.enabled) return;
+    if (state.nextAttemptAt <= 0) return;
+    const delay = state.nextAttemptAt - Date.now();
+    if (delay <= 0) {
+      // 退避时间已过（例如进程重启后回到前台）：直接走一次请求，仍受防抖/单飞/退避约束
+      requestAutoSync("retry");
+      return;
+    }
+    retryTimer = setTimeout(() => {
       retryTimer = null;
       if (!foreground) return;
       void runAutoSync("retry");
-    },
-    Math.max(1_000, Math.min(delay, AUTO_SYNC_BACKOFF_MS[AUTO_SYNC_BACKOFF_MS.length - 1])),
-  );
+    }, Math.min(delay, AUTO_SYNC_BACKOFF_MS[AUTO_SYNC_BACKOFF_MS.length - 1]));
+  } catch {
+    // 读设置失败不排重试，避免无依据的网络请求
+  }
 }
 
 async function readAutoSyncState(): Promise<{
@@ -383,13 +354,6 @@ async function readAutoSyncState(): Promise<{
  * 不抛错：所有失败都折算成 outcome.error 并落到同步页状态。
  */
 export async function runAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome> {
-  // 后台/刚被系统收走：一律不发网络请求。outbox 已是持久化待同步状态，
-  // 回前台由 resumeAfterForeground 按实际条数补一次，不会丢数据。
-  if (!foreground) {
-    pendingWhileBackground = true;
-    lastAutoNote = `${describeSkipReason("background")}（${reason}）`;
-    return { ran: false, reason: "background" };
-  }
   if (runInFlight) return runInFlight;
   const task = executeAutoSync(reason).finally(() => {
     runInFlight = null;
@@ -432,21 +396,6 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
       return outcome;
     }
 
-    // 判定与真正发请求之间可能过去了几百毫秒（读库/网络探测）：执行前复查前台与开关。
-    // 退后台只取消定时器，无法中断已经开始的请求；但绝不能在这里新起一个。
-    if (!foreground) {
-      pendingWhileBackground = true;
-      lastAutoNote = `${describeSkipReason("background")}（${reason}）`;
-      outcome = { ran: false, reason: "background" };
-      return outcome;
-    }
-    const latestSettings = await loadAutoSyncSettings().catch(() => settings);
-    if (!latestSettings.enabled) {
-      lastAutoNote = `${describeSkipReason("disabled")}（${reason}）`;
-      outcome = { ran: false, reason: "disabled" };
-      return outcome;
-    }
-
     const result = await syncNow();
     const now = Date.now();
     clearRetryTimer();
@@ -480,7 +429,7 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
           backoffForFailure(failures) / 1000,
         )} 秒后重试`
       : `自动同步失败（${reason}）：${message}；下次满足条件时重试`;
-    if (foreground) scheduleRetryAt(next);
+    void scheduleRetryIfDue();
     outcome = { ran: true, reason: "ok", error: message };
     return outcome;
   } finally {
@@ -495,20 +444,10 @@ async function executeAutoSync(reason: AutoSyncReason): Promise<AutoSyncOutcome>
  * 因此连续输入 10 条收集箱也只会触发一次同步。
  */
 export function requestAutoSync(reason: AutoSyncReason): void {
-  // 后台不发请求，也不排计时器：只记录「回前台需要补一次」。
-  if (!foreground) {
-    pendingWhileBackground = true;
-    return;
-  }
   void (async () => {
     try {
       const settings = await loadAutoSyncSettings();
       if (!settings.enabled) return;
-      // 读设置期间退到后台：不再设防抖计时（否则 8 秒后仍会发起请求）
-      if (!foreground) {
-        pendingWhileBackground = true;
-        return;
-      }
       cancelAutoSync();
       debounceTimer = setTimeout(() => {
         debounceTimer = null;

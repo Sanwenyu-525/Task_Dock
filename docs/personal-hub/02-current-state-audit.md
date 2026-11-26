@@ -1,6 +1,6 @@
 # Personal Hub · 现状审计与能力差距
 
-- 日期：2026-11-19（2026-11-23 更正：设备身份已落地，见 §2.2 与文末变更记录）
+- 日期：2026-11-19
 - 审计基线：`main` @ `7485d92`；工作树另有未跟踪目录（`.preview-pop/`、投屏验收证据等）属其他任务，未纳入
 - 方法：只读代码审计（Windows `src-tauri/`、Android `apps/mobile/`、文档体系、`Cargo.toml`、`AndroidManifest.xml`），结论均带证据路径
 
@@ -13,7 +13,7 @@
 | 端 | 实际技术栈 | 关键证据 | 与个人 Hub 规格的关系 |
 |---|---|---|---|
 | Windows 桌面 | Tauri 2 + Rust（双 bin：`task-dock` GUI / `taskdock` CLI），React 19 + TS + Vite + Zustand，SQLite（rusqlite bundled） | `src-tauri/Cargo.toml`、`src-tauri/src/lib.rs`、`src-tauri/src/main.rs` | 基线可用；Personal Hub 后台服务可在 Rust 侧新增 |
-| Android | **不是原生 Kotlin App**，而是 **Expo SDK 58 + React Native 0.88.1**；原生代码为 10 个本地 Expo Module（Kotlin），经 autolinking 链接；minSdk 24 / targetSdk 36 | `apps/mobile/package.json`、`apps/mobile/app.json`、`apps/mobile/modules/`、`apps/mobile/android/app/build.gradle:90-96`、合并 Manifest | **重大约束**：BiometricPrompt / VpnService / MediaProjection / AccessibilityService 必须经新增 Kotlin 原生模块 + JS bridge 实现；设备身份通道（Ed25519 + Keystore）已具备 |
+| Android | **不是原生 Kotlin App**，而是 **Expo SDK 58 + React Native 0.88.1**；原生代码仅 8 个本地 Expo Module（Kotlin），经 autolinking 链接；minSdk 24 / targetSdk 36 | `apps/mobile/package.json`、`apps/mobile/app.json`、`apps/mobile/android/app/build.gradle:90-96`、合并 Manifest | **重大约束**：BiometricPrompt / VpnService / MediaProjection / AccessibilityService 必须经新增 Kotlin 原生模块 + JS bridge 实现，不能假设「Kotlin 原生桥接」已就绪 |
 | 云端 | 无独立云端。`RELAY_INTEGRATION.md` 的 "Relay" 是本地 Agent 编排系统（Fastify 5 + PostgreSQL 的 sidecar，绑回环 `127.0.0.1`），**不是**设备信令/发现/NAT 穿透/中继服务 | `docs/RELAY_INTEGRATION.md` §1、§3.2 | 规格要求的轻量云端为**全新建** |
 | 投屏 | ADB + scrcpy 5.0.1，画面/键鼠由 scrcpy 独立窗口提供，Task Dock 不自建渲染管线；截图用 Windows `PrintWindow` 抓 scrcpy 窗口 | `src-tauri/src/commands/virtual_display.rs`、`virtual_display/process.rs`、`projection_window.rs`、`docs/mobile/13-android-screen-control.md` | 与规格「被控端 MediaProjection + AccessibilityService」是**两条不同路线**（见 §4 冲突 C1） |
 
@@ -53,13 +53,13 @@
 | 端到端加密信封 | **有** | `src/lib/sync/crypto.ts`：同源派生 + XSalsa20-Poly1305 + 方法/路径 AAD |
 | 增量同步 / 单飞 / 退避 | **有** | `engine.ts::syncNow()`、`autoSync.ts`（仅前台，AGENTS 明确禁止后台常驻）、`src/db/sync.ts` outbox 同事务 |
 | 分块文件互传 + SHA-256 复核 | **有** | `src/lib/sync/files.ts`、`fileIo.ts`、`sha256.ts` |
-| 设备私钥 / 非对称密钥对 | **有（P2 基础）** | `modules/device-identity/`：Ed25519（BouncyCastle 轻量 API）+ AndroidKeyStore AES-256-GCM 包装 32B seed；私钥只以密文存 `noBackupFilesDir/hub/identity-v1.json`；签名前重新推导公钥比对，密文/Keystore 异常一律 fail-closed（不静默重建）。**未接入** Personal Hub 的 P5 本机认证与 P6 通道 |
+| 设备私钥 / 非对称密钥对 | **无** | Android 端不生成密钥对；密钥材料只在桌面端（`mobile_tls/{cert,key}.pem`，RSA-3072） |
 | BiometricPrompt / 设备凭据校验 | **无** | Manifest 的 `USE_BIOMETRIC` 仅 expo-secure-store 传递权限；`src/` 无 `BiometricPrompt`/`requireAuthentication` 调用 |
 | MediaProjection / 屏幕采集 | **无** | 全量 grep 零命中；PoC 文档 `docs/validation/ANDROID_VIRTUAL_DISPLAY_POC.md` 确认 |
 | AccessibilityService（输入注入） | **无** | 无 `BIND_ACCESSIBILITY_SERVICE` 权限与类 |
 | VpnService / WireGuard / UDP 隧道 | **无** | Manifest/代码零命中；`NetworkStateModule.kt` 的 `"vpn"` 仅网络类型判定 |
 | 后台常驻 / 前台服务 | **无（且被规范禁止）** | `apps/mobile/AGENTS.md` §1、`docs/mobile/11-background-sync-design.md` |
-| 发布签名 / 代码保护 | **部分** | `plugins/withReleaseBuildConfig.js`：内部包默认 `enableMinifyInReleaseBuilds=false`；正式签名只读 `TASKDOCK_UPLOAD_*` 环境变量（未配置退回 debug，仅内部安装）；本地 Expo 模块 keep 规则已写入 `proguard-rules.pro`。**混淆版 APK 未验证**，不得宣称支持 R8 |
+| 发布签名 / 代码保护 | **弱** | `android/app/build.gradle:112-115` release 仍用 debug keystore，`R8` 默认关闭（minify=false） |
 
 ---
 
@@ -125,18 +125,3 @@
 - 现状**不是**一张白纸：有可复用的安全积木（零信任传输、配对、加密、生命周期纪律），这些降低了部分建设成本。
 - 但规格的**核心能力（远程控制 + 强制本地认证 + 组网 + 云端）几乎全部缺失**，且存在 **5 处根本性冲突（C1–C5）**，其中 Android 技术栈（C2）和投屏路线（C1）需要用户先拍板，否则后续方法级设计与阶段 1–8 计划会建立在错误前提上。
 - **阶段 0 不进入任何业务代码实现**；先请用户对 [00-phase0-verdict.md](00-phase0-verdict.md) 列出的关键决策作出选择，再进入阶段 1。
-
----
-
-## 6. 2026-11-23 更正（设备身份实现情况）
-
-- 本文原表把 Android 设备身份记为「无」、本地模块数记为 8 个、发布签名/代码保护记为「弱」，
-  与 2026-11-19 落地的 `apps/mobile/modules/device-identity` 及本轮发布配置治理不一致，现更正：
-  - 本地 Expo 模块 **10 个**（新增 `device-identity`、`logger`）；
-  - Android 设备私钥：**有**（Ed25519 + AndroidKeyStore AES-GCM 包装 seed，
-    `noBackupFilesDir/hub/identity-v1.json`；签名前重推公钥比对，Keystore 丢失/文件损坏
-    fail-closed，不静默重建）；
-  - 发布签名/代码保护：**部分**（内部包默认不混淆；正式签名只读环境变量；keep 规则已写入；
-    混淆版 APK 未验证）。
-- 仍不变的结论：Personal Hub 的 **P5 本机认证与 P6 通道未实现**，设备身份只是密钥地基；
-  本轮不涉及远程控制，阶段门保持不变。

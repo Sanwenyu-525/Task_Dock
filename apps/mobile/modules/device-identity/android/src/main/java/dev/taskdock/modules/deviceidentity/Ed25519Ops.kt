@@ -34,28 +34,11 @@ internal object Ed25519Ops {
     return Ed25519KeyMaterial(seed, publicKey)
   }
 
-  /**
-   * 用固定 seed 重建密钥对（测试向量与恢复路径共用）。
-   *
-   * 注意：返回的 `seed` 是**副本**，调用方必须用后 `Arrays.fill(seed, 0)`。
-   * 只需要公钥的场景请用 [derivePublicKey]——那里不复制 seed，避免留下无法清零的副本。
-   */
+  /** 用固定 seed 重建密钥对（测试向量与恢复路径共用）。 */
   fun fromSeed(seed: ByteArray): Ed25519KeyMaterial {
     require(seed.size == SEED_BYTES) { "Ed25519 seed 必须是 32 字节" }
     val privateKey = Ed25519PrivateKeyParameters(seed, 0)
     return Ed25519KeyMaterial(seed.copyOf(), privateKey.generatePublicKey().encoded)
-  }
-
-  /**
-   * 只从 seed 推导公钥，不复制 seed、不缓存密钥材料。
-   *
-   * 为什么单独提供：IdentityStore.sign() 需要在验签前确认「密文里的 seed 与记录中的
-   * 公钥一致」。旧实现调用 fromSeed() 会额外生成一份 seed 副本，该副本没有调用方
-   * 能清零（表达式结束后即丢失引用），属于无法回收的明文私钥副本。
-   */
-  fun derivePublicKey(seed: ByteArray): ByteArray {
-    require(seed.size == SEED_BYTES) { "Ed25519 seed 必须是 32 字节" }
-    return Ed25519PrivateKeyParameters(seed, 0).generatePublicKey().encoded
   }
 
   fun sign(seed: ByteArray, payload: ByteArray): ByteArray {

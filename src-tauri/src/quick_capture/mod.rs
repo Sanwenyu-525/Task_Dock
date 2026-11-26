@@ -694,32 +694,6 @@ pub fn quick_capture_attachment_preview(
     attachments::preview_data_url(&db, &files, &id)
 }
 
-/// 把一张图片附件另存为暂存架的**托管图片副本**（逐张显式操作）。
-///
-/// 收集箱的图片附件不会随「转任务 / 转笔记 / 转暂存架」迁移，这条命令是
-/// 用户主动要求时的唯一搬运入口。实现复用 `shelf::add_managed_png`：
-/// 配额、磁盘余量、原子写入与缩略图都走既有逻辑，不新建第二套图片存储。
-#[tauri::command]
-pub async fn quick_capture_attachment_to_shelf(
-    db: State<'_, Arc<Db>>,
-    files: State<'_, Arc<attachments::CaptureFiles>>,
-    shelf: State<'_, Arc<crate::shelf::ShelfState>>,
-    id: String,
-) -> AppResult<crate::shelf::ShelfItem> {
-    let db = Arc::clone(&db);
-    let files = Arc::clone(&files);
-    let shelf_db = Arc::clone(&shelf.db);
-    let shelf_root = shelf.root.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let png = attachments::read_image_png(&db, &files, &id)?;
-        let short: String = id.chars().take(8).collect();
-        let name = format!("捕获图片 {short}.png");
-        crate::shelf::add_managed_png(&shelf_db, &shelf_root, &png, &name, "manual", None)
-    })
-    .await
-    .map_err(|e| AppError::Unavailable(format!("图片保存线程异常: {e}")))?
-}
-
 /// 启动语音输入（听写模式）：成功后在 capture 窗口收到 capture-voice-* 事件。
 /// 阻塞等待工作线程回包，因此放到 blocking 线程池，不占用 IPC/主线程。
 #[tauri::command]

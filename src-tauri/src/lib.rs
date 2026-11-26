@@ -1913,7 +1913,6 @@ pub fn run() {
             quick_capture::quick_capture_remove_attachment,
             quick_capture::quick_capture_attachment_thumb,
             quick_capture::quick_capture_attachment_preview,
-            quick_capture::quick_capture_attachment_to_shelf,
             // 统一任务上下文（v0.5）
             commands::context::task_context,
             // 文件暂存架（v0.8）
@@ -1982,15 +1981,10 @@ pub fn run() {
             commands::shelf::shelf_drop_target_move,
             commands::shelf::shelf_drop_target_open,
             commands::shelf::shelf_drop_to_directory,
-            // 暂存架「文件夹条目」作为落点（拖入即复制进该目录）
-            commands::shelf::shelf_drop_paths_to_folder,
-            commands::shelf::shelf_download_image_to_folder,
-            commands::shelf::shelf_download_file_to_folder,
             // 通用跨应用拖入（v49）：提交 / 放弃 / 桥状态
             commands::dragdrop::drag_bridge_status,
             commands::dragdrop::drag_payload_commit_shelf,
             commands::dragdrop::drag_payload_commit_directory,
-            commands::dragdrop::drag_payload_commit_folder,
             commands::dragdrop::drag_payload_discard,
             commands::dragdrop::drag_report_client_issue,
             // 文件工作区（多目录文件浏览/操作/缩略图）

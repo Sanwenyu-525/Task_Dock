@@ -152,76 +152,6 @@ adb pull <设备路径> tmp/.../pulled.apk && sha256sum tmp/.../pulled.apk   # �
 系统侧可能按包缓存旧图标：重装后首次通知仍显示旧图标时，先重启设备再用 `dumpsys notification`
 核对 `icon=` 是否已指向 `dev.taskdock.mobile` 的 `drawable/notification_icon`，不要据此判定配置失败。
 
-## 8. 发布配置：签名 / 混淆 / 备份 / 权限（2026-11-23）
-
-`app.json` 的 `./plugins/withReleaseBuildConfig.js` 在每次 prebuild 时写回以下配置，
-`android/` 仍不入库，**不要手改生成目录**。
-
-### 8.1 两类产物
-
-| 产物 | 混淆 | 签名 | 用途 |
-|---|---|---|---|
-| 内部调试安装包（默认） | `android.enableMinifyInReleaseBuilds=false`（插件写死） | debug.keystore | 日常自测、内部走查；崩溃栈可读，与 vc58 起的历史包一致 |
-| 正式 Release | 命令行显式 `-Pandroid.enableMinifyInReleaseBuilds=true` | `TASKDOCK_UPLOAD_*` 四个环境变量 | 对外发布；必须验证混淆版 APK 后才可声明支持 |
-
-`npm run build:android` 已显式带 `-Pandroid.enableMinifyInReleaseBuilds=false`，
-与默认配置一致；要构建混淆包请直接执行 Gradle 并显式传 `true`。
-
-正式签名只读环境变量，仓库不生成、不保存任何密钥：
-
-```powershell
-$env:TASKDOCK_UPLOAD_STORE_FILE = "D:\secure\taskdock-release.jks"
-$env:TASKDOCK_UPLOAD_STORE_PASSWORD = "<从密钥库管理员处获取>"
-$env:TASKDOCK_UPLOAD_KEY_ALIAS = "taskdock-release"
-$env:TASKDOCK_UPLOAD_KEY_PASSWORD = "<从密钥库管理员处获取>"
-```
-
-未配置时 release buildType 退回 debug 签名 —— 这是**内部安装包**，不得作为正式发布件；
-`apksigner verify --print-certs` 的 `CN=Android Debug` 是识别标志。
-
-### 8.2 R8 keep 规则
-
-模板 `app/proguard-rules.pro` 不含 Expo 模块规则，混淆会重命名本地模块类
-（历史实测 `DeviceIdentityModule → oq0`）。插件在生成后追加（幂等）：
-
-```
--keep class expo.modules.securehttp.** { *; }
--keep class dev.taskdock.modules.** { *; }
--keep class expo.modules.kotlin.** { *; }
--keepclassmembers class * extends expo.modules.kotlin.modules.Module { *; }
-```
-
-混淆包验收至少包含：解包 `classes*.dex` 后 `grep -ac DeviceIdentityModule` > 0、
-`grep -ac SecureHttpModule` > 0，并在真机走一遍配对 + 同步 + 文件分块传输。
-**未完成上述验证前，不得声称支持 R8。**
-
-### 8.3 备份策略
-
-`app.json` 设置 `android.allowBackup: false`（关闭 Auto Backup 与 Android 12+
-设备迁移的数据抽取）：
-
-| 数据 | 是否参与系统备份 | 说明 |
-|---|---|---|
-| 业务 SQLite（任务/笔记/收集箱/生活记录） | 否 | 跨设备靠同步通道重建，不依赖云备份 |
-| 采集图片 / 语音（私有存储） | 否 | 原素材体积大且属敏感内容 |
-| SecureStore 令牌 | 否 | 另有 `secure_store_backup_rules` 排除，双保险 |
-| Personal Hub 身份文件 | 否 | 位于 `noBackupFilesDir/hub/`，本身不参与备份 |
-
-设备迁移/恢复出厂后需要重新配对；这是有意取舍（身份与本机 Keystore 绑定，
-恢复出的旧密文在另一台设备上也解不开）。
-
-### 8.4 权限收敛
-
-| 权限 | 处理 | 依据 |
-|---|---|---|
-| `SYSTEM_ALERT_WINDOW` | **移除**（`android.blockedPermissions`） | 仅 RN 开发悬浮层使用，Release 无场景 |
-| `READ_EXTERNAL_STORAGE` | **移除** | 选图/选文件走 SAF（`ACTION_OPEN_DOCUMENT`），读取靠 URI 授权 |
-| `WRITE_EXTERNAL_STORAGE`（maxSdk 32） | **保留** | Android 9 及以下保存到系统相册需要（`src/features/capture/album.ts`） |
-| `CAMERA` / `RECORD_AUDIO` / `ACCESS_NETWORK_STATE` | 保留 | 采集、语音、计费网络判定 |
-
-prebuild 后用 `aapt2 dump permissions` 或 `adb shell dumpsys package dev.taskdock.mobile`
-核对；不要手改生成的 `AndroidManifest.xml`。
-
 ## 配对与相机（2026-11-08）
 
 - `expo-camera` 已加入依赖并在 `app.json` 声明插件（中文相机用途说明、关闭录音权限）；
@@ -325,10 +255,3 @@ prebuild 后用 `aapt2 dump permissions` 或 `adb shell dumpsys package dev.task
   `Ed25519Ops`、`KeystoreAes` 等均为原始类名。**真机安装与运行未执行**（全程无设备连接），
   报告与证据见 `tmp/acceptance/mobile-apk-vc68/`。本次产物为**工作树包，非正式集成包**
   （移动端任务尚未进入集成台账；移动端源码与快照 `snap-13` 内容一致）。
-- 2026-11-23 发布配置治理：新增 `plugins/withReleaseBuildConfig.js`（内部包默认关闭 R8、
-  正式签名只读 `TASKDOCK_UPLOAD_*` 环境变量、本地 Expo 模块 keep 规则幂等追加）；
-  `npm run build:android` 显式传 `-Pandroid.enableMinifyInReleaseBuilds=false`；
-  `app.json` 关闭系统备份（`allowBackup=false`）并移除 `SYSTEM_ALERT_WINDOW` /
-  `READ_EXTERNAL_STORAGE`，保留 Android ≤9 保存相册所需的 `WRITE_EXTERNAL_STORAGE`。
-  **本轮未执行 prebuild/Release 构建**：工作区 `android/` 为旧生成物，配置需下次
-  prebuild 后生效；混淆版 APK 与正式签名均未验证（见 §8）。

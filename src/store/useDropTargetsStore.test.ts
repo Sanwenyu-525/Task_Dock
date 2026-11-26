@@ -11,8 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const dropTargets = vi.fn();
 const dropToDirectory = vi.fn();
 const commitToDirectory = vi.fn();
-const downloadImageToFolder = vi.fn();
-const downloadFileToFolder = vi.fn();
 const deleteTarget = vi.fn();
 const createTarget = vi.fn();
 const updateTarget = vi.fn();
@@ -27,8 +25,6 @@ vi.mock("../lib/bridge", () => ({
   shelfDropTargetOpen: vi.fn(),
   shelfDropToDirectory: (...a: unknown[]) => dropToDirectory(...a),
   dragPayloadCommitDirectory: (...a: unknown[]) => commitToDirectory(...a),
-  shelfDownloadImageToFolder: (...a: unknown[]) => downloadImageToFolder(...a),
-  shelfDownloadFileToFolder: (...a: unknown[]) => downloadFileToFolder(...a),
   applyMode: async () => undefined,
 }));
 
@@ -102,8 +98,6 @@ beforeEach(() => {
   createTarget.mockReset();
   updateTarget.mockReset();
   moveTarget.mockReset();
-  downloadImageToFolder.mockReset();
-  downloadFileToFolder.mockReset();
   __resetDropSubmitGuard();
   reset();
 });
@@ -388,81 +382,5 @@ describe("useDropTargetsStore 提交拖入会话（commit）", () => {
     useDropTargetsStore.setState({ targets: [target()], loaded: true });
     expect(await useDropTargetsStore.getState().commit("t1", "")).toBeNull();
     expect(commitToDirectory).not.toHaveBeenCalled();
-  });
-});
-
-describe("useDropTargetsStore 网页图片保存（saveImage）", () => {
-  it("按目标路径下载；结果条可读但不留可重试的临时条目", async () => {
-    useDropTargetsStore.setState({ targets: [target()], loaded: true });
-    downloadImageToFolder.mockResolvedValue(report());
-
-    const result = await useDropTargetsStore
-      .getState()
-      .saveImage("t1", "https://files.example/file-abc?se=1");
-
-    expect(downloadImageToFolder).toHaveBeenCalledWith(
-      target().path,
-      "https://files.example/file-abc?se=1",
-    );
-    expect(result?.success).toBe(1);
-    const state = useDropTargetsStore.getState();
-    expect(state.ops["t1"]).toBeUndefined();
-    // entries 被清空：下载临时源提交后即删除，不能让「重试失败项」复制它。
-    expect(state.reports["t1"]).toMatchObject({ batch_id: "b1", entries: [] });
-    expect(state.lastTargetId).toBe("t1");
-    expect(state.reportNames["t1"]).toBe("工作资料");
-  });
-
-  it("目标不存在时不发下载；失败时清在途状态并把原因抛给调用方", async () => {
-    useDropTargetsStore.setState({ targets: [], loaded: true });
-    expect(await useDropTargetsStore.getState().saveImage("ghost", "https://x/a")).toBeNull();
-    expect(downloadImageToFolder).not.toHaveBeenCalled();
-
-    useDropTargetsStore.setState({ targets: [target()], loaded: true });
-    downloadImageToFolder.mockRejectedValueOnce(new Error("图片超过 32 MB 上限，未保存"));
-    await expect(
-      useDropTargetsStore.getState().saveImage("t1", "https://x/big"),
-    ).rejects.toThrow("32 MB");
-    const state = useDropTargetsStore.getState();
-    expect(state.ops["t1"]).toBeUndefined();
-    expect(state.error).toContain("32 MB");
-  });
-});
-
-describe("useDropTargetsStore 网页文件保存（saveFile）", () => {
-  it("按目标路径下载文件；结果条可读但不留可重试的临时条目", async () => {
-    useDropTargetsStore.setState({ targets: [target()], loaded: true });
-    downloadFileToFolder.mockResolvedValue(report());
-
-    const result = await useDropTargetsStore
-      .getState()
-      .saveFile("t1", "https://files.example/report.pdf?token=1");
-
-    expect(downloadFileToFolder).toHaveBeenCalledWith(
-      target().path,
-      "https://files.example/report.pdf?token=1",
-    );
-    // 图片下载器不能被误用：后缀与响应类型都由文件下载器校验。
-    expect(downloadImageToFolder).not.toHaveBeenCalled();
-    expect(result?.success).toBe(1);
-    const state = useDropTargetsStore.getState();
-    expect(state.ops["t1"]).toBeUndefined();
-    expect(state.reports["t1"]).toMatchObject({ batch_id: "b1", entries: [] });
-    expect(state.lastTargetId).toBe("t1");
-  });
-
-  it("目标不存在时不发下载；失败时清在途状态并把原因抛给调用方", async () => {
-    useDropTargetsStore.setState({ targets: [], loaded: true });
-    expect(await useDropTargetsStore.getState().saveFile("ghost", "https://x/a.pdf")).toBeNull();
-    expect(downloadFileToFolder).not.toHaveBeenCalled();
-
-    useDropTargetsStore.setState({ targets: [target()], loaded: true });
-    downloadFileToFolder.mockRejectedValueOnce(new Error("该地址返回的是网页而不是文件"));
-    await expect(
-      useDropTargetsStore.getState().saveFile("t1", "https://x/login.pdf"),
-    ).rejects.toThrow("网页而不是文件");
-    const state = useDropTargetsStore.getState();
-    expect(state.ops["t1"]).toBeUndefined();
-    expect(state.error).toContain("网页而不是文件");
   });
 });

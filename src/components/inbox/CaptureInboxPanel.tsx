@@ -68,14 +68,6 @@ const STATUS_LABELS: Record<CaptureItem["status"], string> = {
 
 const DELETE_CONFIRM_MS = 3000;
 
-/**
- * 附件不会随「转任务 / 转笔记 / 转暂存架」迁移：先明确告知，避免用户以为
- * 图片已经跟着复制过去。图片需要逐张显式保存到暂存架（预览里的按钮）。
- */
-function attachmentNote(count: number): string {
-  return count > 0 ? `；${count} 张图片仍留在原收集箱记录` : "";
-}
-
 /** 列表项的可访问名：类型 + 内容摘要，保证读屏能区分同类条目 */
 function itemLabel(item: CaptureItem): string {
   const summary = item.content.replace(/\s+/g, " ").trim().slice(0, 24);
@@ -88,13 +80,6 @@ export default function CaptureInboxPanel() {
   const filter = useCaptureStore((s) => s.filter);
   const loading = useCaptureStore((s) => s.loading);
   const error = useCaptureStore((s) => s.error);
-  const hasMore = useCaptureStore((s) => s.hasMore);
-  const loadingMore = useCaptureStore((s) => s.loadingMore);
-  const loadMore = useCaptureStore((s) => s.loadMore);
-  const inboxCount = useCaptureStore((s) => s.inboxCount);
-  const inboxCountLoaded = useCaptureStore((s) => s.inboxCountLoaded);
-  const totalCount = useCaptureStore((s) => s.totalCount);
-  const totalCountLoaded = useCaptureStore((s) => s.totalCountLoaded);
   const setFilter = useCaptureStore((s) => s.setFilter);
   const load = useCaptureStore((s) => s.load);
   const markHandled = useCaptureStore((s) => s.markHandled);
@@ -180,7 +165,7 @@ export default function CaptureInboxPanel() {
       setBusyId(item.id);
       try {
         await convertToTask(item.id);
-        showToast(`已转为任务${attachmentNote(item.attachments.length)}`, { kind: "success" });
+        showToast("已转为任务", { kind: "success" });
       } catch (e) {
         showToast(`转为任务失败：${errorMessage(e)}`, { kind: "error" });
       } finally {
@@ -219,7 +204,7 @@ export default function CaptureInboxPanel() {
         } else {
           await addTextToShelf(item.content);
         }
-        showToast(`已添加到文件暂存${attachmentNote(item.attachments.length)}`, {
+        showToast("已添加到文件暂存", {
           kind: "success",
           action: { label: "查看", run: () => setTab("shelf") },
         });
@@ -242,11 +227,7 @@ export default function CaptureInboxPanel() {
       setBusyId(item.id);
       try {
         const result = await useNotesStore.getState().convertCapture(item.id);
-        showToast(
-          result.duplicate
-            ? `已存在对应笔记，已定位${attachmentNote(item.attachments.length)}`
-            : `已转为笔记${attachmentNote(item.attachments.length)}`,
-          {
+        showToast(result.duplicate ? "已存在对应笔记，已定位" : "已转为笔记", {
           kind: "success",
           action: {
             label: "查看",
@@ -329,9 +310,8 @@ export default function CaptureInboxPanel() {
     <div className={`inbox-panel page-fill${detailInRail ? " has-detail" : ""}`}>
       <div className="inbox-commandbar">
         <span className="inbox-count-hint">
-          已加载 {visibleItems.length} 条{filter === "inbox" ? "未处理" : ""}
+          {visibleItems.length} 条{filter === "inbox" ? "未处理" : ""}
           {kindFilter !== "all" ? ` · ${KIND_LABELS[kindFilter]}` : ""}
-          {hasMore ? " · 还有更多" : ""}
         </span>
         <span className="flex-spacer" />
         <button
@@ -382,9 +362,7 @@ export default function CaptureInboxPanel() {
                   }}
                 >
                   <span>未处理</span>
-                  <em title="后端统计的未处理条目数">
-                    {inboxCountLoaded ? inboxCount : "—"}
-                  </em>
+                  <em>{items.filter((item) => item.status === "inbox").length}</em>
                 </button>
                 <button
                   type="button"
@@ -397,9 +375,7 @@ export default function CaptureInboxPanel() {
                   }}
                 >
                   <span>全部</span>
-                  <em title="后端统计的全部条目数">
-                    {totalCountLoaded ? totalCount : "—"}
-                  </em>
+                  <em>{items.length}</em>
                 </button>
               </div>
             </section>
@@ -422,19 +398,7 @@ export default function CaptureInboxPanel() {
                         <Icon size={12} aria-hidden="true" />
                         {kind === "all" ? "全部类型" : KIND_LABELS[kind]}
                       </span>
-                      <em
-                        title={
-                          kind === "all"
-                            ? "后端统计的全部条目数"
-                            : "按已加载条目统计，不代表全量；继续加载可看到更多"
-                        }
-                      >
-                        {kind === "all"
-                          ? totalCountLoaded
-                            ? totalCount
-                            : kindCounts.all
-                          : kindCounts[kind]}
-                      </em>
+                      <em>{kindCounts[kind]}</em>
                     </button>
                   );
                 })}
@@ -442,7 +406,7 @@ export default function CaptureInboxPanel() {
             </section>
 
             <p className="inbox-rail-note">
-              各类型计数按已加载条目统计，不代表全量。快速捕获只负责收集；转任务、转笔记和投递目标都在条目上执行，不自动改写原内容。
+              快速捕获只负责收集；转任务、转笔记和投递目标都在条目上执行，不自动改写原内容。
             </p>
           </aside>
         }
@@ -642,20 +606,6 @@ export default function CaptureInboxPanel() {
               })}
             </ul>
           )}
-
-          {visibleItems.length > 0 && hasMore && (
-            <div className="inbox-load-more">
-              <button
-                type="button"
-                className="btn sm"
-                aria-label="加载更多捕获记录"
-                disabled={loadingMore}
-                onClick={() => void loadMore()}
-              >
-                {loadingMore ? "正在加载…" : "加载更多"}
-              </button>
-            </div>
-          )}
         </div>
       </WorkspaceSplit>
 
@@ -688,11 +638,6 @@ export default function CaptureInboxPanel() {
           <p className="inbox-detail-content">{selectedItem.content}</p>
           {selectedItem.note && <p className="inbox-detail-note">{selectedItem.note}</p>}
           <CaptureAttachmentStrip attachments={selectedItem.attachments} variant="detail" />
-          {selectedItem.attachments.length > 0 && (
-            <p className="inbox-detail-hint">
-              图片附件留在本条目：转任务/转笔记只复制正文与链接；需要留存时请逐张「保存到暂存架」。
-            </p>
-          )}
           <div className="inbox-detail-actions">
             <button
               type="button"

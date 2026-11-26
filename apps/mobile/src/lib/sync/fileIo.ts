@@ -165,7 +165,6 @@ export async function uploadLocalFile(
   onProgress: (done: number, total: number) => void,
   isCancelled?: () => boolean,
   nameOverride?: string,
-  onCreated?: (remote: RemoteFile) => void,
 ): Promise<RemoteFile> {
   const size = file.size;
   if (!Number.isFinite(size) || size <= 0) {
@@ -174,9 +173,6 @@ export async function uploadLocalFile(
 
   const remoteName = nameOverride?.trim() || uploadDisplayName(file);
   const created = await client.create(remoteName, size);
-  // 创建成功立即回调：调用方（附件协调器）可据此落库远端 ID，
-  // 进程中断后重试能对账复用，而不是再创建一份重复文件。
-  onCreated?.(created);
   let handle: Handle | null = null;
   let completeStarted = false;
   try {

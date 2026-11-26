@@ -4467,7 +4467,6 @@ dependencies = [
  "lnk",
  "native-tls",
  "parking_lot",
- "percent-encoding",
  "png",
  "rand 0.8.8",
  "regex",

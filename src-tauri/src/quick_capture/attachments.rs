@@ -465,21 +465,6 @@ fn read_data_url(path: &Path) -> AppResult<Option<String>> {
     )))
 }
 
-/// 读取一张附件的 PNG 原始字节（给「保存到暂存架」这类显式动作复用）。
-///
-/// 与缩略图/预览一样按数据库回查 ID 再拼路径：前端永远不能传路径。
-pub fn read_image_png(db: &Db, files: &CaptureFiles, id: &str) -> AppResult<Vec<u8>> {
-    if !exists(db, id)? {
-        return Err(AppError::NotFound("图片附件不存在或已被清理".into()));
-    }
-    let bytes = std::fs::read(files.image_abs(id))
-        .map_err(|_| AppError::NotFound("图片附件文件不存在".into()))?;
-    if bytes.is_empty() {
-        return Err(AppError::NotFound("图片附件为空".into()));
-    }
-    Ok(bytes)
-}
-
 /// 附件是否存在（读文件前的数据库闸门：路径只由数据库提供，不接受前端路径）。
 fn exists(db: &Db, id: &str) -> AppResult<bool> {
     db.with_read(|conn| {
@@ -707,29 +692,6 @@ mod tests {
         let preview = preview_data_url(&db, &files, &a.id).unwrap().expect("原图");
         assert!(preview.starts_with("data:image/png;base64,"));
         assert!(thumb_data_url(&db, &files, "not-exist").unwrap().is_none());
-        drop(db);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn read_image_png_requires_row_and_existing_file() {
-        let (dir, db, files) = temp_env("read-png");
-        let a = add(&db, &files, &png_base64(4, 4), "image/png").expect("添加");
-        let bytes = read_image_png(&db, &files, &a.id).expect("读取原图");
-        assert_eq!(bytes, std::fs::read(files.image_abs(&a.id)).unwrap());
-        assert_eq!(&bytes[..4], b"\x89PNG", "必须是原始 PNG 字节");
-
-        assert!(matches!(
-            read_image_png(&db, &files, "not-exist"),
-            Err(AppError::NotFound(_))
-        ));
-
-        // 行还在但文件被外部清掉：明确报「文件不存在」，不能返回空字节冒充成功。
-        std::fs::remove_file(files.image_abs(&a.id)).unwrap();
-        assert!(matches!(
-            read_image_png(&db, &files, &a.id),
-            Err(AppError::NotFound(_))
-        ));
         drop(db);
         let _ = std::fs::remove_dir_all(dir);
     }

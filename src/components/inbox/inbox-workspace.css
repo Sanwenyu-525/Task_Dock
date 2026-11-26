@@ -392,10 +392,3 @@
     flex: 1 1 auto;
     justify-content: center;
   }
-
-  /* 分页续拉：列表底部单独一行，按钮随内容宽度居中，不伪装成「已全部加载」。 */
-  .inbox-load-more {
-    display: flex;
-    justify-content: center;
-    padding: 10px 0 2px;
-  }

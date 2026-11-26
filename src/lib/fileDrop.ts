@@ -48,7 +48,7 @@ import type {
   DragPayloadView,
   DragProbe,
 } from "./dragPayload";
-import { normalizePayloadView, parseProbe, probeFromPaths } from "./dragPayload";
+import { parseProbe, probeFromPaths } from "./dragPayload";
 import { dragPayloadDiscard } from "./bridge";
 
 /** CSS 像素坐标（相对 webview 视口左上角）。 */
@@ -359,8 +359,6 @@ function handleAccepted(payload: DragAcceptedEvent): void {
 /** 载荷就绪：只投递给**该 operationId 对应**的消费者。 */
 function handlePayload(event: DragPayloadEvent): void {
   if (!event || typeof event.operationId !== "string" || !event.payload) return;
-  // 旧进程可能仍按 snake_case 下发枚举字段：统一归一化后再交给消费者。
-  const payload = normalizePayloadView(event.payload);
   const session = pending.get(event.operationId);
   if (!session) {
     if (deliveredOps.has(event.operationId)) {
@@ -384,18 +382,18 @@ function handlePayload(event: DragPayloadEvent): void {
   };
 
   if (session.consumer.onPayload) {
-    session.consumer.onPayload(payload, point, meta);
+    session.consumer.onPayload(event.payload, point, meta);
     return;
   }
   // 降级通道：老消费者只认路径，本地文件保持原样交付。
   // 本地路径不依赖后端暂存，交付后立刻释放会话，避免白占 8 个槽位之一。
-  if (payload.kind === "local-files") {
-    session.consumer.onDrop(payload.paths ?? [], point);
+  if (event.payload.kind === "local-files") {
+    session.consumer.onDrop(event.payload.paths ?? [], point);
     void discardOperation(meta.operationId, "local-files-fallback");
     return;
   }
   // 消费者没实现富通道但拿到了富载荷：明确记一条，然后释放，不假装成功。
-  reportUnhandled(payload, meta.operationId);
+  reportUnhandled(event.payload, meta.operationId);
   void discardOperation(meta.operationId, "payload-not-handled");
 }
 

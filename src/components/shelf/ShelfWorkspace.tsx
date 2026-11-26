@@ -24,12 +24,8 @@ import {
 import {
   clipboardCopyText,
   clipboardView,
-  dragPayloadCommitFolder,
   getSettings,
   quickCaptureSubmit,
-  shelfDownloadFileToFolder,
-  shelfDownloadImageToFolder,
-  shelfDropPathsToFolder,
   shelfGetItem,
   shelfCopyFiles,
   shelfCopyPaths,
@@ -44,7 +40,6 @@ import {
   updateSettings,
   SHELF_KIND_LABELS,
   type ShelfDragOutResult,
-  type ShelfDropReport,
   type ShelfFailedEntry,
   type ShelfItem,
   type ShelfKind,
@@ -59,8 +54,6 @@ import { shouldHandleShelfPaste } from "../../lib/pasteShortcut";
 import { dropTargetAt, discardOperation, registerFileDropConsumer, type DropPayloadMeta, type DropPoint } from "../../lib/fileDrop";
 import {
   canDropToDirectory,
-  fileUrlOf,
-  imageUrlOf,
   payloadCount,
   type DragPayloadView,
   type DragProbe,
@@ -299,8 +292,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
   };
 
   const [dragOver, setDragOver] = useState(false);
-  /** 当前拖入内容悬停在哪张文件夹卡片上（只用于高亮与落点提示）。 */
-  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   /** 拖入/剪贴板添加的默认策略：引用优先（不偷偷复制占用磁盘），用户可显式切换。 */
   const [copyOnAdd, setCopyOnAdd] = useState(false);
   /** 主动粘贴当前剪贴板的在途闸：按钮与 Ctrl+V 共用，避免重复入队。 */
@@ -865,116 +856,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
     [hitTarget, setOverTarget],
   );
 
-  /**
-   * 文件夹条目本身也是落点：卡片带 `data-shelf-folder`（值 = 条目 id）。
-   * 只接受真实存在、带原路径的文件夹引用；失效/托管/文本类一律不认。
-   */
-  const hitFolder = useCallback((point: DropPoint): ShelfItem | null => {
-    const id = dropTargetAt(point, "data-shelf-folder");
-    if (!id) return null;
-    const item = itemsRef.current.find((i) => i.id === id);
-    if (!item || item.kind !== "folder" || !item.original_path) return null;
-    if (item.exists_state === "missing") return null;
-    return item;
-  }, []);
-
-  /** 文件夹卡片的悬停高亮：与整页「松开暂存」遮罩互斥，一次只给一个落点形态。 */
-  const applyFolderOver = useCallback(
-    (point: DropPoint | null) => {
-      if (!point || targetsOpenRef.current) {
-        setDropFolderId(null);
-        return;
-      }
-      setDropFolderId(hitFolder(point)?.id ?? null);
-    },
-    [hitFolder],
-  );
-
-  /** 放入文件夹的结果反馈：成功/同名跳过/部分失败都给出真实计数，不粉饰。 */
-  const reportFolderDrop = useCallback(
-    (report: ShelfDropReport, folderName: string) => {
-      const parts: string[] = [];
-      if (report.success > 0) parts.push(`已复制 ${report.success} 项到「${folderName}」`);
-      if (report.skipped > 0) parts.push(`${report.skipped} 项已跳过（同名或已在目标目录）`);
-      if (report.failed > 0) parts.push(`${report.failed} 项失败`);
-      if (report.partial > 0) parts.push(`${report.partial} 项部分完成`);
-      if (parts.length === 0) parts.push(`没有可复制的文件，目录「${folderName}」未变化`);
-      showToast(parts.join("，"), {
-        kind: report.failed > 0 || report.partial > 0 ? "warning" : "success",
-      });
-    },
-    [showToast],
-  );
-
-  /** 本地路径通道：复制进文件夹（源文件与暂存记录保持不变）。 */
-  const deliverPathsToFolder = useCallback(
-    async (folder: ShelfItem, paths: string[]) => {
-      const dir = folder.original_path;
-      if (!dir) return;
-      try {
-        const report = await shelfDropPathsToFolder(dir, paths);
-        reportFolderDrop(report, folder.display_name);
-      } catch (e) {
-        showToast(`放入文件夹失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [reportFolderDrop, showToast],
-  );
-
-  /** 通用拖入通道（图片字节/虚拟文件）：内容已在后端暂存区，只提交 operationId。 */
-  const deliverOperationToFolder = useCallback(
-    async (folder: ShelfItem, operationId: string) => {
-      const dir = folder.original_path;
-      if (!dir) return;
-      try {
-        const report = await dragPayloadCommitFolder(operationId, dir);
-        reportFolderDrop(report, folder.display_name);
-      } catch (e) {
-        showToast(`放入文件夹失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [reportFolderDrop, showToast],
-  );
-
-  /**
-   * 图片链接通道：浏览器（含 ChatGPT 网页端）常只给 HTML/URL，没有本地文件。
-   * 用户把图片拖到文件夹卡片 = 明确的「保存这张图」，后端下载一次并按实际字节落盘。
-   */
-  const deliverImageUrlToFolder = useCallback(
-    async (folder: ShelfItem, url: string) => {
-      const dir = folder.original_path;
-      if (!dir) return;
-      // 下载有网络耗时：先给一次明确反馈，避免「松手后什么都没发生」。
-      showToast(`正在保存图片到「${folder.display_name}」…`, { kind: "info" });
-      try {
-        const report = await shelfDownloadImageToFolder(dir, url);
-        reportFolderDrop(report, folder.display_name);
-      } catch (e) {
-        showToast(`保存图片失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [reportFolderDrop, showToast],
-  );
-
-  /**
-   * 网页文件链接 → 文件夹卡片：路径带明确文件后缀（pdf/zip/docx…）时，
-   * 视为「下载这个文件」的明确意图，由后端下载一次再写入该目录。
-   */
-  const deliverFileUrlToFolder = useCallback(
-    async (folder: ShelfItem, url: string) => {
-      const dir = folder.original_path;
-      if (!dir) return;
-      showToast(`正在下载文件到「${folder.display_name}」…`, { kind: "info" });
-      try {
-        const report = await shelfDownloadFileToFolder(dir, url);
-        reportFolderDrop(report, folder.display_name);
-      } catch (e) {
-        showToast(`下载文件失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [reportFolderDrop, showToast],
-  );
-
   /** 暂存动作：原始路径直接交给 addPaths，与工具条/选择器同一口径。 */
   const stageDropped = useCallback(
     (paths: string[]) => {
@@ -1059,36 +940,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
   );
 
   /**
-   * 网页图片 → 投递目标卡片：按 URL 下载一次再写入目标目录。
-   * 结果条与在途守卫由 `useDropTargetsStore.saveImage` 统一维护。
-   */
-  const deliverImageUrlToTarget = useCallback(
-    async (targetId: string, url: string) => {
-      try {
-        await useDropTargetsStore.getState().saveImage(targetId, url);
-      } catch (e) {
-        showToast(`保存图片失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [showToast],
-  );
-
-  /**
-   * 网页文件链接 → 投递目标卡片：与图片同一套在途守卫与结果条，
-   * 只是换成文件下载器（后缀清单 + 拒绝网页响应）。
-   */
-  const deliverFileUrlToTarget = useCallback(
-    async (targetId: string, url: string) => {
-      try {
-        await useDropTargetsStore.getState().saveFile(targetId, url);
-      } catch (e) {
-        showToast(`下载文件失败：${errorMessage(e)}`, { kind: "error" });
-      }
-    },
-    [showToast],
-  );
-
-  /**
    * 通用拖入载荷路由（原生桥通道）。与路径通道同一套命中：
    * 垃圾桶 → 外部文件回收站；目标管理视图命中卡片 → 目录投递（仅文件类）；
    * 其余情况 → 暂存架。
@@ -1162,65 +1013,9 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         void discardOperation(meta.operationId, "trash-unsupported-kind");
         return;
       }
-      // 未识别内容先按后端原因拒绝：它既不能投递也不能放进文件夹，提示不能被
-      // 「不能放进文件夹」这种针对链接/文本的文案覆盖。
-      if (payload.kind === "unsupported") {
-        // 后端原因是已脱敏的人读说明（只有格式名/计数）；有就展示具体原因。
-        showToast(
-          payload.reason.trim() || "无法识别拖入内容，未暂存任何东西",
-          { kind: "error" },
-        );
-        void discardOperation(meta.operationId, "unsupported");
-        return;
-      }
-      // 文件夹卡片（列表内的真实目录）同样是一个落点：命中即复制进该目录，
-      // 不再走「暂存到暂存架根」。与目标卡片一样，链接/文本不隐式生成文件。
-      const folder = point ? hitFolder(point) : null;
-      if (folder) {
-        // 网页图片：浏览器多数只给 HTML/URL（CDN 地址常无扩展名，如 ChatGPT 生成图），
-        // 没有本地文件；拖到文件夹卡片视为明确的保存意图，由后端下载一次并落盘。
-        const imageUrl = imageUrlOf(payload);
-        if (imageUrl) {
-          void discardOperation(meta.operationId, "folder-image-url");
-          void deliverImageUrlToFolder(folder, imageUrl);
-          return;
-        }
-        // 明确带文件后缀的链接（pdf/zip/docx…）：下载后落盘，不写成 .url/.txt。
-        const fileUrl = fileUrlOf(payload);
-        if (fileUrl) {
-          void discardOperation(meta.operationId, "folder-file-url");
-          void deliverFileUrlToFolder(folder, fileUrl);
-          return;
-        }
-        if (!canDropToDirectory(payload)) {
-          showToast("此内容不能放进文件夹；链接与文本不会自动生成文件", { kind: "warning" });
-          void discardOperation(meta.operationId, "folder-kind-rejected");
-          return;
-        }
-        if (payload.kind === "local-files") {
-          void discardOperation(meta.operationId, "folder-delegated");
-          void deliverPathsToFolder(folder, payload.paths);
-          return;
-        }
-        void deliverOperationToFolder(folder, meta.operationId);
-        return;
-      }
       if (targetsOpenRef.current) {
         const targetId = point ? hitTarget(point) : null;
         if (targetId) {
-          // 网页图片同样可以投递：浏览器只给 HTML/URL，后端下载一次再写入目标目录。
-          const targetImageUrl = imageUrlOf(payload);
-          if (targetImageUrl) {
-            void discardOperation(meta.operationId, "directory-image-url");
-            void deliverImageUrlToTarget(targetId, targetImageUrl);
-            return;
-          }
-          const targetFileUrl = fileUrlOf(payload);
-          if (targetFileUrl) {
-            void discardOperation(meta.operationId, "directory-file-url");
-            void deliverFileUrlToTarget(targetId, targetFileUrl);
-            return;
-          }
           if (!canDropToDirectory(payload)) {
             // 链接/文本绝不隐式写成文件，也不留下无主暂存副本。
             showToast("此内容不能直接投递到文件夹；松手不会写入任何目录", { kind: "warning" });
@@ -1236,6 +1031,15 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
           return;
         }
       }
+      if (payload.kind === "unsupported") {
+        // 后端原因是已脱敏的人读说明（只有格式名/计数）；有就展示具体原因。
+        showToast(
+          payload.reason.trim() || "无法识别拖入内容，未暂存任何东西",
+          { kind: "error" },
+        );
+        void discardOperation(meta.operationId, "unsupported");
+        return;
+      }
       if (payload.kind === "local-files") {
         void discardOperation(meta.operationId, "local-files-delegated");
         stageDropped(payload.paths);
@@ -1243,7 +1047,7 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
       }
       stageOperation(meta.operationId);
     },
-    [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, hitFolder, hitTarget, pointInTrash, requestRecycle, showToast, stageDropped, stageOperation],
+    [deliverDropped, deliverOperation, hitTarget, pointInTrash, requestRecycle, showToast, stageDropped, stageOperation],
   );
 
   const dropEnabled = active && fullViewVisible && !capsuleMode;
@@ -1259,18 +1063,13 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
       // 低于胶囊投递卡片：胶囊展开时投递优先，其余情况由暂存架接收
       priority: 10,
       claim: () => true,
-      onEnter: (point) => {
+      onEnter: () => {
         dropSession.current = { active: true, handled: false };
         setOverTarget(null);
         setExternalTrashOver(false);
         // 目标管理视图不给整页遮罩：落点提示由视图内的提示条与卡片高亮承担。
-        if (!targetsOpenRef.current) {
-          setDragOver(true);
-          // Windows 只在鼠标移动时补 over：进入瞬间就命中一次文件夹卡片。
-          applyFolderOver(point);
-        } else {
-          setTargetsDragging(true);
-        }
+        if (!targetsOpenRef.current) setDragOver(true);
+        else setTargetsDragging(true);
       },
       onOver: (point) => {
         const session = dropSession.current;
@@ -1287,16 +1086,13 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
           setDragOver(false);
           setTargetsDragging(false);
           setOverTarget(null);
-          setDropFolderId(null);
           return;
         }
         if (targetsOpenRef.current) {
           setTargetsDragging(true);
           applyTargetOver(point);
-          setDropFolderId(null);
         } else {
           setDragOver(true);
-          applyFolderOver(point);
         }
       },
       onLeave: () => {
@@ -1306,7 +1102,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         setOverTarget(null);
         setDropProbe(null);
         setExternalTrashOver(false);
-        setDropFolderId(null);
       },
       onDrop: (paths, point) => {
         const session = dropSession.current;
@@ -1316,7 +1111,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         setOverTarget(null);
         setDropProbe(null);
         setExternalTrashOver(false);
-        setDropFolderId(null);
         // 一次会话只执行一个动作：重复 drop 与 leave 后的迟到 drop 不得再操作文件。
         if (!session.active || session.handled) return;
         session.handled = true;
@@ -1327,12 +1121,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         // 垃圾桶优先：命中即删除，绝不再暂存同一批文件。
         if (point && pointInTrash(point)) {
           void requestRecycle(paths);
-          return;
-        }
-        // 文件夹卡片：松手坐标重新命中（over 缓存可能过期），命中即复制进该目录。
-        const folder = point ? hitFolder(point) : null;
-        if (folder) {
-          void deliverPathsToFolder(folder, paths);
           return;
         }
         if (targetsOpenRef.current) {
@@ -1357,7 +1145,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         setTargetsDragging(false);
         setOverTarget(null);
         setExternalTrashOver(false);
-        setDropFolderId(null);
       },
       onPayload: (payload, point, meta) => {
         setDropProbe(null);
@@ -1367,11 +1154,8 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
     });
   }, [
     dropEnabled,
-    applyFolderOver,
     applyTargetOver,
     deliverDropped,
-    deliverPathsToFolder,
-    hitFolder,
     hitTarget,
     pointInTrash,
     requestRecycle,
@@ -2700,7 +2484,6 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
               item.kind === "image" ? () => setLightboxId(item.id) : undefined
             }
             dragEnabled={canCopyItem(item)}
-            dropInto={dropFolderId === item.id}
             resolveDragIds={() => dragIdsFor(item)}
             onDragSettled={onDragSettled}
             onDragError={onDragError}
@@ -2940,8 +2723,7 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
       )}
 
       {/* 拖入高亮遮罩 */}
-      {/* 悬停在文件夹卡片上时由卡片自身高亮，不叠加「松开暂存」整页遮罩。 */}
-      {dragOver && !dropFolderId && (
+      {dragOver && (
         <div className="shelf-dropzone" aria-hidden="true">
           <div className="shelf-dropzone-inner">
             <Upload size={28} strokeWidth={1.5} />

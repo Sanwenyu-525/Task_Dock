@@ -119,20 +119,17 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
 
 ## 5. 状态刷新模型
 
-没有全局 store，也没有订阅式缓存。刷新靠一个自增的 `version` 计数，
-由 `src/app/useDataVersion.ts` 统一持有与推进：
+没有全局 store，也没有订阅式缓存。刷新靠一个自增的 `version` 计数：
 
 | 触发 | 行为 |
 |---|---|
-| 任意业务写入事务提交成功（`db/localWrite.ts`） | `notifyLocalChange()` → `version + 1`（本机其它页面立即看到新数据） |
-| 同步完成且 `applied/deleted/deferred/conflicts > 0` | `version + 1`（纯拉取无变化不刷新） |
+| `AppState` 变为 `active` | `version + 1`，列表重查（后台期间通知动作可能已改库） |
 | 处理完通知动作 | `subscribeReminderActions` 回调里 `version + 1` |
-| `AppState` 变为 `active`、切换 Tab、推送页返回 | `version + 1`（后台期间可能已被通知动作改库） |
+| 收集箱转任务 | `onPromoted` → `version + 1`（不强制切页，用户通常连续整理） |
+| 切换 Tab | 目标页重新挂载并自行查询 |
 
-约定：页面只通过 `listTasks()` / `listCaptures()` 这类函数读库；需要感知变化的页面
-接收 `version` 并在依赖里重查，不需要的页面（工具、工作区）不接收，避免无意义查询。
-重查一律**静默**：只有首次加载显示整页 loading，后续刷新不卸载 `ScrollView`，
-因此输入框内容、搜索条件与列表滚动位置都会保留。
+约定：页面只通过 `listTasks()` / `listCaptures()` 这类函数读库，写完主动通知上层 +1，
+不做跨页缓存同步。
 
 ### 5.1 推送页栈（2026-11-08 起）
 
@@ -140,15 +137,6 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
 `push` 入栈、`back` 弹栈；栈非空时全屏渲染栈顶页并隐藏 TabBar，硬件返回 = 弹栈
 （`BackHandler` 按「后注册先调用」工作，编辑页利用这一点先保存再关，避免绕过保存）。
 推送页没有页面缓存：返回后由 `version + 1` 驱动列表重查。
-
-### 5.2 写入通知边界（2026-11-23）
-
-- 全部业务写入（任务 / 笔记 / 收集箱 / 生活记录 / 票据关联）经
-  `withLocalWrite(db, body, { changed })` 包裹：事务提交成功后才发一次信号；
-- 空补丁、幂等命中（`client_id` 已存在）、目标行不存在时 `changed` 为 false，不触发同步；
-- 同一事务内的多条写入合并为一次事件（例如收集箱转任务同时建任务、改附件归属、删条目）；
-- 信号只表示「本机数据变了」，不携带业务内容；数据层不依赖同步实现，
-  避免 `db → lib → db` 循环依赖。
 
 ## 6. 提醒子系统
 
@@ -221,7 +209,7 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
 - `src/lib/sync/client.ts` 接受注入的 `FetchLike`，具备 5s 超时与 1/2/4/8/16/32s 退避；
   传入 `syncKey` 时请求/响应走 `{v,n,d}` 加密信封（[07-sync.md](07-sync.md) §2）。
 - `src/lib/sync/engine.ts` 是唯一调用方：拉取 → 按记录合并 outbox 推送 → 再拉取回填
-  `server_rev`；单飞，不并发；手动「立即同步」与仅前台的自动同步共用它。
+  `server_rev`；单飞，不并发；只在用户点「立即同步」时触发。
 - `src/db/sync.ts` 负责落库：pull 跳过本地未发送记录；push ack 清理本批 outbox；
   冲突写入 `sync_conflicts`，由冲突页选择「采用桌面端 / 保留本机」。
 - 独立模式下 `outbox` 只累积不消费；接入同步后消费 `task` / `note` / `capture` 三种实体。
@@ -232,54 +220,17 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
 - **屏幕**：`PairingScreen` 状态机 `scan → confirm → pairing → success`；`SyncScreen` 展示
   已配对连接、连通性测试、立即同步与解除本机配对。配对页不读写业务表；同步页通过
   `sync/engine.ts` 读写任务表与 outbox（不属于配对职责）。
-- **纯函数**：`sync/pairing.ts` 严格解析 `taskdock://pair?v=2...`（host/port/code/v 校验），
+- **纯函数**：`sync/pairing.ts` 严格解析 `taskdock://pair?v=1...`（host/port/code/v 校验），
   归一化手动地址（不接受 https/路径），清洗 6 位码；`sync/pairClient.ts` 带 5s/8s 超时与
   稳定错误码（`invalid_code` / `pairing_closed` / `too_many_attempts` / `unauthorized`）。
 - **凭据**：令牌只进 `expo-secure-store`（键 `taskdock.sync.token.v1`）；连接元数据进
   `kv['sync.connection.v1']`。`clearConnection()` 同时删两处，失败可见。
 - **深链**：系统相机扫描 `taskdock://pair?...` 经 `Linking` 唤起；载荷先进
   `sync/pendingPairing.ts` 的内存队列，配对页挂载时取走或在运行中订阅更新，不写日志。
-- **信任锚**：扫码路径从首字节起固定二维码里的 SPKI 指纹；手动输码只能首用信任（TOFU），
-  配对成功页会展示已钉住的指纹并提示与桌面端带外核对（详见 [06-pairing.md](06-pairing.md) §5.1）。
-- **网络时机**：配对/测试连接只在用户显式操作时请求；同步方向见 §8.4。
-
-### 8.2 前台自动同步的生命周期（2026-11-23）
-
-- 触发链：业务写入提交 → `notifyLocalChange` → `requestAutoSync` → 8s 防抖 →
-  `runAutoSync` → 判定链（开关 / 配对 / 令牌 / 计费网络 / 单飞 / 退避 / 5 分钟最小间隔）；
-- **后台不发任何自动请求**：`setAutoSyncForeground(false)` 同时取消防抖与重试计时；
-  `requestAutoSync` / `runAutoSync` 在入口复查前台，执行前再复查一次开关与前台；
-- 后台期间的本地写入不丢：outbox 本身就是持久化待同步状态，回到前台
-  （`resumeAfterForeground`）按实际 `countPendingSyncOps()` 补一次，不受 5 分钟间隔限制；
-- 冷启动在 Shell 挂载后显式触发一次 `requestAutoSync("startup")`；
-- 失败退避 30/60/120/300s 持久化在 `kv`，只有前台才排重试计时；关闭开关会取消所有待执行调度。
-
-### 8.3 SecureHttp 请求生命周期（2026-11-23）
-
-`src/lib/sync/secureFetch.ts` 与 `modules/secure-http/.../SecureHttpModule.kt` 的契约：
-
-- **请求 ID 全局唯一**：计数器在模块级共享（同步 / 文件 / 配对三个客户端不能各自从 1 开始），
-  到 Kotlin Int 上限前回绕；原生层对仍被占用的 ID 返回 `E_DUPLICATE_REQUEST`，绝不覆盖；
-- **先登记后提交**：`InFlightRegistry` 在提交线程池前登记 slot；取消只标记所属 slot 并
-  `Future.cancel(true)` + `disconnect()`，登记由任务 `finally` 统一清理（快速完成/失败/取消同路径）；
-- **有界线程池**：6 个核心/最大线程 + 32 长度队列，空闲 30s 回收；队列也满时返回 `E_BUSY`，
-  不无限创建线程，也不影响其它在途请求；
-- JS 侧在注册 abort 监听与真正调用原生之间不再有 `await`，因此取消一定晚于原生登记，
-  不需要「提前取消」的墓碑集合。
-
-### 8.4 附件传输协调器（2026-11-23）
-
-`src/lib/sync/attachmentTransfer.ts` 是采集附件上传的唯一入口：
-
-- 自动同步收尾、同步页手动发送、采集页「保存并发送」共用同一个进程内协调器；
-  同一附件同时只允许一个上传任务，后来者计入 `skipped`，不重复创建远程文件；
-- 数据库层再兜底：只有 `pending/failed` 能进入 `uploading`，只有 `uploading` 能结算为
-  `sent/failed`；`sent` 永远不会被打回，迟到的失败结算也不生效；
-- 远端幂等：`create` 成功立刻把 `remote_file_id` 落库；重试先 `list()` 对账，
-  已 `ready` 直接结算，仍 `pending` 先删除半成品再重建；
-- 本地状态写入失败时删除本轮远端文件，避免用户重试产生重复副本；
-- 进程中断留下的 `uploading` 在启动时由 `resetInterruptedUploads()` 复位为可重试失败；
-- 单批上限仍为 5，加密、SHA-256 与分块协议未变（见 [08-file-transfer.md](08-file-transfer.md)）。
+- **网络时机**：只在用户点「配对 / 测试连接」时请求；无后台轮询、无自动重试。
+- **明文 HTTP**：`plugins/withCleartextTraffic.js` 在 prebuild 时设置
+  `android:usesCleartextTraffic=true`（本轮已确认的 v1 基线），威胁模型见
+  [06-pairing.md](06-pairing.md) §5。
 
 ## 9. 生命周期与资源
 
@@ -287,19 +238,14 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
 - 所有监听在 `useEffect` 清理函数里 `remove()`；通知响应订阅返回取消函数。
 - 排期与对账单飞、有上限（64 条）、失败可重试且不写半成品记录。
 - 不做常驻轮询、不注册后台任务、不留永不停止的定时器。
-- `App.tsx` 只保留组合职责：启动状态、Tab/推送栈、把 `version` 分发给页面；
-  数据失效（`useDataVersion`）、自动同步调度（`autoSync`）、附件协调
-  （`attachmentTransfer`）各自独立模块，避免单文件继续膨胀。
-- 顶层 `ErrorBoundary` 包住 `MotionProvider`：渲染期异常落到可读错误页（可重试），
-  不会白屏；只记录异常名与组件栈首行，不写业务数据。
 
 ## 10. 明确未实现
 
-字段级自动合并、后台同步（A3 设计，代码中不宣称支持）、远程推送、远程控制、iOS。
-任务/收集箱/笔记/生活记录同步、配对、冲突页、主屏小组件、系统分享接收均已实现，
-详见 [README.md](README.md)、[06-pairing.md](06-pairing.md)、[07-sync.md](07-sync.md)、
-[08-file-transfer.md](08-file-transfer.md)。页面结构始终保持「真实状态 + 规划徽标」，
-不给假数据。
+字段级自动合并、后台同步、远程推送、主屏小组件（AppWidgetProvider）、
+系统分享接收（intent-filter）、iOS。任务、收集箱、笔记同步已于 2026-11-09 实现；
+配对/同步/冲突/小组件/分享的**页面结构**自 2026-11-08 起保持「真实状态 + 规划徽标」，
+不给假数据。详见 [README.md](README.md) 的状态表与 [06-pairing.md](06-pairing.md)、
+[07-sync.md](07-sync.md)。
 
 ## 变更记录
 
@@ -316,8 +262,3 @@ modules/secure-http/        本地 Expo 原生模块：HTTPS + SPKI 指纹固定
   `src/lib/sync/secureFetch.ts`；移除 `withCleartextTraffic` 明文放行插件；
   传输安全边界从「局域网明文 HTTP（明确偏差）」改为「TLS-only + SPKI 指纹固定」，
   详见 [06-pairing.md](06-pairing.md) §5.1。
-- 2026-11-23 P1 可靠性加固：§5 重写为统一的 `useDataVersion` 失效模型（含删除/延后/冲突，
-  静默刷新保留滚动与输入）；新增 §5.2 写入通知边界、§8.2 前台自动同步生命周期、
-  §8.3 SecureHttp 请求生命周期、§8.4 附件传输协调器；§9 补充顶层 ErrorBoundary 与
-  App.tsx 职责边界；§10 按当前能力更新。设备身份（Ed25519 + Keystore）见
-  [../personal-hub/02-current-state-audit.md](../personal-hub/02-current-state-audit.md)。

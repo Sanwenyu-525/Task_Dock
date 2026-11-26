@@ -15,7 +15,6 @@ import { assertCaptureContent, insertCaptureInTx } from "./captures";
 import { getDatabase } from "./database";
 import { insertAttachmentInTx, type NewAttachmentInput } from "./attachments";
 import { deleteStashItemsInTx } from "./captureStash";
-import { withLocalWrite } from "./localWrite";
 import { insertNoteInTx } from "./notes";
 import { buildTask, insertTaskInTx } from "./tasks";
 import { AppError } from "../lib/errors";
@@ -142,7 +141,7 @@ export async function saveCapture(input: SaveCaptureInput): Promise<SaveCaptureR
 
   let result: SaveCaptureResult | null = null;
 
-  const body = async (): Promise<void> => {
+  await db.withTransactionAsync(async () => {
     // 本次提交真正消费的暂存行：命中幂等时同样要删除（它们已被前一次提交转成附件），
     // 但绝不触碰不属于本次的暂存项。
     const consumedStashIds = input.items.map((item) => item.id);
@@ -263,11 +262,6 @@ export async function saveCapture(input: SaveCaptureInput): Promise<SaveCaptureR
         attachmentCount: attachmentIds.length,
       };
     }
-  };
-
-  await withLocalWrite(db, body, {
-    // 幂等命中（同一 client_id 已提交）不再重复挂附件：没有新的业务事实，不发同步信号
-    changed: () => result != null && !result.duplicated,
   });
 
   if (!result) throw new AppError("storage", "保存失败：没有生成任何记录");

@@ -85,7 +85,7 @@ function formatTime(ms: number): string {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: number }) {
+export function ConflictScreen({ nav }: { nav: Nav }) {
   const { tokens } = useTheme();
   const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,8 +106,7 @@ export function ConflictScreen({ nav, version = 0 }: { nav: Nav; version?: numbe
 
   useEffect(() => {
     void load();
-    // version 变化代表同步刚刚写入/解决了冲突：本页必须重新读取，不能只依赖首次挂载
-  }, [load, version]);
+  }, [load]);
 
   const resolve = useCallback(
     async (conflict: SyncConflictRow, mode: "server" | "local" | "merge") => {

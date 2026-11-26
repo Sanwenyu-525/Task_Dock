@@ -51,16 +51,8 @@ pub struct MixedPart {
 }
 
 /// 拖入载荷的前端视图。
-///
-/// `rename_all` 只作用于变体名（kebab-case）；**字段名必须再声明 camelCase**，
-/// 否则 `Url.is_image` / `Html.image_url` 会以 snake_case 下发，前端读
-/// `payload.isImage` 永远是 undefined，图片链接会被静默当成普通链接。
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum DragPayloadView {
     /// 真实本地文件/文件夹（可含目录）。`paths` 是唯一会进入文件操作的类型。
     LocalFiles {
@@ -77,12 +69,11 @@ pub enum DragPayloadView {
         items: Vec<PayloadItemView>,
         count: usize,
     },
-    /// 网页链接；`isImage` / `isFile` 表示「看起来是图片地址 / 明确的文件地址」，
-    /// 仅用于提示，**不代表已经下载到字节**。
+    /// 网页链接；`isImage` 表示「看起来是图片地址」，仅用于提示，
+    /// **不代表已下载图片**。
     Url {
         url: String,
         is_image: bool,
-        is_file: bool,
     },
     /// 网页富文本：只保留安全提取后的纯文本与可能的图片地址。
     Html {
@@ -138,9 +129,9 @@ impl DragPayloadView {
 
     /// 能否直接投递到真实目录。
     ///
-    /// **严格版**：只有「已经在暂存区、能立刻落盘」的类型（本地路径、虚拟文件、
-    /// 图片字节）为 true。网页链接 / 文本 / HTML 默认不生成文件（不做隐式转换），
-    /// 提交会话必须据此拒绝，而不是先承诺成功再悄悄落一个 .txt。
+    /// 只有「会变成真实文件」的类型可以：本地路径、虚拟文件、图片字节。
+    /// 网页链接 / 文本 / HTML **默认不生成文件**（不做隐式转换），
+    /// 目录卡片必须据此拒绝，而不是先承诺成功再悄悄落一个 .txt。
     pub fn can_drop_to_directory(&self) -> bool {
         match self {
             DragPayloadView::LocalFiles { .. }
@@ -149,33 +140,6 @@ impl DragPayloadView {
             DragPayloadView::Mixed { parts } => parts.iter().any(|p| {
                 matches!(p.kind.as_str(), "local-files" | "virtual-files" | "image")
             }),
-            _ => false,
-        }
-    }
-
-    /// 能否在目录落点变成真实文件（落点提示 / 光标效果用）。
-    ///
-    /// 比 [`Self::can_drop_to_directory`] 宽一档：网页图片链接（`url` 的
-    /// `is_image`、`html` 的 `image_url`）虽然没有本地字节，但用户显式把它拖到
-    /// 目录时可以由后端**下载一次**再落盘。普通链接 / 文本仍为 false。
-    ///
-    /// 注意：这只是 UI 承诺；提交暂存会话仍必须用严格版，因为那条路径没有
-    /// 下载步骤，会把 URL 当成空文件。
-    pub fn can_save_to_directory(&self) -> bool {
-        if self.can_drop_to_directory() {
-            return true;
-        }
-        match self {
-            DragPayloadView::Url {
-                is_image, is_file, ..
-            } => *is_image || *is_file,
-            // 带正文的 HTML 是「选区」，不是图片本体：仍按文本拒绝，避免只存一张图
-            // 却丢掉用户选中的文字。
-            DragPayloadView::Html {
-                image_url,
-                text_preview,
-                ..
-            } => image_url.is_some() && text_preview.trim().is_empty(),
             _ => false,
         }
     }
@@ -211,7 +175,7 @@ impl DragProbe {
             kind: view.kind().to_string(),
             count: view.count(),
             can_shelf: view.can_stage(),
-            can_directory: view.can_save_to_directory(),
+            can_directory: view.can_drop_to_directory(),
             formats,
         }
     }
@@ -492,7 +456,6 @@ mod tests {
         let url = DragPayloadView::Url {
             url: "https://a.b".into(),
             is_image: true,
-            is_file: false,
         };
         assert_eq!(finalize_view(&url, &[], &[]), url);
     }
@@ -512,53 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn 目录能力_严格版不认未落盘内容_可保存版认图片链接() {
-        let url_img = DragPayloadView::Url {
-            url: "https://files.example/file-abc".into(),
-            is_image: true,
-            is_file: false,
-        };
-        let url_link = DragPayloadView::Url {
-            url: "https://example.com/article".into(),
-            is_image: false,
-            is_file: false,
-        };
-        let url_file = DragPayloadView::Url {
-            url: "https://example.com/report.pdf".into(),
-            is_image: false,
-            is_file: true,
-        };
-        let html_img = DragPayloadView::Html {
-            text_preview: String::new(),
-            had_image: true,
-            image_url: Some("https://cdn.example/a.webp".into()),
-        };
-        let html_text = DragPayloadView::Html {
-            text_preview: "正文".into(),
-            had_image: false,
-            image_url: None,
-        };
-        for v in [&url_img, &url_link, &url_file, &html_img, &html_text] {
-            assert!(
-                !v.can_drop_to_directory(),
-                "没有本地字节的 URL/HTML 不能走严格提交路径"
-            );
-        }
-        assert!(url_img.can_save_to_directory(), "图片链接可由后端下载后落盘");
-        assert!(
-            url_file.can_save_to_directory(),
-            "明确带文件后缀的链接同样可以下载后落盘"
-        );
-        assert!(html_img.can_save_to_directory(), "HTML 里的 <img> 同理");
-        assert!(!url_link.can_save_to_directory(), "普通链接仍不生成文件");
-        assert!(!html_text.can_save_to_directory(), "纯文本仍不生成文件");
-
-        // 光标/落点提示用可保存版：图片链接要显示「可投递」。
-        assert!(DragProbe::from_view(&url_img, vec![]).can_directory);
-        assert!(!DragProbe::from_view(&url_link, vec![]).can_directory);
-    }
-
-    #[test]
     fn 不支持视图不可暂存() {
         let v = DragPayloadView::Unsupported {
             formats: vec!["私有格式".into()],
@@ -567,42 +483,5 @@ mod tests {
         };
         assert!(!v.can_stage());
         assert!(!v.can_drop_to_directory());
-    }
-}
-
-#[cfg(test)]
-mod json_contract_tests {
-    use super::*;
-
-    /// 前端 TS 联合类型按 camelCase 读字段（`isImage` / `imageUrl` / `textPreview`）。
-    /// 这里钉住 serde 实际输出，避免「后端有字段、前端全是 undefined」。
-    #[test]
-    fn payload_json_fields_are_camel_case() {
-        let url = serde_json::to_value(DragPayloadView::Url {
-            url: "https://x/a.pdf".into(),
-            is_image: false,
-            is_file: true,
-        })
-        .unwrap();
-        assert_eq!(url["kind"], "url");
-        assert_eq!(url["isImage"], false, "实际: {url}");
-        assert_eq!(url["isFile"], true, "实际: {url}");
-
-        let html = serde_json::to_value(DragPayloadView::Html {
-            text_preview: String::new(),
-            had_image: true,
-            image_url: Some("https://x/a".into()),
-        })
-        .unwrap();
-        assert_eq!(html["textPreview"], "", "实际: {html}");
-        assert_eq!(html["hadImage"], true, "实际: {html}");
-        assert_eq!(html["imageUrl"], "https://x/a", "实际: {html}");
-
-        let text = serde_json::to_value(DragPayloadView::Text {
-            text_preview: "abc".into(),
-            chars: 3,
-        })
-        .unwrap();
-        assert_eq!(text["textPreview"], "abc", "实际: {text}");
     }
 }

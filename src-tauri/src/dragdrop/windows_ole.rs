@@ -520,19 +520,6 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
         // Drop 阶段重新采样：enter 与 drop 之间来源内容可能已经变化。
         let facts = probe_facts(obj, ProbeDepth::Full);
         let class = classify(&facts);
-        // 结构性诊断（默认关闭）：记录系统给了哪些格式/介质与分类结论，
-        // 不含 URL query、正文、图片字节或本地路径。见 `dragdrop::observe`。
-        if crate::dragdrop::observe::enabled() {
-            crate::dragdrop::observe::record(
-                &app,
-                &crate::dragdrop::observe::build(
-                    &facts,
-                    &class,
-                    list_format_mediums(obj),
-                    crate::diagnostics::now_iso(),
-                ),
-            );
-        }
         let mut base_view = class.to_probe_view();
         if let DragPayloadView::Unsupported { formats, .. } = &mut base_view {
             *formats = facts.formats.clone();
@@ -608,7 +595,7 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
                     reason: codes::message(code).into(),
                 }),
             },
-            Classification::Url { url, is_image, .. } => items.push(StagedItem::Url {
+            Classification::Url { url, is_image } => items.push(StagedItem::Url {
                 url: url.clone(),
                 is_image: *is_image,
             }),
@@ -788,38 +775,8 @@ fn list_formats(obj: &IDataObject) -> Vec<(u16, String)> {
     out
 }
 
-/// 枚举「格式 + 可接受介质」（`FORMATETC.tymed`）——仅诊断用。
-///
-/// 与 [`list_formats`] 同一套有界枚举，但保留介质位掩码：验收时要能回答
-/// 「PNG 是 HGLOBAL 还是 ISTREAM」「CF_DIB 是否只有 GDI」这类问题，
-/// 只记格式名不足以定位「读不到字节」的根因。
-fn list_format_mediums(obj: &IDataObject) -> Vec<(String, u32)> {
-    let mut out = Vec::new();
-    let Ok(enumerator) = (unsafe { obj.EnumFormatEtc(DATADIR_GET.0 as u32) }) else {
-        return out;
-    };
-    let mut buf = [FORMATETC::default(); 16];
-    loop {
-        let mut fetched = 0u32;
-        let hr = unsafe { enumerator.Next(&mut buf, Some(&mut fetched)) };
-        if hr.is_err() || fetched == 0 {
-            break;
-        }
-        let take = (fetched as usize).min(buf.len());
-        for f in buf.iter().take(take) {
-            out.push((format_display_name(f.cfFormat), f.tymed));
-            if out.len() >= 64 {
-                return out;
-            }
-        }
-        if take < buf.len() {
-            break;
-        }
-    }
-    out
-}
-
-fn probe_facts(obj: &IDataObject, depth: ProbeDepth) -> DragFacts {    let formats = list_formats(obj);
+fn probe_facts(obj: &IDataObject, depth: ProbeDepth) -> DragFacts {
+    let formats = list_formats(obj);
     let text_cap = match depth {
         ProbeDepth::Preview => 8 * 1024,
         ProbeDepth::Full => MAX_TEXT_BYTES,

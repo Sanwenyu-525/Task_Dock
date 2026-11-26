@@ -19,12 +19,10 @@
   仅接受 `https://`）；不得引入绕过指纹固定的网络路径，不得恢复明文放行插件。
   已配对连接缺少已钉住的 SPKI 指纹时必须 **fail-closed**（提示重新配对），
   不得退回「首用信任」继续发送设备令牌。
-- 本地 Expo 模块共十个，均由 autolinking 链接、由 `plugins/` 里的 config plugin 写清单：
+- 本地 Expo 模块共八个，均由 autolinking 链接、由 `plugins/` 里的 config plugin 写清单：
   `secure-http`（TLS + 指纹固定）、`share-intent`（ACTION_SEND / SEND_MULTIPLE 接收）、
   `taskdock-widget`（AppWidgetProvider 2×2 / 4×2）、`voice-recorder`（AAC 录音与本地回放）、
-  `network-state`（计费网络判定，仅前台查询）、`launch-intent`（快捷方式跳板）、`clipboard`（剪贴板）、
-  `media-store`（MediaStore 写入）、`device-identity`（Personal Hub 设备身份：Ed25519 + Keystore
-  包装 seed）、`logger`（SafeLog 原生落盘）。模块清单以 `modules/` 目录为准；
+  `network-state`（计费网络判定，仅前台查询）、`launch-intent`（快捷方式跳板）、`clipboard`（剪贴板）、`media-store`（媒体存储）。
   改原生代码后必须重跑 `npx expo prebuild --platform android` 并做 Gradle 编译验证；
   `android/` 仍不入库。
 - 小组件、分享接收、录音与网络判定**只允许事件驱动**：小组件 `updatePeriodMillis=0`，
@@ -71,9 +69,6 @@
 - 版本号唯一事实源是 `app.json`（`version` + `android.versionCode`）；
   `SettingsScreen` 的「关于」文案随版本同步。`versionCode` 单调递增（同版本重装会被安装器拒绝）。
 - 构建命令与故障处理见 `docs/mobile/05-build.md`。
-- **两类 Release 产物必须区分**：内部调试安装包默认 `-Pandroid.enableMinifyInReleaseBuilds=false`
-  （不混淆，与历史交付一致）；正式发布包必须显式开启混淆并配置四项
-  `TASKDOCK_UPLOAD_*` 签名环境变量。`debug.keystore` 只允许出现在内部安装包。
 - **正式 APK 只从集成快照构建**：`npm run integrate -- build --snapshot <快照> --platform android`
   （桌面与移动端分别构建、分别记录，不能视为同一个安装包）。集成构建工作区不含 `android/` 时脚本会
   明确拒绝，需先在集成构建工作区内 `npx expo prebuild` 或改用主工作区的调试产物；该工作区的
