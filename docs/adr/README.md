@@ -35,6 +35,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0011](0011-project-plan-dual-aggregate.md) | Project Root 与 Plan 双聚合及 API 契约（v93 根 revision；第五轮收紧：授权仅首次创建、权限令牌必填、计划 PATCH 不含根字段） | Accepted |
 | [0012](0012-clipboard-static-encryption.md) | 剪贴板历史静态加密：DPAPI 封装随机 CEK + 独立备份加密层 | Accepted（分批落地，见 §14） |
 | [0013](0013-immersive-workspace-p0.md) | 统一工作台增加沉浸式专业工作空间模式（呈现偏好 + 项目专属导航 + 全局召回） | Accepted（P0 已实施；P1/P2 未实施） |
+| [0014](0014-game-content-object-registry.md) | 游戏内容对象注册表与关系模型（通用注册表 + 类型扩展 + 语义关系；v101 未落地） | Proposed（待用户确认后实施） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
