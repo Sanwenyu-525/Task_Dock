@@ -225,9 +225,15 @@ function probeRuntime(mutexName) {
   return { processes: parseProcessList(processPart), mutex: parseMutexProbe(mutexPart) };
 }
 
+/** 解析 `TASKDOCK_DEV_PORT`：只接受 1–65535 的整数，其余按「未指定」。 */
+export function parsePreferredPort(value) {
+  const port = Number(String(value ?? "").trim());
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  return port;
+}
+
 /** 端口是否可绑定（只测 127.0.0.1，与 Vite 默认监听一致）。 */
-function isPortFree(port) {
-  return new Promise((resolve) => {
+function isPortFree(port) {  return new Promise((resolve) => {
     const server = net.createServer();
     server.unref();
     server.once("error", () => resolve(false));
@@ -238,9 +244,10 @@ function isPortFree(port) {
 
 /**
  * 默认 dev 端口被占用时（另一个 dev 的 Vite 在跑）返回端口覆盖串；否则 null。
+ * 设置了 `TASKDOCK_DEV_PORT` 时以它为起点（dev 槽用它固定自己的端口，不去和默认 dev 抢 1420）。
  * 拿不到安全的覆盖串就沿用默认配置，让 Tauri/Vite 自己报端口错误，不制造半套配置。
  */
-async function resolveDevServerOverride(config) {
+async function resolveDevServerOverride(config, preferredPort = parsePreferredPort(process.env.TASKDOCK_DEV_PORT)) {
   const devUrl = config?.build?.devUrl;
   if (typeof devUrl !== "string") return null;
   let url;
@@ -251,18 +258,20 @@ async function resolveDevServerOverride(config) {
   }
   const defaultPort = Number(url.port);
   if (!Number.isInteger(defaultPort) || defaultPort <= 0) return null;
-  if (await isPortFree(defaultPort)) return null;
-  for (let port = defaultPort + 1; port <= defaultPort + DEV_PORT_ATTEMPTS; port += 1) {
+  const startPort = preferredPort ?? defaultPort;
+  for (let port = startPort; port <= startPort + DEV_PORT_ATTEMPTS; port += 1) {
     if (!(await isPortFree(port))) continue;
+    if (port === defaultPort) return null;
     const override = devServerOverride(config, port);
     if (!override) return null;
+    const why = preferredPort ? "本次指定端口" : `${url.hostname}:${defaultPort} 已被另一个 dev 的 Vite 占用`;
     console.log(
-      `[dev-launch] ${url.hostname}:${defaultPort} 已被另一个 dev 的 Vite 占用：本次改用 ${port}，devUrl 与开发期 CSP 同步改写。`,
+      `[dev-launch] ${why}：改用 ${port}，devUrl、beforeDevCommand 与开发期 CSP 同步改写。`,
     );
     return override;
   }
   console.warn(
-    `[dev-launch] ${defaultPort} 起 ${DEV_PORT_ATTEMPTS} 个端口都被占用，本次沿用默认配置启动，可能因端口冲突失败。`,
+    `[dev-launch] ${startPort} 起 ${DEV_PORT_ATTEMPTS} 个端口都被占用，本次沿用默认配置启动，可能因端口冲突失败。`,
   );
   return null;
 }

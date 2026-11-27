@@ -22,6 +22,11 @@ const DEFAULT_TASK = "dev-head";
 const TASK_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const WORKTREE_GUARD = path.join(SCRIPT_DIR, "worktree-guard.mjs");
 const BUILD_GUARD = path.join(SCRIPT_DIR, "build-guard.mjs");
+/**
+ * 槽位固定使用 1425 起（而不是默认 1420）：默认端口是共享工作树里每个 dev 会话的争抢点，
+ * 别人的 Vite 重启/重连会把它抢走，槽位里的 beforeDevCommand 就会非零退出。可用环境变量覆盖。
+ */
+const SLOT_DEV_PORT = 1425;
 
 /**
  * 槽位的四个落点（纯函数）：
@@ -216,7 +221,8 @@ function printPlan(paths, head) {
   console.log(`  工作树：${paths.worktree}`);
   console.log(`  构建目录：${paths.targetDir}`);
   console.log(`  数据目录：${paths.dataDir}`);
-  console.log("  与共享工作树、别人的实例和各 target-* 缓存完全隔离；端口冲突由槽位内的 dev-launch 自动避让。");
+  console.log(`  Vite 端口：${process.env.TASKDOCK_DEV_PORT ?? SLOT_DEV_PORT}（固定槽位端口，避开默认 1420 的争抢）`);
+  console.log("  与共享工作树、别人的实例和各 target-* 缓存完全隔离。");
 }
 
 function launchTauriInSlot(paths) {
@@ -225,6 +231,7 @@ function launchTauriInSlot(paths) {
     CARGO_TARGET_DIR: paths.targetDir,
     TASK_DOCK_DATA_DIR: paths.dataDir,
     WEBVIEW2_USER_DATA_FOLDER: paths.webview2Dir,
+    TASKDOCK_DEV_PORT: process.env.TASKDOCK_DEV_PORT ?? String(SLOT_DEV_PORT),
   };
   return new Promise((resolve) => {
     const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run tauri dev"], {

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { slotPaths, parseWorktreeList, findWorktree, needsCheckout, sameManifest } from "./dev-slot.mjs";
+import { parsePreferredPort } from "./dev-launch.mjs";
 
 const REPO = path.resolve("D:/Develop/task_dock");
 
@@ -38,6 +39,11 @@ test("parseWorktreeList：解析 main / 槽位两条记录", () => {
   assert.equal(entries[1].branch, null);
 });
 
+test("parseWorktreeList：空输入返回空数组", () => {
+  assert.deepEqual(parseWorktreeList(""), []);
+  assert.deepEqual(parseWorktreeList(null), []);
+});
+
 test("findWorktree：Windows 语义下大小写/分隔符不敏感", () => {
   const entries = [{ path: "d:/Develop/Task_Dock-Worktrees/dev-head", head: "abc", branch: null }];
   const hit = findWorktree(entries, "D:\\Develop\\task_dock-worktrees\\DEV-HEAD");
@@ -51,15 +57,20 @@ test("needsCheckout：提交一致时不再 checkout", () => {
   assert.equal(needsCheckout(null, "abc123"), true);
 });
 
-test("parseWorktreeList：空输入返回空数组", () => {
-  assert.deepEqual(parseWorktreeList(""), []);
-  assert.deepEqual(parseWorktreeList(null), []);
-});
-
 test("sameManifest：只有行尾差异时视为同一份依赖清单", () => {
   const lf = '{\n  "name": "task-dock"\n}\n';
   const crlf = lf.replace(/\n/g, "\r\n");
   assert.equal(sameManifest(lf, crlf), true, "主仓库 LF / 槽位 CRLF 不能判成不一致");
   assert.equal(sameManifest(lf, '{\n  "name": "other"\n}\n'), false);
   assert.equal(sameManifest(lf, null), false);
+});
+
+test("parsePreferredPort：只认合法端口号", () => {
+  assert.equal(parsePreferredPort("1425"), 1425);
+  assert.equal(parsePreferredPort(" 1430 "), 1430);
+  assert.equal(parsePreferredPort(""), null);
+  assert.equal(parsePreferredPort("abc"), null);
+  assert.equal(parsePreferredPort("0"), null);
+  assert.equal(parsePreferredPort("70000"), null);
+  assert.equal(parsePreferredPort(undefined), null);
 });
