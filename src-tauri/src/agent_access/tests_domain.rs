@@ -2278,6 +2278,18 @@ fn comic_detail_reads_are_consistent_across_mcp_cli_rest() {
         };
         assert_eq!(&body["data"], expected, "REST 与 MCP 必须返回同一详情");
     }
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200, "{api}");
+    for path in [
+        "/api/v1/projects/{id}/comic/characters/{characterId}",
+        "/api/v1/projects/{id}/comic/scenes/{sceneId}",
+    ] {
+        assert!(
+            api["data"]["paths"][path]["get"].is_object(),
+            "OpenAPI 必须登记 {path}"
+        );
+    }
 }
 
 /// 文件导入：指向项目 B 的资源时，注册 Agent 只能拿到统一错误，

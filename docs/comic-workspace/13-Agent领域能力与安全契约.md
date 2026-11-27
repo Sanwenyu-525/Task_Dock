@@ -6,7 +6,7 @@
 > 维护角色：Agent System Maintainer
 > 最后更新：2026-11-27
 > 最后源码核对：2026-11-27
-> 核对基准：P2-1 提交 `f883ff3`
+> 核对基准：P2-1 主提交 `f883ff3`（含后续 REST 路由补全）
 > 适用范围：Agent / Desktop / Shared
 > 事实依据：`src-tauri/src/agent_access/domains/comic.rs`、`registry.rs`、`domain_cli.rs`、`domain_mcp.rs`、`domain_import.rs`
 > 替代关系：无
