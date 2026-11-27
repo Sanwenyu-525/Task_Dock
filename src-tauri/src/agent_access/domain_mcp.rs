@@ -46,6 +46,7 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("comic.scene.get", "taskdock_comic_get_scene"),
     ("comic.media.update", "taskdock_comic_save_media_version"),
     ("comic.media.adopt", "taskdock_comic_adopt_media_version"),
+    ("comic.shot.update", "taskdock_comic_update_shot"),
     ("game.facts.get", "taskdock_game_get_facts"),
     ("game.facts.confirm", "taskdock_game_confirm_facts"),
     ("game.asset.list", "taskdock_game_list_assets"),
@@ -258,6 +259,41 @@ fn schema_for(op_id: &str) -> Option<Value> {
             &[
                 "project_id",
                 "media_id",
+                "expected_revision",
+                "requestId",
+            ],
+        ),
+        "comic.shot.update" => (
+            json!({
+                "project_id": project_prop(),
+                "shot_id": str_prop("分镜 ID", 128),
+                "description": str_prop("镜头描述，≤ 4000 字符；省略保持原值", 4000),
+                "character_ids": json!({
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": { "type": "string", "maxLength": 128 },
+                    "description": "出场角色 ID；只能使用本集出场名单；空数组表示清空，省略保持原值"
+                }),
+                "scene_id": str_prop("场景 ID；空字符串解除关联，省略保持原值", 128),
+                "dialogue": str_prop("台词，≤ 4000 字符；省略保持原值", 4000),
+                "shot_size": str_prop("景别，≤ 240 字符；省略保持原值", 240),
+                "camera_move": str_prop("运镜说明，≤ 4000 字符；省略保持原值", 4000),
+                "duration_sec": json!({
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "预计时长（秒），非负；省略保持原值"
+                }),
+                "status": enum_prop(
+                    "镜头状态；省略保持原值",
+                    crate::commands::comic_workspace::SHOT_STATUSES,
+                ),
+                "note": str_prop("备注，≤ 4000 字符；省略保持原值", 4000),
+                "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
+                "requestId": request_id_prop(),
+            }),
+            &[
+                "project_id",
+                "shot_id",
                 "expected_revision",
                 "requestId",
             ],
@@ -698,6 +734,62 @@ pub(crate) fn call(
                 });
                 (json!({ "media": media, "revision": new_revision }), id)
             }
+            "comic.shot.update" => {
+                let conn = conn.ok_or_else(|| {
+                    AppError::Unavailable("领域写操作缺少事务连接".into())
+                })?;
+                let shot_id = need(args, "shot_id")?;
+                let revision = need_i64(args, "expected_revision")?;
+                let _request_id = need_request_id(args)?;
+                let character_ids = match args.get("character_ids") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Array(_)) => Some(
+                        serde_json::from_value::<Vec<String>>(args["character_ids"].clone())
+                            .map_err(|_| {
+                                AppError::Validation("character_ids 必须是字符串数组".into())
+                            })?,
+                    ),
+                    Some(_) => {
+                        return Err(AppError::Validation(
+                            "character_ids 必须是字符串数组".into(),
+                        ))
+                    }
+                };
+                let duration_sec = match args.get("duration_sec") {
+                    None | Some(Value::Null) => None,
+                    Some(value) => Some(value.as_f64().ok_or_else(|| {
+                        AppError::Validation("duration_sec 必须是数字".into())
+                    })?),
+                };
+                let patch = crate::commands::comic_workspace::ComicShotPatch {
+                    description: arg_str(args, "description").map(str::to_string),
+                    character_ids,
+                    scene_id: arg_str(args, "scene_id").map(str::to_string),
+                    dialogue: arg_str(args, "dialogue").map(str::to_string),
+                    shot_size: arg_str(args, "shot_size").map(str::to_string),
+                    camera_move: arg_str(args, "camera_move").map(str::to_string),
+                    duration_sec,
+                    status: arg_str(args, "status").map(str::to_string),
+                    note: arg_str(args, "note").map(str::to_string),
+                };
+                let (shot, new_revision) = comic::update_shot_in_conn(
+                    conn,
+                    &principal,
+                    &raw_project,
+                    &shot_id,
+                    patch,
+                    revision,
+                    &crate::agent_access::store::NoGuard,
+                )?;
+                changed = Some(PlanningChanged {
+                    kind: "comic.shot",
+                    project_id: Some(shot.project_id.clone()),
+                    plan_id: None,
+                    feature_id: None,
+                    revision: Some(new_revision),
+                });
+                (json!({ "shot": shot, "revision": new_revision }), shot_id)
+            }
             "game.facts.get" => {
                 (serde_json::to_value(game::get_facts(db, &principal, &raw_project)?)?, raw_project.clone())
             },
@@ -822,7 +914,12 @@ mod tests {
 
     #[test]
     fn write_schemas_require_revision_and_camel_case_request_id() {
-        for op in ["novel.chapter.content.update", "comic.media.update", "comic.media.adopt"] {
+        for op in [
+            "novel.chapter.content.update",
+            "comic.media.update",
+            "comic.media.adopt",
+            "comic.shot.update",
+        ] {
             let d = def(tool_name(op).unwrap());
             let required = d.input_schema["required"].as_array().unwrap();
             let names: Vec<&str> = required.iter().filter_map(|v| v.as_str()).collect();
@@ -875,6 +972,19 @@ mod tests {
         let adopt = def("taskdock_comic_adopt_media_version");
         assert!(adopt.input_schema["properties"]["status"].is_null());
         assert!(adopt.input_schema["properties"]["version_label"].is_null());
+
+        let shot = def("taskdock_comic_update_shot");
+        assert_eq!(shot.input_schema["properties"]["description"]["maxLength"], 4000);
+        assert_eq!(shot.input_schema["properties"]["character_ids"]["type"], "array");
+        assert_eq!(
+            shot.input_schema["properties"]["character_ids"]["maxItems"],
+            50
+        );
+        assert_eq!(
+            shot.input_schema["properties"]["status"]["enum"],
+            json!(["todo", "doing", "blocked", "done"])
+        );
+        assert!(shot.input_schema["properties"]["assetRefs"].is_null());
 
         // 未知字段一律拒绝（additionalProperties=false）
         assert_eq!(update.input_schema["additionalProperties"], false);

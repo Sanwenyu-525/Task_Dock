@@ -39,6 +39,45 @@ struct AdoptBody {
     expected_revision: i64,
 }
 
+#[derive(Deserialize)]
+struct ShotUpdateBody {
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    character_ids: Option<Vec<String>>,
+    #[serde(default)]
+    scene_id: Option<String>,
+    #[serde(default)]
+    dialogue: Option<String>,
+    #[serde(default)]
+    shot_size: Option<String>,
+    #[serde(default)]
+    camera_move: Option<String>,
+    #[serde(default)]
+    duration_sec: Option<f64>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+    expected_revision: i64,
+}
+
+impl From<ShotUpdateBody> for crate::commands::comic_workspace::ComicShotPatch {
+    fn from(body: ShotUpdateBody) -> Self {
+        Self {
+            description: body.description,
+            character_ids: body.character_ids,
+            scene_id: body.scene_id,
+            dialogue: body.dialogue,
+            shot_size: body.shot_size,
+            camera_move: body.camera_move,
+            duration_sec: body.duration_sec,
+            status: body.status,
+            note: body.note,
+        }
+    }
+}
+
 fn parse<T: for<'de> Deserialize<'de>>(body: &[u8]) -> AppResult<T> {
     serde_json::from_slice(body).map_err(AppError::from)
 }
@@ -79,6 +118,7 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "novel", "refs"])
             | ("GET", ["projects", _, "comic", "episodes"])
             | ("GET", ["projects", _, "comic", "shots"])
+            | ("PUT", ["projects", _, "comic", "shots", _])
             | ("GET", ["projects", _, "comic", "media-versions"])
             | ("GET", ["projects", _, "comic", "media-versions", _])
             | ("GET", ["projects", _, "comic", "characters"])
@@ -333,6 +373,21 @@ pub(crate) fn handle(
                 )?)?,
                 None,
             ),
+            ("PUT", ["projects", _, "comic", "shots", shot]) => {
+                let input: ShotUpdateBody = parse(body)?;
+                let expected_revision = input.expected_revision;
+                let patch = input.into();
+                let (item, revision) = comic::update_shot_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    shot,
+                    patch,
+                    expected_revision,
+                    guard,
+                )?;
+                (json!({ "shot": item, "revision": revision }), None)
+            }
             ("PUT", ["projects", _, "comic", "media-versions", media]) => {
                 let input: MediaUpdateBody = parse(body)?;
                 let (item, revision) = comic::update_media_with_guard(

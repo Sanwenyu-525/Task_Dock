@@ -6,7 +6,7 @@
 > 维护角色：Agent System Maintainer
 > 最后更新：2026-11-27
 > 最后源码核对：2026-11-27
-> 核对基准：P2-1 主提交 `f883ff3`（含后续 REST 路由补全）
+> 核对基准：P2-2 工作树（基于 `8b8864f`）
 > 适用范围：Agent / Desktop / Shared
 > 事实依据：`src-tauri/src/agent_access/domains/comic.rs`、`registry.rs`、`domain_cli.rs`、`domain_mcp.rs`、`domain_import.rs`
 > 替代关系：无
@@ -19,7 +19,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 ## 2. 当前实现能力矩阵
 
-当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 10 个操作：
+当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 11 个操作：
 
 | Operation ID | 资源 | 权限 | 接口 | Revision | Request ID |
 |---|---|---|---|---|---|
@@ -33,12 +33,15 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 | `comic.scene.get` | `comic.scene` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.update` | `comic.media_version` | ProjectsWrite | CLI / MCP / REST / File | 是 | 是 |
 | `comic.media.adopt` | `comic.media_version` | ProjectsWrite | CLI / MCP / REST / File | 是 | 是 |
+| `comic.shot.update` | `comic.shot` | ProjectsWrite | CLI / MCP / REST | 是 | 是 |
 
 `comic.character.get` / `comic.scene.get` 是纯只读详情：不要求 revision/requestId，不写库、不推进 revision。当前 DTO 不返回 revision；后续如果开放角色/场景写入，必须先建立 UI 写基线，再补齐与素材一致的 `expectedRevision` 冲突检测。
 
-实现状态：P2-1 的四个只读入口（list/get × character/scene）DTO 已统一并接入三入口；域层、MCP/CLI/REST、跨项目不可区分测试见 20 的执行状态与 `tmp/acceptance/comic-p2-20261127/`。真实 Agent 客户端会话与 Release 未验证。
+`comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集/分镜/角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+
+不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集/剧本写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
 桌面 `ipc.ts` 存在的命令不等于 Agent 已注册同名操作。
 
@@ -52,11 +55,15 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `AgentComicCharacter` / `AgentComicScene` 返回 `id`、`projectId`、名称、定位/描述、排序、时间与 `referenceImage`。`referenceImage` 复用文件引用规则，不返回本机绝对路径。列表与详情使用同一 DTO；详情只按项目作用域查询，不暴露其他项目的资源归属。
 
-### 3.3 文件引用
+### 3.3 分镜
+
+`AgentComicShot` 返回 `id`、`projectId`、`episodeId`、`shotNo`、描述、出场角色、场景、台词、景别、运镜、时长、状态、备注、排序、时间与 `revision`。**不返回历史 `assetRefs`**：该列可能存本机绝对路径，正式素材关联必须通过 `comic.media.list(shot_id)` 查询。列表是当前唯一的分镜读取入口；写入返回最新 DTO 与 revision。
+
+### 3.4 文件引用
 
 Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返回本机绝对路径。越界或无法安全验证的路径统一降级为不可访问。
 
-### 3.4 跨项目资源
+### 3.5 跨项目资源
 
 - 项目通过 `resolve_authorized_project` 确认身份、类型和授权；
 - 单条资源读取必须在项目作用域内查找；
@@ -65,16 +72,20 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 
 ## 4. 写操作安全模型
 
-当前素材写操作保护层包括：
+当前素材/分镜写操作保护层包括：
 
 1. 项目授权与 `ai_comic` 领域检查；
 2. 活跃项目写入检查；
 3. `expectedRevision` 冲突检测；
 4. `requestId` 幂等键；
 5. `WriteGuard` 与事务；
-6. 复用 `comic_media_save_in_conn` / `comic_media_adopt_in_conn`；
+6. 复用 `comic_media_save_in_conn` / `comic_media_adopt_in_conn` / `comic_shot_update_in_conn`；
 7. 写入后推进资源 revision；
-8. adopted 切换时同步推进旧版本和新版本 revision。
+8. adopted 切换时同步推进旧版本和新版本 revision；
+9. 分镜更新前按项目作用域预检角色/场景引用，跨项目与不存在统一为「资源不可访问」；
+10. UI 新建分镜建立 revision=0 基线，UI 保存分镜同事务推进 revision。
+
+分镜可写字段：`description`、`characterIds`、`sceneId`、`dialogue`、`shotSize`、`cameraMove`、`durationSec`、`status`、`note`；`characterIds` 只能使用本集出场名单。不可写字段：`episodeId`、`shotNo`、`sortOrder`、历史 `assetRefs`。`sceneId=""` / `characterIds=[]` 表示显式清空，省略表示保持原值。`durationSec` 必须是非负有限数字；文本长度、状态枚举和引用数量复用 UI 保存校验。
 
 规则：
 
@@ -125,6 +136,8 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 ```
 
 这是建议性示例，不是当前所有操作的真实 schema。每个 operation 必须定义精确字段、幂等窗口、revision 粒度、多资源事务边界和失败恢复方式。
+
+当前 `comic.shot.update` 的 MCP 参数是扁平字段（`project_id`、`shot_id`、可写字段、`expected_revision`、`requestId`），不是上面的通用信封；REST 请求体使用 `snake_case` 字段并同样要求 `expected_revision`。
 
 ## 8. 必须禁止
 

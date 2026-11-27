@@ -1085,6 +1085,13 @@ impl DomainRestFixture {
         (status, serde_json::from_str(&text).unwrap())
     }
 
+    fn put(&self, path: &str, token: &str, input: &Value, key: &str) -> (u16, Value) {
+        let body = serde_json::to_vec(input).unwrap();
+        let (status, _, text) =
+            super::tests_v82_rest::put(self.port, path, token, &body, Some(key));
+        (status, serde_json::from_str(&text).unwrap())
+    }
+
     fn get(&self, path: &str, token: &str) -> (u16, Value) {
         let (status, _, text) = super::tests_v82_rest::get(self.port, path, Some(token), &[]);
         (status, serde_json::from_str(&text).unwrap())
@@ -2290,6 +2297,191 @@ fn comic_detail_reads_are_consistent_across_mcp_cli_rest() {
             "OpenAPI 必须登记 {path}"
         );
     }
+}
+
+/// 分镜写入在 MCP、CLI、REST 三个入口返回同一 DTO，并推进 revision。
+#[test]
+fn comic_shot_update_is_consistent_across_mcp_cli_rest() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_comic_media(&db, &project, "a");
+    let (principal, token) = agent(
+        &db,
+        "comic-shot-write",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+
+    let listed = mcp_ok(
+        &ctx,
+        "taskdock_comic_list_shots",
+        json!({"project_id": project, "episode_id": "ep-a"}),
+    );
+    assert_eq!(listed["items"][0]["id"], "shot-a");
+    assert_eq!(listed["items"][0]["revision"], 0);
+    assert!(listed["items"][0].get("assetRefs").is_none());
+
+    let mcp = mcp_ok(
+        &ctx,
+        "taskdock_comic_update_shot",
+        json!({
+            "project_id": project,
+            "shot_id": "shot-a",
+            "description": "MCP 写入镜头",
+            "status": "doing",
+            "duration_sec": 4.5,
+            "expected_revision": 0,
+            "requestId": "shot-mcp-1",
+        }),
+    );
+    assert_eq!(mcp["revision"], 1);
+    assert_eq!(mcp["shot"]["description"], "MCP 写入镜头");
+    assert_eq!(mcp["shot"]["status"], "doing");
+
+    let rest = DomainRestFixture::start(&db);
+    let path = format!("/api/v1/projects/{project}/comic/shots/shot-a");
+    let (status, body) = rest.put(
+        &path,
+        &token,
+        &json!({"description": "REST 写入镜头", "expected_revision": 1}),
+        "shot-rest-1",
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["revision"], 2);
+    assert_eq!(body["data"]["shot"]["description"], "REST 写入镜头");
+
+    let cli_args = vec![
+        "update".into(),
+        "--project-id".into(),
+        project.clone(),
+        "--shot-id".into(),
+        "shot-a".into(),
+        "--description".into(),
+        "CLI 写入镜头".into(),
+        "--expected-revision".into(),
+        "2".into(),
+    ];
+    let cli = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "shot",
+        cli_args.clone(),
+        "shot-cli-1",
+        Some("comic.shot.update"),
+    )
+    .unwrap();
+    assert_eq!(cli["revision"], 3);
+    assert_eq!(cli["shot"]["description"], "CLI 写入镜头");
+    let replay = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "shot",
+        cli_args,
+        "shot-cli-1",
+        Some("comic.shot.update"),
+    )
+    .unwrap();
+    assert_eq!(replay["revision"], 3, "相同 requestId 必须复用提交结果");
+    assert_eq!(replay["shot"]["description"], "CLI 写入镜头");
+
+    // 旧 revision 必须冲突，且不覆盖 CLI 写入。
+    let stale = mcp_err(
+        &ctx,
+        "taskdock_comic_update_shot",
+        json!({
+            "project_id": project,
+            "shot_id": "shot-a",
+            "description": "旧客户端覆盖",
+            "expected_revision": 1,
+            "requestId": "shot-stale-1",
+        }),
+    );
+    assert_eq!(stale["error"], "CONFLICT");
+    let listed = mcp_ok(
+        &ctx,
+        "taskdock_comic_list_shots",
+        json!({"project_id": project, "episode_id": "ep-a"}),
+    );
+    assert_eq!(listed["items"][0]["description"], "CLI 写入镜头");
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200, "{api}");
+    assert!(
+        api["data"]["paths"]
+            ["/api/v1/projects/{id}/comic/shots/{shotId}"]
+            ["put"]
+            .is_object(),
+        "OpenAPI 必须登记 PUT 分镜路由"
+    );
+}
+
+/// UI 保存分镜必须推进 revision，Agent 才能安全地基于新版本继续写入。
+#[test]
+fn comic_ui_shot_save_advances_revision_and_agent_writes_on_top() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_comic_media(&db, &project, "a");
+    crate::commands::comic_workspace::comic_shot_save_impl(
+        &db,
+        Some("shot-a".into()),
+        project.clone(),
+        "ep-a".into(),
+        None,
+        "UI 保存的镜头".into(),
+        None,
+        None,
+        "".into(),
+        "".into(),
+        "".into(),
+        None,
+        "todo".into(),
+        None,
+        "".into(),
+        None,
+    )
+    .unwrap();
+
+    let (_principal, token) = agent(
+        &db,
+        "comic-shot-ui-revision",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+    let listed = mcp_ok(
+        &ctx,
+        "taskdock_comic_list_shots",
+        json!({"project_id": project, "episode_id": "ep-a"}),
+    );
+    assert_eq!(listed["items"][0]["revision"], 1, "UI 保存必须推进 revision");
+    assert_eq!(listed["items"][0]["description"], "UI 保存的镜头");
+
+    let updated = mcp_ok(
+        &ctx,
+        "taskdock_comic_update_shot",
+        json!({
+            "project_id": project,
+            "shot_id": "shot-a",
+            "description": "Agent 基于 UI 版本继续",
+            "expected_revision": 1,
+            "requestId": "shot-after-ui-1",
+        }),
+    );
+    assert_eq!(updated["revision"], 2);
+    assert_eq!(updated["shot"]["description"], "Agent 基于 UI 版本继续");
 }
 
 /// 文件导入：指向项目 B 的资源时，注册 Agent 只能拿到统一错误，

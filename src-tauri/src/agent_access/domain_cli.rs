@@ -391,6 +391,46 @@ fn execute_comic(
             page = Some(p);
             to_value(items)?
         }
+        ("shot", "update") => {
+            let id = required(args, "--shot-id")?;
+            let expected = optional_i64(args, "--expected-revision")?;
+            let character_ids = take_flag(args, "--character-ids").map(|raw| {
+                raw.split(',')
+                    .map(str::trim)
+                    .filter(|part| !part.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            });
+            let duration_sec = take_flag(args, "--duration-sec")
+                .map(|raw| {
+                    raw.trim()
+                        .parse::<f64>()
+                        .map_err(|_| usage("--duration-sec 必须是数字"))
+                })
+                .transpose()?;
+            let patch = crate::commands::comic_workspace::ComicShotPatch {
+                description: take_flag(args, "--description"),
+                character_ids,
+                scene_id: take_flag(args, "--scene-id"),
+                dialogue: take_flag(args, "--dialogue"),
+                shot_size: take_flag(args, "--shot-size"),
+                camera_move: take_flag(args, "--camera-move"),
+                duration_sec,
+                status: take_flag(args, "--status"),
+                note: take_flag(args, "--note"),
+            };
+            let (shot, revision) = comic::update_shot_with_request(
+                db,
+                principal,
+                &project,
+                &id,
+                patch,
+                expected,
+                request_id,
+                guard,
+            )?;
+            json!({ "shot": shot, "revision": revision })
+        }
         ("media", "list") => {
             let (items, p) = comic::list_media(
                 db,

@@ -1936,7 +1936,7 @@ fn rest_validation_error_marks_operation_failed() {
 
 // ── 领域四入口（REST）：PUT 幂等、冲突、提交后响应丢失恢复 ─────────
 
-fn put(
+pub(super) fn put(
     port: u16,
     path: &str,
     token: &str,

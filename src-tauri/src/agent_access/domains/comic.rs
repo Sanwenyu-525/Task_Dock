@@ -16,9 +16,10 @@ use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
     comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
     comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
-    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_character_in_project,
-    read_media, read_media_in_project, read_scene_in_project, ComicCharacter, ComicEpisode,
-    ComicMediaVersion, ComicScene, ComicShot,
+    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, comic_shot_update_in_conn,
+    owner_project_id, read_character_in_project, read_media, read_media_in_project,
+    read_scene_in_project, read_shot_in_project, ComicCharacter, ComicEpisode,
+    ComicMediaVersion, ComicScene, ComicShot, ComicShotPatch,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -142,6 +143,17 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         request_id_required: true,
         max_payload_bytes: None,
     },
+    DomainOperationDef {
+        id: "comic.shot.update",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Write,
+        resource_kind: "comic.shot",
+        permission: Capability::ProjectsWrite,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: true,
+        request_id_required: true,
+        max_payload_bytes: None,
+    },
 ];
 
 /// Agent 剧集摘要：**不含完整 `script`**（正文走后续独立剧本读取接口）。
@@ -221,6 +233,55 @@ pub struct AgentComicScene {
     pub created_at: String,
     pub updated_at: String,
     pub reference_image: AgentFileRef,
+}
+
+/// Agent 分镜 DTO：不返回历史 `assetRefs`（该列可能存本机绝对路径）。
+///
+/// 正式素材关联通过 `comic.media.list(shot_id)` 查询 `comic_media_versions`，
+/// 镜头写入也不接受 `assetRefs`，避免 Agent 把历史路径当素材版本 ID 回写。
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentComicShot {
+    pub id: String,
+    pub project_id: String,
+    pub episode_id: String,
+    pub shot_no: i64,
+    pub description: String,
+    pub character_ids: Vec<String>,
+    pub scene_id: Option<String>,
+    pub dialogue: String,
+    pub shot_size: String,
+    pub camera_move: String,
+    pub duration_sec: f64,
+    pub status: String,
+    pub note: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+    /// 供 `comic.shot.update` 的 `expectedRevision` 使用。
+    pub revision: i64,
+}
+
+fn shot_dto(shot: ComicShot, revision: i64) -> AgentComicShot {
+    AgentComicShot {
+        id: shot.id,
+        project_id: shot.project_id,
+        episode_id: shot.episode_id,
+        shot_no: shot.shot_no,
+        description: shot.description,
+        character_ids: shot.character_ids,
+        scene_id: shot.scene_id,
+        dialogue: shot.dialogue,
+        shot_size: shot.shot_size,
+        camera_move: shot.camera_move,
+        duration_sec: shot.duration_sec,
+        status: shot.status,
+        note: shot.note,
+        sort_order: shot.sort_order,
+        created_at: shot.created_at,
+        updated_at: shot.updated_at,
+        revision,
+    }
 }
 
 fn project_root(conn: &Connection, project_id: &str) -> AppResult<String> {
@@ -363,7 +424,7 @@ pub fn list_shots(
     episode_id: Option<&str>,
     limit: Option<i64>,
     offset: Option<i64>,
-) -> AppResult<(Vec<ComicShot>, Page)> {
+) -> AppResult<(Vec<AgentComicShot>, Page)> {
     let (limit, offset) = page_window(limit, offset);
     read_snapshot(db, |conn| {
         let project =
@@ -377,8 +438,193 @@ pub fn list_shots(
                     }
                     (_, other) => other,
                 })?;
-        Ok((rows, Page::new(limit, offset, total)))
+        let items = rows
+            .into_iter()
+            .map(|shot| {
+                let revision =
+                    read_revision_snapshot(conn, "comic.shot", &shot.id, &shot.updated_at)?.revision;
+                Ok(shot_dto(shot, revision))
+            })
+            .collect::<AppResult<Vec<_>>>()?;
+        Ok((items, Page::new(limit, offset, total)))
     })
+}
+
+fn shot_patch_json(patch: &ComicShotPatch) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    if let Some(value) = &patch.description {
+        map.insert("description".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.character_ids {
+        map.insert("characterIds".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.scene_id {
+        map.insert("sceneId".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.dialogue {
+        map.insert("dialogue".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.shot_size {
+        map.insert("shotSize".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.camera_move {
+        map.insert("cameraMove".into(), serde_json::json!(value));
+    }
+    if let Some(value) = patch.duration_sec {
+        let value = serde_json::Number::from_f64(value)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null);
+        map.insert("durationSec".into(), value);
+    }
+    if let Some(value) = &patch.status {
+        map.insert("status".into(), serde_json::json!(value));
+    }
+    if let Some(value) = &patch.note {
+        map.insert("note".into(), serde_json::json!(value));
+    }
+    serde_json::Value::Object(map)
+}
+
+fn recover_shot(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    shot_id: &str,
+) -> AppResult<(AgentComicShot, i64)> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+    let shot = read_shot_in_project(conn, &project, shot_id).map_err(hide_missing_resource)?;
+    let revision = read_revision_snapshot(conn, "comic.shot", shot_id, &shot.updated_at)?.revision;
+    Ok((shot_dto(shot, revision), revision))
+}
+
+/// REST 幂等恢复：只读已提交分镜，重建 `{ shot, revision }`。
+pub fn rebuild_committed_shot(
+    db: &Db,
+    principal: &Principal,
+    shot_id: &str,
+) -> AppResult<serde_json::Value> {
+    read_snapshot(db, |conn| {
+        let project =
+            owner_project_id(conn, "comic_shots", shot_id).map_err(hide_missing_resource)?;
+        let (shot, revision) = recover_shot(conn, principal, &project, shot_id)?;
+        Ok(serde_json::json!({ "shot": shot, "revision": revision }))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_shot_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    shot_id: &str,
+    patch: ComicShotPatch,
+    expected_revision: i64,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentComicShot, i64)> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, true)?;
+    let before = read_shot_in_project(conn, &project, shot_id).map_err(hide_missing_resource)?;
+    let snapshot = read_revision_snapshot(conn, "comic.shot", shot_id, &before.updated_at)?;
+    if snapshot.revision != expected_revision {
+        return Err(AppError::Conflict(format!(
+            "版本冲突：expectedRevision={expected_revision}，当前 revision={}",
+            snapshot.revision
+        )));
+    }
+    // 引用先按项目作用域读取：跨项目/不存在统一为「资源不可访问」，
+    // 不能让 Agent 通过角色/场景 ID 探测其他项目。
+    if let Some(character_ids) = patch.character_ids.as_ref() {
+        for character_id in character_ids.iter().filter(|id| !id.trim().is_empty()) {
+            read_character_in_project(conn, &project, character_id)
+                .map_err(hide_missing_resource)?;
+        }
+    }
+    if let Some(scene_id) = patch.scene_id.as_deref() {
+        if !scene_id.trim().is_empty() {
+            read_scene_in_project(conn, &project, scene_id).map_err(hide_missing_resource)?;
+        }
+    }
+    let (saved_at, _) = comic_shot_update_in_conn(conn, &project, shot_id, &patch)?;
+    let revision = bump_revision_from(
+        conn,
+        "comic.shot",
+        shot_id,
+        Some(expected_revision),
+        principal,
+        &before.updated_at,
+        &saved_at,
+        "",
+    )?;
+    guard.record_operation(conn, "comic.shot", shot_id)?;
+    let shot = read_shot_in_project(conn, &project, shot_id)?;
+    Ok((shot_dto(shot, revision), revision))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_shot_with_guard(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    shot_id: &str,
+    patch: ComicShotPatch,
+    expected_revision: i64,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentComicShot, i64)> {
+    db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let value = update_shot_in_conn(
+            conn,
+            principal,
+            project_ref,
+            shot_id,
+            patch,
+            expected_revision,
+            guard,
+        )?;
+        guard.complete(conn)?;
+        Ok(value)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_shot_with_request(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    shot_id: &str,
+    patch: ComicShotPatch,
+    expected_revision: i64,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentComicShot, i64)> {
+    let payload = serde_json::json!({
+        "projectId": project_ref,
+        "shotId": shot_id,
+        "expectedRevision": expected_revision,
+        "patch": shot_patch_json(&patch),
+    });
+    super::idempotency::execute(
+        db,
+        principal,
+        "comic.shot.update",
+        project_ref,
+        request_id,
+        &payload,
+        guard,
+        |conn, _kind, id| recover_shot(conn, principal, project_ref, id),
+        |conn, stacked| {
+            update_shot_in_conn(
+                conn,
+                principal,
+                project_ref,
+                shot_id,
+                patch,
+                expected_revision,
+                stacked,
+            )
+        },
+    )
 }
 
 pub fn list_media(
@@ -879,6 +1125,18 @@ mod tests {
         .unwrap();
     }
 
+    fn set_episode_roster(db: &Db, episode: &str, roster: &[&str]) {
+        let json = serde_json::to_string(roster).unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE comic_episodes SET character_ids_json = ?2 WHERE id = ?1",
+                rusqlite::params![episode, json],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
     fn seed_shot(db: &Db, project: &str, episode: &str, id: &str) {
         db.with_conn(|conn| {
             conn.execute(
@@ -1130,6 +1388,162 @@ mod tests {
         assert!(matches!(err, AppError::Conflict(_)));
         let (list, _) = list_media(&db, &p, &project, None, None, None).unwrap();
         assert_eq!(list[0].version_label, "新版本");
+    }
+
+    #[test]
+    fn shot_list_omits_legacy_asset_paths_and_reports_revision() {
+        let db = Db::open_in_memory().unwrap();
+        let p = local();
+        let project = seed_project(&db, "ai_comic", "active", "");
+        seed_episode(&db, &project, "ep1", "");
+        seed_shot(&db, &project, "ep1", "shot1");
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE comic_shots SET asset_refs_json = ?2 WHERE id = ?1",
+                rusqlite::params![
+                    "shot1",
+                    r#"["C:\\Users\\secret\\legacy-frame.png"]"#
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let (shots, page) = list_shots(&db, &p, &project, None, None, None).unwrap();
+        assert_eq!(page.total, 1);
+        let json = serde_json::to_value(&shots[0]).unwrap();
+        assert_eq!(json["revision"], 0);
+        assert!(json.get("assetRefs").is_none(), "Agent DTO 不得返回历史绝对路径列");
+        assert!(!json.to_string().contains("legacy-frame"));
+        assert_eq!(shots[0].status, "todo");
+    }
+
+    #[test]
+    fn shot_update_is_scoped_patch_and_revision_guarded() {
+        let db = Db::open_in_memory().unwrap();
+        let p = local();
+        let project = seed_project(&db, "ai_comic", "active", "");
+        let other = seed_project(&db, "ai_comic", "active", "");
+        seed_episode(&db, &project, "ep1", "");
+        set_episode_roster(&db, "ep1", &["char1"]);
+        seed_shot(&db, &project, "ep1", "shot1");
+        seed_character(&db, &project, "char1", "");
+        seed_scene(&db, &project, "scene1", "");
+        seed_episode(&db, &other, "ep-other", "");
+        seed_shot(&db, &other, "ep-other", "shot-other");
+        seed_scene(&db, &other, "scene-other", "");
+
+        let patch = ComicShotPatch {
+            description: Some("少年起跳投篮".into()),
+            character_ids: Some(vec!["char1".into()]),
+            scene_id: Some("scene1".into()),
+            dialogue: Some("这一球，进了。".into()),
+            shot_size: Some("中景".into()),
+            camera_move: Some("低机位跟拍".into()),
+            duration_sec: Some(3.5),
+            status: Some("doing".into()),
+            note: Some("Agent 写入".into()),
+        };
+        let (shot, revision) =
+            update_shot_with_guard(&db, &p, &project, "shot1", patch, 0, &NoGuard).unwrap();
+        assert_eq!(revision, 1);
+        assert_eq!(shot.description, "少年起跳投篮");
+        assert_eq!(shot.character_ids, vec!["char1".to_string()]);
+        assert_eq!(shot.scene_id.as_deref(), Some("scene1"));
+        assert_eq!(shot.duration_sec, 3.5);
+        assert_eq!(shot.status, "doing");
+        assert_eq!(shot.note, "Agent 写入");
+
+        // 旧 revision 不得覆盖新内容。
+        let stale = ComicShotPatch {
+            description: Some("旧客户端覆盖".into()),
+            ..Default::default()
+        };
+        let err = update_shot_with_guard(&db, &p, &project, "shot1", stale, 0, &NoGuard)
+            .unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+
+        // 空场景/角色数组可显式清空。
+        let clear = ComicShotPatch {
+            character_ids: Some(vec![]),
+            scene_id: Some(String::new()),
+            ..Default::default()
+        };
+        let (shot, revision) =
+            update_shot_with_guard(&db, &p, &project, "shot1", clear, 1, &NoGuard).unwrap();
+        assert_eq!(revision, 2);
+        assert!(shot.character_ids.is_empty());
+        assert!(shot.scene_id.is_none());
+
+        // 非法状态、跨项目场景、空补丁均在业务层拒绝。
+        let bad_status = ComicShotPatch {
+            status: Some("adopted".into()),
+            ..Default::default()
+        };
+        let err = update_shot_with_guard(&db, &p, &project, "shot1", bad_status, 2, &NoGuard)
+            .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        let negative_duration = ComicShotPatch {
+            duration_sec: Some(-1.0),
+            ..Default::default()
+        };
+        let err = update_shot_with_guard(
+            &db,
+            &p,
+            &project,
+            "shot1",
+            negative_duration,
+            2,
+            &NoGuard,
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        let bad_scene = ComicShotPatch {
+            scene_id: Some("scene-other".into()),
+            ..Default::default()
+        };
+        let err = update_shot_with_guard(&db, &p, &project, "shot1", bad_scene, 2, &NoGuard)
+            .unwrap_err();
+        assert!(err.to_string().contains("资源不可访问"), "{err}");
+        let err = update_shot_with_guard(
+            &db,
+            &p,
+            &project,
+            "shot1",
+            ComicShotPatch::default(),
+            2,
+            &NoGuard,
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+
+        // 跨项目镜头统一隐藏；归档项目拒绝写入。
+        let cross = ComicShotPatch {
+            note: Some("x".into()),
+            ..Default::default()
+        };
+        let err = update_shot_with_guard(&db, &p, &project, "shot-other", cross.clone(), 0, &NoGuard)
+            .unwrap_err();
+        let missing = update_shot_with_guard(&db, &p, &project, "shot-missing", cross, 0, &NoGuard)
+            .unwrap_err();
+        assert_eq!(format!("{:?}", err), format!("{:?}", missing));
+
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE workspace_projects SET status = 'archived' WHERE id = ?1",
+                [&project],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let archived = ComicShotPatch {
+            note: Some("归档后写入".into()),
+            ..Default::default()
+        };
+        assert!(
+            update_shot_with_guard(&db, &p, &project, "shot1", archived, 2, &NoGuard).is_err(),
+            "归档项目必须只读"
+        );
     }
 
     #[test]

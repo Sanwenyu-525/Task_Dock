@@ -121,12 +121,12 @@
 | `novel.worldview.list` | 读（分页） | `taskdock_novel_list_worldview` | `GET .../novel/worldview` | `novel worldview list` | 不适用 |
 | `novel.ref.list` | 读（分页） | `taskdock_novel_list_entity_refs` | `GET .../novel/refs` | `novel ref list` | 不适用 |
 
-### Comic（10 个操作，2026-11-27）
+### Comic（11 个操作，2026-11-27）
 
 | 操作 | 类型 | MCP 工具 | REST | CLI | 文件导入 |
 |---|---|---|---|---|---|
 | `comic.episode.list` | 读（分页，不含 script） | `taskdock_comic_list_episodes` | `GET .../comic/episodes` | `comic episode list` | 不适用 |
-| `comic.shot.list` | 读（分页） | `taskdock_comic_list_shots` | `GET .../comic/shots` | `comic shot list` | 不适用 |
+| `comic.shot.list` | 读（分页，含 revision，不含历史 assetRefs） | `taskdock_comic_list_shots` | `GET .../comic/shots` | `comic shot list` | 不适用 |
 | `comic.media.list` | 读（分页） | `taskdock_comic_list_media_versions` | `GET .../comic/media-versions` | `comic media list` | 不适用 |
 | `comic.media.get` | 读（详情 + revision） | `taskdock_comic_get_media_version` | `GET .../comic/media-versions/{id}` | `comic media get` | 不适用 |
 | `comic.character.list` | 读（分页） | `taskdock_comic_list_characters` | `GET .../comic/characters` | `comic character list` | 不适用 |
@@ -135,6 +135,7 @@
 | `comic.scene.get` | 读（详情） | `taskdock_comic_get_scene` | `GET .../comic/scenes/{id}` | `comic scene get` | 不适用 |
 | `comic.media.update` | 写（expectedRevision） | `taskdock_comic_save_media_version` | `PUT .../comic/media-versions/{id}` | `comic media update` | 支持 |
 | `comic.media.adopt` | 写（expectedRevision） | `taskdock_comic_adopt_media_version` | `POST .../comic/media-versions/{id}/adopt` | `comic media adopt` | 支持 |
+| `comic.shot.update` | 写（局部字段，expectedRevision） | `taskdock_comic_update_shot` | `PUT .../comic/shots/{id}` | `comic shot update` | 不适用 |
 
 ### 明确未开放
 
@@ -142,7 +143,7 @@
 |---|---|---|
 | 领域删除/批量写入 | 未开放 | 破坏性能力不在 Phase 1 |
 | 小说卷/章创建、角色/世界观写入 | 未开放 | 当前只读 + 正文更新；写入仍走 UI |
-| 漫剧剧集/镜头/角色/场景编辑 | 未开放 | 当前只读 + 素材元信息/采用 |
+| 漫剧剧集/角色/场景编辑 | 未开放 | 分镜已有受控局部写入；剧集/角色/场景仍走 UI |
 | 漫剧完整剧本读取 | 未开放 | 列表只返回摘要，剧本需后续独立接口 |
 
 ## 游戏、通用、开发领域（2026-11-24）
