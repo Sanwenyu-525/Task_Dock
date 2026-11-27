@@ -241,7 +241,10 @@ describe("EpisodesPanel", () => {
 
     await waitFor(() => {
       expect(api.comicEpisodeSave).toHaveBeenCalledWith(
-        expect.objectContaining({ characterIds: ["c1"] }),
+        expect.objectContaining({
+          characterIds: ["c1"],
+          expectedUpdatedAt: stale.updatedAt,
+        }),
       );
     });
   });
@@ -267,7 +270,11 @@ describe("EpisodesPanel", () => {
 
     await waitFor(() => {
       expect(api.comicEpisodeSave).toHaveBeenCalledWith(
-        expect.objectContaining({ id: null, title: "新剧集" }),
+        expect.objectContaining({
+          id: null,
+          title: "新剧集",
+          expectedUpdatedAt: null,
+        }),
       );
     });
     await waitFor(() => {

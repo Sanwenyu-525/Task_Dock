@@ -50,6 +50,8 @@ export interface EpisodeSaveInput {
   progress: number;
   characterIds?: string[] | null;
   sortOrder?: number | null;
+  /** 打开编辑器时的剧集 updatedAt；更新时用于阻止旧页面静默覆盖 Agent 写入。 */
+  expectedUpdatedAt?: string | null;
 }
 
 export function comicEpisodeSave(input: EpisodeSaveInput) {
@@ -64,6 +66,7 @@ export function comicEpisodeSave(input: EpisodeSaveInput) {
     progress: input.progress,
     characterIds: input.characterIds ?? null,
     sortOrder: input.sortOrder ?? null,
+    expectedUpdatedAt: input.expectedUpdatedAt ?? null,
   });
 }
 

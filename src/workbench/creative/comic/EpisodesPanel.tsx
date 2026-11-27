@@ -321,6 +321,7 @@ export function EpisodesPanel({
         status: draft.status,
         progress,
         characterIds,
+        expectedUpdatedAt: selectedId ? selected?.updatedAt ?? null : null,
       });
       onNotice("ok", selectedId ? "剧集已更新" : `已新建剧集「${result.episode.title}」`);
       await loadAll();

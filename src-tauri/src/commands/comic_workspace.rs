@@ -1444,9 +1444,57 @@ pub fn comic_episode_save_impl(
     character_ids: Option<Vec<String>>,
     sort_order: Option<i64>,
 ) -> AppResult<ComicEpisode> {
+    comic_episode_save_with_token_impl(
+        db,
+        id,
+        project_id,
+        episode_no,
+        title,
+        synopsis,
+        script,
+        status,
+        progress,
+        character_ids,
+        sort_order,
+        None,
+    )
+}
+
+/// UI 剧集保存的带外部变更令牌版本。
+///
+/// `expected_updated_at` 为 `None` 时保持旧调用语义（兼容测试与内部调用）；
+/// UI 更新必须传入打开编辑器时的 `updatedAt`，避免 Agent 写入后被旧页面静默覆盖。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn comic_episode_save_with_token_impl(
+    db: &Db,
+    id: Option<String>,
+    project_id: String,
+    episode_no: Option<i64>,
+    title: String,
+    synopsis: String,
+    script: String,
+    status: String,
+    progress: i64,
+    character_ids: Option<Vec<String>>,
+    sort_order: Option<i64>,
+    expected_updated_at: Option<String>,
+) -> AppResult<ComicEpisode> {
     let project_id = project_id.trim().to_string();
     if project_id.is_empty() {
         return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    let expected_updated_at = expected_updated_at
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let is_new = id
+        .as_deref()
+        .map(str::trim)
+        .map(|value| value.is_empty())
+        .unwrap_or(true);
+    if is_new && expected_updated_at.is_some() {
+        return Err(AppError::Validation(
+            "新建剧集不能提供外部变更令牌".into(),
+        ));
     }
     let title = validate_text(&title, "剧集标题", MAX_TITLE_CHARS, false)?;
     let synopsis = validate_text(&synopsis, "剧情简介", MAX_LONG_TEXT_CHARS, true)?;
@@ -1462,7 +1510,7 @@ pub fn comic_episode_save_impl(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let saved_id = db.with_conn(|conn| {
+    let saved_id = db.with_transaction(|conn| {
         ensure_comic_project(conn, &project_id, true)?;
         ensure_characters_belong(conn, &project_id, &character_ids)?;
         let now = now_iso();
@@ -1497,22 +1545,40 @@ pub fn comic_episode_save_impl(
                         now
                     ],
                 )?;
+                // UI 新建即建立 revision=0 基线，后续 UI 修改由 note_ui_write 推进。
+                let ui_principal =
+                    crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
+                crate::agent_access::domains::revision::ensure_baseline(
+                    conn,
+                    "comic.episode",
+                    &id,
+                    &ui_principal,
+                    &now,
+                )?;
                 Ok::<String, AppError>(id)
             }
             Some(id) => {
-                let existing: Option<(String, i64, String)> = conn
+                let existing: Option<(String, i64, String, String)> = conn
                     .query_row(
-                        "SELECT project_id, sort_order, character_ids_json
+                        "SELECT project_id, sort_order, character_ids_json, updated_at
                          FROM comic_episodes WHERE id = ?1",
                         params![id],
-                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                     )
                     .optional()?;
-                let Some((owner, current_order, current_characters)) = existing else {
+                let Some((owner, current_order, current_characters, current_updated_at)) = existing
+                else {
                     return Err(AppError::NotFound("剧集不存在或已被删除".into()));
                 };
                 if owner != project_id {
                     return Err(AppError::Validation("剧集不属于当前项目".into()));
+                }
+                if let Some(expected) = expected_updated_at.as_deref() {
+                    if expected != current_updated_at {
+                        return Err(AppError::Conflict(
+                            "剧集已在其他窗口或 Agent 修改，请重新载入后再保存".into(),
+                        ));
+                    }
                 }
                 // P0：仍有镜头引用时不允许把角色移出本集名单（否则镜头会出现不可解释的
                 // 「角色不在本集」状态）。形象覆盖保留不删：重新加入本集时用户的自定义还在。
@@ -1563,6 +1629,15 @@ pub fn comic_episode_save_impl(
                         project_id
                     ],
                 )?;
+                // UI 修改与业务行同事务推进版本；否则 Agent 基于旧 revision 写入时
+                // 无法发现 UI 已经改过。
+                crate::agent_access::domains::revision::note_ui_write(
+                    conn,
+                    "comic.episode",
+                    &id,
+                    &current_updated_at,
+                    &now,
+                )?;
                 Ok::<String, AppError>(id)
             }
         }
@@ -1593,22 +1668,33 @@ pub fn comic_episode_reorder_impl(
     db.with_transaction(|conn| {
         ensure_comic_project(conn, &project_id, true)?;
         for (index, episode_id) in episode_ids.iter().enumerate() {
-            let owner: Option<String> = conn
+            let existing: Option<(String, String)> = conn
                 .query_row(
-                    "SELECT project_id FROM comic_episodes WHERE id = ?1",
+                    "SELECT project_id, updated_at FROM comic_episodes WHERE id = ?1",
                     params![episode_id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
-            match owner {
-                Some(owner) if owner == project_id => {}
+            match existing {
+                Some((owner, current_updated_at)) if owner == project_id => {
+                    let now = now_iso();
+                    conn.execute(
+                        "UPDATE comic_episodes SET sort_order = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![episode_id, index as i64, now],
+                    )?;
+                    // 排序也改变剧集行的 updated_at；与 UI 保存一致推进版本，
+                    // 避免 Agent 读到的 revision 把多次排序折叠成一次。
+                    crate::agent_access::domains::revision::note_ui_write(
+                        conn,
+                        "comic.episode",
+                        episode_id,
+                        &current_updated_at,
+                        &now,
+                    )?;
+                }
                 Some(_) => return Err(AppError::Validation("剧集不属于当前项目".into())),
                 None => return Err(AppError::NotFound("剧集不存在或已被删除".into())),
             }
-            conn.execute(
-                "UPDATE comic_episodes SET sort_order = ?2, updated_at = ?3 WHERE id = ?1",
-                params![episode_id, index as i64, now_iso()],
-            )?;
         }
         Ok(())
     })?;
@@ -4746,9 +4832,10 @@ pub fn comic_episode_save(
     progress: i64,
     character_ids: Option<Vec<String>>,
     sort_order: Option<i64>,
+    expected_updated_at: Option<String>,
 ) -> AppResult<ComicEpisodeSaved> {
     Ok(ComicEpisodeSaved {
-        episode: comic_episode_save_impl(
+        episode: comic_episode_save_with_token_impl(
             &db,
             id,
             project_id,
@@ -4760,6 +4847,7 @@ pub fn comic_episode_save(
             progress,
             character_ids,
             sort_order,
+            expected_updated_at,
         )?,
     })
 }
@@ -5473,6 +5561,92 @@ mod tests {
         assert!(comic_character_list_impl(&db, &other.id).unwrap().is_empty());
         assert!(comic_scene_list_impl(&db, &other.id).unwrap().is_empty());
         assert!(comic_media_list_impl(&db, &other.id, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn comic_episode_ui_save_advances_revision_and_rejects_stale_token() {
+        let db = Db::open_in_memory().unwrap();
+        let fx = seed_fixture_data(&db);
+        let episode = fx.episodes[0].clone();
+        let revision = |row: &ComicEpisode| -> i64 {
+            db.with_read(|conn| {
+                Ok(crate::agent_access::domains::revision::read_revision_snapshot(
+                    conn,
+                    "comic.episode",
+                    &row.id,
+                    &row.updated_at,
+                )?
+                .revision)
+            })
+            .unwrap()
+        };
+        assert_eq!(revision(&episode), 0, "新建剧集必须建立 revision=0 基线");
+
+        let first = comic_episode_save_with_token_impl(
+            &db,
+            Some(episode.id.clone()),
+            fx.project.id.clone(),
+            Some(episode.episode_no),
+            "第一集".into(),
+            "".into(),
+            "第一次修订".into(),
+            "draft".into(),
+            0,
+            Some(episode.character_ids.clone()),
+            None,
+            Some(episode.updated_at.clone()),
+        )
+        .unwrap();
+        assert_eq!(revision(&first), 1, "第一次 UI 保存必须推进 revision");
+
+        let second = comic_episode_save_with_token_impl(
+            &db,
+            Some(episode.id.clone()),
+            fx.project.id.clone(),
+            Some(episode.episode_no),
+            "第一集".into(),
+            "".into(),
+            "第二次修订".into(),
+            "storyboard".into(),
+            0,
+            Some(episode.character_ids.clone()),
+            None,
+            Some(first.updated_at.clone()),
+        )
+        .unwrap();
+        assert_eq!(
+            revision(&second),
+            2,
+            "连续 UI 保存必须逐次推进，不能被 effective_revision 折叠"
+        );
+
+        let stale = comic_episode_save_with_token_impl(
+            &db,
+            Some(episode.id.clone()),
+            fx.project.id.clone(),
+            Some(episode.episode_no),
+            "第一集".into(),
+            "".into(),
+            "旧页面覆盖".into(),
+            "draft".into(),
+            0,
+            Some(episode.character_ids.clone()),
+            None,
+            Some("2000-01-01T00:00:00Z".into()),
+        );
+        assert!(matches!(stale, Err(AppError::Conflict(_))));
+
+        let reordered = comic_episode_reorder_impl(
+            &db,
+            &fx.project.id,
+            vec![fx.episodes[1].id.clone(), fx.episodes[0].id.clone()],
+        )
+        .unwrap();
+        let moved = reordered
+            .iter()
+            .find(|row| row.id == episode.id)
+            .expect("重排结果包含第一集");
+        assert_eq!(revision(moved), 3, "剧集排序也必须推进 revision");
     }
 
     #[test]
