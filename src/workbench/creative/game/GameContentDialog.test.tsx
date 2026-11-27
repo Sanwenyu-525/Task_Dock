@@ -14,12 +14,22 @@ const api = vi.hoisted(() => ({
   gameContentRelationList: vi.fn(),
   gameContentRelationCreate: vi.fn(),
   gameContentRelationDelete: vi.fn(),
+  gameContentLinkList: vi.fn(),
+  gameContentLinkCreate: vi.fn(),
+  gameContentLinkDelete: vi.fn(),
+  workspaceItemList: vi.fn(),
+  gameAssetList: vi.fn(),
 }));
 
 vi.mock("./ipc", () => api);
 
 import GameContentDialog from "./GameContentDialog";
-import type { GameContentDetail, GameContentFields, GameContentObject } from "./types";
+import type {
+  GameContentDetail,
+  GameContentFields,
+  GameContentLink,
+  GameContentObject,
+} from "./types";
 
 function fields(overrides: Partial<GameContentFields> = {}): GameContentFields {
   return {
@@ -70,6 +80,60 @@ function detail(overrides: Partial<GameContentDetail> = {}): GameContentDetail {
   };
 }
 
+function item() {
+  return {
+    id: "i1",
+    projectId: "p1",
+    parentId: null,
+    title: "程序：闪避判定",
+    stage: "灰盒",
+    status: "doing" as const,
+    sortOrder: 0,
+    metadataJson: "{}",
+    createdAt: "2026-11-27T09:00:00+08:00",
+    updatedAt: "2026-11-27T09:00:00+08:00",
+  };
+}
+
+function asset() {
+  return {
+    id: "a1",
+    projectId: "p1",
+    kind: "image" as const,
+    name: "闪避截图",
+    path: "C:\\fixtures\\dodge.png",
+    relativePath: "fixtures/dodge.png",
+    location: "outside" as const,
+    sizeBytes: 12,
+    modifiedAt: "",
+    itemId: null,
+    note: "",
+    createdAt: "2026-11-27T09:00:00+08:00",
+    updatedAt: "2026-11-27T09:00:00+08:00",
+    pathExists: true,
+    itemExists: true,
+  };
+}
+
+function itemLink(overrides: Partial<GameContentLink> = {}): GameContentLink {
+  return {
+    id: "l1",
+    projectId: "p1",
+    objectId: "o1",
+    targetKind: "item",
+    targetId: "i1",
+    targetTitle: "程序：闪避判定",
+    targetSubtitle: "灰盒",
+    targetStatus: "doing",
+    targetPath: "",
+    role: "程序",
+    note: "",
+    createdAt: "2026-11-27T09:00:00+08:00",
+    updatedAt: "2026-11-27T09:00:00+08:00",
+    ...overrides,
+  };
+}
+
 const baseProps = {
   open: true,
   onClose: vi.fn(),
@@ -96,6 +160,11 @@ beforeEach(() => {
     updatedAt: "2026-11-26T09:00:00+08:00",
   });
   api.gameContentRelationDelete.mockResolvedValue(null);
+  api.gameContentLinkList.mockResolvedValue({ links: [], total: 0 });
+  api.gameContentLinkCreate.mockResolvedValue(itemLink());
+  api.gameContentLinkDelete.mockResolvedValue(null);
+  api.workspaceItemList.mockResolvedValue({ items: [item()] });
+  api.gameAssetList.mockResolvedValue({ assets: [asset()] });
 });
 
 afterEach(() => {
@@ -253,6 +322,81 @@ describe("GameContentDialog", () => {
     const alert = await screen.findByTestId("game-content-action-error");
     expect(alert.textContent).toContain("提交的字段与对象类型不匹配");
     expect(screen.getByText("保存修改")).toBeTruthy();
+  });
+
+  it("详情展示关联事项与资源，并可解除关联", async () => {
+    api.gameContentLinkList.mockResolvedValueOnce({
+      links: [
+        itemLink(),
+        itemLink({
+          id: "l2",
+          targetKind: "asset",
+          targetId: "a1",
+          targetTitle: "闪避截图",
+          targetSubtitle: "image",
+          targetStatus: "available",
+          targetPath: "C:\\fixtures\\dodge.png",
+        }),
+      ],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    const rows = await screen.findAllByTestId("game-content-link");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("程序：闪避判定");
+    expect(rows[0].textContent).toContain("进行中");
+    expect(rows[1].textContent).toContain("闪避截图");
+    expect(rows[1].textContent).toContain("文件存在");
+
+    fireEvent.click(screen.getAllByLabelText("解除关联")[0]);
+    await waitFor(() => expect(api.gameContentLinkDelete).toHaveBeenCalledWith("l1"));
+  });
+
+  it("添加关联提交事项、资源类型与角色", async () => {
+    render(<GameContentDialog {...baseProps} />);
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(screen.getByLabelText("关联目标"));
+    fireEvent.click(await screen.findByText("程序：闪避判定 · 灰盒"));
+    fireEvent.change(screen.getByLabelText("关联角色"), {
+      target: { value: "程序" },
+    });
+    fireEvent.click(screen.getByText("添加关联"));
+
+    await waitFor(() => expect(api.gameContentLinkCreate).toHaveBeenCalledTimes(1));
+    expect(api.gameContentLinkCreate.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      objectId: "o1",
+      targetKind: "item",
+      targetId: "i1",
+      role: "程序",
+    });
+  });
+
+  it("关联保存失败时保留已选目标与角色输入", async () => {
+    api.gameContentLinkCreate.mockRejectedValueOnce(new Error("项目已归档，关联只读"));
+    render(<GameContentDialog {...baseProps} />);
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(screen.getByLabelText("关联目标"));
+    fireEvent.click(await screen.findByText("程序：闪避判定 · 灰盒"));
+    fireEvent.change(screen.getByLabelText("关联角色"), {
+      target: { value: "程序" },
+    });
+    fireEvent.click(screen.getByText("添加关联"));
+
+    const alert = await screen.findByTestId("game-content-action-error");
+    expect(alert.textContent).toContain("项目已归档");
+    expect(
+      (screen.getByLabelText("关联角色") as HTMLInputElement).value,
+    ).toBe("程序");
+    expect(screen.getByText("添加关联")).toBeTruthy();
   });
 
   it("目录加载失败展示错误并可重试", async () => {

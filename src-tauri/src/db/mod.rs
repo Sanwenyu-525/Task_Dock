@@ -2208,6 +2208,9 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 小说 Phase 1（v102，2026-11-26）：故事企划 + 单树大纲 + 剧情线 + 节点关联。
     // 纯新增表；大纲节点不存正文，章节仅弱引用。v101 已被游戏内容对象占用，顺延。
     crate::commands::novel_story_planning::MIGRATION_102,
+    // 游戏内容对象 W1（v104，2026-11-27）：对象↔公共事项 / 对象↔已登记资源。
+    // 纯新增两张类型化关联表 + 复合外键所需唯一索引；不做多态边表，不改 v101 表。
+    crate::commands::game_content::MIGRATION_104,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

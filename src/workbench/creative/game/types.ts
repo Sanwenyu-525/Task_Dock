@@ -278,6 +278,33 @@ export interface GameContentDetail {
   children: GameContentObject[];
 }
 
+/** W1 跨域关联：对象→公共事项或已登记资源（真实文件经 game_assets 引用）。 */
+export type GameContentLinkTargetKind = "item" | "asset";
+
+export interface GameContentLink {
+  id: string;
+  projectId: string;
+  objectId: string;
+  targetKind: GameContentLinkTargetKind;
+  targetId: string;
+  targetTitle: string;
+  /** 事项阶段；资源类型（image/model/...）。 */
+  targetSubtitle: string;
+  /** 事项状态；资源为 available / missing / unknown。 */
+  targetStatus: string;
+  /** 资源登记路径；事项为空。 */
+  targetPath: string;
+  role: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameContentLinkList {
+  links: GameContentLink[];
+  total: number;
+}
+
 export const GAME_CONTENT_TYPES: ReadonlyArray<{
   value: GameContentObjectType;
   label: string;
@@ -306,6 +333,14 @@ export const GAME_CONTENT_RELATIONS: ReadonlyArray<{
 }> = [
   { value: "uses_mechanic", label: "使用机制", hint: "系统或关卡使用某个机制" },
   { value: "depends_on", label: "依赖", hint: "对象依赖另一个对象" },
+];
+
+export const GAME_CONTENT_LINK_KINDS: ReadonlyArray<{
+  value: GameContentLinkTargetKind;
+  label: string;
+}> = [
+  { value: "item", label: "制作事项" },
+  { value: "asset", label: "资源文件" },
 ];
 
 export function gameContentTypeLabel(value: string): string {

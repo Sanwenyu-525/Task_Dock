@@ -849,7 +849,7 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
     category: "workbench",
     title: "游戏开发工作台",
     description:
-      "游戏项目类型、制作事项、引擎识别、资源/构建/测试台账与内容对象目录（系统/机制/关卡）；引擎执行、编辑器与发布流程未接入。",
+      "游戏项目类型、制作事项、引擎识别、资源/构建/测试台账、内容对象目录（系统/机制/关卡）与对象↔事项/资源关联；引擎执行、编辑器与发布流程未接入。",
     detail:
       "游戏项目已具备真实容器与登记能力：kind=game 的专用导航为概览 / 制作事项 / 游戏资源 / 构建与测试 / 任务关联 / 设置，" +
       "以 workspace_items.stage 承载关卡、系统、美术等制作阶段，事项树、状态轮转与任务弱关联复用工作空间层。" +
@@ -859,6 +859,8 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
       "game_builds / game_tests 只做手动登记，概览按 projectId 聚合计数，不扫描日志与产物。" +
       "内容对象（ADR-0014，迁移 v101）提供 system / mechanic / level 三类的稳定身份、结构化字段、父子包含与 uses_mechanic / depends_on 关系，" +
       "入口在项目概览内嵌（目录 + 表单 + 详情），所有写入带 expectedRevision，归档对象只读，跨项目引用与成环由后端拒绝；" +
+      "W1（ADR-0015，迁移 v104）在对象详情增加关联事项与已登记资源：两张类型化关联表带复合外键与唯一约束，" +
+      "事项、资源、外部文件都保留为各自事实源，解除关联不删除目标，归档项目/对象只读；" +
       "它仍是目录与字段登记，不含可视化编辑器、数值表、场景布局或关卡加载。" +
       "Task Dock 不执行引擎构建、不启动外部命令，构建 success 与测试 passed 仅为登记者报告事实，不构成执行证据；" +
       "当前没有游戏设计文档管理、角色/场景对象类型、资源版本与重复引用检测、引擎跳转、缺陷跟踪与发布渠道模型，" +
@@ -872,6 +874,7 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
       "游戏资源关联：登记路径、类型、大小与所属事项，路径失效可见，不复制原文件",
       "构建与测试台账：手动登记构建目标/引擎/配置/状态/日志摘要/产物路径与测试结果，可按项目聚合概览",
       "内容对象目录：system / mechanic / level 的稳定身份、结构化字段、父子包含与语义关系，概览内嵌入口，归档只读与乐观锁",
+      "对象↔事项/资源关联（v104）：详情内关联公共事项与已登记真实文件，跨项目由外键拒绝，解除关联不删事项/资源/原文件",
       "Agent 领域接入：facts / asset / build / test 受控登记，写操作要求 request_id 与 revision 保护",
       "任务弱关联：关联既有任务，不复制任务内容",
       "项目归档 / 删除 / 恢复与备份；归档项目专业模块只读，非 game 类型防御性降级，删除不触碰外部资源目录",
@@ -879,6 +882,7 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
     ],
     missingFeatures: [
       "游戏设计文档（GDD）与模板",
+      "未登记文件直连对象、对象↔构建/测试的类型化关联",
       "角色/场景对象类型、资源导入适配器与对象可视化编辑器",
       "资源版本、修订与重复引用检测",
       "自动构建执行器（Unity / Unreal / Godot）与 CI 流水线、exit code 与产物哈希证据",
@@ -889,6 +893,7 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
       "workspace_items.stage（已具备）",
       "game_project_facts / game_assets / game_builds / game_tests（v60，已具备）",
       "game_content_objects 与 system/mechanic/level 扩展表（v101，已具备）",
+      "game_content_item_links / game_content_asset_links（v104，已具备）",
       "引擎执行器、CI 与发行平台接入（未接入）",
       "项目工作空间的类型 Profile 与备份表清单",
     ],
@@ -898,6 +903,7 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
       "路径失效、事项或构建被删除后显示失效提示而不隐藏记录",
       "未接入的引擎执行/自动构建不出现可点击假入口，登记状态不被当作执行证据",
       "内容对象只在所属项目作用域内可读写；归档项目只读、跨项目关系被拒绝、冲突写入不覆盖他人修改",
+      "对象可关联同项目制作事项与已登记资源；解除关联不删除事项、资源登记或外部文件，目标删除只删关联",
       "删除项目不影响仓库与美术资源",
     ],
     verification: "unverified",

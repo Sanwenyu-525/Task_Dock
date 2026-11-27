@@ -11,6 +11,7 @@
 //! - 本阶段不注册 Agent 领域 operation（ADR-0014 §12 未决问题 4 默认只读先行）。
 
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::Arc;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -112,6 +113,58 @@ CREATE TABLE game_levels (
 "#,
 );
 
+/// v104（W1）：对象↔公共事项 / 对象↔已登记游戏资源的类型化关联。
+///
+/// 与 `game_content_edges` 分开：跨域目标各自建表，不做 `target_type/target_id`
+/// 万能多态边表。两张表都用 `(object_id, project_id)` 与目标 `(id, project_id)`
+/// 复合外键，项目归属和目标存在性由数据库兜底；目标删除只级联删关联，不删对象。
+/// 为复合外键补充的 `(id, project_id)` 唯一索引不改变既有主键语义。
+pub const MIGRATION_104: (i64, &'static str) = (
+    104,
+    r#"
+CREATE UNIQUE INDEX idx_workspace_items_id_project
+  ON workspace_items(id, project_id);
+CREATE UNIQUE INDEX idx_game_assets_id_project
+  ON game_assets(id, project_id);
+
+CREATE TABLE game_content_item_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  FOREIGN KEY (item_id, project_id)
+    REFERENCES workspace_items(id, project_id) ON DELETE CASCADE,
+  UNIQUE (project_id, object_id, item_id)
+);
+CREATE INDEX idx_gc_item_links_item
+  ON game_content_item_links(project_id, item_id);
+
+CREATE TABLE game_content_asset_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  asset_id TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  FOREIGN KEY (asset_id, project_id)
+    REFERENCES game_assets(id, project_id) ON DELETE CASCADE,
+  UNIQUE (project_id, object_id, asset_id)
+);
+CREATE INDEX idx_gc_asset_links_asset
+  ON game_content_asset_links(project_id, asset_id);
+"#,
+);
+
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
 const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
@@ -135,6 +188,9 @@ const MAX_FIELD_CHARS: usize = 4000;
 const MAX_NOTE_CHARS: usize = 2000;
 const MAX_LIST_ROWS: i64 = 200;
 const MAX_PARENT_DEPTH: usize = 64;
+/// W1 跨域关联只允许公共事项与已登记资源；不把任意文件路径塞进关联表。
+const LINK_TARGET_KINDS: &[&str] = &["item", "asset"];
+const MAX_ROLE_CHARS: usize = 80;
 
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
@@ -206,6 +262,37 @@ pub struct GameContentDetail {
     pub children: Vec<GameContentObject>,
 }
 
+/// 对象→公共事项或已登记资源的跨域关联（W1）。
+///
+/// 目标由数据库复合外键保证同项目且存在；`targetStatus` 对事项返回事项状态，
+/// 对资源返回 `available` / `missing` / `unknown`（相对引用无法安全探测时为 unknown）。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentLink {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub target_kind: String,
+    pub target_id: String,
+    pub target_title: String,
+    /// 事项阶段；资源类型（image/model/...）。
+    pub target_subtitle: String,
+    pub target_status: String,
+    /// 资源登记路径；事项为空。只用于展示，不作为新的文件身份。
+    pub target_path: String,
+    pub role: String,
+    pub note: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentLinkList {
+    pub links: Vec<GameContentLink>,
+    pub total: i64,
+}
+
 // ── 输入模型 ────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -253,6 +340,17 @@ pub struct GameContentRelationInput {
     pub source_object_id: String,
     pub target_object_id: String,
     pub relation_type: String,
+    pub note: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentLinkInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub target_kind: String,
+    pub target_id: String,
+    pub role: Option<String>,
     pub note: Option<String>,
 }
 
@@ -1123,6 +1221,321 @@ pub fn game_content_relation_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     })
 }
 
+// ── W1：对象 ↔ 公共事项 / 已登记资源 ──────────────────────────────────────
+
+fn ensure_object_exists(conn: &Connection, project_id: &str, object_id: &str) -> AppResult<()> {
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM game_content_objects WHERE id = ?1 AND project_id = ?2)",
+        params![object_id, project_id],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Err(AppError::NotFound(format!(
+            "内容对象不存在或不属于当前项目: {object_id}"
+        )));
+    }
+    Ok(())
+}
+
+/// 关联写入只允许未归档对象；归档对象与归档项目一样只读。
+fn ensure_object_linkable(conn: &Connection, project_id: &str, object_id: &str) -> AppResult<()> {
+    let lifecycle: Option<String> = conn
+        .query_row(
+            "SELECT lifecycle_status FROM game_content_objects
+             WHERE id = ?1 AND project_id = ?2",
+            params![object_id, project_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match lifecycle.as_deref() {
+        None => Err(AppError::NotFound(format!(
+            "内容对象不存在或不属于当前项目: {object_id}"
+        ))),
+        Some("archived") => Err(AppError::Validation(
+            "对象已归档，只读；恢复为草稿后才能修改关联".into(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// 关联目标必须与对象同项目。事项/资源各自已有稳定 ID，不复制其名称或路径。
+fn ensure_link_target(
+    conn: &Connection,
+    project_id: &str,
+    target_kind: &str,
+    target_id: &str,
+) -> AppResult<()> {
+    let (table, label) = match target_kind {
+        "item" => ("workspace_items", "关联事项"),
+        "asset" => ("game_assets", "关联资源"),
+        _ => {
+            return Err(AppError::Validation(format!(
+                "关联目标类型非法: {target_kind}"
+            )))
+        }
+    };
+    let owner: Option<String> = conn
+        .query_row(
+            &format!("SELECT project_id FROM {table} WHERE id = ?1"),
+            params![target_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match owner {
+        Some(owner) if owner == project_id => Ok(()),
+        Some(_) => Err(AppError::Validation(format!("{label}不属于当前项目"))),
+        None => Err(AppError::NotFound(format!("{label}不存在: {target_id}"))),
+    }
+}
+
+fn asset_path_status(path: &str) -> &'static str {
+    let path = Path::new(path);
+    if !path.is_absolute() {
+        // 相对引用只在桌面读取时按项目根解析；这里不擅自按应用目录猜测。
+        "unknown"
+    } else if path.exists() {
+        "available"
+    } else {
+        "missing"
+    }
+}
+
+fn map_item_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentLink> {
+    Ok(GameContentLink {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        target_kind: row.get(3)?,
+        target_id: row.get(4)?,
+        target_title: row.get(5)?,
+        target_subtitle: row.get(6)?,
+        target_status: row.get(7)?,
+        target_path: row.get(8)?,
+        role: row.get(9)?,
+        note: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+fn map_asset_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentLink> {
+    let path: String = row.get(8)?;
+    Ok(GameContentLink {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        target_kind: row.get(3)?,
+        target_id: row.get(4)?,
+        target_title: row.get(5)?,
+        target_subtitle: row.get(6)?,
+        target_status: asset_path_status(&path).to_string(),
+        target_path: path,
+        role: row.get(9)?,
+        note: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+const ITEM_LINK_SELECT: &str = "SELECT l.id, l.project_id, l.object_id, 'item', l.item_id,
+        i.title, COALESCE(i.stage, ''), i.status, '',
+        l.role, l.note, l.created_at, l.updated_at
+ FROM game_content_item_links l
+ JOIN workspace_items i ON i.id = l.item_id AND i.project_id = l.project_id";
+
+const ASSET_LINK_SELECT: &str = "SELECT l.id, l.project_id, l.object_id, 'asset', l.asset_id,
+        a.name, a.kind, '', a.path,
+        l.role, l.note, l.created_at, l.updated_at
+ FROM game_content_asset_links l
+ JOIN game_assets a ON a.id = l.asset_id AND a.project_id = l.project_id";
+
+fn link_by_target(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    target_kind: &str,
+    target_id: &str,
+) -> AppResult<Option<GameContentLink>> {
+    match target_kind {
+        "item" => conn
+            .query_row(
+                &format!(
+                    "{ITEM_LINK_SELECT}
+                     WHERE l.project_id = ?1 AND l.object_id = ?2 AND l.item_id = ?3
+                     LIMIT 1"
+                ),
+                params![project_id, object_id, target_id],
+                map_item_link,
+            )
+            .optional()
+            .map_err(AppError::from),
+        "asset" => conn
+            .query_row(
+                &format!(
+                    "{ASSET_LINK_SELECT}
+                     WHERE l.project_id = ?1 AND l.object_id = ?2 AND l.asset_id = ?3
+                     LIMIT 1"
+                ),
+                params![project_id, object_id, target_id],
+                map_asset_link,
+            )
+            .optional()
+            .map_err(AppError::from),
+        _ => Err(AppError::Validation(format!(
+            "关联目标类型非法: {target_kind}"
+        ))),
+    }
+}
+
+fn query_links(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    limit: i64,
+    offset: i64,
+) -> AppResult<Vec<GameContentLink>> {
+    let sql = format!(
+        "SELECT * FROM (
+            {ITEM_LINK_SELECT}
+            WHERE l.project_id = ?1 AND l.object_id = ?2
+         UNION ALL
+            {ASSET_LINK_SELECT}
+            WHERE l.project_id = ?1 AND l.object_id = ?2
+         )
+         ORDER BY created_at DESC, id
+         LIMIT ?3 OFFSET ?4"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![project_id, object_id, limit, offset], |row| {
+        let kind: String = row.get(3)?;
+        if kind == "asset" {
+            map_asset_link(row)
+        } else {
+            map_item_link(row)
+        }
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+pub fn game_content_link_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentLinkList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit.unwrap_or(50).clamp(1, MAX_LIST_ROWS);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            "SELECT
+               (SELECT COUNT(*) FROM game_content_item_links
+                WHERE project_id = ?1 AND object_id = ?2)
+             + (SELECT COUNT(*) FROM game_content_asset_links
+                WHERE project_id = ?1 AND object_id = ?2)",
+            params![project_id, object_id],
+            |r| r.get(0),
+        )?;
+        let links = query_links(conn, &project_id, &object_id, limit, offset)?;
+        Ok(GameContentLinkList { links, total })
+    })
+}
+
+pub fn game_content_link_create_impl(
+    db: &Db,
+    input: GameContentLinkInput,
+) -> AppResult<GameContentLink> {
+    db.with_transaction(|conn| {
+        let project_id = input.project_id.trim().to_string();
+        let object_id = input.object_id.trim().to_string();
+        let target_id = input.target_id.trim().to_string();
+        if project_id.is_empty() || object_id.is_empty() || target_id.is_empty() {
+            return Err(AppError::Validation("项目、对象与关联目标不能为空".into()));
+        }
+        let target_kind = clean_enum(&input.target_kind, "关联目标类型", LINK_TARGET_KINDS)?;
+        let role = clean_text(input.role, "关联角色", MAX_ROLE_CHARS, false)?;
+        let note = clean_text(input.note, "关联备注", MAX_NOTE_CHARS, false)?;
+
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        ensure_link_target(conn, &project_id, &target_kind, &target_id)?;
+
+        let (table, key_column, unique_columns) = match target_kind.as_str() {
+            "item" => (
+                "game_content_item_links",
+                "item_id",
+                "project_id, object_id, item_id",
+            ),
+            "asset" => (
+                "game_content_asset_links",
+                "asset_id",
+                "project_id, object_id, asset_id",
+            ),
+            _ => unreachable!("target_kind 已由 clean_enum 校验"),
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        // 相同的对象+目标重复提交不产生第二条关联；已有行原样返回，不覆盖角色/备注。
+        conn.execute(
+            &format!(
+                "INSERT INTO {table}
+                 (id, project_id, object_id, {key_column}, role, note, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+                 ON CONFLICT({unique_columns}) DO NOTHING"
+            ),
+            params![id, project_id, object_id, target_id, role, note, now],
+        )?;
+        link_by_target(conn, &project_id, &object_id, &target_kind, &target_id)?
+            .ok_or_else(|| AppError::NotFound("关联写入后读取失败".into()))
+    })
+}
+
+pub fn game_content_link_delete_impl(db: &Db, id: &str) -> AppResult<()> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(AppError::Validation("关联 ID 不能为空".into()));
+    }
+    db.with_transaction(|conn| {
+        let item_owner: Option<(String, String)> = conn
+            .query_row(
+                "SELECT project_id, object_id FROM game_content_item_links WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let (project_id, object_id, table) = if let Some((project, object)) = item_owner {
+            (project, object, "game_content_item_links")
+        } else {
+            let asset_owner: Option<(String, String)> = conn
+                .query_row(
+                    "SELECT project_id, object_id FROM game_content_asset_links WHERE id = ?1",
+                    params![id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let (project, object) =
+                asset_owner.ok_or_else(|| AppError::NotFound(format!("关联不存在: {id}")))?;
+            (project, object, "game_content_asset_links")
+        };
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        // 只删关联行；事项、资源登记与外部文件都不受影响。
+        conn.execute(&format!("DELETE FROM {table} WHERE id = ?1"), params![id])?;
+        Ok(())
+    })
+}
+
 // ── 薄命令 ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -1182,13 +1595,42 @@ pub fn game_content_relation_delete(db: State<'_, Arc<Db>>, id: String) -> AppRe
     game_content_relation_delete_impl(&db, &id)
 }
 
+#[tauri::command]
+pub fn game_content_link_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentLinkList> {
+    game_content_link_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_link_create(
+    db: State<'_, Arc<Db>>,
+    input: GameContentLinkInput,
+) -> AppResult<GameContentLink> {
+    game_content_link_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_link_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+    game_content_link_delete_impl(&db, &id)
+}
+
 // ── 测试 ──────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::backup::BACKUP_TABLES;
+    use crate::commands::backup::{
+        read_bundle, write_bundle, BackupKind, BackupSources, BACKUP_TABLES,
+    };
+    use crate::commands::data::{import_parsed_with, validate_bundle, ImportOptions};
+    use crate::commands::game_workspace::{game_asset_list_impl, game_asset_save_impl};
     use crate::commands::project_workspace::{
+        workspace_item_list_impl, workspace_item_save_impl, workspace_project_delete_impl,
         workspace_project_save_impl, workspace_project_set_status_impl, WorkspaceProject,
     };
 
@@ -1231,6 +1673,66 @@ mod tests {
             relation_type: relation.to_string(),
             note: None,
         }
+    }
+
+    fn link_input(
+        project_id: &str,
+        object_id: &str,
+        target_kind: &str,
+        target_id: &str,
+        role: Option<&str>,
+    ) -> GameContentLinkInput {
+        GameContentLinkInput {
+            project_id: project_id.to_string(),
+            object_id: object_id.to_string(),
+            target_kind: target_kind.to_string(),
+            target_id: target_id.to_string(),
+            role: role.map(|value| value.to_string()),
+            note: None,
+        }
+    }
+
+    fn make_item(
+        db: &Db,
+        project_id: &str,
+        title: &str,
+    ) -> crate::commands::project_workspace::WorkspaceItem {
+        workspace_item_save_impl(
+            db,
+            None,
+            project_id.to_string(),
+            None,
+            title.to_string(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("创建事项")
+    }
+
+    fn make_asset(
+        db: &Db,
+        project_id: &str,
+        path: &std::path::Path,
+    ) -> crate::commands::game_workspace::GameAsset {
+        game_asset_save_impl(
+            db,
+            None,
+            project_id.to_string(),
+            "image".to_string(),
+            "关联截图".to_string(),
+            path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .expect("登记资源")
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("td-game-w1-{}-{}", tag, uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
@@ -1523,14 +2025,249 @@ mod tests {
     }
 
     #[test]
-    fn migration_v101_creates_tables_and_registers_backup() {
+    fn content_links_bind_items_and_assets_idempotently() {
         let db = memdb();
-        let version: i64 = db
+        let project = make_project(&db, "关联项目", "game");
+        let object =
+            game_content_save_impl(&db, save_input(&project.id, "mechanic", "闪避机制")).unwrap();
+        let item = make_item(&db, &project.id, "程序：闪避判定");
+        let path = std::env::temp_dir().join(format!("task-dock-w1-{}.png", uuid::Uuid::new_v4()));
+        std::fs::write(&path, b"w1-link-fixture").unwrap();
+        let asset = make_asset(&db, &project.id, &path);
+
+        let item_link = game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, Some("程序")),
+        )
+        .unwrap();
+        assert_eq!(item_link.target_kind, "item");
+        assert_eq!(item_link.target_title, "程序：闪避判定");
+        assert_eq!(item_link.target_status, "todo");
+        assert_eq!(item_link.role, "程序");
+
+        // 相同对象+目标重复提交：返回已有行，不新增第二条，也不覆盖原角色。
+        let duplicate = game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, Some("动画")),
+        )
+        .unwrap();
+        assert_eq!(duplicate.id, item_link.id);
+        assert_eq!(duplicate.role, "程序");
+
+        let asset_link = game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "asset", &asset.id, Some("参考")),
+        )
+        .unwrap();
+        assert_eq!(asset_link.target_title, "关联截图");
+        assert_eq!(asset_link.target_status, "available");
+        assert_eq!(asset_link.target_path, path.to_string_lossy());
+
+        let all = game_content_link_list_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(all.total, 2);
+        assert_eq!(all.links.len(), 2);
+
+        let page =
+            game_content_link_list_impl(&db, &project.id, &object.id, Some(1), Some(1)).unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.links.len(), 1);
+
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn content_link_rejects_cross_project_archived_and_missing_targets() {
+        let db = memdb();
+        let project_a = make_project(&db, "关联 A", "game");
+        let project_b = make_project(&db, "关联 B", "game");
+        let object_a =
+            game_content_save_impl(&db, save_input(&project_a.id, "system", "战斗系统")).unwrap();
+        let item_b = make_item(&db, &project_b.id, "B 项目事项");
+        let path =
+            std::env::temp_dir().join(format!("task-dock-w1-cross-{}.png", uuid::Uuid::new_v4()));
+        let asset_b = make_asset(&db, &project_b.id, &path);
+
+        for (kind, target) in [("item", item_b.id.as_str()), ("asset", asset_b.id.as_str())] {
+            let cross = game_content_link_create_impl(
+                &db,
+                link_input(&project_a.id, &object_a.id, kind, target, None),
+            );
+            assert!(
+                matches!(cross, Err(AppError::Validation(_))),
+                "{kind} 跨项目关联必须拒绝"
+            );
+        }
+
+        let missing = game_content_link_create_impl(
+            &db,
+            link_input(&project_a.id, &object_a.id, "item", "missing-item", None),
+        );
+        assert!(matches!(missing, Err(AppError::NotFound(_))));
+
+        // 对象归档后，即使项目仍为 active 也不能新增关联。
+        let object_b =
+            game_content_save_impl(&db, save_input(&project_b.id, "level", "归档关卡")).unwrap();
+        game_content_set_lifecycle_impl(&db, &object_b.id, true, 1).unwrap();
+        let archived_object_link = game_content_link_create_impl(
+            &db,
+            link_input(&project_b.id, &object_b.id, "item", &item_b.id, None),
+        );
+        assert!(matches!(archived_object_link, Err(AppError::Validation(_))));
+
+        // 归档项目只读，但已有对象仍可读取（空关联列表）。
+        workspace_project_set_status_impl(&db, &project_b.id, "archived".into()).unwrap();
+        let archived_project_link = game_content_link_create_impl(
+            &db,
+            link_input(&project_b.id, &object_b.id, "item", &item_b.id, None),
+        );
+        assert!(matches!(
+            archived_project_link,
+            Err(AppError::Validation(_))
+        ));
+        let read =
+            game_content_link_list_impl(&db, &project_b.id, &object_b.id, None, None).unwrap();
+        assert_eq!(read.total, 0);
+
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn content_link_unlink_keeps_entities_and_external_file() {
+        let db = memdb();
+        let project = make_project(&db, "解除关联项目", "game");
+        let object =
+            game_content_save_impl(&db, save_input(&project.id, "level", "灰盒关卡")).unwrap();
+        let item = make_item(&db, &project.id, "关卡搭建");
+        let path =
+            std::env::temp_dir().join(format!("task-dock-w1-unlink-{}.png", uuid::Uuid::new_v4()));
+        std::fs::write(&path, b"keep-me").unwrap();
+        let asset = make_asset(&db, &project.id, &path);
+
+        let item_link = game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, None),
+        )
+        .unwrap();
+        let asset_link = game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "asset", &asset.id, None),
+        )
+        .unwrap();
+
+        game_content_link_delete_impl(&db, &item_link.id).unwrap();
+        game_content_link_delete_impl(&db, &asset_link.id).unwrap();
+
+        // 解除关联不删除事项、资源登记或外部文件；对象本身仍存在。
+        assert_eq!(workspace_item_list_impl(&db, &project.id).unwrap().len(), 1);
+        assert_eq!(game_asset_list_impl(&db, &project.id).unwrap().len(), 1);
+        assert!(path.exists(), "解除关联不得删除外部文件");
+        assert!(game_content_get_impl(&db, &object.id).is_ok());
+        let remaining =
+            game_content_link_list_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(remaining.total, 0);
+
+        // 删除事项/资源登记只级联删关联，不级联删内容对象。
+        game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, None),
+        )
+        .unwrap();
+        crate::commands::project_workspace::workspace_item_delete_impl(&db, &item.id).unwrap();
+        let after_item_delete =
+            game_content_link_list_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(after_item_delete.total, 0);
+        assert!(game_content_get_impl(&db, &object.id).is_ok());
+
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn content_links_roundtrip_in_full_and_quick_backup() {
+        let db = memdb();
+        let project = make_project(&db, "关联备份项目", "game");
+        let object =
+            game_content_save_impl(&db, save_input(&project.id, "mechanic", "格挡机制")).unwrap();
+        let item = make_item(&db, &project.id, "动画：格挡姿态");
+        let path =
+            std::env::temp_dir().join(format!("task-dock-w1-backup-{}.png", uuid::Uuid::new_v4()));
+        let asset = make_asset(&db, &project.id, &path);
+        game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, Some("动画")),
+        )
+        .unwrap();
+        game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "asset", &asset.id, None),
+        )
+        .unwrap();
+
+        for kind in [BackupKind::Full, BackupKind::Quick] {
+            let dir = temp_dir("links");
+            let target = dir.join("backup.json");
+            write_bundle(&db, BackupSources::default(), &target, kind).unwrap();
+            let read = read_bundle(&target, &dir.join("staging")).unwrap();
+            let dst = memdb();
+            let parsed = validate_bundle(&dst, &read.data, &read.rows_dir).unwrap();
+            import_parsed_with(
+                &dst,
+                parsed,
+                &ImportOptions {
+                    allow_extended: true,
+                    commit_marker: None,
+                },
+            )
+            .unwrap();
+
+            let restored =
+                game_content_link_list_impl(&dst, &project.id, &object.id, None, None).unwrap();
+            assert_eq!(restored.total, 2, "{kind:?} 关联丢失");
+            let restored_item = restored
+                .links
+                .iter()
+                .find(|row| row.target_kind == "item")
+                .expect("事项关联");
+            assert_eq!(restored_item.target_title, "动画：格挡姿态");
+            assert_eq!(restored_item.role, "动画");
+            assert!(restored.links.iter().any(|row| row.target_kind == "asset"));
+
+            let violations: i64 = dst
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT COUNT(*) FROM pragma_foreign_key_check",
+                        [],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(violations, 0, "{kind:?} 恢复后外键存在违例");
+            std::fs::remove_dir_all(dir).ok();
+        }
+
+        // 删除项目只级联两张关联表，不残留外部文件引用之外的业务数据。
+        workspace_project_delete_impl(&db, &project.id).unwrap();
+        let counts: (i64, i64) = db
             .with_read(|conn| {
-                Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+                Ok((
+                    conn.query_row("SELECT COUNT(*) FROM game_content_item_links", [], |r| {
+                        r.get(0)
+                    })?,
+                    conn.query_row("SELECT COUNT(*) FROM game_content_asset_links", [], |r| {
+                        r.get(0)
+                    })?,
+                ))
             })
             .unwrap();
-        assert_eq!(version, 101);
+        assert_eq!(counts, (0, 0));
+    }
+
+    #[test]
+    fn migration_v104_creates_tables_and_registers_backup() {
+        let db = memdb();
+        let version: i64 = db
+            .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(version, 104);
 
         for table in [
             "game_content_objects",
@@ -1538,6 +2275,8 @@ mod tests {
             "game_systems",
             "game_mechanics",
             "game_levels",
+            "game_content_item_links",
+            "game_content_asset_links",
         ] {
             let exists: bool = db
                 .with_read(|conn| {

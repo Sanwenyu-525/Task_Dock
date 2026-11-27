@@ -2182,6 +2182,10 @@ pub fn run() {
             commands::game_content::game_content_relation_list,
             commands::game_content::game_content_relation_create,
             commands::game_content::game_content_relation_delete,
+            // 游戏内容对象 W1（v104）：对象↔公共事项 / 已登记资源
+            commands::game_content::game_content_link_list,
+            commands::game_content::game_content_link_create,
+            commands::game_content::game_content_link_delete,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

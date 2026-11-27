@@ -25,29 +25,41 @@ import EmptyState from "../../../components/ui/EmptyState";
 import Select from "../../../components/ui/Select";
 import "./game-content.css";
 import { errorMessage } from "../../../lib/errors";
+import type { WorkspaceItem } from "../../../lib/bridge";
 import {
+  gameAssetList,
   gameContentGet,
+  gameContentLinkCreate,
+  gameContentLinkDelete,
+  gameContentLinkList,
   gameContentList,
   gameContentRelationCreate,
   gameContentRelationDelete,
   gameContentSave,
   gameContentSetLifecycle,
+  workspaceItemList,
 } from "./ipc";
 import {
   GAME_CONTENT_FIELD_GROUPS,
   GAME_CONTENT_LIFECYCLES,
+  GAME_CONTENT_LINK_KINDS,
   GAME_CONTENT_RELATIONS,
   GAME_CONTENT_TYPES,
+  assetKindLabel,
   gameContentLifecycleLabel,
   gameContentRelationLabel,
   gameContentTypeLabel,
+  type GameAsset,
   type GameContentDetail,
   type GameContentFields,
   type GameContentLifecycle,
+  type GameContentLink,
+  type GameContentLinkTargetKind,
   type GameContentObject,
   type GameContentObjectType,
   type GameContentRelationType,
 } from "./types";
+import { itemStatusLabel } from "./common";
 
 export interface GameContentDialogProps {
   open: boolean;
@@ -114,6 +126,13 @@ function formFromObject(object: GameContentObject): ContentForm {
   };
 }
 
+function linkStatusText(link: GameContentLink): string {
+  if (link.targetKind === "item") return itemStatusLabel(link.targetStatus);
+  if (link.targetStatus === "available") return "文件存在";
+  if (link.targetStatus === "missing") return "文件缺失";
+  return "文件状态未知";
+}
+
 export default function GameContentDialog({
   open,
   onClose,
@@ -146,8 +165,24 @@ export default function GameContentDialog({
   const [relationTarget, setRelationTarget] = useState("");
   const [pendingArchive, setPendingArchive] = useState<GameContentObject | null>(null);
 
+  // W1：关联目标数据来自既有事项与资源服务；不复制第二套事实。
+  const [items, setItems] = useState<WorkspaceItem[]>([]);
+  const [assets, setAssets] = useState<GameAsset[]>([]);
+  const [linkTargetsLoading, setLinkTargetsLoading] = useState(false);
+  const [linkTargetsError, setLinkTargetsError] = useState<string | null>(null);
+  const [links, setLinks] = useState<GameContentLink[]>([]);
+  const [linkTotal, setLinkTotal] = useState(0);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [linksError, setLinksError] = useState<string | null>(null);
+  const [linkToken, setLinkToken] = useState(0);
+  const [linkKind, setLinkKind] = useState<GameContentLinkTargetKind>("item");
+  const [linkTarget, setLinkTarget] = useState("");
+  const [linkRole, setLinkRole] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+
   const refreshList = useCallback(() => setListToken((n) => n + 1), []);
   const refreshDetail = useCallback(() => setDetailToken((n) => n + 1), []);
+  const refreshLinks = useCallback(() => setLinkToken((n) => n + 1), []);
 
   useEffect(() => {
     if (!open) {
@@ -161,6 +196,15 @@ export default function GameContentDialog({
       setKeyword("");
       setQuery("");
       setTypeFilter("");
+      setItems([]);
+      setAssets([]);
+      setLinkTargetsError(null);
+      setLinks([]);
+      setLinkTotal(0);
+      setLinksError(null);
+      setLinkKind("item");
+      setLinkTarget("");
+      setLinkRole("");
       return;
     }
   }, [open]);
@@ -195,6 +239,32 @@ export default function GameContentDialog({
     };
   }, [open, projectId, typeFilter, query, listToken]);
 
+  // 关联目标直接读既有事项与资源登记；资源路径存在性由资源服务返回，不在前端猜测。
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setLinkTargetsLoading(true);
+    setLinkTargetsError(null);
+    Promise.all([workspaceItemList(projectId), gameAssetList(projectId)])
+      .then(([itemRes, assetRes]) => {
+        if (cancelled) return;
+        setItems(itemRes.items);
+        setAssets(assetRes.assets);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setItems([]);
+        setAssets([]);
+        setLinkTargetsError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setLinkTargetsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, projectId]);
+
   useEffect(() => {
     if (!open || !selectedId) {
       setDetail(null);
@@ -221,6 +291,36 @@ export default function GameContentDialog({
     };
   }, [open, selectedId, detailToken]);
 
+  useEffect(() => {
+    if (!open || !selectedId) {
+      setLinks([]);
+      setLinkTotal(0);
+      setLinksError(null);
+      return;
+    }
+    let cancelled = false;
+    setLinksLoading(true);
+    setLinksError(null);
+    gameContentLinkList({ projectId, objectId: selectedId, limit: 100 })
+      .then((res) => {
+        if (cancelled) return;
+        setLinks(res.links);
+        setLinkTotal(res.total);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setLinks([]);
+        setLinkTotal(0);
+        setLinksError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setLinksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, projectId, selectedId, linkToken]);
+
   const parentOptions = useMemo(() => {
     // M0 只有「系统包含机制」一种父子组合，父级候选只列系统对象。
     return objects
@@ -237,6 +337,26 @@ export default function GameContentDialog({
         label: `${row.name}（${gameContentTypeLabel(row.objectType)}）`,
       }));
   }, [objects, detail, selectedId]);
+
+  const linkTargetOptions = useMemo(() => {
+    const linked = new Set(
+      links.filter((row) => row.targetKind === linkKind).map((row) => row.targetId),
+    );
+    if (linkKind === "item") {
+      return items.map((item) => ({
+        value: item.id,
+        label: `${item.title}${item.stage ? ` · ${item.stage}` : ""}`,
+        hint: itemStatusLabel(item.status),
+        disabled: linked.has(item.id),
+      }));
+    }
+    return assets.map((asset) => ({
+      value: asset.id,
+      label: `${asset.name}（${assetKindLabel(asset.kind)}）`,
+      hint: asset.pathExists ? "文件存在" : "文件缺失",
+      disabled: linked.has(asset.id),
+    }));
+  }, [assets, items, linkKind, links]);
 
   async function handleSave() {
     if (!form) return;
@@ -345,6 +465,54 @@ export default function GameContentDialog({
     }
   }
 
+  async function handleCreateLink() {
+    if (!detail || !linkTarget) {
+      setActionError("请选择要关联的事项或资源");
+      return;
+    }
+    setLinkBusy(true);
+    setActionError(null);
+    try {
+      await gameContentLinkCreate({
+        projectId,
+        objectId: detail.object.id,
+        targetKind: linkKind,
+        targetId: linkTarget,
+        role: linkRole.trim() || null,
+      });
+      // 成功后清空目标；失败时保留输入，便于修正后重试。
+      setLinkTarget("");
+      setLinkRole("");
+      refreshLinks();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  async function handleDeleteLink(id: string) {
+    setLinkBusy(true);
+    setActionError(null);
+    try {
+      await gameContentLinkDelete(id);
+      refreshLinks();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  function openDetail(objectId: string) {
+    setSelectedId(objectId);
+    setForm(null);
+    setActionError(null);
+    setLinkKind("item");
+    setLinkTarget("");
+    setLinkRole("");
+  }
+
   function openCreate() {
     setSelectedId(null);
     setDetail(null);
@@ -422,11 +590,7 @@ export default function GameContentDialog({
                 type="button"
                 className="gc-row"
                 data-testid="game-content-row"
-                onClick={() => {
-                  setSelectedId(row.id);
-                  setForm(null);
-                  setActionError(null);
-                }}
+                onClick={() => openDetail(row.id)}
               >
                 <span className={`gc-type gc-type--${row.objectType}`}>
                   {gameContentTypeLabel(row.objectType)}
@@ -597,6 +761,134 @@ export default function GameContentDialog({
     </div>
   ) : null;
 
+  const canWriteLinks =
+    !readonly && detail !== null && detail.object.lifecycleStatus !== "archived";
+
+  const linkSection = detail ? (
+    <section className="gc-section" aria-label="关联事项与文件">
+      <h4>
+        <Link2 size={14} /> 关联事项与文件
+        <span className="gc-muted">共 {linkTotal} 条</span>
+      </h4>
+
+      {linkTargetsError ? (
+        <div className="gc-alert" role="alert">
+          <AlertTriangle size={14} />
+          <span>关联候选加载失败：{linkTargetsError}</span>
+        </div>
+      ) : null}
+
+      {linksLoading ? (
+        <p className="gc-muted" role="status">正在加载关联…</p>
+      ) : linksError ? (
+        <div className="gc-alert" role="alert">
+          <AlertTriangle size={14} />
+          <span>{linksError}</span>
+          <button type="button" className="ws-btn ws-btn-quiet" onClick={refreshLinks}>
+            <RefreshCw size={13} /> 重试
+          </button>
+        </div>
+      ) : links.length === 0 ? (
+        <p className="gc-muted">还没有关联事项或资源；关联后可从对象反查公共事项与真实文件。</p>
+      ) : (
+        <ul className="gc-links" aria-label="关联事项与文件列表">
+          {links.map((link) => (
+            <li key={link.id} data-testid="game-content-link">
+              <span className="gc-type">
+                {link.targetKind === "item" ? "事项" : "资源"}
+              </span>
+              <span className="gc-link-main">
+                <strong>{link.targetTitle}</strong>
+                <span className="gc-muted">
+                  {link.targetKind === "item"
+                    ? [link.targetSubtitle, linkStatusText(link)].filter(Boolean).join(" · ")
+                    : [
+                        assetKindLabel(link.targetSubtitle),
+                        link.targetPath || "未登记路径",
+                        linkStatusText(link),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                </span>
+              </span>
+              {link.role ? <span className="gc-badge">{link.role}</span> : null}
+              {canWriteLinks ? (
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-quiet"
+                  aria-label="解除关联"
+                  onClick={() => void handleDeleteLink(link.id)}
+                  disabled={linkBusy}
+                >
+                  <Trash2 size={13} />
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canWriteLinks ? (
+        <>
+          <div className="gc-link-form">
+            <Select
+              ariaLabel="关联类型"
+              value={linkKind}
+              options={GAME_CONTENT_LINK_KINDS.map((item) => ({
+                value: item.value,
+                label: item.label,
+              }))}
+              onChange={(value) => {
+                setLinkKind(value as GameContentLinkTargetKind);
+                setLinkTarget("");
+              }}
+              size="sm"
+            />
+            <Select
+              ariaLabel="关联目标"
+              value={linkTarget || null}
+              options={linkTargetOptions}
+              placeholder={linkKind === "item" ? "选择制作事项" : "选择已登记资源"}
+              onChange={setLinkTarget}
+              size="sm"
+            />
+            <input
+              className="gc-link-role"
+              value={linkRole}
+              maxLength={80}
+              aria-label="关联角色"
+              placeholder="关联角色（可选）"
+              onChange={(event) => setLinkRole(event.target.value)}
+            />
+            <button
+              type="button"
+              className="ws-btn"
+              onClick={() => void handleCreateLink()}
+              disabled={linkBusy || !linkTarget}
+            >
+              添加关联
+            </button>
+          </div>
+          {linkTargetsLoading ? (
+            <p className="gc-muted" role="status">正在加载可关联事项与资源…</p>
+          ) : linkTargetOptions.length === 0 ? (
+            <p className="gc-muted">
+              {linkKind === "item"
+                ? "暂无可关联的制作事项；事项在「制作事项」模块维护。"
+                : "暂无可关联的资源；先在「游戏资源」模块登记真实文件。"}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="gc-muted">
+          {readonly
+            ? "项目已归档，关联只读。"
+            : "对象已归档，恢复为草稿后才能修改关联。"}
+        </p>
+      )}
+    </section>
+  ) : null;
+
   const detailBody = detail ? (
     <div className="gc-detail" aria-label="内容对象详情">
       <div className="gc-detail-head">
@@ -685,10 +977,7 @@ export default function GameContentDialog({
                 <button
                   type="button"
                   className="gc-link"
-                  onClick={() => {
-                    setSelectedId(child.id);
-                    setForm(null);
-                  }}
+                  onClick={() => openDetail(child.id)}
                 >
                   {child.name}
                 </button>
@@ -768,6 +1057,8 @@ export default function GameContentDialog({
           </div>
         ) : null}
       </section>
+
+      {linkSection}
     </div>
   ) : null;
 

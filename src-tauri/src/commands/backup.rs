@@ -218,6 +218,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_mechanics",
     "game_levels",
     "game_content_edges",
+    // 游戏内容对象 W1（v104）：对象↔公共事项 / 已登记资源；目标删除只级联删关联。
+    "game_content_item_links",
+    "game_content_asset_links",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -958,6 +961,28 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         648,
         &["game_content_objects"],
+        true
+    ),
+    // 游戏内容对象 W1（v104）：对象↔事项 / 对象↔已登记资源；
+    // 目标表已在前，恢复时先插入关联父行再插关联。
+    rule!(
+        "game_content_item_links",
+        "core",
+        "all",
+        662,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "workspace_items"
+        ],
+        true
+    ),
+    rule!(
+        "game_content_asset_links",
+        "core",
+        "all",
+        664,
+        &["workspace_projects", "game_content_objects", "game_assets"],
         true
     ),
     rule!(

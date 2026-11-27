@@ -12,6 +12,9 @@ import type {
   GameContentEdge,
   GameContentFields,
   GameContentLifecycle,
+  GameContentLink,
+  GameContentLinkList,
+  GameContentLinkTargetKind,
   GameContentList,
   GameContentObject,
   GameContentObjectType,
@@ -266,6 +269,45 @@ export function gameContentRelationCreate(input: {
 
 export function gameContentRelationDelete(id: string) {
   return creativeInvoke<null>("game_content_relation_delete", { id });
+}
+
+/** 对象详情关联列表：只返回该对象在当前项目内的关联，分页上限由后端约束。 */
+export function gameContentLinkList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number | null;
+  offset?: number | null;
+}) {
+  return creativeInvoke<GameContentLinkList>("game_content_link_list", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    limit: input.limit ?? null,
+    offset: input.offset ?? null,
+  });
+}
+
+export function gameContentLinkCreate(input: {
+  projectId: string;
+  objectId: string;
+  targetKind: GameContentLinkTargetKind;
+  targetId: string;
+  role?: string | null;
+  note?: string | null;
+}) {
+  return creativeInvoke<GameContentLink>("game_content_link_create", {
+    input: {
+      projectId: input.projectId,
+      objectId: input.objectId,
+      targetKind: input.targetKind,
+      targetId: input.targetId,
+      role: input.role ?? null,
+      note: input.note ?? null,
+    },
+  });
+}
+
+export function gameContentLinkDelete(id: string) {
+  return creativeInvoke<null>("game_content_link_delete", { id });
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────
