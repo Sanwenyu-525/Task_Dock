@@ -209,7 +209,7 @@ npm run dev:head -- --prepare-only   # 只准备 Worktree/构建目录，不启�
 | Worktree | `<仓库同级>/<仓库名>-worktrees/dev-head` | 由 `scripts/worktree-guard.mjs create --link-node-modules` 创建，每次对齐到 `HEAD`；有未提交改动时拒绝切换 |
 | 构建目录 | `src-tauri/target-dev-head` | 独立 `CARGO_TARGET_DIR`，已通过 `build-guard register` 登记 |
 | 数据目录 | `tmp/debug/dev-head`（含 `webview2/`） | `TASK_DOCK_DATA_DIR` + `WEBVIEW2_USER_DATA_FOLDER`，与默认 dev 实例身份不同 |
-| Vite 端口 | 默认 1420，被占用时自动向后避让 | 由槽位内的 `dev-launch` 决定 |
+| Vite 端口 | 固定 1425（`TASKDOCK_DEV_PORT` 可覆盖；被占用时向后避让） | 避开默认 1420——那是共享工作树里每个 dev 会话的争抢点，槽位被抢会导致 `beforeDevCommand` 直接非零退出 |
 
 槽位是**当前提交**的快照：没提交的改动不会出现，别人新提交后下一次启动会自动切过去并增量重编译。
 首次启动需要约 10 GB 构建空间；该目录闲置后可用
