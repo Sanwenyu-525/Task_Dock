@@ -12,7 +12,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +81,50 @@ export function needsCheckout(entry, head) {
   return String(entry.head ?? "").toLowerCase() !== String(head ?? "").toLowerCase();
 }
 
+/**
+ * 依赖清单是否等价（纯函数）：worktree-guard 按字节比较，主仓库的工作区文件常是 LF、
+ * Worktree 从 git 检出的是 CRLF，同一份清单会被判成不同；这里按行尾归一化后再比。
+ */
+export function sameManifest(left, right) {
+  if (left === null || right === null) return false;
+  const normalize = (text) => String(text).replace(/\r\n/g, "\n");
+  return normalize(left) === normalize(right);
+}
+
+function readFileOrNull(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 槽位的 node_modules：优先用 worktree-guard 建的共享联接点；它因为行尾差异拒建时，
+ * 只有清单（package.json / package-lock.json）归一化后完全一致才由本脚本补建联接点，
+ * 不一致就报错，让用户自己在槽位内 npm ci。
+ */
+function ensureNodeModules(paths) {
+  const link = path.join(paths.worktree, "node_modules");
+  if (existsSync(link)) return;
+  const source = path.join(REPO_ROOT, "node_modules");
+  if (!existsSync(source)) {
+    throw new Error(`主仓库没有 node_modules（${source}），请先在主仓库执行 npm ci`);
+  }
+  for (const name of ["package.json", "package-lock.json"]) {
+    const fromMain = readFileOrNull(path.join(REPO_ROOT, name));
+    const fromSlot = readFileOrNull(path.join(paths.worktree, name));
+    if (!sameManifest(fromMain, fromSlot)) {
+      throw new Error(
+        `槽位的 ${name} 与主仓库不一致（依赖清单不同），拒绝共享 node_modules。\n` +
+        `请在槽位内独立安装：cd "${paths.worktree}" && npm ci`,
+      );
+    }
+  }
+  symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
+  console.log(`[dev-slot] 已共享主仓库 node_modules（清单一致，建立联接点）：${link}`);
+}
+
 function git(args, cwd = REPO_ROOT) {
   const run = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 60_000 });
   return { status: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "", error: run.error ?? null };
@@ -137,11 +181,14 @@ function ensureWorktree(paths, task, ref) {
   }
 
   if (!existsSync(path.join(paths.worktree, "node_modules"))) {
-    throw new Error(
-      `槽位缺少 node_modules（worktree-guard 只在依赖清单一致时建立共享 junction）。\n` +
-      `请在槽位内执行 npm ci，或先让主仓库 package.json / package-lock.json 与基准一致：\n` +
-      `  cd "${paths.worktree}" && npm ci`,
-    );
+    try {
+      ensureNodeModules(paths);
+    } catch (error) {
+      throw new Error(
+        `槽位缺少 node_modules：${error.message}\n` +
+        `（worktree-guard 只在依赖清单按字节完全一致时建立共享 junction；本脚本仅在归一化后一致时补建。）`,
+      );
+    }
   }
   return head;
 }

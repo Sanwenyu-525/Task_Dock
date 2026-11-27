@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { slotPaths, parseWorktreeList, findWorktree, needsCheckout } from "./dev-slot.mjs";
+import { slotPaths, parseWorktreeList, findWorktree, needsCheckout, sameManifest } from "./dev-slot.mjs";
 
 const REPO = path.resolve("D:/Develop/task_dock");
 
@@ -54,4 +54,12 @@ test("needsCheckout：提交一致时不再 checkout", () => {
 test("parseWorktreeList：空输入返回空数组", () => {
   assert.deepEqual(parseWorktreeList(""), []);
   assert.deepEqual(parseWorktreeList(null), []);
+});
+
+test("sameManifest：只有行尾差异时视为同一份依赖清单", () => {
+  const lf = '{\n  "name": "task-dock"\n}\n';
+  const crlf = lf.replace(/\n/g, "\r\n");
+  assert.equal(sameManifest(lf, crlf), true, "主仓库 LF / 槽位 CRLF 不能判成不一致");
+  assert.equal(sameManifest(lf, '{\n  "name": "other"\n}\n'), false);
+  assert.equal(sameManifest(lf, null), false);
 });
