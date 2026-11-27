@@ -43,6 +43,9 @@ export type CreativeModuleId =
   // 小说 Phase 3：人物弧光与关系阶段 / 伏笔与线索
   | "characterArcs"
   | "threads"
+  // 小说 Phase 4：正文版本 / 修订与审校
+  | "revisions"
+  | "review"
   // 游戏 G1
   | "assets"
   | "builds"

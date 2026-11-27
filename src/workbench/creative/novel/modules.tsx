@@ -7,6 +7,8 @@ import type { CreativeModuleMap } from "../types";
 import "./novel.css";
 import { CharacterArcPanel } from "./CharacterArcPanel";
 import { CharactersPanel } from "./CharactersPanel";
+import { ReviewPanel } from "./ReviewPanel";
+import { RevisionPanel } from "./RevisionPanel";
 import { ScenePlanningPanel } from "./ScenePlanningPanel";
 import { StoryPlanningPanel } from "./StoryPlanningPanel";
 import { StoryThreadPanel } from "./StoryThreadPanel";
@@ -21,4 +23,6 @@ export const NOVEL_CREATIVE_MODULES: CreativeModuleMap = {
   worldview: WorldviewPanel,
   characterArcs: CharacterArcPanel,
   threads: StoryThreadPanel,
+  revisions: RevisionPanel,
+  review: ReviewPanel,
 };

@@ -43,6 +43,9 @@ export type WorkspaceModuleId =
   // 小说 Phase 3：人物弧光与关系阶段 / 伏笔与线索
   | "characterArcs"
   | "threads"
+  // 小说 Phase 4：正文版本 / 修订与审校
+  | "revisions"
+  | "review"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -84,6 +87,8 @@ export type WorkspaceCapabilityId =
   | "novel.scenePlanning"
   | "novel.characterArcs"
   | "novel.storyThreads"
+  | "novel.revisions"
+  | "novel.review"
   | "novel.aiAssist"
   // 创作工作台五线（2026-11-16）追加的专业能力
   | "game.projectDetect"
@@ -341,6 +346,33 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     fallback:
       "章节写完或场景已写只提示检查，不自动标记已回收；实际回收必须由作者确认并保存",
     action: { kind: "module", target: "threads" },
+  },
+  "novel.revisions": {
+    id: "novel.revisions",
+    label: "正文版本",
+    summary:
+      "手动/里程碑快照、逐行对比与恢复；恢复前自动保留当前正文，旧版本不覆盖。",
+    state: "available",
+    provider: "novel_manuscript_revisions（v107）",
+    condition:
+      "小说项目；快照只对非空正文；恢复必须携带当前正文哈希；归档只读",
+    fallback:
+      "不做每次自动保存的全文快照，也不做版本物理删除/保留策略；行内稳定锚点与自动合并未接入",
+    action: { kind: "module", target: "revisions" },
+  },
+  "novel.review": {
+    id: "novel.review",
+    label: "修订与审校",
+    summary:
+      "审校轮次定义范围与维度；问题记录严重度、证据与建议，状态历史留痕，正文变化提示定位失效。",
+    state: "available",
+    provider:
+      "novel_review_rounds / novel_review_issues / novel_review_issue_history（v107）",
+    condition:
+      "小说项目；问题必须属于同项目轮次并符合轮次范围；状态变化必须填写原因；归档只读",
+    fallback:
+      "不做 AI 自动生成问题、不自动关单，也不做行内批注锚点；审校结论始终由作者确认",
+    action: { kind: "module", target: "review" },
   },
   "novel.characters": {
     id: "novel.characters",
@@ -614,11 +646,13 @@ const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-/** 小说项目（B1 + B2 + Phase 1/2/3）：正文/场景 → 故事规划/时间线 → 人物与弧光 → 世界观 → 线索 → 写作事项。 */
+/** 小说项目（B1 + B2 + Phase 1/2/3/4）：正文/场景 → 版本/审校 → 故事规划/时间线 → 人物与弧光 → 世界观 → 线索 → 写作事项。 */
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "manuscript", label: "正文" },
   { id: "scenePlanning", label: "场景" },
+  { id: "revisions", label: "版本" },
+  { id: "review", label: "修订与审校" },
   { id: "storyPlanning", label: "故事规划" },
   { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
@@ -631,9 +665,9 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 ];
 
 /**
- * 小说一级导航分组（2026-11-27，Phase 3 追加人物弧光与伏笔线索）：
- * 概览 / 写作工作台 / 故事规划 / 设定 / 推进 / 项目设置。
- * 弧光跟人物同组：弧光属于人物设定；线索跟时间线/企划同组：都是故事规划的一部分。
+ * 小说一级导航分组（2026-11-27，Phase 4 追加正文版本与修订审校）：
+ * 概览 / 写作工作台 / 修订与审校 / 故事规划 / 设定 / 推进 / 项目设置。
+ * 版本与审校独立成组：它们作用于已完成正文，不属于「写作」输入，也不属于设定。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
@@ -641,6 +675,7 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
   { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
+  { id: "revision", label: "修订与审校", modules: ["revisions", "review"] },
   { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
   { id: "setting", label: "设定", modules: ["characters", "characterArcs", "worldview"] },
   { id: "progress", label: "推进", modules: ["items", "links"] },
@@ -767,6 +802,8 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
       "novel.scenePlanning",
       "novel.characterArcs",
       "novel.storyThreads",
+      "novel.revisions",
+      "novel.review",
       "novel.characters",
       "novel.worldview",
       "novel.aiAssist",
@@ -875,6 +912,8 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "scenePlanning" ||
     value === "characterArcs" ||
     value === "threads" ||
+    value === "revisions" ||
+    value === "review" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

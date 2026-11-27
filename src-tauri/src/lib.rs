@@ -2182,6 +2182,17 @@ pub fn run() {
             commands::novel_arcs_threads::novel_story_thread_save,
             commands::novel_arcs_threads::novel_story_thread_delete,
             commands::novel_arcs_threads::novel_story_thread_links_set,
+            // 小说 Phase 4（v107）：正文版本快照 / 逐行对比 / 恢复 + 审校轮次与问题
+            commands::novel_revisions::novel_manuscript_revision_list,
+            commands::novel_revisions::novel_manuscript_revision_get,
+            commands::novel_revisions::novel_manuscript_revision_create,
+            commands::novel_revisions::novel_manuscript_revision_diff,
+            commands::novel_revisions::novel_manuscript_revision_restore,
+            commands::novel_revisions::novel_review_snapshot,
+            commands::novel_revisions::novel_review_round_save,
+            commands::novel_revisions::novel_review_round_delete,
+            commands::novel_revisions::novel_review_issue_save,
+            commands::novel_revisions::novel_review_issue_delete,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
             // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。

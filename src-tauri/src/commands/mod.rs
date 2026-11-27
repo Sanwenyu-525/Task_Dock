@@ -21,6 +21,7 @@ pub mod game_workspace;
 pub mod game_content;
 pub mod general_workspace;
 pub mod novel_arcs_threads;
+pub mod novel_revisions;
 pub mod novel_story_planning;
 pub mod novel_timeline_scene;
 pub mod novel_workspace;

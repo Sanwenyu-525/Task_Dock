@@ -58,6 +58,19 @@ import type {
   StoryThreadDraft,
   StoryThreadLinkDraft,
 } from "./arcsThreads";
+import type {
+  NovelManuscriptRevision,
+  NovelManuscriptRevisionDetail,
+  NovelManuscriptRevisionDraft,
+  NovelManuscriptRevisionList,
+  NovelRevisionDiff,
+  NovelRevisionRestoreResult,
+  NovelReviewIssue,
+  NovelReviewIssueDraft,
+  NovelReviewRound,
+  NovelReviewRoundDraft,
+  NovelReviewSnapshot,
+} from "./revisionsReview";
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
@@ -611,5 +624,100 @@ export function novelStoryThreadLinksSet(
     threadId,
     links,
   });
+}
+
+// ── 正文版本与修订审校（Phase 4，v107） ──────────────────────────────
+
+/** 章节版本列表：含当前正文哈希与字数，不返回历史正文。 */
+export function novelManuscriptRevisionList(projectId: string, chapterId: string) {
+  return creativeInvoke<NovelManuscriptRevisionList>("novel_manuscript_revision_list", {
+    projectId,
+    chapterId,
+  });
+}
+
+/** 读取单个历史版本正文；返回前会校验 SHA256。 */
+export function novelManuscriptRevisionGet(projectId: string, revisionId: string) {
+  return creativeInvoke<NovelManuscriptRevisionDetail>("novel_manuscript_revision_get", {
+    projectId,
+    revisionId,
+  });
+}
+
+/** 为当前正文创建快照；只允许 manual / milestone，且拒绝与最近快照同内容。 */
+export function novelManuscriptRevisionCreate(
+  projectId: string,
+  chapterId: string,
+  draft: NovelManuscriptRevisionDraft,
+) {
+  return creativeInvoke<NovelManuscriptRevision>("novel_manuscript_revision_create", {
+    projectId,
+    chapterId,
+    draft,
+  });
+}
+
+/** 行级 diff；`toRevisionId=null` 表示与当前正文比较。 */
+export function novelManuscriptRevisionDiff(
+  projectId: string,
+  chapterId: string,
+  fromRevisionId: string,
+  toRevisionId: string | null,
+) {
+  return creativeInvoke<NovelRevisionDiff>("novel_manuscript_revision_diff", {
+    projectId,
+    chapterId,
+    fromRevisionId,
+    toRevisionId,
+  });
+}
+
+/** 恢复历史正文：先自动创建 pre_restore 快照；哈希不符返回冲突，不覆盖。 */
+export function novelManuscriptRevisionRestore(
+  projectId: string,
+  revisionId: string,
+  expectedContentSha256: string,
+) {
+  return creativeInvoke<NovelRevisionRestoreResult>("novel_manuscript_revision_restore", {
+    projectId,
+    revisionId,
+    expectedContentSha256,
+  });
+}
+
+export function novelReviewSnapshot(projectId: string) {
+  return creativeInvoke<NovelReviewSnapshot>("novel_review_snapshot", { projectId });
+}
+
+export function novelReviewRoundSave(
+  projectId: string,
+  draft: NovelReviewRoundDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelReviewRound>("novel_review_round_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelReviewRoundDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_review_round_delete", { projectId, id });
+}
+
+export function novelReviewIssueSave(
+  projectId: string,
+  draft: NovelReviewIssueDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelReviewIssue>("novel_review_issue_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelReviewIssueDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_review_issue_delete", { projectId, id });
 }
 

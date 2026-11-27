@@ -13,7 +13,7 @@ Timeline Event、不精确/相对时间、Temporal Relations、Narrative Present
 ### Phase 3：人物弧光 + Story Thread
 Character Arc、关系阶段历史、伏笔/线索/悬念及设置/回收。验收：不破坏现有人物档案和章节出场模型。**2026-11-27 已落地：v106、11 命令、`characterArcs`/`threads` 两模块、真实桌面 Dev 验收 15/15，见 ADR-NOVEL-009。**
 ### Phase 4：正文版本 + 修订审校
-不可变快照、diff、安全恢复、Review Round/Issue。验收：恢复不覆盖历史；保存状态机无回归。
+不可变快照、diff、安全恢复、Review Round/Issue。验收：恢复不覆盖历史；保存状态机无回归。**2026-11-27 已落地：v107、10 命令、`revisions`/`review` 两模块、真实桌面 Dev 验收通过，见 ADR-NOVEL-010。**
 ### Phase 5：连续性检查
 确定性规则、Finding/证据、AI 建议适配器、增量检查。验收：AI 不自动改事实；误报可驳回。
 ### Phase 6：写作日历 + 出版导出

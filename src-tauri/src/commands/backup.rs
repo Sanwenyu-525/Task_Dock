@@ -222,6 +222,11 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_story_threads",
     "novel_story_thread_links",
     "novel_story_thread_status_history",
+    // 小说 Phase 4（v107）：正文快照；审校轮次 → 问题 → 问题状态历史。
+    "novel_manuscript_revisions",
+    "novel_review_rounds",
+    "novel_review_issues",
+    "novel_review_issue_history",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -1047,6 +1052,50 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "novel_scene_plans",
             "novel_timeline_events"
         ],
+        true
+    ),
+    // 小说 Phase 4（v107）：快照依赖章节正文表；审校轮次依赖项目与可选范围对象；
+    // 问题依赖轮次/章节/场景/快照，历史最后恢复。
+    rule!(
+        "novel_manuscript_revisions",
+        "core",
+        "all",
+        676,
+        &["workspace_projects", "novel_chapters"],
+        true
+    ),
+    rule!(
+        "novel_review_rounds",
+        "core",
+        "all",
+        677,
+        &[
+            "workspace_projects",
+            "novel_volumes",
+            "novel_chapters",
+            "novel_scene_plans"
+        ],
+        true
+    ),
+    rule!(
+        "novel_review_issues",
+        "core",
+        "all",
+        678,
+        &[
+            "novel_review_rounds",
+            "novel_chapters",
+            "novel_scene_plans",
+            "novel_manuscript_revisions"
+        ],
+        true
+    ),
+    rule!(
+        "novel_review_issue_history",
+        "core",
+        "all",
+        679,
+        &["novel_review_issues"],
         true
     ),
     rule!(
@@ -5240,6 +5289,10 @@ mod tests {
             story_thread_snapshot_impl, NovelCharacterArcDraft, NovelCharacterArcNodeDraft,
             NovelRelationStageDraft, NovelStoryThreadDraft, NovelStoryThreadLinkDraft,
         };
+        use crate::commands::novel_revisions::{
+            review_issue_save_impl, review_round_save_impl, revision_create_impl,
+            NovelManuscriptRevisionDraft, NovelReviewIssueDraft, NovelReviewRoundDraft,
+        };
         use crate::commands::novel_workspace::novel_character_relation_save_impl;
         use crate::commands::project_workspace::{
             novel_chapter_get_impl, novel_chapter_list_impl, novel_chapter_save_content_impl,
@@ -5712,6 +5765,56 @@ mod tests {
         )
         .unwrap();
 
+        // v107：正文快照、审校轮次、问题与状态历史也必须随全量/快速备份往返。
+        let revision = revision_create_impl(
+            &db,
+            &project.id,
+            &chapter.id,
+            NovelManuscriptRevisionDraft {
+                source: "manual".into(),
+                note: "第一章定稿".into(),
+            },
+        )
+        .unwrap();
+        let round = review_round_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelReviewRoundDraft {
+                name: "备份审校轮".into(),
+                goal: "检查连续性".into(),
+                scope_kind: "chapter".into(),
+                scope_volume_id: None,
+                scope_chapter_id: Some(chapter.id.clone()),
+                scope_scene_id: None,
+                dimensions: vec!["结构".into()],
+                status: "planned".into(),
+            },
+        )
+        .unwrap();
+        review_issue_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelReviewIssueDraft {
+                round_id: round.id.clone(),
+                issue_type: "continuity".into(),
+                severity: "high".into(),
+                title: "断箭位置前后不一致".into(),
+                description: "第一章在城门，第二章变成渡口".into(),
+                status: "open".into(),
+                chapter_id: Some(chapter.id.clone()),
+                scene_id: Some(scene_one.id.clone()),
+                revision_id: Some(revision.id.clone()),
+                evidence: "第一章正文".into(),
+                suggested_action: "统一为城门".into(),
+                source: "human".into(),
+                source_detail: String::new(),
+                status_reason: String::new(),
+            },
+        )
+        .unwrap();
+
         for kind in [BackupKind::Full, BackupKind::Quick] {
             let (_, read, dir) = write_then_read(&db, kind);
             for (table, expected) in [
@@ -5737,6 +5840,10 @@ mod tests {
                 ("novel_story_threads", 1),
                 ("novel_story_thread_links", 4),
                 ("novel_story_thread_status_history", 2),
+                ("novel_manuscript_revisions", 1),
+                ("novel_review_rounds", 1),
+                ("novel_review_issues", 1),
+                ("novel_review_issue_history", 1),
             ] {
                 assert_eq!(
                     spilled_rows(&read, table).len(),

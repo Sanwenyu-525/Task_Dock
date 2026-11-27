@@ -59,7 +59,7 @@ describe("ProjectLayoutEditor", () => {
     expect((screen.getByRole("button", { name: "保存布局" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("小说：分组展示概览/正文/设定/推进/项目设置，隐藏人物后回退到世界观", async () => {
+  it("小说：分组展示概览/正文/修订与审校/设定/推进/项目设置，隐藏人物后回退到世界观", async () => {
     const onSave = vi.fn(async (_layout: WorkspaceLayoutConfig) => "ok" as const);
     render(
       <ProjectLayoutEditor
@@ -72,8 +72,8 @@ describe("ProjectLayoutEditor", () => {
       />,
     );
 
-    for (const label of ["概览", "正文", "设定", "推进", "项目设置"]) {
-      expect(screen.getByText(label)).toBeTruthy();
+    for (const label of ["概览", "正文", "修订与审校", "设定", "推进", "项目设置"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     // 一级分组的上移按钮存在；概览分组固定（按钮禁用）
     expect((screen.getByRole("button", { name: "上移分组 概览" }) as HTMLButtonElement).disabled).toBe(true);

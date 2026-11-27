@@ -348,12 +348,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("小说工作空间导航分组（页内导航语义）", () => {
-  it("一级导航固定六个入口，且不再使用 Tabs 语义", async () => {
+  it("一级导航固定七个入口，且不再使用 Tabs 语义", async () => {
     renderPanel();
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
         "写作工作台",
+        "修订与审校",
         "故事规划",
         "设定",
         "推进",
@@ -379,19 +380,23 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
 
   it("一级键盘：方向键/Home/End 只移动焦点并循环，不切换模块", async () => {
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(6));
+    await waitFor(() => expect(primaryItems()).toHaveLength(7));
     const nav = primaryNav();
-    const [overview, manuscript, planning, setting, , settings] = primaryItems();
+    const [overview, manuscript, revision, planning, setting, , settings] = primaryItems();
 
     overview.focus();
     fireEvent.keyDown(nav, { key: "ArrowRight" });
     expect(document.activeElement).toBe(manuscript);
+    fireEvent.keyDown(nav, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(revision);
     fireEvent.keyDown(nav, { key: "ArrowRight" });
     expect(document.activeElement).toBe(planning);
     fireEvent.keyDown(nav, { key: "ArrowRight" });
     expect(document.activeElement).toBe(setting);
     fireEvent.keyDown(nav, { key: "ArrowLeft" });
     expect(document.activeElement).toBe(planning);
+    fireEvent.keyDown(nav, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(revision);
     fireEvent.keyDown(nav, { key: "Home" });
     expect(document.activeElement).toBe(overview);
     fireEvent.keyDown(nav, { key: "End" });
@@ -441,7 +446,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
   it("Space 真正激活当前按钮，且不触发重复模块切换", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(6));
+    await waitFor(() => expect(primaryItems()).toHaveLength(7));
     const setting = within(primaryNav()).getByRole("button", { name: "设定" });
     setting.focus();
     expect(document.activeElement).toBe(setting);
@@ -460,14 +465,14 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const user = userEvent.setup();
     // 归档等场景可能出现禁用入口：这里直接把「正文」置灰验证 moveNavFocus 的过滤。
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(6));
-    const [overview, manuscript, planning, , , settings] = primaryItems();
+    await waitFor(() => expect(primaryItems()).toHaveLength(7));
+    const [overview, manuscript, revision, , , , settings] = primaryItems();
     (manuscript as HTMLButtonElement).disabled = true;
 
     overview.focus();
     await user.keyboard("{ArrowRight}");
-    // 跳过禁用的「正文」，直接落到「故事规划」。
-    expect(document.activeElement).toBe(planning);
+    // 跳过禁用的「正文」，直接落到「修订与审校」。
+    expect(document.activeElement).toBe(revision);
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(overview);
     await user.keyboard("{End}");
@@ -538,6 +543,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
         "写作工作台",
+        "修订与审校",
         "故事规划",
         "推进",
         "项目设置",
@@ -625,11 +631,12 @@ describe("沉浸模式专属导航", () => {
     expect(within(aside).getByText("小说工作空间")).toBeTruthy();
     // 横向一级模块条整体收起，不出现双导航。
     expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
-    // 一级分组仍固定在六个入口，默认概览。
+    // 一级分组仍固定在七个入口，默认概览。
     const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
     expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "概览",
       "写作工作台",
+      "修订与审校",
       "故事规划",
       "设定",
       "推进",
@@ -694,7 +701,7 @@ describe("沉浸模式专属导航", () => {
     expect(within(groups).queryByRole("button", { name: "编辑模块布局" })).toBeNull();
   });
 
-  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后五组、自定义顺序生效", async () => {
+  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后六组、自定义顺序生效", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
       hiddenModules: [
@@ -720,6 +727,7 @@ describe("沉浸模式专属导航", () => {
         "概览",
         "写作工作台",
         "推进",
+        "修订与审校",
         "故事规划",
       ]),
     );

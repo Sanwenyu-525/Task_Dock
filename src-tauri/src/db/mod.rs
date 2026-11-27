@@ -2218,6 +2218,9 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 小说 Phase 3（v106，2026-11-27）：人物弧光/关系阶段历史/Story Thread。
     // 纯新增六表与关系复合键索引；不自动回收伏笔、不复制人物档案。
     crate::commands::novel_arcs_threads::MIGRATION_106,
+    // 小说 Phase 4（v107，2026-11-27）：正文版本快照 + 审校轮次/问题/状态历史。
+    // 纯新增四表；快照只追加、UPDATE 触发器拒绝原地改写，不改章节正文表结构。
+    crate::commands::novel_revisions::MIGRATION_107,
 ];
 
 /// 历史测试数据的保守回填（幂等）。
