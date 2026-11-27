@@ -53,6 +53,7 @@ describe("Profile 注册中心", () => {
       "场景",
       "版本",
       "修订与审校",
+      "连续性",
       "故事规划",
       "时间线",
       "人物",
@@ -69,6 +70,7 @@ describe("Profile 注册中心", () => {
       "scenePlanning",
       "revisions",
       "review",
+      "continuity",
       "storyPlanning",
       "timeline",
       "characters",
@@ -196,6 +198,12 @@ describe("Profile 注册中心", () => {
       kind: "module",
       target: "review",
     });
+    expect(WORKSPACE_CAPABILITIES["novel.continuity"].state).toBe("available");
+    expect(WORKSPACE_CAPABILITIES["novel.continuity"].provider).toContain("v112");
+    expect(WORKSPACE_CAPABILITIES["novel.continuity"].action).toEqual({
+      kind: "module",
+      target: "continuity",
+    });
     expect(WORKSPACE_CAPABILITIES["novel.aiAssist"].state).toBe("planned");
     expect(WORKSPACE_CAPABILITIES["novel.aiAssist"].action).toBeUndefined();
 
@@ -234,6 +242,7 @@ describe("Profile 注册中心", () => {
       "core.taskLinks",
       "novel.characterArcs",
       "novel.characters",
+      "novel.continuity",
       "novel.manuscript",
       "novel.review",
       "novel.revisions",
@@ -314,6 +323,7 @@ describe("布局解析与模块顺序", () => {
       "scenePlanning",
       "revisions",
       "review",
+      "continuity",
       "storyPlanning",
       "timeline",
       "characters",
@@ -410,6 +420,7 @@ describe("布局解析与模块顺序", () => {
       "scenePlanning",
       "revisions",
       "review",
+      "continuity",
       "storyPlanning",
       "timeline",
       "characters",
@@ -429,6 +440,7 @@ describe("布局解析与模块顺序", () => {
       "scenePlanning",
       "revisions",
       "review",
+      "continuity",
       "storyPlanning",
       "timeline",
       "characters",
@@ -445,7 +457,7 @@ describe("布局解析与模块顺序", () => {
 describe("展示层导航分组（小说，2026-11-20）", () => {
   const novel = WORKSPACE_PROFILES.novel;
 
-  it("只有小说声明分组；十四个模块 ID 全都保留且只归属一个分组", () => {
+  it("只有小说声明分组；十五个模块 ID 全都保留且只归属一个分组", () => {
     expect(hasNavGroups(novel)).toBe(true);
     for (const kind of ["development", "game", "ai_comic", "general"] as const) {
       expect(hasNavGroups(WORKSPACE_PROFILES[kind])).toBe(false);
@@ -457,6 +469,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "scenePlanning",
       "revisions",
       "review",
+      "continuity",
       "storyPlanning",
       "timeline",
       "characters",
@@ -475,6 +488,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(findNavGroup(novel, "threads")?.label).toBe("故事规划");
     expect(findNavGroup(novel, "revisions")?.label).toBe("修订与审校");
     expect(findNavGroup(novel, "review")?.label).toBe("修订与审校");
+    expect(findNavGroup(novel, "continuity")?.label).toBe("修订与审校");
     expect(findNavGroup(novel, "scenePlanning")?.label).toBe("写作工作台");
     expect(findNavGroup(novel, "characters")?.label).toBe("设定");
     expect(findNavGroup(novel, "characterArcs")?.label).toBe("设定");
@@ -503,7 +517,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "settings",
     ]);
     const revision = groups.find((g) => g.id === "revision");
-    expect(revision?.modules.map((m) => m.id)).toEqual(["revisions", "review"]);
+    expect(revision?.modules.map((m) => m.id)).toEqual(["revisions", "review", "continuity"]);
     expect(revision?.defaultModule).toBe("revisions");
     const planning = groups.find((g) => g.id === "planning");
     expect(planning?.modules.map((m) => m.id)).toEqual(["storyPlanning", "timeline", "threads"]);
@@ -649,7 +663,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
 describe("创作工作台五线模块注册（2026-11-16）", () => {
   it("五种类型各自具备自己的生产流程模块，不复用同一套导航", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.id)).toEqual(
-      expect.arrayContaining(["manuscript", "scenePlanning", "storyPlanning", "timeline", "characters", "characterArcs", "worldview", "threads", "revisions", "review"]),
+      expect.arrayContaining(["manuscript", "scenePlanning", "storyPlanning", "timeline", "characters", "characterArcs", "worldview", "threads", "revisions", "review", "continuity"]),
     );
     expect(WORKSPACE_PROFILES.game.modules.map((m) => m.id)).toEqual(
       expect.arrayContaining(["items", "assets", "builds"]),

@@ -59,6 +59,12 @@ import type {
   StoryThreadLinkDraft,
 } from "./arcsThreads";
 import type {
+  ContinuityScope,
+  ContinuityStatus,
+  NovelContinuityRunResult,
+  NovelContinuitySnapshot,
+} from "./continuity";
+import type {
   NovelManuscriptRevision,
   NovelManuscriptRevisionDetail,
   NovelManuscriptRevisionDraft,
@@ -721,3 +727,41 @@ export function novelReviewIssueDelete(projectId: string, id: string) {
   return creativeInvoke<{ ok: true }>("novel_review_issue_delete", { projectId, id });
 }
 
+// ── 连续性检查（Phase 5，v112） ──────────────────────────────────────
+
+/** 拉取 Finding、最近运行、摘要与规则元数据；不返回正文。 */
+export function novelContinuitySnapshot(projectId: string) {
+  return creativeInvoke<NovelContinuitySnapshot>("novel_continuity_snapshot", {
+    projectId,
+  });
+}
+
+/** 显式运行规则；`ruleIds` 为空表示全部确定性/启发式规则。 */
+export function novelContinuityRun(
+  projectId: string,
+  scopeKind: ContinuityScope,
+  scopeId: string | null,
+  ruleIds: string[],
+) {
+  return creativeInvoke<NovelContinuityRunResult>("novel_continuity_run", {
+    projectId,
+    scopeKind,
+    scopeId,
+    ruleIds,
+  });
+}
+
+/** 作者确认/驳回/修复；状态原因由后端强制校验并写入历史。 */
+export function novelContinuityFindingUpdate(
+  projectId: string,
+  findingId: string,
+  status: ContinuityStatus,
+  reason: string,
+) {
+  return creativeInvoke<{ ok: true }>("novel_continuity_finding_update", {
+    projectId,
+    findingId,
+    status,
+    reason,
+  });
+}

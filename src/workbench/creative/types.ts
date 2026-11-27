@@ -46,6 +46,8 @@ export type CreativeModuleId =
   // 小说 Phase 4：正文版本 / 修订与审校
   | "revisions"
   | "review"
+  // 小说 Phase 5：连续性检查
+  | "continuity"
   // 游戏 G1
   | "assets"
   | "builds"

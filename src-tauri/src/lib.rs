@@ -2193,6 +2193,11 @@ pub fn run() {
             commands::novel_revisions::novel_review_round_delete,
             commands::novel_revisions::novel_review_issue_save,
             commands::novel_revisions::novel_review_issue_delete,
+            // 小说 Phase 5（v112）：连续性规则运行 / Finding 状态 / AI 建议导入
+            commands::novel_continuity::novel_continuity_snapshot,
+            commands::novel_continuity::novel_continuity_run,
+            commands::novel_continuity::novel_continuity_finding_update,
+            commands::novel_continuity::novel_continuity_ai_import,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
             // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。

@@ -2922,7 +2922,271 @@
 @media (prefers-reduced-motion: reduce) {
   .novel-revision-row,
   .novel-review-round-row,
-  .novel-review-issue-row {
+  .novel-review-issue-row,
+  .novel-continuity-row {
     transition: none;
+  }
+}
+
+/* ── Phase 5：连续性检查 ───────────────────────────────────────────── */
+
+.novel-continuity {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.novel-continuity-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-continuity-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.novel-continuity-run-row .novel-field {
+  min-width: 150px;
+}
+
+.novel-continuity-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 5px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-continuity-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.novel-continuity-rule input {
+  accent-color: var(--accent);
+}
+
+.novel-continuity-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-continuity-list,
+.novel-continuity-detail-wrap {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-continuity-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.novel-continuity-rows li {
+  list-style: none;
+}
+
+.novel-continuity-row {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.novel-continuity-row:hover,
+.novel-continuity-row.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-continuity-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-continuity-row-main strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-continuity-row-meta {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-row .novel-badge {
+  flex: 0 0 auto;
+}
+
+.novel-continuity-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.novel-continuity-detail-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.novel-continuity-detail-head h3 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-explanation,
+.novel-continuity-target,
+.novel-continuity-terminal {
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  overflow-wrap: anywhere;
+}
+
+.novel-continuity-target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.novel-continuity-target > span:first-child {
+  color: var(--text-tertiary);
+}
+
+.novel-continuity-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-continuity-evidence h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.novel-continuity-evidence ul {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+
+.novel-continuity-evidence li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  list-style: none;
+  font-size: 11px;
+}
+
+.novel-continuity-evidence em {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+
+.novel-continuity-terminal {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  border-color: color-mix(in srgb, var(--success, #2f9e44) 40%, var(--border-subtle));
+}
+
+.novel-continuity-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-continuity-reason {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.novel-continuity-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.novel-badge.is-accent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.novel-badge.is-muted {
+  color: var(--text-tertiary);
+}
+
+.novel-badge.is-ok {
+  border-color: color-mix(in srgb, var(--success, #2f9e44) 45%, transparent);
+  color: var(--success, #2f9e44);
+}
+
+.novel-badge.is-danger {
+  border-color: color-mix(in srgb, var(--danger, #d9480f) 45%, transparent);
+  color: var(--danger, #d9480f);
+}
+
+@media (max-width: 980px) {
+  .novel-continuity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .novel-continuity-run-row .novel-field {
+    flex: 1 1 100%;
   }
 }

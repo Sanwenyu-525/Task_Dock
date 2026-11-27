@@ -227,6 +227,12 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_review_rounds",
     "novel_review_issues",
     "novel_review_issue_history",
+    // 小说 Phase 5（v112）：连续性运行 → Finding → 证据/状态历史；只含检查结果，
+    // 不复制正文。Finding 依赖章节/场景/项目，恢复顺序排在其依赖之后。
+    "novel_continuity_runs",
+    "novel_continuity_findings",
+    "novel_continuity_finding_evidence",
+    "novel_continuity_finding_history",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -1102,6 +1108,44 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         679,
         &["novel_review_issues"],
+        true
+    ),
+    // 小说 Phase 5（v112）：运行记录只依赖项目；Finding 依赖项目/章节/场景；
+    // 证据与历史依赖 Finding。顺序与 EXTENDED_TABLES 一致。
+    rule!(
+        "novel_continuity_runs",
+        "core",
+        "all",
+        685,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_continuity_findings",
+        "core",
+        "all",
+        686,
+        &[
+            "workspace_projects",
+            "novel_chapters",
+            "novel_scene_plans"
+        ],
+        true
+    ),
+    rule!(
+        "novel_continuity_finding_evidence",
+        "core",
+        "all",
+        687,
+        &["novel_continuity_findings"],
+        true
+    ),
+    rule!(
+        "novel_continuity_finding_history",
+        "core",
+        "all",
+        688,
+        &["novel_continuity_findings"],
         true
     ),
     rule!(
@@ -4908,6 +4952,7 @@ mod tests {
     use crate::agents::now_iso;
     use crate::commands::restore::{restore_bundle, RestoreOptions, RestoreState};
     use serde_json::json;
+    use rusqlite::params;
     use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
     use std::sync::Arc;
     use std::thread::JoinHandle;
@@ -8463,6 +8508,123 @@ mod tests {
         BufReader::new(file)
             .lines()
             .any(|line| line.map(|l| l.contains(needle)).unwrap_or(false))
+    }
+
+    #[test]
+    fn continuity_tables_roundtrip_full_and_quick() {
+        use crate::commands::project_workspace::workspace_project_save_impl;
+
+        let db = memdb();
+        let project = workspace_project_save_impl(
+            &db,
+            None,
+            "连续性备份".into(),
+            "novel".into(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let chapter = uuid::Uuid::new_v4().to_string();
+        let run = uuid::Uuid::new_v4().to_string();
+        let finding = uuid::Uuid::new_v4().to_string();
+        let evidence = uuid::Uuid::new_v4().to_string();
+        let history = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO novel_chapters
+                    (id, project_id, volume_id, title, content, word_count, sort_order,
+                     created_at, updated_at)
+                 VALUES (?1, ?2, NULL, '第一章', '', 0, 0, ?3, ?3)",
+                params![chapter, project.id, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_continuity_runs
+                    (id, project_id, scope_kind, scope_id, scope_name, rule_ids_json, source,
+                     status, findings_total, new_count, stale_count, error, started_at,
+                     ended_at, created_at)
+                 VALUES (?1, ?2, 'book', NULL, '全书',
+                         '[\"thread.resolved_without_actual\"]', 'deterministic', 'completed',
+                         1, 1, 0, '', ?3, ?3, ?3)",
+                params![run, project.id, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_continuity_findings
+                    (id, project_id, rule_id, rule_version, rule_title, source, severity,
+                     confidence, title, explanation, target_type, target_id, target_label,
+                     scope_chapter_id, scope_scene_id, status, fingerprint, first_seen_at,
+                     last_seen_at, status_reason, created_at, updated_at)
+                 VALUES (?1, ?2, 'thread.resolved_without_actual', 1,
+                         '已回收线索缺少实际位置', 'deterministic', 'high', 0.95,
+                         '线索缺少实际位置', '规则检出', 'thread', 't1', '铜钥匙',
+                         NULL, NULL, 'accepted', 'fp-backup', ?3, ?3, '作者确认', ?3, ?3)",
+                params![finding, project.id, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_continuity_finding_evidence
+                    (id, project_id, finding_id, ref_type, ref_id, role, label, excerpt,
+                     created_at)
+                 VALUES (?1, ?2, ?3, 'chapter', ?4, 'context', '第一章', '测试证据', ?5)",
+                params![evidence, project.id, finding, chapter, now],
+            )?;
+            conn.execute(
+                "INSERT INTO novel_continuity_finding_history
+                    (id, project_id, finding_id, from_status, to_status, reason, changed_at)
+                 VALUES (?1, ?2, ?3, 'new', 'accepted', '作者确认', ?4)",
+                params![history, project.id, finding, now],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        for kind in [BackupKind::Full, BackupKind::Quick] {
+            let (_, read, dir) = write_then_read(&db, kind);
+            for (table, expected) in [
+                ("novel_continuity_runs", 1),
+                ("novel_continuity_findings", 1),
+                ("novel_continuity_finding_evidence", 1),
+                ("novel_continuity_finding_history", 1),
+            ] {
+                assert_eq!(
+                    spilled_rows(&read, table).len(),
+                    expected,
+                    "{:?} 缺少 {table}",
+                    kind
+                );
+            }
+            let dst = memdb();
+            import_read(&dst, &read).unwrap();
+            dst.with_conn(|conn| {
+                let finding_status: String = conn.query_row(
+                    "SELECT status FROM novel_continuity_findings WHERE id = ?1",
+                    params![finding],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(finding_status, "accepted");
+                let evidence_excerpt: String = conn.query_row(
+                    "SELECT excerpt FROM novel_continuity_finding_evidence WHERE id = ?1",
+                    params![evidence],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(evidence_excerpt, "测试证据");
+                let history_reason: String = conn.query_row(
+                    "SELECT reason FROM novel_continuity_finding_history WHERE id = ?1",
+                    params![history],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(history_reason, "作者确认");
+                let run_scope: String = conn.query_row(
+                    "SELECT scope_name FROM novel_continuity_runs WHERE id = ?1",
+                    params![run],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(run_scope, "全书");
+                Ok(())
+            })
+            .unwrap();
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

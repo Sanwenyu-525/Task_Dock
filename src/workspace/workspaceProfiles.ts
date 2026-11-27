@@ -46,6 +46,8 @@ export type WorkspaceModuleId =
   // 小说 Phase 4：正文版本 / 修订与审校
   | "revisions"
   | "review"
+  // 小说 Phase 5：连续性检查
+  | "continuity"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -89,6 +91,7 @@ export type WorkspaceCapabilityId =
   | "novel.storyThreads"
   | "novel.revisions"
   | "novel.review"
+  | "novel.continuity"
   | "novel.aiAssist"
   // 创作工作台五线（2026-11-16）追加的专业能力
   | "game.projectDetect"
@@ -374,6 +377,20 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
       "不做 AI 自动生成问题、不自动关单，也不做行内批注锚点；审校结论始终由作者确认",
     action: { kind: "module", target: "review" },
   },
+  "novel.continuity": {
+    id: "novel.continuity",
+    label: "连续性检查",
+    summary:
+      "按范围与规则生成带证据的 Finding；作者可接受、驳回、标记修复，误报可驳回，结果不自动回写事实。",
+    state: "available",
+    provider:
+      "novel_continuity_runs / findings / finding_evidence / finding_history（v112）",
+    condition:
+      "小说项目；运行范围与规则显式选择；状态变化必须填写原因；归档只读",
+    fallback:
+      "AI 只作为建议来源导入，不调用模型、不自动接受；规则按当前数据重算，可能产生需人工判断的启发式误报",
+    action: { kind: "module", target: "continuity" },
+  },
   "novel.characters": {
     id: "novel.characters",
     label: "人物设定",
@@ -646,13 +663,14 @@ const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-/** 小说项目（B1 + B2 + Phase 1/2/3/4）：正文/场景 → 版本/审校 → 故事规划/时间线 → 人物与弧光 → 世界观 → 线索 → 写作事项。 */
+/** 小说项目（B1 + B2 + Phase 1/2/3/4/5）：正文/场景 → 版本/审校/连续性 → 故事规划/时间线 → 人物与弧光 → 世界观 → 线索 → 写作事项。 */
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "manuscript", label: "正文" },
   { id: "scenePlanning", label: "场景" },
   { id: "revisions", label: "版本" },
   { id: "review", label: "修订与审校" },
+  { id: "continuity", label: "连续性" },
   { id: "storyPlanning", label: "故事规划" },
   { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
@@ -665,9 +683,9 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 ];
 
 /**
- * 小说一级导航分组（2026-11-27，Phase 4 追加正文版本与修订审校）：
+ * 小说一级导航分组（2026-11-27，Phase 5 追加连续性检查）：
  * 概览 / 写作工作台 / 修订与审校 / 故事规划 / 设定 / 推进 / 项目设置。
- * 版本与审校独立成组：它们作用于已完成正文，不属于「写作」输入，也不属于设定。
+ * 版本、审校与连续性独立成组：它们作用于已完成正文，不属于「写作」输入，也不属于设定。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
@@ -675,7 +693,7 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
   { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
-  { id: "revision", label: "修订与审校", modules: ["revisions", "review"] },
+  { id: "revision", label: "修订与审校", modules: ["revisions", "review", "continuity"] },
   { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
   { id: "setting", label: "设定", modules: ["characters", "characterArcs", "worldview"] },
   { id: "progress", label: "推进", modules: ["items", "links"] },
@@ -804,6 +822,7 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
       "novel.storyThreads",
       "novel.revisions",
       "novel.review",
+      "novel.continuity",
       "novel.characters",
       "novel.worldview",
       "novel.aiAssist",
@@ -914,6 +933,7 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "threads" ||
     value === "revisions" ||
     value === "review" ||
+    value === "continuity" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

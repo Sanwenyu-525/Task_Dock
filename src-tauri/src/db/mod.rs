@@ -2227,6 +2227,10 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 游戏内容对象 W4b（v109，2026-11-27）：试玩会话 / 会话对象 / 观察记录。
     // 纯新增三表与复合外键索引；观察只追加，状态流转只改状态与说明。
     crate::commands::game_content::MIGRATION_109,
+    // 小说 Phase 5（v112，2026-11-27）：连续性检查运行、Finding、证据与状态历史。
+    // 为何在 v111 之后：文件工作区已占用 v111；若把小说迁移放在 111 之前，
+    // 已升级到 v111 的库会跳过它。纯新增四表，规则只产生 Finding。
+    crate::commands::novel_continuity::MIGRATION_112,
 ];
 
 /// 历史测试数据的保守回填（幂等）。
