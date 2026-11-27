@@ -515,6 +515,32 @@ export function ShotsPanel({
       })
     : [];
 
+  /** 只做提示，不引入 Gate 数据库，也不阻断保存/采用。 */
+  const qualityHints: string[] = [];
+  if (selected) {
+    if (!selected.description.trim()) qualityHints.push("缺少画面描述");
+    if (!selectedSceneId) {
+      qualityHints.push("未指定场景");
+    } else if (!selectedScene) {
+      qualityHints.push("场景档案已不存在");
+    }
+    if (selected.characterIds.length === 0) {
+      qualityHints.push("未指定出场角色");
+    } else if (shotCharacterLinks.length < selected.characterIds.length) {
+      qualityHints.push(
+        `${selected.characterIds.length - shotCharacterLinks.length} 个角色引用已失效`,
+      );
+    }
+    if (shotMedia.length === 0) {
+      qualityHints.push("尚无关联素材版本");
+    } else if (
+      selected.status === "done" &&
+      !shotMedia.some((version) => version.status === "adopted")
+    ) {
+      qualityHints.push("镜头已完成，但尚无采用素材");
+    }
+  }
+
   return (
     <ComicWorkspace className="comic-shots-workspace">
       <ComicWorkspaceHeader
@@ -814,6 +840,21 @@ export function ShotsPanel({
               </button>
             ))}
           </div>
+        )}
+
+        {selected && qualityHints.length > 0 && (
+          <section className="comic-quality-hints" aria-label="镜头质量检查">
+            <div className="comic-quality-hints-head">
+              <strong>质量检查</strong>
+              <span>{qualityHints.length} 项提示</span>
+            </div>
+            <ul>
+              {qualityHints.map((hint) => (
+                <li key={hint}>{hint}</li>
+              ))}
+            </ul>
+            <p className="ws-meta">只做制作提示，不阻断保存、审核或采用。</p>
+          </section>
         )}
 
         {!editorOpen && !loading && (

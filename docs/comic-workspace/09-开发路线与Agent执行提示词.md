@@ -46,7 +46,9 @@ UI-R2 的重点是：
 - P1-2：`CreativeNavigationTarget` 增加 `characters.sceneId`；分镜检查器提供角色/场景档案入口，
   剧集本集速览提供角色「档案」入口，仍走一次性 `navigateTo`。
 - P1-5：素材缺失时保留旧记录，提供「导入替代版本」，新文件作为新版本登记。
-- 验证：漫剧 7 files / 83 tests、typecheck、arch:guard、arch:boundary、build 通过；
+- P1-6：分镜检查器增加只读「质量检查」提示（缺描述/场景/角色、无关联素材、已完成但无采用
+  素材）；不写 Gate 数据库、不阻断保存或采用。
+- 验证：漫剧 7 files / 85 tests、typecheck、arch:guard、arch:boundary、build 通过；
   三条后端定向测试（归档只读、采用作用域、真实夹具/缺失路径）通过。
 - 未执行：真实桌面点击、原生文件选择器完整往返、Release。
 

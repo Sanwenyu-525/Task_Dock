@@ -1512,6 +1512,64 @@ button.comic-list-row:hover {
   white-space: nowrap;
 }
 
+.comic-quality-hints {
+  padding: 8px 10px;
+  border: 1px solid var(--color-warning-border);
+  border-radius: 6px;
+  background: var(--color-warning-bg);
+}
+
+.comic-quality-hints-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comic-quality-hints-head strong {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--color-text-primary);
+}
+
+.comic-quality-hints-head span {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+}
+
+.comic-quality-hints ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comic-quality-hints li {
+  position: relative;
+  padding-left: 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.comic-quality-hints li::before {
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  content: "";
+}
+
+.comic-quality-hints .ws-meta {
+  margin-top: 5px;
+  font-size: 10px;
+}
+
 .comic-shots-sidebar {
   background: var(--color-bg-surface-secondary);
   padding: 10px;

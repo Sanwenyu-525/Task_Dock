@@ -215,6 +215,58 @@ describe("ShotsPanel", () => {
     expect(navigateTo).toHaveBeenCalledWith({ moduleId: "characters", characterId: "c1" });
   });
 
+  it("质量检查只提示真实缺口，不阻断编辑", async () => {
+    const incomplete = {
+      ...shotA,
+      id: "h3",
+      shotNo: 3,
+      description: "A-镜头3描述",
+      sceneId: null,
+      characterIds: [],
+      status: "done" as const,
+    };
+    api.comicShotList.mockResolvedValue({ shots: [incomplete] });
+    render(<ShotsPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText(/A-镜头3描述/);
+    screen.getByText(/A-镜头3描述/).click();
+
+    expect(await screen.findByText("质量检查")).toBeTruthy();
+    expect(screen.getAllByText("未指定场景").length).toBeGreaterThan(0);
+    expect(screen.getByText("未指定出场角色")).toBeTruthy();
+    expect(screen.getByText("尚无关联素材版本")).toBeTruthy();
+    expect(screen.queryByText("镜头已完成，但尚无采用素材")).toBeNull();
+    expect(screen.getByText(/只做制作提示，不阻断保存/)).toBeTruthy();
+    expect(screen.queryByText("缺少画面描述")).toBeNull();
+  });
+
+  it("已完成镜头有候选素材但无采用版本时给出独立提示", async () => {
+    const incomplete = {
+      ...shotA,
+      id: "h3",
+      shotNo: 3,
+      description: "A-镜头3描述",
+      sceneId: null,
+      characterIds: [],
+      status: "done" as const,
+    };
+    const candidate = {
+      ...version,
+      id: "m3",
+      shotId: "h3",
+      status: "candidate" as const,
+    };
+    api.comicShotList.mockResolvedValue({ shots: [incomplete] });
+    api.comicMediaList.mockResolvedValue({ versions: [candidate] });
+    render(<ShotsPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText(/A-镜头3描述/);
+    screen.getByText(/A-镜头3描述/).click();
+
+    expect(await screen.findByText("镜头已完成，但尚无采用素材")).toBeTruthy();
+    expect(screen.queryByText("尚无关联素材版本")).toBeNull();
+  });
+
   it("渲染镜头列表，选中后展示描述、台词、景别与场景", async () => {
     render(<ShotsPanel {...base} archived={false} onNotice={vi.fn()} />);
 
