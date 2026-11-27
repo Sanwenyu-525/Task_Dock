@@ -9,17 +9,18 @@
 use std::path::Path;
 
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::agent_access::store::{self, WriteGuard};
 use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
     comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
-    comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
-    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, comic_shot_update_in_conn,
-    owner_project_id, read_character_in_project, read_episode_in_project, read_media,
-    read_media_in_project, read_scene_in_project, read_shot_in_project, ComicCharacter,
-    ComicEpisode, ComicMediaVersion, ComicScene, ComicShot, ComicShotPatch, MAX_SCRIPT_BYTES,
+    comic_episode_script_update_in_conn, comic_media_adopt_in_conn,
+    comic_media_list_page_in_conn, comic_media_save_in_conn, comic_scene_list_page_in_conn,
+    comic_shot_list_page_in_conn, comic_shot_update_in_conn, owner_project_id,
+    read_character_in_project, read_episode_in_project, read_media, read_media_in_project,
+    read_scene_in_project, read_shot_in_project, ComicCharacter, ComicEpisode, ComicMediaVersion,
+    ComicScene, ComicShot, ComicShotPatch, MAX_SCRIPT_BYTES,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -37,6 +38,12 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 pub const DEFAULT_SCRIPT_CHUNK_BYTES: i64 = 32 * 1024;
 pub const MIN_SCRIPT_CHUNK_BYTES: i64 = 16;
 pub const MAX_SCRIPT_CHUNK_BYTES: i64 = 128 * 1024;
+
+/// Agent 剧本全文替换上限：必须小于 MCP `MAX_BODY`（256 KiB），
+/// 并给 JSON 信封、`requestId` 与字段名留出余量。
+pub const MAX_AGENT_SCRIPT_BYTES: usize = 240 * 1024;
+/// 操作级 payload 上限：240 KiB 正文 + 4 KiB 信封余量。
+pub const MAX_AGENT_SCRIPT_PAYLOAD_BYTES: usize = MAX_AGENT_SCRIPT_BYTES + 4 * 1024;
 
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
@@ -182,10 +189,21 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         request_id_required: true,
         max_payload_bytes: None,
     },
+    DomainOperationDef {
+        id: "comic.episode.script.update",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Write,
+        resource_kind: "comic.episode",
+        permission: Capability::ProjectsWrite,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: true,
+        request_id_required: true,
+        max_payload_bytes: Some(MAX_AGENT_SCRIPT_PAYLOAD_BYTES),
+    },
 ];
 
 /// Agent 剧集摘要：**不含完整 `script`**（正文走后续独立剧本读取接口）。
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentEpisodeSummary {
     pub id: String,
@@ -793,6 +811,156 @@ pub(crate) fn update_shot_with_request(
                 project_ref,
                 shot_id,
                 patch,
+                expected_revision,
+                stacked,
+            )
+        },
+    )
+}
+
+fn recover_episode_script(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+) -> AppResult<(AgentEpisodeSummary, i64)> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+    let episode =
+        read_episode_in_project(conn, &project, episode_id).map_err(hide_missing_resource)?;
+    let summary = episode_dto(conn, episode)?;
+    let revision = summary.revision;
+    Ok((summary, revision))
+}
+
+/// REST 幂等恢复：只读已提交剧集，重建 `{ episode, revision }`。
+pub fn rebuild_committed_episode_script(
+    db: &Db,
+    principal: &Principal,
+    episode_id: &str,
+) -> AppResult<serde_json::Value> {
+    read_snapshot(db, |conn| {
+        let project =
+            owner_project_id(conn, "comic_episodes", episode_id).map_err(hide_missing_resource)?;
+        let (episode, revision) = recover_episode_script(conn, principal, &project, episode_id)?;
+        Ok(serde_json::json!({ "episode": episode, "revision": revision }))
+    })
+}
+
+/// 受控剧本全文替换。
+///
+/// 只接受 `content`，不改变剧集标题、状态、进度、出场角色或排序。
+/// 现有剧本超过 240 KiB 时一律拒绝（包括“只写一小段”），避免 Agent
+/// 通过截断或重写把 UI 的长剧本静默缩短。
+pub fn update_episode_script_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+    content: &str,
+    expected_revision: i64,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentEpisodeSummary, i64)> {
+    if content.len() > MAX_AGENT_SCRIPT_BYTES {
+        return Err(AppError::Validation(format!(
+            "剧本内容超过 Agent 写入上限 {} KiB",
+            MAX_AGENT_SCRIPT_BYTES / 1024
+        )));
+    }
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, true)?;
+    let before =
+        read_episode_in_project(conn, &project, episode_id).map_err(hide_missing_resource)?;
+    if before.script.len() > MAX_AGENT_SCRIPT_BYTES {
+        return Err(AppError::Validation(format!(
+            "现有剧本超过 {} KiB，拒绝 Agent 全文替换；请由 UI 继续编辑",
+            MAX_AGENT_SCRIPT_BYTES / 1024
+        )));
+    }
+    let snapshot = read_revision_snapshot(conn, "comic.episode", episode_id, &before.updated_at)?;
+    if snapshot.revision != expected_revision {
+        return Err(AppError::Conflict(format!(
+            "版本冲突：expectedRevision={expected_revision}，当前 revision={}",
+            snapshot.revision
+        )));
+    }
+    let saved_at = comic_episode_script_update_in_conn(conn, &project, episode_id, content)?;
+    let revision = bump_revision_from(
+        conn,
+        "comic.episode",
+        episode_id,
+        Some(expected_revision),
+        principal,
+        &before.updated_at,
+        &saved_at,
+        "",
+    )?;
+    guard.record_operation(conn, "comic.episode", episode_id)?;
+    let episode = read_episode_in_project(conn, &project, episode_id)?;
+    Ok((episode_dto(conn, episode)?, revision))
+}
+
+/// REST/CLI 事务入口：调用方已持有 `WriteGuard`。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_episode_script_with_guard(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+    content: &str,
+    expected_revision: i64,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentEpisodeSummary, i64)> {
+    db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let value = update_episode_script_in_conn(
+            conn,
+            principal,
+            project_ref,
+            episode_id,
+            content,
+            expected_revision,
+            guard,
+        )?;
+        guard.complete(conn)?;
+        Ok(value)
+    })
+}
+
+/// CLI 入口：`requestId` 幂等、事务模板与分镜/素材写入一致。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn update_episode_script_with_request(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+    content: &str,
+    expected_revision: i64,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<(AgentEpisodeSummary, i64)> {
+    let payload = serde_json::json!({
+        "projectId": project_ref,
+        "episodeId": episode_id,
+        "content": content,
+        "expectedRevision": expected_revision,
+    });
+    super::idempotency::execute(
+        db,
+        principal,
+        "comic.episode.script.update",
+        project_ref,
+        request_id,
+        &payload,
+        guard,
+        |conn, _kind, id| recover_episode_script(conn, principal, project_ref, id),
+        |conn, stacked| {
+            update_episode_script_in_conn(
+                conn,
+                principal,
+                project_ref,
+                episode_id,
+                content,
                 expected_revision,
                 stacked,
             )

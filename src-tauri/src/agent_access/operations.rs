@@ -1545,6 +1545,13 @@ pub fn describe_rest_write(method: &str, path: &str) -> Option<(&'static str, &'
         }
         if method == "PUT"
             && tail.get(2) == Some(&"comic")
+            && tail.get(3) == Some(&"episodes")
+            && tail.get(5) == Some(&"script")
+        {
+            return Some(("comic.episode.script.update", "comic.episode"));
+        }
+        if method == "PUT"
+            && tail.get(2) == Some(&"comic")
             && tail.get(3) == Some(&"media-versions")
         {
             return Some(("comic.media.update", "comic.media_version"));
@@ -1608,6 +1615,9 @@ pub fn rest_target_id(path: &str) -> String {
     //           /projects/<p>/comic/media-versions/<id>[/adopt]
     if rest.get(2) == Some(&"projects") {
         if rest.get(4) == Some(&"novel") && rest.get(5) == Some(&"chapters") {
+            return rest.get(6).cloned().unwrap_or_default().to_string();
+        }
+        if rest.get(4) == Some(&"comic") && rest.get(5) == Some(&"episodes") {
             return rest.get(6).cloned().unwrap_or_default().to_string();
         }
         if rest.get(4) == Some(&"comic") && rest.get(5) == Some(&"media-versions") {

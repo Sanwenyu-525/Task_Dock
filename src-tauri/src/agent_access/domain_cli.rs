@@ -407,6 +407,28 @@ fn execute_comic(
                 chunk_limit,
             )?)?
         }
+        ("episode", "update-script") => {
+            let id = required(args, "--episode-id")?;
+            let content = match take_flag(args, "--file") {
+                Some(path) => std::fs::read_to_string(&path).map_err(|err| {
+                    AppError::Validation(format!("读取正文文件 {path} 失败：{err}"))
+                })?,
+                None => take_flag(args, "--content")
+                    .ok_or_else(|| usage("缺少 --content 或 --file"))?,
+            };
+            let expected = optional_i64(args, "--expected-revision")?;
+            let (episode, revision) = comic::update_episode_script_with_request(
+                db,
+                principal,
+                &project,
+                &id,
+                &content,
+                expected,
+                request_id,
+                guard,
+            )?;
+            json!({ "episode": episode, "revision": revision })
+        }
         ("shot", "list") => {
             let (items, p) = comic::list_shots(
                 db,

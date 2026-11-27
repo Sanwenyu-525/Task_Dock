@@ -39,6 +39,10 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
         "comic.episode.script.read",
         "taskdock_comic_get_episode_script",
     ),
+    (
+        "comic.episode.script.update",
+        "taskdock_comic_update_episode_script",
+    ),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
     (
@@ -224,6 +228,25 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 ),
             }),
             &["project_id", "episode_id"],
+        ),
+        "comic.episode.script.update" => (
+            json!({
+                "project_id": project_prop(),
+                "episode_id": str_prop("剧集 ID", 128),
+                "content": str_prop(
+                    "完整剧本正文（UTF-8）；空字符串表示清空；最大 240 KiB",
+                    comic::MAX_AGENT_SCRIPT_BYTES as u32,
+                ),
+                "expected_revision": int_prop("必填：读取结果中的 revision；不匹配返回冲突", 0, None),
+                "requestId": request_id_prop(),
+            }),
+            &[
+                "project_id",
+                "episode_id",
+                "content",
+                "expected_revision",
+                "requestId",
+            ],
         ),
         "comic.shot.list" => (
             list_props(json!({"episode_id": str_prop("只返回指定剧集的分镜", 128)})),
@@ -652,6 +675,32 @@ pub(crate) fn call(
                     )?)?,
                     id,
                 )
+            }
+            "comic.episode.script.update" => {
+                let conn = conn.ok_or_else(|| {
+                    AppError::Unavailable("领域写操作缺少事务连接".into())
+                })?;
+                let episode_id = need(args, "episode_id")?;
+                let content = raw_text(args, "content")?;
+                let revision = need_i64(args, "expected_revision")?;
+                let _request_id = need_request_id(args)?;
+                let (episode, new_revision) = comic::update_episode_script_in_conn(
+                    conn,
+                    &principal,
+                    &raw_project,
+                    &episode_id,
+                    &content,
+                    revision,
+                    &crate::agent_access::store::NoGuard,
+                )?;
+                changed = Some(PlanningChanged {
+                    kind: "comic.episode",
+                    project_id: Some(episode.project_id.clone()),
+                    plan_id: None,
+                    feature_id: None,
+                    revision: Some(new_revision),
+                });
+                (json!({ "episode": episode, "revision": new_revision }), episode_id)
             }
             "comic.shot.list" => {
                 let (items, page) = comic::list_shots(

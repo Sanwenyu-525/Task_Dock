@@ -2527,6 +2527,160 @@ fn comic_shot_update_is_consistent_across_mcp_cli_rest() {
     );
 }
 
+/// 剧本全文替换在 MCP、CLI、REST 三个入口返回同一摘要，推进 revision，
+/// 不回显正文；空字符串可清空，旧 revision 必须冲突。
+#[test]
+fn comic_episode_script_update_is_consistent_across_mcp_cli_rest() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_comic_media(&db, &project, "a");
+    let (principal, token) = agent(
+        &db,
+        "comic-script-write",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+
+    let before = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_episode",
+        json!({"project_id": project, "episode_id": "ep-a"}),
+    );
+    assert_eq!(before["revision"], 0);
+    assert_eq!(before["scriptBytes"], 0);
+    assert_eq!(before["hasScript"], false);
+
+    let mcp_content = "MCP 第一场\n第二场";
+    let mcp = mcp_ok(
+        &ctx,
+        "taskdock_comic_update_episode_script",
+        json!({
+            "project_id": project,
+            "episode_id": "ep-a",
+            "content": mcp_content,
+            "expected_revision": 0,
+            "requestId": "script-mcp-1",
+        }),
+    );
+    assert_eq!(mcp["revision"], 1);
+    assert_eq!(mcp["episode"]["scriptBytes"], mcp_content.len() as i64);
+    assert_eq!(mcp["episode"]["hasScript"], true);
+    assert!(
+        mcp["episode"].get("script").is_none(),
+        "摘要不得回显剧本正文"
+    );
+
+    let rest = DomainRestFixture::start(&db);
+    let path = format!("/api/v1/projects/{project}/comic/episodes/ep-a/script");
+    let rest_content = "REST 版本";
+    let (status, body) = rest.put(
+        &path,
+        &token,
+        &json!({"content": rest_content, "expected_revision": 1}),
+        "script-rest-1",
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["revision"], 2);
+    assert_eq!(body["data"]["episode"]["scriptBytes"], rest_content.len() as i64);
+
+    let cli_args = vec![
+        "update-script".into(),
+        "--project-id".into(),
+        project.clone(),
+        "--episode-id".into(),
+        "ep-a".into(),
+        "--content".into(),
+        "CLI 版本".into(),
+        "--expected-revision".into(),
+        "2".into(),
+    ];
+    let cli = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "episode",
+        cli_args.clone(),
+        "script-cli-1",
+        Some("comic.episode.script.update"),
+    )
+    .unwrap();
+    assert_eq!(cli["revision"], 3);
+    assert_eq!(cli["episode"]["scriptBytes"], "CLI 版本".len() as i64);
+    let replay = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "episode",
+        cli_args,
+        "script-cli-1",
+        Some("comic.episode.script.update"),
+    )
+    .unwrap();
+    assert_eq!(replay["revision"], 3, "相同 requestId 必须复用提交结果");
+
+    let stale = mcp_err(
+        &ctx,
+        "taskdock_comic_update_episode_script",
+        json!({
+            "project_id": project,
+            "episode_id": "ep-a",
+            "content": "旧客户端覆盖",
+            "expected_revision": 1,
+            "requestId": "script-stale-1",
+        }),
+    );
+    assert_eq!(stale["error"], "CONFLICT");
+
+    let script = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_episode_script",
+        json!({"project_id": project, "episode_id": "ep-a"}),
+    );
+    assert_eq!(script["script"], "CLI 版本");
+    assert_eq!(script["totalBytes"], "CLI 版本".len() as i64);
+
+    let cleared = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "episode",
+        vec![
+            "update-script".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--episode-id".into(),
+            "ep-a".into(),
+            "--content".into(),
+            "".into(),
+            "--expected-revision".into(),
+            "3".into(),
+        ],
+        "script-clear-1",
+        Some("comic.episode.script.update"),
+    )
+    .unwrap();
+    assert_eq!(cleared["revision"], 4);
+    assert_eq!(cleared["episode"]["scriptBytes"], 0);
+    assert_eq!(cleared["episode"]["hasScript"], false);
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200, "{api}");
+    assert!(
+        api["data"]["paths"]
+            ["/api/v1/projects/{id}/comic/episodes/{episodeId}/script"]
+            ["put"]
+            .is_object(),
+        "OpenAPI 必须登记 PUT 剧本路由"
+    );
+}
+
+
 /// UI 保存分镜必须推进 revision，Agent 才能安全地基于新版本继续写入。
 #[test]
 fn comic_ui_shot_save_advances_revision_and_agent_writes_on_top() {

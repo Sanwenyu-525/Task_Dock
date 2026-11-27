@@ -1645,6 +1645,31 @@ pub(crate) fn comic_episode_save_with_token_impl(
     db.with_read(|conn| read_episode(conn, &saved_id))
 }
 
+/// Agent 剧本全文替换：只改正文与 `updated_at`，不改剧集元数据。
+///
+/// 该函数不判断 Agent 的 240 KiB 上限或项目状态；调用方必须在事务内
+/// 先做版本/作用域检查，再调用本函数。返回实际的 `updated_at`，
+/// 供 revision 推进使用。
+pub(crate) fn comic_episode_script_update_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    episode_id: &str,
+    script: &str,
+) -> AppResult<String> {
+    let script = validate_script_body(script)?;
+    let updated_at = now_iso();
+    let changed = conn.execute(
+        "UPDATE comic_episodes
+         SET script = ?3, updated_at = ?4
+         WHERE id = ?1 AND project_id = ?2",
+        params![episode_id, project_id, script, updated_at],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound("剧集不存在".into()));
+    }
+    Ok(updated_at)
+}
+
 pub fn comic_episode_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     db.with_conn(|conn| {
         let project_id = owner_project_id(conn, "comic_episodes", id)?;

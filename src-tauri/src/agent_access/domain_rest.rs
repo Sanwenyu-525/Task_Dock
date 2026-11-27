@@ -62,6 +62,12 @@ struct ShotUpdateBody {
     expected_revision: i64,
 }
 
+#[derive(Deserialize)]
+struct ScriptUpdateBody {
+    content: String,
+    expected_revision: i64,
+}
+
 impl From<ShotUpdateBody> for crate::commands::comic_workspace::ComicShotPatch {
     fn from(body: ShotUpdateBody) -> Self {
         Self {
@@ -119,6 +125,7 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "comic", "episodes"])
             | ("GET", ["projects", _, "comic", "episodes", _])
             | ("GET", ["projects", _, "comic", "episodes", _, "script"])
+            | ("PUT", ["projects", _, "comic", "episodes", _, "script"])
             | ("GET", ["projects", _, "comic", "shots"])
             | ("PUT", ["projects", _, "comic", "shots", _])
             | ("GET", ["projects", _, "comic", "media-versions"])
@@ -336,6 +343,20 @@ pub(crate) fn handle(
                 )?)?,
                 None,
             ),
+            ("PUT", ["projects", _, "comic", "episodes", episode, "script"]) => {
+                let input: ScriptUpdateBody =
+                    parse_sized("comic.episode.script.update", body)?;
+                let (item, revision) = comic::update_episode_script_with_guard(
+                    db,
+                    principal,
+                    raw_project,
+                    episode,
+                    &input.content,
+                    input.expected_revision,
+                    guard,
+                )?;
+                (json!({ "episode": item, "revision": revision }), None)
+            }
             ("GET", ["projects", _, "comic", "shots"]) => {
                 let (items, page) = comic::list_shots(
                     db,
