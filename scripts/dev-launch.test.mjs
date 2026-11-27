@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  devServerOverride,
   identityHash,
   instanceIdentifier,
   instanceMutexName,
@@ -127,14 +128,52 @@ test("parseMutexProbe: 只认 EXISTS/ABSENT，其余按 unknown", () => {
   assert.equal(parseMutexProbe(undefined), "unknown");
 });
 
-test("planDevReuse: 只有确认身份不存在才拒绝复用", () => {
+test("planDevReuse: 同身份才唤醒，身份不同照常启动", () => {
   const identity = { identifier: "com.taskdock.desktop.iso.a182f782", dataDir: "/tmp/dev" };
-  // 没发现本仓库调试程序：照常交给 Tauri CLI
+  // 没发现本仓库调试程序：照常启动
   assert.equal(planDevReuse({ running: null, mutex: "exists", identity }), "launch");
-  // 运行实例用的是另一份数据目录：只报告，不再启动第二实例
-  assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "absent", identity }), "foreign");
-  // 同一实例身份（或无法判断）仍走唤醒，由单实例握手给出结果
+  // 运行实例用的是另一份数据目录：也照常启动（不改动它，也不因它起不来）
+  assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "absent", identity }), "launch");
+  // 同一实例身份（或无法判断）走唤醒，让单实例握手给出结果
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "exists", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "unknown", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "absent", identity: null }), "wake");
+});
+
+test("devServerOverride: devUrl、Vite 命令与开发期 CSP 同步换端口", () => {
+  const config = {
+    build: { devUrl: "http://localhost:1420", beforeDevCommand: "npm run dev" },
+    app: {
+      security: {
+        devCsp:
+          "script-src 'self' http://localhost:1420; connect-src ipc: http://localhost:1420 ws://localhost:1420",
+      },
+    },
+  };
+  const override = JSON.parse(devServerOverride(config, 1421));
+  assert.equal(override.build.devUrl, "http://localhost:1421");
+  assert.equal(override.build.beforeDevCommand, "npm run dev -- --port 1421 --strictPort");
+  assert.equal(override.app.security.devCsp.includes(":1420"), false);
+  assert.equal((override.app.security.devCsp.match(/:1421/g) ?? []).length, 3);
+});
+
+test("devServerOverride: 配置形态不安全时返回 null，交给 Tauri 自己报错", () => {
+  const base = {
+    build: { devUrl: "http://localhost:1420", beforeDevCommand: "npm run dev" },
+    app: { security: { devCsp: "script-src http://localhost:1420" } },
+  };
+  // 端口相同不需要覆盖
+  assert.equal(devServerOverride(base, 1420), null);
+  // beforeDevCommand 不是 npm 脚本：追加 --port 会改写语义
+  assert.equal(
+    devServerOverride({ ...base, build: { ...base.build, beforeDevCommand: "vite" } }, 1421),
+    null,
+  );
+  // 开发期 CSP 没点名默认端口：换端口后 WebView 会拦掉脚本与 HMR
+  assert.equal(
+    devServerOverride({ ...base, app: { security: { devCsp: "script-src 'self'" } } }, 1421),
+    null,
+  );
+  // 缺 devUrl
+  assert.equal(devServerOverride({ ...base, build: { beforeDevCommand: "npm run dev" } }, 1421), null);
 });

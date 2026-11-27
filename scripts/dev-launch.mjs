@@ -2,15 +2,18 @@
  * `npm run tauri` 入口：dev 请求先复用本仓库已运行的调试实例，其他情况直接执行 Tauri CLI。
  * 仅匹配本仓库的调试程序路径，避免误唤醒正式安装版；不会终止已有进程。
  *
- * 复用之前必须先确认「运行实例与本次启动属于同一实例身份」：身份由数据目录派生
+ * 复用只在「运行实例与本次启动属于同一实例身份」时发生：身份由数据目录派生
  * （见 src-tauri/src/lib.rs 的 `apply_dev_instance_isolation` / `instance_identifier_for`），
  * tauri-plugin-single-instance 用 `<身份>-sim` 命名单实例互斥量。
- * 身份不一致时再启动一次不会被拦下，而会变成第二个实例（抢不到 127.0.0.1:47821 端口、
- * 写另一份数据库、多开一个工作台窗口），所以这种情况只报告并给出处置建议，不代为启动。
+ * 身份不同（常见于验收用 TASK_DOCK_DATA_DIR 起的隔离实例）不等于「dev 已经在跑」：
+ * 本次照常启动自己的实例，默认数据目录与它互不覆盖，不再因为别人占着就起不来。
+ * 默认 Vite 端口被另一个 dev 占用时，把本次的 devUrl / beforeDevCommand / 开发期 CSP
+ * 一起挪到空闲端口，保证任何时候都能起 dev。
  */
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -23,6 +26,8 @@ const DEFAULT_TARGET_DIR = path.join(REPO_ROOT, "src-tauri", "target");
 const DEBUG_EXE_NAME = "task-dock.exe";
 /** 开发实例专属数据目录名（与 `dev_data_dir_for` 一致）。 */
 const DEV_INSTANCE_DIR_NAME = "dev-instance";
+/** 默认 dev 端口被占用时，向后尝试的空闲端口数量。 */
+const DEV_PORT_ATTEMPTS = 10;
 
 function debugTargetDir() {
   const override = process.env.CARGO_TARGET_DIR;
@@ -129,26 +134,55 @@ export function parseMutexProbe(text) {
 }
 
 /**
- * 复用决策（纯函数）：`launch`=交给 Tauri CLI 正常启动；`wake`=复用已有实例；
- * `foreign`=运行实例身份不同，只报告不启动。
- * 只有「当前身份的互斥量确认不存在」才敢断定它属于另一份数据目录：
- * unknown（权限不足/探测失败）仍走唤醒，让单实例握手自己给出结果。
+ * 复用决策（纯函数）：`wake`=本次与运行实例同身份，移交唤醒；`launch`=照常启动。
+ * 只有「本次身份的互斥量确认不存在」才说明运行实例属于另一份数据目录——即便如此也要照常
+ * 启动，不能因为它占着端口/窗口就让 dev 起不来。
  */
 export function planDevReuse({ running, mutex, identity }) {
   if (!running) return "launch";
-  if (identity && mutex === "absent") return "foreign";
+  if (identity && mutex === "absent") return "launch";
   return "wake";
 }
 
-/** 读取 `tauri.conf.json` 的 identifier：实例身份前缀的唯一事实源。 */
-function readBaseIdentifier() {
+/**
+ * 生成 `tauri dev --config` 的覆盖串：把前端 devUrl、起 Vite 的命令与开发期 CSP
+ * 一起换到新端口。返回 null 表示当前配置形态不适合自动换端口（交给 Tauri 自己报错）。
+ */
+export function devServerOverride(config, port) {
+  const devUrl = config?.build?.devUrl;
+  const before = config?.build?.beforeDevCommand;
+  const devCsp = config?.app?.security?.devCsp;
+  if (typeof devUrl !== "string" || typeof before !== "string" || typeof devCsp !== "string") {
+    return null;
+  }
+  let url;
   try {
-    const config = JSON.parse(readFileSync(TAURI_CONF, "utf8"));
-    const identifier = config?.identifier;
-    return typeof identifier === "string" && identifier.trim() ? identifier.trim() : null;
+    url = new URL(devUrl);
+  } catch {
+    return null;
+  }
+  const defaultPort = url.port;
+  if (!defaultPort || port === Number(defaultPort)) return null;
+  // beforeDevCommand 必须是 `npm run <script>`：只有这样追加 `-- --port` 才不会改写原本语义
+  if (!/^npm (run|run-script) \S+$/.test(before.trim())) return null;
+  const authority = `${url.hostname}:${defaultPort}`;
+  if (!devCsp.includes(authority)) return null;
+  return JSON.stringify({
+    build: {
+      devUrl: `${url.protocol}//${url.hostname}:${port}`,
+      beforeDevCommand: `${before.trim()} -- --port ${port} --strictPort`,
+    },
+    app: { security: { devCsp: devCsp.split(authority).join(`${url.hostname}:${port}`) } },
+  });
+}
+
+/** 读取 tauri.conf.json：应用标识与 dev 端口配置的事实源。 */
+function readTauriConfig() {
+  try {
+    return JSON.parse(readFileSync(TAURI_CONF, "utf8"));
   } catch (error) {
     if (process.env.TASKDOCK_DEV_LAUNCH_DEBUG === "1") {
-      console.error(`[dev-launch] 读取 tauri.conf.json 失败，跳过实例身份预检：${error.message}`);
+      console.error(`[dev-launch] 读取 tauri.conf.json 失败，跳过身份与端口预检：${error.message}`);
     }
     return null;
   }
@@ -156,7 +190,7 @@ function readBaseIdentifier() {
 
 /**
  * 一次 PowerShell 探测：本仓库调试程序进程 + `<身份>-sim` 单实例互斥量是否存在。
- * 互斥量存在 ≡ 「当前环境再启动一次会被已有实例拦下」，这是复用安全的唯一前置条件。
+ * 互斥量存在 ≡ 「当前环境再启动一次会被已有实例拦下」，这是复用唤醒的前置条件。
  * 只读探测（OpenMutex），不改任何状态。
  */
 function probeRuntime(mutexName) {
@@ -191,6 +225,48 @@ function probeRuntime(mutexName) {
   return { processes: parseProcessList(processPart), mutex: parseMutexProbe(mutexPart) };
 }
 
+/** 端口是否可绑定（只测 127.0.0.1，与 Vite 默认监听一致）。 */
+function isPortFree(port) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.once("error", () => resolve(false));
+    server.once("listening", () => server.close(() => resolve(true)));
+    server.listen({ port, host: "127.0.0.1", exclusive: true });
+  });
+}
+
+/**
+ * 默认 dev 端口被占用时（另一个 dev 的 Vite 在跑）返回端口覆盖串；否则 null。
+ * 拿不到安全的覆盖串就沿用默认配置，让 Tauri/Vite 自己报端口错误，不制造半套配置。
+ */
+async function resolveDevServerOverride(config) {
+  const devUrl = config?.build?.devUrl;
+  if (typeof devUrl !== "string") return null;
+  let url;
+  try {
+    url = new URL(devUrl);
+  } catch {
+    return null;
+  }
+  const defaultPort = Number(url.port);
+  if (!Number.isInteger(defaultPort) || defaultPort <= 0) return null;
+  if (await isPortFree(defaultPort)) return null;
+  for (let port = defaultPort + 1; port <= defaultPort + DEV_PORT_ATTEMPTS; port += 1) {
+    if (!(await isPortFree(port))) continue;
+    const override = devServerOverride(config, port);
+    if (!override) return null;
+    console.log(
+      `[dev-launch] ${url.hostname}:${defaultPort} 已被另一个 dev 的 Vite 占用：本次改用 ${port}，devUrl 与开发期 CSP 同步改写。`,
+    );
+    return override;
+  }
+  console.warn(
+    `[dev-launch] ${defaultPort} 起 ${DEV_PORT_ATTEMPTS} 个端口都被占用，本次沿用默认配置启动，可能因端口冲突失败。`,
+  );
+  return null;
+}
+
 /** 唤醒已运行的调试实例：再启动一次同一个 exe，由单实例回调聚焦工作台后退出。 */
 function wakeRunningInstance(identity) {
   const wake = spawnSync(DEBUG_EXE, [], {
@@ -200,13 +276,13 @@ function wakeRunningInstance(identity) {
   });
   if (wake.error?.code === "ETIMEDOUT") {
     console.error(
-      `已发现开发实例，但它在 ${WAKE_HANDSHAKE_TIMEOUT_MS} ms 内没有接管本次启动，试探进程已终止。`,
+      `已发现同一数据目录的开发实例，但它在 ${WAKE_HANDSHAKE_TIMEOUT_MS} ms 内没有接管本次启动，试探进程已终止。`,
     );
     console.error("请手动点任务栏的「Task Dock · 工作台」；若它已无响应，正常关闭该实例后再执行 npm run tauri dev。");
     return 1;
   }
   if (wake.error) {
-    console.error(`已发现开发实例，但唤醒失败：${wake.error.message}`);
+    console.error(`已发现同一数据目录的开发实例，但唤醒失败：${wake.error.message}`);
     console.error("请手动点任务栏的「Task Dock · 工作台」，或关闭该实例后重新执行 npm run tauri dev。");
     return 1;
   }
@@ -216,27 +292,13 @@ function wakeRunningInstance(identity) {
   return 0;
 }
 
-/**
- * 运行实例属于另一个实例身份（常见于验收用 `TASK_DOCK_DATA_DIR` 起的隔离实例）。
- * 此时再启动只会多出第二个实例，因此不代为唤醒，直接给出处置建议。
- */
-function reportForeignInstance(running, identity) {
-  console.error(
-    `已发现本仓库的开发实例（PID ${running.pid}），但它启动时用的是另一份数据目录，与本次启动不是同一个实例身份。`,
-  );
-  console.error(`本次启动会加入：${identity?.dataDir ?? "默认数据目录"}（身份 ${identity?.identifier ?? "未知"}）。`);
-  console.error(
-    "再启动一次会变成第二个实例：抢不到 127.0.0.1:47821 端口、写另一份数据库、多开一个工作台窗口，所以这里不代为唤醒。",
-  );
-  console.error(`处理方式：正常关闭该实例（或 Stop-Process -Id ${running.pid}）后重试；`);
-  console.error("或在与它相同的 TASK_DOCK_DATA_DIR 环境中执行 npm run tauri dev。");
-  return 1;
-}
-
-/** 直接执行本地 Tauri CLI，参数按数组原样传递。 */
-function runTauri(tailArgs) {
+/** 直接执行本地 Tauri CLI，参数按数组原样传递；`--config` 覆盖串插在子命令之后。 */
+function runTauri(tailArgs, extraArgs = []) {
+  const args = tailArgs.length
+    ? [tailArgs[0], ...extraArgs, ...tailArgs.slice(1)]
+    : extraArgs;
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [TAURI_CLI, ...tailArgs], {
+    const child = spawn(process.execPath, [TAURI_CLI, ...args], {
       stdio: "inherit", cwd: REPO_ROOT, windowsHide: false,
     });
     child.on("error", (error) => {
@@ -249,15 +311,30 @@ function runTauri(tailArgs) {
 
 async function main(argv) {
   const isDev = argv[0] === "dev";
-  if (isDev && process.platform === "win32" && existsSync(DEBUG_EXE)) {
-    const identity = resolveInstanceIdentity({ base: readBaseIdentifier() });
-    const probe = probeRuntime(instanceMutexName(identity?.identifier));
-    const running = probe.processes.find((row) => isOwnDebugExe(row.path)) ?? null;
-    const plan = planDevReuse({ running, mutex: probe.mutex, identity });
-    if (plan === "foreign") process.exit(reportForeignInstance(running, identity));
-    if (plan === "wake") process.exit(wakeRunningInstance(identity));
+  let extraArgs = [];
+  if (isDev) {
+    const config = readTauriConfig();
+    const identity = resolveInstanceIdentity({ base: config?.identifier ?? null });
+    if (process.platform === "win32" && existsSync(DEBUG_EXE)) {
+      const probe = probeRuntime(instanceMutexName(identity?.identifier));
+      const running = probe.processes.find((row) => isOwnDebugExe(row.path)) ?? null;
+      if (planDevReuse({ running, mutex: probe.mutex, identity }) === "wake") {
+        process.exit(wakeRunningInstance(identity));
+      }
+      if (running) {
+        console.log(
+          `[dev-launch] 已发现另一个开发实例（PID ${running.pid}，另一份数据目录）：本次按独立实例启动，不改动它。`,
+        );
+        // Windows 不允许覆盖正在运行的可执行文件：这是链接阶段的硬限制，不是本脚本能绕开的。
+        console.log(
+          "[dev-launch] 它正占用本次要重新链接的调试程序，源码有改动时 cargo 会报「拒绝访问 (os error 5)」；需要换一份构建目录或先关闭该实例。",
+        );
+      }
+    }
+    const override = await resolveDevServerOverride(config);
+    if (override) extraArgs = ["--config", override];
   }
-  const code = await runTauri(argv);
+  const code = await runTauri(argv, extraArgs);
   process.exit(code);
 }
 
