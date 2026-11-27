@@ -1990,3 +1990,471 @@
     display: block;
   }
 }
+
+/* ── Phase 3：人物弧光 / 关系阶段 / 伏笔与线索（v106） ─────────────── */
+
+.novel-arc-layout,
+.novel-stage-layout,
+.novel-thread-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.35fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 14px;
+}
+
+.novel-arc-list,
+.novel-arc-detail,
+.novel-stage-list,
+.novel-stage-detail,
+.novel-thread-filters,
+.novel-thread-list,
+.novel-thread-detail {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+
+.novel-arc-list,
+.novel-stage-list,
+.novel-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-arc-detail,
+.novel-stage-detail,
+.novel-thread-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-arc-list-head,
+.novel-arc-detail-head,
+.novel-arc-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.novel-arc-list-head h2,
+.novel-arc-detail-head h2,
+.novel-arc-section-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-arc-section-head h3 {
+  font-size: 13px;
+}
+
+.novel-arc-list-head p,
+.novel-arc-detail-head p,
+.novel-arc-section-head p {
+  margin: 2px 0 0;
+}
+
+.novel-arc-list-head > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.novel-arc-rows,
+.novel-arc-node-rows,
+.novel-stage-rows,
+.novel-thread-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-thread-rows > li {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.novel-arc-row,
+.novel-arc-node-row,
+.novel-stage-row,
+.novel-thread-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-thread-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.novel-arc-row:hover,
+.novel-arc-node-row:hover,
+.novel-stage-row:hover,
+.novel-thread-row:hover {
+  border-color: var(--border-strong);
+}
+
+.novel-arc-row.is-selected,
+.novel-arc-node-row.is-selected,
+.novel-stage-row.is-selected,
+.novel-thread-row.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-arc-row > span:not(.novel-arc-node-kind),
+.novel-stage-row > span:not(.novel-arc-node-kind) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.novel-arc-row strong,
+.novel-stage-row strong,
+.novel-thread-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-arc-node-kind,
+.novel-thread-kind {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 2px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.novel-thread-kind.kind-clue {
+  background: color-mix(in srgb, var(--status-info, var(--accent)) 14%, transparent);
+  color: var(--status-info, var(--accent));
+}
+
+.novel-thread-kind.kind-mystery {
+  background: color-mix(in srgb, var(--status-warning, var(--accent)) 14%, transparent);
+  color: var(--status-warning, var(--accent));
+}
+
+.novel-thread-kind.kind-unresolved {
+  background: color-mix(in srgb, var(--status-error, var(--accent)) 12%, transparent);
+  color: var(--status-error, var(--accent));
+}
+
+.novel-arc-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-arc-node-row {
+  padding: 6px 8px;
+}
+
+.novel-arc-node-row strong {
+  font-size: 12px;
+}
+
+.novel-arc-node-row .novel-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-arc-node-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-stage-root {
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-stage-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.novel-stage-layout {
+  margin-top: 0;
+}
+
+.novel-stage-list .novel-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.novel-thread-layout {
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.35fr);
+}
+
+.novel-thread-filters {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+}
+
+.novel-thread-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.novel-thread-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.novel-thread-search svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-thread-search .novel-input {
+  width: 100%;
+}
+
+.novel-thread-link-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.novel-thread-link-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.novel-thread-link-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.novel-thread-link-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.novel-thread-link-group > summary em {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.novel-thread-link-type {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-thread-link-type > strong {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-thread-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 3px 10px;
+}
+
+.novel-check-compact {
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.novel-check-compact input {
+  flex: none;
+  margin: 0;
+}
+
+.novel-check-compact {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-thread-warnings,
+.novel-thread-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--status-warning, var(--border-strong)) 35%, var(--border-subtle));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--status-warning, var(--accent)) 5%, var(--surface-base));
+}
+
+.novel-thread-history {
+  border-color: var(--border-subtle);
+  background: var(--surface-base);
+}
+
+.novel-thread-warnings ul,
+.novel-thread-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-thread-warnings li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.novel-thread-warnings li strong {
+  color: var(--status-warning, var(--text-primary));
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-thread-history li {
+  display: flex;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.novel-thread-history-time {
+  flex: none;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-thread-footnote {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.novel-icon-btn:hover:not(:disabled) {
+  border-color: var(--border-subtle);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.novel-btn-danger {
+  border-color: color-mix(in srgb, var(--status-error) 50%, transparent);
+  background: transparent;
+  color: var(--status-error);
+}
+
+.novel-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 9%, transparent);
+}
+
+@media (max-width: 900px) {
+  .novel-arc-layout,
+  .novel-stage-layout,
+  .novel-thread-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-arc-list,
+  .novel-stage-list,
+  .novel-thread-list {
+    max-height: 360px;
+  }
+
+  .novel-arc-detail,
+  .novel-stage-detail,
+  .novel-thread-detail {
+    max-height: none;
+  }
+
+  .novel-thread-filters {
+    grid-column: auto;
+  }
+
+  .novel-thread-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

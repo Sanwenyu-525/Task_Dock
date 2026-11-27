@@ -40,6 +40,9 @@ export type WorkspaceModuleId =
   // 小说 Phase 2：故事时间线 / 章节场景规划
   | "timeline"
   | "scenePlanning"
+  // 小说 Phase 3：人物弧光与关系阶段 / 伏笔与线索
+  | "characterArcs"
+  | "threads"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -79,6 +82,8 @@ export type WorkspaceCapabilityId =
   | "novel.storyPlanning"
   | "novel.timeline"
   | "novel.scenePlanning"
+  | "novel.characterArcs"
+  | "novel.storyThreads"
   | "novel.aiAssist"
   // 创作工作台五线（2026-11-16）追加的专业能力
   | "game.projectDetect"
@@ -308,6 +313,34 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     condition: "小说项目；场景必须属于同项目章节；章节可零场景；归档只读",
     fallback: "场景只是计划，不复制正文、不保存字符 offset；正文仍写 novel_chapters.content",
     action: { kind: "module", target: "scenePlanning" },
+  },
+  "novel.characterArcs": {
+    id: "novel.characterArcs",
+    label: "人物弧光与关系阶段",
+    summary:
+      "同一人物多条成长轨迹、弧光节点与章节/场景/事件/大纲弱关联；关系变化保留阶段历史与唯一当前阶段。",
+    state: "available",
+    provider:
+      "novel_character_arcs / novel_character_arc_nodes / novel_relation_stages（v106）",
+    condition:
+      "小说项目；弧光必须挂同项目人物；关系阶段必须挂同项目关系；每关系仅一个当前阶段；归档只读",
+    fallback:
+      "弧光是人物档案之上的轨迹，不复制身份；目标删除只置空节点引用并保留文字；状态不自动推进",
+    action: { kind: "module", target: "characterArcs" },
+  },
+  "novel.storyThreads": {
+    id: "novel.storyThreads",
+    label: "伏笔与线索",
+    summary:
+      "区分伏笔/线索/悬念/未收束剧情；设置位置、预期回收、实际回收分开记录，状态变化留历史与检查提醒。",
+    state: "available",
+    provider:
+      "novel_story_threads / novel_story_thread_links / novel_story_thread_status_history（v106）",
+    condition:
+      "小说项目；设置/回收只指向章节或场景；目标缺失保留证据并提示；归档只读",
+    fallback:
+      "章节写完或场景已写只提示检查，不自动标记已回收；实际回收必须由作者确认并保存",
+    action: { kind: "module", target: "threads" },
   },
   "novel.characters": {
     id: "novel.characters",
@@ -581,7 +614,7 @@ const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-/** 小说项目（B1 + B2 + Phase 1 + Phase 2）：正文/场景 → 故事规划/时间线 → 人物 → 世界观 → 写作事项。 */
+/** 小说项目（B1 + B2 + Phase 1/2/3）：正文/场景 → 故事规划/时间线 → 人物与弧光 → 世界观 → 线索 → 写作事项。 */
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "manuscript", label: "正文" },
@@ -589,16 +622,18 @@ const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "storyPlanning", label: "故事规划" },
   { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
+  { id: "characterArcs", label: "弧光" },
   { id: "worldview", label: "世界观" },
+  { id: "threads", label: "伏笔与线索" },
   { id: "items", label: "写作事项" },
   { id: "links", label: "任务关联" },
   { id: "settings", label: "项目设置" },
 ];
 
 /**
- * 小说一级导航分组（2026-11-26，Phase 2 追加场景与时间线）：
+ * 小说一级导航分组（2026-11-27，Phase 3 追加人物弧光与伏笔线索）：
  * 概览 / 写作工作台 / 故事规划 / 设定 / 推进 / 项目设置。
- * 场景与正文同组：场景是章节内的可选拆解；时间线与企划/大纲同组：都属于故事规划。
+ * 弧光跟人物同组：弧光属于人物设定；线索跟时间线/企划同组：都是故事规划的一部分。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
@@ -606,8 +641,8 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
   { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
-  { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline"] },
-  { id: "setting", label: "设定", modules: ["characters", "worldview"] },
+  { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
+  { id: "setting", label: "设定", modules: ["characters", "characterArcs", "worldview"] },
   { id: "progress", label: "推进", modules: ["items", "links"] },
   { id: "settings", label: "项目设置", modules: ["settings"] },
 ];
@@ -730,6 +765,8 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
       "novel.storyPlanning",
       "novel.timeline",
       "novel.scenePlanning",
+      "novel.characterArcs",
+      "novel.storyThreads",
       "novel.characters",
       "novel.worldview",
       "novel.aiAssist",
@@ -836,6 +873,8 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "storyPlanning" ||
     value === "timeline" ||
     value === "scenePlanning" ||
+    value === "characterArcs" ||
+    value === "threads" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

@@ -413,17 +413,22 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const nav = await screen.findByRole("navigation", { name: "设定子模块" });
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
 
-    const [characters, worldview] = within(nav).getAllByRole("button");
+    const [characters, characterArcs, worldview] = within(nav).getAllByRole("button");
     characters.focus();
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(worldview);
+    expect(document.activeElement).toBe(characterArcs);
     // 焦点移动不等于激活：模块与保存都没变化。
     expect(activeModule()).toBe("characters");
-    expect(moduleApi.saveModule).not.toHaveBeenCalledWith("worldview");
+    expect(moduleApi.saveModule).not.toHaveBeenCalledWith("characterArcs");
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(worldview);
+    await user.keyboard("{ArrowLeft}");
+    expect(document.activeElement).toBe(characterArcs);
     await user.keyboard("{ArrowLeft}");
     expect(document.activeElement).toBe(characters);
 
-    // 真正的键盘激活：聚焦世界观后按 Enter（不派发 click）。
+    // 真正的键盘激活：焦点移回人物后按两次右移到世界观，再按 Enter（不派发 click）。
+    await user.keyboard("{ArrowRight}");
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(worldview);
     await user.keyboard("{Enter}");
@@ -489,6 +494,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const subtabs = await screen.findByRole("navigation", { name: "设定子模块" });
     expect(within(subtabs).getAllByRole("button").map((item) => item.textContent)).toEqual([
       "人物",
+      "弧光",
       "世界观",
     ]);
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
@@ -501,8 +507,11 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     expect(currentOf(subtabs)).toEqual(["世界观"]);
   });
 
-  it("隐藏人物但保留世界观：设定入口仍显示并直接进入世界观", async () => {
-    const layout = { ...defaultLayout(WORKSPACE_PROFILES.novel), hiddenModules: ["characters" as const] };
+  it("隐藏人物与弧光但保留世界观：设定入口仍显示并直接进入世界观", async () => {
+    const layout = {
+      ...defaultLayout(WORKSPACE_PROFILES.novel),
+      hiddenModules: ["characters" as const, "characterArcs" as const],
+    };
     renderPanel({ layout });
 
     await waitFor(() => expect(primaryItems().map((item) => item.textContent)).toContain("设定"));
@@ -517,7 +526,11 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
   it("整个分组隐藏后不显示入口", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
-      hiddenModules: ["characters" as const, "worldview" as const],
+      hiddenModules: [
+        "characters" as const,
+        "characterArcs" as const,
+        "worldview" as const,
+      ],
     };
     renderPanel({ layout });
 
@@ -684,7 +697,11 @@ describe("沉浸模式专属导航", () => {
   it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后五组、自定义顺序生效", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
-      hiddenModules: ["characters" as const, "worldview" as const],
+      hiddenModules: [
+        "characters" as const,
+        "characterArcs" as const,
+        "worldview" as const,
+      ],
       moduleOrder: [
         "settings" as const,
         "overview" as const,

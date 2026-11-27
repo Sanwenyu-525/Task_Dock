@@ -40,6 +40,9 @@ export type CreativeModuleId =
   // 小说 Phase 2：故事时间线 / 章节场景规划
   | "timeline"
   | "scenePlanning"
+  // 小说 Phase 3：人物弧光与关系阶段 / 伏笔与线索
+  | "characterArcs"
+  | "threads"
   // 游戏 G1
   | "assets"
   | "builds"

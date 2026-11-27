@@ -2170,6 +2170,18 @@ pub fn run() {
             commands::novel_timeline_scene::novel_scene_reorder,
             commands::novel_timeline_scene::novel_scene_links_set,
             commands::novel_timeline_scene::novel_scene_chapter_impact,
+            // 小说 Phase 3（v106）：人物弧光 / 关系阶段 / Story Thread
+            commands::novel_arcs_threads::novel_character_arc_snapshot,
+            commands::novel_arcs_threads::novel_character_arc_save,
+            commands::novel_arcs_threads::novel_character_arc_delete,
+            commands::novel_arcs_threads::novel_character_arc_node_save,
+            commands::novel_arcs_threads::novel_character_arc_node_delete,
+            commands::novel_arcs_threads::novel_relation_stage_save,
+            commands::novel_arcs_threads::novel_relation_stage_delete,
+            commands::novel_arcs_threads::novel_story_thread_snapshot,
+            commands::novel_arcs_threads::novel_story_thread_save,
+            commands::novel_arcs_threads::novel_story_thread_delete,
+            commands::novel_arcs_threads::novel_story_thread_links_set,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
             // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。
@@ -2200,6 +2212,13 @@ pub fn run() {
             commands::game_content::game_content_link_list,
             commands::game_content::game_content_link_create,
             commands::game_content::game_content_link_delete,
+            // 游戏内容对象 W3：工程实现引用（I0/I1，复用已登记资源）
+            commands::game_content::game_content_implementation_list,
+            commands::game_content::game_content_implementation_create,
+            commands::game_content::game_content_implementation_delete,
+            commands::game_content::game_content_implementation_resolve,
+            commands::game_content::game_content_implementation_refresh,
+            commands::game_content::game_content_implementation_open,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

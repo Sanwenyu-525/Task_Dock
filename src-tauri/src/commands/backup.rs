@@ -215,6 +215,13 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_timeline_event_links",
     "novel_timeline_event_relations",
     "novel_event_presentations",
+    // 小说 Phase 3（v106）：人物弧光 → 弧光节点；关系阶段；Story Thread → 关联/状态历史。
+    "novel_character_arcs",
+    "novel_character_arc_nodes",
+    "novel_relation_stages",
+    "novel_story_threads",
+    "novel_story_thread_links",
+    "novel_story_thread_status_history",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -966,6 +973,79 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "novel_timeline_events",
             "novel_chapters",
             "novel_scene_plans"
+        ],
+        true
+    ),
+    // 小说 Phase 3（v106）：弧光前缀人物；节点依赖弧光与章节/场景/事件/大纲。
+    rule!(
+        "novel_character_arcs",
+        "core",
+        "all",
+        670,
+        &["workspace_projects", "novel_characters"],
+        true
+    ),
+    rule!(
+        "novel_character_arc_nodes",
+        "core",
+        "all",
+        671,
+        &[
+            "novel_character_arcs",
+            "novel_chapters",
+            "novel_scene_plans",
+            "novel_timeline_events",
+            "novel_outline_nodes"
+        ],
+        true
+    ),
+    rule!(
+        "novel_relation_stages",
+        "core",
+        "all",
+        672,
+        &[
+            "novel_character_relations",
+            "novel_chapters",
+            "novel_scene_plans",
+            "novel_timeline_events"
+        ],
+        true
+    ),
+    // Story Thread：状态历史与关联都依赖 thread；关联为多态弱引用，目标存在性另行校验。
+    rule!(
+        "novel_story_threads",
+        "core",
+        "all",
+        673,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "novel_story_thread_links",
+        "core",
+        "all",
+        674,
+        &[
+            "novel_story_threads",
+            "novel_chapters",
+            "novel_scene_plans",
+            "novel_characters",
+            "novel_plotlines",
+            "novel_timeline_events"
+        ],
+        true
+    ),
+    rule!(
+        "novel_story_thread_status_history",
+        "core",
+        "all",
+        675,
+        &[
+            "novel_story_threads",
+            "novel_chapters",
+            "novel_scene_plans",
+            "novel_timeline_events"
         ],
         true
     ),
@@ -5154,6 +5234,13 @@ mod tests {
             NovelEventPresentationDraft, NovelSceneLinkDraft, NovelScenePlanDraft,
             NovelTimelineEventDraft, NovelTimelineRelationDraft,
         };
+        use crate::commands::novel_arcs_threads::{
+            character_arc_node_save_impl, character_arc_save_impl, character_arc_snapshot_impl,
+            relation_stage_save_impl, story_thread_links_set_impl, story_thread_save_impl,
+            story_thread_snapshot_impl, NovelCharacterArcDraft, NovelCharacterArcNodeDraft,
+            NovelRelationStageDraft, NovelStoryThreadDraft, NovelStoryThreadLinkDraft,
+        };
+        use crate::commands::novel_workspace::novel_character_relation_save_impl;
         use crate::commands::project_workspace::{
             novel_chapter_get_impl, novel_chapter_list_impl, novel_chapter_save_content_impl,
             novel_chapter_save_impl, novel_volume_list_impl, novel_volume_save_impl,
@@ -5475,6 +5562,156 @@ mod tests {
         )
         .unwrap();
 
+        // v106：人物弧光/节点、关系阶段、Story Thread/关联/状态历史。
+        // 关系阶段依赖关系主表的新复合唯一键；恢复顺序必须人物/关系先于阶段。
+        db.with_conn(|conn| {
+            let now = now_iso();
+            for (id, name) in [("char-backup-a", "沈砚"), ("char-backup-b", "陆青")] {
+                conn.execute(
+                    "INSERT INTO novel_characters
+                        (id, project_id, name, aliases, intro, appearance, background, motivation,
+                         faction, status, notes, tags, sort_order, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, '', '', '', '', '', '', 'active', '', '[]', 0, ?4, ?4)",
+                    rusqlite::params![id, project.id, name, now],
+                )?;
+            }
+            Ok::<_, crate::error::AppError>(())
+        })
+        .unwrap();
+        let arc = character_arc_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelCharacterArcDraft {
+                character_id: "char-backup-a".into(),
+                title: "守城者".into(),
+                premise: "从逃避到承担".into(),
+                initial_belief: "不出头就能活".into(),
+                initial_goal: "守住渡口".into(),
+                inner_flaw: "把沉默当成安全".into(),
+                key_challenge: "公开选择".into(),
+                final_state: "主动守城".into(),
+                status: "in_progress".into(),
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        character_arc_node_save_impl(
+            &db,
+            &project.id,
+            &arc.id,
+            None,
+            NovelCharacterArcNodeDraft {
+                title: "拒绝出城".into(),
+                node_kind: "turn".into(),
+                description: "第一次选择".into(),
+                chapter_id: Some(chapter.id.clone()),
+                scene_id: Some(scene_one.id.clone()),
+                timeline_event_id: Some(event_absolute.id.clone()),
+                outline_node_id: Some(outline_child.id.clone()),
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        let relation = novel_character_relation_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "char-backup-a".into(),
+            "char-backup-b".into(),
+            "friend".into(),
+            "同乡".into(),
+        )
+        .unwrap();
+        relation_stage_save_impl(
+            &db,
+            &project.id,
+            &relation.id,
+            None,
+            NovelRelationStageDraft {
+                label: "并肩守城".into(),
+                relation_type: "friend".into(),
+                change_reason: "共同守城".into(),
+                chapter_id: Some(chapter.id.clone()),
+                scene_id: Some(scene_one.id.clone()),
+                start_event_id: Some(event_absolute.id.clone()),
+                end_event_id: None,
+                effective_from: "第一年冬".into(),
+                effective_to: String::new(),
+                is_current: true,
+                sort_order: 0,
+            },
+        )
+        .unwrap();
+        let thread = story_thread_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelStoryThreadDraft {
+                thread_kind: "foreshadow".into(),
+                title: "城门的断箭".into(),
+                description: "第一章埋下".into(),
+                status: "planted".into(),
+                importance: 4,
+                expected_payoff: "终章城门回收".into(),
+                actual_payoff: String::new(),
+                status_reason: String::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            story_thread_links_set_impl(
+                &db,
+                &project.id,
+                &thread.id,
+                vec![
+                    NovelStoryThreadLinkDraft {
+                        role: "setup".into(),
+                        target_type: "chapter".into(),
+                        target_id: chapter.id.clone(),
+                        note: String::new(),
+                    },
+                    NovelStoryThreadLinkDraft {
+                        role: "expected_payoff".into(),
+                        target_type: "chapter".into(),
+                        target_id: chapter.id.clone(),
+                        note: String::new(),
+                    },
+                    NovelStoryThreadLinkDraft {
+                        role: "actual_payoff".into(),
+                        target_type: "scene".into(),
+                        target_id: scene_one.id.clone(),
+                        note: String::new(),
+                    },
+                    NovelStoryThreadLinkDraft {
+                        role: "related".into(),
+                        target_type: "plotline".into(),
+                        target_id: plotline.id.clone(),
+                        note: String::new(),
+                    },
+                ],
+            )
+            .unwrap()
+            .len(),
+            4
+        );
+        story_thread_save_impl(
+            &db,
+            &project.id,
+            Some(thread.id.clone()),
+            NovelStoryThreadDraft {
+                thread_kind: "foreshadow".into(),
+                title: "城门的断箭".into(),
+                description: "第一章埋下".into(),
+                status: "partially_resolved".into(),
+                importance: 4,
+                expected_payoff: "终章城门回收".into(),
+                actual_payoff: "只找到半截".into(),
+                status_reason: "第二章找到断箭".into(),
+            },
+        )
+        .unwrap();
+
         for kind in [BackupKind::Full, BackupKind::Quick] {
             let (_, read, dir) = write_then_read(&db, kind);
             for (table, expected) in [
@@ -5494,6 +5731,12 @@ mod tests {
                 ("novel_timeline_event_links", 1),
                 ("novel_timeline_event_relations", 1),
                 ("novel_event_presentations", 2),
+                ("novel_character_arcs", 1),
+                ("novel_character_arc_nodes", 1),
+                ("novel_relation_stages", 1),
+                ("novel_story_threads", 1),
+                ("novel_story_thread_links", 4),
+                ("novel_story_thread_status_history", 2),
             ] {
                 assert_eq!(
                     spilled_rows(&read, table).len(),
@@ -5668,6 +5911,71 @@ mod tests {
                 "{:?} 恢复后呈现的场景引用丢失",
                 kind
             );
+
+            // v106：弧光/节点、关系阶段、Story Thread 关联与状态历史逐项还原。
+            let arcs = character_arc_snapshot_impl(&dst, &restored[0].id).unwrap();
+            assert_eq!(arcs.arcs.len(), 1, "{:?} 恢复后人物弧光丢失", kind);
+            let restored_arc = &arcs.arcs[0];
+            assert_eq!(restored_arc.title, "守城者");
+            assert_eq!(restored_arc.character_name, "沈砚");
+            assert_eq!(restored_arc.status, "in_progress");
+            assert_eq!(arcs.nodes.len(), 1, "{:?} 恢复后弧光节点丢失", kind);
+            let restored_node = &arcs.nodes[0];
+            assert_eq!(restored_node.title, "拒绝出城");
+            assert_eq!(
+                restored_node.chapter_id.as_deref(),
+                Some(restored_chapters[0].id.as_str()),
+                "{:?} 恢复后弧光节点章节引用丢失",
+                kind
+            );
+            assert_eq!(
+                restored_node.scene_id.as_deref(),
+                Some(restored_scene.id.as_str()),
+                "{:?} 恢复后弧光节点场景引用丢失",
+                kind
+            );
+            assert_eq!(arcs.relation_stages.len(), 1, "{:?} 恢复后关系阶段丢失", kind);
+            let restored_stage = &arcs.relation_stages[0];
+            assert_eq!(restored_stage.label, "并肩守城");
+            assert_eq!(restored_stage.from_name, "沈砚");
+            assert_eq!(restored_stage.to_name, "陆青");
+            assert!(restored_stage.is_current);
+            assert_eq!(
+                restored_stage.start_event_id.as_deref(),
+                Some(restored_absolute.id.as_str()),
+                "{:?} 恢复后关系阶段事件引用丢失",
+                kind
+            );
+
+            let threads = story_thread_snapshot_impl(&dst, &restored[0].id).unwrap();
+            assert_eq!(threads.threads.len(), 1, "{:?} 恢复后 Story Thread 丢失", kind);
+            let restored_thread = &threads.threads[0];
+            assert_eq!(restored_thread.title, "城门的断箭");
+            assert_eq!(restored_thread.status, "partially_resolved");
+            assert_eq!(restored_thread.importance, 4);
+            assert_eq!(threads.links.len(), 4, "{:?} 恢复后 Thread 关联丢失", kind);
+            let actual = threads
+                .links
+                .iter()
+                .find(|link| link.role == "actual_payoff")
+                .expect("恢复后实际回收关联丢失");
+            assert_eq!(actual.target_type, "scene");
+            assert_eq!(actual.target_name, "北门夜战");
+            assert!(!actual.invalid);
+            assert_eq!(
+                threads.status_history.len(),
+                2,
+                "{:?} 恢复后状态历史丢失",
+                kind
+            );
+            let last_status = threads
+                .status_history
+                .iter()
+                .max_by_key(|entry| entry.changed_at.clone())
+                .expect("恢复后最新状态历史丢失");
+            assert_eq!(last_status.from_status, "planted");
+            assert_eq!(last_status.to_status, "partially_resolved");
+            assert_eq!(last_status.reason, "第二章找到断箭");
             std::fs::remove_dir_all(dir).ok();
         }
     }

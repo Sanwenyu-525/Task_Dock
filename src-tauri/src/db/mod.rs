@@ -2215,6 +2215,9 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     crate::commands::game_content::MIGRATION_104,
     // 游戏内容对象 W2（v105，2026-11-27）：三态分离 + 机制结构化参数表。
     crate::commands::game_content::MIGRATION_105,
+    // 小说 Phase 3（v106，2026-11-27）：人物弧光/关系阶段历史/Story Thread。
+    // 纯新增六表与关系复合键索引；不自动回收伏笔、不复制人物档案。
+    crate::commands::novel_arcs_threads::MIGRATION_106,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

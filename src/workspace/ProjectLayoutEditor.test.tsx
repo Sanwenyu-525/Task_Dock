@@ -79,11 +79,12 @@ describe("ProjectLayoutEditor", () => {
     expect((screen.getByRole("button", { name: "上移分组 概览" }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "隐藏 人物" }));
+    fireEvent.click(screen.getByRole("button", { name: "隐藏 弧光" }));
     fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const layout = onSave.mock.calls[0][0];
-    expect(layout.hiddenModules).toEqual(["characters"]);
+    expect(layout.hiddenModules).toEqual(["characters", "characterArcs"]);
     // 设定组仍保留世界观，当前模块不被踢回概览
     expect(layout.activeModule).toBe("worldview");
   });
@@ -125,6 +126,7 @@ describe("ProjectLayoutEditor", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "隐藏 人物" }));
+    fireEvent.click(screen.getByRole("button", { name: "隐藏 弧光" }));
     fireEvent.click(screen.getByRole("button", { name: "隐藏 世界观" }));
     fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
 

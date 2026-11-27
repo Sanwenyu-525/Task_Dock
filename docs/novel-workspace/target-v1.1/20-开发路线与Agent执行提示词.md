@@ -11,7 +11,7 @@ Story Brief、Outline/Node、Plotline/Beat，关联人物和卷章，提供树�
 ### Phase 2：时间线 + 场景规划
 Timeline Event、不精确/相对时间、Temporal Relations、Narrative Presentation、Scene Plan。验收：故事时间与叙事顺序独立；冲突可定位；无场景也可写作。
 ### Phase 3：人物弧光 + Story Thread
-Character Arc、关系阶段历史、伏笔/线索/悬念及设置/回收。验收：不破坏现有人物档案和章节出场模型。
+Character Arc、关系阶段历史、伏笔/线索/悬念及设置/回收。验收：不破坏现有人物档案和章节出场模型。**2026-11-27 已落地：v106、11 命令、`characterArcs`/`threads` 两模块、真实桌面 Dev 验收 15/15，见 ADR-NOVEL-009。**
 ### Phase 4：正文版本 + 修订审校
 不可变快照、diff、安全恢复、Review Round/Issue。验收：恢复不覆盖历史；保存状态机无回归。
 ### Phase 5：连续性检查
