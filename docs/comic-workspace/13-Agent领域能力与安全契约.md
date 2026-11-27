@@ -19,13 +19,14 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 ## 2. 当前实现能力矩阵
 
-当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 13 个操作：
+当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 14 个操作：
 
 | Operation ID | 资源 | 权限 | 接口 | Revision | Request ID |
 |---|---|---|---|---|---|
 | `comic.episode.list` | `comic.episode` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.episode.get` | `comic.episode` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.episode.script.read` | `comic.episode` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.episode.script.update` | `comic.episode` | ProjectsWrite | CLI / MCP / REST | 是 | 是 |
 | `comic.shot.list` | `comic.shot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.list` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.get` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
@@ -41,11 +42,13 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.episode.get` 是单集元数据读取，返回与列表相同的摘要字段，并额外提供 `scriptBytes` / `hasScript`，**不返回剧本正文**。`comic.episode.script.read` 是独立的剧本正文读取入口：按 UTF-8 字节偏移分页，默认 32 KiB、单次 16 B–128 KiB，剧本总长度上限沿用桌面保存的 8 MiB；每次成功读取写一条不含正文的 `agent_activity_logs` 审计记录。系统不提供一次返回完整剧本的 Agent 入口，调用方必须沿 `nextOffset` 分页，不能把分页结果拼成完整快照后绕过 revision 写回。本轮不新增独立 capability，`script.read` 仍要求 `ProjectsRead` + 项目授权；长文本风险由独立 operation ID、显式分页参数、总长度上限和审计共同约束。若后续需要按 Agent 单独开关剧本正文，再评估新增 capability 的授权迁移。
 
+`comic.episode.script.update` 是受控全文替换：只写 `script` 与 `updated_at`，不改剧集标题、简介、状态、进度、角色名单或排序。请求必须带 `expectedRevision` 与 `requestId`；正文 ≤240 KiB，操作级 payload ≤244 KiB，现有剧本 >240 KiB 时一律拒绝（包括用短文本截断），空字符串可清空。写入与 `comic.episode` revision 推进在同一事务内完成；响应只返回 `AgentEpisodeSummary` 与 revision，不回显正文。File 入口不纳入本轮，也不新增剧本历史版本表。
+
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4 的剧本写入评估见 §11：P2-4a UI 剧集版本安全前置已实现（`5675910`），但当前不注册 Agent 剧本写操作，13 个操作不变。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`），操作总数为 14。Rust 目标测试已编译；测试进程启动受本机 `STATUS_ENTRYPOINT_NOT_FOUND` 阻塞，未取得执行结果。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
-不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集/剧本写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
+不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
 桌面 `ipc.ts` 存在的命令不等于 Agent 已注册同名操作。
 
@@ -176,8 +179,8 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 
 ## 11. P2-4 剧本写入与版本冲突评估（2026-11-27）
 
-> 状态：P2-4 评估完成；**P2-4a UI 剧集版本安全前置已实现**（2026-11-27，提交 `5675910`）；仍未注册 Agent 剧本写操作，当前仍是 13 个操作。
-> 结论：**条件式开放**。§11.2 的 1、2 已实现，3 仍待验证；P2-4b 按 §11.3 的最小边界实现。
+> 状态：P2-4 评估完成；P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册（`5ee781f`）；当前为 14 个操作。
+> 结论：**条件式开放已落地**。§11.2 的 1、2 已实现，3 仍待验证；P2-4b 按 §11.3 的最小边界实现。
 
 ### 11.1 现状审计与 P2-4a 修复
 
@@ -199,11 +202,13 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 1. **[已完成 P2-4a]** **UI 保存进入事务并推进 episode revision**：`comic_episode_save_impl` 改为 `db.with_transaction`；新建调用 `ensure_baseline("comic.episode")`；更新读取旧 `updated_at` 后调用 `note_ui_write("comic.episode")`。`comic_episode_reorder_impl` 同样推进 revision。
 2. **[已完成 P2-4a]** **UI 外部变更检测**：保存请求增加可选 `expectedUpdatedAt`（复用已返回的 `updatedAt`），后端在事务内比较当前行；不匹配返回冲突，禁止静默覆盖。未改为统一 `revision` 令牌，避免 UI DTO 扩张；如未来统一，再迁移。
 3. **[待验证]** **恢复验证**：备份恢复后 `comic_episodes.updated_at` 与 `agent_resource_revisions` 的 `counter_at` 必须一致；否则恢复后的第一次读取会凭空多一版。
-4. **[部分完成]** **测试前置**：UI 连续保存 2 次 revision 必须变为 2（不能折叠为 1）；旧页面令牌保存必须冲突；归档项目 UI/Agent 均只读已有测试。Agent 写入后 UI 旧令牌保存的交叉场景，需等 P2-4b 注册写入后再补。
+4. **[部分完成]** **测试前置**：UI 连续保存 2 次 revision 必须变为 2（不能折叠为 1）；旧页面令牌保存必须冲突；归档项目 UI/Agent 均只读已有测试。Agent 写入后 UI 旧令牌保存的交叉场景已随 P2-4b 增加测试代码，但本机测试进程启动被 `STATUS_ENTRYPOINT_NOT_FOUND` 阻塞，尚未取得执行结果。
 
 分镜保存已有「事务 + baseline + `note_ui_write`」模式可参考，但分镜 UI 也没有外部变更令牌；该同类风险不在本任务扩大处理，剧本写入必须先解决。
 
-### 11.3 最小写入边界（P2-4b，前置完成后实现）
+### 11.3 最小写入边界（P2-4b 已实现）
+
+以下契约已落地到 `agent_access/domains/comic.rs` 与 `commands/comic_workspace.rs`；表内决策不变。
 
 | 项 | 决策 |
 |---|---|
@@ -236,14 +241,15 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 
 ### 11.6 本任务实施 / 未验证
 
-- P2-4 评估本身未写 Agent 写入代码；P2-4a 已补 UI episode 事务、revision 基线/推进与外部变更令牌，未注册 `comic.episode.script.update`，操作总数仍为 13。
+- P2-4 评估本身未写 Agent 写入代码；P2-4a 已补 UI episode 事务、revision 基线/推进与外部变更令牌；P2-4b 已实现 `comic.episode.script.update` 的域层、CLI/MCP/REST 入口、OpenAPI、240 KiB 内容上限、244 KiB payload 上限、现有大剧本拒绝、空字符串清空、`expectedRevision` + `requestId` 与事务内 revision 推进；操作总数为 14。
+- Rust 目标测试（MCP/CLI/REST 三入口、幂等重放、旧 revision 冲突、空字符串清空、OpenAPI 路由）已编译；测试进程在本机启动返回 `STATUS_ENTRYPOINT_NOT_FOUND`，未取得执行结果，不能记为 test_executed。
 - 未验证备份恢复后的 revision 一致性。
-- 未验证 Agent 写剧本后 UI 旧令牌保存的交叉场景（P2-4b 未实现，无法端到端构造）。
-- 未验证真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；P2-4a 的 Rust/前端测试是当前代码层证据，不冒充运行时验收。
+- 未验证 Agent 写剧本后 UI 旧令牌保存的桌面端交叉场景；测试代码已有，但执行受上述环境问题阻塞。
+- 未验证真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；P2-4a 的 Rust/前端测试是当前代码层证据，P2-4b 为编译检查，均不冒充运行时验收。
 
 ### 11.7 后续拆分
 
 1. **P2-4a（已完成，`5675910`）**：UI episode revision 安全与外部变更令牌；含 Rust/前端测试。
-2. **P2-4b（待实现）**：按 §11.3 实现 `comic.episode.script.update` 与三入口、OpenAPI、幂等/冲突测试；补 Agent 写后 UI 旧令牌冲突测试。
+2. **P2-4b（代码已实现，`5ee781f`；测试执行待补）**：`comic.episode.script.update` 三入口、OpenAPI、幂等/冲突与空正文测试代码已加入；测试进程启动受环境阻塞，未取得执行结果。
 3. **P2-4c（可选）**：如产品确认需要历史回滚，再设计剧本版本快照表；不与 P2-4b 捆绑。
 4. **P2-4d（可选）**：剧集元数据写入与脚本写入的版本键拆分。
