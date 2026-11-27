@@ -497,6 +497,9 @@ describe("AssetsPanel", () => {
     screen.getByText(/v1/).click();
 
     await screen.findByDisplayValue("C:/definitely/not/existing/a.png");
+    expect(
+      screen.getAllByRole("status").some((node) => node.classList.contains("comic-media-missing-notice")),
+    ).toBe(true);
     expect(screen.getByText(/文件缺失：引用路径当前不存在/)).toBeTruthy();
     expect(fs.fsReadBinary).not.toHaveBeenCalled();
     expect(fs.fsPreviewImage).not.toHaveBeenCalled();

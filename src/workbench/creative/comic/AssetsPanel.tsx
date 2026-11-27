@@ -1274,7 +1274,7 @@ export function AssetsPanel({
             </div>
             <p className="ws-meta comic-assets-preview-path">{selected.filePath}</p>
             {!selected.fileExists ? (
-              <div className="ws-notice" data-tone="error" role="status">
+              <div className="ws-notice comic-media-missing-notice" data-tone="error" role="status">
                 <p>
                   引用路径当前不存在：文件可能被移动或删除。记录保留，待原路径恢复后自动识别；
                   不会自动清理引用，也不会删除原文件。

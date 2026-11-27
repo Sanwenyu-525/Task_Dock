@@ -2572,6 +2572,27 @@ button.comic-list-row:hover {
   overflow-wrap: anywhere;
 }
 
+/* 缺失文件提示包含长路径说明与操作按钮，避免 flex 单行把按钮压成竖排文字。 */
+.comic-media-missing-notice {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.comic-media-missing-notice > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.comic-media-missing-notice .ws-form-actions {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.comic-media-missing-notice .ws-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .comic-assets-detail {
   overflow-y: auto;
 }
