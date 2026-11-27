@@ -3190,3 +3190,27 @@
     flex: 1 1 100%;
   }
 }
+
+@media (max-width: 420px) {
+  .novel-continuity,
+  .novel-continuity-run {
+    min-width: 0;
+  }
+
+  .novel-continuity-run {
+    padding: 10px;
+  }
+
+  .novel-continuity-run-row .novel-field {
+    min-width: 0;
+  }
+
+  .novel-continuity-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-continuity .novel-review-head,
+  .novel-continuity-detail-head {
+    flex-wrap: wrap;
+  }
+}
