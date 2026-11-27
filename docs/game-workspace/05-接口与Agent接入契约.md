@@ -92,3 +92,9 @@ interface GameBuildExecutor {
 ```
 
 必须支持白名单、超时、取消、重试、幂等、并发配额、输出限制、日志脱敏、产物校验和审计。
+
+## 8. v2.1 外部工具与 Agent 交接（Proposed）
+
+- 工程实现引用（22）：typed locator + `list/link/unlink/resolve/open/refresh` 目标操作；`open` 只返回启动结果，不等于实现或构建成功。错误沿用现有协议（NOT_FOUND/FORBIDDEN/PROJECT_ARCHIVED/REVISION_CONFLICT/PATH_OUTSIDE_SCOPE/TARGET_MISSING/PROVIDER_UNAVAILABLE）。
+- Agent 交接（26）：`HandoffContext` 只含任务相关字段与一跳关系，附批准设计版本、授权工程引用、禁止操作、上下文预算；`DeliveryReport` 区分 reported 与 observed/verified，最终批准由人或既有审批策略形成。
+- 现有命令与 operation 清单不变；22/26 的新操作在注册、授权与测试前不得暴露。

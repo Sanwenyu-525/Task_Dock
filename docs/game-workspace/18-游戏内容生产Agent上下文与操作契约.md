@@ -149,3 +149,9 @@ Skill 至少定义：
 - Agent 无法伪造系统执行事实；
 - 未授权写入、删除、发布和命令执行被拒绝；
 - UI 与 Agent 对同一对象展示相同身份和关系。
+
+## 11. v2.1 增补：交接包与回执（Proposed）
+
+`HandoffContext` 在现有上下文分层上增加：批准设计版本（未落地时明确 `missing`）、对象 `revision`、授权工程引用、目标/非目标、允许修改范围、禁止操作、验收标准、上下文预算与生成时间。只给任务相关字段与一跳关系；版本变化时重新装配，不静默续用旧任务。
+
+`DeliveryReport` 回传：handoffId、taskRef、objectRef、baseRevision、设计版本、实际变更文件/提交、实现说明、测试命令与结果、日志/截图/构建引用、未验证范围、偏差、剩余风险、回滚与提交人。Agent 自述为 `reported`；可信执行器/独立核验才是 `observed/verified`。本轮不注册新 operation；详见 26。
