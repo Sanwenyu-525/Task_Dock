@@ -26,6 +26,7 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 |---|---|---|---|
 | `npm run dev` | **仅**启动 Vite 前端开发服务器（固定端口 1420），没有 Tauri 外壳 | 直接执行 | 只调样式/纯前端逻辑、且不需要 IPC/原生能力时 |
 | `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式** | 直接执行 | 绝大多数功能开发与 Dev 功能验收 |
+| `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | 直接执行 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
 | `npm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） | 直接执行 | 提交前静态检查 |
 | `npm test` | 前端自动化测试（`vitest run`） | 直接执行 | 提交前与回归 |
 | `npm run build` | TypeScript 检查 + Vite 生产构建（产物 `dist/`） | 直接执行 | 需要产物或跑依赖 `dist/` 的 Rust 测试时 |
@@ -126,9 +127,14 @@ powershell -ExecutionPolicy Bypass -NoProfile -File scripts/native-verify.ps1 `
    Get-Process task-dock -ErrorAction SilentlyContinue | Select-Object Id, Path
    ```
    `scripts/dev-launch.mjs` 会探测本仓库 `src-tauri/target/debug/task-dock.exe`（设置
-   `CARGO_TARGET_DIR` 时以它为根）是否正在运行。**在运行 → 只唤醒该实例并退出**，
-   不会重新编译、不会起第二个窗口；**未运行 → 直接执行 Tauri CLI**（首次启动 / 需要重编译）。
-   因此**不要以为再次执行 `npm run tauri dev` 一定会重新编译**。
+   `CARGO_TARGET_DIR` 时以它为根）是否正在运行。**同一实例身份（同一数据目录）在运行 → 唤醒它并退出**，
+   不会重新编译、不会起第二个窗口；**身份不同（如别的会话用 `TASK_DOCK_DATA_DIR` 起的隔离实例）
+   → 照常启动本次实例**，只打印一行提示，不要求先关掉别人的实例；默认 Vite 端口被占用时
+   自动向后找空闲端口并同步改写 `devUrl` 与开发期 CSP。
+   仍要注意两条与脚本无关的硬限制：Windows 不允许覆盖运行中的可执行文件（别人跑着
+   `target/debug/task-dock.exe` 时，源码一有改动 cargo 重新链接就会报
+   `拒绝访问 (os error 5)`），以及共享工作树里别人未提交的中间态代码可能编译不过。
+   想完全避开这两条，用 `npm run dev:head`（见 §2.4）。
 5. **设置独立数据目录**：每个 Dev 会话用各自的目录，避免读写用户数据或别的会话的数据。
    ```powershell
    $taskData = Join-Path (Get-Location) "tmp/debug/<task-name>"
@@ -185,6 +191,30 @@ powershell -ExecutionPolicy Bypass -NoProfile -File scripts/native-verify.ps1 `
 也**不能**证明安装包生成、安装/升级/卸载、签名与更新、生产环境资源加载。这些必须走
 [INTEGRATION_BUILD.md](INTEGRATION_BUILD.md) 的 Release 正式验收。
 Dev 验收**不修改**集成任务状态机，也**不生成** `buildId`。
+
+### 2.4 干净 HEAD 的 dev 槽（`npm run dev:head`）
+
+共享工作树里只要有人把代码改到编译不过、或者有实例正跑着 `target/debug/task-dock.exe`，
+`npm run tauri dev` 就必然起不来：前者的报错来自别人未提交的改动，后者是 Windows
+不允许覆盖运行中的可执行文件（cargo 重新链接报 `拒绝访问 (os error 5)`）。要「任何时候都能起 dev」，
+用固定槽位跑：
+
+```powershell
+npm run dev:head            # 起槽位里的 dev（首次会全量编译到独立构建目录）
+npm run dev:head -- --prepare-only   # 只准备 Worktree/构建目录，不启动
+```
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| Worktree | `<仓库同级>/<仓库名>-worktrees/dev-head` | 由 `scripts/worktree-guard.mjs create --link-node-modules` 创建，每次对齐到 `HEAD`；有未提交改动时拒绝切换 |
+| 构建目录 | `src-tauri/target-dev-head` | 独立 `CARGO_TARGET_DIR`，已通过 `build-guard register` 登记 |
+| 数据目录 | `tmp/debug/dev-head`（含 `webview2/`） | `TASK_DOCK_DATA_DIR` + `WEBVIEW2_USER_DATA_FOLDER`，与默认 dev 实例身份不同 |
+| Vite 端口 | 默认 1420，被占用时自动向后避让 | 由槽位内的 `dev-launch` 决定 |
+
+槽位是**当前提交**的快照：没提交的改动不会出现，别人新提交后下一次启动会自动切过去并增量重编译。
+首次启动需要约 10 GB 构建空间；该目录闲置后可用
+`node scripts/build-guard.mjs cleanup --dir <绝对路径> --execute` 回收。
+槽位不改动任何人的工作树、实例与 `target-*` 缓存，也不参与集成状态机。
 
 ## 三、项目结构
 

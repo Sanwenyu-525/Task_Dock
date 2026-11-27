@@ -327,7 +327,11 @@ async function main(argv) {
         );
         // Windows 不允许覆盖正在运行的可执行文件：这是链接阶段的硬限制，不是本脚本能绕开的。
         console.log(
-          "[dev-launch] 它正占用本次要重新链接的调试程序，源码有改动时 cargo 会报「拒绝访问 (os error 5)」；需要换一份构建目录或先关闭该实例。",
+          "[dev-launch] 它正占用本次要重新链接的调试程序，源码有改动时 cargo 会报「拒绝访问 (os error 5)」；" +
+          "需要换一份构建目录或先关闭该实例。",
+        );
+        console.log(
+          "[dev-launch] 想完全不受它影响：npm run dev:head（干净 HEAD 的独立 Worktree + 独立构建目录）。",
         );
       }
     }

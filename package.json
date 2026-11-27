@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:raw": "vite",
+    "dev:head": "node scripts/dev-slot.mjs",
     "build": "tsc --noEmit && vite build",
     "build:raw": "tsc --noEmit && vite build",
     "build:candidate": "node scripts/build-candidate.mjs",
@@ -37,7 +38,7 @@
     "test": "vitest run",
     "test:raw": "vitest run",
     "test:watch": "vitest",
-    "test:scripts": "node --test --test-concurrency=1 scripts/build-guard.test.mjs scripts/worktree-guard.test.mjs scripts/dev-launch.test.mjs scripts/taskdock-integration.test.mjs scripts/build-candidate.test.mjs scripts/docs-check.test.mjs scripts/architecture/architecture-guard.test.mjs scripts/close-metrics.test.mjs",
+    "test:scripts": "node --test --test-concurrency=1 scripts/build-guard.test.mjs scripts/worktree-guard.test.mjs scripts/dev-launch.test.mjs scripts/dev-slot.test.mjs scripts/taskdock-integration.test.mjs scripts/build-candidate.test.mjs scripts/docs-check.test.mjs scripts/architecture/architecture-guard.test.mjs scripts/close-metrics.test.mjs",
     "integrate": "node scripts/taskdock-integration.mjs",
     "integrate:status": "node scripts/taskdock-integration.mjs status",
     "integrate:test": "node --test scripts/taskdock-integration.test.mjs",
