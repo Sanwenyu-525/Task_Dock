@@ -1910,6 +1910,36 @@ fn seed_comic_media(db: &Db, project: &str, media: &str) {
     .unwrap();
 }
 
+fn seed_comic_character(db: &Db, project: &str, id: &str, name: &str) {
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO comic_characters
+               (id, project_id, name, role, description, ref_image_path, sort_order,
+                created_at, updated_at)
+             VALUES (?1, ?2, ?3, '主角', '', '', 0,
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            rusqlite::params![id, project, name],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn seed_comic_scene(db: &Db, project: &str, id: &str, name: &str) {
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO comic_scenes
+               (id, project_id, name, description, ref_image_path, sort_order,
+                created_at, updated_at)
+             VALUES (?1, ?2, ?3, '', '', 0,
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            rusqlite::params![id, project, name],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+}
+
 fn chapter_content(db: &Db, id: &str) -> String {
     db.with_read(|conn| {
         Ok(conn.query_row(
@@ -1940,6 +1970,10 @@ fn cross_project_resource_ids_are_indistinguishable_from_missing_ids() {
     let comic_b = seed_project(&db, "ai_comic", "active", "");
     seed_comic_media(&db, &comic_a, "m-a");
     seed_comic_media(&db, &comic_b, "m-b");
+    seed_comic_character(&db, &comic_a, "char-a", "A 的角色");
+    seed_comic_character(&db, &comic_b, "char-b", "B 的角色");
+    seed_comic_scene(&db, &comic_a, "scene-a", "A 的场景");
+    seed_comic_scene(&db, &comic_b, "scene-b", "B 的场景");
 
     let (principal, token) = agent(
         &db,
@@ -2028,6 +2062,49 @@ fn cross_project_resource_ids_are_indistinguishable_from_missing_ids() {
     assert_eq!(msg, "资源不可访问");
     assert!(!msg.contains(&comic_b));
 
+    for (tool, key, foreign, missing) in [
+        (
+            "taskdock_comic_get_character",
+            "character_id",
+            "char-b",
+            "char-does-not-exist",
+        ),
+        (
+            "taskdock_comic_get_scene",
+            "scene_id",
+            "scene-b",
+            "scene-does-not-exist",
+        ),
+    ] {
+        let args = |id: &str| {
+            let mut value = json!({"project_id": comic_a});
+            value[key] = json!(id);
+            value
+        };
+        let (foreign_code, foreign_msg) = mcp_failure(&ctx, tool, args(foreign));
+        let (missing_code, missing_msg) = mcp_failure(&ctx, tool, args(missing));
+        assert_eq!(foreign_code, "PERMISSION_DENIED", "{tool}");
+        assert_eq!(foreign_code, missing_code, "{tool} 错误码必须一致");
+        assert_eq!(foreign_msg, missing_msg, "{tool} 错误文案必须一致");
+        assert_eq!(foreign_msg, "资源不可访问", "{tool}");
+        assert!(!foreign_msg.contains(&comic_b), "{tool} 不得泄露外部项目 ID");
+        assert!(!foreign_msg.contains(foreign), "{tool} 不得回显资源 ID");
+    }
+
+    let own_character = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_character",
+        json!({"project_id": comic_a, "character_id": "char-a"}),
+    );
+    assert_eq!(own_character["name"], "A 的角色");
+    assert!(own_character["referenceImage"]["relativePath"].is_null());
+    let own_scene = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_scene",
+        json!({"project_id": comic_a, "scene_id": "scene-a"}),
+    );
+    assert_eq!(own_scene["name"], "A 的场景");
+
     let (code, msg) = mcp_failure(
         &ctx,
         "taskdock_comic_save_media_version",
@@ -2115,6 +2192,92 @@ fn cross_project_resource_ids_are_indistinguishable_from_missing_ids() {
         missing.user_message(),
         "未授权项目不得先探测资源归属"
     );
+}
+
+/// 角色/场景详情读取在 MCP、CLI、REST 三个入口返回同一 DTO 语义。
+#[test]
+fn comic_detail_reads_are_consistent_across_mcp_cli_rest() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_comic_character(&db, &project, "char-a", "林远");
+    seed_comic_scene(&db, &project, "scene-a", "篮球场");
+    let (principal, token) = agent(
+        &db,
+        "comic-detail-transports",
+        "project_rw",
+        &["projects.read"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+
+    let mcp_character = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_character",
+        json!({"project_id": project, "character_id": "char-a"}),
+    );
+    let cli_character = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "character",
+        vec![
+            "get".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--character-id".into(),
+            "char-a".into(),
+        ],
+        "detail-character",
+        None,
+    )
+    .unwrap();
+    assert_eq!(mcp_character, cli_character, "MCP 与 CLI 必须返回同一角色详情");
+    assert_eq!(mcp_character["name"], "林远");
+
+    let mcp_scene = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_scene",
+        json!({"project_id": project, "scene_id": "scene-a"}),
+    );
+    let cli_scene = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "scene",
+        vec![
+            "get".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--scene-id".into(),
+            "scene-a".into(),
+        ],
+        "detail-scene",
+        None,
+    )
+    .unwrap();
+    assert_eq!(mcp_scene, cli_scene, "MCP 与 CLI 必须返回同一场景详情");
+    assert_eq!(mcp_scene["name"], "篮球场");
+
+    let rest = DomainRestFixture::start(&db);
+    for (resource, id, expected_name) in [
+        ("characters", "char-a", "林远"),
+        ("scenes", "scene-a", "篮球场"),
+    ] {
+        let path = format!("/api/v1/projects/{project}/comic/{resource}/{id}");
+        let (status, body) = rest.get(&path, &token);
+        assert_eq!(status, 200, "{path}: {body}");
+        assert_eq!(body["data"]["name"], expected_name, "{path}");
+        let expected = if resource == "characters" {
+            &mcp_character
+        } else {
+            &mcp_scene
+        };
+        assert_eq!(&body["data"], expected, "REST 与 MCP 必须返回同一详情");
+    }
 }
 
 /// 文件导入：指向项目 B 的资源时，注册 Agent 只能拿到统一错误，

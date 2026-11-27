@@ -1951,6 +1951,22 @@ fn read_character(conn: &Connection, id: &str) -> AppResult<ComicCharacter> {
     .ok_or_else(|| AppError::NotFound("角色不存在或已被删除".into()))
 }
 
+pub(crate) fn read_character_in_project(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<ComicCharacter> {
+    conn.query_row(
+        "SELECT id, project_id, name, role, description, ref_image_path, sort_order,
+                created_at, updated_at
+         FROM comic_characters WHERE id = ?1 AND project_id = ?2",
+        params![id, project_id],
+        row_to_character,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("角色不存在或已被删除".into()))
+}
+
 pub fn comic_character_list_impl(
     db: &Db,
     project_id: &str,
@@ -2384,6 +2400,22 @@ fn read_scene(conn: &Connection, id: &str) -> AppResult<ComicScene> {
                 created_at, updated_at
          FROM comic_scenes WHERE id = ?1",
         params![id],
+        row_to_scene,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound("场景不存在或已被删除".into()))
+}
+
+pub(crate) fn read_scene_in_project(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<ComicScene> {
+    conn.query_row(
+        "SELECT id, project_id, name, description, ref_image_path, sort_order,
+                created_at, updated_at
+         FROM comic_scenes WHERE id = ?1 AND project_id = ?2",
+        params![id, project_id],
         row_to_scene,
     )
     .optional()?

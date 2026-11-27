@@ -121,7 +121,7 @@
 | `novel.worldview.list` | 读（分页） | `taskdock_novel_list_worldview` | `GET .../novel/worldview` | `novel worldview list` | 不适用 |
 | `novel.ref.list` | 读（分页） | `taskdock_novel_list_entity_refs` | `GET .../novel/refs` | `novel ref list` | 不适用 |
 
-### Comic（8 个操作）
+### Comic（10 个操作，2026-11-27）
 
 | 操作 | 类型 | MCP 工具 | REST | CLI | 文件导入 |
 |---|---|---|---|---|---|
@@ -130,7 +130,9 @@
 | `comic.media.list` | 读（分页） | `taskdock_comic_list_media_versions` | `GET .../comic/media-versions` | `comic media list` | 不适用 |
 | `comic.media.get` | 读（详情 + revision） | `taskdock_comic_get_media_version` | `GET .../comic/media-versions/{id}` | `comic media get` | 不适用 |
 | `comic.character.list` | 读（分页） | `taskdock_comic_list_characters` | `GET .../comic/characters` | `comic character list` | 不适用 |
+| `comic.character.get` | 读（详情） | `taskdock_comic_get_character` | `GET .../comic/characters/{id}` | `comic character get` | 不适用 |
 | `comic.scene.list` | 读（分页） | `taskdock_comic_list_scenes` | `GET .../comic/scenes` | `comic scene list` | 不适用 |
+| `comic.scene.get` | 读（详情） | `taskdock_comic_get_scene` | `GET .../comic/scenes/{id}` | `comic scene get` | 不适用 |
 | `comic.media.update` | 写（expectedRevision） | `taskdock_comic_save_media_version` | `PUT .../comic/media-versions/{id}` | `comic media update` | 支持 |
 | `comic.media.adopt` | 写（expectedRevision） | `taskdock_comic_adopt_media_version` | `POST .../comic/media-versions/{id}/adopt` | `comic media adopt` | 支持 |
 

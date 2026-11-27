@@ -83,8 +83,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock comic episode list --project-id ID
   taskdock comic shot list --project-id ID [--episode-id ID]
   taskdock comic media list|get|update|adopt --project-id ID [--shot-id ID] [--media-id ID] [--version-label ...] [--status ...] [--review-note ...] [--expected-revision N]
-  taskdock comic character list --project-id ID
-  taskdock comic scene list --project-id ID
+  taskdock comic character list|get --project-id ID [--character-id ID]
+  taskdock comic scene list|get --project-id ID [--scene-id ID]
   taskdock game facts get --project-id ID
   taskdock game facts confirm --project-id ID --payload JSON
   taskdock game asset list --project-id ID

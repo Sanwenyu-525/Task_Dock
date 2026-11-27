@@ -41,7 +41,9 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
         "taskdock_comic_get_media_version",
     ),
     ("comic.character.list", "taskdock_comic_list_characters"),
+    ("comic.character.get", "taskdock_comic_get_character"),
     ("comic.scene.list", "taskdock_comic_list_scenes"),
+    ("comic.scene.get", "taskdock_comic_get_scene"),
     ("comic.media.update", "taskdock_comic_save_media_version"),
     ("comic.media.adopt", "taskdock_comic_adopt_media_version"),
     ("game.facts.get", "taskdock_game_get_facts"),
@@ -212,9 +214,22 @@ fn schema_for(op_id: &str) -> Option<Value> {
             }),
             &["project_id", "media_id"],
         ),
-        "comic.character.list" | "comic.scene.list" => {
-            (list_props(json!({})), &["project_id"])
-        }
+        "comic.character.list" => (list_props(json!({})), &["project_id"]),
+        "comic.character.get" => (
+            json!({
+                "project_id": project_prop(),
+                "character_id": str_prop("角色 ID", 128),
+            }),
+            &["project_id", "character_id"],
+        ),
+        "comic.scene.list" => (list_props(json!({})), &["project_id"]),
+        "comic.scene.get" => (
+            json!({
+                "project_id": project_prop(),
+                "scene_id": str_prop("场景 ID", 128),
+            }),
+            &["project_id", "scene_id"],
+        ),
         "comic.media.update" => (
             json!({
                 "project_id": project_prop(),
@@ -595,6 +610,18 @@ pub(crate) fn call(
                 )?;
                 (page_list(items, page)?, raw_project.clone())
             }
+            "comic.character.get" => {
+                let id = need(args, "character_id")?;
+                (
+                    serde_json::to_value(comic::get_character(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                    )?)?,
+                    id,
+                )
+            }
             "comic.scene.list" => {
                 let (items, page) = comic::list_scenes(
                     db,
@@ -604,6 +631,18 @@ pub(crate) fn call(
                     opt_i64(args, "offset"),
                 )?;
                 (page_list(items, page)?, raw_project.clone())
+            }
+            "comic.scene.get" => {
+                let id = need(args, "scene_id")?;
+                (
+                    serde_json::to_value(comic::get_scene(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                    )?)?,
+                    id,
+                )
             }
             "comic.media.update" => {
                 let conn = conn.ok_or_else(|| {

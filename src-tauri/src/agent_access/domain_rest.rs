@@ -82,7 +82,9 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "comic", "media-versions"])
             | ("GET", ["projects", _, "comic", "media-versions", _])
             | ("GET", ["projects", _, "comic", "characters"])
+            | ("GET", ["projects", _, "comic", "characters", _])
             | ("GET", ["projects", _, "comic", "scenes"])
+            | ("GET", ["projects", _, "comic", "scenes", _])
             | ("PUT", ["projects", _, "comic", "media-versions", _])
             | ("POST", ["projects", _, "comic", "media-versions", _, "adopt"])
             | ("GET", ["projects", _, "game", "facts"])
@@ -308,11 +310,29 @@ pub(crate) fn handle(
                     comic::list_characters(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             }
+            ("GET", ["projects", _, "comic", "characters", character]) => (
+                serde_json::to_value(comic::get_character(
+                    db,
+                    principal,
+                    raw_project,
+                    character,
+                )?)?,
+                None,
+            ),
             ("GET", ["projects", _, "comic", "scenes"]) => {
                 let (items, page) =
                     comic::list_scenes(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             }
+            ("GET", ["projects", _, "comic", "scenes", scene]) => (
+                serde_json::to_value(comic::get_scene(
+                    db,
+                    principal,
+                    raw_project,
+                    scene,
+                )?)?,
+                None,
+            ),
             ("PUT", ["projects", _, "comic", "media-versions", media]) => {
                 let input: MediaUpdateBody = parse(body)?;
                 let (item, revision) = comic::update_media_with_guard(

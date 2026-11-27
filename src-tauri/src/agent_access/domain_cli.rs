@@ -446,10 +446,18 @@ fn execute_comic(
             page = Some(p);
             to_value(items)?
         }
+        ("character", "get") => {
+            let id = required(args, "--character-id")?;
+            to_value(comic::get_character(db, principal, &project, &id)?)?
+        }
         ("scene", "list") => {
             let (items, p) = comic::list_scenes(db, principal, &project, limit, offset)?;
             page = Some(p);
             to_value(items)?
+        }
+        ("scene", "get") => {
+            let id = required(args, "--scene-id")?;
+            to_value(comic::get_scene(db, principal, &project, &id)?)?
         }
         _ => return Err(usage("不支持的漫剧领域命令")),
     };

@@ -16,8 +16,9 @@ use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
     comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
     comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
-    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_media,
-    read_media_in_project, ComicEpisode, ComicMediaVersion, ComicShot,
+    comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, read_character_in_project,
+    read_media, read_media_in_project, read_scene_in_project, ComicCharacter, ComicEpisode,
+    ComicMediaVersion, ComicScene, ComicShot,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -87,7 +88,29 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
         max_payload_bytes: None,
     },
     DomainOperationDef {
+        id: "comic.character.get",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Read,
+        resource_kind: "comic.character",
+        permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: false,
+        request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
         id: "comic.scene.list",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Read,
+        resource_kind: "comic.scene",
+        permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: false,
+        request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "comic.scene.get",
         domain: DomainKind::Comic,
         access: OperationAccess::Read,
         resource_kind: "comic.scene",
@@ -426,6 +449,33 @@ pub fn get_media(
     Ok(media_dto(&root, media, revision))
 }
 
+fn character_dto(root_path: &str, character: ComicCharacter) -> AgentComicCharacter {
+    AgentComicCharacter {
+        id: character.id,
+        project_id: character.project_id,
+        name: character.name,
+        role: character.role,
+        description: character.description,
+        sort_order: character.sort_order,
+        created_at: character.created_at,
+        updated_at: character.updated_at,
+        reference_image: safe_file_ref(root_path, &character.ref_image_path),
+    }
+}
+
+fn scene_dto(root_path: &str, scene: ComicScene) -> AgentComicScene {
+    AgentComicScene {
+        id: scene.id,
+        project_id: scene.project_id,
+        name: scene.name,
+        description: scene.description,
+        sort_order: scene.sort_order,
+        created_at: scene.created_at,
+        updated_at: scene.updated_at,
+        reference_image: safe_file_ref(root_path, &scene.ref_image_path),
+    }
+}
+
 pub fn list_characters(
     db: &Db,
     principal: &Principal,
@@ -443,19 +493,30 @@ pub fn list_characters(
     })?;
     let items = rows
         .into_iter()
-        .map(|c| AgentComicCharacter {
-            id: c.id,
-            project_id: c.project_id,
-            name: c.name,
-            role: c.role,
-            description: c.description,
-            sort_order: c.sort_order,
-            created_at: c.created_at,
-            updated_at: c.updated_at,
-            reference_image: safe_file_ref(&root, &c.ref_image_path),
-        })
+        .map(|character| character_dto(&root, character))
         .collect();
     Ok((items, Page::new(limit, offset, total)))
+}
+
+pub fn get_character(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    character_id: &str,
+) -> AppResult<AgentComicCharacter> {
+    let id = character_id.trim();
+    if id.is_empty() {
+        return Err(AppError::Validation("角色 ID 不能为空".into()));
+    }
+    let (root, character) = read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+        let root = project_root(conn, &project)?;
+        let character =
+            read_character_in_project(conn, &project, id).map_err(hide_missing_resource)?;
+        Ok((root, character))
+    })?;
+    Ok(character_dto(&root, character))
 }
 
 pub fn list_scenes(
@@ -475,18 +536,29 @@ pub fn list_scenes(
     })?;
     let items = rows
         .into_iter()
-        .map(|s| AgentComicScene {
-            id: s.id,
-            project_id: s.project_id,
-            name: s.name,
-            description: s.description,
-            sort_order: s.sort_order,
-            created_at: s.created_at,
-            updated_at: s.updated_at,
-            reference_image: safe_file_ref(&root, &s.ref_image_path),
-        })
+        .map(|scene| scene_dto(&root, scene))
         .collect();
     Ok((items, Page::new(limit, offset, total)))
+}
+
+pub fn get_scene(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    scene_id: &str,
+) -> AppResult<AgentComicScene> {
+    let id = scene_id.trim();
+    if id.is_empty() {
+        return Err(AppError::Validation("场景 ID 不能为空".into()));
+    }
+    let (root, scene) = read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+        let root = project_root(conn, &project)?;
+        let scene = read_scene_in_project(conn, &project, id).map_err(hide_missing_resource)?;
+        Ok((root, scene))
+    })?;
+    Ok(scene_dto(&root, scene))
 }
 
 /// 素材版本编辑（REST / 独立调用）：入口守卫 + 唯一业务事务。
@@ -839,6 +911,36 @@ mod tests {
         .unwrap();
     }
 
+    fn seed_character(db: &Db, project: &str, id: &str, path: &str) {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO comic_characters
+                   (id, project_id, name, role, description, ref_image_path, sort_order,
+                    created_at, updated_at)
+                 VALUES (?1, ?2, '林远', '主角', '角色设定', ?3, 0,
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                rusqlite::params![id, project, path],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn seed_scene(db: &Db, project: &str, id: &str, path: &str) {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO comic_scenes
+                   (id, project_id, name, description, ref_image_path, sort_order,
+                    created_at, updated_at)
+                 VALUES (?1, ?2, '篮球场', '场景设定', ?3, 0,
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                rusqlite::params![id, project, path],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
     fn update(
         db: &Db,
         p: &Principal,
@@ -874,6 +976,68 @@ mod tests {
         let json = serde_json::to_value(&list[0]).unwrap();
         assert!(json.get("script").is_none(), "剧集列表不得返回完整剧本");
         assert_eq!(json["revision"], 0);
+    }
+
+    #[test]
+    fn character_and_scene_detail_is_project_scoped() {
+        let db = Db::open_in_memory().unwrap();
+        let p = local();
+        let root = std::env::temp_dir().join(format!(
+            "taskdock-comic-agent-detail-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::write(root.join("assets").join("char.png"), b"x").unwrap();
+        let project = seed_project(&db, "ai_comic", "active", root.to_string_lossy().as_ref());
+        let other = seed_project(&db, "ai_comic", "active", "");
+        seed_character(
+            &db,
+            &project,
+            "char-own",
+            root.join("assets").join("char.png").to_string_lossy().as_ref(),
+        );
+        seed_character(&db, &other, "char-other", "");
+        seed_scene(&db, &project, "scene-own", "");
+        seed_scene(&db, &other, "scene-other", "");
+
+        let character = get_character(&db, &p, &project, "char-own").unwrap();
+        assert_eq!(character.name, "林远");
+        assert_eq!(character.role, "主角");
+        assert_eq!(
+            character.reference_image.relative_path.as_deref(),
+            Some("assets/char.png")
+        );
+        assert!(character.reference_image.exists);
+        let json = serde_json::to_string(&character).unwrap();
+        assert!(!json.contains(root.to_string_lossy().as_ref()), "不得泄露绝对路径");
+
+        let scene = get_scene(&db, &p, &project, "scene-own").unwrap();
+        assert_eq!(scene.name, "篮球场");
+        assert!(scene.reference_image.relative_path.is_none());
+
+        let (characters, page) = list_characters(&db, &p, &project, None, None).unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(characters[0].name, "林远");
+        let (scenes, page) = list_scenes(&db, &p, &project, None, None).unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(scenes[0].name, "篮球场");
+
+        let cross = get_character(&db, &p, &project, "char-other").unwrap_err();
+        let missing = get_character(&db, &p, &project, "char-missing").unwrap_err();
+        assert_eq!(format!("{:?}", cross), format!("{:?}", missing));
+        let cross = get_scene(&db, &p, &project, "scene-other").unwrap_err();
+        let missing = get_scene(&db, &p, &project, "scene-missing").unwrap_err();
+        assert_eq!(format!("{:?}", cross), format!("{:?}", missing));
+        assert!(matches!(
+            get_character(&db, &p, &project, "  "),
+            Err(AppError::Validation(_))
+        ));
+        assert!(matches!(
+            get_scene(&db, &p, &project, ""),
+            Err(AppError::Validation(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

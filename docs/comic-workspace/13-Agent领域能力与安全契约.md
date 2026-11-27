@@ -6,7 +6,7 @@
 > 维护角色：Agent System Maintainer
 > 最后更新：2026-11-27
 > 最后源码核对：2026-11-27
-> 核对基准：HEAD `0dde320`
+> 核对基准：HEAD `3de566d` + P2-1 未提交改动
 > 适用范围：Agent / Desktop / Shared
 > 事实依据：`src-tauri/src/agent_access/domains/comic.rs`、`registry.rs`、`domain_cli.rs`、`domain_mcp.rs`、`domain_import.rs`
 > 替代关系：无
@@ -19,7 +19,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 ## 2. 当前实现能力矩阵
 
-当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 8 个操作：
+当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 10 个操作：
 
 | Operation ID | 资源 | 权限 | 接口 | Revision | Request ID |
 |---|---|---|---|---|---|
@@ -28,9 +28,15 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 | `comic.media.list` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.get` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.character.list` | `comic.character` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.character.get` | `comic.character` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.scene.list` | `comic.scene` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.scene.get` | `comic.scene` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.update` | `comic.media_version` | ProjectsWrite | CLI / MCP / REST / File | 是 | 是 |
 | `comic.media.adopt` | `comic.media_version` | ProjectsWrite | CLI / MCP / REST / File | 是 | 是 |
+
+`comic.character.get` / `comic.scene.get` 是纯只读详情：不要求 revision/requestId，不写库、不推进 revision。当前 DTO 不返回 revision；后续如果开放角色/场景写入，必须先建立 UI 写基线，再补齐与素材一致的 `expectedRevision` 冲突检测。
+
+实现状态：P2-1 的四个只读入口（list/get × character/scene）DTO 已统一并接入三入口；域层、MCP/CLI/REST、跨项目不可区分测试见 20 的执行状态与 `tmp/acceptance/comic-p2-20261127/`。真实 Agent 客户端会话与 Release 未验证。
 
 不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集/分镜/角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
@@ -42,11 +48,15 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `AgentEpisodeSummary` 不返回完整 `script`。列表只提供摘要字段和 revision。完整剧本文本如需开放，必须单独设计权限、长度限制、审计、缓存和写回冲突策略。
 
-### 3.2 文件引用
+### 3.2 角色与场景
+
+`AgentComicCharacter` / `AgentComicScene` 返回 `id`、`projectId`、名称、定位/描述、排序、时间与 `referenceImage`。`referenceImage` 复用文件引用规则，不返回本机绝对路径。列表与详情使用同一 DTO；详情只按项目作用域查询，不暴露其他项目的资源归属。
+
+### 3.3 文件引用
 
 Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返回本机绝对路径。越界或无法安全验证的路径统一降级为不可访问。
 
-### 3.3 跨项目资源
+### 3.4 跨项目资源
 
 - 项目通过 `resolve_authorized_project` 确认身份、类型和授权；
 - 单条资源读取必须在项目作用域内查找；
