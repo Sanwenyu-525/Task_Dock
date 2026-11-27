@@ -1489,3 +1489,504 @@
     transition: none;
   }
 }
+
+/* ── Phase 2：故事时间线 / 场景规划 ─────────────────────────────────── */
+
+.novel-timeline-layout,
+.novel-scene-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.35fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 14px;
+}
+
+.novel-timeline-board,
+.novel-timeline-detail,
+.novel-scene-list,
+.novel-scene-detail,
+.novel-scene-chapters {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+
+.novel-timeline-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-timeline-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.novel-timeline-view-tabs {
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+
+.novel-timeline-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.novel-timeline-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.novel-timeline-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.novel-timeline-group-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-timeline-group-head .novel-meta {
+  flex: 1;
+  min-width: 160px;
+}
+
+.novel-timeline-group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.novel-timeline-group-dot.relative {
+  background: var(--status-warning, var(--accent));
+}
+
+.novel-timeline-group-dot.unknown {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+}
+
+.novel-timeline-group-dot.interval {
+  background: var(--status-info, var(--accent));
+}
+
+.novel-timeline-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 1px dashed var(--border-subtle);
+  list-style: none;
+}
+
+.novel-timeline-event-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-timeline-event-row:hover {
+  background: var(--surface-hover);
+}
+
+.novel-timeline-event-row.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-timeline-event-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-timeline-event-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-timeline-event-time {
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-timeline-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.novel-timeline-lane {
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.novel-timeline-lane header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.novel-timeline-lane h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.novel-timeline-lane-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.novel-timeline-lane-chip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 210px;
+  padding: 5px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-timeline-lane-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+}
+
+.novel-timeline-lane-chip span {
+  color: var(--text-secondary);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-timeline-table-wrap {
+  overflow-x: auto;
+}
+
+.novel-timeline-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.novel-timeline-table th,
+.novel-timeline-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.novel-timeline-table th {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-timeline-table tbody tr {
+  cursor: pointer;
+}
+
+.novel-timeline-table tbody tr:hover,
+.novel-timeline-table tbody tr.is-selected {
+  background: var(--accent-soft);
+}
+
+.novel-timeline-hint {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.novel-timeline-detail,
+.novel-scene-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 720px;
+  overflow: auto;
+}
+
+.novel-timeline-detail-head,
+.novel-scene-detail-head,
+.novel-scene-list-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.novel-timeline-detail-head h2,
+.novel-scene-detail-head h2,
+.novel-scene-list-head h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.novel-timeline-detail-head p,
+.novel-scene-detail-head p,
+.novel-scene-list-head p {
+  margin: 2px 0 0;
+}
+
+.novel-timeline-placeholder {
+  min-height: 120px;
+  align-items: center;
+  justify-content: center;
+}
+
+.novel-timeline-fields,
+.novel-timeline-links,
+.novel-timeline-relations,
+.novel-timeline-presentations,
+.novel-scene-fields,
+.novel-scene-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.novel-timeline-anchor-chain {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.novel-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 10px;
+}
+
+.novel-timeline-relation-list,
+.novel-timeline-presentation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-timeline-relation-list li,
+.novel-timeline-presentation-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-timeline-relation-main,
+.novel-timeline-presentation-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.novel-timeline-relation-main strong,
+.novel-timeline-presentation-main strong {
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-timeline-relation-list .novel-icon-btn,
+.novel-timeline-presentation-list .novel-icon-btn {
+  flex: none;
+}
+
+.novel-scene-layout {
+  grid-template-columns: minmax(240px, 0.82fr) minmax(0, 1.3fr);
+}
+
+.novel-scene-chapters {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.novel-scene-chapters .novel-field {
+  width: min(280px, 100%);
+}
+
+.novel-scene-chapters .novel-meta {
+  padding-bottom: 2px;
+}
+
+.novel-scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 650px;
+  overflow: auto;
+}
+
+.novel-scene-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-scene-rows > li {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.novel-scene-rows > li:hover {
+  background: var(--surface-hover);
+}
+
+.novel-scene-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-scene-row.is-selected {
+  background: var(--accent-soft);
+}
+
+.novel-scene-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.novel-scene-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-scene-row-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-scene-row-main span {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.novel-scene-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.novel-scene-context {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.novel-scene-context strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+@media (max-width: 900px) {
+  .novel-timeline-layout,
+  .novel-scene-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-timeline-board,
+  .novel-scene-list {
+    max-height: 340px;
+  }
+
+  .novel-timeline-detail,
+  .novel-scene-detail {
+    max-height: none;
+  }
+
+  .novel-scene-chapters {
+    display: block;
+  }
+}

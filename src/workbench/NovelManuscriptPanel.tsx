@@ -38,6 +38,7 @@ import {
   type NovelVolume,
 } from "../lib/bridge";
 import { ChapterContextPanel } from "./creative/novel/ChapterContextPanel";
+import { novelSceneChapterImpact } from "./creative/novel/ipc";
 import { refChapterLabel } from "./creative/novel/chapterLabels";
 import {
   EMPTY_CHAPTER_REF_COUNTS,
@@ -173,6 +174,14 @@ export default function NovelManuscriptPanel({
   const [renameDraft, setRenameDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  /** 删除章节前的场景规划级联影响；只展示，不阻断正文删除。 */
+  const [deleteSceneImpact, setDeleteSceneImpact] = useState<{
+    scenes: number;
+    presentations: number;
+  } | null>(null);
+  const [deleteSceneImpactState, setDeleteSceneImpactState] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [busy, setBusy] = useState(false);
 
   /**
@@ -227,6 +236,35 @@ export default function NovelManuscriptPanel({
       mountedRef.current = false;
     };
   }, []);
+
+  /**
+   * 删除章节前读取场景/叙事呈现的级联影响：只做可见性提示，不阻断删除。
+   * 请求按目标章节与项目取消，避免旧项目结果串到新对话框。
+   */
+  useEffect(() => {
+    if (!deleteTarget || deleteTarget.kind !== "chapter") {
+      setDeleteSceneImpact(null);
+      setDeleteSceneImpactState("idle");
+      return;
+    }
+    let cancelled = false;
+    setDeleteSceneImpact(null);
+    setDeleteSceneImpactState("loading");
+    novelSceneChapterImpact(projectId, deleteTarget.chapter.id)
+      .then(([scenes, presentations]) => {
+        if (cancelled) return;
+        setDeleteSceneImpact({ scenes, presentations });
+        setDeleteSceneImpactState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDeleteSceneImpact(null);
+        setDeleteSceneImpactState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deleteTarget, projectId]);
 
   /**
    * 容器宽度监听：宽度 ≤720px 时资料检查器变成抽屉，并且**首次进入**默认收起。
@@ -1418,6 +1456,20 @@ export default function NovelManuscriptPanel({
               <li>本章字数：{deleteInfo.words} 字</li>
             )}
             <li>未保存草稿：{deleteInfo.dirty ? "有" : "无"}</li>
+            {deleteInfo.kind === "chapter" ? (
+              <li>
+                场景规划：
+                {deleteSceneImpactState === "loading"
+                  ? "读取中…"
+                  : deleteSceneImpactState === "ready" && deleteSceneImpact
+                    ? `${deleteSceneImpact.scenes} 个场景 / ${deleteSceneImpact.presentations} 条叙事呈现，将随章节删除；时间线事件保留`
+                    : deleteSceneImpactState === "error"
+                      ? "影响读取失败；删除时仍会级联处理，请谨慎操作"
+                      : "—"}
+              </li>
+            ) : (
+              <li>场景规划：卷内章节的场景与叙事呈现将随章节删除；时间线事件保留</li>
+            )}
           </ul>
           {deleteInfo.kind === "volume" ? (
             <p className="ws-novel-delete-warning">

@@ -1,0 +1,78 @@
+# ADR-NOVEL-008｜故事时间线、叙事呈现与场景规划模型
+
+- 状态：Accepted（Phase 2 已按本结构落地，v103）
+- 日期：2026-11-27
+- 关联：`target-v1.1/06-故事时间线与事件管理.md`、`target-v1.1/07-场景设计与章节拆解.md`、`target-v1.1/18-UIUX、导航与效率规范.md`、`ADR-NOVEL-007`
+
+## 背景
+
+Phase 2 要同时回答三件事：故事世界里的先后、读者在正文里获知信息的先后、以及一个章节内部如何拆场景。把三者压进同一张表会带来两个直接问题：不确定时间（「战争初期」「三天后」）被强迫成日期；叙事顺序（倒叙/伏笔）被误写成事件真实发生时间。场景也需要章节归属，但不能成为正文的副本。
+
+## 决策
+
+1. **故事时间与叙事顺序分表**：`novel_timeline_events` 只保存世界内时间表达；`novel_event_presentations` 单独保存事件在哪个章节/场景、以何种顺序和方式被读者看到。呈现顺序不写回事件时间字段。
+2. **不精确时间是一等公民**：`time_kind` 四值 `absolute/relative/interval/unknown`，`time_precision` 八值，`start_value/end_value` 为自由文本，不强制日期格式。未知时间不生成伪坐标。
+3. **相对时间用锚点 + 偏移**：`relative_anchor_event_id` 自引用，`ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED`，使备份恢复可整表插入后再校验；命令层拒绝删除仍有依赖的事件，并校验锚点链不成环。
+4. **关系是有向独立行**：`before/after/overlaps/starts_with/ends_with/causes/caused_by/depends_on/same_period`。硬约束只对可归一为「较早→较晚」的关系做循环检测；软约束允许闭环，避免把「互为因果」误判成脏数据。
+5. **多态关联不用 JSON**：事件关联人物/世界观/剧情线/大纲节点，场景关联人物/剧情线/大纲节点/时间事件，均写独立关联行 + 唯一约束，由命令层校验同项目与实体类型。地点走场景/事件主字段，不塞进多态关联。
+6. **场景是章节内计划单位**：`novel_scene_plans.chapter_id` 与 `project_id` 组成复合外键，场景不能挂到其他项目章节；正文仍只存 `novel_chapters.content`。POV 人物与地点用简单外键 `ON DELETE SET NULL`。
+7. **复合外键前置索引**：v103 为 `novel_chapters`、`novel_characters`、`novel_worldview_entries` 追加 `(id, project_id)` 唯一索引。只追加，不修改 v58/v59/v95/v102 已发布迁移。
+8. **删除影响可查询**：`novel_scene_chapter_impact` 返回章节下场景数与叙事呈现数，供删除章节前显示级联影响；正文删除不静默带走计划。
+9. **归档只读**：读取允许；任何事件、关系、呈现、场景写入都校验 `kind=novel` 且 `status=active`。
+10. **不注册 Agent 工具**：Phase 2 仍只做 UI/IPC 最小闭环。
+
+## 落地表结构（v103）
+
+迁移在 `src-tauri/src/commands/novel_timeline_scene.rs` 的 `MIGRATION_103`，六张业务表：
+
+| 表 | 作用 | 关键约束 |
+|---|---|---|
+| `novel_scene_plans` | 章节内场景计划 | `(chapter_id, project_id)` 复合外键；`sort_order`/`target_word_count` 上限；状态五值 |
+| `novel_scene_links` | 场景多态关联 | `(project_id, scene_id, entity_type, entity_id)` 唯一；场景复合外键级联 |
+| `novel_timeline_events` | 故事时间事件 | `time_kind`/`time_precision` 白名单；锚点延迟外键 |
+| `novel_timeline_event_links` | 事件多态关联 | 类型四值；唯一；事件复合外键级联 |
+| `novel_timeline_event_relations` | 事件有向关系 | 类型九值；`(from,to,type)` 唯一；`hard_constraint` |
+| `novel_event_presentations` | 叙事呈现 | `(event_id, project_id)`、`(chapter_id, project_id)` 复合外键；场景可空 `ON DELETE SET NULL` |
+
+索引覆盖章节内排序、POV/地点、时间类型分布、锚点反查、关联实体反查。
+
+## 后果
+
+正面：
+
+- 没有精确时间也能建事件；未知/相对时间不会污染时间轴。
+- 倒叙、伏笔、转述与事件真实先后互不覆盖，冲突可定位到具体关系。
+- 场景可以独立于正文存在，没有场景也能直接写正文。
+- 跨项目章节、跨项目关联、锚点环与硬关系环在事务内被拒绝。
+
+代价：
+
+- 所有写入必须经过命令层校验，尤其是多态实体归属与锚点链。
+- 时间值是自由文本，跨事件比较只能依赖显式关系或字面排序，不做日期解析。
+- 场景暂不保存正文 offset；正文与场景的字符级映射延后。
+
+## 不变量
+
+1. 故事时间与叙事顺序是两套字段；呈现保存不得改写事件时间。
+2. 未知时间不得携带时间值、锚点或偏移。
+3. 相对锚点必须同项目；锚点链不得成环；仍有依赖的事件不得删除。
+4. 硬约束关系不得形成「较早→较晚」环；软约束允许闭环。
+5. 场景必须属于同项目章节；场景关联实体必须同项目。
+6. 删除章节级联场景与叙事呈现，但事件本身保留。
+7. 归档项目写入拒绝；读取保留。
+8. 六表登记 `BACKUP_TABLES` 与 `EXTENDED_TABLES`；恢复顺序先项目→章节→场景→事件→呈现。
+
+## 实施与验证（v103）
+
+- 后端：`novel_timeline_scene.rs`（v103 + 14 个命令 + 14 个测试）；注册于 `commands/mod.rs`、`db/mod.rs`、`lib.rs`、`backup.rs`。
+- 前端：`TimelinePanel.tsx`（时间轴/泳道/列表三视图 + 字段/关联/关系与呈现三页签）、`ScenePlanningPanel.tsx`（章节选择 + 场景列表 + 场景/关联详情）、`timelineScene.ts` 纯领域逻辑、`ipc.ts` 类型化包装。
+- Profile：新增 `timeline`、`scenePlanning` 模块与 `novel.timeline`、`novel.scenePlanning` 能力；导航分组「写作工作台」含正文/场景，「故事规划」含故事规划/时间线。
+- 备份：六表登记 restore_order 624–629；novel 全量/快速备份测试覆盖事件锚点、硬关系、事件关联、叙事呈现、场景与场景关联往返。
+- 验证：`cargo test --lib novel_timeline_scene` 14/14；备份往返 1/1；前端定向 119/119（时间线领域 13、场景面板 3、正文删章影响 35、Profile 24、导航契约 44）；`npm run typecheck` 通过。真机 Dev 验收 16/16：事件/锚点/硬关系/呈现/场景/重启持久化/删章影响提示，报告见 `tmp/acceptance/novel-phase2-20261127/report.md`。
+
+## 评审边界
+
+- 时间轴不画伪甘特坐标；相对/未知时间只做语义分组。
+- 关联 UI 当前只选择对象，后端保留的 `role/note` 字段尚未暴露输入。
+- 章节删除弹窗还未接入 `novel_scene_chapter_impact` 的真实计数。
+- Agent operation 暂不注册。

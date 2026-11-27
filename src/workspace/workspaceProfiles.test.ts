@@ -50,7 +50,9 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.label)).toEqual([
       "概览",
       "正文",
+      "场景",
       "故事规划",
+      "时间线",
       "人物",
       "世界观",
       "写作事项",
@@ -60,7 +62,9 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.id)).toEqual([
       "overview",
       "manuscript",
+      "scenePlanning",
       "storyPlanning",
+      "timeline",
       "characters",
       "worldview",
       "items",
@@ -148,6 +152,18 @@ describe("Profile 注册中心", () => {
       kind: "module",
       target: "storyPlanning",
     });
+    expect(WORKSPACE_CAPABILITIES["novel.timeline"].state).toBe("available");
+    expect(WORKSPACE_CAPABILITIES["novel.timeline"].provider).toContain("v103");
+    expect(WORKSPACE_CAPABILITIES["novel.timeline"].action).toEqual({
+      kind: "module",
+      target: "timeline",
+    });
+    expect(WORKSPACE_CAPABILITIES["novel.scenePlanning"].state).toBe("available");
+    expect(WORKSPACE_CAPABILITIES["novel.scenePlanning"].provider).toContain("v103");
+    expect(WORKSPACE_CAPABILITIES["novel.scenePlanning"].action).toEqual({
+      kind: "module",
+      target: "scenePlanning",
+    });
     expect(WORKSPACE_CAPABILITIES["novel.aiAssist"].state).toBe("planned");
     expect(WORKSPACE_CAPABILITIES["novel.aiAssist"].action).toBeUndefined();
 
@@ -157,6 +173,8 @@ describe("Profile 注册中心", () => {
     expect(canInvokeCapability("novel", "novel.manuscript")).toBe(true);
     expect(canInvokeCapability("novel", "novel.characters")).toBe(true);
     expect(canInvokeCapability("novel", "novel.storyPlanning")).toBe(true);
+    expect(canInvokeCapability("novel", "novel.timeline")).toBe(true);
+    expect(canInvokeCapability("novel", "novel.scenePlanning")).toBe(true);
     expect(canInvokeCapability("novel", "novel.worldview")).toBe(true);
     expect(canInvokeCapability("novel", "novel.aiAssist")).toBe(false);
     // 跨类型不得调用
@@ -180,7 +198,9 @@ describe("Profile 注册中心", () => {
       "core.taskLinks",
       "novel.characters",
       "novel.manuscript",
+      "novel.scenePlanning",
       "novel.storyPlanning",
+      "novel.timeline",
       "novel.worldview",
     ]);
   });
@@ -251,7 +271,9 @@ describe("布局解析与模块顺序", () => {
     expect(defaultLayout(novel).moduleOrder).toEqual([
       "overview",
       "manuscript",
+      "scenePlanning",
       "storyPlanning",
+      "timeline",
       "characters",
       "worldview",
       "items",
@@ -341,7 +363,9 @@ describe("布局解析与模块顺序", () => {
       "items",
       "overview",
       "manuscript",
+      "scenePlanning",
       "storyPlanning",
+      "timeline",
       "characters",
       "worldview",
       "links",
@@ -354,7 +378,9 @@ describe("布局解析与模块顺序", () => {
       "items",
       "overview",
       "manuscript",
+      "scenePlanning",
       "storyPlanning",
+      "timeline",
       "characters",
       "worldview",
       "settings",
@@ -367,7 +393,7 @@ describe("布局解析与模块顺序", () => {
 describe("展示层导航分组（小说，2026-11-20）", () => {
   const novel = WORKSPACE_PROFILES.novel;
 
-  it("只有小说声明分组；八个模块 ID 全都保留且只归属一个分组", () => {
+  it("只有小说声明分组；十个模块 ID 全都保留且只归属一个分组", () => {
     expect(hasNavGroups(novel)).toBe(true);
     for (const kind of ["development", "game", "ai_comic", "general"] as const) {
       expect(hasNavGroups(WORKSPACE_PROFILES[kind])).toBe(false);
@@ -376,7 +402,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(novel.modules.map((m) => m.id)).toEqual([
       "overview",
       "manuscript",
+      "scenePlanning",
       "storyPlanning",
+      "timeline",
       "characters",
       "worldview",
       "items",
@@ -387,16 +415,18 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(new Set(grouped).size).toBe(grouped.length);
     expect([...grouped].sort()).toEqual([...novel.modules.map((m) => m.id)].sort());
     expect(findNavGroup(novel, "storyPlanning")?.label).toBe("故事规划");
+    expect(findNavGroup(novel, "timeline")?.label).toBe("故事规划");
+    expect(findNavGroup(novel, "scenePlanning")?.label).toBe("写作工作台");
     expect(findNavGroup(novel, "characters")?.label).toBe("设定");
     expect(findNavGroup(novel, "links")?.label).toBe("推进");
     expect(findNavGroup(novel, "overview")?.label).toBe("概览");
   });
 
-  it("默认布局渲染六个一级入口，故事规划单模块、设定/推进各有二级模块", () => {
+  it("默认布局渲染六个一级入口，写作工作台与故事规划各有二级模块", () => {
     const groups = resolveNavGroups(novel, defaultLayout(novel));
     expect(groups.map((g) => g.label)).toEqual([
       "概览",
-      "正文",
+      "写作工作台",
       "故事规划",
       "设定",
       "推进",
@@ -411,7 +441,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "settings",
     ]);
     const planning = groups.find((g) => g.id === "planning");
-    expect(planning?.modules.map((m) => m.id)).toEqual(["storyPlanning"]);
+    expect(planning?.modules.map((m) => m.id)).toEqual(["storyPlanning", "timeline"]);
     expect(planning?.defaultModule).toBe("storyPlanning");
     const setting = groups.find((g) => g.id === "setting");
     expect(setting?.modules.map((m) => m.label)).toEqual(["人物", "世界观"]);
@@ -419,6 +449,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     const progress = groups.find((g) => g.id === "progress");
     expect(progress?.modules.map((m) => m.label)).toEqual(["写作事项", "任务关联"]);
     expect(progress?.defaultModule).toBe("items");
+    const manuscript = groups.find((g) => g.id === "manuscript");
+    expect(manuscript?.modules.map((m) => m.id)).toEqual(["manuscript", "scenePlanning"]);
+    expect(manuscript?.defaultModule).toBe("manuscript");
     // 单模块分组不产生额外子模块
     expect(groups.find((g) => g.id === "overview")?.modules.map((m) => m.id)).toEqual(["overview"]);
   });
@@ -431,7 +464,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
         "items",
         "links",
         "manuscript",
+        "scenePlanning",
         "storyPlanning",
+        "timeline",
         "characters",
         "worldview",
         "settings",
@@ -442,7 +477,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(resolveNavGroups(novel, layout).map((g) => g.label)).toEqual([
       "概览",
       "推进",
-      "正文",
+      "写作工作台",
       "故事规划",
       "设定",
       "项目设置",
@@ -455,7 +490,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
         "worldview",
         "characters",
         "manuscript",
+        "scenePlanning",
         "storyPlanning",
+        "timeline",
         "links",
         "items",
         "settings",
@@ -489,7 +526,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     };
     expect(resolveNavGroups(novel, settingHidden).map((g) => g.label)).toEqual([
       "概览",
-      "正文",
+      "写作工作台",
       "故事规划",
       "推进",
       "项目设置",
@@ -501,7 +538,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       resolveNavGroups(novel, { ...defaultLayout(novel), hiddenModules: ["manuscript", "settings"] }).map(
         (g) => g.label,
       ),
-    ).toEqual(["概览", "故事规划", "设定", "推进"]);
+    ).toEqual(["概览", "写作工作台", "故事规划", "设定", "推进"]);
   });
 
   it("当前模块被隐藏时优先回退到同组可见模块，再回退概览", () => {
@@ -544,7 +581,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
 describe("创作工作台五线模块注册（2026-11-16）", () => {
   it("五种类型各自具备自己的生产流程模块，不复用同一套导航", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.id)).toEqual(
-      expect.arrayContaining(["manuscript", "storyPlanning", "characters", "worldview"]),
+      expect.arrayContaining(["manuscript", "scenePlanning", "storyPlanning", "timeline", "characters", "worldview"]),
     );
     expect(WORKSPACE_PROFILES.game.modules.map((m) => m.id)).toEqual(
       expect.arrayContaining(["items", "assets", "builds"]),

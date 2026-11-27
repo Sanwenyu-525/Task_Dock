@@ -27,6 +27,22 @@ import type {
   PlotlineDraft,
   StoryBriefDraft,
 } from "./storyPlanning";
+import type {
+  EventLinkDraft,
+  EventPresentationDraft,
+  NovelEventLink,
+  NovelEventPresentation,
+  NovelSceneLink,
+  NovelScenePlan,
+  NovelScenePlanningSnapshot,
+  NovelTimelineEvent,
+  NovelTimelineRelation,
+  NovelTimelineSnapshot,
+  SceneLinkDraft,
+  ScenePlanDraft,
+  TimelineEventDraft,
+  TimelineRelationDraft,
+} from "./timelineScene";
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
@@ -361,6 +377,128 @@ export function novelOutlineNodePlotlinesSet(
     projectId,
     nodeId,
     plotlineIds,
+  });
+}
+
+// ── 故事时间线与场景规划（Phase 2，v103） ─────────────────────────────
+
+/** 一次拉取事件、关系、叙事呈现与事件关联；不含正文。 */
+export function novelTimelineSnapshot(projectId: string) {
+  return creativeInvoke<NovelTimelineSnapshot>("novel_timeline_snapshot", { projectId });
+}
+
+export function novelTimelineEventSave(
+  projectId: string,
+  draft: TimelineEventDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelTimelineEvent>("novel_timeline_event_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelTimelineEventDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_timeline_event_delete", { projectId, id });
+}
+
+export function novelTimelineRelationSave(
+  projectId: string,
+  draft: TimelineRelationDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelTimelineRelation>("novel_timeline_relation_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelTimelineRelationDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_timeline_relation_delete", { projectId, id });
+}
+
+export function novelTimelineEventLinksSet(
+  projectId: string,
+  eventId: string,
+  links: EventLinkDraft[],
+) {
+  return creativeInvoke<NovelEventLink[]>("novel_timeline_event_links_set", {
+    projectId,
+    eventId,
+    links,
+  });
+}
+
+export function novelEventPresentationSave(
+  projectId: string,
+  draft: EventPresentationDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelEventPresentation>("novel_event_presentation_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelEventPresentationDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_event_presentation_delete", { projectId, id });
+}
+
+/** 一次拉取全部场景规划与场景关联；章节列表复用 v58 `novelChapterList`。 */
+export function novelScenePlanningSnapshot(projectId: string) {
+  return creativeInvoke<NovelScenePlanningSnapshot>("novel_scene_planning_snapshot", {
+    projectId,
+  });
+}
+
+export function novelSceneSave(
+  projectId: string,
+  draft: ScenePlanDraft,
+  id?: string | null,
+) {
+  return creativeInvoke<NovelScenePlan>("novel_scene_save", {
+    projectId,
+    id: id ?? null,
+    draft,
+  });
+}
+
+export function novelSceneDelete(projectId: string, id: string) {
+  return creativeInvoke<{ ok: true }>("novel_scene_delete", { projectId, id });
+}
+
+export function novelSceneReorder(
+  projectId: string,
+  chapterId: string,
+  orderedIds: string[],
+) {
+  return creativeInvoke<NovelScenePlan[]>("novel_scene_reorder", {
+    projectId,
+    chapterId,
+    orderedIds,
+  });
+}
+
+export function novelSceneLinksSet(
+  projectId: string,
+  sceneId: string,
+  links: SceneLinkDraft[],
+) {
+  return creativeInvoke<NovelSceneLink[]>("novel_scene_links_set", {
+    projectId,
+    sceneId,
+    links,
+  });
+}
+
+/** 章节删除前的级联影响：[场景数, 叙事呈现数]。 */
+export function novelSceneChapterImpact(projectId: string, chapterId: string) {
+  return creativeInvoke<[number, number]>("novel_scene_chapter_impact", {
+    projectId,
+    chapterId,
   });
 }
 

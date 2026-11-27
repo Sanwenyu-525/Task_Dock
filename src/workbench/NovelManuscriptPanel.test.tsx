@@ -27,6 +27,7 @@ const novelContextApi = vi.hoisted(() => ({
   novelEntityRefAdd: vi.fn(),
   novelEntityRefUpdate: vi.fn(),
   novelEntityRefDelete: vi.fn(),
+  novelSceneChapterImpact: vi.fn(),
   novelChapterList: vi.fn(),
   novelVolumeList: vi.fn(),
 }));
@@ -95,6 +96,7 @@ beforeEach(() => {
   novelContextApi.novelCharacterList.mockResolvedValue({ characters: [] });
   novelContextApi.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   novelContextApi.novelEntityRefList.mockResolvedValue({ refs: [] });
+  novelContextApi.novelSceneChapterImpact.mockResolvedValue([0, 0]);
 });
 
 /** 每个用例安装的关闭协调器：必须 stop，否则销毁兜底计时器会跨用例触发。 */
@@ -261,9 +263,10 @@ describe("NovelManuscriptPanel · 串行保存", () => {
 });
 
 describe("NovelManuscriptPanel · 删除安全", () => {
-    it("删除非当前章节：不触发当前正文保存，直接删除目标", async () => {
+    it("删除非当前章节：展示场景规划级联影响，不触发当前正文保存，直接删除目标", async () => {
       const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
       api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
+      novelContextApi.novelSceneChapterImpact.mockResolvedValue([1, 2]);
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
@@ -271,6 +274,8 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
       expect(within(dialog).getByText(/本章字数：4 字/)).toBeTruthy();
       expect(within(dialog).getByText(/未保存草稿：无/)).toBeTruthy();
+      expect(await within(dialog).findByText(/1 个场景 \/ 2 条叙事呈现/)).toBeTruthy();
+      expect(novelContextApi.novelSceneChapterImpact).toHaveBeenCalledWith("p1", "c2");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
 
       await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledWith("c2"));

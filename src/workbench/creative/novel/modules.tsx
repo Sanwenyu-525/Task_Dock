@@ -6,11 +6,15 @@
 import type { CreativeModuleMap } from "../types";
 import "./novel.css";
 import { CharactersPanel } from "./CharactersPanel";
+import { ScenePlanningPanel } from "./ScenePlanningPanel";
 import { StoryPlanningPanel } from "./StoryPlanningPanel";
+import { TimelinePanel } from "./TimelinePanel";
 import { WorldviewPanel } from "./WorldviewPanel";
 
 export const NOVEL_CREATIVE_MODULES: CreativeModuleMap = {
   storyPlanning: StoryPlanningPanel,
+  timeline: TimelinePanel,
+  scenePlanning: ScenePlanningPanel,
   characters: CharactersPanel,
   worldview: WorldviewPanel,
 };

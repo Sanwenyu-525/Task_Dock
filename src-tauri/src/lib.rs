@@ -2156,6 +2156,20 @@ pub fn run() {
             commands::novel_story_planning::novel_plotline_delete,
             commands::novel_story_planning::novel_plotline_reorder,
             commands::novel_story_planning::novel_outline_node_plotlines_set,
+            commands::novel_timeline_scene::novel_timeline_snapshot,
+            commands::novel_timeline_scene::novel_timeline_event_save,
+            commands::novel_timeline_scene::novel_timeline_event_delete,
+            commands::novel_timeline_scene::novel_timeline_relation_save,
+            commands::novel_timeline_scene::novel_timeline_relation_delete,
+            commands::novel_timeline_scene::novel_timeline_event_links_set,
+            commands::novel_timeline_scene::novel_event_presentation_save,
+            commands::novel_timeline_scene::novel_event_presentation_delete,
+            commands::novel_timeline_scene::novel_scene_planning_snapshot,
+            commands::novel_timeline_scene::novel_scene_save,
+            commands::novel_timeline_scene::novel_scene_delete,
+            commands::novel_timeline_scene::novel_scene_reorder,
+            commands::novel_timeline_scene::novel_scene_links_set,
+            commands::novel_timeline_scene::novel_scene_chapter_impact,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，
             // 集成负责人按各线交付清单登记，避免五线并发改 lib.rs。

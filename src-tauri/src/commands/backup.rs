@@ -207,6 +207,14 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "novel_outline_nodes",
     "novel_plotlines",
     "novel_outline_node_plotlines",
+    // 小说 Phase 2（v103）：场景规划 → 场景关联 → 时间线事件 → 事件关联/关系/呈现。
+    // 时间事件的自引用锚点使用延迟外键，恢复时整表插入后统一校验。
+    "novel_scene_plans",
+    "novel_scene_links",
+    "novel_timeline_events",
+    "novel_timeline_event_links",
+    "novel_timeline_event_relations",
+    "novel_event_presentations",
     // 游戏 G1（v60）：引擎识别事实、资源关联、构建记录、测试记录。
     "game_project_facts",
     "game_assets",
@@ -888,6 +896,75 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "all",
         623,
         &["novel_outline_nodes", "novel_plotlines"],
+        true
+    ),
+    // 小说 Phase 2（v103）：场景在前，事件在后；呈现同时依赖事件、章节与场景。
+    rule!(
+        "novel_scene_plans",
+        "core",
+        "all",
+        624,
+        &[
+            "workspace_projects",
+            "novel_chapters",
+            "novel_characters",
+            "novel_worldview_entries"
+        ],
+        true
+    ),
+    rule!(
+        "novel_scene_links",
+        "core",
+        "all",
+        625,
+        &[
+            "novel_scene_plans",
+            "novel_characters",
+            "novel_plotlines",
+            "novel_outline_nodes"
+        ],
+        true
+    ),
+    rule!(
+        "novel_timeline_events",
+        "core",
+        "all",
+        626,
+        &["workspace_projects", "novel_worldview_entries"],
+        true
+    ),
+    rule!(
+        "novel_timeline_event_links",
+        "core",
+        "all",
+        627,
+        &[
+            "novel_timeline_events",
+            "novel_characters",
+            "novel_worldview_entries",
+            "novel_plotlines",
+            "novel_outline_nodes"
+        ],
+        true
+    ),
+    rule!(
+        "novel_timeline_event_relations",
+        "core",
+        "all",
+        628,
+        &["novel_timeline_events"],
+        true
+    ),
+    rule!(
+        "novel_event_presentations",
+        "core",
+        "all",
+        629,
+        &[
+            "novel_timeline_events",
+            "novel_chapters",
+            "novel_scene_plans"
+        ],
         true
     ),
     rule!(
@@ -5056,6 +5133,13 @@ mod tests {
             story_brief_save_impl, story_planning_snapshot_impl, NovelOutlineNodeDraft,
             NovelPlotlineDraft, NovelStoryBriefDraft,
         };
+        use crate::commands::novel_timeline_scene::{
+            event_presentation_save_impl, scene_links_set_impl, scene_planning_snapshot_impl,
+            scene_save_impl, timeline_event_links_set_impl, timeline_event_save_impl,
+            timeline_relation_save_impl, timeline_snapshot_impl, NovelEventLinkDraft,
+            NovelEventPresentationDraft, NovelSceneLinkDraft, NovelScenePlanDraft,
+            NovelTimelineEventDraft, NovelTimelineRelationDraft,
+        };
         use crate::commands::project_workspace::{
             novel_chapter_get_impl, novel_chapter_list_impl, novel_chapter_save_content_impl,
             novel_chapter_save_impl, novel_volume_list_impl, novel_volume_save_impl,
@@ -5209,6 +5293,174 @@ mod tests {
             1
         );
 
+        // v103：时间线事件、锚点、硬关系、事件关联、叙事呈现与场景计划
+        // 都必须随备份往返；恢复顺序必须保证章节先于场景、场景先于呈现。
+        let event_absolute = timeline_event_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelTimelineEventDraft {
+                title: "城门开战".into(),
+                summary: "北门失守".into(),
+                time_kind: "absolute".into(),
+                start_value: "第一年冬".into(),
+                end_value: String::new(),
+                time_precision: "year".into(),
+                calendar_ref: "北境历".into(),
+                relative_anchor_event_id: None,
+                relative_offset: String::new(),
+                location_id: None,
+                status: "confirmed".into(),
+            },
+        )
+        .unwrap();
+        let event_relative = timeline_event_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelTimelineEventDraft {
+                title: "撤离渡口".into(),
+                summary: "战后第三天".into(),
+                time_kind: "relative".into(),
+                start_value: String::new(),
+                end_value: String::new(),
+                time_precision: "day".into(),
+                calendar_ref: String::new(),
+                relative_anchor_event_id: Some(event_absolute.id.clone()),
+                relative_offset: "三天后".into(),
+                location_id: None,
+                status: "planned".into(),
+            },
+        )
+        .unwrap();
+        timeline_relation_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelTimelineRelationDraft {
+                from_event_id: event_absolute.id.clone(),
+                to_event_id: event_relative.id.clone(),
+                relation_type: "before".into(),
+                hard_constraint: true,
+                note: "撤离发生在城破之后".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            timeline_event_links_set_impl(
+                &db,
+                &project.id,
+                &event_absolute.id,
+                vec![NovelEventLinkDraft {
+                    entity_type: "plotline".into(),
+                    entity_id: plotline.id.clone(),
+                    role: "主线转折".into(),
+                    note: String::new(),
+                }],
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        let scene_one = scene_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelScenePlanDraft {
+                chapter_id: chapter.id.clone(),
+                title: "北门夜战".into(),
+                summary: "守军溃散".into(),
+                sort_order: 0,
+                scene_goal: "让主角失去退路".into(),
+                conflict: "守门与逃生".into(),
+                outcome: "城门失守".into(),
+                pov_character_id: None,
+                location_id: None,
+                story_time_ref: "第一年冬".into(),
+                target_word_count: 1500,
+                emotional_start: "紧张".into(),
+                emotional_end: "绝望".into(),
+                status: "drafting".into(),
+            },
+        )
+        .unwrap();
+        scene_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelScenePlanDraft {
+                chapter_id: chapter.id.clone(),
+                title: "渡口余波".into(),
+                summary: "撤离后的沉默".into(),
+                sort_order: 1,
+                scene_goal: "埋下归乡动机".into(),
+                conflict: "去与留".into(),
+                outcome: "决定南下".into(),
+                pov_character_id: None,
+                location_id: None,
+                story_time_ref: "城破三天后".into(),
+                target_word_count: 1200,
+                emotional_start: "麻木".into(),
+                emotional_end: "决意".into(),
+                status: "planned".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            scene_links_set_impl(
+                &db,
+                &project.id,
+                &scene_one.id,
+                vec![
+                    NovelSceneLinkDraft {
+                        entity_type: "plotline".into(),
+                        entity_id: plotline.id.clone(),
+                        role: "主场景".into(),
+                        note: String::new(),
+                    },
+                    NovelSceneLinkDraft {
+                        entity_type: "timeline_event".into(),
+                        entity_id: event_absolute.id.clone(),
+                        role: String::new(),
+                        note: String::new(),
+                    },
+                ],
+            )
+            .unwrap()
+            .len(),
+            2
+        );
+        event_presentation_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelEventPresentationDraft {
+                event_id: event_absolute.id.clone(),
+                chapter_id: chapter.id.clone(),
+                scene_id: Some(scene_one.id.clone()),
+                presentation_order: 0,
+                presentation_mode: "present".into(),
+                disclosure_level: "full".into(),
+                note: String::new(),
+            },
+        )
+        .unwrap();
+        event_presentation_save_impl(
+            &db,
+            &project.id,
+            None,
+            NovelEventPresentationDraft {
+                event_id: event_relative.id.clone(),
+                chapter_id: chapter.id.clone(),
+                scene_id: None,
+                presentation_order: 1,
+                presentation_mode: "flashback".into(),
+                disclosure_level: "hint".into(),
+                note: "读者先看到余波".into(),
+            },
+        )
+        .unwrap();
+
         for kind in [BackupKind::Full, BackupKind::Quick] {
             let (_, read, dir) = write_then_read(&db, kind);
             for (table, expected) in [
@@ -5222,6 +5474,12 @@ mod tests {
                 ("novel_outline_nodes", 2),
                 ("novel_plotlines", 1),
                 ("novel_outline_node_plotlines", 1),
+                ("novel_scene_plans", 2),
+                ("novel_scene_links", 2),
+                ("novel_timeline_events", 2),
+                ("novel_timeline_event_links", 1),
+                ("novel_timeline_event_relations", 1),
+                ("novel_event_presentations", 2),
             ] {
                 assert_eq!(
                     spilled_rows(&read, table).len(),
@@ -5313,6 +5571,88 @@ mod tests {
             assert_eq!(
                 planning.node_plotlines[0].plotline_id.as_str(),
                 planning.plotlines[0].id.as_str()
+            );
+
+            // v103：时间线锚点、硬关系、事件关联与叙事呈现逐项还原。
+            let timeline = timeline_snapshot_impl(&dst, &restored[0].id).unwrap();
+            assert_eq!(timeline.events.len(), 2, "{:?} 恢复后时间事件丢失", kind);
+            let restored_absolute = timeline
+                .events
+                .iter()
+                .find(|event| event.title == "城门开战")
+                .expect("恢复后绝对时间事件丢失");
+            assert_eq!(restored_absolute.start_value, "第一年冬");
+            assert_eq!(restored_absolute.calendar_ref, "北境历");
+            let restored_relative = timeline
+                .events
+                .iter()
+                .find(|event| event.title == "撤离渡口")
+                .expect("恢复后相对时间事件丢失");
+            assert_eq!(
+                restored_relative
+                    .relative_anchor_event_id
+                    .as_deref(),
+                Some(restored_absolute.id.as_str()),
+                "{:?} 恢复后相对锚点丢失",
+                kind
+            );
+            assert_eq!(restored_relative.relative_offset, "三天后");
+            assert_eq!(
+                timeline.relations.len(),
+                1,
+                "{:?} 恢复后事件关系丢失",
+                kind
+            );
+            assert_eq!(timeline.relations[0].relation_type, "before");
+            assert!(timeline.relations[0].hard_constraint);
+            assert_eq!(
+                timeline.event_links.len(),
+                1,
+                "{:?} 恢复后事件关联丢失",
+                kind
+            );
+            assert_eq!(timeline.event_links[0].entity_id, plotline.id);
+            assert_eq!(
+                timeline.presentations.len(),
+                2,
+                "{:?} 恢复后叙事呈现丢失",
+                kind
+            );
+            // 故事时间与叙事顺序是独立字段：呈现顺序为 1 的事件仍可早于/晚于任意故事时间。
+            let flashback = timeline
+                .presentations
+                .iter()
+                .find(|item| item.presentation_order == 1)
+                .expect("恢复后闪回呈现丢失");
+            assert_eq!(flashback.presentation_mode, "flashback");
+            assert_eq!(flashback.disclosure_level, "hint");
+
+            let scenes = scene_planning_snapshot_impl(&dst, &restored[0].id).unwrap();
+            assert_eq!(scenes.scenes.len(), 2, "{:?} 恢复后场景丢失", kind);
+            assert_eq!(scenes.links.len(), 2, "{:?} 恢复后场景关联丢失", kind);
+            let restored_scene = scenes
+                .scenes
+                .iter()
+                .find(|scene| scene.title == "北门夜战")
+                .expect("恢复后场景丢失");
+            assert_eq!(restored_scene.sort_order, 0);
+            assert_eq!(restored_scene.target_word_count, 1500);
+            assert_eq!(
+                restored_scene.chapter_id.as_str(),
+                restored_chapters[0].id.as_str(),
+                "{:?} 恢复后场景章节归属丢失",
+                kind
+            );
+            let present = timeline
+                .presentations
+                .iter()
+                .find(|item| item.presentation_order == 0)
+                .expect("恢复后顺叙呈现丢失");
+            assert_eq!(
+                present.scene_id.as_deref(),
+                Some(restored_scene.id.as_str()),
+                "{:?} 恢复后呈现的场景引用丢失",
+                kind
             );
             std::fs::remove_dir_all(dir).ok();
         }

@@ -353,7 +353,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
-        "正文",
+        "写作工作台",
         "故事规划",
         "设定",
         "推进",
@@ -524,7 +524,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
-        "正文",
+        "写作工作台",
         "故事规划",
         "推进",
         "项目设置",
@@ -616,7 +616,7 @@ describe("沉浸模式专属导航", () => {
     const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
     expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "概览",
-      "正文",
+      "写作工作台",
       "故事规划",
       "设定",
       "推进",
@@ -701,7 +701,7 @@ describe("沉浸模式专属导航", () => {
       expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
         "项目设置",
         "概览",
-        "正文",
+        "写作工作台",
         "推进",
         "故事规划",
       ]),

@@ -37,6 +37,9 @@ export type WorkspaceModuleId =
   | "worldview"
   // 小说 Phase 1：故事企划 / 大纲 / 剧情线
   | "storyPlanning"
+  // 小说 Phase 2：故事时间线 / 章节场景规划
+  | "timeline"
+  | "scenePlanning"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -74,6 +77,8 @@ export type WorkspaceCapabilityId =
   | "novel.characters"
   | "novel.worldview"
   | "novel.storyPlanning"
+  | "novel.timeline"
+  | "novel.scenePlanning"
   | "novel.aiAssist"
   // 创作工作台五线（2026-11-16）追加的专业能力
   | "game.projectDetect"
@@ -282,6 +287,27 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     condition: "小说项目；同一分组最多 500 个节点；归档只读",
     fallback: "企划版本历史、人物/事件结构化关联与拖拽批量移动尚未接入；节点只存计划，不存正文",
     action: { kind: "module", target: "storyPlanning" },
+  },
+  "novel.timeline": {
+    id: "novel.timeline",
+    label: "故事时间线",
+    summary: "故事内事件、绝对/相对/区间/未知时间、时间关系与叙事呈现；叙事顺序独立于故事时间。",
+    state: "available",
+    provider:
+      "novel_timeline_events / novel_timeline_event_links / novel_timeline_event_relations / novel_event_presentations（v103）",
+    condition: "小说项目；相对时间必须有同项目锚点；硬关系不得形成顺序循环；归档只读",
+    fallback: "不精确/未知时间按语义分组，不强放日期刻度；冲突只定位不改时间；日历时区换算尚未接入",
+    action: { kind: "module", target: "timeline" },
+  },
+  "novel.scenePlanning": {
+    id: "novel.scenePlanning",
+    label: "场景规划",
+    summary: "章节内场景目的、冲突、结果、POV、地点、预计字数与状态；关联人物、剧情线、大纲 Beat 和时间事件。",
+    state: "available",
+    provider: "novel_scene_plans / novel_scene_links（v103）",
+    condition: "小说项目；场景必须属于同项目章节；章节可零场景；归档只读",
+    fallback: "场景只是计划，不复制正文、不保存字符 offset；正文仍写 novel_chapters.content",
+    action: { kind: "module", target: "scenePlanning" },
   },
   "novel.characters": {
     id: "novel.characters",
@@ -555,11 +581,13 @@ const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "settings", label: "设置" },
 ];
 
-/** 小说项目（B1 + B2 + Phase 1）：正文 → 故事规划 → 人物 → 世界观 → 写作事项。 */
+/** 小说项目（B1 + B2 + Phase 1 + Phase 2）：正文/场景 → 故事规划/时间线 → 人物 → 世界观 → 写作事项。 */
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "manuscript", label: "正文" },
+  { id: "scenePlanning", label: "场景" },
   { id: "storyPlanning", label: "故事规划" },
+  { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
   { id: "worldview", label: "世界观" },
   { id: "items", label: "写作事项" },
@@ -568,17 +596,17 @@ const NOVEL_MODULES: WorkspaceModule[] = [
 ];
 
 /**
- * 小说一级导航分组（2026-11-20，Phase 1 追加故事规划）：
- * 概览 / 正文 / 故事规划 / 设定 / 推进 / 项目设置。
- * 故事规划在单模块内用「企划 / 大纲 / 剧情线」三个页签，不按实体增加一级入口。
+ * 小说一级导航分组（2026-11-26，Phase 2 追加场景与时间线）：
+ * 概览 / 写作工作台 / 故事规划 / 设定 / 推进 / 项目设置。
+ * 场景与正文同组：场景是章节内的可选拆解；时间线与企划/大纲同组：都属于故事规划。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
  */
 const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
-  { id: "manuscript", label: "正文", modules: ["manuscript"] },
-  { id: "planning", label: "故事规划", modules: ["storyPlanning"] },
+  { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
+  { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline"] },
   { id: "setting", label: "设定", modules: ["characters", "worldview"] },
   { id: "progress", label: "推进", modules: ["items", "links"] },
   { id: "settings", label: "项目设置", modules: ["settings"] },
@@ -700,6 +728,8 @@ export const WORKSPACE_PROFILES: Record<WorkspaceKind, WorkspaceProfile> = {
       "core.layout",
       "novel.manuscript",
       "novel.storyPlanning",
+      "novel.timeline",
+      "novel.scenePlanning",
       "novel.characters",
       "novel.worldview",
       "novel.aiAssist",
@@ -804,6 +834,8 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "characters" ||
     value === "worldview" ||
     value === "storyPlanning" ||
+    value === "timeline" ||
+    value === "scenePlanning" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

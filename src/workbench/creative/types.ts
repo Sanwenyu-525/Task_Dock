@@ -37,6 +37,9 @@ export type CreativeModuleId =
   | "worldview"
   // 小说 Phase 1：故事企划 / 大纲 / 剧情线
   | "storyPlanning"
+  // 小说 Phase 2：故事时间线 / 章节场景规划
+  | "timeline"
+  | "scenePlanning"
   // 游戏 G1
   | "assets"
   | "builds"
