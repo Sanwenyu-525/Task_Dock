@@ -200,6 +200,19 @@ describe("EpisodesPanel", () => {
     expect(base.switchModule).toHaveBeenCalledWith("shots");
   });
 
+  it("本集速览的角色档案入口按对象 ID 导航", async () => {
+    const navigateTo = vi.fn();
+    render(
+      <EpisodesPanel {...base} archived={false} onNotice={vi.fn()} navigateTo={navigateTo} />,
+    );
+    await screen.findByText(/第一集/);
+    screen.getByText(/第一集/).click();
+    await screen.findByDisplayValue("第一集");
+
+    fireEvent.click(screen.getByRole("button", { name: "查看角色档案：黑发少年" }));
+    expect(navigateTo).toHaveBeenCalledWith({ moduleId: "characters", characterId: "c1" });
+  });
+
   it("渲染剧集列表，选中后展示标题、剧本与出场角色", async () => {
     render(<EpisodesPanel {...base} archived={false} onNotice={vi.fn()} />);
 

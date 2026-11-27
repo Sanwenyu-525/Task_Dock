@@ -687,6 +687,27 @@ export function AssetsPanel({
     }
   }
 
+  function startReplacementImport(version: ComicMediaVersion) {
+    if (archived || saving) return;
+    if (version.shotId) {
+      setTargetKind("shot");
+      setTargetId(version.shotId);
+    } else if (version.characterId) {
+      setTargetKind("character");
+      setTargetId(version.characterId);
+    } else if (version.sceneId) {
+      setTargetKind("scene");
+      setTargetId(version.sceneId);
+    } else {
+      setTargetKind("shot");
+      setTargetId("");
+    }
+    setFilePath("");
+    setShowImport(true);
+    setSaveError(null);
+    onNotice("info", "已打开导入面板；请选择替代文件，旧版本记录会保留用于追溯。");
+  }
+
   const selected = versions.find((version) => version.id === selectedId) ?? null;
 
   const comparable = (version: ComicMediaVersion) =>
@@ -1253,9 +1274,26 @@ export function AssetsPanel({
             </div>
             <p className="ws-meta comic-assets-preview-path">{selected.filePath}</p>
             {!selected.fileExists ? (
-              <p className="ws-meta" data-tone="error" role="status">
-                引用路径当前不存在：文件可能被移动或删除；记录保留，不会自动清理引用。
-              </p>
+              <div className="ws-notice" data-tone="error" role="status">
+                <p>
+                  引用路径当前不存在：文件可能被移动或删除。记录保留，待原路径恢复后自动识别；
+                  不会自动清理引用，也不会删除原文件。
+                </p>
+                <div className="ws-form-actions">
+                  <button
+                    type="button"
+                    className="ws-btn"
+                    disabled={archived || saving}
+                    onClick={() => startReplacementImport(selected)}
+                  >
+                    导入替代版本
+                  </button>
+                </div>
+                <p className="ws-meta">
+                  优先把原文件移回原路径；无法恢复时导入新文件并重新关联镜头。旧版本记录保留，
+                  用于历史与生成追溯。
+                </p>
+              </div>
             ) : null}
           </div>
         ) : (
@@ -1382,7 +1420,8 @@ export function AssetsPanel({
             </Field>
             {!selected.fileExists && (
               <p className="ws-meta" data-tone="error" role="status">
-                引用路径当前不存在：文件可能被移动或删除。记录保留，待路径恢复后自动识别；不会自动清理引用。
+                引用路径当前不存在：文件可能被移动或删除。记录保留，不会自动清理引用；
+                可在预览区「导入替代版本」补充文件。
               </p>
             )}
 

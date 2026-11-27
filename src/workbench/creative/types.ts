@@ -68,7 +68,8 @@ export type CreativeNoticeKind = "ok" | "error" | "info";
 export type CreativeNavigationTarget =
   | { moduleId: "episodes"; episodeId: string }
   | { moduleId: "shots"; episodeId?: string | null; shotId?: string | null }
-  | { moduleId: "characters"; characterId: string }
+  | { moduleId: "characters"; characterId: string; sceneId?: undefined }
+  | { moduleId: "characters"; sceneId: string; characterId?: undefined }
   | { moduleId: "assets"; shotId?: string | null; assetId?: string | null }
   | {
       moduleId: "prompts";

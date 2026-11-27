@@ -504,6 +504,17 @@ export function ShotsPanel({
     }).filter((item) => !item.duplicated);
   }, [media, selected, shotMedia]);
 
+  const selectedSceneId = selected?.sceneId || "";
+  const selectedScene = selectedSceneId
+    ? scenes.find((scene) => scene.id === selectedSceneId) ?? null
+    : null;
+  const shotCharacterLinks = selected
+    ? selected.characterIds.flatMap((characterId) => {
+        const character = characters.find((item) => item.id === characterId);
+        return character ? [{ id: character.id, name: character.name }] : [];
+      })
+    : [];
+
   return (
     <ComicWorkspace className="comic-shots-workspace">
       <ComicWorkspaceHeader
@@ -772,6 +783,36 @@ export function ShotsPanel({
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {selected && navigateTo && (selectedScene || shotCharacterLinks.length > 0) && (
+          <div className="comic-shots-object-links" aria-label="关联角色与场景档案">
+            {selectedScene ? (
+              <button
+                type="button"
+                className="ws-btn ws-btn-quiet comic-object-link"
+                aria-label={`查看场景档案：${selectedScene.name}`}
+                onClick={() =>
+                  navigateTo({ moduleId: "characters", sceneId: selectedScene.id })
+                }
+              >
+                场景 · {selectedScene.name}
+              </button>
+            ) : null}
+            {shotCharacterLinks.map((character) => (
+              <button
+                key={character.id}
+                type="button"
+                className="ws-btn ws-btn-quiet comic-object-link"
+                aria-label={`查看角色档案：${character.name}`}
+                onClick={() =>
+                  navigateTo({ moduleId: "characters", characterId: character.id })
+                }
+              >
+                角色 · {character.name}
+              </button>
+            ))}
           </div>
         )}
 

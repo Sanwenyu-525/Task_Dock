@@ -136,6 +136,46 @@ describe("CharactersPanel", () => {
     expect(screen.queryByDisplayValue("黑发少年")).toBeNull();
   });
 
+  it("对象级导航：按场景 ID 选中场景档案并消费请求", async () => {
+    const onConsumed = vi.fn();
+    render(
+      <CharactersPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigationRequest={{
+          id: "nav-scene",
+          createdAt: 0,
+          target: { moduleId: "characters", sceneId: "s1" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(screen.getByDisplayValue("篮球场")).toBeTruthy());
+    expect(onConsumed).toHaveBeenCalledWith("nav-scene");
+  });
+
+  it("对象级导航：场景不存在时提示并清除，不默认选中第一个", async () => {
+    const onNotice = vi.fn();
+    const onConsumed = vi.fn();
+    render(
+      <CharactersPanel
+        {...base}
+        archived={false}
+        onNotice={onNotice}
+        navigationRequest={{
+          id: "nav-missing-scene",
+          createdAt: 0,
+          target: { moduleId: "characters", sceneId: "missing-scene" },
+        }}
+        onNavigationConsumed={onConsumed}
+      />,
+    );
+    await waitFor(() => expect(onConsumed).toHaveBeenCalledWith("nav-missing-scene"));
+    expect(onNotice).toHaveBeenCalledWith("info", "目标场景已不存在，无法定位档案。");
+    expect(screen.queryByDisplayValue("篮球场")).toBeNull();
+  });
+
   it("渲染角色与场景，选中角色后展示档案字段", async () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 

@@ -502,6 +502,21 @@ describe("AssetsPanel", () => {
     expect(fs.fsPreviewImage).not.toHaveBeenCalled();
   });
 
+  it("文件缺失时提供导入替代版本入口，并保留旧记录", async () => {
+    const onNotice = vi.fn();
+    render(<AssetsPanel {...base} archived={false} onNotice={onNotice} />);
+    await screen.findByText(/v1/);
+    screen.getByText(/v1/).click();
+
+    fireEvent.click(await screen.findByRole("button", { name: "导入替代版本" }));
+    await screen.findByLabelText(/本地文件绝对路径/);
+    expect(onNotice).toHaveBeenCalledWith(
+      "info",
+      expect.stringContaining("旧版本记录会保留"),
+    );
+    expect(screen.getAllByText(/引用路径当前不存在/).length).toBeGreaterThan(0);
+  });
+
   it("图片访问失败给出错误占位，不崩溃", async () => {
     render(<AssetsPanel {...base} archived={false} onNotice={vi.fn()} />);
     await screen.findByText(/v2/);

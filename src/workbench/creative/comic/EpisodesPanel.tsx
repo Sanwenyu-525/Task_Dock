@@ -634,6 +634,18 @@ export function EpisodesPanel({
                             <span className="comic-episode-cast-name">
                               {character.name}
                               {override ? <em>本集覆盖</em> : null}
+                              {navigateTo ? (
+                                <button
+                                  type="button"
+                                  className="ws-btn ws-btn-quiet comic-cast-link"
+                                  aria-label={`查看角色档案：${character.name}`}
+                                  onClick={() =>
+                                    navigateTo({ moduleId: "characters", characterId: character.id })
+                                  }
+                                >
+                                  档案
+                                </button>
+                              ) : null}
                             </span>
                             <span className="comic-episode-cast-look">
                               {override

@@ -193,6 +193,28 @@ describe("ShotsPanel", () => {
     expect(screen.queryByDisplayValue("A-镜头2描述")).toBeNull();
   });
 
+  it("对象级导航：镜头关联场景与角色进入档案", async () => {
+    const navigateTo = vi.fn();
+    render(
+      <ShotsPanel
+        {...base}
+        archived={false}
+        onNotice={vi.fn()}
+        navigateTo={navigateTo}
+      />,
+    );
+
+    await screen.findByText(/A-镜头1描述/);
+    screen.getByText(/A-镜头1描述/).click();
+    await screen.findByDisplayValue("A-镜头1描述");
+
+    fireEvent.click(screen.getByRole("button", { name: "查看场景档案：篮球场" }));
+    expect(navigateTo).toHaveBeenCalledWith({ moduleId: "characters", sceneId: "s1" });
+
+    fireEvent.click(screen.getByRole("button", { name: "查看角色档案：黑发少年" }));
+    expect(navigateTo).toHaveBeenCalledWith({ moduleId: "characters", characterId: "c1" });
+  });
+
   it("渲染镜头列表，选中后展示描述、台词、景别与场景", async () => {
     render(<ShotsPanel {...base} archived={false} onNotice={vi.fn()} />);
 

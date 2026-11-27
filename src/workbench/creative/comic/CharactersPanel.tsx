@@ -272,20 +272,31 @@ export function CharactersPanel({
     setDeleteArmed(false);
   }
 
-  /** 对象级导航（P2-2）：角色请求按真实档案 ID 选中；找不到提示后清除。 */
+  /** 对象级导航（P2-2）：角色/场景请求按真实档案 ID 选中；找不到提示后清除。 */
   useEffect(() => {
     if (!navigationRequest) return;
     const target = navigationRequest.target;
     if (target.moduleId !== "characters") return;
     if (loading) return;
-    const character = characters.find((item) => item.id === target.characterId);
-    if (character) {
-      selectCharacter(character);
+    if ("characterId" in target && target.characterId) {
+      const character = characters.find((item) => item.id === target.characterId);
+      if (character) {
+        selectCharacter(character);
+      } else {
+        onNotice("info", "目标角色已不存在，无法定位档案。");
+      }
+    } else if ("sceneId" in target && target.sceneId) {
+      const scene = scenes.find((item) => item.id === target.sceneId);
+      if (scene) {
+        selectScene(scene);
+      } else {
+        onNotice("info", "目标场景已不存在，无法定位档案。");
+      }
     } else {
-      onNotice("info", "目标角色已不存在，无法定位档案。");
+      onNotice("info", "导航请求缺少角色或场景 ID。");
     }
     onNavigationConsumed?.(navigationRequest.id);
-  }, [navigationRequest, loading, characters, onNotice, onNavigationConsumed]);
+  }, [navigationRequest, loading, characters, scenes, onNotice, onNavigationConsumed]);
 
   function selectScene(scene: ComicScene) {
     setSelection({ kind: "scene", id: scene.id });
