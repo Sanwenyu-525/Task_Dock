@@ -212,7 +212,7 @@ npm run dev:head -- --prepare-only   # 只准备 Worktree/构建目录，不启�
 | Vite 端口 | 固定 1425（`TASKDOCK_DEV_PORT` 可覆盖；被占用时向后避让） | 避开默认 1420——那是共享工作树里每个 dev 会话的争抢点，槽位被抢会导致 `beforeDevCommand` 直接非零退出 |
 
 槽位是**当前提交**的快照：没提交的改动不会出现，别人新提交后下一次启动会自动切过去并增量重编译。
-首次启动需要约 10 GB 构建空间；该目录闲置后可用
+首次启动会全量编译依赖（实测 `target-dev-head` 约 4 GB、约 10 分钟；之后增量）；该目录闲置后可用
 `node scripts/build-guard.mjs cleanup --dir <绝对路径> --execute` 回收。
 槽位不改动任何人的工作树、实例与 `target-*` 缓存，也不参与集成状态机。
 
