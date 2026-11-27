@@ -2230,6 +2230,18 @@ pub fn run() {
             commands::game_content::game_content_implementation_resolve,
             commands::game_content::game_content_implementation_refresh,
             commands::game_content::game_content_implementation_open,
+            // 游戏内容对象 W4a（v108）：设计版本快照 / 对比 / 恢复 / 影响分析
+            commands::game_content::game_content_design_version_list,
+            commands::game_content::game_content_design_version_create,
+            commands::game_content::game_content_design_version_approve,
+            commands::game_content::game_content_design_version_restore,
+            commands::game_content::game_content_design_version_compare,
+            commands::game_content::game_content_impact_analysis,
+            // 游戏内容对象 W4b（v109）：试玩会话 / 观察 / 状态流转
+            commands::game_content::game_content_playtest_session_list,
+            commands::game_content::game_content_playtest_session_create,
+            commands::game_content::game_content_playtest_observation_create,
+            commands::game_content::game_content_playtest_observation_status,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

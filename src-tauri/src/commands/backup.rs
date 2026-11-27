@@ -243,6 +243,12 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_content_asset_links",
     // 游戏内容对象 W2（v105）：机制结构化参数；父对象与机制行在前，恢复后插。
     "game_mechanic_parameters",
+    // 游戏内容对象 W4a（v108）：设计版本快照；依赖 workspace_projects 与 game_content_objects。
+    "game_design_versions",
+    // 游戏内容对象 W4b（v109）：试玩会话 → 会话对象 → 观察；按外键依赖顺序登记。
+    "game_playtest_sessions",
+    "game_playtest_session_objects",
+    "game_playtest_observations",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -1202,6 +1208,50 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "workspace_projects",
             "game_content_objects",
             "game_mechanics"
+        ],
+        true
+    ),
+    rule!(
+        "game_design_versions",
+        "core",
+        "all",
+        668,
+        &["workspace_projects", "game_content_objects"],
+        true
+    ),
+    // W4b：会话可弱绑定构建；对象绑定会话/对象/可选设计版本；观察再依赖资源与事项。
+    rule!(
+        "game_playtest_sessions",
+        "core",
+        "all",
+        669,
+        &["workspace_projects", "game_builds"],
+        true
+    ),
+    rule!(
+        "game_playtest_session_objects",
+        "core",
+        "all",
+        683,
+        &[
+            "workspace_projects",
+            "game_playtest_sessions",
+            "game_content_objects",
+            "game_design_versions"
+        ],
+        true
+    ),
+    rule!(
+        "game_playtest_observations",
+        "core",
+        "all",
+        684,
+        &[
+            "workspace_projects",
+            "game_playtest_sessions",
+            "game_content_objects",
+            "game_assets",
+            "workspace_items"
         ],
         true
     ),

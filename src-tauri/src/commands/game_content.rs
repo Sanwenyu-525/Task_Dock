@@ -14,8 +14,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
 use crate::agents::now_iso;
@@ -210,6 +211,119 @@ CREATE INDEX idx_gc_mechanic_params_object
 "#,
 );
 
+/// v108（W4a）：设计版本快照注册表。纯新增表，不改既有列。
+///
+/// `content_json` 是保存当时的对象设计内容（字段值 + 机制参数），不是对象实时行的副本；
+/// 快照一经批准即不可原地改写，对比、恢复和影响分析都只读该内容。
+/// `version_no` 按「项目 + 对象」递增；同一对象可同时存在多个草案，但只有批准快照是不可变基线。
+pub const MIGRATION_108: (i64, &'static str) = (
+    108,
+    r#"
+CREATE TABLE game_design_versions (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  version_no INTEGER NOT NULL CHECK (version_no >= 1),
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft','approved')),
+  parent_version_id TEXT,
+  schema_version INTEGER NOT NULL DEFAULT 1 CHECK (schema_version >= 1),
+  content_json TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  author TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  approved_at TEXT NOT NULL DEFAULT '',
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (project_id, object_id, version_no)
+);
+CREATE INDEX idx_gc_design_versions_object
+  ON game_design_versions(project_id, object_id, version_no DESC);
+"#,
+);
+
+/// v109（W4b）：试玩会话 / 会话对象绑定 / 观察记录。
+///
+/// 会话是证据容器，不复制构建、对象或设计版本事实；对象与版本通过稳定 ID 关联。
+/// 观察只追加，状态流转只改 `status/note/item_id/revision`，不覆盖原始描述与证据。
+pub const MIGRATION_109: (i64, &'static str) = (
+    109,
+    r#"
+-- 构建、设计版本、资源与事项是弱引用：允许目标暂缺但仍展示原观察事实，
+-- 因此不在这些可空列上使用复合 ON DELETE SET NULL（会连带触发 project_id NOT NULL）。
+-- 写入时由 service 校验同项目归属，读取时 LEFT JOIN 缺失即为空。
+
+CREATE TABLE game_playtest_sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  build_id TEXT,
+  external_version TEXT NOT NULL DEFAULT '',
+  environment TEXT NOT NULL DEFAULT '',
+  goal TEXT NOT NULL DEFAULT '',
+  participants TEXT NOT NULL DEFAULT '',
+  played_at TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('manual','imported','agent')),
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_playtest_sessions_project
+  ON game_playtest_sessions(project_id, played_at DESC, created_at DESC);
+
+CREATE TABLE game_playtest_session_objects (
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  design_version_id TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, object_id),
+  FOREIGN KEY (session_id, project_id)
+    REFERENCES game_playtest_sessions(id, project_id) ON DELETE CASCADE,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_gc_playtest_objects_object
+  ON game_playtest_session_objects(project_id, object_id);
+
+CREATE TABLE game_playtest_observations (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  description TEXT NOT NULL,
+  expected TEXT NOT NULL DEFAULT '',
+  actual TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL
+    CHECK (category IN ('feel','difficulty','readability','flow','performance','defect')),
+  impact_scope TEXT NOT NULL DEFAULT '',
+  evidence_asset_id TEXT,
+  evidence_timecode TEXT NOT NULL DEFAULT '',
+  confidence TEXT NOT NULL DEFAULT 'medium'
+    CHECK (confidence IN ('low','medium','high')),
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open','triaged','action_linked','resolved','dismissed')),
+  note TEXT NOT NULL DEFAULT '',
+  item_id TEXT,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (session_id, project_id)
+    REFERENCES game_playtest_sessions(id, project_id) ON DELETE CASCADE,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_playtest_observations_session
+  ON game_playtest_observations(project_id, session_id, object_id, created_at);
+CREATE INDEX idx_gc_playtest_observations_status
+  ON game_playtest_observations(project_id, status);
+"#,
+);
+
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
 const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
@@ -259,11 +373,40 @@ const MAX_PARAM_NAME_CHARS: usize = 160;
 const MAX_PARAM_UNIT_CHARS: usize = 16;
 const MAX_PARAM_NOTE_CHARS: usize = 4000;
 
+/// W4a：设计版本只存设计内容，不把实现/验证状态混入快照。
+const MAX_DESIGN_VERSION_SUMMARY_CHARS: usize = 500;
+const MAX_DESIGN_VERSION_AUTHOR_CHARS: usize = 120;
+const MAX_DESIGN_SNAPSHOT_BYTES: usize = 512 * 1024;
+const MAX_IMPACT_ROWS: i64 = 100;
+
+/// W4b：试玩会话最多关联 20 个对象；观察最多 6 类；状态只允许向前流转。
+const PLAYTEST_SOURCES: &[&str] = &["manual", "imported", "agent"];
+const PLAYTEST_CATEGORIES: &[&str] = &[
+    "feel", "difficulty", "readability", "flow", "performance", "defect",
+];
+const PLAYTEST_CONFIDENCES: &[&str] = &["low", "medium", "high"];
+const PLAYTEST_STATUSES: &[&str] = &[
+    "open", "triaged", "action_linked", "resolved", "dismissed",
+];
+const MAX_PLAYTEST_OBJECTS: usize = 20;
+const MAX_PLAYTEST_SESSIONS: i64 = 50;
+const MAX_PLAYTEST_OBSERVATIONS: i64 = 100;
+const MAX_PLAYTEST_ENVIRONMENT_CHARS: usize = 200;
+const MAX_PLAYTEST_GOAL_CHARS: usize = 500;
+const MAX_PLAYTEST_PARTICIPANTS_CHARS: usize = 200;
+const MAX_PLAYTEST_VERSION_CHARS: usize = 120;
+const MAX_PLAYTEST_TIME_CHARS: usize = 64;
+const MAX_PLAYTEST_DESCRIPTION_CHARS: usize = 2000;
+const MAX_PLAYTEST_EXPECTED_CHARS: usize = 1000;
+const MAX_PLAYTEST_IMPACT_CHARS: usize = 200;
+const MAX_PLAYTEST_TIMECODE_CHARS: usize = 40;
+const MAX_PLAYTEST_NOTE_CHARS: usize = 2000;
+
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
 /// 三类对象的专属字段合并为一层：按 `objectType` 只有对应字段有值。
 /// 前端按类型分组展示，空串不渲染；M1 再按类型拆分 DTO。
-#[derive(Serialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GameContentFields {
     pub goal: String,
@@ -524,6 +667,255 @@ pub struct GameContentImplementationInput {
     pub kind: String,
     pub asset_id: String,
     pub role: Option<String>,
+}
+
+// ── W4a：设计版本与影响分析模型 ─────────────────────────────────────────
+
+/// 设计快照中的机制参数值；只保存设计值，不保存数据库行 ID 或时间。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignSnapshotParameter {
+    pub key: String,
+    pub display_name: String,
+    pub value_type: String,
+    pub unit: String,
+    pub default_value: String,
+    pub min_value: String,
+    pub max_value: String,
+    pub formula: String,
+    pub design_reason: String,
+    pub verification_criteria: String,
+    pub sort_order: i64,
+}
+
+/// 不可变设计快照内容。`schema_version` 描述本 JSON 的字段约定，不随对象 revision 变化。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignSnapshot {
+    pub schema_version: i64,
+    pub object_type: String,
+    pub name: String,
+    pub summary: String,
+    pub fields: GameContentFields,
+    pub parameters: Vec<GameContentDesignSnapshotParameter>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignVersion {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub version_no: i64,
+    pub status: String,
+    pub parent_version_id: Option<String>,
+    pub schema_version: i64,
+    pub content_hash: String,
+    pub summary: String,
+    pub author: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub approved_at: String,
+    pub content: GameContentDesignSnapshot,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignVersionList {
+    pub versions: Vec<GameContentDesignVersion>,
+    pub total: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignVersionInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub summary: Option<String>,
+    pub author: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignRestoreInput {
+    pub id: String,
+    pub expected_revision: Option<i64>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignRestoreResult {
+    pub version: GameContentDesignVersion,
+    pub object: GameContentObject,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentDesignCompare {
+    pub left: GameContentDesignVersion,
+    pub right: GameContentDesignVersion,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImpactBuild {
+    pub id: String,
+    pub target: String,
+    pub status: String,
+    pub built_at: String,
+    pub item_id: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImpactTest {
+    pub id: String,
+    pub title: String,
+    pub result: String,
+    pub tested_at: String,
+    pub build_id: Option<String>,
+    pub item_id: Option<String>,
+    pub defect_count: i64,
+}
+
+/// 对象级只读影响面：直接使用对象的事项、资源、实现引用与构建/测试证据。
+///
+/// 构建/测试没有对象外键，只能通过事项弱关联命中；未关联事项的构建/测试不会被猜测纳入。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImpact {
+    pub object_id: String,
+    pub design_version_id: Option<String>,
+    pub item_count: i64,
+    pub asset_count: i64,
+    pub implementation_count: i64,
+    pub build_count: i64,
+    pub test_count: i64,
+    pub design_version_count: i64,
+    pub items: Vec<GameContentLink>,
+    pub assets: Vec<GameContentLink>,
+    pub implementations: Vec<GameContentImplementationRef>,
+    pub builds: Vec<GameContentImpactBuild>,
+    pub tests: Vec<GameContentImpactTest>,
+}
+
+/// W4b：会话内某个对象的稳定身份与可选设计版本绑定。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestSessionObject {
+    pub object_id: String,
+    pub object_type: String,
+    pub name: String,
+    pub design_version_id: Option<String>,
+    pub design_version_no: Option<i64>,
+    pub design_version_status: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestObservation {
+    pub id: String,
+    pub project_id: String,
+    pub session_id: String,
+    pub object_id: String,
+    pub description: String,
+    pub expected: String,
+    pub actual: String,
+    pub category: String,
+    pub impact_scope: String,
+    pub evidence_asset_id: Option<String>,
+    pub evidence_asset_name: Option<String>,
+    pub evidence_asset_path: Option<String>,
+    pub evidence_asset_status: Option<String>,
+    pub evidence_timecode: String,
+    pub confidence: String,
+    pub status: String,
+    pub note: String,
+    pub item_id: Option<String>,
+    pub item_title: Option<String>,
+    pub item_status: Option<String>,
+    pub revision: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestSession {
+    pub id: String,
+    pub project_id: String,
+    pub build_id: Option<String>,
+    pub build_target: Option<String>,
+    pub build_status: Option<String>,
+    pub external_version: String,
+    pub environment: String,
+    pub goal: String,
+    pub participants: String,
+    pub played_at: String,
+    pub source: String,
+    pub notes: String,
+    pub objects: Vec<GamePlaytestSessionObject>,
+    /// 列表按当前对象过滤；创建/全量读取时包含该会话全部观察。
+    pub observations: Vec<GamePlaytestObservation>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestSessionList {
+    pub sessions: Vec<GamePlaytestSession>,
+    pub total: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestObjectLinkInput {
+    pub object_id: String,
+    pub design_version_id: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestSessionCreateInput {
+    pub project_id: String,
+    #[serde(default)]
+    pub object_links: Vec<GamePlaytestObjectLinkInput>,
+    pub build_id: Option<String>,
+    pub external_version: Option<String>,
+    pub environment: Option<String>,
+    pub goal: Option<String>,
+    pub participants: Option<String>,
+    pub played_at: Option<String>,
+    pub source: Option<String>,
+    pub notes: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestObservationCreateInput {
+    pub project_id: String,
+    pub session_id: String,
+    pub object_id: String,
+    pub description: Option<String>,
+    pub expected: Option<String>,
+    pub actual: Option<String>,
+    pub category: String,
+    pub impact_scope: Option<String>,
+    pub evidence_asset_id: Option<String>,
+    pub evidence_timecode: Option<String>,
+    pub confidence: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GamePlaytestObservationStatusInput {
+    pub project_id: String,
+    pub observation_id: String,
+    pub expected_revision: Option<i64>,
+    pub status: String,
+    pub note: Option<String>,
+    pub item_id: Option<String>,
 }
 
 // ── 校验工具 ────────────────────────────────────────────────────────────
@@ -1281,7 +1673,11 @@ pub fn game_content_get_impl(db: &Db, id: &str) -> AppResult<GameContentDetail> 
 }
 
 pub fn game_content_save_impl(db: &Db, input: GameContentSaveInput) -> AppResult<GameContentObject> {
-    db.with_transaction(|conn| save_in_conn(conn, input))
+    db.with_transaction(|conn| {
+        let saved = save_in_conn(conn, input)?;
+        sync_design_draft_after_edit(conn, &saved)?;
+        Ok(saved)
+    })
 }
 
 fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<GameContentObject> {
@@ -2430,6 +2826,1217 @@ pub fn game_content_implementation_resolve_impl(
 
 
 
+// ── W4a：设计版本快照与影响分析 ─────────────────────────────────────────
+//
+// 版本是设计内容的时间切片，不是对象 revision 的别名：
+// - 快照只含设计字段与机制参数，实现/验证状态仍由对象三态表达；
+// - 批准快照不可原地改写；对象后续编辑自动生成/更新未批准草案；
+// - 恢复旧版先把快照写回对象（乐观并发），再以新草案记录这次回退，不覆盖旧快照。
+
+fn design_snapshot_from_object(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<GameContentDesignSnapshot> {
+    let object = load_object(conn, project_id, object_id)?
+        .ok_or_else(|| AppError::NotFound(format!("内容对象不存在: {object_id}")))?;
+    let parameters = load_parameters(conn, project_id, object_id)?;
+    Ok(GameContentDesignSnapshot {
+        schema_version: 1,
+        object_type: object.object_type,
+        name: object.name,
+        summary: object.summary,
+        fields: object.fields,
+        parameters: parameters
+            .into_iter()
+            .map(|row| GameContentDesignSnapshotParameter {
+                key: row.key,
+                display_name: row.display_name,
+                value_type: row.value_type,
+                unit: row.unit,
+                default_value: row.default_value,
+                min_value: row.min_value,
+                max_value: row.max_value,
+                formula: row.formula,
+                design_reason: row.design_reason,
+                verification_criteria: row.verification_criteria,
+                sort_order: row.sort_order,
+            })
+            .collect(),
+    })
+}
+
+fn serialize_design_snapshot(
+    snapshot: &GameContentDesignSnapshot,
+) -> AppResult<(String, String)> {
+    let json = serde_json::to_string(snapshot)?;
+    if json.len() > MAX_DESIGN_SNAPSHOT_BYTES {
+        return Err(AppError::Validation(format!(
+            "设计快照超过 {MAX_DESIGN_SNAPSHOT_BYTES} 字节上限，请拆分对象或参数"
+        )));
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(json.as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    Ok((json, hash))
+}
+
+fn design_version_from_row(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<GameContentDesignVersion> {
+    let content_json: String = row.get(7)?;
+    let content: GameContentDesignSnapshot =
+        serde_json::from_str(&content_json).map_err(|cause| {
+            rusqlite::Error::FromSqlConversionFailure(
+                7,
+                rusqlite::types::Type::Text,
+                Box::new(cause),
+            )
+        })?;
+    Ok(GameContentDesignVersion {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        version_no: row.get(3)?,
+        status: row.get(4)?,
+        parent_version_id: row.get(5)?,
+        schema_version: row.get(6)?,
+        content_hash: row.get(8)?,
+        summary: row.get(9)?,
+        author: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+        approved_at: row.get(13)?,
+        content,
+    })
+}
+
+const DESIGN_VERSION_COLUMNS: &str = "id, project_id, object_id, version_no, status,
+     parent_version_id, schema_version, content_json, content_hash, summary, author,
+     created_at, updated_at, approved_at";
+
+fn design_version_by_id(
+    conn: &Connection,
+    id: &str,
+) -> AppResult<Option<GameContentDesignVersion>> {
+    conn.query_row(
+        &format!(
+            "SELECT {DESIGN_VERSION_COLUMNS} FROM game_design_versions WHERE id = ?1"
+        ),
+        params![id],
+        design_version_from_row,
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+fn insert_design_version(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    parent_version_id: Option<&str>,
+    summary: &str,
+    author: &str,
+    status: &str,
+) -> AppResult<GameContentDesignVersion> {
+    let snapshot = design_snapshot_from_object(conn, project_id, object_id)?;
+    let (content_json, content_hash) = serialize_design_snapshot(&snapshot)?;
+    let next_no: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(version_no), 0) + 1 FROM game_design_versions
+         WHERE project_id = ?1 AND object_id = ?2",
+        params![project_id, object_id],
+        |r| r.get(0),
+    )?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = now_iso();
+    conn.execute(
+        "INSERT INTO game_design_versions
+         (id, project_id, object_id, version_no, status, parent_version_id, schema_version,
+          content_json, content_hash, summary, author, created_at, updated_at, approved_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, '')",
+        params![
+            id,
+            project_id,
+            object_id,
+            next_no,
+            status,
+            parent_version_id,
+            snapshot.schema_version,
+            content_json,
+            content_hash,
+            summary,
+            author,
+            now
+        ],
+    )?;
+    design_version_by_id(conn, &id)?
+        .ok_or_else(|| AppError::NotFound("设计版本写入后读取失败".into()))
+}
+
+/// 对象保存后同步未批准草案：最新已批准快照内容一变，就生成新草案；
+/// 最新已是草案时原地更新其内容。只有草案可被这样更新，已批准行永不改写。
+fn sync_design_draft_after_edit(conn: &Connection, object: &GameContentObject) -> AppResult<()> {
+    let latest: Option<(String, String, String)> = conn
+        .query_row(
+            "SELECT id, status, content_hash
+             FROM game_design_versions
+             WHERE project_id = ?1 AND object_id = ?2
+             ORDER BY version_no DESC, id DESC LIMIT 1",
+            params![object.project_id, object.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((latest_id, latest_status, latest_hash)) = latest else {
+        return Ok(());
+    };
+    let snapshot = design_snapshot_from_object(conn, &object.project_id, &object.id)?;
+    let (content_json, content_hash) = serialize_design_snapshot(&snapshot)?;
+    if content_hash == latest_hash {
+        return Ok(());
+    }
+    let now = now_iso();
+    if latest_status == "approved" {
+        insert_design_version(
+            conn,
+            &object.project_id,
+            &object.id,
+            Some(&latest_id),
+            "对象编辑后自动生成，待批准",
+            "",
+            "draft",
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE game_design_versions
+             SET content_json = ?1, content_hash = ?2, updated_at = ?3
+             WHERE id = ?4 AND status = 'draft'",
+            params![content_json, content_hash, now, latest_id],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn game_content_design_version_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentDesignVersionList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit.unwrap_or(50).clamp(1, MAX_LIST_ROWS);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_design_versions
+             WHERE project_id = ?1 AND object_id = ?2",
+            params![project_id, object_id],
+            |r| r.get(0),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {DESIGN_VERSION_COLUMNS} FROM game_design_versions
+             WHERE project_id = ?1 AND object_id = ?2
+             ORDER BY version_no DESC, id DESC LIMIT ?3 OFFSET ?4"
+        ))?;
+        let rows = stmt.query_map(params![project_id, object_id, limit, offset], |row| {
+            design_version_from_row(row)
+        })?;
+        let versions = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(GameContentDesignVersionList { versions, total })
+    })
+}
+
+pub fn game_content_design_version_create_impl(
+    db: &Db,
+    input: GameContentDesignVersionInput,
+) -> AppResult<GameContentDesignVersion> {
+    db.with_transaction(|conn| {
+        let project_id = input.project_id.trim().to_string();
+        let object_id = input.object_id.trim().to_string();
+        if project_id.is_empty() || object_id.is_empty() {
+            return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+        }
+        let summary = clean_text(
+            input.summary,
+            "版本说明",
+            MAX_DESIGN_VERSION_SUMMARY_CHARS,
+            false,
+        )?;
+        let author = clean_text(
+            input.author,
+            "版本作者",
+            MAX_DESIGN_VERSION_AUTHOR_CHARS,
+            false,
+        )?;
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        let parent: Option<String> = conn
+            .query_row(
+                "SELECT id FROM game_design_versions
+                 WHERE project_id = ?1 AND object_id = ?2
+                 ORDER BY version_no DESC, id DESC LIMIT 1",
+                params![project_id, object_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        insert_design_version(
+            conn,
+            &project_id,
+            &object_id,
+            parent.as_deref(),
+            &summary,
+            &author,
+            "draft",
+        )
+    })
+}
+
+pub fn game_content_design_version_approve_impl(
+    db: &Db,
+    id: &str,
+) -> AppResult<GameContentDesignVersion> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(AppError::Validation("设计版本 ID 不能为空".into()));
+    }
+    db.with_transaction(|conn| {
+        let version = design_version_by_id(conn, &id)?
+            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
+        ensure_game_project(conn, &version.project_id, true)?;
+        ensure_object_linkable(conn, &version.project_id, &version.object_id)?;
+        if version.status == "approved" {
+            return Ok(version);
+        }
+        let now = now_iso();
+        conn.execute(
+            "UPDATE game_design_versions
+             SET status = 'approved', approved_at = ?1, updated_at = ?1
+             WHERE id = ?2 AND status = 'draft'",
+            params![now, id],
+        )?;
+        design_version_by_id(conn, &id)?
+            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))
+    })
+}
+
+fn fields_to_input_for_type(
+    fields: &GameContentFields,
+    object_type: &str,
+) -> GameContentFieldsInput {
+    let mut input = GameContentFieldsInput::default();
+    match object_type {
+        "system" => {
+            input.goal = Some(fields.goal.clone());
+            input.experience = Some(fields.experience.clone());
+            input.rules = Some(fields.rules.clone());
+            input.dependencies = Some(fields.dependencies.clone());
+        }
+        "mechanic" => {
+            input.purpose = Some(fields.purpose.clone());
+            input.triggers = Some(fields.triggers.clone());
+            input.preconditions = Some(fields.preconditions.clone());
+            input.state_rules = Some(fields.state_rules.clone());
+            input.parameters = Some(fields.parameters.clone());
+            input.failure_cases = Some(fields.failure_cases.clone());
+        }
+        "level" => {
+            input.objective = Some(fields.objective.clone());
+            input.flow = Some(fields.flow.clone());
+            input.entry_exit = Some(fields.entry_exit.clone());
+            input.gates = Some(fields.gates.clone());
+            input.rewards = Some(fields.rewards.clone());
+        }
+        _ => {}
+    }
+    input
+}
+
+pub fn game_content_design_version_restore_impl(
+    db: &Db,
+    input: GameContentDesignRestoreInput,
+) -> AppResult<GameContentDesignRestoreResult> {
+    db.with_transaction(|conn| {
+        let id = input.id.trim().to_string();
+        if id.is_empty() {
+            return Err(AppError::Validation("设计版本 ID 不能为空".into()));
+        }
+        let source = design_version_by_id(conn, &id)?
+            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
+        ensure_game_project(conn, &source.project_id, true)?;
+        ensure_object_linkable(conn, &source.project_id, &source.object_id)?;
+        let current = load_object(conn, &source.project_id, &source.object_id)?
+            .ok_or_else(|| AppError::NotFound("内容对象不存在".into()))?;
+        if let Some(expected) = input.expected_revision {
+            if expected != current.revision {
+                return Err(AppError::Conflict(format!(
+                    "对象已被修改（当前 revision {}，提交 revision {expected}），请刷新后再恢复",
+                    current.revision
+                )));
+            }
+        }
+        if source.content.object_type != current.object_type {
+            return Err(AppError::Validation(
+                "快照对象类型与当前对象不一致，拒绝恢复".into(),
+            ));
+        }
+        let parameter_rows = if current.object_type == "mechanic" {
+            source
+                .content
+                .parameters
+                .iter()
+                .map(|row| GameContentParameterInput {
+                    key: row.key.clone(),
+                    display_name: row.display_name.clone(),
+                    value_type: row.value_type.clone(),
+                    unit: Some(row.unit.clone()),
+                    default_value: row.default_value.clone(),
+                    min_value: Some(row.min_value.clone()),
+                    max_value: Some(row.max_value.clone()),
+                    formula: Some(row.formula.clone()),
+                    design_reason: Some(row.design_reason.clone()),
+                    verification_criteria: Some(row.verification_criteria.clone()),
+                    sort_order: Some(row.sort_order),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let saved = save_in_conn(
+            conn,
+            GameContentSaveInput {
+                project_id: source.project_id.clone(),
+                id: Some(current.id.clone()),
+                object_type: current.object_type.clone(),
+                name: current.name.clone(),
+                slug: Some(current.slug.clone()),
+                summary: Some(source.content.summary.clone()),
+                parent_object_id: current.parent_object_id.clone(),
+                lifecycle_status: Some(current.lifecycle_status.clone()),
+                design_status: Some("draft".into()),
+                implementation_status: None,
+                verification_status: None,
+                sort_order: Some(current.sort_order),
+                expected_revision: Some(current.revision),
+                fields: fields_to_input_for_type(
+                    &source.content.fields,
+                    &current.object_type,
+                ),
+                parameter_rows: Some(parameter_rows),
+            },
+        )?;
+        let version = insert_design_version(
+            conn,
+            &source.project_id,
+            &source.object_id,
+            Some(&source.id),
+            &format!("从 v{} 恢复生成的新草案", source.version_no),
+            "",
+            "draft",
+        )?;
+        Ok(GameContentDesignRestoreResult {
+            version,
+            object: saved,
+        })
+    })
+}
+
+pub fn game_content_design_version_compare_impl(
+    db: &Db,
+    left_id: &str,
+    right_id: &str,
+) -> AppResult<GameContentDesignCompare> {
+    let left_id = left_id.trim().to_string();
+    let right_id = right_id.trim().to_string();
+    if left_id.is_empty() || right_id.is_empty() {
+        return Err(AppError::Validation("对比版本 ID 不能为空".into()));
+    }
+    if left_id == right_id {
+        return Err(AppError::Validation("请选择两个不同的设计版本进行对比".into()));
+    }
+    db.with_read(|conn| {
+        let left = design_version_by_id(conn, &left_id)?
+            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {left_id}")))?;
+        let right = design_version_by_id(conn, &right_id)?
+            .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {right_id}")))?;
+        if left.project_id != right.project_id || left.object_id != right.object_id {
+            return Err(AppError::Validation(
+                "只能对比同一项目、同一对象的设计版本".into(),
+            ));
+        }
+        Ok(GameContentDesignCompare { left, right })
+    })
+}
+
+fn query_impact_builds(
+    conn: &Connection,
+    project_id: &str,
+    item_ids: &[String],
+) -> AppResult<Vec<GameContentImpactBuild>> {
+    if item_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = vec!["?"; item_ids.len()].join(",");
+    let sql = format!(
+        "SELECT id, target, status, built_at, item_id FROM game_builds
+         WHERE project_id = ? AND item_id IN ({placeholders})
+         ORDER BY built_at DESC, id DESC LIMIT ?"
+    );
+    let mut values: Vec<&dyn rusqlite::ToSql> = vec![&project_id];
+    for id in item_ids {
+        values.push(id);
+    }
+    let limit = MAX_IMPACT_ROWS;
+    values.push(&limit);
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(values), |row| {
+        Ok(GameContentImpactBuild {
+            id: row.get(0)?,
+            target: row.get(1)?,
+            status: row.get(2)?,
+            built_at: row.get(3)?,
+            item_id: row.get(4)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+fn query_impact_tests(
+    conn: &Connection,
+    project_id: &str,
+    item_ids: &[String],
+    build_ids: &[String],
+) -> AppResult<Vec<GameContentImpactTest>> {
+    let mut found: Vec<GameContentImpactTest> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut collect = |sql: &str, ids: &[String]| -> AppResult<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut values: Vec<&dyn rusqlite::ToSql> = vec![&project_id];
+        for id in ids {
+            values.push(id);
+        }
+        let limit = MAX_IMPACT_ROWS;
+        values.push(&limit);
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map(params_from_iter(values), |row| {
+            Ok(GameContentImpactTest {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                result: row.get(2)?,
+                tested_at: row.get(3)?,
+                build_id: row.get(4)?,
+                item_id: row.get(5)?,
+                defect_count: row.get(6)?,
+            })
+        })?;
+        for row in rows {
+            let row = row?;
+            if seen.insert(row.id.clone()) {
+                found.push(row);
+            }
+        }
+        Ok(())
+    };
+    collect(
+        &format!(
+            "SELECT id, title, result, tested_at, build_id, item_id, defect_count
+             FROM game_tests WHERE project_id = ? AND item_id IN ({})
+             ORDER BY tested_at DESC, id DESC LIMIT ?",
+            vec!["?"; item_ids.len()].join(",")
+        ),
+        item_ids,
+    )?;
+    if !build_ids.is_empty() {
+        collect(
+            &format!(
+                "SELECT id, title, result, tested_at, build_id, item_id, defect_count
+                 FROM game_tests WHERE project_id = ? AND build_id IN ({})
+                 ORDER BY tested_at DESC, id DESC LIMIT ?",
+                vec!["?"; build_ids.len()].join(",")
+            ),
+            build_ids,
+        )?;
+    }
+    found.sort_by(|a, b| b.tested_at.cmp(&a.tested_at).then_with(|| b.id.cmp(&a.id)));
+    found.truncate(MAX_IMPACT_ROWS as usize);
+    Ok(found)
+}
+
+pub fn game_content_impact_analysis_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    design_version_id: Option<String>,
+) -> AppResult<GameContentImpact> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let version_id = design_version_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        if let Some(version_id) = version_id.as_deref() {
+            let version = design_version_by_id(conn, version_id)?
+                .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {version_id}")))?;
+            if version.project_id != project_id || version.object_id != object_id {
+                return Err(AppError::Validation(
+                    "所选设计版本不属于当前对象".into(),
+                ));
+            }
+        }
+
+        let links = query_links(conn, &project_id, &object_id, MAX_IMPACT_ROWS, 0)?;
+        let items: Vec<GameContentLink> = links
+            .iter()
+            .filter(|row| row.target_kind == "item")
+            .cloned()
+            .collect();
+        let assets: Vec<GameContentLink> = links
+            .into_iter()
+            .filter(|row| row.target_kind == "asset")
+            .collect();
+        let observed_at = now_iso();
+        let mut stmt = conn.prepare(&format!(
+            "{ASSET_LINK_SELECT}
+             WHERE l.project_id = ?1 AND l.object_id = ?2
+               AND l.role LIKE '{IMPLEMENTATION_ROLE_PREFIX}%'
+             ORDER BY l.created_at DESC, l.id LIMIT ?3"
+        ))?;
+        let implementations = stmt
+            .query_map(
+                params![project_id, object_id, MAX_IMPACT_ROWS],
+                |row| Ok(map_implementation_row(row, &observed_at)),
+            )?
+            .map(|row| row?)
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let item_ids: Vec<String> = items.iter().map(|row| row.target_id.clone()).collect();
+        let builds = query_impact_builds(conn, &project_id, &item_ids)?;
+        let build_ids: Vec<String> = builds.iter().map(|row| row.id.clone()).collect();
+        let tests = query_impact_tests(conn, &project_id, &item_ids, &build_ids)?;
+        let design_version_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_design_versions
+             WHERE project_id = ?1 AND object_id = ?2",
+            params![project_id, object_id],
+            |r| r.get(0),
+        )?;
+
+        Ok(GameContentImpact {
+            object_id,
+            design_version_id: version_id,
+            item_count: items.len() as i64,
+            asset_count: assets.len() as i64,
+            implementation_count: implementations.len() as i64,
+            build_count: builds.len() as i64,
+            test_count: tests.len() as i64,
+            design_version_count,
+            items,
+            assets,
+            implementations,
+            builds,
+            tests,
+        })
+    })
+}
+
+// ── W4b：试玩会话与观察 ────────────────────────────────────────────────────
+
+const PLAYTEST_OBSERVATION_SELECT: &str = "SELECT
+  o.id, o.project_id, o.session_id, o.object_id, o.description, o.expected, o.actual,
+  o.category, o.impact_scope, o.evidence_asset_id, a.name, a.path, o.evidence_timecode,
+  o.confidence, o.status, o.note, o.item_id, i.title, i.status, o.revision,
+  o.created_at, o.updated_at
+FROM game_playtest_observations o
+LEFT JOIN game_assets a
+  ON a.id = o.evidence_asset_id AND a.project_id = o.project_id
+LEFT JOIN workspace_items i
+  ON i.id = o.item_id AND i.project_id = o.project_id";
+
+fn playtest_observation_from_row(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<GamePlaytestObservation> {
+    let asset_path: Option<String> = row.get(11)?;
+    let evidence_asset_status = asset_path.as_deref().map(|path| {
+        if Path::new(path).exists() {
+            "available".to_string()
+        } else {
+            "missing".to_string()
+        }
+    });
+    Ok(GamePlaytestObservation {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        session_id: row.get(2)?,
+        object_id: row.get(3)?,
+        description: row.get(4)?,
+        expected: row.get(5)?,
+        actual: row.get(6)?,
+        category: row.get(7)?,
+        impact_scope: row.get(8)?,
+        evidence_asset_id: row.get(9)?,
+        evidence_asset_name: row.get(10)?,
+        evidence_asset_path: asset_path,
+        evidence_asset_status,
+        evidence_timecode: row.get(12)?,
+        confidence: row.get(13)?,
+        status: row.get(14)?,
+        note: row.get(15)?,
+        item_id: row.get(16)?,
+        item_title: row.get(17)?,
+        item_status: row.get(18)?,
+        revision: row.get(19)?,
+        created_at: row.get(20)?,
+        updated_at: row.get(21)?,
+    })
+}
+
+fn load_playtest_observation(
+    conn: &Connection,
+    project_id: &str,
+    observation_id: &str,
+) -> AppResult<GamePlaytestObservation> {
+    conn.query_row(
+        &format!(
+            "{PLAYTEST_OBSERVATION_SELECT}
+             WHERE o.project_id = ?1 AND o.id = ?2"
+        ),
+        params![project_id, observation_id],
+        playtest_observation_from_row,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("试玩观察不存在: {observation_id}")))
+}
+
+fn load_playtest_session(
+    conn: &Connection,
+    project_id: &str,
+    session_id: &str,
+    object_filter: Option<&str>,
+) -> AppResult<GamePlaytestSession> {
+    let mut session = conn
+        .query_row(
+            "SELECT s.id, s.project_id, s.build_id, s.external_version, s.environment,
+                    s.goal, s.participants, s.played_at, s.source, s.notes,
+                    s.created_at, s.updated_at, b.target, b.status
+             FROM game_playtest_sessions s
+             LEFT JOIN game_builds b
+               ON b.id = s.build_id AND b.project_id = s.project_id
+             WHERE s.project_id = ?1 AND s.id = ?2",
+            params![project_id, session_id],
+            |row| {
+                Ok(GamePlaytestSession {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    build_id: row.get(2)?,
+                    external_version: row.get(3)?,
+                    environment: row.get(4)?,
+                    goal: row.get(5)?,
+                    participants: row.get(6)?,
+                    played_at: row.get(7)?,
+                    source: row.get(8)?,
+                    notes: row.get(9)?,
+                    objects: Vec::new(),
+                    observations: Vec::new(),
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                    build_target: row.get(12)?,
+                    build_status: row.get(13)?,
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("试玩会话不存在: {session_id}")))?;
+    let mut object_stmt = conn.prepare(
+        "SELECT so.object_id, o.object_type, o.name, so.design_version_id,
+                dv.version_no, dv.status
+         FROM game_playtest_session_objects so
+         JOIN game_content_objects o
+           ON o.id = so.object_id AND o.project_id = so.project_id
+         LEFT JOIN game_design_versions dv
+           ON dv.id = so.design_version_id AND dv.project_id = so.project_id
+         WHERE so.project_id = ?1 AND so.session_id = ?2
+         ORDER BY o.sort_order, o.name, so.object_id",
+    )?;
+    session.objects = object_stmt
+        .query_map(params![project_id, session_id], |row| {
+            Ok(GamePlaytestSessionObject {
+                object_id: row.get(0)?,
+                object_type: row.get(1)?,
+                name: row.get(2)?,
+                design_version_id: row.get(3)?,
+                design_version_no: row.get(4)?,
+                design_version_status: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    session.observations = if let Some(object_id) = object_filter {
+        let mut stmt = conn.prepare(&format!(
+            "{PLAYTEST_OBSERVATION_SELECT}
+             WHERE o.project_id = ?1 AND o.session_id = ?2 AND o.object_id = ?3
+             ORDER BY o.created_at, o.id LIMIT ?4"
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![
+                    project_id,
+                    session_id,
+                    object_id,
+                    MAX_PLAYTEST_OBSERVATIONS
+                ],
+                playtest_observation_from_row,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows
+    } else {
+        let mut stmt = conn.prepare(&format!(
+            "{PLAYTEST_OBSERVATION_SELECT}
+             WHERE o.project_id = ?1 AND o.session_id = ?2
+             ORDER BY o.created_at, o.id LIMIT ?3"
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![project_id, session_id, MAX_PLAYTEST_OBSERVATIONS],
+                playtest_observation_from_row,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows
+    };
+    Ok(session)
+}
+
+pub fn game_content_playtest_session_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GamePlaytestSessionList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit
+        .unwrap_or(20)
+        .clamp(1, MAX_PLAYTEST_SESSIONS);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(DISTINCT s.id)
+             FROM game_playtest_sessions s
+             JOIN game_playtest_session_objects so
+               ON so.session_id = s.id AND so.project_id = s.project_id
+             WHERE s.project_id = ?1 AND so.object_id = ?2",
+            params![project_id, object_id],
+            |row| row.get(0),
+        )?;
+        let mut stmt = conn.prepare(
+            "SELECT s.id
+             FROM game_playtest_sessions s
+             JOIN game_playtest_session_objects so
+               ON so.session_id = s.id AND so.project_id = s.project_id
+             WHERE s.project_id = ?1 AND so.object_id = ?2
+             ORDER BY s.played_at DESC, s.created_at DESC, s.id
+             LIMIT ?3 OFFSET ?4",
+        )?;
+        let ids = stmt
+            .query_map(params![project_id, object_id, limit, offset], |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut sessions = Vec::with_capacity(ids.len());
+        for id in ids {
+            sessions.push(load_playtest_session(
+                conn,
+                &project_id,
+                &id,
+                Some(&object_id),
+            )?);
+        }
+        Ok(GamePlaytestSessionList { sessions, total })
+    })
+}
+
+pub fn game_content_playtest_session_create_impl(
+    db: &Db,
+    input: GamePlaytestSessionCreateInput,
+) -> AppResult<GamePlaytestSession> {
+    let project_id = input.project_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    if input.object_links.is_empty() {
+        return Err(AppError::Validation("试玩会话至少关联一个对象".into()));
+    }
+    if input.object_links.len() > MAX_PLAYTEST_OBJECTS {
+        return Err(AppError::Validation(format!(
+            "试玩会话最多关联 {MAX_PLAYTEST_OBJECTS} 个对象"
+        )));
+    }
+    let build_id = optional_id(input.build_id);
+    let external_version = clean_text(
+        input.external_version,
+        "外部版本",
+        MAX_PLAYTEST_VERSION_CHARS,
+        false,
+    )?;
+    let environment = clean_text(
+        input.environment,
+        "试玩环境",
+        MAX_PLAYTEST_ENVIRONMENT_CHARS,
+        false,
+    )?;
+    let goal = clean_text(input.goal, "试玩目标", MAX_PLAYTEST_GOAL_CHARS, false)?;
+    let participants = clean_text(
+        input.participants,
+        "参与者",
+        MAX_PLAYTEST_PARTICIPANTS_CHARS,
+        false,
+    )?;
+    let played_at = clean_text(input.played_at, "试玩时间", MAX_PLAYTEST_TIME_CHARS, true)?;
+    let source = clean_enum(
+        input.source.as_deref().unwrap_or("manual"),
+        "来源",
+        PLAYTEST_SOURCES,
+    )?;
+    let notes = clean_text(
+        input.notes,
+        "会话备注",
+        MAX_PLAYTEST_NOTE_CHARS,
+        false,
+    )?;
+    if build_id.is_none() && external_version.is_empty() {
+        return Err(AppError::Validation(
+            "试玩会话必须关联构建或填写外部版本".into(),
+        ));
+    }
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        if let Some(id) = build_id.as_deref() {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM game_builds
+                 WHERE id = ?1 AND project_id = ?2)",
+                params![id, project_id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(AppError::NotFound(format!(
+                    "构建不存在或不属于当前项目: {id}"
+                )));
+            }
+        }
+        let mut object_ids = HashSet::new();
+        for link in &input.object_links {
+            let object_id = link.object_id.trim().to_string();
+            if object_id.is_empty() {
+                return Err(AppError::Validation("关联对象 ID 不能为空".into()));
+            }
+            if !object_ids.insert(object_id.clone()) {
+                return Err(AppError::Validation("同一对象在会话中重复关联".into()));
+            }
+            ensure_object_linkable(conn, &project_id, &object_id)?;
+            if let Some(version_id) = link
+                .design_version_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                let version = design_version_by_id(conn, version_id)?
+                    .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {version_id}")))?;
+                if version.project_id != project_id || version.object_id != object_id {
+                    return Err(AppError::Validation(format!(
+                        "设计版本 {version_id} 不属于对象 {object_id}"
+                    )));
+                }
+            }
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_playtest_sessions
+             (id, project_id, build_id, external_version, environment, goal,
+              participants, played_at, source, notes, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+            params![
+                id,
+                project_id,
+                build_id,
+                external_version,
+                environment,
+                goal,
+                participants,
+                played_at,
+                source,
+                notes,
+                now
+            ],
+        )?;
+        for link in &input.object_links {
+            let object_id = link.object_id.trim();
+            let version_id = link
+                .design_version_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            conn.execute(
+                "INSERT INTO game_playtest_session_objects
+                 (project_id, session_id, object_id, design_version_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![project_id, id, object_id, version_id, now],
+            )?;
+        }
+        load_playtest_session(conn, &project_id, &id, None)
+    })
+}
+
+pub fn game_content_playtest_observation_create_impl(
+    db: &Db,
+    input: GamePlaytestObservationCreateInput,
+) -> AppResult<GamePlaytestObservation> {
+    let project_id = input.project_id.trim().to_string();
+    let session_id = input.session_id.trim().to_string();
+    let object_id = input.object_id.trim().to_string();
+    if project_id.is_empty() || session_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation(
+            "项目、会话和对象 ID 不能为空".into(),
+        ));
+    }
+    let description = clean_text(
+        input.description,
+        "观察描述",
+        MAX_PLAYTEST_DESCRIPTION_CHARS,
+        true,
+    )?;
+    let expected = clean_text(
+        input.expected,
+        "期望表现",
+        MAX_PLAYTEST_EXPECTED_CHARS,
+        false,
+    )?;
+    let actual = clean_text(
+        input.actual,
+        "实际表现",
+        MAX_PLAYTEST_EXPECTED_CHARS,
+        false,
+    )?;
+    let category = clean_enum(&input.category, "观察类别", PLAYTEST_CATEGORIES)?;
+    let impact_scope = clean_text(
+        input.impact_scope,
+        "影响范围",
+        MAX_PLAYTEST_IMPACT_CHARS,
+        false,
+    )?;
+    let evidence_asset_id = optional_id(input.evidence_asset_id);
+    let evidence_timecode = clean_text(
+        input.evidence_timecode,
+        "证据时间点",
+        MAX_PLAYTEST_TIMECODE_CHARS,
+        false,
+    )?;
+    let confidence = clean_enum(
+        input.confidence.as_deref().unwrap_or("medium"),
+        "置信度",
+        PLAYTEST_CONFIDENCES,
+    )?;
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        let session_exists: bool = conn.query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM game_playtest_session_objects
+               WHERE project_id = ?1 AND session_id = ?2 AND object_id = ?3
+             )",
+            params![project_id, session_id, object_id],
+            |row| row.get(0),
+        )?;
+        if !session_exists {
+            return Err(AppError::NotFound(
+                "试玩会话不存在，或未关联当前对象".into(),
+            ));
+        }
+        if let Some(id) = evidence_asset_id.as_deref() {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM game_assets
+                 WHERE id = ?1 AND project_id = ?2)",
+                params![id, project_id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(AppError::NotFound(format!(
+                    "证据资源不存在或不属于当前项目: {id}"
+                )));
+            }
+        }
+        let observation_id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_playtest_observations
+             (id, project_id, session_id, object_id, description, expected, actual,
+              category, impact_scope, evidence_asset_id, evidence_timecode, confidence,
+              status, note, item_id, revision, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                     'open', '', NULL, 1, ?13, ?13)",
+            params![
+                observation_id,
+                project_id,
+                session_id,
+                object_id,
+                description,
+                expected,
+                actual,
+                category,
+                impact_scope,
+                evidence_asset_id,
+                evidence_timecode,
+                confidence,
+                now
+            ],
+        )?;
+        load_playtest_observation(conn, &project_id, &observation_id)
+    })
+}
+
+fn ensure_playtest_item(conn: &Connection, project_id: &str, item_id: &str) -> AppResult<()> {
+    let status: Option<String> = conn
+        .query_row(
+            "SELECT status FROM workspace_items
+             WHERE id = ?1 AND project_id = ?2",
+            params![item_id, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match status.as_deref() {
+        None => Err(AppError::NotFound(format!(
+            "事项不存在或不属于当前项目: {item_id}"
+        ))),
+        Some("archived") => Err(AppError::Validation(
+            "事项已归档，不能作为观察处理动作".into(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+fn playtest_transition_allowed(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        ("open", "triaged")
+            | ("open", "dismissed")
+            | ("triaged", "action_linked")
+            | ("triaged", "resolved")
+            | ("triaged", "dismissed")
+            | ("action_linked", "resolved")
+            | ("action_linked", "dismissed")
+    )
+}
+
+pub fn game_content_playtest_observation_status_impl(
+    db: &Db,
+    input: GamePlaytestObservationStatusInput,
+) -> AppResult<GamePlaytestObservation> {
+    let project_id = input.project_id.trim().to_string();
+    let observation_id = input.observation_id.trim().to_string();
+    if project_id.is_empty() || observation_id.is_empty() {
+        return Err(AppError::Validation(
+            "项目 ID 和观察 ID 不能为空".into(),
+        ));
+    }
+    let target = clean_enum(&input.status, "观察状态", PLAYTEST_STATUSES)?;
+    let expected_revision = input.expected_revision.ok_or_else(|| {
+        AppError::Validation("缺少 expectedRevision，无法安全更新观察状态".into())
+    })?;
+    let note = clean_text(
+        input.note,
+        "处理说明",
+        MAX_PLAYTEST_NOTE_CHARS,
+        false,
+    )?;
+    if matches!(target.as_str(), "resolved" | "dismissed") && note.is_empty() {
+        return Err(AppError::Validation(match target.as_str() {
+            "resolved" => "解决观察必须填写处理说明".into(),
+            _ => "忽略观察必须填写理由".into(),
+        }));
+    }
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        let current: Option<(String, i64, Option<String>, String)> = conn
+            .query_row(
+                "SELECT status, revision, item_id, object_id
+                 FROM game_playtest_observations
+                 WHERE id = ?1 AND project_id = ?2",
+                params![observation_id, project_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
+        let (current_status, current_revision, current_item_id, object_id) =
+            current.ok_or_else(|| {
+                AppError::NotFound(format!("试玩观察不存在: {observation_id}"))
+            })?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        if current_revision != expected_revision {
+            return Err(AppError::Conflict(format!(
+                "观察已被修改（当前 revision {current_revision}，提交 {expected_revision}），请刷新后重试"
+            )));
+        }
+        if !playtest_transition_allowed(&current_status, &target) {
+            return Err(AppError::Validation(format!(
+                "观察状态不能从 {current_status} 流转到 {target}"
+            )));
+        }
+
+        let mut item_id = current_item_id;
+        if target == "action_linked" {
+            let some_item = optional_id(input.item_id)
+                .ok_or_else(|| AppError::Validation("关联事项时必须选择事项".into()))?;
+            ensure_playtest_item(conn, &project_id, &some_item)?;
+            item_id = Some(some_item);
+        } else if target == "dismissed" {
+            // 忽略动作时解除事项关联，避免已忽略观察仍显示为有执行动作。
+            item_id = None;
+        }
+
+        let now = now_iso();
+        let changed = conn.execute(
+            "UPDATE game_playtest_observations
+             SET status = ?1, note = ?2, item_id = ?3, revision = revision + 1,
+                 updated_at = ?4
+             WHERE id = ?5 AND project_id = ?6 AND revision = ?7",
+            params![
+                target,
+                note,
+                item_id,
+                now,
+                observation_id,
+                project_id,
+                expected_revision
+            ],
+        )?;
+        if changed == 0 {
+            return Err(AppError::Conflict(
+                "观察 revision 已变化，请刷新后重试".into(),
+            ));
+        }
+        load_playtest_observation(conn, &project_id, &observation_id)
+    })
+}
+
 // ── 薄命令 ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -2585,6 +4192,95 @@ pub fn game_content_implementation_open(
     })
 }
 
+#[tauri::command]
+pub fn game_content_design_version_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentDesignVersionList> {
+    game_content_design_version_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_design_version_create(
+    db: State<'_, Arc<Db>>,
+    input: GameContentDesignVersionInput,
+) -> AppResult<GameContentDesignVersion> {
+    game_content_design_version_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_design_version_approve(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<GameContentDesignVersion> {
+    game_content_design_version_approve_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn game_content_design_version_restore(
+    db: State<'_, Arc<Db>>,
+    input: GameContentDesignRestoreInput,
+) -> AppResult<GameContentDesignRestoreResult> {
+    game_content_design_version_restore_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_design_version_compare(
+    db: State<'_, Arc<Db>>,
+    left_id: String,
+    right_id: String,
+) -> AppResult<GameContentDesignCompare> {
+    game_content_design_version_compare_impl(&db, &left_id, &right_id)
+}
+
+#[tauri::command]
+pub fn game_content_impact_analysis(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    design_version_id: Option<String>,
+) -> AppResult<GameContentImpact> {
+    game_content_impact_analysis_impl(&db, &project_id, &object_id, design_version_id)
+}
+
+#[tauri::command]
+pub fn game_content_playtest_session_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GamePlaytestSessionList> {
+    game_content_playtest_session_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_playtest_session_create(
+    db: State<'_, Arc<Db>>,
+    input: GamePlaytestSessionCreateInput,
+) -> AppResult<GamePlaytestSession> {
+    game_content_playtest_session_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_playtest_observation_create(
+    db: State<'_, Arc<Db>>,
+    input: GamePlaytestObservationCreateInput,
+) -> AppResult<GamePlaytestObservation> {
+    game_content_playtest_observation_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_playtest_observation_status(
+    db: State<'_, Arc<Db>>,
+    input: GamePlaytestObservationStatusInput,
+) -> AppResult<GamePlaytestObservation> {
+    game_content_playtest_observation_status_impl(&db, input)
+}
+
 // ── 测试 ──────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -2594,7 +4290,9 @@ mod tests {
         read_bundle, write_bundle, BackupKind, BackupSources, BACKUP_TABLES,
     };
     use crate::commands::data::{import_parsed_with, validate_bundle, ImportOptions};
-    use crate::commands::game_workspace::{game_asset_list_impl, game_asset_save_impl};
+    use crate::commands::game_workspace::{
+        game_asset_list_impl, game_asset_save_impl, game_build_save_impl,
+    };
     use crate::commands::project_workspace::{
         workspace_item_list_impl, workspace_item_save_impl, workspace_project_delete_impl,
         workspace_project_save_impl, workspace_project_set_status_impl, WorkspaceProject,
@@ -3440,6 +5138,243 @@ mod tests {
     }
 
     #[test]
+    fn migration_v108_creates_design_versions_and_registers_backup() {
+        let db = memdb();
+        let version: i64 = db
+            .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+            .unwrap();
+        assert!(
+            version >= 108,
+            "迁移链应至少执行到 v108，当前 user_version={version}"
+        );
+        let exists: bool = db
+            .with_read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                     WHERE type='table' AND name='game_design_versions')",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert!(exists, "game_design_versions 未创建");
+        assert!(
+            BACKUP_TABLES
+                .iter()
+                .any(|rule| rule.table == "game_design_versions"),
+            "game_design_versions 未登记 BACKUP_TABLES"
+        );
+    }
+
+    #[test]
+    fn design_versions_are_immutable_after_approval_and_restore_creates_new_draft() {
+        let db = memdb();
+        let project = make_project(&db, "设计版本项目", "game");
+        let object = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                summary: Some("第一轮：8 秒冷却".into()),
+                fields: GameContentFieldsInput {
+                    purpose: Some("让闪避成为高风险选择".into()),
+                    ..Default::default()
+                },
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown",
+                    "闪避冷却",
+                    "seconds",
+                    "s",
+                    "8",
+                    "2",
+                    "20",
+                )]),
+                ..save_input(&project.id, "mechanic", "闪避机制")
+            },
+        )
+        .unwrap();
+
+        let v1 = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("第一轮基线".into()),
+                author: Some("设计".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(v1.version_no, 1);
+        assert_eq!(v1.status, "draft");
+        assert_eq!(v1.content.summary, "第一轮：8 秒冷却");
+        assert_eq!(v1.content.parameters[0].default_value, "8");
+
+        let approved = game_content_design_version_approve_impl(&db, &v1.id).unwrap();
+        assert_eq!(approved.status, "approved");
+        assert!(!approved.approved_at.is_empty());
+
+        let edited = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                id: Some(object.id.clone()),
+                summary: Some("第二轮：6 秒冷却".into()),
+                fields: GameContentFieldsInput {
+                    purpose: Some("缩短冷却，观察闪避频率".into()),
+                    ..Default::default()
+                },
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown",
+                    "闪避冷却",
+                    "seconds",
+                    "s",
+                    "6",
+                    "2",
+                    "20",
+                )]),
+                expected_revision: Some(object.revision),
+                ..save_input(&project.id, "mechanic", "闪避机制")
+            },
+        )
+        .unwrap();
+        assert_eq!(edited.fields.purpose, "缩短冷却，观察闪避频率");
+        let edited_detail = game_content_get_impl(&db, &object.id).unwrap();
+        assert_eq!(edited_detail.parameters[0].default_value, "6");
+
+        let versions =
+            game_content_design_version_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap();
+        assert_eq!(versions.total, 2, "批准后编辑应自动生成新草案");
+        assert_eq!(versions.versions[0].version_no, 2);
+        assert_eq!(versions.versions[0].status, "draft");
+        assert_eq!(versions.versions[0].content.summary, "第二轮：6 秒冷却");
+        let v1_after =
+            game_content_design_version_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap()
+                .versions
+                .into_iter()
+                .find(|row| row.version_no == 1)
+                .unwrap();
+        assert_eq!(v1_after.content_hash, v1.content_hash);
+        assert_eq!(v1_after.content.summary, "第一轮：8 秒冷却");
+
+        let compared =
+            game_content_design_version_compare_impl(&db, &v1.id, &versions.versions[0].id)
+                .unwrap();
+        assert_eq!(compared.left.version_no, 1);
+        assert_eq!(compared.right.version_no, 2);
+
+        let restored = game_content_design_version_restore_impl(
+            &db,
+            GameContentDesignRestoreInput {
+                id: v1.id.clone(),
+                expected_revision: Some(edited.revision),
+            },
+        )
+        .unwrap();
+        assert_eq!(restored.object.summary, "第一轮：8 秒冷却");
+        assert_eq!(restored.object.design_status, "draft");
+        assert_eq!(restored.version.version_no, 3);
+        assert_eq!(restored.version.status, "draft");
+        assert_eq!(restored.version.parent_version_id.as_deref(), Some(v1.id.as_str()));
+        assert_eq!(
+            restored.version.content.parameters[0].default_value,
+            "8"
+        );
+        let after_restore =
+            game_content_design_version_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap();
+        assert_eq!(after_restore.total, 3);
+        assert_eq!(after_restore.versions[0].version_no, 3);
+    }
+
+    #[test]
+    fn impact_analysis_reads_existing_items_assets_builds_and_tests() {
+        let db = memdb();
+        let project = make_project(&db, "影响分析项目", "game");
+        let object = game_content_save_impl(
+            &db,
+            save_input(&project.id, "mechanic", "闪避机制"),
+        )
+        .unwrap();
+        let item = make_item(&db, &project.id, "程序：闪避判定");
+        game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "item", &item.id, Some("程序")),
+        )
+        .unwrap();
+
+        let asset_dir = temp_dir("impact-asset");
+        let asset_path = asset_dir.join("dodge.png");
+        std::fs::write(&asset_path, b"png").unwrap();
+        let asset = make_asset(&db, &project.id, &asset_path);
+        game_content_link_create_impl(
+            &db,
+            link_input(&project.id, &object.id, "asset", &asset.id, Some("参考图")),
+        )
+        .unwrap();
+
+        let impl_dir = temp_dir("impact-impl");
+        let impl_path = impl_dir.join("DodgeState.cs");
+        std::fs::write(&impl_path, b"class DodgeState {}").unwrap();
+        let impl_asset = crate::commands::game_workspace::game_asset_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "other".into(),
+            "DodgeState.cs".into(),
+            impl_path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .unwrap();
+        game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "source".into(),
+                asset_id: impl_asset.id.clone(),
+                role: Some("闪避状态机".into()),
+            },
+        )
+        .unwrap();
+
+        let now = now_iso();
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO game_builds
+                 (id, project_id, target, engine, config, status, built_at, log_path,
+                  log_summary, artifact_path, source, item_id, note, created_at, updated_at)
+                 VALUES ('b1', ?1, 'Windows', 'unity', 'dev', 'success', ?2, '', '', '',
+                         'manual', ?3, '', ?2, ?2)",
+                params![project.id, now, item.id],
+            )?;
+            conn.execute(
+                "INSERT INTO game_tests
+                 (id, project_id, build_id, title, scope, result, tested_at, summary,
+                  defect_count, item_id, note, created_at, updated_at)
+                 VALUES ('t1', ?1, 'b1', '闪避冷却回归', '机制', 'failed', ?2, '', 2,
+                         ?3, '', ?2, ?2)",
+                params![project.id, now, item.id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let impact =
+            game_content_impact_analysis_impl(&db, &project.id, &object.id, None).unwrap();
+        assert_eq!(impact.item_count, 1);
+        assert_eq!(impact.asset_count, 1);
+        assert_eq!(impact.implementation_count, 1);
+        assert_eq!(impact.build_count, 1);
+        assert_eq!(impact.test_count, 1);
+        assert_eq!(impact.items[0].target_title, "程序：闪避判定");
+        assert_eq!(impact.assets[0].target_title, "关联截图");
+        assert_eq!(impact.implementations[0].target_title, "DodgeState.cs");
+        assert_eq!(impact.builds[0].id, "b1");
+        assert_eq!(impact.tests[0].id, "t1");
+        assert_eq!(impact.tests[0].defect_count, 2);
+    }
+
+    #[test]
     fn implementation_refs_reuse_asset_links_and_keep_file_truth() {
         let db = memdb();
         let project = make_project(&db, "实现引用项目", "game");
@@ -3637,6 +5572,488 @@ mod tests {
             },
         );
         assert!(matches!(archived_project, Err(AppError::Validation(_))));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn migration_v109_creates_playtest_tables_and_registers_backup() {
+        let db = memdb();
+        let version: i64 = db
+            .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+            .unwrap();
+        assert!(
+            version >= 109,
+            "迁移链应至少执行到 v109，当前 user_version={version}"
+        );
+        for table in [
+            "game_playtest_sessions",
+            "game_playtest_session_objects",
+            "game_playtest_observations",
+        ] {
+            let exists: bool = db
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                         WHERE type='table' AND name=?1)",
+                        params![table],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert!(exists, "表 {table} 未创建");
+            assert!(
+                BACKUP_TABLES.iter().any(|rule| rule.table == table),
+                "表 {table} 未登记 BACKUP_TABLES"
+            );
+        }
+    }
+
+    #[test]
+    fn playtest_sessions_bind_build_external_version_and_multiple_objects() {
+        let db = memdb();
+        let project = make_project(&db, "试玩会话项目", "game");
+        let other_project = make_project(&db, "别的游戏", "game");
+        let system = game_content_save_impl(
+            &db,
+            save_input(&project.id, "system", "战斗系统"),
+        )
+        .unwrap();
+        let mechanic = game_content_save_impl(
+            &db,
+            save_input(&project.id, "mechanic", "闪避机制"),
+        )
+        .unwrap();
+        let level = game_content_save_impl(
+            &db,
+            save_input(&project.id, "level", "冰封遗迹"),
+        )
+        .unwrap();
+        let version = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: system.id.clone(),
+                summary: Some("首测基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let build = game_build_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "Windows".into(),
+            Some("unity".into()),
+            Some("dev".into()),
+            "success".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let session = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![
+                    GamePlaytestObjectLinkInput {
+                        object_id: system.id.clone(),
+                        design_version_id: Some(version.id.clone()),
+                    },
+                    GamePlaytestObjectLinkInput {
+                        object_id: mechanic.id.clone(),
+                        design_version_id: None,
+                    },
+                ],
+                build_id: Some(build.id.clone()),
+                external_version: Some("internal-0.4".into()),
+                environment: Some("PC / 手柄 / 60fps".into()),
+                goal: Some("验证闪避冷却".into()),
+                participants: Some("3 名首测玩家".into()),
+                played_at: Some("2026-11-27T20:30".into()),
+                source: Some("manual".into()),
+                notes: Some("第一轮".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(session.objects.len(), 2);
+        assert_eq!(session.build_target.as_deref(), Some("Windows"));
+        let system_link = session
+            .objects
+            .iter()
+            .find(|row| row.object_id == system.id)
+            .unwrap();
+        assert_eq!(
+            system_link.design_version_id.as_deref(),
+            Some(version.id.as_str())
+        );
+        assert_eq!(system_link.design_version_no, Some(1));
+        let mechanic_link = session
+            .objects
+            .iter()
+            .find(|row| row.object_id == mechanic.id)
+            .unwrap();
+        assert_eq!(mechanic_link.design_version_id, None);
+
+        let mechanic_list =
+            game_content_playtest_session_list_impl(&db, &project.id, &mechanic.id, None, None)
+                .unwrap();
+        assert_eq!(mechanic_list.total, 1);
+        assert_eq!(mechanic_list.sessions[0].objects.len(), 2);
+        let level_list =
+            game_content_playtest_session_list_impl(&db, &project.id, &level.id, None, None)
+                .unwrap();
+        assert_eq!(level_list.total, 0);
+
+        // 没有构建时外部版本是必填事实；构建与外部版本可同时保留。
+        let external_session = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![GamePlaytestObjectLinkInput {
+                    object_id: level.id.clone(),
+                    design_version_id: None,
+                }],
+                build_id: None,
+                external_version: Some("itch-0.4".into()),
+                played_at: Some("2026-11-27T21:00".into()),
+                source: Some("imported".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(external_session.build_id, None);
+        assert_eq!(external_session.external_version, "itch-0.4");
+        assert_eq!(external_session.source, "imported");
+
+        let missing_version = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![GamePlaytestObjectLinkInput {
+                    object_id: level.id.clone(),
+                    design_version_id: None,
+                }],
+                build_id: None,
+                external_version: None,
+                played_at: Some("2026-11-27T21:10".into()),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(missing_version, Err(AppError::Validation(_))));
+
+        let duplicate_object = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![
+                    GamePlaytestObjectLinkInput {
+                        object_id: level.id.clone(),
+                        design_version_id: None,
+                    },
+                    GamePlaytestObjectLinkInput {
+                        object_id: level.id.clone(),
+                        design_version_id: None,
+                    },
+                ],
+                build_id: None,
+                external_version: Some("itch-0.5".into()),
+                played_at: Some("2026-11-27T21:20".into()),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(duplicate_object, Err(AppError::Validation(_))));
+
+        // 设计版本必须属于当前对象；跨项目/跨对象不能拿来做绑定。
+        let other_object = game_content_save_impl(
+            &db,
+            save_input(&other_project.id, "mechanic", "别的机制"),
+        )
+        .unwrap();
+        let other_version = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: other_project.id.clone(),
+                object_id: other_object.id.clone(),
+                summary: None,
+                author: None,
+            },
+        )
+        .unwrap();
+        let cross_version = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![GamePlaytestObjectLinkInput {
+                    object_id: level.id.clone(),
+                    design_version_id: Some(other_version.id.clone()),
+                }],
+                build_id: None,
+                external_version: Some("itch-0.6".into()),
+                played_at: Some("2026-11-27T21:30".into()),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(cross_version, Err(AppError::Validation(_))));
+
+        // 归档对象不能新增试玩会话。
+        game_content_set_lifecycle_impl(&db, &level.id, true, 1).unwrap();
+        let archived_object = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![GamePlaytestObjectLinkInput {
+                    object_id: level.id.clone(),
+                    design_version_id: None,
+                }],
+                build_id: None,
+                external_version: Some("itch-0.7".into()),
+                played_at: Some("2026-11-27T21:40".into()),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(archived_object, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn playtest_observations_append_and_transition_with_guardrails() {
+        let db = memdb();
+        let project = make_project(&db, "试玩观察项目", "game");
+        let object = game_content_save_impl(
+            &db,
+            save_input(&project.id, "mechanic", "闪避机制"),
+        )
+        .unwrap();
+        let item = make_item(&db, &project.id, "程序：闪避判定");
+        let dir = temp_dir("playtest-evidence");
+        let path = dir.join("clip.png");
+        std::fs::write(&path, b"png").unwrap();
+        let asset = make_asset(&db, &project.id, &path);
+        let session = game_content_playtest_session_create_impl(
+            &db,
+            GamePlaytestSessionCreateInput {
+                project_id: project.id.clone(),
+                object_links: vec![GamePlaytestObjectLinkInput {
+                    object_id: object.id.clone(),
+                    design_version_id: None,
+                }],
+                build_id: None,
+                external_version: Some("itch-0.4".into()),
+                played_at: Some("2026-11-27T20:30".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let created = game_content_playtest_observation_create_impl(
+            &db,
+            GamePlaytestObservationCreateInput {
+                project_id: project.id.clone(),
+                session_id: session.id.clone(),
+                object_id: object.id.clone(),
+                description: Some("闪避后摇太长，连续按键会误触".into()),
+                expected: Some("后摇不超过 0.15 秒".into()),
+                actual: Some("约 0.3 秒".into()),
+                category: "feel".into(),
+                impact_scope: Some("全部战斗".into()),
+                evidence_asset_id: Some(asset.id.clone()),
+                evidence_timecode: Some("00:42".into()),
+                confidence: Some("high".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(created.status, "open");
+        assert_eq!(created.revision, 1);
+        assert_eq!(created.evidence_asset_status.as_deref(), Some("available"));
+        assert_eq!(created.evidence_asset_name.as_deref(), Some("关联截图"));
+
+        let triaged = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(1),
+                status: "triaged".into(),
+                note: Some("确认是后摇配置问题".into()),
+                item_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(triaged.status, "triaged");
+        assert_eq!(triaged.revision, 2);
+
+        let stale = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(1),
+                status: "dismissed".into(),
+                note: Some("stale".into()),
+                item_id: None,
+            },
+        );
+        assert!(matches!(stale, Err(AppError::Conflict(_))));
+
+        let linked = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(2),
+                status: "action_linked".into(),
+                note: Some("交给程序调整参数".into()),
+                item_id: Some(item.id.clone()),
+            },
+        )
+        .unwrap();
+        assert_eq!(linked.status, "action_linked");
+        assert_eq!(linked.item_id.as_deref(), Some(item.id.as_str()));
+        assert_eq!(linked.item_title.as_deref(), Some("程序：闪避判定"));
+        assert_eq!(linked.revision, 3);
+
+        let missing_note = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(3),
+                status: "resolved".into(),
+                note: Some("   ".into()),
+                item_id: None,
+            },
+        );
+        assert!(matches!(missing_note, Err(AppError::Validation(_))));
+
+        let resolved = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(3),
+                status: "resolved".into(),
+                note: Some("后摇已降到 0.15 秒，复测通过".into()),
+                item_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.status, "resolved");
+        assert_eq!(resolved.revision, 4);
+        assert_eq!(resolved.item_id.as_deref(), Some(item.id.as_str()));
+
+        let backward = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(4),
+                status: "triaged".into(),
+                note: None,
+                item_id: None,
+            },
+        );
+        assert!(matches!(backward, Err(AppError::Validation(_))));
+
+        let second = game_content_playtest_observation_create_impl(
+            &db,
+            GamePlaytestObservationCreateInput {
+                project_id: project.id.clone(),
+                session_id: session.id.clone(),
+                object_id: object.id.clone(),
+                description: Some("复测仍有轻微粘键".into()),
+                category: "defect".into(),
+                confidence: Some("medium".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let dismiss_no_note = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: second.id.clone(),
+                expected_revision: Some(1),
+                status: "dismissed".into(),
+                note: None,
+                item_id: None,
+            },
+        );
+        assert!(matches!(dismiss_no_note, Err(AppError::Validation(_))));
+        let dismissed = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: second.id.clone(),
+                expected_revision: Some(1),
+                status: "dismissed".into(),
+                note: Some("确认是输入设备延迟，不是本机制问题".into()),
+                item_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(dismissed.status, "dismissed");
+
+        let listed =
+            game_content_playtest_session_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap();
+        assert_eq!(listed.total, 1);
+        assert_eq!(listed.sessions[0].observations.len(), 2);
+        assert_eq!(listed.sessions[0].observations[0].status, "resolved");
+        assert_eq!(listed.sessions[0].observations[0].revision, 4);
+        assert_eq!(listed.sessions[0].observations[1].status, "dismissed");
+
+        // 观察必须属于会话已关联对象；跨项目事项不能作为动作。
+        let other_project = make_project(&db, "另一项目", "game");
+        let other_object = game_content_save_impl(
+            &db,
+            save_input(&other_project.id, "mechanic", "别的机制"),
+        )
+        .unwrap();
+        let wrong_object = game_content_playtest_observation_create_impl(
+            &db,
+            GamePlaytestObservationCreateInput {
+                project_id: project.id.clone(),
+                session_id: session.id.clone(),
+                object_id: other_object.id.clone(),
+                description: Some("不属于该会话对象".into()),
+                category: "defect".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(wrong_object, Err(AppError::NotFound(_))));
+        let missing_evidence = game_content_playtest_observation_create_impl(
+            &db,
+            GamePlaytestObservationCreateInput {
+                project_id: project.id.clone(),
+                session_id: session.id.clone(),
+                object_id: object.id.clone(),
+                description: Some("证据资源不存在".into()),
+                category: "defect".into(),
+                evidence_asset_id: Some("missing-asset".into()),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(missing_evidence, Err(AppError::NotFound(_))));
+
+        // 对象归档后不能继续推进观察状态。
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_status = game_content_playtest_observation_status_impl(
+            &db,
+            GamePlaytestObservationStatusInput {
+                project_id: project.id.clone(),
+                observation_id: created.id.clone(),
+                expected_revision: Some(4),
+                status: "dismissed".into(),
+                note: Some("归档后不应再可写".into()),
+                item_id: None,
+            },
+        );
+        assert!(matches!(archived_status, Err(AppError::Validation(_))));
+
         std::fs::remove_dir_all(dir).ok();
     }
 }

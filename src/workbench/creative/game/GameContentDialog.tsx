@@ -25,12 +25,19 @@ import {
 import { Dialog } from "../../../components/ui/Dialog";
 import EmptyState from "../../../components/ui/EmptyState";
 import Select from "../../../components/ui/Select";
+import GamePlaytestSection from "./GamePlaytestSection";
 import "./game-content.css";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import {
   gameAssetList,
+  gameContentDesignVersionApprove,
+  gameContentDesignVersionCompare,
+  gameContentDesignVersionCreate,
+  gameContentDesignVersionList,
+  gameContentDesignVersionRestore,
   gameContentGet,
+  gameContentImpactAnalysis,
   gameContentImplementationCreate,
   gameContentImplementationDelete,
   gameContentImplementationList,
@@ -67,9 +74,12 @@ import {
   gameContentVerificationStatusLabel,
   validateGameContentParameterRows,
   type GameAsset,
+  type GameContentDesignCompare,
   type GameContentDesignStatus,
+  type GameContentDesignVersion,
   type GameContentDetail,
   type GameContentFields,
+  type GameContentImpact,
   type GameContentImplementationKind,
   type GameContentImplementationRef,
   type GameContentImplementationStatus,
@@ -213,6 +223,95 @@ function implementationStatusText(targetStatus: string): string {
   return "文件状态未知";
 }
 
+interface DesignDiffRow {
+  label: string;
+  left: string;
+  right: string;
+}
+
+function designFieldLabel(key: keyof GameContentFields): string {
+  for (const groups of Object.values(GAME_CONTENT_FIELD_GROUPS)) {
+    const found = groups.find((group) => group.key === key);
+    if (found) return found.label;
+  }
+  return key;
+}
+
+/** 前端只做展示级 diff；快照内容与哈希由后端持有，互不覆盖。 */
+function designVersionDiff(
+  left: GameContentDesignVersion,
+  right: GameContentDesignVersion,
+): DesignDiffRow[] {
+  const rows: DesignDiffRow[] = [];
+  if (left.content.name !== right.content.name) {
+    rows.push({
+      label: "对象名称",
+      left: left.content.name,
+      right: right.content.name,
+    });
+  }
+  if (left.content.summary !== right.content.summary) {
+    rows.push({
+      label: "摘要",
+      left: left.content.summary || "（空）",
+      right: right.content.summary || "（空）",
+    });
+  }
+  const fieldKeys = Object.keys(left.content.fields) as Array<keyof GameContentFields>;
+  for (const key of fieldKeys) {
+    const before = left.content.fields[key] ?? "";
+    const after = right.content.fields[key] ?? "";
+    if (before === after) continue;
+    rows.push({
+      label: designFieldLabel(key),
+      left: before || "（空）",
+      right: after || "（空）",
+    });
+  }
+
+  const beforeParams = new Map(
+    left.content.parameters.map((row) => [row.key, row]),
+  );
+  const afterParams = new Map(
+    right.content.parameters.map((row) => [row.key, row]),
+  );
+  const keys = new Set([...beforeParams.keys(), ...afterParams.keys()]);
+  for (const key of keys) {
+    const before = beforeParams.get(key);
+    const after = afterParams.get(key);
+    const label = after?.displayName || before?.displayName || key;
+    if (!before || !after) {
+      rows.push({
+        label: `参数 ${label}`,
+        left: before ? "已移除" : "未包含",
+        right: after ? "新增" : "已移除",
+      });
+      continue;
+    }
+    const attributes: Array<[string, string, string]> = [
+      ["显示名", before.displayName, after.displayName],
+      ["类型", before.valueType, after.valueType],
+      ["单位", before.unit, after.unit],
+      ["默认值", before.defaultValue, after.defaultValue],
+      ["最小值", before.minValue, after.minValue],
+      ["最大值", before.maxValue, after.maxValue],
+      ["公式", before.formula, after.formula],
+      ["设计理由", before.designReason, after.designReason],
+      ["验证标准", before.verificationCriteria, after.verificationCriteria],
+    ];
+    for (const [attribute, beforeValue, afterValue] of attributes) {
+      if (beforeValue === afterValue) continue;
+      rows.push({
+        label: `参数 ${label} · ${attribute}`,
+        left: beforeValue || "（空）",
+        right: afterValue || "（空）",
+      });
+      if (rows.length >= 120) return rows;
+    }
+  }
+  return rows;
+}
+
 export default function GameContentDialog({
   open,
   onClose,
@@ -279,6 +378,29 @@ export default function GameContentDialog({
     null,
   );
 
+  // W4a：设计版本是对象设计内容的不可变快照；影响分析只读现有事项/资源/构建/测试。
+  const [designVersions, setDesignVersions] = useState<GameContentDesignVersion[]>(
+    [],
+  );
+  const [designTotal, setDesignTotal] = useState(0);
+  const [designLoading, setDesignLoading] = useState(false);
+  const [designError, setDesignError] = useState<string | null>(null);
+  const [designToken, setDesignToken] = useState(0);
+  const [versionSummary, setVersionSummary] = useState("");
+  const [versionAuthor, setVersionAuthor] = useState("");
+  const [versionBusy, setVersionBusy] = useState(false);
+  const [versionNotice, setVersionNotice] = useState<string | null>(null);
+  const [compareLeft, setCompareLeft] = useState("");
+  const [compareRight, setCompareRight] = useState("");
+  const [comparison, setComparison] = useState<GameContentDesignCompare | null>(
+    null,
+  );
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [impact, setImpact] = useState<GameContentImpact | null>(null);
+  const [impactLoading, setImpactLoading] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
+  const [impactToken, setImpactToken] = useState(0);
+
   const refreshList = useCallback(() => setListToken((n) => n + 1), []);
   const refreshDetail = useCallback(() => setDetailToken((n) => n + 1), []);
   const refreshLinks = useCallback(() => setLinkToken((n) => n + 1), []);
@@ -286,6 +408,11 @@ export default function GameContentDialog({
     () => setImplementationToken((n) => n + 1),
     [],
   );
+  const refreshDesignVersions = useCallback(
+    () => setDesignToken((n) => n + 1),
+    [],
+  );
+  const refreshImpact = useCallback(() => setImpactToken((n) => n + 1), []);
 
   useEffect(() => {
     if (!open) {
@@ -315,6 +442,17 @@ export default function GameContentDialog({
       setImplementationAsset("");
       setImplementationRole("");
       setImplementationNotice(null);
+      setDesignVersions([]);
+      setDesignTotal(0);
+      setDesignError(null);
+      setVersionSummary("");
+      setVersionAuthor("");
+      setVersionNotice(null);
+      setCompareLeft("");
+      setCompareRight("");
+      setComparison(null);
+      setImpact(null);
+      setImpactError(null);
       return;
     }
   }, [open]);
@@ -461,6 +599,81 @@ export default function GameContentDialog({
     };
   }, [open, projectId, selectedId, implementationToken]);
 
+  useEffect(() => {
+    if (!open || !selectedId) {
+      setDesignVersions([]);
+      setDesignTotal(0);
+      setDesignError(null);
+      setComparison(null);
+      return;
+    }
+    let cancelled = false;
+    setDesignLoading(true);
+    setDesignError(null);
+    setComparison(null);
+    gameContentDesignVersionList({ projectId, objectId: selectedId, limit: 200 })
+      .then((res) => {
+        if (cancelled) return;
+        setDesignVersions(res.versions);
+        setDesignTotal(res.total);
+        setCompareLeft((current) =>
+          res.versions.some((row) => row.id === current)
+            ? current
+            : res.versions[1]?.id ?? "",
+        );
+        setCompareRight((current) =>
+          res.versions.some((row) => row.id === current)
+            ? current
+            : res.versions[0]?.id ?? "",
+        );
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setDesignVersions([]);
+        setDesignTotal(0);
+        setDesignError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setDesignLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, projectId, selectedId, designToken]);
+
+  useEffect(() => {
+    if (designVersions.length < 2) return;
+    if (compareLeft && compareRight && compareLeft !== compareRight) return;
+    setCompareLeft(designVersions[1]?.id ?? "");
+    setCompareRight(designVersions[0]?.id ?? "");
+  }, [designVersions, compareLeft, compareRight]);
+
+  useEffect(() => {
+    if (!open || !selectedId) {
+      setImpact(null);
+      setImpactError(null);
+      return;
+    }
+    let cancelled = false;
+    setImpactLoading(true);
+    setImpactError(null);
+    gameContentImpactAnalysis({ projectId, objectId: selectedId })
+      .then((res) => {
+        if (!cancelled) setImpact(res);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setImpact(null);
+        setImpactError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setImpactLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, projectId, selectedId, impactToken]);
+
   const parentOptions = useMemo(() => {
     // M0 只有「系统包含机制」一种父子组合，父级候选只列系统对象。
     return objects
@@ -555,6 +768,8 @@ export default function GameContentDialog({
       setSelectedId(saved.id);
       refreshList();
       refreshDetail();
+      refreshDesignVersions();
+      refreshImpact();
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -654,6 +869,7 @@ export default function GameContentDialog({
       setLinkTarget("");
       setLinkRole("");
       refreshLinks();
+      refreshImpact();
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -667,6 +883,7 @@ export default function GameContentDialog({
     try {
       await gameContentLinkDelete(id);
       refreshLinks();
+      refreshImpact();
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -694,6 +911,7 @@ export default function GameContentDialog({
       setImplementationRole("");
       setImplementationNotice("已添加工程实现引用；只引用资源，不复制文件路径。");
       refreshImplementation();
+      refreshImpact();
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -709,6 +927,7 @@ export default function GameContentDialog({
       await gameContentImplementationDelete(id);
       setImplementationNotice("已移除工程实现引用；资源登记与外部文件未删除。");
       refreshImplementation();
+      refreshImpact();
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -736,6 +955,93 @@ export default function GameContentDialog({
   function handleRefreshImplementation() {
     setImplementationNotice("正在重新检查文件状态…");
     refreshImplementation();
+  }
+
+  async function handleCreateDesignVersion() {
+    if (!detail) return;
+    setVersionBusy(true);
+    setActionError(null);
+    setVersionNotice(null);
+    try {
+      const version = await gameContentDesignVersionCreate({
+        projectId,
+        objectId: detail.object.id,
+        summary: versionSummary.trim() || null,
+        author: versionAuthor.trim() || null,
+      });
+      setVersionSummary("");
+      setVersionNotice(
+        `已保存 v${version.versionNo} 设计快照；内容哈希 ${version.contentHash.slice(0, 12)}…`,
+      );
+      refreshDesignVersions();
+      refreshImpact();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setVersionBusy(false);
+    }
+  }
+
+  async function handleApproveDesignVersion(version: GameContentDesignVersion) {
+    setVersionBusy(true);
+    setActionError(null);
+    setVersionNotice(null);
+    try {
+      const approved = await gameContentDesignVersionApprove(version.id);
+      setVersionNotice(`已批准 v${approved.versionNo}；该快照此后不可原地改写。`);
+      refreshDesignVersions();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setVersionBusy(false);
+    }
+  }
+
+  async function handleRestoreDesignVersion(version: GameContentDesignVersion) {
+    if (!detail) return;
+    setVersionBusy(true);
+    setActionError(null);
+    setVersionNotice(null);
+    try {
+      const result = await gameContentDesignVersionRestore({
+        id: version.id,
+        expectedRevision: detail.object.revision,
+      });
+      setVersionNotice(
+        `已从 v${version.versionNo} 恢复设计内容，并生成 v${result.version.versionNo} 新草案；旧版本未被覆盖。`,
+      );
+      refreshDetail();
+      refreshDesignVersions();
+      refreshImpact();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setVersionBusy(false);
+    }
+  }
+
+  async function handleCompareDesignVersions() {
+    if (!compareLeft || !compareRight) {
+      setActionError("请选择两个设计版本进行对比");
+      return;
+    }
+    setCompareBusy(true);
+    setActionError(null);
+    try {
+      setComparison(
+        await gameContentDesignVersionCompare(compareLeft, compareRight),
+      );
+    } catch (cause) {
+      setComparison(null);
+      setActionError(errorMessage(cause));
+    } finally {
+      setCompareBusy(false);
+    }
+  }
+
+  function handleRefreshImpact() {
+    setImpactError(null);
+    refreshImpact();
   }
 
   function openDetail(objectId: string) {
@@ -1368,6 +1674,334 @@ export default function GameContentDialog({
   const canWriteLinks =
     !readonly && detail !== null && detail.object.lifecycleStatus !== "archived";
 
+  const designVersionSection = detail ? (
+    <section className="gc-section" aria-label="设计版本">
+      <h4>
+        <Layers size={14} /> 设计版本
+        <span className="gc-muted">共 {designTotal} 个快照</span>
+        <button
+          type="button"
+          className="ws-btn ws-btn-quiet"
+          aria-label="刷新设计版本"
+          onClick={refreshDesignVersions}
+          disabled={designLoading || versionBusy}
+        >
+          <RefreshCw size={13} /> 刷新
+        </button>
+      </h4>
+      <p className="gc-muted">
+        快照记录当时的字段与机制参数，不复制实现/验证状态；批准后不可原地改写，恢复旧版会生成新草案。
+      </p>
+
+      {designError ? (
+        <div className="gc-alert" role="alert">
+          <AlertTriangle size={14} />
+          <span>{designError}</span>
+          <button
+            type="button"
+            className="ws-btn ws-btn-quiet"
+            onClick={refreshDesignVersions}
+          >
+            <RefreshCw size={13} /> 重试
+          </button>
+        </div>
+      ) : designLoading ? (
+        <p className="gc-muted" role="status">正在读取设计版本…</p>
+      ) : designVersions.length === 0 ? (
+        <p className="gc-muted">
+          还没有设计快照；先保存一次当前设计，作为后续对比与恢复的基线。
+        </p>
+      ) : (
+        <ul className="gc-design-versions" aria-label="设计版本列表">
+          {designVersions.map((version) => (
+            <li key={version.id} data-testid="game-content-design-version">
+              <span className="gc-type">v{version.versionNo}</span>
+              <span className="gc-impl-main">
+                <strong>{version.summary || "未填写版本说明"}</strong>
+                <span className="gc-muted">
+                  {[
+                    version.status === "approved" ? "已批准" : "草案",
+                    version.author || "未填写作者",
+                    version.createdAt,
+                    `哈希 ${version.contentHash.slice(0, 12)}…`,
+                  ].join(" · ")}
+                </span>
+              </span>
+              <span
+                className="gc-badge gc-impl-status"
+                data-status={version.status === "approved" ? "available" : "unknown"}
+              >
+                {version.status === "approved" ? "已批准" : "草案"}
+              </span>
+              {canWriteLinks ? (
+                <>
+                  {version.status === "draft" ? (
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-quiet"
+                      aria-label={`批准设计版本 v${version.versionNo}`}
+                      onClick={() => void handleApproveDesignVersion(version)}
+                      disabled={versionBusy}
+                    >
+                      批准
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-quiet"
+                    aria-label={`恢复设计版本 v${version.versionNo}`}
+                    onClick={() => void handleRestoreDesignVersion(version)}
+                    disabled={versionBusy}
+                  >
+                    <Undo2 size={13} /> 恢复
+                  </button>
+                </>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {versionNotice ? (
+        <p className="gc-muted" role="status" data-testid="design-version-notice">
+          {versionNotice}
+        </p>
+      ) : null}
+
+      {designVersions.length > 1 ? (
+        <div className="gc-design-compare" aria-label="设计版本对比">
+          <Select
+            ariaLabel="对比基准版本"
+            value={compareLeft || null}
+            options={designVersions.map((version) => ({
+              value: version.id,
+              label: `v${version.versionNo} · ${version.status === "approved" ? "已批准" : "草案"}`,
+            }))}
+            placeholder="选择基准版本"
+            onChange={setCompareLeft}
+            size="sm"
+          />
+          <span className="gc-muted">→</span>
+          <Select
+            ariaLabel="对比目标版本"
+            value={compareRight || null}
+            options={designVersions.map((version) => ({
+              value: version.id,
+              label: `v${version.versionNo} · ${version.status === "approved" ? "已批准" : "草案"}`,
+            }))}
+            placeholder="选择目标版本"
+            onChange={setCompareRight}
+            size="sm"
+          />
+          <button
+            type="button"
+            className="ws-btn"
+            onClick={() => void handleCompareDesignVersions()}
+            disabled={compareBusy || !compareLeft || !compareRight}
+          >
+            {compareBusy ? "对比中…" : "对比"}
+          </button>
+        </div>
+      ) : null}
+
+      {comparison ? (
+        <div className="gc-design-diff" data-testid="design-version-diff">
+          <p className="gc-muted">
+            对比 v{comparison.left.versionNo} → v{comparison.right.versionNo}：
+            {designVersionDiff(comparison.left, comparison.right).length === 0
+              ? "设计内容一致。"
+              : `${designVersionDiff(comparison.left, comparison.right).length} 处变更。`}
+          </p>
+          {designVersionDiff(comparison.left, comparison.right).length > 0 ? (
+            <ul>
+              {designVersionDiff(comparison.left, comparison.right).map((row) => (
+                <li key={row.label}>
+                  <span className="gc-diff-label">{row.label}</span>
+                  <span className="gc-diff-values">
+                    <span>{row.left}</span>
+                    <span aria-hidden="true">→</span>
+                    <span>{row.right}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {canWriteLinks ? (
+        <div className="gc-design-form">
+          <input
+            className="gc-link-role"
+            value={versionSummary}
+            maxLength={500}
+            aria-label="版本说明"
+            placeholder="版本说明（可选，如：第二轮降低闪避冷却）"
+            onChange={(event) => setVersionSummary(event.target.value)}
+          />
+          <input
+            className="gc-link-role"
+            value={versionAuthor}
+            maxLength={120}
+            aria-label="版本作者"
+            placeholder="作者（可选）"
+            onChange={(event) => setVersionAuthor(event.target.value)}
+          />
+          <button
+            type="button"
+            className="ws-btn"
+            onClick={() => void handleCreateDesignVersion()}
+            disabled={versionBusy}
+          >
+            保存设计快照
+          </button>
+        </div>
+      ) : (
+        <p className="gc-muted">
+          {readonly
+            ? "项目已归档，设计版本只读。"
+            : "对象已归档，恢复为草稿后才能保存设计版本。"}
+        </p>
+      )}
+    </section>
+  ) : null;
+
+  const impactSection = detail ? (
+    <section className="gc-section" aria-label="影响分析">
+      <h4>
+        <AlertTriangle size={14} /> 影响分析
+        <button
+          type="button"
+          className="ws-btn ws-btn-quiet"
+          aria-label="刷新影响分析"
+          onClick={handleRefreshImpact}
+          disabled={impactLoading}
+        >
+          <RefreshCw size={13} /> 刷新
+        </button>
+      </h4>
+      <p className="gc-muted">
+        只读当前对象的直接关联：事项、资源、实现引用、构建与测试；未关联记录不推测纳入。
+      </p>
+      {impactError ? (
+        <div className="gc-alert" role="alert">
+          <AlertTriangle size={14} />
+          <span>{impactError}</span>
+          <button
+            type="button"
+            className="ws-btn ws-btn-quiet"
+            onClick={handleRefreshImpact}
+          >
+            <RefreshCw size={13} /> 重试
+          </button>
+        </div>
+      ) : impactLoading ? (
+        <p className="gc-muted" role="status">正在汇总影响面…</p>
+      ) : impact ? (
+        <>
+          <div className="gc-impact-counts" data-testid="game-content-impact-counts">
+            <span>设计版本 {impact.designVersionCount}</span>
+            <span>事项 {impact.itemCount}</span>
+            <span>资源 {impact.assetCount}</span>
+            <span>实现引用 {impact.implementationCount}</span>
+            <span>构建 {impact.buildCount}</span>
+            <span>测试 {impact.testCount}</span>
+          </div>
+          <div className="gc-impact-grid">
+            <div>
+              <strong>关联事项</strong>
+              {impact.items.length === 0 ? (
+                <p className="gc-muted">无</p>
+              ) : (
+                <ul>
+                  {impact.items.map((row) => (
+                    <li key={row.id}>
+                      {row.targetTitle}
+                      <span className="gc-muted">
+                        {" "}· {itemStatusLabel(row.targetStatus)}
+                        {row.role ? ` · ${row.role}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <strong>关联文件</strong>
+              {impact.assets.length + impact.implementations.length === 0 ? (
+                <p className="gc-muted">无</p>
+              ) : (
+                <ul>
+                  {impact.assets.map((row) => (
+                    <li key={row.id}>
+                      {row.targetTitle}
+                      <span className="gc-muted"> · {linkStatusText(row)}</span>
+                    </li>
+                  ))}
+                  {impact.implementations.map((row) => (
+                    <li key={row.id}>
+                      {row.targetTitle}
+                      <span className="gc-muted">
+                        {" "}· {gameContentImplementationKindLabel(row.kind)} ·{" "}
+                        {implementationStatusText(row.targetStatus)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <strong>构建记录</strong>
+              {impact.builds.length === 0 ? (
+                <p className="gc-muted">无</p>
+              ) : (
+                <ul>
+                  {impact.builds.map((row) => (
+                    <li key={row.id}>
+                      {row.target}
+                      <span className="gc-muted"> · {row.status} · {row.builtAt}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <strong>测试记录</strong>
+              {impact.tests.length === 0 ? (
+                <p className="gc-muted">无</p>
+              ) : (
+                <ul>
+                  {impact.tests.map((row) => (
+                    <li key={row.id}>
+                      {row.title}
+                      <span className="gc-muted">
+                        {" "}· {row.result} · 缺陷 {row.defectCount}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <p className="gc-muted">暂无影响面数据。</p>
+      )}
+    </section>
+  ) : null;
+
+  const playtestSection = detail ? (
+    <GamePlaytestSection
+      projectId={projectId}
+      objectId={detail.object.id}
+      objectName={detail.object.name}
+      readonly={readonly || detail.object.lifecycleStatus === "archived"}
+      designVersions={designVersions}
+      items={items}
+      assets={assets}
+    />
+  ) : null;
+
   const implementationSection = detail ? (
     <section className="gc-section" aria-label="工程实现引用">
       <h4>
@@ -1384,7 +2018,7 @@ export default function GameContentDialog({
         </button>
       </h4>
       <p className="gc-muted">
-        引用已登记资源，不复制文件路径；设计版本尚未落地，当前只记录文件与实现角色。
+        引用已登记资源，不复制文件路径；设计版本快照记录当时的字段与参数，但实现引用仍不绑定具体版本。
       </p>
 
       {implementationError ? (
@@ -1890,7 +2524,13 @@ export default function GameContentDialog({
         ) : null}
       </section>
 
+      {designVersionSection}
+
       {implementationSection}
+
+      {impactSection}
+
+      {playtestSection}
 
       {linkSection}
     </div>

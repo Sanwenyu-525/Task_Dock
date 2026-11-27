@@ -2221,6 +2221,12 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 小说 Phase 4（v107，2026-11-27）：正文版本快照 + 审校轮次/问题/状态历史。
     // 纯新增四表；快照只追加、UPDATE 触发器拒绝原地改写，不改章节正文表结构。
     crate::commands::novel_revisions::MIGRATION_107,
+    // 游戏内容对象 W4a（v108，2026-11-27）：设计版本快照注册表。
+    // 纯新增单表；快照内容只读，批准后不可原地改写。
+    crate::commands::game_content::MIGRATION_108,
+    // 游戏内容对象 W4b（v109，2026-11-27）：试玩会话 / 会话对象 / 观察记录。
+    // 纯新增三表与复合外键索引；观察只追加，状态流转只改状态与说明。
+    crate::commands::game_content::MIGRATION_109,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

@@ -405,6 +405,280 @@ export interface GameContentImplementationOpenResult {
   targetStatus: string;
 }
 
+/** W4a 设计版本：不可变设计快照，不复制实现/验证状态。 */
+export type GameContentDesignVersionStatus = "draft" | "approved";
+
+export interface GameContentDesignSnapshotParameter {
+  key: string;
+  displayName: string;
+  valueType: string;
+  unit: string;
+  defaultValue: string;
+  minValue: string;
+  maxValue: string;
+  formula: string;
+  designReason: string;
+  verificationCriteria: string;
+  sortOrder: number;
+}
+
+export interface GameContentDesignSnapshot {
+  schemaVersion: number;
+  objectType: GameContentObjectType;
+  name: string;
+  summary: string;
+  fields: GameContentFields;
+  parameters: GameContentDesignSnapshotParameter[];
+}
+
+export interface GameContentDesignVersion {
+  id: string;
+  projectId: string;
+  objectId: string;
+  versionNo: number;
+  status: GameContentDesignVersionStatus;
+  parentVersionId: string | null;
+  schemaVersion: number;
+  contentHash: string;
+  summary: string;
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+  approvedAt: string;
+  content: GameContentDesignSnapshot;
+}
+
+export interface GameContentDesignVersionList {
+  versions: GameContentDesignVersion[];
+  total: number;
+}
+
+export interface GameContentDesignVersionInput {
+  projectId: string;
+  objectId: string;
+  summary?: string | null;
+  author?: string | null;
+}
+
+export interface GameContentDesignRestoreResult {
+  version: GameContentDesignVersion;
+  object: GameContentObject;
+}
+
+export interface GameContentDesignCompare {
+  left: GameContentDesignVersion;
+  right: GameContentDesignVersion;
+}
+
+export interface GameContentImpactBuild {
+  id: string;
+  target: string;
+  status: string;
+  builtAt: string;
+  itemId: string | null;
+}
+
+export interface GameContentImpactTest {
+  id: string;
+  title: string;
+  result: string;
+  testedAt: string;
+  buildId: string | null;
+  itemId: string | null;
+  defectCount: number;
+}
+
+/** 对象级只读影响面；只含已有稳定关联，不推测未关联构建/测试。 */
+export interface GameContentImpact {
+  objectId: string;
+  designVersionId: string | null;
+  itemCount: number;
+  assetCount: number;
+  implementationCount: number;
+  buildCount: number;
+  testCount: number;
+  designVersionCount: number;
+  items: GameContentLink[];
+  assets: GameContentLink[];
+  implementations: GameContentImplementationRef[];
+  builds: GameContentImpactBuild[];
+  tests: GameContentImpactTest[];
+}
+
+export type GamePlaytestSource = "manual" | "imported" | "agent";
+export type GamePlaytestCategory =
+  | "feel"
+  | "difficulty"
+  | "readability"
+  | "flow"
+  | "performance"
+  | "defect";
+export type GamePlaytestConfidence = "low" | "medium" | "high";
+export type GamePlaytestStatus =
+  | "open"
+  | "triaged"
+  | "action_linked"
+  | "resolved"
+  | "dismissed";
+
+export const GAME_PLAYTEST_CATEGORIES: ReadonlyArray<{
+  value: GamePlaytestCategory;
+  label: string;
+}> = [
+  { value: "feel", label: "手感" },
+  { value: "difficulty", label: "难度" },
+  { value: "readability", label: "可读性" },
+  { value: "flow", label: "节奏" },
+  { value: "performance", label: "性能" },
+  { value: "defect", label: "缺陷" },
+];
+
+export const GAME_PLAYTEST_CONFIDENCES: ReadonlyArray<{
+  value: GamePlaytestConfidence;
+  label: string;
+}> = [
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" },
+];
+
+export const GAME_PLAYTEST_STATUSES: ReadonlyArray<{
+  value: GamePlaytestStatus;
+  label: string;
+}> = [
+  { value: "open", label: "待分诊" },
+  { value: "triaged", label: "已分诊" },
+  { value: "action_linked", label: "已关联动作" },
+  { value: "resolved", label: "已解决" },
+  { value: "dismissed", label: "已忽略" },
+];
+
+export const GAME_PLAYTEST_SOURCES: ReadonlyArray<{
+  value: GamePlaytestSource;
+  label: string;
+}> = [
+  { value: "manual", label: "人工记录" },
+  { value: "imported", label: "外部导入" },
+  { value: "agent", label: "Agent 记录" },
+];
+
+/** 会话内单个对象的稳定身份；设计版本可空，不把未绑定伪装成已绑定。 */
+export interface GamePlaytestSessionObject {
+  objectId: string;
+  objectType: GameContentObjectType;
+  name: string;
+  designVersionId: string | null;
+  designVersionNo: number | null;
+  designVersionStatus: GameContentDesignVersionStatus | null;
+}
+
+export interface GamePlaytestObservation {
+  id: string;
+  projectId: string;
+  sessionId: string;
+  objectId: string;
+  description: string;
+  expected: string;
+  actual: string;
+  category: GamePlaytestCategory;
+  impactScope: string;
+  evidenceAssetId: string | null;
+  evidenceAssetName: string | null;
+  evidenceAssetPath: string | null;
+  evidenceAssetStatus: "available" | "missing" | null;
+  evidenceTimecode: string;
+  confidence: GamePlaytestConfidence;
+  status: GamePlaytestStatus;
+  note: string;
+  itemId: string | null;
+  itemTitle: string | null;
+  itemStatus: string | null;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GamePlaytestSession {
+  id: string;
+  projectId: string;
+  buildId: string | null;
+  buildTarget: string | null;
+  buildStatus: string | null;
+  externalVersion: string;
+  environment: string;
+  goal: string;
+  participants: string;
+  playedAt: string;
+  source: GamePlaytestSource;
+  notes: string;
+  objects: GamePlaytestSessionObject[];
+  observations: GamePlaytestObservation[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GamePlaytestSessionList {
+  sessions: GamePlaytestSession[];
+  total: number;
+}
+
+export interface GamePlaytestObjectLinkInput {
+  objectId: string;
+  designVersionId?: string | null;
+}
+
+export interface GamePlaytestSessionCreateInput {
+  projectId: string;
+  objectLinks: GamePlaytestObjectLinkInput[];
+  buildId?: string | null;
+  externalVersion?: string | null;
+  environment?: string | null;
+  goal?: string | null;
+  participants?: string | null;
+  playedAt?: string | null;
+  source?: GamePlaytestSource;
+  notes?: string | null;
+}
+
+export interface GamePlaytestObservationCreateInput {
+  projectId: string;
+  sessionId: string;
+  objectId: string;
+  description?: string | null;
+  expected?: string | null;
+  actual?: string | null;
+  category: GamePlaytestCategory;
+  impactScope?: string | null;
+  evidenceAssetId?: string | null;
+  evidenceTimecode?: string | null;
+  confidence?: GamePlaytestConfidence;
+}
+
+export interface GamePlaytestObservationStatusInput {
+  projectId: string;
+  observationId: string;
+  expectedRevision: number;
+  status: GamePlaytestStatus;
+  note?: string | null;
+  itemId?: string | null;
+}
+
+export function gamePlaytestCategoryLabel(value: string): string {
+  return GAME_PLAYTEST_CATEGORIES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gamePlaytestStatusLabel(value: string): string {
+  return GAME_PLAYTEST_STATUSES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gamePlaytestConfidenceLabel(value: string): string {
+  return GAME_PLAYTEST_CONFIDENCES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gamePlaytestSourceLabel(value: string): string {
+  return GAME_PLAYTEST_SOURCES.find((row) => row.value === value)?.label ?? value;
+}
+
 export const GAME_CONTENT_IMPLEMENTATION_KINDS: ReadonlyArray<{
   value: GameContentImplementationKind;
   label: string;

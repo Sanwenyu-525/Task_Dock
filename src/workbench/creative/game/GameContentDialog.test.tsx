@@ -21,6 +21,17 @@ const api = vi.hoisted(() => ({
   gameContentImplementationCreate: vi.fn(),
   gameContentImplementationDelete: vi.fn(),
   gameContentImplementationOpen: vi.fn(),
+  gameContentDesignVersionList: vi.fn(),
+  gameContentDesignVersionCreate: vi.fn(),
+  gameContentDesignVersionApprove: vi.fn(),
+  gameContentDesignVersionRestore: vi.fn(),
+  gameContentDesignVersionCompare: vi.fn(),
+  gameContentImpactAnalysis: vi.fn(),
+  gameContentPlaytestSessionList: vi.fn(),
+  gameContentPlaytestSessionCreate: vi.fn(),
+  gameContentPlaytestObservationCreate: vi.fn(),
+  gameContentPlaytestObservationStatus: vi.fn(),
+  gameBuildList: vi.fn(),
   workspaceItemList: vi.fn(),
   gameAssetList: vi.fn(),
 }));
@@ -30,10 +41,14 @@ vi.mock("./ipc", () => api);
 import GameContentDialog from "./GameContentDialog";
 import type {
   GameContentDetail,
+  GameContentDesignVersion,
   GameContentFields,
   GameContentImplementationRef,
   GameContentLink,
   GameContentObject,
+  GameBuild,
+  GamePlaytestObservation,
+  GamePlaytestSession,
 } from "./types";
 
 function fields(overrides: Partial<GameContentFields> = {}): GameContentFields {
@@ -174,6 +189,122 @@ const baseProps = {
   archived: false,
 };
 
+function designVersion(
+  versionNo: number,
+  overrides: Partial<GameContentDesignVersion> = {},
+): GameContentDesignVersion {
+  return {
+    id: `v${versionNo}`,
+    projectId: "p1",
+    objectId: "o1",
+    versionNo,
+    status: versionNo === 1 ? "approved" : "draft",
+    parentVersionId: versionNo > 1 ? "v1" : null,
+    schemaVersion: 1,
+    contentHash: `hash-${versionNo}`,
+    summary: `第 ${versionNo} 轮方案`,
+    author: "设计",
+    createdAt: "2026-11-27T09:00:00+08:00",
+    updatedAt: "2026-11-27T09:00:00+08:00",
+    approvedAt: versionNo === 1 ? "2026-11-27T09:30:00+08:00" : "",
+    content: {
+      schemaVersion: 1,
+      objectType: "system",
+      name: "战斗系统",
+      summary: versionNo === 1 ? "8 秒冷却" : "6 秒冷却",
+      fields: fields({ goal: versionNo === 1 ? "高风险闪避" : "更快的闪避" }),
+      parameters: [],
+    },
+    ...overrides,
+  };
+}
+
+function build(overrides: Partial<GameBuild> = {}): GameBuild {
+  return {
+    id: "b1",
+    projectId: "p1",
+    target: "Windows",
+    engine: "unity",
+    config: "dev",
+    status: "success",
+    builtAt: "2026-11-27T18:00:00+08:00",
+    logPath: "",
+    logSummary: "",
+    artifactPath: "",
+    source: "manual",
+    itemId: null,
+    itemExists: false,
+    note: "",
+    createdAt: "2026-11-27T18:00:00+08:00",
+    updatedAt: "2026-11-27T18:00:00+08:00",
+    logExists: false,
+    artifactExists: false,
+    ...overrides,
+  };
+}
+
+function playtestObservation(
+  overrides: Partial<GamePlaytestObservation> = {},
+): GamePlaytestObservation {
+  return {
+    id: "obs1",
+    projectId: "p1",
+    sessionId: "s1",
+    objectId: "o1",
+    description: "闪避后摇太长，连续按键会误触",
+    expected: "后摇不超过 0.15 秒",
+    actual: "约 0.3 秒",
+    category: "feel",
+    impactScope: "全部战斗",
+    evidenceAssetId: "a1",
+    evidenceAssetName: "闪避截图",
+    evidenceAssetPath: "C:\\fixtures\\dodge.png",
+    evidenceAssetStatus: "available",
+    evidenceTimecode: "00:42",
+    confidence: "high",
+    status: "open",
+    note: "",
+    itemId: null,
+    itemTitle: null,
+    itemStatus: null,
+    revision: 1,
+    createdAt: "2026-11-27T20:30:00+08:00",
+    updatedAt: "2026-11-27T20:30:00+08:00",
+    ...overrides,
+  };
+}
+
+function playtestSession(overrides: Partial<GamePlaytestSession> = {}): GamePlaytestSession {
+  return {
+    id: "s1",
+    projectId: "p1",
+    buildId: "b1",
+    buildTarget: "Windows",
+    buildStatus: "success",
+    externalVersion: "internal-0.4",
+    environment: "PC / 手柄 / 60fps",
+    goal: "验证闪避冷却",
+    participants: "3 名首测玩家",
+    playedAt: "2026-11-27T20:30",
+    source: "manual",
+    notes: "第一轮",
+    objects: [
+      {
+        objectId: "o1",
+        objectType: "system",
+        name: "战斗系统",
+        designVersionId: "v1",
+        designVersionNo: 1,
+        designVersionStatus: "approved",
+      },
+    ],
+    observations: [playtestObservation()],
+    createdAt: "2026-11-27T20:30:00+08:00",
+    updatedAt: "2026-11-27T20:30:00+08:00",
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.gameContentList.mockResolvedValue({ objects: [object()], total: 1 });
@@ -206,8 +337,48 @@ beforeEach(() => {
     targetPath: "C:\\fixtures\\dodge.png",
     targetStatus: "available",
   });
+  api.gameContentDesignVersionList.mockResolvedValue({ versions: [], total: 0 });
+  api.gameContentDesignVersionCreate.mockResolvedValue(designVersion(2));
+  api.gameContentDesignVersionApprove.mockResolvedValue(
+    designVersion(2, { status: "approved" }),
+  );
+  api.gameContentDesignVersionRestore.mockResolvedValue({
+    version: designVersion(3),
+    object: object({ revision: 2 }),
+  });
+  api.gameContentDesignVersionCompare.mockResolvedValue({
+    left: designVersion(1),
+    right: designVersion(2),
+  });
+  api.gameContentImpactAnalysis.mockResolvedValue({
+    objectId: "o1",
+    designVersionId: null,
+    itemCount: 1,
+    assetCount: 0,
+    implementationCount: 0,
+    buildCount: 0,
+    testCount: 0,
+    designVersionCount: 0,
+    items: [itemLink()],
+    assets: [],
+    implementations: [],
+    builds: [],
+    tests: [],
+  });
   api.workspaceItemList.mockResolvedValue({ items: [item()] });
   api.gameAssetList.mockResolvedValue({ assets: [asset()] });
+  api.gameContentPlaytestSessionList.mockResolvedValue({
+    sessions: [],
+    total: 0,
+  });
+  api.gameBuildList.mockResolvedValue({ builds: [] });
+  api.gameContentPlaytestSessionCreate.mockResolvedValue(
+    playtestSession({ observations: [] }),
+  );
+  api.gameContentPlaytestObservationCreate.mockResolvedValue(playtestObservation());
+  api.gameContentPlaytestObservationStatus.mockResolvedValue(
+    playtestObservation({ status: "triaged", revision: 2 }),
+  );
 });
 
 afterEach(() => {
@@ -655,7 +826,262 @@ describe("GameContentDialog", () => {
     await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
 
     expect(screen.getByText("项目已归档，工程实现引用只读。")).toBeTruthy();
+    expect(screen.getByText("项目已归档，设计版本只读。")).toBeTruthy();
     expect(screen.queryByText("添加实现引用")).toBeNull();
+    expect(screen.queryByText("保存设计快照")).toBeNull();
+  });
+
+  it("展示设计版本并提交快照说明与作者", async () => {
+    api.gameContentDesignVersionList.mockResolvedValue({
+      versions: [designVersion(2), designVersion(1)],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("game-content-design-version")).toHaveLength(2),
+    );
+    const rows = screen.getAllByTestId("game-content-design-version");
+    expect(rows[0].textContent).toContain("v2");
+    expect(rows[0].textContent).toContain("草案");
+    expect(rows[1].textContent).toContain("已批准");
+
+    fireEvent.change(screen.getByLabelText("版本说明"), {
+      target: { value: "第二轮降低冷却" },
+    });
+    fireEvent.change(screen.getByLabelText("版本作者"), {
+      target: { value: "数值策划" },
+    });
+    fireEvent.click(screen.getByText("保存设计快照"));
+
+    await waitFor(() =>
+      expect(api.gameContentDesignVersionCreate).toHaveBeenCalledTimes(1),
+    );
+    expect(api.gameContentDesignVersionCreate.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      objectId: "o1",
+      summary: "第二轮降低冷却",
+      author: "数值策划",
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("design-version-notice").textContent).toContain(
+        "已保存 v2",
+      ),
+    );
+  });
+
+  it("批准草案并从旧版恢复生成新草案", async () => {
+    api.gameContentDesignVersionList.mockResolvedValue({
+      versions: [designVersion(2), designVersion(1)],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(await screen.findByLabelText("批准设计版本 v2"));
+    await waitFor(() =>
+      expect(api.gameContentDesignVersionApprove).toHaveBeenCalledWith("v2"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("design-version-notice").textContent).toContain(
+        "不可原地改写",
+      ),
+    );
+
+    fireEvent.click(screen.getByLabelText("恢复设计版本 v1"));
+    await waitFor(() =>
+      expect(api.gameContentDesignVersionRestore).toHaveBeenCalledWith({
+        id: "v1",
+        expectedRevision: 1,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("design-version-notice").textContent).toContain(
+        "旧版本未被覆盖",
+      ),
+    );
+  });
+
+  it("对比两个设计版本并展示摘要与字段差异", async () => {
+    api.gameContentDesignVersionList.mockResolvedValue({
+      versions: [designVersion(2), designVersion(1)],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(await screen.findByText("对比"));
+    await waitFor(() =>
+      expect(api.gameContentDesignVersionCompare).toHaveBeenCalledWith("v1", "v2"),
+    );
+    const diff = await screen.findByTestId("design-version-diff");
+    expect(diff.textContent).toContain("摘要");
+    expect(diff.textContent).toContain("6 秒冷却");
+    expect(diff.textContent).toContain("系统目标");
+  });
+
+  it("影响分析展示事项、资源、构建与测试计数", async () => {
+    api.gameContentImpactAnalysis.mockResolvedValue({
+      objectId: "o1",
+      designVersionId: null,
+      itemCount: 1,
+      assetCount: 0,
+      implementationCount: 0,
+      buildCount: 1,
+      testCount: 1,
+      designVersionCount: 2,
+      items: [itemLink()],
+      assets: [],
+      implementations: [],
+      builds: [
+        {
+          id: "b1",
+          target: "Windows",
+          status: "success",
+          builtAt: "2026-11-27T09:00:00+08:00",
+          itemId: "i1",
+        },
+      ],
+      tests: [
+        {
+          id: "t1",
+          title: "闪避冷却回归",
+          result: "failed",
+          testedAt: "2026-11-27T09:00:00+08:00",
+          buildId: "b1",
+          itemId: "i1",
+          defectCount: 2,
+        },
+      ],
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    const counts = await screen.findByTestId("game-content-impact-counts");
+    expect(counts.textContent).toContain("设计版本 2");
+    expect(counts.textContent).toContain("事项 1");
+    expect(counts.textContent).toContain("构建 1");
+    expect(counts.textContent).toContain("测试 1");
+    expect(screen.getByText(/闪避冷却回归/)).toBeTruthy();
+  });
+
+  it("创建试玩会话绑定构建与当前设计版本", async () => {
+    api.gameContentDesignVersionList.mockResolvedValue({
+      versions: [designVersion(1)],
+      total: 1,
+    });
+    api.gameBuildList.mockResolvedValue({ builds: [build()] });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(await screen.findByTestId("playtest-new-session"));
+    const form = await screen.findByTestId("playtest-session-form");
+    expect(form.textContent).toContain("关联对象（当前对象必选）");
+    expect(screen.getByLabelText("关联对象 战斗系统")).toBeTruthy();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("战斗系统 设计版本").textContent).toContain("v1"),
+    );
+    fireEvent.change(screen.getByLabelText("试玩外部版本"), {
+      target: { value: "itch-0.4" },
+    });
+    fireEvent.click(screen.getByText("保存会话"));
+
+    await waitFor(() =>
+      expect(api.gameContentPlaytestSessionCreate).toHaveBeenCalledTimes(1),
+    );
+    const input = api.gameContentPlaytestSessionCreate.mock.calls[0][0];
+    expect(input).toMatchObject({
+      projectId: "p1",
+      externalVersion: "itch-0.4",
+      source: "manual",
+    });
+    expect(input.objectLinks).toEqual([{ objectId: "o1", designVersionId: "v1" }]);
+    expect(await screen.findByTestId("playtest-notice")).toBeTruthy();
+  });
+
+  it("展示试玩会话与观察，并可分诊观察", async () => {
+    api.gameContentPlaytestSessionList.mockResolvedValue({
+      sessions: [playtestSession()],
+      total: 1,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    const section = await screen.findByTestId("game-playtest-section");
+    expect(section.textContent).toContain("构建 · Windows");
+    expect(section.textContent).toContain("战斗系统（v1 · 设计定稿）");
+    expect(await screen.findByTestId("playtest-observation")).toBeTruthy();
+    expect(section.textContent).toContain("闪避后摇太长");
+
+    fireEvent.click(screen.getByLabelText("分诊观察"));
+    await waitFor(() =>
+      expect(api.gameContentPlaytestObservationStatus).toHaveBeenCalledTimes(1),
+    );
+    expect(api.gameContentPlaytestObservationStatus.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      observationId: "obs1",
+      expectedRevision: 1,
+      status: "triaged",
+    });
+  });
+
+  it("在试玩会话中追加观察并绑定当前对象", async () => {
+    api.gameContentPlaytestSessionList.mockResolvedValue({
+      sessions: [playtestSession({ observations: [] })],
+      total: 1,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(await screen.findByTestId("playtest-add-observation"));
+    fireEvent.change(screen.getByLabelText("观察描述"), {
+      target: { value: "连续闪避后角色会滑步" },
+    });
+    fireEvent.click(screen.getByText("追加观察"));
+
+    await waitFor(() =>
+      expect(api.gameContentPlaytestObservationCreate).toHaveBeenCalledTimes(1),
+    );
+    expect(api.gameContentPlaytestObservationCreate.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      sessionId: "s1",
+      objectId: "o1",
+      description: "连续闪避后角色会滑步",
+      category: "feel",
+      confidence: "medium",
+    });
+  });
+
+  it("项目归档时试玩反馈只读", async () => {
+    api.gameContentPlaytestSessionList.mockResolvedValue({
+      sessions: [playtestSession()],
+      total: 1,
+    });
+    render(<GameContentDialog {...baseProps} archived />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    expect(await screen.findByText("项目或对象已归档，试玩反馈只读。")).toBeTruthy();
+    expect(screen.queryByTestId("playtest-new-session")).toBeNull();
+    expect(screen.queryByTestId("playtest-add-observation")).toBeNull();
+    expect(screen.queryByLabelText("分诊观察")).toBeNull();
   });
 
   it("目录加载失败展示错误并可重试", async () => {

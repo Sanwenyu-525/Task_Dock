@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0017
+### 全局 ADR 0002–0019
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -50,6 +50,8 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0015](0015-game-content-cross-domain-links.md) | 游戏内容对象跨域关联：对象↔公共事项 / 已登记资源（v104、W1） | Accepted（2026-11-27，用户指示开始 W1；v104、对象详情入口与真实桌面闭环已完成） |
 | [0016](0016-game-content-design-forms.md) | 游戏内容对象三态与机制参数化设计表单（v105、W2） | Accepted（2026-11-27，用户指示继续任务；v105、三态/参数保存与真实桌面闭环已完成） |
 | [0017](0017-game-content-implementation-refs.md) | 工程实现引用与 I0/I1 工具定位（W3 轻量切片） | Accepted（部分实现边界，2026-11-27；复用 W1 资源关联，真实桌面见正文 §5） |
+| [0018](0018-game-design-versions-impact.md) | 设计版本快照与对象级影响分析（W4a 切片） | Accepted（部分实现边界，2026-11-27；试玩反馈留 W4b，真实桌面见正文 §5） |
+| [0019](0019-game-playtest-feedback.md) | 试玩会话、观察与分诊状态机（W4b 切片） | Accepted（2026-11-27；三表、4 个 IPC、追加式观察与分诊状态机，真实桌面见正文 §5） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

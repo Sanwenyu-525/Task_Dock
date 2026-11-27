@@ -9,9 +9,15 @@ import type {
   GameAsset,
   GameBuild,
   GameContentDetail,
+  GameContentDesignCompare,
+  GameContentDesignRestoreResult,
+  GameContentDesignVersion,
+  GameContentDesignVersionInput,
+  GameContentDesignVersionList,
   GameContentEdge,
   GameContentFields,
   GameContentDesignStatus,
+  GameContentImpact,
   GameContentImplementationKind,
   GameContentImplementationList,
   GameContentImplementationOpenResult,
@@ -29,6 +35,12 @@ import type {
   GameContentVerificationStatus,
   GameDetectionReport,
   GameOverviewStats,
+  GamePlaytestObservation,
+  GamePlaytestObservationCreateInput,
+  GamePlaytestObservationStatusInput,
+  GamePlaytestSession,
+  GamePlaytestSessionCreateInput,
+  GamePlaytestSessionList,
   GameProjectFact,
   GameTestRecord,
 } from "./types";
@@ -389,6 +401,113 @@ export function gameContentImplementationOpen(id: string) {
   return creativeInvoke<GameContentImplementationOpenResult>(
     "game_content_implementation_open",
     { id },
+  );
+}
+
+/** W4a：设计版本列表；只读快照，不随对象保存原地改写。 */
+export function gameContentDesignVersionList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number | null;
+  offset?: number | null;
+}) {
+  return creativeInvoke<GameContentDesignVersionList>(
+    "game_content_design_version_list",
+    {
+      projectId: input.projectId,
+      objectId: input.objectId,
+      limit: input.limit ?? null,
+      offset: input.offset ?? null,
+    },
+  );
+}
+
+export function gameContentDesignVersionCreate(input: GameContentDesignVersionInput) {
+  return creativeInvoke<GameContentDesignVersion>(
+    "game_content_design_version_create",
+    { input },
+  );
+}
+
+export function gameContentDesignVersionApprove(id: string) {
+  return creativeInvoke<GameContentDesignVersion>(
+    "game_content_design_version_approve",
+    { id },
+  );
+}
+
+export function gameContentDesignVersionRestore(input: {
+  id: string;
+  expectedRevision: number;
+}) {
+  return creativeInvoke<GameContentDesignRestoreResult>(
+    "game_content_design_version_restore",
+    { input },
+  );
+}
+
+export function gameContentDesignVersionCompare(leftId: string, rightId: string) {
+  return creativeInvoke<GameContentDesignCompare>(
+    "game_content_design_version_compare",
+    { leftId, rightId },
+  );
+}
+
+export function gameContentImpactAnalysis(input: {
+  projectId: string;
+  objectId: string;
+  designVersionId?: string | null;
+}) {
+  return creativeInvoke<GameContentImpact>("game_content_impact_analysis", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    designVersionId: input.designVersionId ?? null,
+  });
+}
+
+// ── W4b：试玩会话与观察 ─────────────────────────────────────────────────
+
+export function gameContentPlaytestSessionList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number;
+  offset?: number;
+}) {
+  return creativeInvoke<GamePlaytestSessionList>(
+    "game_content_playtest_session_list",
+    {
+      projectId: input.projectId,
+      objectId: input.objectId,
+      limit: input.limit ?? 20,
+      offset: input.offset ?? 0,
+    },
+  );
+}
+
+export function gameContentPlaytestSessionCreate(
+  input: GamePlaytestSessionCreateInput,
+) {
+  return creativeInvoke<GamePlaytestSession>(
+    "game_content_playtest_session_create",
+    { input },
+  );
+}
+
+export function gameContentPlaytestObservationCreate(
+  input: GamePlaytestObservationCreateInput,
+) {
+  return creativeInvoke<GamePlaytestObservation>(
+    "game_content_playtest_observation_create",
+    { input },
+  );
+}
+
+export function gameContentPlaytestObservationStatus(
+  input: GamePlaytestObservationStatusInput,
+) {
+  return creativeInvoke<GamePlaytestObservation>(
+    "game_content_playtest_observation_status",
+    { input },
   );
 }
 
