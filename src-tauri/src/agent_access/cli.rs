@@ -80,7 +80,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel character list --project-id ID [--query KW]
   taskdock novel worldview list --project-id ID [--kind KIND] [--query KW]
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
-  taskdock comic episode list --project-id ID
+  taskdock comic episode list|get --project-id ID [--episode-id ID]
+  taskdock comic episode script --project-id ID --episode-id ID [--chunk-offset N] [--chunk-bytes N]
   taskdock comic shot list|update --project-id ID [--episode-id ID] [--shot-id ID] [--description ...] [--character-ids ID,ID] [--scene-id ID] [--dialogue ...] [--shot-size ...] [--camera-move ...] [--duration-sec N] [--status todo|doing|blocked|done] [--note ...] [--expected-revision N]
   taskdock comic media list|get|update|adopt --project-id ID [--shot-id ID] [--media-id ID] [--version-label ...] [--status ...] [--review-note ...] [--expected-revision N]
   taskdock comic character list|get --project-id ID [--character-id ID]

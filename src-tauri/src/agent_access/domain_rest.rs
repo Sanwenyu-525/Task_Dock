@@ -117,6 +117,8 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "novel", "worldview"])
             | ("GET", ["projects", _, "novel", "refs"])
             | ("GET", ["projects", _, "comic", "episodes"])
+            | ("GET", ["projects", _, "comic", "episodes", _])
+            | ("GET", ["projects", _, "comic", "episodes", _, "script"])
             | ("GET", ["projects", _, "comic", "shots"])
             | ("PUT", ["projects", _, "comic", "shots", _])
             | ("GET", ["projects", _, "comic", "media-versions"])
@@ -314,6 +316,26 @@ pub(crate) fn handle(
                     comic::list_episodes(db, principal, raw_project, limit, offset)?;
                 (serde_json::to_value(items)?, Some(page))
             }
+            ("GET", ["projects", _, "comic", "episodes", episode]) => (
+                serde_json::to_value(comic::get_episode(
+                    db,
+                    principal,
+                    raw_project,
+                    episode,
+                )?)?,
+                None,
+            ),
+            ("GET", ["projects", _, "comic", "episodes", episode, "script"]) => (
+                serde_json::to_value(comic::read_episode_script(
+                    db,
+                    principal,
+                    raw_project,
+                    episode,
+                    offset,
+                    limit,
+                )?)?,
+                None,
+            ),
             ("GET", ["projects", _, "comic", "shots"]) => {
                 let (items, page) = comic::list_shots(
                     db,

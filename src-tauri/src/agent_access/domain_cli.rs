@@ -98,6 +98,17 @@ fn optional_i64(args: &mut Vec<String>, flag: &str) -> AppResult<i64> {
         .map_err(|_| usage(&format!("{flag} 必须是整数")))
 }
 
+fn optional_i64_flag(args: &mut Vec<String>, flag: &str) -> AppResult<Option<i64>> {
+    match take_flag(args, flag) {
+        Some(raw) => raw
+            .trim()
+            .parse::<i64>()
+            .map(Some)
+            .map_err(|_| usage(&format!("{flag} 必须是整数"))),
+        None => Ok(None),
+    }
+}
+
 fn content_from_args(args: &mut Vec<String>) -> AppResult<String> {
     if let Some(path) = take_flag(args, "--file") {
         return std::fs::read_to_string(&path)
@@ -378,6 +389,23 @@ fn execute_comic(
             let (items, p) = comic::list_episodes(db, principal, &project, limit, offset)?;
             page = Some(p);
             to_value(items)?
+        }
+        ("episode", "get") => {
+            let id = required(args, "--episode-id")?;
+            to_value(comic::get_episode(db, principal, &project, &id)?)?
+        }
+        ("episode", "script") => {
+            let id = required(args, "--episode-id")?;
+            let chunk_offset = optional_i64_flag(args, "--chunk-offset")?;
+            let chunk_limit = optional_i64_flag(args, "--chunk-bytes")?;
+            to_value(comic::read_episode_script(
+                db,
+                principal,
+                &project,
+                &id,
+                chunk_offset,
+                chunk_limit,
+            )?)?
         }
         ("shot", "list") => {
             let (items, p) = comic::list_shots(

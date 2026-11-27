@@ -133,6 +133,12 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/projects/{id}/novel/worldview", "小说世界观列表"),
     ("GET", "/api/v1/projects/{id}/novel/refs", "小说章节实体引用列表"),
     ("GET", "/api/v1/projects/{id}/comic/episodes", "漫剧剧集列表"),
+    ("GET", "/api/v1/projects/{id}/comic/episodes/{episodeId}", "漫剧剧集详情"),
+    (
+        "GET",
+        "/api/v1/projects/{id}/comic/episodes/{episodeId}/script",
+        "分页读取漫剧剧本正文",
+    ),
     ("GET", "/api/v1/projects/{id}/comic/shots", "漫剧镜头列表"),
     ("PUT", "/api/v1/projects/{id}/comic/shots/{shotId}", "受控更新漫剧分镜"),
     ("GET", "/api/v1/projects/{id}/comic/media-versions", "漫剧素材版本列表"),

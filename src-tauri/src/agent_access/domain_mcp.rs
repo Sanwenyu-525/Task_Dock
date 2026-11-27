@@ -34,6 +34,11 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("novel.worldview.list", "taskdock_novel_list_worldview"),
     ("novel.ref.list", "taskdock_novel_list_entity_refs"),
     ("comic.episode.list", "taskdock_comic_list_episodes"),
+    ("comic.episode.get", "taskdock_comic_get_episode"),
+    (
+        "comic.episode.script.read",
+        "taskdock_comic_get_episode_script",
+    ),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
     (
@@ -200,6 +205,26 @@ fn schema_for(op_id: &str) -> Option<Value> {
             &["project_id"],
         ),
         "comic.episode.list" => (list_props(json!({})), &["project_id"]),
+        "comic.episode.get" => (
+            json!({
+                "project_id": project_prop(),
+                "episode_id": str_prop("剧集 ID", 128),
+            }),
+            &["project_id", "episode_id"],
+        ),
+        "comic.episode.script.read" => (
+            json!({
+                "project_id": project_prop(),
+                "episode_id": str_prop("剧集 ID", 128),
+                "offset": int_prop("UTF-8 字节偏移，默认 0；必须落在字符边界", 0, None),
+                "limit": int_prop(
+                    "单次读取字节数；默认 32768，最小 16，最大 131072",
+                    comic::MIN_SCRIPT_CHUNK_BYTES,
+                    Some(comic::MAX_SCRIPT_CHUNK_BYTES),
+                ),
+            }),
+            &["project_id", "episode_id"],
+        ),
         "comic.shot.list" => (
             list_props(json!({"episode_id": str_prop("只返回指定剧集的分镜", 128)})),
             &["project_id"],
@@ -601,6 +626,32 @@ pub(crate) fn call(
                     opt_i64(args, "offset"),
                 )?;
                 (page_list(items, page)?, raw_project.clone())
+            }
+            "comic.episode.get" => {
+                let id = need(args, "episode_id")?;
+                (
+                    serde_json::to_value(comic::get_episode(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                    )?)?,
+                    id,
+                )
+            }
+            "comic.episode.script.read" => {
+                let id = need(args, "episode_id")?;
+                (
+                    serde_json::to_value(comic::read_episode_script(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                        opt_i64(args, "offset"),
+                        opt_i64(args, "limit"),
+                    )?)?,
+                    id,
+                )
             }
             "comic.shot.list" => {
                 let (items, page) = comic::list_shots(

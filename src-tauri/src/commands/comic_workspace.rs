@@ -381,7 +381,7 @@ PRAGMA defer_foreign_keys = OFF;
 // ── 常量与上限 ─────────────────────────────────────────────────────────
 const MAX_TITLE_CHARS: usize = 240;
 const MAX_LONG_TEXT_CHARS: usize = 4000;
-const MAX_SCRIPT_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_SCRIPT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PATH_CHARS: usize = 4096;
 const MAX_REF_COUNT: usize = 50;
 const MAX_ASSET_REFS: usize = 20;
@@ -1408,6 +1408,26 @@ pub fn comic_episode_get_impl(db: &Db, id: &str) -> AppResult<ComicEpisode> {
         ensure_comic_project(conn, &project_id, false)?;
         read_episode(conn, id)
     })
+}
+
+/// Agent 单集读取的项目作用域入口：跨项目与不存在统一为同一条不可访问错误。
+pub(crate) fn read_episode_in_project(
+    conn: &Connection,
+    project_id: &str,
+    episode_id: &str,
+) -> AppResult<ComicEpisode> {
+    ensure_comic_project(conn, project_id, false)?;
+    let owner: Option<String> = conn
+        .query_row(
+            "SELECT project_id FROM comic_episodes WHERE id = ?1",
+            params![episode_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match owner {
+        Some(owner) if owner == project_id => read_episode(conn, episode_id),
+        _ => Err(AppError::NotFound("剧集不存在或已被删除".into())),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

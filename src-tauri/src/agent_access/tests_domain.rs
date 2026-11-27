@@ -2289,6 +2289,8 @@ fn comic_detail_reads_are_consistent_across_mcp_cli_rest() {
     let (status, api) = rest.get("/api/v1/openapi.json", &token);
     assert_eq!(status, 200, "{api}");
     for path in [
+        "/api/v1/projects/{id}/comic/episodes/{episodeId}",
+        "/api/v1/projects/{id}/comic/episodes/{episodeId}/script",
         "/api/v1/projects/{id}/comic/characters/{characterId}",
         "/api/v1/projects/{id}/comic/scenes/{sceneId}",
     ] {
@@ -2297,6 +2299,108 @@ fn comic_detail_reads_are_consistent_across_mcp_cli_rest() {
             "OpenAPI 必须登记 {path}"
         );
     }
+}
+
+/// 剧集详情与有界剧本分页在 MCP、CLI、REST 三个入口返回同一 DTO。
+#[test]
+fn comic_episode_detail_and_script_are_consistent_across_mcp_cli_rest() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_shot(&db, &project, "shot1");
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE comic_episodes SET script = 'ABCDE中文剧本' WHERE id = 'ep1'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let (_, token) = agent(
+        &db,
+        "comic-episode-detail",
+        "project_rw",
+        &["projects.read"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+    let p = Principal::local(Source::Cli);
+
+    let mcp_detail = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_episode",
+        json!({"project_id": project, "episode_id": "ep1"}),
+    );
+    assert_eq!(mcp_detail["scriptBytes"], 17);
+    assert_eq!(mcp_detail["hasScript"], true);
+    assert!(mcp_detail.get("script").is_none(), "详情不得返回剧本正文");
+
+    let mcp_script = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_episode_script",
+        json!({"project_id": project, "episode_id": "ep1", "offset": 0, "limit": 16}),
+    );
+    assert_eq!(mcp_script["script"], "ABCDE中文剧");
+    assert_eq!(mcp_script["returnedBytes"], 14);
+    assert_eq!(mcp_script["nextOffset"], 14);
+
+    let cli_detail = cli_domain_value(
+        &db,
+        &p,
+        "comic",
+        "episode",
+        vec![
+            "get".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--episode-id".into(),
+            "ep1".into(),
+        ],
+        "episode-detail",
+        None,
+    )
+    .unwrap();
+    assert_eq!(mcp_detail, cli_detail, "MCP 与 CLI 必须返回同一剧集详情");
+
+    let cli_script = cli_domain_value(
+        &db,
+        &p,
+        "comic",
+        "episode",
+        vec![
+            "script".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--episode-id".into(),
+            "ep1".into(),
+            "--chunk-offset".into(),
+            "0".into(),
+            "--chunk-bytes".into(),
+            "16".into(),
+        ],
+        "episode-script",
+        None,
+    )
+    .unwrap();
+    assert_eq!(mcp_script, cli_script, "MCP 与 CLI 必须返回同一分页");
+
+    let rest = DomainRestFixture::start(&db);
+    let (status, body) =
+        rest.get(&format!("/api/v1/projects/{project}/comic/episodes/ep1"), &token);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"], mcp_detail, "REST 与 MCP 必须返回同一剧集详情");
+
+    let (status, body) = rest.get(
+        &format!(
+            "/api/v1/projects/{project}/comic/episodes/ep1/script?offset=0&limit=16"
+        ),
+        &token,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"], mcp_script, "REST 与 MCP 必须返回同一分页");
 }
 
 /// 分镜写入在 MCP、CLI、REST 三个入口返回同一 DTO，并推进 revision。

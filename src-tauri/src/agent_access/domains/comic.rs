@@ -11,15 +11,15 @@ use std::path::Path;
 use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::agent_access::store::WriteGuard;
+use crate::agent_access::store::{self, WriteGuard};
 use crate::agent_access::{Page, Principal};
 use crate::commands::comic_workspace::{
     comic_character_list_page_in_conn, comic_episode_list_page_in_conn,
     comic_media_adopt_in_conn, comic_media_list_page_in_conn, comic_media_save_in_conn,
     comic_scene_list_page_in_conn, comic_shot_list_page_in_conn, comic_shot_update_in_conn,
-    owner_project_id, read_character_in_project, read_media, read_media_in_project,
-    read_scene_in_project, read_shot_in_project, ComicCharacter, ComicEpisode,
-    ComicMediaVersion, ComicScene, ComicShot, ComicShotPatch,
+    owner_project_id, read_character_in_project, read_episode_in_project, read_media,
+    read_media_in_project, read_scene_in_project, read_shot_in_project, ComicCharacter,
+    ComicEpisode, ComicMediaVersion, ComicScene, ComicShot, ComicShotPatch, MAX_SCRIPT_BYTES,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -32,9 +32,37 @@ use super::policy::{
 use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
+/// 剧本正文按 UTF-8 字节分页读取的默认/最小/最大窗口。
+/// 不提供“一次返回完整剧本”的入口：单次响应有界，调用方必须沿 `nextOffset` 继续。
+pub const DEFAULT_SCRIPT_CHUNK_BYTES: i64 = 32 * 1024;
+pub const MIN_SCRIPT_CHUNK_BYTES: i64 = 16;
+pub const MAX_SCRIPT_CHUNK_BYTES: i64 = 128 * 1024;
+
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
         id: "comic.episode.list",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Read,
+        resource_kind: "comic.episode",
+        permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: false,
+        request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "comic.episode.get",
+        domain: DomainKind::Comic,
+        access: OperationAccess::Read,
+        resource_kind: "comic.episode",
+        permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: false,
+        request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "comic.episode.script.read",
         domain: DomainKind::Comic,
         access: OperationAccess::Read,
         resource_kind: "comic.episode",
@@ -173,6 +201,29 @@ pub struct AgentEpisodeSummary {
     pub created_at: String,
     pub updated_at: String,
     pub revision: i64,
+    /// 剧本正文 UTF-8 字节长度；只给长度，不返回正文。
+    pub script_bytes: i64,
+    pub has_script: bool,
+}
+
+/// 有界剧本分页：只返回目标剧集的一段正文。
+///
+/// `offset` / `limit` / `returnedBytes` / `nextOffset` 均以 UTF-8 字节计。
+/// `nextOffset` 为 `None` 表示本次已读到剧本末尾；调用方不得把分页结果拼成
+/// “完整剧本”快照后绕过 revision 写回。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentEpisodeScript {
+    pub project_id: String,
+    pub episode_id: String,
+    pub revision: i64,
+    pub updated_at: String,
+    pub offset: i64,
+    pub limit: i64,
+    pub total_bytes: i64,
+    pub returned_bytes: i64,
+    pub script: String,
+    pub next_offset: Option<i64>,
 }
 
 /// 项目内文件引用：只给相对路径/存在状态/类型，绝不暴露本机绝对目录。
@@ -379,6 +430,8 @@ fn episode_dto(conn: &Connection, episode: ComicEpisode) -> AppResult<AgentEpiso
         &episode.id,
         &episode.updated_at,
     )?;
+    let script_bytes = episode.script.len() as i64;
+    let has_script = !episode.script.is_empty();
     Ok(AgentEpisodeSummary {
         id: episode.id,
         project_id: episode.project_id,
@@ -393,6 +446,8 @@ fn episode_dto(conn: &Connection, episode: ComicEpisode) -> AppResult<AgentEpiso
         created_at: episode.created_at,
         updated_at: episode.updated_at,
         revision: snapshot.revision,
+        script_bytes,
+        has_script,
     })
 }
 
@@ -415,6 +470,124 @@ pub fn list_episodes(
             .collect::<AppResult<Vec<_>>>()?;
         Ok((items, Page::new(limit, offset, total)))
     })
+}
+
+/// 单集元数据：返回摘要、剧本长度与 revision，但不返回剧本正文。
+pub fn get_episode(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+) -> AppResult<AgentEpisodeSummary> {
+    read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+        let episode = read_episode_in_project(conn, &project, episode_id)
+            .map_err(hide_missing_resource)?;
+        episode_dto(conn, episode)
+    })
+}
+
+/// 有界读取剧本正文。
+///
+/// 单次最多 `MAX_SCRIPT_CHUNK_BYTES`，且总剧本超过 `MAX_SCRIPT_BYTES` 时拒绝，
+/// 避免把 8 MiB 剧本整体塞进一次 Agent 响应。每次读取写一条不含正文的审计记录。
+pub fn read_episode_script(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    episode_id: &str,
+    offset: Option<i64>,
+    limit: Option<i64>,
+) -> AppResult<AgentEpisodeScript> {
+    let offset_value = offset.unwrap_or(0);
+    let limit_value = limit.unwrap_or(DEFAULT_SCRIPT_CHUNK_BYTES);
+    if offset_value < 0 {
+        return Err(AppError::Validation("offset 必须是非负整数".into()));
+    }
+    if !(MIN_SCRIPT_CHUNK_BYTES..=MAX_SCRIPT_CHUNK_BYTES).contains(&limit_value) {
+        return Err(AppError::Validation(format!(
+            "limit 必须在 {MIN_SCRIPT_CHUNK_BYTES}–{MAX_SCRIPT_CHUNK_BYTES} 字节之间"
+        )));
+    }
+
+    let page = read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Comic, false)?;
+        let episode = read_episode_in_project(conn, &project, episode_id)
+            .map_err(hide_missing_resource)?;
+        let snapshot = read_revision_snapshot(
+            conn,
+            "comic.episode",
+            &episode.id,
+            &episode.updated_at,
+        )?;
+        let script = episode.script;
+        if script.len() > MAX_SCRIPT_BYTES {
+            return Err(AppError::Validation(format!(
+                "剧本超过 {} MiB，无法通过 Agent 分页读取",
+                MAX_SCRIPT_BYTES / (1024 * 1024)
+            )));
+        }
+        let total_bytes = script.len();
+        let start = usize::try_from(offset_value)
+            .map_err(|_| AppError::Validation("offset 超出可用范围".into()))?;
+        if start > total_bytes {
+            return Err(AppError::Validation("offset 超出剧本长度".into()));
+        }
+        if !script.is_char_boundary(start) {
+            return Err(AppError::Validation(
+                "offset 必须落在 UTF-8 字符边界".into(),
+            ));
+        }
+        let requested_end = start
+            .saturating_add(usize::try_from(limit_value).unwrap_or(usize::MAX))
+            .min(total_bytes);
+        let mut end = requested_end;
+        while end > start && !script.is_char_boundary(end) {
+            end -= 1;
+        }
+        let returned_bytes = end.saturating_sub(start);
+        let next_offset = if end < total_bytes {
+            Some(end as i64)
+        } else {
+            None
+        };
+        Ok(AgentEpisodeScript {
+            project_id: episode.project_id,
+            episode_id: episode.id,
+            revision: snapshot.revision,
+            updated_at: snapshot.updated_at,
+            offset: offset_value,
+            limit: limit_value,
+            total_bytes: total_bytes as i64,
+            returned_bytes: returned_bytes as i64,
+            script: script[start..end].to_string(),
+            next_offset,
+        })
+    })?;
+
+    let audit_detail = format!(
+        "剧本分页读取：offset={} limit={} returned={} total={}",
+        page.offset, page.limit, page.returned_bytes, page.total_bytes
+    );
+    store::log_activity(
+        db,
+        &store::ActivityEntry {
+            principal,
+            action: "comic.episode.script.read",
+            resource_kind: "comic.episode",
+            resource_id: &page.episode_id,
+            project_id: &page.project_id,
+            request_id: "",
+            success: true,
+            error_code: "",
+            detail: &audit_detail,
+            revision: Some(page.revision),
+            duration_ms: 0,
+        },
+    );
+    Ok(page)
 }
 
 pub fn list_shots(
@@ -1234,6 +1407,65 @@ mod tests {
         let json = serde_json::to_value(&list[0]).unwrap();
         assert!(json.get("script").is_none(), "剧集列表不得返回完整剧本");
         assert_eq!(json["revision"], 0);
+    }
+
+    #[test]
+    fn episode_get_and_script_read_are_bounded_and_project_scoped() {
+        let db = Db::open_in_memory().unwrap();
+        let p = local();
+        let project = seed_project(&db, "ai_comic", "active", "");
+        let other = seed_project(&db, "ai_comic", "active", "");
+        seed_episode(&db, &project, "ep1", "ABCDE中文剧本");
+        seed_episode(&db, &other, "ep-other", "OTHER SECRET SCRIPT");
+
+        let detail = get_episode(&db, &p, &project, "ep1").unwrap();
+        assert_eq!(detail.script_bytes, 17);
+        assert!(detail.has_script);
+        assert_eq!(detail.revision, 0);
+        let json = serde_json::to_value(&detail).unwrap();
+        assert!(json.get("script").is_none(), "剧集详情不得返回完整剧本");
+        assert_eq!(json["scriptBytes"], 17);
+
+        let first = read_episode_script(&db, &p, &project, "ep1", None, Some(16)).unwrap();
+        assert_eq!(first.script, "ABCDE中文剧");
+        assert_eq!(first.total_bytes, 17);
+        assert_eq!(first.returned_bytes, 14);
+        assert_eq!(first.next_offset, Some(14));
+        assert_eq!(first.revision, 0);
+
+        let second =
+            read_episode_script(&db, &p, &project, "ep1", Some(14), Some(16)).unwrap();
+        assert_eq!(second.script, "本");
+        assert_eq!(second.next_offset, None);
+
+        let cross = read_episode_script(&db, &p, &project, "ep-other", None, None)
+            .unwrap_err()
+            .to_string();
+        let missing = read_episode_script(&db, &p, &project, "missing", None, None)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(cross, missing, "跨项目与不存在必须返回同一错误");
+
+        assert!(read_episode_script(&db, &p, &project, "ep1", Some(15), None).is_err());
+        assert!(read_episode_script(&db, &p, &project, "ep1", None, Some(8)).is_err());
+        assert!(read_episode_script(&db, &p, &project, "ep1", Some(99), None).is_err());
+
+        let (action, detail_text): (String, String) = db
+            .with_read(|conn| {
+                conn.query_row(
+                    "SELECT action, detail FROM agent_activity_logs
+                     WHERE action = 'comic.episode.script.read' AND resource_id = 'ep1'
+                       AND detail LIKE '%returned=14%'
+                     ORDER BY rowid DESC LIMIT 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(AppError::from)
+            })
+            .unwrap();
+        assert_eq!(action, "comic.episode.script.read");
+        assert!(detail_text.contains("returned=14"), "审计应记录分页窗口");
+        assert!(!detail_text.contains("ABCDE"), "审计不得记录剧本正文");
     }
 
     #[test]
