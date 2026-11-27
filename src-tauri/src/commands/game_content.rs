@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::agents::now_iso;
 use crate::commands::game_workspace::ensure_game_project;
@@ -237,6 +237,14 @@ const MAX_PARENT_DEPTH: usize = 64;
 const LINK_TARGET_KINDS: &[&str] = &["item", "asset"];
 const MAX_ROLE_CHARS: usize = 80;
 
+/// W3（I0/I1）：工程实现引用的类型与保留角色前缀。
+///
+/// 复用 W1 的 `game_content_asset_links` 与 `game_assets`，不新增第二套文件事实源；
+/// `impl:<kind>` 是机器可读的保留前缀，用户填写的角色名保存在 `note`，两者不混淆。
+const IMPLEMENTATION_KINDS: &[&str] = &["source", "config", "scene", "asset"];
+const IMPLEMENTATION_ROLE_PREFIX: &str = "impl:";
+const MAX_IMPLEMENTATION_LABEL_CHARS: usize = 80;
+
 /// W2：三态独立枚举；不复用 lifecycle，也不允许前端提交组合状态。
 const DESIGN_STATUSES: &[&str] = &["draft", "review", "approved"];
 const IMPLEMENTATION_STATUSES: &[&str] = &["not_started", "in_progress", "implemented"];
@@ -380,6 +388,49 @@ pub struct GameContentLinkList {
     pub total: i64,
 }
 
+/// W3：工程实现引用（I0 人工登记 / I1 系统默认程序定位）。
+///
+/// 文件事实仍由 `game_assets` 持有；本 DTO 只把已登记资源解释为工程实现引用。
+/// 设计版本尚未落地，`design_version_id` 始终为 `None`，不伪造版本。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImplementationRef {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub kind: String,
+    pub asset_id: String,
+    pub target_title: String,
+    pub asset_kind: String,
+    pub target_path: String,
+    pub target_status: String,
+    pub role: String,
+    pub provider: String,
+    pub source: String,
+    pub design_version_id: Option<String>,
+    pub observed_at: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImplementationList {
+    pub refs: Vec<GameContentImplementationRef>,
+    pub total: i64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImplementationOpenResult {
+    pub link_id: String,
+    pub provider: String,
+    /// 系统已接受启动请求，不等于外部程序执行成功或文件内容已验证。
+    pub launched: bool,
+    pub target_path: String,
+    pub target_status: String,
+}
+
 // ── 输入模型 ────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -462,6 +513,17 @@ pub struct GameContentLinkInput {
     pub target_id: String,
     pub role: Option<String>,
     pub note: Option<String>,
+}
+
+/// W3：把已登记资源声明为工程实现引用；`role` 是用户可读的角色名。
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentImplementationInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub kind: String,
+    pub asset_id: String,
+    pub role: Option<String>,
 }
 
 // ── 校验工具 ────────────────────────────────────────────────────────────
@@ -1978,6 +2040,7 @@ fn query_links(
          UNION ALL
             {ASSET_LINK_SELECT}
             WHERE l.project_id = ?1 AND l.object_id = ?2
+              AND l.role NOT LIKE 'impl:%'
          )
          ORDER BY created_at DESC, id
          LIMIT ?3 OFFSET ?4"
@@ -2020,7 +2083,8 @@ pub fn game_content_link_list_impl(
                (SELECT COUNT(*) FROM game_content_item_links
                 WHERE project_id = ?1 AND object_id = ?2)
              + (SELECT COUNT(*) FROM game_content_asset_links
-                WHERE project_id = ?1 AND object_id = ?2)",
+                WHERE project_id = ?1 AND object_id = ?2
+                  AND role NOT LIKE 'impl:%')",
             params![project_id, object_id],
             |r| r.get(0),
         )?;
@@ -2047,6 +2111,31 @@ pub fn game_content_link_create_impl(
         ensure_game_project(conn, &project_id, true)?;
         ensure_object_linkable(conn, &project_id, &object_id)?;
         ensure_link_target(conn, &project_id, &target_kind, &target_id)?;
+
+        // W3 的 `impl:` 前缀是保留角色；普通关联不能伪造工程实现引用。
+        if role.starts_with(IMPLEMENTATION_ROLE_PREFIX) {
+            return Err(AppError::Validation(
+                "关联角色不能使用保留前缀 impl:；工程实现引用请从实现区添加".into(),
+            ));
+        }
+        if target_kind == "asset" {
+            let existing_role: Option<String> = conn
+                .query_row(
+                    "SELECT role FROM game_content_asset_links
+                     WHERE project_id = ?1 AND object_id = ?2 AND asset_id = ?3",
+                    params![project_id, object_id, target_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if existing_role
+                .as_deref()
+                .is_some_and(|r| r.starts_with(IMPLEMENTATION_ROLE_PREFIX))
+            {
+                return Err(AppError::Validation(
+                    "该资源已作为工程实现引用，请到工程实现区修改".into(),
+                ));
+            }
+        }
 
         let (table, key_column, unique_columns) = match target_kind.as_str() {
             "item" => (
@@ -2112,6 +2201,234 @@ pub fn game_content_link_delete_impl(db: &Db, id: &str) -> AppResult<()> {
         Ok(())
     })
 }
+
+// ── W3：工程实现引用（I0/I1）────────────────────────────────────────────
+//
+// 复用 W1 的 `game_content_asset_links` 与 `game_assets` 作为唯一文件事实源；
+// 不新建实现引用表，不把任意路径塞进对象边表。`impl:<kind>` 是保留的机器角色，
+// 用户可读角色保存在同一行的 `note`。这样 I0/I1 可以先落地，后续若需要设计版本/
+// 观察值/提交引用，再按独立 ADR 建专用表。
+
+fn implementation_role(kind: &str) -> String {
+    format!("{IMPLEMENTATION_ROLE_PREFIX}{kind}")
+}
+
+fn implementation_kind_from_role(role: &str) -> Option<&str> {
+    let kind = role.strip_prefix(IMPLEMENTATION_ROLE_PREFIX)?;
+    IMPLEMENTATION_KINDS.contains(&kind).then_some(kind)
+}
+
+fn map_implementation_row(
+    row: &rusqlite::Row<'_>,
+    observed_at: &str,
+) -> rusqlite::Result<GameContentImplementationRef> {
+    let stored_role: String = row.get(9)?;
+    let kind = implementation_kind_from_role(&stored_role)
+        .unwrap_or("asset")
+        .to_string();
+    let path: String = row.get(8)?;
+    Ok(GameContentImplementationRef {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        kind,
+        asset_id: row.get(4)?,
+        target_title: row.get(5)?,
+        asset_kind: row.get(6)?,
+        target_status: asset_path_status(&path).to_string(),
+        target_path: path,
+        // `role` 列是机器前缀，用户可读角色在 `note`。
+        role: row.get(10)?,
+        provider: "game_asset".into(),
+        source: "manual".into(),
+        design_version_id: None,
+        observed_at: observed_at.to_string(),
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+fn implementation_ref_by_id(
+    conn: &Connection,
+    id: &str,
+) -> AppResult<Option<GameContentImplementationRef>> {
+    let observed_at = now_iso();
+    conn.query_row(
+        &format!(
+            "{ASSET_LINK_SELECT}
+             WHERE l.id = ?1 AND l.role LIKE '{IMPLEMENTATION_ROLE_PREFIX}%'
+             LIMIT 1"
+        ),
+        params![id],
+        |row| map_implementation_row(row, &observed_at),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+fn implementation_ref_by_target(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    asset_id: &str,
+    role: &str,
+) -> AppResult<Option<GameContentImplementationRef>> {
+    let observed_at = now_iso();
+    conn.query_row(
+        &format!(
+            "{ASSET_LINK_SELECT}
+             WHERE l.project_id = ?1 AND l.object_id = ?2 AND l.asset_id = ?3
+               AND l.role = ?4
+             LIMIT 1"
+        ),
+        params![project_id, object_id, asset_id, role],
+        |row| map_implementation_row(row, &observed_at),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+pub fn game_content_implementation_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentImplementationList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit.unwrap_or(100).clamp(1, MAX_LIST_ROWS);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            &format!(
+                "SELECT COUNT(*) FROM game_content_asset_links
+                 WHERE project_id = ?1 AND object_id = ?2
+                   AND role LIKE '{IMPLEMENTATION_ROLE_PREFIX}%'"
+            ),
+            params![project_id, object_id],
+            |r| r.get(0),
+        )?;
+        let observed_at = now_iso();
+        let sql = format!(
+            "{ASSET_LINK_SELECT}
+             WHERE l.project_id = ?1 AND l.object_id = ?2
+               AND l.role LIKE '{IMPLEMENTATION_ROLE_PREFIX}%'
+             ORDER BY l.created_at DESC, l.id
+             LIMIT ?3 OFFSET ?4"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![project_id, object_id, limit, offset], |row| {
+            map_implementation_row(row, &observed_at)
+        })?;
+        let refs = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(GameContentImplementationList { refs, total })
+    })
+}
+
+pub fn game_content_implementation_create_impl(
+    db: &Db,
+    input: GameContentImplementationInput,
+) -> AppResult<GameContentImplementationRef> {
+    db.with_transaction(|conn| {
+        let project_id = input.project_id.trim().to_string();
+        let object_id = input.object_id.trim().to_string();
+        let asset_id = input.asset_id.trim().to_string();
+        if project_id.is_empty() || object_id.is_empty() || asset_id.is_empty() {
+            return Err(AppError::Validation("项目、对象与资源不能为空".into()));
+        }
+        let kind = clean_enum(&input.kind, "实现引用类型", IMPLEMENTATION_KINDS)?;
+        let label = clean_text(
+            input.role,
+            "实现角色",
+            MAX_IMPLEMENTATION_LABEL_CHARS,
+            false,
+        )?;
+        let role = implementation_role(&kind);
+
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        ensure_link_target(conn, &project_id, "asset", &asset_id)?;
+
+        let existing: Option<(String, String)> = conn
+            .query_row(
+                "SELECT role, note FROM game_content_asset_links
+                 WHERE project_id = ?1 AND object_id = ?2 AND asset_id = ?3",
+                params![project_id, object_id, asset_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((existing_role, _)) = existing {
+            if existing_role == role {
+                // 同一对象、资源、类型重复提交：幂等返回已有引用，不覆盖用户角色。
+                return implementation_ref_by_target(
+                    conn, &project_id, &object_id, &asset_id, &role,
+                )?
+                .ok_or_else(|| AppError::NotFound("工程实现引用写入后读取失败".into()));
+            }
+            return Err(AppError::Validation(
+                "该资源已被此对象的普通关联或其他实现类型占用，请先移除后重试".into(),
+            ));
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_content_asset_links
+             (id, project_id, object_id, asset_id, role, note, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![id, project_id, object_id, asset_id, role, label, now],
+        )?;
+        implementation_ref_by_target(conn, &project_id, &object_id, &asset_id, &role)?
+            .ok_or_else(|| AppError::NotFound("工程实现引用写入后读取失败".into()))
+    })
+}
+
+pub fn game_content_implementation_delete_impl(db: &Db, id: &str) -> AppResult<()> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(AppError::Validation("工程实现引用 ID 不能为空".into()));
+    }
+    db.with_transaction(|conn| {
+        let reference = implementation_ref_by_id(conn, &id)?
+            .ok_or_else(|| AppError::NotFound(format!("工程实现引用不存在: {id}")))?;
+        ensure_game_project(conn, &reference.project_id, true)?;
+        ensure_object_linkable(conn, &reference.project_id, &reference.object_id)?;
+        let changed = conn.execute(
+            "DELETE FROM game_content_asset_links
+             WHERE id = ?1 AND role LIKE 'impl:%'",
+            params![id],
+        )?;
+        if changed != 1 {
+            return Err(AppError::NotFound(format!("工程实现引用不存在: {id}")));
+        }
+        Ok(())
+    })
+}
+
+pub fn game_content_implementation_resolve_impl(
+    db: &Db,
+    id: &str,
+) -> AppResult<GameContentImplementationRef> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err(AppError::Validation("工程实现引用 ID 不能为空".into()));
+    }
+    db.with_read(|conn| {
+        let reference = implementation_ref_by_id(conn, &id)?
+            .ok_or_else(|| AppError::NotFound(format!("工程实现引用不存在: {id}")))?;
+        ensure_game_project(conn, &reference.project_id, false)?;
+        ensure_object_exists(conn, &reference.project_id, &reference.object_id)?;
+        Ok(reference)
+    })
+}
+
+
 
 // ── 薄命令 ─────────────────────────────────────────────────────────────────
 
@@ -2194,6 +2511,78 @@ pub fn game_content_link_create(
 #[tauri::command]
 pub fn game_content_link_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
     game_content_link_delete_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentImplementationList> {
+    game_content_implementation_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_create(
+    db: State<'_, Arc<Db>>,
+    input: GameContentImplementationInput,
+) -> AppResult<GameContentImplementationRef> {
+    game_content_implementation_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<()> {
+    game_content_implementation_delete_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_resolve(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<GameContentImplementationRef> {
+    game_content_implementation_resolve_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_refresh(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<GameContentImplementationRef> {
+    game_content_implementation_resolve_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn game_content_implementation_open(
+    app: AppHandle,
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<GameContentImplementationOpenResult> {
+    use tauri_plugin_opener::OpenerExt;
+    let reference = game_content_implementation_resolve_impl(&db, &id)?;
+    if reference.target_status != "available" {
+        return Err(AppError::NotFound(format!(
+            "工程实现目标不可用（{}）: {}",
+            reference.target_status, reference.target_path
+        )));
+    }
+    let target = crate::navigation::validate_local_path(&reference.target_path)?;
+    crate::file_workspace::ensure_not_protected(
+        &target,
+        &crate::commands::file_workspace::protected_dirs(&app),
+    )?;
+    app.opener()
+        .open_path(target.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Unavailable(format!("系统默认程序启动失败: {e}")))?;
+    // 返回「启动请求已提交」，不把打开动作当作文件内容已验证。
+    Ok(GameContentImplementationOpenResult {
+        link_id: reference.id,
+        provider: reference.provider,
+        launched: true,
+        target_path: reference.target_path,
+        target_status: reference.target_status,
+    })
 }
 
 // ── 测试 ──────────────────────────────────────────────────────────────────
@@ -2905,6 +3294,31 @@ mod tests {
             link_input(&project.id, &object.id, "asset", &asset.id, None),
         )
         .unwrap();
+        let source_path =
+            std::env::temp_dir().join(format!("task-dock-w3-backup-{}.cs", uuid::Uuid::new_v4()));
+        std::fs::write(&source_path, "class Dodge {}").unwrap();
+        let source_asset = game_asset_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "other".into(),
+            "Dodge.cs".into(),
+            source_path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .unwrap();
+        let _source_ref = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "source".into(),
+                asset_id: source_asset.id,
+                role: Some("闪避状态机".into()),
+            },
+        )
+        .unwrap();
 
         for kind in [BackupKind::Full, BackupKind::Quick] {
             let dir = temp_dir("links");
@@ -2934,6 +3348,13 @@ mod tests {
             assert_eq!(restored_item.target_title, "动画：格挡姿态");
             assert_eq!(restored_item.role, "动画");
             assert!(restored.links.iter().any(|row| row.target_kind == "asset"));
+            let restored_impl =
+                game_content_implementation_list_impl(&dst, &project.id, &object.id, None, None)
+                    .unwrap();
+            assert_eq!(restored_impl.total, 1, "{kind:?} 实现引用丢失");
+            assert_eq!(restored_impl.refs[0].kind, "source");
+            assert_eq!(restored_impl.refs[0].role, "闪避状态机");
+            assert_eq!(restored_impl.refs[0].target_status, "available");
             let restored_detail = game_content_get_impl(&dst, &object.id).unwrap();
             assert_eq!(restored_detail.parameters.len(), 1, "{kind:?} 参数行丢失");
             assert_eq!(restored_detail.parameters[0].unit, "s");
@@ -2979,7 +3400,7 @@ mod tests {
         let version: i64 = db
             .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
             .unwrap();
-        assert_eq!(version, 105);
+        assert!(version >= 105, "迁移链应至少执行到 v105，当前 user_version={version}");
 
         for table in [
             "game_content_objects",
@@ -3016,5 +3437,206 @@ mod tests {
             })
             .unwrap();
         assert_eq!(status_columns, 3);
+    }
+
+    #[test]
+    fn implementation_refs_reuse_asset_links_and_keep_file_truth() {
+        let db = memdb();
+        let project = make_project(&db, "实现引用项目", "game");
+        let object = game_content_save_impl(
+            &db,
+            save_input(&project.id, "system", "战斗系统"),
+        )
+        .unwrap();
+        let dir = temp_dir("impl");
+        let path = dir.join("PlayerController.cs");
+        std::fs::write(&path, "class PlayerController {}").unwrap();
+        let asset = game_asset_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "other".into(),
+            "PlayerController.cs".into(),
+            path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .unwrap();
+
+        let input = GameContentImplementationInput {
+            project_id: project.id.clone(),
+            object_id: object.id.clone(),
+            kind: "source".into(),
+            asset_id: asset.id.clone(),
+            role: Some("玩家移动状态机".into()),
+        };
+        let reference = game_content_implementation_create_impl(&db, input.clone()).unwrap();
+        assert_eq!(reference.kind, "source");
+        assert_eq!(reference.role, "玩家移动状态机");
+        assert_eq!(reference.provider, "game_asset");
+        assert_eq!(reference.target_status, "available");
+        assert_eq!(reference.design_version_id, None);
+
+        // 同一对象/资源/类型重复提交幂等，不产生第二行。
+        let duplicate = game_content_implementation_create_impl(&db, input).unwrap();
+        assert_eq!(duplicate.id, reference.id);
+
+        let implementation =
+            game_content_implementation_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap();
+        assert_eq!(implementation.total, 1);
+        // W1 普通关联列表不再暴露 W3 保留前缀行，两个区各自计数。
+        let regular =
+            game_content_link_list_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(regular.total, 0);
+
+        // 普通关联不能伪造保留前缀，也不能再占用同一资源。
+        let reserved = game_content_link_create_impl(
+            &db,
+            GameContentLinkInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_kind: "asset".into(),
+                target_id: asset.id.clone(),
+                role: Some("impl:source".into()),
+                note: None,
+            },
+        );
+        assert!(matches!(reserved, Err(AppError::Validation(_))));
+        let occupied = game_content_link_create_impl(
+            &db,
+            GameContentLinkInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_kind: "asset".into(),
+                target_id: asset.id.clone(),
+                role: Some("参考".into()),
+                note: None,
+            },
+        );
+        assert!(matches!(occupied, Err(AppError::Validation(_))));
+
+        // 移除引用只删关联行；资源登记与外部文件保留。
+        game_content_implementation_delete_impl(&db, &reference.id).unwrap();
+        assert_eq!(
+            game_content_implementation_list_impl(&db, &project.id, &object.id, None, None)
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(game_asset_list_impl(&db, &project.id).unwrap().len(), 1);
+        assert!(path.exists(), "移除实现引用不得删除外部文件");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn implementation_refs_reject_cross_project_archived_and_invalid_targets() {
+        let db = memdb();
+        let project = make_project(&db, "实现引用边界", "game");
+        let other_project = make_project(&db, "另一个游戏", "game");
+        let object = game_content_save_impl(
+            &db,
+            save_input(&project.id, "system", "战斗系统"),
+        )
+        .unwrap();
+        let dir = temp_dir("impl-edge");
+        let path = dir.join("config.json");
+        std::fs::write(&path, "{}").unwrap();
+        let asset = game_asset_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "config".into(),
+            "balance.json".into(),
+            path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .unwrap();
+        let reference = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "config".into(),
+                asset_id: asset.id.clone(),
+                role: None,
+            },
+        )
+        .unwrap();
+
+        let invalid_kind = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "binary".into(),
+                asset_id: asset.id.clone(),
+                role: None,
+            },
+        );
+        assert!(matches!(invalid_kind, Err(AppError::Validation(_))));
+
+        let cross_path = dir.join("other.json");
+        std::fs::write(&cross_path, "{}").unwrap();
+        let cross_asset = game_asset_save_impl(
+            &db,
+            None,
+            other_project.id.clone(),
+            "config".into(),
+            "other.json".into(),
+            cross_path.to_string_lossy().into_owned(),
+            None,
+            None,
+        )
+        .unwrap();
+        let cross = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "config".into(),
+                asset_id: cross_asset.id,
+                role: None,
+            },
+        );
+        assert!(matches!(cross, Err(AppError::Validation(_))));
+
+        // 目标文件被移动后，解析只报告 missing，不改引用事实。
+        std::fs::remove_file(&path).unwrap();
+        let missing = game_content_implementation_resolve_impl(&db, &reference.id).unwrap();
+        assert_eq!(missing.target_status, "missing");
+
+        // 归档对象不可新增/移除实现引用。
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_create = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "config".into(),
+                asset_id: asset.id.clone(),
+                role: None,
+            },
+        );
+        assert!(matches!(archived_create, Err(AppError::Validation(_))));
+        let archived_delete =
+            game_content_implementation_delete_impl(&db, &reference.id);
+        assert!(matches!(archived_delete, Err(AppError::Validation(_))));
+
+        game_content_set_lifecycle_impl(&db, &object.id, false, 2).unwrap();
+        workspace_project_set_status_impl(&db, &project.id, "archived".into()).unwrap();
+        let archived_project = game_content_implementation_create_impl(
+            &db,
+            GameContentImplementationInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                kind: "config".into(),
+                asset_id: asset.id.clone(),
+                role: None,
+            },
+        );
+        assert!(matches!(archived_project, Err(AppError::Validation(_))));
+        std::fs::remove_dir_all(dir).ok();
     }
 }

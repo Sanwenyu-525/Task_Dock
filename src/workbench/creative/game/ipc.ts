@@ -12,6 +12,10 @@ import type {
   GameContentEdge,
   GameContentFields,
   GameContentDesignStatus,
+  GameContentImplementationKind,
+  GameContentImplementationList,
+  GameContentImplementationOpenResult,
+  GameContentImplementationRef,
   GameContentImplementationStatus,
   GameContentLifecycle,
   GameContentLink,
@@ -321,6 +325,71 @@ export function gameContentLinkCreate(input: {
 
 export function gameContentLinkDelete(id: string) {
   return creativeInvoke<null>("game_content_link_delete", { id });
+}
+
+/** W3：工程实现引用列表；只返回 impl: 保留角色对应的已登记资源。 */
+export function gameContentImplementationList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number | null;
+  offset?: number | null;
+}) {
+  return creativeInvoke<GameContentImplementationList>(
+    "game_content_implementation_list",
+    {
+      projectId: input.projectId,
+      objectId: input.objectId,
+      limit: input.limit ?? null,
+      offset: input.offset ?? null,
+    },
+  );
+}
+
+export function gameContentImplementationCreate(input: {
+  projectId: string;
+  objectId: string;
+  kind: GameContentImplementationKind;
+  assetId: string;
+  role?: string | null;
+}) {
+  return creativeInvoke<GameContentImplementationRef>(
+    "game_content_implementation_create",
+    {
+      input: {
+        projectId: input.projectId,
+        objectId: input.objectId,
+        kind: input.kind,
+        assetId: input.assetId,
+        role: input.role ?? null,
+      },
+    },
+  );
+}
+
+export function gameContentImplementationDelete(id: string) {
+  return creativeInvoke<null>("game_content_implementation_delete", { id });
+}
+
+export function gameContentImplementationResolve(id: string) {
+  return creativeInvoke<GameContentImplementationRef>(
+    "game_content_implementation_resolve",
+    { id },
+  );
+}
+
+/** 只重新 stat 文件并返回观察事实，不修改引用或资源登记。 */
+export function gameContentImplementationRefresh(id: string) {
+  return creativeInvoke<GameContentImplementationRef>(
+    "game_content_implementation_refresh",
+    { id },
+  );
+}
+
+export function gameContentImplementationOpen(id: string) {
+  return creativeInvoke<GameContentImplementationOpenResult>(
+    "game_content_implementation_open",
+    { id },
+  );
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────

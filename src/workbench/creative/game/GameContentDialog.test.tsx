@@ -17,6 +17,10 @@ const api = vi.hoisted(() => ({
   gameContentLinkList: vi.fn(),
   gameContentLinkCreate: vi.fn(),
   gameContentLinkDelete: vi.fn(),
+  gameContentImplementationList: vi.fn(),
+  gameContentImplementationCreate: vi.fn(),
+  gameContentImplementationDelete: vi.fn(),
+  gameContentImplementationOpen: vi.fn(),
   workspaceItemList: vi.fn(),
   gameAssetList: vi.fn(),
 }));
@@ -27,6 +31,7 @@ import GameContentDialog from "./GameContentDialog";
 import type {
   GameContentDetail,
   GameContentFields,
+  GameContentImplementationRef,
   GameContentLink,
   GameContentObject,
 } from "./types";
@@ -138,6 +143,30 @@ function itemLink(overrides: Partial<GameContentLink> = {}): GameContentLink {
   };
 }
 
+function implementationRef(
+  overrides: Partial<GameContentImplementationRef> = {},
+): GameContentImplementationRef {
+  return {
+    id: "r1",
+    projectId: "p1",
+    objectId: "o1",
+    kind: "source",
+    assetId: "a1",
+    targetTitle: "闪避截图",
+    assetKind: "image",
+    targetPath: "C:\\fixtures\\dodge.png",
+    targetStatus: "available",
+    role: "闪避状态机",
+    provider: "game_asset",
+    source: "manual",
+    designVersionId: null,
+    observedAt: "2026-11-27T09:00:00+08:00",
+    createdAt: "2026-11-27T09:00:00+08:00",
+    updatedAt: "2026-11-27T09:00:00+08:00",
+    ...overrides,
+  };
+}
+
 const baseProps = {
   open: true,
   onClose: vi.fn(),
@@ -167,6 +196,16 @@ beforeEach(() => {
   api.gameContentLinkList.mockResolvedValue({ links: [], total: 0 });
   api.gameContentLinkCreate.mockResolvedValue(itemLink());
   api.gameContentLinkDelete.mockResolvedValue(null);
+  api.gameContentImplementationList.mockResolvedValue({ refs: [], total: 0 });
+  api.gameContentImplementationCreate.mockResolvedValue(implementationRef());
+  api.gameContentImplementationDelete.mockResolvedValue(null);
+  api.gameContentImplementationOpen.mockResolvedValue({
+    linkId: "r1",
+    provider: "game_asset",
+    launched: true,
+    targetPath: "C:\\fixtures\\dodge.png",
+    targetStatus: "available",
+  });
   api.workspaceItemList.mockResolvedValue({ items: [item()] });
   api.gameAssetList.mockResolvedValue({ assets: [asset()] });
 });
@@ -533,6 +572,90 @@ describe("GameContentDialog", () => {
       (screen.getByLabelText("关联角色") as HTMLInputElement).value,
     ).toBe("程序");
     expect(screen.getByText("添加关联")).toBeTruthy();
+  });
+
+  it("详情展示工程实现引用，可用文件可打开且缺失文件禁用", async () => {
+    api.gameContentImplementationList.mockResolvedValue({
+      refs: [
+        implementationRef(),
+        implementationRef({
+          id: "r2",
+          assetId: "a2",
+          targetTitle: "旧场景文件",
+          targetStatus: "missing",
+          role: "旧关卡场景",
+        }),
+      ],
+      total: 2,
+    });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    const rows = await screen.findAllByTestId("game-content-implementation-ref");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("程序源码");
+    expect(rows[0].textContent).toContain("文件存在");
+    expect(rows[0].textContent).toContain("闪避状态机");
+    expect(rows[0].textContent).toContain("未绑定设计版本");
+    expect(rows[1].textContent).toContain("文件缺失");
+
+    const openButtons = screen.getAllByLabelText("打开工程实现文件");
+    expect((openButtons[0] as HTMLButtonElement).disabled).toBe(false);
+    expect((openButtons[1] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(openButtons[0]);
+    await waitFor(() =>
+      expect(api.gameContentImplementationOpen).toHaveBeenCalledWith("r1"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("implementation-notice").textContent).toContain(
+        "返回后仍停留在当前对象",
+      ),
+    );
+
+    fireEvent.click(screen.getAllByLabelText("移除工程实现引用")[0]);
+    await waitFor(() =>
+      expect(api.gameContentImplementationDelete).toHaveBeenCalledWith("r1"),
+    );
+  });
+
+  it("添加工程实现引用提交类型、资源与角色", async () => {
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    fireEvent.click(screen.getByLabelText("实现类型"));
+    fireEvent.click(await screen.findByText("配置"));
+    fireEvent.click(screen.getByLabelText("实现资源"));
+    fireEvent.click(await screen.findByText("闪避截图（图片）"));
+    fireEvent.change(screen.getByLabelText("实现角色"), {
+      target: { value: "战斗配置" },
+    });
+    fireEvent.click(screen.getByText("添加实现引用"));
+
+    await waitFor(() =>
+      expect(api.gameContentImplementationCreate).toHaveBeenCalledTimes(1),
+    );
+    expect(api.gameContentImplementationCreate.mock.calls[0][0]).toMatchObject({
+      projectId: "p1",
+      objectId: "o1",
+      kind: "config",
+      assetId: "a1",
+      role: "战斗配置",
+    });
+  });
+
+  it("项目归档时工程实现区只读", async () => {
+    render(<GameContentDialog {...baseProps} archived />);
+
+    fireEvent.click(await screen.findByText("战斗系统"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    expect(screen.getByText("项目已归档，工程实现引用只读。")).toBeTruthy();
+    expect(screen.queryByText("添加实现引用")).toBeNull();
   });
 
   it("目录加载失败展示错误并可重试", async () => {

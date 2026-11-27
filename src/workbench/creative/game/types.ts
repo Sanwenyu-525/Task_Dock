@@ -363,6 +363,65 @@ export interface GameContentLinkList {
   total: number;
 }
 
+/** W3 工程实现引用：文件事实来自已登记资源；I0 手工登记、I1 系统默认程序打开。 */
+export type GameContentImplementationKind =
+  | "source"
+  | "config"
+  | "scene"
+  | "asset";
+
+export interface GameContentImplementationRef {
+  id: string;
+  projectId: string;
+  objectId: string;
+  kind: GameContentImplementationKind;
+  assetId: string;
+  targetTitle: string;
+  /** 资源类型（image/model/scene/config/...）。 */
+  assetKind: string;
+  targetPath: string;
+  /** available / missing / unknown。 */
+  targetStatus: string;
+  /** 用户可读角色；不是后端保留前缀。 */
+  role: string;
+  provider: string;
+  source: string;
+  designVersionId: string | null;
+  observedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameContentImplementationList {
+  refs: GameContentImplementationRef[];
+  total: number;
+}
+
+export interface GameContentImplementationOpenResult {
+  linkId: string;
+  provider: string;
+  launched: boolean;
+  targetPath: string;
+  targetStatus: string;
+}
+
+export const GAME_CONTENT_IMPLEMENTATION_KINDS: ReadonlyArray<{
+  value: GameContentImplementationKind;
+  label: string;
+}> = [
+  { value: "source", label: "程序源码" },
+  { value: "config", label: "配置" },
+  { value: "scene", label: "场景文件" },
+  { value: "asset", label: "资产文件" },
+];
+
+export function gameContentImplementationKindLabel(value: string): string {
+  return (
+    GAME_CONTENT_IMPLEMENTATION_KINDS.find((kind) => kind.value === value)
+      ?.label ?? value
+  );
+}
+
 export const GAME_CONTENT_TYPES: ReadonlyArray<{
   value: GameContentObjectType;
   label: string;

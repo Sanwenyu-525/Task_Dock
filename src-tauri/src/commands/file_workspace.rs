@@ -14,7 +14,7 @@ use crate::file_workspace::{self as fw, FsOpReport};
 
 /// 受保护目录：应用数据目录（隔离实例时为 TASK_DOCK_DATA_DIR）。
 /// 文件工作区绝不读写自身数据目录（暂存架托管清理等内部语义不在此展开）。
-fn protected_dirs(app: &AppHandle) -> Vec<PathBuf> {
+pub(crate) fn protected_dirs(app: &AppHandle) -> Vec<PathBuf> {
     std::env::var_os("TASK_DOCK_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| app.path().app_data_dir().ok())
