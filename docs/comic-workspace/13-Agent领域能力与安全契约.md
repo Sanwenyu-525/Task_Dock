@@ -43,7 +43,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4 的剧本写入评估见 §11：当前不注册写操作，13 个操作不变。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
 不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集/剧本写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
@@ -173,3 +173,75 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 ## 10. 交付要求
 
 提交 operation ID 清单、接口矩阵、权限与资源作用域、请求/响应 DTO、revision/requestId 策略、入口注册证据、自动化测试、实际命令和退出码、未覆盖能力清单。
+
+## 11. P2-4 剧本写入与版本冲突评估（2026-11-27）
+
+> 状态：评估完成，**未注册写操作**；当前仍是 13 个操作。
+> 结论：**条件式开放**。先完成 §11.2 的 UI 版本安全前置，再按 §11.3 的最小边界实现；前置未完成前，任何 Agent 剧本写入都不得进入 registry。
+
+### 11.1 现状审计（代码事实）
+
+| 事实 | 位置 | 影响 |
+|---|---|---|
+| UI 剧集保存不是事务，也没有 episode revision 基线/推进 | `comic_workspace.rs::comic_episode_save_impl` 使用 `db.with_conn`；INSERT/UPDATE 后未调用 `ensure_baseline("comic.episode")` / `note_ui_write("comic.episode")` | UI 改剧本不会可靠推进版本；Agent 基于旧 revision 写入时无法发现 UI 已改 |
+| 剧集排序会改 `updated_at`，但不推进 revision | `comic_episode_reorder_impl` | 排序也会让版本口径出现一次隐式 +1；多次排序会被折叠 |
+| `effective_revision` 只能把「未计数器的业务改动」折叠为一次 +1 | `agent_access::store::effective_revision`：`counter_at != business_at` 时返回 `counter + 1` | UI 连续保存 N 次而中间不推进计数器时，Agent 只看到 +1，无法区分 N 次修改 |
+| 没有独立剧本版本表 | 仓库无 `comic_episode_script_versions` 等表；15 §G1 明确不得把 `updated_at` 当历史版本 | revision 只能做并发令牌，不能做历史回滚 |
+| 8 MiB 剧本没有 8 MiB 的 Agent 写通道 | UI `MAX_SCRIPT_BYTES = 8 MiB`；MCP `MAX_BODY = 256 KiB`；REST `MAX_BODY = 1 MiB`；File `MAX_IMPORT_BYTES = 256 KiB` | 整本 8 MiB 剧本无法经 MCP/REST/File 单次写入；若直接照搬全文替换，超出 transport 上限的请求会被拒绝，不能把“能写入一部分”当成整本写入 |
+| UI 没有外部变更令牌 | `ComicEpisode` 有 `updatedAt`，但 `EpisodeSaveInput` 不携带期望时间/版本；保存时整行提交 | Agent 写入后，用户基于旧页面保存会静默覆盖 Agent 的新剧本，revision 冲突只保护 Agent→Agent，不保护 UI 覆盖 |
+| 备份覆盖剧集与 revision 计数器 | `BACKUP_TABLES` 中 `comic_episodes` 为 `all`，`agent_resource_revisions` 已登记 | 恢复后计数器理论上可保留；但恢复后 revision 是否与业务行一致尚未做恢复测试 |
+| 小说章节全文更新是唯一先例，但不能照搬上限 | `novel.chapter.content.update` 为全文替换 + `expectedRevision`，`MAX_CHAPTER_BYTES = 256 KiB` | 256 KiB 正好等于 MCP body 上限，未给 JSON 信封留余量；漫剧写入必须留 headroom |
+
+### 11.2 开放写入前必须完成的前置
+
+1. **UI 保存进入事务并推进 episode revision**：`comic_episode_save_impl` 改为 `db.with_transaction`；新建调用 `ensure_baseline("comic.episode")`；更新读取旧 `updated_at` 后调用 `note_ui_write("comic.episode")`。`comic_episode_reorder_impl` 同样推进 revision。
+2. **UI 外部变更检测**：保存请求增加可选 `expectedUpdatedAt`（复用已返回的 `updatedAt`），后端在事务内比较当前行；不匹配返回冲突，禁止静默覆盖。若产品要求统一版本令牌，再改为 `revision` 并给 UI DTO 补字段；不能两套令牌混用。
+3. **恢复验证**：备份恢复后 `comic_episodes.updated_at` 与 `agent_resource_revisions` 的 `counter_at` 必须一致；否则恢复后的第一次读取会凭空多一版。
+4. **测试前置**：UI 连续保存 N 次必须让 revision 增加 N（不能折叠为 1）；Agent 写入后 UI 用旧令牌保存必须冲突；归档项目 UI/Agent 均只读。
+
+分镜保存已有「事务 + baseline + `note_ui_write`」模式可参考，但分镜 UI 也没有外部变更令牌；该同类风险不在本任务扩大处理，剧本写入必须先解决。
+
+### 11.3 最小写入边界（前置完成后的实现契约）
+
+| 项 | 决策 |
+|---|---|
+| Operation ID | `comic.episode.script.update`（只写剧本正文，不改标题/状态/进度/角色名单） |
+| 权限与领域 | 复用 `ProjectsWrite`，`DomainKind::Comic`，项目必须 `active`；不新增长文本 capability |
+| 接口 | CLI / MCP / REST；**File 不纳入本轮**（File 导入当前 256 KiB，且需要独立信封校验） |
+| 请求字段 | `projectId`、`episodeId`、`content`、`expectedRevision`、`requestId` |
+| 写入方式 | 全文替换，单事务；**禁止** offset 分块、追加、局部 patch、分页结果拼回写 |
+| 内容上限 | `content ≤ 240 KiB`；registry `max_payload_bytes = 244 KiB`，低于 MCP 256 KiB body，预留 JSON 信封。REST 1 MiB 不构成瓶颈 |
+| 大剧本保护 | 现有剧本 `> 240 KiB` 时一律拒绝写入（包括用短文本截断），提示改用桌面端；UI 仍可编辑 8 MiB |
+| 内容校验 | 拒绝 NUL 等非法控制字符；允许空字符串清空（需在实现中显式测试）；UTF-8 由 Rust `String` 保证 |
+| 响应 | `{ episode: AgentEpisodeSummary, revision }`；不返回正文，`scriptBytes` 反映新长度 |
+| revision | 必填 `expectedRevision`；不匹配返回 409/Conflict，错误只带当前 revision，不回显正文；写入与 revision 推进同事务 |
+| 幂等 | 必填 `requestId`；相同 payload 重放返回首次结果，不同 payload 同 key 冲突 |
+| 审计 | 只记录 operation、project/episode、revision、字节数、成功/失败；不记录正文 |
+| 历史 | 不新增剧本版本表；revision 不是历史版本。需要回滚/追溯时另立版本快照设计 |
+| 元数据写入 | `comic.episode.update`（标题/简介/状态/进度/角色名单）不在本轮；后续如开放，必须共用同一 revision 或拆分资源版本键 |
+
+### 11.4 冲突与合并策略
+
+- `expectedRevision` 只能来自 `comic.episode.get` 的摘要；分页读取不产生写令牌，不能把多页拼接结果当作“已知最新版本”。
+- 任一 UI/Agent 写入都推进同一个 `comic.episode` revision。标题/进度等元数据变更也会使剧本写冲突；这是保守但安全的选择，避免跨字段静默覆盖。
+- 冲突不自动合并。剧本是叙事文本，行级/段级自动合并可能产生重复剧情或矛盾；调用方必须重新读取摘要（必要时分页读正文）后重试。
+- UI 遇到外部变更必须阻断保存并要求重新载入；不得提供“静默覆盖”默认路径。是否提供显式覆盖确认属于 UI 交互决策，不能绕过 revision。
+- 不支持“同一请求内部分成功”。全文替换在单事务内完成，失败整体回滚。
+
+### 11.5 版本快照结论
+
+本轮**不新增**独立剧本版本表。`agent_resource_revisions` 是并发计数器，不是内容历史；`updated_at` 也不是历史版本。若产品需要剧本回滚、版本对比或审计留档，应另立需求设计快照表：内容 Hash、来源/actor、保留策略、备份体积与隐私、UI 回滚入口，并按迁移红线追加迁移。不能把 revision 字段伪装成版本历史。
+
+### 11.6 本任务未实施 / 未验证
+
+- 未写任何 P2-4 代码；未注册 `comic.episode.script.update`；操作总数仍为 13。
+- 未补 UI episode 事务/revision/外部令牌；未执行 UI 连续保存 N 次与 Agent/UI 交叉冲突测试。
+- 未执行备份恢复后的 revision 一致性测试。
+- 未验证真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；本评估为静态源码审计 + 文档结论，不冒充运行时验收。
+
+### 11.7 后续拆分
+
+1. **P2-4a（前置）**：UI episode revision 安全与外部变更令牌；含 Rust/前端测试。
+2. **P2-4b（写入）**：按 §11.3 实现 `comic.episode.script.update` 与三入口、OpenAPI、幂等/冲突测试。
+3. **P2-4c（可选）**：如产品确认需要历史回滚，再设计剧本版本快照表；不与 P2-4b 捆绑。
+4. **P2-4d（可选）**：剧集元数据写入与脚本写入的版本键拆分。
