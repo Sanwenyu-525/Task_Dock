@@ -219,6 +219,25 @@ export type GameContentLifecycle =
   | "approved"
   | "deprecated"
   | "archived";
+/** W2：三态独立，禁止合成单一完成度。 */
+export type GameContentDesignStatus = "draft" | "review" | "approved";
+export type GameContentImplementationStatus =
+  | "not_started"
+  | "in_progress"
+  | "implemented";
+export type GameContentVerificationStatus =
+  | "not_tested"
+  | "passed"
+  | "failed"
+  | "waived";
+export type GameContentParameterValueType =
+  | "number"
+  | "integer"
+  | "seconds"
+  | "frames"
+  | "percent"
+  | "boolean"
+  | "text";
 /** M0 只开放这两种；`uses_scene` / `appears_in` 待 scene 类型落地。 */
 export type GameContentRelationType = "uses_mechanic" | "depends_on";
 
@@ -249,11 +268,49 @@ export interface GameContentObject {
   summary: string;
   parentObjectId: string | null;
   lifecycleStatus: GameContentLifecycle;
+  /** W2：三态分别保存，互不覆盖。 */
+  designStatus: GameContentDesignStatus;
+  implementationStatus: GameContentImplementationStatus;
+  verificationStatus: GameContentVerificationStatus;
   sortOrder: number;
   revision: number;
   createdAt: string;
   updatedAt: string;
   fields: GameContentFields;
+}
+
+/** W2：机制设计参数。只存设计值，观察值不写入本表。 */
+export interface GameContentParameter {
+  id: string;
+  projectId: string;
+  objectId: string;
+  key: string;
+  displayName: string;
+  valueType: GameContentParameterValueType;
+  unit: string;
+  defaultValue: string;
+  minValue: string;
+  maxValue: string;
+  formula: string;
+  designReason: string;
+  verificationCriteria: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 表单编辑态：与保存输入同形，不含数据库生成的 id/时间。 */
+export interface GameContentParameterDraft {
+  key: string;
+  displayName: string;
+  valueType: GameContentParameterValueType;
+  unit: string;
+  defaultValue: string;
+  minValue: string;
+  maxValue: string;
+  formula: string;
+  designReason: string;
+  verificationCriteria: string;
 }
 
 export interface GameContentEdge {
@@ -276,6 +333,7 @@ export interface GameContentDetail {
   object: GameContentObject;
   relations: GameContentEdge[];
   children: GameContentObject[];
+  parameters: GameContentParameter[];
 }
 
 /** W1 跨域关联：对象→公共事项或已登记资源（真实文件经 game_assets 引用）。 */
@@ -326,6 +384,48 @@ export const GAME_CONTENT_LIFECYCLES: ReadonlyArray<{
   { value: "archived", label: "已归档" },
 ];
 
+export const GAME_CONTENT_DESIGN_STATUSES: ReadonlyArray<{
+  value: GameContentDesignStatus;
+  label: string;
+}> = [
+  { value: "draft", label: "设计中" },
+  { value: "review", label: "设计评审" },
+  { value: "approved", label: "设计定稿" },
+];
+
+export const GAME_CONTENT_IMPLEMENTATION_STATUSES: ReadonlyArray<{
+  value: GameContentImplementationStatus;
+  label: string;
+}> = [
+  { value: "not_started", label: "未实现" },
+  { value: "in_progress", label: "实现中" },
+  { value: "implemented", label: "已实现" },
+];
+
+export const GAME_CONTENT_VERIFICATION_STATUSES: ReadonlyArray<{
+  value: GameContentVerificationStatus;
+  label: string;
+}> = [
+  { value: "not_tested", label: "未验证" },
+  { value: "passed", label: "验证通过" },
+  { value: "failed", label: "验证失败" },
+  { value: "waived", label: "验证豁免" },
+];
+
+export const GAME_CONTENT_PARAMETER_TYPES: ReadonlyArray<{
+  value: GameContentParameterValueType;
+  label: string;
+  unitHint: string;
+}> = [
+  { value: "number", label: "数值", unitHint: "如 点 / stamina / damage" },
+  { value: "integer", label: "整数", unitHint: "如 次 / 层 / 等级" },
+  { value: "seconds", label: "秒", unitHint: "s" },
+  { value: "frames", label: "帧", unitHint: "frame" },
+  { value: "percent", label: "百分比", unitHint: "%" },
+  { value: "boolean", label: "布尔", unitHint: "无单位" },
+  { value: "text", label: "文本", unitHint: "无单位" },
+];
+
 export const GAME_CONTENT_RELATIONS: ReadonlyArray<{
   value: GameContentRelationType;
   label: string;
@@ -351,6 +451,105 @@ export function gameContentLifecycleLabel(value: string): string {
   return GAME_CONTENT_LIFECYCLES.find((s) => s.value === value)?.label ?? value;
 }
 
+export function gameContentDesignStatusLabel(value: string): string {
+  return GAME_CONTENT_DESIGN_STATUSES.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameContentImplementationStatusLabel(value: string): string {
+  return GAME_CONTENT_IMPLEMENTATION_STATUSES.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameContentVerificationStatusLabel(value: string): string {
+  return GAME_CONTENT_VERIFICATION_STATUSES.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameContentParameterTypeLabel(value: string): string {
+  return GAME_CONTENT_PARAMETER_TYPES.find((s) => s.value === value)?.label ?? value;
+}
+
+/**
+ * W2 前端即时校验：与后端保持同一组硬约束，避免把明显错误提交到 IPC。
+ * 后端仍是权威校验；这里只返回首个错误，保留表单输入。
+ */
+export function validateGameContentParameterRows(
+  rows: ReadonlyArray<GameContentParameterDraft>,
+): string | null {
+  if (rows.length > 200) return "参数行数超过 200 上限";
+  const keys = new Set<string>();
+  for (const [index, row] of rows.entries()) {
+    const label = `第 ${index + 1} 行`;
+    const key = row.key.trim();
+    if (!key) return `${label}参数 key 不能为空`;
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) {
+      return `${label}参数 key 必须以小写字母开头，只含小写字母、数字、下划线`;
+    }
+    if (keys.has(key)) return `${label}参数 key 重复：${key}`;
+    keys.add(key);
+    if (!row.displayName.trim()) return `${label}参数显示名不能为空`;
+    const type = row.valueType;
+    const unit = row.unit.trim();
+    if (type === "seconds" && !["s", "sec", "second", "seconds", "秒"].includes(unit)) {
+      return `${label}秒类型参数单位必须为 s`;
+    }
+    if (type === "frames" && !["frame", "frames", "帧"].includes(unit)) {
+      return `${label}帧类型参数单位必须为 frame`;
+    }
+    if (type === "percent" && !["%", "百分比"].includes(unit)) {
+      return `${label}百分比参数单位必须为 %`;
+    }
+    if ((type === "number" || type === "integer") && !unit) {
+      return `${label}数值参数必须填写单位`;
+    }
+    if ((type === "boolean" || type === "text") && unit) {
+      return `${label}${type === "boolean" ? "布尔" : "文本"}参数不能填写单位`;
+    }
+
+    const defaultValue = row.defaultValue.trim();
+    if (!defaultValue) return `${label}参数默认值不能为空`;
+    if (type === "boolean" && defaultValue !== "true" && defaultValue !== "false") {
+      return `${label}布尔参数默认值只能是 true 或 false`;
+    }
+    if (type === "text") {
+      if (row.minValue.trim() || row.maxValue.trim()) return `${label}文本参数不能设置最小值或最大值`;
+      continue;
+    }
+
+    const numeric = (raw: string, field: string): number | null => {
+      if (!raw.trim()) return null;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) throw new Error(`${label}${field}必须是数字`);
+      return value;
+    };
+    try {
+      const isInteger = type === "integer" || type === "frames";
+      if (isInteger && !Number.isInteger(Number(defaultValue))) {
+        return `${label}默认值必须是整数`;
+      }
+      const def = numeric(defaultValue, "默认值")!;
+      const min = numeric(row.minValue, "最小值");
+      const max = numeric(row.maxValue, "最大值");
+      if (type === "seconds" && (def < 0 || (min !== null && min < 0))) {
+        return `${label}秒类型参数不能为负数`;
+      }
+      if (type === "frames" && (def < 0 || (min !== null && min < 0))) {
+        return `${label}帧类型参数不能为负数`;
+      }
+      if (type === "percent" && (def < 0 || def > 100 || (min !== null && min < 0) || (max !== null && max > 100))) {
+        return `${label}百分比参数必须在 0–100 范围内`;
+      }
+      if (isInteger && min !== null && !Number.isInteger(min)) return `${label}最小值必须是整数`;
+      if (isInteger && max !== null && !Number.isInteger(max)) return `${label}最大值必须是整数`;
+      if (min !== null && max !== null && min > max) return `${label}最小值不能大于最大值`;
+      if ((min !== null && def < min) || (max !== null && def > max)) {
+        return `${label}默认值不在合法范围内`;
+      }
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : `${label}参数数值非法`;
+    }
+  }
+  return null;
+}
+
 export function gameContentRelationLabel(value: string): string {
   return GAME_CONTENT_RELATIONS.find((r) => r.value === value)?.label ?? value;
 }
@@ -371,7 +570,7 @@ export const GAME_CONTENT_FIELD_GROUPS: Record<
     { key: "triggers", label: "触发条件", multiline: true },
     { key: "preconditions", label: "前置条件", multiline: true },
     { key: "stateRules", label: "状态与规则", multiline: true },
-    { key: "parameters", label: "数值参数（文本登记，M1 结构化）", multiline: true },
+    { key: "parameters", label: "历史参数文本（可选；结构化参数见参数表）", multiline: true },
     { key: "failureCases", label: "异常分支", multiline: true },
   ],
   level: [

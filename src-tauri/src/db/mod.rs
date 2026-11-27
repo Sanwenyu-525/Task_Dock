@@ -2213,6 +2213,8 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 游戏内容对象 W1（v104，2026-11-27）：对象↔公共事项 / 对象↔已登记资源。
     // 纯新增两张类型化关联表 + 复合外键所需唯一索引；不做多态边表，不改 v101 表。
     crate::commands::game_content::MIGRATION_104,
+    // 游戏内容对象 W2（v105，2026-11-27）：三态分离 + 机制结构化参数表。
+    crate::commands::game_content::MIGRATION_105,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

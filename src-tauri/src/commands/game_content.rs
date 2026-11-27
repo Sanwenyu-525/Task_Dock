@@ -10,7 +10,7 @@
 //! - 乐观并发使用表内 `revision`：更新必须携带 `expected_revision`，冲突返回 `Conflict`。
 //! - 本阶段不注册 Agent 领域 operation（ADR-0014 §12 未决问题 4 默认只读先行）。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -165,6 +165,51 @@ CREATE INDEX idx_gc_asset_links_asset
 "#,
 );
 
+/// v105（W2）：设计/实现/验证三态分离 + 机制结构化参数表。
+///
+/// 三态加在对象注册表，不替换既有 `lifecycle_status`：生命周期描述对象是否在用，
+/// 三态分别回答「设计是否定稿 / 是否已实现 / 是否已验证」，禁止合成单一完成度。
+/// 参数表只承载设计值；旧版 `game_mechanics.parameters` 文本保留，避免破坏历史数据。
+pub const MIGRATION_105: (i64, &'static str) = (
+    105,
+    r#"
+ALTER TABLE game_content_objects
+  ADD COLUMN design_status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (design_status IN ('draft','review','approved'));
+ALTER TABLE game_content_objects
+  ADD COLUMN implementation_status TEXT NOT NULL DEFAULT 'not_started'
+    CHECK (implementation_status IN ('not_started','in_progress','implemented'));
+ALTER TABLE game_content_objects
+  ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'not_tested'
+    CHECK (verification_status IN ('not_tested','passed','failed','waived'));
+
+CREATE TABLE game_mechanic_parameters (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  param_key TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  value_type TEXT NOT NULL
+    CHECK (value_type IN ('number','integer','seconds','frames','percent','boolean','text')),
+  unit TEXT NOT NULL DEFAULT '',
+  default_value TEXT NOT NULL,
+  min_value TEXT NOT NULL DEFAULT '',
+  max_value TEXT NOT NULL DEFAULT '',
+  formula TEXT NOT NULL DEFAULT '',
+  design_reason TEXT NOT NULL DEFAULT '',
+  verification_criteria TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (project_id, object_id, param_key)
+);
+CREATE INDEX idx_gc_mechanic_params_object
+  ON game_mechanic_parameters(project_id, object_id, sort_order);
+"#,
+);
+
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
 const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
@@ -191,6 +236,20 @@ const MAX_PARENT_DEPTH: usize = 64;
 /// W1 跨域关联只允许公共事项与已登记资源；不把任意文件路径塞进关联表。
 const LINK_TARGET_KINDS: &[&str] = &["item", "asset"];
 const MAX_ROLE_CHARS: usize = 80;
+
+/// W2：三态独立枚举；不复用 lifecycle，也不允许前端提交组合状态。
+const DESIGN_STATUSES: &[&str] = &["draft", "review", "approved"];
+const IMPLEMENTATION_STATUSES: &[&str] = &["not_started", "in_progress", "implemented"];
+const VERIFICATION_STATUSES: &[&str] = &["not_tested", "passed", "failed", "waived"];
+/// 结构化参数值类型；seconds/frames/percent 校验单位与数值范围，text/boolean 不写单位。
+const PARAM_VALUE_TYPES: &[&str] = &[
+    "number", "integer", "seconds", "frames", "percent", "boolean", "text",
+];
+const MAX_PARAM_ROWS: usize = 200;
+const MAX_PARAM_KEY_CHARS: usize = 64;
+const MAX_PARAM_NAME_CHARS: usize = 160;
+const MAX_PARAM_UNIT_CHARS: usize = 16;
+const MAX_PARAM_NOTE_CHARS: usize = 4000;
 
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
@@ -227,11 +286,37 @@ pub struct GameContentObject {
     pub summary: String,
     pub parent_object_id: Option<String>,
     pub lifecycle_status: String,
+    /// W2：三态分离，均由保存接口单独校验；不能用单一完成度替代。
+    pub design_status: String,
+    pub implementation_status: String,
+    pub verification_status: String,
     pub sort_order: i64,
     pub revision: i64,
     pub created_at: String,
     pub updated_at: String,
     pub fields: GameContentFields,
+}
+
+/// W2：机制设计参数（设计值）。观察值不写入本表，避免把引擎采集回写设计。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentParameter {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub key: String,
+    pub display_name: String,
+    pub value_type: String,
+    pub unit: String,
+    pub default_value: String,
+    pub min_value: String,
+    pub max_value: String,
+    pub formula: String,
+    pub design_reason: String,
+    pub verification_criteria: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -260,6 +345,8 @@ pub struct GameContentDetail {
     pub object: GameContentObject,
     pub relations: Vec<GameContentEdge>,
     pub children: Vec<GameContentObject>,
+    /// W2：仅 mechanic 有值；其他类型返回空数组，前端不渲染参数表。
+    pub parameters: Vec<GameContentParameter>,
 }
 
 /// 对象→公共事项或已登记资源的跨域关联（W1）。
@@ -317,6 +404,22 @@ pub struct GameContentFieldsInput {
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct GameContentParameterInput {
+    pub key: String,
+    pub display_name: String,
+    pub value_type: String,
+    pub unit: Option<String>,
+    pub default_value: String,
+    pub min_value: Option<String>,
+    pub max_value: Option<String>,
+    pub formula: Option<String>,
+    pub design_reason: Option<String>,
+    pub verification_criteria: Option<String>,
+    pub sort_order: Option<i64>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct GameContentSaveInput {
     pub project_id: String,
     pub id: Option<String>,
@@ -326,11 +429,18 @@ pub struct GameContentSaveInput {
     pub summary: Option<String>,
     pub parent_object_id: Option<String>,
     pub lifecycle_status: Option<String>,
+    /// W2：三态均可独立更新；缺省时更新保留原值、新建取默认值。
+    pub design_status: Option<String>,
+    pub implementation_status: Option<String>,
+    pub verification_status: Option<String>,
     pub sort_order: Option<i64>,
     /// 更新时必填；新建时忽略。
     pub expected_revision: Option<i64>,
     #[serde(default)]
     pub fields: GameContentFieldsInput,
+    /// W2：mechanic 结构化参数全量替换；缺省表示不修改，空数组表示清空。
+    #[serde(default)]
+    pub parameter_rows: Option<Vec<GameContentParameterInput>>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -383,6 +493,292 @@ fn clean_enum(value: &str, field: &str, allowed: &[&str]) -> AppResult<String> {
         return Err(AppError::Validation(format!("{field}取值非法: {value}")));
     }
     Ok(value.to_string())
+}
+
+fn resolve_status(
+    input: Option<String>,
+    current: Option<&str>,
+    field: &str,
+    allowed: &[&str],
+    default: &str,
+) -> AppResult<String> {
+    match input {
+        Some(value) if !value.trim().is_empty() => clean_enum(&value, field, allowed),
+        _ => Ok(current.unwrap_or(default).to_string()),
+    }
+}
+
+fn clean_param_key(value: &str) -> AppResult<String> {
+    let key = value.trim();
+    if key.is_empty() {
+        return Err(AppError::Validation("参数 key 不能为空".into()));
+    }
+    if key.chars().count() > MAX_PARAM_KEY_CHARS {
+        return Err(AppError::Validation(format!(
+            "参数 key 超过 {MAX_PARAM_KEY_CHARS} 字符上限"
+        )));
+    }
+    let mut chars = key.chars();
+    let first = chars.next().unwrap_or_default();
+    if !first.is_ascii_lowercase() {
+        return Err(AppError::Validation(
+            "参数 key 必须以小写字母开头".into(),
+        ));
+    }
+    if !chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+        return Err(AppError::Validation(
+            "参数 key 只允许小写字母、数字和下划线".into(),
+        ));
+    }
+    Ok(key.to_string())
+}
+
+fn normalize_param_unit(value_type: &str, unit: Option<String>) -> AppResult<String> {
+    let unit = unit.unwrap_or_default().trim().to_string();
+    match value_type {
+        "seconds" => match unit.as_str() {
+            "s" | "sec" | "second" | "seconds" | "秒" => Ok("s".into()),
+            "" => Err(AppError::Validation("秒类型参数必须填写单位 s".into())),
+            other => Err(AppError::Validation(format!(
+                "秒类型参数单位只允许 s，收到 {other}"
+            ))),
+        },
+        "frames" => match unit.as_str() {
+            "frame" | "frames" | "帧" => Ok("frame".into()),
+            "" => Err(AppError::Validation("帧类型参数必须填写单位 frame".into())),
+            other => Err(AppError::Validation(format!(
+                "帧类型参数单位只允许 frame，收到 {other}"
+            ))),
+        },
+        "percent" => match unit.as_str() {
+            "%" | "百分比" => Ok("%".into()),
+            "" => Err(AppError::Validation("百分比参数必须填写单位 %".into())),
+            other => Err(AppError::Validation(format!(
+                "百分比参数单位只允许 %，收到 {other}"
+            ))),
+        },
+        "number" | "integer" => {
+            if unit.is_empty() {
+                return Err(AppError::Validation("数值参数必须填写单位".into()));
+            }
+            if unit.chars().count() > MAX_PARAM_UNIT_CHARS {
+                return Err(AppError::Validation(format!(
+                    "参数单位超过 {MAX_PARAM_UNIT_CHARS} 字符上限"
+                )));
+            }
+            if unit.chars().any(|c| c.is_control()) {
+                return Err(AppError::Validation("参数单位包含非法控制字符".into()));
+            }
+            Ok(unit)
+        }
+        "boolean" | "text" => {
+            if !unit.is_empty() {
+                return Err(AppError::Validation(
+                    "布尔或文本参数不能填写单位".into(),
+                ));
+            }
+            Ok(String::new())
+        }
+        _ => unreachable!("value_type 已由 clean_enum 校验"),
+    }
+}
+
+fn parse_param_f64(value: &str, field: &str) -> AppResult<f64> {
+    let raw = value.trim();
+    if raw.is_empty() {
+        return Err(AppError::Validation(format!("{field}不能为空")));
+    }
+    let parsed = raw
+        .parse::<f64>()
+        .map_err(|_| AppError::Validation(format!("{field}必须是数字: {raw}")))?;
+    if !parsed.is_finite() {
+        return Err(AppError::Validation(format!("{field}必须是有限数字")));
+    }
+    Ok(parsed)
+}
+
+fn parse_param_i64(value: &str, field: &str) -> AppResult<i64> {
+    let raw = value.trim();
+    if raw.is_empty() {
+        return Err(AppError::Validation(format!("{field}不能为空")));
+    }
+    raw.parse::<i64>()
+        .map_err(|_| AppError::Validation(format!("{field}必须是整数: {raw}")))
+}
+
+fn validate_param_range(
+    value_type: &str,
+    default_value: &str,
+    min_value: &str,
+    max_value: &str,
+) -> AppResult<()> {
+    match value_type {
+        "number" | "seconds" | "percent" => {
+            let default = parse_param_f64(default_value, "默认值")?;
+            let min = if min_value.trim().is_empty() {
+                None
+            } else {
+                Some(parse_param_f64(min_value, "最小值")?)
+            };
+            let max = if max_value.trim().is_empty() {
+                None
+            } else {
+                Some(parse_param_f64(max_value, "最大值")?)
+            };
+            if value_type == "seconds" && (default < 0.0 || min.is_some_and(|v| v < 0.0)) {
+                return Err(AppError::Validation("秒类型参数不能为负数".into()));
+            }
+            if value_type == "percent"
+                && (default < 0.0
+                    || default > 100.0
+                    || min.is_some_and(|v| v < 0.0)
+                    || max.is_some_and(|v| v > 100.0))
+            {
+                return Err(AppError::Validation(
+                    "百分比参数必须在 0–100 范围内".into(),
+                ));
+            }
+            if let (Some(min), Some(max)) = (min, max) {
+                if min > max {
+                    return Err(AppError::Validation("参数最小值不能大于最大值".into()));
+                }
+            }
+            if min.is_some_and(|v| default < v) || max.is_some_and(|v| default > v) {
+                return Err(AppError::Validation("参数默认值不在合法范围内".into()));
+            }
+        }
+        "integer" | "frames" => {
+            let default = parse_param_i64(default_value, "默认值")?;
+            let min = if min_value.trim().is_empty() {
+                None
+            } else {
+                Some(parse_param_i64(min_value, "最小值")?)
+            };
+            let max = if max_value.trim().is_empty() {
+                None
+            } else {
+                Some(parse_param_i64(max_value, "最大值")?)
+            };
+            if value_type == "frames" && (default < 0 || min.is_some_and(|v| v < 0)) {
+                return Err(AppError::Validation("帧类型参数不能为负数".into()));
+            }
+            if let (Some(min), Some(max)) = (min, max) {
+                if min > max {
+                    return Err(AppError::Validation("参数最小值不能大于最大值".into()));
+                }
+            }
+            if min.is_some_and(|v| default < v) || max.is_some_and(|v| default > v) {
+                return Err(AppError::Validation("参数默认值不在合法范围内".into()));
+            }
+        }
+        "boolean" => {
+            if !matches!(default_value.trim(), "true" | "false") {
+                return Err(AppError::Validation(
+                    "布尔参数默认值只能是 true 或 false".into(),
+                ));
+            }
+            if !min_value.trim().is_empty() || !max_value.trim().is_empty() {
+                return Err(AppError::Validation(
+                    "布尔参数不能设置最小值或最大值".into(),
+                ));
+            }
+        }
+        "text" => {
+            if default_value.trim().is_empty() {
+                return Err(AppError::Validation("文本参数默认值不能为空".into()));
+            }
+            if !min_value.trim().is_empty() || !max_value.trim().is_empty() {
+                return Err(AppError::Validation(
+                    "文本参数不能设置最小值或最大值".into(),
+                ));
+            }
+        }
+        _ => unreachable!("value_type 已由 clean_enum 校验"),
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+struct CleanParameter {
+    key: String,
+    display_name: String,
+    value_type: String,
+    unit: String,
+    default_value: String,
+    min_value: String,
+    max_value: String,
+    formula: String,
+    design_reason: String,
+    verification_criteria: String,
+    sort_order: i64,
+}
+
+fn clean_parameter_rows(
+    object_type: &str,
+    rows: &[GameContentParameterInput],
+) -> AppResult<Vec<CleanParameter>> {
+    if rows.len() > MAX_PARAM_ROWS {
+        return Err(AppError::Validation(format!(
+            "参数行数超过 {MAX_PARAM_ROWS} 上限"
+        )));
+    }
+    if object_type != "mechanic" && !rows.is_empty() {
+        return Err(AppError::Validation(
+            "只有机制对象可以提交结构化参数".into(),
+        ));
+    }
+    let mut seen = HashSet::new();
+    let mut cleaned = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let key = clean_param_key(&row.key)?;
+        if !seen.insert(key.clone()) {
+            return Err(AppError::Validation(format!("参数 key 重复: {key}")));
+        }
+        let display_name = clean_text(
+            Some(row.display_name.clone()),
+            "参数显示名",
+            MAX_PARAM_NAME_CHARS,
+            true,
+        )?;
+        let value_type = clean_enum(&row.value_type, "参数类型", PARAM_VALUE_TYPES)?;
+        let unit = normalize_param_unit(&value_type, row.unit.clone())?;
+        let default_value = row.default_value.trim().to_string();
+        let min_value = row.min_value.clone().unwrap_or_default().trim().to_string();
+        let max_value = row.max_value.clone().unwrap_or_default().trim().to_string();
+        validate_param_range(&value_type, &default_value, &min_value, &max_value)?;
+        let formula = clean_text(
+            row.formula.clone(),
+            "参数公式",
+            MAX_PARAM_NOTE_CHARS,
+            false,
+        )?;
+        let design_reason = clean_text(
+            row.design_reason.clone(),
+            "参数设计理由",
+            MAX_PARAM_NOTE_CHARS,
+            false,
+        )?;
+        let verification_criteria = clean_text(
+            row.verification_criteria.clone(),
+            "参数验证标准",
+            MAX_PARAM_NOTE_CHARS,
+            false,
+        )?;
+        cleaned.push(CleanParameter {
+            key,
+            display_name,
+            value_type,
+            unit,
+            default_value,
+            min_value,
+            max_value,
+            formula,
+            design_reason,
+            verification_criteria,
+            sort_order: row.sort_order.unwrap_or(index as i64),
+        });
+    }
+    Ok(cleaned)
 }
 
 fn clean_slug(value: Option<String>) -> AppResult<String> {
@@ -638,7 +1034,8 @@ const OBJECT_SELECT: &str = "SELECT o.id, o.project_id, o.object_type, o.name, o
         COALESCE(m.purpose, ''), COALESCE(m.triggers, ''), COALESCE(m.preconditions, ''),
         COALESCE(m.state_rules, ''), COALESCE(m.parameters, ''), COALESCE(m.failure_cases, ''),
         COALESCE(l.objective, ''), COALESCE(l.flow, ''), COALESCE(l.entry_exit, ''),
-        COALESCE(l.gates, ''), COALESCE(l.rewards, '')
+        COALESCE(l.gates, ''), COALESCE(l.rewards, ''),
+        o.design_status, o.implementation_status, o.verification_status
  FROM game_content_objects o
  LEFT JOIN game_systems s ON s.object_id = o.id AND s.project_id = o.project_id
  LEFT JOIN game_mechanics m ON m.object_id = o.id AND m.project_id = o.project_id
@@ -675,6 +1072,9 @@ fn map_object(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentObject> {
             gates: row.get(25)?,
             rewards: row.get(26)?,
         },
+        design_status: row.get(27)?,
+        implementation_status: row.get(28)?,
+        verification_status: row.get(29)?,
     })
 }
 
@@ -807,11 +1207,13 @@ pub fn game_content_get_impl(db: &Db, id: &str) -> AppResult<GameContentDetail> 
             .into_iter()
             .filter(|row| row.parent_object_id.as_deref() == Some(id.as_str()))
             .collect();
+        let parameters = load_parameters(conn, &project_id, &id)?;
 
         Ok(GameContentDetail {
             object,
             relations,
             children,
+            parameters,
         })
     })
 }
@@ -844,6 +1246,14 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
     };
     let sort_order = input.sort_order.unwrap_or(0);
     let fields = fields_for_type(&object_type, &input.fields)?;
+    let parameter_rows = match input.parameter_rows.as_deref() {
+        Some(rows) if object_type == "mechanic" => Some(clean_parameter_rows(&object_type, rows)?),
+        Some(rows) => {
+            clean_parameter_rows(&object_type, rows)?;
+            None
+        }
+        None => None,
+    };
     let now = now_iso();
     let existing_id = optional_id(input.id);
 
@@ -854,6 +1264,55 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
         existing_id.as_deref(),
         &object_type,
         parent_object_id.as_deref(),
+    )?;
+
+    let current = match &existing_id {
+        Some(id) => Some(
+            load_object(conn, &project_id, id)?
+                .ok_or_else(|| AppError::NotFound(format!("内容对象不存在: {id}")))?,
+        ),
+        None => None,
+    };
+    if let Some(current) = &current {
+        if current.object_type != object_type {
+            return Err(AppError::Validation("不能修改内容对象的类型".into()));
+        }
+        if current.lifecycle_status == "archived" {
+            return Err(AppError::Validation(
+                "对象已归档，只读；恢复为草稿后才能修改".into(),
+            ));
+        }
+        let expected = input
+            .expected_revision
+            .ok_or_else(|| AppError::Validation("更新必须携带 expectedRevision".into()))?;
+        if expected != current.revision {
+            return Err(AppError::Conflict(format!(
+                "对象已被修改（当前 revision {}，提交 {}），请刷新后重试",
+                current.revision, expected
+            )));
+        }
+    }
+
+    let design_status = resolve_status(
+        input.design_status.clone(),
+        current.as_ref().map(|row| row.design_status.as_str()),
+        "设计状态",
+        DESIGN_STATUSES,
+        "draft",
+    )?;
+    let implementation_status = resolve_status(
+        input.implementation_status.clone(),
+        current.as_ref().map(|row| row.implementation_status.as_str()),
+        "实现状态",
+        IMPLEMENTATION_STATUSES,
+        "not_started",
+    )?;
+    let verification_status = resolve_status(
+        input.verification_status.clone(),
+        current.as_ref().map(|row| row.verification_status.as_str()),
+        "验证状态",
+        VERIFICATION_STATUSES,
+        "not_tested",
     )?;
 
     if !slug.is_empty() {
@@ -870,37 +1329,25 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
 
     let saved_id = match existing_id {
         Some(id) => {
-            let current = load_object(conn, &project_id, &id)?
-                .ok_or_else(|| AppError::NotFound(format!("内容对象不存在: {id}")))?;
-            if current.object_type != object_type {
-                return Err(AppError::Validation("不能修改内容对象的类型".into()));
-            }
-            if current.lifecycle_status == "archived" {
-                return Err(AppError::Validation(
-                    "对象已归档，只读；恢复为草稿后才能修改".into(),
-                ));
-            }
             let expected = input
                 .expected_revision
-                .ok_or_else(|| AppError::Validation("更新必须携带 expectedRevision".into()))?;
-            if expected != current.revision {
-                return Err(AppError::Conflict(format!(
-                    "对象已被修改（当前 revision {}，提交 {}），请刷新后重试",
-                    current.revision, expected
-                )));
-            }
+                .expect("更新 revision 已在上方校验");
             let changed = conn.execute(
                 "UPDATE game_content_objects
                  SET name = ?1, slug = ?2, summary = ?3, parent_object_id = ?4,
-                     lifecycle_status = ?5, sort_order = ?6,
-                     revision = revision + 1, updated_at = ?7
-                 WHERE id = ?8 AND project_id = ?9 AND revision = ?10",
+                     lifecycle_status = ?5, design_status = ?6,
+                     implementation_status = ?7, verification_status = ?8,
+                     sort_order = ?9, revision = revision + 1, updated_at = ?10
+                 WHERE id = ?11 AND project_id = ?12 AND revision = ?13",
                 params![
                     name,
                     slug,
                     summary,
                     parent_object_id,
                     lifecycle_status,
+                    design_status,
+                    implementation_status,
+                    verification_status,
                     sort_order,
                     now,
                     id,
@@ -918,8 +1365,9 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
             conn.execute(
                 "INSERT INTO game_content_objects
                  (id, project_id, object_type, name, slug, summary, parent_object_id,
-                  lifecycle_status, sort_order, revision, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, ?10)",
+                  lifecycle_status, design_status, implementation_status, verification_status,
+                  sort_order, revision, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 1, ?13, ?13)",
                 params![
                     id,
                     project_id,
@@ -929,6 +1377,9 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
                     summary,
                     parent_object_id,
                     lifecycle_status,
+                    design_status,
+                    implementation_status,
+                    verification_status,
                     sort_order,
                     now
                 ],
@@ -938,6 +1389,9 @@ fn save_in_conn(conn: &Connection, input: GameContentSaveInput) -> AppResult<Gam
     };
 
     upsert_fields(conn, &project_id, &saved_id, &object_type, &fields, &now)?;
+    if let Some(rows) = &parameter_rows {
+        replace_parameter_rows(conn, &project_id, &saved_id, rows, &now)?;
+    }
     load_object(conn, &project_id, &saved_id)?
         .ok_or_else(|| AppError::NotFound("内容对象保存后读取失败".into()))
 }
@@ -1030,6 +1484,129 @@ fn upsert_fields(
         _ => {}
     }
     Ok(())
+}
+
+fn replace_parameter_rows(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    rows: &[CleanParameter],
+    now: &str,
+) -> AppResult<()> {
+    let mut existing: HashMap<String, String> = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT id, param_key FROM game_mechanic_parameters
+         WHERE project_id = ?1 AND object_id = ?2",
+    )?;
+    let existing_rows = stmt.query_map(params![project_id, object_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
+    for row in existing_rows {
+        let (id, key) = row?;
+        existing.insert(key, id);
+    }
+
+    for row in rows {
+        if let Some(id) = existing.remove(&row.key) {
+            conn.execute(
+                "UPDATE game_mechanic_parameters
+                 SET display_name = ?1, value_type = ?2, unit = ?3, default_value = ?4,
+                     min_value = ?5, max_value = ?6, formula = ?7, design_reason = ?8,
+                     verification_criteria = ?9, sort_order = ?10, updated_at = ?11
+                 WHERE id = ?12 AND project_id = ?13 AND object_id = ?14",
+                params![
+                    row.display_name,
+                    row.value_type,
+                    row.unit,
+                    row.default_value,
+                    row.min_value,
+                    row.max_value,
+                    row.formula,
+                    row.design_reason,
+                    row.verification_criteria,
+                    row.sort_order,
+                    now,
+                    id,
+                    project_id,
+                    object_id
+                ],
+            )?;
+        } else {
+            conn.execute(
+                "INSERT INTO game_mechanic_parameters
+                 (id, project_id, object_id, param_key, display_name, value_type, unit,
+                  default_value, min_value, max_value, formula, design_reason,
+                  verification_criteria, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    project_id,
+                    object_id,
+                    row.key,
+                    row.display_name,
+                    row.value_type,
+                    row.unit,
+                    row.default_value,
+                    row.min_value,
+                    row.max_value,
+                    row.formula,
+                    row.design_reason,
+                    row.verification_criteria,
+                    row.sort_order,
+                    now
+                ],
+            )?;
+        }
+    }
+
+    for id in existing.values() {
+        conn.execute(
+            "DELETE FROM game_mechanic_parameters
+             WHERE id = ?1 AND project_id = ?2 AND object_id = ?3",
+            params![id, project_id, object_id],
+        )?;
+    }
+    Ok(())
+}
+
+fn load_parameters(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Vec<GameContentParameter>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, object_id, param_key, display_name, value_type, unit,
+                default_value, min_value, max_value, formula, design_reason,
+                verification_criteria, sort_order, created_at, updated_at
+         FROM game_mechanic_parameters
+         WHERE project_id = ?1 AND object_id = ?2
+         ORDER BY sort_order, created_at, id",
+    )?;
+    let rows = stmt.query_map(params![project_id, object_id], |r| {
+        Ok(GameContentParameter {
+            id: r.get(0)?,
+            project_id: r.get(1)?,
+            object_id: r.get(2)?,
+            key: r.get(3)?,
+            display_name: r.get(4)?,
+            value_type: r.get(5)?,
+            unit: r.get(6)?,
+            default_value: r.get(7)?,
+            min_value: r.get(8)?,
+            max_value: r.get(9)?,
+            formula: r.get(10)?,
+            design_reason: r.get(11)?,
+            verification_criteria: r.get(12)?,
+            sort_order: r.get(13)?,
+            created_at: r.get(14)?,
+            updated_at: r.get(15)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
 }
 
 pub fn game_content_set_lifecycle_impl(
@@ -1660,6 +2237,27 @@ mod tests {
         }
     }
 
+    fn parameter_input(
+        key: &str,
+        display_name: &str,
+        value_type: &str,
+        unit: &str,
+        default_value: &str,
+        min_value: &str,
+        max_value: &str,
+    ) -> GameContentParameterInput {
+        GameContentParameterInput {
+            key: key.to_string(),
+            display_name: display_name.to_string(),
+            value_type: value_type.to_string(),
+            unit: Some(unit.to_string()),
+            default_value: default_value.to_string(),
+            min_value: Some(min_value.to_string()),
+            max_value: Some(max_value.to_string()),
+            ..Default::default()
+        }
+    }
+
     fn relation_input(
         project_id: &str,
         source: &str,
@@ -1847,6 +2445,104 @@ mod tests {
             },
         );
         assert!(matches!(type_switch, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn statuses_and_mechanic_parameters_validate_and_roundtrip() {
+        let db = memdb();
+        let project = make_project(&db, "三态参数项目", "game");
+        let mechanic = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                design_status: Some("approved".into()),
+                implementation_status: Some("in_progress".into()),
+                verification_status: Some("failed".into()),
+                parameter_rows: Some(vec![
+                    parameter_input("cooldown", "闪避冷却", "seconds", "秒", "8", "2", "20"),
+                    parameter_input("iframes", "无敌帧", "frames", "帧", "12", "0", "60"),
+                ]),
+                ..save_input(&project.id, "mechanic", "闪避机制")
+            },
+        )
+        .unwrap();
+        assert_eq!(mechanic.design_status, "approved");
+        assert_eq!(mechanic.implementation_status, "in_progress");
+        assert_eq!(mechanic.verification_status, "failed");
+
+        let detail = game_content_get_impl(&db, &mechanic.id).unwrap();
+        assert_eq!(detail.parameters.len(), 2);
+        assert_eq!(detail.parameters[0].key, "cooldown");
+        assert_eq!(detail.parameters[0].unit, "s");
+        assert_eq!(detail.parameters[1].unit, "frame");
+        let cooldown_id = detail.parameters[0].id.clone();
+
+        // 缺省三态时保留原值；参数按 key 原位更新，未被提交的行删除。
+        let updated = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                id: Some(mechanic.id.clone()),
+                expected_revision: Some(1),
+                summary: Some("参数表第二版".into()),
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown", "闪避冷却", "seconds", "s", "6", "2", "20",
+                )]),
+                ..save_input(&project.id, "mechanic", "闪避机制")
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.design_status, "approved");
+        assert_eq!(updated.implementation_status, "in_progress");
+        assert_eq!(updated.verification_status, "failed");
+        let detail = game_content_get_impl(&db, &mechanic.id).unwrap();
+        assert_eq!(detail.parameters.len(), 1);
+        assert_eq!(detail.parameters[0].id, cooldown_id);
+        assert_eq!(detail.parameters[0].default_value, "6");
+
+        // 单位、范围、重复 key、非机制参数都必须拒绝。
+        let bad_unit = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown", "冷却", "seconds", "ms", "8", "2", "20",
+                )]),
+                ..save_input(&project.id, "mechanic", "单位错误机制")
+            },
+        );
+        assert!(matches!(bad_unit, Err(AppError::Validation(_))));
+
+        let bad_range = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown", "冷却", "seconds", "s", "30", "2", "20",
+                )]),
+                ..save_input(&project.id, "mechanic", "范围错误机制")
+            },
+        );
+        assert!(matches!(bad_range, Err(AppError::Validation(_))));
+
+        let duplicate = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                parameter_rows: Some(vec![
+                    parameter_input("cooldown", "冷却", "seconds", "s", "8", "2", "20"),
+                    parameter_input("cooldown", "冷却 2", "seconds", "s", "9", "2", "20"),
+                ]),
+                ..save_input(&project.id, "mechanic", "重复参数机制")
+            },
+        );
+        assert!(matches!(duplicate, Err(AppError::Validation(_))));
+
+        let wrong_type = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown", "冷却", "seconds", "s", "8", "2", "20",
+                )]),
+                ..save_input(&project.id, "system", "带参数系统")
+            },
+        );
+        assert!(matches!(wrong_type, Err(AppError::Validation(_))));
     }
 
     #[test]
@@ -2185,8 +2881,16 @@ mod tests {
     fn content_links_roundtrip_in_full_and_quick_backup() {
         let db = memdb();
         let project = make_project(&db, "关联备份项目", "game");
-        let object =
-            game_content_save_impl(&db, save_input(&project.id, "mechanic", "格挡机制")).unwrap();
+        let object = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                parameter_rows: Some(vec![parameter_input(
+                    "cooldown", "格挡冷却", "seconds", "s", "8", "2", "20",
+                )]),
+                ..save_input(&project.id, "mechanic", "格挡机制")
+            },
+        )
+        .unwrap();
         let item = make_item(&db, &project.id, "动画：格挡姿态");
         let path =
             std::env::temp_dir().join(format!("task-dock-w1-backup-{}.png", uuid::Uuid::new_v4()));
@@ -2230,6 +2934,9 @@ mod tests {
             assert_eq!(restored_item.target_title, "动画：格挡姿态");
             assert_eq!(restored_item.role, "动画");
             assert!(restored.links.iter().any(|row| row.target_kind == "asset"));
+            let restored_detail = game_content_get_impl(&dst, &object.id).unwrap();
+            assert_eq!(restored_detail.parameters.len(), 1, "{kind:?} 参数行丢失");
+            assert_eq!(restored_detail.parameters[0].unit, "s");
 
             let violations: i64 = dst
                 .with_read(|conn| {
@@ -2246,7 +2953,7 @@ mod tests {
 
         // 删除项目只级联两张关联表，不残留外部文件引用之外的业务数据。
         workspace_project_delete_impl(&db, &project.id).unwrap();
-        let counts: (i64, i64) = db
+        let counts: (i64, i64, i64) = db
             .with_read(|conn| {
                 Ok((
                     conn.query_row("SELECT COUNT(*) FROM game_content_item_links", [], |r| {
@@ -2255,19 +2962,24 @@ mod tests {
                     conn.query_row("SELECT COUNT(*) FROM game_content_asset_links", [], |r| {
                         r.get(0)
                     })?,
+                    conn.query_row(
+                        "SELECT COUNT(*) FROM game_mechanic_parameters",
+                        [],
+                        |r| r.get(0),
+                    )?,
                 ))
             })
             .unwrap();
-        assert_eq!(counts, (0, 0));
+        assert_eq!(counts, (0, 0, 0));
     }
 
     #[test]
-    fn migration_v104_creates_tables_and_registers_backup() {
+    fn migration_v105_creates_tables_and_registers_backup() {
         let db = memdb();
         let version: i64 = db
             .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
             .unwrap();
-        assert_eq!(version, 104);
+        assert_eq!(version, 105);
 
         for table in [
             "game_content_objects",
@@ -2277,6 +2989,7 @@ mod tests {
             "game_levels",
             "game_content_item_links",
             "game_content_asset_links",
+            "game_mechanic_parameters",
         ] {
             let exists: bool = db
                 .with_read(|conn| {
@@ -2291,5 +3004,17 @@ mod tests {
             let registered = BACKUP_TABLES.iter().any(|rule| rule.table == table);
             assert!(registered, "表 {table} 未登记 BACKUP_TABLES");
         }
+
+        let status_columns: i64 = db
+            .with_read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info('game_content_objects')
+                     WHERE name IN ('design_status','implementation_status','verification_status')",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(status_columns, 3);
     }
 }

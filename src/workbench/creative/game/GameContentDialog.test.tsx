@@ -62,6 +62,9 @@ function object(overrides: Partial<GameContentObject> = {}): GameContentObject {
     summary: "近战与节奏",
     parentObjectId: null,
     lifecycleStatus: "active",
+    designStatus: "approved",
+    implementationStatus: "in_progress",
+    verificationStatus: "failed",
     sortOrder: 0,
     revision: 1,
     createdAt: "2026-11-26T09:00:00+08:00",
@@ -76,6 +79,7 @@ function detail(overrides: Partial<GameContentDetail> = {}): GameContentDetail {
     object: object(),
     relations: [],
     children: [],
+    parameters: [],
     ...overrides,
   };
 }
@@ -224,6 +228,138 @@ describe("GameContentDialog", () => {
       expectedRevision: null,
       fields: { goal: "提供位移规避" },
     });
+  });
+
+  it("详情展示三态与机制参数表", async () => {
+    api.gameContentList.mockResolvedValue({
+      objects: [object({ objectType: "mechanic", name: "闪避机制" })],
+      total: 1,
+    });
+    api.gameContentGet.mockResolvedValue(
+      detail({
+        object: object({ objectType: "mechanic", name: "闪避机制" }),
+        parameters: [
+          {
+            id: "param1",
+            projectId: "p1",
+            objectId: "o1",
+            key: "cooldown",
+            displayName: "闪避冷却",
+            valueType: "seconds",
+            unit: "s",
+            defaultValue: "8",
+            minValue: "2",
+            maxValue: "20",
+            formula: "",
+            designReason: "给玩家留出反打窗口",
+            verificationCriteria: "8 秒冷却下连续闪避不超过 1 次",
+            sortOrder: 0,
+            createdAt: "2026-11-27T09:00:00+08:00",
+            updatedAt: "2026-11-27T09:00:00+08:00",
+          },
+        ],
+      }),
+    );
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("闪避机制"));
+    await waitFor(() => expect(api.gameContentGet).toHaveBeenCalledWith("o1"));
+
+    const statuses = screen.getByTestId("game-content-statuses").textContent;
+    expect(statuses).toContain("设计：设计定稿");
+    expect(statuses).toContain("实现：实现中");
+    expect(statuses).toContain("验证：验证失败");
+    const parameters = screen.getByTestId("game-content-parameters").textContent;
+    expect(parameters).toContain("闪避冷却");
+    expect(parameters).toContain("秒 · s");
+    expect(parameters).toContain("8 s");
+  });
+
+  it("机制表单提交三态与单位化参数行", async () => {
+    api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("新建对象"));
+    fireEvent.click(screen.getByLabelText("对象类型"));
+    fireEvent.click(await screen.findByText("机制"));
+    fireEvent.change(screen.getByLabelText("对象名称"), {
+      target: { value: "闪避机制" },
+    });
+    fireEvent.click(screen.getByText("添加参数"));
+    fireEvent.change(screen.getByLabelText("参数 key 第 1 行"), {
+      target: { value: "cooldown" },
+    });
+    fireEvent.change(screen.getByLabelText("参数显示名 第 1 行"), {
+      target: { value: "闪避冷却" },
+    });
+    fireEvent.click(screen.getByLabelText("参数类型 第 1 行"));
+    fireEvent.click(await screen.findByText("秒"));
+    fireEvent.change(screen.getByLabelText("参数单位 第 1 行"), {
+      target: { value: "s" },
+    });
+    fireEvent.change(screen.getByLabelText("参数默认值 第 1 行"), {
+      target: { value: "8" },
+    });
+    fireEvent.change(screen.getByLabelText("参数最小值 第 1 行"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("参数最大值 第 1 行"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getByText("创建对象"));
+
+    await waitFor(() => expect(api.gameContentSave).toHaveBeenCalledTimes(1));
+    expect(api.gameContentSave.mock.calls[0][0]).toMatchObject({
+      objectType: "mechanic",
+      name: "闪避机制",
+      designStatus: "draft",
+      implementationStatus: "not_started",
+      verificationStatus: "not_tested",
+      parameterRows: [
+        {
+          key: "cooldown",
+          displayName: "闪避冷却",
+          valueType: "seconds",
+          unit: "s",
+          defaultValue: "8",
+          minValue: "2",
+          maxValue: "20",
+        },
+      ],
+    });
+  });
+
+  it("参数单位非法时前端阻止提交并保留输入", async () => {
+    api.gameContentList.mockResolvedValue({ objects: [], total: 0 });
+    render(<GameContentDialog {...baseProps} />);
+
+    fireEvent.click(await screen.findByText("新建对象"));
+    fireEvent.click(screen.getByLabelText("对象类型"));
+    fireEvent.click(await screen.findByText("机制"));
+    fireEvent.change(screen.getByLabelText("对象名称"), {
+      target: { value: "冷却机制" },
+    });
+    fireEvent.click(screen.getByText("添加参数"));
+    fireEvent.change(screen.getByLabelText("参数 key 第 1 行"), {
+      target: { value: "cooldown" },
+    });
+    fireEvent.change(screen.getByLabelText("参数显示名 第 1 行"), {
+      target: { value: "冷却" },
+    });
+    fireEvent.click(screen.getByLabelText("参数类型 第 1 行"));
+    fireEvent.click(await screen.findByText("秒"));
+    fireEvent.change(screen.getByLabelText("参数单位 第 1 行"), {
+      target: { value: "ms" },
+    });
+    fireEvent.change(screen.getByLabelText("参数默认值 第 1 行"), {
+      target: { value: "8" },
+    });
+    fireEvent.click(screen.getByText("创建对象"));
+
+    const alert = await screen.findByTestId("game-content-action-error");
+    expect(alert.textContent).toContain("秒类型参数单位必须为 s");
+    expect(api.gameContentSave).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("参数单位 第 1 行") as HTMLInputElement).value).toBe("ms");
   });
 
   it("打开详情展示字段、关系与子对象", async () => {

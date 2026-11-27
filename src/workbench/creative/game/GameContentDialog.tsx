@@ -40,24 +40,37 @@ import {
   workspaceItemList,
 } from "./ipc";
 import {
+  GAME_CONTENT_DESIGN_STATUSES,
   GAME_CONTENT_FIELD_GROUPS,
+  GAME_CONTENT_IMPLEMENTATION_STATUSES,
   GAME_CONTENT_LIFECYCLES,
   GAME_CONTENT_LINK_KINDS,
+  GAME_CONTENT_PARAMETER_TYPES,
   GAME_CONTENT_RELATIONS,
   GAME_CONTENT_TYPES,
+  GAME_CONTENT_VERIFICATION_STATUSES,
   assetKindLabel,
+  gameContentDesignStatusLabel,
+  gameContentImplementationStatusLabel,
   gameContentLifecycleLabel,
+  gameContentParameterTypeLabel,
   gameContentRelationLabel,
   gameContentTypeLabel,
+  gameContentVerificationStatusLabel,
+  validateGameContentParameterRows,
   type GameAsset,
+  type GameContentDesignStatus,
   type GameContentDetail,
   type GameContentFields,
+  type GameContentImplementationStatus,
   type GameContentLifecycle,
   type GameContentLink,
   type GameContentLinkTargetKind,
   type GameContentObject,
   type GameContentObjectType,
+  type GameContentParameterDraft,
   type GameContentRelationType,
+  type GameContentVerificationStatus,
 } from "./types";
 import { itemStatusLabel } from "./common";
 
@@ -78,9 +91,38 @@ interface ContentForm {
   summary: string;
   parentObjectId: string;
   lifecycleStatus: GameContentLifecycle;
+  designStatus: GameContentDesignStatus;
+  implementationStatus: GameContentImplementationStatus;
+  verificationStatus: GameContentVerificationStatus;
   sortOrder: string;
   revision?: number;
   fields: Partial<GameContentFields>;
+  parameterRows: GameContentParameterDraft[];
+}
+
+function emptyParameterRow(): GameContentParameterDraft {
+  return {
+    key: "",
+    displayName: "",
+    valueType: "number",
+    unit: "",
+    defaultValue: "",
+    minValue: "",
+    maxValue: "",
+    formula: "",
+    designReason: "",
+    verificationCriteria: "",
+  };
+}
+
+function defaultUnitForParameterType(
+  valueType: GameContentParameterDraft["valueType"],
+): string {
+  if (valueType === "seconds") return "s";
+  if (valueType === "frames") return "frame";
+  if (valueType === "percent") return "%";
+  if (valueType === "boolean" || valueType === "text") return "";
+  return "";
 }
 
 function emptyForm(objectType: GameContentObjectType = "system"): ContentForm {
@@ -92,8 +134,12 @@ function emptyForm(objectType: GameContentObjectType = "system"): ContentForm {
     summary: "",
     parentObjectId: "",
     lifecycleStatus: "draft",
+    designStatus: "draft",
+    implementationStatus: "not_started",
+    verificationStatus: "not_tested",
     sortOrder: "0",
     fields: {},
+    parameterRows: [],
   };
 }
 
@@ -110,7 +156,10 @@ function pickTypeFields(form: ContentForm): Partial<GameContentFields> {
   return picked;
 }
 
-function formFromObject(object: GameContentObject): ContentForm {
+function formFromObject(
+  object: GameContentObject,
+  parameters: GameContentDetail["parameters"] = [],
+): ContentForm {
   return {
     mode: "edit",
     id: object.id,
@@ -120,9 +169,24 @@ function formFromObject(object: GameContentObject): ContentForm {
     summary: object.summary,
     parentObjectId: object.parentObjectId ?? "",
     lifecycleStatus: object.lifecycleStatus,
+    designStatus: object.designStatus,
+    implementationStatus: object.implementationStatus,
+    verificationStatus: object.verificationStatus,
     sortOrder: String(object.sortOrder),
     revision: object.revision,
     fields: { ...object.fields },
+    parameterRows: parameters.map((row) => ({
+      key: row.key,
+      displayName: row.displayName,
+      valueType: row.valueType,
+      unit: row.unit,
+      defaultValue: row.defaultValue,
+      minValue: row.minValue,
+      maxValue: row.maxValue,
+      formula: row.formula,
+      designReason: row.designReason,
+      verificationCriteria: row.verificationCriteria,
+    })),
   };
 }
 
@@ -365,6 +429,13 @@ export default function GameContentDialog({
       setActionError("对象名称不能为空");
       return;
     }
+    if (form.objectType === "mechanic") {
+      const parameterError = validateGameContentParameterRows(form.parameterRows);
+      if (parameterError) {
+        setActionError(parameterError);
+        return;
+      }
+    }
     setSaving(true);
     setActionError(null);
     try {
@@ -377,9 +448,13 @@ export default function GameContentDialog({
         summary: form.summary.trim() || null,
         parentObjectId: form.parentObjectId || null,
         lifecycleStatus: form.lifecycleStatus,
+        designStatus: form.designStatus,
+        implementationStatus: form.implementationStatus,
+        verificationStatus: form.verificationStatus,
         sortOrder: Number(form.sortOrder) || 0,
         expectedRevision: form.mode === "edit" ? form.revision ?? null : null,
         fields: pickTypeFields(form),
+        parameterRows: form.objectType === "mechanic" ? form.parameterRows : [],
       });
       setForm(null);
       setSelectedId(saved.id);
@@ -520,9 +595,9 @@ export default function GameContentDialog({
     setForm(emptyForm());
   }
 
-  function openEdit(object: GameContentObject) {
+  function openEdit(object: GameContentObject, parameters?: GameContentDetail["parameters"]) {
     setActionError(null);
-    setForm(formFromObject(object));
+    setForm(formFromObject(object, parameters));
   }
 
   const currentType = form?.objectType ?? "system";
@@ -618,6 +693,16 @@ export default function GameContentDialog({
 
   const formBody = form ? (
     <div className="gc-form" aria-label="内容对象表单">
+      <div className="gc-form-title">
+        <h3>{gameContentTypeLabel(form.objectType)}设计</h3>
+        <p className="gc-muted">
+          {form.objectType === "system"
+            ? "写清系统目标、玩家体验、规则与依赖；参数化数值请落到机制参数表。"
+            : form.objectType === "mechanic"
+              ? "写清触发、前置、状态规则与失败分支；所有数值必须带单位与范围。"
+              : "写清关卡目标、流程、入口出口、门禁与奖励；实现与验证状态分开记录。"}
+        </p>
+      </div>
       <div className="gc-form-grid">
         <label>
           <span>类型</span>
@@ -710,6 +795,71 @@ export default function GameContentDialog({
         </label>
       </div>
 
+      <section className="gc-status-editor" aria-label="研发状态">
+        <h4>
+          研发状态
+          <span className="gc-muted">三态独立：设计定稿、实现完成、验证通过互不替代</span>
+        </h4>
+        <div className="gc-status-grid">
+          <label>
+            <span>设计</span>
+            <Select
+              ariaLabel="设计状态"
+              value={form.designStatus}
+              options={GAME_CONTENT_DESIGN_STATUSES.map((item) => ({
+                value: item.value,
+                label: item.label,
+              }))}
+              onChange={(value) =>
+                setForm((prev) =>
+                  prev ? { ...prev, designStatus: value as GameContentDesignStatus } : prev,
+                )
+              }
+              size="sm"
+            />
+          </label>
+          <label>
+            <span>实现</span>
+            <Select
+              ariaLabel="实现状态"
+              value={form.implementationStatus}
+              options={GAME_CONTENT_IMPLEMENTATION_STATUSES.map((item) => ({
+                value: item.value,
+                label: item.label,
+              }))}
+              onChange={(value) =>
+                setForm((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        implementationStatus: value as GameContentImplementationStatus,
+                      }
+                    : prev,
+                )
+              }
+              size="sm"
+            />
+          </label>
+          <label>
+            <span>验证</span>
+            <Select
+              ariaLabel="验证状态"
+              value={form.verificationStatus}
+              options={GAME_CONTENT_VERIFICATION_STATUSES.map((item) => ({
+                value: item.value,
+                label: item.label,
+              }))}
+              onChange={(value) =>
+                setForm((prev) =>
+                  prev ? { ...prev, verificationStatus: value as GameContentVerificationStatus } : prev,
+                )
+              }
+              size="sm"
+            />
+          </label>
+        </div>
+      </section>
+
       <label className="gc-form-full">
         <span>摘要</span>
         <textarea
@@ -744,6 +894,301 @@ export default function GameContentDialog({
           />
         </label>
       ))}
+
+      {form.objectType === "mechanic" ? (
+        <section className="gc-parameter-editor" aria-label="机制参数表">
+          <div className="gc-parameter-head">
+            <h4>
+              机制参数表
+              <span className="gc-muted">
+                设计值 + 单位 + 范围；参数只描述设计，不采集运行观察值
+              </span>
+            </h4>
+            <button
+              type="button"
+              className="ws-btn"
+              onClick={() =>
+                setForm((prev) =>
+                  prev
+                    ? { ...prev, parameterRows: [...prev.parameterRows, emptyParameterRow()] }
+                    : prev,
+                )
+              }
+              disabled={saving}
+            >
+              <Plus size={13} /> 添加参数
+            </button>
+          </div>
+
+          {form.parameterRows.length === 0 ? (
+            <p className="gc-muted">还没有结构化参数；可先添加冷却、伤害、耐力等设计值。</p>
+          ) : (
+            <div className="gc-parameter-list">
+              {form.parameterRows.map((row, index) => {
+                const rowLabel = `第 ${index + 1} 行`;
+                return (
+                  <div className="gc-parameter-row" key={`parameter-${index}`}>
+                    <div className="gc-parameter-grid">
+                      <label>
+                        <span>key</span>
+                        <input
+                          value={row.key}
+                          maxLength={64}
+                          placeholder="cooldown"
+                          aria-label={`参数 key ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index ? { ...item, key: event.target.value } : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>显示名</span>
+                        <input
+                          value={row.displayName}
+                          maxLength={160}
+                          placeholder="闪避冷却"
+                          aria-label={`参数显示名 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index
+                                        ? { ...item, displayName: event.target.value }
+                                        : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>类型</span>
+                        <Select
+                          ariaLabel={`参数类型 ${rowLabel}`}
+                          value={row.valueType}
+                          options={GAME_CONTENT_PARAMETER_TYPES.map((item) => ({
+                            value: item.value,
+                            label: item.label,
+                          }))}
+                          onChange={(value) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            valueType: value as GameContentParameterDraft["valueType"],
+                                            unit: defaultUnitForParameterType(
+                                              value as GameContentParameterDraft["valueType"],
+                                            ),
+                                            ...(value === "boolean" || value === "text"
+                                              ? { minValue: "", maxValue: "" }
+                                              : {}),
+                                          }
+                                        : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                          size="sm"
+                        />
+                      </label>
+                      <label>
+                        <span>单位</span>
+                        <input
+                          value={row.unit}
+                          maxLength={16}
+                          placeholder={
+                            GAME_CONTENT_PARAMETER_TYPES.find((item) => item.value === row.valueType)
+                              ?.unitHint ?? "单位"
+                          }
+                          aria-label={`参数单位 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index ? { ...item, unit: event.target.value } : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>默认值</span>
+                        <input
+                          value={row.defaultValue}
+                          aria-label={`参数默认值 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index
+                                        ? { ...item, defaultValue: event.target.value }
+                                        : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>最小值</span>
+                        <input
+                          value={row.minValue}
+                          aria-label={`参数最小值 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index ? { ...item, minValue: event.target.value } : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>最大值</span>
+                        <input
+                          value={row.maxValue}
+                          aria-label={`参数最大值 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index ? { ...item, maxValue: event.target.value } : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="ws-btn ws-btn-quiet gc-parameter-remove"
+                        aria-label={`删除参数 ${rowLabel}`}
+                        onClick={() =>
+                          setForm((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  parameterRows: prev.parameterRows.filter((_, i) => i !== index),
+                                }
+                              : prev,
+                          )
+                        }
+                        disabled={saving}
+                      >
+                        <Trash2 size={13} /> 删除
+                      </button>
+                    </div>
+                    <label className="gc-form-full">
+                      <span>公式 / 取值说明</span>
+                      <textarea
+                        value={row.formula}
+                        rows={2}
+                        maxLength={4000}
+                        aria-label={`参数公式 ${rowLabel}`}
+                        onChange={(event) =>
+                          setForm((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  parameterRows: prev.parameterRows.map((item, i) =>
+                                    i === index ? { ...item, formula: event.target.value } : item,
+                                  ),
+                                }
+                              : prev,
+                          )
+                        }
+                      />
+                    </label>
+                    <div className="gc-parameter-notes">
+                      <label>
+                        <span>设计理由</span>
+                        <textarea
+                          value={row.designReason}
+                          rows={2}
+                          maxLength={4000}
+                          aria-label={`参数设计理由 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index
+                                        ? { ...item, designReason: event.target.value }
+                                        : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span>验证标准</span>
+                        <textarea
+                          value={row.verificationCriteria}
+                          rows={2}
+                          maxLength={4000}
+                          aria-label={`参数验证标准 ${rowLabel}`}
+                          onChange={(event) =>
+                            setForm((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    parameterRows: prev.parameterRows.map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            verificationCriteria: event.target.value,
+                                          }
+                                        : item,
+                                    ),
+                                  }
+                                : prev,
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <div className="gc-form-actions">
         <button
@@ -907,7 +1352,7 @@ export default function GameContentDialog({
           <button
             type="button"
             className="ws-btn"
-            onClick={() => openEdit(detail.object)}
+            onClick={() => openEdit(detail.object, detail.parameters)}
             disabled={saving}
           >
             编辑
@@ -945,6 +1390,17 @@ export default function GameContentDialog({
           {gameContentLifecycleLabel(detail.object.lifecycleStatus)}
         </span>
       </div>
+      <div className="gc-status-summary" aria-label="研发状态" data-testid="game-content-statuses">
+        <span className="gc-status-chip gc-status-chip--design">
+          设计：{gameContentDesignStatusLabel(detail.object.designStatus)}
+        </span>
+        <span className="gc-status-chip gc-status-chip--implementation">
+          实现：{gameContentImplementationStatusLabel(detail.object.implementationStatus)}
+        </span>
+        <span className="gc-status-chip gc-status-chip--verification">
+          验证：{gameContentVerificationStatusLabel(detail.object.verificationStatus)}
+        </span>
+      </div>
       {detail.object.summary ? <p>{detail.object.summary}</p> : null}
       {detail.object.lifecycleStatus === "archived" ? (
         <p className="gc-muted">对象已归档：只读，恢复为草稿后才能编辑。</p>
@@ -967,6 +1423,57 @@ export default function GameContentDialog({
           <p className="gc-muted">还没有填写本类型的结构化字段。</p>
         ) : null}
       </section>
+
+      {detail.object.objectType === "mechanic" ? (
+        <section className="gc-section" aria-label="机制参数表">
+          <h4>
+            机制参数
+            <span className="gc-muted">共 {detail.parameters.length} 项设计值</span>
+          </h4>
+          {detail.parameters.length === 0 ? (
+            <p className="gc-muted">
+              还没有结构化参数；编辑对象可添加冷却、伤害、耐力等单位化设计值。
+            </p>
+          ) : (
+            <ul className="gc-parameter-view" data-testid="game-content-parameters">
+              {detail.parameters.map((parameter) => (
+                <li key={parameter.id}>
+                  <div className="gc-parameter-view-head">
+                    <span>
+                      <strong>{parameter.displayName}</strong>
+                      <span className="gc-muted"> · {parameter.key}</span>
+                    </span>
+                    <span className="gc-badge">
+                      {gameContentParameterTypeLabel(parameter.valueType)}
+                      {parameter.unit && parameter.unit !== "%" ? ` · ${parameter.unit}` : ""}
+                    </span>
+                  </div>
+                  <div className="gc-parameter-view-meta">
+                    默认 {parameter.defaultValue}
+                    {parameter.unit === "%"
+                      ? "%"
+                      : parameter.unit
+                        ? ` ${parameter.unit}`
+                        : ""}
+                    {parameter.minValue || parameter.maxValue
+                      ? ` · 范围 ${parameter.minValue || "−∞"}–${parameter.maxValue || "+∞"}${parameter.unit === "%" ? "%" : parameter.unit ? ` ${parameter.unit}` : ""}`
+                      : ""}
+                  </div>
+                  {parameter.formula ? (
+                    <p className="gc-muted">公式：{parameter.formula}</p>
+                  ) : null}
+                  {parameter.designReason ? (
+                    <p className="gc-muted">设计理由：{parameter.designReason}</p>
+                  ) : null}
+                  {parameter.verificationCriteria ? (
+                    <p className="gc-muted">验证标准：{parameter.verificationCriteria}</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {detail.children.length > 0 ? (
         <section className="gc-section" aria-label="子对象">

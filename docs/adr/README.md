@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0015）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0016）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0015
+### 全局 ADR 0002–0016
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -48,6 +48,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0013](0013-immersive-workspace-p0.md) | 统一工作台增加沉浸式专业工作空间模式（呈现偏好 + 项目专属导航 + 全局召回） | Accepted（P0、P1、工作空间范围搜索基础版、P2-2 对象级导航、P2-3 五 Profile 双模式五尺寸矩阵已实施；P2-4 Release 未进入；以正文为准） |
 | [0014](0014-game-content-object-registry.md) | 游戏内容对象注册表与关系模型（通用注册表 + 类型扩展 + 语义关系；v101 与 M0 已落地） | Accepted（2026-11-26，v101 迁移与前端 M0 已实现；以正文为准） |
 | [0015](0015-game-content-cross-domain-links.md) | 游戏内容对象跨域关联：对象↔公共事项 / 已登记资源（v104、W1） | Accepted（2026-11-27，用户指示开始 W1；v104、对象详情入口与真实桌面闭环已完成） |
+| [0016](0016-game-content-design-forms.md) | 游戏内容对象三态与机制参数化设计表单（v105、W2） | Accepted（2026-11-27，用户指示继续任务；v105、三态/参数保存与真实桌面闭环已完成） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
@@ -61,7 +62,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 
 ### 战略草案与正式 ADR 的区分
 
-| | 正式 ADR（0001–0015） | 战略草案（ADR-A01–A12） |
+| | 正式 ADR（0001–0016） | 战略草案（ADR-A01–A12） |
 |---|---|---|
 | 存放 | `docs/adr/00xx-*.md` 独立条目 | 战略文档 §12 表格 |
 | 状态 | 正文标注的 Accepted / Rejected / Superseded（本索引只同步） | Proposed（事实核对已完成，**待产品战略确认**） |

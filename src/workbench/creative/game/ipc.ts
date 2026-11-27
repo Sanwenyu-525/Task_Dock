@@ -11,6 +11,8 @@ import type {
   GameContentDetail,
   GameContentEdge,
   GameContentFields,
+  GameContentDesignStatus,
+  GameContentImplementationStatus,
   GameContentLifecycle,
   GameContentLink,
   GameContentLinkList,
@@ -18,7 +20,9 @@ import type {
   GameContentList,
   GameContentObject,
   GameContentObjectType,
+  GameContentParameterDraft,
   GameContentRelationType,
+  GameContentVerificationStatus,
   GameDetectionReport,
   GameOverviewStats,
   GameProjectFact,
@@ -206,9 +210,14 @@ export function gameContentSave(input: {
   summary?: string | null;
   parentObjectId?: string | null;
   lifecycleStatus?: GameContentLifecycle | null;
+  designStatus?: GameContentDesignStatus | null;
+  implementationStatus?: GameContentImplementationStatus | null;
+  verificationStatus?: GameContentVerificationStatus | null;
   sortOrder?: number | null;
   expectedRevision?: number | null;
   fields?: Partial<GameContentFields>;
+  /** W2：仅 mechanic 提交；省略表示不改，空数组表示清空。 */
+  parameterRows?: GameContentParameterDraft[] | null;
 }) {
   return creativeInvoke<GameContentObject>("game_content_save", {
     input: {
@@ -220,9 +229,13 @@ export function gameContentSave(input: {
       summary: input.summary ?? null,
       parentObjectId: input.parentObjectId ?? null,
       lifecycleStatus: input.lifecycleStatus ?? null,
+      designStatus: input.designStatus ?? null,
+      implementationStatus: input.implementationStatus ?? null,
+      verificationStatus: input.verificationStatus ?? null,
       sortOrder: input.sortOrder ?? null,
       expectedRevision: input.expectedRevision ?? null,
       fields: input.fields ?? {},
+      parameterRows: input.parameterRows ?? null,
     },
   });
 }
