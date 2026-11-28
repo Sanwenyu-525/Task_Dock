@@ -75,6 +75,37 @@
     color: var(--btn-primary-text);
   }
 
+  /* ── 分裂按钮：左侧快捷操作 + 右侧菜单触发，共享一个外轮廓 ──
+     与文件工作区「文件夹」按钮一致；左段只保留左圆角，右段只保留右圆角，
+     中间用 1px 分隔线，不再呈现两个独立按钮。 */
+  .split-btn {
+    display: inline-flex;
+    align-items: stretch;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .split-btn__main {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    border-inline-end: 0;
+  }
+
+  .split-btn__caret {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    padding-inline: var(--space-2);
+    border-inline-start: 1px solid var(--btn-secondary-border);
+  }
+
+  .split-btn--primary .split-btn__caret {
+    border-inline-start-color: color-mix(
+      in srgb,
+      var(--btn-primary-text) 18%,
+      transparent
+    );
+  }
+
   .btn.danger {
     background: var(--btn-secondary-face);
     border-color: var(--btn-danger-soft-border);

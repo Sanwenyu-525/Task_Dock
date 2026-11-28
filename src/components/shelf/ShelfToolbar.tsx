@@ -6,10 +6,10 @@
 
 import { useRef, useState, type RefObject } from "react";
 import {
-  ChevronDown, ClipboardPaste, CopyCheck, FolderInput, HardDrive, HelpCircle, LayoutGrid, List,
+  ClipboardPaste, CopyCheck, FolderInput, HardDrive, HelpCircle, LayoutGrid, List,
   Loader2, MoreHorizontal, Plus, Send, SlidersHorizontal, Trash2,
 } from "lucide-react";
-import { DropdownMenu, SearchField } from "../ui";
+import { DropdownMenu, SearchField, SplitButton } from "../ui";
 import type { DropdownMenuItem } from "../ui/DropdownMenu";
 import { useUiStore } from "../../store/useUiStore";
 import type { ShelfGroup, ShelfKind } from "../../lib/bridge";
@@ -218,35 +218,20 @@ export default function ShelfToolbar({
   return (
     <div className="shelf-toolbar-wrap">
       <div className="shelf-toolbar">
-        <div className="shelf-add-split">
-          <button
-            type="button"
-            className="btn sm primary shelf-add-main"
-            aria-label="添加文件到暂存架"
-            data-tip="选择文件加入暂存架"
-            onClick={onPickFiles}
-          >
-            <Plus size={14} aria-hidden="true" />
-            <span className="shelf-add-label">添加</span>
-          </button>
-          <DropdownMenu
-            trigger={(props) => (
-              <button
-                {...props}
-                type="button"
-                className="icon-btn sm shelf-add-more"
-                aria-label="更多添加方式"
-                data-tip="更多添加方式"
-              >
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            )}
-            items={addItems}
-            menuLabel="添加到暂存架"
-            placement="bottom-start"
-            menuMinWidth={190}
-          />
-        </div>
+        <SplitButton
+          label="添加"
+          icon={<Plus size={14} aria-hidden="true" />}
+          quickAriaLabel="添加文件到暂存架"
+          quickTip="选择文件加入暂存架"
+          onQuickAction={onPickFiles}
+          menuItems={addItems}
+          menuAriaLabel="更多添加方式"
+          menuLabel="添加到暂存架"
+          menuPlacement="bottom-start"
+          menuMinWidth={190}
+          variant="primary"
+          size="md"
+        />
 
         <button
           type="button"

@@ -21,23 +21,6 @@
   flex-wrap: nowrap;
 }
 
-.shelf-add-split {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: 0 0 auto;
-}
-
-.shelf-add-main {
-  gap: var(--space-1);
-  min-height: var(--control-height);
-  padding-inline: var(--space-3);
-}
-
-.shelf-add-more {
-  flex: 0 0 auto;
-}
-
 /* 搜索框吃掉剩余宽度，窄窗下允许收缩到 0，不换行。 */
 .shelf-toolbar .shelf-search {
   flex: 1 1 120px;
@@ -461,11 +444,11 @@
     padding-inline: var(--space-2-5);
   }
 
-  .shelf-workspace .shelf-add-main {
+  .shelf-workspace .split-btn__main {
     padding-inline: 7px;
   }
 
-  .shelf-workspace .shelf-add-label,
+  .shelf-workspace .split-btn__label,
   .shelf-workspace .shelf-filter-btn-label {
     display: none;
   }

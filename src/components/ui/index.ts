@@ -10,6 +10,12 @@ export {
 } from "./radioGroup";
 export { default as Combobox, type ComboboxProps } from "./Combobox";
 export { default as DropdownMenu, type DropdownMenuItem, type DropdownMenuProps } from "./DropdownMenu";
+export {
+  default as SplitButton,
+  type SplitButtonProps,
+  type SplitButtonSize,
+  type SplitButtonVariant,
+} from "./SplitButton";
 export { default as Popover, type PopoverProps } from "./Popover";
 export { default as DateTimePicker, type DateTimePickerProps } from "./DateTimePicker";
 export { default as DatePicker, type DatePickerProps } from "./DatePicker";

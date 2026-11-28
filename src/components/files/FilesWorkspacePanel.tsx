@@ -56,6 +56,7 @@ import {
 } from "lucide-react";
 
 import DropdownMenu, { type DropdownMenuItem } from "../ui/DropdownMenu";
+import SplitButton from "../ui/SplitButton";
 import PointerMenu from "../ui/PointerMenu";
 import { centerPopupInViewport } from "../ui/positioning";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
@@ -2483,52 +2484,38 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           {/* 文件操作组：打开文件夹 / 加入工作篮 / 撤销 / 重做 */}
           <div className="fw-toolbar-group fw-toolbar-group--files">
           {/* 主操作：系统文件夹选择器 → 当前窗格新标签 */}
-          <div className="fw-split-btn">
-            <button
-              type="button"
-              className="btn sm fw-open-btn"
-              disabled={pickBusy}
-              onClick={() => void browseFolder(activePaneId, "newTab")}
-            >
-              <FolderPlus size={13} aria-hidden="true" />
-              {t("fw.toolbar.addFolder")}
-            </button>
-            <DropdownMenu
-              menuLabel={t("fw.toolbar.openMode")}
-              placement="bottom-start"
-              trigger={({ ref, expanded, onClick, onKeyDown }) => (
-                <button
-                  ref={ref}
-                  type="button"
-                  className="btn sm fw-open-caret"
-                  aria-haspopup="menu"
-                  aria-expanded={expanded}
-                  aria-label={t("fw.toolbar.openMode")}
-                  onClick={onClick}
-                  onKeyDown={onKeyDown}
-                >
-                  <ChevronDown size={13} aria-hidden="true" />
-                </button>
-              )}
-              items={[
-                { key: "replace", label: t("fw.openMode.replace"), onSelect: () => void browseFolder(activePaneId, "replace") },
-                { key: "left", label: t("fw.openMode.left"), onSelect: () => void browseFolder(activePaneId, "left") },
-                { key: "right", label: t("fw.openMode.right"), onSelect: () => void browseFolder(activePaneId, "right") },
-                { key: "top", label: t("fw.openMode.top"), onSelect: () => void browseFolder(activePaneId, "top") },
-                { key: "bottom", label: t("fw.openMode.bottom"), onSelect: () => void browseFolder(activePaneId, "bottom") },
-                { key: "sep", separator: true },
-                {
-                  key: "path",
-                  label: t("fw.openMode.byPath"),
-                  onSelect: () => {
-                    setFolderPath("");
-                    setPickError(null);
-                    setOpenFolder({ paneId: activePaneId, mode: "newTab" });
-                  },
+          {/* 主操作：系统文件夹选择器 → 当前窗格新标签；右侧菜单切换打开方式。
+              统一使用全局 SplitButton，与其它工具栏的主操作 + 更多菜单保持同构。 */}
+          <SplitButton
+            label={t("fw.toolbar.addFolder")}
+            icon={<FolderPlus size={13} aria-hidden="true" />}
+            quickAriaLabel={t("fw.toolbar.addFolder")}
+            quickTip={t("fw.toolbar.addFolder")}
+            onQuickAction={() => void browseFolder(activePaneId, "newTab")}
+            disabled={pickBusy}
+            menuItems={[
+              { key: "replace", label: t("fw.openMode.replace"), onSelect: () => void browseFolder(activePaneId, "replace") },
+              { key: "left", label: t("fw.openMode.left"), onSelect: () => void browseFolder(activePaneId, "left") },
+              { key: "right", label: t("fw.openMode.right"), onSelect: () => void browseFolder(activePaneId, "right") },
+              { key: "top", label: t("fw.openMode.top"), onSelect: () => void browseFolder(activePaneId, "top") },
+              { key: "bottom", label: t("fw.openMode.bottom"), onSelect: () => void browseFolder(activePaneId, "bottom") },
+              { key: "sep", separator: true },
+              {
+                key: "path",
+                label: t("fw.openMode.byPath"),
+                onSelect: () => {
+                  setFolderPath("");
+                  setPickError(null);
+                  setOpenFolder({ paneId: activePaneId, mode: "newTab" });
                 },
-              ]}
-            />
-          </div>
+              },
+            ]}
+            menuAriaLabel={t("fw.toolbar.openMode")}
+            menuLabel={t("fw.toolbar.openMode")}
+            menuTip={t("fw.toolbar.openMode")}
+            menuPlacement="bottom-start"
+            labelClassName="fw-btn-label"
+          />
 
           {/* 跨模块入口：把当前选中项作为引用加入工作篮，不复制文件。 */}
           <button

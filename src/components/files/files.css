@@ -1812,24 +1812,6 @@ html[data-theme="light"] .fw-root {
   border-left: 1px solid var(--fw-border-subtle);
 }
 
-.fw-split-btn {
-  display: inline-flex;
-  align-items: stretch;
-}
-
-.fw-split-btn .fw-open-btn {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.fw-open-caret {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  padding-left: 5px;
-  padding-right: 5px;
-  border-left: none;
-}
-
 /* 布局编辑提示条：只在编辑模式出现，退出即收起（不长期占空间）。 */
 .fw-edit-banner {
   flex: 0 0 auto;
