@@ -144,13 +144,21 @@ function readFromIndex(file) {
 }
 
 function listStagedCss() {
-  const out = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "--", "src/**/*.css"]);
-  return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const out = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
+  return pickCss(out);
 }
 
 function listAllCss() {
-  const out = git(["ls-files", "-c", "-o", "--exclude-standard", "--", "src/**/*.css"]);
-  return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const out = git(["ls-files", "-c", "-o", "--exclude-standard"]);
+  return pickCss(out);
+}
+
+/** 过滤出 src 下的 CSS：先列全部改动再按后缀筛，避免路径通配漏掉 src 根级文件。 */
+function pickCss(output) {
+  return output
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s.startsWith("src/") && s.endsWith(".css"));
 }
 
 function parseArgs(argv) {
