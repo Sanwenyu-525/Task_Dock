@@ -472,3 +472,24 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - `npx vite build ✓ 14.43s`；通用项目概览、`?projects=empty` 空态、`?dev=1&module=overview` 开发页头三张截图复核（`shots-split/wb-{general-overview-after-header,project-empty-light,dev-overview-after-header}.png`）：页头副标题、徽标、目标/工作目录、导航与布局入口位置一致。
 
 **未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
+
+## 9.8 400/320 窄窗响应式修复与真机复验（2026-11-28 续）
+
+范围：开发工作空间七个模块页（概览 / 开发事项 / 仓库与风险 / Agent 接续 / 构建与验收 / 任务关联 / 设置）。只改 `src/workbench/creative/development/d1.css` 的响应式与溢出规则，不移动组件、不改状态/IPC/导航/数据语义。
+
+**改动**
+- 980px 以下：`.d1-cols-12` 的 6/3/3 分栏统一跨满 12 列，避免概览三张卡被压到 57–90px、标题逐字竖排；事项详情抽屉由 `align-self: flex-start` 改为占满内容宽。
+- 480px 以下：五指标卡改单列、视图切换允许换行且按钮不断字；页头标题与状态徽标改纵向排列，目标/工作目录允许换行；说明条、卡片底部操作区与表格各自换行/横向滚动，避免把整页撑宽。
+- 设置页沿用的旧网格在 480px 以下重排：仓库行由五列改为「图标 + 内容」两列，分支/状态/打开目录落到内容列；成员行两列并隐藏桌面表头；配置/安全行单列；仓库卡标题与操作区分行。相关规则放在基础桌面网格之后，避免同优先级被后续声明覆盖。
+- 长 Windows 路径、台账根与不可断标识符按需 `overflow-wrap: anywhere`；`.d1-table` 自身横向滚动，不产生页面级横向滚动条。
+
+**验证**
+- `npx tsc --noEmit`：0 报错。
+- `npx vitest run src/workbench/creative/development/development.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx`：41/41 + 44/44 = **85/85**。
+- `npx vite build`：通过（最后一次 12.51s，仅既有 chunk 体积提示）。
+- 预览 400/320 浅色七页：修复后 `mainSW == mainW`（400 为 286，320 为 206），`tab-content-workspace.scrollWidth == clientWidth`，无页面级横向滚动。修复前 400 概览 507、Agent 397、构建 597、设置 377，320 概览 282、事项 258、设置 225。证据：`tmp/acceptance/dev-workspace-prototypes/narrow/d1-{module}-{400,320}-final.png`、`d1-settings-{400,320}-repo-final.png`、`d1-settings-{400,320}-dark-final.png`。
+- 真机 Dev 实例（新提交 `b13bf99`，构建标识 `b13bf99 · debug`，数据目录 `tmp/debug/dev-head`）：把工作空间窗口分别缩到 400×760 与 320×760（Win32 / CDP 窗口尺寸，DPR 1.25），七页均为 `mainSW == mainW`；主内容 400 宽为 276/286，320 宽为 196/206，无页面级横向滚动条；项目「D1 真机验收」、已关联仓库与事项「真机验收事项 A」在重启后保留。证据：`native-narrow-{overview,items,git,agents,builds,links,settings}-{400,320}-fixed.png`、`native-narrow-settings-repo-320-fixed.png`、`native-narrow-items-toolbar-320-fixed.png`。
+- 真机交互复核：400 宽项目名完整显示、徽标横向；320 宽指标单列、视图切换 2×2、筛选纵排、设置仓库行与操作按钮按内容列排布。320 项目名因可用标题宽约 127px 仍按原规则省略号截断（`D1 真机…`），不是竖排。
+
+**未覆盖**：480–980 中间档逐像素走查；320/400 以外的 DPI；深色主题真机截图（预览已验）；另一套视觉预设/材质；Release 安装包与性能。
+
