@@ -7,8 +7,8 @@
 //!
 //! 矩阵（✓ = 必须 import）：
 //! | 入口           | base | themes | flat | tokens | ui | components | pages | 专用样式 |
-//! | 主窗           |  ✓   |   ✓    |  ✓   |   ✓    | ✓  |     ✓      |   ✓   | workbench/global-search/resource |
-//! | 工作台         |  ✓   |   ✓    |  ✓   |   ✓    | ✓  |     ✓      |   ✓   | workspace/workbench/global-search/resource |
+//! | 主窗           |  ✓   |   ✓    |  ✓   |   ✓    | ✓  |     ✓      |   ✓   | workbench/global-search/resource/resizer |
+//! | 工作台         |  ✓   |   ✓    |  ✓   |   ✓    | ✓  |     ✓      |   ✓   | workspace/workbench/global-search/resource/resizer |
 //! | 捕获           |  –   |   ✓    |  ✓   |   ✓    | ✓  |     –      |   –   | styles-capture |
 //! | 通知           |  –   |   ✓    |  ✓   |   ✓    | ✓  |     –      |   –   | styles-notifications |
 //! | 投屏工具栏     |  –   |   ✓    |  ✓   |   ✓    | ✓  |     –      |   –   | projection-controls |
@@ -43,15 +43,20 @@ const ENTRIES: EntrySpec[] = [
       "styles-flat.css",
       "styles-tokens.css",
       "styles-ui.css",
+      "styles-resource.css",
       "styles-components.css",
       "styles-pages.css",
+      "styles-resizer.css",
     ],
     order: [
       ["styles.css", "styles-themes.css"],
       ["styles-themes.css", "styles-flat.css"],
       ["styles-flat.css", "styles-tokens.css"],
       ["styles-tokens.css", "styles-ui.css"],
+      ["styles-ui.css", "styles-resource.css"],
+      ["styles-resource.css", "styles-components.css"],
       ["styles-components.css", "styles-pages.css"],
+      ["styles-pages.css", "styles-resizer.css"],
     ],
   },
   {
@@ -63,15 +68,20 @@ const ENTRIES: EntrySpec[] = [
       "styles-flat.css",
       "styles-tokens.css",
       "styles-ui.css",
+      "styles-resource.css",
       "styles-components.css",
       "styles-pages.css",
+      "styles-resizer.css",
     ],
     order: [
       ["styles.css", "styles-themes.css"],
       ["styles-themes.css", "styles-flat.css"],
       ["styles-flat.css", "styles-tokens.css"],
       ["styles-tokens.css", "styles-ui.css"],
+      ["styles-ui.css", "styles-resource.css"],
+      ["styles-resource.css", "styles-components.css"],
       ["styles-components.css", "styles-pages.css"],
+      ["styles-pages.css", "styles-resizer.css"],
     ],
   },
   {

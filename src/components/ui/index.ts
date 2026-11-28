@@ -2,7 +2,7 @@
 //! 全部由 Token（--menu-* / --dialog-* / --control-*）驱动。
 
 export { default as Select, type SelectOption, type SelectProps } from "./Select";
-export { default as EmptyState } from "./EmptyState";
+export { default as EmptyState, type EmptyStateProps } from "./EmptyState";
 export {
   useRovingRadioGroup,
   radioTabIndex,

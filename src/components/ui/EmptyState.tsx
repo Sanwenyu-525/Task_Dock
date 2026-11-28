@@ -10,7 +10,7 @@
 
 import type { ReactNode } from "react";
 
-interface EmptyStateProps {
+export interface EmptyStateProps {
   /** 可选：只有一句说明、没有独立标题的空态可省略。 */
   title?: string;
   hint?: ReactNode;

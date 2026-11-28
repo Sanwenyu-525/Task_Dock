@@ -111,10 +111,11 @@ flowchart TD
 
 ## 9. 本轮登记的待处置项（不擅自修改）
 
-| 级别 | 事项 | 建议处置 |
+| 状态 | 事项 | 处置 |
 |---|---|---|
+| 已完成 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required 与顺序断言（`ui → resource → components → pages → resizer`） |
+| 已完成 2026-11-28 | `EmptyStateProps` 未导出 | 已补 `export interface` 并从 `ui/index.ts` 导出，无行为变化 |
 | P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
-| P2 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 在 `styles-entry-contract.test.ts` 的 required 列表补两项（需确认小窗口是否也要 resizer） |
 | P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface-2` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名 |
 | P2 | 业务 CSS 448 处 hex、57 处裸 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
 | P2 | `ProjectHubPanel.tsx` 3 处原生 `<select>` | 迁移到 `Select` / `Combobox` |
@@ -188,3 +189,4 @@ flowchart TD
 ## 14. 变更记录
 
 - 2026-11-28：建立本文；固化新增页面/组件/CSS/Token/WebView 流程、九条禁止项与例外、守卫命令、评审清单、多 Agent 写域与废弃策略；登记 9 项待处置事项（均未在源码中修改）。
+- 2026-11-28（后续）：完成其中两项低成本项——入口契约补锁 resource/resizer、`EmptyStateProps` 导出；其余待立项。

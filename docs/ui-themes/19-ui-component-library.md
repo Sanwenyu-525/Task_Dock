@@ -62,7 +62,7 @@ flowchart TD
 | | `SectionNavigation` | ✓ | `SectionNavigationProps` + `SectionNavItem` | — |
 | | `useTabStrip` | ✓ | `TabStripHandle` / `TabStripOptions` / `TabStripPillProps` / `TabStripVariant` | Hook |
 | 状态/结构 | `StatusBadge` | ✓ | `StatusBadgeProps` + `StatusTone` | — |
-| | `EmptyState` | ✓ | ✗（`EmptyStateProps` 为文件内 interface，未导出） | 见 §5 规范 |
+| | `EmptyState` | ✓ | ✓ `EmptyStateProps`（2026-11-28 补导出） | 见 §5 规范 |
 | | `CollapsibleSection` | ✓ | `CollapsibleSectionProps` | — |
 | 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | — |
 | | `PointerClickIcon` | ✓ | `PointerClickIconProps` | 仅导航注册表使用 |
@@ -274,7 +274,7 @@ flowchart TD
 
 ### 5.2 Props 类型
 
-1. 公共组件必须导出 `XxxProps`；当前 `EmptyStateProps` 未导出，属既有缺口，修改该文件时顺手补导出（不改行为）。
+1. 公共组件必须导出 `XxxProps`；`EmptyStateProps` 已于 2026-11-28 补 `export` 并从 `ui/index.ts` 导出，其余组件维持同级约定。
 2. 泛型组件（`Select<T>` / `Combobox<T>` / `SectionTabs<T>`）必须把 `T extends string` 传给 item 类型与回调。
 3. 新增 prop 必须有默认值并保持旧调用行为；破坏性改名走「旧 prop 标记 `@deprecated` + 新 prop 双写一个版本」再删除（示例：`matchWidth` → `widthMode`）。
 4. 不允许把业务状态枚举塞进基元 Props（如 `tone` 只能取五种语义 tone，业务状态映射在业务层）。
@@ -317,3 +317,4 @@ flowchart TD
 ## 7. 变更记录
 
 - 2026-11-28：建立本文；核实 22 个组件文件 / 20 个统一导出 + 5 个 Hook、Props 实际字段、使用热度、4 类重复/遗留实现与 6 个测试缺口；登记 4 处旧文档与源码差异。
+- 2026-11-28（后续）：补导出 `EmptyStateProps`，§2 矩阵与 §5.2 同步。

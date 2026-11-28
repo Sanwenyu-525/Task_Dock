@@ -213,7 +213,7 @@ flowchart LR
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
 | P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
-| P2 | 入口契约测试未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` required 列表 | 两者被移除不会导致测试失败，只会视觉回归 |
+| P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`），移除或调序会直接失败 |
 | P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
 | P2 | 页面私有颜色 Token 与 v1.0 语义并存（如 `--clip-detail-face` 固定白/深值） | `styles.css` L19 / L196 | 见 [14 §25](14-enterprise-design-system.md) 迁移清单 |
 | P3 | `styles.css` 内含一段顶层 `@layer ui`（历史卡 hover），文件与层不是一一对应 | `styles.css` L2591–2599 | 属有意修正，阅读时勿误判 |
@@ -226,7 +226,7 @@ flowchart LR
 
 | 测试 | 保护什么 | 方式 |
 |---|---|---|
-| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确 | 读入口源码字符串（`toContain` + `indexOf`） |
+| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确（含 resource / resizer） | 读入口源码字符串（`toContain` + `indexOf`） |
 | `src/styles-entry-scope.test.ts` | 裸根选择器不得声明布局属性；tab-hint 规则必须带页面作用域 | 解析 CSS 规则（结构级断言） |
 | `src/styles-themes.test.ts`（61.9KB，最大） | 四套预设变量同名同层、深色不沿用浅色底、菜单/弹窗面不透明、玻璃约束、选中态、焦点环、输入光标、组件层不接管内嵌输入 | 读 CSS 文本 + 变量解析 |
 | `src/styles-flat.test.ts` | 入口加载、flat 层序、圆角/描边/阴影独立 Token、旧材质选择器不再写内高光、560 窄窗边界 | 文本 + 结构断言 |
@@ -241,3 +241,4 @@ flowchart LR
 ## 13. 变更记录
 
 - 2026-11-28：建立本文；确认 layer 追加顺序、六入口导入链、动态 chunk 归位规则、resizer/resource 隔离与守卫覆盖；登记 6 项已知风险。
+- 2026-11-28（后续）：补齐入口契约对 `styles-resource.css` / `styles-resizer.css` 的存在与顺序断言，17 §11 首条与 §12 已同步。
