@@ -522,6 +522,29 @@ fn ensure_worldview(conn: &Connection, project_id: &str, id: &str) -> AppResult<
     }
 }
 
+/// role='worldview_history' 的语义校验：目标必须是 kind='event' 的世界观历史事件。
+/// 调用前已由 `ensure_worldview` 确认条目存在且同项目；此处只区分 kind 不匹配，
+/// 错误文案与「条目不存在 / 跨项目」分开。
+fn ensure_worldview_history_event(
+    conn: &Connection,
+    project_id: &str,
+    id: &str,
+) -> AppResult<()> {
+    let kind: Option<String> = conn
+        .query_row(
+            "SELECT kind FROM novel_worldview_entries WHERE id = ?1 AND project_id = ?2",
+            params![id, project_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match kind {
+        Some(kind) if kind == "event" => Ok(()),
+        _ => Err(AppError::Validation(
+            "role='worldview_history' 只能关联世界观历史事件（kind=event）".into(),
+        )),
+    }
+}
+
 fn ensure_location(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
     let exists: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM novel_worldview_entries
@@ -1237,7 +1260,17 @@ pub fn timeline_event_links_set_impl(
             let entity_id = validate_text(&draft.entity_id, "关联对象", 120, false)?;
             match entity_type.as_str() {
                 "character" => ensure_character(conn, &project_id, &entity_id)?,
-                "worldview" => ensure_worldview(conn, &project_id, &entity_id)?,
+                "worldview" => {
+                    ensure_worldview(conn, &project_id, &entity_id)?;
+                    // worldview 保持通用关联：地点/势力/物品/能力/历史事件均可挂到事件上。
+                    // 仅当 role 经 trim 后精确等于 "worldview_history"（大小写敏感，不做
+                    // 大小写归一，因此 "WORLDVIEW_HISTORY" 等变体不命中本规则）时，才要求
+                    // 目标 kind='event'；其余 role（空串、其它字面量及历史旧值）一律按通用
+                    // 规则放行，本轮不新增禁止项。
+                    if draft.role.trim() == "worldview_history" {
+                        ensure_worldview_history_event(conn, &project_id, &entity_id)?;
+                    }
+                }
                 "plotline" => ensure_plotline(conn, &project_id, &entity_id)?,
                 "outline_node" => ensure_outline_node(conn, &project_id, &entity_id)?,
                 _ => unreachable!(),
@@ -2028,13 +2061,17 @@ mod tests {
     }
 
     fn insert_location(db: &Db, project_id: &str, id: &str, name: &str) {
+        insert_worldview(db, project_id, id, "location", name);
+    }
+
+    fn insert_worldview(db: &Db, project_id: &str, id: &str, kind: &str, name: &str) {
         let now = now_iso();
         db.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO novel_worldview_entries
                     (id, project_id, kind, name, description, tags, sort_order, created_at, updated_at)
-                 VALUES (?1, ?2, 'location', ?3, '', '[]', 0, ?4, ?4)",
-                params![id, project_id, name, now],
+                 VALUES (?1, ?2, ?3, ?4, '', '[]', 0, ?5, ?5)",
+                params![id, project_id, kind, name, now],
             )?;
             Ok::<_, AppError>(())
         })
@@ -2332,6 +2369,177 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    fn worldview_link(entity_id: &str, role: &str) -> NovelEventLinkDraft {
+        NovelEventLinkDraft {
+            entity_type: "worldview".into(),
+            entity_id: entity_id.into(),
+            role: role.into(),
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn event_links_worldview_generic_relation_accepts_all_kinds() {
+        let db = memdb();
+        let project = novel_project(&db, "小说 A");
+        let event =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("宴会", "absolute"))
+                .unwrap();
+        insert_worldview(&db, &project.id, "loc-1", "location", "旧城");
+        insert_worldview(&db, &project.id, "fac-1", "faction", "联盟");
+        insert_worldview(&db, &project.id, "item-1", "item", "密信");
+        insert_worldview(&db, &project.id, "abil-1", "ability", "控水");
+
+        let links = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![
+                worldview_link("loc-1", ""),
+                worldview_link("fac-1", ""),
+                worldview_link("item-1", ""),
+                worldview_link("abil-1", ""),
+            ],
+        )
+        .unwrap();
+        assert_eq!(links.len(), 4);
+        // 通用关联的 role 原样落库（空串），kind 不参与放行判断。
+        assert!(links.iter().all(|l| l.role.is_empty()));
+    }
+
+    #[test]
+    fn event_links_worldview_history_role_requires_event_kind() {
+        let db = memdb();
+        let project = novel_project(&db, "小说 A");
+        let event =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("宴会", "absolute"))
+                .unwrap();
+        insert_worldview(&db, &project.id, "loc-1", "location", "旧城");
+        insert_worldview(&db, &project.id, "ev-1", "event", "开国之战");
+
+        // history → location：拒绝，错误类型为 Validation，文案含 worldview_history。
+        let err = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("loc-1", "worldview_history")],
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        assert!(err.user_message().contains("worldview_history"));
+
+        // history → event：通过。
+        let links = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("ev-1", "worldview_history")],
+        )
+        .unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].role, "worldview_history");
+
+        // 前后空白经 trim 后按 history 生效：带空白 → event 通过；→ location 拒绝。
+        let trimmed = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("ev-1", " worldview_history ")],
+        )
+        .unwrap();
+        assert_eq!(trimmed[0].role, "worldview_history");
+
+        let err = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("loc-1", " worldview_history ")],
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        assert!(err.user_message().contains("worldview_history"));
+
+        // 大小写敏感：大写变体不命中 history 规则，走通用规则，可挂 location。
+        let upper = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("loc-1", "WORLDVIEW_HISTORY")],
+        )
+        .unwrap();
+        assert_eq!(upper.len(), 1);
+        assert_eq!(upper[0].role, "WORLDVIEW_HISTORY");
+    }
+
+    #[test]
+    fn event_links_legacy_empty_role_row_is_readable_and_unlinkable() {
+        let db = memdb();
+        let project = novel_project(&db, "小说 A");
+        let event =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("宴会", "absolute"))
+                .unwrap();
+        insert_worldview(&db, &project.id, "loc-1", "location", "旧城");
+
+        // 模拟旧数据：不经 set 校验路径，直接落一行 role='' 的 link。
+        let now = now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO novel_timeline_event_links
+                    (id, project_id, event_id, entity_type, entity_id, role, note, created_at)
+                 VALUES (?1, ?2, ?3, 'worldview', 'loc-1', '', '', ?4)",
+                params![uuid::Uuid::new_v4().to_string(), project.id, event.id, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        // 读取路径不变：旧空 role 行照常返回。
+        let snapshot = timeline_snapshot_impl(&db, &project.id).unwrap();
+        assert_eq!(snapshot.event_links.len(), 1);
+        assert_eq!(snapshot.event_links[0].role, "");
+
+        // set 先清后插：空列表解绑成功，旧行被清除。
+        let cleared =
+            timeline_event_links_set_impl(&db, &project.id, &event.id, vec![]).unwrap();
+        assert!(cleared.is_empty());
+        assert!(timeline_snapshot_impl(&db, &project.id)
+            .unwrap()
+            .event_links
+            .is_empty());
+
+        // 替换为新关联仍成功。
+        let replaced = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("loc-1", "")],
+        )
+        .unwrap();
+        assert_eq!(replaced.len(), 1);
+    }
+
+    #[test]
+    fn event_links_worldview_rejects_entry_from_other_project() {
+        let db = memdb();
+        let project = novel_project(&db, "小说 A");
+        let other = novel_project(&db, "小说 B");
+        let event =
+            timeline_event_save_impl(&db, &project.id, None, event_draft("宴会", "absolute"))
+                .unwrap();
+        insert_worldview(&db, &other.id, "loc-1", "location", "同名旧城");
+
+        // 先过 ensure_worldview（存在/同项目）：跨项目条目在此拒绝，不进入 kind 校验。
+        let err = timeline_event_links_set_impl(
+            &db,
+            &project.id,
+            &event.id,
+            vec![worldview_link("loc-1", "worldview_history")],
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+        assert!(err.user_message().contains("世界观条目"));
     }
 
     #[test]

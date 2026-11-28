@@ -7,11 +7,23 @@
 //! - 边 2「人物关系」：NovelCharacterRelation 的 from→to，边标签取 RELATION_TYPE_LABELS。
 //! - 事件参与方、物品持有流转、地点归属、规则适用、因果影响等边本地无字段：不画、不计数。
 //!
-//! ## 分页与截断口径（P1-B）
+//! ## 分页与截断口径（P1-B / P2-1）
 //! - 人物 / 世界观各自分页加载：首屏 `limit=200, offset=0`；「加载更多子图」按已加载条数作
 //!   offset 追加下一页，不做无上限全量加载。
+//! - 首屏与分页使用各自独立代次：项目切换/重载递增首屏代次并作废旧首屏与旧分页在途响应，
+//!   同时复位分页忙碌态；分页请求不递增首屏代次。分页失败保留已加载人物/条目与图谱，
+//!   仅展示局部错误与重试，重试按当前已加载条数继续 offset。
 //! - `total` 为服务端口径（不再被 200 截断）；面板同时展示「已加载」与「后端 total」，
 //!   截断时明确标注当前为已加载子图，路径与计数不代表全量。
+//!
+//! ## 已知风险（P2-1）
+//! - 人物关系 `novelCharacterRelationList` 本轮仍为**全量快照、不分页**：图谱关系边受其影响，
+//!   一旦关系总量增大需同步分页口径；本面板不在 UI 上把它冒充分页数据。
+//!
+//! ## 同名势力歧义口径（P2-2）
+//! - faction 匹配先按 `name.trim()` 规范化分组统计：仅当名称唯一（1 条条目）才生成成员边；
+//!   多个同名（不同 id）时**不生成**该名称的成员边并在面板提示歧义，不取「第一个/最后一个」兜底。
+//! - 长期建议在数据层面对 faction 名称加唯一约束并提供归属消歧；本期不新增唯一约束、不做迁移。
 //!
 //! 本面板全部为只读 IPC；归档项目仅展示归档只读说明，不提供任何写入口。
 
@@ -217,6 +229,8 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** 分页局部错误：失败时保留已加载人物/条目与图谱，仅在分页区展示错误与重试。 */
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [reloadCounter, setReloadCounter] = useState(0);
 
   const [view, setView] = useState<GraphView>("graph");
@@ -234,7 +248,10 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   const [refsError, setRefsError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  /** 首屏代次：项目切换/重载递增，作废旧首屏在途响应。 */
   const listSeqRef = useRef(0);
+  /** 分页代次：与首屏独立；首屏重载/切项目时作废旧分页在途响应并复位忙碌态。 */
+  const moreSeqRef = useRef(0);
   const refsSeqRef = useRef(0);
 
   useEffect(() => {
@@ -247,6 +264,11 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   // ── 主数据加载：人物 + 世界观 + 人物关系，seq token 防切项目/在途串数据 ──
   useEffect(() => {
     const token = ++listSeqRef.current;
+    // 首屏刷新/切项目：作废旧分页在途响应，复位分页忙碌态与分页错误，
+    // 避免被作废分页请求的 finally 漏写导致「加载更多」按钮永久禁用。
+    moreSeqRef.current += 1;
+    setLoadingMore(false);
+    setMoreError(null);
     setLoading(true);
     setLoadError(null);
     Promise.all([
@@ -280,9 +302,12 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   }, [projectId, reloadCounter]);
 
   // ── 加载更多子图：仅对仍 truncated 的集合按已加载条数作 offset 追加下一页 ──
+  // 分页请求使用独立代次，不递增首屏代次；首屏在途期间禁止追加。
   const loadMore = useCallback(async () => {
-    const token = ++listSeqRef.current;
+    if (loading || loadingMore) return;
+    const token = ++moreSeqRef.current;
     setLoadingMore(true);
+    setMoreError(null);
     const tasks: Array<Promise<unknown>> = [];
     if (charactersTruncated) {
       tasks.push(
@@ -294,16 +319,24 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         novelWorldviewList(projectId, null, null, { limit: PAGE_LIMIT, offset: entries.length }),
       );
     }
+    if (tasks.length === 0) {
+      setLoadingMore(false);
+      return;
+    }
     try {
       const results = await Promise.all(tasks);
-      if (!mountedRef.current || token !== listSeqRef.current) return;
+      if (!mountedRef.current || token !== moreSeqRef.current) return;
       let cursor = 0;
       if (charactersTruncated) {
         const result = results[cursor++] as Awaited<
           ReturnType<typeof novelCharacterList>
         >;
         const list = result.characters ?? [];
-        setCharacters((prev) => [...prev, ...list]);
+        // 按 id 去重追加：同 id 人物不重复入图。
+        setCharacters((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...list.filter((item) => !seen.has(item.id))];
+        });
         setCharactersTotal(result.total ?? characters.length + list.length);
         setCharactersTruncated(result.truncated ?? false);
       }
@@ -312,17 +345,30 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
           ReturnType<typeof novelWorldviewList>
         >;
         const list = result.entries ?? [];
-        setEntries((prev) => [...prev, ...list]);
+        // 按 id 去重追加：同 id 条目不重复入图。
+        setEntries((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...list.filter((item) => !seen.has(item.id))];
+        });
         setEntriesTotal(result.total ?? entries.length + list.length);
         setEntriesTruncated(result.truncated ?? false);
       }
     } catch (error) {
-      if (!mountedRef.current || token !== listSeqRef.current) return;
-      setLoadError(errorText(error));
+      if (!mountedRef.current || token !== moreSeqRef.current) return;
+      // 分页失败：保留已加载人物/条目与图谱，仅记录局部错误；重试按当前已加载条数继续 offset。
+      setMoreError(errorText(error));
     } finally {
-      if (mountedRef.current && token === listSeqRef.current) setLoadingMore(false);
+      if (mountedRef.current && token === moreSeqRef.current) setLoadingMore(false);
     }
-  }, [projectId, charactersTruncated, entriesTruncated, characters.length, entries.length]);
+  }, [
+    projectId,
+    loading,
+    loadingMore,
+    charactersTruncated,
+    entriesTruncated,
+    characters.length,
+    entries.length,
+  ]);
 
   // ── 派生：节点 ──────────────────────────────────────────────────────
   const nodes = useMemo<GraphNode[]>(() => {
@@ -353,24 +399,49 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
 
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
+  // ── 同名势力歧义：按 trim 后名称分组；多个同名时归属无法唯一确定，跳过成员边 ──
+  const ambiguousFactions = useMemo(() => {
+    const groups = new Map<string, NovelWorldviewEntry[]>();
+    for (const entry of entries) {
+      if (entry.kind !== "faction") continue;
+      const name = entry.name.trim();
+      if (!name) continue;
+      const list = groups.get(name) ?? [];
+      list.push(entry);
+      groups.set(name, list);
+    }
+    return Array.from(groups.entries())
+      .filter(([, group]) => group.length > 1)
+      .map(([name, group]) => ({ name, count: group.length }));
+  }, [entries]);
+
   // ── 派生：边（只允许 faction 精确匹配 + relation 两类） ─────────────────
   const edges = useMemo<GraphEdge[]>(() => {
-    const factionByName = new Map(
-      entries
-        .filter((entry) => entry.kind === "faction")
-        .map((entry) => [entry.name.trim(), entry.id]),
-    );
+    const factionGroups = new Map<string, NovelWorldviewEntry[]>();
+    for (const entry of entries) {
+      if (entry.kind !== "faction") continue;
+      const name = entry.name.trim();
+      if (!name) continue;
+      const list = factionGroups.get(name) ?? [];
+      list.push(entry);
+      factionGroups.set(name, list);
+    }
+    // 仅名称唯一（1 条条目）才取该条目挂成员边；多个同名不取首/末兜底，成员边跳过。
+    const uniqueFactionByName = new Map<string, NovelWorldviewEntry>();
+    for (const [name, group] of factionGroups) {
+      if (group.length === 1) uniqueFactionByName.set(name, group[0]);
+    }
     const membership: GraphEdge[] = characters.flatMap((character) => {
       const factionName = character.faction.trim();
       if (!factionName) return [];
-      const factionId = factionByName.get(factionName);
-      if (!factionId) return [];
+      const faction = uniqueFactionByName.get(factionName);
+      if (!faction) return [];
       return [
         {
-          id: `faction:${character.id}:${factionId}`,
+          id: `faction:${character.id}:${faction.id}`,
           source: "faction" as const,
           from: character.id,
-          to: factionId,
+          to: faction.id,
           label: "所属/成员",
         },
       ];
@@ -388,7 +459,15 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         label: RELATION_TYPE_LABELS[relation.relationType] ?? "其他",
         relationType: relation.relationType,
       }));
-    return [...membership, ...relationEdges];
+    // 按边 id 去重：同 id 边不重复入图。
+    const seenEdgeIds = new Set<string>();
+    const uniqueEdges: GraphEdge[] = [];
+    for (const edge of [...membership, ...relationEdges]) {
+      if (seenEdgeIds.has(edge.id)) continue;
+      seenEdgeIds.add(edge.id);
+      uniqueEdges.push(edge);
+    }
+    return uniqueEdges;
   }, [characters, entries, relations, nodeById]);
 
   // ── 计数（已加载口径；后端 total 单独展示，不互相顶替） ────────────────
@@ -555,6 +634,20 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         {`当前为已加载子图（人物 ${characters.length} / 共 ${charactersTotal}，设定 ${entries.length} / 共 ${entriesTotal}）${isSubgraph ? "，路径与计数不代表全量。" : "。"}`}
       </div>
 
+      <p className="novel-meta novel-graph-relation-note">
+        已知风险：人物关系当前为全量快照、不分页，图谱关系边受其影响；人物与设定条目为分页加载。
+      </p>
+
+      {ambiguousFactions.length > 0 ? (
+        <div className="novel-graph-ambiguity" role="status">
+          {ambiguousFactions.map(({ name, count }) => (
+            <p key={name}>
+              {`设定中存在 ${count} 个同名势力『${name}』，所属关系无法唯一确定，已跳过。`}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       {/* ── 左栏：导航 + 关系筛选 ── */}
       <aside className="novel-graph-side" aria-label="关系筛选与模块导航">
         <h2 className="novel-graph-title">设定关系总览</h2>
@@ -649,16 +742,32 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
           </div>
         </header>
 
-        {isSubgraph ? (
+        {isSubgraph || moreError ? (
           <div className="novel-graph-loadmore">
-            <button
-              type="button"
-              className="novel-btn novel-btn-ghost"
-              onClick={loadMore}
-              disabled={loadingMore}
-            >
-              {loadingMore ? "加载中…" : "加载更多子图"}
-            </button>
+            {moreError ? (
+              <>
+                <span className="novel-graph-loadmore-error" role="alert">
+                  {moreError}
+                </span>
+                <button
+                  type="button"
+                  className="novel-btn novel-btn-ghost"
+                  disabled={loadingMore || loading}
+                  onClick={loadMore}
+                >
+                  {loadingMore ? "加载中…" : "加载更多失败，重试"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="novel-btn novel-btn-ghost"
+                disabled={loadingMore || loading}
+                onClick={loadMore}
+              >
+                {loadingMore ? "加载中…" : "加载更多子图"}
+              </button>
+            )}
             <span className="novel-meta">
               {`人物 ${characters.length}/${charactersTotal} · 设定 ${entries.length}/${entriesTotal}`}
             </span>

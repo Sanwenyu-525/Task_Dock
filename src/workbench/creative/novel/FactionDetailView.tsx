@@ -4,7 +4,9 @@
 //! 点编辑交回 WorldviewPanel 切表单，本视图不写表单、不二次反查同一份数据。
 //!
 //! ## 数据诚实口径（与 settingDetailProps.ts 一致，禁止放宽）
-//! - 真实字段：entry.name / description / tags / kind；refs（章节引用）；characters；relations。
+//! - 真实字段：entry.name / description / tags / kind；refs（章节引用）；
+//!   characters（面板已按本势力精确过滤的成员快照）。`entries` 为同类条目已加载窗口，
+//!   本视图不消费；人物关系本轮不加载，视图不得据此显示「0 条关系」。
 //! - 可核对派生：成员 = characters[].faction 与条目名 trim 后精确相等（deriveFactionMembers）；
 //!   关联章节数 = countRefChapters(refs)。
 //! - 本地无字段（简称、所属机构、成立时间、重要性、当前状态、核心特征、近期动态、

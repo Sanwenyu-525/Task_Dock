@@ -200,6 +200,25 @@ describe("同类条目", () => {
   });
 });
 
+describe("同类条目范围口径（P2-4）", () => {
+  it("entriesTotal 205 + truncated：显示已加载 N / 共 205（还有未加载同类条目）", () => {
+    render(
+      <AbilityDetailView
+        {...makeProps({ entriesTotal: 205, entriesTruncated: true })}
+      />,
+    );
+
+    expect(screen.getByText(/已加载 2 \/ 共 205（还有未加载同类条目）/)).toBeTruthy();
+  });
+
+  it("entriesTotal 缺失：不显示全量分母，不出现 0 条", () => {
+    render(<AbilityDetailView {...makeProps()} />);
+
+    expect(screen.getByText("仅同类罗列，未建立体系结构")).toBeTruthy();
+    expect(screen.queryByText(/共 0|0 条/)).toBeNull();
+  });
+});
+
 describe("归档只读", () => {
   it("归档时编辑按钮禁用且不触发 onEdit，说明只读状态", () => {
     const onEdit = vi.fn();

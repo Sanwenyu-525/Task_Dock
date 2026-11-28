@@ -23,7 +23,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
+import { ConfirmDialog, EmptyState, SearchField, Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
   novelChapterList,
@@ -38,7 +38,13 @@ import {
   novelVolumeList,
   novelWorldviewList,
 } from "./ipc";
-import type { NovelChapterSummary, NovelCharacter, NovelWorldviewEntry } from "./types";
+import {
+  WORLDVIEW_KIND_LABELS,
+  type NovelChapterSummary,
+  type NovelCharacter,
+  type NovelWorldviewEntry,
+  type WorldviewKind,
+} from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type {
   NovelSceneLink,
@@ -107,6 +113,11 @@ function useSceneData(projectId: string) {
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 首屏只是部分缓存：total 用于「已加载 N / 共 M」口径，truncated 表示仍有未加载条目。
+  const [characterTotal, setCharacterTotal] = useState<number | null>(null);
+  const [characterTruncated, setCharacterTruncated] = useState(false);
+  const [worldviewTotal, setWorldviewTotal] = useState<number | null>(null);
+  const [worldviewTruncated, setWorldviewTruncated] = useState(false);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -135,7 +146,7 @@ function useSceneData(projectId: string) {
         novelScenePlanningSnapshot(projectId),
         novelChapterList(projectId),
         novelCharacterList(projectId),
-        novelWorldviewList(projectId),
+        novelWorldviewList(projectId, null, null, { includeKindCounts: false }),
         novelStoryPlanningSnapshot(projectId),
         novelTimelineSnapshot(projectId),
         novelVolumeList(projectId),
@@ -152,6 +163,10 @@ function useSceneData(projectId: string) {
         events: timeline.events,
         volumes: volumeResult.volumes,
       });
+      setCharacterTotal(typeof characterResult.total === "number" ? characterResult.total : null);
+      setCharacterTruncated(Boolean(characterResult.truncated));
+      setWorldviewTotal(typeof worldviewResult.total === "number" ? worldviewResult.total : null);
+      setWorldviewTruncated(Boolean(worldviewResult.truncated));
       setLoadError(null);
     } catch (error) {
       if (!mountedRef.current || seq !== seqRef.current) return;
@@ -166,7 +181,16 @@ function useSceneData(projectId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  return { ...data, loading, loadError, reload: () => load(false) };
+  return {
+    ...data,
+    characterTotal,
+    characterTruncated,
+    worldviewTotal,
+    worldviewTruncated,
+    loading,
+    loadError,
+    reload: () => load(false),
+  };
 }
 
 /** 场景状态徽章语气：已写/已修订=成功，已删除=错误，其余=中性。 */
@@ -197,9 +221,324 @@ function Placeholder() {
   return <span className="novel-scb-placeholder">{PLACEHOLDER}</span>;
 }
 
+/* ── 服务端候选搜索（人物 / 世界观）───────────────────────────────────
+ * 首屏快照只作为「已选对象名回显」的解析缓存，不再被当作全量候选；候选本身
+ * 走服务端关键词搜索，单页 50 条，禁止一次性拉全表。快速输入时按输入代次
+ * 丢弃过期响应：晚到的旧结果不得覆盖新结果。
+ */
+
+const CANDIDATE_LIMIT = 50;
+const SEARCH_DEBOUNCE_MS = 300;
+
+type CandidateSource = "character" | "worldview";
+
+interface CandidateRow {
+  id: string;
+  name: string;
+  kind: WorldviewKind | null;
+  hint: string;
+}
+
+interface CandidateSearchState {
+  status: "idle" | "loading" | "ready" | "error";
+  rows: CandidateRow[];
+  total: number | null;
+  truncated: boolean;
+  error: string | null;
+}
+
+const IDLE_CANDIDATE: CandidateSearchState = {
+  status: "idle",
+  rows: [],
+  total: null,
+  truncated: false,
+  error: null,
+};
+
+function useCandidateSearch(
+  projectId: string,
+  source: CandidateSource,
+  kind: WorldviewKind | null,
+  query: string,
+  enabled: boolean,
+  retryToken: number,
+): CandidateSearchState {
+  const [state, setState] = useState<CandidateSearchState>(IDLE_CANDIDATE);
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const keyword = query.trim();
+    if (!enabled || !keyword) {
+      seqRef.current += 1;
+      setState(IDLE_CANDIDATE);
+      return;
+    }
+    const token = ++seqRef.current;
+    setState((prev) => ({ ...prev, status: "loading", error: null }));
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          let rows: CandidateRow[];
+          let total: number | null;
+          let truncated: boolean;
+          if (source === "character") {
+            const result = await novelCharacterList(projectId, keyword, { limit: CANDIDATE_LIMIT });
+            const chars = result.characters ?? [];
+            rows = chars.map((character) => ({
+              id: character.id,
+              name: character.name,
+              kind: null,
+              hint: character.tags.join(" · "),
+            }));
+            total = typeof result.total === "number" ? result.total : null;
+            truncated = chars.length > CANDIDATE_LIMIT || result.truncated;
+          } else {
+            const result = await novelWorldviewList(projectId, kind, keyword, {
+              limit: CANDIDATE_LIMIT,
+              includeKindCounts: false,
+            });
+            const entries = result.entries ?? [];
+            rows = entries.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              kind: entry.kind,
+              hint: entry.tags.join(" · "),
+            }));
+            total =
+              typeof result.filteredTotal === "number"
+                ? result.filteredTotal
+                : typeof result.total === "number"
+                  ? result.total
+                  : null;
+            truncated = entries.length > CANDIDATE_LIMIT || result.truncated;
+          }
+          if (!mountedRef.current || token !== seqRef.current) return;
+          setState({ status: "ready", rows, total, truncated, error: null });
+        } catch (err) {
+          if (!mountedRef.current || token !== seqRef.current) return;
+          setState({ status: "error", rows: [], total: null, truncated: false, error: errorText(err) });
+        }
+      })();
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [projectId, source, kind, query, enabled, retryToken]);
+
+  return state;
+}
+
+/** 截断 / 计数口径：total 缺失时不显示 0、也不假装全量。 */
+function candidateCountHint(state: CandidateSearchState): string | null {
+  if (state.status !== "ready") return null;
+  if (state.total == null) {
+    return state.truncated ? "结果较多，请继续输入关键词。" : null;
+  }
+  const base = `已加载 ${state.rows.length} / 共 ${state.total}`;
+  return state.truncated ? `${base}；仅显示前 ${CANDIDATE_LIMIT} 条，请继续输入关键词。` : base;
+}
+
+function candidateRowLabel(row: CandidateRow): string {
+  return row.kind ? `${row.name}（${WORLDVIEW_KIND_LABELS[row.kind]}）` : row.name;
+}
+
+/** 已选对象回显：即使不在当前搜索结果里，名称也保留，不因候选被过滤而静默清空。 */
+function SelectedCandidateChips({
+  selected,
+  disabled,
+  emptyHint,
+  onRemove,
+}: {
+  selected: Array<{ id: string; name: string }>;
+  disabled: boolean;
+  emptyHint: string;
+  onRemove: (id: string) => void;
+}) {
+  if (selected.length === 0) {
+    return <p className="novel-muted">{emptyHint}</p>;
+  }
+  return (
+    <div className="novel-cand-chips">
+      {selected.map((item) => (
+        <span key={item.id} className="novel-cand-chip">
+          <span className="novel-cand-chip-name">{item.name}</span>
+          <button
+            type="button"
+            className="novel-icon-btn"
+            aria-label={`移除「${item.name}」`}
+            data-tip="移除"
+            disabled={disabled}
+            onClick={() => onRemove(item.id)}
+          >
+            <Trash2 size={11} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 多选候选选择器：已选以标签回显，新增走服务端关键词搜索。 */
+function CandidateMultiPicker({
+  projectId,
+  source,
+  kind,
+  disabled,
+  selected,
+  onToggle,
+  searchPlaceholder,
+  searchAriaLabel,
+  emptyHint,
+}: {
+  projectId: string;
+  source: CandidateSource;
+  kind: WorldviewKind | null;
+  disabled: boolean;
+  selected: Array<{ id: string; name: string }>;
+  onToggle: (row: CandidateRow) => void;
+  searchPlaceholder: string;
+  searchAriaLabel: string;
+  emptyHint: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const state = useCandidateSearch(projectId, source, kind, query, !disabled, retryToken);
+  const selectedIds = useMemo(() => new Set(selected.map((item) => item.id)), [selected]);
+
+  function removeById(id: string) {
+    const known = selected.find((item) => item.id === id);
+    onToggle({ id, name: known?.name ?? "", kind, hint: "" });
+  }
+
+  return (
+    <div className="novel-cand-picker">
+      <SelectedCandidateChips selected={selected} disabled={disabled} emptyHint={emptyHint} onRemove={removeById} />
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={searchPlaceholder}
+        ariaLabel={searchAriaLabel}
+        disabled={disabled}
+      />
+      {state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+      {state.status === "error" && (
+        <LoadError message={`搜索失败：${state.error ?? "未知错误"}`} onRetry={() => setRetryToken((token) => token + 1)} />
+      )}
+      {state.status === "ready" && state.rows.length === 0 && (
+        <p className="novel-muted">没有匹配条目；可继续输入关键词。</p>
+      )}
+      {state.status === "ready" && state.rows.length > 0 && (
+        <div className="novel-check-grid">
+          {state.rows.map((row) => (
+            <label key={`${source}:${row.id}`} className="novel-check-row">
+              <input
+                type="checkbox"
+                checked={selectedIds.has(row.id)}
+                disabled={disabled}
+                onChange={() => onToggle(row)}
+              />
+              <span>{candidateRowLabel(row)}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {candidateCountHint(state) && <p className="novel-scb-field-hint">{candidateCountHint(state)}</p>}
+    </div>
+  );
+}
+
+/** 单选候选选择器：当前已选回显名称，其余走服务端关键词搜索。 */
+function CandidateSinglePicker({
+  projectId,
+  source,
+  kind,
+  disabled,
+  selectedId,
+  selectedName,
+  onPick,
+  onClear,
+  searchPlaceholder,
+  searchAriaLabel,
+}: {
+  projectId: string;
+  source: CandidateSource;
+  kind: WorldviewKind | null;
+  disabled: boolean;
+  selectedId: string | null;
+  selectedName: string | null;
+  onPick: (row: CandidateRow) => void;
+  onClear: () => void;
+  searchPlaceholder: string;
+  searchAriaLabel: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const state = useCandidateSearch(projectId, source, kind, query, !disabled, retryToken);
+  const selectedLabel = selectedId ? (selectedName ?? pickedName ?? "已选对象") : null;
+
+  return (
+    <div className="novel-cand-picker">
+      {selectedId && selectedLabel && (
+        <SelectedCandidateChips
+          selected={[{ id: selectedId, name: selectedLabel }]}
+          disabled={disabled}
+          emptyHint=""
+          onRemove={() => {
+            setPickedName(null);
+            onClear();
+          }}
+        />
+      )}
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={searchPlaceholder}
+        ariaLabel={searchAriaLabel}
+        disabled={disabled}
+      />
+      {state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+      {state.status === "error" && (
+        <LoadError message={`搜索失败：${state.error ?? "未知错误"}`} onRetry={() => setRetryToken((token) => token + 1)} />
+      )}
+      {state.status === "ready" && state.rows.length === 0 && (
+        <p className="novel-muted">没有匹配条目；可继续输入关键词。</p>
+      )}
+      {state.status === "ready" && state.rows.length > 0 && (
+        <div className="novel-check-grid">
+          {state.rows.map((row) => (
+            <label key={`${source}:${row.id}`} className="novel-check-row">
+              <input
+                type="radio"
+                name={`${source}-${kind ?? "all"}`}
+                checked={row.id === selectedId}
+                disabled={disabled}
+                onChange={() => {
+                  setPickedName(candidateRowLabel(row));
+                  onPick(row);
+                }}
+              />
+              <span>{candidateRowLabel(row)}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {candidateCountHint(state) && <p className="novel-scb-field-hint">{candidateCountHint(state)}</p>}
+    </div>
+  );
+}
+
 /* ── 中栏：基础信息字段 ────────────────────────────────────────────── */
 
 function SceneFields({
+  projectId,
   draft,
   setDraft,
   errors,
@@ -209,6 +548,7 @@ function SceneFields({
   characters,
   locations,
 }: {
+  projectId: string;
   draft: ScenePlanDraft;
   setDraft: (draft: ScenePlanDraft) => void;
   errors: TimelineFieldErrors;
@@ -218,14 +558,12 @@ function SceneFields({
   characters: NovelCharacter[];
   locations: NovelWorldviewEntry[];
 }) {
-  const characterOptions: SelectOption<string>[] = characters.map((item) => ({
-    value: item.id,
-    label: item.name,
-  }));
-  const locationOptions: SelectOption<string>[] = locations.map((item) => ({
-    value: item.id,
-    label: item.name,
-  }));
+  const selectedPovName = draft.povCharacterId
+    ? characters.find((item) => item.id === draft.povCharacterId)?.name ?? null
+    : null;
+  const selectedLocationName = draft.locationId
+    ? locations.find((entry) => entry.id === draft.locationId)?.name ?? null
+    : null;
   const emotion = [draft.emotionalStart.trim(), draft.emotionalEnd.trim()]
     .filter(Boolean)
     .join(" → ");
@@ -270,13 +608,17 @@ function SceneFields({
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">视角角色</span>
             <div className="novel-scb-field-control">
-              <Select
-                ariaLabel="场景 POV 人物"
-                value={draft.povCharacterId}
-                options={characterOptions}
-                placeholder="不指定 POV"
+              <CandidateSinglePicker
+                projectId={projectId}
+                source="character"
+                kind={null}
                 disabled={archived || saving}
-                onChange={(id) => setDraft({ ...draft, povCharacterId: id || null })}
+                selectedId={draft.povCharacterId}
+                selectedName={selectedPovName}
+                onPick={(row) => setDraft({ ...draft, povCharacterId: row.id })}
+                onClear={() => setDraft({ ...draft, povCharacterId: null })}
+                searchPlaceholder="搜索 POV 人物…"
+                searchAriaLabel="搜索场景 POV 人物"
               />
             </div>
           </div>
@@ -284,13 +626,17 @@ function SceneFields({
           <div className="novel-scb-field">
             <span className="novel-scb-field-label">场景地点</span>
             <div className="novel-scb-field-control">
-              <Select
-                ariaLabel="场景地点"
-                value={draft.locationId}
-                options={locationOptions}
-                placeholder="不指定地点"
+              <CandidateSinglePicker
+                projectId={projectId}
+                source="worldview"
+                kind="location"
                 disabled={archived || saving}
-                onChange={(id) => setDraft({ ...draft, locationId: id || null })}
+                selectedId={draft.locationId}
+                selectedName={selectedLocationName}
+                onPick={(row) => setDraft({ ...draft, locationId: row.id })}
+                onClear={() => setDraft({ ...draft, locationId: null })}
+                searchPlaceholder="搜索地点…"
+                searchAriaLabel="搜索场景地点"
               />
             </div>
           </div>
@@ -409,6 +755,7 @@ function SceneFields({
 /* ── 中栏：关联维护 ────────────────────────────────────────────────── */
 
 function SceneLinks({
+  projectId,
   selected,
   draftLinks,
   setDraftLinks,
@@ -419,6 +766,7 @@ function SceneLinks({
   nodes,
   events,
 }: {
+  projectId: string;
   selected: NovelScenePlan | null;
   draftLinks: SceneLinkDraft[];
   setDraftLinks: (links: SceneLinkDraft[]) => void;
@@ -429,16 +777,11 @@ function SceneLinks({
   nodes: NovelOutlineNode[];
   events: NovelTimelineEvent[];
 }) {
-  const groups: Array<{
-    type: SceneLinkDraft["entityType"];
+  const localGroups: Array<{
+    type: "plotline" | "outline_node" | "timeline_event";
     label: string;
     items: Array<{ id: string; name: string }>;
   }> = [
-    {
-      type: "character",
-      label: SCENE_LINK_ENTITY_LABELS.character,
-      items: characters.map((item) => ({ id: item.id, name: item.name })),
-    },
     {
       type: "plotline",
       label: SCENE_LINK_ENTITY_LABELS.plotline,
@@ -467,6 +810,13 @@ function SceneLinks({
     );
   }
 
+  const selectedCharacters = draftLinks
+    .filter((link) => link.entityType === "character")
+    .map((link) => ({
+      id: link.entityId,
+      name: characters.find((item) => item.id === link.entityId)?.name ?? "已选人物",
+    }));
+
   if (!selected) {
     return <p className="novel-muted">先保存场景，再关联人物、剧情线、大纲 Beat 与时间事件。</p>;
   }
@@ -476,7 +826,20 @@ function SceneLinks({
       <p className="novel-muted">
         场景参与者、剧情线、大纲 Beat 与时间事件用独立关联行保存；地点在上面字段中直接选择。
       </p>
-      {groups.map((group) => (
+      <FormSection title={`${SCENE_LINK_ENTITY_LABELS.character}（${selectedCharacters.length}）`}>
+        <CandidateMultiPicker
+          projectId={projectId}
+          source="character"
+          kind={null}
+          disabled={archived || saving}
+          selected={selectedCharacters}
+          onToggle={(row) => toggle("character", row.id)}
+          searchPlaceholder="搜索人物…"
+          searchAriaLabel="搜索场景参与人物"
+          emptyHint="还没有关联人物；输入关键词搜索后添加。"
+        />
+      </FormSection>
+      {localGroups.map((group) => (
         <FormSection key={group.type} title={`${group.label}（${group.items.length}）`}>
           {group.items.length === 0 ? (
             <p className="novel-muted">当前项目暂无可用{group.label}。</p>
@@ -1201,6 +1564,7 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
               ) : tab === "fields" ? (
                 <>
                   <SceneFields
+                    projectId={projectId}
                     draft={draft}
                     setDraft={setDraft}
                     errors={validateSceneDraft(draft)}
@@ -1229,6 +1593,7 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
               ) : (
                 <>
                   <SceneLinks
+                    projectId={projectId}
                     selected={selected}
                     draftLinks={links}
                     setDraftLinks={setLinks}

@@ -2090,6 +2090,56 @@
   list-style: none;
 }
 
+/* 弧光 / 线索人物候选：服务端搜索结果竖排行，不再铺全量目录。 */
+.novel-arc-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-arc-candidate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-arc-candidate:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-subtle);
+}
+
+.novel-arc-candidate.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-arc-candidate:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.novel-arc-candidate-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .novel-thread-rows > li {
   display: flex;
   align-items: stretch;

@@ -6,19 +6,20 @@
 //!
 //! ## 数据诚实口径（硬规则）
 //! - 真实可用：`entry.name / description / tags / kind`、`refs`（章节引用）、
-//!   `entries`（同项目六类条目，仅用于同类罗列）。
+//!   `entries`（当前 kind 的已加载窗口，仅用于同类罗列）。
 //! - 可核对派生：
 //!   - 「首次出现」= `firstRef(refs)`（全书序：卷序 → 章序 → 创建时间 → id；
 //!     顺序不可判定时返回 null，写「暂未提供」，不猜章节）。
 //!   - 「出场/应用记录」= `orderedChapterList(refs)` 的章节行；章数用 `countRefChapters(refs)`，
 //!     同一章多条引用只算一章；refs 为空时不显示「0 章」。
 //!   - 「同类条目」= entries 中 `kind=ability` 且 `id≠entry.id` 的条目名列表；
-//!     仅名称罗列，不据此推断体系层级关系。
+//!     仅名称罗列，不据此推断体系层级关系。`entriesTotal` 为同类全量分母、
+//!     `entriesTruncated` 标明是否截断；二者缺失 = 未提供，不得把 `entries.length` 当全量。
 //! - 本地无字段（体系类型、所属领域、适用范围、当前阶段、能力等级/成长阶段、体系结构
 //!   父子关系、核心特征、限制与代价、关联人物/规则/组织/事件计数、重要程度星级、图集）：
 //!   统一「暂未提供」或整块说明，不编造数字、星级、Lv 分级、日期、图片或链接。
-//! - `charactersLoaded=false / relationsLoaded=false` 表示读取失败或未加载：
-//!   降级显示「暂未提供」，不显示「0 人 / 0 条」。
+//! - `charactersLoaded=false` 表示读取失败或未加载：降级显示「暂未提供」，不显示「0 人」。
+//!   人物关系本轮不加载（`relationsLoaded=false`），本视图不消费 relations。
 
 import {
   AlertTriangle,
@@ -48,8 +49,19 @@ const RELATED_CELLS = [
 ] as const;
 
 export function AbilityDetailView(props: SettingDetailProps) {
-  const { entry, entries, refs, charactersLoaded, onRefsChange, projectId, archived, onNotice, onEdit } =
-    props;
+  const {
+    entry,
+    entries,
+    entriesTotal,
+    entriesTruncated,
+    refs,
+    charactersLoaded,
+    onRefsChange,
+    projectId,
+    archived,
+    onNotice,
+    onEdit,
+  } = props;
 
   const kindLabel = WORLDVIEW_KIND_LABELS[entry.kind] ?? entry.kind;
   const name = entry.name.trim() || "未命名能力";
@@ -66,6 +78,14 @@ export function AbilityDetailView(props: SettingDetailProps) {
     .filter((item) => item.kind === "ability" && item.id !== entry.id)
     .map((item) => item.name.trim())
     .filter((itemName) => itemName !== "");
+
+  // 同类条目范围口径：全量分母缺失时不显示计数，不把窗口长度当全量。
+  const siblingRangeText =
+    typeof entriesTotal === "number"
+      ? entriesTruncated
+        ? `已加载 ${siblings.length} / 共 ${entriesTotal}（还有未加载同类条目）`
+        : `已加载 ${siblings.length} / 共 ${entriesTotal}`
+      : null;
 
   return (
     <div className="novel-ability-layout">
@@ -202,7 +222,9 @@ export function AbilityDetailView(props: SettingDetailProps) {
         <section className="novel-ability-card" aria-label="同类条目">
           <header className="novel-ability-card-head">
             <h3 className="novel-ability-card-title">同类条目</h3>
-            <span className="novel-ability-placeholder">仅同类罗列，未建立体系结构</span>
+            <span className="novel-ability-placeholder">
+              {siblingRangeText ?? "仅同类罗列，未建立体系结构"}
+            </span>
           </header>
           {siblings.length > 0 ? (
             <ul className="novel-ability-sibling-list">

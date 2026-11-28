@@ -477,7 +477,10 @@ describe("ChapterContextPanel · 地点与其他设定", () => {
     expect(await screen.findByRole("button", { name: "添加「后山禁地」" })).toBeTruthy();
     // 势力不会出现在地点候选里（服务端按 kind=location 过滤）。
     expect(screen.queryByRole("button", { name: "添加「青云宗」" })).toBeNull();
-    expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "location", "后山");
+    expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "location", "后山", {
+      limit: 50,
+      includeKindCounts: false,
+    });
 
     fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "后山" } });
     await waitFor(() => {
@@ -997,12 +1000,12 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
   it("搜索最后创建的人物与地点必须命中，类型之间不串数据", async () => {
     api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => {
       const rows = filterCharacters(manyCharacters, query);
-      return { characters: rows, total: rows.length };
+      return { characters: rows, total: rows.length, limit: 50, offset: 0, truncated: false };
     });
     api.novelWorldviewList.mockImplementation(
       async (_projectId: string, kind?: string, query?: string) => {
         const rows = filterWorldview(manyWorldview, kind, query);
-        return { entries: rows, total: rows.length };
+        return { entries: rows, total: rows.length, filteredTotal: rows.length, limit: 50, offset: 0, truncated: false };
       },
     );
     api.novelEntityRefList.mockResolvedValue({ refs: [] });
@@ -1014,12 +1017,15 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
     expect(
       await screen.findByRole("button", { name: "添加「人物250」" }),
     ).toBeTruthy();
-    expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "人物250");
+    expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "人物250", { limit: 50 });
 
     // 250 个地点里的最后一个同样可搜到，且只查 location。
     await openAddPanel("添加地点", "地点250");
     expect(await screen.findByRole("button", { name: "添加「地点250」" })).toBeTruthy();
-    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "location", "地点250");
+    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "location", "地点250", {
+      limit: 50,
+      includeKindCounts: false,
+    });
 
     // 其他设定分组默认折叠，先展开再按 faction 搜索同一关键词：不得串到地点数据。
     fireEvent.click(screen.getByRole("button", { name: /其他设定/ }));
@@ -1027,23 +1033,53 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
     await waitFor(() => {
       expect(screen.getByText("没有匹配的「国家/组织/势力」条目（或都已在本章）。")).toBeTruthy();
     });
-    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "faction", "地点250");
+    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "faction", "地点250", {
+      limit: 50,
+      includeKindCounts: false,
+    });
   });
 
-  it("候选最多展示 8 条，并有继续输入关键词的提示", async () => {
+  it("候选最多展示 8 条，服务端达到单页上限时提示继续输入关键词", async () => {
     api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => {
       const rows = filterCharacters(manyCharacters, query);
-      return { characters: rows, total: rows.length };
+      // 服务端单页只回 50 条，匹配总数仍是 250。
+      const page = rows.slice(0, 50);
+      return { characters: page, total: rows.length, limit: 50, offset: 0, truncated: rows.length > 50 };
     });
     api.novelEntityRefList.mockResolvedValue({ refs: [] });
     renderPanel({ chapterId: "c1" });
     await screen.findByText(/本章还没有人物/);
 
     await openAddPanel("添加人物", "人物");
-    await screen.findByText(/结果较多，请继续输入关键词/);
+    await screen.findByText(/仅显示匹配前 50 条，请继续输入关键词/);
+    await screen.findByText(/已加载 50 \/ 共 250/);
     const candidateButtons = screen
       .getAllByRole("button", { name: /添加「人物/ })
       .filter((node) => node.className.includes("chapter-context-candidate"));
     expect(candidateButtons).toHaveLength(8);
+  });
+
+  it("搜索竞态：先返回的旧关键词响应不得覆盖最新关键词结果", async () => {
+    const oldQuery = deferred<{ characters: NovelCharacter[]; total: number }>();
+    const oldCharacter = character("c-old", "旧关键词人物");
+    const newCharacter = character("c-new", "新关键词人物");
+    api.novelCharacterList
+      .mockReturnValueOnce(oldQuery.promise)
+      .mockResolvedValue({ characters: [newCharacter], total: 1, limit: 50, offset: 0, truncated: false });
+    api.novelEntityRefList.mockResolvedValue({ refs: [] });
+    renderPanel({ chapterId: "c1" });
+    await screen.findByText(/本章还没有人物/);
+
+    await openAddPanel("添加人物", "旧关键词");
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("搜索全局人物"), { target: { value: "新关键词" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+
+    // 旧请求此刻才返回：不能把旧候选写回界面。
+    oldQuery.resolve({ characters: [oldCharacter], total: 1 });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "添加「旧关键词人物」" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "添加「新关键词人物」" })).toBeTruthy();
   });
 });

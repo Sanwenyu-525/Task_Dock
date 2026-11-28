@@ -27,7 +27,38 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { WorldviewPanel } from "./WorldviewPanel";
-import type { NovelWorldviewEntry } from "./types";
+import type { NovelCharacter, NovelWorldviewEntry } from "./types";
+
+/** 可控 Promise：用于竞态用例里让旧请求在新请求之后才返回。 */
+function deferred<T = unknown>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeCharacter(id: string, name: string, faction: string): NovelCharacter {
+  return {
+    id,
+    projectId: "p1",
+    name,
+    aliases: "",
+    intro: "",
+    appearance: "",
+    background: "",
+    motivation: "",
+    faction,
+    status: "unknown",
+    notes: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: "2026-11-16T09:00:00+00:00",
+    updatedAt: "2026-11-16T09:00:00+00:00",
+  };
+}
 
 const base = {
   projectId: "p1",
@@ -578,7 +609,7 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
     expect(factionButton.textContent).toContain("12");
   });
 
-  it("truncated 时出现「加载更多」，点击后追加下一页且 offset 递增", async () => {
+  it("truncated 时出现「加载更多」，点击后追加下一页，offset 按已加载窗口推进", async () => {
     api.novelWorldviewList
       .mockResolvedValueOnce(
         worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }),
@@ -594,11 +625,12 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
 
     await waitFor(() => expect(screen.getByText("灰烬之剑")).toBeTruthy());
     await waitFor(() => {
+      // 首屏只加载 1 条：下一页 offset = 0 + 1，不假设固定 +200。
       expect(api.novelWorldviewList).toHaveBeenLastCalledWith(
         "p1",
         null,
         null,
-        expect.objectContaining({ limit: 200, offset: 200 }),
+        expect.objectContaining({ limit: 200, offset: 1, includeKindCounts: false }),
       );
     });
     expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
@@ -611,5 +643,350 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(screen.queryByText(/共 0 条/)).toBeNull();
     expect(screen.getByText("设定列表读取失败，请在左侧重试。")).toBeTruthy();
+  });
+});
+
+const abilityEntry: NovelWorldviewEntry = {
+  ...kingdom,
+  id: "w6",
+  kind: "ability",
+  name: "战术决策体系",
+  description: "球场阅读与决策框架",
+  tags: ["战术"],
+};
+
+function charResult(characters: NovelCharacter[], total: number, truncated = false) {
+  return { characters, total, limit: 200, offset: 0, truncated };
+}
+
+/** 让所有 worldview 列表/统计请求走可控 Promise，按调用顺序入队。 */
+function installDeferredList() {
+  const pending: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
+  api.novelWorldviewList.mockImplementation(() => {
+    const d = deferred<unknown>();
+    pending.push(d);
+    return d.promise;
+  });
+  return pending;
+}
+
+describe("WorldviewPanel · 势力成员按势力精确分页（P1-3）", () => {
+  it("势力匹配 8 人：显示 8 人，人物请求按 faction=trim 精确过滤", async () => {
+    const members = Array.from({ length: 8 }, (_, i) =>
+      makeCharacter(`c${i}`, `队员${i}`, "艾尔王国"),
+    );
+    api.novelCharacterList.mockResolvedValue(charResult(members, 8, false));
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+
+    await waitFor(() => expect(screen.getByText(/核心成员：8 人/)).toBeTruthy());
+    expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, {
+      faction: "艾尔王国",
+      limit: 200,
+      offset: 0,
+    });
+  });
+
+  it("势力 0 人（成功 + total 0）：显示 0 人，不写暂未提供", async () => {
+    api.novelCharacterList.mockResolvedValue(charResult([], 0, false));
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+
+    await waitFor(() => expect(screen.getByText(/核心成员：0 人/)).toBeTruthy());
+    expect(
+      screen.queryByText("人物档案未加载/读取失败，成员暂未提供"),
+    ).toBeNull();
+  });
+
+  it("205 人只加载 200：显示「已加载 200 / 共 205（还有未加载成员）」", async () => {
+    const loaded = Array.from({ length: 200 }, (_, i) =>
+      makeCharacter(`c${i}`, `队员${i}`, "艾尔王国"),
+    );
+    api.novelCharacterList.mockResolvedValue(charResult(loaded, 205, true));
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/已加载 200 \/ 共 205 人（还有未加载成员）/).length,
+      ).toBeGreaterThan(0);
+    });
+  });
+
+  it("非 faction 详情不发人物请求；人物关系请求本轮不再发出", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("灰烬之剑");
+    screen.getByText("灰烬之剑").click();
+    await screen.findByText("传世利器");
+
+    await waitFor(() => expect(api.novelCharacterList).not.toHaveBeenCalled());
+    expect(api.novelCharacterRelationList).not.toHaveBeenCalled();
+  });
+
+  it("切项目：旧项目势力成员响应晚到不回写", async () => {
+    const oldMembers = [makeCharacter("c-old", "旧队成员", "艾尔王国")];
+    const dOld = deferred<unknown>();
+    api.novelCharacterList
+      .mockReturnValueOnce(dOld.promise)
+      .mockResolvedValue(charResult([], 0, false));
+    const { rerender } = render(
+      <WorldviewPanel {...base} projectId="p1" archived={false} onNotice={vi.fn()} />,
+    );
+
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    // 先等 p1 的势力成员请求真正发出，再切项目，模拟在途响应晚到。
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <WorldviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />,
+    );
+    dOld.resolve(charResult(oldMembers, 1, false));
+
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("旧队成员")).toBeNull();
+    await waitFor(() => expect(screen.getByText(/核心成员：0 人/)).toBeTruthy());
+  });
+});
+
+describe("WorldviewPanel · 列表分页竞态（P1-4，deferred Promise）", () => {
+  it("第二页在途时改搜索：旧分页响应丢弃，不追加进新筛选列表", async () => {
+    const pending = installDeferredList();
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    pending[0].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(pending.length).toBe(3));
+
+    fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "新关键词" } });
+    await waitFor(() => expect(pending.length).toBe(4));
+
+    // 旧第二页晚到：不得追加进新筛选结果。
+    pending[2].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+    pending[3].resolve(worldviewResult([kingdom], { truncated: false, filteredTotal: 1, total: 1 }));
+
+    await waitFor(() => expect(screen.queryByText("灰烬之剑")).toBeNull());
+    expect(screen.getByText("艾尔王国")).toBeTruthy();
+  });
+
+  it("第二页在途时切类型：旧分页响应丢弃", async () => {
+    const pending = installDeferredList();
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    pending[0].resolve(worldviewResult([kingdom, sword], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(pending.length).toBe(3));
+
+    const stats = screen.getByRole("group", { name: "世界观类型统计" });
+    fireEvent.click(within(stats).getByRole("button", { name: /国家\/组织\/势力/ }));
+    await waitFor(() => expect(pending.length).toBe(4));
+
+    pending[2].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+    pending[3].resolve(worldviewResult([kingdom], { truncated: false, filteredTotal: 1, total: 1 }));
+
+    await waitFor(() => expect(screen.queryByText("灰烬之剑")).toBeNull());
+  });
+
+  it("第二页在途时切项目：旧分页响应丢弃", async () => {
+    const pending = installDeferredList();
+    const { rerender } = render(
+      <WorldviewPanel {...base} projectId="p1" archived={false} onNotice={vi.fn()} />,
+    );
+
+    pending[0].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(pending.length).toBe(3));
+
+    rerender(
+      <WorldviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />,
+    );
+    await waitFor(() => expect(pending.length).toBeGreaterThanOrEqual(4));
+
+    pending[2].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+    pending[3].resolve(worldviewResult([kingdom], { truncated: false, filteredTotal: 1, total: 1 }));
+    pending[4]?.resolve(worldviewResult([]));
+
+    await waitFor(() => expect(screen.queryByText("灰烬之剑")).toBeNull());
+  });
+
+  it("首屏刷新期间点「加载更多」被 guard 拦住，不发分页请求", async () => {
+    const pending = installDeferredList();
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    pending[0].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "新关键词" } });
+    await waitFor(() => expect(pending.length).toBe(3));
+
+    const moreButton = screen.getByRole("button", { name: "加载更多" });
+    expect((moreButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(moreButton);
+    expect(pending.length).toBe(3);
+  });
+
+  it("旧分页晚于新首屏返回：不追加", async () => {
+    const pending = installDeferredList();
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    pending[0].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(pending.length).toBe(3));
+
+    fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "新关键词" } });
+    await waitFor(() => expect(pending.length).toBe(4));
+
+    // 新首屏先返回，旧分页后返回。
+    pending[3].resolve(worldviewResult([kingdom], { truncated: false, filteredTotal: 1, total: 1 }));
+    pending[2].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+
+    await waitFor(() => expect(screen.queryByText("灰烬之剑")).toBeNull());
+  });
+
+  it("分页失败后重试成功，offset 按窗口推进；重试按钮不被旧 finally 锁死", async () => {
+    const pending = installDeferredList();
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    pending[0].resolve(worldviewResult([kingdom], { truncated: true, filteredTotal: 2, total: 2 }));
+    pending[1].resolve(worldviewResult([]));
+    await screen.findByText("艾尔王国");
+
+    fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+    pending[2].reject(new Error("分页失败"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("分页失败");
+    });
+    expect(screen.getByText("艾尔王国")).toBeTruthy();
+
+    const retry = await screen.findByRole("button", { name: "加载更多失败，重试" });
+    // 旧 finally 未把 loadingMore 锁死：重试按钮可点。
+    expect((retry as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(pending.length).toBe(4));
+    pending[3].resolve(worldviewResult([sword], { truncated: false, filteredTotal: 2, total: 2 }));
+
+    await waitFor(() => expect(screen.getByText("灰烬之剑")).toBeTruthy());
+    expect(api.novelWorldviewList).toHaveBeenLastCalledWith(
+      "p1",
+      null,
+      null,
+      expect.objectContaining({ limit: 200, offset: 1, includeKindCounts: false }),
+    );
+  });
+});
+
+describe("WorldviewPanel · 类别统计专用请求（P1-4）", () => {
+  it("统计请求 limit=0 + includeKindCounts=true；列表请求 includeKindCounts=false", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("艾尔王国");
+
+    await waitFor(() => {
+      const countCalls = api.novelWorldviewList.mock.calls.filter((c) => c[3]?.limit === 0);
+      expect(countCalls).toHaveLength(1);
+      expect(countCalls[0]).toEqual([
+        "p1",
+        null,
+        null,
+        { limit: 0, offset: 0, includeKindCounts: true },
+      ]);
+      const listCalls = api.novelWorldviewList.mock.calls.filter((c) => c[3]?.limit === 200);
+      expect(listCalls[0][3]).toMatchObject({ limit: 200, offset: 0, includeKindCounts: false });
+    });
+  });
+
+  it("统计失败：顶部写暂未提供 + 重试，不显示 0", async () => {
+    api.novelWorldviewList.mockImplementation((_p, _k, _q, options) => {
+      if (options?.includeKindCounts) return Promise.reject(new Error("统计失败"));
+      return Promise.resolve(worldviewResult([kingdom]));
+    });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("艾尔王国");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("统计失败"));
+    expect(screen.queryByText(/共 0 条/)).toBeNull();
+
+    const stats = screen.getByRole("group", { name: "世界观类型统计" });
+    expect(stats.textContent).not.toMatch(/\b0\b/);
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+});
+
+describe("WorldviewPanel · 详情同类条目范围（P2-4）", () => {
+  it("filteredTotal 205、已加载 200：显示「已加载 200 / 共 205（还有未加载同类条目）」", async () => {
+    const siblings = Array.from({ length: 200 }, (_, i) => ({
+      ...abilityEntry,
+      id: `s${i}`,
+      name: `同类招式${i}`,
+    }));
+    api.novelWorldviewList.mockImplementation((_p, kind, _q, options) => {
+      if (options?.limit === 0) {
+        return Promise.resolve(worldviewResult([], { filteredTotal: 0, total: 0 }));
+      }
+      if (kind === "ability") {
+        return Promise.resolve(
+          worldviewResult(siblings, { filteredTotal: 205, total: 205, truncated: true }),
+        );
+      }
+      return Promise.resolve(worldviewResult([abilityEntry]));
+    });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("战术决策体系");
+    screen.getByText("战术决策体系").click();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/已加载 200 \/ 共 205（还有未加载同类条目）/),
+      ).toBeTruthy();
+    });
+  });
+
+  it("entriesTotal 缺失：同类区块不显示 0，按未提供降级", async () => {
+    api.novelWorldviewList.mockImplementation((_p, kind, _q, options) => {
+      if (options?.limit === 0) return Promise.resolve(worldviewResult([]));
+      if (kind === "ability") {
+        return Promise.resolve({
+          entries: [abilityEntry],
+          total: 1,
+          filteredTotal: undefined,
+          limit: 200,
+          offset: 0,
+          truncated: false,
+          kindCounts,
+        });
+      }
+      return Promise.resolve(worldviewResult([abilityEntry]));
+    });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("战术决策体系");
+    screen.getByText("战术决策体系").click();
+
+    await waitFor(() => {
+      expect(screen.getByText("仅同类罗列，未建立体系结构")).toBeTruthy();
+    });
+    expect(screen.queryByText(/共 0|0 条/)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@
 //! 只作弱引用，目标删除后节点文字仍保留。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GitBranch, Plus, Trash2, Users } from "lucide-react";
+import { GitBranch, Plus, Search, Trash2 } from "lucide-react";
 import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -74,7 +74,8 @@ type ArcData = {
   arcs: NovelCharacterArc[];
   nodes: NovelCharacterArcNode[];
   stages: NovelRelationStage[];
-  characters: NovelCharacter[];
+  /** 已挂弧光的人物 ID → 姓名（来自弧光快照，用于已选回显；不代表全量人物目录）。 */
+  characterNames: Record<string, string>;
   relations: NovelCharacterRelation[];
   chapters: NovelChapterSummary[];
   scenes: NovelScenePlan[];
@@ -94,7 +95,7 @@ function useArcData(projectId: string) {
     arcs: [],
     nodes: [],
     stages: [],
-    characters: [],
+    characterNames: {},
     relations: [],
     chapters: [],
     scenes: [],
@@ -120,22 +121,24 @@ function useArcData(projectId: string) {
     if (showSpinner) setLoading(true);
     setLoadError(null);
     try {
-      const [arcs, characters, relations, chapters, scenes, timeline, planning] =
-        await Promise.all([
-          novelCharacterArcSnapshot(projectId),
-          novelCharacterList(projectId),
-          novelCharacterRelationList(projectId),
-          novelChapterList(projectId),
-          novelScenePlanningSnapshot(projectId),
-          novelTimelineSnapshot(projectId),
-          novelStoryPlanningSnapshot(projectId),
-        ]);
+      const [arcs, relations, chapters, scenes, timeline, planning] = await Promise.all([
+        novelCharacterArcSnapshot(projectId),
+        novelCharacterRelationList(projectId),
+        novelChapterList(projectId),
+        novelScenePlanningSnapshot(projectId),
+        novelTimelineSnapshot(projectId),
+        novelStoryPlanningSnapshot(projectId),
+      ]);
       if (!mountedRef.current || seq !== seqRef.current) return;
+      const characterNames: Record<string, string> = {};
+      for (const arc of arcs.arcs) {
+        if (arc.characterId) characterNames[arc.characterId] = arc.characterName;
+      }
       setData({
         arcs: arcs.arcs,
         nodes: arcs.nodes,
         stages: arcs.relationStages,
-        characters: characters.characters,
+        characterNames,
         relations: relations.relations,
         chapters: chapters.chapters,
         scenes: scenes.scenes,
@@ -145,6 +148,7 @@ function useArcData(projectId: string) {
       });
       setLoadError(null);
     } catch (error) {
+
       if (!mountedRef.current || seq !== seqRef.current) return;
       setLoadError(errorText(error));
     } finally {
@@ -158,6 +162,95 @@ function useArcData(projectId: string) {
   }, [projectId]);
 
   return { ...data, loading, loadError, reload: () => load(false) };
+}
+
+/** 人物候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
+const CHARACTER_CANDIDATE_LIMIT = 50;
+/** 服务端搜索防抖：连续输入只发最后一次。 */
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface CharacterCandidateState {
+  status: "idle" | "loading" | "ready" | "error";
+  items: NovelCharacter[];
+  total: number;
+  truncated: boolean;
+  error: string | null;
+}
+
+const IDLE_CANDIDATES: CharacterCandidateState = {
+  status: "idle",
+  items: [],
+  total: 0,
+  truncated: false,
+  error: null,
+};
+
+/**
+ * 人物选择器的服务端候选搜索：
+ * - 不预加载全量目录，输入关键词后才按姓名 / 别名 / 标签检索；
+ * - 每次请求带独立代次序号，快速输入时旧响应不得覆盖新结果；
+ * - 已选中但不在当前候选里的人物由调用方按快照姓名回显，不因过滤清空。
+ */
+function useCharacterSearch(projectId: string) {
+  const [keyword, setKeyword] = useState("");
+  const [state, setState] = useState<CharacterCandidateState>(IDLE_CANDIDATES);
+  const [retryTick, setRetryTick] = useState(0);
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const trimmed = keyword.trim();
+    if (!trimmed) {
+      seqRef.current += 1;
+      setState(IDLE_CANDIDATES);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const token = ++seqRef.current;
+      setState((prev) => ({ ...prev, status: "loading", error: null }));
+      try {
+        const result = await novelCharacterList(projectId, trimmed, {
+          limit: CHARACTER_CANDIDATE_LIMIT,
+        });
+        if (!mountedRef.current || token !== seqRef.current) return;
+        const rows = result.characters ?? [];
+        const total = result.total ?? rows.length;
+        setState({
+          status: "ready",
+          items: rows,
+          total,
+          truncated:
+            rows.length >= CHARACTER_CANDIDATE_LIMIT || result.truncated || total > rows.length,
+          error: null,
+        });
+      } catch (error) {
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setState({
+          status: "error",
+          items: [],
+          total: 0,
+          truncated: false,
+          error: errorText(error),
+        });
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [keyword, projectId, retryTick]);
+
+  return {
+    keyword,
+    setKeyword,
+    state,
+    retry: () => setRetryTick((tick) => tick + 1),
+  };
 }
 
 function ArcFields({
@@ -500,9 +593,10 @@ function NodeEditor({
 }
 
 function ArcList({
-  characters,
   characterId,
   onCharacterChange,
+  characterNames,
+  search,
   arcs,
   selectedId,
   onSelect,
@@ -511,9 +605,15 @@ function ArcList({
   archived,
   busy,
 }: {
-  characters: NovelCharacter[];
   characterId: string;
   onCharacterChange: (id: string) => void;
+  characterNames: Record<string, string>;
+  search: {
+    keyword: string;
+    onKeywordChange: (value: string) => void;
+    state: CharacterCandidateState;
+    onRetry: () => void;
+  };
   arcs: NovelCharacterArc[];
   selectedId: string | null;
   onSelect: (arc: NovelCharacterArc) => void;
@@ -522,7 +622,14 @@ function ArcList({
   archived: boolean;
   busy: boolean;
 }) {
-  const options = characters.map((item) => ({ value: item.id, label: item.name }));
+  const candidateIds = new Set(search.state.items.map((item) => item.id));
+  const echoRows = Object.entries(characterNames)
+    .filter(([id]) => !candidateIds.has(id))
+    .map(([id, name]) => ({ id, name }));
+  const candidateRows = search.state.items.map((item) => ({ id: item.id, name: item.name }));
+  const rows = [...echoRows, ...candidateRows];
+  const searching = search.keyword.trim().length > 0;
+
   return (
     <section className="novel-arc-list" aria-label="人物弧光列表">
       <header className="novel-arc-list-head">
@@ -540,14 +647,52 @@ function ArcList({
         </button>
       </header>
       <Field label="选择人物">
-        <Select
-          ariaLabel="弧光所属人物"
-          value={characterId}
-          options={options}
-          placeholder={characters.length === 0 ? "暂无人物" : "选择人物"}
-          disabled={busy || characters.length === 0}
-          onChange={onCharacterChange}
-        />
+        <div className="novel-thread-search">
+          <Search size={13} />
+          <input
+            type="search"
+            className="novel-input"
+            value={search.keyword}
+            disabled={busy}
+            placeholder="输入姓名 / 别名 / 标签搜索"
+            aria-label="搜索人物"
+            onChange={(event) => search.onKeywordChange(event.target.value)}
+          />
+        </div>
+        {search.state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+        {search.state.status === "error" && (
+          <LoadError message={`搜索失败：${search.state.error ?? "未知错误"}`} onRetry={search.onRetry} />
+        )}
+        {search.state.status !== "error" && rows.length > 0 && (
+          <ul className="novel-arc-candidates">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  className={`novel-arc-candidate${characterId === row.id ? " is-selected" : ""}`}
+                  aria-label={`选择人物「${row.name}」`}
+                  disabled={busy}
+                  onClick={() => onCharacterChange(row.id)}
+                >
+                  <span className="novel-arc-candidate-name">{row.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {search.state.status === "ready" && search.state.items.length === 0 && !search.state.error && (
+          <p className="novel-muted">{searching ? "没有匹配的人物。" : "暂无人物；先到「人物」模块创建。"}</p>
+        )}
+        {search.state.status === "ready" && search.state.items.length > 0 && (
+          <p className="novel-meta">
+            已加载 {search.state.items.length} / 共 {search.state.total}
+          </p>
+        )}
+        {search.state.truncated && (
+          <p className="novel-meta">
+            仅显示匹配前 {CHARACTER_CANDIDATE_LIMIT} 条，请继续输入关键词。
+          </p>
+        )}
       </Field>
       {arcs.length === 0 ? (
         <EmptyState
@@ -622,7 +767,7 @@ function ArcDetail({
 }: {
   selected: NovelCharacterArc | null;
   creating: boolean;
-  character: NovelCharacter | null;
+  character: { id: string; name: string } | null;
   draft: CharacterArcDraft;
   setDraft: (draft: CharacterArcDraft) => void;
   archived: boolean;
@@ -1099,6 +1244,7 @@ function RelationStagePanel({
 
 export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const data = useArcData(projectId);
+  const characterSearch = useCharacterSearch(projectId);
   const [tab, setTab] = useState<"arcs" | "stages">("arcs");
   const [characterId, setCharacterId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1112,31 +1258,43 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
   const [deleteNodeTarget, setDeleteNodeTarget] = useState<NovelCharacterArcNode | null>(null);
 
   useEffect(() => {
-    if (data.characters.length === 0) {
+    const ids = Object.keys(data.characterNames);
+    if (ids.length === 0) {
       setCharacterId("");
       return;
     }
-    if (!data.characters.some((character) => character.id === characterId)) {
-      setCharacterId(data.characters[0].id);
+    if (!ids.includes(characterId)) {
+      setCharacterId(ids[0]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.characters]);
+  }, [data.characterNames]);
 
+  // 渲染期兜底：状态默认值尚未由被动 effect 同步时，直接取首条弧光所属人物，
+  // 避免行列表多等一次提交（首屏即出列表，不等二次渲染）。
+  const resolvedCharacterId =
+    characterId || data.arcs.find((arc) => arc.characterId)?.characterId || "";
   const characterArcs = useMemo(
     () =>
       data.arcs
-        .filter((arc) => arc.characterId === characterId)
+        .filter((arc) => arc.characterId === resolvedCharacterId)
         .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)),
-    [data.arcs, characterId],
+    [data.arcs, resolvedCharacterId],
   );
   const selected = characterArcs.find((arc) => arc.id === selectedId) ?? null;
-  const character = data.characters.find((item) => item.id === characterId) ?? null;
+  // 渲染期兜底：被动 effect 同步 selectedId 之前，详情区直接落在首条弧光上，不等二次提交。
+  const resolvedSelected = selected ?? characterArcs[0] ?? null;
+  const resolvedSelectedId = resolvedSelected?.id ?? null;
+  const characterName =
+    data.characterNames[resolvedCharacterId] ??
+    characterSearch.state.items.find((item) => item.id === resolvedCharacterId)?.name ??
+    null;
+  const character = characterName ? { id: resolvedCharacterId, name: characterName } : null;
   const nodes = useMemo(
     () =>
       data.nodes
-        .filter((node) => node.arcId === selectedId)
+        .filter((node) => node.arcId === resolvedSelectedId)
         .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)),
-    [data.nodes, selectedId],
+    [data.nodes, resolvedSelectedId],
   );
 
   useEffect(() => {
@@ -1280,26 +1438,22 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
               </button>
             ))}
           </div>
-          {data.characters.length === 0 ? (
-            <EmptyState
-              title="还没有人物"
-              hint="弧光必须挂在人物档案上；先到「人物」模块创建人物，再回来记录变化轨迹。"
-              action={
-                <button type="button" className="novel-btn" disabled>
-                  <Users size={13} /> 暂无人物可挂载
-                </button>
-              }
-            />
-          ) : tab === "arcs" ? (
+          {tab === "arcs" ? (
             <div className="novel-arc-layout">
               <ArcList
-                characters={data.characters}
-                characterId={characterId}
+                characterId={resolvedCharacterId}
                 onCharacterChange={(id) => {
                   setCharacterId(id);
                   setCreating(false);
                   setSelectedId(null);
                   setNodeTarget(null);
+                }}
+                characterNames={data.characterNames}
+                search={{
+                  keyword: characterSearch.keyword,
+                  onKeywordChange: characterSearch.setKeyword,
+                  state: characterSearch.state,
+                  onRetry: characterSearch.retry,
                 }}
                 arcs={characterArcs}
                 selectedId={selectedId}
@@ -1309,9 +1463,9 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
                 archived={archived}
                 busy={saving}
               />
-              {(selected || creating) && (
+              {(resolvedSelected || creating) && (
                 <ArcDetail
-                  selected={selected}
+                  selected={resolvedSelected}
                   creating={creating}
                   character={character}
                   draft={draft}
@@ -1321,7 +1475,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
                   saveError={saveError}
                   onSave={() => void saveArc()}
                   onDelete={() => {
-                    if (selected) setDeleteArcTarget(selected);
+                    if (resolvedSelected) setDeleteArcTarget(resolvedSelected);
                   }}
                   nodes={nodes}
                   nodeTarget={nodeTarget}
@@ -1333,7 +1487,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
                   onDeleteNode={setDeleteNodeTarget}
                 />
               )}
-              {!selected && !creating && characterArcs.length > 0 && (
+              {!resolvedSelected && !creating && characterArcs.length > 0 && (
                 <aside className="novel-arc-detail novel-timeline-placeholder">
                   <p className="novel-muted">从左侧选择一条弧光查看轨迹与节点。</p>
                 </aside>

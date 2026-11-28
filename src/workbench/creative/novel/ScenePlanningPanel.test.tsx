@@ -28,6 +28,7 @@ vi.mock("./ipc", () => api);
 
 import { ScenePlanningPanel } from "./ScenePlanningPanel";
 import type { CreativeModuleProps } from "../types";
+import type { NovelCharacter, NovelWorldviewEntry } from "./types";
 
 const chapter = {
   id: "ch1",
@@ -119,5 +120,188 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByRole("button", { name: "新建" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: /删除场景 北门夜战/ }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "保存场景" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+/* ── 服务端候选搜索（250+ 数据）─────────────────────────────────────── */
+
+const fixtureTime = "2026-11-28T09:00:00+00:00";
+
+function makeCharacter(id: string, name: string): NovelCharacter {
+  return {
+    id,
+    projectId: "p1",
+    name,
+    aliases: "",
+    intro: "",
+    appearance: "",
+    background: "",
+    motivation: "",
+    faction: "",
+    status: "active",
+    notes: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: fixtureTime,
+    updatedAt: fixtureTime,
+  };
+}
+
+function makeLocation(id: string, name: string): NovelWorldviewEntry {
+  return {
+    id,
+    projectId: "p1",
+    kind: "location",
+    name,
+    description: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: fixtureTime,
+    updatedAt: fixtureTime,
+  };
+}
+
+const manyCharacters = Array.from({ length: 250 }, (_, index) =>
+  makeCharacter(`c-${index + 1}`, `人物${String(index + 1).padStart(3, "0")}`),
+);
+const manyLocations = Array.from({ length: 250 }, (_, index) =>
+  makeLocation(`loc-${index + 1}`, `地点${String(index + 1).padStart(3, "0")}`),
+);
+
+function filterByName<T extends { name: string }>(rows: T[], query?: string): T[] {
+  const keyword = (query ?? "").trim().toLowerCase();
+  if (!keyword) return rows;
+  return rows.filter((row) => row.name.toLowerCase().includes(keyword));
+}
+
+describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
+  beforeEach(() => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+  });
+
+  it("第 250 个 POV 人物可被关键词搜到并选中，请求带 query 与 limit", async () => {
+    api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => ({
+      characters: filterByName(manyCharacters, query),
+      total: manyCharacters.length,
+      limit: 50,
+      offset: 0,
+      truncated: true,
+    }));
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    const search = await screen.findByLabelText("搜索场景 POV 人物");
+    fireEvent.change(search, { target: { value: "人物250" } });
+
+    const radio = await screen.findByRole("radio", { name: "人物250" });
+    fireEvent.click(radio);
+
+    await waitFor(() => {
+      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      expect(Array.from(chips).some((node) => node.textContent === "人物250")).toBe(true);
+    });
+    expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "人物250", { limit: 50 });
+  });
+
+  it("250 个地点里靠后的条目可搜到，请求带 kind、query 且不带 kindCounts", async () => {
+    api.novelWorldviewList.mockImplementation(
+      async (_projectId: string, _kind: string | undefined, query?: string) => ({
+        entries: filterByName(manyLocations, query),
+        total: manyLocations.length,
+        filteredTotal: manyLocations.length,
+        limit: 50,
+        offset: 0,
+        truncated: true,
+        kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+      }),
+    );
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    const search = await screen.findByLabelText("搜索场景地点");
+    fireEvent.change(search, { target: { value: "地点250" } });
+
+    const radio = await screen.findByRole("radio", { name: /地点250（地点）/ });
+    fireEvent.click(radio);
+
+    await waitFor(() => {
+      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      expect(Array.from(chips).some((node) => node.textContent === "地点250")).toBe(true);
+    });
+    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", "location", "地点250", {
+      limit: 50,
+      includeKindCounts: false,
+    });
+  });
+
+  it("截断提示：total=250 而返回 50 条时显示「已加载 50 / 共 250」", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: manyCharacters.slice(0, 50),
+      total: 250,
+      limit: 50,
+      offset: 0,
+      truncated: true,
+    });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    const search = await screen.findByLabelText("搜索场景 POV 人物");
+    fireEvent.change(search, { target: { value: "人物" } });
+
+    await screen.findByText(/已加载 50 \/ 共 250/);
+  });
+
+  it("竞态保护：先发的旧响应晚到，不覆盖新结果", async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => {
+      if (query === "旧") return firstPromise;
+      if (query === "新") {
+        return {
+          characters: [makeCharacter("c-new", "新结果人物")],
+          total: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
+        };
+      }
+      return { characters: [], total: 0, limit: 200, offset: 0, truncated: false };
+    });
+
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    const search = await screen.findByLabelText("搜索场景 POV 人物");
+    fireEvent.change(search, { target: { value: "旧" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
+    fireEvent.change(search, { target: { value: "新" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+
+    resolveFirst({
+      characters: [makeCharacter("c-old", "旧结果人物")],
+      total: 1,
+      limit: 50,
+      offset: 0,
+      truncated: false,
+    });
+    await waitFor(() => expect(screen.queryByText("旧结果人物")).toBeNull());
+
+    await screen.findByText("新结果人物");
+  });
+
+  it("已选 POV / 地点不在当前基础列表里时仍回显，不被静默清空", async () => {
+    const hiddenScene = { ...scene, id: "s-hidden", povCharacterId: "char-hidden", locationId: "loc-hidden" };
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [hiddenScene], links: [] });
+
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    // 基础缓存解析不到名称时降级为「已选对象」，选择本身不得被静默清空。
+    await waitFor(() => {
+      const echoes = screen.getAllByText("已选对象");
+      expect(echoes.length).toBe(2);
+    });
   });
 });

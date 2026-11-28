@@ -74,7 +74,13 @@ import {
   validateTimelineRelationDraft,
   validatePresentationDraft,
 } from "./timelineScene";
-import type { NovelChapterSummary, NovelCharacter, NovelWorldviewEntry } from "./types";
+import {
+  WORLDVIEW_KIND_LABELS,
+  type NovelChapterSummary,
+  type NovelCharacter,
+  type NovelWorldviewEntry,
+  type WorldviewKind,
+} from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
 import "./timelineAxis.css";
@@ -157,6 +163,320 @@ function sceneLabel(scenes: NovelScenePlan[], id: string | null): string {
   return scenes.find((scene) => scene.id === id)?.title ?? `场景 ${id.slice(0, 8)}`;
 }
 
+/* ── 服务端候选搜索（人物 / 世界观）───────────────────────────────────
+ * 首屏快照只作为「已选对象名回显」的解析缓存，不再被当作全量候选；候选本身
+ * 走服务端关键词搜索，单页 50 条，禁止一次性拉全表。快速输入时按输入代次
+ * 丢弃过期响应：晚到的旧结果不得覆盖新结果。
+ */
+
+const CANDIDATE_LIMIT = 50;
+const SEARCH_DEBOUNCE_MS = 300;
+
+type CandidateSource = "character" | "worldview";
+
+interface CandidateRow {
+  id: string;
+  name: string;
+  kind: WorldviewKind | null;
+  hint: string;
+}
+
+interface CandidateSearchState {
+  status: "idle" | "loading" | "ready" | "error";
+  rows: CandidateRow[];
+  total: number | null;
+  truncated: boolean;
+  error: string | null;
+}
+
+const IDLE_CANDIDATE: CandidateSearchState = {
+  status: "idle",
+  rows: [],
+  total: null,
+  truncated: false,
+  error: null,
+};
+
+function useCandidateSearch(
+  projectId: string,
+  source: CandidateSource,
+  kind: WorldviewKind | null,
+  query: string,
+  enabled: boolean,
+  retryToken: number,
+): CandidateSearchState {
+  const [state, setState] = useState<CandidateSearchState>(IDLE_CANDIDATE);
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const keyword = query.trim();
+    if (!enabled || !keyword) {
+      seqRef.current += 1;
+      setState(IDLE_CANDIDATE);
+      return;
+    }
+    const token = ++seqRef.current;
+    setState((prev) => ({ ...prev, status: "loading", error: null }));
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          let rows: CandidateRow[];
+          let total: number | null;
+          let truncated: boolean;
+          if (source === "character") {
+            const result = await novelCharacterList(projectId, keyword, { limit: CANDIDATE_LIMIT });
+            const chars = result.characters ?? [];
+            rows = chars.map((character) => ({
+              id: character.id,
+              name: character.name,
+              kind: null,
+              hint: character.tags.join(" · "),
+            }));
+            total = typeof result.total === "number" ? result.total : null;
+            truncated = chars.length > CANDIDATE_LIMIT || result.truncated;
+          } else {
+            const result = await novelWorldviewList(projectId, kind, keyword, {
+              limit: CANDIDATE_LIMIT,
+              includeKindCounts: false,
+            });
+            const entries = result.entries ?? [];
+            rows = entries.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              kind: entry.kind,
+              hint: entry.tags.join(" · "),
+            }));
+            total =
+              typeof result.filteredTotal === "number"
+                ? result.filteredTotal
+                : typeof result.total === "number"
+                  ? result.total
+                  : null;
+            truncated = entries.length > CANDIDATE_LIMIT || result.truncated;
+          }
+          if (!mountedRef.current || token !== seqRef.current) return;
+          setState({ status: "ready", rows, total, truncated, error: null });
+        } catch (err) {
+          if (!mountedRef.current || token !== seqRef.current) return;
+          setState({ status: "error", rows: [], total: null, truncated: false, error: errorText(err) });
+        }
+      })();
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [projectId, source, kind, query, enabled, retryToken]);
+
+  return state;
+}
+
+/** 截断 / 计数口径：total 缺失时不显示 0、也不假装全量。 */
+function candidateCountHint(state: CandidateSearchState): string | null {
+  if (state.status !== "ready") return null;
+  if (state.total == null) {
+    return state.truncated ? "结果较多，请继续输入关键词。" : null;
+  }
+  const base = `已加载 ${state.rows.length} / 共 ${state.total}`;
+  return state.truncated ? `${base}；仅显示前 ${CANDIDATE_LIMIT} 条，请继续输入关键词。` : base;
+}
+
+function candidateRowLabel(row: CandidateRow): string {
+  return row.kind ? `${row.name}（${WORLDVIEW_KIND_LABELS[row.kind]}）` : row.name;
+}
+
+/** 已选对象回显：即使不在当前搜索结果里，名称也保留，不因候选被过滤而静默清空。 */
+function SelectedCandidateChips({
+  selected,
+  disabled,
+  emptyHint,
+  onRemove,
+}: {
+  selected: Array<{ id: string; name: string }>;
+  disabled: boolean;
+  emptyHint: string;
+  onRemove: (id: string) => void;
+}) {
+  if (selected.length === 0) {
+    return <p className="novel-muted">{emptyHint}</p>;
+  }
+  return (
+    <div className="novel-cand-chips">
+      {selected.map((item) => (
+        <span key={item.id} className="novel-cand-chip">
+          <span className="novel-cand-chip-name">{item.name}</span>
+          <button
+            type="button"
+            className="novel-icon-btn"
+            aria-label={`移除「${item.name}」`}
+            data-tip="移除"
+            disabled={disabled}
+            onClick={() => onRemove(item.id)}
+          >
+            <Trash2 size={11} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 多选候选选择器：已选以标签回显，新增走服务端关键词搜索。 */
+function CandidateMultiPicker({
+  projectId,
+  source,
+  kind,
+  disabled,
+  selected,
+  onToggle,
+  searchPlaceholder,
+  searchAriaLabel,
+  emptyHint,
+}: {
+  projectId: string;
+  source: CandidateSource;
+  kind: WorldviewKind | null;
+  disabled: boolean;
+  selected: Array<{ id: string; name: string }>;
+  onToggle: (row: CandidateRow) => void;
+  searchPlaceholder: string;
+  searchAriaLabel: string;
+  emptyHint: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const state = useCandidateSearch(projectId, source, kind, query, !disabled, retryToken);
+  const selectedIds = useMemo(() => new Set(selected.map((item) => item.id)), [selected]);
+
+  function removeById(id: string) {
+    const known = selected.find((item) => item.id === id);
+    onToggle({ id, name: known?.name ?? "", kind, hint: "" });
+  }
+
+  return (
+    <div className="novel-cand-picker">
+      <SelectedCandidateChips selected={selected} disabled={disabled} emptyHint={emptyHint} onRemove={removeById} />
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={searchPlaceholder}
+        ariaLabel={searchAriaLabel}
+        disabled={disabled}
+      />
+      {state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+      {state.status === "error" && (
+        <LoadError message={`搜索失败：${state.error ?? "未知错误"}`} onRetry={() => setRetryToken((token) => token + 1)} />
+      )}
+      {state.status === "ready" && state.rows.length === 0 && (
+        <p className="novel-muted">没有匹配条目；可继续输入关键词。</p>
+      )}
+      {state.status === "ready" && state.rows.length > 0 && (
+        <div className="novel-check-grid">
+          {state.rows.map((row) => (
+            <label key={`${source}:${row.id}`} className="novel-check-row">
+              <input
+                type="checkbox"
+                checked={selectedIds.has(row.id)}
+                disabled={disabled}
+                onChange={() => onToggle(row)}
+              />
+              <span>{candidateRowLabel(row)}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {candidateCountHint(state) && <p className="novel-tlx-field-hint">{candidateCountHint(state)}</p>}
+    </div>
+  );
+}
+
+/** 单选候选选择器：当前已选回显名称，其余走服务端关键词搜索。 */
+function CandidateSinglePicker({
+  projectId,
+  source,
+  kind,
+  disabled,
+  selectedId,
+  selectedName,
+  onPick,
+  onClear,
+  searchPlaceholder,
+  searchAriaLabel,
+}: {
+  projectId: string;
+  source: CandidateSource;
+  kind: WorldviewKind | null;
+  disabled: boolean;
+  selectedId: string | null;
+  selectedName: string | null;
+  onPick: (row: CandidateRow) => void;
+  onClear: () => void;
+  searchPlaceholder: string;
+  searchAriaLabel: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const state = useCandidateSearch(projectId, source, kind, query, !disabled, retryToken);
+  const selectedLabel = selectedId ? (selectedName ?? pickedName ?? "已选对象") : null;
+
+  return (
+    <div className="novel-cand-picker">
+      {selectedId && selectedLabel && (
+        <SelectedCandidateChips
+          selected={[{ id: selectedId, name: selectedLabel }]}
+          disabled={disabled}
+          emptyHint=""
+          onRemove={() => {
+            setPickedName(null);
+            onClear();
+          }}
+        />
+      )}
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder={searchPlaceholder}
+        ariaLabel={searchAriaLabel}
+        disabled={disabled}
+      />
+      {state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+      {state.status === "error" && (
+        <LoadError message={`搜索失败：${state.error ?? "未知错误"}`} onRetry={() => setRetryToken((token) => token + 1)} />
+      )}
+      {state.status === "ready" && state.rows.length === 0 && (
+        <p className="novel-muted">没有匹配条目；可继续输入关键词。</p>
+      )}
+      {state.status === "ready" && state.rows.length > 0 && (
+        <div className="novel-check-grid">
+          {state.rows.map((row) => (
+            <label key={`${source}:${row.id}`} className="novel-check-row">
+              <input
+                type="radio"
+                name={`${source}-${kind ?? "all"}`}
+                checked={row.id === selectedId}
+                disabled={disabled}
+                onChange={() => {
+                  setPickedName(candidateRowLabel(row));
+                  onPick(row);
+                }}
+              />
+              <span>{candidateRowLabel(row)}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {candidateCountHint(state) && <p className="novel-tlx-field-hint">{candidateCountHint(state)}</p>}
+    </div>
+  );
+}
+
 /** 事件看板：时间轴按关联分组铺卡片；泳道按剧情线/人物关联展开；列表是窄窗替代。 */
 function TimelineBoard({
   snapshot,
@@ -167,6 +487,8 @@ function TimelineBoard({
   characters,
   plotlines,
   worldviews,
+  characterTruncated,
+  worldviewTruncated,
   archived,
 }: {
   snapshot: ReturnType<typeof useTimelineData>["snapshot"];
@@ -177,6 +499,8 @@ function TimelineBoard({
   characters: NovelCharacter[];
   plotlines: NovelPlotline[];
   worldviews: NovelWorldviewEntry[];
+  characterTruncated: boolean;
+  worldviewTruncated: boolean;
   archived: boolean;
 }) {
   const [view, setView] = useState<ViewMode>("timeline");
@@ -416,6 +740,11 @@ function TimelineBoard({
               />
             </div>
           </div>
+          {(characterTruncated || worldviewTruncated) && (
+            <p className="novel-tlx-field-hint">
+              人物 / 地点候选仅为首屏前 200 条；关联更多条目请在事件「参与方」页签按关键词搜索。
+            </p>
+          )}
 
           {visibleEvents.length === 0 ? (
             <p className="novel-muted novel-tlx-track-empty">没有匹配筛选条件的事件。</p>
@@ -571,6 +900,7 @@ function TimelineBoard({
 }
 
 function TimelineFields({
+  projectId,
   draft,
   setDraft,
   errors,
@@ -579,6 +909,7 @@ function TimelineFields({
   events,
   locations,
 }: {
+  projectId: string;
   draft: TimelineEventDraft;
   setDraft: (draft: TimelineEventDraft) => void;
   errors: TimelineFieldErrors;
@@ -591,10 +922,9 @@ function TimelineFields({
     value: event.id,
     label: event.title,
   }));
-  const locationOptions: SelectOption<string>[] = locations.map((entry) => ({
-    value: entry.id,
-    label: entry.name,
-  }));
+  const selectedLocationName = draft.locationId
+    ? locations.find((entry) => entry.id === draft.locationId)?.name ?? null
+    : null;
   return (
     <div className="novel-timeline-fields novel-tlx-fields">
       <FormSection title="基础信息">
@@ -718,13 +1048,17 @@ function TimelineFields({
             </Field>
           )}
           <Field label="发生地点">
-            <Select
-              ariaLabel="事件地点"
-              value={draft.locationId}
-              options={locationOptions}
-              placeholder="不指定地点"
+            <CandidateSinglePicker
+              projectId={projectId}
+              source="worldview"
+              kind="location"
               disabled={archived || saving}
-              onChange={(locationId) => setDraft({ ...draft, locationId: locationId || null })}
+              selectedId={draft.locationId}
+              selectedName={selectedLocationName}
+              onPick={(row) => setDraft({ ...draft, locationId: row.id })}
+              onClear={() => setDraft({ ...draft, locationId: null })}
+              searchPlaceholder="搜索地点…"
+              searchAriaLabel="搜索事件地点"
             />
             <p className="novel-tlx-field-hint">只接受当前项目 kind=location 的条目</p>
           </Field>
@@ -749,6 +1083,7 @@ function TimelineFields({
 }
 
 function TimelineLinks({
+  projectId,
   selected,
   draftLinks,
   setDraftLinks,
@@ -759,6 +1094,7 @@ function TimelineLinks({
   plotlines,
   nodes,
 }: {
+  projectId: string;
   selected: NovelTimelineEvent | null;
   draftLinks: EventLinkDraft[];
   setDraftLinks: (links: EventLinkDraft[]) => void;
@@ -769,16 +1105,11 @@ function TimelineLinks({
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
 }) {
-  const groups: Array<{
-    type: "character" | "worldview" | "plotline" | "outline_node";
+  const localGroups: Array<{
+    type: "plotline" | "outline_node";
     label: string;
     items: Array<{ id: string; name: string }>;
   }> = [
-    {
-      type: "character",
-      label: EVENT_LINK_ENTITY_LABELS.character,
-      items: characters.map((item) => ({ id: item.id, name: item.name })),
-    },
     {
       type: "plotline",
       label: EVENT_LINK_ENTITY_LABELS.plotline,
@@ -788,14 +1119,6 @@ function TimelineLinks({
       type: "outline_node",
       label: EVENT_LINK_ENTITY_LABELS.outline_node,
       items: nodes.map((item) => ({ id: item.id, name: item.title })),
-    },
-    {
-      type: "worldview",
-      label: EVENT_LINK_ENTITY_LABELS.worldview,
-      items: worldviews.map((item) => ({
-        id: item.id,
-        name: `${item.name}${item.kind === "location" ? "（地点）" : ""}`,
-      })),
     },
   ];
 
@@ -810,6 +1133,22 @@ function TimelineLinks({
     );
   }
 
+  const selectedCharacters = draftLinks
+    .filter((link) => link.entityType === "character")
+    .map((link) => ({
+      id: link.entityId,
+      name: characters.find((item) => item.id === link.entityId)?.name ?? "已选人物",
+    }));
+  const selectedWorldviews = draftLinks
+    .filter((link) => link.entityType === "worldview")
+    .map((link) => {
+      const entry = worldviews.find((item) => item.id === link.entityId);
+      return {
+        id: link.entityId,
+        name: entry ? `${entry.name}（${WORLDVIEW_KIND_LABELS[entry.kind]}）` : "已选条目",
+      };
+    });
+
   if (!selected) {
     return (
       <p className="novel-muted">先保存事件，再维护人物、地点、势力、剧情线和大纲节点关联。</p>
@@ -821,7 +1160,33 @@ function TimelineLinks({
       <p className="novel-meta">
         关联以独立行存储并由后端校验项目归属；可选角色/身份与备注字段由后端保留，当前界面先提供对象选择。
       </p>
-      {groups.map((group) => (
+      <FormSection title={`${EVENT_LINK_ENTITY_LABELS.character}（${selectedCharacters.length}）`}>
+        <CandidateMultiPicker
+          projectId={projectId}
+          source="character"
+          kind={null}
+          disabled={archived || saving}
+          selected={selectedCharacters}
+          onToggle={(row) => toggle("character", row.id)}
+          searchPlaceholder="搜索人物…"
+          searchAriaLabel="搜索参与人物"
+          emptyHint="还没有关联人物；输入关键词搜索后添加。"
+        />
+      </FormSection>
+      <FormSection title={`${EVENT_LINK_ENTITY_LABELS.worldview}（${selectedWorldviews.length}）`}>
+        <CandidateMultiPicker
+          projectId={projectId}
+          source="worldview"
+          kind={null}
+          disabled={archived || saving}
+          selected={selectedWorldviews}
+          onToggle={(row) => toggle("worldview", row.id)}
+          searchPlaceholder="搜索地点 / 组织 / 物品 / 能力 / 事件…"
+          searchAriaLabel="搜索关联设定"
+          emptyHint="还没有关联设定；输入关键词搜索后添加。"
+        />
+      </FormSection>
+      {localGroups.map((group) => (
         <FormSection key={group.type} title={`${group.label}（${group.items.length}）`}>
           {group.items.length === 0 ? (
             <p className="novel-muted">当前项目暂无可用{group.label}。</p>
@@ -1612,6 +1977,7 @@ function TimelineDetail({
         {tab === "fields" && (
           <>
             <TimelineFields
+              projectId={projectId}
               draft={draft}
               setDraft={setDraft}
               errors={validateTimelineEventDraft(draft, events)}
@@ -1662,6 +2028,7 @@ function TimelineDetail({
               <div className="novel-banner novel-banner-error" role="alert">{linksError}</div>
             )}
             <TimelineLinks
+              projectId={projectId}
               selected={selected}
               draftLinks={links}
               setDraftLinks={setLinks}
@@ -1743,6 +2110,11 @@ function useTimelineData(projectId: string) {
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [worldviews, setWorldviews] = useState<NovelWorldviewEntry[]>([]);
+  // 首屏只是部分缓存：total 用于「已加载 N / 共 M」口径，truncated 表示仍有未加载条目。
+  const [characterTotal, setCharacterTotal] = useState<number | null>(null);
+  const [characterTruncated, setCharacterTruncated] = useState(false);
+  const [worldviewTotal, setWorldviewTotal] = useState<number | null>(null);
+  const [worldviewTruncated, setWorldviewTruncated] = useState(false);
   const [sceneSnapshot, setSceneSnapshot] = useState<{ scenes: NovelScenePlan[]; links: [] }>({
     scenes: [],
     links: [],
@@ -1772,7 +2144,7 @@ function useTimelineData(projectId: string) {
           novelTimelineSnapshot(projectId),
           novelChapterList(projectId),
           novelCharacterList(projectId),
-          novelWorldviewList(projectId),
+          novelWorldviewList(projectId, null, null, { includeKindCounts: false }),
           novelStoryPlanningSnapshot(projectId),
           novelScenePlanningSnapshot(projectId),
         ]);
@@ -1785,7 +2157,11 @@ function useTimelineData(projectId: string) {
       });
       setChapters(chapterResult.chapters);
       setCharacters(characterResult.characters);
+      setCharacterTotal(typeof characterResult.total === "number" ? characterResult.total : null);
+      setCharacterTruncated(Boolean(characterResult.truncated));
       setWorldviews(worldviewResult.entries);
+      setWorldviewTotal(typeof worldviewResult.total === "number" ? worldviewResult.total : null);
+      setWorldviewTruncated(Boolean(worldviewResult.truncated));
       setPlotlines(planning.plotlines);
       setNodes(planning.nodes);
       setSceneSnapshot({ scenes: sceneResult.scenes, links: [] });
@@ -1808,6 +2184,10 @@ function useTimelineData(projectId: string) {
     chapters,
     characters,
     worldviews,
+    characterTotal,
+    characterTruncated,
+    worldviewTotal,
+    worldviewTruncated,
     scenes: sceneSnapshot.scenes,
     plotlines,
     nodes,
@@ -1826,7 +2206,17 @@ function countPresentationsForEvent(
 
 export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const data = useTimelineData(projectId);
-  const { snapshot, chapters, characters, worldviews, scenes, plotlines, nodes } = data;
+  const {
+    snapshot,
+    chapters,
+    characters,
+    worldviews,
+    characterTruncated,
+    worldviewTruncated,
+    scenes,
+    plotlines,
+    nodes,
+  } = data;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<TimelineEventDraft>(() => emptyEventDraft());
@@ -1927,6 +2317,8 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
             characters={characters}
             plotlines={plotlines}
             worldviews={worldviews}
+            characterTruncated={characterTruncated}
+            worldviewTruncated={worldviewTruncated}
             archived={archived}
           />
           {(selected || creating) && (

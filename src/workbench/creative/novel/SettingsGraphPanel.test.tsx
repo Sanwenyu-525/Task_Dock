@@ -111,6 +111,45 @@ const ENTRIES = [
 
 const RELATIONS = [relation({})];
 
+/** 可控 Promise：精确控制 resolve/reject 时机，不依赖随机延时，用于造竞态。 */
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+type CharacterListResult = {
+  characters: NovelCharacter[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  truncated?: boolean;
+};
+
+type WorldviewListResult = {
+  entries: NovelWorldviewEntry[];
+  total?: number;
+  filteredTotal?: number;
+  limit?: number;
+  offset?: number;
+  truncated?: boolean;
+  kindCounts?: Record<string, number>;
+};
+
+const EMPTY_COUNTS = {
+  total: 0,
+  location: 0,
+  faction: 0,
+  item: 0,
+  ability: 0,
+  event: 0,
+  custom: 0,
+};
+
 function defaultRefs() {
   return {
     refs: [
@@ -591,5 +630,264 @@ describe("SettingsGraphPanel", () => {
     expect(within(table).queryByText("篮球决策模型")).toBeNull();
     expect(within(table).queryByText("篮球队重组")).toBeNull();
     expect(within(table).queryByText("自定义条目")).toBeNull();
+  });
+
+  // ── P2-1. 分页代次：在途丢弃、失败隔离、按钮复位、切项目不回写、id 去重 ──
+
+  it("分页在途时切换项目：旧分页响应被代次校验丢弃，不追加到新项目", async () => {
+    const p1MoreChars = deferred<CharacterListResult>();
+    const p1MoreEntries = deferred<WorldviewListResult>();
+    api.novelCharacterList
+      .mockResolvedValueOnce({ characters: CHARACTERS, total: 10, truncated: true })
+      .mockImplementation(() => p1MoreChars.promise);
+    api.novelWorldviewList
+      .mockResolvedValueOnce({
+        entries: ENTRIES,
+        total: 20,
+        filteredTotal: 20,
+        truncated: true,
+        kindCounts: EMPTY_COUNTS,
+      })
+      .mockImplementation(() => p1MoreEntries.promise);
+    api.novelCharacterRelationList.mockResolvedValue({ relations: RELATIONS });
+
+    const { rerender } = render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更多子图" }));
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", null, {
+        limit: 200,
+        offset: 4,
+      });
+    });
+
+    // 切换到 p2：首屏清空并重新加载；旧分页在途响应必须丢弃。
+    api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, truncated: false });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+    rerender(<SettingsGraphPanel {...props({ projectId: "p2" })} />);
+    await screen.findByText("当前筛选下没有可绘制的节点");
+
+    p1MoreChars.resolve({
+      characters: [character({ id: "c9", name: "旧分页残留" })],
+      total: 10,
+      truncated: false,
+    });
+    p1MoreEntries.resolve({ entries: [], total: 20, filteredTotal: 20, truncated: false, kindCounts: EMPTY_COUNTS });
+
+    await waitFor(() => {
+      expect(screen.queryByText("旧分页残留")).toBeNull();
+    });
+    expect(screen.getByText("当前筛选下没有可绘制的节点")).toBeTruthy();
+  });
+
+  it("加载更多失败：已加载节点/边与图谱仍可查看，出现局部错误与重试入口", async () => {
+    api.novelCharacterList.mockResolvedValue({ characters: CHARACTERS, total: 10, truncated: true });
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    api.novelCharacterList.mockRejectedValueOnce(new Error("分页 IPC 拒绝：数据库不可用"));
+    fireEvent.click(screen.getByRole("button", { name: "加载更多子图" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("分页 IPC 拒绝：数据库不可用");
+
+    // 已加载内容与辐射图未被清空，图谱可继续查看。
+    expect(screen.getByRole("heading", { name: "林森" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
+
+    const retry = screen.getByRole("button", { name: "加载更多失败，重试" });
+    api.novelCharacterList.mockResolvedValue({ characters: [], total: 10, truncated: false });
+    fireEvent.click(retry);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  it("首屏重载/切项目后分页按钮恢复可用，旧在途 finally 不锁死按钮", async () => {
+    const p1More = deferred<CharacterListResult>();
+    api.novelCharacterList
+      .mockResolvedValueOnce({ characters: CHARACTERS, total: 10, truncated: true })
+      .mockImplementation(() => p1More.promise);
+    api.novelWorldviewList.mockResolvedValue({
+      entries: ENTRIES,
+      total: 20,
+      filteredTotal: 20,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+
+    const { rerender } = render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更多子图" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "加载中…" })).toHaveProperty("disabled", true);
+    });
+
+    // 切项目触发首屏重载；新项目首屏完成后按钮必须可点。
+    api.novelCharacterList.mockResolvedValue({ characters: CHARACTERS, total: 10, truncated: true });
+    rerender(<SettingsGraphPanel {...props({ projectId: "p2" })} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const button = screen.getByRole("button", { name: "加载更多子图" });
+    expect(button).not.toHaveProperty("disabled", true);
+
+    // 旧分页响应迟到（被丢弃）后，按钮仍保持可用。
+    p1More.resolve({ characters: [], total: 10, truncated: false });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "加载更多子图" })).not.toHaveProperty("disabled", true);
+    });
+  });
+
+  it("切换项目后旧项目首屏响应不写回新项目", async () => {
+    const p1Chars = deferred<CharacterListResult>();
+    api.novelCharacterList.mockImplementationOnce(() => p1Chars.promise);
+    const { rerender } = render(<SettingsGraphPanel {...props()} />);
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, { limit: 200, offset: 0 });
+    });
+
+    api.novelCharacterList.mockResolvedValueOnce({
+      characters: [character({ id: "c-new", name: "新项目人物" })],
+      total: 1,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+    rerender(<SettingsGraphPanel {...props({ projectId: "p2" })} />);
+    await screen.findByRole("heading", { name: "新项目人物" });
+
+    p1Chars.resolve({
+      characters: [character({ id: "c-old", name: "旧项目人物" })],
+      total: 1,
+      truncated: false,
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("旧项目人物")).toBeNull();
+    });
+    expect(screen.getByRole("heading", { name: "新项目人物" })).toBeTruthy();
+  });
+
+  it("追加分页时同 id 节点/边不重复入图（按 id 去重）", async () => {
+    api.novelCharacterList.mockResolvedValue({ characters: CHARACTERS, total: 11, truncated: true });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: ENTRIES,
+      total: 6,
+      filteredTotal: 6,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    // 第二页带回重复 id（c1、w1）与一个新人物 c9（无所属，不产生新成员边）。
+    api.novelCharacterList.mockResolvedValue({
+      characters: [
+        character({ id: "c1", name: "林森" }),
+        character({ id: "c9", name: "追加新人", faction: "" }),
+      ],
+      total: 11,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [entry({ id: "w1", name: "江城篮球队" })],
+      total: 6,
+      filteredTotal: 6,
+      truncated: false,
+      kindCounts: EMPTY_COUNTS,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "加载更多子图" }));
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", null, {
+        limit: 200,
+        offset: 4,
+      });
+    });
+
+    const overview = screen.getByRole("region", { name: "关系网络概览" });
+    // 初始 10 节点（4 人物 + 6 条目），去重后仅追加 c9 → 11；边仍为 2 成员 + 1 关系 = 3。
+    expect(within(overview).getByText(/已加载节点 11/)).toBeTruthy();
+    expect(within(overview).getByText(/已加载边 3/)).toBeTruthy();
+  });
+
+  it("截断说明标注人物关系仍为全量快照的已知风险，不冒充分页口径", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+    expect(
+      screen.getByText(/人物关系当前为全量快照、不分页，图谱关系边受其影响/),
+    ).toBeTruthy();
+  });
+
+  // ── P2-2. 同名势力歧义：多个同名跳过成员边并提示；唯一名称正常挂边 ──────
+
+  it("两个同名势力：不生成所属边并展示歧义提示，人物之间不误连 2 跳路径", async () => {
+    const dupCharacters = [
+      character({ id: "c1", name: "林森", faction: "江城篮球队" }),
+      character({ id: "c2", name: "陈默", faction: "江城篮球队", aliases: "" }),
+    ];
+    const dupEntries = [
+      entry({ id: "w1", kind: "faction", name: "江城篮球队" }),
+      entry({ id: "w7", kind: "faction", name: "江城篮球队" }),
+    ];
+    api.novelCharacterList.mockResolvedValue({ characters: dupCharacters, total: 2, truncated: false });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: dupEntries,
+      total: 2,
+      filteredTotal: 2,
+      truncated: false,
+      kindCounts: { ...EMPTY_COUNTS, faction: 2 },
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    expect(
+      screen.getByText(/设定中存在 2 个同名势力『江城篮球队』，所属关系无法唯一确定，已跳过/),
+    ).toBeTruthy();
+
+    // 没有任何可核对边：列表为空态，且不经过误挂势力形成路径。
+    fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
+    expect(await screen.findByText("暂无可核对的关系边")).toBeTruthy();
+    expect(screen.getByText("暂未提供可核对路径。")).toBeTruthy();
+  });
+
+  it("势力名称唯一匹配：所属/成员边正常生成", async () => {
+    const singleCharacters = [character({ id: "c1", name: "林森", faction: "江城篮球队" })];
+    const singleEntries = [entry({ id: "w1", kind: "faction", name: "江城篮球队" })];
+    api.novelCharacterList.mockResolvedValue({ characters: singleCharacters, total: 1, truncated: false });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: singleEntries,
+      total: 1,
+      filteredTotal: 1,
+      truncated: false,
+      kindCounts: { ...EMPTY_COUNTS, faction: 1 },
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row");
+    // 表头 1 行 + 1 条成员边
+    expect(rows).toHaveLength(2);
+    expect(within(table).getAllByText("所属/成员")).toHaveLength(1);
   });
 });

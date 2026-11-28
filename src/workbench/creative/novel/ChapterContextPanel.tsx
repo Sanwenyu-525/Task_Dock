@@ -65,8 +65,10 @@ import type { CreativeNoticeKind } from "../types";
 
 /** 「其他世界观引用」覆盖的类型（地点单独成组）。 */
 const OTHER_KINDS: WorldviewKind[] = ["faction", "event", "item", "ability", "custom"];
-/** 候选一次最多展示多少条：超过时提示继续输入关键词，不把 200 条全铺开。 */
+/** 界面候选列表一次最多展示多少条：超过时提示继续输入关键词。 */
 const CANDIDATE_LIMIT = 8;
+/** 服务端单页条数：一次只取一页，超过即提示继续输入关键词，不把全量目录铺开。 */
+const CANDIDATE_PAGE_LIMIT = 50;
 
 const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
   (value) => ({ value, label: APPEARANCE_TYPE_LABELS[value] }),
@@ -125,13 +127,15 @@ interface CandidateSearch<T> {
   query: string;
   status: "idle" | "loading" | "ready" | "error";
   items: T[];
-  /** 服务端返回的条数超过展示上限：提示继续输入关键词，而不是假装这是全部匹配。 */
+  /** 服务端过滤后的匹配总数（人物 `total`，世界观 `filteredTotal`）。 */
+  total: number;
+  /** 服务端仍有未返回的匹配：提示继续输入关键词，而不是假装这是全部匹配。 */
   truncated: boolean;
   error: string | null;
 }
 
 function emptySearch<T>(key = "", items: T[] = []): CandidateSearch<T> {
-  return { key, query: "", status: "idle", items, truncated: false, error: null };
+  return { key, query: "", status: "idle", items, total: 0, truncated: false, error: null };
 }
 
 /** 服务端搜索防抖：连续输入只发最后一次，避免每个按键都打一次 IPC。 */
@@ -376,17 +380,21 @@ export function ChapterContextPanel({
           : { ...emptySearch(target.key, EMPTY_CHARACTERS), query: keyword, status: "loading" },
       );
       try {
-        const result = await novelCharacterList(target.projectId, keyword);
+        const result = await novelCharacterList(target.projectId, keyword, {
+          limit: CANDIDATE_PAGE_LIMIT,
+        });
         if (!mountedRef.current || token !== charSeqRef.current || !isCurrentScope(target)) {
           return;
         }
         const rows = result.characters ?? [];
+        const total = result.total ?? rows.length;
         setCharSearchState({
           key: target.key,
           query: keyword,
           status: "ready",
-          items: rows.slice(0, CANDIDATE_LIMIT),
-          truncated: rows.length > CANDIDATE_LIMIT,
+          items: rows,
+          total,
+          truncated: rows.length >= CANDIDATE_PAGE_LIMIT || result.truncated || total > rows.length,
           error: null,
         });
       } catch (error) {
@@ -398,6 +406,7 @@ export function ChapterContextPanel({
           query: keyword,
           status: "error",
           items: EMPTY_CHARACTERS,
+          total: 0,
           truncated: false,
           error: errorText(error),
         });
@@ -417,17 +426,23 @@ export function ChapterContextPanel({
       const token = ++seqRef.current;
       setState({ ...emptySearch(target.key, EMPTY_WORLDVIEW), query: keyword, status: "loading" });
       try {
-        const result = await novelWorldviewList(target.projectId, kind ?? undefined, keyword);
+        const result = await novelWorldviewList(target.projectId, kind ?? undefined, keyword, {
+          limit: CANDIDATE_PAGE_LIMIT,
+          includeKindCounts: false,
+        });
         if (!mountedRef.current || token !== seqRef.current || !isCurrentScope(target)) {
           return;
         }
         const rows = result.entries ?? [];
+        const total = result.filteredTotal ?? result.total ?? rows.length;
         setState({
           key: target.key,
           query: keyword,
           status: "ready",
-          items: rows.slice(0, CANDIDATE_LIMIT),
-          truncated: rows.length > CANDIDATE_LIMIT,
+          items: rows,
+          total,
+          truncated:
+            rows.length >= CANDIDATE_PAGE_LIMIT || result.truncated || total > rows.length,
           error: null,
         });
       } catch (error) {
@@ -439,6 +454,7 @@ export function ChapterContextPanel({
           query: keyword,
           status: "error",
           items: EMPTY_WORLDVIEW,
+          total: 0,
           truncated: false,
           error: errorText(error),
         });
@@ -940,6 +956,7 @@ export function ChapterContextPanel({
       status: CandidateSearch<unknown>["status"];
       query: string;
       items: Array<{ id: string; name: string; hint: string }>;
+      total: number;
       truncated: boolean;
       error: string | null;
     },
@@ -965,10 +982,12 @@ export function ChapterContextPanel({
     if (candidates.items.length === 0) {
       return <p className="chapter-context-hint">{hints.empty}</p>;
     }
+    const visibleItems = candidates.items.slice(0, CANDIDATE_LIMIT);
+    const overflow = candidates.items.length > CANDIDATE_LIMIT;
     return (
       <>
         <ul className="chapter-context-candidates">
-          {candidates.items.map((item) => (
+          {visibleItems.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
@@ -984,9 +1003,18 @@ export function ChapterContextPanel({
             </li>
           ))}
         </ul>
-        {candidates.truncated && (
-          <p className="chapter-context-hint">结果较多，请继续输入关键词。</p>
+        {candidates.total > 0 && (
+          <p className="chapter-context-hint">
+            已加载 {candidates.items.length} / 共 {candidates.total}
+          </p>
         )}
+        {candidates.truncated ? (
+          <p className="chapter-context-hint">
+            仅显示匹配前 {CANDIDATE_PAGE_LIMIT} 条，请继续输入关键词。
+          </p>
+        ) : overflow ? (
+          <p className="chapter-context-hint">结果较多，请继续输入关键词。</p>
+        ) : null}
       </>
     );
   }
@@ -1004,6 +1032,7 @@ export function ChapterContextPanel({
       name: item.name,
       hint: item.aliases || item.tags.join(" · "),
     })),
+    total: charCandidates.total,
     truncated: charCandidates.truncated,
     error: charCandidates.error,
   };
@@ -1015,6 +1044,7 @@ export function ChapterContextPanel({
       name: item.name,
       hint: item.tags.length ? item.tags.join(" · ") : truncate(item.description, 24),
     })),
+    total: locationCandidates.total,
     truncated: locationCandidates.truncated,
     error: locationCandidates.error,
   };
@@ -1026,6 +1056,7 @@ export function ChapterContextPanel({
       name: item.name,
       hint: item.tags.length ? item.tags.join(" · ") : truncate(item.description, 24),
     })),
+    total: otherCandidates.total,
     truncated: otherCandidates.truncated,
     error: otherCandidates.error,
   };

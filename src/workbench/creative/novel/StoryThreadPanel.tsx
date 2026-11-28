@@ -71,7 +71,6 @@ type ThreadData = {
   statusHistory: NovelStoryThreadSnapshot["statusHistory"];
   warnings: NovelStoryThreadSnapshot["warnings"];
   chapters: NovelChapterSummary[];
-  characters: NovelCharacter[];
   scenes: NovelScenePlan[];
   events: NovelTimelineEvent[];
   plotlines: NovelPlotline[];
@@ -85,7 +84,6 @@ function useThreadData(projectId: string) {
     statusHistory: [],
     warnings: [],
     chapters: [],
-    characters: [],
     scenes: [],
     events: [],
     plotlines: [],
@@ -109,15 +107,13 @@ function useThreadData(projectId: string) {
     if (showSpinner) setLoading(true);
     setLoadError(null);
     try {
-      const [snapshot, chapters, characters, scenes, timeline, planning] =
-        await Promise.all([
-          novelStoryThreadSnapshot(projectId),
-          novelChapterList(projectId),
-          novelCharacterList(projectId),
-          novelScenePlanningSnapshot(projectId),
-          novelTimelineSnapshot(projectId),
-          novelStoryPlanningSnapshot(projectId),
-        ]);
+      const [snapshot, chapters, scenes, timeline, planning] = await Promise.all([
+        novelStoryThreadSnapshot(projectId),
+        novelChapterList(projectId),
+        novelScenePlanningSnapshot(projectId),
+        novelTimelineSnapshot(projectId),
+        novelStoryPlanningSnapshot(projectId),
+      ]);
       if (!mountedRef.current || seq !== seqRef.current) return;
       setData({
         threads: snapshot.threads,
@@ -125,7 +121,6 @@ function useThreadData(projectId: string) {
         statusHistory: snapshot.statusHistory,
         warnings: snapshot.warnings,
         chapters: chapters.chapters,
-        characters: characters.characters,
         scenes: scenes.scenes,
         events: timeline.events,
         plotlines: planning.plotlines,
@@ -155,7 +150,7 @@ type ThreadDataState = ThreadData & {
 };
 
 function threadTargetOptions(
-  targetType: ThreadTargetType,
+  targetType: Exclude<ThreadTargetType, "character">,
   data: ThreadDataState,
 ): Array<{ id: string; name: string }> {
   switch (targetType) {
@@ -168,13 +163,94 @@ function threadTargetOptions(
           data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
         }）`,
       }));
-    case "character":
-      return data.characters.map((item) => ({ id: item.id, name: item.name }));
     case "plotline":
       return data.plotlines.map((item) => ({ id: item.id, name: item.name }));
     default:
       return data.events.map((item) => ({ id: item.id, name: item.title }));
   }
+}
+
+/** 人物关联候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
+const CHARACTER_CANDIDATE_LIMIT = 50;
+/** 服务端搜索防抖：连续输入只发最后一次。 */
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface CharacterCandidateState {
+  status: "idle" | "loading" | "ready" | "error";
+  items: NovelCharacter[];
+  total: number;
+  truncated: boolean;
+  error: string | null;
+}
+
+const IDLE_CANDIDATES: CharacterCandidateState = {
+  status: "idle",
+  items: [],
+  total: 0,
+  truncated: false,
+  error: null,
+};
+
+/**
+ * 线索关联里的人物候选：服务端按姓名 / 别名 / 标签检索，独立代次序号防止
+ * 快速输入时旧响应覆盖新结果；已选人物由快照 `targetName` 回显，不因过滤清空。
+ */
+function useThreadCharacterSearch(projectId: string) {
+  const [keyword, setKeyword] = useState("");
+  const [state, setState] = useState<CharacterCandidateState>(IDLE_CANDIDATES);
+  const [retryTick, setRetryTick] = useState(0);
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const trimmed = keyword.trim();
+    const timer = setTimeout(async () => {
+      const token = ++seqRef.current;
+      setState((prev) => ({ ...prev, status: "loading", error: null }));
+      try {
+        // 空关键词取首页一页；有关键词走服务端检索。两者都只取一页，不全量铺开。
+        const result = await novelCharacterList(projectId, trimmed || undefined, {
+          limit: CHARACTER_CANDIDATE_LIMIT,
+        });
+        if (!mountedRef.current || token !== seqRef.current) return;
+        const rows = result.characters ?? [];
+        const total = result.total ?? rows.length;
+        setState({
+          status: "ready",
+          items: rows,
+          total,
+          truncated:
+            rows.length >= CHARACTER_CANDIDATE_LIMIT || result.truncated || total > rows.length,
+          error: null,
+        });
+      } catch (error) {
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setState({
+          status: "error",
+          items: [],
+          total: 0,
+          truncated: false,
+          error: errorText(error),
+        });
+      }
+    }, trimmed ? SEARCH_DEBOUNCE_MS : 0);
+    return () => clearTimeout(timer);
+  }, [keyword, projectId, retryTick]);
+
+  return {
+    keyword,
+    setKeyword,
+    state,
+    retry: () => setRetryTick((tick) => tick + 1),
+  };
 }
 
 function ThreadFields({
@@ -287,6 +363,7 @@ function ThreadFields({
 }
 
 function ThreadLinksEditor({
+  projectId,
   thread,
   links,
   setLinks,
@@ -295,6 +372,7 @@ function ThreadLinksEditor({
   saving,
   onSave,
 }: {
+  projectId: string;
   thread: NovelStoryThread | null;
   links: StoryThreadLinkDraft[];
   setLinks: (links: StoryThreadLinkDraft[]) => void;
@@ -303,6 +381,8 @@ function ThreadLinksEditor({
   saving: boolean;
   onSave: () => void;
 }) {
+  const charSearch = useThreadCharacterSearch(projectId);
+
   function toggle(role: ThreadLinkRole, targetType: ThreadTargetType, targetId: string) {
     const exists = links.some(
       (link) =>
@@ -328,6 +408,25 @@ function ThreadLinksEditor({
     return null;
   }
 
+  // 已选人物按快照 targetName 回显；服务端候选只补未选中的人物，不覆盖已选。
+  const selectedCharLinks = data.links.filter(
+    (link) => link.threadId === thread.id && link.targetType === "character",
+  );
+  const selectedCharIds = new Set(
+    links.filter((link) => link.targetType === "character").map((link) => link.targetId),
+  );
+  const echoCharOptions = selectedCharLinks.map((link) => ({
+    id: link.targetId,
+    name: link.targetName || link.targetId,
+  }));
+  const echoCharIds = new Set(echoCharOptions.map((option) => option.id));
+  const characterOptions = [
+    ...echoCharOptions,
+    ...charSearch.state.items
+      .filter((item) => !selectedCharIds.has(item.id) && !echoCharIds.has(item.id))
+      .map((item) => ({ id: item.id, name: item.name })),
+  ];
+
   return (
     <FormSection
       title="位置与证据"
@@ -343,12 +442,45 @@ function ThreadLinksEditor({
                 <em>{selectedCount > 0 ? `已选 ${selectedCount}` : "未选择"}</em>
               </summary>
               {threadTargetTypesForRole(role).map((targetType) => {
-                const options = threadTargetOptions(targetType, data);
+                const options =
+                  targetType === "character"
+                    ? characterOptions
+                    : threadTargetOptions(targetType, data);
+                const isCharacter = targetType === "character";
                 return (
                   <div key={targetType} className="novel-thread-link-type">
                     <strong>{THREAD_TARGET_TYPE_LABELS[targetType]}</strong>
+                    {isCharacter && (
+                      <div className="novel-thread-search">
+                        <Search size={13} />
+                        <input
+                          type="search"
+                          className="novel-input"
+                          value={charSearch.keyword}
+                          disabled={archived || saving}
+                          placeholder="搜索姓名 / 别名 / 标签"
+                          aria-label="搜索关联人物"
+                          onChange={(event) => charSearch.setKeyword(event.target.value)}
+                        />
+                      </div>
+                    )}
+                    {isCharacter && charSearch.state.status === "loading" && (
+                      <span className="novel-muted">正在搜索…</span>
+                    )}
+                    {isCharacter && charSearch.state.status === "error" && (
+                      <LoadError
+                        message={`搜索失败：${charSearch.state.error ?? "未知错误"}`}
+                        onRetry={charSearch.retry}
+                      />
+                    )}
                     {options.length === 0 ? (
-                      <span className="novel-muted">暂无可选{THREAD_TARGET_TYPE_LABELS[targetType]}</span>
+                      <span className="novel-muted">
+                        {isCharacter &&
+                        charSearch.keyword.trim() &&
+                        charSearch.state.status === "ready"
+                          ? "没有匹配的人物。"
+                          : `暂无可选${THREAD_TARGET_TYPE_LABELS[targetType]}`}
+                      </span>
                     ) : (
                       <div className="novel-thread-options">
                         {options.map((option) => {
@@ -371,6 +503,18 @@ function ThreadLinksEditor({
                           );
                         })}
                       </div>
+                    )}
+                    {isCharacter &&
+                      charSearch.state.status === "ready" &&
+                      charSearch.state.items.length > 0 && (
+                        <p className="novel-meta">
+                          已加载 {charSearch.state.items.length} / 共 {charSearch.state.total}
+                        </p>
+                      )}
+                    {isCharacter && charSearch.state.truncated && (
+                      <p className="novel-meta">
+                        仅显示匹配前 {CHARACTER_CANDIDATE_LIMIT} 条，请继续输入关键词。
+                      </p>
                     )}
                   </div>
                 );
@@ -792,6 +936,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                 <>
                   <ThreadWarnings thread={selected} data={data} />
                   <ThreadLinksEditor
+                    projectId={projectId}
                     thread={selected}
                     links={links}
                     setLinks={setLinks}

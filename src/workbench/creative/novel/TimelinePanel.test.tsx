@@ -1,0 +1,299 @@
+/**
+ * @vitest-environment jsdom
+ */
+//! 小说「故事时间线」候选来源回归：
+//! 1) 250 个人物 / 地点不再受首屏 200 条限制，可经服务端关键词搜索命中并选中；
+//! 2) 截断口径明确：total=250 而只返回 50 条时出现「已加载 50 / 共 250」；
+//! 3) 快速输入的旧响应晚到不得覆盖新结果（输入代次保护）；
+//! 4) 已选对象不在当前候选结果里时仍回显，不被静默清空。
+//! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({
+  novelChapterList: vi.fn(),
+  novelCharacterList: vi.fn(),
+  novelScenePlanningSnapshot: vi.fn(),
+  novelStoryPlanningSnapshot: vi.fn(),
+  novelTimelineEventDelete: vi.fn(),
+  novelTimelineEventLinksSet: vi.fn(),
+  novelTimelineEventSave: vi.fn(),
+  novelTimelineRelationDelete: vi.fn(),
+  novelTimelineRelationSave: vi.fn(),
+  novelTimelineSnapshot: vi.fn(),
+  novelEventPresentationDelete: vi.fn(),
+  novelEventPresentationSave: vi.fn(),
+  novelWorldviewList: vi.fn(),
+}));
+
+vi.mock("./ipc", () => api);
+
+import type { CreativeModuleProps } from "../types";
+import { TimelinePanel } from "./TimelinePanel";
+import type { NovelCharacter, NovelWorldviewEntry } from "./types";
+
+const now = "2026-11-28T09:00:00+00:00";
+
+function character(id: string, name: string): NovelCharacter {
+  return {
+    id,
+    projectId: "p1",
+    name,
+    aliases: "",
+    intro: "",
+    appearance: "",
+    background: "",
+    motivation: "",
+    faction: "",
+    status: "active",
+    notes: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function worldview(id: string, kind: NovelWorldviewEntry["kind"], name: string): NovelWorldviewEntry {
+  return {
+    id,
+    projectId: "p1",
+    kind,
+    name,
+    description: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function filterByName<T extends { name: string }>(rows: T[], query?: string): T[] {
+  const keyword = (query ?? "").trim().toLowerCase();
+  if (!keyword) return rows;
+  return rows.filter((row) => row.name.toLowerCase().includes(keyword));
+}
+
+function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProps {
+  return {
+    projectId: "p1",
+    projectName: "小说 A",
+    kind: "novel",
+    archived: false,
+    rootPath: null,
+    rootExists: false,
+    devProjectId: null,
+    onNotice: vi.fn(),
+    switchModule: vi.fn(),
+    ...overrides,
+  };
+}
+
+const manyCharacters: NovelCharacter[] = Array.from({ length: 250 }, (_, index) =>
+  character(`c-${index + 1}`, `人物${String(index + 1).padStart(3, "0")}`),
+);
+const manyLocations: NovelWorldviewEntry[] = Array.from({ length: 250 }, (_, index) =>
+  worldview(`loc-${index + 1}`, "location", `地点${String(index + 1).padStart(3, "0")}`),
+);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.novelTimelineSnapshot.mockResolvedValue({
+    events: [
+      {
+        id: "ev-1",
+        projectId: "p1",
+        title: "入学与相识",
+        summary: "",
+        timeKind: "unknown",
+        startValue: "",
+        endValue: "",
+        timePrecision: "unknown",
+        calendarRef: "",
+        relativeAnchorEventId: null,
+        relativeOffset: "",
+        locationId: null,
+        status: "planned",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    relations: [],
+    eventLinks: [],
+    presentations: [],
+  });
+  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, limit: 200, offset: 0, truncated: false });
+  api.novelWorldviewList.mockResolvedValue({
+    entries: [],
+    total: 0,
+    filteredTotal: 0,
+    limit: 200,
+    offset: 0,
+    truncated: false,
+    kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+  });
+  api.novelStoryPlanningSnapshot.mockResolvedValue({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+});
+
+afterEach(cleanup);
+
+async function openLinksTab() {
+  await screen.findAllByText("入学与相识");
+  fireEvent.click(screen.getByRole("tab", { name: "参与方" }));
+}
+
+describe("TimelinePanel · 服务端候选搜索（250+ 数据）", () => {
+  it("第 250 个人物可被关键词搜到并选中，请求带 query 与 limit", async () => {
+    api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => ({
+      characters: filterByName(manyCharacters, query),
+      total: manyCharacters.length,
+      limit: 50,
+      offset: 0,
+      truncated: true,
+    }));
+    render(<TimelinePanel {...props()} />);
+    await openLinksTab();
+
+    const search = await screen.findByLabelText("搜索参与人物");
+    fireEvent.change(search, { target: { value: "人物250" } });
+
+    const checkbox = await screen.findByRole("checkbox", { name: "人物250" });
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      expect(Array.from(chips).some((node) => node.textContent === "人物250")).toBe(true);
+    });
+    expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "人物250", { limit: 50 });
+  });
+
+  it("250 个地点里靠后的条目可搜到，请求带 kind、query 且不带 kindCounts", async () => {
+    api.novelWorldviewList.mockImplementation(
+      async (_projectId: string, _kind: string | undefined, query?: string) => ({
+        entries: filterByName(manyLocations, query),
+        total: manyLocations.length,
+        filteredTotal: manyLocations.length,
+        limit: 50,
+        offset: 0,
+        truncated: true,
+        kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+      }),
+    );
+    render(<TimelinePanel {...props()} />);
+    await openLinksTab();
+
+    const search = await screen.findByLabelText("搜索关联设定");
+    fireEvent.change(search, { target: { value: "地点250" } });
+
+    const checkbox = await screen.findByRole("checkbox", { name: /地点250（地点）/ });
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      const chips = document.querySelectorAll(".novel-cand-chip-name");
+      expect(Array.from(chips).some((node) => /地点250（地点）/.test(node.textContent ?? ""))).toBe(true);
+    });
+    expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", null, "地点250", {
+      limit: 50,
+      includeKindCounts: false,
+    });
+  });
+
+  it("截断提示：total=250 而返回 50 条时显示「已加载 50 / 共 250」", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: manyCharacters.slice(0, 50),
+      total: 250,
+      limit: 50,
+      offset: 0,
+      truncated: true,
+    });
+    render(<TimelinePanel {...props()} />);
+    await openLinksTab();
+
+    const search = await screen.findByLabelText("搜索参与人物");
+    fireEvent.change(search, { target: { value: "人物" } });
+
+    await screen.findByText(/已加载 50 \/ 共 250/);
+  });
+
+  it("竞态保护：先发的旧响应晚到，不覆盖新结果", async () => {
+    let resolveFirst: (value: unknown) => void = () => undefined;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    api.novelCharacterList.mockImplementation(async (_projectId: string, query?: string) => {
+      if (query === "旧") return firstPromise;
+      if (query === "新") {
+        return {
+          characters: [character("c-new", "新结果人物")],
+          total: 1,
+          limit: 50,
+          offset: 0,
+          truncated: false,
+        };
+      }
+      return { characters: [], total: 0, limit: 200, offset: 0, truncated: false };
+    });
+
+    render(<TimelinePanel {...props()} />);
+    await openLinksTab();
+
+    const search = await screen.findByLabelText("搜索参与人物");
+    fireEvent.change(search, { target: { value: "旧" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
+    fireEvent.change(search, { target: { value: "新" } });
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));
+
+    // 旧请求此刻才返回：代次已过期，不得写入界面。
+    resolveFirst({ characters: [character("c-old", "旧结果人物")], total: 1, limit: 50, offset: 0, truncated: false });
+    await waitFor(() => expect(screen.queryByText("旧结果人物")).toBeNull());
+
+    await screen.findByText("新结果人物");
+  });
+
+  it("已选人物不在当前搜索结果里时仍以标签回显，不被清空", async () => {
+    // 首屏基础列表为空；事件已关联一位人物，详情载入后该人物必须以已选标签回显。
+    api.novelTimelineSnapshot.mockResolvedValue({
+      events: [
+        {
+          id: "ev-1",
+          projectId: "p1",
+          title: "入学与相识",
+          summary: "",
+          timeKind: "unknown",
+          startValue: "",
+          endValue: "",
+          timePrecision: "unknown",
+          calendarRef: "",
+          relativeAnchorEventId: null,
+          relativeOffset: "",
+          locationId: null,
+          status: "planned",
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      relations: [],
+      eventLinks: [
+        {
+          id: "ln-1",
+          projectId: "p1",
+          eventId: "ev-1",
+          entityType: "character",
+          entityId: "char-hidden",
+          role: "",
+          note: "",
+          createdAt: now,
+        },
+      ],
+      presentations: [],
+    });
+    render(<TimelinePanel {...props()} />);
+    await openLinksTab();
+
+    // 基础缓存解析不到名称时降级为「已选人物」，选择本身不得被静默清空。
+    await screen.findByText("已选人物");
+  });
+});

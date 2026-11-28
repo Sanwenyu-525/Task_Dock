@@ -14,10 +14,14 @@
 //!    等级、参与者、影响、星级、图集、组织架构等**本地无字段**，不得编造，也不得写入
 //!    本地 state 假装已保存。
 //! 2. 可核对的派生只允许：`characters[].faction` 与条目 name 精确匹配（势力成员）、
-//!    `relations` 中两端都是已列成员的人物关系、`refs`（章节引用）。
+//!    `refs`（章节引用）。**人物关系（relations）本轮不加载**：面板固定传空数组与
+//!    `relationsLoaded=false`，视图不得消费 `relations`，也不得据此显示「0 条关系」。
 //! 3. `charactersLoaded === false` / `relationsLoaded === false` 表示**读取失败或未加载**：
 //!    必须显示「暂未提供」或省略该区块，**不允许**显示「0 人 / 0 条」。
 //! 4. 派生区块必须自带说明（例如「按人物档案『所属组织』精确匹配」），让人能判断口径。
+//! 5. `entries` 只是当前 `entry.kind` 的**已加载窗口**（服务端按该 kind 过滤、单页 200），
+//!    既不是全项目六类混合，也不保证同类全量；是否截断见 `entriesTruncated`，全量分母见
+//!    `entriesTotal`。缺失这两个字段时按「未提供」降级，不得把 `entries.length` 当全量。
 
 import type { CreativeNoticeKind } from "../types";
 import type {
@@ -33,21 +37,33 @@ export interface SettingDetailProps {
   /** 当前选中条目（不可为 null：WorldviewPanel 只在有选中条目时分派）。 */
   entry: NovelWorldviewEntry;
   /**
-   * 同项目全部世界观条目（六类混合，未经类型/关键词筛选）。
+   * 当前条目同 kind 的已加载窗口（服务端按 `entry.kind` 过滤、单页 200，不含全量保证）。
    * 仅用于「同类条目」等可核对展示；不得据此推断条目之间的关联。
+   * 全量分母见 `entriesTotal`，是否截断见 `entriesTruncated`。
    */
   entries: NovelWorldviewEntry[];
-  /** 人物档案全量快照；`charactersLoaded=false` 时内容不可信。 */
+  /**
+   * 同类条目服务端过滤后全量总数（`novel_worldview_list.filteredTotal`）。
+   * 缺失 = 未提供：同类区块只能按「已加载」口径说明，禁止把 `entries.length` 当全部，也不显示 0。
+   */
+  entriesTotal?: number;
+  /** 后端标明同类条目仍有未加载条目（>limit）。 */
+  entriesTruncated?: boolean;
+  /** 人物档案快照（仅 faction 详情按势力精确过滤后返回）；`charactersLoaded=false` 时内容不可信。 */
   characters: NovelCharacter[];
   charactersLoaded: boolean;
   /**
-   * 后端给出的人物过滤后总数（`novel_character_list.total`）。
+   * 后端给出的人物过滤后总数（`novel_character_list.total`，势力口径 = 该势力匹配后全量）。
    * 缺失 = 未提供：势力成员等区块只能按「已加载」口径说明，禁止把 `characters.length` 当全部。
    */
   charactersTotal?: number;
   /** 后端标明人物列表仍有未加载条目（>limit）。 */
   charactersTruncated?: boolean;
-  /** 人物关系全量快照；`relationsLoaded=false` 时内容不可信。 */
+  /**
+   * 人物关系：**本轮不加载**，面板固定传 `[]` 与 `relationsLoaded=false`。
+   * 视图不得消费本字段派生关系节点；`relationsLoaded=false` 时必须按「暂未提供」处理，
+   * 不允许显示「0 条关系」。
+   */
   relations: NovelCharacterRelation[];
   relationsLoaded: boolean;
   /**

@@ -6,8 +6,9 @@
 //!
 //! ## 数据诚实口径（硬规则）
 //! - 真实可用：`entry.name / description / tags / kind`、`refs`（章节引用：
-//!   chapterId / chapterTitle / volumeTitle / note / sortOrder）、`characters`、
-//!   `relations`（后两者本地未维护「事件–人物」关联表，本视图不据此派生节点）。
+//!   chapterId / chapterTitle / volumeTitle / note / sortOrder）。`entries` 为当前 kind
+//!   的已加载窗口（非同类全量），本视图不消费；人物档案与人物关系本轮不加载，
+//!   本地也未维护「事件–人物」关联表，本视图不据此派生节点。
 //! - 可核对派生：
 //!   - 「章节呈现范围」= `deriveChapterRange(refs)` 按全书序派生（卷序 → 章序 →
 //!     创建时间 → id）；顺序不可判定（章节已删/缺章序）时只列章节标题，不渲染区间。
