@@ -1,0 +1,675 @@
+/*! 小说工作空间 · 设定关系总览面板（SettingsGraphPanel）。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token（--color-* / --surface-* / --text-* /
+ *   --border-* / --radius-* / --accent-*），不硬编码颜色/圆角/阴影；
+ * - 类名前缀 novel-graph-*，不覆盖 novel.css 既有共享规则；
+ * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - SVG 线条/文字跟随当前色板，暗色下用 Token 变量成立；
+ * - 动效只做 120ms 颜色/边框过渡，并尊重 prefers-reduced-motion。
+ */
+
+/* ── 三栏骨架 ─────────────────────────────────────────────────────── */
+
+.novel-graph-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr) 296px;
+  gap: 12px;
+  min-height: 0;
+  align-items: start;
+}
+
+.novel-graph-archive {
+  grid-column: 1 / -1;
+}
+
+/* ── 左栏：导航 + 筛选 ─────────────────────────────────────────────── */
+
+.novel-graph-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.novel-graph-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-graph-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.novel-graph-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.novel-graph-nav-item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.novel-graph-nav-item:disabled {
+  cursor: not-allowed;
+  color: var(--text-tertiary);
+}
+
+.novel-graph-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.novel-graph-filter-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.novel-graph-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.novel-graph-filter-legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-graph-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  cursor: pointer;
+}
+
+.novel-graph-check input[type="checkbox"] {
+  flex: 0 0 auto;
+}
+
+.novel-graph-check-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.novel-graph-check.is-disabled {
+  cursor: not-allowed;
+  color: var(--text-tertiary);
+}
+
+.novel-graph-check.is-disabled .novel-graph-check-label {
+  color: var(--text-tertiary);
+}
+
+.novel-graph-count {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-graph-pending {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ── 中栏：标题栏 + 视图切换 ───────────────────────────────────────── */
+
+.novel-graph-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.novel-graph-main-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.novel-graph-main-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-graph-view-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.novel-graph-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.novel-graph-view-tab.is-active {
+  background: var(--surface-raised);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── 图区三态 ──────────────────────────────────────────────────────── */
+
+.novel-graph-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 320px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.novel-graph-stage-hint {
+  margin: 0;
+  text-align: center;
+}
+
+.novel-graph-svg {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+}
+
+/* 辐射图节点与连线：颜色全部走 Token / currentColor，暗色成立。 */
+.novel-graph-node {
+  cursor: pointer;
+}
+
+.novel-graph-node:focus-visible {
+  outline: none;
+}
+
+.novel-graph-node:focus-visible .novel-graph-node-circle {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.novel-graph-node-circle {
+  fill: var(--surface-raised);
+  stroke: var(--border-subtle);
+  stroke-width: 1.5;
+}
+
+.novel-graph-node.is-selected .novel-graph-node-circle {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+
+.novel-graph-node-initial {
+  fill: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.novel-graph-node-label {
+  fill: var(--text-primary);
+  font-size: 11px;
+}
+
+.novel-graph-node-sub {
+  fill: var(--text-tertiary);
+  font-size: 9.5px;
+}
+
+.novel-graph-edge {
+  stroke: var(--border-subtle);
+  stroke-width: 1.25;
+}
+
+.novel-graph-edge-label {
+  fill: var(--text-secondary);
+  font-size: 10px;
+}
+
+/* 类型图标（与 novel.css 类型色板同口径，本面板内独立成类）。 */
+.novel-graph-kind-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-graph-kind-icon[data-kind="location"] {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+}
+
+.novel-graph-kind-icon[data-kind="faction"] {
+  color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.novel-graph-kind-icon[data-kind="event"] {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.novel-graph-kind-icon[data-kind="item"] {
+  color: var(--icon-violet);
+  background: color-mix(in srgb, var(--icon-violet) 10%, var(--surface-base));
+}
+
+.novel-graph-kind-icon[data-kind="ability"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.novel-graph-kind-icon[data-kind="custom"] {
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+/* ── 层级图 ───────────────────────────────────────────────────────── */
+
+.novel-graph-tree {
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.novel-graph-tree-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0 0 0 10px;
+  list-style: none;
+}
+
+.novel-graph-tree-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-graph-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.novel-graph-row:hover {
+  background: var(--surface-hover);
+}
+
+.novel-graph-row.is-selected {
+  background: var(--accent-soft);
+}
+
+.novel-graph-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-graph-row-sub {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ── 列表图 ────────────────────────────────────────────────────────── */
+
+.novel-graph-list {
+  overflow-y: auto;
+}
+
+.novel-graph-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.novel-graph-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.novel-graph-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.novel-graph-cell-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.novel-graph-cell-link:hover {
+  color: var(--accent);
+}
+
+/* ── 底部：关联路径 + 关系网络概览 ─────────────────────────────────── */
+
+.novel-graph-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.novel-graph-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.novel-graph-card h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.novel-graph-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-graph-path-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.novel-graph-path-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.novel-graph-path-edge {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.novel-graph-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.novel-graph-overview-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.novel-graph-overview-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+}
+
+.novel-graph-overview-card.is-active {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-graph-overview-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: var(--surface-sunken);
+}
+
+.novel-graph-overview-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.novel-graph-overview-body strong {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.novel-graph-overview-body span {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+/* ── 右栏：详情 ────────────────────────────────────────────────────── */
+
+.novel-graph-detail {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.novel-graph-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.novel-graph-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-graph-detail-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-graph-detail-section h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.novel-graph-fields {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.novel-graph-fields dt {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.novel-graph-fields dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.novel-graph-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.novel-graph-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+}
+
+.novel-graph-stat strong {
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.novel-graph-stat span {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.novel-graph-related {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── 窄容器降级（容器查询，不写视口断点） ───────────────────────────── */
+
+@container ui-page (max-width: 1080px) {
+  .novel-graph-shell {
+    grid-template-columns: 216px minmax(0, 1fr) 264px;
+  }
+}
+
+@container ui-page (max-width: 860px) {
+  .novel-graph-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-graph-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-graph-stage {
+    min-height: 260px;
+  }
+
+  .novel-graph-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-graph-nav-item,
+  .novel-graph-view-tab,
+  .novel-graph-row,
+  .novel-graph-overview-card {
+    transition: none;
+  }
+}

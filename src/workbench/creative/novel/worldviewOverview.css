@@ -1,0 +1,141 @@
+/*! 小说工作空间 · 世界观设定概览（视觉校准，2026-11-27）。
+ *
+ * 范围：只承接 WorldviewPanel 的类型统计/筛选卡、列表行摘要与详情区留白、
+ * 字号层级；领域逻辑、IPC 签名与数据口径仍在 WorldviewPanel.tsx / ipc.ts /
+ * types.ts，本文件不新增接口、不读取未接线的 Rust 命令。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token（--color-* / --surface-* / --text-* /
+ *   --border-* / --radius-* / --accent-*），不写第二套色板，不硬编码颜色/圆角/阴影；
+ * - 前缀 novel-wvo-*，避免覆盖 novel.css 既有共享规则；
+ * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 动效只做 120ms 颜色/边框过渡，并尊重 prefers-reduced-motion。
+ */
+
+/* ── 类型统计 / 筛选卡 ─────────────────────────────────────────────── */
+
+.novel-wvo-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-wvo-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.novel-wvo-stat:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 34%, var(--surface-raised));
+}
+
+.novel-wvo-stat[data-active="true"] {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-wvo-stat:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 复用 novel.css 按 data-kind 下发的类型色板；这里只覆盖尺寸与圆角。 */
+.novel-wvo-stat-icon.novel-row-kind-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+}
+
+.novel-wvo-stat-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.novel-wvo-stat-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-wvo-stat-sub {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-wvo-stat-count {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-wvo-stat[data-active="true"] .novel-wvo-stat-count {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  color: var(--accent);
+}
+
+/* ── 列表行摘要 ──────────────────────────────────────────────────── */
+
+.novel-wvo-row-excerpt {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 详情区层级与留白 ────────────────────────────────────────────── */
+
+.novel-wvo-detail {
+  gap: 16px;
+}
+
+/* ── 窄容器降级 ──────────────────────────────────────────────────── */
+
+@container ui-page (max-width: 980px) {
+  .novel-wvo-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ui-page (max-width: 559px) {
+  .novel-wvo-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-wvo-stat {
+    transition: none;
+  }
+}

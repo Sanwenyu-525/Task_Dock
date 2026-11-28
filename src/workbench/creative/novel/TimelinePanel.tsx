@@ -7,16 +7,32 @@
 //! - 关系环、锚点链、项目归属由 Rust v103 事务校验；前端只做空值与组合提示。
 //! - 归档项目只读；不显示没有真实调用链的按钮。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   CalendarClock,
+  CalendarRange,
+  BookOpenText,
+  ChevronRight,
+  CircleHelp,
+  Hourglass,
+  Info,
   List,
+  MapPin,
   Plus,
+  Route,
   Rows3,
   Trash2,
   Anchor,
+  Users,
+  UsersRound,
 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
+import {
+  ConfirmDialog,
+  EmptyState,
+  SearchField,
+  Select,
+  type SelectOption,
+} from "../../../components/ui";
 import { novelChapterList, novelCharacterList, novelScenePlanningSnapshot, novelStoryPlanningSnapshot, novelTimelineEventDelete, novelTimelineEventLinksSet, novelTimelineEventSave, novelTimelineRelationDelete, novelTimelineRelationSave, novelTimelineSnapshot, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
 import type { CreativeModuleProps } from "../types";
 import type {
@@ -54,7 +70,6 @@ import {
   emptyEventDraft,
   eventDraftFrom,
   eventTimeLabel,
-  groupTimelineEvents,
   validateTimelineEventDraft,
   validateTimelineRelationDraft,
   validatePresentationDraft,
@@ -62,9 +77,10 @@ import {
 import type { NovelChapterSummary, NovelCharacter, NovelWorldviewEntry } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import "./timelineAxis.css";
 
 type ViewMode = "timeline" | "lanes" | "list";
-type DetailTab = "fields" | "links" | "narrative";
+type DetailTab = "fields" | "relations" | "links" | "presentations";
 
 const TIME_KIND_OPTIONS: SelectOption<TimeKind>[] = TIME_KINDS.map((kind) => ({
   value: kind,
@@ -112,6 +128,26 @@ function statusTone(status: EventStatus): string {
   }
 }
 
+type TlxIcon = ComponentType<{
+  size?: number | string;
+  "aria-hidden"?: boolean;
+  className?: string;
+}>;
+
+/** 时间类型 → 图标 / 图例示例文案；只映射真实 timeKind 字段，不伪造日期刻度。 */
+const TIME_KIND_META: Record<TimeKind, { icon: TlxIcon; hint: string }> = {
+  absolute: { icon: CalendarClock, hint: "如：第三年春季" },
+  interval: { icon: CalendarRange, hint: "如：高三上学期·春季" },
+  relative: { icon: Hourglass, hint: "如：相对锚点事件三天后" },
+  unknown: { icon: CircleHelp, hint: "暂未明确时间" },
+};
+
+function laneMeta(key: string): { icon: TlxIcon; sub: string } {
+  if (key.startsWith("plotline:")) return { icon: Route, sub: "剧情线" };
+  if (key.startsWith("character:")) return { icon: Users, sub: "人物" };
+  return { icon: UsersRound, sub: "未关联" };
+}
+
 function chapterLabel(chapters: NovelChapterSummary[], id: string): string {
   return chapters.find((chapter) => chapter.id === id)?.title ?? `章节 ${id.slice(0, 8)}`;
 }
@@ -121,7 +157,7 @@ function sceneLabel(scenes: NovelScenePlan[], id: string | null): string {
   return scenes.find((scene) => scene.id === id)?.title ?? `场景 ${id.slice(0, 8)}`;
 }
 
-/** 事件列表：时间轴按 time_kind 分组；泳道按剧情线/人物关联展开；列表是窄窗替代。 */
+/** 事件看板：时间轴按关联分组铺卡片；泳道按剧情线/人物关联展开；列表是窄窗替代。 */
 function TimelineBoard({
   snapshot,
   selectedId,
@@ -130,6 +166,8 @@ function TimelineBoard({
   chapters,
   characters,
   plotlines,
+  worldviews,
+  archived,
 }: {
   snapshot: ReturnType<typeof useTimelineData>["snapshot"];
   selectedId: string | null;
@@ -138,11 +176,71 @@ function TimelineBoard({
   chapters: NovelChapterSummary[];
   characters: NovelCharacter[];
   plotlines: NovelPlotline[];
+  worldviews: NovelWorldviewEntry[];
+  archived: boolean;
 }) {
   const [view, setView] = useState<ViewMode>("timeline");
+  const [query, setQuery] = useState("");
+  const [filterPlotline, setFilterPlotline] = useState("");
+  const [filterCharacter, setFilterCharacter] = useState("");
+  const [filterFaction, setFilterFaction] = useState("");
+  const [filterLocation, setFilterLocation] = useState("");
+  const [filterPrecision, setFilterPrecision] = useState("");
+
   const events = snapshot.events;
-  const groups = useMemo(() => groupTimelineEvents(events), [events]);
   const eventLinks = snapshot.eventLinks;
+
+  const linksByEvent = useMemo(() => {
+    const map = new Map<string, NovelEventLink[]>();
+    for (const link of eventLinks) {
+      const list = map.get(link.eventId) ?? [];
+      list.push(link);
+      map.set(link.eventId, list);
+    }
+    return map;
+  }, [eventLinks]);
+
+  const anchorTitle = (event: NovelTimelineEvent) =>
+    event.relativeAnchorEventId
+      ? events.find((item) => item.id === event.relativeAnchorEventId)?.title ?? null
+      : null;
+
+  const visibleEvents = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return events.filter((event) => {
+      if (keyword) {
+        const haystack = `${event.title} ${event.summary} ${eventTimeLabel(
+          event,
+          anchorTitle(event),
+        )}`.toLowerCase();
+        if (!haystack.includes(keyword)) return false;
+      }
+      const links = linksByEvent.get(event.id) ?? [];
+      if (
+        filterPlotline &&
+        !links.some((link) => link.entityType === "plotline" && link.entityId === filterPlotline)
+      )
+        return false;
+      if (
+        filterCharacter &&
+        !links.some((link) => link.entityType === "character" && link.entityId === filterCharacter)
+      )
+        return false;
+      if (
+        filterFaction &&
+        !links.some((link) => link.entityType === "worldview" && link.entityId === filterFaction)
+      )
+        return false;
+      if (
+        filterLocation &&
+        !links.some((link) => link.entityType === "worldview" && link.entityId === filterLocation)
+      )
+        return false;
+      if (filterPrecision && event.timePrecision !== filterPrecision) return false;
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, query, linksByEvent, filterPlotline, filterCharacter, filterFaction, filterLocation, filterPrecision]);
 
   const lanes = useMemo(() => {
     const plotlineTitles = new Map<string, string>();
@@ -168,7 +266,7 @@ function TimelineBoard({
       laneRows.push({
         key: `plotline:${id}`,
         label,
-        events: events.filter((event) =>
+        events: visibleEvents.filter((event) =>
           eventLinks.some(
             (link) =>
               link.eventId === event.id &&
@@ -182,7 +280,7 @@ function TimelineBoard({
       laneRows.push({
         key: `character:${id}`,
         label,
-        events: events.filter((event) =>
+        events: visibleEvents.filter((event) =>
           eventLinks.some(
             (link) =>
               link.eventId === event.id &&
@@ -197,16 +295,35 @@ function TimelineBoard({
         .filter((link) => link.entityType === "plotline" || link.entityType === "character")
         .map((link) => link.eventId),
     );
-    const unassigned = events.filter((event) => !linked.has(event.id));
+    const unassigned = visibleEvents.filter((event) => !linked.has(event.id));
     if (unassigned.length > 0) {
       laneRows.push({ key: "unassigned", label: "未关联剧情线 / 人物", events: unassigned });
     }
     return laneRows;
-  }, [characters, eventLinks, events, plotlines]);
+  }, [characters, eventLinks, visibleEvents, plotlines]);
+
+  const plotlineOptions: SelectOption<string>[] = plotlines.map((item) => ({
+    value: item.id,
+    label: item.name,
+  }));
+  const characterOptions: SelectOption<string>[] = characters.map((item) => ({
+    value: item.id,
+    label: item.name,
+  }));
+  const factionOptions: SelectOption<string>[] = worldviews
+    .filter((item) => item.kind === "faction")
+    .map((item) => ({ value: item.id, label: item.name }));
+  const locationOptions: SelectOption<string>[] = worldviews
+    .filter((item) => item.kind === "location")
+    .map((item) => ({ value: item.id, label: item.name }));
+  const precisionOptions: SelectOption<string>[] = TIME_PRECISIONS.map((precision) => ({
+    value: precision,
+    label: TIME_PRECISION_LABELS[precision],
+  }));
 
   return (
-    <section className="novel-timeline-board" aria-label="时间线事件列表">
-      <header className="novel-timeline-board-head">
+    <section className="novel-timeline-board novel-tlx-board" aria-label="时间线事件列表">
+      <header className="novel-tlx-board-head">
         <div className="novel-planning-tabs novel-timeline-view-tabs" role="tablist" aria-label="时间线视图">
           {[
             { id: "timeline" as const, label: "时间轴", icon: <CalendarClock size={14} /> },
@@ -226,7 +343,12 @@ function TimelineBoard({
             </button>
           ))}
         </div>
-        <button type="button" className="novel-btn novel-btn-primary" onClick={onCreate}>
+        <button
+          type="button"
+          className="novel-btn novel-btn-primary"
+          disabled={archived}
+          onClick={onCreate}
+        >
           <Plus size={14} /> 新建事件
         </button>
       </header>
@@ -236,60 +358,148 @@ function TimelineBoard({
           title="还没有时间线事件"
           hint="先记录故事世界内发生的事；时间可以精确、模糊、区间、相对或未知。场景规划不是写正文的前置条件。"
           action={
-            <button type="button" className="novel-btn novel-btn-primary" onClick={onCreate}>
+            <button
+              type="button"
+              className="novel-btn novel-btn-primary"
+              disabled={archived}
+              onClick={onCreate}
+            >
               新建第一个事件
             </button>
           }
         />
       ) : view === "timeline" ? (
-        <div className="novel-timeline-groups">
-          {groups.map((group) => (
-            <section key={group.kind} className="novel-timeline-group" aria-label={group.label}>
-              <header className="novel-timeline-group-head">
-                <span className={`novel-timeline-group-dot ${group.kind}`} aria-hidden="true" />
-                <h3>{group.label}</h3>
-                <span className="novel-count">{group.events.length}</span>
-                {group.kind === "unknown" && (
-                  <span className="novel-meta">未知时间不会被强行放到日期刻度</span>
-                )}
-              </header>
-              <ul className="novel-timeline-events">
-                {group.events.map((event) => (
-                  <li key={event.id}>
-                    <button
-                      type="button"
-                      className={`novel-timeline-event-row${
-                        selectedId === event.id ? " is-selected" : ""
-                      }`}
-                      onClick={() => onSelect(event.id)}
-                    >
-                      <span className="novel-timeline-event-main">
-                        <strong>{event.title}</strong>
-                        <span className="novel-timeline-event-time">
-                          {eventTimeLabel(
-                            event,
-                            event.relativeAnchorEventId
-                              ? snapshot.events.find(
-                                  (item) => item.id === event.relativeAnchorEventId,
-                                )?.title
-                              : null,
-                          )}
-                        </span>
-                      </span>
-                      <span className={`novel-status ${statusTone(event.status)}`}>
-                        {EVENT_STATUS_LABELS[event.status]}
-                      </span>
-                      <span className="novel-count">
-                        {snapshot.presentations.filter((item) => item.eventId === event.id).length}{" "}
-                        次呈现
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <>
+          <div className="novel-tlx-toolbar">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="搜索事件、人物、地点…"
+              ariaLabel="搜索时间线事件"
+              className="novel-tlx-search"
+            />
+            <div className="novel-tlx-filters">
+              <Select
+                ariaLabel="按剧情线筛选"
+                value={filterPlotline}
+                options={plotlineOptions}
+                placeholder="全部剧情线"
+                onChange={setFilterPlotline}
+              />
+              <Select
+                ariaLabel="按人物筛选"
+                value={filterCharacter}
+                options={characterOptions}
+                placeholder="全部人物"
+                onChange={setFilterCharacter}
+              />
+              <Select
+                ariaLabel="按势力筛选"
+                value={filterFaction}
+                options={factionOptions}
+                placeholder="全部势力"
+                onChange={setFilterFaction}
+              />
+              <Select
+                ariaLabel="按地点筛选"
+                value={filterLocation}
+                options={locationOptions}
+                placeholder="全部地点"
+                onChange={setFilterLocation}
+              />
+              <Select
+                ariaLabel="按时间精度筛选"
+                value={filterPrecision}
+                options={precisionOptions}
+                placeholder="全部故事时间"
+                onChange={setFilterPrecision}
+              />
+            </div>
+          </div>
+
+          {visibleEvents.length === 0 ? (
+            <p className="novel-muted novel-tlx-track-empty">没有匹配筛选条件的事件。</p>
+          ) : (
+            <div className="novel-tlx-axis" aria-label="时间轴分组">
+              <div className="novel-tlx-axis-head" aria-hidden="true">
+                <div className="novel-tlx-row-label novel-tlx-axis-caption">
+                  <div className="novel-tlx-row-label-text">
+                    <strong>故事内时间轴</strong>
+                    <span>按关联分组排列</span>
+                  </div>
+                </div>
+                <div className="novel-tlx-axis-head-track" />
+              </div>
+              {lanes.map((lane) => {
+                const meta = laneMeta(lane.key);
+                const LaneIcon = meta.icon;
+                return (
+                  <section key={lane.key} className="novel-tlx-row" aria-label={lane.label}>
+                    <header className="novel-tlx-row-label">
+                      <LaneIcon size={15} aria-hidden />
+                      <div className="novel-tlx-row-label-text">
+                        <strong>{lane.label}</strong>
+                        <span>{meta.sub}</span>
+                      </div>
+                    </header>
+                    <div className="novel-tlx-track">
+                      {lane.events.map((event) => {
+                        const KindIcon = TIME_KIND_META[event.timeKind].icon;
+                        return (
+                          <button
+                            key={event.id}
+                            type="button"
+                            className={`novel-tlx-card novel-tlx-is-${event.timeKind}${
+                              selectedId === event.id ? " is-selected" : ""
+                            }`}
+                            aria-pressed={selectedId === event.id}
+                            onClick={() => onSelect(event.id)}
+                          >
+                            <KindIcon size={16} aria-hidden />
+                            <span className="novel-tlx-card-main">
+                              <strong>{event.title}</strong>
+                              <span className="novel-tlx-card-meta">
+                                <span className="novel-tlx-card-time">
+                                  {eventTimeLabel(event, anchorTitle(event))}
+                                </span>
+                                <span className={`novel-tlx-card-status ${statusTone(event.status)}`}>
+                                  {EVENT_STATUS_LABELS[event.status]}
+                                </span>
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {lane.events.length === 0 && (
+                        <p className="novel-tlx-track-empty">该分组暂无匹配事件</p>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          <footer className="novel-tlx-legend" role="note">
+            <span className="novel-tlx-legend-title">时间类型图例：</span>
+            {(Object.keys(TIME_KIND_META) as TimeKind[]).map((kind) => {
+              const KindIcon = TIME_KIND_META[kind].icon;
+              return (
+                <span key={kind} className="novel-tlx-legend-item">
+                  <KindIcon size={15} aria-hidden />
+                  <span className="novel-tlx-legend-text">
+                    <strong>{TIME_KIND_LABELS[kind]}</strong>
+                    <span>{TIME_KIND_META[kind].hint}</span>
+                  </span>
+                </span>
+              );
+            })}
+            <span className="novel-tlx-legend-note">
+              <Info size={13} aria-hidden />
+              故事时间与章节叙事顺序分开管理
+            </span>
+          </footer>
+        </>
       ) : view === "lanes" ? (
         <div className="novel-timeline-lanes">
           {lanes.length === 0 ? (
@@ -331,7 +541,7 @@ function TimelineBoard({
               </tr>
             </thead>
             <tbody>
-              {events.map((event) => (
+              {visibleEvents.map((event) => (
                 <tr
                   key={event.id}
                   className={selectedId === event.id ? "is-selected" : ""}
@@ -386,145 +596,149 @@ function TimelineFields({
     label: entry.name,
   }));
   return (
-    <div className="novel-timeline-fields">
-      <Field label="事件标题" htmlFor="timeline-event-title" hint="必填；不是章节标题">
-        <input
-          id="timeline-event-title"
-          className="novel-input"
-          value={draft.title}
-          disabled={archived || saving}
-          aria-invalid={Boolean(errors.title)}
-          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-        />
-        {errors.title && <span className="novel-field-error">{errors.title}</span>}
-      </Field>
-      <Field label="事件摘要" htmlFor="timeline-event-summary" hint="计划/事实摘要，不复制正文">
-        <textarea
-          id="timeline-event-summary"
-          className="novel-textarea"
-          rows={3}
-          value={draft.summary}
-          disabled={archived || saving}
-          onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
-        />
-      </Field>
-      <div className="novel-field-grid">
-        <Field label="时间类型">
-          <Select
-            ariaLabel="时间类型"
-            value={draft.timeKind}
-            options={TIME_KIND_OPTIONS}
+    <div className="novel-timeline-fields novel-tlx-fields">
+      <FormSection title="基础信息">
+        <Field label="事件名称" htmlFor="timeline-event-title" hint="必填；不是章节标题">
+          <input
+            id="timeline-event-title"
+            className="novel-input"
+            value={draft.title}
             disabled={archived || saving}
-            onChange={(timeKind) => setDraft({ ...draft, timeKind })}
+            aria-invalid={Boolean(errors.title)}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+          />
+          {errors.title && <span className="novel-field-error">{errors.title}</span>}
+        </Field>
+        <Field label="事件简介" htmlFor="timeline-event-summary" hint="计划/事实摘要，不复制正文">
+          <textarea
+            id="timeline-event-summary"
+            className="novel-textarea"
+            rows={3}
+            value={draft.summary}
+            disabled={archived || saving}
+            onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
           />
         </Field>
-        <Field label="时间精度">
-          <Select
-            ariaLabel="时间精度"
-            value={draft.timePrecision}
-            options={TIME_PRECISION_OPTIONS}
-            disabled={archived || saving}
-            onChange={(timePrecision) => setDraft({ ...draft, timePrecision })}
-          />
-        </Field>
-        {(draft.timeKind === "absolute" || draft.timeKind === "interval") && (
-          <Field
-            label={draft.timeKind === "interval" ? "开始时间" : "发生时间"}
-            htmlFor="timeline-start"
-            hint="自由文本；可写「第三纪元 302 年春」"
-          >
-            <input
-              id="timeline-start"
-              className="novel-input"
-              value={draft.startValue}
+      </FormSection>
+      <FormSection title="时间信息">
+        <div className="novel-field-grid">
+          <Field label="时间类型">
+            <Select
+              ariaLabel="时间类型"
+              value={draft.timeKind}
+              options={TIME_KIND_OPTIONS}
               disabled={archived || saving}
-              aria-invalid={Boolean(errors.startValue)}
-              onChange={(event) => setDraft({ ...draft, startValue: event.target.value })}
+              onChange={(timeKind) => setDraft({ ...draft, timeKind })}
             />
-            {errors.startValue && <span className="novel-field-error">{errors.startValue}</span>}
           </Field>
-        )}
-        {draft.timeKind === "interval" && (
-          <Field label="结束时间" htmlFor="timeline-end">
-            <input
-              id="timeline-end"
-              className="novel-input"
-              value={draft.endValue}
+          <Field label="时间精度">
+            <Select
+              ariaLabel="时间精度"
+              value={draft.timePrecision}
+              options={TIME_PRECISION_OPTIONS}
               disabled={archived || saving}
-              aria-invalid={Boolean(errors.endValue)}
-              onChange={(event) => setDraft({ ...draft, endValue: event.target.value })}
+              onChange={(timePrecision) => setDraft({ ...draft, timePrecision })}
             />
-            {errors.endValue && <span className="novel-field-error">{errors.endValue}</span>}
           </Field>
-        )}
-        {draft.timeKind === "relative" && (
-          <>
-            <Field label="锚点事件" hint="必须同项目；不能形成锚点循环">
-              <Select
-                ariaLabel="相对时间锚点"
-                value={draft.relativeAnchorEventId}
-                options={anchorOptions}
-                placeholder="选择锚点事件"
-                disabled={archived || saving}
-                onChange={(relativeAnchorEventId) =>
-                  setDraft({ ...draft, relativeAnchorEventId: relativeAnchorEventId || null })
-                }
-              />
-              {errors.relativeAnchor && (
-                <span className="novel-field-error">{errors.relativeAnchor}</span>
-              )}
-            </Field>
-            <Field label="相对偏移" htmlFor="timeline-offset" hint="例如「三天后」「战争结束前」">
+          {(draft.timeKind === "absolute" || draft.timeKind === "interval") && (
+            <Field
+              label={draft.timeKind === "interval" ? "开始时间" : "发生时间"}
+              htmlFor="timeline-start"
+              hint="自由文本；可写「第三纪元 302 年春」"
+            >
               <input
-                id="timeline-offset"
+                id="timeline-start"
                 className="novel-input"
-                value={draft.relativeOffset}
+                value={draft.startValue}
                 disabled={archived || saving}
-                aria-invalid={Boolean(errors.relativeOffset)}
-                onChange={(event) => setDraft({ ...draft, relativeOffset: event.target.value })}
+                aria-invalid={Boolean(errors.startValue)}
+                onChange={(event) => setDraft({ ...draft, startValue: event.target.value })}
               />
-              {errors.relativeOffset && (
-                <span className="novel-field-error">{errors.relativeOffset}</span>
-              )}
+              {errors.startValue && <span className="novel-field-error">{errors.startValue}</span>}
             </Field>
-          </>
-        )}
-        {(draft.timeKind === "absolute" || draft.timeKind === "relative") && (
-          <Field label="历法 / 时间系统" htmlFor="timeline-calendar">
-            <input
-              id="timeline-calendar"
-              className="novel-input"
-              value={draft.calendarRef}
+          )}
+          {draft.timeKind === "interval" && (
+            <Field label="结束时间" htmlFor="timeline-end">
+              <input
+                id="timeline-end"
+                className="novel-input"
+                value={draft.endValue}
+                disabled={archived || saving}
+                aria-invalid={Boolean(errors.endValue)}
+                onChange={(event) => setDraft({ ...draft, endValue: event.target.value })}
+              />
+              {errors.endValue && <span className="novel-field-error">{errors.endValue}</span>}
+            </Field>
+          )}
+          {draft.timeKind === "relative" && (
+            <>
+              <Field label="锚点事件" hint="必须同项目；不能形成锚点循环">
+                <Select
+                  ariaLabel="相对时间锚点"
+                  value={draft.relativeAnchorEventId}
+                  options={anchorOptions}
+                  placeholder="选择锚点事件"
+                  disabled={archived || saving}
+                  onChange={(relativeAnchorEventId) =>
+                    setDraft({ ...draft, relativeAnchorEventId: relativeAnchorEventId || null })
+                  }
+                />
+                {errors.relativeAnchor && (
+                  <span className="novel-field-error">{errors.relativeAnchor}</span>
+                )}
+              </Field>
+              <Field label="相对偏移" htmlFor="timeline-offset" hint="例如「三天后」「战争结束前」">
+                <input
+                  id="timeline-offset"
+                  className="novel-input"
+                  value={draft.relativeOffset}
+                  disabled={archived || saving}
+                  aria-invalid={Boolean(errors.relativeOffset)}
+                  onChange={(event) => setDraft({ ...draft, relativeOffset: event.target.value })}
+                />
+                {errors.relativeOffset && (
+                  <span className="novel-field-error">{errors.relativeOffset}</span>
+                )}
+              </Field>
+            </>
+          )}
+          {(draft.timeKind === "absolute" || draft.timeKind === "relative") && (
+            <Field label="历法 / 时间系统" htmlFor="timeline-calendar">
+              <input
+                id="timeline-calendar"
+                className="novel-input"
+                value={draft.calendarRef}
+                disabled={archived || saving}
+                onChange={(event) => setDraft({ ...draft, calendarRef: event.target.value })}
+              />
+            </Field>
+          )}
+          <Field label="发生地点" hint="只接受当前项目 kind=location 的条目">
+            <Select
+              ariaLabel="事件地点"
+              value={draft.locationId}
+              options={locationOptions}
+              placeholder="不指定地点"
               disabled={archived || saving}
-              onChange={(event) => setDraft({ ...draft, calendarRef: event.target.value })}
+              onChange={(locationId) => setDraft({ ...draft, locationId: locationId || null })}
             />
           </Field>
+          <Field label="事件状态">
+            <Select
+              ariaLabel="事件状态"
+              value={draft.status}
+              options={EVENT_STATUS_OPTIONS}
+              disabled={archived || saving}
+              onChange={(status) => setDraft({ ...draft, status })}
+            />
+          </Field>
+        </div>
+        {draft.timeKind === "unknown" && (
+          <p className="novel-meta">
+            未知时间允许保存；不会伪造日期，也不要求先补时间。之后可改为绝对/区间/相对时间。
+          </p>
         )}
-        <Field label="发生地点" hint="只接受当前项目 kind=location 的条目">
-          <Select
-            ariaLabel="事件地点"
-            value={draft.locationId}
-            options={locationOptions}
-            placeholder="不指定地点"
-            disabled={archived || saving}
-            onChange={(locationId) => setDraft({ ...draft, locationId: locationId || null })}
-          />
-        </Field>
-        <Field label="事件状态">
-          <Select
-            ariaLabel="事件状态"
-            value={draft.status}
-            options={EVENT_STATUS_OPTIONS}
-            disabled={archived || saving}
-            onChange={(status) => setDraft({ ...draft, status })}
-          />
-        </Field>
-      </div>
-      {draft.timeKind === "unknown" && (
-        <p className="novel-meta">
-          未知时间允许保存；不会伪造日期，也不要求先补时间。之后可改为绝对/区间/相对时间。
-        </p>
-      )}
+      </FormSection>
     </div>
   );
 }
@@ -1031,7 +1245,206 @@ function TimelinePresentations({
   );
 }
 
-/** 详情编辑：字段、关联、关系与呈现三个页签；关联等依赖已保存事件。 */
+/** 详情页只读摘要轨：时间关系 / 参与方 / 出场记录，全部派生自已加载快照；编辑跳对应页签。 */
+function TimelineDetailRail({
+  selected,
+  relations,
+  presentations,
+  links,
+  events,
+  characters,
+  plotlines,
+  worldviews,
+  nodes,
+  chapters,
+  scenes,
+  onJump,
+}: {
+  selected: NovelTimelineEvent;
+  relations: NovelTimelineRelation[];
+  presentations: NovelEventPresentation[];
+  links: NovelEventLink[];
+  events: NovelTimelineEvent[];
+  characters: NovelCharacter[];
+  plotlines: NovelPlotline[];
+  worldviews: NovelWorldviewEntry[];
+  nodes: NovelOutlineNode[];
+  chapters: NovelChapterSummary[];
+  scenes: NovelScenePlan[];
+  onJump: (tab: DetailTab) => void;
+}) {
+  const peerEvent = (relation: NovelTimelineRelation) => {
+    const peerId =
+      relation.fromEventId === selected.id ? relation.toEventId : relation.fromEventId;
+    return events.find((event) => event.id === peerId) ?? null;
+  };
+
+  function relationTag(relation: NovelTimelineRelation): { cls: string; label: string } {
+    const out = relation.fromEventId === selected.id;
+    switch (relation.relationType) {
+      case "before":
+        return out ? { cls: "is-after", label: "后续事件" } : { cls: "is-before", label: "前置事件" };
+      case "after":
+        return out ? { cls: "is-before", label: "前置事件" } : { cls: "is-after", label: "后续事件" };
+      case "causes":
+        return { cls: "is-other", label: out ? "导致" : "被导致" };
+      case "caused_by":
+        return { cls: "is-other", label: out ? "由…导致" : "导致" };
+      default:
+        return { cls: "is-other", label: RELATION_TYPE_LABELS[relation.relationType] };
+    }
+  }
+
+  const linkGroups: Array<{
+    key: string;
+    label: string;
+    icon: TlxIcon;
+    items: Array<{ id: string; name: string }>;
+  }> = [
+    {
+      key: "character",
+      label: "人物",
+      icon: Users,
+      items: links
+        .filter((link) => link.entityType === "character")
+        .map((link) => ({
+          id: link.entityId,
+          name: characters.find((item) => item.id === link.entityId)?.name ?? "未知人物",
+        })),
+    },
+    {
+      key: "faction",
+      label: "组织",
+      icon: UsersRound,
+      items: links
+        .filter((link) => link.entityType === "worldview")
+        .map((link) => worldviews.find((item) => item.id === link.entityId))
+        .filter((entry) => entry?.kind === "faction")
+        .map((entry) => ({ id: entry!.id, name: entry!.name })),
+    },
+    {
+      key: "location",
+      label: "地点",
+      icon: MapPin,
+      items: links
+        .filter((link) => link.entityType === "worldview")
+        .map((link) => worldviews.find((item) => item.id === link.entityId))
+        .filter((entry) => entry?.kind === "location")
+        .map((entry) => ({ id: entry!.id, name: entry!.name })),
+    },
+    {
+      key: "plotline",
+      label: "剧情线",
+      icon: Route,
+      items: links
+        .filter((link) => link.entityType === "plotline")
+        .map((link) => ({
+          id: link.entityId,
+          name: plotlines.find((item) => item.id === link.entityId)?.name ?? "未知剧情线",
+        })),
+    },
+    {
+      key: "outline_node",
+      label: "大纲节点",
+      icon: List,
+      items: links
+        .filter((link) => link.entityType === "outline_node")
+        .map((link) => ({
+          id: link.entityId,
+          name: nodes.find((item) => item.id === link.entityId)?.title ?? "未知节点",
+        })),
+    },
+  ];
+
+  const summary = (names: string[]) =>
+    names.length === 0 ? "暂无关联" : names.slice(0, 3).join("、") + (names.length > 3 ? "…" : "");
+
+  return (
+    <div className="novel-tlx-rail">
+      <section className="novel-tlx-rail-card" aria-label="时间关系摘要">
+        <header className="novel-tlx-rail-head">
+          <span className="novel-tlx-rail-title">
+            <Anchor size={14} aria-hidden /> 时间关系
+          </span>
+          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("relations")}>
+            管理 <ChevronRight size={12} aria-hidden />
+          </button>
+        </header>
+        {relations.length === 0 ? (
+          <p className="novel-tlx-rail-empty">尚未建立早于 / 晚于 / 因果等关系。</p>
+        ) : (
+          relations.map((relation) => {
+            const peer = peerEvent(relation);
+            const tag = relationTag(relation);
+            return (
+              <div key={relation.id} className="novel-tlx-rail-row">
+                <span className={`novel-tlx-chain-tag ${tag.cls}`}>{tag.label}</span>
+                <span className="novel-tlx-rail-row-main">
+                  <strong>{peer?.title ?? "未知事件"}</strong>
+                  <span>{peer ? eventTimeLabel(peer, null) : "—"}</span>
+                </span>
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section className="novel-tlx-rail-card" aria-label="参与方摘要">
+        <header className="novel-tlx-rail-head">
+          <span className="novel-tlx-rail-title">
+            <Users size={14} aria-hidden /> 参与方
+          </span>
+          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("links")}>
+            管理 <ChevronRight size={12} aria-hidden />
+          </button>
+        </header>
+        {linkGroups.map((group) => {
+          const Icon = group.icon;
+          return (
+            <div key={group.key} className="novel-tlx-rail-row">
+              <Icon size={15} className="novel-tlx-rail-row-icon" aria-hidden />
+              <span className="novel-tlx-rail-row-main">
+                <strong>{group.label}</strong>
+                <span>{summary(group.items.map((item) => item.name))}</span>
+              </span>
+              <span className="novel-tlx-rail-count">{group.items.length}</span>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="novel-tlx-rail-card" aria-label="出场记录摘要">
+        <header className="novel-tlx-rail-head">
+          <span className="novel-tlx-rail-title">
+            <BookOpenText size={14} aria-hidden /> 出场记录（叙事呈现）
+          </span>
+          <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("presentations")}>
+            查看全部 <ChevronRight size={12} aria-hidden />
+          </button>
+        </header>
+        {presentations.length === 0 ? (
+          <p className="novel-tlx-rail-empty">尚未记录读者在哪个章节获知该事件。</p>
+        ) : (
+          presentations.map((presentation) => (
+            <div key={presentation.id} className="novel-tlx-rail-row">
+              <BookOpenText size={15} className="novel-tlx-rail-row-icon" aria-hidden />
+              <span className="novel-tlx-rail-row-main">
+                <strong>{chapterLabel(chapters, presentation.chapterId)}</strong>
+                <span>
+                  {sceneLabel(scenes, presentation.sceneId)} ·{" "}
+                  {PRESENTATION_MODE_LABELS[presentation.presentationMode]} ·{" "}
+                  {DISCLOSURE_LEVEL_LABELS[presentation.disclosureLevel]}
+                </span>
+              </span>
+            </div>
+          ))
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** 详情编辑：事件详情 / 时间关系 / 参与方 / 叙事呈现四个页签；关联等依赖已保存事件。 */
 function TimelineDetail({
   projectId,
   selected,
@@ -1124,12 +1537,28 @@ function TimelineDetail({
     }
   }
 
+  const detailTabs: Array<{ id: DetailTab; label: string; icon: TlxIcon }> = [
+    { id: "fields", label: "事件详情", icon: CalendarClock },
+    { id: "relations", label: "时间关系", icon: Anchor },
+    { id: "links", label: "参与方", icon: Users },
+    { id: "presentations", label: "叙事呈现", icon: BookOpenText },
+  ];
+
   return (
-    <aside className="novel-timeline-detail" aria-label="时间线事件详情">
-      <header className="novel-timeline-detail-head">
-        <div>
-          <p className="novel-meta">{creating ? "新建事件" : "事件详情"}</p>
-          <h2>{creating ? "未命名事件" : selected?.title ?? "事件"}</h2>
+    <aside className="novel-timeline-detail novel-tlx-detail" aria-label="时间线事件详情">
+      <header className="novel-tlx-detail-head">
+        <div className="novel-tlx-detail-title-wrap">
+          <div className="novel-tlx-detail-title-row">
+            <h2>{creating ? "未命名事件" : selected?.title ?? "事件"}</h2>
+            {selected && (
+              <span className={`novel-tlx-detail-status ${statusTone(selected.status)}`}>
+                {EVENT_STATUS_LABELS[selected.status]}
+              </span>
+            )}
+          </div>
+          <p className="novel-tlx-detail-sub">
+            {creating ? "新建事件" : "事件详情 · 管理事件的时间、关联与叙事呈现"}
+          </p>
         </div>
         {!creating && selected && (
           <button
@@ -1154,94 +1583,61 @@ function TimelineDetail({
         </div>
       )}
 
-      <div className="novel-planning-tabs" role="tablist" aria-label="事件详情页签">
-        {[
-          { id: "fields" as const, label: "字段" },
-          { id: "links" as const, label: "关联" },
-          { id: "narrative" as const, label: "关系与呈现" },
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="novel-tlx-detail-tabs" role="tablist" aria-label="事件详情页签">
+        {detailTabs.map((item) => {
+          const TabIcon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`novel-tlx-detail-tab${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              <TabIcon size={14} aria-hidden />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {tab === "fields" && (
-        <>
-          <TimelineFields
-            draft={draft}
-            setDraft={setDraft}
-            errors={validateTimelineEventDraft(draft, events)}
-            archived={archived}
-            saving={saving}
-            events={events}
-            locations={locations}
-          />
-          <div className="novel-form-actions">
-            <button
-              type="button"
-              className="novel-btn novel-btn-primary"
-              disabled={archived || saving}
-              onClick={onSave}
-            >
-              {saving ? "保存中…" : creating ? "创建事件" : "保存字段"}
-            </button>
-            {selected && (
-              <button
-                type="button"
-                className="novel-btn"
-                disabled={archived || saving || linksSaving}
-                onClick={() => {
-                  setTab("links");
-                }}
-              >
-                去维护关联
-              </button>
-            )}
-          </div>
-        </>
-      )}
-
-      {tab === "links" && (
-        <>
-          {linksError && (
-            <div className="novel-banner novel-banner-error" role="alert">{linksError}</div>
-          )}
-          <TimelineLinks
-            selected={selected}
-            draftLinks={links}
-            setDraftLinks={setLinks}
-            archived={archived}
-            saving={saving || linksSaving}
-            characters={characters}
-            worldviews={worldviews}
-            plotlines={plotlines}
-            nodes={nodes}
-          />
-          {selected && (
+      <div className="novel-tlx-detail-body">
+        {tab === "fields" && (
+          <>
+            <TimelineFields
+              draft={draft}
+              setDraft={setDraft}
+              errors={validateTimelineEventDraft(draft, events)}
+              archived={archived}
+              saving={saving}
+              events={events}
+              locations={locations}
+            />
             <div className="novel-form-actions">
               <button
                 type="button"
                 className="novel-btn novel-btn-primary"
-                disabled={archived || saving || linksSaving}
-                onClick={() => void saveLinks()}
+                disabled={archived || saving}
+                onClick={onSave}
               >
-                {linksSaving ? "保存中…" : "保存关联"}
+                {saving ? "保存中…" : creating ? "创建事件" : "保存字段"}
               </button>
+              {selected && (
+                <button
+                  type="button"
+                  className="novel-btn"
+                  disabled={archived || saving || linksSaving}
+                  onClick={() => setTab("links")}
+                >
+                  去维护参与方
+                </button>
+              )}
             </div>
-          )}
-        </>
-      )}
+          </>
+        )}
 
-      {tab === "narrative" && (
-        <>
+        {tab === "relations" && (
           <TimelineRelations
             projectId={projectId}
             selected={selected}
@@ -1252,6 +1648,40 @@ function TimelineDetail({
             refresh={refresh}
             onNotice={onNotice}
           />
+        )}
+
+        {tab === "links" && (
+          <>
+            {linksError && (
+              <div className="novel-banner novel-banner-error" role="alert">{linksError}</div>
+            )}
+            <TimelineLinks
+              selected={selected}
+              draftLinks={links}
+              setDraftLinks={setLinks}
+              archived={archived}
+              saving={saving || linksSaving}
+              characters={characters}
+              worldviews={worldviews}
+              plotlines={plotlines}
+              nodes={nodes}
+            />
+            {selected && (
+              <div className="novel-form-actions">
+                <button
+                  type="button"
+                  className="novel-btn novel-btn-primary"
+                  disabled={archived || saving || linksSaving}
+                  onClick={() => void saveLinks()}
+                >
+                  {linksSaving ? "保存中…" : "保存关联"}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === "presentations" && (
           <TimelinePresentations
             projectId={projectId}
             selected={selected}
@@ -1263,8 +1693,25 @@ function TimelineDetail({
             refresh={refresh}
             onNotice={onNotice}
           />
-        </>
-      )}
+        )}
+
+        {!creating && selected && (
+          <TimelineDetailRail
+            selected={selected}
+            relations={selectedRelations}
+            presentations={selectedPresentations}
+            links={snapshot.eventLinks.filter((link) => link.eventId === selected.id)}
+            events={events}
+            characters={characters}
+            plotlines={plotlines}
+            worldviews={worldviews}
+            nodes={nodes}
+            chapters={chapters}
+            scenes={scenes}
+            onJump={setTab}
+          />
+        )}
+      </div>
     </aside>
   );
 }
@@ -1459,12 +1906,12 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
     snapshot.events.find((event) => event.id === selectedId) ?? null;
 
   return (
-    <div className="novel-planning-root novel-timeline-root">
+    <div className="novel-planning-root novel-timeline-root novel-tlx-root">
       {archived && <ArchivedTimelineBanner />}
       {data.loadError && <LoadError message={data.loadError} onRetry={() => void data.reload()} />}
       {data.loading && <p className="novel-muted">加载时间线…</p>}
       {!data.loading && (
-        <div className="novel-timeline-layout">
+        <div className="novel-timeline-layout novel-tlx-layout">
           <TimelineBoard
             snapshot={snapshot}
             selectedId={selectedId}
@@ -1473,6 +1920,8 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
             chapters={chapters}
             characters={characters}
             plotlines={plotlines}
+            worldviews={worldviews}
+            archived={archived}
           />
           {(selected || creating) && (
             <TimelineDetail

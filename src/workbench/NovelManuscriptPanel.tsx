@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Info,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
@@ -24,6 +25,7 @@ import {
 
 import WorkspaceSplit from "./WorkspaceSplit";
 import "./creative/novel/manuscript.css";
+import "./manuscriptEditor.css";
 import {
   novelChapterDelete,
   novelChapterGet,
@@ -50,6 +52,11 @@ import { logEvent } from "../lib/diagnostics";
 import { traceWorkbenchClose } from "../lib/closeTrace";
 
 const AUTOSAVE_MS = 900;
+
+// 自动保存 / 纯文本说明：不占正文视觉流，收进底部状态条右侧图标的 data-tip。
+const EDITOR_HINT =
+  `停止输入约 ${AUTOSAVE_MS / 1000} 秒后自动写入本地数据库；失焦、切换章节、切换模块与切换项目时立即保存。` +
+  "纯文本保存，不解析 Markdown；单章上限 8 MiB。";
 
 /**
  * 诊断用的脱敏章节标识：只保留前 8 位，足以串联同一章的保存链路，
@@ -150,6 +157,19 @@ function countWords(text: string): number {
 
 function trimTitle(title: string): string {
   return title.trim();
+}
+
+/**
+ * 章节最近落库时间（HH:mm）；仅用于底部状态条展示，不参与保存决策。
+ * 非法时间串返回 null，不展示残缺时间。
+ */
+function formatSavedAt(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
 }
 
 export default function NovelManuscriptPanel({
@@ -611,6 +631,28 @@ export default function NovelManuscriptPanel({
       : "";
     return refChapterLabel({ volumeTitle, chapterTitle: item.title });
   }, [selectedId, chapters, volumes, chapter]);
+
+  // 紧凑状态胶囊：只由真实保存状态 / 归档 / 读取中派生；不展示未接入的目标、进度环。
+  const msxStatus: { tone: "muted" | "active" | "saved" | "saving" | "pending" | "error"; label: string } =
+    archived
+      ? { tone: "muted", label: "已归档 · 只读" }
+      : chapterLoading
+        ? { tone: "pending", label: "读取中" }
+        : saveState === "saving"
+          ? { tone: "saving", label: "保存中" }
+          : saveState === "error"
+            ? { tone: "error", label: "保存失败" }
+            : saveState === "saved"
+              ? { tone: "saved", label: "已保存" }
+              : saveState === "pending" || draft !== savedRef.current
+                ? { tone: "active", label: "编辑中" }
+                : { tone: "muted", label: "已保存" };
+
+  const savedAt = formatSavedAt(chapter?.updatedAt);
+  // 仅在草稿已落库（已保存 / 干净空闲）时展示保存时间；待保存 / 保存中 / 失败时
+  // 不把陈旧的 updatedAt 当成「刚刚自动保存」。
+  const showSavedAt =
+    Boolean(savedAt) && !archived && (saveState === "saved" || saveState === "idle");
 
   // 切章/切项目后先清零，等资料面板重新上报，避免把上一章的人数带到新章节。
   useEffect(() => {
@@ -1174,13 +1216,13 @@ export default function NovelManuscriptPanel({
   const saveTone = archived && draft !== savedRef.current ? "error" : saveState;
 
   return (
-    <div className="manuscript-root">
+    <div className="manuscript-root novel-msx-root">
       <WorkspaceSplit
         id="novel-manuscript"
         sidebarLabel="卷与章节"
-        defaultWidth={300}
+        defaultWidth={280}
         minWidth={240}
-        maxWidth={400}
+        maxWidth={360}
         sidebar={
           <div className="manuscript-tree">
             <div className="manuscript-tree-head">
@@ -1280,59 +1322,70 @@ export default function NovelManuscriptPanel({
           {selectedId && !chapterLoading && (
             <>
               <header className="manuscript-editor-head">
-                <div className="manuscript-editor-title-group">
-                  <strong className="manuscript-editor-title">
+                <nav
+                  className="novel-msx-breadcrumb"
+                  aria-label={chapter?.title ?? "章节路径"}
+                >
+                  <span className="novel-msx-breadcrumb-title">
                     {chapter?.title ?? "（章节已删除）"}
-                  </strong>
+                  </span>
+                  <span className="novel-msx-pill" data-tone={msxStatus.tone}>
+                    {msxStatus.label}
+                  </span>
+                </nav>
+                <div className="novel-msx-head-right">
                   <div className="manuscript-editor-stats">
                     <span>本章 {currentWordCount} 字</span>
                     <span aria-hidden="true">·</span>
                     <span>全书 {totalWords} 字</span>
                   </div>
-                </div>
-                <span className="manuscript-save" data-tone={saveTone}>
-                  {saveState === "saved" && <CheckCircle2 size={12} />}
-                  {(saveState === "error" || saveTone === "error") && <AlertCircle size={12} />}
-                  {(saveState === "pending" || saveState === "saving") && (
-                    <span className="manuscript-save-dot" aria-hidden="true" />
+                  <span className="manuscript-save" data-tone={saveTone}>
+                    {saveState === "saved" && <CheckCircle2 size={12} />}
+                    {(saveState === "error" || saveTone === "error") && <AlertCircle size={12} />}
+                    {(saveState === "pending" || saveState === "saving") && (
+                      <span className="manuscript-save-dot" aria-hidden="true" />
+                    )}
+                    {saveLabel}
+                  </span>
+                  {saveState === "error" && !archived && (
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      onClick={() => void flushRef.current()}
+                    >
+                      重试保存
+                    </button>
                   )}
-                  {saveLabel}
-                </span>
-                {saveState === "error" && !archived && (
+                  <span className="manuscript-editor-facts">
+                    <span
+                      className="manuscript-fact"
+                      data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
+                    >
+                      人物 {chapterCounts.characters}
+                    </span>
+                    <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
+                      地点 {chapterCounts.locations}
+                    </span>
+                  </span>
                   <button
                     type="button"
-                    className="ws-btn"
-                    onClick={() => void flushRef.current()}
+                    className="ws-btn manuscript-inspector-toggle"
+                    aria-expanded={inspectorOpen}
+                    aria-controls="manuscript-chapter-context"
+                    data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
+                    onClick={() => {
+                      inspectorUserToggledRef.current = true;
+                      setInspectorOpen((value) => !value);
+                    }}
                   >
-                    重试保存
+                    {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
+                    本章资料
                   </button>
-                )}
-                <span className="manuscript-editor-facts">
-                  <span
-                    className="manuscript-fact"
-                    data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
-                  >
-                    人物 {chapterCounts.characters}
-                  </span>
-                  <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
-                    地点 {chapterCounts.locations}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="ws-btn manuscript-inspector-toggle"
-                  aria-expanded={inspectorOpen}
-                  aria-controls="manuscript-chapter-context"
-                  data-tip={inspectorOpen ? "收起本章资料" : "展开本章资料"}
-                  onClick={() => {
-                    inspectorUserToggledRef.current = true;
-                    setInspectorOpen((value) => !value);
-                  }}
-                >
-                  {inspectorOpen ? <PanelRightClose size={12} /> : <PanelRightOpen size={12} />}
-                  本章资料
-                </button>
+                </div>
               </header>
+              <strong className="manuscript-editor-title">
+                {chapter?.title ?? "（章节已删除）"}
+              </strong>
               {archived && (
                 <div className="ws-notice" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
@@ -1350,9 +1403,24 @@ export default function NovelManuscriptPanel({
                   if (!archived) void flushRef.current();
                 }}
               />
-              <div className="manuscript-editor-hint">
-                停止输入约 {AUTOSAVE_MS / 1000} 秒后自动写入本地数据库；失焦、切换章节、切换模块与切换项目时立即保存。
-                纯文本保存，不解析 Markdown；单章上限 8 MiB。
+              <div className="novel-msx-footer">
+                <div className="novel-msx-footer-group">
+                  {showSavedAt && (
+                    <span className="novel-msx-footer-item">
+                      <CheckCircle2 size={12} /> 自动保存于 {savedAt}
+                    </span>
+                  )}
+                  <span className="novel-msx-footer-item is-strong">共 {currentWordCount} 字</span>
+                </div>
+                <div className="novel-msx-footer-group">
+                  <span
+                    className="novel-msx-footer-item novel-msx-hint"
+                    data-tip={EDITOR_HINT}
+                  >
+                    <Info size={12} aria-hidden="true" />
+                    <span className="sr-only">{EDITOR_HINT}</span>
+                  </span>
+                </div>
               </div>
             </>
           )}

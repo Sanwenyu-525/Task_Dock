@@ -35,6 +35,15 @@ export type CreativeModuleId =
   // 小说 B2
   | "characters"
   | "worldview"
+  // 小说 B2：地点（复用世界观条目里 kind = location 的数据，独立入口与详情视图）
+  | "location"
+  // 小说 2026-11-27：设定详情入口（同样复用 worldview 条目，按 kind 分派只读详情视图）
+  | "faction"
+  | "settingItem"
+  | "settingAbility"
+  | "historyEvent"
+  // 小说 2026-11-27：设定关系总览（人物档案 / 人物关系 / faction 精确匹配两类可核对关系）
+  | "settingsGraph"
   // 小说 Phase 1：故事企划 / 大纲 / 剧情线
   | "storyPlanning"
   // 小说 Phase 2：故事时间线 / 章节场景规划
@@ -46,6 +55,9 @@ export type CreativeModuleId =
   // 小说 Phase 4：正文版本 / 修订与审校
   | "revisions"
   | "review"
+  // 小说 2026-11-27：出版与交付 / 项目推进（页面壳 + 真实派生，缺接口一律禁用）
+  | "publish"
+  | "projectProgress"
   // 小说 Phase 5：连续性检查
   | "continuity"
   // 游戏 G1

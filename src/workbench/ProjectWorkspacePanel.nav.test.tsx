@@ -348,7 +348,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("小说工作空间导航分组（页内导航语义）", () => {
-  it("一级导航固定七个入口，且不再使用 Tabs 语义", async () => {
+  it("一级导航固定九个入口，且不再使用 Tabs 语义", async () => {
     renderPanel();
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
@@ -358,6 +358,8 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "故事规划",
         "设定",
         "推进",
+        "出版与交付",
+        "项目推进",
         "项目设置",
       ]),
     );
@@ -380,9 +382,11 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
 
   it("一级键盘：方向键/Home/End 只移动焦点并循环，不切换模块", async () => {
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(7));
+    await waitFor(() => expect(primaryItems()).toHaveLength(9));
     const nav = primaryNav();
-    const [overview, manuscript, revision, planning, setting, , settings] = primaryItems();
+    // 2026-11-27 追加「出版与交付 / 项目推进」两个一级入口，末尾仍是「项目设置」。
+    const [overview, manuscript, revision, planning, setting] = primaryItems();
+    const settings = within(nav).getByRole("button", { name: "项目设置" });
 
     overview.focus();
     fireEvent.keyDown(nav, { key: "ArrowRight" });
@@ -446,7 +450,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
   it("Space 真正激活当前按钮，且不触发重复模块切换", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(7));
+    await waitFor(() => expect(primaryItems()).toHaveLength(9));
     const setting = within(primaryNav()).getByRole("button", { name: "设定" });
     setting.focus();
     expect(document.activeElement).toBe(setting);
@@ -465,8 +469,9 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const user = userEvent.setup();
     // 归档等场景可能出现禁用入口：这里直接把「正文」置灰验证 moveNavFocus 的过滤。
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(7));
-    const [overview, manuscript, revision, , , , settings] = primaryItems();
+    await waitFor(() => expect(primaryItems()).toHaveLength(9));
+    const [overview, manuscript, revision] = primaryItems();
+    const settings = within(primaryNav()).getByRole("button", { name: "项目设置" });
     (manuscript as HTMLButtonElement).disabled = true;
 
     overview.focus();
@@ -501,6 +506,12 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
       "人物",
       "弧光",
       "世界观",
+      "地点",
+      "势力/组织",
+      "物品/道具",
+      "规则/能力",
+      "历史事件",
+      "关系总览",
     ]);
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
     expect(activeModule()).toBe("characters");
@@ -512,10 +523,19 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     expect(currentOf(subtabs)).toEqual(["世界观"]);
   });
 
-  it("隐藏人物与弧光但保留世界观：设定入口仍显示并直接进入世界观", async () => {
+  it("隐藏除世界观外的设定子模块后：设定入口仍显示并直接进入世界观", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
-      hiddenModules: ["characters" as const, "characterArcs" as const],
+      hiddenModules: [
+        "characters" as const,
+        "characterArcs" as const,
+        "location" as const,
+        "faction" as const,
+        "settingItem" as const,
+        "settingAbility" as const,
+        "historyEvent" as const,
+        "settingsGraph" as const,
+      ],
     };
     renderPanel({ layout });
 
@@ -535,6 +555,12 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "characters" as const,
         "characterArcs" as const,
         "worldview" as const,
+        "location" as const,
+        "faction" as const,
+        "settingItem" as const,
+        "settingAbility" as const,
+        "historyEvent" as const,
+        "settingsGraph" as const,
       ],
     };
     renderPanel({ layout });
@@ -546,6 +572,8 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "修订与审校",
         "故事规划",
         "推进",
+        "出版与交付",
+        "项目推进",
         "项目设置",
       ]),
     );
@@ -631,7 +659,7 @@ describe("沉浸模式专属导航", () => {
     expect(within(aside).getByText("小说工作空间")).toBeTruthy();
     // 横向一级模块条整体收起，不出现双导航。
     expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
-    // 一级分组仍固定在七个入口，默认概览。
+    // 一级分组仍固定在九个入口，默认概览。
     const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
     expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "概览",
@@ -640,6 +668,8 @@ describe("沉浸模式专属导航", () => {
       "故事规划",
       "设定",
       "推进",
+      "出版与交付",
+      "项目推进",
       "项目设置",
     ]);
     expect(currentOf(groups)).toEqual(["概览"]);
@@ -701,13 +731,19 @@ describe("沉浸模式专属导航", () => {
     expect(within(groups).queryByRole("button", { name: "编辑模块布局" })).toBeNull();
   });
 
-  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后六组、自定义顺序生效", async () => {
+  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后八组、自定义顺序生效", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
       hiddenModules: [
         "characters" as const,
         "characterArcs" as const,
         "worldview" as const,
+        "location" as const,
+        "faction" as const,
+        "settingItem" as const,
+        "settingAbility" as const,
+        "historyEvent" as const,
+        "settingsGraph" as const,
       ],
       moduleOrder: [
         "settings" as const,
@@ -729,6 +765,9 @@ describe("沉浸模式专属导航", () => {
         "推进",
         "修订与审校",
         "故事规划",
+        // moduleOrder 未覆盖的新组按默认顺序追加在末尾
+        "出版与交付",
+        "项目推进",
       ]),
     );
     expect(within(groups).queryByRole("button", { name: "设定" })).toBeNull();

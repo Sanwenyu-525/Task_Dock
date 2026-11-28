@@ -1,0 +1,175 @@
+/*
+ * 人物档案页原型校准样式（仅 CharactersPanel 作用域，cp- 前缀）。
+ *
+ * 约束：颜色 / 圆角 / 阴影全部走语义 Token；共享基元仍来自 novel.css，
+ * 本文件只做本面板的布局与层级校准，不改全局主题与其他小说面板。
+ * 响应式沿用 WorkspaceSplit 的容器查询（container-name: workspace-split）。
+ */
+
+/* 主区页面底为浅灰，档案卡浮于其上（原型：灰底白卡）。 */
+.characters-profile .workspace-split__main {
+  background: var(--surface-base);
+}
+
+/* ── 侧栏列表 ─────────────────────────────────────────────────────── */
+
+.characters-profile .novel-sidebar-head {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.characters-profile .cp-sidebar-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.characters-profile .cp-sidebar-count {
+  font-size: 11.5px;
+}
+
+/* 原型列表行为方角头像占位；无头像字段，首字占位沿用既有约定。 */
+.characters-profile .novel-row-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+}
+
+/* ── 详情头卡 ─────────────────────────────────────────────────────── */
+
+.characters-profile .cp-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.characters-profile .cp-detail-head {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.characters-profile .cp-avatar-xl {
+  width: 80px;
+  height: 80px;
+  border-radius: var(--radius-lg);
+  font-size: 30px;
+}
+
+.characters-profile .cp-subtitle {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 原型首枚标签为实心主色（主角位），其余为描边标签。 */
+.characters-profile .cp-chip-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text-on);
+}
+
+.characters-profile .cp-quote {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.characters-profile .cp-quote.is-empty {
+  color: var(--text-tertiary);
+}
+
+/* ── 主区 + 右栏 ──────────────────────────────────────────────────── */
+
+.characters-profile .cp-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.characters-profile .cp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 新建 / 无右栏内容时主区占满整行。 */
+.characters-profile .cp-body.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.characters-profile .cp-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.characters-profile .cp-rail .novel-section {
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+/* 只读信息行：标签列 + 取值列（派生自现有接口字段，不可编辑）。 */
+.characters-profile .cp-readonly-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.characters-profile .cp-readonly-label {
+  flex: 0 0 64px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.characters-profile .cp-readonly-value {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 窄主区降级：右栏落到主区下方，单列排布 ────────────────────────── */
+
+@container workspace-split (max-width: 900px) {
+  .characters-profile .cp-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container workspace-split (max-width: 559px) {
+  .characters-profile .cp-detail-card {
+    padding: 12px;
+  }
+
+  .characters-profile .cp-avatar-xl {
+    width: 60px;
+    height: 60px;
+    font-size: 24px;
+  }
+}

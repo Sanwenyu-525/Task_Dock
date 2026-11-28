@@ -1,0 +1,720 @@
+/*! 故事时间线 · 时间轴视图专属样式（前缀 `novel-tlx-`）。
+ *
+ * 约束：
+ * - 只作用于本面板时间轴视图；泳道 / 列表视图继续复用 novel.css 既有规则；
+ * - 颜色、圆角、间距全部使用 Design System v1.0 语义 Token，必要时用 color-mix 派生；
+ * - 不写裸 z-index、不硬编码色板；暗色面通过 Token 自动成立；
+ * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 轨道四列分隔线仅为视觉网格，不代表真实日期刻度（故事时间是自由文本语义分组）。
+ */
+
+.novel-tlx-root {
+  /* 原型内容区 1390px：左分组列 156px；看板:右详情 ≈ 3.1:1；卡片最小 190px。 */
+  --tlx-label-w: 156px;
+  --tlx-card-min-w: 190px;
+  --tlx-card-max-w: 220px;
+  --tlx-card-gap: 12px;
+  --tlx-row-gap: 24px;
+  --tlx-track-pad: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.novel-tlx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3.1fr) minmax(320px, 1fr);
+  gap: var(--card-gap, 16px);
+  align-items: start;
+}
+
+/* ── 工具条：视图页签 + 搜索 / 筛选 + 新建 ─────────────────────────────── */
+
+.novel-tlx-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+
+.novel-tlx-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.novel-tlx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.novel-tlx-search {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.novel-tlx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── 轴体：左分组标签列 + 右侧事件轨道 ────────────────────────────────── */
+
+.novel-tlx-axis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tlx-row-gap);
+}
+
+.novel-tlx-axis-head,
+.novel-tlx-row {
+  display: grid;
+  grid-template-columns: var(--tlx-label-w) minmax(0, 1fr);
+  gap: var(--tlx-track-pad);
+  align-items: start;
+}
+
+.novel-tlx-axis-caption {
+  padding-top: 10px;
+}
+
+.novel-tlx-axis-head-track {
+  height: 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-tlx-row-label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.novel-tlx-row-label > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-row-label-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-tlx-row-label-text strong {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+
+.novel-tlx-row-label-text span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--tlx-card-gap);
+  align-items: start;
+  padding-left: var(--tlx-track-pad);
+  border-left: 1px dashed var(--border-subtle);
+}
+
+/* 四列视觉分隔线：装饰网格，不携带时间坐标含义。 */
+.novel-tlx-track::before,
+.novel-tlx-track::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px dashed var(--border-subtle);
+  pointer-events: none;
+}
+
+.novel-tlx-track::before {
+  left: calc(25% + var(--tlx-track-pad) + (var(--tlx-card-gap) * 0.5));
+}
+
+.novel-tlx-track::after {
+  left: calc(75% + var(--tlx-track-pad) - (var(--tlx-card-gap) * 0.5));
+}
+
+/* ── 事件卡片 ────────────────────────────────────────────────────────── */
+
+.novel-tlx-card {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  min-width: var(--tlx-card-min-w);
+  max-width: var(--tlx-card-max-w);
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-tlx-card:hover {
+  background: var(--surface-hover);
+}
+
+.novel-tlx-card:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.novel-tlx-card > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.novel-tlx-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.novel-tlx-card-main strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-primary);
+}
+
+.novel-tlx-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-tlx-card-time {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* 时间类型软底色：只染浅底与图标，文字仍走前景 Token。 */
+.novel-tlx-is-absolute {
+  background: var(--color-info-bg);
+}
+
+.novel-tlx-is-absolute > svg {
+  color: var(--color-info);
+}
+
+.novel-tlx-is-interval {
+  background: var(--color-warning-bg);
+}
+
+.novel-tlx-is-interval > svg {
+  color: var(--color-warning);
+}
+
+.novel-tlx-is-relative {
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-is-relative > svg {
+  color: var(--color-neutral);
+}
+
+.novel-tlx-is-unknown {
+  border-style: dashed;
+  background: var(--surface-base);
+}
+
+.novel-tlx-is-unknown > svg {
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-card.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-tlx-card.is-selected > svg {
+  color: var(--accent);
+}
+
+.novel-tlx-card-status {
+  flex: none;
+  align-self: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-card-status.is-ok {
+  color: var(--status-success);
+  background: var(--status-success-soft);
+}
+
+.novel-tlx-card-status.is-warn {
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+}
+
+.novel-tlx-card-status.is-muted {
+  color: var(--text-tertiary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-track-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* ── 底部时间类型图例 ─────────────────────────────────────────────────── */
+
+.novel-tlx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
+}
+
+.novel-tlx-legend-title {
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary);
+}
+
+.novel-tlx-legend-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.novel-tlx-legend-item > svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-legend-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.novel-tlx-legend-text strong {
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-primary);
+}
+
+.novel-tlx-legend-text span {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-legend-note {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.novel-tlx-legend-note svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* ── 事件详情 / 编辑视图 ─────────────────────────────────────────────── */
+
+.novel-tlx-detail {
+  --tlx-detail-pad: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.novel-tlx-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.novel-tlx-detail-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.novel-tlx-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.novel-tlx-detail-title-row h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+
+.novel-tlx-detail-sub {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-detail-status {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-detail-status.is-ok {
+  color: var(--status-success);
+  background: var(--status-success-soft);
+}
+
+.novel-tlx-detail-status.is-warn {
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+}
+
+.novel-tlx-detail-status.is-muted {
+  color: var(--text-tertiary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.novel-tlx-detail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.novel-tlx-detail-tab svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-detail-tab:hover {
+  background: var(--surface-hover);
+}
+
+.novel-tlx-detail-tab.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.novel-tlx-detail-tab.is-active svg {
+  color: var(--accent);
+}
+
+.novel-tlx-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* 详情表单：控件高 38、分区内边距 14；窄栏一律单列、标签在控件上方。
+   只在 tlx 作用域覆盖，行式标签仅出现在下方堆叠宽档的容器查询里。 */
+
+.novel-tlx-fields .novel-form-section {
+  padding: 14px;
+  gap: 12px;
+}
+
+.novel-tlx-fields .novel-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.novel-tlx-fields .novel-field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+
+.novel-tlx-fields .novel-field-label {
+  width: auto;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.novel-tlx-fields .novel-input,
+.novel-tlx-fields .novel-textarea,
+.novel-tlx-fields .ui-select-trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+}
+
+.novel-tlx-fields .novel-textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+/* 只读摘要轨：时间关系 / 参与方 / 出场记录，编辑入口跳转到对应页签。 */
+
+.novel-tlx-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.novel-tlx-rail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-tlx-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.novel-tlx-rail-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+
+.novel-tlx-rail-title svg {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-rail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.novel-tlx-rail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-tlx-rail-row:last-child {
+  border-bottom: 0;
+}
+
+.novel-tlx-rail-row-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-rail-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.novel-tlx-rail-row-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-primary);
+}
+
+.novel-tlx-rail-row-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-rail-count {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-rail-empty {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-chain-tag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+}
+
+.novel-tlx-chain-tag.is-before {
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+}
+
+.novel-tlx-chain-tag.is-after {
+  color: var(--status-success);
+  background: var(--status-success-soft);
+}
+
+.novel-tlx-chain-tag.is-other {
+  color: var(--text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+/* ── 响应式：容器查询，1536 档详情栏下沉；760 档轴体收单列 ─────────────── */
+
+@container ui-page (max-width: 1100px) {
+  .novel-tlx-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 下沉后轨道可用宽度收窄，卡片最小宽让位给网格单元，避免横向溢出。 */
+  .novel-tlx-card {
+    min-width: 0;
+  }
+}
+
+/* 详情已下沉为整宽、且容器仍 ≥761px（整宽 ≥700）时，才用原型行式表单：
+   标签列 110px + 控件占余宽；窄栏（≤760）与宽屏两栏窄详情栏都走默认单列。 */
+@container ui-page (min-width: 761px) and (max-width: 1100px) {
+  .novel-tlx-fields .novel-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .novel-tlx-fields .novel-field {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .novel-tlx-fields .novel-field-label {
+    flex: 0 0 110px;
+    width: 110px;
+    min-width: 0;
+    padding-top: 9px;
+  }
+}
+
+@container ui-page (max-width: 760px) {
+  .novel-tlx-axis-head,
+  .novel-tlx-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-tlx-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .novel-tlx-track::before,
+  .novel-tlx-track::after {
+    display: none;
+  }
+
+  .novel-tlx-legend-note {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .novel-tlx-detail-tabs {
+    gap: 6px;
+  }
+
+  .novel-tlx-detail-tab {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+
+@container ui-page (max-width: 520px) {
+  .novel-tlx-track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

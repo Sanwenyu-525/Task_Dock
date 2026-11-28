@@ -1,51 +1,155 @@
-//! 小说项目概览（第四轮视觉重构）：把「这本书写到哪了」组织成工作台首页。
+//! 小说工作空间概览（第五轮，按 2026-11-27 概览效果图重构）。
 //!
-//! 数据口径：
+//! 这一轮把概览从「指标卡堆叠」改成**一屏能回答四个问题**的工作台首页：
+//! 1. 这本书是什么（书名 / 题材 / 一句话方向）；
+//! 2. 写到哪了（字数目标环、卷章、创作进度、继续创作）；
+//! 3. 下一步做什么（写作事项优先，没有事项时用真实数据给出可执行建议）；
+//! 4. 最近改了什么（章节 / 人物 / 世界观 / 时间线的统一变更流）。
+//!
+//! 数据口径（不得为了视觉效果编造）：
 //! - 统计仍来自 `novel_overview_stats`（后端整表聚合），章节/分卷明细来自既有
 //!   `novel_chapter_list` / `novel_volume_list`，前端不遍历正文；
-//! - 「近 7 天更新」是**有保存的章节及其当前字数**，不是按日增量（本地没有该历史）；
+//! - 题材、叙事视角、预计完成来自故事企划（`novel_story_planning_snapshot`）；
+//! - 最近编辑来自章节 `updatedAt`、人物 `updatedAt`、世界观 `updatedAt` 与时间线事件
+//!   `updatedAt`，只说明「这份资料最近保存过」，不冒充新增字数；
+//! - 「近 7 天更新」是**近 7 天有保存的章节及其当前字数**，不是按日增量（本地没有该历史）；
+//! - 分卷完成度按「有正文字数（wordCount > 0）的章节 / 卷内章节数」计算，界面上写明
+//!   「章节完成度」，不把章节占比说成字数完成率；
 //! - 未设置全书目标时不显示完成率，避免用 0 当分母算出假的 100%；
-//! - 写作节奏按章节 `updatedAt` 落在哪一天分桶，只说明「那天有保存的章节」，不冒充新增字数；
-//! - 异步纪律：项目作用域 + 独立请求序号，切项目后旧响应不得写回；
-//! - 只对 `kind = novel` 的项目渲染（由 `ProjectWorkspacePanel` 决定挂载位置）。
+//! - 异步纪律：项目作用域 + 独立请求序号，切项目后旧响应不得写回。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   BookOpen,
+  BookOpenText,
   CalendarDays,
+  Check,
+  ChevronDown,
   ChevronRight,
+  Circle,
   Clock3,
-  FileText,
+  Globe2,
+  Info,
   Layers3,
+  ListTree,
   Loader2,
-  MapPin,
   PenLine,
+  Plus,
   RefreshCw,
   Target,
   Users,
+  Zap,
 } from "lucide-react";
 
 import { errorText } from "./shared";
-import { novelChapterList, novelOverviewStats, novelProjectGoalSave, novelVolumeList } from "./ipc";
-import type { NovelChapterSummary, NovelOverviewStats } from "./types";
 import {
-  formatLocalizedDateTime,
-  formatLocalizedRelative,
-} from "../../../i18n/format";
+  novelChapterList,
+  novelCharacterList,
+  novelOverviewStats,
+  novelProjectGoalSave,
+  novelStoryPlanningSnapshot,
+  novelTimelineSnapshot,
+  novelVolumeList,
+  novelWorldviewList,
+} from "./ipc";
+import { WORLDVIEW_KIND_LABELS } from "./types";
+import type {
+  NovelChapterSummary,
+  NovelCharacter,
+  NovelOverviewStats,
+  NovelWorldviewEntry,
+} from "./types";
+import type { NovelStoryBrief } from "./storyPlanning";
+import type { NovelTimelineEvent } from "./timelineScene";
+import { formatLocalizedDate } from "../../../i18n/format";
 import "./novelOverview.css";
 
 const MAX_TARGET_WORDS = 50_000_000;
+const CHAPTER_PREVIEW_LIMIT = 6;
+const ACTIVITY_PREVIEW_LIMIT = 4;
+const ACTIVITY_EXPANDED_LIMIT = 10;
+const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
 
-function formatCount(value: number): string {
-  return value.toLocaleString("zh-CN");
+/** 概览可跳转的模块：全部是既有 `WorkspaceModuleId`，不造新入口。 */
+export type NovelOverviewModuleId =
+  | "manuscript"
+  | "items"
+  | "storyPlanning"
+  | "timeline"
+  | "characters"
+  | "characterArcs"
+  | "worldview"
+  | "threads"
+  | "revisions"
+  | "review"
+  | "scenePlanning"
+  | "links"
+  | "settings";
+
+/**
+ * 「下一步重点」可复用项目事项：只读标题/阶段/状态，是否可写由事项模块负责。
+ * 结构上兼容 `WorkspaceItem`，避免概览再复制一套领域模型。
+ */
+export interface NovelOverviewFocusItem {
+  id: string;
+  title: string;
+  stage?: string;
+  status: string;
 }
 
-/** 字数：不足一万写原始数字，超过后折算「万字」（概览卡片空间有限）。 */
-function formatWords(value: number): string {
-  if (value >= 10_000) {
-    return `${(value / 10_000).toFixed(value >= 1_000_000 ? 0 : 1)} 万字`;
-  }
-  return `${formatCount(value)} 字`;
+export interface NovelOverviewSummaryProps {
+  projectId: string;
+  projectName?: string;
+  /** 项目备注：只在故事企划还没有一句话方向时兜底，不覆盖企划。 */
+  projectNote?: string;
+  archived: boolean;
+  /** 写作事项：由外层项目上下文传入，概览只展示状态，不直接写库。 */
+  items?: NovelOverviewFocusItem[];
+  itemsStatus?: "idle" | "loading" | "ready" | "error";
+  /** 「继续写这一章 / 开始写作」由外层切到正文模块。 */
+  onOpenManuscript: (chapterId?: string) => void;
+  /** 概览里的模块入口；由外层统一走模块切换。 */
+  onOpenModule?: (moduleId: NovelOverviewModuleId) => void;
+}
+
+type VolumeRow = {
+  id: string;
+  title: string;
+  sortOrder: number;
+  chapters: NovelChapterSummary[];
+  words: number;
+  written: number;
+  /** 没有章节时不可计算完成度，界面显示「—」而不是假的 0%。 */
+  completion: number | null;
+};
+
+type ActivityKind = "chapter" | "character" | "worldview" | "timeline";
+
+interface ActivityRow {
+  key: string;
+  kind: ActivityKind;
+  title: string;
+  at: number;
+  iso: string;
+  meta: string;
+  right: string;
+  chapterId?: string;
+}
+
+interface FocusSuggestion {
+  id: string;
+  label: string;
+  run: () => void;
+}
+
+function formatCount(value: number): string {
+  return Math.max(0, Math.round(value)).toLocaleString("zh-CN");
+}
+
+function formatPercent(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`;
 }
 
 function parseDate(value: string): Date | null {
@@ -61,42 +165,100 @@ function sameDay(a: Date, b: Date): boolean {
   );
 }
 
-const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
 
-export interface NovelOverviewSummaryProps {
-  projectId: string;
-  projectName?: string;
-  archived: boolean;
-  /** 「继续写这一章 / 开始写作」由外层切到正文模块。 */
-  onOpenManuscript: (chapterId?: string) => void;
-  /** 概览里的「人物管理 / 世界观设定」入口；由外层统一走模块切换。 */
-  onOpenModule?: (moduleId: "characters" | "worldview") => void;
+/** 「今天 10:24 / 昨天 21:18 / 11月22日 21:30」：比相对时间更利于快速定位。 */
+function formatActivityTime(value: string): string {
+  const date = parseDate(value);
+  if (!date) return "时间未知";
+  const now = new Date();
+  const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  if (sameDay(date, now)) return `今天 ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(date, yesterday)) return `昨天 ${time}`;
+  const yearPrefix = date.getFullYear() === now.getFullYear() ? "" : `${date.getFullYear()}年`;
+  return `${yearPrefix}${date.getMonth() + 1}月${date.getDate()}日 ${time}`;
+}
+
+function ActivityIcon({ kind }: { kind: ActivityKind }) {
+  switch (kind) {
+    case "chapter":
+      return <BookOpenText size={14} aria-hidden="true" />;
+    case "character":
+      return <Users size={14} aria-hidden="true" />;
+    case "worldview":
+      return <Globe2 size={14} aria-hidden="true" />;
+    case "timeline":
+      return <CalendarDays size={14} aria-hidden="true" />;
+  }
+}
+
+interface StatCellProps {
+  icon: ReactNode;
+  tone: "violet" | "blue" | "cyan" | "green" | "amber";
+  label: string;
+  value: string;
+  unit?: string;
+}
+
+function StatCell({ icon, tone, label, value, unit }: StatCellProps) {
+  return (
+    <div className="novel-ov-stat">
+      <span className="novel-ov-stat-icon" data-tone={tone} aria-hidden="true">
+        {icon}
+      </span>
+      <div className="novel-ov-stat-copy">
+        <span className="novel-ov-stat-label">{label}</span>
+        <strong className="novel-ov-stat-value">
+          {value}
+          {unit ? <small>{unit}</small> : null}
+        </strong>
+      </div>
+    </div>
+  );
 }
 
 export function NovelOverviewSummary({
   projectId,
   projectName,
+  projectNote,
   archived,
+  items = [],
+  itemsStatus = "ready",
   onOpenManuscript,
   onOpenModule,
 }: NovelOverviewSummaryProps) {
   const [stats, setStats] = useState<NovelOverviewStats | null>(null);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
   const [volumes, setVolumes] = useState<Array<{ id: string; title: string; sortOrder: number }>>([]);
+  const [brief, setBrief] = useState<NovelStoryBrief | null>(null);
+  const [characters, setCharacters] = useState<NovelCharacter[]>([]);
+  const [worldviews, setWorldviews] = useState<NovelWorldviewEntry[]>([]);
+  const [events, setEvents] = useState<NovelTimelineEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(true);
+  const [extrasLoading, setExtrasLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [extrasFailed, setExtrasFailed] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const [targetInput, setTargetInput] = useState("");
   const [goalError, setGoalError] = useState<string | null>(null);
   const [savingGoal, setSavingGoal] = useState(false);
+  const [expandedVolumes, setExpandedVolumes] = useState<Set<string>>(new Set());
+  const [expandedChapterLists, setExpandedChapterLists] = useState<Set<string>>(new Set());
+  const [showAllActivity, setShowAllActivity] = useState(false);
 
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const seqRef = useRef(0);
   const detailSeqRef = useRef(0);
+  const extrasSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const expansionInitializedRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -105,6 +267,7 @@ export function NovelOverviewSummary({
       // 卸载即作废在途请求，避免 setState 打到已卸载组件。
       seqRef.current += 1;
       detailSeqRef.current += 1;
+      extrasSeqRef.current += 1;
     };
   }, []);
 
@@ -130,7 +293,7 @@ export function NovelOverviewSummary({
   }, []);
 
   /**
-   * 章节 / 分卷明细只服务「最近章节、写作节奏、大纲」三块；失败时统计仍可正常显示，
+   * 章节 / 分卷明细只服务「卷章结构、创作进度、最近编辑」；失败时统计仍可正常显示，
    * 不把整页降级成错误态。
    */
   const loadDetails = useCallback(async (targetProject: string) => {
@@ -163,19 +326,70 @@ export function NovelOverviewSummary({
     }
   }, []);
 
+  /**
+   * 故事企划 + 人物 + 世界观 + 时间线：都只取「资料最近的更新时间与标题」，
+   * 不读正文。四路独立降级：某一路失败不拖垮其它卡，但要在最近编辑里写明可能不完整。
+   */
+  const loadExtras = useCallback(async (targetProject: string) => {
+    const token = ++extrasSeqRef.current;
+    setExtrasLoading(true);
+    try {
+      const [briefResult, characterResult, worldviewResult, timelineResult] = await Promise.allSettled([
+        novelStoryPlanningSnapshot(targetProject),
+        novelCharacterList(targetProject),
+        novelWorldviewList(targetProject),
+        novelTimelineSnapshot(targetProject),
+      ]);
+      if (!mountedRef.current || token !== extrasSeqRef.current || projectRef.current !== targetProject) {
+        return;
+      }
+      const failed: string[] = [];
+      if (briefResult.status === "fulfilled") setBrief(briefResult.value.brief);
+      else failed.push("故事企划");
+      if (characterResult.status === "fulfilled") {
+        setCharacters(characterResult.value.characters ?? []);
+      } else {
+        failed.push("人物档案");
+      }
+      if (worldviewResult.status === "fulfilled") {
+        setWorldviews(worldviewResult.value.entries ?? []);
+      } else {
+        failed.push("世界观设定");
+      }
+      if (timelineResult.status === "fulfilled") {
+        setEvents(timelineResult.value.events ?? []);
+      } else {
+        failed.push("时间线事件");
+      }
+      setExtrasFailed(failed);
+    } finally {
+      if (mountedRef.current && token === extrasSeqRef.current) setExtrasLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     // 切项目：立即丢掉旧项目的统计与明细，避免一帧旧数据。
     setStats(null);
     setChapters([]);
     setVolumes([]);
+    setBrief(null);
+    setCharacters([]);
+    setWorldviews([]);
+    setEvents([]);
+    setExtrasFailed([]);
     setEditing(false);
     setGoalError(null);
     setDetailError(null);
+    setShowAllActivity(false);
+    setExpandedVolumes(new Set());
+    setExpandedChapterLists(new Set());
+    expansionInitializedRef.current = false;
     void load(projectId);
     void loadDetails(projectId);
-  }, [load, loadDetails, projectId]);
+    void loadExtras(projectId);
+  }, [load, loadDetails, loadExtras, projectId]);
 
-  const targetWords = stats?.targetWords ?? null;
+  const targetWords = stats?.targetWords && stats.targetWords > 0 ? stats.targetWords : null;
   const rate = useMemo(() => {
     if (!stats || !targetWords || targetWords <= 0) return null;
     return (stats.words / targetWords) * 100;
@@ -183,51 +397,71 @@ export function NovelOverviewSummary({
 
   const lastChapter = stats?.lastChapter ?? null;
 
-  const recentChapters = useMemo(() => {
-    const rows = chapters
-      .slice()
-      .sort((a, b) => {
-        const at = parseDate(a.updatedAt)?.getTime() ?? 0;
-        const bt = parseDate(b.updatedAt)?.getTime() ?? 0;
-        return bt - at;
-      })
-      .slice(0, 4);
-    if (rows.length > 0 || !lastChapter) return rows;
-    return [
-      {
-        id: lastChapter.chapterId,
-        projectId,
-        volumeId: null,
-        title: lastChapter.title,
-        wordCount: lastChapter.wordCount,
-        sortOrder: 0,
-        createdAt: lastChapter.updatedAt,
-        updatedAt: lastChapter.updatedAt,
-      },
-    ];
-  }, [chapters, lastChapter, projectId]);
+  const sortedChapters = useMemo(
+    () => chapters.slice().sort((a, b) => a.sortOrder - b.sortOrder),
+    [chapters],
+  );
 
-  const volumeRows = useMemo(() => {
+  const volumeRows = useMemo<VolumeRow[]>(() => {
     const rows = volumes
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((volume) => {
-        const owned = chapters.filter((chapter) => chapter.volumeId === volume.id);
+        const owned = sortedChapters.filter((chapter) => chapter.volumeId === volume.id);
         const words = owned.reduce((sum, chapter) => sum + chapter.wordCount, 0);
-        return { ...volume, chapters: owned.length, words };
+        const written = owned.filter((chapter) => chapter.wordCount > 0).length;
+        return {
+          ...volume,
+          chapters: owned,
+          words,
+          written,
+          completion: owned.length > 0 ? (written / owned.length) * 100 : null,
+        };
       });
-    const loose = chapters.filter((chapter) => chapter.volumeId === null);
+    const loose = sortedChapters.filter((chapter) => chapter.volumeId === null);
     if (loose.length > 0) {
       rows.push({
         id: "unfiled",
         title: "未分卷",
         sortOrder: 9999,
-        chapters: loose.length,
+        chapters: loose,
         words: loose.reduce((sum, chapter) => sum + chapter.wordCount, 0),
+        written: loose.filter((chapter) => chapter.wordCount > 0).length,
+        completion: loose.length > 0 ? (loose.filter((chapter) => chapter.wordCount > 0).length / loose.length) * 100 : null,
       });
     }
     return rows;
-  }, [chapters, volumes]);
+  }, [sortedChapters, volumes]);
+
+  const currentVolume = useMemo(() => {
+    if (!lastChapter) return null;
+    return (
+      volumeRows.find((volume) => volume.chapters.some((chapter) => chapter.id === lastChapter.chapterId)) ??
+      null
+    );
+  }, [lastChapter, volumeRows]);
+
+  // 默认展开当前章节所在卷；刷新不重置用户手动展开的卷。
+  useEffect(() => {
+    if (expansionInitializedRef.current || volumeRows.length === 0) return;
+    const target = currentVolume ?? volumeRows[0];
+    setExpandedVolumes(new Set([target.id]));
+    expansionInitializedRef.current = true;
+  }, [currentVolume, volumeRows]);
+
+  const totalWrittenChapters = useMemo(
+    () => sortedChapters.filter((chapter) => chapter.wordCount > 0).length,
+    [sortedChapters],
+  );
+
+  const chapterCompletion = useMemo(() => {
+    if (stats && stats.chapters === 0) return 0;
+    if (sortedChapters.length === 0) return null;
+    return (totalWrittenChapters / sortedChapters.length) * 100;
+  }, [sortedChapters.length, stats, totalWrittenChapters]);
+
+  const overallPercent = rate ?? chapterCompletion;
+  const overallLabel = rate !== null ? "整体进度" : "章节完成度";
 
   const weekly = useMemo(() => {
     const now = new Date();
@@ -253,6 +487,155 @@ export function NovelOverviewSummary({
     const max = Math.max(1, ...days.map((day) => day.chapters));
     return { days, max, totalChapters: days.reduce((sum, day) => sum + day.chapters, 0) };
   }, [chapters]);
+
+  const activityRows = useMemo<ActivityRow[]>(() => {
+    const rows: ActivityRow[] = [];
+
+    for (const chapter of chapters) {
+      const date = parseDate(chapter.updatedAt);
+      if (!date) continue;
+      rows.push({
+        key: `chapter-${chapter.id}`,
+        kind: "chapter",
+        title: chapter.title,
+        at: date.getTime(),
+        iso: chapter.updatedAt,
+        meta: "保存正文",
+        right: chapter.wordCount > 0 ? `${formatCount(chapter.wordCount)} 字` : "未写",
+        chapterId: chapter.id,
+      });
+    }
+
+    // 章节明细失败时，至少保留统计里的最近章节，不让「最近编辑」变成假空态。
+    if (chapters.length === 0 && lastChapter) {
+      const date = parseDate(lastChapter.updatedAt);
+      if (date) {
+        rows.push({
+          key: `chapter-${lastChapter.chapterId}`,
+          kind: "chapter",
+          title: lastChapter.title,
+          at: date.getTime(),
+          iso: lastChapter.updatedAt,
+          meta: "保存正文",
+          right: `${formatCount(lastChapter.wordCount)} 字`,
+          chapterId: lastChapter.chapterId,
+        });
+      }
+    }
+
+    for (const character of characters) {
+      const date = parseDate(character.updatedAt);
+      if (!date) continue;
+      rows.push({
+        key: `character-${character.id}`,
+        kind: "character",
+        title: `人物：${character.name}`,
+        at: date.getTime(),
+        iso: character.updatedAt,
+        meta: "更新人物档案",
+        right: "",
+      });
+    }
+
+    for (const entry of worldviews) {
+      const date = parseDate(entry.updatedAt);
+      if (!date) continue;
+      rows.push({
+        key: `worldview-${entry.id}`,
+        kind: "worldview",
+        title: `世界观：${entry.name}`,
+        at: date.getTime(),
+        iso: entry.updatedAt,
+        meta: `更新${WORLDVIEW_KIND_LABELS[entry.kind] ?? "设定"}`,
+        right: "",
+      });
+    }
+
+    for (const event of events) {
+      const date = parseDate(event.updatedAt);
+      if (!date) continue;
+      rows.push({
+        key: `timeline-${event.id}`,
+        kind: "timeline",
+        title: `时间线：${event.title}`,
+        at: date.getTime(),
+        iso: event.updatedAt,
+        meta: "更新时间线事件",
+        right: "",
+      });
+    }
+
+    return rows.sort((a, b) => b.at - a.at).slice(0, ACTIVITY_EXPANDED_LIMIT);
+  }, [chapters, characters, events, lastChapter, worldviews]);
+
+  const briefGenres = brief?.genre?.filter((genre) => genre.trim().length > 0).slice(0, 4) ?? [];
+  const briefTags = useMemo(() => {
+    const genres = brief?.genre?.filter((genre) => genre.trim().length > 0) ?? [];
+    const tone = brief?.tone?.trim() ?? "";
+    return (tone ? [...genres, tone] : genres).slice(0, 5);
+  }, [brief]);
+  const briefFailed = extrasFailed.includes("故事企划");
+
+  const tagline = useMemo(() => {
+    const fromBrief = brief?.logline?.trim() || brief?.premise?.trim();
+    if (fromBrief) return fromBrief;
+    const fromNote = projectNote?.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    if (fromNote) return fromNote;
+    if (extrasLoading && !brief) return "正在读取故事企划…";
+    if (briefFailed) return "故事企划读取失败，可到「故事企划」重试或补全。";
+    return "还没有故事企划。补一句话梗概，让概览先立住整本书的方向。";
+  }, [brief, briefFailed, extrasLoading, projectNote]);
+
+  const stageLabel = useMemo(() => {
+    if (!stats || stats.chapters === 0) return "筹备与设定";
+    return currentVolume ? `正文创作 · ${currentVolume.title}` : "正文创作";
+  }, [currentVolume, stats]);
+
+  const focusItems = useMemo(() => {
+    const rank: Record<string, number> = { doing: 0, blocked: 1, todo: 2, done: 3 };
+    return items
+      .filter((item) => item.status !== "archived")
+      .slice()
+      .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9))
+      .slice(0, 5);
+  }, [items]);
+
+  function buildFocusSuggestions(): FocusSuggestion[] {
+    if (!stats) return [];
+    const suggestions: FocusSuggestion[] = [];
+    const push = (id: string, label: string, run: () => void) => {
+      if (suggestions.length >= 5) return;
+      suggestions.push({ id, label, run });
+    };
+
+    if (stats.chapters === 0) {
+      push("first-chapter", "写下第一章正文", () => onOpenManuscript());
+    } else {
+      const emptyVolumes = volumeRows.filter((volume) => volume.id !== "unfiled" && volume.chapters.length === 0);
+      const emptyVolume = emptyVolumes[0];
+      if (emptyVolume) {
+        push(`volume-${emptyVolume.id}`, `为「${emptyVolume.title}」建立章节`, () => onOpenModule?.("manuscript"));
+      }
+      const zeroChapters = sortedChapters.filter((chapter) => chapter.wordCount === 0).slice(0, 2);
+      for (const chapter of zeroChapters) {
+        push(`chapter-${chapter.id}`, `补全「${chapter.title}」正文`, () => onOpenManuscript(chapter.id));
+      }
+    }
+
+    if (!brief && !briefFailed) {
+      push("brief", "补全故事企划（题材 / 视角 / 截稿）", () => onOpenModule?.("storyPlanning"));
+    }
+    if (!targetWords) {
+      push("goal", "设置全书目标字数", () => beginEdit());
+    }
+    if (stats.characters === 0) {
+      push("first-character", "建立第一位人物档案", () => onOpenModule?.("characters"));
+    }
+    if (stats.worldviews === 0) {
+      push("first-worldview", "补充世界观设定", () => onOpenModule?.("worldview"));
+    }
+    return suggestions;
+  }
 
   async function saveGoal(nextTarget: number) {
     setSavingGoal(true);
@@ -297,462 +680,484 @@ export function NovelOverviewSummary({
     void saveGoal(value);
   }
 
-  const emptyBook = stats !== null && stats.chapters === 0;
+  function refreshAll() {
+    const targetProject = projectRef.current;
+    void load(targetProject);
+    void loadDetails(targetProject);
+    void loadExtras(targetProject);
+  }
+
+  function toggleVolume(volumeId: string) {
+    setExpandedVolumes((previous) => {
+      const next = new Set(previous);
+      if (next.has(volumeId)) next.delete(volumeId);
+      else next.add(volumeId);
+      return next;
+    });
+  }
+
+  function expandChapterList(volumeId: string) {
+    setExpandedChapterLists((previous) => {
+      if (previous.has(volumeId)) return previous;
+      const next = new Set(previous);
+      next.add(volumeId);
+      return next;
+    });
+  }
+
+  const statsReady = stats !== null;
+  const statValue = (value: number | undefined) => (statsReady ? formatCount(value ?? 0) : "—");
+  const isRefreshing = loading || detailLoading || extrasLoading;
+  const focusSuggestions = buildFocusSuggestions();
+  const activityLimit = showAllActivity ? ACTIVITY_EXPANDED_LIMIT : ACTIVITY_PREVIEW_LIMIT;
+  const visibleActivity = activityRows.slice(0, activityLimit);
+  const canExpandActivity = activityRows.length > ACTIVITY_PREVIEW_LIMIT;
+  const coverMark = (projectName?.trim()?.[0] ?? "书").toUpperCase();
+  const rawTitle = projectName?.trim() || "未命名作品";
 
   return (
-    <section className="novel-dashboard" aria-label="小说工作台概览">
-      {/* ── 继续创作 hero ─────────────────────────────────────────── */}
-      <div className="novel-dash-hero">
-        <span className="novel-dash-hero-icon" aria-hidden="true">
-          <PenLine size={20} />
-        </span>
-        <div className="novel-dash-hero-main">
-          <div className="novel-dash-hero-kicker">继续创作</div>
-          <h2 className="novel-dash-hero-title">
-            {projectName ? `《${projectName}》` : "这本书"}
-          </h2>
-          <p className="novel-dash-hero-meta">
-            {lastChapter ? (
-              <>
-                {lastChapter.volumeTitle ? `${lastChapter.volumeTitle} / ` : ""}
-                {lastChapter.title}
-                <span className="novel-dash-dot" aria-hidden="true">·</span>
-                {formatLocalizedRelative(lastChapter.updatedAt)}
-                {rate !== null && targetWords ? (
-                  <>
-                    <span className="novel-dash-dot" aria-hidden="true">·</span>
-                    全书 {rate.toFixed(1)}%
-                  </>
-                ) : null}
-              </>
-            ) : (
-              "还没有章节，从第一章开始。"
-            )}
-          </p>
-        </div>
-        <div className="novel-dash-hero-actions">
-          <button
-            type="button"
-            className="ws-btn ws-btn-primary novel-dash-primary"
-            onClick={() => {
-              if (lastChapter) onOpenManuscript(lastChapter.chapterId);
-              else onOpenManuscript();
-            }}
-          >
-            <BookOpen size={13} />
-            {lastChapter ? "继续写作" : "开始写作"}
-          </button>
-          <button
-            type="button"
-            className="ws-btn novel-dash-secondary"
-            onClick={() => {
-              if (lastChapter) onOpenManuscript(lastChapter.chapterId);
-              else onOpenManuscript();
-            }}
-          >
-            <FileText size={13} /> 打开最新章节
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="novel-dash-error" role="alert">
-          <span>小说统计读取失败：{error}</span>
-          <button
-            type="button"
-            className="ws-btn ws-btn-quiet"
-            onClick={() => {
-              void load(projectRef.current);
-              void loadDetails(projectRef.current);
-            }}
-          >
-            重试
-          </button>
-        </div>
-      )}
-
-      {!stats && !error && (
-        <div className="novel-dash-loading">
-          <Loader2 size={13} className="ws-spin" /> 正在汇总全书数据…
-        </div>
-      )}
-
-      {stats && (
-        <>
-          {/* ── 指标条 ───────────────────────────────────────────── */}
-          <div className="novel-metric-row" aria-label="全书数据摘要">
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="accent" aria-hidden="true"><PenLine size={16} /></span>
-              <div>
-                <strong>{formatCount(stats.words)}</strong>
-                <span>总字数</span>
-                <small>{stats.recentWords > 0 ? `近 7 天 ${formatWords(stats.recentWords)}` : "尚无本周更新"}</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="violet" aria-hidden="true"><Layers3 size={16} /></span>
-              <div>
-                <strong>{formatCount(stats.chapters)}</strong>
-                <span>章节</span>
-                <small>{stats.recentChapters > 0 ? `近 7 天 ${stats.recentChapters} 章` : "还没有保存记录"}</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="blue" aria-hidden="true"><BookOpen size={16} /></span>
-              <div>
-                <strong>{formatCount(stats.volumes)}</strong>
-                <span>分卷</span>
-                <small>{volumeRows.length > 0 ? `${volumeRows.filter((v) => v.chapters > 0).length} 卷已有章节` : "尚未分卷"}</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="cyan" aria-hidden="true"><Users size={16} /></span>
-              <div>
-                <strong>{formatCount(stats.characters)}</strong>
-                <span>人物</span>
-                <small>主要人物档案</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="green" aria-hidden="true"><MapPin size={16} /></span>
-              <div>
-                <strong>{formatCount(stats.locations)}</strong>
-                <span>地点</span>
-                <small>世界观地点</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="amber" aria-hidden="true"><CalendarDays size={16} /></span>
-              <div>
-                <strong>{stats.recentChapters}</strong>
-                <span>近 7 天更新</span>
-                <small>{stats.recentWords > 0 ? formatWords(stats.recentWords) : "暂无保存"}</small>
-              </div>
-            </div>
-            <div className="novel-metric">
-              <span className="novel-metric-icon" data-tone="rose" aria-hidden="true"><Target size={16} /></span>
-              <div>
-                <strong>{rate !== null ? `${rate.toFixed(1)}%` : "—"}</strong>
-                <span>全书目标</span>
-                <small>{targetWords ? `${formatWords(targetWords)}` : "未设置目标"}</small>
-              </div>
-            </div>
+    <div className="novel-ov" aria-label="小说工作空间概览">
+      <div className="novel-ov-main">
+        {/* ── 书籍 Hero ────────────────────────────────────────────── */}
+        <section className="novel-ov-hero" aria-label="书籍概览">
+          <div className="novel-ov-cover" aria-hidden="true">
+            <span className="novel-ov-cover-spine" />
+            <span className="novel-ov-cover-mark">{coverMark}</span>
+            <span className="novel-ov-cover-title">{rawTitle}</span>
           </div>
+          <div className="novel-ov-hero-body">
+            <div className="novel-ov-hero-head">
+              <h2 className="novel-ov-title">《{rawTitle}》</h2>
+              <span className="novel-ov-status" data-archived={archived ? "true" : "false"}>
+                <span className="novel-ov-status-dot" aria-hidden="true" />
+                {archived ? "已归档" : "进行中"}
+              </span>
+            </div>
+            <div className="novel-ov-tags">
+              <span className="novel-ov-tag novel-ov-tag--kind">
+                <BookOpen size={12} aria-hidden="true" /> 小说
+              </span>
+              {briefTags.map((tag) => (
+                <span className="novel-ov-tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+            <p className="novel-ov-tagline">{tagline}</p>
+          </div>
+        </section>
 
-          {/* ── 进度 + 最近章节 ───────────────────────────────────── */}
-          <div className="novel-dash-grid novel-dash-grid--hero">
-            <section className="novel-dash-card novel-progress-panel" aria-label="项目进度">
-              <header className="novel-dash-card-head">
-                <h3>项目进度</h3>
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-quiet"
-                  aria-label="刷新小说统计"
-                  disabled={loading}
-                  onClick={() => {
-                    void load(projectRef.current);
-                    void loadDetails(projectRef.current);
-                  }}
-                >
-                  {loading ? <Loader2 size={12} className="ws-spin" /> : <RefreshCw size={12} />}
-                </button>
-              </header>
-              <div className="novel-progress-body">
-                <div
-                  className="novel-progress-ring"
-                  style={{ "--novel-rate": `${rate !== null ? Math.min(100, rate) : 0}%` } as React.CSSProperties}
-                  aria-label={rate !== null ? `全书目标完成率 ${rate.toFixed(1)}%` : "尚未设置全书目标"}
-                >
-                  <div className="novel-progress-ring-inner">
-                    <strong>{rate !== null ? `${rate.toFixed(1)}%` : "—"}</strong>
-                    <span>{rate !== null ? "全书目标" : "未设目标"}</span>
-                  </div>
-                </div>
-                <div className="novel-progress-facts">
-                  <div className="novel-progress-fact">
-                    <span>当前进度</span>
-                    <strong>{targetWords ? `${formatWords(stats.words)} / ${formatWords(targetWords)}` : formatWords(stats.words)}</strong>
-                  </div>
-                  <div className="novel-progress-fact">
-                    <span>当前章节</span>
-                    <strong>{lastChapter ? lastChapter.title : "尚无章节"}</strong>
-                  </div>
-                  <div className="novel-progress-fact">
-                    <span>最近更新</span>
-                    <strong>{lastChapter ? formatLocalizedDateTime(lastChapter.updatedAt) : "—"}</strong>
-                  </div>
-                  <div className="novel-progress-fact">
-                    <span>近 7 天</span>
-                    <strong>{stats.recentChapters > 0 ? `${stats.recentChapters} 章 · ${formatWords(stats.recentWords)}` : "近 7 天没有保存记录"}</strong>
-                  </div>
-                </div>
-              </div>
+        {error && (
+          <div className="novel-ov-error" role="alert">
+            <span>小说统计读取失败：{error}</span>
+            <button type="button" className="ws-btn ws-btn-quiet" onClick={refreshAll}>
+              重试
+            </button>
+          </div>
+        )}
 
-              <div className="novel-goal-block">
-                {rate !== null && targetWords ? (
-                  <>
-                    <div className="novel-goal-head">
-                      <span><Target size={12} aria-hidden="true" /> 全书目标</span>
-                      <strong>{formatWords(stats.words)} / {formatWords(targetWords)}</strong>
-                    </div>
-                    <div
-                      className="novel-goal-bar"
-                      role="progressbar"
-                      aria-label="全书目标完成率"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.min(100, Math.round(rate))}
-                    >
-                      <span style={{ width: `${Math.min(100, rate)}%` }} />
-                    </div>
-                  </>
-                ) : (
-                  <div className="novel-goal-head">
-                    <span><Target size={12} aria-hidden="true" /> 全书目标</span>
-                    <span className="ws-meta">未设置目标，设置后才显示完成率</span>
-                  </div>
-                )}
+        {!statsReady && !error && (
+          <div className="novel-ov-loading">
+            <Loader2 size={13} className="ws-spin" /> 正在汇总全书数据…
+          </div>
+        )}
 
-                {!editing ? (
-                  archived ? (
-                    <p className="ws-meta">项目已归档，统计数据只读。</p>
-                  ) : (
-                    <div className="novel-goal-actions">
-                      <button type="button" className="ws-btn ws-btn-quiet" onClick={beginEdit}>
-                        {targetWords ? "修改目标" : "设置目标"}
-                      </button>
-                      {targetWords !== null && (
-                        <button
-                          type="button"
-                          className="ws-btn ws-btn-quiet"
-                          disabled={savingGoal}
-                          onClick={() => void saveGoal(0)}
-                        >
-                          清除目标
-                        </button>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <div className="novel-goal-form">
-                    <label className="novel-goal-label">
-                      全书目标字数（单位：字）
-                      <input
-                        type="number"
-                        className="novel-input"
-                        value={targetInput}
-                        min={1}
-                        max={MAX_TARGET_WORDS}
-                        step={1000}
-                        autoFocus
-                        disabled={savingGoal}
-                        aria-label="全书目标字数"
-                        onChange={(event) => setTargetInput(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            submitGoal();
-                          }
-                          if (event.key === "Escape") {
-                            event.preventDefault();
-                            setEditing(false);
-                            setGoalError(null);
-                          }
-                        }}
-                      />
-                    </label>
-                    <div className="novel-goal-actions">
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-primary"
-                        disabled={savingGoal}
-                        onClick={submitGoal}
-                      >
-                        {savingGoal ? "保存中…" : "保存"}
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        disabled={savingGoal}
-                        onClick={() => {
-                          setEditing(false);
-                          setGoalError(null);
-                        }}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {goalError && (
-                  <p className="novel-goal-error" role="alert">
-                    {goalError}
-                  </p>
-                )}
-                {emptyBook && (
-                  <p className="ws-meta">这本书还是空的：分卷、章节与字数都会在正文保存后自动累计。</p>
-                )}
-              </div>
-            </section>
+        {/* ── 全书指标条 ──────────────────────────────────────────── */}
+        <section className="novel-ov-stats" aria-label="全书数据摘要">
+          <div className="novel-ov-stat novel-ov-stat--primary" data-editing={editing ? "true" : "false"}>
+            <div className="novel-ov-stat-copy">
+              <span className="novel-ov-stat-label">
+                <PenLine size={12} aria-hidden="true" /> 全书字数
+              </span>
+              <strong className="novel-ov-stat-value novel-ov-stat-value--words">
+                {statValue(stats?.words)}
+                <small>字</small>
+              </strong>
+              <span className="novel-ov-stat-sub">
+                {targetWords ? `/ ${formatCount(targetWords)} 字` : statsReady ? "未设置全书目标" : "正在汇总…"}
+              </span>
 
-            <section className="novel-dash-card novel-recent-panel" aria-label="最近编辑章节">
-              <header className="novel-dash-card-head">
-                <h3><Clock3 size={14} aria-hidden="true" /> 最近编辑章节</h3>
-                {detailError ? <span className="ws-meta">章节明细读取失败</span> : null}
-              </header>
-              {lastChapter || recentChapters.length > 0 ? (
-                <div className="novel-recent-grid">
-                  {recentChapters.map((chapter, index) => (
+              {!editing && archived && (
+                <p className="novel-ov-goal-hint">项目已归档，统计数据只读。</p>
+              )}
+              {!editing && !archived && statsReady && !targetWords && (
+                <p className="novel-ov-goal-hint">未设置目标，设置后才显示完成率</p>
+              )}
+              {!editing && !archived && statsReady && (
+                <div className="novel-ov-goal-actions">
+                  <button type="button" className="novel-ov-goal-link" onClick={beginEdit}>
+                    {targetWords ? "修改目标" : "设置目标"}
+                  </button>
+                  {targetWords !== null && (
                     <button
-                      key={chapter.id}
                       type="button"
-                      className="novel-recent-card"
-                      data-current={index === 0 ? "true" : "false"}
-                      onClick={() => onOpenManuscript(chapter.id)}
+                      className="novel-ov-goal-link novel-ov-goal-link--muted"
+                      disabled={savingGoal}
+                      onClick={() => void saveGoal(0)}
                     >
-                      <span className="novel-recent-state">
-                        {index === 0 ? "最近编辑" : "已保存"}
-                      </span>
-                      <strong>{chapter.title}</strong>
-                      <span className="novel-recent-meta">
-                        {formatWords(chapter.wordCount)}
-                        <span aria-hidden="true">·</span>
-                        {formatLocalizedRelative(chapter.updatedAt)}
-                      </span>
-                      <ChevronRight size={12} aria-hidden="true" />
+                      清除目标
                     </button>
-                  ))}
+                  )}
                 </div>
-              ) : (
-                <p className="novel-dash-empty">还没有章节，先在正文里写下第一章。</p>
               )}
-              {detailLoading && (
-                <p className="novel-dash-inline-loading"><Loader2 size={11} className="ws-spin" /> 正在读取章节明细…</p>
-              )}
-            </section>
-          </div>
+            </div>
+            <div
+              className="novel-ov-ring"
+              style={{ "--novel-rate": `${rate !== null ? Math.min(100, rate) : 0}%` } as CSSProperties}
+              role="img"
+              aria-label={
+                rate !== null ? `全书目标完成率 ${formatPercent(rate)}` : "尚未设置全书目标，不显示完成率"
+              }
+            >
+              <span>{rate !== null ? formatPercent(rate) : "—"}</span>
+            </div>
 
-          {/* ── 节奏 + 设定速览 ──────────────────────────────────── */}
-          <div className="novel-dash-grid novel-dash-grid--middle">
-            <section className="novel-dash-card novel-rhythm-panel" aria-label="近七天写作节奏">
-              <header className="novel-dash-card-head">
-                <h3>写作节奏 · 近 7 天</h3>
-                <span className="ws-meta">按保存日期</span>
-              </header>
-              <div className="novel-rhythm-summary">
-                <div>
-                  <strong>{formatWords(stats.recentWords)}</strong>
-                  <span>近 7 天有保存的章节字数</span>
-                </div>
-                <div>
-                  <strong>{stats.recentChapters}</strong>
-                  <span>有保存记录的章节</span>
-                </div>
-              </div>
-              <div className="novel-rhythm-chart" role="img" aria-label="近 7 天每天有保存的章节数">
-                {weekly.days.map((day) => (
-                  <div className="novel-rhythm-col" key={day.date.toISOString()}>
-                    <span className="novel-rhythm-value">{day.chapters || ""}</span>
-                    <div className="novel-rhythm-track">
-                      <span style={{ height: `${(day.chapters / weekly.max) * 100}%` }} />
-                    </div>
-                    <span className="novel-rhythm-label">{day.label}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="novel-rhythm-note">
-                累计 7 天内有保存的章节 {weekly.totalChapters} 个；不是按日新增字数。
-              </p>
-            </section>
-
-            <section className="novel-dash-card novel-glance-panel" aria-label="人物与设定速览">
-              <header className="novel-dash-card-head">
-                <h3>人物与设定速览</h3>
-                {onOpenModule && (
+            {editing && (
+              <div className="novel-ov-goal-form">
+                <label className="novel-ov-goal-label">
+                  全书目标字数（单位：字）
+                  <input
+                    type="number"
+                    className="novel-input"
+                    value={targetInput}
+                    min={1}
+                    max={MAX_TARGET_WORDS}
+                    step={1000}
+                    autoFocus
+                    disabled={savingGoal}
+                    aria-label="全书目标字数"
+                    onChange={(event) => setTargetInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitGoal();
+                      }
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setEditing(false);
+                        setGoalError(null);
+                      }
+                    }}
+                  />
+                </label>
+                <div className="novel-ov-goal-actions">
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-primary"
+                    disabled={savingGoal}
+                    onClick={submitGoal}
+                  >
+                    {savingGoal ? "保存中…" : "保存"}
+                  </button>
                   <button
                     type="button"
                     className="ws-btn ws-btn-quiet"
-                    onClick={() => onOpenModule("characters")}
+                    disabled={savingGoal}
+                    onClick={() => {
+                      setEditing(false);
+                      setGoalError(null);
+                    }}
                   >
-                    人物管理 <ChevronRight size={12} />
+                    取消
                   </button>
+                </div>
+                {goalError && (
+                  <p className="novel-ov-goal-error" role="alert">
+                    {goalError}
+                  </p>
                 )}
-              </header>
-              <div className="novel-glance-stats">
-                <div>
-                  <span className="novel-metric-icon" data-tone="cyan" aria-hidden="true"><Users size={16} /></span>
-                  <div>
-                    <strong>{formatCount(stats.characters)}</strong>
-                    <span>人物</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="novel-metric-icon" data-tone="green" aria-hidden="true"><MapPin size={16} /></span>
-                  <div>
-                    <strong>{formatCount(stats.locations)}</strong>
-                    <span>地点</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="novel-metric-icon" data-tone="violet" aria-hidden="true"><BookOpen size={16} /></span>
-                  <div>
-                    <strong>{formatCount(stats.worldviews)}</strong>
-                    <span>世界观条目</span>
-                  </div>
-                </div>
               </div>
-              {onOpenModule && (
-                <div className="novel-glance-actions">
-                  <button type="button" className="novel-glance-link" onClick={() => onOpenModule("characters")}>
-                    <Users size={14} /> 人物管理 <ChevronRight size={12} />
-                  </button>
-                  <button type="button" className="novel-glance-link" onClick={() => onOpenModule("worldview")}>
-                    <BookOpen size={14} /> 世界观设定 <ChevronRight size={12} />
-                  </button>
-                </div>
-              )}
-            </section>
+            )}
           </div>
 
-          {/* ── 写作大纲 / 分卷进度 ─────────────────────────────── */}
-          <section className="novel-dash-card novel-outline-panel" aria-label="写作大纲与阶段">
-            <header className="novel-dash-card-head">
-              <h3><Layers3 size={14} aria-hidden="true" /> 写作大纲与阶段</h3>
-              <span className="ws-meta">{volumeRows.length} 个阶段</span>
+          <StatCell
+            icon={<Layers3 size={16} />}
+            tone="violet"
+            label="卷数"
+            value={statValue(stats?.volumes)}
+            unit="卷"
+          />
+          <StatCell
+            icon={<BookOpenText size={16} />}
+            tone="blue"
+            label="总章节"
+            value={statValue(stats?.chapters)}
+            unit="章"
+          />
+          <StatCell
+            icon={<Users size={16} />}
+            tone="cyan"
+            label="人物档案"
+            value={statValue(stats?.characters)}
+            unit="人"
+          />
+          <StatCell
+            icon={<Globe2 size={16} />}
+            tone="green"
+            label="世界观条目"
+            value={statValue(stats?.worldviews)}
+            unit="条"
+          />
+        </section>
+
+        {/* ── 继续创作 + 创作进度 ──────────────────────────────────── */}
+        <div className="novel-ov-row novel-ov-row--top">
+          <section className="novel-ov-card novel-ov-continue" aria-label="继续创作">
+            <header className="novel-ov-card-head">
+              <h3>
+                <PenLine size={14} aria-hidden="true" /> 继续创作
+              </h3>
             </header>
-            {volumeRows.length > 0 ? (
-              <ol className="novel-outline-list">
-                {volumeRows.map((volume, index) => {
-                  const share = stats.words > 0 ? (volume.words / stats.words) * 100 : 0;
-                  return (
-                    <li key={volume.id} className="novel-outline-row">
-                      <span className="novel-outline-index">{index + 1}</span>
-                      <div className="novel-outline-main">
-                        <div className="novel-outline-head">
-                          <strong>{volume.title}</strong>
-                          <span className="ws-meta">{volume.chapters} 章 · {formatWords(volume.words)}</span>
-                          <span className="novel-outline-share">{share.toFixed(1)}%</span>
-                        </div>
-                        <div
-                          className="novel-outline-bar"
+            <div className="novel-ov-continue-body">
+              <span className="novel-ov-continue-icon" aria-hidden="true">
+                <BookOpenText size={20} />
+              </span>
+              <div className="novel-ov-continue-main">
+                {lastChapter ? (
+                  <>
+                    <strong className="novel-ov-continue-title">{lastChapter.title}</strong>
+                    <span className="novel-ov-continue-volume">
+                      {lastChapter.volumeTitle || "未分卷"}
+                    </span>
+                    <span className="novel-ov-continue-meta">
+                      上次编辑：{formatActivityTime(lastChapter.updatedAt)}
+                      <span className="novel-ov-sep" aria-hidden="true">|</span>
+                      {formatCount(lastChapter.wordCount)} 字
+                    </span>
+                  </>
+                ) : statsReady ? (
+                  <>
+                    <strong className="novel-ov-continue-title">还没有章节</strong>
+                    <span className="novel-ov-continue-meta">从第一章开始，让这本书真正开始。</span>
+                  </>
+                ) : (
+                  <>
+                    <strong className="novel-ov-continue-title">正在读取最近章节…</strong>
+                    <span className="novel-ov-continue-meta">统计返回后会显示上次保存的章节。</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="ws-btn ws-btn-primary novel-ov-continue-btn"
+                onClick={() => {
+                  if (lastChapter) onOpenManuscript(lastChapter.chapterId);
+                  else onOpenManuscript();
+                }}
+              >
+                <BookOpen size={13} aria-hidden="true" />
+                {lastChapter ? (archived ? "查看正文" : "打开正文") : archived ? "查看正文" : "开始写作"}
+                <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
+          <section className="novel-ov-card novel-ov-progress" aria-label="创作进度">
+            <header className="novel-ov-card-head">
+              <h3>
+                <Target size={14} aria-hidden="true" /> 创作进度
+              </h3>
+              <button
+                type="button"
+                className="novel-ov-link"
+                disabled={!onOpenModule}
+                onClick={() => onOpenModule?.("manuscript")}
+              >
+                查看详细进度 <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            </header>
+
+            {statsReady ? (
+              <>
+                <div className="novel-ov-overall">
+                  <div className="novel-ov-overall-head">
+                    <span>
+                      <BookOpenText size={12} aria-hidden="true" /> {overallLabel}
+                    </span>
+                    <strong>{formatPercent(overallPercent)}</strong>
+                  </div>
+                  <div
+                    className="novel-ov-bar novel-ov-bar--overall"
+                    role="progressbar"
+                    aria-label={rate !== null ? "全书目标完成率" : "章节完成度"}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={overallPercent !== null ? Math.min(100, Math.round(overallPercent)) : 0}
+                  >
+                    <span style={{ width: `${overallPercent !== null ? Math.min(100, overallPercent) : 0}%` }} />
+                  </div>
+                </div>
+
+                {volumeRows.length > 0 ? (
+                  <ul className="novel-ov-volume-progress">
+                    {volumeRows.map((volume) => (
+                      <li key={volume.id} className="novel-ov-vp-row">
+                        <span className="novel-ov-vp-icon" aria-hidden="true">
+                          <Layers3 size={12} />
+                        </span>
+                        <span className="novel-ov-vp-title" title={volume.title}>
+                          {volume.title}
+                        </span>
+                        <span
+                          className="novel-ov-bar novel-ov-bar--volume"
                           role="progressbar"
-                          aria-label={`${volume.title}占全书字数`}
+                          aria-label={`${volume.title}章节完成度`}
                           aria-valuemin={0}
                           aria-valuemax={100}
-                          aria-valuenow={Math.round(share)}
+                          aria-valuenow={
+                            volume.completion !== null ? Math.round(volume.completion) : 0
+                          }
+                          aria-valuetext={volume.completion === null ? "尚无章节" : undefined}
                         >
-                          <span style={{ width: `${Math.min(100, share)}%` }} />
+                          <span style={{ width: `${Math.min(100, volume.completion ?? 0)}%` }} />
+                        </span>
+                        <span
+                          className="novel-ov-vp-percent"
+                          title={
+                            volume.chapters.length > 0
+                              ? `${volume.written} / ${volume.chapters.length} 章有正文`
+                              : "尚无章节"
+                          }
+                        >
+                          {formatPercent(volume.completion)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="novel-ov-note">
+                    还没有分卷。可先在正文里新建卷，或从未分卷章节开始。
+                  </p>
+                )}
+
+                {stats.chapters === 0 && (
+                  <p className="novel-ov-note">
+                    这本书还是空的：分卷、章节与字数都会在正文保存后自动累计。
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="novel-ov-note">正在读取创作进度…</p>
+            )}
+          </section>
+        </div>
+
+        {/* ── 卷章结构 + 最近编辑 ──────────────────────────────────── */}
+        <div className="novel-ov-row novel-ov-row--bottom">
+          <section className="novel-ov-card novel-ov-structure" aria-label="卷章结构">
+            <header className="novel-ov-card-head">
+              <h3>
+                <ListTree size={14} aria-hidden="true" /> 卷章结构
+              </h3>
+              <button type="button" className="novel-ov-link" disabled={!onOpenModule} onClick={() => onOpenModule?.("manuscript")}>
+                管理卷章 <ChevronRight size={12} aria-hidden="true" />
+              </button>
+            </header>
+
+            {detailLoading && volumeRows.length === 0 ? (
+              <p className="novel-ov-note">
+                <Loader2 size={11} className="ws-spin" /> 正在读取章节与分卷…
+              </p>
+            ) : volumeRows.length > 0 ? (
+              <ul className="novel-ov-tree">
+                {volumeRows.map((volume) => {
+                  const expanded = expandedVolumes.has(volume.id);
+                  const showAll = expandedChapterLists.has(volume.id);
+                  const visibleChapters = showAll
+                    ? volume.chapters
+                    : volume.chapters.slice(0, CHAPTER_PREVIEW_LIMIT);
+                  const hiddenCount = volume.chapters.length - visibleChapters.length;
+                  return (
+                    <li key={volume.id} className="novel-ov-tree-volume">
+                      <button
+                        type="button"
+                        className="novel-ov-volume"
+                        aria-expanded={expanded}
+                        aria-controls={`novel-ov-chapters-${volume.id}`}
+                        onClick={() => toggleVolume(volume.id)}
+                      >
+                        <ChevronDown
+                          size={14}
+                          className="novel-ov-chevron"
+                          data-open={expanded ? "true" : "false"}
+                          aria-hidden="true"
+                        />
+                        <strong title={volume.title}>{volume.title}</strong>
+                        <span className="novel-ov-volume-meta">
+                          {volume.chapters.length} 章 · {formatCount(volume.words)} 字
+                        </span>
+                      </button>
+                      {expanded && (
+                        <div className="novel-ov-chapters" id={`novel-ov-chapters-${volume.id}`}>
+                          {volume.chapters.length === 0 ? (
+                            <p className="novel-ov-note">
+                              该卷还没有章节。
+                              <button
+                                type="button"
+                                className="novel-ov-inline-link"
+                                disabled={!onOpenModule}
+                                onClick={() => onOpenModule?.("manuscript")}
+                              >
+                                去新建章节
+                              </button>
+                            </p>
+                          ) : (
+                            <ul className="novel-ov-chapter-list">
+                              {visibleChapters.map((chapter) => {
+                                const current = lastChapter?.chapterId === chapter.id;
+                                return (
+                                  <li key={chapter.id}>
+                                    <button
+                                      type="button"
+                                      className="novel-ov-chapter"
+                                      data-current={current ? "true" : "false"}
+                                      onClick={() => onOpenManuscript(chapter.id)}
+                                    >
+                                      <span className="novel-ov-chapter-dot" aria-hidden="true" />
+                                      <span className="novel-ov-chapter-title" title={chapter.title}>
+                                        {chapter.title}
+                                      </span>
+                                      <span
+                                        className="novel-ov-chapter-words"
+                                        data-empty={chapter.wordCount > 0 ? "false" : "true"}
+                                      >
+                                        {chapter.wordCount > 0
+                                          ? `${formatCount(chapter.wordCount)} 字`
+                                          : "未写"}
+                                      </span>
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                          {hiddenCount > 0 && (
+                            <button
+                              type="button"
+                              className="novel-ov-more"
+                              aria-label={`展开其余 ${hiddenCount} 章`}
+                              onClick={() => expandChapterList(volume.id)}
+                            >
+                              …
+                            </button>
+                          )}
                         </div>
-                      </div>
+                      )}
                     </li>
                   );
                 })}
-              </ol>
+              </ul>
             ) : (
-              <p className="novel-dash-empty">尚未分卷。可先在正文里新建卷，或从未分卷章节开始。</p>
+              <div className="novel-ov-empty">
+                <p>还没有卷章。先建卷，或直接在正文里写第一章。</p>
+                <button type="button" className="ws-btn" disabled={!onOpenModule} onClick={() => onOpenModule?.("manuscript")}>
+                  <Plus size={12} aria-hidden="true" /> 去正文新建
+                </button>
+              </div>
             )}
+
             {detailError && (
-              <div className="novel-dash-error" role="alert">
+              <div className="novel-ov-error" role="alert">
                 <span>章节 / 分卷明细读取失败：{detailError}</span>
                 <button
                   type="button"
@@ -764,8 +1169,310 @@ export function NovelOverviewSummary({
               </div>
             )}
           </section>
-        </>
-      )}
-    </section>
+
+          <section className="novel-ov-card novel-ov-activity" aria-label="最近编辑">
+            <header className="novel-ov-card-head">
+              <h3>
+                <Clock3 size={14} aria-hidden="true" /> 最近编辑
+              </h3>
+              <div className="novel-ov-head-actions">
+                {canExpandActivity && (
+                  <button
+                    type="button"
+                    className="novel-ov-link"
+                    onClick={() => setShowAllActivity((value) => !value)}
+                  >
+                    {showAllActivity ? "收起" : "查看全部"} <ChevronRight size={12} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="novel-ov-icon-btn"
+                  aria-label="刷新小说统计"
+                  data-tip="刷新统计、卷章与最近编辑"
+                  disabled={isRefreshing}
+                  onClick={refreshAll}
+                >
+                  {isRefreshing ? <Loader2 size={12} className="ws-spin" /> : <RefreshCw size={12} />}
+                </button>
+              </div>
+            </header>
+
+            {visibleActivity.length > 0 ? (
+              <ul className="novel-ov-activity-list">
+                {visibleActivity.map((row) => (
+                  <li key={row.key}>
+                    <button
+                      type="button"
+                      className="novel-ov-activity-row"
+                      data-current={
+                        row.chapterId && row.chapterId === lastChapter?.chapterId ? "true" : "false"
+                      }
+                      disabled={row.kind !== "chapter" && !onOpenModule}
+                      onClick={() => {
+                        if (row.kind === "chapter" && row.chapterId) onOpenManuscript(row.chapterId);
+                        else if (row.kind === "character") onOpenModule?.("characters");
+                        else if (row.kind === "worldview") onOpenModule?.("worldview");
+                        else onOpenModule?.("timeline");
+                      }}
+                    >
+                      <span className="novel-ov-activity-icon" data-kind={row.kind} aria-hidden="true">
+                        <ActivityIcon kind={row.kind} />
+                      </span>
+                      <span className="novel-ov-activity-main">
+                        <strong title={row.title}>{row.title}</strong>
+                        <span>
+                          {formatActivityTime(row.iso)}
+                          <span className="novel-ov-sep" aria-hidden="true">·</span>
+                          {row.meta}
+                        </span>
+                      </span>
+                      <span className="novel-ov-activity-right">{row.right}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : extrasLoading || detailLoading ? (
+              <p className="novel-ov-note">
+                <Loader2 size={11} className="ws-spin" /> 正在读取最近编辑…
+              </p>
+            ) : (
+              <p className="novel-ov-note">
+                还没有资料变更。写完第一章后，章节、人物、设定与时间线更新都会出现在这里。
+              </p>
+            )}
+
+            {extrasFailed.length > 0 && (
+              <p className="novel-ov-note novel-ov-note--warn">
+                部分资料未读取（{extrasFailed.join("、")}），最近编辑可能不完整。
+              </p>
+            )}
+            {detailError && (
+              <p className="novel-ov-note novel-ov-note--warn">章节明细未读取，最近编辑可能缺少正文记录。</p>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* ── 右栏 ──────────────────────────────────────────────────── */}
+      <aside className="novel-ov-aside" aria-label="创作焦点与项目信息">
+        <section className="novel-ov-card novel-ov-focus" aria-label="下一步重点">
+          <header className="novel-ov-card-head">
+            <h3>
+              <Target size={14} aria-hidden="true" /> 下一步重点
+            </h3>
+            <button type="button" className="novel-ov-link" disabled={!onOpenModule} onClick={() => onOpenModule?.("items")}>
+              管理事项 <ChevronRight size={12} aria-hidden="true" />
+            </button>
+          </header>
+
+          {itemsStatus === "loading" && items.length === 0 ? (
+            <p className="novel-ov-note">
+              <Loader2 size={11} className="ws-spin" /> 正在读取写作事项…
+            </p>
+          ) : focusItems.length > 0 ? (
+            <ul className="novel-ov-focus-list">
+              {focusItems.map((item) => {
+                const done = item.status === "done";
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="novel-ov-focus-row"
+                      data-state={done ? "done" : item.status}
+                      aria-label={`打开写作事项：${item.title}`}
+                      disabled={!onOpenModule}
+                      onClick={() => onOpenModule?.("items")}
+                    >
+                      <span className="novel-ov-focus-mark" data-state={done ? "done" : item.status} aria-hidden="true">
+                        {done ? <Check size={11} /> : <Circle size={11} />}
+                      </span>
+                      <span className="novel-ov-focus-title" title={item.title}>
+                        {item.title}
+                      </span>
+                      {item.stage ? <span className="novel-ov-focus-stage">{item.stage}</span> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : !statsReady ? (
+            <p className="novel-ov-note">
+              <Loader2 size={11} className="ws-spin" /> 正在汇总全书数据…
+            </p>
+          ) : itemsStatus === "ready" && focusSuggestions.length > 0 ? (
+            <ul className="novel-ov-focus-list">
+              {focusSuggestions.map((suggestion) => (
+                <li key={suggestion.id}>
+                  <button
+                    type="button"
+                    className="novel-ov-focus-row"
+                    data-state="suggested"
+                    onClick={suggestion.run}
+                  >
+                    <span className="novel-ov-focus-mark" data-state="suggested" aria-hidden="true">
+                      <Circle size={11} />
+                    </span>
+                    <span className="novel-ov-focus-title" title={suggestion.label}>
+                      {suggestion.label}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="novel-ov-note">
+              {itemsStatus === "error"
+                ? "写作事项读取失败；可先按概览建议继续。"
+                : "暂无待办：结构、目标与设定都已就绪，继续保持写作节奏。"}
+            </p>
+          )}
+
+          {itemsStatus === "ready" && focusItems.length > 0 && focusSuggestions.length > 0 && (
+            <p className="novel-ov-note">事项之外，概览还发现 {focusSuggestions.length} 条可推进的创作动作。</p>
+          )}
+        </section>
+
+        <section className="novel-ov-card novel-ov-rhythm" aria-label="近期写作节奏">
+          <header className="novel-ov-card-head">
+            <h3>
+              <CalendarDays size={14} aria-hidden="true" /> 写作节奏
+            </h3>
+            <span className="novel-ov-chip">近 7 天</span>
+          </header>
+          <div className="novel-ov-rhythm-total">
+            <strong>{formatCount(stats?.recentWords ?? 0)}</strong>
+            <span>字</span>
+          </div>
+          <p className="novel-ov-rhythm-caption">
+            {statsReady
+              ? `${stats?.recentChapters ?? 0} 个章节有保存记录`
+              : "正在汇总近 7 天记录…"}
+          </p>
+          {detailError ? (
+            <p className="novel-ov-note novel-ov-note--warn">章节明细读取失败，近 7 天节奏图暂不可用。</p>
+          ) : (
+            <>
+              <div
+                className="novel-ov-rhythm-chart"
+                role="img"
+                aria-label="近 7 天每天有保存记录的章节数"
+              >
+                {weekly.days.map((day, index) => (
+                  <div className="novel-ov-rhythm-col" key={day.date.toISOString()}>
+                    <span className="novel-ov-rhythm-value">{day.chapters || ""}</span>
+                    <span
+                      className="novel-ov-rhythm-track"
+                      title={`${day.label}：${day.chapters} 章有保存`}
+                    >
+                      <span
+                        style={{ height: `${(day.chapters / weekly.max) * 100}%` }}
+                        data-today={index === weekly.days.length - 1 ? "true" : "false"}
+                      />
+                    </span>
+                    <span className="novel-ov-rhythm-label">{day.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="novel-ov-note">按章节保存日期统计，不代表新增字数。</p>
+            </>
+          )}
+        </section>
+
+        <section className="novel-ov-card novel-ov-about" aria-label="项目简介">
+          <header className="novel-ov-card-head">
+            <h3>
+              <Info size={14} aria-hidden="true" /> 项目简介
+            </h3>
+            <button
+              type="button"
+              className="novel-ov-link"
+              disabled={!onOpenModule}
+              onClick={() => onOpenModule?.("storyPlanning")}
+            >
+              编辑 <ChevronRight size={12} aria-hidden="true" />
+            </button>
+          </header>
+          <dl className="novel-ov-facts">
+            <div>
+              <dt>题材类型</dt>
+              <dd title={briefGenres.join(" / ")}>
+                {briefFailed ? "读取失败" : briefGenres.length > 0 ? briefGenres.join(" / ") : "未标注"}
+              </dd>
+            </div>
+            <div>
+              <dt>目标字数</dt>
+              <dd>{targetWords ? `${formatCount(targetWords)} 字` : "未设置"}</dd>
+            </div>
+            <div>
+              <dt>叙事视角</dt>
+              <dd title={brief?.povStrategy || ""}>
+                {briefFailed ? "读取失败" : brief?.povStrategy?.trim() || "未填写"}
+              </dd>
+            </div>
+            <div>
+              <dt>创作阶段</dt>
+              <dd title={stageLabel}>{stageLabel}</dd>
+            </div>
+            <div>
+              <dt>预计完成</dt>
+              <dd>
+                {briefFailed
+                  ? "读取失败"
+                  : brief?.plannedDeadline
+                    ? formatLocalizedDate(brief.plannedDeadline)
+                    : "未设置"}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="novel-ov-card novel-ov-quick" aria-label="快速操作">
+          <header className="novel-ov-card-head">
+            <h3>
+              <Zap size={14} aria-hidden="true" /> 快速操作
+            </h3>
+          </header>
+          <div className="novel-ov-quick-grid">
+            <button
+              type="button"
+              className="novel-ov-quick-btn"
+              disabled={archived || !onOpenModule}
+              data-tip={archived ? "项目已归档，只读" : "打开正文工作台新建章节"}
+              onClick={() => onOpenModule?.("manuscript")}
+            >
+              <Plus size={13} aria-hidden="true" /> 新建章节
+            </button>
+            <button
+              type="button"
+              className="novel-ov-quick-btn"
+              disabled={archived || !onOpenModule}
+              data-tip={archived ? "项目已归档，只读" : "打开人物档案新建人物"}
+              onClick={() => onOpenModule?.("characters")}
+            >
+              <Users size={13} aria-hidden="true" /> 新建人物
+            </button>
+            <button
+              type="button"
+              className="novel-ov-quick-btn"
+              disabled={archived || !onOpenModule}
+              data-tip={archived ? "项目已归档，只读" : "打开世界观设定新建条目"}
+              onClick={() => onOpenModule?.("worldview")}
+            >
+              <Globe2 size={13} aria-hidden="true" /> 新建设定
+            </button>
+            <button
+              type="button"
+              className="novel-ov-quick-btn"
+              disabled={archived || !onOpenModule}
+              data-tip={archived ? "项目已归档，只读" : "打开时间线新建事件"}
+              onClick={() => onOpenModule?.("timeline")}
+            >
+              <CalendarDays size={13} aria-hidden="true" /> 新建事件
+            </button>
+          </div>
+        </section>
+      </aside>
+    </div>
   );
 }

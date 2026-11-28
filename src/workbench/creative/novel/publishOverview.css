@@ -1,0 +1,713 @@
+/*
+ * 小说「出版与交付 / 出版总览」面板样式（类名前缀 novel-pub-）。
+ *
+ * 原型测量（画布 1672×941，扣除左侧导航后内容区约 1460px）：
+ * - 四列原型宽：作品信息 ≈205 / 目录编排 ≈300 / 排版预览 ≈430 / 格式导出 ≈275；
+ *   列间距 16px，卡片纵向间距 16px；
+ * - 卡片内边距 14–16px，圆角 12px，1px 浅边框；封面缩略 100×140（5:7），圆角 10px；
+ * - 章节行高 36px，主按钮高 36px；卡片标题 15px/650，正文 13px，辅助 12px；
+ * - 分隔线 1px var(--border-subtle)。
+ *
+ * 换算：1920 窗口内容区约 1300px（比例 ≈0.89）；1536 内容区约 942px 收两列；
+ * 760px 以下单列。响应式走祖先 `.ui-page-frame`（container-name: ui-page）容器查询，
+ * 不写视口断点。颜色 / 圆角 / 阴影全部走语义 Token，不硬编码色板、不写裸 z-index。
+ */
+
+.novel-pub {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── 页头 ─────────────────────────────────────────────────────── */
+
+.novel-pub-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.novel-pub-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.novel-pub-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-loading {
+  padding: 16px 0;
+}
+
+/* ── 四列网格 ──────────────────────────────────────────────────── */
+
+.novel-pub-grid {
+  display: grid;
+  /* 原型列宽 205 / 300 / 430 / 275（合计 1210 / 内容 1390）→ fr 0.72 / 1.06 / 1.52 / 0.97 */
+  grid-template-columns:
+    minmax(180px, 0.72fr)
+    minmax(240px, 1.06fr)
+    minmax(280px, 1.52fr)
+    minmax(220px, 0.97fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-pub-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── 卡片基元 ──────────────────────────────────────────────────── */
+
+.novel-pub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-pub-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-pub-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.novel-pub-card-hint {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-summary {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-pub-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── 作品信息 ──────────────────────────────────────────────────── */
+
+.novel-pub-info {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+}
+
+.novel-pub-cover {
+  flex: 0 0 auto;
+  width: 100px;
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-raised));
+}
+
+.novel-pub-cover-char {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.novel-pub-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding-top: 2px;
+}
+
+.novel-pub-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-pub-field-label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-field-value {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.novel-pub-field-value--strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.novel-pub-rate {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── 出版准备进度 ─────────────────────────────────────────────── */
+
+.novel-pub-readiness {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-pub-ready {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.novel-pub-ready-icon {
+  flex: 0 0 auto;
+}
+
+.novel-pub-ready.is-done .novel-pub-ready-icon {
+  color: var(--status-success);
+}
+
+.novel-pub-ready.is-open .novel-pub-ready-icon {
+  color: var(--text-tertiary);
+}
+
+.novel-pub-ready.is-pending .novel-pub-ready-icon {
+  color: var(--text-tertiary);
+}
+
+.novel-pub-ready-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-pub-ready-state {
+  flex: 0 0 auto;
+  min-width: 52px;
+  font-size: 13px;
+  text-align: right;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-ready.is-done .novel-pub-ready-state {
+  color: var(--status-success);
+}
+
+/* ── 出版方案 ──────────────────────────────────────────────────── */
+
+.novel-pub-schemes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.novel-pub-scheme {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  cursor: not-allowed;
+}
+
+.novel-pub-scheme-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.novel-pub-scheme-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-scheme .novel-pub-tag {
+  margin-top: 2px;
+}
+
+/* ── 目录编排 ──────────────────────────────────────────────────── */
+
+.novel-pub-toc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.novel-pub-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.novel-pub-volume-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.novel-pub-volume-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-pub-volume-meta {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.novel-pub-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-pub-chapter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-pub-chapter:hover {
+  background: var(--surface-base);
+}
+
+.novel-pub-chapter.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+}
+
+.novel-pub-chapter-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-pub-chapter-words {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-pub-empty-note {
+  padding: 4px 2px;
+}
+
+.novel-pub-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  cursor: not-allowed;
+}
+
+/* ── 排版预览 ──────────────────────────────────────────────────── */
+
+.novel-pub-preview {
+  min-height: 360px;
+}
+
+.novel-pub-preview-head {
+  flex-wrap: wrap;
+}
+
+.novel-pub-preview-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-pub-view-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+}
+
+.novel-pub-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: not-allowed;
+}
+
+.novel-pub-view.is-active {
+  background: var(--accent);
+  color: var(--accent-text-on);
+}
+
+.novel-pub-tool-icons {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.novel-pub-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+
+.novel-pub-preview-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 280px;
+  padding: 8px 2px;
+}
+
+.novel-pub-preview-chapter-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-pub-preview-meta {
+  margin: 0;
+}
+
+.novel-pub-preview-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-pub-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.novel-pub-nav:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.novel-pub-nav-meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── 格式导出 ──────────────────────────────────────────────────── */
+
+.novel-pub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  cursor: not-allowed;
+}
+
+.novel-pub-formats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-pub-format-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  cursor: not-allowed;
+}
+
+.novel-pub-format-label input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.novel-pub-format-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-pub-format-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.novel-pub-format-desc {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-pub-export-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--accent-text-on);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: not-allowed;
+}
+
+.novel-pub-export-btn:disabled {
+  opacity: 0.6;
+}
+
+.novel-pub-export-btn .novel-pub-tag {
+  background: color-mix(in srgb, var(--accent-text-on) 18%, transparent);
+  border-color: transparent;
+  color: var(--accent-text-on);
+}
+
+/* ── 版本管理 ──────────────────────────────────────────────────── */
+
+.novel-pub-revisions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-pub-revision {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+}
+
+.novel-pub-revision-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-pub-revision-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-pub-revision-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-pub-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.novel-pub-revision-meta {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+/* ── 发布与交付 ────────────────────────────────────────────────── */
+
+.novel-pub-publish {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.novel-pub-publish-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 84px;
+  padding: 12px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: not-allowed;
+}
+
+.novel-pub-publish-btn:disabled {
+  opacity: 0.7;
+}
+
+/* ── 响应式：容器查询 ──────────────────────────────────────────── */
+
+@container ui-page (max-width: 1180px) {
+  .novel-pub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ui-page (max-width: 760px) {
+  .novel-pub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-pub-info {
+    flex-direction: column;
+  }
+
+  .novel-pub-schemes,
+  .novel-pub-publish {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

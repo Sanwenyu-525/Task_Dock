@@ -35,6 +35,15 @@ export type WorkspaceModuleId =
   // 小说 B2
   | "characters"
   | "worldview"
+  // 小说 B2：地点（世界观条目 kind = location 的独立入口）
+  | "location"
+  // 小说 2026-11-27：设定详情入口（世界观条目 kind = faction/item/ability/event 的独立入口）
+  | "faction"
+  | "settingItem"
+  | "settingAbility"
+  | "historyEvent"
+  // 小说 2026-11-27：设定关系总览
+  | "settingsGraph"
   // 小说 Phase 1：故事企划 / 大纲 / 剧情线
   | "storyPlanning"
   // 小说 Phase 2：故事时间线 / 章节场景规划
@@ -48,6 +57,9 @@ export type WorkspaceModuleId =
   | "review"
   // 小说 Phase 5：连续性检查
   | "continuity"
+  // 小说 2026-11-27：出版与交付 / 项目推进（页面壳 + 真实派生，缺接口一律禁用）
+  | "publish"
+  | "projectProgress"
   // 游戏 G1
   | "assets"
   | "builds"
@@ -676,16 +688,25 @@ const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "characters", label: "人物" },
   { id: "characterArcs", label: "弧光" },
   { id: "worldview", label: "世界观" },
+  { id: "location", label: "地点" },
+  { id: "faction", label: "势力/组织" },
+  { id: "settingItem", label: "物品/道具" },
+  { id: "settingAbility", label: "规则/能力" },
+  { id: "historyEvent", label: "历史事件" },
+  { id: "settingsGraph", label: "关系总览" },
   { id: "threads", label: "伏笔与线索" },
   { id: "items", label: "写作事项" },
   { id: "links", label: "任务关联" },
+  { id: "publish", label: "出版与交付" },
+  { id: "projectProgress", label: "项目推进" },
   { id: "settings", label: "项目设置" },
 ];
 
 /**
- * 小说一级导航分组（2026-11-27，Phase 5 追加连续性检查）：
- * 概览 / 写作工作台 / 修订与审校 / 故事规划 / 设定 / 推进 / 项目设置。
+ * 小说一级导航分组（2026-11-27，Phase 5 追加连续性检查；同日追加出版与交付 / 项目推进）：
+ * 概览 / 写作工作台 / 修订与审校 / 故事规划 / 设定 / 推进 / 出版与交付 / 项目推进 / 项目设置。
  * 版本、审校与连续性独立成组：它们作用于已完成正文，不属于「写作」输入，也不属于设定。
+ * 出版与交付、项目推进是「作品离开写作台之后」的两条独立链路，因此各自成组、单模块成组。
  *
  * 顺序默认与 NOVEL_MODULES 一致；实际渲染顺序由 `resolveNavGroups` 按
  * layout.moduleOrder 计算，因此用户排序仍然生效。
@@ -695,8 +716,26 @@ const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
   { id: "revision", label: "修订与审校", modules: ["revisions", "review", "continuity"] },
   { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
-  { id: "setting", label: "设定", modules: ["characters", "characterArcs", "worldview"] },
+  {
+    id: "setting",
+    label: "设定",
+    modules: [
+      "characters",
+      "characterArcs",
+      "worldview",
+      "location",
+      "faction",
+      "settingItem",
+      "settingAbility",
+      "historyEvent",
+      "settingsGraph",
+    ],
+  },
   { id: "progress", label: "推进", modules: ["items", "links"] },
+  // 2026-11-27：出版与交付 / 项目推进各自成组，原型里是两条带支出的独立一级入口。
+  // 两者都以「页面壳 + 真实派生」交付：无后端能力的入口在本组模块内禁用并标注未接入。
+  { id: "delivery", label: "出版与交付", modules: ["publish"] },
+  { id: "projectProgress", label: "项目推进", modules: ["projectProgress"] },
   { id: "settings", label: "项目设置", modules: ["settings"] },
 ];
 
@@ -926,6 +965,12 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "settings" ||
     value === "characters" ||
     value === "worldview" ||
+    value === "location" ||
+    value === "faction" ||
+    value === "settingItem" ||
+    value === "settingAbility" ||
+    value === "historyEvent" ||
+    value === "settingsGraph" ||
     value === "storyPlanning" ||
     value === "timeline" ||
     value === "scenePlanning" ||
@@ -934,6 +979,8 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
     value === "revisions" ||
     value === "review" ||
     value === "continuity" ||
+    value === "publish" ||
+    value === "projectProgress" ||
     value === "assets" ||
     value === "builds" ||
     value === "episodes" ||

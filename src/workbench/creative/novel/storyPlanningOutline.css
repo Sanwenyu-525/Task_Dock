@@ -1,0 +1,220 @@
+/*! 故事规划 · 故事大纲（outline）tab 专属样式。
+ *
+ * 约束：
+ * - 只作用于 `.novel-spo-*` 前缀，不污染企划（novel-spb-*）/ 剧情线两个 tab；
+ * - 颜色、圆角、间距、阴影全部复用 Design System 语义 Token，不硬编码；
+ * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 复用 novel.css 既有输入 / 按钮基元（novel-btn / novel-btn-ghost / novel-chip 等）。
+ */
+
+.novel-spo-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap, 16px);
+  min-width: 0;
+}
+
+/* ── 工具条：搜索占满剩余宽度，右侧主按钮 ─────────────────────────────── */
+
+.novel-spo-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-spo-search {
+  flex: 1 1 auto;
+  min-width: 180px;
+}
+
+.novel-spo-toolbar .novel-btn {
+  flex: 0 0 auto;
+}
+
+.novel-spo-lead {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* ── 空态三栏卡片 ──────────────────────────────────────────────────── */
+
+.novel-spo-empty-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--card-gap, 16px);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-spo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-spo-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-spo-card-head svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.novel-spo-card-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+}
+
+/* 抽象插画区：软底圆 + 大图标组合；本地无插画素材，不引用外部图片。 */
+.novel-spo-illustration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96px;
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.novel-spo-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.novel-spo-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.novel-spo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.novel-spo-actions .novel-btn,
+.novel-spo-actions .novel-btn-ghost {
+  justify-content: center;
+  width: 100%;
+}
+
+/* 左卡底部：未归入大纲的章节（只读汇总行）。 */
+.novel-spo-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.novel-spo-badge {
+  min-width: 22px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 中卡：节点可编辑能力 chips，两列网格。 */
+.novel-spo-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.novel-spo-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-base) 54%, var(--surface-raised));
+  color: var(--text-primary);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.novel-spo-chip svg {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+/* 右卡：剧情线常用类型（仅类型提示）。 */
+.novel-spo-kind-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-spo-kind-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.novel-spo-kind-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 底部只读提示条：大纲与正文互不覆盖。 */
+.novel-spo-note-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.novel-spo-note-bar svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+/* ── 窄内容区降级：三栏收成单列 ──────────────────────────────────────── */
+
+@container ui-page (max-width: 760px) {
+  .novel-spo-empty-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-spo-chips {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

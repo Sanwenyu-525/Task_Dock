@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   novelSceneSave: vi.fn(),
   novelStoryPlanningSnapshot: vi.fn(),
   novelTimelineSnapshot: vi.fn(),
+  novelVolumeList: vi.fn(),
   novelWorldviewList: vi.fn(),
 }));
 
@@ -83,6 +84,7 @@ beforeEach(() => {
   api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   api.novelStoryPlanningSnapshot.mockResolvedValue({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] });
   api.novelTimelineSnapshot.mockResolvedValue({ events: [], relations: [], eventLinks: [], presentations: [] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
 });
 
 afterEach(cleanup);

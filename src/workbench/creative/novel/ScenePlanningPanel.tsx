@@ -2,14 +2,26 @@
 //!
 //! 场景是计划单位，不是正文存储单位：正文仍只写 `novel_chapters.content`，
 //! 场景摘要不会复制正文，也不保存字符 offset。章节允许零场景直接写作。
+//!
+//! 视觉口径（2026-11-27 原型校准）：三栏骨架 = 左栏章节/场景树、中栏场景详情、
+//! 右栏关联与状态栏。原型中场景类型标签、镜头数、时长、情绪曲线、重要程度星级、
+//! 章节结构进度条、完成度百分比、主题/重点描写等本地无字段，统一标「暂未提供」，
+//! 不编造数字、不放假色块与进度条。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  Link2,
+  PenLine,
   Plus,
+  Search,
   Trash2,
+  Users,
 } from "lucide-react";
 import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
@@ -23,6 +35,7 @@ import {
   novelSceneSave,
   novelStoryPlanningSnapshot,
   novelTimelineSnapshot,
+  novelVolumeList,
   novelWorldviewList,
 } from "./ipc";
 import type { NovelChapterSummary, NovelCharacter, NovelWorldviewEntry } from "./types";
@@ -46,11 +59,19 @@ import {
   validateSceneDraft,
 } from "./timelineScene";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import "./sceneBoard.css";
 
 const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((status) => ({
   value: status,
   label: SCENE_STATUS_LABELS[status],
 }));
+
+interface SceneVolume {
+  id: string;
+  projectId: string;
+  title: string;
+  sortOrder: number;
+}
 
 function ArchivedSceneBanner() {
   return (
@@ -69,6 +90,7 @@ type SceneData = {
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
   events: NovelTimelineEvent[];
+  volumes: SceneVolume[];
 };
 
 function useSceneData(projectId: string) {
@@ -81,6 +103,7 @@ function useSceneData(projectId: string) {
     plotlines: [],
     nodes: [],
     events: [],
+    volumes: [],
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -107,6 +130,7 @@ function useSceneData(projectId: string) {
         worldviewResult,
         planning,
         timeline,
+        volumeResult,
       ] = await Promise.all([
         novelScenePlanningSnapshot(projectId),
         novelChapterList(projectId),
@@ -114,6 +138,7 @@ function useSceneData(projectId: string) {
         novelWorldviewList(projectId),
         novelStoryPlanningSnapshot(projectId),
         novelTimelineSnapshot(projectId),
+        novelVolumeList(projectId),
       ]);
       if (!mountedRef.current || seq !== seqRef.current) return;
       setData({
@@ -125,6 +150,7 @@ function useSceneData(projectId: string) {
         plotlines: planning.plotlines,
         nodes: planning.nodes,
         events: timeline.events,
+        volumes: volumeResult.volumes,
       });
       setLoadError(null);
     } catch (error) {
@@ -142,6 +168,36 @@ function useSceneData(projectId: string) {
 
   return { ...data, loading, loadError, reload: () => load(false) };
 }
+
+/** 场景状态徽章语气：已写/已修订=成功，已删除=错误，其余=中性。 */
+function statusTone(status: SceneStatus): "success" | "error" | "neutral" {
+  if (status === "cut") return "error";
+  if (status === "written" || status === "revised") return "success";
+  return "neutral";
+}
+
+/** 只读时间格式化；空值 / 非法日期一律「暂未提供」，不伪造时间。 */
+function formatSceneTime(iso: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+const PLACEHOLDER = "暂未提供";
+
+function Placeholder() {
+  return <span className="novel-scb-placeholder">{PLACEHOLDER}</span>;
+}
+
+/* ── 中栏：基础信息字段 ────────────────────────────────────────────── */
 
 function SceneFields({
   draft,
@@ -170,37 +226,141 @@ function SceneFields({
     value: item.id,
     label: item.name,
   }));
+  const emotion = [draft.emotionalStart.trim(), draft.emotionalEnd.trim()]
+    .filter(Boolean)
+    .join(" → ");
+
   return (
-    <div className="novel-scene-fields">
-      <div className="novel-scene-context">
-        <BookOpen size={13} />
-        <span>
-          所属章节：<strong>{chapter?.title ?? "未选择"}</strong>
-          {chapter ? ` · 正文已有 ${chapter.wordCount} 字` : ""}
-        </span>
-      </div>
-      <Field label="场景标题" htmlFor="scene-title" hint="必填；不是正文章节标题">
-        <input
-          id="scene-title"
-          className="novel-input"
-          value={draft.title}
-          disabled={archived || saving}
-          aria-invalid={Boolean(errors.title)}
-          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-        />
-        {errors.title && <span className="novel-field-error">{errors.title}</span>}
-      </Field>
-      <Field label="场景摘要" htmlFor="scene-summary" hint="计划摘要，不复制正文">
-        <textarea
-          id="scene-summary"
-          className="novel-textarea"
-          rows={3}
-          value={draft.summary}
-          disabled={archived || saving}
-          onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
-        />
-      </Field>
-      <div className="novel-field-grid">
+    <div className="novel-scb-body-grid">
+      <section className="novel-scb-card" aria-label="基础信息">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <PenLine size={14} /> 基础信息
+          </h3>
+        </header>
+        <div className="novel-scb-fields">
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label is-required">场景名称</span>
+            <div className="novel-scb-field-control">
+              <input
+                id="scene-title"
+                aria-label="场景标题"
+                className="novel-input"
+                value={draft.title}
+                disabled={archived || saving}
+                aria-invalid={Boolean(errors.title)}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+              />
+              {errors.title && <span className="novel-scb-field-error">{errors.title}</span>}
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">所属章节</span>
+            <p className="novel-scb-field-value">{chapter?.title ?? "未选择"}</p>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">场景类型</span>
+            <div className="novel-scb-field-control">
+              <Placeholder />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">视角角色</span>
+            <div className="novel-scb-field-control">
+              <Select
+                ariaLabel="场景 POV 人物"
+                value={draft.povCharacterId}
+                options={characterOptions}
+                placeholder="不指定 POV"
+                disabled={archived || saving}
+                onChange={(id) => setDraft({ ...draft, povCharacterId: id || null })}
+              />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">场景地点</span>
+            <div className="novel-scb-field-control">
+              <Select
+                ariaLabel="场景地点"
+                value={draft.locationId}
+                options={locationOptions}
+                placeholder="不指定地点"
+                disabled={archived || saving}
+                onChange={(id) => setDraft({ ...draft, locationId: id || null })}
+              />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">时间定位</span>
+            <div className="novel-scb-field-control">
+              <input
+                id="scene-story-time"
+                className="novel-input"
+                value={draft.storyTimeRef}
+                disabled={archived || saving}
+                onChange={(event) => setDraft({ ...draft, storyTimeRef: event.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">预计字数</span>
+            <div className="novel-scb-field-control">
+              <input
+                id="scene-target-words"
+                type="number"
+                min={0}
+                max={100000}
+                className="novel-input"
+                value={draft.targetWordCount}
+                disabled={archived || saving}
+                onChange={(event) =>
+                  setDraft({ ...draft, targetWordCount: Number(event.target.value) })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">情绪曲线</span>
+            <p className="novel-scb-field-value">
+              {emotion || <Placeholder />}
+            </p>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">场景状态</span>
+            <div className="novel-scb-field-control">
+              <Select
+                ariaLabel="场景状态"
+                value={draft.status}
+                options={SCENE_STATUS_OPTIONS}
+                disabled={archived || saving}
+                onChange={(status) => setDraft({ ...draft, status })}
+              />
+            </div>
+          </div>
+
+          <div className="novel-scb-field">
+            <span className="novel-scb-field-label">重要程度</span>
+            <div className="novel-scb-field-control">
+              <Placeholder />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="novel-scb-card" aria-label="场景内容">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <FileText size={14} /> 场景内容
+          </h3>
+        </header>
         <Field label="场景目的" htmlFor="scene-goal">
           <textarea
             id="scene-goal"
@@ -231,80 +391,22 @@ function SceneFields({
             onChange={(event) => setDraft({ ...draft, outcome: event.target.value })}
           />
         </Field>
-        <Field label="POV 人物">
-          <Select
-            ariaLabel="场景 POV 人物"
-            value={draft.povCharacterId}
-            options={characterOptions}
-            placeholder="不指定 POV"
+        <Field label="场景摘要" htmlFor="scene-summary" hint="计划摘要，不复制正文">
+          <textarea
+            id="scene-summary"
+            className="novel-textarea"
+            rows={3}
+            value={draft.summary}
             disabled={archived || saving}
-            onChange={(id) => setDraft({ ...draft, povCharacterId: id || null })}
+            onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
           />
         </Field>
-        <Field label="地点" hint="只接受当前项目 kind=location">
-          <Select
-            ariaLabel="场景地点"
-            value={draft.locationId}
-            options={locationOptions}
-            placeholder="不指定地点"
-            disabled={archived || saving}
-            onChange={(id) => setDraft({ ...draft, locationId: id || null })}
-          />
-        </Field>
-        <Field label="预计字数" htmlFor="scene-target-words">
-          <input
-            id="scene-target-words"
-            type="number"
-            min={0}
-            max={100000}
-            className="novel-input"
-            value={draft.targetWordCount}
-            disabled={archived || saving}
-            onChange={(event) =>
-              setDraft({ ...draft, targetWordCount: Number(event.target.value) })
-            }
-          />
-        </Field>
-        <Field label="起始情绪" htmlFor="scene-emotion-start">
-          <input
-            id="scene-emotion-start"
-            className="novel-input"
-            value={draft.emotionalStart}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, emotionalStart: event.target.value })}
-          />
-        </Field>
-        <Field label="结束情绪" htmlFor="scene-emotion-end">
-          <input
-            id="scene-emotion-end"
-            className="novel-input"
-            value={draft.emotionalEnd}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, emotionalEnd: event.target.value })}
-          />
-        </Field>
-        <Field label="故事时间说明" htmlFor="scene-story-time" hint="自由描述；精确时间请去时间线">
-          <input
-            id="scene-story-time"
-            className="novel-input"
-            value={draft.storyTimeRef}
-            disabled={archived || saving}
-            onChange={(event) => setDraft({ ...draft, storyTimeRef: event.target.value })}
-          />
-        </Field>
-        <Field label="场景状态">
-          <Select
-            ariaLabel="场景状态"
-            value={draft.status}
-            options={SCENE_STATUS_OPTIONS}
-            disabled={archived || saving}
-            onChange={(status) => setDraft({ ...draft, status })}
-          />
-        </Field>
-      </div>
+      </section>
     </div>
   );
 }
+
+/* ── 中栏：关联维护 ────────────────────────────────────────────────── */
 
 function SceneLinks({
   selected,
@@ -370,8 +472,8 @@ function SceneLinks({
   }
 
   return (
-    <div className="novel-scene-links">
-      <p className="novel-meta">
+    <div className="novel-scb-card">
+      <p className="novel-muted">
         场景参与者、剧情线、大纲 Beat 与时间事件用独立关联行保存；地点在上面字段中直接选择。
       </p>
       {groups.map((group) => (
@@ -399,278 +501,333 @@ function SceneLinks({
   );
 }
 
-function SceneDetail({
+/* ── 右栏：关联与状态 ──────────────────────────────────────────────── */
+
+function SceneAside({
   selected,
-  creating,
-  chapter,
   draft,
-  setDraft,
-  archived,
-  saving,
-  saveError,
-  onSave,
-  onDelete,
   links,
-  setLinks,
-  linksSaving,
-  linksError,
-  saveLinks,
+  events,
+  chapter,
   characters,
   plotlines,
   nodes,
-  events,
-  locations,
 }: {
   selected: NovelScenePlan | null;
-  creating: boolean;
-  chapter: NovelChapterSummary | null;
   draft: ScenePlanDraft;
-  setDraft: (draft: ScenePlanDraft) => void;
-  archived: boolean;
-  saving: boolean;
-  saveError: string | null;
-  onSave: () => void;
-  onDelete: () => void;
   links: SceneLinkDraft[];
-  setLinks: (links: SceneLinkDraft[]) => void;
-  linksSaving: boolean;
-  linksError: string | null;
-  saveLinks: () => Promise<void>;
+  events: NovelTimelineEvent[];
+  chapter: NovelChapterSummary | null;
   characters: NovelCharacter[];
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
-  events: NovelTimelineEvent[];
-  locations: NovelWorldviewEntry[];
 }) {
-  const [tab, setTab] = useState<"fields" | "links">("fields");
-  useEffect(() => {
-    setTab("fields");
-  }, [selected?.id, creating]);
+  const eventLinks = links.filter((link) => link.entityType === "timeline_event");
+  const eventChips = eventLinks
+    .map((link) => events.find((event) => event.id === link.entityId)?.title ?? null)
+    .filter((title): title is string => Boolean(title));
+
+  const emotion = [draft.emotionalStart.trim(), draft.emotionalEnd.trim()]
+    .filter(Boolean)
+    .join(" → ");
+
+  const updated = selected ? formatSceneTime(selected.updatedAt) : null;
+
+  function linkEntityName(link: SceneLinkDraft): string {
+    switch (link.entityType) {
+      case "character":
+        return characters.find((item) => item.id === link.entityId)?.name ?? "人物";
+      case "plotline":
+        return plotlines.find((item) => item.id === link.entityId)?.name ?? "剧情线";
+      case "outline_node":
+        return nodes.find((item) => item.id === link.entityId)?.title ?? "大纲节点";
+      case "timeline_event":
+        return events.find((item) => item.id === link.entityId)?.title ?? "时间事件";
+    }
+  }
+
+  const otherLinks = links.filter((link) => link.entityType !== "timeline_event");
 
   return (
-    <aside className="novel-scene-detail" aria-label="场景规划详情">
-      <header className="novel-scene-detail-head">
-        <div>
-          <p className="novel-meta">{creating ? "新建场景" : "场景详情"}</p>
-          <h2>{creating ? "未命名场景" : selected?.title ?? "场景"}</h2>
-        </div>
-        {!creating && selected && (
-          <button
-            type="button"
-            className="novel-icon-btn"
-            aria-label="删除场景"
-            data-tip="删除场景"
-            disabled={archived || saving}
-            onClick={onDelete}
-          >
-            <Trash2 size={13} />
-          </button>
-        )}
-      </header>
-      {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
-      {linksError && <div className="novel-banner novel-banner-error" role="alert">{linksError}</div>}
-      <div className="novel-planning-tabs" role="tablist" aria-label="场景详情页签">
-        {[
-          { id: "fields" as const, label: "计划字段" },
-          { id: "links" as const, label: "关联" },
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      {tab === "fields" ? (
-        <>
-          <SceneFields
-            draft={draft}
-            setDraft={setDraft}
-            errors={validateSceneDraft(draft)}
-            archived={archived}
-            saving={saving}
-            chapter={chapter}
-            characters={characters}
-            locations={locations}
-          />
-          <div className="novel-form-actions">
-            <button
-              type="button"
-              className="novel-btn novel-btn-primary"
-              disabled={archived || saving || !draft.chapterId}
-              onClick={onSave}
-            >
-              {saving ? "保存中…" : creating ? "创建场景" : "保存场景"}
-            </button>
-            {selected && (
-              <button type="button" className="novel-btn" onClick={() => setTab("links")}>
-                维护关联
-              </button>
-            )}
+    <>
+      <section className="novel-scb-card" aria-label="时间线关联">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <Link2 size={14} /> 时间线关联
+          </h3>
+        </header>
+        {eventChips.length > 0 ? (
+          <div className="novel-scb-chips">
+            {eventChips.map((title, index) => (
+              <span key={`${title}-${index}`} className="novel-scb-chip">
+                {title}
+              </span>
+            ))}
           </div>
-        </>
-      ) : (
-        <>
-          <SceneLinks
-            selected={selected}
-            draftLinks={links}
-            setDraftLinks={setLinks}
-            archived={archived}
-            saving={saving || linksSaving}
-            characters={characters}
-            plotlines={plotlines}
-            nodes={nodes}
-            events={events}
-          />
-          {selected && (
-            <div className="novel-form-actions">
-              <button
-                type="button"
-                className="novel-btn novel-btn-primary"
-                disabled={archived || saving || linksSaving}
-                onClick={() => void saveLinks()}
-              >
-                {linksSaving ? "保存中…" : "保存关联"}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </aside>
+        ) : (
+          <Placeholder />
+        )}
+      </section>
+
+      <section className="novel-scb-card" aria-label="章节结构位置">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <BookOpen size={14} /> 章节结构位置
+          </h3>
+        </header>
+        <Placeholder />
+      </section>
+
+      <section className="novel-scb-card" aria-label="场景要素清单">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <Users size={14} /> 场景要素清单
+          </h3>
+        </header>
+        <div className="novel-scb-stats">
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">冲突</span>
+            <span className="novel-scb-stat-value">
+              {draft.conflict.trim() || <Placeholder />}
+            </span>
+          </div>
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">情绪</span>
+            <span className="novel-scb-stat-value">{emotion || <Placeholder />}</span>
+          </div>
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">主题</span>
+            <span className="novel-scb-stat-value">
+              <Placeholder />
+            </span>
+          </div>
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">重点描写</span>
+            <span className="novel-scb-stat-value">
+              <Placeholder />
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="novel-scb-card" aria-label="写作状态">
+        <header className="novel-scb-card-head">
+          <h3 className="novel-scb-card-title">
+            <PenLine size={14} /> 写作状态
+          </h3>
+        </header>
+        <span className="novel-scb-status" data-tone={statusTone(draft.status)}>
+          {SCENE_STATUS_LABELS[draft.status]}
+        </span>
+        <div className="novel-scb-stats">
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">本章字数</span>
+            <span className="novel-scb-stat-value">
+              {chapter ? `${chapter.wordCount.toLocaleString("zh-CN")} 字` : <Placeholder />}
+            </span>
+          </div>
+          <div className="novel-scb-stat">
+            <span className="novel-scb-stat-label">更新时间</span>
+            <span className="novel-scb-stat-value">{updated ?? <Placeholder />}</span>
+          </div>
+        </div>
+        {otherLinks.length > 0 && (
+          <div className="novel-scb-link-rows">
+            {(["character", "plotline", "outline_node"] as const).map((type) => {
+              const typeLinks = otherLinks.filter((link) => link.entityType === type);
+              if (typeLinks.length === 0) return null;
+              return (
+                <div key={type} className="novel-scb-link-row">
+                  <span className="novel-scb-link-row-label">
+                    {SCENE_LINK_ENTITY_LABELS[type]}
+                  </span>
+                  <div className="novel-scb-chips">
+                    {typeLinks.map((link) => (
+                      <span key={link.entityId} className="novel-scb-chip">
+                        {linkEntityName(link)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
-function SceneList({
-  scenes,
+/* ── 左栏：章节 / 场景树 ───────────────────────────────────────────── */
+
+interface VolumeGroup {
+  key: string;
+  title: string;
+  chapters: NovelChapterSummary[];
+}
+
+function SceneTree({
+  chapters,
+  volumes,
+  scenesByChapter,
+  chapterId,
   selectedId,
-  onSelect,
-  onCreate,
-  onMove,
-  onDelete,
+  query,
   archived,
   busy,
+  onSelectChapter,
+  onSelectScene,
+  onMove,
+  onDelete,
 }: {
-  scenes: NovelScenePlan[];
+  chapters: NovelChapterSummary[];
+  volumes: SceneVolume[];
+  scenesByChapter: Map<string, NovelScenePlan[]>;
+  chapterId: string;
   selectedId: string | null;
-  onSelect: (scene: NovelScenePlan) => void;
-  onCreate: () => void;
-  onMove: (scene: NovelScenePlan, direction: -1 | 1) => void;
-  onDelete: (scene: NovelScenePlan) => void;
+  query: string;
   archived: boolean;
   busy: boolean;
+  onSelectChapter: (chapterId: string) => void;
+  onSelectScene: (scene: NovelScenePlan) => void;
+  onMove: (scene: NovelScenePlan, direction: -1 | 1) => void;
+  onDelete: (scene: NovelScenePlan) => void;
 }) {
-  const [dragId, setDragId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+
+  const groups = useMemo<VolumeGroup[]>(() => {
+    const q = query.trim();
+    const matchChapter = (chapter: NovelChapterSummary) => {
+      if (!q) return true;
+      if (chapter.title.includes(q)) return true;
+      return (scenesByChapter.get(chapter.id) ?? []).some((scene) => scene.title.includes(q));
+    };
+    const volumeIds = new Set(volumes.map((volume) => volume.id));
+    const list: VolumeGroup[] = volumes
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((volume) => ({
+        key: volume.id,
+        title: volume.title,
+        chapters: chapters.filter(
+          (chapter) => chapter.volumeId === volume.id && matchChapter(chapter),
+        ),
+      }));
+    const orphans = chapters.filter(
+      (chapter) => !chapter.volumeId || !volumeIds.has(chapter.volumeId),
+    );
+    if (orphans.length > 0) {
+      list.push({
+        key: "__orphan__",
+        title: "未分卷",
+        chapters: orphans.filter(matchChapter),
+      });
+    }
+    return list;
+  }, [chapters, volumes, scenesByChapter, query]);
+
+  function toggleGroup(key: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   return (
-    <section className="novel-scene-list" aria-label="章节场景列表">
-      <header className="novel-scene-list-head">
-        <div>
-          <h2>场景</h2>
-          <p className="novel-meta">章节内规划顺序，不等于故事时间。</p>
-        </div>
-        <button
-          type="button"
-          className="novel-btn novel-btn-primary"
-          disabled={archived || busy}
-          onClick={onCreate}
-        >
-          <Plus size={13} /> 新建
-        </button>
-      </header>
-      {scenes.length === 0 ? (
-        <EmptyState
-          title="本章没有场景规划"
-          hint="可以直接写正文；场景是可选拆解，不会复制或覆盖正文。"
-          action={
+    <ul className="novel-scb-tree">
+      {groups.map((group) => {
+        const open = query.trim() ? true : !collapsed.has(group.key);
+        return (
+          <li key={group.key} className="novel-scb-tree-group">
             <button
               type="button"
-              className="novel-btn novel-btn-primary"
-              disabled={archived || busy}
-              onClick={onCreate}
+              className="novel-scb-tree-row"
+              aria-expanded={open}
+              onClick={() => toggleGroup(group.key)}
             >
-              新建场景
+              <ChevronRight size={13} />
+              <span className="novel-scb-row-name">{group.title}</span>
+              <span className="novel-scb-badge">{group.chapters.length}</span>
             </button>
-          }
-        />
-      ) : (
-        <ul className="novel-scene-rows">
-          {scenes.map((scene, index) => (
-            <li
-              key={scene.id}
-              draggable={!archived && !busy}
-              onDragStart={() => setDragId(scene.id)}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => {
-                if (!dragId || dragId === scene.id) {
-                  setDragId(null);
-                  return;
-                }
-                const from = scenes.findIndex((item) => item.id === dragId);
-                if (from < 0) {
-                  setDragId(null);
-                  return;
-                }
-                onMove(scene, from < index ? 1 : -1);
-                setDragId(null);
-              }}
-            >
-              <button
-                type="button"
-                className={`novel-scene-row${selectedId === scene.id ? " is-selected" : ""}`}
-                aria-label={`场景 ${scene.title}`}
-                onClick={() => onSelect(scene)}
-              >
-                <span className="novel-scene-order">{index + 1}</span>
-                <span className="novel-scene-row-main">
-                  <strong>{scene.title}</strong>
-                  <span>
-                    {SCENE_STATUS_LABELS[scene.status]} · {scene.targetWordCount} 字目标
-                  </span>
-                </span>
-              </button>
-              <div className="novel-scene-row-actions">
-                <button
-                  type="button"
-                  className="novel-icon-btn"
-                  aria-label={`上移场景 ${scene.title}`}
-                  data-tip="上移"
-                  disabled={archived || busy || index === 0}
-                  onClick={() => onMove(scene, -1)}
-                >
-                  <ArrowUp size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="novel-icon-btn"
-                  aria-label={`下移场景 ${scene.title}`}
-                  data-tip="下移"
-                  disabled={archived || busy || index === scenes.length - 1}
-                  onClick={() => onMove(scene, 1)}
-                >
-                  <ArrowDown size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="novel-icon-btn"
-                  aria-label={`删除场景 ${scene.title}`}
-                  data-tip="删除场景"
-                  disabled={archived || busy}
-                  onClick={() => onDelete(scene)}
-                >
-                  <Trash2 size={12} />
-                </button>
+            {open && (
+              <div className="novel-scb-tree-children">
+                {group.chapters.map((chapter) => {
+                  const chapterScenes = scenesByChapter.get(chapter.id) ?? [];
+                  const isActive = chapterId === chapter.id;
+                  return (
+                    <div key={chapter.id}>
+                      <button
+                        type="button"
+                        className={`novel-scb-tree-row${isActive ? " is-active" : ""}`}
+                        onClick={() => onSelectChapter(chapter.id)}
+                      >
+                        <BookOpen size={13} />
+                        <span className="novel-scb-row-name">{chapter.title}</span>
+                        <span className="novel-scb-badge">{chapterScenes.length}</span>
+                      </button>
+                      {isActive &&
+                        chapterScenes.map((scene, index) => (
+                          <div className="novel-scb-tree-children" key={scene.id}>
+                            <div className="novel-scb-tree-row-wrap">
+                              <button
+                                type="button"
+                                className={`novel-scb-tree-row${selectedId === scene.id ? " is-active" : ""}`}
+                                aria-label={`场景 ${scene.title}`}
+                                onClick={() => onSelectScene(scene)}
+                              >
+                                <FileText size={13} />
+                                <span className="novel-scb-row-name">{scene.title}</span>
+                              </button>
+                              <span className="novel-scb-row-actions">
+                                <button
+                                  type="button"
+                                  className="novel-icon-btn"
+                                  aria-label={`上移场景 ${scene.title}`}
+                                  data-tip="上移"
+                                  disabled={archived || busy || index === 0}
+                                  onClick={() => onMove(scene, -1)}
+                                >
+                                  <ArrowUp size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="novel-icon-btn"
+                                  aria-label={`下移场景 ${scene.title}`}
+                                  data-tip="下移"
+                                  disabled={archived || busy || index === chapterScenes.length - 1}
+                                  onClick={() => onMove(scene, 1)}
+                                >
+                                  <ArrowDown size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="novel-icon-btn"
+                                  aria-label={`删除场景 ${scene.title}`}
+                                  data-tip="删除场景"
+                                  disabled={archived || busy}
+                                  onClick={() => onDelete(scene)}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  );
+                })}
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
+
+/* ── 面板主体 ──────────────────────────────────────────────────────── */
 
 export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const data = useSceneData(projectId);
@@ -684,6 +841,8 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
   const [linksSaving, setLinksSaving] = useState(false);
   const [linksError, setLinksError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NovelScenePlan | null>(null);
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<"fields" | "links">("fields");
 
   useEffect(() => {
     if (data.chapters.length === 0) {
@@ -706,6 +865,19 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
     () => data.chapters.map((item) => ({ value: item.id, label: item.title })),
     [data.chapters],
   );
+  const scenesByChapter = useMemo(() => {
+    const map = new Map<string, NovelScenePlan[]>();
+    for (const scene of data.scenes) {
+      const arr = map.get(scene.chapterId) ?? [];
+      arr.push(scene);
+      map.set(scene.chapterId, arr);
+    }
+    for (const arr of map.values()) {
+      arr.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+    }
+    return map;
+  }, [data.scenes]);
+
   const chapter = data.chapters.find((item) => item.id === chapterId) ?? null;
   const selected = data.scenes.find((scene) => scene.id === selectedId) ?? null;
   const locations = data.worldviews.filter((entry) => entry.kind === "location");
@@ -759,6 +931,12 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
     );
     setSaveError(null);
     setLinksError(null);
+  }
+
+  function selectChapter(nextChapterId: string) {
+    setChapterId(nextChapterId);
+    setCreating(false);
+    setSelectedId(null);
   }
 
   function startCreate() {
@@ -845,8 +1023,15 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
     }
   }
 
+  const selectedIndex = chapterScenes.findIndex((scene) => scene.id === selectedId);
+  const prevScene = selectedIndex > 0 ? chapterScenes[selectedIndex - 1] : null;
+  const nextScene =
+    selectedIndex >= 0 && selectedIndex < chapterScenes.length - 1
+      ? chapterScenes[selectedIndex + 1]
+      : null;
+
   return (
-    <div className="novel-planning-root novel-scene-root">
+    <div className="novel-scb-root">
       {archived && <ArchivedSceneBanner />}
       {data.loadError && <LoadError message={data.loadError} onRetry={() => void data.reload()} />}
       {data.loading && <p className="novel-muted">加载场景规划…</p>}
@@ -862,64 +1047,238 @@ export function ScenePlanningPanel({ projectId, archived, onNotice }: CreativeMo
         />
       ) : (
         !data.loading && (
-          <div className="novel-scene-layout">
-            <section className="novel-scene-chapters">
+          <div className="novel-scb-layout">
+            <aside className="novel-scb-rail" aria-label="章节与场景列表">
+              <div className="novel-scb-rail-head">
+                <span className="novel-scb-rail-title">
+                  <BookOpen size={14} /> 章节列表
+                </span>
+                <button
+                  type="button"
+                  className="novel-btn"
+                  disabled={archived || saving}
+                  onClick={startCreate}
+                >
+                  <Plus size={13} /> 新建
+                </button>
+              </div>
+              <div className="novel-scb-search">
+                <Search size={14} />
+                <input
+                  className="novel-input"
+                  aria-label="搜索章节或场景"
+                  value={query}
+                  placeholder="搜索章节或场景…"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <div className="novel-scb-count">
+                <span>
+                  共 {data.chapters.length} 章 · {data.scenes.length} 个场景
+                </span>
+              </div>
               <Field label="选择章节">
                 <Select
                   ariaLabel="场景所属章节"
                   value={chapterId}
                   options={chapterOptions}
                   disabled={saving}
-                  onChange={(id) => {
-                    setChapterId(id);
-                    setCreating(false);
-                    setSelectedId(null);
-                  }}
+                  onChange={(id) => selectChapter(id)}
                 />
               </Field>
-              <p className="novel-meta">
+              <p className="novel-muted">
                 切换章节不会改写正文；章节已写内容：{chapter?.wordCount ?? 0} 字。
               </p>
-            </section>
-            <SceneList
-              scenes={chapterScenes}
-              selectedId={selectedId}
-              onSelect={selectScene}
-              onCreate={startCreate}
-              onMove={(scene, direction) => void moveScene(scene, direction)}
-              onDelete={setDeleteTarget}
-              archived={archived}
-              busy={saving}
-            />
-            {(selected || creating) && (
-              <SceneDetail
-                selected={selected}
-                creating={creating}
-                chapter={chapter}
-                draft={draft}
-                setDraft={setDraft}
+              <SceneTree
+                chapters={data.chapters}
+                volumes={data.volumes}
+                scenesByChapter={scenesByChapter}
+                chapterId={chapterId}
+                selectedId={selectedId}
+                query={query}
                 archived={archived}
-                saving={saving}
-                saveError={saveError}
-                onSave={() => void saveScene()}
-                onDelete={() => setDeleteTarget(selected)}
+                busy={saving}
+                onSelectChapter={selectChapter}
+                onSelectScene={selectScene}
+                onMove={(scene, direction) => void moveScene(scene, direction)}
+                onDelete={setDeleteTarget}
+              />
+            </aside>
+
+            <section className="novel-scb-main" aria-label="场景详情">
+              <div className="novel-scb-crumb">
+                <div className="novel-scb-crumb-path">
+                  <span>{chapter?.title ?? "未选择章节"}</span>
+                  <ChevronRight size={13} />
+                  <strong>{draft.title.trim() || "未命名场景"}</strong>
+                </div>
+                <div className="novel-scb-crumb-nav">
+                  <button
+                    type="button"
+                    className="novel-btn novel-btn-ghost"
+                    disabled={!prevScene}
+                    aria-label="上一个场景"
+                    onClick={() => prevScene && selectScene(prevScene)}
+                  >
+                    ← 上一个场景
+                  </button>
+                  <button
+                    type="button"
+                    className="novel-btn novel-btn-ghost"
+                    disabled={!nextScene}
+                    aria-label="下一个场景"
+                    onClick={() => nextScene && selectScene(nextScene)}
+                  >
+                    下一个场景 →
+                  </button>
+                </div>
+              </div>
+
+              <section className="novel-scb-hero">
+                <div className="novel-scb-cover" aria-hidden="true">
+                  <ImageIcon size={26} />
+                </div>
+                <div className="novel-scb-hero-main">
+                  <p className="novel-muted">{creating ? "新建场景" : "场景详情"}</p>
+                  <h2 className="novel-scb-hero-title">
+                    {creating ? "未命名场景" : selected?.title ?? "场景"}
+                  </h2>
+                  <div className="novel-scb-tags">
+                    <span className="novel-scb-tag is-accent">
+                      {SCENE_STATUS_LABELS[draft.status]}
+                    </span>
+                  </div>
+                  <p className="novel-scb-hero-summary">
+                    {draft.summary.trim() || <Placeholder />}
+                  </p>
+                </div>
+              </section>
+
+              <div className="novel-scb-tabs" role="tablist" aria-label="场景详情页签">
+                {[
+                  { id: "fields" as const, label: "场景信息" },
+                  { id: "links" as const, label: "关联" },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === item.id}
+                    className={`novel-scb-tab${tab === item.id ? " is-active" : ""}`}
+                    onClick={() => setTab(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              {saveError && (
+                <div className="novel-banner novel-banner-error" role="alert">
+                  {saveError}
+                </div>
+              )}
+              {linksError && (
+                <div className="novel-banner novel-banner-error" role="alert">
+                  {linksError}
+                </div>
+              )}
+
+              {chapterScenes.length === 0 && !creating ? (
+                <EmptyState
+                  title="本章没有场景规划"
+                  hint="可以直接写正文；场景是可选拆解，不会复制或覆盖正文。"
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn"
+                      disabled={archived || saving}
+                      onClick={startCreate}
+                    >
+                      新建场景
+                    </button>
+                  }
+                />
+              ) : tab === "fields" ? (
+                <>
+                  <SceneFields
+                    draft={draft}
+                    setDraft={setDraft}
+                    errors={validateSceneDraft(draft)}
+                    archived={archived}
+                    saving={saving}
+                    chapter={chapter}
+                    characters={data.characters}
+                    locations={locations}
+                  />
+                  <div className="novel-scb-actions">
+                    <button
+                      type="button"
+                      className="novel-btn"
+                      disabled={archived || saving || !draft.chapterId}
+                      onClick={() => void saveScene()}
+                    >
+                      {saving ? "保存中…" : creating ? "创建场景" : "保存场景"}
+                    </button>
+                    {selected && !creating && (
+                      <button type="button" className="novel-btn novel-btn-ghost" onClick={() => setTab("links")}>
+                        维护关联
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <SceneLinks
+                    selected={selected}
+                    draftLinks={links}
+                    setDraftLinks={setLinks}
+                    archived={archived}
+                    saving={saving || linksSaving}
+                    characters={data.characters}
+                    plotlines={data.plotlines}
+                    nodes={data.nodes}
+                    events={data.events}
+                  />
+                  {selected && (
+                    <div className="novel-scb-actions">
+                      <button
+                        type="button"
+                        className="novel-btn"
+                        disabled={archived || saving || linksSaving}
+                        onClick={() => void saveSceneLinks()}
+                      >
+                        {linksSaving ? "保存中…" : "保存关联"}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            <aside className="novel-scb-aside" aria-label="场景附属信息">
+              <SceneAside
+                selected={selected}
+                draft={draft}
                 links={links}
-                setLinks={setLinks}
-                linksSaving={linksSaving}
-                linksError={linksError}
-                saveLinks={saveSceneLinks}
+                events={data.events}
+                chapter={chapter}
                 characters={data.characters}
                 plotlines={data.plotlines}
                 nodes={data.nodes}
-                events={data.events}
-                locations={locations}
               />
-            )}
-            {!selected && !creating && chapterScenes.length > 0 && (
-              <aside className="novel-scene-detail novel-timeline-placeholder">
-                <p className="novel-muted">从左侧选择一个场景查看计划字段与关联。</p>
-              </aside>
-            )}
+              {selected && !creating && (
+                <div className="novel-scb-actions">
+                  <button
+                    type="button"
+                    className="novel-btn novel-btn-ghost is-danger"
+                    disabled={archived || saving}
+                    onClick={() => setDeleteTarget(selected)}
+                  >
+                    <Trash2 size={13} /> 删除场景
+                  </button>
+                </div>
+              )}
+            </aside>
           </div>
         )
       )}

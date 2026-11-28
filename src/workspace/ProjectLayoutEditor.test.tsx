@@ -128,6 +128,10 @@ describe("ProjectLayoutEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "隐藏 人物" }));
     fireEvent.click(screen.getByRole("button", { name: "隐藏 弧光" }));
     fireEvent.click(screen.getByRole("button", { name: "隐藏 世界观" }));
+    fireEvent.click(screen.getByRole("button", { name: "隐藏 地点" }));
+    for (const label of ["势力/组织", "物品/道具", "规则/能力", "历史事件", "关系总览"]) {
+      fireEvent.click(screen.getByRole("button", { name: `隐藏 ${label}` }));
+    }
     fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));

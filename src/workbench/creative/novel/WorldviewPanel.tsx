@@ -3,12 +3,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Box,
   CalendarDays,
   Compass,
   Globe2,
   MapPin,
   Package,
+  Pencil,
   Shield,
   Sparkles,
 } from "lucide-react";
@@ -16,12 +18,16 @@ import { EmptyState, Select, type SelectOption } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
+  novelCharacterList,
+  novelCharacterRelationList,
   novelWorldviewDelete,
   novelWorldviewList,
   novelWorldviewSave,
 } from "./ipc";
 import {
   WORLDVIEW_KIND_LABELS,
+  type NovelCharacter,
+  type NovelCharacterRelation,
   type NovelEntityRef,
   type NovelWorldviewEntry,
   type WorldviewDraft,
@@ -29,6 +35,13 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
+import type { SettingDetailProps } from "./settingDetailProps";
+import { FactionDetailView } from "./FactionDetailView";
+import { ItemDetailView } from "./ItemDetailView";
+import { AbilityDetailView } from "./AbilityDetailView";
+import { EventDetailView } from "./EventDetailView";
+import "./worldviewOverview.css";
+import "./locationDetail.css";
 
 const EMPTY_DRAFT: WorldviewDraft = {
   kind: "location",
@@ -59,22 +72,62 @@ const KIND_STAT_ICONS: Record<WorldviewKind, typeof MapPin> = {
 
 const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
 
+/**
+ * kind 入口语境下对用户显示的名词（地点 / 势力·组织 / 物品·道具 / 规则·能力 / 历史事件）。
+ * 世界观设定语境（无 kindContext）一律用「设定」，与既有文案逐字一致。
+ */
+const KIND_CONTEXT_NOUN: Record<WorldviewKind, string> = {
+  location: "地点",
+  faction: "势力/组织",
+  item: "物品",
+  ability: "规则/能力",
+  event: "历史事件",
+  custom: "自定义设定",
+};
+
 const KIND_FILTER_OPTIONS: SelectOption<KindFilter>[] = KIND_FILTERS.map((filter) => ({
   value: filter.value,
   label: filter.label,
 }));
 
-export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+interface WorldviewPanelProps extends CreativeModuleProps {
+  /**
+   * 地点入口语境（地点 tab 由壳层接线时传入）。缺省为世界观设定语境：既有统计卡、
+   * 类型筛选与「点选即编辑」的呈现零变化；地点语境下才渲染三栏地点骨架与只读详情。
+   * 保留该布尔入参是为了不动既有接线与 location 用例；新入口统一用 `kindContext`。
+   */
+  locationContext?: boolean;
+  /**
+   * kind 入口语境（2026-11-27）：固定只看一类条目，并渲染该类只读详情视图
+   * （location 走既有三栏骨架，faction/item/ability/event 走各自 DetailView）。
+   */
+  kindContext?: WorldviewKind;
+}
+
+export function WorldviewPanel({
+  projectId,
+  archived,
+  onNotice,
+  locationContext = false,
+  kindContext,
+}: WorldviewPanelProps) {
+  /** 入口锁定类型：kindContext 优先，locationContext 等价于 kindContext="location"。 */
+  const fixedKind: WorldviewKind | null = kindContext ?? (locationContext ? "location" : null);
+  const inKindContext = fixedKind !== null;
+  /** 语境名词：地点 / 势力/组织 / 物品 / 规则/能力 / 历史事件；世界观语境为「设定」。 */
+  const ctxNoun = fixedKind ? KIND_CONTEXT_NOUN[fixedKind] : "设定";
   const [entries, setEntries] = useState<NovelWorldviewEntry[]>([]);
   /** 全量条目数（由后端统计，不受类型/关键词筛选影响）。 */
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [kindFilter, setKindFilter] = useState<KindFilter>(fixedKind ?? "all");
   const [search, setSearch] = useState("");
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  /** 地点语境下：选中条目先展示只读详情骨架，点「编辑」才进入表单。 */
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<WorldviewDraft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -84,6 +137,16 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
   const [kindCounts, setKindCounts] = useState<Record<WorldviewKind, number> | null>(null);
   const [totalAll, setTotalAll] = useState<number | null>(null);
   const [countsError, setCountsError] = useState<string | null>(null);
+  /**
+   * 同项目全部世界观条目（六类混合）：kind 入口语境的详情视图用它做「同类条目」等
+   * 可核对展示。与 `entries`（受筛选影响）分开存放，避免筛选把关联数据一起清空。
+   */
+  const [allEntries, setAllEntries] = useState<NovelWorldviewEntry[]>([]);
+  /** kind 入口语境下的人物档案快照（势力成员派生用）；`charactersLoaded=false` = 未就绪或读取失败。 */
+  const [characters, setCharacters] = useState<NovelCharacter[]>([]);
+  const [charactersLoaded, setCharactersLoaded] = useState(false);
+  const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
+  const [relationsLoaded, setRelationsLoaded] = useState(false);
 
   const seqRef = useRef(0);
   const countsSeqRef = useRef(0);
@@ -98,9 +161,11 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
     const token = ++seqRef.current;
     setLoading(true);
     try {
+      // kind 入口语境只看锁定的一类；类型下拉在此语境下隐藏，筛选口径固定为入口类型。
+      const effectiveKind: KindFilter = fixedKind ?? kindFilter;
       const result = await novelWorldviewList(
         projectId,
-        kindFilter === "all" ? null : kindFilter,
+        effectiveKind === "all" ? null : effectiveKind,
         search.trim() || null,
       );
       if (token !== seqRef.current) return;
@@ -113,7 +178,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
     } finally {
       if (token === seqRef.current) setLoading(false);
     }
-  }, [projectId, kindFilter, search]);
+  }, [projectId, kindFilter, search, fixedKind]);
 
   const loadCounts = useCallback(async () => {
     const token = ++countsSeqRef.current;
@@ -133,6 +198,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
         if (entry.kind in next) next[entry.kind] += 1;
       }
       setKindCounts(next);
+      setAllEntries(result.entries ?? []);
       setTotalAll(typeof result.total === "number" ? result.total : (result.entries ?? []).length);
       setCountsError(null);
     } catch (error) {
@@ -150,9 +216,15 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
     setTotalAll(null);
     setCountsError(null);
     setEntryRefs([]);
+    setAllEntries([]);
+    setCharacters([]);
+    setCharactersLoaded(false);
+    setRelations([]);
+    setRelationsLoaded(false);
     return () => {
       countsSeqRef.current += 1;
       seqRef.current += 1;
+      kindCtxSeqRef.current += 1;
     };
   }, [projectId]);
 
@@ -164,8 +236,40 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
     void loadCounts();
   }, [loadCounts]);
 
+  /**
+   * kind 入口语境（非地点）下加载人物档案与人物关系：势力成员、可核对关系都靠它派生。
+   * 地点语境与世界观看语境不需要，避免多打两路 IPC。读取失败只降级为「暂未提供」，不阻断详情。
+   */
+  const kindCtxSeqRef = useRef(0);
+  const loadKindContextData = useCallback(async () => {
+    if (!inKindContext || fixedKind === null || fixedKind === "location") return;
+    const token = ++kindCtxSeqRef.current;
+    try {
+      const [charResult, relResult] = await Promise.all([
+        novelCharacterList(projectId, null),
+        novelCharacterRelationList(projectId, null),
+      ]);
+      if (token !== kindCtxSeqRef.current) return;
+      setCharacters(charResult.characters ?? []);
+      setCharactersLoaded(true);
+      setRelations(relResult.relations ?? []);
+      setRelationsLoaded(true);
+    } catch {
+      if (token !== kindCtxSeqRef.current) return;
+      setCharacters([]);
+      setCharactersLoaded(false);
+      setRelations([]);
+      setRelationsLoaded(false);
+    }
+  }, [projectId, inKindContext, fixedKind]);
+
+  useEffect(() => {
+    void loadKindContextData();
+  }, [loadKindContextData]);
+
   function selectEntry(entry: NovelWorldviewEntry) {
     setCreating(false);
+    setEditing(false);
     setSelectedId(entry.id);
     setDraft({
       kind: entry.kind,
@@ -180,6 +284,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
 
   function resetDetail(openForCreate: boolean) {
     setSelectedId(null);
+    setEditing(false);
     setCreating(openForCreate);
     setDraft(EMPTY_DRAFT);
     setSaveError(null);
@@ -192,11 +297,55 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
   }
 
   // 已选中/正在新建时不依赖列表里是否还能找到该条：筛选掉当前编辑项不应关闭表单。
-  const editorOpen = creating || selectedId !== null;
+  const editorOpen = creating || (inKindContext ? editing : selectedId !== null);
+  // kind 入口语境的只读详情骨架：选中且未在编辑/新建时展示。
+  const kindDetailOpen = inKindContext && selectedId !== null && !creating && !editing;
+
+  const currentEntry = entries.find((entry) => entry.id === selectedId) ?? null;
+  // 搜索筛选把当前条目过滤掉时，详情仍按草稿回显，不闪回空态。
+  const detailEntry: NovelWorldviewEntry | null =
+    currentEntry ??
+    (selectedId
+      ? {
+          id: selectedId,
+          projectId,
+          kind: draft.kind,
+          name: draft.name,
+          description: draft.description,
+          tags: draft.tags,
+          sortOrder: 0,
+          createdAt: "",
+          updatedAt: "",
+        }
+      : null);
+
+  const effectiveKind: KindFilter = fixedKind ?? kindFilter;
+
+  /**
+   * kind 入口语境（faction/item/ability/event）的详情入参：只透传真实数据，
+   * 人物/关系快照未就绪时以 `false` 交给视图自行降级为「暂未提供」。
+   */
+  const kindDetailProps: SettingDetailProps | null =
+    kindDetailOpen && detailEntry && fixedKind
+      ? {
+          entry: detailEntry,
+          entries: allEntries,
+          characters,
+          charactersLoaded,
+          relations,
+          relationsLoaded,
+          refs: entryRefs,
+          onRefsChange: setEntryRefs,
+          projectId,
+          archived,
+          onNotice,
+          onEdit: () => setEditing(true),
+        }
+      : null;
 
   // 列表五态：过滤（搜索或类型）生效时的空结果不能判定为「整个集合为空」。
   // 已有数据时保持列表可见（保存后刷新不闪回空态），失败提示由上方 LoadError 承担。
-  const filtering = search.trim() !== "" || kindFilter !== "all";
+  const filtering = search.trim() !== "" || effectiveKind !== "all";
   const listState: "loading" | "error" | "empty" | "filtered" | "ready" =
     entries.length > 0
       ? "ready"
@@ -211,20 +360,20 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
   async function saveEntry() {
     if (archived || saving) return;
     if (!draft.name.trim()) {
-      setSaveError("设定名称不能为空");
+      setSaveError(`${ctxNoun}名称不能为空`);
       return;
     }
     setSaving(true);
     setSaveError(null);
     try {
       const result = await novelWorldviewSave(projectId, draft, selectedId);
-      onNotice("ok", selectedId ? "设定已更新" : `已新建设定「${result.entry.name}」`);
+      onNotice("ok", selectedId ? `${ctxNoun}已更新` : `已新建${ctxNoun}「${result.entry.name}」`);
       await loadEntries();
       await loadCounts();
       selectEntry(result.entry);
     } catch (error) {
       setSaveError(errorText(error));
-      onNotice("error", `保存设定失败：${errorText(error)}`);
+      onNotice("error", `保存${ctxNoun}失败：${errorText(error)}`);
     } finally {
       setSaving(false);
     }
@@ -239,12 +388,12 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
     setSaving(true);
     try {
       await novelWorldviewDelete(selectedId);
-      onNotice("ok", "设定已删除");
+      onNotice("ok", `${ctxNoun}已删除`);
       resetDetail(false);
       await loadEntries();
       await loadCounts();
     } catch (error) {
-      onNotice("error", `删除设定失败：${errorText(error)}`);
+      onNotice("error", `删除${ctxNoun}失败：${errorText(error)}`);
     } finally {
       setSaving(false);
       setDeleteArmed(false);
@@ -253,21 +402,24 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
 
   return (
     <div className="novel-worldview-shell">
-      <div className="novel-worldview-stats" role="group" aria-label="世界观类型统计">
+      {!inKindContext && (
+      <div className="novel-wvo-stats" role="group" aria-label="世界观类型统计">
         <button
           type="button"
-          className="novel-world-stat"
+          className="novel-wvo-stat"
           data-active={kindFilter === "all" ? "true" : "false"}
           aria-pressed={kindFilter === "all"}
           onClick={() => setKindFilter("all")}
         >
-          <span className="novel-world-stat-icon" data-kind="all" aria-hidden="true">
-            <Globe2 size={17} />
+          <span className="novel-wvo-stat-icon novel-row-kind-icon" data-kind="all" aria-hidden="true">
+            <Globe2 size={16} />
           </span>
-          <span className="novel-world-stat-body">
-            <strong>{totalAll ?? (countsError ? "—" : "…")}</strong>
-            <span>世界观条目总数</span>
-            <small>全部类型</small>
+          <span className="novel-wvo-stat-label">
+            <span className="novel-wvo-stat-name">全部类型</span>
+            <span className="novel-wvo-stat-sub">世界观条目总数</span>
+          </span>
+          <span className="novel-wvo-stat-count">
+            {totalAll ?? (countsError ? "—" : "…")}
           </span>
         </button>
         {WORLDVIEW_KINDS.map((kind) => {
@@ -276,24 +428,29 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
             <button
               key={kind}
               type="button"
-              className="novel-world-stat"
+              className="novel-wvo-stat"
               data-active={kindFilter === kind ? "true" : "false"}
               aria-pressed={kindFilter === kind}
               onClick={() => setKindFilter(kind)}
             >
-              <span className="novel-world-stat-icon" data-kind={kind} aria-hidden="true">
-                <Icon size={17} />
+              <span className="novel-wvo-stat-icon novel-row-kind-icon" data-kind={kind} aria-hidden="true">
+                <Icon size={16} />
               </span>
-              <span className="novel-world-stat-body">
-                <strong>{kindCounts?.[kind] ?? (countsError ? "—" : "…")}</strong>
-                <span>{WORLDVIEW_KIND_LABELS[kind]}</span>
-                <small>{kindFilter === kind ? "当前筛选" : "点击筛选"}</small>
+              <span className="novel-wvo-stat-label">
+                <span className="novel-wvo-stat-name">{WORLDVIEW_KIND_LABELS[kind]}</span>
+                <span className="novel-wvo-stat-sub">
+                  {kindFilter === kind ? "当前筛选" : "点击筛选"}
+                </span>
+              </span>
+              <span className="novel-wvo-stat-count">
+                {kindCounts?.[kind] ?? (countsError ? "—" : "…")}
               </span>
             </button>
           );
         })}
       </div>
-      {countsError && (
+      )}
+      {!inKindContext && countsError && (
         <div className="novel-world-counts-error" role="alert">
           <span>类型统计读取失败：{countsError}</span>
           <button type="button" className="novel-btn-ghost" onClick={() => void loadCounts()}>
@@ -305,15 +462,15 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
       <div className="novel-split-root">
       <WorkspaceSplit
         id="novel-worldview"
-        sidebarLabel="世界观列表"
+        sidebarLabel={inKindContext ? `${ctxNoun}列表` : "世界观列表"}
         defaultWidth={280}
         minWidth={220}
         maxWidth={360}
         sidebar={
           <div className="novel-sidebar">
             <div className="novel-sidebar-head">
-              <span className="novel-eyebrow">设定</span>
-              <strong>世界观</strong>
+              <span className="novel-eyebrow">{ctxNoun}</span>
+              <strong>{inKindContext ? `${ctxNoun}管理` : "世界观"}</strong>
               <span className="novel-count">
                 {filtering ? `筛选 ${entries.length} / 共 ${total} 条` : `共 ${total} 条`}
               </span>
@@ -322,8 +479,8 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
               <input
                 type="search"
                 className="novel-input novel-search"
-                placeholder="搜索名称 / 描述 / 标签"
-                aria-label="搜索设定"
+                placeholder={`搜索${ctxNoun}（名称、关键词、标签…）`}
+                aria-label={`搜索${ctxNoun}`}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -333,10 +490,11 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                 disabled={archived}
                 onClick={startNew}
               >
-                新建设定
+                {`新建${ctxNoun}`}
               </button>
             </div>
-            {/* 类型筛选：紧凑单选下拉，替代会常驻横向滚动条的类型标签栏。 */}
+            {/* 类型筛选：紧凑单选下拉，替代会常驻横向滚动条的类型标签栏。地点语境固定只看地点。 */}
+            {!inKindContext && (
             <div className="novel-type-filter">
               <Select
                 value={kindFilter}
@@ -347,6 +505,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                 block
               />
             </div>
+            )}
 
             {loadError && <LoadError message={loadError} onRetry={() => void loadEntries()} />}
             {listState === "loading" && <p className="novel-muted">加载中…</p>}
@@ -374,6 +533,9 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                     {WORLDVIEW_KIND_LABELS[entry.kind]}
                     {entry.tags.length > 0 ? ` · ${entry.tags.join("、")}` : ""}
                   </span>
+                  {entry.description.trim() && (
+                    <span className="novel-wvo-row-excerpt">{entry.description.trim()}</span>
+                  )}
                 </span>
               </button>
             </li>
@@ -382,9 +544,15 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
             )}
             {listState === "empty" && (
               <div className="novel-empty-guide">
-                <p className="novel-empty-guide-title">还没有世界观设定</p>
+                <p className="novel-empty-guide-title">
+                  {inKindContext ? `还没有${ctxNoun}` : "还没有世界观设定"}
+                </p>
                 <p className="novel-empty-guide-hint">
-                  用上方「新建设定」创建第一条设定，集中记录地点、势力、事件、物品与规则。
+                  {inKindContext
+                    ? fixedKind === "location"
+                      ? "用上方「新建地点」创建第一条地点，记录故事发生的场所与场景。"
+                      : `用上方「新建${ctxNoun}」创建第一条${ctxNoun}条目，填写名称与描述即可。`
+                    : "用上方「新建设定」创建第一条设定，集中记录地点、势力、事件、物品与规则。"}
                 </p>
               </div>
             )}
@@ -392,8 +560,12 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
               <EmptyState
                 className="novel-empty-panel"
                 framed
-                title="没有匹配的设定"
-                hint="换个关键词或切换类型；搜索与类型筛选会同时生效。"
+                title={inKindContext ? `没有匹配的${ctxNoun}` : "没有匹配的设定"}
+                hint={
+                  inKindContext
+                    ? `换个关键词；搜索会在${ctxNoun}名称、关键词与标签中匹配。`
+                    : "换个关键词或切换类型；搜索与类型筛选会同时生效。"
+                }
                 action={
                   <button
                     type="button"
@@ -411,31 +583,190 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
           </div>
         }
       >
-        <div className="novel-detail" ref={detailRef}>
+        <div className="novel-detail novel-wvo-detail" ref={detailRef}>
         {archived && <ArchivedBanner />}
 
-        {!editorOpen && listState === "error" && (
-          <p className="novel-empty-note is-error">设定列表读取失败，请在左侧重试。</p>
-        )}
-
-        {!editorOpen && listState === "empty" && (
-          <p className="novel-empty-note">
-            还没有世界观设定。创建后会在这里显示完整描述与关联章节。
+        {!editorOpen && !kindDetailOpen && listState === "error" && (
+          <p className="novel-empty-note is-error">
+            {inKindContext ? `${ctxNoun}列表读取失败，请在左侧重试。` : "设定列表读取失败，请在左侧重试。"}
           </p>
         )}
 
-        {!editorOpen && listState === "filtered" && (
-          <p className="novel-empty-note">当前筛选没有匹配的设定，清空筛选后可从左侧选择查看。</p>
+        {!editorOpen && !kindDetailOpen && listState === "empty" && (
+          <p className="novel-empty-note">
+            {inKindContext
+              ? `还没有${ctxNoun}。创建后会在这里显示${ctxNoun}简介与关联章节。`
+              : "还没有世界观设定。创建后会在这里显示完整描述与关联章节。"}
+          </p>
         )}
 
-        {!editorOpen && listState === "ready" && (
+        {!editorOpen && !kindDetailOpen && listState === "filtered" && (
+          <p className="novel-empty-note">
+            {inKindContext
+              ? `当前筛选没有匹配的${ctxNoun}，清空搜索后可从左侧选择查看。`
+              : "当前筛选没有匹配的设定，清空筛选后可从左侧选择查看。"}
+          </p>
+        )}
+
+        {!editorOpen && !kindDetailOpen && listState === "ready" && (
           <EmptyState
             className="novel-empty-detail"
             icon={<Compass size={18} />}
-            title="选择一条设定"
-            hint="从左侧选择地点、势力或规则条目查看详情。"
+            title={inKindContext ? `选择一条${ctxNoun}` : "选择一条设定"}
+            hint={
+              inKindContext
+                ? `从左侧选择${ctxNoun}条目查看简介、标签与关联章节。`
+                : "从左侧选择地点、势力或规则条目查看详情。"
+            }
           />
         )}
+
+        {kindDetailOpen && detailEntry && fixedKind === "location" && (
+          <div className="novel-loc-layout">
+            <div className="novel-loc-main">
+              <header className="novel-loc-head">
+                <span
+                  className="novel-avatar-xl novel-row-kind-icon"
+                  data-kind={detailEntry.kind}
+                  aria-hidden="true"
+                >
+                  <MapPin size={20} />
+                </span>
+                <div className="novel-loc-head-id">
+                  <div className="novel-loc-title-row">
+                    <strong className="novel-loc-title">{detailEntry.name.trim() || "未命名地点"}</strong>
+                    <span className="novel-chip">{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</span>
+                  </div>
+                  <div className="novel-loc-meta">
+                    <span className="novel-loc-meta-item">
+                      <MapPin size={12} aria-hidden="true" />
+                      类型：{WORLDVIEW_KIND_LABELS[detailEntry.kind]}
+                    </span>
+                    <span className="novel-loc-meta-item">
+                      <BookOpen size={12} aria-hidden="true" />
+                      关联 {entryRefs.length} 章
+                    </span>
+                  </div>
+                </div>
+                {!archived && (
+                  <div className="novel-loc-actions">
+                    <button
+                      type="button"
+                      className="novel-btn-ghost"
+                      onClick={() => setEditing(true)}
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                      编辑
+                    </button>
+                  </div>
+                )}
+              </header>
+
+              <section className="novel-loc-card" aria-label="地点简介">
+                <header className="novel-loc-card-head">
+                  <h3 className="novel-loc-card-title">地点简介</h3>
+                </header>
+                {detailEntry.description.trim() ? (
+                  <p className="novel-loc-desc">{detailEntry.description.trim()}</p>
+                ) : (
+                  <p className="novel-loc-placeholder">暂未提供简介</p>
+                )}
+                <div className="novel-loc-tags">
+                  {detailEntry.tags.length > 0 ? (
+                    detailEntry.tags.map((tag) => (
+                      <span key={tag} className="novel-chip novel-chip-sm">
+                        {tag}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="novel-loc-placeholder">暂未设置标签</span>
+                  )}
+                </div>
+              </section>
+
+              <section className="novel-loc-card" aria-label="基础信息">
+                <header className="novel-loc-card-head">
+                  <h3 className="novel-loc-card-title">基础信息</h3>
+                </header>
+                <dl className="novel-loc-fields">
+                  <div className="novel-loc-field">
+                    <dt>正式名称</dt>
+                    <dd>{detailEntry.name.trim() || "暂未命名"}</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>类型</dt>
+                    <dd>{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>别名</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>所属地区</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>重要性</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>首次出现</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+
+            <aside className="novel-loc-rail">
+              <section className="novel-loc-card" aria-label="关联信息">
+                <header className="novel-loc-card-head">
+                  <h3 className="novel-loc-card-title">关联信息</h3>
+                </header>
+                <dl className="novel-loc-fields">
+                  <div className="novel-loc-field">
+                    <dt>所属势力</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>相关人物</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>相关事件</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                  <div className="novel-loc-field">
+                    <dt>相关规则</dt>
+                    <dd className="novel-loc-placeholder">暂未提供</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="novel-loc-card" aria-label="空间关系">
+                <header className="novel-loc-card-head">
+                  <h3 className="novel-loc-card-title">空间关系</h3>
+                </header>
+                <p className="novel-loc-placeholder">暂未提供空间关系数据</p>
+              </section>
+
+              <RefSection
+                projectId={projectId}
+                entityType="worldview"
+                entityId={selectedId}
+                disabled={archived}
+                onNotice={onNotice}
+                title="关联章节"
+                onRefsChange={setEntryRefs}
+              />
+            </aside>
+          </div>
+        )}
+
+        {/* kind 入口语境：按 kind 分派只读详情视图（location 走上方的既有三栏骨架）。 */}
+        {kindDetailProps && fixedKind === "faction" && <FactionDetailView {...kindDetailProps} />}
+        {kindDetailProps && fixedKind === "item" && <ItemDetailView {...kindDetailProps} />}
+        {kindDetailProps && fixedKind === "ability" && <AbilityDetailView {...kindDetailProps} />}
+        {kindDetailProps && fixedKind === "event" && <EventDetailView {...kindDetailProps} />}
 
         {editorOpen && (
           <>
@@ -448,8 +779,18 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                   })()}
                 </span>
                 <div className="novel-detail-title-group">
-                  <span className="novel-eyebrow">{creating ? "新建设定" : "设定条目"}</span>
-                  <strong className="novel-detail-title">{draft.name.trim() || "未命名设定"}</strong>
+                  <span className="novel-eyebrow">
+                    {creating
+                      ? inKindContext
+                        ? `新建${ctxNoun}`
+                        : "新建设定"
+                      : inKindContext
+                        ? `${ctxNoun}条目`
+                        : "设定条目"}
+                  </span>
+                  <strong className="novel-detail-title">
+                    {draft.name.trim() || (inKindContext ? `未命名${ctxNoun}` : "未命名设定")}
+                  </strong>
                   <span className="novel-detail-chips">
                     <span className="novel-chip">{WORLDVIEW_KIND_LABELS[draft.kind]}</span>
                     {draft.tags.slice(0, 3).map((tag) => (
@@ -464,7 +805,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
             </div>
             <div className="novel-form">
               <FormSection
-                title="设定内容"
+                title={inKindContext ? `${ctxNoun}内容` : "设定内容"}
                 description="类型与名称用于筛选与检索；描述区按写作需要自由组织。"
               >
                 <div className="novel-field-grid">
@@ -474,7 +815,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                       options={KIND_OPTIONS}
                       onChange={(value) => setDraft({ ...draft, kind: value })}
                       ariaLabel="设定类型"
-                      disabled={archived || saving}
+                      disabled={archived || saving || inKindContext}
                     />
                   </Field>
                   <Field label="名称" htmlFor="novel-world-name">
@@ -522,7 +863,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                   disabled={archived || saving}
                   onClick={() => void saveEntry()}
                 >
-                  {saving ? "保存中…" : "保存设定"}
+                  {saving ? "保存中…" : `保存${ctxNoun}`}
                 </button>
                 <button
                   type="button"
@@ -530,7 +871,7 @@ export function WorldviewPanel({ projectId, archived, onNotice }: CreativeModule
                   disabled={archived || saving || !selectedId}
                   onClick={() => void removeEntry()}
                 >
-                  {deleteArmed ? "再次点击确认删除" : "删除设定"}
+                  {deleteArmed ? "再次点击确认删除" : `删除${ctxNoun}`}
                 </button>
               </div>
             </div>

@@ -4,7 +4,7 @@
 //! 归档态所有写入口置灰并说明原因；失败可见 + 可重试；正文保存机制不受影响。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Link2, Tags, Users, Waypoints } from "lucide-react";
+import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { EmptyState, Select, type SelectOption } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
@@ -28,6 +28,8 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
+import { refChapterLabel } from "./chapterLabels";
+import "./charactersProfile.css";
 
 const EMPTY_DRAFT: CharacterDraft = {
   name: "",
@@ -197,10 +199,20 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     selectedIndex >= 0 && selectedIndex < characters.length - 1
       ? characters[selectedIndex + 1]
       : null;
-  const appearedChapters = useMemo(
-    () => new Set(entityRefs.map((ref) => ref.chapterId)).size,
-    [entityRefs],
-  );
+  // 首次出场：取出场记录中最早创建的一条；无记录时显示「未设置」，不编造章节。
+  const firstRef = useMemo(() => {
+    if (entityRefs.length === 0) return null;
+    return [...entityRefs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+  }, [entityRefs]);
+
+  // 副标题只拼接现有字段：阵营 / 别名；性别、年龄、年级本地无对应字段，不展示。
+  const subtitle = [draft.faction.trim(), draft.aliases.trim()].filter(Boolean).join(" · ");
+
+  // 首枚实心标签：优先第一个标签，否则回退人物状态；其余标签与状态走描边样式。
+  const primaryChipLabel = draft.tags[0] ?? CHARACTER_STATUS_LABELS[draft.status];
+  const showStatusOutline = draft.tags.length > 0;
+  // 右栏（关系 / 出场记录）仅在查看已保存人物时存在；新建态主区占满整行。
+  const railOpen = selectedId !== null && !creating;
 
   // 列表五态：过滤生效时的空结果与「整个集合为空」必须区分开。
   // 已有数据时保持列表可见（保存后刷新不闪回空态），失败提示由上方 LoadError 承担。
@@ -305,8 +317,14 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     .filter((character) => character.id !== selectedId)
     .map((character) => ({ value: character.id, label: character.name }));
 
+  // 列表副信息：前两个标签 + 阵营 / 别名，单行展示；无内容时回退占位文案。
+  const rowMeta = (character: NovelCharacter) =>
+    [character.tags.slice(0, 2).join(" · "), character.faction.trim() || character.aliases.trim()]
+      .filter(Boolean)
+      .join(" · ");
+
   return (
-    <div className="novel-split-root">
+    <div className="novel-split-root characters-profile">
       <WorkspaceSplit
         id="novel-characters"
         sidebarLabel="人物列表"
@@ -315,16 +333,15 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         maxWidth={360}
         sidebar={
           <div className="novel-sidebar">
-            <div className="novel-sidebar-head">
-              <span className="novel-eyebrow">设定</span>
-              <strong>人物</strong>
-              <span className="novel-count">{characters.length} 人</span>
+            <div className="novel-sidebar-head cp-sidebar-head">
+              <span className="cp-sidebar-title">全部人物</span>
+              <span className="novel-count cp-sidebar-count">{characters.length} 人</span>
             </div>
             <div className="novel-toolbar">
               <input
                 type="search"
                 className="novel-input novel-search"
-                placeholder="搜索姓名 / 别名 / 标签"
+                placeholder="搜索人物（名称、别名、标签…）"
                 aria-label="搜索人物"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -361,16 +378,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                       {CHARACTER_STATUS_LABELS[character.status]}
                     </span>
                   </span>
-                  <span className="novel-row-meta">
-                    {character.faction.trim() || character.aliases.trim() || "未填写阵营 / 别名"}
-                  </span>
-                  {character.tags.length > 0 && (
-                    <span className="novel-row-tags" aria-hidden="true">
-                      {character.tags.slice(0, 3).map((tag) => (
-                        <span key={tag}>{tag}</span>
-                      ))}
-                    </span>
-                  )}
+                  <span className="novel-row-meta">{rowMeta(character) || "未填写阵营 / 别名"}</span>
                 </span>
               </button>
             </li>
@@ -429,91 +437,56 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
         {editorOpen && (
           <>
-            <div className="novel-detail-head">
-              <div className="novel-detail-identity">
-                <span className="novel-avatar-xl" aria-hidden="true">
+            <div className="cp-detail-card">
+              <div className="novel-detail-head cp-detail-head">
+                <span className="novel-avatar-xl cp-avatar-xl" aria-hidden="true">
                   {draft.name.trim().slice(0, 1) || "?"}
                 </span>
-                <div className="novel-detail-title-group">
+                <div className="novel-detail-title-group cp-title-group">
                   <span className="novel-eyebrow">{creating ? "新建人物" : "人物档案"}</span>
                   <strong className="novel-detail-title">{draft.name.trim() || "未命名人物"}</strong>
-                  <span className="novel-detail-chips">
-                    <span className="novel-chip">{CHARACTER_STATUS_LABELS[draft.status]}</span>
+                  <span className="cp-subtitle">{subtitle || "未设置身份信息"}</span>
+                  <span className="novel-detail-chips cp-chips">
+                    <span className="novel-chip cp-chip-primary">{primaryChipLabel}</span>
+                    {showStatusOutline && (
+                      <span className="novel-chip">{CHARACTER_STATUS_LABELS[draft.status]}</span>
+                    )}
                     {draft.faction.trim() && <span className="novel-chip">{draft.faction.trim()}</span>}
-                    {draft.tags.slice(0, 2).map((tag) => (
+                    {draft.tags.slice(1, 3).map((tag) => (
                       <span key={tag} className="novel-chip novel-chip-sm">{tag}</span>
                     ))}
                   </span>
                 </div>
+                {!creating && (
+                  <div className="novel-detail-nav">
+                    <button
+                      type="button"
+                      className="novel-btn-icon"
+                      aria-label="上一个人物"
+                      disabled={!prevCharacter}
+                      onClick={() => prevCharacter && selectCharacter(prevCharacter)}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="novel-btn-icon"
+                      aria-label="下一个人物"
+                      disabled={!nextCharacter}
+                      onClick={() => nextCharacter && selectCharacter(nextCharacter)}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
               </div>
-              {!creating && (
-                <div className="novel-detail-nav">
-                  <button
-                    type="button"
-                    className="novel-btn-icon"
-                    aria-label="上一个人物"
-                    disabled={!prevCharacter}
-                    onClick={() => prevCharacter && selectCharacter(prevCharacter)}
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="novel-btn-icon"
-                    aria-label="下一个人物"
-                    disabled={!nextCharacter}
-                    onClick={() => nextCharacter && selectCharacter(nextCharacter)}
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
+              <blockquote className={`cp-quote${draft.intro.trim() ? "" : " is-empty"}`}>
+                <span className="cp-quote-text">{draft.intro.trim() || "暂无一句话简介"}</span>
+              </blockquote>
             </div>
 
-            {selectedId && !creating && (
-              <div className="novel-profile-metrics" aria-label="人物档案指标">
-                <div className="novel-profile-metric">
-                  <span className="novel-metric-symbol" data-tone="accent" aria-hidden="true">
-                    <Users size={16} />
-                  </span>
-                  <div>
-                    <strong>{appearedChapters} 章</strong>
-                    <span>出场章节</span>
-                    <small>{entityRefs.length > 0 ? `共 ${entityRefs.length} 条出场记录` : "尚未关联章节"}</small>
-                  </div>
-                </div>
-                <div className="novel-profile-metric">
-                  <span className="novel-metric-symbol" data-tone="violet" aria-hidden="true">
-                    <Waypoints size={16} />
-                  </span>
-                  <div>
-                    <strong>{relations.length} 条</strong>
-                    <span>人物关系</span>
-                    <small>双向可查，不复制档案</small>
-                  </div>
-                </div>
-                <div className="novel-profile-metric">
-                  <span className="novel-metric-symbol" data-tone="blue" aria-hidden="true">
-                    <Link2 size={16} />
-                  </span>
-                  <div>
-                    <strong>{entityRefs.length} 条</strong>
-                    <span>章节引用</span>
-                    <small>{appearedChapters > 0 ? `分布在 ${appearedChapters} 个章节` : "可在下方添加"}</small>
-                  </div>
-                </div>
-                <div className="novel-profile-metric">
-                  <span className="novel-metric-symbol" data-tone="green" aria-hidden="true">
-                    <Tags size={16} />
-                  </span>
-                  <div>
-                    <strong>{CHARACTER_STATUS_LABELS[draft.status]}</strong>
-                    <span>当前状态</span>
-                    <small>{draft.tags.length > 0 ? draft.tags.slice(0, 3).join(" · ") : "尚未添加标签"}</small>
-                  </div>
-                </div>
-              </div>
-            )}
+            <div className={`cp-body${railOpen ? "" : " is-single"}`}>
+              <div className="cp-main">
             <div className="novel-form novel-form--profile">
               <div className="novel-profile-sections">
                 <div className="novel-profile-wide">
@@ -569,6 +542,12 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                             onChange={(tags) => setDraft({ ...draft, tags })}
                           />
                         </Field>
+                      </div>
+                      <div className="novel-field-span cp-readonly-row">
+                        <span className="cp-readonly-label">首次出场</span>
+                        <span className="cp-readonly-value">
+                          {firstRef ? refChapterLabel(firstRef) : "未设置"}
+                        </span>
                       </div>
                     </div>
                   </FormSection>
@@ -670,9 +649,10 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 </button>
               </div>
             </div>
+              </div>
 
-            {selectedId && (
-              <>
+              {railOpen && (
+              <aside className="cp-rail">
                 <section className="novel-section" aria-label="人物关系">
               <header className="novel-section-head">
                 <h3 className="novel-section-title">人物关系</h3>
@@ -754,8 +734,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   title="出场章节"
                   onRefsChange={setEntityRefs}
                 />
-              </>
-            )}
+              </aside>
+              )}
+            </div>
           </>
         )}
         </div>

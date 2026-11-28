@@ -1175,161 +1175,37 @@ export default function ProjectWorkspacePanel({
   };
 
   /**
-   * 小说概览（2026-11-20）：真实统计 + 快捷操作 + 「项目信息与简介 / 写作事项 /
-   * 任务关联」三张紧凑卡片。计划中能力不再占用概览，统一收进项目设置的高级信息。
+   * 小说概览（2026-11-27，按效果图重构）：概览自身承载书籍 Hero、全书指标、
+   * 创作进度、卷章结构、最近编辑、下一步重点与快速操作；不再在下方重复
+   * 「项目信息 / 写作事项 / 任务关联」三张通用卡片。事项与关联仍由导航进入。
    */
   const renderNovelOverview = () => {
     if (!project) return null;
     return (
-      <>
-        <section className="ws-overview ws-overview-novel" aria-label="项目概览与快捷入口">
-          {project.rootPath && !project.rootExists && (
-            <div className="ws-state" data-tone="error">
-              工作目录不存在（登记仍保留，可在项目设置中重新指定）
-            </div>
-          )}
+      <section className="ws-overview ws-overview-novel" aria-label="小说工作空间概览">
+        {project.rootPath && !project.rootExists && (
+          <div className="ws-state" data-tone="error">
+            工作目录不存在（登记仍保留，可在项目设置中重新指定）
+          </div>
+        )}
 
-          {selectedId && (
-            <NovelOverviewSummary
-              projectId={selectedId}
-              projectName={project.name}
-              archived={project.status === "archived"}
-              onOpenManuscript={(chapterId) => {
-                // 先暂存目标章节，再走统一模块切换（沿用正文 flush 与布局保存）。
-                setPendingManuscriptChapterId(chapterId ?? null);
-                void switchModule("manuscript");
-              }}
-              onOpenModule={(moduleId) => void switchModule(moduleId)}
-            />
-          )}
-        </section>
-
-        {/* 小说项目先呈现章节/字数/目标，通用事项进度没有可算数据时只留一行说明，不抢视觉。 */}
-        <ProjectProgressCard
-          projectId={selectedId}
-          archived={project.status === "archived"}
-          variant="novel"
-        />
-
-        <div className="ws-overview-grid ui-adaptive-grid ws-overview-grid--natural">
-          <section className="ws-card ws-overview-card" aria-label="项目信息与简介">
-            <header className="ws-card-head">
-              <h3>项目信息</h3>
-              <span className="ws-badge ws-badge-soft">小说</span>
-            </header>
-            <div className="ws-fact-list">
-              <div className="ws-fact"><span>状态</span><strong>{project.status === "archived" ? "已归档" : "进行中"}</strong></div>
-              <div className="ws-fact">
-                <span>工作目录</span>
-                {project.rootPath ? (
-                  <span className="ws-path ws-path-clamp" data-tip={project.rootPath}>{project.rootPath}</span>
-                ) : (
-                  <strong>未设置</strong>
-                )}
-                {project.rootPath && project.rootExists && (
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn-quiet"
-                    aria-label="打开工作目录"
-                    onClick={() => void openFolder(project.rootPath)}
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                )}
-              </div>
-              <div className="ws-fact"><span>创建</span><strong>{formatLocalizedDateTime(project.createdAt)}</strong></div>
-              <div className="ws-fact"><span>最近更新</span><strong>{formatLocalizedDateTime(project.updatedAt)}</strong></div>
-            </div>
-            <div className="ws-note-block">
-              <span className="ws-note-label">项目简介</span>
-              {project.note ? (
-                <p className="ws-note-text">{project.note}</p>
-              ) : (
-                <p className="ws-meta">未填写项目简介；可在「项目设置」的备注里补充。</p>
-              )}
-            </div>
-          </section>
-
-          <section className="ws-card ws-overview-card" aria-label="写作事项">
-            <header className="ws-card-head">
-              <h3>写作事项</h3>
-              <span className="ws-card-actions">
-                <span className="ws-meta">{ctx.items.length} 项</span>
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-quiet"
-                  aria-label="打开写作事项"
-                  onClick={() => void switchModule("items")}
-                >
-                  打开
-                </button>
-              </span>
-            </header>
-            {ctx.status === "loading" ? (
-              <div className="ws-state" data-tone="muted"><Loader2 size={12} className="ws-spin" /> 正在加载…</div>
-            ) : ctx.items.length === 0 ? (
-              <div className="ws-overview-card-empty">
-                <p className="ws-meta">还没有写作事项。它用于记录章节、卷或线索的推进状态。</p>
-                <button type="button" className="ws-btn" onClick={() => void switchModule("items")}>
-                  <Plus size={12} /> 新增写作事项
-                </button>
-              </div>
-            ) : (
-              <ul className="ws-compact-list">
-                {ctx.items.slice(0, 5).map((it) => (
-                  <li key={it.id} className="ws-compact-row">
-                    <span className="ws-flex" title={it.title}>{it.title}</span>
-                    {it.stage && <span className="ws-badge">{it.stage}</span>}
-                    <span className="ws-badge">{ITEM_STATUS_LABEL[it.status] ?? it.status}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {ctx.items.length > 5 && (
-              <div className="ws-meta">仅显示前 5 项，共 {ctx.items.length} 项</div>
-            )}
-          </section>
-
-          <section className="ws-card ws-overview-card" aria-label="任务关联">
-            <header className="ws-card-head">
-              <h3>任务关联</h3>
-              <span className="ws-card-actions">
-                <span className="ws-meta">{ctx.links.length} 个</span>
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-quiet"
-                  aria-label="打开任务关联"
-                  onClick={() => void switchModule("links")}
-                >
-                  打开
-                </button>
-              </span>
-            </header>
-            {ctx.status === "loading" ? (
-              <div className="ws-state" data-tone="muted"><Loader2 size={12} className="ws-spin" /> 正在加载…</div>
-            ) : ctx.links.length === 0 ? (
-              <div className="ws-overview-card-empty">
-                <p className="ws-meta">还没有关联任务。关联只建立弱引用，不会复制或删除全局任务。</p>
-                <button type="button" className="ws-btn" onClick={() => void switchModule("links")}>
-                  <Link2 size={12} /> 关联任务
-                </button>
-              </div>
-            ) : (
-              <ul className="ws-compact-list">
-                {ctx.links.slice(0, 5).map((l) => (
-                  <li key={l.taskId} className="ws-compact-row">
-                    <span className="ws-flex" title={l.title}>{l.title}</span>
-                    <span className="ws-badge">{l.status}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {ctx.links.length > 5 && (
-              <div className="ws-meta">仅显示前 5 个，共 {ctx.links.length} 个</div>
-            )}
-          </section>
-        </div>
-      </>
+        {selectedId && (
+          <NovelOverviewSummary
+            projectId={selectedId}
+            projectName={project.name}
+            projectNote={project.note}
+            archived={project.status === "archived"}
+            items={ctx.items}
+            itemsStatus={ctx.status}
+            onOpenManuscript={(chapterId) => {
+              // 先暂存目标章节，再走统一模块切换（沿用正文 flush 与布局保存）。
+              setPendingManuscriptChapterId(chapterId ?? null);
+              void switchModule("manuscript");
+            }}
+            onOpenModule={(moduleId) => void switchModule(moduleId)}
+          />
+        )}
+      </section>
     );
   };
 

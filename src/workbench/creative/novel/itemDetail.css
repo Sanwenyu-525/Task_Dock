@@ -1,0 +1,290 @@
+/*! 小说工作空间 · 物品/道具详情视图（视觉校准，2026-11-27）。
+ *
+ * 范围：只承接 ItemDetailView（kind=item 只读详情态）的中栏 + 右栏骨架；
+ * 类名前缀 `novel-item-*`，不与 novel-loc-* / novel-wvo-* / novel-* 既有规则冲突。
+ *
+ * 数据口径：可见文本只来自 NovelWorldviewEntry（name/kind/description/tags）与
+ * novel_entity_ref 章节引用；原型中别名、当前状态、重要程度星级、持有与流转、
+ * 状态变化时间轴、核心意义、外观图集、相关人物/事件/地点/规则等本地无字段，
+ * 统一以「暂未提供」占位，不造数据、不放假色块。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token（--color-* / --surface-* / --text-* /
+ *   --border-* / --radius-* / --accent-*），不硬编码颜色/圆角/阴影，不写裸 z-index；
+ * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ *   窄容器下右栏落到主栏下方。
+ */
+
+/* ── 两栏骨架：中栏详情 + 右栏附属 ─────────────────────────────────── */
+
+.novel-item-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-item-main,
+.novel-item-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── 卡片基元 ────────────────────────────────────────────────────── */
+
+.novel-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-item-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-item-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-item-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+/* 本地无字段的占位文本：明确标注「暂未提供」，不渲染假数据。 */
+.novel-item-placeholder {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* ── 头部：封面占位 + 名称/元信息 + 动作 ──────────────────────────── */
+
+.novel-item-head {
+  flex-direction: row;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 方形封面占位：无图片资源，只放图标，不放假照片色块。 */
+.novel-item-cover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  color: var(--accent);
+}
+
+.novel-item-head-id {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.novel-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-item-title {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+.novel-item-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-item-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.novel-item-actions .novel-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── 标签行 ───────────────────────────────────────────────────────── */
+
+.novel-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ── 基础信息字段表 ───────────────────────────────────────────────── */
+
+.novel-item-fields {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 9px 12px;
+  margin: 0;
+  min-width: 0;
+}
+
+.novel-item-field {
+  display: contents;
+  min-width: 0;
+}
+
+.novel-item-field dt {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+.novel-item-field dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* ── 外观与细节图集占位：虚线框，不放任何图片/色块 ─────────────────── */
+
+.novel-item-placeholder-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  text-align: center;
+}
+
+/* ── 关联设定计数格 ───────────────────────────────────────────────── */
+
+.novel-item-relation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-item-relation-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.novel-item-relation-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ── 出场记录章节行 ───────────────────────────────────────────────── */
+
+.novel-item-chapter-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.novel-item-chapter-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.novel-item-chapter-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-item-chapter-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 窄容器降级：右栏落到主栏下方，单列堆叠 ────────────────────────── */
+
+@container ui-page (max-width: 980px) {
+  .novel-item-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-item-relation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

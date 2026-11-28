@@ -146,7 +146,8 @@ describe("CharactersPanel", () => {
     });
     expect(await screen.findByText(/挚友/)).toBeTruthy();
     // 出场章节显示「卷名 / 章名」，不再只显示章标题。
-    expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
+    // 同一章节标签同时出现在「首次出场」只读行与出场记录列表中，用 AllBy 断言至少一次。
+    expect((await screen.findAllByText("第一卷 / 第一章")).length).toBeGreaterThan(0);
     // 出现类型既有行内标签，也有新增区的下拉回显，这里只要求至少出现一次。
     expect(screen.getAllByText("实际出场").length).toBeGreaterThan(0);
   });

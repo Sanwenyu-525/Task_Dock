@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { WorldviewPanel } from "./WorldviewPanel";
+import type { NovelWorldviewEntry } from "./types";
 
 const base = {
   projectId: "p1",
@@ -82,6 +83,24 @@ const ref = {
   note: "",
   createdAt: "2026-11-16T09:00:00+00:00",
 };
+const school = {
+  id: "w3",
+  projectId: "p1",
+  kind: "location" as const,
+  name: "江城一中",
+  description: "重点中学，故事主要舞台",
+  tags: ["校园", "体育"],
+  sortOrder: 0,
+  createdAt: "2026-11-16T09:00:00+00:00",
+  updatedAt: "2026-11-16T09:00:00+00:00",
+};
+const locRef = {
+  ...ref,
+  id: "ref2",
+  entityId: "w3",
+  entityName: "江城一中",
+  entityKind: "location",
+};
 
 /** 页面上的「创建类入口」：空态下必须只剩 toolbar 那一个。 */
 function createEntries() {
@@ -98,6 +117,9 @@ beforeEach(() => {
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelWorldviewSave.mockResolvedValue({ entry: kingdom });
   api.novelWorldviewDelete.mockResolvedValue({ ok: true });
+  // kind 入口语境会读人物档案与人物关系；默认空快照，避免用例里出现未定义返回值。
+  api.novelCharacterList.mockResolvedValue({ characters: [] });
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
 });
 
 afterEach(() => cleanup());
@@ -113,7 +135,8 @@ describe("WorldviewPanel", () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue("艾尔王国")).toBeTruthy();
     });
-    expect(await screen.findByText("北部强权")).toBeTruthy();
+    // 描述同时出现在侧栏行摘要与详情编辑器；这里按表单控件取值，避免与摘要歧义。
+    expect(await screen.findByDisplayValue("北部强权")).toBeTruthy();
     expect(await screen.findByText("未分卷 / 第一章")).toBeTruthy();
   });
 
@@ -282,5 +305,149 @@ describe("WorldviewPanel", () => {
     const entries = createEntries();
     expect(entries).toHaveLength(1);
     expect(entries.filter((entry) => !(entry as HTMLButtonElement).disabled)).toHaveLength(0);
+  });
+});
+
+describe("WorldviewPanel · 地点语境（locationContext）", () => {
+  it("固定只请求地点类型，侧栏为地点管理，不渲染类型统计卡与类型下拉", async () => {
+    api.novelWorldviewList.mockResolvedValue({ entries: [school], total: 1 });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} locationContext />);
+
+    await screen.findByText("江城一中");
+    await waitFor(() => {
+      expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", "location", null);
+    });
+    expect(screen.getByText("地点管理")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "新建地点" })).toBeTruthy();
+    // 地点语境不展示跨类型统计卡与类型筛选下拉。
+    expect(screen.queryByRole("group", { name: "世界观类型统计" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "按类型筛选" })).toBeNull();
+  });
+
+  it("选中后展示只读骨架：真实字段回显，缺字段标注暂未提供，关联章节来自真实引用", async () => {
+    api.novelWorldviewList.mockResolvedValue({ entries: [school], total: 1 });
+    api.novelEntityRefList.mockResolvedValue({ refs: [locRef] });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} locationContext />);
+
+    await screen.findByText("江城一中");
+    screen.getByText("江城一中").click();
+
+    // 简介与标签来自现有字段（行摘要与骨架段落至少一处回显）。
+    expect((await screen.findAllByText("重点中学，故事主要舞台")).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("校园")).toBeTruthy();
+    expect(screen.getByText("体育")).toBeTruthy();
+
+    // 基础信息：正式名称 / 类型回显；别名、地区、重要性、首次出现无字段，占位说明。
+    expect(screen.getByText("正式名称")).toBeTruthy();
+    expect(screen.getByText("类型")).toBeTruthy();
+    expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
+
+    // 右栏：关联信息 / 空间关系占位；关联章节为真实引用。
+    expect(screen.getByText("关联信息")).toBeTruthy();
+    expect(screen.getByText("空间关系")).toBeTruthy();
+    expect(screen.getByText("暂未提供空间关系数据")).toBeTruthy();
+    expect(await screen.findByText("未分卷 / 第一章")).toBeTruthy();
+
+    // 不渲染假图集、假封面、假空间关系节点，也不直接进入编辑表单。
+    expect(screen.queryByText("地点图集")).toBeNull();
+    expect(screen.queryByText("空间关系简图")).toBeNull();
+    expect(screen.queryByLabelText("名称")).toBeNull();
+  });
+
+  it("骨架点「编辑」进入表单，类型下拉禁用，保存后回到只读骨架", async () => {
+    api.novelWorldviewList.mockResolvedValue({ entries: [school], total: 1 });
+    api.novelWorldviewSave.mockResolvedValue({ entry: school });
+    const onNotice = vi.fn();
+    render(<WorldviewPanel {...base} archived={false} onNotice={onNotice} locationContext />);
+
+    await screen.findByText("江城一中");
+    screen.getByText("江城一中").click();
+    await screen.findByText("重点中学，故事主要舞台");
+
+    screen.getByRole("button", { name: "编辑" }).click();
+    const nameInput = await screen.findByLabelText("名称");
+    expect((nameInput as HTMLInputElement).value).toBe("江城一中");
+    // 地点语境下类型锁定为地点，不可改成其它世界观类型。
+    const kindSelect = screen.getByRole("combobox", { name: "设定类型" });
+    expect((kindSelect as HTMLSelectElement).disabled).toBe(true);
+
+    screen.getByRole("button", { name: "保存地点" }).click();
+    await waitFor(() => {
+      expect(api.novelWorldviewSave).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ kind: "location", name: "江城一中" }),
+        "w3",
+      );
+    });
+
+    // 保存后回到只读骨架，表单输入不再保留。
+    await waitFor(() => expect(screen.queryByLabelText("名称")).toBeNull());
+    expect(await screen.findByText("地点简介")).toBeTruthy();
+  });
+
+  it("归档地点：不渲染编辑入口，新建地点按钮置灰", async () => {
+    api.novelWorldviewList.mockResolvedValue({ entries: [school], total: 1 });
+    render(<WorldviewPanel {...base} archived onNotice={vi.fn()} locationContext />);
+
+    await screen.findByText("江城一中");
+    screen.getByText("江城一中").click();
+    await screen.findByText("重点中学，故事主要舞台");
+
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "新建地点" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByText(/项目已归档/)).toBeTruthy();
+  });
+});
+
+describe("WorldviewPanel · kind 入口语境（2026-11-27 新增详情分派）", () => {
+  /**
+   * kind 入口语境的共同行为：不渲染跨类型统计卡与类型下拉、新建按钮按语境命名、
+   * 选中条目后先出只读详情（不含名称输入框），点「编辑」才进表单且类型锁定。
+   * 四个 kind 用同一套断言，确保 WorldviewPanel 的分派不是死链接。
+   */
+  async function assertKindContext(
+    kindContext: "faction" | "item" | "ability" | "event",
+    entry: NovelWorldviewEntry,
+    newLabel: string,
+  ) {
+    api.novelWorldviewList.mockResolvedValue({ entries: [entry], total: 1 });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} kindContext={kindContext} />);
+
+    await screen.findByText(entry.name);
+    expect(screen.getByRole("button", { name: newLabel })).toBeTruthy();
+    // 语境锁定时不展示跨类型统计卡与类型筛选下拉。
+    expect(screen.queryByRole("group", { name: "世界观类型统计" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "按类型筛选" })).toBeNull();
+
+    screen.getByText(entry.name).click();
+    // 只读详情：描述可见、编辑入口存在、没有直接进入表单。
+    // 编辑按钮的可访问名由各视图自带前缀（如「编辑规则/能力条目」），统一按 /编辑/ 匹配。
+    expect(await screen.findByText(entry.description)).toBeTruthy();
+    const editButton = await screen.findByRole("button", { name: /编辑/ });
+    expect(screen.queryByLabelText("名称")).toBeNull();
+
+    fireEvent.click(editButton);
+    expect(await screen.findByLabelText("名称")).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "设定类型" }) as HTMLSelectElement).disabled).toBe(
+      true,
+    );
+  }
+
+  it("势力/组织语境分派并锁定类型", async () => {
+    await assertKindContext("faction", kingdom, "新建势力/组织");
+  });
+
+  it("物品/道具语境分派并锁定类型", async () => {
+    await assertKindContext("item", sword, "新建物品");
+  });
+
+  it("规则/能力语境分派并锁定类型", async () => {
+    await assertKindContext("ability", { ...kingdom, id: "w4", kind: "ability" as const, name: "灰烬法则", description: "力量来源" }, "新建规则/能力");
+  });
+
+  it("历史事件语境分派并锁定类型", async () => {
+    await assertKindContext("event", { ...kingdom, id: "w5", kind: "event" as const, name: "灰烬之战", description: "旧帝国覆灭" }, "新建历史事件");
   });
 });

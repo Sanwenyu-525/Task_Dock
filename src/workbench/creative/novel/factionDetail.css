@@ -1,0 +1,321 @@
+/*! 小说工作空间 · 势力/组织详情视图（视觉校准，2026-11-27）。
+ *
+ * 范围：FactionDetailView 只读详情骨架（中栏头部/基础信息/组织简介/成员/近期动态，
+ * 右栏组织关系图/关联内容）。章节引用复用共享 RefSection，本文件不重复其样式。
+ *
+ * 数据口径：可见文本只来自 NovelWorldviewEntry（name/kind/description/tags）、
+ * characters[].faction 精确匹配派生的成员、refs 章节引用；原型中简称、所属机构、
+ * 成立时间、重要性、当前状态、核心特征、近期动态、势力间关系、地点/事件/规则/物品
+ * 关联、组织架构、头像图集等本地无字段，统一「暂未提供」占位，不造数据。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token（--color-* / --surface-* / --text-* /
+ *   --border-* / --radius-* / --accent-*），不写第二套色板，不硬编码颜色/圆角/阴影；
+ * - 前缀 novel-faction-*，不与 novel-loc-* / novel-wvo-* / novel-* 既有规则冲突；
+ * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ *   窄容器右栏落到主栏下方。
+ */
+
+/* ── 两栏骨架：中栏详情 + 右栏关联 ─────────────────────────────────── */
+
+.novel-faction-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-faction-main,
+.novel-faction-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── 卡片 ─────────────────────────────────────────────────────────── */
+
+.novel-faction-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-faction-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-faction-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.novel-faction-hint {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-faction-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+/* 本地无字段的占位行：明确标注「暂未提供」，不渲染假数据。 */
+.novel-faction-placeholder {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* ── 详情头部：封面占位 + 名称/元信息 + 动作 ────────────────────────── */
+
+.novel-faction-head {
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 方形封面占位：本地无头像/图集字段，只放语义色块 + 势力图标，不放假图片。 */
+.novel-faction-cover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(
+      circle at 30% 20%,
+      color-mix(in srgb, var(--accent-soft) 90%, transparent),
+      transparent 70%
+    ),
+    color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
+  color: var(--accent);
+}
+
+.novel-faction-head-id {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.novel-faction-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-faction-title {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-faction-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+.novel-faction-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.novel-faction-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.novel-faction-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.novel-faction-actions .novel-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── 基础信息字段表 ────────────────────────────────────────────────── */
+
+.novel-faction-fields {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 9px 12px;
+  margin: 0;
+  min-width: 0;
+}
+
+.novel-faction-field {
+  display: contents;
+  min-width: 0;
+}
+
+.novel-faction-field dt {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+.novel-faction-field dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* ── 组织简介 · 核心特征小节 ────────────────────────────────────────── */
+
+.novel-faction-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.novel-faction-sub-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+/* ── 成员头像卡 ────────────────────────────────────────────────────── */
+
+.novel-faction-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.novel-faction-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 88px;
+  min-width: 0;
+}
+
+.novel-faction-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface-raised));
+  color: var(--accent);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.novel-faction-member-name {
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-primary);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-faction-member-alias {
+  max-width: 100%;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 右栏关联内容计数格 ────────────────────────────────────────────── */
+
+.novel-faction-count-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.novel-faction-count-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-faction-count-row:last-child {
+  border-bottom: none;
+}
+
+.novel-faction-count-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+}
+
+.novel-faction-count-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.novel-faction-count-value {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* ── 窄容器降级：右栏落到主栏下方，单列堆叠 ────────────────────────── */
+
+@container ui-page (max-width: 980px) {
+  .novel-faction-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
