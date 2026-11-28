@@ -45,6 +45,8 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ),
     ("comic.prompt.list", "taskdock_comic_list_prompts"),
     ("comic.prompt.get", "taskdock_comic_get_prompt_version"),
+    ("comic.skill.list", "taskdock_comic_list_skill_snapshots"),
+    ("comic.skill.get", "taskdock_comic_get_skill_snapshot"),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
     (
@@ -257,6 +259,17 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 "prompt_version_id": str_prop("提示词版本 ID（不可变版本）", 128),
             }),
             &["project_id", "prompt_version_id"],
+        ),
+        "comic.skill.list" => (
+            list_props(json!({"skill_id": str_prop("只返回指定来源 Skill 的快照", 128)})),
+            &["project_id"],
+        ),
+        "comic.skill.get" => (
+            json!({
+                "project_id": project_prop(),
+                "snapshot_id": str_prop("Skill 快照 ID（不可变快照）", 128),
+            }),
+            &["project_id", "snapshot_id"],
         ),
         "comic.shot.list" => (
             list_props(json!({"episode_id": str_prop("只返回指定剧集的分镜", 128)})),
@@ -726,6 +739,29 @@ pub(crate) fn call(
                 let id = need(args, "prompt_version_id")?;
                 (
                     serde_json::to_value(comic::get_prompt(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                    )?)?,
+                    id,
+                )
+            }
+            "comic.skill.list" => {
+                let (items, page) = comic::list_skill_snapshots(
+                    db,
+                    &principal,
+                    &raw_project,
+                    arg_str(args, "skill_id"),
+                    opt_i64(args, "limit"),
+                    opt_i64(args, "offset"),
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            }
+            "comic.skill.get" => {
+                let id = need(args, "snapshot_id")?;
+                (
+                    serde_json::to_value(comic::get_skill_snapshot(
                         db,
                         &principal,
                         &raw_project,

@@ -128,6 +128,8 @@ pub(crate) fn handle(
             | ("PUT", ["projects", _, "comic", "episodes", _, "script"])
             | ("GET", ["projects", _, "comic", "prompts"])
             | ("GET", ["projects", _, "comic", "prompts", _])
+            | ("GET", ["projects", _, "comic", "skill-snapshots"])
+            | ("GET", ["projects", _, "comic", "skill-snapshots", _])
             | ("GET", ["projects", _, "comic", "shots"])
             | ("PUT", ["projects", _, "comic", "shots", _])
             | ("GET", ["projects", _, "comic", "media-versions"])
@@ -370,6 +372,26 @@ pub(crate) fn handle(
                     principal,
                     raw_project,
                     prompt_version,
+                )?)?,
+                None,
+            ),
+            ("GET", ["projects", _, "comic", "skill-snapshots"]) => {
+                let (items, page) = comic::list_skill_snapshots(
+                    db,
+                    principal,
+                    raw_project,
+                    q(query, "skillId"),
+                    limit,
+                    offset,
+                )?;
+                (serde_json::to_value(items)?, Some(page))
+            }
+            ("GET", ["projects", _, "comic", "skill-snapshots", snapshot]) => (
+                serde_json::to_value(comic::get_skill_snapshot(
+                    db,
+                    principal,
+                    raw_project,
+                    snapshot,
                 )?)?,
                 None,
             ),

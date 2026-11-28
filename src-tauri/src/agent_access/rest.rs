@@ -150,6 +150,16 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "/api/v1/projects/{id}/comic/prompts/{promptVersionId}",
         "漫剧提示词版本正文",
     ),
+    (
+        "GET",
+        "/api/v1/projects/{id}/comic/skill-snapshots",
+        "漫剧 Skill 快照列表",
+    ),
+    (
+        "GET",
+        "/api/v1/projects/{id}/comic/skill-snapshots/{snapshotId}",
+        "漫剧 Skill 快照正文",
+    ),
     ("GET", "/api/v1/projects/{id}/comic/shots", "漫剧镜头列表"),
     ("PUT", "/api/v1/projects/{id}/comic/shots/{shotId}", "受控更新漫剧分镜"),
     ("GET", "/api/v1/projects/{id}/comic/media-versions", "漫剧素材版本列表"),
