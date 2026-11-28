@@ -653,3 +653,45 @@ RESIZABLE 时加 THICKFRAME；其 `WM_NCCALCSIZE` 返回 0 使客户区=整窗�
 - 限制：仅 125% DPI 与单显示器；100/150/200%、多显示器与小工作区钳制仍由单测覆盖，
   不声称真机全 DPI 通过。
 
+## 13. 2026-11-28：菜单显示幂等（重复右键不二次显示、不重播动画）
+
+**现象**：托盘右键在个别时序下表现为菜单重复显示 / 入场动画重播。排查确认托盘图标与
+右键入口各只有一个（无重复创建、无第二套事件处理），但后端与前端各有一处结构性缺陷；
+不做 CSS 禁用动画、不加固定时长防抖来掩盖。
+
+**根因**（`src-tauri/src/context_menu.rs` / `src/context-menu/ContextMenuApp.tsx`）：
+
+1. `show_target()` 对**每次请求**都完整执行 `show()` + `set_focus()` + `emit(SHOW_EVENT)`，
+   没有「窗口是否已显示」的判定 —— 右键事件被重复投递就会完整重跑一次显示流程。
+2. 前端用 `document.visibilityState === "visible" && showTickRef > 0` 反推「是否已显示」，
+   再用 `key={showTick}` 重挂载决定是否播动画。WebView2 在 `hide()` 后的可见性上报
+   不稳定（可能长期保持 `"visible"`），这条启发式既会让重复请求重播，也会让真正的
+   重开不再播。
+
+**修复**：显示状态收敛为后端一次性决策（`MenuShowState` + `decide_show()` 纯函数），
+前端只消费 `first_show`。
+
+| 场景 | 后端裁决 | 行为 |
+|---|---|---|
+| 隐藏 → 右键 | `First { seq: seq+1 }` | 完整显示流程；载荷 `first_show=true`，前端重挂载并播一次动画 |
+| 已显示 → 再次右键（同锚点同变体） | `Coalesced` | 取消未决失焦关闭、必要时取回焦点；**不 `show` / 不 `set_position` / 不 `emit`**，不重播 |
+| 已显示 → 锚点或变体变化 | `Reposition` | 重算尺寸与位置后 `show()`；载荷 `first_show=false`，只换内容/位置不重播 |
+| 失焦 | 既有路径 | 160ms `BLUR_TOKEN` 延迟关闭；关闭途中再次右键由 `cancel_pending_blur_close()` 取消 |
+| 状态对齐 | — | `visible = 自维护状态 && win.is_visible()`；`hide()` / 延迟关闭 / `Destroyed` 都回写 `visible=false` |
+
+- 事件载荷 `context-menu-show` 扩展为 `{ variant, seq, first_show }`（只增字段）：
+  `seq` 只在「隐藏 → 显示」递增，前端对同 `seq` 的首帧事件再兜一层去重（只播一次）。
+- 日志直接给出三种裁决（`右键菜单：首次显示（播放入场动画）` / `已显示，仅重定位（不重放动画）` /
+  `合并重复显示请求（保持显示，不重放动画）`），运行时能区分「重复投递」与「重开」。
+- 动画是否重播由状态机决定，不由时间窗口猜测；CSS 保持原样。
+
+**测试**：`cargo test --lib context_menu` 新增 `hidden_menu_shows_and_bumps_seq`、
+`visible_menu_coalesces_duplicate_show_requests`、`visible_menu_repositions_without_replaying_animation`、
+`same_anchor_tolerates_subpixel_jitter`、`tab_target_compares_rect_and_edge`；
+`npx vitest run src/context-menu` 新增 5 条「入场动画去重」用例（首帧重挂载并重新 fit、
+重复请求不重挂载、同 `seq` 重复投递只播一次、`seq` 递增重开重播、变体切换只换条目不重挂载）。
+
+**真机验收（待执行）**：`tmp/acceptance/context-menu-show-idempotent/` —— 100/125/150/200% DPI
+各连续快速右键 10 次（始终只有一个 `context-menu` 窗口、动画每次打开只播一次）；失焦关闭途中
+再次右键不闪烁；菜单失焦仍正常延迟关闭；按三种裁决日志逐条核对。
+

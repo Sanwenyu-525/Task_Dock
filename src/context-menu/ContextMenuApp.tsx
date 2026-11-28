@@ -8,6 +8,9 @@
 //!   Esc/Tab 关闭 —— 与主窗 DropdownMenu 基元同一套交互约定；
 //! - **尺寸**：显示后把实测内容尺寸回传 fit_context_menu，后端收放窗口
 //!   并按锚点重新定位；尺寸稳定后重复 show 不再触发 resize。
+//! - **入场动画**：只由后端 `context-menu-show { first_show }` 决定 ——
+//!   `first_show=true`（隐藏 → 显示）才重挂载播放一次；已显示状态下的
+//!   重复请求/重定位不重放，不用 `document.visibilityState` 反推窗口状态。
 //!
 //! 性能：无轮询、无常驻动画循环；所有监听经 SubscriptionScope 释放，
 //! fit 测量仅在 show 后执行一次（rAF 内读取，避免布局抖动）。
@@ -35,15 +38,31 @@ import { t } from "../i18n";
 
 const SHOW_EVENT = "context-menu-show";
 
-/** show 事件载荷：变体由后端决定（托盘 = tray，极简标签 = tab）。 */
+/** show 事件载荷：变体与「是否首帧」都由后端显示状态机决定。 */
 interface ShowPayload {
   variant?: string;
+  /** 显示序号：只在「隐藏 → 显示」递增，重复请求保持同值。 */
+  seq?: number;
+  /** 是否「从隐藏到显示」的首帧：只有它为 true 才重放入场动画。 */
+  first_show?: boolean;
 }
 
-function readVariant(payload: unknown): MenuVariant {
-  return payload && typeof payload === "object" && (payload as ShowPayload).variant === "tab"
-    ? "tab"
-    : "tray";
+interface ShowSignal {
+  variant: MenuVariant;
+  /** 后端明确给出的首帧标记；载荷缺字段（旧后端）时为 null。 */
+  firstShow: boolean | null;
+  /** 后端显示序号；缺失时为 null。 */
+  seq: number | null;
+}
+
+function readShowPayload(payload: unknown): ShowSignal {
+  const p =
+    payload && typeof payload === "object" ? (payload as ShowPayload) : null;
+  return {
+    variant: p?.variant === "tab" ? "tab" : "tray",
+    firstShow: typeof p?.first_show === "boolean" ? p.first_show : null,
+    seq: typeof p?.seq === "number" && Number.isFinite(p.seq) ? p.seq : null,
+  };
 }
 
 /** context_menu_action 的返回：成功带最新快照，失败带可读原因（后端权威状态）。 */
@@ -77,8 +96,10 @@ export default function ContextMenuApp() {
       !!window.matchMedia?.("(prefers-color-scheme: dark)").matches,
   );
   const menuRef = useRef<HTMLDivElement>(null);
-  // showTick 的镜像：SHOW_EVENT 里需要读取当前值决定是否重放入场动画
+  // showTick 的镜像：SHOW_EVENT 里需要读取当前值（旧载荷的兼容启发式）
   const showTickRef = useRef(0);
+  // 已消费的后端显示序号：同一 seq 的首帧事件被重复投递时也只播一次（兜底）
+  const lastSeqRef = useRef<number | null>(null);
   // 焦点重定位信号：重开/重定位时都把键盘焦点拉回勾选项
   const [focusTick, setFocusTick] = useState(0);
 
@@ -150,21 +171,28 @@ export default function ContextMenuApp() {
     scope.add(
       listen(SHOW_EVENT, (event) => {
         // 变体先落定：同一次显示里的条目、键盘表、初始焦点都按它取。
-        const nextVariant = readVariant(event.payload);
-        setVariant(nextVariant);
+        const signal = readShowPayload(event.payload);
+        setVariant(signal.variant);
         // 重开/重定位时清掉上一轮失败反馈：失败反馈有 2.5s 自动消失窗口，
         // 若在窗口内重开菜单，残留的旧错误会闪现误导用户。
         if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
         feedbackTimer.current = null;
         setFeedback(null);
-        // 仅「从隐藏到显示」才重放入场动画；已打开时的再次右键只更新
-        // 快照与焦点（统一重定位策略），不重挂载 —— 否则连续右键会闪。
-        const alreadyShown =
-          document.visibilityState === "visible" && showTickRef.current > 0;
-        if (!alreadyShown) setShowTick((t) => t + 1);
+        // 入场动画以**后端显示状态机**为准：只有 first_show=true（从隐藏到显示）
+        // 才重挂载播放一次；已显示状态下的重复请求 / 仅重定位不重挂载。
+        // 不再用 document.visibilityState 反推 —— WebView2 在 hide() 后的
+        // 可见性上报不稳定，会让「第二次打开不播」或「重复请求重播」互相串味。
+        // 载荷缺字段（旧后端）时退回可见性启发式，保证兼容。
+        const firstShow =
+          signal.firstShow ??
+          (showTickRef.current === 0 || document.visibilityState !== "visible");
+        if (firstShow && (signal.seq === null || signal.seq !== lastSeqRef.current)) {
+          if (signal.seq !== null) lastSeqRef.current = signal.seq;
+          setShowTick((t) => t + 1);
+        }
         setFocusTick((t) => t + 1);
         // 先刷新快照再定初始焦点：优先落在勾选项上（tab 变体无勾选，恒第一项）
-        void refresh().then((s) => setActiveIndex(initialActiveIndex(s, nextVariant)));
+        void refresh().then((s) => setActiveIndex(initialActiveIndex(s, signal.variant)));
       }),
     );
     scope.add(

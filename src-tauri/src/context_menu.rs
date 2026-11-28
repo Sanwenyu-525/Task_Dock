@@ -24,6 +24,13 @@
 //!   **前台切换钩子**（EVENT_SYSTEM_FOREGROUND：点击桌面/其他应用时即使弹窗
 //!   从未获得焦点也能收到通知，事件驱动、无轮询）。所有路径都经
 //!   BLUR_TOKEN 延迟合并：右键重开时 show 取消未决关闭，不闪烁。
+//! - **显示幂等**（2026-11-28）：`show_target` 由后端显示状态机裁决，不再「来一次
+//!   事件就完整显示一次」——隐藏 → 显示 = `First`（`seq` 递增，载荷 `first_show=true`，
+//!   前端据此只播放一次入场动画）；已显示且锚点/变体未变 = `Coalesced`（合并重复
+//!   请求：不 show / 不 set_position / 不 emit）；已显示但锚点或变体变了 =
+//!   `Reposition`（只重定位，`first_show=false` 不重放动画）。托盘右键被重复投递时
+//!   因此既不会二次显示，也不会二次播动画。前端不再用 `document.visibilityState`
+//!   猜「是不是已经显示」，显示状态只有一个权威来源（本文件）。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Ordering};
@@ -60,6 +67,12 @@ static NEXT_TAB_ACTION_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct ShowPayload {
     pub variant: &'static str,
+    /// 显示序号：只在「隐藏 → 显示」时递增；重复请求保持同值。
+    /// 前端据此对「同一帧事件被重复投递」再兜一层（同一 seq 只播一次动画）。
+    pub seq: u64,
+    /// 本次是否为「从隐藏到显示」的首帧：`true` 才重放一次入场动画。
+    /// 已显示状态下的重复请求（重新聚焦/重定位）恒为 `false`。
+    pub first_show: bool,
 }
 
 /// 下发给主窗的动作请求：`id` 必须随结果原样带回。
@@ -206,6 +219,8 @@ impl Target {
 
 /// 最近一次显示的目标（屏幕物理坐标）。
 static TARGET: Mutex<Target> = Mutex::new(Target::Anchor(0.0, 0.0));
+/// 菜单显示状态的唯一权威来源（`visible` 表示窗口处于「已显示」状态）。
+static SHOW_STATE: Mutex<MenuShowState> = Mutex::new(MenuShowState::INITIAL);
 /// 菜单内容的**自然高度**（逻辑像素，由前端按 scrollHeight 实测回传）。
 /// 与「实际写入窗口的高度」分开：小屏被工作区裁剪时自然高度保持不变，
 /// 回到大屏后可直接恢复，不会被裁剪值反向污染。
@@ -333,6 +348,85 @@ fn current_target() -> Target {
     *TARGET.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+// ── 显示状态机（纯函数，可单测）──────────────────────────────
+//
+// 背景（2026-11-28）：旧 `show_target` 收到一次事件就完整执行
+// show + set_focus + emit，没有任何「已经在显示」的判定；前端再用
+// `document.visibilityState` 反推是否首次显示。两处都不够可靠：
+// 托盘右键被重复投递时窗口会二次显示/二次播动画，而 WebView2 在
+// `hide()` 后的可见性上报并不稳定（可能永远 "visible"，导致再也不会播动画）。
+// 因此把「该不该显示」收敛为后端一次纯决策，前端只消费 `first_show`。
+
+/// 菜单显示状态：`seq` 只在「隐藏 → 显示」递增，`variant` 记录当前变体。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MenuShowState {
+    visible: bool,
+    seq: u64,
+    variant: &'static str,
+}
+
+impl MenuShowState {
+    const INITIAL: Self = Self {
+        visible: false,
+        seq: 0,
+        variant: "tray",
+    };
+}
+
+/// 一次显示请求的裁决结果。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ShowDecision {
+    /// 隐藏 → 显示：完整显示流程，前端播放一次入场动画（`seq` 递增）。
+    First { seq: u64 },
+    /// 已显示但锚点/变体变化：只重定位并由工作区收放高度，不重放动画。
+    Reposition,
+    /// 已显示且目标未变：合并重复请求，不改几何、不再发 show 事件。
+    Coalesced,
+}
+
+fn decide_show(state: MenuShowState, target_changed: bool) -> ShowDecision {
+    if !state.visible {
+        ShowDecision::First {
+            seq: state.seq.saturating_add(1),
+        }
+    } else if target_changed {
+        ShowDecision::Reposition
+    } else {
+        ShowDecision::Coalesced
+    }
+}
+
+/// 同一目标判定：物理像素差 <0.5 视为同一点（吸收托盘 rect 浮点/取整抖动）。
+fn same_target(a: Target, b: Target) -> bool {
+    const EPS: f64 = 0.5;
+    match (a, b) {
+        (Target::Anchor(ax, ay), Target::Anchor(bx, by)) => {
+            (ax - bx).abs() <= EPS && (ay - by).abs() <= EPS
+        }
+        (Target::Tab { tab: t1, edge: e1 }, Target::Tab { tab: t2, edge: e2 }) => {
+            e1 == e2 && t1.x == t2.x && t1.y == t2.y && t1.w == t2.w && t1.h == t2.h
+        }
+        _ => false,
+    }
+}
+
+/// 成功 show 之后写回「已显示」；`seq` 沿用本次裁决值，重复请求不再递增。
+fn note_shown(seq: u64, variant: &'static str) {
+    let mut state = SHOW_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    *state = MenuShowState {
+        visible: true,
+        seq,
+        variant,
+    };
+}
+
+/// 任何隐藏路径（hide 命令 / 失焦延迟关闭 / 窗口销毁）都回写「已隐藏」，
+/// 使下一次显示重新走 `First`（重新播放入场动画）。
+fn note_hidden() {
+    let mut state = SHOW_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    state.visible = false;
+}
+
 /// <0.5 逻辑像素视为同一高度：吸收测量/DPI 舍入，避免 fit ↔ resize 回环。
 fn height_needs_resize(cached: f64, target: f64) -> bool {
     (cached - target).abs() >= 0.5
@@ -458,6 +552,11 @@ pub fn schedule_blur_close(app: &AppHandle) {
             // 焦点在延迟期间回到菜单（例如 show 紧随其后）则不关
             if win.is_visible().unwrap_or(false) && !win.is_focused().unwrap_or(true) {
                 let _ = win.hide();
+            }
+            // 无论本次是否真的 hide（窗口可能已被其他路径关掉），都按真实
+            // 可见性对齐状态：下次打开必须重新走 First（重新播动画）
+            if !win.is_visible().unwrap_or(false) {
+                note_hidden();
             }
         }
     });
@@ -599,7 +698,52 @@ fn show_target(app: &AppHandle, target: Target, variant: &'static str) {
         tracing::warn!("context-menu 窗口不存在（init 未执行或创建失败）");
         return;
     };
-    tracing::info!(target = ?target, variant, "右键菜单：请求显示");
+    // ── 显示幂等：后端裁决本次请求是「显示 / 重定位 / 合并」──────────
+    // 自维护状态 **且** 窗口真实可见：只有两者都成立才算「已显示」。
+    // 窗口被系统或其他路径隐藏后，即使状态残留 visible 也会重新走 First，
+    // 不会把一次真实打开当成重复请求吞掉。
+    let previous = {
+        let state = *SHOW_STATE.lock().unwrap_or_else(|e| e.into_inner());
+        let observed = win.is_visible().unwrap_or(false);
+        MenuShowState {
+            visible: state.visible && observed,
+            ..state
+        }
+    };
+    let target_changed = previous.variant != variant || !same_target(current_target(), target);
+    let decision = decide_show(previous, target_changed);
+    if decision == ShowDecision::Coalesced {
+        // 重复请求（同一目标）：保持已显示状态 —— 不 show、不 set_position、
+        // 不重发 SHOW_EVENT（前端不重挂载，也就不重放入场动画）。
+        // 仍取消未决失焦关闭：关闭途中再次右键要保持菜单稳定。
+        cancel_pending_blur_close();
+        if !win.is_focused().unwrap_or(false) {
+            let _ = win.set_focus();
+        }
+        tracing::info!(
+            variant,
+            seq = previous.seq,
+            "右键菜单：合并重复显示请求（保持显示，不重放动画）"
+        );
+        return;
+    }
+    let first_show = matches!(decision, ShowDecision::First { .. });
+    let seq = match decision {
+        ShowDecision::First { seq } => seq,
+        _ => previous.seq,
+    };
+    tracing::info!(
+        target = ?target,
+        variant,
+        seq,
+        first_show,
+        "右键菜单：{}",
+        if first_show {
+            "首次显示（播放入场动画）"
+        } else {
+            "已显示，仅重定位（不重放动画）"
+        }
+    );
     *TARGET.lock().unwrap_or_else(|e| e.into_inner()) = target;
     // 右键重开：取消未决失焦关闭，避免「关闭-显示」竞态闪烁
     cancel_pending_blur_close();
@@ -619,12 +763,24 @@ fn show_target(app: &AppHandle, target: Target, variant: &'static str) {
     // 首次显示不一定触发 Resized 事件：显示时确保圆角区域与当前尺寸一致
     crate::window_shape::apply_with_radius(&win, MENU_RADIUS);
     let _ = win.set_focus();
-    // 内容收到事件后刷新设置快照、重放入场动画并回传实测尺寸（fit）
-    let _ = app.emit_to(WINDOW_LABEL, SHOW_EVENT, ShowPayload { variant });
+    // 先落定显示状态再通知前端：即使事件回环再次进入本函数，也按「已显示」裁决
+    note_shown(seq, variant);
+    // 内容收到事件后刷新设置快照；`first_show` 决定是否重放入场动画，
+    // 并回传实测尺寸（fit）。重复请求不会走到这里。
+    let _ = app.emit_to(
+        WINDOW_LABEL,
+        SHOW_EVENT,
+        ShowPayload {
+            variant,
+            seq,
+            first_show,
+        },
+    );
 }
 
 pub fn hide(app: &AppHandle) {
     cancel_pending_blur_close();
+    note_hidden();
     if let Some(win) = menu_window(app) {
         let _ = win.hide();
     }
@@ -660,6 +816,7 @@ pub fn init(app: &AppHandle) {
                     crate::window_shape::forget_window(h.0 as isize);
                 }
                 MENU_HWND.store(0, Ordering::Relaxed);
+                note_hidden();
             }
             _ => {}
         });
@@ -1095,5 +1252,93 @@ mod tests {
     #[test]
     fn tab_action_result_for_unknown_id_is_ignored() {
         assert!(!complete_tab_action(1_234_567_891, false, None));
+    }
+
+    // ── 显示状态机（显示幂等 / 动画去重）────────────────────────
+
+    fn state(visible: bool, seq: u64) -> MenuShowState {
+        MenuShowState {
+            visible,
+            seq,
+            variant: "tray",
+        }
+    }
+
+    fn tab_rect() -> crate::tab_popups::ScreenRect {
+        crate::tab_popups::ScreenRect {
+            x: 10,
+            y: 20,
+            w: 32,
+            h: 120,
+        }
+    }
+
+    #[test]
+    fn hidden_menu_shows_and_bumps_seq() {
+        // 隐藏 → 显示：完整显示流程，seq 递增（前端据此播一次入场动画）
+        assert_eq!(decide_show(state(false, 0), false), ShowDecision::First { seq: 1 });
+        // 关闭后再次打开始终是新的一次「首帧」，seq 持续递增（不回绕）
+        assert_eq!(decide_show(state(false, 1), false), ShowDecision::First { seq: 2 });
+        // 目标变化不影响「隐藏 → 显示」的判定：仍是首帧
+        assert_eq!(decide_show(state(false, 5), true), ShowDecision::First { seq: 6 });
+    }
+
+    #[test]
+    fn visible_menu_coalesces_duplicate_show_requests() {
+        // 同一次右键被重复投递：已显示且目标未变 → 合并（不 show / 不 emit / 不重播动画）
+        assert_eq!(decide_show(state(true, 1), false), ShowDecision::Coalesced);
+        assert_eq!(decide_show(state(true, 7), false), ShowDecision::Coalesced);
+    }
+
+    #[test]
+    fn visible_menu_repositions_without_replaying_animation() {
+        // 已显示但锚点/变体变了：只重定位，仍不重放动画（seq 不递增）
+        assert_eq!(decide_show(state(true, 3), true), ShowDecision::Reposition);
+    }
+
+    #[test]
+    fn same_anchor_tolerates_subpixel_jitter() {
+        // 托盘 rect 的浮点/取整抖动 <0.5 物理像素视为同一锚点（否则每次右键都重定位）
+        assert!(same_target(
+            Target::Anchor(100.0, 200.0),
+            Target::Anchor(100.4, 199.7)
+        ));
+        // 明显不同的锚点（例如托盘移到另一处）必须判为变化
+        assert!(!same_target(
+            Target::Anchor(100.0, 200.0),
+            Target::Anchor(103.0, 200.0)
+        ));
+        assert!(!same_target(
+            Target::Anchor(100.0, 200.0),
+            Target::Anchor(100.0, 260.0)
+        ));
+    }
+
+    #[test]
+    fn tab_target_compares_rect_and_edge() {
+        let rect = tab_rect();
+        assert!(same_target(
+            Target::Tab { tab: rect, edge: 1 },
+            Target::Tab { tab: rect, edge: 1 }
+        ));
+        // 换停靠边 = 展开方向变了，必须重定位
+        assert!(!same_target(
+            Target::Tab { tab: rect, edge: 1 },
+            Target::Tab { tab: rect, edge: 3 }
+        ));
+        // 标签移动 = 锚点变化
+        let moved = crate::tab_popups::ScreenRect {
+            x: 40,
+            ..rect
+        };
+        assert!(!same_target(
+            Target::Tab { tab: rect, edge: 1 },
+            Target::Tab { tab: moved, edge: 1 }
+        ));
+        // 托盘锚点与标签菜单不是同一目标：变体切换必须重定位
+        assert!(!same_target(
+            Target::Anchor(0.0, 0.0),
+            Target::Tab { tab: rect, edge: 1 }
+        ));
     }
 }

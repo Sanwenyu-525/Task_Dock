@@ -51,9 +51,13 @@ function snapshotOf(s: ReturnType<typeof settingsStub>) {
 /** 动作默认成功并回传最新快照（与后端 MenuActionResult 协议一致）。 */
 let actionResult: { ok: boolean; error?: string; snapshot?: unknown } | null = null;
 
-/** 触发后端「菜单即将显示」事件。 */
-function fireShow() {
-  listenHandlers.get("context-menu-show")?.({});
+/** 触发后端「菜单即将显示」事件（默认按新协议：首帧 + seq=1）。 */
+function fireShow(payload: Record<string, unknown> = { variant: "tray", seq: 1, first_show: true }) {
+  listenHandlers.get("context-menu-show")?.({ payload });
+}
+
+function fitCallCount() {
+  return invokeMock.mock.calls.filter(([cmd]) => cmd === "fit_context_menu").length;
 }
 
 function lastInvoke(cmd: string) {
@@ -372,5 +376,77 @@ describe("键盘交互", () => {
     );
     await user.keyboard("{Escape}");
     expect(lastInvoke("hide_context_menu")).toBeTruthy();
+  });
+});
+
+describe("入场动画去重（后端 first_show 权威）", () => {
+  it("first_show=true 才重挂载一次并重新 fit（播放入场动画）", async () => {
+    const { container } = render(<ContextMenuApp />);
+    await screen.findByRole("menu");
+    // 挂载即完成一次 fit（首开前收放窗口，避免先显示 620 高再缩小）
+    await waitFor(() => expect(fitCallCount()).toBe(1));
+    const before = container.querySelector(".liquid-context-menu");
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    // 重挂载：DOM 节点被替换（key=showTick），CSS 入场动画从头播放一次
+    await waitFor(() =>
+      expect(container.querySelector(".liquid-context-menu")).not.toBe(before),
+    );
+    // 重挂载后再测一次高度（窗口尺寸随内容更新）
+    await waitFor(() => expect(fitCallCount()).toBe(2));
+  });
+
+  it("已显示时的重复请求（first_show=false）不重挂载、不重复 fit", async () => {
+    const { container } = render(<ContextMenuApp />);
+    await screen.findByRole("menu");
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    await waitFor(() => expect(fitCallCount()).toBe(2));
+    const shown = container.querySelector(".liquid-context-menu");
+    // 后端把第二次右键合并成「保持显示」：同节点保持，动画不重播
+    fireShow({ variant: "tray", seq: 1, first_show: false });
+    await waitFor(() =>
+      expect(container.querySelector(".liquid-context-menu")).toBe(shown),
+    );
+    expect(fitCallCount()).toBe(2);
+  });
+
+  it("同一 seq 的首帧事件被重复投递只播一次动画", async () => {
+    const { container } = render(<ContextMenuApp />);
+    await screen.findByRole("menu");
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    await waitFor(() => expect(fitCallCount()).toBe(2));
+    const once = container.querySelector(".liquid-context-menu");
+    // 同一帧事件被重复投递（例如监听器重复注册）：seq 未变 → 不重放
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    await waitFor(() => expect(container.querySelector(".liquid-context-menu")).toBe(once));
+    expect(fitCallCount()).toBe(2);
+  });
+
+  it("关闭后再次打开（seq 递增）重新播放动画", async () => {
+    const { container } = render(<ContextMenuApp />);
+    await screen.findByRole("menu");
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    await waitFor(() => expect(fitCallCount()).toBe(2));
+    const firstOpening = container.querySelector(".liquid-context-menu");
+    // 已显示时的重复请求不重放
+    fireShow({ variant: "tray", seq: 1, first_show: false });
+    // 关闭后重新右键：后端给出新的 seq 且 first_show=true → 重新挂载播放
+    fireShow({ variant: "tray", seq: 2, first_show: true });
+    await waitFor(() =>
+      expect(container.querySelector(".liquid-context-menu")).not.toBe(firstOpening),
+    );
+    await waitFor(() => expect(fitCallCount()).toBe(3));
+  });
+
+  it("已显示但切换变体（first_show=false）只换条目，不重挂载", async () => {
+    const { container } = render(<ContextMenuApp />);
+    await screen.findByRole("menu");
+    fireShow({ variant: "tray", seq: 1, first_show: true });
+    await waitFor(() => expect(fitCallCount()).toBe(2));
+    const shown = container.querySelector(".liquid-context-menu");
+    // 标签菜单（与托盘共用同一窗口）：条目切到三项，但不重播动画
+    fireShow({ variant: "tab", seq: 2, first_show: false });
+    await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(3));
+    expect(container.querySelector(".liquid-context-menu")).toBe(shown);
+    expect(fitCallCount()).toBe(2);
   });
 });

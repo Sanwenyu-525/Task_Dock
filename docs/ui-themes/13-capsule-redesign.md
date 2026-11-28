@@ -1083,7 +1083,9 @@ exe 路径与网址不再作为提示内容。键盘 Focus 截断名称同样能
 - 标签 `contextmenu` 上 `preventDefault` 后调用 `show_tab_context_menu { edge }`；
   不进入拖动、不触发恢复、不重复打开。
 - 同一个 `context-menu` 窗口与同一套键盘/Escape/失焦关闭/圆角区域逻辑，只按
-  `context-menu-show { variant: "tray" | "tab" }` 切换条目：tab 变体**恰好三项**
+  `context-menu-show { variant, seq, first_show }`（2026-11-28 起扩展）切换条目与动画：
+  `variant` 决定条目，`first_show` 决定是否重放入场动画（后端把「已显示时的重复右键」
+  合并为 `Coalesced`，既不重新显示也不再发事件）。tab 变体**恰好三项**
   （展开工具面板 / 打开完整面板 / 退出吸附），无分组标题、无勾选态；
   结构由 `validateTabMenuConfig()` 与 `items.test.ts` 锁定（防止长出第四项）。
 - 动作执行不复制业务逻辑：`context_menu_action("tab:expand|full|undock")` 只向主窗
