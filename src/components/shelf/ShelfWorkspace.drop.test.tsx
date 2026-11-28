@@ -180,7 +180,7 @@ function lastToast() {
 
 async function renderShelf() {
   const utils = render(<ShelfWorkspace active />);
-  await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+  await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
   await waitFor(() => expect(webview.onDragDropEvent).toHaveBeenCalled());
   await waitFor(() => expect(fileDropListening()).toBe(true));
   // 原生桥的三个监听是异步挂载的：等到位后再发事件，避免时序假失败。
@@ -583,7 +583,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
         <ShelfWorkspace active />
       </StrictMode>,
     );
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await waitFor(() => expect(fileDropListening()).toBe(true));
 
     expect(webview.onDragDropEvent).toHaveBeenCalledTimes(1);
@@ -617,7 +617,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
   it("胶囊模式：隐藏的完整面板不注册拖入消费者", async () => {
     useEdgeSnapStore.setState({ phase: "docked-visible" });
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {
       await Promise.resolve();
@@ -636,7 +636,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
 
   it("active=false：不注册拖入消费者", async () => {
     render(<ShelfWorkspace active={false} />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {
       await Promise.resolve();
@@ -663,7 +663,7 @@ describe("完整暂存架拖入 · 生命周期门控", () => {
   it("极简/紧凑模式隐藏完整面板：不注册拖入消费者", async () => {
     useSettingsStore.setState({ settings: { mode: "compact" } as never });
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await act(async () => {
       await Promise.resolve();

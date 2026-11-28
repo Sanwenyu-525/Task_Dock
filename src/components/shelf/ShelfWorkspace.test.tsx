@@ -354,7 +354,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
 
   it("网页图片拖到暂存架根时下载为图片，而不是只存链接", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await waitFor(() => expect(dropMock.consumer).toBeTruthy());
     const consumer = dropMock.consumer as {
       onPayload?: (
@@ -379,12 +379,12 @@ describe("ShelfWorkspace 内容视图分离", () => {
 
   it("进入投递目标管理后，暂存架工具栏/筛选/空态不再出现，返回后恢复", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     expect(screen.getByText(/把文件、图片拖进窗口/)).toBeTruthy();
 
     await openShelfMenu("投递目标管理");
     await screen.findByRole("heading", { name: "投递目标" });
-    expect(screen.queryByPlaceholderText("搜索名称 / 内容 / 备注")).toBeNull();
+    expect(screen.queryByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）")).toBeNull();
     expect(screen.queryByText(/把文件、图片拖进窗口/)).toBeNull();
     expect(screen.queryByRole("tablist", { name: "类型筛选" })).toBeNull();
     expect(screen.getByRole("button", { name: "返回文件暂存架" })).toBeTruthy();
@@ -394,7 +394,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
     expect(dropMock.register).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "返回文件暂存架" }));
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     expect(screen.queryByRole("heading", { name: "投递目标" })).toBeNull();
     // 返回后仍是同一次注册（无注销/重注册抖动）
     expect(dropMock.register).toHaveBeenCalledTimes(1);
@@ -403,7 +403,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
   it("有未保存的目标表单时，返回暂存架必须先确认", async () => {
     api.shelfDropTargets.mockResolvedValue([baseTarget()]);
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     await openShelfMenu("投递目标管理");
     await screen.findByText("工作资料");
@@ -418,7 +418,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
     fireEvent.click(screen.getByRole("button", { name: "返回文件暂存架" }));
     const dialog2 = await screen.findByRole("dialog", { name: "放弃未保存的目标修改？" });
     fireEvent.click(within(dialog2).getByRole("button", { name: "放弃并返回" }));
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
   });
   it("定位意图复位全部筛选并打开目标详情（不被类型/分组筛选挡住）", async () => {
     useShelfStore.setState({
@@ -451,7 +451,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
     api.shelfDropTargets.mockResolvedValue([baseTarget()]);
     api.shelfGetItem.mockResolvedValueOnce(shelfRow("s9", { display_name: "目标文件" }));
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openShelfMenu("投递目标管理");
     await screen.findByText("工作资料");
 
@@ -461,7 +461,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
 
     await waitFor(() => expect(useShelfStore.getState().detailId).toBe("s9"));
     expect(screen.queryByRole("heading", { name: "投递目标" })).toBeNull();
-    expect(screen.getByPlaceholderText("搜索名称 / 内容 / 备注")).toBeTruthy();
+    expect(screen.getByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）")).toBeTruthy();
     // 不在第一页：单条读取兜底渲染详情
     expect(api.shelfGetItem).toHaveBeenCalledWith("s9");
     await screen.findByRole("region", { name: "详情：目标文件" });
@@ -470,7 +470,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
   it("编辑目标时定位：取消保留表单；确认后放弃输入并定位", async () => {
     api.shelfDropTargets.mockResolvedValue([baseTarget()]);
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openShelfMenu("投递目标管理");
     await screen.findByText("工作资料");
     fireEvent.click(screen.getByRole("button", { name: "编辑「工作资料」" }));
@@ -506,7 +506,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
   it("只打开表单但未修改：外部定位直接切换，不弹放弃确认", async () => {
     api.shelfDropTargets.mockResolvedValue([baseTarget()]);
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openShelfMenu("投递目标管理");
     await screen.findByText("工作资料");
     fireEvent.click(screen.getByRole("button", { name: "编辑「工作资料」" }));
@@ -530,7 +530,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
     const oldLoad = new Promise<{ items: never[]; total: number }>((r) => (releaseOld = r));
     const newLoad = new Promise<{ items: never[]; total: number }>((r) => (releaseNew = r));
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await waitFor(() => expect(api.shelfList).toHaveBeenCalledTimes(1));
     api.shelfList.mockReturnValueOnce(oldLoad).mockReturnValueOnce(newLoad);
 
@@ -555,7 +555,7 @@ describe("ShelfWorkspace 内容视图分离", () => {
     const toast = vi.spyOn(useUiStore.getState(), "showToast");
     api.shelfGetItem.mockRejectedValueOnce(new Error("暂存条目不存在"));
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
 
     act(() => {
       useGlobalSearchStore.setState({ pendingLocate: locate("gone", 20) });
@@ -601,6 +601,65 @@ describe("ShelfWorkspace 空态", () => {
   });
 });
 
+describe("ShelfWorkspace 分区结构", () => {
+  async function renderSections() {
+    const rows = [
+      shelfRow("folder-a", {
+        kind: "folder",
+        display_name: "漫剧工作空间",
+        original_path: "D:\\漫剧工作空间",
+        byte_size: 0,
+      }),
+      shelfRow("folder-b", {
+        kind: "folder",
+        display_name: "小说工作空间",
+        original_path: "D:\\小说工作空间",
+        byte_size: 0,
+      }),
+      shelfRow("file-a", {
+        display_name: "README.md",
+        original_path: "D:\\Docs\\README.md",
+        byte_size: 2867,
+      }),
+      shelfRow("image-a", {
+        kind: "image",
+        display_name: "截图.png",
+        original_path: "D:\\Docs\\截图.png",
+      }),
+    ];
+    api.shelfList.mockResolvedValue({ items: rows, total: rows.length });
+    render(<ShelfWorkspace active />);
+    await screen.findByText("固定文件夹");
+    return {
+      folderSection: document.querySelector(".shelf-section--folders") as HTMLElement,
+      fileSection: document.querySelector(".shelf-section--files") as HTMLElement,
+    };
+  }
+
+  it("文件夹单独进入固定文件夹大卡，其余类型进入文件区", async () => {
+    const { folderSection, fileSection } = await renderSections();
+
+    expect(folderSection.querySelectorAll(".shelf-item--folder-card").length).toBe(2);
+    expect(folderSection.querySelector(".shelf-check")).toBeNull();
+    expect(within(folderSection).getByText("共 2 个")).toBeTruthy();
+    expect(within(fileSection).getByText("共 2 个")).toBeTruthy();
+    expect(fileSection.querySelectorAll(".shelf-item--list").length).toBe(2);
+    expect(folderSection.querySelectorAll(".shelf-file-list .shelf-item").length).toBe(0);
+    expect(within(folderSection).getAllByText(/0 项/).length).toBe(2);
+    expect(screen.getByRole("button", { name: "文件排序：最近插入" })).toBeTruthy();
+  });
+
+  it("文件排序可在最近插入与置顶优先之间切换", async () => {
+    await renderSections();
+    fireEvent.click(screen.getByRole("button", { name: "文件排序：最近插入" }));
+    const defaultItem = await screen.findByRole("menuitemradio", { name: "置顶优先" });
+    fireEvent.click(defaultItem);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "文件排序：置顶优先" })).toBeTruthy(),
+    );
+  });
+});
+
 describe("ShelfWorkspace 手动过期清理", () => {
   async function openCleanupPanel() {
     return openCleanupFromMenu();
@@ -610,7 +669,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
 
   it("立即清理先自动 dry-run 预览，确认前不执行真实清理", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
 
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
@@ -626,7 +685,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
 
   it("取消确认绝不触发真实清理", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     const dialog = await screen.findByRole("dialog", { name: "清理过期条目？" });
@@ -639,7 +698,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
 
   it("Escape 关闭确认框且不执行清理", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     await screen.findByRole("dialog", { name: "清理过期条目？" });
@@ -654,7 +713,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
     const toast = vi.spyOn(useUiStore.getState(), "showToast");
     api.shelfCleanup.mockRejectedValueOnce(new Error("db locked"));
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
 
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
@@ -678,7 +737,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
       orphan_files_removed: 0,
     }));
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
 
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
@@ -693,7 +752,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
   it("确认后恰好执行一次清理，并按报告反馈（含场景引用保留项）", async () => {
     const toast = vi.spyOn(useUiStore.getState(), "showToast");
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     const dialog = await screen.findByRole("dialog", { name: "清理过期条目？" });
@@ -737,7 +796,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
           },
     );
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     const dialog = await screen.findByRole("dialog", { name: "清理过期条目？" });
@@ -825,7 +884,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
     const gate = new Promise((resolve) => (release = resolve));
     api.shelfCleanup.mockReturnValueOnce(gate);
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
 
     const button = screen.getByRole("button", { name: "立即清理过期" });
@@ -853,7 +912,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
     const gate = new Promise((resolve) => (release = resolve));
     api.shelfCleanup.mockReturnValueOnce(gate);
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     await waitFor(() => expect(api.shelfCleanup).toHaveBeenCalledTimes(1));
@@ -880,7 +939,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
     const gate = new Promise((_resolve, r) => (reject = r));
     api.shelfCleanup.mockReturnValueOnce(gate);
     const view = render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即清理过期" }));
     await waitFor(() => expect(api.shelfCleanup).toHaveBeenCalledTimes(1));
@@ -895,7 +954,7 @@ describe("ShelfWorkspace 手动过期清理", () => {
 
   it("清理面板与清空确认都明确场景引用条目会被保留", async () => {
     render(<ShelfWorkspace active />);
-    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await screen.findByPlaceholderText("搜索文件、文件夹（名称 / 内容 / 备注）");
     await openCleanupPanel();
     expect(screen.getByText(/收藏、置顶、场景引用条目不自动清理/)).toBeTruthy();
     expect(screen.getByText(/不会删除你的原始文件/)).toBeTruthy();

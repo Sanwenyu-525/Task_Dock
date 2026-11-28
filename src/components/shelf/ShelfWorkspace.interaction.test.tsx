@@ -387,16 +387,21 @@ describe("视图与垃圾桶", () => {
   it("列表/网格切换保留筛选与选择", async () => {
     await renderWith([row("a"), row("b")]);
     fireEvent.click(screen.getByRole("button", { name: "选择 条目 a" }));
-    fireEvent.click(screen.getByRole("button", { name: "切换到网格视图" }));
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
 
     const list = screen.getByRole("list", { name: "暂存条目" });
     expect(list.className).toContain("shelf-list--grid");
     expect(useShelfStore.getState().selectedIds).toEqual(["a"]);
-    expect(screen.getByRole("button", { name: "调整缩略图尺寸" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "网格视图" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "切换到列表视图" }));
+    fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
     expect(screen.getByRole("list", { name: "暂存条目" }).className).toContain(
       "shelf-list--list",
+    );
+    expect(screen.getByRole("button", { name: "列表视图" }).getAttribute("aria-pressed")).toBe(
+      "true",
     );
     expect(useShelfStore.getState().selectedIds).toEqual(["a"]);
   });

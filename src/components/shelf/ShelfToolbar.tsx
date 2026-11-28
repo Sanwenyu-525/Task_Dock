@@ -175,6 +175,15 @@ export default function ShelfToolbar({
       onSelect: onOpenCleanup,
     },
     {
+      key: "grid-size",
+      label: `缩略图尺寸：${
+        gridSize === "s" ? "小" : gridSize === "m" ? "中" : "大"
+      }（点击切换）`,
+      icon: <LayoutGrid size={13} aria-hidden="true" />,
+      onSelect: () =>
+        onGridSizeChange(gridSize === "s" ? "m" : gridSize === "m" ? "l" : "s"),
+    },
+    {
       key: "sendto",
       label: sendToEnabled
         ? "停用资源管理器右键发送"
@@ -258,7 +267,7 @@ export default function ShelfToolbar({
           className="shelf-search"
           size="compact"
           value={searchDraft}
-          placeholder="搜索名称 / 内容 / 备注"
+          placeholder="搜索文件、文件夹（名称 / 内容 / 备注）"
           ariaLabel="搜索暂存条目"
           onChange={onSearchChange}
         />
@@ -281,36 +290,30 @@ export default function ShelfToolbar({
           )}
         </button>
 
-        {/* 列表 / 网格切换：只改变呈现，保留筛选、排序与已选内容。 */}
-        <button
-          type="button"
-          className="icon-btn sm shelf-view-btn"
-          aria-label={view === "list" ? "切换到网格视图" : "切换到列表视图"}
-          aria-pressed={view === "grid"}
-          data-tip={view === "list" ? "网格视图（缩略图浏览）" : "列表视图（更多信息）"}
-          onClick={() => onViewChange(view === "list" ? "grid" : "list")}
-        >
-          {view === "list" ? (
-            <LayoutGrid size={14} aria-hidden="true" />
-          ) : (
-            <List size={14} aria-hidden="true" />
-          )}
-        </button>
-        {view === "grid" && (
+        {/* 列表 / 网格切换：两个独立按钮，当前视图以浅紫底标识；
+            缩略图尺寸收进「更多」菜单，避免工具条出现第三个视图图标。 */}
+        <div className="shelf-view-switch" role="group" aria-label="视图切换">
           <button
             type="button"
-            className="icon-btn sm shelf-grid-size"
-            aria-label="调整缩略图尺寸"
-            data-tip={`缩略图尺寸：${
-              gridSize === "s" ? "小" : gridSize === "m" ? "中" : "大"
-            }（点击切换）`}
-            onClick={() =>
-              onGridSizeChange(gridSize === "s" ? "m" : gridSize === "m" ? "l" : "s")
-            }
+            className={`icon-btn sm shelf-view-btn${view === "grid" ? " is-active" : ""}`}
+            aria-label="网格视图"
+            aria-pressed={view === "grid"}
+            data-tip="网格视图（缩略图浏览）"
+            onClick={() => onViewChange("grid")}
           >
-            {gridSize.toUpperCase()}
+            <LayoutGrid size={14} aria-hidden="true" />
           </button>
-        )}
+          <button
+            type="button"
+            className={`icon-btn sm shelf-view-btn${view === "list" ? " is-active" : ""}`}
+            aria-label="列表视图"
+            aria-pressed={view === "list"}
+            data-tip="列表视图（更多信息）"
+            onClick={() => onViewChange("list")}
+          >
+            <List size={14} aria-hidden="true" />
+          </button>
+        </div>
 
         {/* 垃圾桶：平时只是小图标；拖拽时扩大命中区并给出轻量反馈。 */}
         <div

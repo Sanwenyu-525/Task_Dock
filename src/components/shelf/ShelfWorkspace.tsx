@@ -18,8 +18,8 @@ import type {
 } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
-  Clipboard, Copy, CopyCheck, FilePlus2, FilterX, FolderInput, FolderPlus, HardDrive,
-  Image as ImageIcon, Info, Link2, Loader2, Plus, Star, Tag, Trash2, Type, Upload, X,
+  ChevronDown, Clipboard, Copy, CopyCheck, FilePlus2, FileText, FilterX, FolderInput, FolderPlus,
+  HardDrive, Image as ImageIcon, Info, Link2, Loader2, Pin, Plus, Star, Tag, Trash2, Type, Upload, X,
 } from "lucide-react";
 import {
   clipboardCopyText,
@@ -205,8 +205,20 @@ type ShelfGridSize = "s" | "m" | "l";
 
 const SHELF_VIEW_KEY = "taskdock.shelf.view";
 const SHELF_GRID_SIZE_KEY = "taskdock.shelf.gridSize";
+const SHELF_FILE_SORT_KEY = "taskdock.shelf.fileSort";
 /** 与后端 shelf::trash::MAX_TRASH_ITEMS 一致：确认框展示的数量必须是真正会处理的。 */
 const MAX_TRASH_BATCH = 500;
+
+/** 「文件」分区排序：recent=按插入时间倒序（截图默认），default=后端置顶优先顺序。 */
+type ShelfFileSort = "recent" | "default";
+
+function readFileSortPref(): ShelfFileSort {
+  try {
+    return localStorage.getItem(SHELF_FILE_SORT_KEY) === "default" ? "default" : "recent";
+  } catch {
+    return "recent";
+  }
+}
 
 /** 视图偏好只影响本机呈现：读失败（隐私模式/测试环境）时回退列表。 */
 function readViewPref(): ShelfViewMode {
@@ -234,9 +246,46 @@ function writePref(key: string, value: string) {
   }
 }
 
+/** 分区头：固定文件夹 / 文件两区共用；计数由当前筛选结果得出，与侧栏同源。 */
+function ShelfSectionHead({
+  icon,
+  title,
+  description,
+  count,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  count: number;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="shelf-section-head">
+      <span className="shelf-section-icon" aria-hidden="true">{icon}</span>
+      <h2 className="shelf-section-title">{title}</h2>
+      <p className="shelf-section-desc">{description}</p>
+      <span className="shelf-section-count">共 {count} 个</span>
+      {action}
+    </div>
+  );
+}
+
 /** 灯箱序列：当前筛选/排序下的可读图片（失效条目不参与，避免必然失败的空转）。 */
 function imageItemsOf(items: ShelfItem[]): ShelfItem[] {
   return items.filter((item) => item.kind === "image" && item.exists_state !== "missing");
+}
+
+/** 文件夹卡「N 项」：统计当前已加载条目中位于该文件夹下的条目，未加载分页不计。 */
+function folderChildCountOf(items: ShelfItem[], folder: ShelfItem): number {
+  if (!folder.original_path) return 0;
+  const base = folder.original_path.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!base) return 0;
+  return items.reduce((count, item) => {
+    if (item.id === folder.id || !item.original_path) return count;
+    const path = item.original_path.replace(/\\/g, "/");
+    return path.startsWith(`${base}/`) ? count + 1 : count;
+  }, 0);
 }
 
 export default function ShelfWorkspace({ active }: { active: boolean }) {
@@ -353,6 +402,7 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
   // ── 选择 / 视图 / 垃圾桶（本轮效率升级）──
   const [view, setView] = useState<ShelfViewMode>(readViewPref);
   const [gridSize, setGridSize] = useState<ShelfGridSize>(readGridSizePref);
+  const [fileSort, setFileSort] = useState<ShelfFileSort>(readFileSortPref);
   /** 框选中的临时选择：不写入 store，松手后才提交，避免 pointermove 写持久状态。 */
   const [marqueePreview, setMarqueePreview] = useState<string[] | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -390,6 +440,10 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
   useEffect(() => {
     writePref(SHELF_GRID_SIZE_KEY, gridSize);
   }, [gridSize]);
+
+  useEffect(() => {
+    writePref(SHELF_FILE_SORT_KEY, fileSort);
+  }, [fileSort]);
 
   // 筛选/视图变化后，框选预览与焦点可能指向已不可见的条目：只清理失效引用。
   useEffect(() => {
@@ -2011,6 +2065,29 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
     [marqueePreview, selectedIds],
   );
 
+  /** 分区只改变呈现：文件夹固定成「固定文件夹」区，其余类型进入「文件」区。 */
+  const folderItems = useMemo(
+    () => items.filter((item) => item.kind === "folder"),
+    [items],
+  );
+  const fileItems = useMemo(() => {
+    const files = items.filter((item) => item.kind !== "folder");
+    if (fileSort === "default") return files;
+    return [...files].sort((a, b) => {
+      const at = Date.parse(a.created_at);
+      const bt = Date.parse(b.created_at);
+      return (Number.isNaN(bt) ? 0 : bt) - (Number.isNaN(at) ? 0 : at);
+    });
+  }, [fileSort, items]);
+
+  const folderChildCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const folder of folderItems) {
+      counts.set(folder.id, folderChildCountOf(items, folder));
+    }
+    return counts;
+  }, [folderItems, items]);
+
   /** 弹层/详情打开时，Esc 先交给它们；列表只处理“无弹层”的取消选择。 */
   const overlayOpen = Boolean(
     linkOpen ||
@@ -2412,6 +2489,43 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
   /** 右栏详情对象：当前焦点条目（点卡片空白/键盘单选即更新），列表与多选保持原位。 */
   const focusedItem = focusId ? (items.find((item) => item.id === focusId) ?? null) : null;
 
+  const renderShelfCard = (item: ShelfItem, variant: "default" | "folder-card") => (
+    <ShelfItemCard
+      key={item.id}
+      item={item}
+      layout={variant === "folder-card" ? "list" : view}
+      variant={variant}
+      childCount={
+        variant === "folder-card" ? (folderChildCounts.get(item.id) ?? 0) : undefined
+      }
+      selected={effectiveSelected.has(item.id)}
+      focused={focusId === item.id}
+      thumbUrl={null}
+      menuItems={itemMenuFor(item)}
+      onOpen={() => {
+        // 打开详情同时保证该条在列表里有可见焦点；已在多选集合里时保留
+        // 整个选择集合，不因为查看一条详情把批量操作清成单选。
+        if (selectedIds.includes(item.id)) setFocusId(item.id);
+        else selectOnly(item.id);
+        setDetail(item.id);
+      }}
+      onToggleSelect={() => selectToggle(item.id)}
+      onSelectOnly={() => selectOnly(item.id)}
+      onSelectToggle={() => selectToggle(item.id)}
+      onSelectRange={() => selectRange(item.id)}
+      onContextMenu={(event) => openContextMenu(event, item)}
+      onInternalDragStart={(event) => internalDrag.start(event, dragIdsFor(item))}
+      isClickSuppressed={internalDrag.shouldSuppressClick}
+      onPreview={() => setDetail(item.id)}
+      onPreviewImage={item.kind === "image" ? () => setLightboxId(item.id) : undefined}
+      dragEnabled={canCopyItem(item)}
+      dropInto={dropFolderId === item.id}
+      resolveDragIds={() => dragIdsFor(item)}
+      onDragSettled={onDragSettled}
+      onDragError={onDragError}
+    />
+  );
+
   return (
     <div className={`shelf-workspace ${dragOver ? "drag-over" : ""}`}>
       {/* 完整详情：外壳右栏可用时投送到第三列；不可用时在内容区内嵌（见文件底部）。 */}
@@ -2700,40 +2814,67 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
           }
         }}
       >
-        {items.map((item) => (
-          <ShelfItemCard
-            key={item.id}
-            item={item}
-            layout={view}
-            selected={effectiveSelected.has(item.id)}
-            focused={focusId === item.id}
-            thumbUrl={null}
-            menuItems={itemMenuFor(item)}
-            onOpen={() => {
-              // 打开详情同时保证该条在列表里有可见焦点；已在多选集合里时保留
-              // 整个选择集合，不因为查看一条详情把批量操作清成单选。
-              if (selectedIds.includes(item.id)) setFocusId(item.id);
-              else selectOnly(item.id);
-              setDetail(item.id);
-            }}
-            onToggleSelect={() => selectToggle(item.id)}
-            onSelectOnly={() => selectOnly(item.id)}
-            onSelectToggle={() => selectToggle(item.id)}
-            onSelectRange={() => selectRange(item.id)}
-            onContextMenu={(event) => openContextMenu(event, item)}
-            onInternalDragStart={(event) => internalDrag.start(event, dragIdsFor(item))}
-            isClickSuppressed={internalDrag.shouldSuppressClick}
-            onPreview={() => setDetail(item.id)}
-            onPreviewImage={
-              item.kind === "image" ? () => setLightboxId(item.id) : undefined
-            }
-            dragEnabled={canCopyItem(item)}
-            dropInto={dropFolderId === item.id}
-            resolveDragIds={() => dragIdsFor(item)}
-            onDragSettled={onDragSettled}
-            onDragError={onDragError}
-          />
-        ))}
+        {folderItems.length > 0 && (
+          <section className="shelf-section shelf-section--folders" aria-label="固定文件夹">
+            <ShelfSectionHead
+              icon={<Pin size={15} />}
+              title="固定文件夹"
+              description="常用或需要持续关注的文件夹，固定显示，便于快速访问"
+              count={folderItems.length}
+            />
+            <div className="shelf-folder-grid">
+              {folderItems.map((item) => renderShelfCard(item, "folder-card"))}
+            </div>
+          </section>
+        )}
+        {fileItems.length > 0 && (
+          <section className="shelf-section shelf-section--files" aria-label="文件">
+            <ShelfSectionHead
+              icon={<FileText size={16} />}
+              title="文件"
+              description="临时收集的文件，支持筛选、整理与投递"
+              count={fileItems.length}
+              action={
+                <DropdownMenu
+                  trigger={(props) => (
+                    <button
+                      {...props}
+                      type="button"
+                      className="shelf-sort-btn"
+                      aria-label={`文件排序：${fileSort === "recent" ? "最近插入" : "置顶优先"}`}
+                      data-tip="切换文件排序"
+                    >
+                      {fileSort === "recent" ? "最近插入" : "置顶优先"}
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                  items={[
+                    {
+                      key: "recent",
+                      label: "最近插入",
+                      radio: true,
+                      checked: fileSort === "recent",
+                      onSelect: () => setFileSort("recent"),
+                    },
+                    {
+                      key: "default",
+                      label: "置顶优先",
+                      radio: true,
+                      checked: fileSort === "default",
+                      onSelect: () => setFileSort("default"),
+                    },
+                  ]}
+                  menuLabel="文件排序"
+                  placement="bottom-end"
+                  menuMinWidth={150}
+                />
+              }
+            />
+            <div className={`shelf-file-list shelf-file-list--${view}`}>
+              {fileItems.map((item) => renderShelfCard(item, "default"))}
+            </div>
+          </section>
+        )}
         {items.length === 0 && !loading && (mutationSyncError || error) && (
           <div className="shelf-empty is-error" role="alert">
             <p>暂存架读取失败</p>

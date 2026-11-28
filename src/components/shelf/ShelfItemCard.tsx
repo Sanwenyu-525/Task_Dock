@@ -9,7 +9,7 @@
 //! - 卡片主体按住拖动：Windows OLE 拖出；Alt+拖动：应用内拖入垃圾桶（不进入 OLE）。
 
 import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
-import { Clock, FileQuestion, MoreHorizontal, Pin, Star } from "lucide-react";
+import { FileQuestion, MoreHorizontal, Pin, Star } from "lucide-react";
 import {
   shelfReadImage,
   type ShelfDragOutResult,
@@ -27,7 +27,7 @@ function sourceLabel(item: ShelfItem): string {
     case "drag":
       return "拖入";
     case "picker":
-      return "选择器";
+      return "插入";
     case "clipboard":
       return "剪贴板";
     case "url":
@@ -49,6 +49,8 @@ export default function ShelfItemCard({
   selected,
   focused = false,
   layout = "list",
+  variant = "default",
+  childCount,
   thumbUrl,
   menuItems,
   onOpen,
@@ -72,6 +74,10 @@ export default function ShelfItemCard({
   /** 键盘焦点位置（与选中态分离，焦点必须有可见指示）。 */
   focused?: boolean;
   layout?: "list" | "grid";
+  /** folder-card = 「固定文件夹」分区的大卡：无复选、居中大图标、底部名称/计数/时间。 */
+  variant?: "default" | "folder-card";
+  /** 文件夹卡片的「N 项」：由列表内同目录条目数得出，未传时按 0。 */
+  childCount?: number;
   thumbUrl: string | null;
   menuItems: DropdownMenuItem[];
   onOpen: () => void;
@@ -143,7 +149,7 @@ export default function ShelfItemCard({
 
   return (
     <div
-      className={`shelf-item surface-card ${selected ? "selected surface-card--selected" : ""} ${missing ? "missing" : ""} ${dragEnabled ? "is-draggable" : ""} ${focused ? "is-focused" : ""} ${dropInto ? "is-drop-into" : ""} shelf-item--${layout}`}
+      className={`shelf-item surface-card ${selected ? "selected surface-card--selected" : ""} ${missing ? "missing" : ""} ${dragEnabled ? "is-draggable" : ""} ${focused ? "is-focused" : ""} ${dropInto ? "is-drop-into" : ""} shelf-item--${layout}${variant === "folder-card" ? " shelf-item--folder-card" : ""}`}
       role="listitem"
       aria-selected={selected}
       aria-current={focused ? "true" : undefined}
@@ -177,22 +183,24 @@ export default function ShelfItemCard({
         drag.onPointerDown(event);
       }}
     >
+      {variant === "default" && (
+        <button
+          type="button"
+          className={`shelf-check ${selected ? "on" : ""}`}
+          aria-label={selected ? `取消选择 ${item.display_name}` : `选择 ${item.display_name}`}
+          aria-pressed={selected}
+          data-no-drag
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect();
+          }}
+        >
+          {selected && "✓"}
+        </button>
+      )}
       <button
         type="button"
-        className={`shelf-check ${selected ? "on" : ""}`}
-        aria-label={selected ? `取消选择 ${item.display_name}` : `选择 ${item.display_name}`}
-        aria-pressed={selected}
-        data-no-drag
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleSelect();
-        }}
-      >
-        {selected && "✓"}
-      </button>
-      <button
-        type="button"
-        className={`shelf-thumb file-tone-${type.tone} ${isFolder ? "shelf-thumb--folder" : ""}`}
+        className={`shelf-thumb file-tone-${type.tone} ${isFolder ? "shelf-thumb--folder" : ""} ${variant === "folder-card" ? "shelf-thumb--folder-card" : ""}`}
         aria-label={`预览 ${item.display_name}`}
         data-tip={dragEnabled ? "点击预览 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶" : undefined}
         onClick={(event) => {
@@ -209,10 +217,18 @@ export default function ShelfItemCard({
           <img src={thumb} alt="" loading="lazy" draggable={false} />
         ) : (
           <Icon
-            size={layout === "grid" ? (isFolder ? 36 : 30) : isFolder ? 30 : 22}
-            strokeWidth={1.6}
-            fill={isFolder ? "currentColor" : "none"}
-            fillOpacity={isFolder ? 0.16 : undefined}
+            size={
+              variant === "folder-card"
+                ? 82
+                : layout === "grid"
+                  ? (isFolder ? 36 : 30)
+                  : isFolder
+                    ? 30
+                    : 22
+            }
+            strokeWidth={variant === "folder-card" ? 2.2 : 1.6}
+            fill={isFolder && variant === "default" ? "currentColor" : "none"}
+            fillOpacity={isFolder && variant === "default" ? 0.16 : undefined}
             aria-hidden="true"
           />
         )}
@@ -239,23 +255,29 @@ export default function ShelfItemCard({
           {item.display_name}
         </button>
         <div className="shelf-item-meta">
-          <span className="shelf-tag mode">{modeLabel(item)}</span>
-          <span>{formatBytes(item.byte_size)}</span>
-          <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
-          <span className="shelf-item-src">{sourceLabel(item)}</span>
-          {fromMobile && (
+          {variant === "folder-card" ? (
             <>
+              <span>{childCount ?? 0} 项</span>
               <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
-              <span className="shelf-tag origin" data-tip={t("mobileCaptureShelf.originLabel")}>
-                {t("mobileCaptureShelf.originLabel")}
-              </span>
+              <span className="shelf-item-time">{clipboardTime(item.created_at)}</span>
+            </>
+          ) : (
+            <>
+              <span>{formatBytes(item.byte_size)}</span>
+              <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
+              <span className="shelf-item-src">{sourceLabel(item)}</span>
+              {fromMobile && (
+                <>
+                  <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
+                  <span className="shelf-tag origin" data-tip={t("mobileCaptureShelf.originLabel")}>
+                    {t("mobileCaptureShelf.originLabel")}
+                  </span>
+                </>
+              )}
+              <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
+              <span className="shelf-item-time">{clipboardTime(item.created_at)}</span>
             </>
           )}
-          <span className="shelf-item-meta-sep" aria-hidden="true">·</span>
-          <span className="shelf-item-time">
-            <Clock size={11} aria-hidden="true" />
-            {clipboardTime(item.created_at)}
-          </span>
         </div>
       </div>
       <div className="shelf-item-flags">
