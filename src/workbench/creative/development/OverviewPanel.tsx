@@ -341,9 +341,9 @@ export default function OverviewPanel({
                         <span className="d1-cell" data-muted="true">未分阶段</span>
                       )}
                     </span>
-                    <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
                       <D1Chip tone={statusTone(item.status)} size="sm">{statusLabel(item.status)}</D1Chip>
-                      <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>{formatDateTime(item.updatedAt)}</span>
+                      <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-caption)" }}>{formatDateTime(item.updatedAt)}</span>
                     </span>
                   </div>
                 ))

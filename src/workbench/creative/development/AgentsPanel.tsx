@@ -348,7 +348,7 @@ export default function AgentsPanel({
                 }
               >
                 {tasks.length > 1 ? (
-                  <div className="d1-toolbar" style={{ gap: 6 }}>
+                  <div className="d1-toolbar" style={{ gap: "var(--space-1-5)" }}>
                     {tasks.map((task) => (
                       <button
                         key={task.taskId}
@@ -377,7 +377,7 @@ export default function AgentsPanel({
                           ) : step.state === "active" ? (
                             <CircleDashed size={15} />
                           ) : (
-                            <span style={{ fontSize: 11, fontWeight: 600 }}>{index + 1}</span>
+                            <span style={{ fontSize: "var(--font-size-micro)", fontWeight: 600 }}>{index + 1}</span>
                           )}
                         </span>
                         <span className="d1-flow-label">{step.label}</span>
@@ -436,7 +436,7 @@ export default function AgentsPanel({
                           role="row"
                           style={{ "--d1-cols": "minmax(0,1.2fr) minmax(0,1.2fr) 92px 118px 104px" } as CSSProperties}
                         >
-                          <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: "var(--space-1-5)" }}>
                             {candidate.sourceId === "main" ? <Crown size={13} style={{ color: "var(--icon-violet)" }} /> : <Users size={13} />}
                             <span className="d1-cell" title={candidate.sessionTitle} style={{ minWidth: 0 }}>
                               {candidate.sessionTitle}
@@ -555,10 +555,10 @@ export default function AgentsPanel({
                         border: "1px solid var(--color-border-subtle)",
                         borderRadius: "var(--d1-radius-sm)",
                         background: "var(--color-bg-surface-secondary)",
-                        padding: "12px 14px",
+                        padding: "var(--space-3) var(--space-3-5)",
                         maxHeight: 260,
                         overflow: "auto",
-                        fontSize: 13,
+                        fontSize: "var(--font-size-secondary)",
                         lineHeight: 1.75,
                         whiteSpace: "pre-wrap",
                         color: "var(--color-text-secondary)",
@@ -621,7 +621,7 @@ export default function AgentsPanel({
                   ) : null}
                 </div>
                 {archived ? (
-                  <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                  <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
                     项目已归档：本页只读，不登记新的验收记录。
                   </span>
                 ) : null}
@@ -632,7 +632,7 @@ export default function AgentsPanel({
       )}
 
       {projectName ? (
-        <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
           {projectName} · 已读取 {Math.min(tasks.length, TASK_READ_CAP)} / {tasks.length} 个关联任务
         </span>
       ) : null}

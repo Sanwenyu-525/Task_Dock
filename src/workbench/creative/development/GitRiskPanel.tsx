@@ -326,7 +326,7 @@ export default function RepoRiskPanel({
                 </div>
               ))
             )}
-            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+            <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
               只反映本机当次探测，不跨机同步，也不作为验收依据。
             </span>
           </D1Card>
@@ -368,7 +368,7 @@ export default function RepoRiskPanel({
               {degradeReason(git?.status, repo?.exists)}
             </D1Chip>
           ) : repo?.git?.probedAt ? (
-            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>探测于 {formatTime(repo.git.probedAt)}</span>
+            <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>探测于 {formatTime(repo.git.probedAt)}</span>
           ) : null}
         </D1Card>
 
@@ -389,7 +389,7 @@ export default function RepoRiskPanel({
         </D1Card>
 
         <D1Card ariaLabel="分支同步" pad="tight" title="分支同步" icon={GitBranch}>
-          <span className="d1-stat-value" style={{ fontSize: 24 }}>
+          <span className="d1-stat-value" style={{ fontSize: "var(--font-size-page-title)" }}>
             {gitOk ? (git?.detached ? "detached" : git?.branch || "未读取") : "未读取"}
           </span>
           <div className="d1-card-sub">upstream 领先 / 落后需要新的只读接口，本轮不猜数字</div>
@@ -477,7 +477,7 @@ export default function RepoRiskPanel({
 
             {tab === "files" ? (
               <>
-                <div className="d1-filterbar" style={{ padding: "8px 10px" }}>
+                <div className="d1-filterbar" style={{ padding: "var(--space-2) var(--space-2-5)" }}>
                   <div className="d1-search">
                     <Search size={14} aria-hidden="true" />
                     <input placeholder="搜索文件路径…" aria-label="搜索变更文件" readOnly value="" onClick={() => onNotice("info", "文件搜索将在 Git 变更清单接口扩展后提供")} />
@@ -600,7 +600,7 @@ export default function RepoRiskPanel({
               </button>
             }
           >
-            <div className="d1-toolbar" style={{ gap: 6 }}>
+            <div className="d1-toolbar" style={{ gap: "var(--space-1-5)" }}>
               {[
                 { key: "all" as const, label: `全部 ${allRisks.length}` },
                 { key: "high" as const, label: `高 ${highRisks.length}` },
@@ -653,11 +653,11 @@ export default function RepoRiskPanel({
           <D1Card title="风险详情" ariaLabel="风险详情" pad="tight">
             {selectedRisk ? (
               <>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
                   <D1Chip tone={selectedRisk.level === "high" ? "danger" : "info"} size="sm">{selectedRisk.severity}风险</D1Chip>
-                  <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>规则 {selectedRisk.code}</span>
+                  <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>规则 {selectedRisk.code}</span>
                 </div>
-                <div style={{ fontSize: 13, lineHeight: 1.7, color: "var(--color-text-secondary)" }}>{selectedRisk.title}</div>
+                <div style={{ fontSize: "var(--font-size-secondary)", lineHeight: 1.7, color: "var(--color-text-secondary)" }}>{selectedRisk.title}</div>
                 {selectedRisk.files.length > 0 ? (
                   <div className="d1-fields">
                     {selectedRisk.files.slice(0, 6).map((file) => (
@@ -667,7 +667,7 @@ export default function RepoRiskPanel({
                       </div>
                     ))}
                     {selectedRisk.files.length > 6 ? (
-                      <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+                      <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
                         另有 {selectedRisk.files.length - 6} 个文件未展开
                       </span>
                     ) : null}
@@ -711,7 +711,7 @@ export default function RepoRiskPanel({
                 </div>
               ))
             )}
-            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+            <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
               只反映本机当次探测，不跨机同步，也不作为验收依据。
             </span>
           </D1Card>
@@ -795,11 +795,11 @@ export default function RepoRiskPanel({
         ) : null}
         <span className="d1-toolbar-spacer" />
         {loading ? (
-          <span style={{ fontSize: 12, color: "var(--color-text-muted)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)", display: "inline-flex", alignItems: "center", gap: "var(--space-1-5)" }}>
             <Loader2 size={12} /> 探测中
           </span>
         ) : (
-          <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+          <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
             {git?.probedAt ? `探测于 ${new Date(git.probedAt).toLocaleTimeString()}` : "—"}
             {projectName ? ` · ${projectName}` : ""}
           </span>

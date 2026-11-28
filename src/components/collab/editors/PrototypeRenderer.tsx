@@ -149,7 +149,7 @@ export default function PrototypeRenderer({
                   <AssetImage
                     assetId={assetId}
                     alt={label}
-                    style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }}
+                    style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "var(--radius-sm)" }}
                   />
                 ) : (
                   <>图片：{label}</>

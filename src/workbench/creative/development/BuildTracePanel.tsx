@@ -542,7 +542,7 @@ export default function BuildTracePanel({
                       <div className="d1-flow-step" key={step.key}>
                         <div className="d1-flow-node">
                           <span className="d1-flow-icon" data-state={step.state}>
-                            {step.state === "todo" ? <span style={{ fontSize: 11, fontWeight: 600 }}>{index + 1}</span> : <Icon size={15} />}
+                            {step.state === "todo" ? <span style={{ fontSize: "var(--font-size-micro)", fontWeight: 600 }}>{index + 1}</span> : <Icon size={15} />}
                           </span>
                           <span className="d1-flow-label">{step.label}</span>
                           <span className="d1-flow-sub">{step.sub}</span>
@@ -561,7 +561,7 @@ export default function BuildTracePanel({
           </D1Card>
 
           <D1Card title="构建历史" ariaLabel="构建历史" actions={<D1Chip tone="neutral" plain size="sm">{builds.length} 条</D1Chip>}>
-            <div className="d1-toolbar" style={{ gap: 6 }}>
+            <div className="d1-toolbar" style={{ gap: "var(--space-1-5)" }}>
               {[
                 { key: "all" as const, label: `全部 ${builds.length}` },
                 { key: "success" as const, label: `成功 ${successCount}` },
@@ -717,7 +717,7 @@ export default function BuildTracePanel({
                     构建产物 <span className="d1-count">({selected.artifacts.length})</span>
                   </span>
                   {selected.artifacts.length === 0 ? (
-                    <span style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>没有登记产物。</span>
+                    <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>没有登记产物。</span>
                   ) : (
                     selected.artifacts.map((artifact) => (
                       <div className="d1-setting-row" key={artifact.name}>
@@ -779,7 +779,7 @@ export default function BuildTracePanel({
                   );
                 })}
                 {tasksWithChecks.length > 6 ? (
-                  <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>另有 {tasksWithChecks.length - 6} 个任务未展开</span>
+                  <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>另有 {tasksWithChecks.length - 6} 个任务未展开</span>
                 ) : null}
               </div>
             )}
@@ -984,18 +984,18 @@ export default function BuildTracePanel({
               </D1Chip>
             </div>
           ))}
-          <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+          <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
             {trace.ledgerRoot ? `台账根：${trace.ledgerRoot}。` : ""}D1 只读解析，构建与验收登记不在此页触发。
           </span>
         </D1Card>
       ) : null}
 
       {loading ? (
-        <span style={{ fontSize: 12, color: "var(--color-text-muted)", display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)", display: "inline-flex", alignItems: "center", gap: "var(--space-1-5)" }}>
           <Loader2 size={12} /> 正在重新解析台账
         </span>
       ) : (
-        <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+        <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
           {projectName} · {builds.length} 条构建 · {trace?.snapshots.length ?? 0} 个快照 · {trace?.tasks.length ?? 0} 个任务
         </span>
       )}

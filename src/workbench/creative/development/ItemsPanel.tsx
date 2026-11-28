@@ -430,7 +430,7 @@ export default function ItemsPanel({
                         <input
                           ref={titleRef}
                           className="d1-search"
-                          style={{ padding: "0 8px", height: 30, width: "100%" }}
+                          style={{ padding: "0 var(--space-2)", height: 30, width: "100%" }}
                           value={composer.title}
                           onChange={(e) => setComposer((prev) => ({ ...prev, title: e.target.value }))}
                           placeholder="事项标题"
@@ -442,13 +442,13 @@ export default function ItemsPanel({
                         />
                         <input
                           className="d1-search"
-                          style={{ padding: "0 8px", height: 30, width: "100%" }}
+                          style={{ padding: "0 var(--space-2)", height: 30, width: "100%" }}
                           value={composer.stage}
                           onChange={(e) => setComposer((prev) => ({ ...prev, stage: e.target.value }))}
                           placeholder="阶段标签（可留空，多个用 / 分隔）"
                           aria-label="新事项阶段"
                         />
-                        <div style={{ display: "flex", gap: 6 }}>
+                        <div style={{ display: "flex", gap: "var(--space-1-5)" }}>
                           <button
                             type="button"
                             className="d1-btn"
@@ -572,11 +572,11 @@ export default function ItemsPanel({
               <section className="d1-drawer-section" aria-label="事项描述">
                 <span className="d1-section-title">事项描述</span>
                 {itemMetadata(selected).note ? (
-                  <p style={{ margin: 0, fontSize: 13, lineHeight: 1.75, color: "var(--color-text-secondary)", whiteSpace: "pre-wrap" }}>
+                  <p style={{ margin: 0, fontSize: "var(--font-size-secondary)", lineHeight: 1.75, color: "var(--color-text-secondary)", whiteSpace: "pre-wrap" }}>
                     {itemMetadata(selected).note}
                   </p>
                 ) : (
-                  <span style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
+                  <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>
                     未填写描述（事项模型没有独立描述字段；若 metadataJson 写了 note 会在这里显示）。
                   </span>
                 )}
@@ -598,7 +598,7 @@ export default function ItemsPanel({
                   </button>
                 </span>
                 {selectedChildren.length === 0 ? (
-                  <span style={{ fontSize: 12.5, color: "var(--color-text-muted)" }}>
+                  <span style={{ fontSize: "var(--font-size-12-5)", color: "var(--color-text-muted)" }}>
                     没有子事项。父子关系来自 `parent_id`，本轮不提供新建入口。
                   </span>
                 ) : (
@@ -628,7 +628,7 @@ export default function ItemsPanel({
                   </button>
                 ))}
               </div>
-              <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+              <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)" }}>
                 动态只记录创建 / 更新时间；关联、附件、备注在事项模型中没有对应表，本轮不渲染假内容。
               </span>
 
@@ -669,9 +669,9 @@ export default function ItemsPanel({
               return (
                 <div key={item.id} className="d1-table-row" role="row" style={{ "--d1-cols": "minmax(0,1fr) 130px 104px 88px 132px 84px" } as CSSProperties}>
                   <span className="d1-cell" title={item.title}>{item.title}</span>
-                  <span className="d1-cell" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  <span className="d1-cell" style={{ display: "flex", gap: "var(--space-1)", flexWrap: "wrap" }}>
                     {itemTags(item).length === 0 ? (
-                      <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>未分阶段</span>
+                      <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-caption)" }}>未分阶段</span>
                     ) : (
                       itemTags(item).map((tag) => <D1Chip key={tag} tone="neutral" plain size="sm">{tag}</D1Chip>)
                     )}
@@ -694,7 +694,7 @@ export default function ItemsPanel({
                     {children.length > 0 ? `${children.filter((c) => c.status === "done").length}/${children.length}` : "—"}
                   </span>
                   <span className="d1-cell" data-muted="true">{formatDateTime(item.updatedAt)}</span>
-                  <span className="d1-cell" style={{ display: "flex", gap: 4 }}>
+                  <span className="d1-cell" style={{ display: "flex", gap: "var(--space-1)" }}>
                     <button
                       type="button"
                       className="d1-icon-btn"
@@ -769,7 +769,7 @@ export default function ItemsPanel({
         </div>
       )}
 
-      <span style={{ fontSize: 12, color: "var(--color-text-muted)", paddingLeft: 2 }}>
+      <span style={{ fontSize: "var(--font-size-caption)", color: "var(--color-text-muted)", paddingLeft: 2 }}>
         共 {items.length} 条事项 · 当前筛选 {visible.length} 条 · 项目 {project.name}
         {project.status === "archived" ? "（已归档，只读）" : ""}
       </span>

@@ -114,12 +114,12 @@ export default class ErrorBoundary extends Component<Props, State> {
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
+            gap: "var(--space-2)",
             height: "100%",
             padding: 12,
             boxSizing: "border-box",
             color: "var(--text-secondary)",
-            fontSize: 12,
+            fontSize: "var(--font-size-caption)",
             textAlign: "center",
             background: "transparent",
           }}
@@ -132,8 +132,8 @@ export default class ErrorBoundary extends Component<Props, State> {
             type="button"
             onClick={this.retry}
             style={{
-              padding: "4px 12px",
-              fontSize: 12,
+              padding: "var(--space-1) var(--space-3)",
+              fontSize: "var(--font-size-caption)",
               borderRadius: "var(--radius-base, 8px)",
               border: "1px solid var(--border-subtle, rgba(128,128,128,0.3))",
               background: "var(--surface-raised, rgba(128,128,128,0.12))",
