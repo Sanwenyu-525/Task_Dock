@@ -16,7 +16,6 @@ import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   ArrowUpRight,
-  ClipboardList,
   FolderKanban,
   FolderOpen,
   GitBranch,
@@ -25,7 +24,6 @@ import {
   Plus,
   RefreshCw,
   Settings2,
-  Trash2,
 } from "lucide-react";
 
 import WorkbenchPageHeader from "./WorkbenchPageHeader";
@@ -43,7 +41,6 @@ import type {
   CreativeNavigationRequest,
   CreativeNavigationTarget,
 } from "./creative/types";
-import Select from "../components/ui/Select";
 import SectionNavigation from "../components/ui/SectionNavigation";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
@@ -52,7 +49,6 @@ import {
   type DevProject,
   type WorkspaceKind,
   type WorkspaceProject,
-  type WorkspaceItem,
 } from "../lib/bridge";
 import { errorMessage } from "../lib/errors";
 import { formatLocalizedDateTime } from "../i18n/format";
@@ -63,9 +59,10 @@ import {
 } from "../workspace/useWorkspaceProjectContext";
 import { scopeWorkspaceContext } from "../workspace/workspaceContextScope";
 import ProjectLayoutEditor from "../workspace/ProjectLayoutEditor";
+import GenericItemsPanel from "./GenericItemsPanel";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
-import { TASK_LINK_SUBJECT } from "./projectPanelText";
+import { ITEM_STATUS_LABEL, TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
 import { workspaceProfileIcon } from "../workspace/workspaceProfileIcons";
 import {
@@ -85,19 +82,6 @@ import "./ProjectWorkspacePanel.css";
 import "./immersiveWorkspace.css";
 
 
-const ITEM_STATUS_LABEL: Record<string, string> = {
-  todo: "待办",
-  doing: "进行中",
-  blocked: "受阻",
-  done: "完成",
-  archived: "归档",
-};
-
-
-/** 概览数字统一用千分位；小说口径只统计字数，不做万/亿缩写。 */
-function formatWordCount(value: number): string {
-  return Number.isFinite(value) ? Math.max(0, Math.round(value)).toLocaleString("zh-CN") : "0";
-}
 
 /**
  * 壳层自己渲染的通用模块（内容写在下面各 `activeModule === ...` 分支里）。
@@ -224,11 +208,6 @@ export default function ProjectWorkspacePanel({
   );
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
-  const [newItemTitle, setNewItemTitle] = useState("");
-  const [newItemStage, setNewItemStage] = useState("");
-  const [itemStatusFilter, setItemStatusFilter] = useState("all");
-  const [itemStageFilter, setItemStageFilter] = useState("all");
-  const [itemQuery, setItemQuery] = useState("");
   /** 事项页右栏「写作节奏与全书目标」只读概览统计；失败不清零，保留重试入口。 */
   const [novelStats, setNovelStats] = useState<NovelOverviewStats | null>(null);
   const [novelStatsLoading, setNovelStatsLoading] = useState(false);
@@ -325,73 +304,6 @@ export default function ProjectWorkspacePanel({
     };
   }, [profile.kind, activeModule, selectedId, novelStatsNonce]);
 
-  /** 事项页的阶段筛选候选：只来自当前项目真实存在的阶段，不造预设阶段。 */
-  const itemStageOptions = useMemo(() => {
-    const stages = new Set<string>();
-    for (const item of ctx.items) if (item.stage) stages.add(item.stage);
-    return Array.from(stages).sort((a, b) => a.localeCompare(b, "zh-CN"));
-  }, [ctx.items]);
-
-  /** 按阶段分组的写作事项视图；筛选后仍保留阶段分组，空组不渲染。 */
-  const itemGroups = useMemo(() => {
-    const query = itemQuery.trim().toLowerCase();
-    const filtered = ctx.items.filter((item) => {
-      if (query && !item.title.toLowerCase().includes(query)) return false;
-      if (itemStatusFilter !== "all" && item.status !== itemStatusFilter) return false;
-      if (itemStageFilter !== "all" && (item.stage || "") !== itemStageFilter) return false;
-      return true;
-    });
-    const groups = new Map<string, WorkspaceItem[]>();
-    for (const item of filtered) {
-      const stage = item.stage || "未分阶段";
-      const bucket = groups.get(stage);
-      if (bucket) bucket.push(item);
-      else groups.set(stage, [item]);
-    }
-    return Array.from(groups, ([stage, items]) => ({
-      stage,
-      items,
-      done: items.filter((item) => item.status === "done").length,
-    }));
-  }, [ctx.items, itemQuery, itemStatusFilter, itemStageFilter]);
-
-  /** 右栏工作量按全量事项统计，不随表格筛选变化；只给当前筛选结果做表内分组。 */
-  const itemAllGroups = useMemo(() => {
-    const groups = new Map<string, WorkspaceItem[]>();
-    for (const item of ctx.items) {
-      const stage = item.stage || "未分阶段";
-      const bucket = groups.get(stage);
-      if (bucket) bucket.push(item);
-      else groups.set(stage, [item]);
-    }
-    return Array.from(groups, ([stage, items]) => ({
-      stage,
-      items,
-      done: items.filter((item) => item.status === "done").length,
-    }));
-  }, [ctx.items]);
-
-  const itemMetrics = useMemo(() => {
-    const total = ctx.items.length;
-    const done = ctx.items.filter((item) => item.status === "done").length;
-    const active = ctx.items.filter((item) => item.status === "doing").length;
-    const blocked = ctx.items.filter((item) => item.status === "blocked").length;
-    return {
-      total,
-      done,
-      active,
-      blocked,
-      todo: ctx.items.filter((item) => item.status === "todo").length,
-      archived: ctx.items.filter((item) => item.status === "archived").length,
-      percent: total > 0 ? (done / total) * 100 : 0,
-    };
-  }, [ctx.items]);
-
-  /** 全书目标完成率：没有目标或目标为 0 时返回 null，界面不画假进度。 */
-  const novelGoalPercent = useMemo(() => {
-    if (!novelStats || !novelStats.targetWords || novelStats.targetWords <= 0) return null;
-    return Math.min(100, (novelStats.words / novelStats.targetWords) * 100);
-  }, [novelStats]);
 
 
   activeModuleRef.current = activeModule;
@@ -424,8 +336,6 @@ export default function ProjectWorkspacePanel({
   useEffect(() => {
     setLocalModule(null);
     setModuleSaveFailed(false);
-    setNewItemTitle("");
-    setNewItemStage("");
     // 目标章节只属于上一个项目：切项目必须丢弃，避免把 A 的章节带到 B。
     setPendingManuscriptChapterId(null);
   }, [selectedId]);
@@ -560,27 +470,26 @@ export default function ProjectWorkspacePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在 token 变化时消费一次
   }, [moduleRequestToken]);
 
-  const addItem = useCallback(async () => {
-    if (!selectedId) return;
-    if (archived) {
-      onNotice("error", "项目已归档：请先恢复为进行中，再修改事项");
-      return;
-    }
-    const title = newItemTitle.trim();
-    if (!title) {
-      onNotice("error", "事项标题不能为空");
-      return;
-    }
-    const result = await context.addItem({ title, stage: newItemStage });
-    if (result === "ok") {
-      setNewItemTitle("");
-      setNewItemStage("");
-    } else if (result === "failed") {
-      onNotice("error", "添加事项失败，内容仍保留在输入框");
-    } else {
-      onNotice("info", "项目已切换，本次输入未提交");
-    }
-  }, [selectedId, archived, newItemTitle, newItemStage, context, onNotice]);
+  /** 新增事项：本组件只做参数转发与结果回传，归档/校验/提示仍集中在壳层。 */
+  const addItem = useCallback(
+    async (rawTitle: string, rawStage: string): Promise<"ok" | "failed" | "stale" | undefined> => {
+      if (!selectedId) return undefined;
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再修改事项");
+        return undefined;
+      }
+      const title = rawTitle.trim();
+      if (!title) {
+        onNotice("error", "事项标题不能为空");
+        return undefined;
+      }
+      const result = await context.addItem({ title, stage: rawStage });
+      if (result === "failed") onNotice("error", "添加事项失败，内容仍保留在输入框");
+      if (result === "stale") onNotice("info", "项目已切换，本次输入未提交");
+      return result;
+    },
+    [selectedId, archived, context, onNotice],
+  );
 
   const cycleItemStatus = useCallback(
     async (item: Parameters<typeof context.cycleItemStatus>[0]) => {
@@ -1338,332 +1247,23 @@ export default function ProjectWorkspacePanel({
         (profile.kind === "development" ? (
           <ItemsPanel {...devPageProps} />
         ) : (
-        <div className="ws-items-page">
-          <section className="ws-items-quick" aria-label={`快速添加${ITEMS_NOUN[profile.kind]}`}>
-            <span className="ws-items-quick-icon" aria-hidden="true">
-              <ClipboardList size={18} />
-            </span>
-            <div className="ws-items-quick-head">
-              <strong>快速添加{ITEMS_NOUN[profile.kind]}</strong>
-              <span className="ws-meta">按阶段归组，点击状态可切换</span>
-            </div>
-            <div className="ws-items-quick-form">
-              <input
-                className="ws-input ws-items-title"
-                placeholder="输入事项标题"
-                aria-label="事项标题"
-                value={newItemTitle}
-                onChange={(e) => setNewItemTitle(e.target.value)}
-                disabled={archived}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void addItem();
-                }}
-              />
-              <input
-                className="ws-input ws-items-stage"
-                placeholder={STAGE_HINT[profile.kind]}
-                aria-label="阶段"
-                list="ws-item-stage-options"
-                value={newItemStage}
-                onChange={(e) => setNewItemStage(e.target.value)}
-                disabled={archived}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void addItem();
-                }}
-              />
-              <datalist id="ws-item-stage-options">
-                {itemStageOptions.map((stage) => (
-                  <option key={stage} value={stage} />
-                ))}
-              </datalist>
-              <button
-                type="button"
-                className="ws-btn ws-btn-primary ws-items-add"
-                onClick={() => void addItem()}
-                disabled={archived || !newItemTitle.trim()}
-                data-tip={archived ? "项目已归档，恢复后可新增事项" : undefined}
-              >
-                <Plus size={12} /> 添加
-              </button>
-            </div>
-          </section>
-
-          <div className="ws-items-layout">
-            <section className="ws-card ws-items-board" aria-label={`${ITEMS_NOUN[profile.kind]}清单`}>
-              <header className="ws-items-board-head">
-                <div className="ws-items-board-title">
-                  <h3>{ITEMS_NOUN[profile.kind]}</h3>
-                  <span className="ws-badge ws-badge-soft">共 {ctx.items.length} 项</span>
-                </div>
-                <div className="ws-items-filters">
-                  <Select
-                    value={itemStatusFilter}
-                    options={[
-                      { value: "all", label: "全部状态" },
-                      { value: "todo", label: "待办" },
-                      { value: "doing", label: "进行中" },
-                      { value: "blocked", label: "受阻" },
-                      { value: "done", label: "完成" },
-                      { value: "archived", label: "归档" },
-                    ]}
-                    onChange={setItemStatusFilter}
-                    ariaLabel="事项状态筛选"
-                  />
-                  <Select
-                    value={itemStageFilter}
-                    options={[
-                      { value: "all", label: "全部阶段" },
-                      ...itemStageOptions.map((stage) => ({ value: stage, label: stage })),
-                    ]}
-                    onChange={setItemStageFilter}
-                    ariaLabel="事项阶段筛选"
-                  />
-                  <input
-                    className="ws-input ws-items-search"
-                    placeholder="搜索事项标题"
-                    aria-label="搜索事项"
-                    value={itemQuery}
-                    onChange={(e) => setItemQuery(e.target.value)}
-                  />
-                </div>
-              </header>
-
-              <div className="ws-items-table" role="list">
-                <div className="ws-items-table-head" aria-hidden="true">
-                  <span className="ws-items-col-title">事项</span>
-                  <span className="ws-items-col-stage">阶段</span>
-                  <span className="ws-items-col-status">状态</span>
-                  <span className="ws-items-col-date">更新</span>
-                  <span className="ws-items-col-action">操作</span>
-                </div>
-                {itemGroups.map((group) => (
-                  <section className="ws-items-group" key={group.stage} aria-label={`${group.stage}阶段`}>
-                    <div className="ws-items-group-head">
-                      <span className="ws-items-group-mark" aria-hidden="true" />
-                      <strong>{group.stage}</strong>
-                      <span className="ws-badge ws-badge-soft">{group.items.length}</span>
-                      <span className="ws-meta">
-                        完成 {group.done}/{group.items.length}
-                      </span>
-                    </div>
-                    {group.items.map((it) => (
-                      <div key={it.id} className="ws-items-table-row" role="listitem">
-                        <span className="ws-items-col-title" title={it.title}>{it.title}</span>
-                        <span className="ws-items-col-stage">
-                          {it.stage ? <span className="ws-badge ws-item-stage">{it.stage}</span> : <span className="ws-meta">未分阶段</span>}
-                        </span>
-                        <span className="ws-items-col-status">
-                          <button
-                            type="button"
-                            className="ws-btn ws-status-btn ws-item-status-chip"
-                            data-status={it.status}
-                            onClick={() => void cycleItemStatus(it)}
-                            disabled={archived}
-                            data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击切换状态"}
-                            aria-label={`切换「${it.title}」状态`}
-                          >
-                            {ITEM_STATUS_LABEL[it.status] ?? it.status}
-                          </button>
-                        </span>
-                        <span className="ws-items-col-date ws-meta">
-                          {new Date(it.updatedAt).toLocaleDateString("zh-CN")}
-                        </span>
-                        <span className="ws-items-col-action">
-                          <button
-                            type="button"
-                            className="ws-btn ws-btn-quiet"
-                            onClick={() => void removeItem(it)}
-                            disabled={archived}
-                            aria-label={`删除事项「${it.title}」`}
-                            data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除事项"}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </span>
-                      </div>
-                    ))}
-                  </section>
-                ))}
-                {ctx.status === "loading" && <div className="ws-empty">正在加载事项…</div>}
-                {ctx.status !== "loading" && ctx.items.length === 0 && (
-                  <div className="ws-empty">{ITEMS_EMPTY_HINT[profile.kind]}</div>
-                )}
-                {ctx.status !== "loading" && ctx.items.length > 0 && itemGroups.length === 0 && (
-                  <div className="ws-empty">没有符合当前筛选的事项。</div>
-                )}
-              </div>
-            </section>
-
-            <aside className="ws-items-rail" aria-label="事项概览">
-              {profile.kind === "novel" && (
-                <section className="ws-card ws-items-goal" aria-label="写作节奏与全书目标">
-                  <header className="ws-card-head">
-                    <h3>写作节奏与全书目标</h3>
-                    <button
-                      type="button"
-                      className="ws-items-goal-link"
-                      onClick={() => void switchModule("overview")}
-                    >
-                      概览 <ArrowUpRight size={11} />
-                    </button>
-                  </header>
-                  {novelStatsLoading && !novelStats ? (
-                    <div className="ws-items-goal-state">
-                      <Loader2 size={12} className="ws-spin" /> 正在读取全书统计…
-                    </div>
-                  ) : novelStatsError ? (
-                    <div className="ws-items-goal-state" data-tone="error">
-                      <span title={novelStatsError}>全书统计读取失败</span>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        onClick={() => setNovelStatsNonce((value) => value + 1)}
-                      >
-                        <RefreshCw size={11} /> 重试
-                      </button>
-                    </div>
-                  ) : novelStats ? (
-                    <>
-                      <div className="ws-items-goal-figure">
-                        <div>
-                          <strong>{formatWordCount(novelStats.words)}</strong>
-                          <span>字</span>
-                        </div>
-                        <span className="ws-items-goal-recent">
-                          近 7 天更新 {formatWordCount(novelStats.recentWords)} 字 ·{" "}
-                          {novelStats.recentChapters} 章
-                        </span>
-                      </div>
-                      <div className="ws-items-goal-target">
-                        <span>全书目标</span>
-                        <strong>
-                          {novelStats.targetWords && novelStats.targetWords > 0
-                            ? `${formatWordCount(novelStats.targetWords)} 字`
-                            : "未设置"}
-                        </strong>
-                      </div>
-                      {novelGoalPercent !== null && (
-                        <div
-                          className="ws-items-goal-track"
-                          role="progressbar"
-                          aria-label="全书目标完成率"
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-valuenow={Math.round(novelGoalPercent)}
-                        >
-                          <span
-                            className="ws-items-goal-fill"
-                            style={{ width: `${Math.max(novelGoalPercent, 1)}%` }}
-                          />
-                        </div>
-                      )}
-                      <div className="ws-items-goal-meta">
-                        {novelGoalPercent !== null && (
-                          <span>{Math.round(novelGoalPercent)}% 完成</span>
-                        )}
-                        <span>
-                          {novelStats.volumes} 卷 · {novelStats.chapters} 章
-                        </span>
-                        {novelStats.lastChapter && (
-                          <span
-                            className="ws-items-goal-last"
-                            title={`${novelStats.lastChapter.volumeTitle ? `${novelStats.lastChapter.volumeTitle} / ` : ""}${novelStats.lastChapter.title}`}
-                          >
-                            最近：{novelStats.lastChapter.title}
-                          </span>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="ws-items-goal-state">
-                      <Loader2 size={12} className="ws-spin" /> 正在读取全书统计…
-                    </div>
-                  )}
-                </section>
-              )}
-
-              <section className="ws-card ws-items-workload">
-                <header className="ws-card-head">
-                  <h3>阶段工作量概览</h3>
-                  <span className="ws-badge ws-badge-soft">{itemMetrics.total} 项</span>
-                </header>
-                <div className="ws-items-donut-row">
-                  <div
-                    className="ws-items-donut"
-                    style={{
-                      background: `conic-gradient(var(--accent) 0 ${itemMetrics.percent}%, var(--color-bg-hover) ${itemMetrics.percent}% 100%)`,
-                    }}
-                    aria-label={`事项完成率 ${Math.round(itemMetrics.percent)}%`}
-                  >
-                    <span>{Math.round(itemMetrics.percent)}%</span>
-                  </div>
-                  <div className="ws-items-workload-stats">
-                    <div><strong>{itemMetrics.total}</strong><span>事项总数</span></div>
-                    <div><strong>{itemMetrics.done}</strong><span>已完成</span></div>
-                    <div><strong>{itemMetrics.active}</strong><span>进行中</span></div>
-                    <div><strong>{itemMetrics.blocked}</strong><span>受阻</span></div>
-                  </div>
-                </div>
-                <div className="ws-items-stage-bars">
-                  {itemAllGroups.map((group) => {
-                    const share = itemMetrics.total > 0 ? (group.items.length / itemMetrics.total) * 100 : 0;
-                    return (
-                      <div className="ws-items-stage-bar" key={group.stage}>
-                        <span className="ws-items-stage-name" title={group.stage}>{group.stage}</span>
-                        <span className="ws-items-stage-count">{group.items.length} 项</span>
-                        <span className="ws-items-stage-track" aria-hidden="true">
-                          <span
-                            className="ws-items-stage-fill"
-                            style={{ width: `${Math.max(share, group.items.length > 0 ? 4 : 0)}%` }}
-                          />
-                        </span>
-                        <span className="ws-items-stage-pct">{Math.round(share)}%</span>
-                      </div>
-                    );
-                  })}
-                  {itemAllGroups.length === 0 && <span className="ws-meta">还没有阶段数据。</span>}
-                </div>
-              </section>
-
-              <section className="ws-card ws-items-focus">
-                <header className="ws-card-head">
-                  <h3>待推进事项</h3>
-                  <span className="ws-badge ws-badge-soft">
-                    {itemMetrics.active + itemMetrics.blocked + itemMetrics.todo} 项
-                  </span>
-                </header>
-                <p className="ws-meta ws-items-focus-hint">按受阻 → 进行中 → 待办排序；只展示前 6 项。</p>
-                <div className="ws-items-focus-list">
-                  {(() => {
-                    const openItems = ctx.items
-                      .filter((item) => item.status === "blocked" || item.status === "doing" || item.status === "todo")
-                      .sort((a, b) => {
-                        const rank = (status: string) =>
-                          status === "blocked" ? 0 : status === "doing" ? 1 : 2;
-                        const delta = rank(a.status) - rank(b.status);
-                        if (delta !== 0) return delta;
-                        return b.updatedAt.localeCompare(a.updatedAt);
-                      })
-                      .slice(0, 6);
-                    if (openItems.length === 0) {
-                      return <span className="ws-meta">没有待推进事项。</span>;
-                    }
-                    return openItems.map((item) => (
-                      <div className="ws-items-focus-row" key={item.id}>
-                        <span className="ws-items-focus-dot" data-status={item.status} aria-hidden="true" />
-                        <span className="ws-items-focus-title" title={item.title}>{item.title}</span>
-                        <span className="ws-item-stage">{item.stage || "未分阶段"}</span>
-                        <span className="ws-item-status-chip" data-status={item.status}>
-                          {ITEM_STATUS_LABEL[item.status] ?? item.status}
-                        </span>
-                      </div>
-                    ));
-                  })()}
-                </div>
-              </section>
-            </aside>
-          </div>
-        </div>
+          <GenericItemsPanel
+            items={ctx.items}
+            status={ctx.status}
+            archived={archived}
+            kind={profile.kind}
+            itemsNoun={ITEMS_NOUN[profile.kind]}
+            stageHint={STAGE_HINT[profile.kind]}
+            emptyHint={ITEMS_EMPTY_HINT[profile.kind]}
+            onAddItem={addItem}
+            onCycleItemStatus={cycleItemStatus}
+            onRemoveItem={removeItem}
+            onOpenOverview={() => void switchModule("overview")}
+            novelStats={novelStats}
+            novelStatsLoading={novelStatsLoading}
+            novelStatsError={novelStatsError}
+            onRetryNovelStats={() => setNovelStatsNonce((value) => value + 1)}
+          />
         ))}
 
       {activeModule === "manuscript" && project && (

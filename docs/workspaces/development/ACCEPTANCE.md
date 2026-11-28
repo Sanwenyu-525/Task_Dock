@@ -427,3 +427,19 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - `ProjectWorkspacePanel.nav.test.tsx` 更新前 34/44：10 个失败都在「开发工作空间（D1）」段，且该测试文件在共享工作区里有他人未提交改动（小说导航收敛）。失败断言仍指向 e7e9001 之前的旧 DOM（如 `getByLabelText("开发事项")`、`.ws-settings` 直接子节点）。基线对照：把父面板换回 HEAD 版跑同一 describe 仍是 10 失败 / 3 通过，可确认与拆分无关。随后按现状更新 D1 段：概览改查「最近开发事项 / Agent 接续」卡、事项空态改用看板泳道文案、归档用例切列表视图验状态/删除禁用、设置改查两列内部顺序；同时补齐概览在 error 且无缓存时的事项/关联失败文案（未知不退化成空态）。更新后 `ProjectWorkspacePanel.nav.test.tsx` 44/44（含他人未提交的小说导航改动一起跑）、`development.test.tsx` 41/41。
 
 **未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
+
+## 9.5 通用事项页拆分为独立组件（2026-11-28 续）
+
+动机：父面板仍把「开发事项」与「通用/小说事项」两套页面揉在同一分支里，继续修改会同时牵动两种项目类型的回归面。本轮只做**结构拆分**，通用事项页的 DOM、文案与样式类名保持不变。
+
+- 新增 `src/workbench/GenericItemsPanel.tsx`（470 行）：快速添加、阶段筛选/分组、事项概览右栏整体移入组件；`newItemTitle / newItemStage / itemQuery / itemStatusFilter / itemStageFilter` 与 `itemStageOptions / itemGroups / itemAllGroups / itemMetrics / goalPercent` 由组件自持，不再占用父级状态。
+- 父级只保留写操作与守卫：`addItem(title, stage)` 改为接收参数并返回 `"ok" | "failed" | "stale" | undefined`，标题校验、归档拦截、切项目代次守卫与错误提示仍在壳层；`cycleItemStatus / removeItem / switchModule("overview") / novelStats` 以 props 注入。开发类型仍走 `ItemsPanel`，其余类型走 `GenericItemsPanel`。
+- `ITEM_STATUS_LABEL` 与 `formatWordCount` 迁到 `projectPanelText.ts`（44 → 57 行），父级留存的遗留卡片渲染与新组件共用同一份标签，避免两处漂移。
+- 父面板 1784 → 1384 行；CSS 未改动（组件继续复用 `.ws-items-page` 等既有样式）。
+
+**验证**：
+- `npx tsc --noEmit`：本轮文件 0 报错（当时全局已恢复干净）。
+- `npx vitest run src/workbench/creative/development/development.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx`：41/41 + 44/44 = **85/85**。
+- `npx vite build ✓ 16.15s`；`workbench-preview.html?theme=light|dark` 切到通用项目的「事项」页截图复核（`tmp/acceptance/dev-workspace-prototypes/shots-split/wb-generic-items-{light,dark}.png`）：快速添加、按阶段分组清单、阶段工作量环形图与待推进栏均正常渲染；父级拆分时曾因删除区间与插入顺序错位导致文件语法损坏，已改按降序处理区间并从 HEAD 重做后通过类型检查。
+
+**未覆盖**：真机 `tauri dev`、小说项目的右栏写作节奏卡（无预览夹具）、320–400 窄窗、另一套视觉预设/材质、DPI。

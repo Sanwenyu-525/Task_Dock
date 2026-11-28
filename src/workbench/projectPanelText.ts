@@ -42,3 +42,17 @@ export function taskPriorityLabel(priority: number): string {
   if (priority === 3) return "低";
   return String(priority);
 }
+
+/** 事项状态 → 中文标签；未知状态按原值显示，不猜语义。 */
+export const ITEM_STATUS_LABEL: Record<string, string> = {
+  todo: "待办",
+  doing: "进行中",
+  blocked: "受阻",
+  done: "完成",
+  archived: "归档",
+};
+
+/** 概览数字统一用千分位；小说口径只统计字数，不做万/亿缩写。 */
+export function formatWordCount(value: number): string {
+  return Number.isFinite(value) ? Math.max(0, Math.round(value)).toLocaleString("zh-CN") : "0";
+}
