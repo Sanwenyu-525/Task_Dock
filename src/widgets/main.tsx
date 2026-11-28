@@ -15,7 +15,12 @@ import "../styles-flat.css";
 import "../styles-tokens.css";
 // 悬停提示沿用主窗同一套 .ui-tooltip / .ui-popover 基元，不另写一套提示样式。
 import "../styles-ui.css";
-import "../components/widgets/widgets.css";
+import "../components/widgets/widgets-shell.css";
+import "../components/widgets/widgets-card.css";
+import "../components/widgets/widgets-elements.css";
+import "../components/widgets/widgets-content.css";
+import "../components/widgets/widgets-library.css";
+import "../components/widgets/widgets-config.css";
 import "./widgets-desktop.css";
 
 import { initLocale } from "../i18n";

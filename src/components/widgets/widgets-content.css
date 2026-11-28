@@ -1,0 +1,244 @@
+/*
+ * 桌面微件 · 内容型微件
+ * 责任域：今日任务、下一条提醒、快捷操作、依赖/专注/效率等微件内容
+ * 作用域：微件面板 / 微件窗口；未分层（随组件 chunk 加载）
+ * 来源：原 widgets.css L475–711（2026-11-28 拆分，仅移动未改值）
+ */
+
+/* ── 今日任务 / Agent ─────────────────────────────────────── */
+
+.widget-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.widget-agents .widget-list {
+  margin-top: 2px;
+}
+
+/* ── 下一条提醒 ───────────────────────────────────────────── */
+
+.widget-reminder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.widget-reminder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  min-width: 0;
+}
+
+.widget-reminder-head .widget-task-title {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.widget-reminder-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.widget-reminder-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.widget-countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+
+.widget-countdown.expired {
+  color: var(--status-error);
+}
+
+/* ── 快捷操作 ─────────────────────────────────────────────── */
+
+.widget-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.widget-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--control-face);
+  box-shadow: var(--control-shadow);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+/* 工作台内低对比反馈；桌面窗口在 widgets-desktop.css 中覆盖为柔和玻璃表面。 */
+.widget-action-btn:hover {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--accent);
+}
+
+.widget-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.widget-action-btn span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 依赖未接入 / 专注 / 效率 ─────────────────────────────── */
+
+.widget-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border: 1px dashed var(--divider);
+  border-radius: var(--radius-control);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.widget-unavailable strong {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.widget-unavailable span {
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.widget-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.widget-focus-phase {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.widget-focus .widget-countdown {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.widget-efficiency {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 刷新失败时保留旧数字，仅附加过期提示与重试入口。 */
+.widget-stale {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.widget-stale-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--status-error);
+}
+
+.widget-stale-retry {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 10.5px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.widget-stale-retry:hover {
+  text-decoration: underline;
+}
+
+.widget-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.widget-rate-value {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.widget-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--pill-face);
+  overflow: hidden;
+}
+
+.widget-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+.widget-stat-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.widget-stat-grid li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border-radius: var(--radius-control);
+  background: var(--control-face);
+}
+
+.widget-stat-grid strong {
+  font-size: 14px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.widget-stat-grid span {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+

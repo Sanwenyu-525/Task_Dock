@@ -79,7 +79,7 @@ import type { DesktopWidgetSnapshot, WidgetSnapshotEnvelope } from "../lib/widge
 import { useTasksStore } from "../store/useTasksStore";
 import WidgetWindow from "./WidgetWindow";
 import widgetDesktopCss from "./widgets-desktop.css?raw";
-import widgetsPanelCss from "../components/widgets/widgets.css?raw";
+import widgetsCardCss from "../components/widgets/widgets-card.css?raw";
 
 const QUICK_ACTIONS_ENVELOPE = (
   overrides: Partial<WidgetSnapshotEnvelope> = {},
@@ -316,7 +316,7 @@ describe("桌面微件窗口首帧连接", () => {
 
 describe("拖动区光标语义", () => {
   const widgetCss = widgetDesktopCss;
-  const panelCss = widgetsPanelCss;
+  const panelCss = widgetsCardCss;
 
   it("微件标题条可拖动区为 grab，按下为 grabbing", () => {
     expect(widgetCss).toMatch(/\.wd-drag\s*\{[^}]*cursor:\s*grab/);

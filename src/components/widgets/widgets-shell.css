@@ -1,0 +1,111 @@
+/* 桌面微件面板样式：只使用语义 Token（预设/明暗/材质切换自动跟随）。
+   命名空间统一 widget- / widgets-，不改写既有胶囊与全局组件样式。 */
+/* 拆分说明（2026-11-28）：本文件只负责面板外壳与自适应网格；卡片、通用小元素、
+   微件内容、微件库与布局配置分别在 widgets-card / widgets-elements / widgets-content /
+   widgets-library / widgets-config.css，导入顺序保持原文件先后。 */
+
+
+.widgets-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  padding: 2px 2px 16px;
+
+  /* 微件页局部材质：柔光/清透玻璃预设下，半透明卡面会让底层页面文字透出。
+     这里仅把本页卡片提升为实色表面（取主题的胶囊实色），不改变全局胶囊与
+     其他面板；不使用阴影或模糊掩盖。 */
+  --widget-local-face: var(--capsule-face, var(--card-face));
+}
+
+.widgets-page .widget-card,
+.widgets-page .widget-library {
+  background: var(--widget-local-face);
+}
+
+/* ── 顶栏 ─────────────────────────────────────────────────── */
+
+.widgets-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.widgets-head-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--accent);
+}
+
+.widgets-head-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.widgets-head-title p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.widgets-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.widgets-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+/* 页内小按钮命中区对齐 --layout-hit-target（32px）；视觉字号与横向内边距保持紧凑，
+   与资源页同一页级覆盖模式，不改共享 .btn 组件本身。 */
+.widgets-page .btn.sm {
+  min-height: var(--layout-hit-target);
+  padding: 0 9px;
+  gap: 5px;
+}
+
+/* ── 网格与尺寸 ───────────────────────────────────────────── */
+
+/* 2026-11-16 R5 四页批次：栅格必须按**实际内容区**（左筛选栏之后的 widgets-main）
+   分档，而不是按外层 widgets-body 分档。否则 1180 窗口下外层约 900px 会误判为
+   宽屏，主区只剩约 400px 却仍排 2–3 列，卡片文字被裁。
+   2026-11-17：容器同时挂共享原语名 ui-page，供 .ui-adaptive-grid 的窄单列规则查询；
+   容器是网格的祖先，不存在自引用。 */
+.widgets-main {
+  container-type: inline-size;
+  container-name: ui-page widgets-main;
+}
+
+.widgets-grid {
+  /* 列数由 .ui-adaptive-grid 的 auto-fill minmax(--layout-card-min, 1fr) 按内容
+     宽度自然算出，不再手写 1/2/3 列断点；宽屏不再封顶三列留下大片空白。 */
+  gap: 12px;
+  /* 卡片按内容自然高度排列，不为了填满行高而拉伸内容。 */
+  align-items: start;
+  align-content: start;
+}
+
+/* 工作台内所有微件同宽铺满网格：尺寸语义只作用于桌面独立窗口，
+   不在这里制造「大卡独占整行」导致内容区右侧大片空白。 */
+.widget-size-sm,
+.widget-size-md,
+.widget-size-lg {
+  grid-column: span 1;
+}
+
+/* 旧的三档 @media 已由容器查询 / 共享自适应网格替代（2026-11-15）：媒体查询看的是窗口
+   宽度，在「左导航 + 右详情栏」吃掉约 500px 后必然误判，故删除而不是叠加覆盖。 */
+

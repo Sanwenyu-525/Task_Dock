@@ -33,7 +33,12 @@ import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pag
 import { ConfirmDialog, Select, Switch } from "../ui";
 import WidgetCard from "./WidgetCard";
 import WidgetLibrary from "./WidgetLibrary";
-import "./widgets.css";
+import "./widgets-shell.css";
+import "./widgets-card.css";
+import "./widgets-elements.css";
+import "./widgets-content.css";
+import "./widgets-library.css";
+import "./widgets-config.css";
 
 type WidgetTab = "enabled" | "library" | "layout";
 
