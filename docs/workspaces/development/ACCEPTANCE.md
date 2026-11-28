@@ -443,3 +443,17 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - `npx vite build ✓ 16.15s`；`workbench-preview.html?theme=light|dark` 切到通用项目的「事项」页截图复核（`tmp/acceptance/dev-workspace-prototypes/shots-split/wb-generic-items-{light,dark}.png`）：快速添加、按阶段分组清单、阶段工作量环形图与待推进栏均正常渲染；父级拆分时曾因删除区间与插入顺序错位导致文件语法损坏，已改按降序处理区间并从 HEAD 重做后通过类型检查。
 
 **未覆盖**：真机 `tauri dev`、小说项目的右栏写作节奏卡（无预览夹具）、320–400 窄窗、另一套视觉预设/材质、DPI。
+## 9.6 概览通用卡片拆分为独立组件（2026-11-28 续）
+
+动机：父面板内联的 `cardBody` 用一个 295 行闭包同时渲染项目信息、事项、关联任务、开发项目、Git、Agent、验收入口、剧集进度与未接入能力，读改都要翻过整个壳层。
+
+- 新增 `src/workbench/ProjectOverviewCards.tsx`（374 行）：按 `WorkspaceCard` 逐张渲染，`ctx / project / profile / devContext / gitSummary / agents` 与四个动作回调全部由父级注入；只展示壳层已持有的事实，不新增 IPC。`itemCounts` 改为组件内按 `ctx.items` 计算，`AgentSummary` 类型随组件导出。
+- 父面板删除 `cardBody` 闭包、`itemCounts` memo 与本地 `AgentSummary`，调用点改为 `<ProjectOverviewCards … />`；父面板 1384 → 1088 行。
+- 样式类名、DOM 结构、加载/错误分支完全不变，CSS 零改动。
+
+**验证**：
+- `npx tsc --noEmit`：0 报错。
+- `npx vitest run src/workbench/creative/development/development.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx`：41/41 + 44/44 = **85/85**。
+- `npx vite build ✓ 17.17s`；通用项目概览浅/深截图（`tmp/acceptance/dev-workspace-prototypes/shots-split/wb-general-overview-{light,dark}.png`）4 张卡片齐全，项目信息/事项进度/关联任务的行高与徽标与拆分前一致。
+
+**未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
