@@ -278,7 +278,7 @@ button.comic-list-row:hover {
 }
 
 .comic-media-preview .fw-icon-btn:hover:not(:disabled) {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 

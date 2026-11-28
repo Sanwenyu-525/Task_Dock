@@ -500,7 +500,7 @@ html[data-theme="light"] .fw-preview-text {
 
 .fw-preview-segment-btn:hover {
   color: var(--text-primary);
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 .fw-preview-segment-btn.is-active {
@@ -930,7 +930,7 @@ html[data-theme="light"] .fw-preview-text {
 }
 
 .fw-csv-table tbody tr:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 /* 行号列窄、右对齐、不可选中：复制单元格内容时不混入行号。 */
@@ -1014,7 +1014,7 @@ html[data-theme="light"] .fw-preview-text {
 }
 
 .fw-json-row:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 .fw-json-toggle {

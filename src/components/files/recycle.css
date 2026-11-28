@@ -219,7 +219,7 @@
 }
 
 .rc-row:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 .rc-row.is-selected {
@@ -430,7 +430,7 @@
 }
 
 .rc-ctx-item:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 .rc-ctx-item.is-danger {

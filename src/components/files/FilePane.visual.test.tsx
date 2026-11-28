@@ -83,7 +83,7 @@ describe("空窗格操作区与关闭按钮", () => {
 
   it("关闭按钮 hover 背景与 focus-visible 焦点环均具备，且焦点环内缩不被裁切", () => {
     const hover = ruleBlock(/\.fw-icon-btn:hover:not\(:disabled\)\s*\{/);
-    expect(hover).toContain("background: var(--surface-overlay)");
+    expect(hover).toContain("background: var(--surface-hover)");
 
     const focus = ruleBlock(/\.fw-pane-tabbar-actions \.fw-icon-btn:focus-visible\s*\{/);
     expect(focus).toBeTruthy();

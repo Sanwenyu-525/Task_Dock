@@ -439,7 +439,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-tab:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
@@ -500,7 +500,7 @@ html[data-theme="light"] .fw-root {
 
 .fw-tab-add:hover,
 .fw-tab-add:focus-visible {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
@@ -588,7 +588,7 @@ html[data-theme="light"] .fw-root {
 
 .fw-filter-chip:hover,
 .fw-filter-chip:focus-visible {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
   outline: none;
 }
@@ -731,9 +731,10 @@ html[data-theme="light"] .fw-root {
   cursor: default;
 }
 
+/* 搜索结果行与列表行共用 surface-hover；surface-overlay 在浅色主题下与结果底板同色。 */
 .fw-search-row:hover,
 .fw-search-row:focus-visible {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   outline: none;
 }
 
@@ -835,7 +836,7 @@ html[data-theme="light"] .fw-root {
 
 .fw-selection-btn:hover,
 .fw-selection-btn:focus-visible {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   border-color: var(--border-subtle);
   color: var(--text-primary);
   outline: none;
@@ -866,7 +867,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-icon-btn:hover:not(:disabled) {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
@@ -3713,7 +3714,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-preview-pane-tab:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
