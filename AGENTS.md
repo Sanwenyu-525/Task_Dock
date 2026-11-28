@@ -15,6 +15,7 @@ Android 客户端见 [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md)。产品介�
 | 任务 | 必读入口（只读相关章节；不递归展开所有链接） |
 |---|---|
 | 普通代码修改 | 本文件 + 相关源码/测试；文档不明时查 [文档索引](docs/README.md) |
+| 文件规模 / 模块拆分 | [编码规范 §11](docs/engineering/CODING_STANDARDS.md#11-代码规模与模块拆分)；[质量门禁 §7](docs/engineering/QUALITY_GATES.md#7-代码规模与模块拆分门禁) |
 | Rust / Tauri / IPC / 数据库 | [ARCHITECTURE](docs/ARCHITECTURE.md) 对应模块/安全/数据模型；[DEVELOPMENT](docs/DEVELOPMENT.md) 对应命令/规范 |
 | Dev 功能验收 | [DEVELOPMENT §2.3](docs/DEVELOPMENT.md#23-dev-功能验收操作规范)；[验收路由](docs/ACCEPTANCE_ROUTING.md) 对应通道 |
 | Release 交付 / 集成 / 安装包 | [INTEGRATION_BUILD](docs/INTEGRATION_BUILD.md) 对应阶段 |
