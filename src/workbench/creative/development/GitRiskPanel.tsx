@@ -209,7 +209,18 @@ export default function RepoRiskPanel({
   const untrackedCount = buckets.find((b) => b.key === "untracked")?.files.length ?? 0;
   const conflictCount = buckets.find((b) => b.key === "conflict")?.files.length ?? 0;
 
-  const allRisks = useMemo(() => riskRows([...risks, ...(repo?.risks ?? [])]), [risks, repo]);
+  // 探测结果与本机快照可能各带一份同样的风险标记：按 code/level/message/files 去重，
+  // 否则清单和「风险待处理」数量会翻倍，与概览的计数对不上。
+  const allRisks = useMemo(() => {
+    const keys = new Set<string>();
+    const unique = [...risks, ...(repo?.risks ?? [])].filter((flag) => {
+      const key = `${flag.code}|${flag.level}|${flag.message}|${(flag.files ?? []).join(",")}`;
+      if (keys.has(key)) return false;
+      keys.add(key);
+      return true;
+    });
+    return riskRows(unique);
+  }, [risks, repo]);
   const highRisks = allRisks.filter((r) => r.level === "high");
   const lowRisks = allRisks.filter((r) => r.level === "low");
   const visibleRisks = riskFilter === "all" ? allRisks : allRisks.filter((r) => r.level === riskFilter);

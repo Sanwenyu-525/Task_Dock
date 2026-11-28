@@ -363,3 +363,27 @@ npm run build                     # vite build, ✓ built in 17.98s, exit 0（�
 - 项目信息缺少原型的「项目编码 / 所属分组 / 项目周期 / 项目描述计数器」：模型只有 `id/createdAt/updatedAt/devProjectName/note`，未用演示值顶替。
 - 事项卡片没有负责人头像、仓库行没有分支字段、Agent 行没有角色/分支/心跳 —— 均由模型缺字段导致。
 - 只覆盖深色主题、1653×1100 桌面宽；未验浅色 / 另一套预设 / 320–400 窄窗 / DPI / 长文本，也未跑 `npm run tauri dev` 真机。
+
+### 9.2 浅色主题走查（2026-11-28）
+
+**方法**：预览 harness 自带 `?theme=light|dark|system`，逐页取
+`workbench-preview.html?dev=1&module=<tab>&theme=light`，窗口 1653×1100，Chrome headless 截图到
+`tmp/acceptance/dev-workspace-prototypes/shots-light/`（临时证据，未入库）。
+
+**结论**：七页在浅色主题下均按语义 Token 渲染，没有发现「只在深色成立」的硬编码配色——卡片、表头、
+泳道淡染、状态芯片、右栏详情、流水线节点、交接包正文都随 `--color-*` / `--status-*` 自动换色；
+`d1.css` 全文件 0 处 hex / rgba 颜色。原型本来就是浅色稿，浅色下与原型的一致性反而比深色更高。
+
+**走查发现并已修**：仓库与风险页「风险待处理 / 风险清单」显示 6 项，概览却是 3 项 ——
+探测结果 `risks` 与 `repo.risks` 各带一份同样 3 条标记，`allRisks` 直接拼接导致翻倍。
+改为按 `code|level|message|files` 去重后计数，两页统一为 3 项（高 2 / 提示 1）。
+
+**新增守卫**：`development.test.tsx` 增 2 例「D1 视觉层主题契约」——`d1.css` 不得出现
+hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-preset]` 写分支覆盖；
+本轮 41/41 通过。
+
+**环境说明**：`npm run build` 的 `tsc --noEmit` 当前被他人未完成改动阻塞
+（`creative/novel/ScenePlanningPanel.tsx`、`WorldviewPanel.test.tsx`、`TimelinePanel.tsx` 的 TS6133/TS2739），
+本轮视觉走查改用 `npx vite build` 出图；开发工作空间相关文件自身无类型报错。
+
+**未覆盖**：另一套视觉预设、材质切换、320–400 窄窗、DPI 缩放、真机 `tauri dev`。

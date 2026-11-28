@@ -8,6 +8,8 @@
 //! 台账来源、排序、删除保护与输入校验、归档只读。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
+import { readFileSync } from "node:fs";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -994,5 +996,20 @@ describe("BuildTracePanel", () => {
     await screen.findByText("覆盖 20/25 个任务");
     expect(screen.getByText(/验收记录超过读取上限：单任务最多读取 100 条/)).toBeTruthy();
     expect(screen.getByText("改动未通过")).toBeTruthy();
+  });
+});
+
+describe("D1 视觉层主题契约", () => {
+  const css = readFileSync("src/workbench/creative/development/d1.css", "utf8");
+
+  it("只用语义 Token，不写死颜色（浅色/深色共用同一套规则）", () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+  });
+
+  it("不为某一套明暗/材质/预设写分支覆盖", () => {
+    expect(css).not.toMatch(/html\[data-theme=/);
+    expect(css).not.toMatch(/html\[data-material=/);
+    expect(css).not.toMatch(/html\[data-preset=/);
   });
 });
