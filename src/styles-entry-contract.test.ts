@@ -144,7 +144,32 @@ const ENTRIES: EntrySpec[] = [
   },
 ];
 
+const STYLES_UI_PARTS = [
+  "primitives.css",
+  "overlay.css",
+  "dropdown.css",
+  "form-controls.css",
+  "dialog.css",
+  "date-picker.css",
+  "chrome.css",
+  "accessibility.css",
+];
+
 describe("窗口入口样式契约", () => {
+  it("styles-ui.css 只按功能域聚合 8 个文件且顺序固定", () => {
+    const aggregate = read("src/styles-ui.css");
+    const imports = Array.from(
+      aggregate.matchAll(/@import\s+"\.\/styles-ui\/([^"]+)";/g),
+      (match) => match[1],
+    );
+
+    expect(imports).toEqual(STYLES_UI_PARTS);
+    expect(aggregate, "聚合入口不得直接写规则").not.toContain("{");
+    for (const part of STYLES_UI_PARTS) {
+      expect(read(`src/styles-ui/${part}`).length, `${part} 不得为空`).toBeGreaterThan(0);
+    }
+  });
+
   for (const entry of ENTRIES) {
     it(`${entry.name}（${entry.file}）加载完整 Token 层且顺序正确`, () => {
       const source = read(entry.file);
