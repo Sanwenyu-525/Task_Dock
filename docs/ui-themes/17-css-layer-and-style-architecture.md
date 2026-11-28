@@ -130,7 +130,7 @@ flowchart TD
 
 - `src/` 下共 **102 个 CSS、2191KB**；其中 **59 个 > 8KB（1988KB，占 91%）**，67 个 > 300 行。
 - 9 个全局层文件合计 **858KB（39%）**；`styles.css` 单文件 474KB / 17703 行。
-- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 46.9KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 42.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
+- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 48.1KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 43.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
 - 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3.7 / 3.9 / 4.1 / 4.9 / 6.9 / 7.9KB），最大 `widgets-config.css` 410 行；规则文本经去注释、去空白后与拆分前逐字符一致。
 
 已按「一组件一文件」组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
@@ -142,9 +142,9 @@ flowchart TD
 | `components/files/files.css` | 91KB / 4141 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） |
 | `workbench/creative/novel/novel.css` | 68.6KB / 3267 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、Phase 4 修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 |
 | `workbench/creative/comic/comic.css` | 53.5KB / 2656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` |
-| `workbench/creative/development/d1.css` | 46.9KB / 1820 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` |
+| `workbench/creative/development/d1.css` | 48.1KB / 1800 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` |
 | `components/clipboard/clipboard-page.css` | 43.7KB / 1379 行 | 列表网格与密度、卡片态、大图预览、分组卡片、工具栏、详情宽屏 | 4 个：`clipboard-list.css`、`clipboard-card.css`、`clipboard-preview.css`、`clipboard-toolbar.css` |
-| `workbench/ProjectWorkspacePanel.css` | 42.4KB / 2108 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` |
+| `workbench/ProjectWorkspacePanel.css` | 43.4KB / 2053 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` |
 | `components/mobile/virtual-display.css` | 35.2KB / 1882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` |
 | `components/settings/settings-page.css` | 32.3KB / 1170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` |
 | `workbench/creative/novel/novelOverview.css` | 30.6KB / 1486 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） |
