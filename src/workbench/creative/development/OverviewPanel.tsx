@@ -1,0 +1,641 @@
+//! 开发工作空间概览（2026-11-28 按效果图重构）。
+//!
+//! 结构：四个指标卡 → 「最近开发事项 / 仓库概览 / 下一步」三列 → 「Agent 接续 /
+//! 构建与验收」两行 → 验收口径说明条。
+//!
+//! 数据口径：全部来自真实来源——项目上下文的开发事项与关联任务、开发项目 Git
+//! 只读探测、`dws_git_risk_probe` 风险、`dws_build_trace` 台账与人工验收记录、
+//! 首个关联任务的 `dws_task_handoff`。效果图里的示例数字（18 / 6 / 9 / 7、95.2%、
+//! 42 次构建）不会被搬进界面；读取中显示「—」，失败显示原因与重试，不把未知当 0。
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ChevronRight,
+  CircleDot,
+  ClipboardList,
+  Clock,
+  FileDiff,
+  FolderGit2,
+  GitBranch,
+  Info,
+  Link2,
+  ListChecks,
+  Loader2,
+  PackageCheck,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
+import { errorMessage } from "../../../lib/errors";
+import { dwsBuildTrace, dwsGitRiskProbe, dwsTaskHandoff } from "./ipc";
+import type { DwsBuildTrace, DwsGitRisk, DwsTaskHandoff } from "./types";
+import type { DevPageProps } from "./pageProps";
+import {
+  D1Card,
+  D1Chip,
+  D1Empty,
+  D1Note,
+  D1Stat,
+  buildLabel,
+  buildTone,
+  formatDateTime,
+  statusLabel,
+  statusTone,
+  verdictTone,
+} from "./ui";
+import { VERDICT_LABELS } from "./types";
+import "./d1.css";
+
+interface OverviewData {
+  risk: DwsGitRisk | null;
+  trace: DwsBuildTrace | null;
+  handoff: DwsTaskHandoff | null;
+  loadingRisk: boolean;
+  loadingTrace: boolean;
+  loadingHandoff: boolean;
+  errorRisk: string | null;
+  errorTrace: string | null;
+  errorHandoff: string | null;
+}
+
+export default function OverviewPanel({
+  project,
+  projectId,
+  archived,
+  items,
+  links,
+  loadStatus,
+  loadError,
+  reload,
+  devProject,
+  devProbe,
+  devStatus,
+  devError,
+  refreshDev,
+  switchModule,
+  onNavigateWorkbench,
+  onOpenDevWorkbench,
+}: DevPageProps) {
+  const [data, setData] = useState<OverviewData>({
+    risk: null,
+    trace: null,
+    handoff: null,
+    loadingRisk: false,
+    loadingTrace: false,
+    loadingHandoff: false,
+    errorRisk: null,
+    errorTrace: null,
+    errorHandoff: null,
+  });
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current += 1;
+    };
+  }, []);
+
+  const load = useCallback(async () => {
+    const seq = ++seqRef.current;
+    setData((prev) => ({
+      ...prev,
+      loadingRisk: true,
+      loadingTrace: true,
+      errorRisk: null,
+      errorTrace: null,
+    }));
+
+    // 两条读取互不阻塞：一条失败不清空另一条的结果。
+    void dwsGitRiskProbe(projectId)
+      .then(({ risk }) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, risk, loadingRisk: false, errorRisk: null }));
+      })
+      .catch((e) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, loadingRisk: false, errorRisk: errorMessage(e) }));
+      });
+
+    void dwsBuildTrace(projectId)
+      .then(({ trace }) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, trace, loadingTrace: false, errorTrace: null }));
+      })
+      .catch((e) => {
+        if (seq !== seqRef.current || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, loadingTrace: false, errorTrace: errorMessage(e) }));
+      });
+  }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // 只为首个关联任务取接续记录：概览是摘要，不在概览里把全部任务的交接包都读一遍。
+  const firstTaskId = links[0]?.taskId ?? null;
+  useEffect(() => {
+    if (!firstTaskId) return;
+    let alive = true;
+    setData((prev) => ({ ...prev, loadingHandoff: true, errorHandoff: null }));
+    void dwsTaskHandoff(projectId, firstTaskId)
+      .then(({ handoff }) => {
+        if (!alive || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, handoff, loadingHandoff: false }));
+      })
+      .catch((e) => {
+        if (!alive || !mountedRef.current) return;
+        setData((prev) => ({ ...prev, handoff: null, loadingHandoff: false, errorHandoff: errorMessage(e) }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [firstTaskId, projectId]);
+
+  const statsReady = loadStatus === "ready";
+  const doing = useMemo(() => items.filter((it) => it.status === "doing").length, [items]);
+  const done = useMemo(() => items.filter((it) => it.status === "done").length, [items]);
+  const value = (n: number) => (statsReady ? n : "—");
+
+  const recentItems = useMemo(
+    () => [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
+    [items],
+  );
+
+  const repo = data.risk?.repos[0] ?? null;
+  const git = repo?.git ?? null;
+  const gitUsable = Boolean(repo?.exists && git?.status === "ok");
+  const warnRisks = data.risk?.risks.filter((r) => r.level === "warn").length ?? 0;
+
+  const builds = data.trace?.builds ?? [];
+  const latestBuild = useMemo(() => {
+    const sorted = [...builds].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
+    return sorted[0] ?? null;
+  }, [builds]);
+
+  /** 构建的人工验收结论只能来自验收记录：按 buildId → 关联 → 记录逐层取。 */
+  const buildVerdict = useCallback(
+    (buildId: string): string | null => {
+      const trace = data.trace;
+      if (!trace) return null;
+      const linked = trace.links.filter((l) => l.buildId === buildId && l.acceptanceRecordId);
+      if (linked.length === 0) return null;
+      const record = trace.acceptanceRecords.find((r) =>
+        linked.some((l) => l.acceptanceRecordId === r.id),
+      );
+      return record?.verdict ?? null;
+    },
+    [data.trace],
+  );
+
+  const pendingBuilds = builds.filter((b) => b.status === "success" && !buildVerdict(b.id)).length;
+  const openItems = items.filter((it) => it.status === "todo" || it.status === "doing" || it.status === "blocked").length;
+
+  const nextSteps: Array<{
+    id: string;
+    tone: "warning" | "danger" | "brand";
+    icon: typeof AlertTriangle;
+    title: string;
+    sub: string;
+    go: () => void;
+  }> = [];
+
+  if (data.errorRisk) {
+    nextSteps.push({
+      id: "risk-error",
+      tone: "warning",
+      icon: AlertTriangle,
+      title: "Git 风险读取失败",
+      sub: data.errorRisk,
+      go: () => void load(),
+    });
+  } else if (warnRisks > 0) {
+    nextSteps.push({
+      id: "risk",
+      tone: "warning",
+      icon: AlertTriangle,
+      title: `检查 ${warnRisks} 项 Git 警告`,
+      sub: git?.dirtyCount ? `工作区仍有 ${git.dirtyCount} 处未提交改动` : "风险来自只读探测，不做自动修改",
+      go: () => switchModule("git"),
+    });
+  } else {
+    nextSteps.push({
+      id: "risk-clean",
+      tone: "brand",
+      icon: CheckCircle2,
+      title: "Git 工作区无警告",
+      sub: "按上一轮探测结果，仓库状态正常",
+      go: () => switchModule("git"),
+    });
+  }
+
+  nextSteps.push({
+    id: "acceptance",
+    tone: pendingBuilds > 0 ? "danger" : "brand",
+    icon: PackageCheck,
+    title: pendingBuilds > 0 ? `复核 ${pendingBuilds} 个待人工验收构建` : "构建台账已全部登记验收",
+    sub: pendingBuilds > 0 ? "核对构建台账与验收记录的一致性" : "台账只读，验收结论来自人工记录",
+    go: () => switchModule("builds"),
+  });
+
+  nextSteps.push({
+    id: "items",
+    tone: "brand",
+    icon: ListChecks,
+    title: openItems > 0 ? `推进 ${openItems} 项待办 / 进行中事项` : "开发事项已全部收口",
+    sub: openItems > 0 ? "看板按状态分栏，可直接切换状态" : "可在「开发事项」继续新建",
+    go: () => switchModule("items"),
+  });
+
+  const handoffVerdict = data.handoff?.latestAcceptanceVerdict ?? null;
+
+  return (
+    <div className="d1-page" aria-label="开发工作空间概览">
+      {project.rootPath && !project.rootExists ? (
+        <D1Note tone="danger" icon={AlertTriangle}>
+          工作目录不存在（登记仍保留，可在「设置」重新指定）。Git 与构建数据可能退化为未读取。
+        </D1Note>
+      ) : null}
+
+      {loadStatus === "error" ? (
+        <D1Note
+          tone="danger"
+          icon={AlertTriangle}
+          actions={
+            <button type="button" className="d1-btn" data-size="sm" onClick={() => void reload()}>
+              <RefreshCw size={12} /> 重试
+            </button>
+          }
+        >
+          项目数据读取失败{loadError ? `：${loadError}` : ""}；统计保持「—」，不显示为 0。
+        </D1Note>
+      ) : null}
+
+      <div className="d1-cols" data-cols="4" aria-label="开发统计">
+        <D1Stat icon={ClipboardList} tone="brand" label="开发事项" value={value(items.length)} />
+        <D1Stat icon={Clock} tone="info" label="进行中" value={value(doing)} />
+        <D1Stat icon={CheckCircle2} tone="success" label="已完成" value={value(done)} />
+        <D1Stat icon={Link2} tone="info" label="关联任务" value={value(links.length)} />
+      </div>
+
+      <div className="d1-cols-12">
+        <div className="d1-col-6">
+          <D1Card
+            title="最近开发事项"
+            ariaLabel="最近开发事项"
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="d1-btn"
+                  data-variant="primary"
+                  onClick={() => switchModule("items")}
+                  disabled={archived}
+                  data-tip={archived ? "项目已归档，恢复后可新建事项" : undefined}
+                >
+                  <Plus size={13} /> 新建开发事项
+                </button>
+                <button type="button" className="d1-btn" onClick={() => switchModule("items")}>
+                  查看全部事项 <ChevronRight size={13} />
+                </button>
+              </>
+            }
+          >
+            <div className="d1-table" role="table" aria-label="最近开发事项列表">
+              <div className="d1-table-head" style={{ "--d1-cols": "minmax(0,1fr) 128px 176px" } as CSSProperties} role="row">
+                <span>事项标题</span>
+                <span>阶段</span>
+                <span>状态 / 更新时间</span>
+              </div>
+              {loadStatus === "loading" && !items.length ? (
+                <div className="d1-table-empty">
+                  <Loader2 size={12} /> 正在加载开发事项…
+                </div>
+              ) : recentItems.length === 0 ? (
+                <div className="d1-table-empty">还没有开发事项；从「新建开发事项」开始记录这一步要做的事。</div>
+              ) : (
+                recentItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="d1-table-row"
+                    data-interactive="true"
+                    style={{ "--d1-cols": "minmax(0,1fr) 128px 176px" } as CSSProperties}
+                    role="row"
+                    onClick={() => switchModule("items")}
+                  >
+                    <span className="d1-cell" title={item.title}>{item.title}</span>
+                    <span className="d1-cell">
+                      {item.stage ? (
+                        <D1Chip tone="neutral" plain size="sm">{item.stage}</D1Chip>
+                      ) : (
+                        <span className="d1-cell" data-muted="true">未分阶段</span>
+                      )}
+                    </span>
+                    <span className="d1-cell" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <D1Chip tone={statusTone(item.status)} size="sm">{statusLabel(item.status)}</D1Chip>
+                      <span style={{ color: "var(--color-text-muted)", fontSize: 12 }}>{formatDateTime(item.updatedAt)}</span>
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </D1Card>
+        </div>
+
+        <div className="d1-col-3">
+          <D1Card
+            title="仓库概览"
+            ariaLabel="仓库概览"
+            footer={
+              <button type="button" className="d1-card-link" onClick={() => switchModule("git")}>
+                查看仓库与风险 <ChevronRight size={13} />
+              </button>
+            }
+          >
+            {!devProject ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("settings")}>
+                    去设置关联仓库
+                  </button>
+                }
+              >
+                未关联开发仓库。关联后这里展示分支、HEAD、改动与风险。
+              </D1Empty>
+            ) : devStatus === "missing" || devStatus === "error" ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => void refreshDev()}>
+                    <RefreshCw size={12} /> 重试
+                  </button>
+                }
+              >
+                {devStatus === "missing" ? "关联的开发项目已不存在" : `开发项目读取失败${devError ? `：${devError}` : ""}`}
+              </D1Empty>
+            ) : data.errorRisk ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => void load()}>
+                    <RefreshCw size={12} /> 重试
+                  </button>
+                }
+              >
+                Git 探测失败：{data.errorRisk}
+              </D1Empty>
+            ) : (
+              <div className="d1-fields">
+                <div className="d1-field">
+                  <span className="d1-field-label"><FolderGit2 size={14} /> 仓库</span>
+                  <span className="d1-field-value">{devProject.name}</span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><GitBranch size={14} /> 当前分支</span>
+                  <span className="d1-field-value" data-muted={!gitUsable}>
+                    {gitUsable ? (git?.detached ? "detached" : git?.branch || "未知") : data.loadingRisk ? "读取中…" : "未读取"}
+                  </span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><CircleDot size={14} /> HEAD</span>
+                  <span className="d1-field-value" data-mono="true">
+                    {git?.headSha ? git.headSha.slice(0, 7) : devProbe?.headSha ? devProbe.headSha.slice(0, 7) : "未读取"}
+                  </span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><FileDiff size={14} /> 工作区改动</span>
+                  <span className="d1-field-value">
+                    {git?.dirtyCount === null || git?.dirtyCount === undefined
+                      ? "未读取"
+                      : `${git.dirtyCount} 处`}
+                  </span>
+                </div>
+                <div className="d1-field">
+                  <span className="d1-field-label"><AlertTriangle size={14} /> 风险项</span>
+                  <span className="d1-field-value">
+                    {data.risk ? `${data.risk.risks.length} 项（高 ${warnRisks}）` : "读取中…"}
+                  </span>
+                </div>
+                {devProbe?.isWorktree ? (
+                  <div className="d1-field">
+                    <span className="d1-field-label"><GitBranch size={14} /> 工作树</span>
+                    <span className="d1-field-value" title={devProbe.mainRepoPath ?? ""}>linked worktree</span>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </D1Card>
+        </div>
+
+        <div className="d1-col-3">
+          <D1Card title="下一步" ariaLabel="下一步">
+            <div>
+              {nextSteps.map((step) => {
+                const Icon = step.icon;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    className="d1-next-row"
+                    onClick={step.go}
+                  >
+                    <span
+                      className="d1-stat-icon"
+                      data-tone={step.tone}
+                      data-compact="true"
+                      aria-hidden="true"
+                    >
+                      <Icon size={16} />
+                    </span>
+                    <span className="d1-flag-main">
+                      <span className="d1-flag-title">{step.title}</span>
+                      <span className="d1-flag-sub">{step.sub}</span>
+                    </span>
+                    <ChevronRight size={15} className="d1-next-chevron" />
+                  </button>
+                );
+              })}
+            </div>
+          </D1Card>
+        </div>
+      </div>
+
+      <div className="d1-cols-12">
+        <div className="d1-col-7">
+          <D1Card
+            title="Agent 接续"
+            ariaLabel="Agent 接续"
+            actions={
+              <button type="button" className="d1-card-link" onClick={() => switchModule("agents")}>
+                查看 Agent 接续 <ChevronRight size={13} />
+              </button>
+            }
+            footer={
+              <D1Note tone="brand" icon={Info}>
+                Agent 自述完成 ≠ 人工验收通过。请在「Agent 接续」中查看交接内容并完成验收。
+              </D1Note>
+            }
+          >
+            {links.length === 0 ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("links")}>
+                    去关联任务
+                  </button>
+                }
+              >
+                还没有关联任务。关联后这里展示当前任务、交接包、Agent 轮次与人工验收结论。
+              </D1Empty>
+            ) : data.errorHandoff ? (
+              <D1Empty>
+                接续记录读取失败：{data.errorHandoff}（任务「{links[0]?.title}」）
+              </D1Empty>
+            ) : data.loadingHandoff && !data.handoff ? (
+              <div className="d1-table-empty">
+                <Loader2 size={12} /> 正在读取接续记录…
+              </div>
+            ) : data.handoff ? (
+              <div className="d1-table" role="table" aria-label="Agent 接续摘要">
+                <div className="d1-table-head" role="row" style={{ "--d1-cols": "minmax(0,1fr) 96px 96px 110px" } as CSSProperties}>
+                  <span>关联任务</span>
+                  <span>交接包</span>
+                  <span>Agent 轮次</span>
+                  <span>人工验收</span>
+                </div>
+                <div className="d1-table-row" role="row" style={{ "--d1-cols": "minmax(0,1fr) 96px 96px 110px" } as CSSProperties}>
+                  <span className="d1-cell" title={data.handoff.taskTitle ?? ""}>
+                    {data.handoff.taskTitle ?? links[0]?.title ?? "（任务已删除）"}
+                  </span>
+                  <span className="d1-cell">
+                    <D1Chip tone="neutral" plain size="sm">{data.handoff.packs.length} 个</D1Chip>
+                  </span>
+                  <span className="d1-cell">
+                    <D1Chip tone="info" size="sm">
+                      {data.handoff.agentCandidates.filter((c) => c.runStatus === "completed").length} 已完成
+                    </D1Chip>
+                  </span>
+                  <span className="d1-cell">
+                    <D1Chip tone={verdictTone(handoffVerdict)} size="sm">
+                      {handoffVerdict ? VERDICT_LABELS[handoffVerdict] ?? handoffVerdict : "待验收"}
+                    </D1Chip>
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <D1Empty>暂无接续记录。</D1Empty>
+            )}
+          </D1Card>
+        </div>
+
+        <div className="d1-col-5">
+          <D1Card
+            title="构建与验收"
+            ariaLabel="构建与验收"
+            actions={
+              <button type="button" className="d1-card-link" onClick={() => switchModule("builds")}>
+                查看构建与验收 <ChevronRight size={13} />
+              </button>
+            }
+          >
+            {data.errorTrace ? (
+              <D1Empty>构建台账读取失败：{data.errorTrace}</D1Empty>
+            ) : data.loadingTrace && !data.trace ? (
+              <div className="d1-table-empty">
+                <Loader2 size={12} /> 正在解析集成台账…
+              </div>
+            ) : !data.trace?.ledgerAvailable ? (
+              <D1Empty
+                actions={
+                  <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("builds")}>
+                    查看台账说明
+                  </button>
+                }
+              >
+                {data.trace?.ledgerReason ?? "未找到本仓库的集成台账（tmp/integration）。"}
+              </D1Empty>
+            ) : latestBuild ? (
+              <div className="d1-table" role="table" aria-label="最近构建">
+                <div className="d1-table-head" role="row" style={{ "--d1-cols": "104px 96px 72px minmax(0,1fr) 104px" } as CSSProperties}>
+                  <span>构建编号</span>
+                  <span>状态</span>
+                  <span>退出码</span>
+                  <span>来源仓库</span>
+                  <span>人工验收</span>
+                </div>
+                {[...builds]
+                  .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""))
+                  .slice(0, 3)
+                  .map((build) => {
+                    const verdict = buildVerdict(build.id);
+                    return (
+                      <div
+                        key={`${build.repoRoot}:${build.id}`}
+                        className="d1-table-row"
+                        role="row"
+                        style={{ "--d1-cols": "104px 96px 72px minmax(0,1fr) 104px" } as CSSProperties}
+                      >
+                        <span className="d1-cell" data-mono="true" title={build.id}>{build.id}</span>
+                        <span className="d1-cell">
+                          <D1Chip tone={buildTone(build.status)} size="sm">{buildLabel(build.status)}</D1Chip>
+                        </span>
+                        <span className="d1-cell" data-mono="true">{build.exitCode ?? "—"}</span>
+                        <span className="d1-cell" data-muted="true" title={build.repoName}>{build.repoName}</span>
+                        <span className="d1-cell">
+                          <D1Chip tone={verdictTone(verdict)} size="sm">
+                            {verdict ? VERDICT_LABELS[verdict] ?? verdict : "待验收"}
+                          </D1Chip>
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            ) : (
+              <D1Empty>台账里还没有构建记录。</D1Empty>
+            )}
+            {/* 台账时间轴：只在有数据时显示最近一次构建时间，不伪造耗时/成功率。 */}
+            {latestBuild ? (
+              <div className="d1-card-sub">
+                最近构建 {formatDateTime(latestBuild.startedAt)}
+                {latestBuild.durationMs !== null ? ` · 耗时 ${formatDuration(latestBuild.durationMs)}` : ""}
+              </div>
+            ) : null}
+          </D1Card>
+        </div>
+      </div>
+
+      {devProject && !archived && onOpenDevWorkbench ? (
+        <D1Note
+          tone="brand"
+          icon={ArrowRight}
+          actions={
+            <button
+              type="button"
+              className="d1-btn"
+              data-size="sm"
+              onClick={() => onOpenDevWorkbench(devProject.id)}
+            >
+              在开发工作台打开
+            </button>
+          }
+        >
+          本页的 Git 摘要、交接包与验收记录均由开发工作台（DevWorkbench）体系提供；概览只读展示，不触发构建。
+          <button type="button" className="d1-card-link" style={{ marginLeft: 6 }} onClick={onNavigateWorkbench}>
+            切换到开发工作台视图
+          </button>
+        </D1Note>
+      ) : null}
+    </div>
+  );
+}
+
+function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const total = Math.round(ms / 1000);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  if (minutes === 0) return `${seconds}s`;
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}

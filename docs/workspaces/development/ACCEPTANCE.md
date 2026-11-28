@@ -293,3 +293,39 @@ npm run arch:dupes    # exit 0，2 组既有平行目录待人工比对
 - 条件 1–8、10 已满足。
 - 条件 9 的真实桌面矩阵沿用第二轮有效证据；第三轮错误态截图未重采，100% / 150% DPI 未覆盖。
 - 因此第三轮两个业务问题判为**已修复**，整体结论保持 **CONDITIONAL PASS**，降级原因只剩两项未覆盖运行时证据。
+
+## 9. 第四轮：七页按效果图重构（2026-11-28）
+
+**范围**：`效果图/开发工作空间/` 下 7 张原型图对应的 7 个 tab（概览 / 开发事项 / 仓库与风险 / Agent 接续 / 构建与验收 / 任务关联 / 设置）。
+
+**实现方式**（不改 Rust、不改数据契约）：
+
+| Tab | 实现 |
+|---|---|
+| 概览 | 新增 `OverviewPanel.tsx`：4 指标 + 最近事项表 + 仓库概览 + 下一步 + Agent 接续 / 构建验收摘要 |
+| 开发事项 | 新增 `ItemsPanel.tsx`：5 指标 + 看板/列表/统计三视图 + 5 泳道 + 380px 事项详情栏 |
+| 仓库与风险 | 重写 `GitRiskPanel.tsx`：4 富信息卡 + 分组改动清单 + 提交历史（未接入说明）+ 分支/Worktree + 风险清单/详情 + 安全检查 + 本机探测快照 |
+| Agent 接续 | 重写 `AgentsPanel.tsx`：4 指标 + 四步流程 + Agent 轮次表 + 待接续/需关注 + 交接包正文 + 人工验收记录 |
+| 构建与验收 | 重写 `BuildTracePanel.tsx`：4 指标 + 构建流水线 + 历史筛选 + 构建详情 + 检查记录 + 人工验收 + 台账来源 + 任务↔构建关联 |
+| 任务关联 / 设置 | 保留既有 DOM 与交互，按 D1 视觉系统套皮（卡片圆角、表头灰底、状态芯片、双列栅格） |
+
+共用视觉层：`d1.css` + `ui.tsx`（`D1Stat`/`D1Card`/`D1Chip`/`D1Note`/`D1Empty` 与状态、标签、时间格式化）+ `pageProps.ts`（页面契约）。所有颜色只用语义 Token，淡染统一 `color-mix(in srgb, var(--tone) N%, var(--color-bg-surface))`。
+
+**与原型的口径差异**（原型有、模型没有的字段一律显示「未接入 / 未读取」，不用演示数据补）：
+
+1. 事项只有 `todo/doing/blocked/done/archived` 五态，**没有「待验证」**：泳道按真实状态建，不新增状态。
+2. 提交历史、`git diff` 文本、upstream 领先/落后、worktree 清单需要新的只读接口：页面显式标注未接入，不生成假 diff、不猜领先落后数字。
+3. Agent 没有角色 / 负责范围 / 工作分支 / 心跳字段：列改为「会话 / 轮次任务 / 状态 / 最近更新 / 人工验收」。
+4. 「测试通过率」按台账 `task check` 记录的**退出码口径**计算，标题写作「检查通过率」，不冒充测试通过率。
+5. 视觉走查所需的 `scripts/make-preview.mjs` fixture 仍缺 development 项目与 `dws_*` mock，本轮**未**做预览截图比对。
+
+**实际验证（本机，2026-11-28）**：
+
+```
+npm run typecheck                 # tsc --noEmit, exit 0
+npx vitest run src/workbench/creative/development/development.test.tsx
+                                  # 39 tests passed / 0 failed, exit 0
+npm run build                     # vite build, ✓ built in 17.98s, exit 0（既有 >500kB chunk 警告）
+```
+
+**NOT VERIFIED**：未启动 `npm run tauri dev` 做真机视觉走查（深浅色、两套预设、320/400 窄窗、DPI、长文本）；未做 Dev 功能验收取证；未出安装包。

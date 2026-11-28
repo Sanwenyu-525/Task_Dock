@@ -12,7 +12,6 @@
 //! 为目标，切走后不写入新项目。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
@@ -41,6 +40,9 @@ import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
 import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
+import OverviewPanel from "./creative/development/OverviewPanel";
+import ItemsPanel from "./creative/development/ItemsPanel";
+import type { DevPageProps } from "./creative/development/pageProps";
 import type {
   CreativeModuleId,
   CreativeNavigationRequest,
@@ -1209,150 +1211,6 @@ export default function ProjectWorkspacePanel({
     );
   };
 
-  /**
-   * 开发工作空间概览（2026-11-24 按效果图重构）：
-   * 总览卡承载真实计数与主动作，下面是项目进度，再按三列网格排
-   * 「项目信息 / Git 摘要 / Agent 状态 / 验收入口 / 开发事项 / 任务关联」。
-   * 数据全部来自项目上下文、开发项目探测与本机 Agent 快照；没有数据的卡片
-   * 沿用既有降级文案，不把「未读取」包装成 0。
-   */
-  const renderDevelopmentOverview = () => {
-    if (!project) return null;
-    const doing = ctx.items.filter((it) => {
-      const status = it.status as string;
-      return status === "doing" || status === "in_progress";
-    }).length;
-    const done = ctx.items.filter((it) => it.status === "done").length;
-    // loading / error 时项目上下文尚未给出事实，不能把空数组显示成真实 0。
-    // ready 后即使为空才是 loaded-empty，显示真实 0。
-    const statsReady = ctx.status === "ready";
-    const statValue = (value: number) => (statsReady ? value : "—");
-    const devCard = (body: string, extra?: ReactNode) => {
-      const card = profile.homeCards.find((c) => c.body === body);
-      if (!card) return null;
-      return (
-        <section className="ws-card ws-dev-card" key={card.id} aria-label={card.title}>
-          <header className="ws-card-head">
-            <h3>{card.title}</h3>
-            {extra}
-          </header>
-          {ctx.status === "loading" && body !== "agents" && body !== "git" ? (
-            <div className="ws-state" data-tone="muted">
-              <Loader2 size={12} className="ws-spin" /> 正在加载…
-            </div>
-          ) : (
-            cardBody(card)
-          )}
-        </section>
-      );
-    };
-    return (
-      <>
-        <section className="ws-dev-hero" aria-label="开发项目总览">
-          <header className="ws-dev-hero-head">
-            <div className="ws-dev-hero-main">
-              <h3 className="ws-dev-hero-title">开发项目总览</h3>
-              <p className="ws-meta">
-                围绕开发事项、仓库风险、Agent 接续与交付追溯组织完整开发流程；Git 与构建数据来自本机真实探测和台账。
-              </p>
-            </div>
-            <div className="ws-overview-actions">
-              <button
-                type="button"
-                className="ws-btn ws-btn-primary"
-                onClick={() => void switchModule("items")}
-              >
-                <Plus size={12} /> 新增事项
-              </button>
-              <button type="button" className="ws-btn" onClick={() => void switchModule("links")}>
-                <Link2 size={12} /> 任务关联
-              </button>
-              <button
-                type="button"
-                className="ws-btn"
-                disabled={!project.devProjectId}
-                data-tip={project.devProjectId ? "在同一窗口打开开发工作台" : "未关联开发项目，可到项目设置关联"}
-                onClick={() => void openDevWorkbench()}
-              >
-                <GitBranch size={12} /> 开发工作台
-              </button>
-              <button
-                type="button"
-                className="ws-btn"
-                disabled={!project.rootPath || !project.rootExists}
-                data-tip={
-                  !project.rootPath
-                    ? "未设置工作目录，可在项目设置中指定"
-                    : !project.rootExists
-                      ? "工作目录不存在，可在项目设置中重新指定"
-                      : "在系统文件管理器中打开"
-                }
-                onClick={() => void openFolder(project.rootPath)}
-              >
-                <FolderOpen size={12} /> 打开工作目录
-              </button>
-            </div>
-          </header>
-          <div className="ws-dev-stats" aria-label="开发统计">
-            <div className="ws-dev-stat">
-              <strong>{statValue(ctx.items.length)}</strong>
-              <span>开发事项</span>
-            </div>
-            <div className="ws-dev-stat">
-              <strong>{statValue(doing)}</strong>
-              <span>进行中</span>
-            </div>
-            <div className="ws-dev-stat">
-              <strong>{statValue(done)}</strong>
-              <span>已完成</span>
-            </div>
-            <div className="ws-dev-stat">
-              <strong>{statValue(ctx.links.length)}</strong>
-              <span>关联任务</span>
-            </div>
-          </div>
-          {statsReady && ctx.items.length === 0 && (
-            <p className="ws-meta">暂无开发事项；可在「开发事项」中新建，或从任务关联开始。</p>
-          )}
-          {ctx.status === "error" && (
-            <div className="ws-state" data-tone="error">
-              项目数据读取失败：{ctx.error ?? "未知错误"}；统计不显示为 0，请刷新后重试。
-            </div>
-          )}
-          {project.rootPath && !project.rootExists && (
-            <div className="ws-state" data-tone="error">
-              工作目录不存在（登记仍保留，可在项目设置中重新指定）
-            </div>
-          )}
-        </section>
-
-        <ProjectProgressCard projectId={selectedId} archived={project.status === "archived"} />
-
-        <div className="ws-dev-grid" aria-label="开发工作空间模块概览">
-          {devCard("devProject")}
-          {devCard("git", <span className="ws-badge ws-badge-soft">只读探测</span>)}
-          {devCard("agents", <span className="ws-badge ws-badge-soft">实时快照</span>)}
-          {devCard("acceptance")}
-          {devCard(
-            "items",
-            ctx.items.length > 0 ? (
-              <span className="ws-badge ws-badge-soft">
-                {ctx.status === "error" ? `上次成功 ${ctx.items.length} 项` : `${ctx.items.length} 项`}
-              </span>
-            ) : null,
-          )}
-          {devCard(
-            "links",
-            ctx.links.length > 0 ? (
-              <span className="ws-badge ws-badge-soft">
-                {ctx.status === "error" ? `上次成功 ${ctx.links.length} 个` : `${ctx.links.length} 个`}
-              </span>
-            ) : null,
-          )}
-        </div>
-      </>
-    );
-  };
 
   if (!project) {
     return (
@@ -1380,9 +1238,43 @@ export default function ProjectWorkspacePanel({
     );
   }
 
+  /**
+   * 开发工作空间七页统一入参（2026-11-28 七页效果图重构）：只装壳层**已持有**的事实。
+   * 页面自身不反查项目、不发第二套读取；写操作仍走 ctx 的代次保护。
+   */
+  const devPageProps: DevPageProps = {
+    project,
+    projectId: project.id,
+    archived,
+    items: ctx.items,
+    links: ctx.links,
+    loadStatus: ctx.status || "idle",
+    loadError: ctx.error,
+    reload: ctx.reload,
+    devProject: devContext.devProject,
+    devProbe: devContext.probe,
+    devStatus: devContext.status,
+    devError: devContext.error,
+    refreshDev: () => void devContext.refresh(),
+    agents,
+    agentLoading,
+    agentError,
+    reloadAgents: () => void loadAgents(),
+    switchModule: (id) => void switchModule(id as WorkspaceModuleId),
+    onNotice,
+    onOpenDevWorkbench,
+    onNavigateWorkbench,
+    openFolder: async (path) => {
+      await openFolder(path);
+    },
+    addItem: ctx.addItem,
+    cycleItemStatus: ctx.cycleItemStatus,
+    removeItem: ctx.removeItem,
+  };
+
   return (
     <section
-      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}`}
+      className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}`}
       aria-label="项目工作空间"
       aria-busy={ctx.status === "loading"}
     >
@@ -1415,19 +1307,34 @@ export default function ProjectWorkspacePanel({
           </>
         }
         subtitle={
-          <>
-            事项 {ctx.items.length} · 关联任务 {ctx.links.length}
-            {project.rootPath ? (
-              <>
-                {" · 根目录 "}
-                <span className="ws-header-path" data-tip={project.rootPath}>
-                  {project.rootPath}
+          profile.kind === "development" ? (
+            <span className="d1-hero-meta">
+              <span className="d1-hero-goal" data-tip={project.note || undefined}>
+                {project.note ? `目标：${project.note}` : "目标：未填写（可在「设置」补充项目概要）"}
+              </span>
+              <span className="d1-hero-split" aria-hidden="true" />
+              <span className="d1-hero-path">
+                <FolderOpen size={13} aria-hidden="true" />
+                <span className="d1-hero-path-text" data-tip={project.rootPath || undefined}>
+                  工作目录：{project.rootPath || "未设置"}
                 </span>
-              </>
-            ) : (
-              " · 未设置根目录"
-            )}
-          </>
+              </span>
+            </span>
+          ) : (
+            <>
+              事项 {ctx.items.length} · 关联任务 {ctx.links.length}
+              {project.rootPath ? (
+                <>
+                  {" · 根目录 "}
+                  <span className="ws-header-path" data-tip={project.rootPath}>
+                    {project.rootPath}
+                  </span>
+                </>
+              ) : (
+                " · 未设置根目录"
+              )}
+            </>
+          )
         }
         actions={
           project.devProjectId ? (
@@ -1524,7 +1431,7 @@ export default function ProjectWorkspacePanel({
         (profile.kind === "novel" ? (
           renderNovelOverview()
         ) : profile.kind === "development" ? (
-          renderDevelopmentOverview()
+          <OverviewPanel {...devPageProps} />
         ) : (
           <>
             <section className="ws-overview" aria-label="项目概览与快捷入口">
@@ -1609,7 +1516,10 @@ export default function ProjectWorkspacePanel({
           </>
         ))}
 
-      {activeModule === "items" && (
+      {activeModule === "items" &&
+        (profile.kind === "development" ? (
+          <ItemsPanel {...devPageProps} />
+        ) : (
         <div className="ws-items-page">
           <section className="ws-items-quick" aria-label={`快速添加${ITEMS_NOUN[profile.kind]}`}>
             <span className="ws-items-quick-icon" aria-hidden="true">
@@ -1936,7 +1846,7 @@ export default function ProjectWorkspacePanel({
             </aside>
           </div>
         </div>
-      )}
+        ))}
 
       {activeModule === "manuscript" && project && (
         <NovelManuscriptPanel

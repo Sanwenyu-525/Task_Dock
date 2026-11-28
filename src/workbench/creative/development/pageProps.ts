@@ -1,0 +1,56 @@
+//! 开发工作空间（D1）页面入参契约（2026-11-28）。
+//!
+//! 七页由 `ProjectWorkspacePanel` 统一装配：它已经持有项目、事项、任务关联、
+//! 开发项目探测与 Agent 快照，页面组件只消费这些**已过门禁的真实事实**，
+//! 不自行反查项目、不发第二套读取。
+
+import type {
+  DevGitInfo,
+  DevProject,
+  WorkspaceItem,
+  WorkspaceItemStatus,
+  WorkspaceProject,
+  WorkspaceTaskLink,
+} from "../../../lib/bridge";
+import type { WorkspaceActionResult, WorkspaceLoadStatus } from "../../../workspace/useWorkspaceProjectContext";
+import type { CreativeNoticeKind } from "../types";
+
+export interface DevAgentSnapshot {
+  running: number;
+  waiting: number;
+  failed: number;
+  truncated: boolean;
+  at: string;
+}
+
+export interface DevPageProps {
+  project: WorkspaceProject;
+  projectId: string;
+  archived: boolean;
+  items: WorkspaceItem[];
+  links: WorkspaceTaskLink[];
+  loadStatus: WorkspaceLoadStatus;
+  loadError: string | null;
+  reload: () => Promise<void>;
+  /** 关联的开发项目（dev_projects 只读摘要）；未关联为 null。 */
+  devProject: DevProject | null;
+  devProbe: DevGitInfo | null;
+  devStatus: "idle" | "loading" | "ready" | "missing" | "error";
+  devError: string | null;
+  refreshDev: () => void | Promise<void>;
+  agents: DevAgentSnapshot | null;
+  agentLoading: boolean;
+  agentError: string | null;
+  reloadAgents: () => void;
+  switchModule: (id: string) => void;
+  onNotice: (kind: CreativeNoticeKind, text: string) => void;
+  onOpenDevWorkbench?: (devProjectId: string) => void;
+  onNavigateWorkbench: () => void;
+  openFolder: (path: string) => Promise<void>;
+  addItem: (input: { title: string; stage: string }) => Promise<WorkspaceActionResult>;
+  cycleItemStatus: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
+  removeItem: (item: WorkspaceItem) => Promise<WorkspaceActionResult>;
+}
+
+/** 事项状态流转顺序（与 workspace_items.status 的 cycle 语义一致）。 */
+export const ITEM_STATUS_CYCLE: WorkspaceItemStatus[] = ["todo", "doing", "blocked", "done", "archived"];
