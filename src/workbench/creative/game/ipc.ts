@@ -32,6 +32,12 @@ import type {
   GameContentObjectType,
   GameContentParameterDraft,
   GameContentRelationType,
+  GameContentTestCase,
+  GameContentTestCaseInput,
+  GameContentTestCaseList,
+  GameContentTestRun,
+  GameContentTestRunInput,
+  GameContentTestRunList,
   GameContentVerificationStatus,
   GameDetectionReport,
   GameOverviewStats,
@@ -509,6 +515,48 @@ export function gameContentPlaytestObservationStatus(
     "game_content_playtest_observation_status",
     { input },
   );
+}
+
+// ── W5a：对象测试用例与只追加运行 ───────────────────────────────────────
+
+export function gameContentTestCaseList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number;
+  offset?: number;
+}) {
+  return creativeInvoke<GameContentTestCaseList>("game_content_test_case_list", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    limit: input.limit ?? 50,
+    offset: input.offset ?? 0,
+  });
+}
+
+export function gameContentTestCaseSave(input: GameContentTestCaseInput) {
+  return creativeInvoke<GameContentTestCase>("game_content_test_case_save", {
+    input,
+  });
+}
+
+export function gameContentTestRunList(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number;
+  offset?: number;
+}) {
+  return creativeInvoke<GameContentTestRunList>("game_content_test_run_list", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    limit: input.limit ?? 100,
+    offset: input.offset ?? 0,
+  });
+}
+
+export function gameContentTestRunCreate(input: GameContentTestRunInput) {
+  return creativeInvoke<GameContentTestRun>("game_content_test_run_create", {
+    input,
+  });
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────

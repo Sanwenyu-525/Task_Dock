@@ -31,6 +31,10 @@ const api = vi.hoisted(() => ({
   gameContentPlaytestSessionCreate: vi.fn(),
   gameContentPlaytestObservationCreate: vi.fn(),
   gameContentPlaytestObservationStatus: vi.fn(),
+  gameContentTestCaseList: vi.fn(),
+  gameContentTestCaseSave: vi.fn(),
+  gameContentTestRunList: vi.fn(),
+  gameContentTestRunCreate: vi.fn(),
   gameBuildList: vi.fn(),
   workspaceItemList: vi.fn(),
   gameAssetList: vi.fn(),
@@ -372,6 +376,8 @@ beforeEach(() => {
     total: 0,
   });
   api.gameBuildList.mockResolvedValue({ builds: [] });
+  api.gameContentTestCaseList.mockResolvedValue({ cases: [], total: 0 });
+  api.gameContentTestRunList.mockResolvedValue({ runs: [], total: 0 });
   api.gameContentPlaytestSessionCreate.mockResolvedValue(
     playtestSession({ observations: [] }),
   );

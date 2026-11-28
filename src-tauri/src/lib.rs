@@ -2255,6 +2255,11 @@ pub fn run() {
             commands::game_content::game_content_playtest_session_create,
             commands::game_content::game_content_playtest_observation_create,
             commands::game_content::game_content_playtest_observation_status,
+            // 游戏内容对象 W5a（v113）：对象测试用例 / 只追加运行
+            commands::game_content::game_content_test_case_list,
+            commands::game_content::game_content_test_case_save,
+            commands::game_content::game_content_test_run_list,
+            commands::game_content::game_content_test_run_create,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

@@ -259,6 +259,9 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_playtest_sessions",
     "game_playtest_session_objects",
     "game_playtest_observations",
+    // 游戏内容对象 W5a（v113）：用例 → 运行；运行保存用例快照并依赖用例行。
+    "game_test_cases",
+    "game_test_runs",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -1302,6 +1305,33 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "workspace_projects",
             "game_playtest_sessions",
             "game_content_objects",
+            "game_assets",
+            "workspace_items"
+        ],
+        true
+    ),
+    // W5a：用例绑定对象与可选设计版本；运行再用例，并弱绑定构建/证据/事项。
+    rule!(
+        "game_test_cases",
+        "core",
+        "all",
+        689,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "game_design_versions"
+        ],
+        true
+    ),
+    rule!(
+        "game_test_runs",
+        "core",
+        "all",
+        690,
+        &[
+            "workspace_projects",
+            "game_test_cases",
+            "game_builds",
             "game_assets",
             "workspace_items"
         ],

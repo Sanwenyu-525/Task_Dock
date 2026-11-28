@@ -324,6 +324,70 @@ CREATE INDEX idx_gc_playtest_observations_status
 "#,
 );
 
+/// v113（W5a）：对象测试用例与运行记录。纯新增两表，不改既有 `game_tests` 台账。
+///
+/// 用例是可修订的验证要求；运行是只追加的一次实际执行，保存当时的用例快照
+/// （`case_snapshot_json`）与 `case_revision`，后续编辑用例不改写历史。
+/// 构建、设计版本、证据资源与事项均为弱引用：目标失效时保留运行事实，由读取侧标注。
+pub const MIGRATION_113: (i64, &'static str) = (
+    113,
+    r#"
+CREATE TABLE game_test_cases (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  design_version_id TEXT,
+  title TEXT NOT NULL,
+  precondition TEXT NOT NULL DEFAULT '',
+  steps TEXT NOT NULL DEFAULT '',
+  expected TEXT NOT NULL DEFAULT '',
+  platform TEXT NOT NULL DEFAULT '',
+  mandatory INTEGER NOT NULL DEFAULT 1 CHECK (mandatory IN (0,1)),
+  status TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active','archived')),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_test_cases_object
+  ON game_test_cases(project_id, object_id, status, created_at);
+
+CREATE TABLE game_test_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  case_id TEXT NOT NULL,
+  case_revision INTEGER NOT NULL CHECK (case_revision >= 1),
+  design_version_id TEXT,
+  case_snapshot_json TEXT NOT NULL,
+  build_id TEXT NOT NULL,
+  result TEXT NOT NULL
+    CHECK (result IN ('passed','failed','blocked','skipped','unknown')),
+  actual_result TEXT NOT NULL DEFAULT '',
+  evidence_asset_id TEXT,
+  evidence_timecode TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('manual','automated','imported')),
+  executed_by TEXT NOT NULL DEFAULT '',
+  executed_at TEXT NOT NULL,
+  environment TEXT NOT NULL DEFAULT '',
+  item_id TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (case_id, project_id)
+    REFERENCES game_test_cases(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_test_runs_case
+  ON game_test_runs(project_id, case_id, executed_at DESC, created_at DESC);
+CREATE INDEX idx_gc_test_runs_build
+  ON game_test_runs(project_id, build_id);
+"#,
+);
+
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
 const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
@@ -388,6 +452,9 @@ const PLAYTEST_CONFIDENCES: &[&str] = &["low", "medium", "high"];
 const PLAYTEST_STATUSES: &[&str] = &[
     "open", "triaged", "action_linked", "resolved", "dismissed",
 ];
+/// W5a：运行结果是实际执行回执，不冒充验收结论。
+const TEST_RUN_RESULTS: &[&str] = &["passed", "failed", "blocked", "skipped", "unknown"];
+const TEST_RUN_SOURCES: &[&str] = &["manual", "automated", "imported"];
 const MAX_PLAYTEST_OBJECTS: usize = 20;
 const MAX_PLAYTEST_SESSIONS: i64 = 50;
 const MAX_PLAYTEST_OBSERVATIONS: i64 = 100;
@@ -401,6 +468,18 @@ const MAX_PLAYTEST_EXPECTED_CHARS: usize = 1000;
 const MAX_PLAYTEST_IMPACT_CHARS: usize = 200;
 const MAX_PLAYTEST_TIMECODE_CHARS: usize = 40;
 const MAX_PLAYTEST_NOTE_CHARS: usize = 2000;
+const MAX_TEST_CASES: i64 = 200;
+const MAX_TEST_RUNS: i64 = 200;
+const MAX_TEST_CASE_TITLE_CHARS: usize = 240;
+const MAX_TEST_CASE_TEXT_CHARS: usize = 4000;
+const MAX_TEST_CASE_PLATFORM_CHARS: usize = 200;
+const MAX_TEST_RUN_ACTUAL_CHARS: usize = 4000;
+const MAX_TEST_RUN_EXECUTED_BY_CHARS: usize = 120;
+const MAX_TEST_RUN_ENVIRONMENT_CHARS: usize = 200;
+const MAX_TEST_RUN_TIME_CHARS: usize = 64;
+const MAX_TEST_RUN_TIMECODE_CHARS: usize = 40;
+const MAX_TEST_RUN_NOTE_CHARS: usize = 2000;
+const MAX_TEST_CASE_SNAPSHOT_BYTES: usize = 256 * 1024;
 
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
@@ -4037,6 +4116,695 @@ pub fn game_content_playtest_observation_status_impl(
     })
 }
 
+// ── W5a：对象测试用例与运行 ───────────────────────────────────────────────
+
+/// 运行记录内的用例快照。历史运行只读该快照，不跟随用例后续编辑。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentTestCaseSnapshot {
+    pub schema_version: i64,
+    pub object_id: String,
+    pub case_revision: i64,
+    pub design_version_id: Option<String>,
+    pub title: String,
+    pub precondition: String,
+    pub steps: String,
+    pub expected: String,
+    pub platform: String,
+    pub mandatory: bool,
+    pub note: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentTestCase {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub design_version_id: Option<String>,
+    pub design_version_no: Option<i64>,
+    pub design_version_status: Option<String>,
+    pub title: String,
+    pub precondition: String,
+    pub steps: String,
+    pub expected: String,
+    pub platform: String,
+    pub mandatory: bool,
+    pub status: String,
+    pub revision: i64,
+    pub note: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentTestCaseList {
+    pub cases: Vec<GameContentTestCase>,
+    pub total: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameContentTestCaseInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub case_id: Option<String>,
+    pub expected_revision: Option<i64>,
+    pub design_version_id: Option<String>,
+    pub title: String,
+    pub precondition: String,
+    pub steps: String,
+    pub expected: String,
+    pub platform: String,
+    pub mandatory: Option<bool>,
+    pub note: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentTestRun {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub case_id: String,
+    pub case_title: String,
+    pub case_revision: i64,
+    pub case_mandatory: bool,
+    pub design_version_id: Option<String>,
+    pub design_version_no: Option<i64>,
+    pub design_version_status: Option<String>,
+    pub build_id: String,
+    pub build_exists: bool,
+    pub build_target: Option<String>,
+    pub build_status: Option<String>,
+    pub result: String,
+    pub actual_result: String,
+    pub evidence_asset_id: Option<String>,
+    pub evidence_asset_name: Option<String>,
+    pub evidence_asset_path: Option<String>,
+    pub evidence_asset_status: Option<String>,
+    pub evidence_timecode: String,
+    pub source: String,
+    pub executed_by: String,
+    pub executed_at: String,
+    pub environment: String,
+    pub item_id: Option<String>,
+    pub item_title: Option<String>,
+    pub item_status: Option<String>,
+    pub item_exists: bool,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameContentTestRunList {
+    pub runs: Vec<GameContentTestRun>,
+    pub total: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameContentTestRunInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub case_id: String,
+    pub expected_case_revision: Option<i64>,
+    pub build_id: String,
+    pub result: String,
+    pub actual_result: String,
+    pub evidence_asset_id: Option<String>,
+    pub evidence_timecode: String,
+    pub source: Option<String>,
+    pub executed_by: String,
+    pub executed_at: String,
+    pub environment: String,
+    pub item_id: Option<String>,
+    pub note: String,
+}
+
+const TEST_CASE_SELECT: &str = "SELECT
+  c.id, c.project_id, c.object_id, c.design_version_id, dv.version_no, dv.status,
+  c.title, c.precondition, c.steps, c.expected, c.platform, c.mandatory,
+  c.status, c.revision, c.note, c.created_at, c.updated_at
+FROM game_test_cases c
+LEFT JOIN game_design_versions dv
+  ON dv.id = c.design_version_id AND dv.project_id = c.project_id";
+
+fn test_case_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTestCase> {
+    Ok(GameContentTestCase {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        design_version_id: row.get(3)?,
+        design_version_no: row.get(4)?,
+        design_version_status: row.get(5)?,
+        title: row.get(6)?,
+        precondition: row.get(7)?,
+        steps: row.get(8)?,
+        expected: row.get(9)?,
+        platform: row.get(10)?,
+        mandatory: row.get::<_, i64>(11)? != 0,
+        status: row.get(12)?,
+        revision: row.get(13)?,
+        note: row.get(14)?,
+        created_at: row.get(15)?,
+        updated_at: row.get(16)?,
+    })
+}
+
+fn load_test_case(
+    conn: &Connection,
+    project_id: &str,
+    case_id: &str,
+) -> AppResult<GameContentTestCase> {
+    conn.query_row(
+        &format!("{TEST_CASE_SELECT} WHERE c.project_id = ?1 AND c.id = ?2"),
+        params![project_id, case_id],
+        test_case_from_row,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("测试用例不存在: {case_id}")))
+}
+
+fn validate_test_case_design_version(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    design_version_id: Option<&str>,
+) -> AppResult<()> {
+    let Some(version_id) = design_version_id else {
+        return Ok(());
+    };
+    let version = design_version_by_id(conn, version_id)?
+        .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {version_id}")))?;
+    if version.project_id != project_id || version.object_id != object_id {
+        return Err(AppError::Validation(format!(
+            "设计版本 {version_id} 不属于当前对象"
+        )));
+    }
+    if version.status != "approved" {
+        return Err(AppError::Validation(
+            "测试用例只能绑定已批准的设计版本".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn game_content_test_case_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestCaseList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit.unwrap_or(50).clamp(1, MAX_TEST_CASES);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM game_test_cases
+             WHERE project_id = ?1 AND object_id = ?2",
+            params![project_id, object_id],
+            |row| row.get(0),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            "{TEST_CASE_SELECT}
+             WHERE c.project_id = ?1 AND c.object_id = ?2
+             ORDER BY CASE c.status WHEN 'active' THEN 0 ELSE 1 END,
+                      c.created_at, c.id
+             LIMIT ?3 OFFSET ?4"
+        ))?;
+        let cases = stmt
+            .query_map(
+                params![project_id, object_id, limit, offset],
+                test_case_from_row,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(GameContentTestCaseList { cases, total })
+    })
+}
+
+pub fn game_content_test_case_save_impl(
+    db: &Db,
+    input: GameContentTestCaseInput,
+) -> AppResult<GameContentTestCase> {
+    let project_id = input.project_id.trim().to_string();
+    let object_id = input.object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let title = clean_text(
+        Some(input.title),
+        "用例标题",
+        MAX_TEST_CASE_TITLE_CHARS,
+        true,
+    )?;
+    let precondition = clean_text(
+        Some(input.precondition),
+        "前置条件",
+        MAX_TEST_CASE_TEXT_CHARS,
+        false,
+    )?;
+    let steps = clean_text(
+        Some(input.steps),
+        "执行步骤",
+        MAX_TEST_CASE_TEXT_CHARS,
+        true,
+    )?;
+    let expected = clean_text(
+        Some(input.expected),
+        "预期结果",
+        MAX_TEST_CASE_TEXT_CHARS,
+        true,
+    )?;
+    let platform = clean_text(
+        Some(input.platform),
+        "平台/环境",
+        MAX_TEST_CASE_PLATFORM_CHARS,
+        false,
+    )?;
+    let note = clean_text(
+        Some(input.note),
+        "用例备注",
+        MAX_TEST_RUN_NOTE_CHARS,
+        false,
+    )?;
+    let mandatory = input.mandatory.unwrap_or(true);
+    let design_version_id = optional_id(input.design_version_id);
+    let case_id = optional_id(input.case_id);
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        validate_test_case_design_version(
+            conn,
+            &project_id,
+            &object_id,
+            design_version_id.as_deref(),
+        )?;
+        let now = now_iso();
+        if let Some(case_id) = case_id {
+            let expected_revision = input.expected_revision.ok_or_else(|| {
+                AppError::Validation("缺少 expectedRevision，无法安全更新测试用例".into())
+            })?;
+            let current = load_test_case(conn, &project_id, &case_id)?;
+            if current.object_id != object_id {
+                return Err(AppError::Validation(
+                    "测试用例不属于当前对象".into(),
+                ));
+            }
+            if current.revision != expected_revision {
+                return Err(AppError::Conflict(format!(
+                    "测试用例已被修改（当前 revision {}，提交 {}），请刷新后重试",
+                    current.revision, expected_revision
+                )));
+            }
+            if current.status != "active" {
+                return Err(AppError::Validation(
+                    "测试用例已归档，不能继续编辑".into(),
+                ));
+            }
+            let changed = conn.execute(
+                "UPDATE game_test_cases
+                 SET design_version_id = ?1, title = ?2, precondition = ?3, steps = ?4,
+                     expected = ?5, platform = ?6, mandatory = ?7, note = ?8,
+                     revision = revision + 1, updated_at = ?9
+                 WHERE id = ?10 AND project_id = ?11 AND revision = ?12",
+                params![
+                    design_version_id,
+                    title,
+                    precondition,
+                    steps,
+                    expected,
+                    platform,
+                    i64::from(mandatory),
+                    note,
+                    now,
+                    case_id,
+                    project_id,
+                    expected_revision
+                ],
+            )?;
+            if changed == 0 {
+                return Err(AppError::Conflict(
+                    "测试用例已被其他操作修改，请刷新后重试".into(),
+                ));
+            }
+            return load_test_case(conn, &project_id, &case_id);
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO game_test_cases
+             (id, project_id, object_id, design_version_id, title, precondition, steps,
+              expected, platform, mandatory, status, revision, note, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', 1, ?11, ?12, ?12)",
+            params![
+                id,
+                project_id,
+                object_id,
+                design_version_id,
+                title,
+                precondition,
+                steps,
+                expected,
+                platform,
+                i64::from(mandatory),
+                note,
+                now
+            ],
+        )?;
+        load_test_case(conn, &project_id, &id)
+    })
+}
+
+const TEST_RUN_SELECT: &str = "SELECT
+  r.id, r.project_id, c.object_id, r.case_id, r.case_revision,
+  r.design_version_id, dv.version_no, dv.status, r.case_snapshot_json,
+  r.build_id, b.id, b.target, b.status, r.result, r.actual_result,
+  r.evidence_asset_id, a.name, a.path, r.evidence_timecode, r.source,
+  r.executed_by, r.executed_at, r.environment, r.item_id, i.id, i.title, i.status,
+  r.note, r.created_at
+FROM game_test_runs r
+JOIN game_test_cases c
+  ON c.id = r.case_id AND c.project_id = r.project_id
+LEFT JOIN game_design_versions dv
+  ON dv.id = r.design_version_id AND dv.project_id = r.project_id
+LEFT JOIN game_builds b
+  ON b.id = r.build_id AND b.project_id = r.project_id
+LEFT JOIN game_assets a
+  ON a.id = r.evidence_asset_id AND a.project_id = r.project_id
+LEFT JOIN workspace_items i
+  ON i.id = r.item_id AND i.project_id = r.project_id";
+
+fn test_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameContentTestRun> {
+    let snapshot_json: String = row.get(8)?;
+    let snapshot: GameContentTestCaseSnapshot =
+        serde_json::from_str(&snapshot_json).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                8,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?;
+    let build_row_id: Option<String> = row.get(10)?;
+    let item_row_id: Option<String> = row.get(24)?;
+    let evidence_path: Option<String> = row.get(17)?;
+    let evidence_asset_status = evidence_path.as_deref().map(|path| {
+        if Path::new(path).exists() {
+            "available".to_string()
+        } else {
+            "missing".to_string()
+        }
+    });
+    Ok(GameContentTestRun {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        case_id: row.get(3)?,
+        case_title: snapshot.title,
+        case_revision: row.get(4)?,
+        case_mandatory: snapshot.mandatory,
+        design_version_id: row.get(5)?,
+        design_version_no: row.get(6)?,
+        design_version_status: row.get(7)?,
+        build_id: row.get(9)?,
+        build_exists: build_row_id.is_some(),
+        build_target: row.get(11)?,
+        build_status: row.get(12)?,
+        result: row.get(13)?,
+        actual_result: row.get(14)?,
+        evidence_asset_id: row.get(15)?,
+        evidence_asset_name: row.get(16)?,
+        evidence_asset_path: evidence_path,
+        evidence_asset_status,
+        evidence_timecode: row.get(18)?,
+        source: row.get(19)?,
+        executed_by: row.get(20)?,
+        executed_at: row.get(21)?,
+        environment: row.get(22)?,
+        item_id: row.get(23)?,
+        item_title: row.get(25)?,
+        item_status: row.get(26)?,
+        item_exists: item_row_id.is_some(),
+        note: row.get(27)?,
+        created_at: row.get(28)?,
+    })
+}
+
+fn load_test_run(
+    conn: &Connection,
+    project_id: &str,
+    run_id: &str,
+) -> AppResult<GameContentTestRun> {
+    conn.query_row(
+        &format!("{TEST_RUN_SELECT} WHERE r.project_id = ?1 AND r.id = ?2"),
+        params![project_id, run_id],
+        test_run_from_row,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("测试运行不存在: {run_id}")))
+}
+
+pub fn game_content_test_run_list_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestRunList> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 和对象 ID 不能为空".into()));
+    }
+    let limit = limit.unwrap_or(100).clamp(1, MAX_TEST_RUNS);
+    let offset = offset.unwrap_or(0).max(0);
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*)
+             FROM game_test_runs r
+             JOIN game_test_cases c
+               ON c.id = r.case_id AND c.project_id = r.project_id
+             WHERE r.project_id = ?1 AND c.object_id = ?2",
+            params![project_id, object_id],
+            |row| row.get(0),
+        )?;
+        let mut stmt = conn.prepare(&format!(
+            "{TEST_RUN_SELECT}
+             WHERE r.project_id = ?1 AND c.object_id = ?2
+             ORDER BY r.executed_at DESC, r.created_at DESC, r.id
+             LIMIT ?3 OFFSET ?4"
+        ))?;
+        let runs = stmt
+            .query_map(
+                params![project_id, object_id, limit, offset],
+                test_run_from_row,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(GameContentTestRunList { runs, total })
+    })
+}
+
+fn ensure_test_item(conn: &Connection, project_id: &str, item_id: &str) -> AppResult<()> {
+    let status: Option<String> = conn
+        .query_row(
+            "SELECT status FROM workspace_items
+             WHERE id = ?1 AND project_id = ?2",
+            params![item_id, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match status.as_deref() {
+        None => Err(AppError::NotFound(format!(
+            "事项不存在或不属于当前项目: {item_id}"
+        ))),
+        Some("archived") => Err(AppError::Validation(
+            "事项已归档，不能关联测试运行".into(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+pub fn game_content_test_run_create_impl(
+    db: &Db,
+    input: GameContentTestRunInput,
+) -> AppResult<GameContentTestRun> {
+    let project_id = input.project_id.trim().to_string();
+    let object_id = input.object_id.trim().to_string();
+    let case_id = input.case_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() || case_id.is_empty() {
+        return Err(AppError::Validation(
+            "项目、对象和用例 ID 不能为空".into(),
+        ));
+    }
+    let expected_case_revision = input.expected_case_revision.ok_or_else(|| {
+        AppError::Validation("缺少 expectedCaseRevision，无法安全记录测试运行".into())
+    })?;
+    let build_id = input.build_id.trim().to_string();
+    if build_id.is_empty() {
+        return Err(AppError::Validation(
+            "测试运行必须关联构建".into(),
+        ));
+    }
+    let result = clean_enum(&input.result, "运行结果", TEST_RUN_RESULTS)?;
+    let actual_result = clean_text(
+        Some(input.actual_result),
+        "实际结果",
+        MAX_TEST_RUN_ACTUAL_CHARS,
+        matches!(result.as_str(), "failed" | "blocked"),
+    )?;
+    let evidence_asset_id = optional_id(input.evidence_asset_id);
+    let evidence_timecode = clean_text(
+        Some(input.evidence_timecode),
+        "证据时间点",
+        MAX_TEST_RUN_TIMECODE_CHARS,
+        false,
+    )?;
+    let source = clean_enum(
+        input.source.as_deref().unwrap_or("manual"),
+        "运行来源",
+        TEST_RUN_SOURCES,
+    )?;
+    let executed_by = clean_text(
+        Some(input.executed_by),
+        "执行人",
+        MAX_TEST_RUN_EXECUTED_BY_CHARS,
+        false,
+    )?;
+    let executed_at = clean_text(
+        Some(input.executed_at),
+        "执行时间",
+        MAX_TEST_RUN_TIME_CHARS,
+        true,
+    )?;
+    let environment = clean_text(
+        Some(input.environment),
+        "运行环境",
+        MAX_TEST_RUN_ENVIRONMENT_CHARS,
+        false,
+    )?;
+    let item_id = optional_id(input.item_id);
+    let note = clean_text(
+        Some(input.note),
+        "运行备注",
+        MAX_TEST_RUN_NOTE_CHARS,
+        false,
+    )?;
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        let current = load_test_case(conn, &project_id, &case_id)?;
+        if current.object_id != object_id {
+            return Err(AppError::Validation(
+                "测试用例不属于当前对象".into(),
+            ));
+        }
+        if current.status != "active" {
+            return Err(AppError::Validation(
+                "测试用例已归档，不能记录新运行".into(),
+            ));
+        }
+        if current.revision != expected_case_revision {
+            return Err(AppError::Conflict(format!(
+                "测试用例已被修改（当前 revision {}，提交 {}），请刷新后重试",
+                current.revision, expected_case_revision
+            )));
+        }
+        let build_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM game_builds
+             WHERE id = ?1 AND project_id = ?2)",
+            params![build_id, project_id],
+            |row| row.get(0),
+        )?;
+        if !build_exists {
+            return Err(AppError::NotFound(format!(
+                "构建不存在或不属于当前项目: {build_id}"
+            )));
+        }
+        if let Some(id) = evidence_asset_id.as_deref() {
+            let exists: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM game_assets
+                 WHERE id = ?1 AND project_id = ?2)",
+                params![id, project_id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(AppError::NotFound(format!(
+                    "证据资源不存在或不属于当前项目: {id}"
+                )));
+            }
+        }
+        if let Some(id) = item_id.as_deref() {
+            ensure_test_item(conn, &project_id, id)?;
+        }
+
+        let snapshot = GameContentTestCaseSnapshot {
+            schema_version: 1,
+            object_id: object_id.clone(),
+            case_revision: current.revision,
+            design_version_id: current.design_version_id.clone(),
+            title: current.title.clone(),
+            precondition: current.precondition.clone(),
+            steps: current.steps.clone(),
+            expected: current.expected.clone(),
+            platform: current.platform.clone(),
+            mandatory: current.mandatory,
+            note: current.note.clone(),
+        };
+        let snapshot_json = serde_json::to_string(&snapshot)?;
+        if snapshot_json.len() > MAX_TEST_CASE_SNAPSHOT_BYTES {
+            return Err(AppError::Validation(
+                "用例快照超过大小上限，无法记录运行".into(),
+            ));
+        }
+
+        let run_id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_test_runs
+             (id, project_id, case_id, case_revision, design_version_id,
+              case_snapshot_json, build_id, result, actual_result, evidence_asset_id,
+              evidence_timecode, source, executed_by, executed_at, environment,
+              item_id, note, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                     ?16, ?17, ?18)",
+            params![
+                run_id,
+                project_id,
+                case_id,
+                current.revision,
+                current.design_version_id,
+                snapshot_json,
+                build_id,
+                result,
+                actual_result,
+                evidence_asset_id,
+                evidence_timecode,
+                source,
+                executed_by,
+                executed_at,
+                environment,
+                item_id,
+                note,
+                now
+            ],
+        )?;
+        load_test_run(conn, &project_id, &run_id)
+    })
+}
+
 // ── 薄命令 ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -4279,6 +5047,44 @@ pub fn game_content_playtest_observation_status(
     input: GamePlaytestObservationStatusInput,
 ) -> AppResult<GamePlaytestObservation> {
     game_content_playtest_observation_status_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_test_case_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestCaseList> {
+    game_content_test_case_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_test_case_save(
+    db: State<'_, Arc<Db>>,
+    input: GameContentTestCaseInput,
+) -> AppResult<GameContentTestCase> {
+    game_content_test_case_save_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_test_run_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> AppResult<GameContentTestRunList> {
+    game_content_test_run_list_impl(&db, &project_id, &object_id, limit, offset)
+}
+
+#[tauri::command]
+pub fn game_content_test_run_create(
+    db: State<'_, Arc<Db>>,
+    input: GameContentTestRunInput,
+) -> AppResult<GameContentTestRun> {
+    game_content_test_run_create_impl(&db, input)
 }
 
 // ── 测试 ──────────────────────────────────────────────────────────────────
@@ -5609,6 +6415,35 @@ mod tests {
     }
 
     #[test]
+    fn migration_v113_creates_test_case_tables_and_registers_backup() {
+        let db = memdb();
+        let version: i64 = db
+            .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+            .unwrap();
+        assert!(
+            version >= 113,
+            "迁移链应至少执行到 v113，当前 user_version={version}"
+        );
+        for table in ["game_test_cases", "game_test_runs"] {
+            let exists: bool = db
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                         WHERE type='table' AND name=?1)",
+                        params![table],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert!(exists, "表 {table} 未创建");
+            assert!(
+                BACKUP_TABLES.iter().any(|rule| rule.table == table),
+                "表 {table} 未登记 BACKUP_TABLES"
+            );
+        }
+    }
+
+    #[test]
     fn playtest_sessions_bind_build_external_version_and_multiple_objects() {
         let db = memdb();
         let project = make_project(&db, "试玩会话项目", "game");
@@ -6053,6 +6888,402 @@ mod tests {
             },
         );
         assert!(matches!(archived_status, Err(AppError::Validation(_))));
+
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn test_cases_require_approved_version_and_reject_stale_edit() {
+        let db = memdb();
+        let project = make_project(&db, "用例项目", "game");
+        let other_project = make_project(&db, "另一个游戏", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "闪避机制"))
+            .unwrap();
+        let other_object =
+            game_content_save_impl(&db, save_input(&project.id, "mechanic", "受击机制")).unwrap();
+        let other_project_object =
+            game_content_save_impl(&db, save_input(&other_project.id, "mechanic", "外力机制"))
+                .unwrap();
+
+        let draft = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("未批准基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let draft_case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(draft.id.clone()),
+                title: "闪避取消后摇".into(),
+                steps: "按下闪避后立即攻击".into(),
+                expected: "取消恢复阶段并进入攻击".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(draft_case, Err(AppError::Validation(_))));
+
+        let approved = game_content_design_version_approve_impl(&db, &draft.id).unwrap();
+        let case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(approved.id.clone()),
+                title: "闪避取消后摇".into(),
+                precondition: "角色处于地面且耐力充足".into(),
+                steps: "按下闪避后立即攻击".into(),
+                expected: "取消恢复阶段并进入攻击".into(),
+                platform: "PC / 手柄".into(),
+                mandatory: Some(true),
+                note: "首轮基线".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(case.revision, 1);
+        assert!(case.mandatory);
+        assert_eq!(case.design_version_no, Some(1));
+
+        let other_version = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: other_object.id.clone(),
+                summary: Some("别的对象".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let approved_other = game_content_design_version_approve_impl(&db, &other_version.id).unwrap();
+        let cross_version = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(approved_other.id.clone()),
+                title: "错绑版本".into(),
+                steps: "步骤".into(),
+                expected: "预期".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(cross_version, Err(AppError::Validation(_))));
+
+        let updated = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: Some(case.id.clone()),
+                expected_revision: Some(1),
+                design_version_id: Some(approved.id.clone()),
+                title: "闪避取消后摇（修订）".into(),
+                precondition: "角色处于地面".into(),
+                steps: "按下闪避后立即攻击".into(),
+                expected: "取消恢复阶段并进入攻击".into(),
+                platform: "PC / 手柄".into(),
+                mandatory: Some(false),
+                note: "改为可选用例".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.revision, 2);
+        assert!(!updated.mandatory);
+
+        let stale = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: Some(case.id.clone()),
+                expected_revision: Some(1),
+                design_version_id: Some(approved.id.clone()),
+                title: "过期修订".into(),
+                steps: "步骤".into(),
+                expected: "预期".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(stale, Err(AppError::Conflict(_))));
+
+        let missing_revision = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: Some(case.id.clone()),
+                title: "缺少 revision".into(),
+                steps: "步骤".into(),
+                expected: "预期".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(missing_revision, Err(AppError::Validation(_))));
+
+        let cases = game_content_test_case_list_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(cases.total, 1);
+        let other_cases = game_content_test_case_list_impl(
+            &db,
+            &other_project.id,
+            &other_project_object.id,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(other_cases.total, 0);
+
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_write = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                title: "归档后写入".into(),
+                steps: "步骤".into(),
+                expected: "预期".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(archived_write, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn test_runs_are_append_only_and_preserve_case_snapshot() {
+        let db = memdb();
+        let project = make_project(&db, "运行项目", "game");
+        let other_project = make_project(&db, "另一个游戏", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "闪避机制"))
+            .unwrap();
+        let version = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("验收基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        game_content_design_version_approve_impl(&db, &version.id).unwrap();
+
+        let case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(version.id.clone()),
+                title: "闪避冷却边界".into(),
+                precondition: "耐力满".into(),
+                steps: "冷却结束前再次闪避".into(),
+                expected: "第二次闪避被拒绝".into(),
+                platform: "PC / 手柄".into(),
+                mandatory: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let build = game_build_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "Windows".into(),
+            Some("unity".into()),
+            Some("dev".into()),
+            "success".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let item = make_item(&db, &project.id, "程序：闪避冷却");
+        let dir = temp_dir("w5a-run");
+        let evidence = make_asset(&db, &project.id, &dir.join("冷却日志.png"));
+
+        let failed = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(1),
+                build_id: build.id.clone(),
+                result: "failed".into(),
+                actual_result: "冷却结束前仍可再次闪避".into(),
+                evidence_asset_id: Some(evidence.id.clone()),
+                evidence_timecode: "00:12".into(),
+                source: Some("manual".into()),
+                executed_by: "QA 小周".into(),
+                executed_at: "2026-11-27T10:10".into(),
+                environment: "PC / 手柄 / 60fps".into(),
+                item_id: Some(item.id.clone()),
+                note: "首轮失败，已关联修复事项".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(failed.result, "failed");
+        assert_eq!(failed.case_title, "闪避冷却边界");
+        assert_eq!(failed.case_revision, 1);
+        assert_eq!(failed.item_title.as_deref(), Some("程序：闪避冷却"));
+        assert!(failed.item_exists);
+        assert_eq!(failed.evidence_asset_status.as_deref(), Some("missing"));
+        assert_eq!(failed.build_target.as_deref(), Some("Windows"));
+
+        let updated_case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: Some(case.id.clone()),
+                expected_revision: Some(1),
+                design_version_id: Some(version.id.clone()),
+                title: "闪避冷却边界（复测版）".into(),
+                precondition: "耐力满".into(),
+                steps: "冷却结束前再次闪避".into(),
+                expected: "第二次闪避被拒绝".into(),
+                platform: "PC / 手柄".into(),
+                mandatory: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(updated_case.revision, 2);
+
+        let passed = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(2),
+                build_id: build.id.clone(),
+                result: "passed".into(),
+                actual_result: "冷却结束前第二次闪避被拒绝".into(),
+                evidence_asset_id: Some(evidence.id.clone()),
+                evidence_timecode: "00:41".into(),
+                source: Some("manual".into()),
+                executed_by: "QA 小周".into(),
+                executed_at: "2026-11-27T11:10".into(),
+                environment: "PC / 手柄 / 60fps".into(),
+                item_id: None,
+                note: "复测通过".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(passed.case_title, "闪避冷却边界（复测版）");
+        assert_eq!(passed.case_revision, 2);
+
+        let runs = game_content_test_run_list_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(runs.total, 2);
+        let old_run = runs.runs.iter().find(|row| row.id == failed.id).unwrap();
+        assert_eq!(old_run.case_title, "闪避冷却边界");
+        assert_eq!(old_run.case_revision, 1);
+        let new_run = runs.runs.iter().find(|row| row.id == passed.id).unwrap();
+        assert_eq!(new_run.case_title, "闪避冷却边界（复测版）");
+        assert_eq!(new_run.item_id, None);
+
+        let stale_case_revision = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(1),
+                build_id: build.id.clone(),
+                result: "passed".into(),
+                actual_result: "过期提交".into(),
+                executed_at: "2026-11-27T12:00".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(stale_case_revision, Err(AppError::Conflict(_))));
+
+        let missing_build = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(2),
+                build_id: "missing-build".into(),
+                result: "passed".into(),
+                executed_at: "2026-11-27T12:00".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(missing_build, Err(AppError::NotFound(_))));
+
+        let cross_project_run = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: other_project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(2),
+                build_id: build.id.clone(),
+                result: "passed".into(),
+                executed_at: "2026-11-27T12:00".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(cross_project_run, Err(AppError::NotFound(_))));
+
+        let failed_without_actual = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(2),
+                build_id: build.id.clone(),
+                result: "failed".into(),
+                actual_result: "".into(),
+                executed_at: "2026-11-27T12:00".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(failed_without_actual, Err(AppError::Validation(_))));
+
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_run = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(2),
+                build_id: build.id,
+                result: "passed".into(),
+                executed_at: "2026-11-27T12:00".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(archived_run, Err(AppError::Validation(_))));
 
         std::fs::remove_dir_all(dir).ok();
     }

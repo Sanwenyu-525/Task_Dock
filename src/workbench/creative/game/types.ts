@@ -663,6 +663,125 @@ export interface GamePlaytestObservationStatusInput {
   itemId?: string | null;
 }
 
+/** W5a 对象测试用例：绑定对象与可选已批准设计版本；运行只追加。 */
+export type GameContentTestCaseStatus = "active" | "archived";
+
+export interface GameContentTestCase {
+  id: string;
+  projectId: string;
+  objectId: string;
+  designVersionId: string | null;
+  designVersionNo: number | null;
+  designVersionStatus: GameContentDesignVersionStatus | null;
+  title: string;
+  precondition: string;
+  steps: string;
+  expected: string;
+  platform: string;
+  mandatory: boolean;
+  status: GameContentTestCaseStatus;
+  revision: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameContentTestCaseList {
+  cases: GameContentTestCase[];
+  total: number;
+}
+
+export interface GameContentTestCaseInput {
+  projectId: string;
+  objectId: string;
+  caseId?: string | null;
+  expectedRevision?: number | null;
+  designVersionId?: string | null;
+  title: string;
+  precondition?: string | null;
+  steps: string;
+  expected: string;
+  platform?: string | null;
+  mandatory?: boolean;
+  note?: string | null;
+}
+
+export type GameTestRunSource = "manual" | "automated" | "imported";
+
+export interface GameContentTestRun {
+  id: string;
+  projectId: string;
+  objectId: string;
+  caseId: string;
+  caseTitle: string;
+  caseRevision: number;
+  caseMandatory: boolean;
+  designVersionId: string | null;
+  designVersionNo: number | null;
+  designVersionStatus: GameContentDesignVersionStatus | null;
+  buildId: string;
+  buildExists: boolean;
+  buildTarget: string | null;
+  buildStatus: string | null;
+  result: GameTestResult;
+  actualResult: string;
+  evidenceAssetId: string | null;
+  evidenceAssetName: string | null;
+  evidenceAssetPath: string | null;
+  evidenceAssetStatus: "available" | "missing" | null;
+  evidenceTimecode: string;
+  source: GameTestRunSource;
+  executedBy: string;
+  executedAt: string;
+  environment: string;
+  itemId: string | null;
+  itemTitle: string | null;
+  itemStatus: string | null;
+  itemExists: boolean;
+  note: string;
+  createdAt: string;
+}
+
+export interface GameContentTestRunList {
+  runs: GameContentTestRun[];
+  total: number;
+}
+
+export interface GameContentTestRunInput {
+  projectId: string;
+  objectId: string;
+  caseId: string;
+  expectedCaseRevision: number;
+  buildId: string;
+  result: GameTestResult;
+  actualResult?: string | null;
+  evidenceAssetId?: string | null;
+  evidenceTimecode?: string | null;
+  source?: GameTestRunSource;
+  executedBy?: string | null;
+  executedAt: string;
+  environment?: string | null;
+  itemId?: string | null;
+  note?: string | null;
+}
+
+export const GAME_TEST_RUN_SOURCES: ReadonlyArray<{
+  value: GameTestRunSource;
+  label: string;
+}> = [
+  { value: "manual", label: "人工执行" },
+  { value: "automated", label: "自动化执行" },
+  { value: "imported", label: "外部导入" },
+];
+
+export function gameTestRunSourceLabel(value: string): string {
+  return GAME_TEST_RUN_SOURCES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gameContentTestCaseStatusLabel(value: string): string {
+  return value === "archived" ? "已归档" : "启用";
+}
+
 export function gamePlaytestCategoryLabel(value: string): string {
   return GAME_PLAYTEST_CATEGORIES.find((row) => row.value === value)?.label ?? value;
 }

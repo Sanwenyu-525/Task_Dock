@@ -26,6 +26,7 @@ import { Dialog } from "../../../components/ui/Dialog";
 import EmptyState from "../../../components/ui/EmptyState";
 import Select from "../../../components/ui/Select";
 import GamePlaytestSection from "./GamePlaytestSection";
+import GameQualitySection from "./GameQualitySection";
 import "./game-content.css";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
@@ -2002,6 +2003,18 @@ export default function GameContentDialog({
     />
   ) : null;
 
+  const qualitySection = detail ? (
+    <GameQualitySection
+      projectId={projectId}
+      objectId={detail.object.id}
+      objectName={detail.object.name}
+      readonly={readonly || detail.object.lifecycleStatus === "archived"}
+      designVersions={designVersions}
+      items={items}
+      assets={assets}
+    />
+  ) : null;
+
   const implementationSection = detail ? (
     <section className="gc-section" aria-label="工程实现引用">
       <h4>
@@ -2529,6 +2542,8 @@ export default function GameContentDialog({
       {implementationSection}
 
       {impactSection}
+
+      {qualitySection}
 
       {playtestSection}
 

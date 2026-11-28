@@ -2214,6 +2214,7 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 纯新增两张类型化关联表 + 复合外键所需唯一索引；不做多态边表，不改 v101 表。
     crate::commands::game_content::MIGRATION_104,
     // 游戏内容对象 W2（v105，2026-11-27）：三态分离 + 机制结构化参数表。
+    // 三态只加列不改 lifecycle；参数表只存设计值，旧参数文本保留。
     crate::commands::game_content::MIGRATION_105,
     // 小说 Phase 3（v106，2026-11-27）：人物弧光/关系阶段历史/Story Thread。
     // 纯新增六表与关系复合键索引；不自动回收伏笔、不复制人物档案。
@@ -2265,6 +2266,9 @@ CREATE INDEX idx_project_folders_project
     // 为何在 v111 之后：文件工作区已占用 v111；若把小说迁移放在 111 之前，
     // 已升级到 v111 的库会跳过它。纯新增四表，规则只产生 Finding。
     crate::commands::novel_continuity::MIGRATION_112,
+    // 游戏内容对象 W5a（v113，2026-11-27）：对象测试用例与只追加运行记录。
+    // 纯新增两表；运行保存用例快照，构建/证据/事项为弱引用，不改既有 game_tests 台账。
+    crate::commands::game_content::MIGRATION_113,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

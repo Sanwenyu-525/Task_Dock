@@ -901,3 +901,218 @@
     flex-basis: 100%;
   }
 }
+
+/* W5a：对象测试用例与只追加运行 */
+.gc-quality-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.gc-quality-form,
+.gc-quality-run-form {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+.gc-quality-form h5,
+.gc-quality-run-form h5 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gc-quality-form-grid label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.gc-quality-form-grid input,
+.gc-quality-form-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.gc-quality-form-grid input:focus-visible,
+.gc-quality-form-grid textarea:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.gc-quality-form-grid .gc-select {
+  width: 100%;
+}
+
+.gc-quality-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px !important;
+  padding-top: 14px;
+  color: var(--color-text-primary) !important;
+  font-size: 12px !important;
+}
+
+.gc-quality-check input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.gc-quality-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.gc-quality-notice {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0;
+  color: var(--color-success);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 5px 0;
+  color: var(--color-error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-warn {
+  color: var(--color-error);
+}
+
+.gc-quality-cases,
+.gc-quality-run-history {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gc-quality-cases > li {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+}
+
+.gc-quality-case-head,
+.gc-quality-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gc-quality-case-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-chip {
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.gc-quality-chip-required {
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+}
+
+.gc-quality-chip-optional {
+  color: var(--color-text-muted);
+}
+
+.gc-quality-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+}
+
+.gc-quality-result-available {
+  color: var(--color-success);
+  border-color: var(--color-success-border);
+}
+
+.gc-quality-result-missing {
+  color: var(--color-error);
+  border-color: var(--color-error-border);
+}
+
+.gc-quality-result-unknown {
+  color: var(--color-text-muted);
+}
+
+.gc-quality-meta,
+.gc-quality-copy {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.gc-quality-copy b {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.gc-quality-case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gc-quality-run-history > li {
+  padding: 7px 9px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+}
+
+@media (max-width: 760px) {
+  .gc-quality-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0017）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0020）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0019
+### 全局 ADR 0002–0020
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -52,6 +52,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0017](0017-game-content-implementation-refs.md) | 工程实现引用与 I0/I1 工具定位（W3 轻量切片） | Accepted（部分实现边界，2026-11-27；复用 W1 资源关联，真实桌面见正文 §5） |
 | [0018](0018-game-design-versions-impact.md) | 设计版本快照与对象级影响分析（W4a 切片） | Accepted（部分实现边界，2026-11-27；试玩反馈留 W4b，真实桌面见正文 §5） |
 | [0019](0019-game-playtest-feedback.md) | 试玩会话、观察与分诊状态机（W4b 切片） | Accepted（2026-11-27；三表、4 个 IPC、追加式观察与分诊状态机，真实桌面见正文 §5） |
+| [0020](0020-game-object-test-cases.md) | 对象测试用例与只追加运行（W5a 切片） | Accepted（2026-11-27；两表、4 个 IPC、用例修订与运行快照；验收决定/发布引用留 W5b，真实桌面见正文 §5） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
