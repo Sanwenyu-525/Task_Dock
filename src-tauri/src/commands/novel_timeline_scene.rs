@@ -1832,29 +1832,20 @@ pub fn scene_links_set_impl(
 }
 
 /// 章节删除前的场景影响统计：供正文删除确认展示级联范围。
+///
+/// 委托给 `novel_delete_impact` 的章节影响快照，只回传旧 IPC 契约需要的
+/// `(scenes, presentations)`；命令签名与返回结构保持不变。
 pub fn scene_chapter_impact_impl(
     db: &Db,
     project_id: &str,
     chapter_id: &str,
 ) -> AppResult<(i64, i64)> {
-    let project_id = project_id.trim();
-    let chapter_id = chapter_id.trim();
-    db.with_conn(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        let scenes: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_scene_plans
-             WHERE project_id = ?1 AND chapter_id = ?2",
-            params![project_id, chapter_id],
-            |r| r.get(0),
-        )?;
-        let presentations: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_event_presentations
-             WHERE project_id = ?1 AND chapter_id = ?2",
-            params![project_id, chapter_id],
-            |r| r.get(0),
-        )?;
-        Ok((scenes, presentations))
-    })
+    let impact = crate::commands::novel_delete_impact::novel_chapter_delete_impact_impl(
+        db,
+        project_id,
+        chapter_id,
+    )?;
+    Ok((impact.cascade.scenes, impact.cascade.presentations))
 }
 
 // ── Tauri 薄包装 ────────────────────────────────────────────────────

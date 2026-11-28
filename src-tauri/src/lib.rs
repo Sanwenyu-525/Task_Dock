@@ -2178,6 +2178,8 @@ pub fn run() {
             commands::novel_timeline_scene::novel_scene_reorder,
             commands::novel_timeline_scene::novel_scene_links_set,
             commands::novel_timeline_scene::novel_scene_chapter_impact,
+            commands::novel_delete_impact::novel_chapter_delete_impact,
+            commands::novel_delete_impact::novel_volume_delete_impact,
             // 小说 Phase 3（v106）：人物弧光 / 关系阶段 / Story Thread
             commands::novel_arcs_threads::novel_character_arc_snapshot,
             commands::novel_arcs_threads::novel_character_arc_save,

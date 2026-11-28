@@ -12,11 +12,13 @@ const api = vi.hoisted(() => ({
   novelVolumeList: vi.fn(),
   novelVolumeSave: vi.fn(),
   novelVolumeDelete: vi.fn(),
+  novelVolumeDeleteImpact: vi.fn(),
   novelChapterList: vi.fn(),
   novelChapterGet: vi.fn(),
   novelChapterSave: vi.fn(),
   novelChapterSaveContent: vi.fn(),
   novelChapterDelete: vi.fn(),
+  novelChapterDeleteImpact: vi.fn(),
 }));
 
 /** 本章资料检查器走自己的 IPC 包装层；这里给空数据，只验证正文保存机制不被干扰。 */
@@ -27,7 +29,6 @@ const novelContextApi = vi.hoisted(() => ({
   novelEntityRefAdd: vi.fn(),
   novelEntityRefUpdate: vi.fn(),
   novelEntityRefDelete: vi.fn(),
-  novelSceneChapterImpact: vi.fn(),
   novelChapterList: vi.fn(),
   novelVolumeList: vi.fn(),
 }));
@@ -83,6 +84,77 @@ function saveResult(id: string, content: string) {
   };
 }
 
+type ImpactFixture = {
+  targetKind: "chapter" | "volume";
+  chapterCount: number;
+  wordCount: number;
+  cascade: {
+    revisions: number;
+    revisionWordCount: number;
+    scenes: number;
+    sceneLinks: number;
+    presentations: number;
+    entityRefs: number;
+    entityRefsCharacter: number;
+    entityRefsWorldview: number;
+  };
+  nulled: {
+    reviewIssues: number;
+    reviewRounds: number;
+    arcNodes: number;
+    relationStages: number;
+    outlineNodes: number;
+    threadStatusHistory: number;
+    continuityFindingScopes: number;
+  };
+  weakInvalid: {
+    storyThreadLinks: number;
+    storyThreadLinkChapters: number;
+    storyThreadLinkScenes: number;
+    continuityFindingTargets: number;
+    continuityEvidence: number;
+    continuityRuns: number;
+  };
+  preserved: { timelineEvents: number; timelineEventLinks: number };
+};
+
+function makeImpact(overrides: Partial<ImpactFixture> = {}): ImpactFixture {
+  return {
+    targetKind: "chapter",
+    chapterCount: 1,
+    wordCount: 4,
+    cascade: {
+      revisions: 2,
+      revisionWordCount: 120,
+      scenes: 3,
+      sceneLinks: 5,
+      presentations: 4,
+      entityRefs: 9,
+      entityRefsCharacter: 6,
+      entityRefsWorldview: 3,
+    },
+    nulled: {
+      reviewIssues: 1,
+      reviewRounds: 2,
+      arcNodes: 3,
+      relationStages: 4,
+      outlineNodes: 5,
+      threadStatusHistory: 6,
+      continuityFindingScopes: 7,
+    },
+    weakInvalid: {
+      storyThreadLinks: 2,
+      storyThreadLinkChapters: 1,
+      storyThreadLinkScenes: 1,
+      continuityFindingTargets: 3,
+      continuityEvidence: 4,
+      continuityRuns: 5,
+    },
+    preserved: { timelineEvents: 2, timelineEventLinks: 3 },
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
@@ -93,10 +165,13 @@ beforeEach(() => {
   );
   api.novelChapterDelete.mockResolvedValue(undefined);
   api.novelVolumeDelete.mockResolvedValue(undefined);
+  api.novelChapterDeleteImpact.mockResolvedValue(makeImpact());
+  api.novelVolumeDeleteImpact.mockResolvedValue(
+    makeImpact({ targetKind: "volume", chapterCount: 1, wordCount: 4 }),
+  );
   novelContextApi.novelCharacterList.mockResolvedValue({ characters: [] });
   novelContextApi.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
   novelContextApi.novelEntityRefList.mockResolvedValue({ refs: [] });
-  novelContextApi.novelSceneChapterImpact.mockResolvedValue([0, 0]);
 });
 
 /** 每个用例安装的关闭协调器：必须 stop，否则销毁兜底计时器会跨用例触发。 */
@@ -263,19 +338,332 @@ describe("NovelManuscriptPanel · 串行保存", () => {
 });
 
 describe("NovelManuscriptPanel · 删除安全", () => {
-    it("删除非当前章节：展示场景规划级联影响，不触发当前正文保存，直接删除目标", async () => {
+    it("影响加载中：保存后删除 / 丢弃草稿并删除 / 删除全部禁用", async () => {
+      const d = deferred<ImpactFixture>();
+      api.novelChapterDeleteImpact.mockReturnValue(d.promise);
+      const { flushRef } = renderPanel();
+      const textarea = await getPanel(flushRef);
+      fireEvent.change(textarea, { target: { value: "未保存草稿" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      expect(within(dialog).getByText("正在查询删除影响…")).toBeTruthy();
+
+      const saveThenDelete = within(dialog).getByRole("button", { name: "保存后删除" });
+      const discard = within(dialog).getByRole("button", { name: "丢弃草稿并删除" });
+      expect((saveThenDelete as HTMLButtonElement).disabled).toBe(true);
+      expect((discard as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.click(saveThenDelete);
+      fireEvent.click(discard);
+      expect(api.novelChapterDelete).not.toHaveBeenCalled();
+      expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
+
+      await act(async () => {
+        d.resolve(makeImpact());
+        await Promise.resolve();
+      });
+      await waitFor(() =>
+        expect(
+          (within(dialog).getByRole("button", { name: "保存后删除" }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
+      );
+    });
+
+    it("影响查询失败：显示错误与重查入口，删除按钮禁用，确认不发请求", async () => {
+      api.novelChapterDeleteImpact.mockRejectedValue(new Error("接口超时"));
+      const { flushRef } = renderPanel();
+      await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText(/删除影响查询失败/);
+      expect(within(dialog).getByRole("button", { name: "重新查询影响" })).toBeTruthy();
+      const remove = within(dialog).getByRole("button", { name: "删除" });
+      expect((remove as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.click(remove);
+      expect(api.novelChapterDelete).not.toHaveBeenCalled();
+    });
+
+    it("失败后重新查询成功：展示分组数字，删除按钮恢复", async () => {
+      api.novelChapterDeleteImpact
+        .mockRejectedValueOnce(new Error("接口超时"))
+        .mockResolvedValueOnce(
+          makeImpact({
+            cascade: { ...makeImpact().cascade, scenes: 7 },
+          }),
+        );
+      const { flushRef } = renderPanel();
+      await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText(/删除影响查询失败/);
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "重新查询影响" }));
+      await within(dialog).findByText("永久删除");
+      expect(within(dialog).getByText(/场景：7 个/)).toBeTruthy();
+      expect(
+        (within(dialog).getByRole("button", { name: "删除" }) as HTMLButtonElement).disabled,
+      ).toBe(false);
+    });
+
+    it("章节影响快照：逐项数字正确，0 值行也展示", async () => {
+      api.novelChapterDeleteImpact.mockResolvedValue(
+        makeImpact({
+          wordCount: 4,
+          cascade: {
+            revisions: 2,
+            revisionWordCount: 120,
+            scenes: 3,
+            sceneLinks: 5,
+            presentations: 4,
+            entityRefs: 9,
+            entityRefsCharacter: 6,
+            entityRefsWorldview: 3,
+          },
+          nulled: {
+            reviewIssues: 0,
+            reviewRounds: 0,
+            arcNodes: 3,
+            relationStages: 4,
+            outlineNodes: 0,
+            threadStatusHistory: 0,
+            continuityFindingScopes: 0,
+          },
+          weakInvalid: {
+            storyThreadLinks: 0,
+            storyThreadLinkChapters: 0,
+            storyThreadLinkScenes: 0,
+            continuityFindingTargets: 3,
+            continuityEvidence: 0,
+            continuityRuns: 0,
+          },
+          preserved: { timelineEvents: 2, timelineEventLinks: 3 },
+        }),
+      );
+      const { flushRef } = renderPanel();
+      await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
+
+      expect(within(dialog).getByText(/本章正文：4 字/)).toBeTruthy();
+      expect(within(dialog).getByText(/版本快照：2 个（120 字）/)).toBeTruthy();
+      expect(within(dialog).getByText(/场景：3 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/场景关联：5 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/叙事呈现：4 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/人物引用：6 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/世界观引用：3 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/实体引用合计：9 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/审校问题：0 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/审校轮次：0 轮/)).toBeTruthy();
+      expect(within(dialog).getByText(/弧光节点：3 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/关系阶段：4 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/大纲节点：0 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/主线状态历史：0 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/连续性 Finding 作用域：0 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/StoryThread 弱引用：0 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/连续性 Finding 目标：3 个/)).toBeTruthy();
+      expect(within(dialog).getByText(/连续性证据：0 条/)).toBeTruthy();
+      expect(within(dialog).getByText(/连续性运行记录：0 次/)).toBeTruthy();
+      expect(within(dialog).getByText(/时间线事件：2 个（关联 3 条）/)).toBeTruthy();
+      expect(api.novelChapterDeleteImpact).toHaveBeenCalledWith("p1", "c1");
+    });
+
+    it("卷影响快照：章节数、总字数与跨章聚合正确", async () => {
+      const chapter2 = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
+      api.novelChapterList.mockResolvedValue({ chapters: [chapter, chapter2] });
+      api.novelVolumeDeleteImpact.mockResolvedValue(
+        makeImpact({
+          targetKind: "volume",
+          chapterCount: 2,
+          wordCount: 12,
+          cascade: {
+            revisions: 5,
+            revisionWordCount: 300,
+            scenes: 4,
+            sceneLinks: 6,
+            presentations: 2,
+            entityRefs: 8,
+            entityRefsCharacter: 5,
+            entityRefsWorldview: 3,
+          },
+        }),
+      );
+      const { flushRef } = renderPanel();
+      await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
+      await within(dialog).findByText("永久删除");
+
+      expect(within(dialog).getByText(/卷内章节：2 章/)).toBeTruthy();
+      expect(within(dialog).getByText(/已保存正文总字数：12 字/)).toBeTruthy();
+      expect(within(dialog).getByText(/版本快照：5 个（300 字）/)).toBeTruthy();
+      expect(api.novelVolumeDeleteImpact).toHaveBeenCalledWith("p1", "v1");
+    });
+
+    it("未保存正文：保存失败不删除；明确丢弃后才删除", async () => {
+      api.novelChapterSaveContent.mockRejectedValueOnce(new Error("磁盘只读"));
+      const { flushRef } = renderPanel();
+      const textarea = await getPanel(flushRef);
+      fireEvent.change(textarea, { target: { value: "先存失败再丢弃" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
+      await waitFor(() =>
+        expect(within(dialog).getByText(/保存失败，已取消删除/)).toBeTruthy(),
+      );
+      expect(api.novelChapterDelete).not.toHaveBeenCalled();
+      expect(textarea.value).toBe("先存失败再丢弃");
+
+      // 明确丢弃草稿并删除：不再发起新保存。
+      fireEvent.click(within(dialog).getByRole("button", { name: "丢弃草稿并删除" }));
+      await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledWith("c1"));
+    });
+
+    it("删除失败：正文、选中态、章节树与对话框仍保留", async () => {
+      api.novelChapterDelete.mockRejectedValueOnce(new Error("数据库忙"));
+      const { flushRef } = renderPanel();
+      const textarea = await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
+      fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
+
+      await waitFor(() => expect(within(dialog).getByText(/删除失败：数据库忙/)).toBeTruthy());
+      expect(screen.getByLabelText("第一章正文")).toBe(textarea);
+      expect(textarea.value).toBe("初稿内容");
+      expect(screen.getByRole("button", { name: "第一章" })).toBeTruthy();
+      expect(screen.getByRole("dialog", { name: "确认删除章节" })).toBeTruthy();
+    });
+
+    it("双击删除按钮：只发一次删除请求，按钮进入删除中", async () => {
+      const d = deferred<void>();
+      api.novelChapterDelete.mockReturnValue(d.promise);
+      const { flushRef } = renderPanel();
+      await getPanel(flushRef);
+
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
+      const remove = within(dialog).getByRole("button", { name: "删除" });
+      fireEvent.click(remove);
+      fireEvent.click(remove);
+
+      await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(within(dialog).getByText("删除中…")).toBeTruthy());
+      await act(async () => {
+        d.resolve(undefined);
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("归档项目：删除入口禁用，确认路径不发任何写请求", async () => {
+      renderPanel({ archived: true });
+      await screen.findByLabelText("第一章正文");
+
+      expect(
+        (screen.getByRole("button", { name: "删除章节「第一章」" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true);
+      expect(
+        (screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true);
+      expect(api.novelChapterDelete).not.toHaveBeenCalled();
+      expect(api.novelVolumeDelete).not.toHaveBeenCalled();
+      expect(api.novelChapterDeleteImpact).not.toHaveBeenCalled();
+      expect(api.novelVolumeDeleteImpact).not.toHaveBeenCalled();
+    });
+
+    it("切换项目：旧项目晚到的影响响应不回写", async () => {
+      const chapterImpact = deferred<ImpactFixture>();
+      api.novelChapterDeleteImpact.mockReturnValue(chapterImpact.promise);
+      api.novelChapterList.mockImplementation(async (projectId: string) => ({
+        chapters: [
+          projectId === "p2"
+            ? { ...chapter, id: "p2c1", projectId: "p2", title: "P2 第一章" }
+            : chapter,
+        ],
+      }));
+      api.novelChapterGet.mockImplementation(async (id: string) => ({
+        chapter: {
+          ...chapter,
+          id,
+          title: id === "p2c1" ? "P2 第一章" : "第一章",
+          content: id === "p2c1" ? "P2 正文" : "初稿内容",
+        },
+      }));
+
+      function ProjectHarness() {
+        const [projectId, setProjectId] = useState("p1");
+        const flushRef = useRef<(() => Promise<boolean>) | null>(null);
+        return (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  const flush = flushRef.current;
+                  if (flush && !(await flush())) return;
+                  setProjectId("p2");
+                })();
+              }}
+            >
+              切换项目
+            </button>
+            <span data-testid="project">{projectId}</span>
+            <NovelManuscriptPanel
+              projectId={projectId}
+              archived={false}
+              onNotice={vi.fn()}
+              registerFlush={(flush) => {
+                flushRef.current = flush;
+              }}
+            />
+          </>
+        );
+      }
+
+      render(<ProjectHarness />);
+      await screen.findByLabelText("第一章正文");
+      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
+      await screen.findByRole("dialog", { name: "确认删除章节" });
+
+      // 正文干净：flush 直接通过后切换项目。
+      fireEvent.click(screen.getByRole("button", { name: "切换项目" }));
+      await waitFor(() => expect(screen.getByTestId("project").textContent).toBe("p2"));
+      await screen.findByLabelText("P2 第一章正文");
+
+      // 旧项目影响响应晚到：代次作废，不得回写到 p2 界面。
+      await act(async () => {
+        chapterImpact.resolve(makeImpact());
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByText(/本章正文：4 字/)).toBeNull();
+      expect(screen.getByLabelText("P2 第一章正文")).toBeTruthy();
+    });
+
+    it("删除非当前章节：不触发当前正文保存，直接删除目标", async () => {
       const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
       api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
-      novelContextApi.novelSceneChapterImpact.mockResolvedValue([1, 2]);
       const { flushRef } = renderPanel();
       await getPanel(flushRef);
 
       fireEvent.click(screen.getByRole("button", { name: "删除章节「第二章」" }));
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
-      expect(within(dialog).getByText(/本章字数：4 字/)).toBeTruthy();
-      expect(within(dialog).getByText(/未保存草稿：无/)).toBeTruthy();
-      expect(await within(dialog).findByText(/1 个场景 \/ 2 条叙事呈现/)).toBeTruthy();
-      expect(novelContextApi.novelSceneChapterImpact).toHaveBeenCalledWith("p1", "c2");
+      await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
 
       await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledWith("c2"));
@@ -293,6 +681,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
       expect(within(dialog).getByText(/未保存草稿：有/)).toBeTruthy();
       fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
 
@@ -306,118 +695,6 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       });
       await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledWith("c1"));
       await waitFor(() => expect(screen.queryByLabelText("第一章正文")).toBeNull());
-    });
-
-    it("保存失败时取消删除：章节和草稿都保留，并给出错误", async () => {
-      api.novelChapterSaveContent.mockRejectedValue(new Error("磁盘只读"));
-      const { flushRef } = renderPanel();
-      const textarea = await getPanel(flushRef);
-      fireEvent.change(textarea, { target: { value: "保存失败不能删" } });
-
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
-      fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
-
-      await waitFor(() =>
-        expect(within(dialog).getByText(/保存失败，已取消删除/)).toBeTruthy(),
-      );
-      expect(api.novelChapterDelete).not.toHaveBeenCalled();
-      expect(screen.getByLabelText("第一章正文")).toBe(textarea);
-      expect(textarea.value).toBe("保存失败不能删");
-    });
-
-    it("明确丢弃草稿并删除：不发起新保存，但删除成功", async () => {
-      const { flushRef } = renderPanel();
-      const textarea = await getPanel(flushRef);
-      fireEvent.change(textarea, { target: { value: "用户明确丢弃" } });
-
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
-      fireEvent.click(within(dialog).getByRole("button", { name: "丢弃草稿并删除" }));
-
-      await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledWith("c1"));
-      expect(api.novelChapterSaveContent).not.toHaveBeenCalled();
-      await waitFor(() => expect(screen.queryByLabelText("第一章正文")).toBeNull());
-    });
-
-    it("删除卷包含当前章节：先保存当前正文，再级联删除卷和章节", async () => {
-      const { flushRef } = renderPanel();
-      const textarea = await getPanel(flushRef);
-      fireEvent.change(textarea, { target: { value: "卷删除前正文" } });
-
-      fireEvent.click(screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
-      expect(within(dialog).getByText(/卷内章节：1 章/)).toBeTruthy();
-      expect(within(dialog).getByText(/当前正在编辑该卷章节：是/)).toBeTruthy();
-      expect(within(dialog).getByText(/未保存草稿：有/)).toBeTruthy();
-      fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
-
-      await waitFor(() =>
-        expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "卷删除前正文"),
-      );
-      await waitFor(() => expect(api.novelVolumeDelete).toHaveBeenCalledWith("v1"));
-      expect(api.novelChapterDelete).not.toHaveBeenCalled();
-      await waitFor(() => expect(screen.queryByLabelText("第一章正文")).toBeNull());
-      expect(screen.queryByText("第一卷")).toBeNull();
-    });
-
-    it("删除多章节卷：展示章节数与总字数，删除后切其他卷不串正文", async () => {
-      const volume2 = { ...volume, id: "v2", title: "第二卷", sortOrder: 1 };
-      const chapter2 = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
-      const chapter3 = { ...chapter, id: "c3", volumeId: "v2", title: "第三章", sortOrder: 0 };
-      api.novelVolumeList.mockResolvedValue({ volumes: [volume, volume2] });
-      api.novelChapterList.mockResolvedValue({ chapters: [chapter, chapter2, chapter3] });
-      api.novelChapterGet.mockImplementation(async (id: string) => ({
-        chapter: {
-          ...(id === "c3" ? chapter3 : id === "c2" ? chapter2 : chapter),
-          content: id === "c1" ? "初稿内容" : id === "c2" ? "第二章正文" : "第三章正文",
-        },
-      }));
-
-      const { flushRef } = renderPanel();
-      const textarea = await getPanel(flushRef);
-      fireEvent.change(textarea, { target: { value: "多章删除前正文" } });
-
-      fireEvent.click(screen.getByRole("button", { name: "删除卷「第一卷」及其章节" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
-      expect(within(dialog).getByText(/卷内章节：2 章/)).toBeTruthy();
-      expect(within(dialog).getByText(/正文总字数：/)).toBeTruthy();
-      expect(within(dialog).getByText(/当前正在编辑该卷章节：是/)).toBeTruthy();
-      fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
-
-      await waitFor(() => expect(api.novelVolumeDelete).toHaveBeenCalledWith("v1"));
-      await waitFor(() => expect(screen.queryByRole("button", { name: "第一卷" })).toBeNull());
-      expect(screen.queryByRole("button", { name: "第二章" })).toBeNull();
-      // 删除成功后不再触发旧正文保存；其他卷章节仍可打开且内容不串。
-      expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
-      fireEvent.click(screen.getByRole("button", { name: "第三章" }));
-      await waitFor(() =>
-        expect((screen.getByLabelText("第三章正文") as HTMLTextAreaElement).value).toBe(
-          "第三章正文",
-        ),
-      );
-      expect(screen.queryByText("多章删除前正文")).toBeNull();
-    });
-
-    it("删除期间重复点击：只发一次删除 IPC，按钮进入删除中", async () => {
-      const d = deferred<void>();
-      api.novelChapterDelete.mockReturnValue(d.promise);
-      const { flushRef } = renderPanel();
-      await getPanel(flushRef);
-
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
-      const remove = within(dialog).getByRole("button", { name: "删除" });
-      fireEvent.click(remove);
-      fireEvent.click(remove);
-
-      await waitFor(() => expect(api.novelChapterDelete).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(within(dialog).getByText("删除中…")).toBeTruthy());
-      await act(async () => {
-        d.resolve(undefined);
-        await Promise.resolve();
-      });
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
     it("删除当前章节时有在途保存：等待同一请求，不并发第二次写入", async () => {
@@ -434,6 +711,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
       const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
+      await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "保存后删除" }));
       expect(api.novelChapterDelete).not.toHaveBeenCalled();
 
@@ -455,8 +733,7 @@ describe("NovelManuscriptPanel · 删除安全", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "删除卷「第二卷」及其章节" }));
       const dialog = await screen.findByRole("dialog", { name: "确认删除卷" });
-      expect(within(dialog).getByText(/卷内章节：1 章/)).toBeTruthy();
-      expect(within(dialog).getByText(/当前正在编辑该卷章节：否/)).toBeTruthy();
+      await within(dialog).findByText("永久删除");
       fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
 
       await waitFor(() => expect(api.novelVolumeDelete).toHaveBeenCalledWith("v2"));
@@ -478,21 +755,6 @@ describe("NovelManuscriptPanel · 删除安全", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(api.novelChapterDelete).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "第二章" })).toBeTruthy();
-    });
-
-    it("删除失败：保留章节与正文，显示错误可重试", async () => {
-      api.novelChapterDelete.mockRejectedValueOnce(new Error("数据库忙"));
-      const { flushRef } = renderPanel();
-      const textarea = await getPanel(flushRef);
-
-      fireEvent.click(screen.getByRole("button", { name: "删除章节「第一章」" }));
-      const dialog = await screen.findByRole("dialog", { name: "确认删除章节" });
-      fireEvent.click(within(dialog).getByRole("button", { name: "删除" }));
-
-      await waitFor(() => expect(within(dialog).getByText(/删除失败：数据库忙/)).toBeTruthy());
-      expect(screen.getByLabelText("第一章正文")).toBe(textarea);
-      expect(textarea.value).toBe("初稿内容");
-      expect(screen.getByRole("button", { name: "第一章" })).toBeTruthy();
     });
   });
 

@@ -2540,6 +2540,55 @@ export const novelChapterDelete = (id: string) =>
   invoke<{ ok: true }>("novel_chapter_delete", { id });
 
 /**
+ * 删除前影响快照（与 Rust `novel_chapter_delete_impact` / `novel_volume_delete_impact` 对齐）。
+ * 所有字段都有真实计数（0 也展示）；前端不得用 total 相加掩盖各组重叠。
+ */
+export interface NovelDeleteImpact {
+  targetKind: "chapter" | "volume";
+  chapterCount: number;
+  wordCount: number;
+  cascade: {
+    revisions: number;
+    revisionWordCount: number;
+    scenes: number;
+    sceneLinks: number;
+    presentations: number;
+    entityRefs: number;
+    entityRefsCharacter: number;
+    entityRefsWorldview: number;
+  };
+  nulled: {
+    reviewIssues: number;
+    reviewRounds: number;
+    arcNodes: number;
+    relationStages: number;
+    outlineNodes: number;
+    threadStatusHistory: number;
+    continuityFindingScopes: number;
+  };
+  weakInvalid: {
+    storyThreadLinks: number;
+    storyThreadLinkChapters: number;
+    storyThreadLinkScenes: number;
+    continuityFindingTargets: number;
+    continuityEvidence: number;
+    continuityRuns: number;
+  };
+  preserved: {
+    timelineEvents: number;
+    timelineEventLinks: number;
+  };
+}
+
+/** 章节删除前影响快照：按项目 + 章节查询，旧项目/旧目标响应不得回写。 */
+export const novelChapterDeleteImpact = (projectId: string, chapterId: string) =>
+  invoke<NovelDeleteImpact>("novel_chapter_delete_impact", { projectId, chapterId });
+
+/** 整卷删除前影响快照：按项目 + 卷查询，返回卷内章节与跨章聚合计数。 */
+export const novelVolumeDeleteImpact = (projectId: string, volumeId: string) =>
+  invoke<NovelDeleteImpact>("novel_volume_delete_impact", { projectId, volumeId });
+
+/**
  * 旧 IPC 兼容入口：只把请求适配为统一工作台导航并返回 requestId。
  * `opened=true` 不代表导航已生效；需要最终结果时用返回的 requestId 等待
  * `workbench-nav-ack`（或优先使用 `workbenchNav.openWorkbench`）。

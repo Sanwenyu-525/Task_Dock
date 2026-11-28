@@ -17,7 +17,7 @@ Phase 2 要同时回答三件事：故事世界里的先后、读者在正文里
 5. **多态关联不用 JSON**：事件关联人物/世界观/剧情线/大纲节点，场景关联人物/剧情线/大纲节点/时间事件，均写独立关联行 + 唯一约束，由命令层校验同项目与实体类型。地点走场景/事件主字段，不塞进多态关联。
 6. **场景是章节内计划单位**：`novel_scene_plans.chapter_id` 与 `project_id` 组成复合外键，场景不能挂到其他项目章节；正文仍只存 `novel_chapters.content`。POV 人物与地点用简单外键 `ON DELETE SET NULL`。
 7. **复合外键前置索引**：v103 为 `novel_chapters`、`novel_characters`、`novel_worldview_entries` 追加 `(id, project_id)` 唯一索引。只追加，不修改 v58/v59/v95/v102 已发布迁移。
-8. **删除影响可查询**：`novel_scene_chapter_impact` 返回章节下场景数与叙事呈现数，供删除章节前显示级联影响；正文删除不静默带走计划。
+8. **删除影响可查询**：章节 / 卷删除前可经 `novel_chapter_delete_impact` / `novel_volume_delete_impact` 查询只读影响快照（`cascade / nulled / weakInvalid / preserved` 四组）；旧 `novel_scene_chapter_impact` 命令保留兼容，内部委托新章节 impact，只返回 `(scenes, presentations)`。正文删除不静默带走计划；事件本体保留。本能力零迁移，未新增表或迁移版本。
 9. **归档只读**：读取允许；任何事件、关系、呈现、场景写入都校验 `kind=novel` 且 `status=active`。
 10. **不注册 Agent 工具**：Phase 2 仍只做 UI/IPC 最小闭环。
 
@@ -58,7 +58,7 @@ Phase 2 要同时回答三件事：故事世界里的先后、读者在正文里
 3. 相对锚点必须同项目；锚点链不得成环；仍有依赖的事件不得删除。
 4. 硬约束关系不得形成「较早→较晚」环；软约束允许闭环。
 5. 场景必须属于同项目章节；场景关联实体必须同项目。
-6. 删除章节级联场景与叙事呈现，但事件本身保留。
+6. 删除章节级联场景、场景关联与叙事呈现，章节出场引用一并删除；事件本体与事件关联行保留。呈现的 `scene_id` 为 SET NULL：删场景只断开呈现与场景的绑定，呈现本身随章节删除。卷删除经 v58 外键级联移除卷内章节，再按同一矩阵处理。
 7. 归档项目写入拒绝；读取保留。
 8. 六表登记 `BACKUP_TABLES` 与 `EXTENDED_TABLES`；恢复顺序先项目→章节→场景→事件→呈现。
 
@@ -74,5 +74,5 @@ Phase 2 要同时回答三件事：故事世界里的先后、读者在正文里
 
 - 时间轴不画伪甘特坐标；相对/未知时间只做语义分组。
 - 关联 UI 当前只选择对象，后端保留的 `role/note` 字段尚未暴露输入。
-- 章节删除弹窗还未接入 `novel_scene_chapter_impact` 的真实计数。
+- （事实修正）删除弹窗已接入删除前影响查询：章节 / 卷确认框分别请求对应 impact 快照，严格分「永久删除」「保留但引用失效」两组，0 值也展示；旧 `novel_scene_chapter_impact` 仅作兼容委托保留。
 - Agent operation 暂不注册。

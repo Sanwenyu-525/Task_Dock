@@ -139,6 +139,7 @@ fixed     → 终态
 - 回滚 UI/命令：停止注册与调用 4 个命令，保留 v112 四表数据；正文、时间线、场景、Thread、Issue 的表与命令不变。
 - 回滚迁移：SQLite 删除四表/索引需重建；本工作包不做破坏性回滚，恢复使用包含四表的备份。
 - 兼容：v108 旧库启动自动建 v112；旧布局缺 `continuity` 时由 Profile 追加；不修改既有命令签名、设置键或备份 manifest 版本。
+- 删除影响：章节 / 卷删除不删 Finding、证据与历史；`scope_chapter_id/scope_scene_id` 置空，`target_id/ref_id/scope_id` 弱引用行保留并标失效；删除前影响经 `novel_chapter_delete_impact` / `novel_volume_delete_impact` 归入 `nulled` / `weakInvalid` 组预读。本能力零迁移。
 - 公开契约：四张表、4 个命令、`novel.continuity` 能力 ID 与 restore_order 685–688 为新增契约。
 
 ## 7. 未做 / 边界

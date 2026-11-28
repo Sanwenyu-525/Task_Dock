@@ -370,9 +370,9 @@ export const WORKSPACE_CAPABILITIES: Record<WorkspaceCapabilityId, WorkspaceCapa
     state: "available",
     provider: "novel_manuscript_revisions（v107）",
     condition:
-      "小说项目；快照只对非空正文；恢复必须携带当前正文哈希；归档只读",
+      "小说项目；快照只对非空正文；恢复必须携带当前正文哈希；章节/卷删除级联清理该章快照，删除前影响在确认框预读；归档只读",
     fallback:
-      "不做每次自动保存的全文快照，也不做版本物理删除/保留策略；行内稳定锚点与自动合并未接入",
+      "不做每次自动保存的全文快照，不提供直接删除命令、不做版本保留策略；行内稳定锚点与自动合并未接入",
     action: { kind: "module", target: "revisions" },
   },
   "novel.review": {

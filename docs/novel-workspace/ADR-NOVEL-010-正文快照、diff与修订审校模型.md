@@ -142,6 +142,7 @@ Phase 4 需要在不改变“Chapter 是唯一正文事实来源”的前提下�
 - 回滚 UI/命令：停止注册与调用 10 个命令，保留 v107 四表数据；正文保存 API 与章节内容不变。
 - 回滚迁移：SQLite 删除四表/索引/触发器需重建；本工作包不做破坏性回滚，恢复使用包含四表的备份。
 - 兼容：v106 旧库启动自动建 v107；旧布局缺 `revisions/review` 时由 Profile 追加；正文草稿、自动保存、flush 与章节删除路径保持兼容。
+- 删除影响：章节 / 卷删除级联清理该章快照（无独立物理删除命令）；删除前可经 `novel_chapter_delete_impact` / `novel_volume_delete_impact` 预读；审校轮次 / 问题的章节、版本定位列置空保留，问题行不随章节删除（问题行随轮次 `round_id` 级联）。本能力零迁移；旧 `novel_scene_chapter_impact` 仍兼容。
 - 公开契约：四张表、10 个命令、两个能力 ID 与 restore_order 676–679 是新增契约，不改既有命令签名、设置键或备份 manifest 版本。
 
 ## 7. 未做 / 边界
