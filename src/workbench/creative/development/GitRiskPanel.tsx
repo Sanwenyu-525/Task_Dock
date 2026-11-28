@@ -213,7 +213,7 @@ export default function RepoRiskPanel({
   const highRisks = allRisks.filter((r) => r.level === "high");
   const lowRisks = allRisks.filter((r) => r.level === "low");
   const visibleRisks = riskFilter === "all" ? allRisks : allRisks.filter((r) => r.level === riskFilter);
-  const selectedRisk = allRisks.find((r) => r.id === selectedRiskId) ?? null;
+  const selectedRisk = allRisks.find((r) => r.id === (selectedRiskId ?? allRisks[0]?.id ?? null)) ?? null;
   const selectedFile = repo?.changedFiles.find((f) => f.path === selectedPath) ?? null;
 
   const reveal = useCallback(
@@ -622,7 +622,7 @@ export default function RepoRiskPanel({
                     className="d1-flag"
                     style={{ background: "transparent", border: "none", borderBottom: "1px solid var(--color-border-subtle)", width: "100%", textAlign: "left", cursor: "pointer" } as CSSProperties}
                     onClick={() => setSelectedRiskId(risk.id)}
-                    aria-pressed={selectedRiskId === risk.id}
+                    aria-pressed={selectedRisk?.id === risk.id}
                   >
                     <span className="d1-sev" data-level={risk.level === "high" ? "high" : "low"}>{risk.severity}</span>
                     <span className="d1-flag-main">

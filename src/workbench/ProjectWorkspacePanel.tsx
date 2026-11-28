@@ -23,6 +23,7 @@ import {
   FolderOpen,
   GitBranch,
   Info,
+  Layers,
   Link2,
   Loader2,
   Pencil,
@@ -113,6 +114,14 @@ function formatTaskDay(iso: string | null | undefined): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString("zh-CN");
+}
+
+/** 任务优先级 1/2/3 → 高/中/低；其他值按原数字显示，不猜语义。 */
+function taskPriorityLabel(priority: number): string {
+  if (priority === 1) return "高";
+  if (priority === 2) return "中";
+  if (priority === 3) return "低";
+  return String(priority);
 }
 
 /** 概览数字统一用千分位；小说口径只统计字数，不做万/亿缩写。 */
@@ -1892,16 +1901,37 @@ export default function ProjectWorkspacePanel({
               将{TASK_LINK_SUBJECT[profile.kind]}与项目中的任务建立关联，便于统一跟踪进度；关联不会复制原任务，
               仍由原任务所在项目统一管理。
             </span>
-            <span className="ws-badge ws-badge-soft">
-              已关联 {ctx.links.length} · 可关联 {picker.tasks.length}
-            </span>
           </div>
 
+          <div className="ws-links-stats">
+            <div className="ws-links-stat">
+              <span className="ws-links-stat-icon" aria-hidden="true"><Link2 size={16} /></span>
+              <div className="ws-links-stat-copy">
+                <span>已关联任务</span>
+                <strong>{ctx.links.length}</strong>
+              </div>
+              <div className="ws-links-stat-split">
+                <span>待办 {linkedStatusCounts.pending}</span>
+                <span>已完成 {linkedStatusCounts.completed}</span>
+              </div>
+            </div>
+            <div className="ws-links-stat">
+              <span className="ws-links-stat-icon" aria-hidden="true"><Layers size={16} /></span>
+              <div className="ws-links-stat-copy">
+                <span>可关联任务（当前查询结果）</span>
+                <strong>{picker.tasks.length}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="ws-links-grid">
           <section className="ws-card ws-task-card" aria-label="已关联任务">
             <header className="ws-task-card-head">
               <div className="ws-task-card-title">
-                <h3>已关联的任务</h3>
-                <span className="ws-badge ws-badge-soft">{ctx.links.length}</span>
+                <h3>已关联任务</h3>
+                <span className="ws-meta">
+                  已关联 {ctx.links.length} 项：待办 {linkedStatusCounts.pending} / 已完成 {linkedStatusCounts.completed}
+                </span>
               </div>
               <div className="ws-task-toolbar">
                 <div className="ws-task-segments" role="group" aria-label="已关联任务状态筛选">
@@ -1931,6 +1961,7 @@ export default function ProjectWorkspacePanel({
             <div className="ws-task-table" role="list">
               <div className="ws-task-table-head" aria-hidden="true">
                 <span>任务名称</span>
+                <span>优先级</span>
                 <span>状态</span>
                 <span>截止 / 更新</span>
                 <span>操作</span>
@@ -1940,6 +1971,11 @@ export default function ProjectWorkspacePanel({
                   <span className="ws-task-name" title={link.title}>
                     <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
                     <span>{link.title}</span>
+                  </span>
+                  <span>
+                    <span className="ws-task-priority" data-level={link.priority}>
+                      {taskPriorityLabel(link.priority)}
+                    </span>
                   </span>
                   <span>
                     <span className="ws-task-status" data-status={link.status}>
@@ -1976,8 +2012,8 @@ export default function ProjectWorkspacePanel({
           <section className="ws-card ws-task-card" aria-label="可关联任务">
             <header className="ws-task-card-head">
               <div className="ws-task-card-title">
-                <h3>可关联的任务</h3>
-                <span className="ws-badge ws-badge-soft">{picker.tasks.length}</span>
+                <h3>可关联任务</h3>
+                <span className="ws-meta">当前结果 {picker.tasks.length} 项</span>
               </div>
               <div className="ws-task-toolbar">
                 <div className="ws-task-segments" role="group" aria-label="可关联任务状态筛选">
@@ -1991,6 +2027,11 @@ export default function ProjectWorkspacePanel({
                       onClick={() => picker.setStatus(status as TaskPickerStatus)}
                     >
                       {status === "all" ? "全部" : status === "pending" ? "待办" : "已完成"}
+                      <span>
+                        {status === "all"
+                          ? picker.tasks.length
+                          : picker.tasks.filter((t) => t.status === status).length}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -2006,6 +2047,7 @@ export default function ProjectWorkspacePanel({
             <div className="ws-task-table" role="list">
               <div className="ws-task-table-head" aria-hidden="true">
                 <span>任务名称</span>
+                <span>优先级</span>
                 <span>状态</span>
                 <span>截止 / 更新</span>
                 <span>操作</span>
@@ -2020,6 +2062,11 @@ export default function ProjectWorkspacePanel({
                     <span className="ws-task-name" title={t.title}>
                       <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
                       <span>{t.title}</span>
+                    </span>
+                    <span>
+                      <span className="ws-task-priority" data-level={t.priority}>
+                        {taskPriorityLabel(t.priority)}
+                      </span>
                     </span>
                     <span>
                       <span className="ws-task-status" data-status={t.status}>
@@ -2055,10 +2102,32 @@ export default function ProjectWorkspacePanel({
               </span>
             </div>
           </section>
+          </div>
+
+          <section className="ws-card ws-links-rules" aria-label="关联规则">
+            <header className="ws-card-head">
+              <h3>关联规则</h3>
+            </header>
+            <div className="ws-links-rules-grid">
+              <div className="ws-links-rule">
+                <span className="ws-links-rule-index" aria-hidden="true">1</span>
+                <p>原任务始终由任务系统管理，包括任务内容、状态、负责人、截止时间等。</p>
+              </div>
+              <div className="ws-links-rule">
+                <span className="ws-links-rule-index" aria-hidden="true">2</span>
+                <p>解除关联只移除{TASK_LINK_SUBJECT[profile.kind]}与任务的关联，不会删除任务，任务仍保留在任务系统中。</p>
+              </div>
+              <div className="ws-links-rule">
+                <span className="ws-links-rule-index" aria-hidden="true">3</span>
+                <p>关联任务与项目内的{TASK_LINK_SUBJECT[profile.kind]}是两种不同的对象，不要把它们合并或互相替代。</p>
+              </div>
+            </div>
+          </section>
         </div>
       )}
       {activeModule === "settings" && (
         <div className="ws-settings">
+          <div className="ws-settings-col">
           <section className="ws-card ws-settings-info">
             <header className="ws-card-head ws-settings-info-head">
               <div className="ws-settings-info-title">
@@ -2265,6 +2334,112 @@ export default function ProjectWorkspacePanel({
             </CollapsibleSection>
           </section>
 
+          {/* 成员与权限：本机单用户是事实，角色/权限矩阵未接入，不摆演示成员。 */}
+          <section className="ws-card ws-settings-members" aria-label="成员与权限">
+            <header className="ws-card-head">
+              <div className="ws-settings-info-title">
+                <h3>成员与权限</h3>
+                <span className="ws-meta">本机单用户项目；成员邀请与角色权限依赖账号体系。</span>
+              </div>
+              <span className="ws-badge ws-badge-soft">单用户</span>
+            </header>
+            <div className="ws-settings-member-row">
+              <span className="ws-settings-member-avatar" aria-hidden="true">我</span>
+              <strong>我（项目负责人）</strong>
+              <span className="ws-badge ws-badge-available">负责人</span>
+              <span className="ws-meta">管理 / 编辑</span>
+            </div>
+            <div className="ws-settings-member-row" data-muted="true">
+              <span className="ws-settings-member-avatar" aria-hidden="true">—</span>
+              <strong>成员与角色</strong>
+              <span className="ws-badge ws-badge-soft">未接入</span>
+              <span className="ws-meta">没有账号体系与成员接口，多角色分工不在此页伪造。</span>
+            </div>
+          </section>
+          </div>
+
+          <div className="ws-settings-col">
+          {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
+          <section className="ws-card ws-settings-repos" aria-label="仓库与目录配置">
+            <header className="ws-card-head">
+              <div className="ws-settings-info-title">
+                <h3>仓库与目录配置</h3>
+                <span className="ws-meta">Git 探测、构建台账与开发工作台都使用这里的根目录。</span>
+              </div>
+              <div className="ws-settings-repo-actions">
+                <button type="button" className="ws-btn" disabled data-tip="添加仓库需要 dev_project 写接口，本轮未接入">
+                  添加仓库
+                </button>
+                <button type="button" className="ws-btn" disabled data-tip="Worktree 清单需要新的只读接口，本轮未接入">
+                  管理 Worktree
+                </button>
+              </div>
+            </header>
+            {devProjects.length === 0 ? (
+              <div className="ws-meta">还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。</div>
+            ) : (
+              <div className="ws-settings-repo-list">
+                {devProjects.map((repo) => (
+                  <div className="ws-settings-repo-row" key={repo.id}>
+                    <span className="ws-settings-repo-icon" aria-hidden="true">{repo.name.slice(0, 1).toUpperCase()}</span>
+                    <div className="ws-settings-repo-copy">
+                      <strong>
+                        {repo.name}
+                        {repo.id === project.devProjectId ? <span className="ws-meta">（已关联）</span> : null}
+                      </strong>
+                      <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>{repo.rootPath}</span>
+                    </div>
+                    <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
+                      {repo.exists ? "已连接" : "目录失效"}
+                    </span>
+                    <button
+                      type="button"
+                      className="ws-btn ws-settings-inline-btn"
+                      disabled={!repo.exists}
+                      onClick={() => void openFolder(repo.rootPath)}
+                    >
+                      <FolderOpen size={12} /> 打开目录
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="ws-meta">分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。</div>
+          </section>
+
+          {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
+          <section className="ws-card ws-settings-security" aria-label="数据与安全">
+            <header className="ws-card-head">
+              <div className="ws-settings-info-title">
+                <h3>数据与安全</h3>
+                <span className="ws-meta">工作空间只读消费数据；备份、剪贴板过滤等开关在全局「设置」维护。</span>
+              </div>
+              <span className="ws-badge ws-badge-soft">本机存储</span>
+            </header>
+            <div className="ws-settings-security-grid">
+              <div className="ws-settings-security-item">
+                <Info size={15} />
+                <strong>项目数据</strong>
+                <span>事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。</span>
+              </div>
+              <div className="ws-settings-security-item">
+                <AlertCircle size={15} />
+                <strong>Git 探测</strong>
+                <span>只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。</span>
+              </div>
+              <div className="ws-settings-security-item">
+                <Trash2 size={15} />
+                <strong>敏感信息</strong>
+                <span>剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。</span>
+              </div>
+              <div className="ws-settings-security-item">
+                <BookOpen size={15} />
+                <strong>备份与保留</strong>
+                <span>自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。</span>
+              </div>
+            </div>
+          </section>
+
           <ProjectResourcesCard
             projectId={selectedId}
             archived={project.status === "archived"}
@@ -2315,6 +2490,7 @@ export default function ProjectWorkspacePanel({
               </div>
             </div>
           </section>
+          </div>
         </div>
       )}
       {/* P1：右侧上下文栏按当前模块投送专业信息（Portal 到外壳详情宿主）。

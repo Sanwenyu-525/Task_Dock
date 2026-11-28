@@ -1571,7 +1571,7 @@
 }
 
 .wb-project-dev .ws-task-table-row {
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   font-size: 13px;
@@ -1688,3 +1688,165 @@
   border-color: color-mix(in srgb, var(--color-error) 26%, var(--color-border-subtle));
   background: color-mix(in srgb, var(--color-error) 4%, var(--color-bg-surface));
 }
+
+/* 设置页按原型分两列独立堆叠：左列 项目信息/能力/成员，右列 仓库/数据安全/资源/归档。 */
+.wb-project-dev .ws-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1199px) {
+  .wb-project-dev .ws-settings { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wb-project-dev .ws-settings-member-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1.2fr) 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 13px;
+}
+
+.wb-project-dev .ws-settings-member-row[data-muted="true"] { opacity: 0.72; }
+
+.wb-project-dev .ws-settings-member-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-bg-surface));
+}
+
+.wb-project-dev .ws-settings-repo-actions { display: inline-flex; gap: 8px; flex-shrink: 0; }
+
+.wb-project-dev .ws-settings-repo-list { display: flex; flex-direction: column; }
+
+.wb-project-dev .ws-settings-repo-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 84px 108px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.wb-project-dev .ws-settings-repo-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-bg-surface));
+}
+
+.wb-project-dev .ws-settings-repo-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-project-dev .ws-settings-repo-copy strong { font-size: 13px; font-weight: 600; }
+.wb-project-dev .ws-settings-repo-copy .ws-path { font-size: 12px; color: var(--color-text-muted); }
+
+.wb-project-dev .ws-settings-security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.wb-project-dev .ws-settings-security-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-areas: "icon title" "icon desc";
+  gap: 2px 8px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-border-subtle) 40%, var(--color-bg-surface));
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.wb-project-dev .ws-settings-security-item svg { grid-area: icon; color: var(--color-brand); margin-top: 2px; }
+.wb-project-dev .ws-settings-security-item strong { grid-area: title; font-size: 13px; color: var(--color-text-primary); }
+.wb-project-dev .ws-settings-security-item span { grid-area: desc; }
+
+@media (max-width: 1199px) {
+  .wb-project-dev .ws-settings-security-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 事项详情投送右栏后的轻量件：编号 chip 后的时间与关闭按钮。 */
+.d1-detail-head-actions { display: inline-flex; align-items: center; gap: 8px; }
+.d1-drawer-sub { font-size: 12px; color: var(--color-text-muted); }
+.d1-close-glyph { font-size: 16px; line-height: 1; }
+
+/* 任务关联页（对照 50d02ef6）：560px 半栏内五列收窄，标题列优先。 */
+.wb-project-dev .ws-task-table-head,
+.wb-project-dev .ws-task-table-row {
+  grid-template-columns: minmax(0, 1fr) 44px 68px 104px 84px;
+  gap: 8px;
+}
+
+.wb-project-dev .ws-task-card-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.wb-project-dev .ws-task-card-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-task-card-title .ws-meta {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.wb-project-dev .ws-task-toolbar { width: 100%; align-items: center; }
+
+.wb-project-dev .ws-task-toolbar .ws-input.ws-task-search {
+  order: 2;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.wb-project-dev .ws-task-toolbar .ws-task-segments { order: 1; flex: 0 0 auto; }
+
+.wb-project-dev .ws-task-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.wb-project-dev .ws-task-status[data-status="pending"] {
+  color: var(--color-info);
+  background: color-mix(in srgb, var(--color-info) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-info) 26%, transparent);
+}
+
+.wb-project-dev .ws-task-status[data-status="completed"] {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-success) 26%, transparent);
+}
+
+.wb-project-dev .ws-task-date { font-size: 12px; white-space: nowrap; }
+
+/* 设置页窄栏里项目管理卡改为纵向堆叠，避免两列挤压换行。 */
+.wb-project-dev .ws-settings-danger-grid { grid-template-columns: minmax(0, 1fr); }

@@ -7,6 +7,7 @@
 //! 不把效果图里的演示数据（DEV-019、42 次构建、95.2% 通过率等）搬进产品界面。
 
 import type { IconComponent } from "../../../components/ui/AgentIcon";
+import { useWorkbenchDetailHost, WorkbenchPageDetail } from "../../pageDetail";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import type { ReactNode } from "react";
 
@@ -277,5 +278,58 @@ export function D1Empty({ children, actions }: { children: ReactNode; actions?: 
       <span>{children}</span>
       {actions}
     </div>
+  );
+}
+
+/**
+ * 详情面板：沉浸模式下投送到外壳右栏（与原型一致：右栏即事项详情），
+ * 右栏不可用（Global 模式 / 窄窗降级）时退回页面内的 aside。
+ * 只做容器，内容与交互仍由调用方提供。
+ */
+export function D1DetailPane({
+  code,
+  meta,
+  onClose,
+  label = "详情",
+  children,
+}: {
+  code: ReactNode;
+  meta?: ReactNode;
+  onClose?: () => void;
+  label?: string;
+  children: ReactNode;
+}) {
+  const host = useWorkbenchDetailHost();
+  const closeBtn = onClose ? (
+    <button type="button" className="d1-icon-btn d1-drawer-close" aria-label={`关闭${label}`} onClick={onClose}>
+      <span aria-hidden="true" className="d1-close-glyph">×</span>
+    </button>
+  ) : null;
+
+  if (host) {
+    return (
+      <WorkbenchPageDetail
+        title={<span className="d1-idchip">{code}</span>}
+        actions={
+          <span className="d1-detail-head-actions">
+            {meta ? <span className="d1-drawer-sub">{meta}</span> : null}
+            {closeBtn}
+          </span>
+        }
+      >
+        {children}
+      </WorkbenchPageDetail>
+    );
+  }
+
+  return (
+    <aside className="d1-drawer" aria-label={label}>
+      <header className="d1-drawer-head">
+        <span className="d1-idchip">{code}</span>
+        {meta ? <span className="d1-drawer-sub">{meta}</span> : null}
+        {closeBtn}
+      </header>
+      {children}
+    </aside>
   );
 }

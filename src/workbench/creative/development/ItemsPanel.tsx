@@ -35,12 +35,12 @@ import {
   Sparkles,
   Trash2,
   User,
-  X,
 } from "lucide-react";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import {
   D1Card,
   D1Chip,
+  D1DetailPane,
   D1Empty,
   D1Note,
   D1Stat,
@@ -94,6 +94,8 @@ export default function ItemsPanel({
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState<"recent" | "oldest">("recent");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 详情栏默认展示第一条事项（与效果图一致）；手动关闭后不再自动占位。 */
+  const [drawerClosed, setDrawerClosed] = useState(false);
   const [composer, setComposer] = useState<{ open: boolean; title: string; stage: string; lane: string }>(
     { open: false, title: "", stage: "", lane: "todo" },
   );
@@ -157,9 +159,10 @@ export default function ItemsPanel({
     return base;
   }, [items]);
 
+  const activeId = selectedId ?? (drawerClosed ? null : items[0]?.id ?? null);
   const selected = useMemo(
-    () => items.find((item) => item.id === selectedId) ?? null,
-    [items, selectedId],
+    () => items.find((item) => item.id === activeId) ?? null,
+    [items, activeId],
   );
 
   const selectedChildren = selected ? childrenByParent.get(selected.id) ?? [] : [];
@@ -381,8 +384,11 @@ export default function ItemsPanel({
                             key={item.id}
                             type="button"
                             className="d1-task-card"
-                            data-selected={selectedId === item.id ? "true" : undefined}
-                            onClick={() => setSelectedId(item.id)}
+                            data-selected={selected?.id === item.id ? "true" : undefined}
+                            onClick={() => {
+                              setSelectedId(item.id);
+                              setDrawerClosed(false);
+                            }}
                             aria-label={`事项 ${item.title}`}
                           >
                             <span className="d1-task-card-title">
@@ -487,20 +493,15 @@ export default function ItemsPanel({
           </div>
 
           {selected ? (
-            <aside className="d1-drawer" aria-label="事项详情">
-              <header className="d1-drawer-head">
-                <span className="d1-idchip">{itemCode(selected)}</span>
-                <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{formatDateTime(selected.updatedAt)}</span>
-                <button
-                  type="button"
-                  className="d1-icon-btn d1-drawer-close"
-                  aria-label="关闭事项详情"
-                  onClick={() => setSelectedId(null)}
-                >
-                  <X size={16} />
-                </button>
-              </header>
-
+            <D1DetailPane
+              label="事项详情"
+              code={itemCode(selected)}
+              meta={formatDateTime(selected.updatedAt)}
+              onClose={() => {
+                setSelectedId(null);
+                setDrawerClosed(true);
+              }}
+            >
               <h2 className="d1-drawer-title">{selected.title}</h2>
 
               <button
@@ -649,7 +650,7 @@ export default function ItemsPanel({
               >
                 <Trash2 size={13} /> 删除事项
               </button>
-            </aside>
+            </D1DetailPane>
           ) : null}
         </div>
       ) : view === "list" ? (

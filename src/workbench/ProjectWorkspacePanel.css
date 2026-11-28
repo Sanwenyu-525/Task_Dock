@@ -1716,7 +1716,7 @@
 .ws-task-table-head,
 .ws-task-table-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px 190px 104px;
+  grid-template-columns: minmax(0, 1fr) 56px 84px 132px 96px;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -1865,4 +1865,116 @@
   .ws-task-search {
     width: 100%;
   }
+}
+
+/* 设置页两列独立堆叠：每列内部按卡片顺序排列，行高互不牵连。 */
+.ws-settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 任务关联页：指标条 + 双列表格 + 关联规则（对照效果图 50d02ef6）。 */
+.ws-links-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ws-links-stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  background: var(--color-bg-surface);
+  min-width: 0;
+}
+
+.ws-links-stat-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.ws-links-stat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ws-links-stat-copy > span { font-size: 12.5px; color: var(--color-text-muted); }
+.ws-links-stat-copy > strong { font-size: 24px; font-weight: 700; line-height: 1.1; }
+
+.ws-links-stat-split {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.ws-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ws-task-priority {
+  display: inline-flex;
+  min-width: 26px;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-border-subtle) 45%, transparent);
+}
+
+.ws-task-priority[data-level="1"] {
+  color: var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+}
+
+.ws-task-priority[data-level="2"] {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+}
+
+.ws-links-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 20px;
+}
+
+.ws-links-rule {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.ws-links-rule-index {
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 1199px) {
+  .ws-links-stats,
+  .ws-links-grid,
+  .ws-links-rules-grid { grid-template-columns: minmax(0, 1fr); }
 }
