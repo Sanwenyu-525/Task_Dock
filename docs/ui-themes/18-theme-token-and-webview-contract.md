@@ -258,7 +258,7 @@ flowchart LR
 | 捕获 `src/capture/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | styles-capture |
 | 通知 `src/notifications/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | styles-notifications |
 | 投屏工具栏 `src/toolbar/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | projection-controls |
-| 桌面微件 `src/widgets/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | widgets / widgets-desktop |
+| 桌面微件 `src/widgets/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | widgets-*.css（6）+ widgets-desktop |
 
 小窗口不加载 base / components / pages 是有意设计：透明 WebView 只需要 Token 与控件基元，页面骨架与公共组件默认视觉由专用样式自带。**themes × flat × tokens × ui 四层必须全窗口一致**。**[源码][测试]**
 
@@ -281,7 +281,7 @@ flowchart TD
     C --> EXT3["styles-capture.css"]
     N --> EXT4["styles-notifications.css"]
     TB --> EXT5["projection-controls.css + 自有 Tooltip 实现"]
-    WD --> EXT6["widgets.css + widgets-desktop.css"]
+    WD --> EXT6["widgets-*.css（6）+ widgets-desktop.css"]
 ```
 
 ### 10.3 组件级一致性风险

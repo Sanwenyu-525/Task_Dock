@@ -124,15 +124,16 @@ flowchart TD
 | 拆完单文件 < 80 行且只服务一个小组件 | 不拆，避免碎片化；并入父组件 CSS |
 | 全局层文件（`styles*.css`） | 不按组件拆，按层职责维护；`ui` / `components` 允许按「类」超过 8KB |
 
-阈值是评审触发器，不是自动门禁：现有 60 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
+阈值是评审触发器，不是自动门禁：现有 59 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
 
 #### 3.1.4 现状审计（2026-11-28 快照）
 
-- `src/` 下共 **97 个 CSS、2187KB**；其中 **60 个 > 8KB（2015KB，占 92%）**，56 个 > 300 行。
+- `src/` 下共 **102 个 CSS、2191KB**；其中 **59 个 > 8KB（1988KB，占 91%）**，67 个 > 300 行。
 - 9 个全局层文件合计 **858KB（39%）**；`styles.css` 单文件 474KB / 17703 行。
-- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 46.9KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 42.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`widgets.css` 29.7KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
+- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 46.9KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 42.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
+- 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3.7 / 3.9 / 4.1 / 4.9 / 6.9 / 7.9KB），最大 `widgets-config.css` 410 行；规则文本经去注释、去空白后与拆分前逐字符一致。
 
-已按「一组件一文件」组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
+已按「一组件一文件」组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
 
 拆分候选（行号区间仅示意，迁移时以源码注释分段为准）：
 
@@ -146,13 +147,12 @@ flowchart TD
 | `workbench/ProjectWorkspacePanel.css` | 42.4KB / 2108 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` |
 | `components/mobile/virtual-display.css` | 35.2KB / 1882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` |
 | `components/settings/settings-page.css` | 32.3KB / 1170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` |
-| `components/widgets/widgets.css` | 29.7KB / 1428 行 | 顶栏、网格、卡片、小元素、今日任务、提醒、快捷操作、依赖/专注/效率、微件库、空态、布局配置 | 3 个：`widgets-shell.css`、`widgets-card.css`、`widgets-library.css`（含配置） |
 | `workbench/creative/novel/novelOverview.css` | 30.6KB / 1486 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） |
 
-#### 3.1.5 迁移顺序（建议，本轮未执行）
+#### 3.1.5 迁移顺序（建议；微件试点已执行，其余未执行）
 
 1. **冻结增量**：新代码只能写进对应组件文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
-2. **先拆干净、边界清晰、有测试的文件**：`widgets.css` / `settings-page.css` 作为机械拆分试点，按连续行区间搬移并在同一组合根保持原导入顺序，**不改任何视觉值**；先证明「只移动不改观感」。
+2. **已执行试点**：`widgets.css` 按连续行区间拆为 6 个文件，两个导入点保持原顺序，规则文本逐字符一致；受影响测试 44 用例通过。下一步可选 `settings-page.css`，拆分口径与验收同 §3.1.6。
 3. **有未提交改动的文件由当前任务所有者拆**：`files.css`、`novel.css`、`comic.css`、`d1.css`、`ProjectWorkspacePanel.css`、`game-content.css` 本轮不碰，避免覆盖他人在途修改。
 4. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收，不能混在页面拆分里做。
 5. **一次一个责任域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
@@ -201,7 +201,7 @@ flowchart LR
 | 捕获 `src/capture/main.tsx` | themes → flat → tokens → ui → styles-capture | 五项 + 三组先后 |
 | 通知 `src/notifications/main.tsx` | themes → flat → tokens → ui → styles-notifications | 同上 |
 | 投屏工具栏 `src/toolbar/main.tsx` | themes → flat → tokens → ui → projection-controls.css | 同栏五项 |
-| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → widgets.css → widgets-desktop.css | 五项，专用样式只登记 `widgets-desktop.css` |
+| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → `widgets-*.css`（6 个，按 shell → card → elements → content → library → config 顺序）→ widgets-desktop.css | 五项，专用样式只登记 `widgets-desktop.css` |
 
 完整的一致性要求与新增窗口流程见 [18 §6](18-theme-token-and-webview-contract.md)。
 
@@ -290,7 +290,7 @@ flowchart LR
 
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
-| P2 | **文件粒度与职责不符**：97 个 CSS 中 60 个 > 8KB（2015KB，占 92%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个视觉域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；本轮只登记，**未拆任何文件** |
+| P2 | **文件粒度与职责不符**：102 个 CSS 中 59 个 > 8KB（1988KB，占 91%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个视觉域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；微件已完成 6 文件试点（规则一致、44 用例通过），其余未拆 |
 | P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
 | P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`），移除或调序会直接失败 |
 | P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
@@ -321,4 +321,5 @@ flowchart LR
 
 - 2026-11-28：建立本文；确认 layer 追加顺序、六入口导入链、动态 chunk 归位规则、resizer/resource 隔离与守卫覆盖；登记 6 项已知风险。
 - 2026-11-28（后续）：补齐入口契约对 `styles-resource.css` / `styles-resizer.css` 的存在与顺序断言，17 §11 首条与 §12 已同步。
-- 2026-11-28（粒度）：新增 §3.1「CSS 文件粒度与归属」——归属矩阵、7 条硬规则、拆分阈值、97 个文件的现状审计、10 个拆分候选与迁移/验收顺序；本轮只写规范，未修改任何 CSS。
+- 2026-11-28（粒度）：新增 §3.1「CSS 文件粒度与归属」——归属矩阵、7 条硬规则、拆分阈值、现状审计、拆分候选与迁移/验收顺序。
+- 2026-11-28（粒度试点）：`components/widgets/widgets.css`（29.7KB / 1428 行）按责任域拆为 6 个 CSS（shell / card / elements / content / library / config），两个导入点保持原顺序；规则文本去注释去空白后逐字符一致，WidgetsPanel 33 + WidgetWindow 11 用例通过。未做视觉走查。
