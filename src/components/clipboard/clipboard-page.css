@@ -1056,7 +1056,7 @@
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   text-transform: uppercase;
 }
 
@@ -1071,7 +1071,7 @@
   border: 0;
   border-top: 1px solid var(--border-subtle);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -1376,3 +1376,4 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+

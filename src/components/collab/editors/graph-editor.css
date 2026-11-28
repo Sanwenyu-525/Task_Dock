@@ -190,7 +190,7 @@
   border-radius: 10px;
   background: var(--card-face);
   color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--elev-1);
   cursor: move;
   user-select: none;
 }
@@ -335,3 +335,4 @@
     flex: 1 1 120px;
   }
 }
+

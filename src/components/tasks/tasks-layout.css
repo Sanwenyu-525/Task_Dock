@@ -580,7 +580,7 @@
 
 .task-detail-link svg {
   flex: 0 0 auto;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 /* ── 任务上下文抽屉（TaskContextDrawer） ──────────────────────────────
@@ -602,3 +602,4 @@
 .tasks-context-drawer .context-body > * {
   flex-shrink: 0;
 }
+

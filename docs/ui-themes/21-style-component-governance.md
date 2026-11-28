@@ -116,7 +116,7 @@ flowchart TD
 | 已完成 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required 与顺序断言（`ui → resource → components → pages → resizer`） |
 | 已完成 2026-11-28 | `EmptyStateProps` 未导出 | 已补 `export interface` 并从 `ui/index.ts` 导出，无行为变化 |
 | P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
-| **P1** | 59 个变量被引用但全仓无定义（`--color-text-tertiary` 39 次等），声明静默失效 | 按 [18 §9.4](18-theme-token-and-webview-contract.md) 分批迁移；批 2 必须由创作页所有者执行 |
+| P1（批 1 已完成 2026-11-28） | 无定义变量引用：59 → 55，已在 18 个干净页面完成 50 处映射 | 余下按 [18 §9.4](18-theme-token-and-webview-contract.md)：批 2 创作页（39 处）由页面所有者执行，批 3 旧状态色 |
 | P2 | 带 fallback 的 `--danger`（49）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
 | P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface-2` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名 |
 | P2 | 业务 CSS 448 处 hex、57 处裸 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
@@ -192,3 +192,4 @@ flowchart TD
 
 - 2026-11-28：建立本文；固化新增页面/组件/CSS/Token/WebView 流程、九条禁止项与例外、守卫命令、评审清单、多 Agent 写域与废弃策略；登记 9 项待处置事项（均未在源码中修改）。
 - 2026-11-28（后续）：完成其中两项低成本项——入口契约补锁 resource/resizer、`EmptyStateProps` 导出；其余待立项。
+- 2026-11-28（批 1）：18 个页面 CSS 完成 50 处无定义 Token 映射；批 2/3 待执行，视觉走查未做。

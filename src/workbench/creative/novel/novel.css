@@ -47,7 +47,7 @@
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .novel-sidebar-head strong {
@@ -3214,3 +3214,4 @@
     flex-wrap: wrap;
   }
 }
+

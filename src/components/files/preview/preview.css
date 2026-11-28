@@ -109,7 +109,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
   backdrop-filter: blur(8px);
-  box-shadow: var(--shadow-sm, 0 4px 14px rgb(0 0 0 / 12%));
+  box-shadow: var(--elev-1, 0 4px 14px rgb(0 0 0 / 12%));
   max-width: calc(100% - 20px);
 }
 
@@ -1107,3 +1107,4 @@ html[data-theme="light"] .fw-preview-text {
 .fw-preview-text[data-variant="panel"] .fw-json-key {
   max-width: 12em;
 }
+

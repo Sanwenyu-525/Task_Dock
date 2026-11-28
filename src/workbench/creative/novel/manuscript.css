@@ -47,7 +47,7 @@
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .manuscript-tree-head strong {
@@ -1180,3 +1180,4 @@
     transition: none;
   }
 }
+

@@ -235,7 +235,7 @@
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
 }
 
 .agent-inspector-head {
@@ -294,7 +294,7 @@
   padding: 7px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface-2));
+  background: color-mix(in srgb, var(--accent) 5%, var(--color-bg-surface-secondary));
 }
 
 .agent-inspector-metrics strong {
@@ -376,7 +376,7 @@
   padding: 9px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
 }
 
 .agent-runlog-head {
@@ -471,3 +471,4 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+

@@ -104,7 +104,7 @@
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   text-transform: uppercase;
 }
 .workspace-rail-head h2 {
@@ -182,3 +182,4 @@
 }
 
 /* 拖拽条的动效收敛在全局 `styles-resizer.css`（含 reduced-motion），本文件只剩布局。 */
+

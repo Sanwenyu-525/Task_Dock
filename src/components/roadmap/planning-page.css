@@ -21,7 +21,7 @@
 .planning-panel .planning-source-label {
   font-size: 11px;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
@@ -391,4 +391,5 @@
 .planning-panel .planning-act--links .planning-detail-foot-actions {
   width: 100%;
 }
+
 

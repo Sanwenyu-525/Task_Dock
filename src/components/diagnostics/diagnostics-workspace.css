@@ -62,7 +62,7 @@
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
 }
 
 .diag-center-inspector-head {
@@ -350,7 +350,7 @@
   padding: 5px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
   font-size: 11px;
 }
 
@@ -381,7 +381,7 @@
   padding: 8px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
   font-size: 11px;
 }
 
@@ -402,7 +402,7 @@
 .diag-perf-head > span,
 .diag-perf-head > button {
   padding: 7px 8px;
-  background: var(--surface-2);
+  background: var(--color-bg-surface-secondary);
   color: var(--text-secondary);
   font-size: 10px;
 }
@@ -510,3 +510,4 @@
     grid-template-columns: minmax(96px, 0.7fr) minmax(0, 1.3fr);
   }
 }
+

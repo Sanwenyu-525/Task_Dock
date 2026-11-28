@@ -398,5 +398,6 @@
 .capability-panel .cap-moved-note p {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
+
