@@ -10,7 +10,7 @@
 //!   fontSize    font-size 的 px 字面值
 //!   radius      border-radius（含四角）的 px 字面值
 //!   zIndex      非 0 的裸 z-index
-//!   btnOverride 页面 CSS 里对 `.btn` 的覆写声明（全局组件文件不计）
+//!   btnOverride 页面 CSS 里对 `.btn` 的外观覆写声明（布局/定位属性放行；全局组件文件不计）
 //!
 //! 自定义属性（`--x: 10px`）不计入：局部布局变量是合法用法，另由「局部 Token
 //! 治理」专项处理；本门禁只拦直接写在声明里的字面值。
@@ -42,7 +42,7 @@ export const METRIC_LABELS = {
   fontSize: "字号字面值",
   radius: "圆角字面值",
   zIndex: "裸 z-index",
-  btnOverride: ".btn 覆写",
+  btnOverride: ".btn 外观覆写",
 };
 
 /** 全局组件文件：`.btn` 的定义在这里是合法的，不计覆写。 */
@@ -51,6 +51,10 @@ const GLOBAL_COMPONENT_FILE = /(^|[\\/])styles-components\.css$/;
 const SPACING_PROPS = /^(margin|padding)(-(top|right|bottom|left))?$|^(row-)?gap$|^column-gap$/;
 const RADIUS_PROPS = /^border-radius$|^border-(top|bottom)-(left|right)-radius$/;
 
+/** 页面在 `.btn` 选择器内允许写的「排版/定位」属性：不改外观，不算覆写。 */
+const BTN_LAYOUT_PROPS =
+  /^(flex(-(grow|shrink|basis|direction|wrap))?|order|align-self|justify-self|grid-(column|row)(-(start|end))?|width|max-width|min-width|margin(-(top|right|bottom|left))?|white-space|word-break|overflow-wrap|text-align|position|inset|top|right|bottom|left|visibility|pointer-events)$/;
+
 function hasNonZeroPx(value) {
   const matches = value.match(/-?\d*\.?\d+px/g);
   if (!matches) return false;
@@ -58,6 +62,8 @@ function hasNonZeroPx(value) {
 }
 
 function isBtnOverride(decl) {
+  const prop = decl.prop.toLowerCase().trim();
+  if (BTN_LAYOUT_PROPS.test(prop)) return false;
   let node = decl.parent;
   while (node) {
     if (node.type === "rule" && node.selector && /\.btn(?![\w-])/.test(node.selector)) return true;
@@ -264,7 +270,7 @@ function main(argv) {
   }
   process.stdout.write(
     "\n  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；\n" +
-      "  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）。\n",
+      "  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）；排版/定位属性（flex、order、margin、宽高、position）不计。\n",
   );
   return 1;
 }

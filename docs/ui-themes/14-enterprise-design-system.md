@@ -377,3 +377,22 @@ Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以
 3. **结构性尺寸**：列宽/最小宽/行内微调（如 `--wb-nav-row-columns`、`--wb-nav-row-padding`、`--ui-card-min`）—— 保留原名；其中落在 Token 刻度上的值改用 `var(--space-*)`（本轮 `--ui-grid-gap: 14px` → `--space-3-5`）。
 
 判定顺序：先看是否只引用语义 Token，再看是否跨窗口有第二份定义，最后看是否承载布局结构。三问都过不了的，才允许作为「页面私有尺度」存在，并在定义处写清用途。
+
+## 28. 代码高亮受控色板（2026-11-28）
+
+文件预览的语法高亮是**独立语义域**，不映射 UI 语义 Token，也不能按页面主题随手改：
+
+- 命名空间：`.fw-preview-text` 下的 `--code-*`（keyword/string/number/comment/function/type/property/boolean/key/tag/attr/selector/operator/markup/link，共 15 类）。
+- 两套值：暗色为默认块，`html[data-theme="light"] .fw-preview-text` 整组覆盖；两套必须成对维护，禁止只改一侧。
+- 归属：`src/components/files/preview/preview.css`（文件工作区模块）。改色以代码可读性对比度为准，不追求与 UI 主色一致。
+- 审计口径：这 30 个色值是受控色板，不计入「页面字面色值」偏离；新增语法类别需在此登记后再加。
+
+## 29. 页面与 `.btn` 的边界（2026-11-28）
+
+页面可以控制按钮的**位置**，不能重定义按钮的**外观**：
+
+| 允许（不视作覆写） | 禁止（必须用组件既有变体） |
+|---|---|
+| `flex-*`、`order`、`align-self`、`justify-self`、`grid-column/row`、`width/max-width/min-width`、`margin-*`、`white-space`、`word-break`、`overflow-wrap`、`text-align`、`position/inset` | `height`、`min-height`、`padding`、`font-size/weight`、`background`、`color`、`border-*`、`border-radius`、`box-shadow`、`gap`、`opacity` |
+
+需要更紧凑的按钮时，优先用 `.btn.sm`、`.btn.primary/danger` 等既有修饰；确需新尺寸应加到 `styles-components.css` 的组件层并登记，而不是在页面里逐页覆写。`styles:guard` 只统计上表右列（外观）声明，左列排版属性不计，避免把正常布局当成偏离。

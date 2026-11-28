@@ -66,6 +66,17 @@ test("页面 .btn 覆写计入，.btn-primary 与全局组件文件不计", () =
   assert.equal(globalFile.btnOverride, 0);
 });
 
+test("页面 .btn 的排版/定位属性不算外观覆写", () => {
+  const layout = analyzeCss(`
+    .toolbar .btn { flex: 0 0 auto; order: 3; margin-left: 8px; width: auto; max-width: 100%;
+      white-space: nowrap; align-self: flex-start; grid-column: 2; position: relative; }
+  `);
+  assert.equal(layout.btnOverride, 0);
+
+  const mixed = analyzeCss(`.toolbar .btn { flex: 0 0 auto; height: 24px; font-size: 11px; }`);
+  assert.equal(mixed.btnOverride, 2);
+});
+
 test("棘轮比较只拦增加，允许减少", () => {
   const before = analyzeCss(`.a { padding: 10px; font-size: 12px; z-index: 5; }`);
   const same = analyzeCss(`.a { padding: var(--space-2-5); font-size: var(--font-size-12); z-index: var(--z-sticky); }`);

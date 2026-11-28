@@ -429,7 +429,9 @@
 /* ══ 文本 / Markdown 工具栏 ══════════════════════════════════════════════ */
 
 .fw-preview-text {
-  /* 语法色板：暗色为默认；浅色主题在下方覆盖。 */
+  /* 语法色板：受控色板（代码高亮独立语义域，不映射 UI Token）。暗色为默认，
+     浅色主题在下方整组覆盖；两套必须成对维护，改色以可读性对比度为准。
+     清单与边界见 docs/ui-themes/14-enterprise-design-system.md §28。 */
   --code-keyword: #c792ea;
   --code-string: #a5d6a7;
   --code-number: #f78c6c;
