@@ -15,6 +15,7 @@ import { leftEntryForTab, navLabel } from "../../lib/navigationRegistry";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import type { WorkbenchRoute } from "../../lib/workbenchLayout";
+import { EmptyState } from "../ui";
 
 interface Props {
   /** 工作台目标路由（与导航注册中心同一套稳定 ID）。 */
@@ -82,13 +83,13 @@ export default function WorkbenchHandoff({ tab }: Props) {
   return (
     <div className="page-fill">
       <div className="page-scroll handoff-scroll">
-        <div className="empty-state is-handoff" data-testid={`workbench-handoff-${tab}`}>
-          <div className="empty-icon">
-            <Icon size={22} strokeWidth={1.7} aria-hidden="true" />
-          </div>
-          <div className="empty-title">{label}</div>
-          <div className="empty-hint">{t("nav.workbenchMigrated", { feature: label })}</div>
-          <div className="empty-action">
+        <EmptyState
+          className="is-handoff"
+          testId={`workbench-handoff-${tab}`}
+          icon={<Icon size={22} strokeWidth={1.7} aria-hidden="true" />}
+          title={label}
+          hint={t("nav.workbenchMigrated", { feature: label })}
+          action={
             <button
               type="button"
               className="btn primary"
@@ -99,7 +100,8 @@ export default function WorkbenchHandoff({ tab }: Props) {
               <ExternalLink size={14} aria-hidden="true" />
               {primaryLabel}
             </button>
-          </div>
+          }
+        >
           {error && (
             <>
               <div className="empty-hint error-text" role="alert">
@@ -119,7 +121,7 @@ export default function WorkbenchHandoff({ tab }: Props) {
             </>
           )}
           <div className="empty-hint">{t("nav.workbenchMigratedHint")}</div>
-        </div>
+        </EmptyState>
       </div>
     </div>
   );

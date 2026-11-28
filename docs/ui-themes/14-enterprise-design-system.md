@@ -216,6 +216,7 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 
 - 空态：一个 40–56px 中性图标/插画，标题 15px/600，说明 13px muted，最多一个主行动。
 - 空态原语（`.empty-state / .empty-icon / .empty-title / .empty-hint / .empty-action`）只在 `styles.css`「空状态」段定义一次，组件入口是 `src/components/ui/EmptyState.tsx`；`styles-themes.css` 不得再写同名副本（层序差异会让实际值取决于加载顺序）。
+- 需要多段说明、次操作或错误块时，用 `EmptyState` 的 `children`（追加在标准插槽之后），`role`/`testId` 落到根节点；不要为多一个按钮另写一套空态 DOM。
 - 错误态：左侧 2px 错误条或 `role=alert` 行，标题说清“发生了什么”，正文说清“下一步”；提供重试/返回，不暴露内部路径与堆栈。
 - 破坏性确认：标题明确对象与后果，正文说明不可逆影响；默认焦点在“取消”，最终按钮实心红。
 

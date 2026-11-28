@@ -42,7 +42,7 @@ import {
 } from "../../lib/bridge";
 import { useProjectContext } from "../../workbench/ProjectContext";
 import { useUiStore } from "../../store/useUiStore";
-import { SectionTabs } from "../ui";
+import { SectionTabs, Select } from "../ui";
 import {
   buildCapabilityInput,
   buildCreatePayload,
@@ -799,37 +799,35 @@ function ResourceView({
       <section className="ph-section">
         <h3><Plus size={16} /> 关联新资源</h3>
         <div className="ph-bind-row">
-          <label className="field">
+          <div className="field">
             <span>资源类型</span>
-            <select
-              className="select"
+            <Select
+              block
+              ariaLabel="资源类型"
               value={bindKind}
-              onChange={(event) => setBindKind(event.target.value)}
-              aria-label="资源类型"
-            >
-              {["knowledge", "skill", "mcp", "agent", "workflow"].map((kind) => (
-                <option key={kind} value={kind}>
-                  {resourceKindLabel(kind)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
+              options={["knowledge", "skill", "mcp", "agent", "workflow"].map((kind) => ({
+                value: kind,
+                label: resourceKindLabel(kind),
+              }))}
+              onChange={(kind) => setBindKind(kind)}
+            />
+          </div>
+          <div className="field">
             <span>关联到能力</span>
-            <select
-              className="select"
+            <Select
+              block
+              ariaLabel="关联到能力"
               value={bindCapabilityId}
-              onChange={(event) => setBindCapabilityId(event.target.value)}
-              aria-label="关联到能力"
-            >
-              <option value="">（默认第一个能力）</option>
-              {capabilities.map((capability) => (
-                <option key={capability.capabilityId} value={capability.capabilityId}>
-                  {capability.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "（默认第一个能力）" },
+                ...capabilities.map((capability) => ({
+                  value: capability.capabilityId,
+                  label: capability.name,
+                })),
+              ]}
+              onChange={(capabilityId) => setBindCapabilityId(capabilityId)}
+            />
+          </div>
         </div>
         {loading ? (
           <p className="ph-muted">正在读取资源…</p>

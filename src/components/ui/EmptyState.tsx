@@ -16,11 +16,18 @@ export interface EmptyStateProps {
   hint?: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;
+  /** 追加在标题/说明/操作之后的自定义内容：多段说明、次操作、错误块。
+   *  只扩展插槽顺序，不引入第二套空态视觉；版面仍由 `.empty-state` 承担。 */
+  children?: ReactNode;
   /** 添加类空态：虚线描边 + 近白底，与「筛选为空」区分。 */
   framed?: boolean;
+  /** 根节点语义：错误空态传 alert，加载/状态说明传 status。 */
+  role?: "alert" | "status";
   /** 需要参与文档大纲时传 h3；默认 div（不制造多余标题层级）。 */
   titleAs?: "div" | "h3";
   className?: string;
+  /** 渲染到根节点的 data-testid；用于替换手写 `.empty-state` 时保持测试锚点。 */
+  testId?: string;
 }
 
 export default function EmptyState({
@@ -28,13 +35,20 @@ export default function EmptyState({
   hint,
   icon,
   action,
+  children,
   framed = false,
+  role,
   titleAs = "div",
   className,
+  testId,
 }: EmptyStateProps) {
   const TitleTag = titleAs;
   return (
-    <div className={`empty-state${framed ? " is-framed" : ""}${className ? ` ${className}` : ""}`}>
+    <div
+      className={`empty-state${framed ? " is-framed" : ""}${className ? ` ${className}` : ""}`}
+      role={role}
+      data-testid={testId}
+    >
       {icon ? (
         <div className="empty-icon" aria-hidden="true">
           {icon}
@@ -43,6 +57,7 @@ export default function EmptyState({
       {title ? <TitleTag className="empty-title">{title}</TitleTag> : null}
       {hint ? <div className="empty-hint">{hint}</div> : null}
       {action ? <div className="empty-action">{action}</div> : null}
+      {children}
     </div>
   );
 }

@@ -22,7 +22,7 @@ import { useNavigationStore } from "../../store/useNavigationStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useGlobalSearchStore } from "../../store/useGlobalSearchStore";
 import { locateElement } from "../global-search/locate";
-import { Select, SearchField, DropdownMenu } from "../ui";
+import { Select, SearchField, DropdownMenu, EmptyState } from "../ui";
 import {
   ArrowLeft,
   BarChart3,
@@ -684,21 +684,16 @@ export default function TasksPanel() {
             </div>
           )}
           {loading && displayedTasks.length === 0 && !error && (
-            <div className="empty-state">
-              <div className="empty-icon"><ListChecks size={22} /></div>
-              <div className="empty-title">{t("tasks.loading")}</div>
-            </div>
+            <EmptyState icon={<ListChecks size={22} />} title={t("tasks.loading")} />
           )}
           {!loading && error && displayedTasks.length === 0 && (
             // 读取失败 ≠ 没有任务：给出真实错误与重试入口
-            <div className="empty-state" role="alert">
-              <div className="empty-icon"><AlertTriangle size={22} /></div>
-              <div className="empty-title">{t("tasks.loadFailed")}</div>
+            <EmptyState role="alert" icon={<AlertTriangle size={22} />} title={t("tasks.loadFailed")}>
               <div className="empty-hint error-text">{error}</div>
               <button className="btn sm primary" onClick={() => void refresh()}>
                 {t("common.retry")}
               </button>
-            </div>
+            </EmptyState>
           )}
           {!loading && !error && displayedTasks.length === 0 && (
             <div className="empty-state">
