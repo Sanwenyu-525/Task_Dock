@@ -33,12 +33,37 @@ fn emit_test_manifest() {
             .join("tests.manifest")
             .display()
     );
-    if let Err(err) = embed_resource::compile_for_tests(&rc, embed_resource::NONE)
-        .manifest_required()
+    println!("cargo:rerun-if-env-changed=TASK_DOCK_TEST_MANIFEST");
+    if let Err(err) =
+        embed_resource::compile_for_tests(&rc, embed_resource::NONE).manifest_required()
     {
         // 不阻断非测试构建（例如没有 rc.exe 的环境）；测试 exe 若因此仍是旧
         // 状态，会在运行阶段以明确的 STATUS_ENTRYPOINT_NOT_FOUND 暴露。
         eprintln!("embed test manifest failed: {err:?}");
+        return;
+    }
+
+    // `cargo:rustc-link-arg-tests` 只覆盖 test target，不覆盖 `cargo test --lib`
+    // 生成的 lib test。需要验证 lib test 时显式设置 TASK_DOCK_TEST_MANIFEST=1，
+    // 把同一个 .lib 复制到 target/<profile>/ 并用 rustc-link-arg 链入全部目标；
+    // 不设置时发布二进制与普通 cargo build 不受影响。
+    if std::env::var_os("TASK_DOCK_TEST_MANIFEST").is_none() {
+        return;
+    }
+    let out_dir =
+        PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR is set by cargo for build scripts"));
+    let built = out_dir.join("tests-manifest.lib");
+    let stable = out_dir
+        .ancestors()
+        .nth(3)
+        .unwrap_or(out_dir.as_path())
+        .join("tests-manifest.lib");
+    match std::fs::copy(&built, &stable) {
+        Ok(_) => println!("cargo:rustc-link-arg={}", stable.display()),
+        Err(err) => eprintln!(
+            "copy test manifest lib to {} failed: {err:?}",
+            stable.display()
+        ),
     }
 }
 
