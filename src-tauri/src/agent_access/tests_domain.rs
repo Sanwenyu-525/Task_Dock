@@ -2681,6 +2681,126 @@ fn comic_episode_script_update_is_consistent_across_mcp_cli_rest() {
 }
 
 
+/// 提示词模板列表只返回元信息；版本正文通过独立读取返回，并受 240 KiB 上限。
+#[test]
+fn comic_prompts_are_readable_across_mcp_cli_rest_and_bounded() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO comic_prompt_templates
+               (id, project_id, name, category, description, created_at, updated_at)
+             VALUES ('pt-1', ?1, '角色提示词', 'character_reference', '角色设定模板',
+                     '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')",
+            [&project],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_prompt_versions
+               (id, template_id, version_no, content, variables_json, content_hash,
+                change_note, is_default, created_at)
+             VALUES ('pv-1', 'pt-1', 1, '角色：{{name}}\n风格：{{style}}',
+                     '[\"name\",\"style\"]', 'hash-1', '首版', 1,
+                     '2026-01-02T00:00:00Z')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_prompt_templates
+               (id, project_id, name, category, description, created_at, updated_at)
+             VALUES ('pt-big', ?1, '超大提示词', 'other', '',
+                     '2026-01-01T00:00:00Z', '2026-01-03T00:00:00Z')",
+            [&project],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_prompt_versions
+               (id, template_id, version_no, content, variables_json, content_hash,
+                change_note, is_default, created_at)
+             VALUES ('pv-big', 'pt-big', 1, ?1, '[]', 'hash-big', '', 1,
+                     '2026-01-03T00:00:00Z')",
+            rusqlite::params!["x".repeat(comic::MAX_AGENT_PROMPT_BYTES + 1)],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let (principal, token) = agent(
+        &db,
+        "comic-prompt-read",
+        "readonly",
+        &["projects.read"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+
+    let list = mcp_ok(
+        &ctx,
+        "taskdock_comic_list_prompts",
+        json!({"project_id": project}),
+    );
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|item| item.get("content").is_none()));
+    assert!(items.iter().any(|item| item["id"] == "pt-1"));
+
+    let detail = mcp_ok(
+        &ctx,
+        "taskdock_comic_get_prompt_version",
+        json!({"project_id": project, "prompt_version_id": "pv-1"}),
+    );
+    assert_eq!(detail["content"], "角色：{{name}}\n风格：{{style}}");
+    assert_eq!(detail["variables"], json!(["name", "style"]));
+    assert_eq!(detail["templateName"], "角色提示词");
+
+    let oversized = mcp_err(
+        &ctx,
+        "taskdock_comic_get_prompt_version",
+        json!({"project_id": project, "prompt_version_id": "pv-big"}),
+    );
+    assert_eq!(oversized["error"], "VALIDATION_ERROR");
+
+    let rest = DomainRestFixture::start(&db);
+    let (status, body) = rest.get(&format!("/api/v1/projects/{project}/comic/prompts"), &token);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"].as_array().unwrap().len(), 2);
+    let (status, body) = rest.get(
+        &format!("/api/v1/projects/{project}/comic/prompts/pv-1"),
+        &token,
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["data"]["content"], detail["content"]);
+
+    let cli = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "prompt",
+        vec![
+            "get".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--prompt-version-id".into(),
+            "pv-1".into(),
+        ],
+        "",
+        Some("comic.prompt.get"),
+    )
+    .unwrap();
+    assert_eq!(cli["content"], detail["content"]);
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200, "{api}");
+    assert!(
+        api["data"]["paths"]
+            ["/api/v1/projects/{id}/comic/prompts/{promptVersionId}"]
+            ["get"]
+            .is_object(),
+        "OpenAPI 必须登记提示词版本读取路由"
+    );
+}
+
 /// UI 保存分镜必须推进 revision，Agent 才能安全地基于新版本继续写入。
 #[test]
 fn comic_ui_shot_save_advances_revision_and_agent_writes_on_top() {

@@ -139,7 +139,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("sync", "status|init|export|scan|conflicts|resolve", "文件同步与冲突"),
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     ("novel", "chapter|character|worldview|ref", "小说领域：章节/人物/世界观/引用"),
-    ("comic", "episode|shot|media|character|scene", "漫剧领域：剧集/镜头/素材/角色/场景"),
+    ("comic", "episode|shot|media|character|scene|prompt", "漫剧领域：剧集/镜头/素材/角色/场景/提示词"),
     ("game", "facts|asset|build|test", "游戏领域：引擎事实、资源、构建与测试"),
     ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
     ("development", "summary|git-snapshot|task-evidence|task-link|build-trace", "开发领域：Git 快照与任务、构建证据"),

@@ -26,7 +26,7 @@ fn usage(detail: &str) -> AppError {
     AppError::Validation(format!(
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
          | taskdock novel <chapter|character|worldview|ref> <action> --project-id ID \
-         | taskdock comic <episode|shot|media|character|scene> <action> --project-id ID \
+         | taskdock comic <episode|shot|media|character|scene|prompt> <action> --project-id ID \
          | taskdock game <facts|asset|build|test> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
          | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID"
@@ -44,7 +44,7 @@ mod tests {
         for (group, subs) in [
             ("domain", "manifest|ops"),
             ("novel", "chapter|character|worldview|ref"),
-            ("comic", "episode|shot|media|character|scene"),
+            ("comic", "episode|shot|media|character|scene|prompt"),
             ("game", "facts|asset|build|test"),
             ("general", "milestone|material|stats"),
             (
@@ -428,6 +428,15 @@ fn execute_comic(
                 guard,
             )?;
             json!({ "episode": episode, "revision": revision })
+        }
+        ("prompt", "list") => {
+            let (items, p) = comic::list_prompts(db, principal, &project, limit, offset)?;
+            page = Some(p);
+            to_value(items)?
+        }
+        ("prompt", "get") => {
+            let id = required(args, "--prompt-version-id")?;
+            to_value(comic::get_prompt(db, principal, &project, &id)?)?
         }
         ("shot", "list") => {
             let (items, p) = comic::list_shots(

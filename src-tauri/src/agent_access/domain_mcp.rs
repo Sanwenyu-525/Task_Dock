@@ -43,6 +43,8 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
         "comic.episode.script.update",
         "taskdock_comic_update_episode_script",
     ),
+    ("comic.prompt.list", "taskdock_comic_list_prompts"),
+    ("comic.prompt.get", "taskdock_comic_get_prompt_version"),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
     (
@@ -247,6 +249,14 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 "expected_revision",
                 "requestId",
             ],
+        ),
+        "comic.prompt.list" => (list_props(json!({})), &["project_id"]),
+        "comic.prompt.get" => (
+            json!({
+                "project_id": project_prop(),
+                "prompt_version_id": str_prop("提示词版本 ID（不可变版本）", 128),
+            }),
+            &["project_id", "prompt_version_id"],
         ),
         "comic.shot.list" => (
             list_props(json!({"episode_id": str_prop("只返回指定剧集的分镜", 128)})),
@@ -701,6 +711,28 @@ pub(crate) fn call(
                     revision: Some(new_revision),
                 });
                 (json!({ "episode": episode, "revision": new_revision }), episode_id)
+            }
+            "comic.prompt.list" => {
+                let (items, page) = comic::list_prompts(
+                    db,
+                    &principal,
+                    &raw_project,
+                    opt_i64(args, "limit"),
+                    opt_i64(args, "offset"),
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            }
+            "comic.prompt.get" => {
+                let id = need(args, "prompt_version_id")?;
+                (
+                    serde_json::to_value(comic::get_prompt(
+                        db,
+                        &principal,
+                        &raw_project,
+                        &id,
+                    )?)?,
+                    id,
+                )
             }
             "comic.shot.list" => {
                 let (items, page) = comic::list_shots(
