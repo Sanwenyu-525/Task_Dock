@@ -31,6 +31,7 @@ import {
   normalizeRel,
   pathKey,
   readGitBaseLines,
+  readGitIndexLines,
   toPosix,
   verifyGitRef,
 } from "./size-guard-core.mjs";
@@ -40,12 +41,13 @@ const DEFAULT_CONFIG = join(ROOT, "scripts", "architecture", "size-rules.json");
 
 // ---------- 参数 ----------
 export function parseArgs(argv) {
-  const a = { json: false, stage: null, base: null, changedFiles: [], config: DEFAULT_CONFIG };
+  const a = { json: false, stage: null, base: null, source: "worktree", changedFiles: [], config: DEFAULT_CONFIG };
   for (let i = 0; i < argv.length; i += 1) {
     const x = argv[i];
     if (x === "--json") a.json = true;
     else if (x === "--stage") a.stage = argv[++i] || null;
     else if (x === "--base") a.base = argv[++i] || null;
+    else if (x === "--source") a.source = argv[++i] || a.source;
     else if (x === "--changed-file") {
       const v = argv[++i];
       if (v) a.changedFiles.push(v);
@@ -85,6 +87,7 @@ function baseSummary(root, stage, args) {
     head: gitHead(root),
     baselineSource: null,
     baselineRef: null,
+    source: "worktree",
     changedOnly: args.changedFiles.length > 0,
     ...emptyCounts(),
     blocked: false,
@@ -93,7 +96,7 @@ function baseSummary(root, stage, args) {
 }
 
 function emitBlocked(args, stage, reason, root) {
-  const summary = { ...baseSummary(root, stage, args), blocked: true, errors: [reason] };
+  const summary = { ...baseSummary(root, stage, args), source: args.source || "worktree", blocked: true, errors: [reason] };
   if (args.json) {
     process.stdout.write(`${JSON.stringify({ summary, findings: [], targets: [] }, null, 2)}\n`);
   } else {
@@ -105,7 +108,7 @@ function emitBlocked(args, stage, reason, root) {
 function writeHuman(summary, findings, cfg) {
   const t = cfg.thresholds;
   const out = [];
-  out.push(`\nTaskDock 代码规模检查 · stage=${summary.stage} · baseline=${summary.baselineRef}`);
+  out.push(`\nTaskDock 代码规模检查 · stage=${summary.stage} · source=${summary.source} · baseline=${summary.baselineRef}`);
   out.push(`扫描 ${summary.scannedFiles} 个手写源码文件（${cfg.sourceExtensions.join(" / ")}，含测试源码）`);
   const okCount = summary.scannedFiles - summary.warnBand - summary.overMax;
   out.push(
@@ -149,6 +152,10 @@ export function runSizeGuard(argv = process.argv.slice(2), options = {}) {
     cfg = loadConfig(args.config);
     stage = args.stage || cfg.stage || "report";
     if (!STAGES.includes(stage)) throw new SizeBlockedError(`stage 非法: ${stage}`);
+    if (!["worktree", "index"].includes(args.source)) throw new SizeBlockedError(`source 非法: ${args.source}`);
+    if (args.source === "index" && !args.changedFiles.length) {
+      throw new SizeBlockedError("--source index 必须配合 --changed-file，只检查暂存区改动");
+    }
   } catch (error) {
     return emitBlocked(args, stage, error.message, root);
   }
@@ -192,17 +199,27 @@ export function runSizeGuard(argv = process.argv.slice(2), options = {}) {
   const summary = baseSummary(root, stage, args);
   summary.baselineSource = baselineSource;
   summary.baselineRef = baselineRef;
+  summary.source = args.source;
   const findings = [];
   const targets = [];
 
   for (const rel of candidates) {
-    let source;
-    try {
-      source = readFileSync(join(root, rel), "utf8");
-    } catch (error) {
-      return emitBlocked(args, stage, `读取源码失败: ${rel}（${error.message}）`, root);
+    let lines;
+    if (args.source === "index") {
+      try {
+        lines = readGitIndexLines(root, rel);
+      } catch (error) {
+        return emitBlocked(args, stage, error.message, root);
+      }
+    } else {
+      let source;
+      try {
+        source = readFileSync(join(root, rel), "utf8");
+      } catch (error) {
+        return emitBlocked(args, stage, `读取源码失败: ${rel}（${error.message}）`, root);
+      }
+      lines = countLines(source);
     }
-    const lines = countLines(source);
 
     let baselineLines = null;
     if (args.base) {

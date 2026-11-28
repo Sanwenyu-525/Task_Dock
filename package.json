@@ -30,6 +30,7 @@
     "arch:dupes": "node scripts/architecture/duplicate-source-check.mjs",
     "size:guard": "node scripts/architecture/size-guard.mjs",
     "size:guard:json": "node scripts/architecture/size-guard.mjs --json",
+    "size:guard:staged": "node scripts/architecture/size-guard-staged.mjs",
     "docs:check": "node scripts/docs-check.mjs",
     "docs:check:strict": "node scripts/docs-check.mjs --strict",
     "worktree": "node scripts/worktree-guard.mjs",

@@ -139,9 +139,10 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 - 阶段 A 只读检查已落地：`scripts/architecture/size-guard.mjs`（规则 `size-rules.json`、基线 `size-baseline.json`，命令 `npm run size:guard` / `size:guard:json`），默认 `stage=report`、退出码 0。
 - 规模检查使用独立文件枚举，覆盖手写 `.ts`、`.tsx`、`.rs`、`.css` 与测试源码（`__tests__`、`test`、`tests`、`*.test.*`、`*.spec.*`），不复用架构守卫排除测试的 `allFiles`。
 - 基线由已提交树 `eb3c576` 生成，记录 >400 行文件（含 401–500 预警区），其中 >500 行文件冻结净增长；工作树相对基线的变化在报告中单列，报告模式不阻断。
-- `scripts/architecture/architecture-rules.json` 仍没有文件规模规则；`package.json` 尚无提交前/CI 接入规模检查的钩子；ESLint/Biome 也未配置为现行门禁。
+- 阶段 B 提交前工具已就绪：`scripts/architecture/size-guard-staged.mjs` 以 `--source index` 读取暂存内容、`--base HEAD` 比较，`.githooks/pre-commit` 已入库；共享工作区未启用钩子（不代改 Git 配置），CI 未接入。
+- `scripts/architecture/architecture-rules.json` 仍没有文件规模规则；ESLint/Biome 也未配置为现行门禁。
 - 函数、组件、圈复杂度未自动化：没有可靠静态工具前不做正则估算，按 §7.2 人工评审。
-- 因此，**当前只有阶段 A 的报告能力；§7.2 的强制阶段与 §7.3 阶段 B/C 尚未实施**。执行 `npm run size:guard` 只能报告现状与相对基线的变化，不能证明新增债务已被阻断；`npm run arch:guard` 也不包含规模检查。
+- 因此，**当前提供阶段 A 报告与阶段 B 提交前工具，但默认未强制**：`npm run size:guard` 只报告现状与相对基线的变化，`npm run size:guard:staged` 只在手动或启用钩子时阻断暂存改动；CI 尚未接入，不能宣称强制门禁已验收。`npm run arch:guard` 也不包含规模检查。
 
 ### 7.2 规模指标与判定
 
@@ -179,6 +180,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 4. 只检查新增/修改文件和受影响的基线文件，不因历史存量违规要求每次提交全仓重构。
 5. 将检查接入提交前/CI 门禁，明确比较的 base SHA 与 head SHA，不依赖隐式分支假设。
 
+**当前状态（2026-11-28，部分落地）**：`size-guard-staged.mjs` 只取暂存文件，读取 index（`git show :path`）并与 `HEAD` 比较；默认 `--stage enforced` 阻断新增超限、跨阈值与历史净增长，`--stage staged` 只阻断前两类。`.githooks/pre-commit` 已入库但共享工作区未启用，启用命令 `git config core.hooksPath .githooks` 由使用者执行；CI 未接入，第 5 条尚未完成。
+
 #### 阶段 C：逐步治理历史债务
 
 1. 按业务模块、风险和修改频率排序治理超过 800 行的文件。
@@ -212,7 +215,7 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 - `--changed-file` 过滤与 JSON 输出稳定性。
 - 基线缺失、base SHA 不存在、Git 命令失败时明确失败或报告阻塞，不得静默跳过检查。
 
-**当前覆盖（阶段 A）**：`scripts/architecture/size-guard.test.mjs` 已覆盖上述边界、基线判定、净增长/净减少/跨阈值、测试源码与排除项、LF/CRLF、Windows 路径、例外缺失/过期、`--changed-file`、JSON 稳定性、基线缺失与无效 base SHA 的阻塞；已纳入 `npm run test:scripts`。
+**当前覆盖（阶段 A/B）**：`scripts/architecture/size-guard.test.mjs` 已覆盖上述边界、基线判定、净增长/净减少/跨阈值、测试源码与排除项、LF/CRLF、Windows 路径、例外缺失/过期、`--changed-file`、JSON 稳定性、基线缺失与无效 base SHA 的阻塞；阶段 B 另覆盖 `--source index` 读取暂存内容、`size:guard:staged` 无改动跳过与暂存跨阈值阻断。已纳入 `npm run test:scripts`。
 
 ### 7.6 例外治理
 
@@ -239,4 +242,6 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 6. 边界测试、守卫自身测试和 CI 实际执行均有证据。
 7. 既有架构检查、模块边界检查和正常构建/测试不受破坏。
 
-在实现完成前，按 [编码规范 §11](CODING_STANDARDS.md#11-代码规模与模块拆分) 进行人工检查，并在交付报告中明确注明“自动代码规模门禁尚未实施”。
+**当前验收状态（2026-11-28）**：第 1–5 条已由 `size-guard.test.mjs` 在临时仓库与真实仓库覆盖；第 6 条 CI 实际执行、第 7 条全量既有检查尚未完成。钩子未启用前，不得把 `size:guard` / `size:guard:staged` 的手动结果当作强制门禁通过。
+
+阶段 A 报告与阶段 B 提交前工具实现后，仍按 [编码规范 §11](CODING_STANDARDS.md#11-代码规模与模块拆分) 人工复核例外；在钩子/CI 启用并有实际执行证据前，交付报告须注明“代码规模强制门禁尚未启用”。

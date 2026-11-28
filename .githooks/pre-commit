@@ -1,0 +1,5 @@
+#!/bin/sh
+# TaskDock 代码规模门禁（阶段 B）。
+# 启用方式：git config core.hooksPath .githooks
+# 本钩子只检查暂存内容（git show :path）与 HEAD 的差异，不读取工作树。
+exec node scripts/architecture/size-guard-staged.mjs --stage enforced

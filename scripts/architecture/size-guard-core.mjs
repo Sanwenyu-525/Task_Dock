@@ -193,6 +193,15 @@ export function readGitBaseLines(root, ref, rel) {
   return countLines(blob);
 }
 
+export function readGitIndexLines(root, rel) {
+  try {
+    const blob = runGit(root, ["show", `:${rel}`]);
+    return countLines(blob);
+  } catch {
+    throw new SizeBlockedError(`读取暂存区文件失败: ${rel}`);
+  }
+}
+
 // ---------- 判定 ----------
 export function findException(rel, cfg, today) {
   const entry = (cfg.exceptions || []).find((e) => e.path === rel);

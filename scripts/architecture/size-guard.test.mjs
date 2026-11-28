@@ -19,6 +19,33 @@ function runCli(args) {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
+function runScriptAt(cwd, script, args) {
+  const r = spawnSync(process.execPath, [join(ROOT, script), ...args], { cwd, encoding: "utf8" });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+function gitAt(cwd, args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function textLines(count) {
+  return `${Array.from({ length: count }, (_, i) => `line-${i + 1}`).join("\n")}\n`;
+}
+
+function createRepoWithFile(count = 450) {
+  const dir = mkdtempSync(join(tmpdir(), "taskdock-size-repo-"));
+  gitAt(dir, ["init", "-q"]);
+  gitAt(dir, ["config", "user.email", "size-guard@test.local"]);
+  gitAt(dir, ["config", "user.name", "Size Guard Test"]);
+  gitAt(dir, ["config", "core.autocrlf", "false"]);
+  gitAt(dir, ["config", "commit.gpgsign", "false"]);
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "big.ts"), textLines(count));
+  gitAt(dir, ["add", "src/big.ts"]);
+  gitAt(dir, ["commit", "-q", "-m", "base"]);
+  return dir;
+}
+
 function classify(lines, baselineLines, exception) {
   return classifyFile({ lines, baselineLines, thresholds: t, exception });
 }
@@ -213,4 +240,58 @@ test("--base 读取指定提交的文件行数并与工作树比较", () => {
   assert.equal(data.summary.baselineSource, "git:HEAD");
   const blob = execFileSync("git", ["show", "HEAD:src/lib/bridge.ts"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(data.targets[0].baselineLines, countLines(blob));
+});
+
+test("--source index 读取暂存内容而非工作树", () => {
+  const dir = createRepoWithFile(450);
+  try {
+    writeFileSync(join(dir, "src", "big.ts"), textLines(501));
+    gitAt(dir, ["add", "src/big.ts"]);
+    writeFileSync(join(dir, "src", "big.ts"), textLines(400));
+    const r = runScriptAt(dir, "scripts/architecture/size-guard.mjs", [
+      "--json",
+      "--config", join(ROOT, "scripts", "architecture", "size-rules.json"),
+      "--base", "HEAD",
+      "--source", "index",
+      "--changed-file", "src/big.ts",
+      "--stage", "staged",
+    ]);
+    assert.equal(r.status, 1);
+    const data = JSON.parse(r.stdout);
+    assert.equal(data.summary.source, "index");
+    assert.equal(data.targets[0].lines, 501);
+    assert.equal(data.targets[0].baselineLines, 450);
+    assert.equal(data.findings[0].kind, "crossed-max");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("size:guard:staged 无暂存改动通过，暂存超限跨阈值阻断", () => {
+  const dir = createRepoWithFile(450);
+  try {
+    const skipped = runScriptAt(dir, "scripts/architecture/size-guard-staged.mjs", []);
+    assert.equal(skipped.status, 0);
+    assert.match(skipped.stdout, /跳过/);
+
+    writeFileSync(join(dir, "src", "big.ts"), textLines(501));
+    gitAt(dir, ["add", "src/big.ts"]);
+    writeFileSync(join(dir, "src", "big.ts"), textLines(400));
+
+    const blocked = runScriptAt(dir, "scripts/architecture/size-guard-staged.mjs", ["--json"]);
+    assert.equal(blocked.status, 1);
+    const data = JSON.parse(blocked.stdout);
+    assert.equal(data.summary.stage, "enforced");
+    assert.equal(data.summary.source, "index");
+    assert.equal(data.summary.baselineSource, "git:HEAD");
+    assert.ok(data.findings.some((f) => f.file === "src/big.ts" && f.lines === 501 && f.kind === "crossed-max"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("--source index 必须配合 --changed-file", () => {
+  const r = runCli(["--json", "--source", "index"]);
+  assert.equal(r.status, 2);
+  assert.match(JSON.parse(r.stdout).summary.errors[0], /--changed-file/);
 });
