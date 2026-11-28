@@ -19,7 +19,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 ## 2. 当前实现能力矩阵
 
-当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 14 个操作：
+当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 18 个操作：
 
 | Operation ID | 资源 | 权限 | 接口 | Revision | Request ID |
 |---|---|---|---|---|---|
@@ -27,6 +27,10 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 | `comic.episode.get` | `comic.episode` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.episode.script.read` | `comic.episode` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.episode.script.update` | `comic.episode` | ProjectsWrite | CLI / MCP / REST | 是 | 是 |
+| `comic.prompt.list` | `comic.prompt` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.prompt.get` | `comic.prompt` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.skill.list` | `comic.skill_snapshot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.skill.get` | `comic.skill_snapshot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.shot.list` | `comic.shot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.list` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.get` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
@@ -46,7 +50,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`）。P2-5a `comic.prompt.list` / `comic.prompt.get` 已实现，操作总数为 16。目标测试已执行：Prompt 精确测试 1 passed、`comic` 过滤 47 passed；P2-4b 的历史证据为精确 1 passed、`comic` 46 passed、`agent_access::` 376 passed。测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`）。P2-5a `comic.prompt.list` / `comic.prompt.get` 已实现（`1d1cbe2`）；P2-5b `comic.skill.list` / `comic.skill.get` 已实现（`3468a97`），操作总数为 18（14 只读 + 4 写）。目标测试已执行：P2-5b Skill 精确测试 1 passed、`comic` 过滤 48 passed；P2-5a Prompt 精确测试 1 passed、`comic` 过滤 47 passed；P2-4b 的历史证据为精确 1 passed、`comic` 46 passed、`agent_access::` 376 passed。测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
 不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
@@ -256,8 +260,8 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 
 ## 12. P2-5a Prompt 版本读取（2026-11-28）
 
-> 状态：`comic.prompt.list` / `comic.prompt.get` 已实现并注册 CLI/MCP/REST 与 OpenAPI；
-> 漫剧 Agent 操作总数为 **16**（10 只读 + 4 写 + 2 Prompt 只读）。Skill 快照读取仍待 P2-5b。
+> 状态：`comic.prompt.list` / `comic.prompt.get` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`1d1cbe2`）；
+> P2-5a 完成时漫剧 Agent 操作总数为 16；P2-5b 后为 **18**（14 只读 + 4 写）。
 
 ### 12.1 边界
 
@@ -287,4 +291,41 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
   覆盖 MCP 列表/正文、CLI 正文、REST 列表/正文、OpenAPI、240 KiB 超限拒绝。
 - 未验证：真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；`agent_access::`
   全量过滤未在本轮重跑。
-- 未实现：Skill 快照列表/正文读取（P2-5b）。
+- 未实现：Skill 快照列表/正文读取由 P2-5b 补齐；Prompt 创建/修改/设默认仍只走 UI。
+
+## 13. P2-5b Skill 快照读取（2026-11-28）
+
+> 状态：`comic.skill.list` / `comic.skill.get` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`3468a97`）；
+> 漫剧 Agent 操作总数为 **18**（14 只读 + 4 写）。
+
+### 13.1 边界
+
+- `comic.skill.list`：分页返回快照元信息（`id`、`sourceSkillId`、`skillName`、`declaredVersion`、`contentHash`、`snapshotFingerprint`、`fileCount`、`contentBytes`、`createdAt`）；可选 `skill_id` 过滤；
+  **不返回正文**，不返回 `content_snapshot` 与 `files_manifest_json`。
+- `comic.skill.get`：按 `snapshotId` 返回快照正文与元信息（`content`、`filesManifestHash`、`snapshotFingerprint`、`fileCount`、`contentBytes`）；正文单次上限
+  **240 KiB**（与 Prompt、剧本写入口一致，必须落在 MCP 256 KiB body 内），超过上限一律拒绝，
+  不提供截断或分页。
+- 快照必须属于授权项目且项目 `active`；跨项目与不存在使用同一资源错误，不泄露存在性。
+- 快照只读：不提供 Agent 捕获/修改/删除 Skill 快照；捕获仍走 UI 能力中心。
+- 每次读取正文写审计，action `comic.skill.get`，detail 只记 `sourceSkillId`、字节数与
+  `snapshotFingerprint`，不记正文。
+- `fileCount` 由 `files_manifest_json` 中非目录项统计；清单解析失败按 0 处理，不返回原始 JSON。
+
+### 13.2 接口
+
+| 操作 | MCP | CLI | REST |
+|---|---|---|---|
+| `comic.skill.list` | `taskdock_comic_list_skill_snapshots` | `comic skill list [--skill-id ID]` | `GET /api/v1/projects/{id}/comic/skill-snapshots?skillId=...` |
+| `comic.skill.get` | `taskdock_comic_get_skill_snapshot` | `comic skill get --snapshot-id ID` | `GET /api/v1/projects/{id}/comic/skill-snapshots/{snapshotId}` |
+
+### 13.3 实施 / 验证
+
+- 域层：`list_skill_snapshots` / `get_skill_snapshot`（`src-tauri/src/agent_access/domains/comic.rs`）；
+  读取在 `read_snapshot` 同一 SQLite 快照内完成授权、查询与正文上限检查。
+- 目标测试：`comic_skill_snapshots_are_readable_across_mcp_cli_rest_and_bounded`
+  **1 passed / 0 failed**；`comic` 过滤 **48 passed / 0 failed**。
+  覆盖 MCP 列表/正文、CLI 正文、REST 列表/正文、OpenAPI、列表不返回正文、`fileCount` 统计与
+  240 KiB + 1 字节超限拒绝。
+- 未验证：真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；`agent_access::`
+  全量过滤未在本轮重跑。
+- 未实现：Skill 快照捕获/删除、正文分页或大文件例外；当前超过 240 KiB 一律拒绝。
