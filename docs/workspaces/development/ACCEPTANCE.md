@@ -410,3 +410,20 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 `tmp/acceptance/dev-workspace-prototypes/{shots,shots-light}/`。
 
 **未覆盖**：另一套视觉预设、材质、320–400 窄窗、DPI、真机 `tauri dev`。
+
+## 9.4 任务关联 / 设置页拆分为独立组件（2026-11-28 续）
+
+动机：`ProjectWorkspacePanel.tsx` 2578 行、`ProjectWorkspacePanel.css` 2053 行，继续在单文件堆代码会放大冲突与回归成本。本轮只做**结构拆分**，不改页面行为与文案。
+
+- 新增 `src/workbench/projectPanelText.ts`（44 行）：`KIND_OPTIONS` / `TASK_LINK_SUBJECT` / `SETTINGS_COOP_PROCESS` / `formatTaskDay` / `taskPriorityLabel`，父面板与两个子面板共用。
+- 新增 `ProjectTaskLinksPanel.tsx`（286 行）+ `ProjectTaskLinksPanel.css`（388 行）：关联页搜索/状态筛选移入组件，父级注入 `links / picker / archived / subjectLabel / onAddLink / onRemoveLink`。
+- 新增 `ProjectSettingsPanel.tsx`（598 行）+ `ProjectSettingsPanel.css`（437 行）：编辑表单、归档/删除的本地状态与写调用移入组件；父级注入项目、能力声明、保存后刷新与切换守卫；归档时收起编辑态由组件内 `useEffect` 接管（原父级同名 effect 删除）。
+- 父面板 2578 → 1784 行，CSS 2053 → 1241 行；只保留壳层导航、概览/事项/正文分支与共享卡片样式。
+
+**验证**：
+- `npx tsc --noEmit`：本轮四个文件 0 报错（全局仍被他人 novel 改动阻塞）。
+- `npx vitest run src/workbench/creative/development/development.test.tsx`：41/41。
+- `npx vite build ✓ 20.38s`；`workbench-preview.html?dev=1&module=settings|links` 浅/深截图复核（`tmp/acceptance/dev-workspace-prototypes/shots-split/{wb-settings-light,wb-settings-dark,wb-links-light}.png`）。拆分中曾因重复的 `.ws-settings` 包裹导致两列塌缩，已修正并复验。
+- `ProjectWorkspacePanel.nav.test.tsx` 本轮 34/44：10 个失败都在「开发工作空间（D1）」段，且该测试文件在共享工作区里有他人未提交改动（小说导航收敛）。失败断言仍指向 e7e9001 之前的旧 DOM（如 `getByLabelText("开发事项")`、`.ws-settings` 直接子节点）。基线对照：把父面板换回 HEAD 版跑同一 describe 仍是 10 失败 / 3 通过，可确认与本轮拆分无关；本轮未改该测试文件，留给该测试负责人更新。
+
+**未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。

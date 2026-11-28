@@ -16,17 +16,12 @@ import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   ArrowUpRight,
-  CheckCircle2,
   ClipboardList,
-  Code2,
   FolderKanban,
   FolderOpen,
   GitBranch,
-  Info,
-  Layers,
   Link2,
   Loader2,
-  Pencil,
   Plus,
   RefreshCw,
   Settings2,
@@ -49,38 +44,33 @@ import type {
   CreativeNavigationTarget,
 } from "./creative/types";
 import Select from "../components/ui/Select";
-import CollapsibleSection from "../components/ui/CollapsibleSection";
 import SectionNavigation from "../components/ui/SectionNavigation";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
 import {
   agentSnapshot,
-  workspaceProjectDelete,
-  workspaceProjectSave,
-  workspaceProjectSetStatus,
   type DevProject,
   type WorkspaceKind,
   type WorkspaceProject,
-  type WorkspaceTaskLink,
   type WorkspaceItem,
 } from "../lib/bridge";
 import { errorMessage } from "../lib/errors";
-import { pickFolder } from "../lib/filesWorkspace/folderPicker";
 import { formatLocalizedDateTime } from "../i18n/format";
 import {
   useWorkspaceDevContext,
   useWorkspaceProjectContext,
   useWorkspaceTaskPicker,
-  type TaskPickerStatus,
 } from "../workspace/useWorkspaceProjectContext";
 import { scopeWorkspaceContext } from "../workspace/workspaceContextScope";
 import ProjectLayoutEditor from "../workspace/ProjectLayoutEditor";
-import { ProjectProgressCard, ProjectResourcesCard } from "../workspace/ProjectWorkspaceExtras";
+import ProjectSettingsPanel from "./ProjectSettingsPanel";
+import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
+import { TASK_LINK_SUBJECT } from "./projectPanelText";
+import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
 import { workspaceProfileIcon } from "../workspace/workspaceProfileIcons";
 import {
   CAPABILITY_STATE_LABEL,
   WORKSPACE_CAPABILITIES,
-  WORKSPACE_PROFILES,
   canInvokeCapability,
   hasNavGroups,
   resolveModuleOrder,
@@ -89,15 +79,11 @@ import {
   type WorkspaceCard,
   type WorkspaceModuleId,
   type WorkspaceNavGroupView,
-  type WorkspaceProfile,
 } from "../workspace/workspaceProfiles";
 import "./ProjectWorkspacePanel.css";
 // 沉浸态专属侧栏样式独立成文件：改动边界只覆盖 ADR-0013 的导航呈现。
 import "./immersiveWorkspace.css";
 
-const KIND_OPTIONS: { value: WorkspaceKind; label: string }[] = (
-  Object.values(WORKSPACE_PROFILES) as WorkspaceProfile[]
-).map((p) => ({ value: p.kind, label: p.label }));
 
 const ITEM_STATUS_LABEL: Record<string, string> = {
   todo: "待办",
@@ -107,21 +93,6 @@ const ITEM_STATUS_LABEL: Record<string, string> = {
   archived: "归档",
 };
 
-/** 任务关联表里的日期只到天，避免长格式把「截止 / 更新」列撑爆。 */
-function formatTaskDay(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString("zh-CN");
-}
-
-/** 任务优先级 1/2/3 → 高/中/低；其他值按原数字显示，不猜语义。 */
-function taskPriorityLabel(priority: number): string {
-  if (priority === 1) return "高";
-  if (priority === 2) return "中";
-  if (priority === 3) return "低";
-  return String(priority);
-}
 
 /** 概览数字统一用千分位；小说口径只统计字数，不做万/亿缩写。 */
 function formatWordCount(value: number): string {
@@ -166,23 +137,7 @@ const ITEMS_EMPTY_HINT: Record<WorkspaceKind, string> = {
   general: "还没有事项。上方填写标题（可附阶段，可选）即可添加。",
 };
 
-/** 共享模块里会复用的领域文案：避免在 JSX 里散落 kind 三元表达式，
- *  也避免 development 落入小说默认分支（写作 / 章节）。 */
-const TASK_LINK_SUBJECT: Record<WorkspaceKind, string> = {
-  development: "开发事项",
-  game: "游戏制作",
-  ai_comic: "漫剧制作",
-  novel: "写作",
-  general: "项目事项",
-};
 
-const SETTINGS_COOP_PROCESS: Record<WorkspaceKind, string> = {
-  development: "开发流程",
-  game: "游戏制作流程",
-  ai_comic: "漫剧制作流程",
-  novel: "写作流程",
-  general: "项目流程",
-};
 
 export type ProjectPanelNoticeKind = "ok" | "error" | "info";
 export type ProjectPanelNavResult = "switched" | "pending" | "blocked";
@@ -279,16 +234,6 @@ export default function ProjectWorkspacePanel({
   const [novelStatsLoading, setNovelStatsLoading] = useState(false);
   const [novelStatsError, setNovelStatsError] = useState<string | null>(null);
   const [novelStatsNonce, setNovelStatsNonce] = useState(0);
-  const [linkQuery, setLinkQuery] = useState("");
-  const [linkStatusFilter, setLinkStatusFilter] = useState<TaskPickerStatus>("all");
-  const [editing, setEditing] = useState(false);
-  const [editName, setEditName] = useState("");
-  const [editKind, setEditKind] = useState<WorkspaceKind>("general");
-  const [editRoot, setEditRoot] = useState("");
-  const [editDev, setEditDev] = useState("");
-  const [editNote, setEditNote] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [agents, setAgents] = useState<AgentSummary | null>(null);
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentError, setAgentError] = useState<string | null>(null);
@@ -311,10 +256,6 @@ export default function ProjectWorkspacePanel({
     };
   }, []);
 
-  // 项目被归档时立即退出编辑表单，避免归档期间继续保存项目元数据。
-  useEffect(() => {
-    if (archived) setEditing(false);
-  }, [archived]);
 
   const modules = useMemo(
     () => resolveModuleOrder(profile, ctx.layout),
@@ -350,21 +291,6 @@ export default function ProjectWorkspacePanel({
     activeModule === "links" && Boolean(selectedId),
     ctx.links.map((l) => l.taskId),
   );
-  /** 已关联任务使用自己的搜索/状态筛选；可关联任务沿用服务端查询条件。 */
-  const filteredLinkedTasks = useMemo(() => {
-    const query = linkQuery.trim().toLowerCase();
-    return ctx.links.filter((link: WorkspaceTaskLink) => {
-      if (query && !link.title.toLowerCase().includes(query)) return false;
-      if (linkStatusFilter === "completed") return link.status === "completed";
-      if (linkStatusFilter === "pending") return link.status !== "completed";
-      return true;
-    });
-  }, [ctx.links, linkQuery, linkStatusFilter]);
-
-  const linkedStatusCounts = useMemo(() => {
-    const completed = ctx.links.filter((link) => link.status === "completed").length;
-    return { all: ctx.links.length, completed, pending: ctx.links.length - completed };
-  }, [ctx.links]);
 
   /**
    * 事项页右栏的全书统计：只在小说项目的「推进 · 写作事项」页按需读取。
@@ -467,21 +393,6 @@ export default function ProjectWorkspacePanel({
     return Math.min(100, (novelStats.words / novelStats.targetWords) * 100);
   }, [novelStats]);
 
-  /** 设置页能力卡的真实状态计数（来自声明式能力清单，不写死）。 */
-  const capabilityStats = useMemo(() => {
-    const counts: { available: number; limited: number; planned: number; unavailable: number } = {
-      available: 0,
-      limited: 0,
-      planned: 0,
-      unavailable: 0,
-    };
-    for (const id of profile.capabilities) {
-      const state = WORKSPACE_CAPABILITIES[id]?.state;
-      if (state && state in counts) counts[state] += 1;
-    }
-    const needsAttention = counts.limited + counts.planned + counts.unavailable;
-    return { ...counts, total: profile.capabilities.length, needsAttention };
-  }, [profile.capabilities]);
 
   activeModuleRef.current = activeModule;
   const registerManuscriptFlush = useCallback(
@@ -513,8 +424,6 @@ export default function ProjectWorkspacePanel({
   useEffect(() => {
     setLocalModule(null);
     setModuleSaveFailed(false);
-    setEditing(false);
-    setConfirmDelete(false);
     setNewItemTitle("");
     setNewItemStage("");
     // 目标章节只属于上一个项目：切项目必须丢弃，避免把 A 的章节带到 B。
@@ -747,105 +656,6 @@ export default function ProjectWorkspacePanel({
     onOpenDevWorkbench(project.devProjectId);
   }, [project, onOpenDevWorkbench, onNotice]);
 
-  const pickEditRoot = useCallback(async () => {
-    const result = await pickFolder({
-      title: "选择项目工作目录",
-      defaultPath: editRoot || project?.rootPath || undefined,
-    });
-    if (result.status === "ok") {
-      setEditRoot(result.path);
-      return;
-    }
-    if (result.status === "invalid") {
-      const reason =
-        result.reason === "notFound"
-          ? "目录不存在"
-          : result.reason === "notDir"
-            ? "选择的不是文件夹"
-            : `无法读取目录${result.message ? `：${result.message}` : ""}`;
-      onNotice("error", `未选择工作目录：${reason}`);
-    }
-  }, [editRoot, project, onNotice]);
-
-  const saveEdit = useCallback(async () => {
-    if (!project) return;
-    if (project.status === "archived") {
-      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
-      return;
-    }
-    const targetId = project.id;
-    setBusy(true);
-    try {
-      await workspaceProjectSave({
-        id: targetId,
-        name: editName.trim() || project.name,
-        kind: editKind,
-        rootPath: editRoot.trim() || null,
-        devProjectId: editDev.trim() || null,
-        note: editNote.trim() || null,
-      });
-      await onProjectsChanged();
-      if (selectedIdRef.current !== targetId) {
-        onNotice("info", "上一项目的修改已保存；当前已切换到其他项目");
-        return;
-      }
-      setEditing(false);
-      await context.reload();
-      onNotice("ok", "项目信息已保存");
-    } catch (e) {
-      onNotice("error", `保存项目失败：${errorMessage(e)}`);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, [project, editName, editKind, editRoot, editDev, editNote, onProjectsChanged, context, onNotice]);
-
-  const archiveToggle = useCallback(async () => {
-    if (!project) return;
-    const next = project.status === "archived" ? "active" : "archived";
-    try {
-      await workspaceProjectSetStatus(project.id, next);
-      await onProjectsChanged();
-      onNotice("ok", next === "archived" ? "已归档（数据与外部文件不受影响）" : "已恢复为进行中");
-    } catch (e) {
-      onNotice("error", `${next === "archived" ? "归档" : "恢复"}失败：${errorMessage(e)}`);
-    }
-  }, [project, onProjectsChanged, onNotice]);
-
-  const deleteProject = useCallback(async () => {
-    if (!project) return;
-    setBusy(true);
-    try {
-      await workspaceProjectDelete(project.id);
-      const list = await onProjectsChanged();
-      const switched = await Promise.resolve(onSelectProject(list[0]?.id ?? null));
-      if (switched === false) {
-        onNotice("error", "项目已删除，但切换被正文保存守卫取消；请保存后重试");
-        return;
-      }
-      setConfirmDelete(false);
-      setEditing(false);
-      onNotice("ok", "项目已删除；外部文件、全局任务与共享资源未受影响");
-    } catch (e) {
-      onNotice("error", `删除项目失败：${errorMessage(e)}`);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, [project, onProjectsChanged, onSelectProject, onNotice]);
-
-  const startEdit = useCallback(() => {
-    if (!project) return;
-    if (project.status === "archived") {
-      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目信息");
-      return;
-    }
-    setEditName(project.name);
-    setEditKind(project.kind);
-    setEditRoot(project.rootPath);
-    setEditDev(project.devProjectId ?? "");
-    setEditNote(project.note);
-    setEditing(true);
-    setConfirmDelete(false);
-  }, [project, onNotice]);
 
   const gitSummary = useMemo(() => {
     const probe = devContext.probe;
@@ -1892,635 +1702,31 @@ export default function ProjectWorkspacePanel({
         />
       )}
 
-      {activeModule === "links" && (
-        <div className="ws-links-page">
-          <div className="ws-links-banner">
-            <Info size={15} aria-hidden="true" />
-            <span>
-              将{TASK_LINK_SUBJECT[profile.kind]}与项目中的任务建立关联，便于统一跟踪进度；关联不会复制原任务，
-              仍由原任务所在项目统一管理。
-            </span>
-          </div>
-
-          <div className="ws-links-stats">
-            <div className="ws-links-stat">
-              <span className="ws-links-stat-icon" aria-hidden="true"><Link2 size={16} /></span>
-              <div className="ws-links-stat-copy">
-                <span>已关联任务</span>
-                <strong>{ctx.links.length}</strong>
-              </div>
-              <div className="ws-links-stat-split">
-                <span>待办 {linkedStatusCounts.pending}</span>
-                <span>已完成 {linkedStatusCounts.completed}</span>
-              </div>
-            </div>
-            <div className="ws-links-stat">
-              <span className="ws-links-stat-icon" aria-hidden="true"><Layers size={16} /></span>
-              <div className="ws-links-stat-copy">
-                <span>可关联任务（当前查询结果）</span>
-                <strong>{picker.tasks.length}</strong>
-              </div>
-            </div>
-          </div>
-
-          <div className="ws-links-grid">
-          <section className="ws-card ws-task-card" aria-label="已关联任务">
-            <header className="ws-task-card-head">
-              <div className="ws-task-card-title">
-                <h3>已关联任务</h3>
-                <span className="ws-meta">
-                  已关联 {ctx.links.length} 项：待办 {linkedStatusCounts.pending} / 已完成 {linkedStatusCounts.completed}
-                </span>
-              </div>
-              <div className="ws-task-toolbar">
-                <div className="ws-task-segments" role="group" aria-label="已关联任务状态筛选">
-                  {(["all", "pending", "completed"] as const).map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      className="ws-task-segment"
-                      data-active={linkStatusFilter === status ? "true" : "false"}
-                      aria-pressed={linkStatusFilter === status}
-                      onClick={() => setLinkStatusFilter(status)}
-                    >
-                      {status === "all" ? "全部" : status === "pending" ? "待办" : "已完成"}
-                      <span>{status === "all" ? linkedStatusCounts.all : linkedStatusCounts[status]}</span>
-                    </button>
-                  ))}
-                </div>
-                <input
-                  className="ws-input ws-task-search"
-                  placeholder="在已关联任务中搜索…"
-                  aria-label="搜索已关联任务"
-                  value={linkQuery}
-                  onChange={(e) => setLinkQuery(e.target.value)}
-                />
-              </div>
-            </header>
-            <div className="ws-task-table" role="list">
-              <div className="ws-task-table-head" aria-hidden="true">
-                <span>任务名称</span>
-                <span>优先级</span>
-                <span>状态</span>
-                <span>截止 / 更新</span>
-                <span>操作</span>
-              </div>
-              {filteredLinkedTasks.map((link: WorkspaceTaskLink) => (
-                <div key={link.taskId} className="ws-task-table-row" role="listitem">
-                  <span className="ws-task-name" title={link.title}>
-                    <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
-                    <span>{link.title}</span>
-                  </span>
-                  <span>
-                    <span className="ws-task-priority" data-level={link.priority}>
-                      {taskPriorityLabel(link.priority)}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="ws-task-status" data-status={link.status}>
-                      {link.status === "completed" ? "已完成" : link.status === "pending" ? "待办" : link.status}
-                    </span>
-                  </span>
-                  <span className="ws-task-date">
-                    {link.dueAt ? `截止 ${formatTaskDay(link.dueAt)}` : `更新 ${formatTaskDay(link.createdAt)}`}
-                  </span>
-                  <span>
-                    <button
-                      type="button"
-                      className="ws-btn ws-task-action"
-                      onClick={() => void removeTaskLink(link.taskId)}
-                      disabled={archived}
-                      data-tip={archived ? "项目已归档，恢复后可解除关联" : undefined}
-                    >
-                      <Link2 size={12} /> 解除关联
-                    </button>
-                  </span>
-                </div>
-              ))}
-              {ctx.links.length === 0 && (
-                <div className="ws-empty">
-                  还没有关联任务。可在下方「可关联任务」中搜索并建立关联；原任务不会被复制或移动。
-                </div>
-              )}
-              {ctx.links.length > 0 && filteredLinkedTasks.length === 0 && (
-                <div className="ws-empty">没有符合当前搜索 / 状态筛选的已关联任务。</div>
-              )}
-            </div>
-          </section>
-
-          <section className="ws-card ws-task-card" aria-label="可关联任务">
-            <header className="ws-task-card-head">
-              <div className="ws-task-card-title">
-                <h3>可关联任务</h3>
-                <span className="ws-meta">当前结果 {picker.tasks.length} 项</span>
-              </div>
-              <div className="ws-task-toolbar">
-                <div className="ws-task-segments" role="group" aria-label="可关联任务状态筛选">
-                  {(["all", "pending", "completed"] as const).map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      className="ws-task-segment"
-                      data-active={picker.status === status ? "true" : "false"}
-                      aria-pressed={picker.status === status}
-                      onClick={() => picker.setStatus(status as TaskPickerStatus)}
-                    >
-                      {status === "all" ? "全部" : status === "pending" ? "待办" : "已完成"}
-                      <span>
-                        {status === "all"
-                          ? picker.tasks.length
-                          : picker.tasks.filter((t) => t.status === status).length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <input
-                  className="ws-input ws-task-search"
-                  placeholder="搜索可关联任务（标题）"
-                  aria-label="搜索可关联任务"
-                  value={picker.query}
-                  onChange={(e) => picker.setQuery(e.target.value)}
-                />
-              </div>
-            </header>
-            <div className="ws-task-table" role="list">
-              <div className="ws-task-table-head" aria-hidden="true">
-                <span>任务名称</span>
-                <span>优先级</span>
-                <span>状态</span>
-                <span>截止 / 更新</span>
-                <span>操作</span>
-              </div>
-              {picker.loading && (
-                <div className="ws-empty"><Loader2 size={12} className="ws-spin" /> 正在查询任务…</div>
-              )}
-              {picker.error && <div className="ws-notice" data-tone="error">查询任务失败：{picker.error}</div>}
-              {!picker.loading &&
-                picker.tasks.map((t) => (
-                  <div key={t.id} className="ws-task-table-row" role="listitem">
-                    <span className="ws-task-name" title={t.title}>
-                      <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
-                      <span>{t.title}</span>
-                    </span>
-                    <span>
-                      <span className="ws-task-priority" data-level={t.priority}>
-                        {taskPriorityLabel(t.priority)}
-                      </span>
-                    </span>
-                    <span>
-                      <span className="ws-task-status" data-status={t.status}>
-                        {t.status === "completed" ? "已完成" : "待办"}
-                      </span>
-                    </span>
-                    <span className="ws-task-date">
-                      {t.due_at ? `截止 ${formatTaskDay(t.due_at)}` : `更新 ${formatTaskDay(t.updated_at)}`}
-                    </span>
-                    <span>
-                      <button type="button" className="ws-btn ws-task-action" onClick={() => void addTaskLink(t.id)}
-                        disabled={archived}
-                        data-tip={archived ? "项目已归档，恢复后可关联任务" : undefined}
-                      >
-                        <Plus size={12} /> 关联
-                      </button>
-                    </span>
-                  </div>
-                ))}
-              {!picker.loading && !picker.error && picker.tasks.length === 0 && (
-                <div className="ws-empty">没有匹配的可关联任务（已排除已关联项）。</div>
-              )}
-            </div>
-            <div className="ws-task-footer">
-              {picker.canLoadMore && (
-                <button type="button" className="ws-btn" onClick={picker.loadMore}>加载更多（最多 200 条）</button>
-              )}
-              <button type="button" className="ws-btn" onClick={picker.reload}>重新查询</button>
-              <span className="ws-meta">
-                {picker.atWindowLimit
-                  ? "已到 200 条查询上限：更早的任务请用搜索定位（不会漏掉匹配结果）"
-                  : "按需查询，不一次加载全部历史任务"}
-              </span>
-            </div>
-          </section>
-          </div>
-
-          <section className="ws-card ws-links-rules" aria-label="关联规则">
-            <header className="ws-card-head">
-              <h3>关联规则</h3>
-            </header>
-            <div className="ws-links-rules-grid">
-              <div className="ws-links-rule">
-                <span className="ws-links-rule-index" aria-hidden="true">1</span>
-                <p>原任务始终由任务系统管理，包括任务内容、状态、负责人、截止时间等。</p>
-              </div>
-              <div className="ws-links-rule">
-                <span className="ws-links-rule-index" aria-hidden="true">2</span>
-                <p>解除关联只移除{TASK_LINK_SUBJECT[profile.kind]}与任务的关联，不会删除任务，任务仍保留在任务系统中。</p>
-              </div>
-              <div className="ws-links-rule">
-                <span className="ws-links-rule-index" aria-hidden="true">3</span>
-                <p>关联任务与项目内的{TASK_LINK_SUBJECT[profile.kind]}是两种不同的对象，不要把它们合并或互相替代。</p>
-              </div>
-            </div>
-          </section>
-        </div>
+      {activeModule === "links" && selectedId && (
+        <ProjectTaskLinksPanel
+          links={ctx.links}
+          picker={picker}
+          archived={archived}
+          subjectLabel={TASK_LINK_SUBJECT[profile.kind]}
+          onAddLink={addTaskLink}
+          onRemoveLink={removeTaskLink}
+        />
       )}
-      {activeModule === "settings" && (
-        <div className="ws-settings">
-          <div className="ws-settings-col">
-          <section className="ws-card ws-settings-info">
-            <header className="ws-card-head ws-settings-info-head">
-              <div className="ws-settings-info-title">
-                <h3>项目信息</h3>
-                <span className="ws-meta">基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。</span>
-              </div>
-              {!editing && (
-                <button
-                  type="button"
-                  className="ws-btn ws-settings-edit"
-                  onClick={startEdit}
-                  disabled={archived}
-                  data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
-                >
-                  <Pencil size={12} /> 编辑
-                </button>
-              )}
-            </header>
-            {!editing ? (
-              <>
-                <div className="ws-settings-info-body">
-                  <span className="ws-settings-info-icon" aria-hidden="true"><Code2 size={22} /></span>
-                  <div className="ws-fact-list ws-settings-facts">
-                  <div className="ws-fact"><span>名称</span><strong>{project.name}</strong></div>
-                  <div className="ws-fact"><span>类型</span><strong>{profile.label}</strong></div>
-                  <div className="ws-fact">
-                    <span>状态</span>
-                    <span className="ws-settings-status" data-status={project.status}>
-                      {project.status === "archived" ? "已归档" : "进行中"}
-                    </span>
-                  </div>
-                  <div className="ws-fact">
-                    <span>工作目录</span>
-                    <span className="ws-fact-inline">
-                      {project.rootPath ? (
-                        <>
-                          <span className="ws-path ws-path-clamp" data-tip={project.rootPath}>{project.rootPath}</span>
-                          {project.rootExists && (
-                            <button
-                              type="button"
-                              className="ws-btn ws-settings-inline-btn"
-                              onClick={() => void openFolder(project.rootPath)}
-                            >
-                              <FolderOpen size={12} /> 打开目录
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <strong>未设置</strong>
-                      )}
-                    </span>
-                  </div>
-                  <div className="ws-fact"><span>关联开发项目</span><strong>{project.devProjectName ?? "未关联"}</strong></div>
-                  <div className="ws-fact ws-fact-note">
-                    <span>概要</span>
-                    {project.note ? (
-                      <p className="ws-note-text">{project.note}</p>
-                    ) : (
-                      <span className="ws-meta">未填写备注。</span>
-                    )}
-                  </div>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <input className="ws-input" value={editName} placeholder="项目名称" aria-label="项目名称" onChange={(e) => setEditName(e.target.value)} />
-                <div className="ws-gap" />
-                <Select
-                  value={editKind}
-                  options={KIND_OPTIONS}
-                  onChange={(v) => setEditKind(v as WorkspaceKind)}
-                  block
-                  ariaLabel="工作空间类型"
-                />
-                <div className="ws-gap" />
-                <div className="wb-path-picker">
-                  <div
-                    className="ws-input wb-path-value"
-                    data-empty={editRoot ? "false" : "true"}
-                    data-tip={editRoot || undefined}
-                  >
-                    {editRoot || "尚未选择目录"}
-                  </div>
-                  <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
-                    <FolderOpen size={12} /> 选择目录
-                  </button>
-                  {editRoot && (
-                    <button
-                      type="button"
-                      className="ws-btn"
-                      aria-label="清除工作目录"
-                      onClick={() => setEditRoot("")}
-                    >
-                      清除
-                    </button>
-                  )}
-                </div>
-                <div className="ws-gap" />
-                <Select
-                  value={editDev}
-                  options={devProjects.map((d) => ({
-                    value: d.id,
-                    label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
-                    hint: d.rootPath,
-                  }))}
-                  onChange={(v) => setEditDev(v)}
-                  block
-                  placeholder="不关联开发项目"
-                  ariaLabel="关联开发项目"
-                />
-                <div className="ws-meta">Git 探测与开发工作台都使用这里登记的开发项目根目录。</div>
-                <div className="ws-gap" />
-                <textarea
-                  className="ws-textarea"
-                  placeholder="备注"
-                  aria-label="项目备注"
-                  value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
-                />
-                <div className="ws-form-actions">
-                  <button type="button" className="ws-btn ws-btn-primary" disabled={busy} onClick={() => void saveEdit()}>
-                    <CheckCircle2 size={12} /> 保存
-                  </button>
-                  <button type="button" className="ws-btn" onClick={() => setEditing(false)}>取消</button>
-                  {devProjects.length === 0 && (
-                    <button type="button" className="ws-btn" onClick={() => void onRefreshDevProjects()}>
-                      <RefreshCw size={12} /> 刷新开发项目
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-
-          <section className="ws-card ws-settings-cap" aria-label="能力与实现说明">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>能力与范围（{profile.label}）</h3>
-                <span className="ws-meta">本项目启用的工作空间能力；状态来自声明式能力清单，入口按状态闸门渲染。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">声明式</span>
-            </header>
-            <div className="ws-settings-cap-grid">
-              {profile.capabilities.map((id) => {
-                const cap = WORKSPACE_CAPABILITIES[id];
-                return (
-                  <span
-                    className="ws-settings-cap-chip"
-                    key={id}
-                    data-state={cap.state}
-                    data-tip={`${cap.summary}（${CAPABILITY_STATE_LABEL[cap.state]}）`}
-                  >
-                    <CheckCircle2 size={13} aria-hidden="true" />
-                    {cap.label}
-                  </span>
-                );
-              })}
-              <span className="ws-settings-cap-chip" data-state="dashed" data-tip="自定义能力尚未接入">
-                <Plus size={13} aria-hidden="true" /> 自定义能力（0）
-              </span>
-            </div>
-            <div className="ws-meta ws-settings-cap-foot">
-              可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中 {capabilityStats.planned} · 未接入 {capabilityStats.unavailable}
-              ；完整能力与配置入口在「能力中心」。
-            </div>
-            <CollapsibleSection
-              className="ws-cap-section ws-settings-cap-details"
-              title="完整能力清单"
-              description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
-              badge={
-                capabilityStats.needsAttention > 0 ? (
-                  <span className="ws-badge ws-badge-limited">{capabilityStats.needsAttention} 项需关注</span>
-                ) : (
-                  <span className="ws-badge ws-badge-available">全部可用</span>
-                )
-              }
-              defaultExpanded={false}
-            >
-              <div className="ws-cap-list">
-                {profile.capabilities.map((id) => {
-                  const cap = WORKSPACE_CAPABILITIES[id];
-                  return (
-                    <div className="ws-cap" key={id}>
-                      <div className="ws-cap-head">
-                        <strong>{cap.label}</strong>
-                        <span className={`ws-badge ws-badge-${cap.state}`}>{CAPABILITY_STATE_LABEL[cap.state]}</span>
-                      </div>
-                      <div className="ws-meta">{cap.summary}</div>
-                      <div className="ws-meta">实现：{cap.provider}</div>
-                      {cap.condition && <div className="ws-meta">条件：{cap.condition}</div>}
-                      {cap.fallback && cap.state !== "available" && (
-                        <div className="ws-meta" data-tone="warn">降级：{cap.fallback}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </CollapsibleSection>
-          </section>
-
-          {/* 成员与权限：本机单用户是事实，角色/权限矩阵未接入，不摆演示成员。 */}
-          <section className="ws-card ws-settings-members" aria-label="成员与权限">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>成员与权限</h3>
-                <span className="ws-meta">本机单用户项目；成员邀请与角色权限依赖账号体系。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">单用户</span>
-            </header>
-            <div className="ws-settings-member-table" role="table" aria-label="项目成员与权限">
-              <div className="ws-settings-member-head" role="row" aria-hidden="true">
-                <span>成员</span>
-                <span>角色</span>
-                <span>主要职责</span>
-                <span>权限范围</span>
-              </div>
-              <div className="ws-settings-member-row" role="row">
-                <span className="ws-settings-member-name">
-                  <span className="ws-settings-member-avatar" aria-hidden="true">我</span>
-                  <strong>我（项目负责人）</strong>
-                </span>
-                <span><span className="ws-badge ws-badge-available">负责人</span></span>
-                <span className="ws-meta">项目规划、事项拆分、验收结论</span>
-                <span className="ws-meta">管理 / 编辑</span>
-              </div>
-              <div className="ws-settings-member-row" data-muted="true" role="row">
-                <span className="ws-settings-member-name">
-                  <span className="ws-settings-member-avatar" aria-hidden="true">—</span>
-                  <strong>其他成员</strong>
-                </span>
-                <span><span className="ws-badge ws-badge-soft">未接入</span></span>
-                <span className="ws-meta">没有账号体系与成员接口，多角色分工不在本页伪造。</span>
-                <span className="ws-meta">未接入</span>
-              </div>
-            </div>
-          </section>
-          </div>
-
-          <div className="ws-settings-col">
-          {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
-          <section className="ws-card ws-settings-repos" aria-label="仓库与目录配置">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>仓库与目录配置</h3>
-                <span className="ws-meta">Git 探测、构建台账与开发工作台都使用这里的根目录。</span>
-              </div>
-              <div className="ws-settings-repo-actions">
-                <button type="button" className="ws-btn" disabled data-tip="添加仓库需要 dev_project 写接口，本轮未接入">
-                  添加仓库
-                </button>
-                <button type="button" className="ws-btn" disabled data-tip="Worktree 清单需要新的只读接口，本轮未接入">
-                  管理 Worktree
-                </button>
-              </div>
-            </header>
-            {devProjects.length === 0 ? (
-              <div className="ws-meta">还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。</div>
-            ) : (
-              <div className="ws-settings-repo-list">
-                {devProjects.map((repo) => (
-                  <div className="ws-settings-repo-row" key={repo.id}>
-                    <span className="ws-settings-repo-icon" aria-hidden="true">{repo.name.slice(0, 1).toUpperCase()}</span>
-                    <div className="ws-settings-repo-copy">
-                      <strong>
-                        {repo.name}
-                        {repo.id === project.devProjectId ? <span className="ws-meta">（已关联）</span> : null}
-                      </strong>
-                      <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>{repo.rootPath}</span>
-                    </div>
-                    <span className="ws-settings-repo-branch" data-tip="分支与领先/落后需要新的只读接口，本轮未接入">
-                      <GitBranch size={12} aria-hidden="true" /> 分支未读取
-                    </span>
-                    <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
-                      {repo.exists ? "已连接" : "目录失效"}
-                    </span>
-                    <button
-                      type="button"
-                      className="ws-btn ws-settings-inline-btn"
-                      disabled={!repo.exists}
-                      onClick={() => void openFolder(repo.rootPath)}
-                    >
-                      <FolderOpen size={12} /> 打开目录
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="ws-meta">分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。</div>
-          </section>
-
-          {/* 工作空间配置：原型五项都需要独立设置键，本轮不新增契约，只如实标归属。 */}
-          <section className="ws-card ws-settings-workspace" aria-label="工作空间配置">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>工作空间配置</h3>
-                <span className="ws-meta">这五项没有项目级设置键；由全局「设置」统一维护，本页只说明归属。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">只读</span>
-            </header>
-            <div className="ws-settings-config-list">
-              {[
-                ["自动关联 Git 分支", "按当前分支自动标记开发事项与构建记录", "未接入"],
-                ["构建产物存放目录", "台账只登记路径与校验值，不复制产物", "未接入"],
-                ["测试报告存放目录", "检查记录引用台账 task check 的结果", "未接入"],
-                ["最大构建记录保留", "保留策略与清理在全局设置里维护", "全局设置"],
-                ["任务与开发事项联动", "关联任务与开发事项是两种对象，不互相替代", "未接入"],
-              ].map(([label, desc, state]) => (
-                <div className="ws-settings-config-row" key={label}>
-                  <span className="ws-settings-config-label">{label}</span>
-                  <span className="ws-meta">{desc}</span>
-                  <span className="ws-badge ws-badge-soft">{state}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
-          <section className="ws-card ws-settings-security" aria-label="数据与安全">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>数据与安全</h3>
-                <span className="ws-meta">工作空间只读消费数据；备份、剪贴板过滤等开关在全局「设置」维护。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">本机存储</span>
-            </header>
-            <div className="ws-settings-security-list">
-              {[
-                ["项目数据", "事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。", "本机"],
-                ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
-                ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
-                ["备份与保留", "自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。", "全局设置"],
-              ].map(([label, desc, state]) => (
-                <div className="ws-settings-security-row" key={label}>
-                  <span className="ws-settings-security-label">{label}</span>
-                  <span className="ws-meta">{desc}</span>
-                  <span className="ws-badge ws-badge-soft">{state}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <ProjectResourcesCard
-            projectId={selectedId}
-            archived={project.status === "archived"}
-            onNotice={(message, kind) =>
-              onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
-            }
-          />
-
-          <section className="ws-card ws-settings-danger" aria-label="项目管理">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>项目管理</h3>
-                <span className="ws-meta">归档或删除项目，建议在项目完成或不再维护时使用。</span>
-              </div>
-            </header>
-            <div className="ws-settings-danger-grid">
-              <div className="ws-settings-danger-item">
-                <span className="ws-settings-danger-icon" aria-hidden="true"><FolderKanban size={17} /></span>
-                <div className="ws-settings-danger-copy">
-                  <strong>归档项目</strong>
-                  <p>将项目标记为已归档，停止日常维护，但保留全部数据，可随时恢复。</p>
-                </div>
-                <button type="button" className="ws-btn" disabled={busy} onClick={() => void archiveToggle()}>
-                  <FolderKanban size={12} />
-                  {project.status === "archived" ? "恢复为进行中" : "归档项目"}
-                </button>
-              </div>
-              <div className="ws-settings-danger-item" data-tone="danger">
-                <span className="ws-settings-danger-icon" aria-hidden="true"><Trash2 size={17} /></span>
-                <div className="ws-settings-danger-copy">
-                  <strong>删除项目</strong>
-                  <p>永久删除项目及其配置；不影响已关联资源的原始文件，但此操作不可恢复。</p>
-                </div>
-                {!confirmDelete ? (
-                  <button type="button" className="ws-btn ws-btn-danger" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={12} /> 删除项目
-                  </button>
-                ) : (
-                  <div className="ws-confirm" role="alertdialog" aria-label="确认删除项目">
-                    <AlertCircle size={14} />
-                    <span>删除后不可恢复；项目下的事项、任务关联与各专业模块数据将一并删除。</span>
-                    <button type="button" className="ws-btn ws-btn-danger" disabled={busy} onClick={() => void deleteProject()}>
-                      确认删除
-                    </button>
-                    <button type="button" className="ws-btn" onClick={() => setConfirmDelete(false)}>取消</button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-          </div>
-        </div>
+      {activeModule === "settings" && project && (
+        <ProjectSettingsPanel
+          key={project.id}
+          project={project}
+          archived={archived}
+          profile={profile}
+          devProjects={devProjects}
+          onNotice={onNotice}
+          onProjectsChanged={onProjectsChanged}
+          onSelectProject={onSelectProject}
+          onRefreshDevProjects={onRefreshDevProjects}
+          onReloadContext={() => context.reload()}
+          isCurrentProject={() => selectedIdRef.current === project.id}
+          openFolder={openFolder}
+        />
       )}
       {/* P1：右侧上下文栏按当前模块投送专业信息（Portal 到外壳详情宿主）。
           只呈现真实可算出的字段；统计未就绪/失败时如实说明，不补占位数字。
