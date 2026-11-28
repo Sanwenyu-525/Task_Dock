@@ -515,3 +515,860 @@ use serde_json::json;
             std::fs::remove_dir_all(dir).ok();
         }
     }
+
+    // ---------- W6 补充测试防线：DTO 线契约 / requestId 冲突 / 分页 clamp / 预算边界 / 快照派生字段 ----------
+
+    fn assert_no_snake_case_keys(value: &serde_json::Value) {
+        let obj = value
+            .as_object()
+            .expect("DTO 序列化后顶层应为 JSON 对象");
+        for key in obj.keys() {
+            assert!(!key.contains('_'), "出现 snake_case 键: {key}");
+        }
+    }
+
+    fn assert_json_round_trip_stable<T>(original: &T)
+    where
+        T: serde::Serialize + serde::de::DeserializeOwned,
+    {
+        let value = serde_json::to_value(original).expect("序列化原始 DTO");
+        let back: T = serde_json::from_value(value.clone()).expect("JSON 反序列化往返");
+        let value_back = serde_json::to_value(&back).expect("序列化往返后的 DTO");
+        assert_eq!(value, value_back, "JSON 往返后值发生漂移");
+    }
+
+    fn budget_handoff_input(
+        project_id: &str,
+        object_id: &str,
+        object_revision: i64,
+        task_id: &str,
+        design_id: &str,
+        budget: Option<i64>,
+        request_id: &str,
+    ) -> GameHandoffCreateInput {
+        let mut input = handoff_input(project_id, object_revision, task_id, design_id, request_id);
+        input.object_id = object_id.to_string();
+        input.context_budget = budget;
+        input
+    }
+
+    #[test]
+    fn dto_handoff_create_input_json_contract() {
+        let input = GameHandoffCreateInput {
+            project_id: "p-1".to_string(),
+            object_id: "o-1".to_string(),
+            object_revision: 3,
+            task_item_id: "t-1".to_string(),
+            design_version_id: Some("dv-1".to_string()),
+            target_agent_id: Some("agent:game-dev".to_string()),
+            summary: "把闪避参数接入运行时".to_string(),
+            goals: vec!["接入无敌帧".to_string()],
+            non_goals: vec!["不改动画资源".to_string()],
+            allowed_scope: vec!["src/combat/dodge.rs".to_string()],
+            authorized_ref_ids: Vec::new(),
+            acceptance_criteria: vec!["无敌帧窗口与设计一致".to_string()],
+            forbidden_actions: vec!["不得执行引擎".to_string()],
+            context_budget: Some(4000),
+            request_id: "req-create-1".to_string(),
+            created_by: Some("local".to_string()),
+        };
+        let value = serde_json::to_value(&input).expect("序列化创建输入");
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in [
+            "projectId",
+            "objectId",
+            "objectRevision",
+            "taskItemId",
+            "designVersionId",
+            "targetAgentId",
+            "nonGoals",
+            "allowedScope",
+            "authorizedRefIds",
+            "acceptanceCriteria",
+            "forbiddenActions",
+            "contextBudget",
+            "requestId",
+            "createdBy",
+        ] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("objectRevision"), Some(&json!(3)));
+        assert_eq!(obj.get("designVersionId"), Some(&json!("dv-1")));
+        assert_eq!(obj.get("contextBudget"), Some(&json!(4000)));
+        assert_eq!(obj.get("requestId"), Some(&json!("req-create-1")));
+
+        // Option 字段为 None 时序列化为 null，而不是被省略。
+        let null_input = GameHandoffCreateInput {
+            design_version_id: None,
+            target_agent_id: None,
+            context_budget: None,
+            created_by: None,
+            ..input.clone()
+        };
+        let null_value = serde_json::to_value(&null_input).unwrap();
+        let null_obj = null_value.as_object().unwrap();
+        for key in ["designVersionId", "targetAgentId", "contextBudget", "createdBy"] {
+            assert_eq!(
+                null_obj.get(key),
+                Some(&serde_json::Value::Null),
+                "{key} 应为 null"
+            );
+        }
+
+        // 缺省 #[serde(default)] 字段时回填默认值。
+        let minimal = json!({
+            "projectId": "p-1",
+            "objectId": "o-1",
+            "objectRevision": 3,
+            "taskItemId": "t-1",
+            "summary": "最小输入",
+            "requestId": "req-minimal-1"
+        });
+        let back: GameHandoffCreateInput =
+            serde_json::from_value(minimal).expect("反序列化最小输入");
+        assert_eq!(back.goals, Vec::<String>::new());
+        assert_eq!(back.non_goals, Vec::<String>::new());
+        assert_eq!(back.allowed_scope, Vec::<String>::new());
+        assert_eq!(back.authorized_ref_ids, Vec::<String>::new());
+        assert_eq!(back.acceptance_criteria, Vec::<String>::new());
+        assert_eq!(back.forbidden_actions, Vec::<String>::new());
+        assert_eq!(back.created_by, None);
+        assert_eq!(back.design_version_id, None);
+        assert_eq!(back.target_agent_id, None);
+        assert_eq!(back.context_budget, None);
+
+        assert_json_round_trip_stable(&input);
+    }
+
+    #[test]
+    fn dto_handoff_cancel_input_json_contract() {
+        let input = GameHandoffCancelInput {
+            project_id: "p-1".to_string(),
+            handoff_id: "h-1".to_string(),
+            expected_revision: 2,
+            reason: "需求改走另一分支".to_string(),
+        };
+        let value = serde_json::to_value(&input).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in ["projectId", "handoffId", "expectedRevision", "reason"] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("expectedRevision"), Some(&json!(2)));
+        assert_eq!(obj.get("handoffId"), Some(&json!("h-1")));
+        assert_json_round_trip_stable(&input);
+    }
+
+    #[test]
+    fn dto_delivery_create_input_json_contract() {
+        let input = GameDeliveryCreateInput {
+            project_id: "p-1".to_string(),
+            handoff_id: "h-1".to_string(),
+            expected_handoff_revision: 2,
+            result: "completed".to_string(),
+            summary: "已完成闪避运行时接入".to_string(),
+            completed_items: vec!["无敌帧窗口".to_string()],
+            changed_files: vec!["src/combat/dodge.rs".to_string()],
+            commit_refs: vec!["abc1234".to_string()],
+            test_commands: vec!["cargo test dodge".to_string()],
+            test_results: vec!["12 passed".to_string()],
+            evidence: vec!["tmp/acceptance/w6.log".to_string()],
+            unverified_scope: "无".to_string(),
+            deviations: String::new(),
+            risks: String::new(),
+            rollback_plan: "回滚提交 abc1234".to_string(),
+            submitted_by: "agent:game-dev".to_string(),
+            request_id: "rep-create-1".to_string(),
+        };
+        let value = serde_json::to_value(&input).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in [
+            "projectId",
+            "handoffId",
+            "expectedHandoffRevision",
+            "completedItems",
+            "changedFiles",
+            "commitRefs",
+            "testCommands",
+            "testResults",
+            "evidence",
+            "unverifiedScope",
+            "deviations",
+            "risks",
+            "rollbackPlan",
+            "submittedBy",
+            "requestId",
+        ] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("expectedHandoffRevision"), Some(&json!(2)));
+        assert_eq!(obj.get("unverifiedScope"), Some(&json!("无")));
+        assert_eq!(obj.get("requestId"), Some(&json!("rep-create-1")));
+
+        let minimal = json!({
+            "projectId": "p-1",
+            "handoffId": "h-1",
+            "expectedHandoffRevision": 2,
+            "result": "completed",
+            "summary": "最小回执",
+            "submittedBy": "agent:game-dev",
+            "requestId": "rep-minimal-1"
+        });
+        let back: GameDeliveryCreateInput =
+            serde_json::from_value(minimal).expect("反序列化最小回执输入");
+        assert_eq!(back.completed_items, Vec::<String>::new());
+        assert_eq!(back.changed_files, Vec::<String>::new());
+        assert_eq!(back.commit_refs, Vec::<String>::new());
+        assert_eq!(back.test_commands, Vec::<String>::new());
+        assert_eq!(back.test_results, Vec::<String>::new());
+        assert_eq!(back.evidence, Vec::<String>::new());
+        assert_eq!(back.unverified_scope, String::new());
+        assert_eq!(back.deviations, String::new());
+        assert_eq!(back.risks, String::new());
+        assert_eq!(back.rollback_plan, String::new());
+
+        assert_json_round_trip_stable(&input);
+    }
+
+    #[test]
+    fn dto_delivery_verify_input_json_contract() {
+        let input = GameDeliveryVerifyInput {
+            project_id: "p-1".to_string(),
+            report_id: "r-1".to_string(),
+            expected_handoff_revision: 3,
+            outcome: "verified".to_string(),
+            note: "已独立复跑并核对证据".to_string(),
+            verified_by: "本地验收人".to_string(),
+            request_id: "verify-create-1".to_string(),
+        };
+        let value = serde_json::to_value(&input).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in [
+            "projectId",
+            "reportId",
+            "expectedHandoffRevision",
+            "outcome",
+            "note",
+            "verifiedBy",
+            "requestId",
+        ] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("expectedHandoffRevision"), Some(&json!(3)));
+        assert_eq!(obj.get("verifiedBy"), Some(&json!("本地验收人")));
+        assert_json_round_trip_stable(&input);
+    }
+
+    #[test]
+    fn dto_authorized_ref_output_json_contract() {
+        let r = GameHandoffAuthorizedRef {
+            link_id: "link-1".to_string(),
+            asset_id: "asset-1".to_string(),
+            kind: "script".to_string(),
+            name: "战斗脚本".to_string(),
+            role: "impl:combat".to_string(),
+            relative_path: "src/combat/dodge.rs".to_string(),
+            note: "主路径".to_string(),
+        };
+        let value = serde_json::to_value(&r).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in ["linkId", "assetId", "kind", "name", "role", "relativePath", "note"] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("relativePath"), Some(&json!("src/combat/dodge.rs")));
+        assert_eq!(obj.get("linkId"), Some(&json!("link-1")));
+        assert_json_round_trip_stable(&r);
+    }
+
+    #[test]
+    fn dto_handoff_output_json_contract() {
+        let handoff = GameHandoff {
+            id: "h-1".to_string(),
+            project_id: "p-1".to_string(),
+            object_id: "o-1".to_string(),
+            object_name: "闪避机制".to_string(),
+            object_type: "mechanic".to_string(),
+            object_revision: 3,
+            object_current_revision: 3,
+            object_archived: false,
+            object_revision_stale: false,
+            design_version_id: None,
+            design_version_no: None,
+            task_item_id: None,
+            task_title: None,
+            task_item_exists: false,
+            target_agent_id: "agent:game-dev".to_string(),
+            status: "ready".to_string(),
+            summary: "交接摘要".to_string(),
+            goals: vec!["接入无敌帧".to_string()],
+            non_goals: Vec::new(),
+            allowed_scope: Vec::new(),
+            authorized_refs: Vec::new(),
+            acceptance_criteria: vec!["窗口与设计一致".to_string()],
+            forbidden_actions: Vec::new(),
+            context_budget: 4000,
+            context_snapshot: json!({"relations": []}),
+            request_id: "req-out-1".to_string(),
+            created_by: "local".to_string(),
+            revision: 1,
+            cancelled_at: None,
+            cancel_reason: String::new(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            report_count: 0,
+            latest_report_id: None,
+            latest_report_result: None,
+            latest_verification_outcome: None,
+        };
+        let value = serde_json::to_value(&handoff).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in [
+            "objectRevision",
+            "objectCurrentRevision",
+            "objectArchived",
+            "objectRevisionStale",
+            "designVersionNo",
+            "taskItemExists",
+            "targetAgentId",
+            "allowedScope",
+            "authorizedRefs",
+            "acceptanceCriteria",
+            "forbiddenActions",
+            "contextBudget",
+            "contextSnapshot",
+            "requestId",
+            "createdBy",
+            "cancelledAt",
+            "cancelReason",
+            "reportCount",
+            "latestReportId",
+            "latestReportResult",
+            "latestVerificationOutcome",
+        ] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("objectRevision"), Some(&json!(3)));
+        assert_eq!(obj.get("reportCount"), Some(&json!(0)));
+        for null_key in [
+            "designVersionId",
+            "designVersionNo",
+            "taskItemId",
+            "taskTitle",
+            "cancelledAt",
+            "latestReportId",
+            "latestReportResult",
+            "latestVerificationOutcome",
+        ] {
+            assert_eq!(
+                obj.get(null_key),
+                Some(&serde_json::Value::Null),
+                "{null_key} 应为 null"
+            );
+        }
+        assert_json_round_trip_stable(&handoff);
+    }
+
+    #[test]
+    fn dto_delivery_report_output_json_contract() {
+        let report = GameDeliveryReport {
+            id: "r-1".to_string(),
+            project_id: "p-1".to_string(),
+            handoff_id: "h-1".to_string(),
+            object_id: "o-1".to_string(),
+            base_object_revision: 3,
+            design_version_id: None,
+            result: "completed".to_string(),
+            summary: "回执摘要".to_string(),
+            completed_items: vec!["无敌帧窗口".to_string()],
+            changed_files: Vec::new(),
+            commit_refs: Vec::new(),
+            test_commands: Vec::new(),
+            test_results: Vec::new(),
+            evidence: Vec::new(),
+            unverified_scope: "无".to_string(),
+            deviations: String::new(),
+            risks: String::new(),
+            rollback_plan: String::new(),
+            submitted_by: "agent:game-dev".to_string(),
+            source: "reported".to_string(),
+            request_id: "rep-out-1".to_string(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            verification_id: None,
+            verification_outcome: None,
+            verification_note: None,
+            verified_by: None,
+            verified_at: None,
+        };
+        let value = serde_json::to_value(&report).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in [
+            "baseObjectRevision",
+            "designVersionId",
+            "completedItems",
+            "changedFiles",
+            "commitRefs",
+            "testCommands",
+            "testResults",
+            "unverifiedScope",
+            "rollbackPlan",
+            "submittedBy",
+            "requestId",
+            "verificationId",
+            "verificationOutcome",
+            "verificationNote",
+            "verifiedBy",
+            "verifiedAt",
+        ] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("baseObjectRevision"), Some(&json!(3)));
+        assert_eq!(obj.get("unverifiedScope"), Some(&json!("无")));
+        for null_key in [
+            "designVersionId",
+            "verificationId",
+            "verificationOutcome",
+            "verificationNote",
+            "verifiedBy",
+            "verifiedAt",
+        ] {
+            assert_eq!(
+                obj.get(null_key),
+                Some(&serde_json::Value::Null),
+                "{null_key} 应为 null"
+            );
+        }
+        assert_json_round_trip_stable(&report);
+    }
+
+    #[test]
+    fn dto_delivery_verification_output_json_contract() {
+        let verification = GameDeliveryVerification {
+            id: "v-1".to_string(),
+            project_id: "p-1".to_string(),
+            report_id: "r-1".to_string(),
+            handoff_id: "h-1".to_string(),
+            outcome: "verified".to_string(),
+            note: "独立核验通过".to_string(),
+            verified_by: "本地验收人".to_string(),
+            request_id: "verify-out-1".to_string(),
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+        };
+        let value = serde_json::to_value(&verification).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in ["reportId", "handoffId", "verifiedBy", "requestId", "outcome", "note"] {
+            assert!(obj.contains_key(key), "缺少 camelCase 键 {key}");
+        }
+        assert_eq!(obj.get("reportId"), Some(&json!("r-1")));
+        assert_eq!(obj.get("verifiedBy"), Some(&json!("本地验收人")));
+        assert_json_round_trip_stable(&verification);
+    }
+
+    #[test]
+    fn dto_overview_output_json_contract() {
+        let overview = GameHandoffOverview {
+            handoffs: Vec::new(),
+            reports: Vec::new(),
+            verifications: Vec::new(),
+            total: 0,
+            offset: 0,
+            limit: 50,
+        };
+        let value = serde_json::to_value(&overview).unwrap();
+        assert_no_snake_case_keys(&value);
+        let obj = value.as_object().unwrap();
+        for key in ["handoffs", "reports", "verifications", "total", "offset", "limit"] {
+            assert!(obj.contains_key(key), "缺少键 {key}");
+        }
+        assert_eq!(obj.get("total"), Some(&json!(0)));
+        assert_eq!(obj.get("offset"), Some(&json!(0)));
+        assert_eq!(obj.get("limit"), Some(&json!(50)));
+        assert!(obj.get("handoffs").unwrap().is_array());
+        assert!(obj.get("reports").unwrap().is_array());
+        assert!(obj.get("verifications").unwrap().is_array());
+        assert_json_round_trip_stable(&overview);
+    }
+
+    #[test]
+    fn create_request_id_conflict_does_not_write_second_handoff() {
+        let db = memdb();
+        let project = make_project(&db, "W6 冲突-装配");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+        let mut input = handoff_input(
+            &project.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            "req-conflict-create",
+        );
+        input.object_id = object.id.clone();
+        let first = game_content_handoff_create_impl(&db, input.clone()).unwrap();
+        assert_eq!(first.status, "ready");
+
+        // 同 requestId、不同内容 → Conflict；事务内不得写入第二条交接。
+        let mut changed = input.clone();
+        changed.summary = "另一套交接摘要".to_string();
+        let err = game_content_handoff_create_impl(&db, changed).unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+
+        let overview =
+            game_content_handoff_overview_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(overview.total, 1, "冲突提交不应新增交接");
+        assert_eq!(overview.handoffs.len(), 1);
+        assert_eq!(overview.handoffs[0].id, first.id);
+        assert_eq!(overview.handoffs[0].summary, input.summary);
+        assert_eq!(overview.handoffs[0].status, "ready");
+
+        // 同 requestId 同内容重放仍幂等返回同一交接。
+        let replay = game_content_handoff_create_impl(&db, input.clone()).unwrap();
+        assert_eq!(replay.id, first.id);
+    }
+
+    #[test]
+    fn delivery_request_id_conflict_does_not_write_second_report() {
+        let db = memdb();
+        let project = make_project(&db, "W6 冲突-回执");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+        let handoff = create_handoff(
+            &db,
+            &project.id,
+            &object.id,
+            &item.id,
+            &design.id,
+            "handoff-conflict-delivery",
+        );
+        let first = game_content_delivery_create_impl(
+            &db,
+            delivery_input(&project.id, &handoff, "rep-conflict-1"),
+        )
+        .unwrap();
+        let handoff = db
+            .with_read(|conn| load_handoff(conn, &project.id, &handoff.id))
+            .unwrap();
+        assert_eq!(handoff.status, "delivered");
+        assert_eq!(handoff.revision, 2);
+
+        // 同 requestId、不同回执内容 → Conflict；不得写入第二条回执。
+        let mut changed = delivery_input(&project.id, &handoff, "rep-conflict-1");
+        changed.summary = "另一版回执摘要".to_string();
+        let err = game_content_delivery_create_impl(&db, changed).unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+
+        let overview =
+            game_content_handoff_overview_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(overview.reports.len(), 1, "冲突提交不应新增回执");
+        assert_eq!(overview.reports[0].id, first.id);
+        assert_eq!(overview.reports[0].summary, first.summary);
+        let handoff = db
+            .with_read(|conn| load_handoff(conn, &project.id, &handoff.id))
+            .unwrap();
+        assert_eq!(handoff.status, "delivered");
+        assert_eq!(handoff.revision, 2);
+
+        // 同 requestId 同内容重放仍幂等返回同一回执。
+        let replay = game_content_delivery_create_impl(&db, delivery_input(
+            &project.id,
+            &handoff,
+            "rep-conflict-1",
+        ))
+        .unwrap();
+        assert_eq!(replay.id, first.id);
+    }
+
+    #[test]
+    fn verify_request_id_conflict_does_not_write_second_verification() {
+        let db = memdb();
+        let project = make_project(&db, "W6 冲突-核验");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+        let handoff = create_handoff(
+            &db,
+            &project.id,
+            &object.id,
+            &item.id,
+            &design.id,
+            "handoff-conflict-verify",
+        );
+        let report = game_content_delivery_create_impl(
+            &db,
+            delivery_input(&project.id, &handoff, "rep-verify-1"),
+        )
+        .unwrap();
+        let verify_input = GameDeliveryVerifyInput {
+            project_id: project.id.clone(),
+            report_id: report.id.clone(),
+            expected_handoff_revision: 2,
+            outcome: "verified".to_string(),
+            note: "独立核验通过".to_string(),
+            verified_by: "本地验收人".to_string(),
+            request_id: "verify-conflict-1".to_string(),
+        };
+        let first = game_content_delivery_verify_impl(&db, verify_input.clone()).unwrap();
+        let handoff = db
+            .with_read(|conn| load_handoff(conn, &project.id, &handoff.id))
+            .unwrap();
+        assert_eq!(handoff.status, "verified");
+        assert_eq!(handoff.revision, 3);
+
+        // 同 requestId、不同核验内容 → Conflict；不得写入第二条核验记录。
+        let mut changed = verify_input.clone();
+        changed.note = "另一版核验说明".to_string();
+        let err = game_content_delivery_verify_impl(&db, changed).unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+
+        let overview =
+            game_content_handoff_overview_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(overview.verifications.len(), 1, "冲突提交不应新增核验");
+        assert_eq!(overview.verifications[0].id, first.id);
+        assert_eq!(overview.verifications[0].note, first.note);
+        let handoff = db
+            .with_read(|conn| load_handoff(conn, &project.id, &handoff.id))
+            .unwrap();
+        assert_eq!(handoff.status, "verified");
+        assert_eq!(handoff.revision, 3);
+
+        // 同 requestId 同内容重放仍幂等返回同一核验记录。
+        let replay = game_content_delivery_verify_impl(&db, verify_input).unwrap();
+        assert_eq!(replay.id, first.id);
+    }
+
+    #[test]
+    fn overview_limit_and_offset_are_clamped_to_valid_range() {
+        let db = memdb();
+        let project = make_project(&db, "W6 分页项目");
+        let object = make_object(&db, &project.id);
+
+        let cases: [(Option<i64>, Option<i64>, i64, i64); 5] = [
+            (Some(0), None, 1, 0),
+            (Some(-5), None, 1, 0),
+            (Some(201), None, 200, 0),
+            (None, None, 50, 0),
+            (Some(10), Some(-3), 10, 0),
+        ];
+        for (limit, offset, expected_limit, expected_offset) in cases {
+            let overview = game_content_handoff_overview_impl(
+                &db,
+                &project.id,
+                &object.id,
+                limit,
+                offset,
+            )
+            .unwrap();
+            assert_eq!(
+                overview.limit, expected_limit,
+                "limit={limit:?} offset={offset:?} 生效 limit 应为 {expected_limit}"
+            );
+            assert_eq!(
+                overview.offset, expected_offset,
+                "limit={limit:?} offset={offset:?} 生效 offset 应为 {expected_offset}"
+            );
+        }
+    }
+
+    #[test]
+    fn context_budget_rejects_out_of_range_and_accepts_boundaries() {
+        let db = memdb();
+        let project = make_project(&db, "W6 预算项目");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+
+        // 区间外：999 与 30001 被拒，且不落库。
+        let below = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            Some(999),
+            "budget-below",
+        );
+        let err = game_content_handoff_create_impl(&db, below).unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+
+        let above = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            Some(30001),
+            "budget-above",
+        );
+        let err = game_content_handoff_create_impl(&db, above).unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+
+        let overview =
+            game_content_handoff_overview_impl(&db, &project.id, &object.id, None, None).unwrap();
+        assert_eq!(overview.total, 0, "预算非法的交接不应写入");
+
+        // 边界值 1000 / 30000 被接受，且读回的 budget 与提交一致。
+        let low = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            Some(1000),
+            "budget-low",
+        );
+        let low_handoff = game_content_handoff_create_impl(&db, low).unwrap();
+        assert_eq!(low_handoff.context_budget, 1000);
+
+        let high = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            Some(30000),
+            "budget-high",
+        );
+        let high_handoff = game_content_handoff_create_impl(&db, high).unwrap();
+        assert_eq!(high_handoff.context_budget, 30000);
+
+        // 缺省 budget 走应用默认 8000。
+        let default = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            None,
+            "budget-default",
+        );
+        let default_handoff = game_content_handoff_create_impl(&db, default).unwrap();
+        assert_eq!(default_handoff.context_budget, 8000);
+    }
+
+    #[test]
+    fn snapshot_derived_fields_have_expected_shape() {
+        let db = memdb();
+        let project = make_project(&db, "W6 快照项目");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+        let handoff = create_handoff(
+            &db,
+            &project.id,
+            &object.id,
+            &item.id,
+            &design.id,
+            "handoff-snapshot-shape",
+        );
+        let snapshot = &handoff.context_snapshot;
+
+        let relations = snapshot
+            .get("relations")
+            .expect("快照应包含 relations 顶层数组");
+        assert!(relations.is_array(), "relations 应为数组");
+
+        let counts = snapshot.get("counts").expect("快照应包含 counts 对象");
+        let total_relations = counts.get("relations").expect("counts.relations");
+        let returned = counts.get("returnedRelations").expect("counts.returnedRelations");
+        let test_cases = counts.get("activeTestCases").expect("counts.activeTestCases");
+        let impl_refs = counts.get("implementationRefs").expect("counts.implementationRefs");
+        assert!(total_relations.is_i64(), "counts.relations 应为数值");
+        assert!(returned.is_i64(), "counts.returnedRelations 应为数值");
+        assert!(test_cases.is_i64(), "counts.activeTestCases 应为数值");
+        assert!(impl_refs.is_i64(), "counts.implementationRefs 应为数值");
+        assert_eq!(
+            returned.as_i64().expect("returnedRelations 应为数值"),
+            relations.as_array().unwrap().len() as i64,
+            "returnedRelations 应等于 relations 数组长度"
+        );
+
+        let truncated = snapshot.get("truncated").expect("快照应包含 truncated 对象");
+        let truncated_relations = truncated.get("relations").expect("truncated.relations");
+        assert!(truncated_relations.is_boolean(), "truncated.relations 应为布尔");
+        assert!(
+            truncated.get("notes").expect("truncated.notes").is_array(),
+            "truncated.notes 应为数组"
+        );
+    }
+
+    #[test]
+    fn snapshot_marks_relations_truncated_when_edges_exceed_budget_limit() {
+        let db = memdb();
+        let project = make_project(&db, "W6 快照截断项目");
+        let object = make_object(&db, &project.id);
+        let item = make_item(&db, &project.id);
+        let design = make_design(&db, &project.id, &object.id);
+
+        // 构造 5 条一跳关系；budget=1000 时 relation_limit = clamp(1000/500, 4, 40) = 4。
+        let mut targets = Vec::new();
+        for index in 1..=5 {
+            let target = game_content_save_impl(
+                &db,
+                GameContentSaveInput {
+                    project_id: project.id.clone(),
+                    object_type: "mechanic".to_string(),
+                    name: format!("关联目标 {index}"),
+                    summary: Some("快照截断夹具".to_string()),
+                    ..Default::default()
+                },
+            )
+            .expect("创建关系目标对象");
+            targets.push(target);
+        }
+        db.with_transaction(|conn| {
+            for target in &targets {
+                conn.execute(
+                    "INSERT INTO game_content_edges
+                       (id, project_id, source_object_id, target_object_id, relation_type,
+                        note, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 'depends_on', '', ?5, ?5)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        project.id,
+                        object.id,
+                        target.id,
+                        "2026-01-01T00:00:00Z"
+                    ],
+                )?;
+            }
+            Ok(())
+        })
+        .expect("写入夹具关系");
+
+        // budget=1000 时 relation_limit = clamp(1000/500, 4, 40) = 4，5 条关系超过上限。
+        let truncate_input = budget_handoff_input(
+            &project.id,
+            &object.id,
+            object.revision,
+            &item.id,
+            &design.id,
+            Some(1000),
+            "handoff-snapshot-truncated",
+        );
+        let handoff = game_content_handoff_create_impl(&db, truncate_input).unwrap();
+        let snapshot = &handoff.context_snapshot;
+        let counts = snapshot.get("counts").expect("counts 对象");
+        let relations_total = counts
+            .get("relations")
+            .and_then(|v| v.as_i64())
+            .expect("counts.relations 数值");
+        let returned = counts
+            .get("returnedRelations")
+            .and_then(|v| v.as_i64())
+            .expect("counts.returnedRelations 数值");
+        assert_eq!(relations_total, 5);
+        assert_eq!(returned, 4, "LIMIT 4 条关系被返回");
+        let truncated = snapshot
+            .get("truncated")
+            .and_then(|t| t.get("relations"))
+            .and_then(|v| v.as_bool())
+            .expect("truncated.relations 布尔");
+        assert!(truncated, "关系数超过预算上限时 truncated.relations 应为 true");
+    }

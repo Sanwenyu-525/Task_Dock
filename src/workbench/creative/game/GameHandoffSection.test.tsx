@@ -389,4 +389,586 @@ describe("GameHandoffSection", () => {
     expect(screen.queryByRole("button", { name: /新建交接包/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /取消该交接包/ })).toBeNull();
   });
+
+  // ── 新建交接前置校验（GameHandoffSection.tsx:230-247）──────────────
+
+  it("新建交接：摘要为空时拦截，不调用创建 IPC", async () => {
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "闪避可打断受击硬直" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+
+    expect(await screen.findByText("交接摘要不能为空")).toBeTruthy();
+    expect(api.gameContentHandoffCreate).not.toHaveBeenCalled();
+  });
+
+  it("新建交接：未选择交接事项时拦截，不调用创建 IPC", async () => {
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "把闪避动作交给执行 Agent" },
+    });
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "闪避可打断受击硬直" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "交接任务" }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "选择未归档制作事项" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+
+    expect(
+      await screen.findByText("必须选择一个未归档的制作事项作为交接任务"),
+    ).toBeTruthy();
+    expect(api.gameContentHandoffCreate).not.toHaveBeenCalled();
+  });
+
+  it("新建交接：验收标准清空时拦截，不调用创建 IPC", async () => {
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "把闪避动作交给执行 Agent" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+
+    expect(await screen.findByText("交接至少需要 1 条验收标准")).toBeTruthy();
+    expect(api.gameContentHandoffCreate).not.toHaveBeenCalled();
+  });
+
+  it("新建交接：上下文预算低于 1000 或高于 30000 时拦截，不调用创建 IPC", async () => {
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "把闪避动作交给执行 Agent" },
+    });
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "闪避可打断受击硬直" },
+    });
+
+    fireEvent.change(screen.getByLabelText(/上下文预算/), {
+      target: { value: "500" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+    expect(
+      await screen.findByText("上下文预算必须在 1000–30000 之间"),
+    ).toBeTruthy();
+    expect(api.gameContentHandoffCreate).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/上下文预算/), {
+      target: { value: "40000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+    expect(
+      await screen.findByText("上下文预算必须在 1000–30000 之间"),
+    ).toBeTruthy();
+    expect(api.gameContentHandoffCreate).not.toHaveBeenCalled();
+  });
+
+  // ── 回执前置校验（GameHandoffSection.tsx:305-325）─────────────────
+
+  it("回执：摘要为空时拦截，不调用回执 IPC", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.click(screen.getByRole("button", { name: "追加回执" }));
+
+    expect(await screen.findByText("回执摘要不能为空")).toBeTruthy();
+    expect(api.gameContentDeliveryCreate).not.toHaveBeenCalled();
+  });
+
+  it("回执：提交人为空时拦截，不调用回执 IPC", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "补齐证据后重新提交" },
+    });
+    fireEvent.change(screen.getByLabelText("提交人 *"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加回执" }));
+
+    expect(await screen.findByText("提交人不能为空")).toBeTruthy();
+    expect(api.gameContentDeliveryCreate).not.toHaveBeenCalled();
+  });
+
+  it("回执：命令与结果条数不配对时拦截，不调用回执 IPC", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "补齐证据后重新提交" },
+    });
+    fireEvent.change(screen.getByLabelText("测试命令（每行一条）"), {
+      target: { value: "npm run test:dodge\nnpm run test:move" },
+    });
+    fireEvent.change(screen.getByLabelText("逐条测试结果（与命令一一对应）"), {
+      target: { value: "12 passed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加回执" }));
+
+    expect(
+      await screen.findByText("测试命令与测试结果必须逐条对应"),
+    ).toBeTruthy();
+    expect(api.gameContentDeliveryCreate).not.toHaveBeenCalled();
+  });
+
+  // ── 核验与取消前置校验（GameHandoffSection.tsx:363-370、406-408）──
+
+  it("核验：说明为空时拦截，不调用核验 IPC", async () => {
+    const delivered = handoff({
+      status: "delivered",
+      reportCount: 1,
+      latestReportId: "r1",
+      latestReportResult: "completed",
+    });
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([delivered], [report()]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    await screen.findByTestId("handoff-verify-form");
+    fireEvent.click(screen.getByRole("button", { name: "提交核验" }));
+
+    expect(await screen.findByText("核验说明不能为空")).toBeTruthy();
+    expect(api.gameContentDeliveryVerify).not.toHaveBeenCalled();
+  });
+
+  it("核验：核验人为空时拦截，不调用核验 IPC", async () => {
+    const delivered = handoff({
+      status: "delivered",
+      reportCount: 1,
+      latestReportId: "r1",
+      latestReportResult: "completed",
+    });
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([delivered], [report()]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    await screen.findByTestId("handoff-verify-form");
+    fireEvent.change(screen.getByLabelText("核验说明 *"), {
+      target: { value: "复跑通过" },
+    });
+    fireEvent.change(screen.getByLabelText("核验人 *"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "提交核验" }));
+
+    expect(await screen.findByText("核验人不能为空")).toBeTruthy();
+    expect(api.gameContentDeliveryVerify).not.toHaveBeenCalled();
+  });
+
+  it("取消：取消原因为空时拦截，不调用取消 IPC", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /取消该交接包/ }));
+    fireEvent.click(screen.getByRole("button", { name: "确认取消" }));
+
+    expect(await screen.findByText("取消原因不能为空")).toBeTruthy();
+    expect(api.gameContentHandoffCancel).not.toHaveBeenCalled();
+  });
+
+  // ── IPC reject：错误渲染、busy 复位、草稿保留（274-276、352-354、396-398、424-426）─
+
+  it("创建 IPC reject：错误提示渲染、按钮恢复可用、草稿未清空", async () => {
+    api.gameContentHandoffCreate.mockRejectedValue(
+      new Error("交接创建失败：后端不可用"),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "把闪避动作交给执行 Agent" },
+    });
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "闪避可打断受击硬直" },
+    });
+    const submitButton = screen.getByRole("button", { name: "创建交接包" });
+    fireEvent.click(submitButton);
+
+    expect(await screen.findByText(/交接创建失败/)).toBeTruthy();
+    expect(api.gameContentHandoffCreate).toHaveBeenCalledTimes(1);
+    // 失败路径不触发刷新概览
+    expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () => expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(
+      (screen.getByLabelText("交接摘要 *") as HTMLTextAreaElement).value,
+    ).toBe("把闪避动作交给执行 Agent");
+  });
+
+  it("回执 IPC reject：错误提示渲染、按钮恢复可用、草稿未清空", async () => {
+    api.gameContentDeliveryCreate.mockRejectedValue(
+      new Error("回执提交失败：后端不可用"),
+    );
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "回执草稿：闪避已接入" },
+    });
+    const submitButton = screen.getByRole("button", { name: "追加回执" });
+    fireEvent.click(submitButton);
+
+    expect(await screen.findByText(/回执提交失败/)).toBeTruthy();
+    expect(api.gameContentDeliveryCreate).toHaveBeenCalledTimes(1);
+    expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () => expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(
+      (screen.getByLabelText("回执摘要 *") as HTMLTextAreaElement).value,
+    ).toBe("回执草稿：闪避已接入");
+  });
+
+  it("核验 IPC reject：错误提示渲染、按钮恢复可用、草稿未清空", async () => {
+    api.gameContentDeliveryVerify.mockRejectedValue(
+      new Error("核验提交失败：后端不可用"),
+    );
+    const delivered = handoff({
+      status: "delivered",
+      reportCount: 1,
+      latestReportId: "r1",
+      latestReportResult: "completed",
+    });
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([delivered], [report()]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    await screen.findByTestId("handoff-verify-form");
+    fireEvent.change(screen.getByLabelText("核验说明 *"), {
+      target: { value: "核验草稿：复跑通过" },
+    });
+    const submitButton = screen.getByRole("button", { name: "提交核验" });
+    fireEvent.click(submitButton);
+
+    expect(await screen.findByText(/核验提交失败/)).toBeTruthy();
+    expect(api.gameContentDeliveryVerify).toHaveBeenCalledTimes(1);
+    expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () => expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(
+      (screen.getByLabelText("核验说明 *") as HTMLTextAreaElement).value,
+    ).toBe("核验草稿：复跑通过");
+  });
+
+  it("取消 IPC reject：错误提示渲染、按钮恢复可用、原因草稿未清空", async () => {
+    api.gameContentHandoffCancel.mockRejectedValue(
+      new Error("取消交接失败：后端不可用"),
+    );
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /取消该交接包/ }));
+    fireEvent.change(screen.getByLabelText("取消原因 *"), {
+      target: { value: "取消草稿：需求改人工" },
+    });
+    const submitButton = screen.getByRole("button", { name: "确认取消" });
+    fireEvent.click(submitButton);
+
+    expect(await screen.findByText(/取消交接失败/)).toBeTruthy();
+    expect(api.gameContentHandoffCancel).toHaveBeenCalledTimes(1);
+    expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () => expect((submitButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(
+      (screen.getByLabelText("取消原因 *") as HTMLTextAreaElement).value,
+    ).toBe("取消草稿：需求改人工");
+  });
+
+  // ── 草稿生命周期（218-225、281-300、526-532）─────────────────────
+
+  it("新建表单取消后重新打开，字段回到默认值", async () => {
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "临时摘要" },
+    });
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "临时标准" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("handoff-create-form")).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    expect(
+      (screen.getByLabelText("交接摘要 *") as HTMLTextAreaElement).value,
+    ).toBe("");
+    expect(
+      (screen.getByLabelText("验收标准 *（每行一条）") as HTMLTextAreaElement)
+        .value,
+    ).toBe("");
+  });
+
+  it("回执表单填草稿后切换到另一条交接，草稿不残留", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([
+        handoff({ id: "h1", summary: "第一条交接" }),
+        handoff({ id: "h2", summary: "第二条交接" }),
+      ]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "h1 回执草稿" },
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /第二条交接/ }),
+    );
+    expect(screen.queryByTestId("handoff-delivery-form")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    expect(
+      (screen.getByLabelText("回执摘要 *") as HTMLTextAreaElement).value,
+    ).toBe("");
+  });
+
+  it("回执草稿打开后再打开新建交接，回执表单被互斥关闭", async () => {
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "回执草稿：闪避已接入" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /新建交接包/ }));
+    expect(screen.queryByTestId("handoff-delivery-form")).toBeNull();
+    expect(await screen.findByTestId("handoff-create-form")).toBeTruthy();
+  });
+
+  // ── 成功后概览只多刷新一次（268-273、347-351、389-395、418-423）──
+
+  it("创建成功后概览共调用两次，创建表单关闭并出现通知", async () => {
+    api.gameContentHandoffCreate.mockResolvedValue(handoff());
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建交接包/ }));
+    await screen.findByTestId("handoff-create-form");
+    fireEvent.change(screen.getByLabelText("交接摘要 *"), {
+      target: { value: "把闪避动作交给执行 Agent" },
+    });
+    fireEvent.change(screen.getByLabelText("验收标准 *（每行一条）"), {
+      target: { value: "闪避可打断受击硬直" },
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "创建交接包" }));
+
+    await waitFor(() =>
+      expect(api.gameContentHandoffCreate).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByTestId("handoff-create-form")).toBeNull();
+    expect(await screen.findByText(/交接包已创建/)).toBeTruthy();
+  });
+
+  it("回执成功后概览共调用两次，回执表单关闭并出现通知", async () => {
+    api.gameContentDeliveryCreate.mockResolvedValue(null);
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /提交回执/ }));
+    await screen.findByTestId("handoff-delivery-form");
+    fireEvent.change(screen.getByLabelText("回执摘要 *"), {
+      target: { value: "闪避动作已接入" },
+    });
+    fireEvent.change(screen.getByLabelText("测试命令（每行一条）"), {
+      target: { value: "npm run test:dodge" },
+    });
+    fireEvent.change(screen.getByLabelText("逐条测试结果（与命令一一对应）"), {
+      target: { value: "12 passed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加回执" }));
+
+    await waitFor(() =>
+      expect(api.gameContentDeliveryCreate).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByTestId("handoff-delivery-form")).toBeNull();
+    expect(await screen.findByText(/回执已追加/)).toBeTruthy();
+  });
+
+  it("核验成功后概览共调用两次，核验表单关闭并出现通知", async () => {
+    api.gameContentDeliveryVerify.mockResolvedValue({
+      id: "ver-1",
+      projectId: "p1",
+      reportId: "r1",
+      handoffId: "h1",
+      outcome: "verified",
+      note: "复跑通过",
+      verifiedBy: "本地验收人",
+      requestId: "req-verify",
+      createdAt: "2026-11-28T10:30:00+08:00",
+    });
+    const delivered = handoff({
+      status: "delivered",
+      reportCount: 1,
+      latestReportId: "r1",
+      latestReportResult: "completed",
+    });
+    // 第二次刷新返回已核验回执（带 verificationId），核验入口随之隐藏
+    api.gameContentHandoffOverview.mockImplementation(async () => {
+      if (api.gameContentHandoffOverview.mock.calls.length === 1) {
+        return overview([delivered], [report()]);
+      }
+      return overview([
+        delivered,
+      ], [
+        report({
+          verificationId: "v1",
+          verificationOutcome: "verified",
+          verifiedBy: "验收人",
+          verificationNote: "复跑通过",
+        }),
+      ]);
+    });
+    render(<GameHandoffSection {...baseProps} />);
+
+    await screen.findByTestId("handoff-verify-form");
+    fireEvent.change(screen.getByLabelText("核验说明 *"), {
+      target: { value: "复跑通过" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "提交核验" }));
+
+    await waitFor(() =>
+      expect(api.gameContentDeliveryVerify).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByTestId("handoff-verify-form")).toBeNull();
+    expect(await screen.findByText(/回执已核验通过/)).toBeTruthy();
+  });
+
+  it("取消成功后概览共调用两次，取消弹层关闭并出现通知", async () => {
+    api.gameContentHandoffCancel.mockResolvedValue(
+      handoff({ status: "cancelled" }),
+    );
+    api.gameContentHandoffOverview.mockResolvedValue(overview([handoff()]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /取消该交接包/ }));
+    fireEvent.change(screen.getByLabelText("取消原因 *"), {
+      target: { value: "需求改由人工完成" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认取消" }));
+
+    await waitFor(() =>
+      expect(api.gameContentHandoffCancel).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(api.gameContentHandoffOverview).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByLabelText("取消原因 *")).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: /取消该交接包/ }),
+    ).toBeTruthy();
+    expect(await screen.findByText(/交接包已取消/)).toBeTruthy();
+  });
+
+  // ── ReportList / DetailSummary 关键条件分支 ────────────────────────
+
+  it("回执列表：空完成项/变更/证据/风险/偏差/回滚整块不渲染，未验证范围空态显示未填写", async () => {
+    const sparse = report({
+      id: "r-sparse",
+      completedItems: [],
+      changedFiles: [],
+      commitRefs: [],
+      testCommands: [],
+      testResults: [],
+      evidence: [],
+      deviations: "",
+      risks: "",
+      rollbackPlan: "",
+      unverifiedScope: "",
+      verificationOutcome: null,
+      verificationId: null,
+    });
+    const delivered = handoff({
+      status: "delivered",
+      reportCount: 1,
+      latestReportId: "r-sparse",
+    });
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([delivered], [sparse]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    expect(await screen.findByText("待独立核验")).toBeTruthy();
+    expect(screen.queryByText(/完成：/)).toBeNull();
+    expect(screen.queryByText(/变更：/)).toBeNull();
+    expect(screen.queryByText(/证据：/)).toBeNull();
+    expect(screen.queryByText(/剩余风险：/)).toBeNull();
+    expect(screen.queryByText(/回滚：/)).toBeNull();
+    expect(screen.queryByText(/偏差：/)).toBeNull();
+    expect(screen.getByText(/未填写/)).toBeTruthy();
+  });
+
+  it("回执列表：已核验回执渲染核验人与结论脚注", async () => {
+    const verified = report({
+      verificationOutcome: "verified",
+      verificationId: "v1",
+      verifiedBy: "验收人",
+      verificationNote: "复跑通过",
+      verifiedAt: "2026-11-28T10:30:00+08:00",
+    });
+    const delivered = handoff({ status: "delivered", reportCount: 1 });
+    api.gameContentHandoffOverview.mockResolvedValue(
+      overview([delivered], [verified]),
+    );
+    render(<GameHandoffSection {...baseProps} />);
+
+    expect(await screen.findByText("验收人 · 核验通过")).toBeTruthy();
+    expect(screen.getByText("复跑通过")).toBeTruthy();
+  });
+
+  it("详情摘要：任务删除警告、快照不可读与未授权引用空态分别渲染", async () => {
+    const deleted = handoff({
+      taskItemExists: false,
+      contextSnapshot: null as never,
+    });
+    api.gameContentHandoffOverview.mockResolvedValue(overview([deleted]));
+    render(<GameHandoffSection {...baseProps} />);
+
+    expect(await screen.findByText(/交接任务已被删除/)).toBeTruthy();
+    expect(screen.getByText("上下文快照不可读。")).toBeTruthy();
+    expect(screen.getByText("未授权任何工程引用。")).toBeTruthy();
+  });
 });
