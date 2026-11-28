@@ -329,3 +329,24 @@ npm run build                     # vite build, ✓ built in 17.98s, exit 0（�
 ```
 
 **NOT VERIFIED**：未启动 `npm run tauri dev` 做真机视觉走查（深浅色、两套预设、320/400 窄窗、DPI、长文本）；未做 Dev 功能验收取证；未出安装包。
+
+### 9.1 预览走查（2026-11-28，临时证据）
+
+**方法**：`node scripts/make-preview.mjs` → `PREVIEW_PORT=4174 node scripts/serve-preview.mjs` → Chrome headless
+`--window-size=1653,952 --virtual-time-budget=9000`，逐页打开 `workbench-preview.html?dev=1&module=<tab>`。
+
+**harness 新增**（仅走查，不参与发布包）：`DEV_PROJECT / DEV_ITEMS / DEV_SUMMARY / DEV_TRACE / DEV_GIT / DEV_LINKS`，
+并补 `dev_project_list`、`dev_project_probe`、`workspace_instance_get` 的 `layoutJson.activeModule`、
+`workspace_task_link_list`（`WorkspaceTaskLink` 扁平形状）、`list_tasks` 开发任务分支。
+夹具数值全部构造，不代表真实项目状态。
+
+**截图**：`tmp/acceptance/dev-workspace-prototypes/shots/{overview,items,git,agents,builds,links,settings}.png`（未入库）。
+
+**走查发现并已修**：
+
+1. 概览「风险项 0 项」与仓库页 3 项不一致 —— 夹具顶层 `risks` 为空导致，已补；页面本身按真实字段计数。
+2. 概览「构建与验收」5 列在 5/12 卡片里把「来源仓库」挤成竖排 —— 列宽改为 `96/84/60/minmax(88px,1fr)/96`。
+3. 下一步文案「推进 N 项待办 / 进行中事项」把受阻也计入 —— 改为「未收口事项」。
+
+**仍存差距（未修）**：任务关联 / 设置仍是旧 DOM 套皮，行高与卡片留白比原型松；开发事项与风险页默认无选中项，
+原型是选中态（详情栏/风险详情有内容）。

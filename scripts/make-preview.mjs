@@ -150,6 +150,9 @@ const shim = `
   // 项目工作空间空态走查：?projects=empty 时项目列表返回空，用于核对空态布局
   // （页头置顶 + 空态四件套居中），不改变其他页面夹具。
   const PROJECTS_EMPTY = q.get("projects") === "empty";
+  // 开发工作空间（D1）视觉走查：?dev=1 打开 wp3，?module=items|git|agents|builds|links|settings 指定页签。
+  const DEV = q.get("dev") === "1";
+  const DEV_MODULE = q.get("module") || "overview";
   const now = new Date();
   const iso = (minAgo) => new Date(now.getTime() - minAgo * 60000).toISOString();
 
@@ -163,10 +166,10 @@ const shim = `
     nav_prefer_focus: true, nav_allow_launch: true, nav_fallback: true,
     nav_remember_window: true, nav_default_browser: "", nav_workspace_max: 8,
     workbench_current_task: WB_CURRENT ? "t1" : "",
-    // workbench-preview 走查：预选第一个示例项目，直接落到项目工作空间页头。
-    workspace_active_project: PROJECTS_EMPTY ? "" : "wp1",
+    // workbench-preview 走查：默认预选第一个示例项目；?dev=1 时落到开发项目 wp3。
+    workspace_active_project: PROJECTS_EMPTY ? "" : DEV ? "wp3" : "wp1",
     workbench_layout: {
-      version: 1, route: "workspace", projectId: "wp1",
+      version: 1, route: "workspace", projectId: DEV ? "wp3" : "wp1",
       // 2026-11-15：与 workbenchLayout 的新默认（200 / 304）保持一致，
       // 否则走查图会固化成旧的 224 / 320，掩盖比例改动。
       detailOpen: true, navWidth: 200, detailWidth: 304,
@@ -1035,6 +1038,131 @@ const shim = `
     { id: "wp1", name: "产品研发工作空间", kind: "general", status: "active", rootPath: "", rootExists: false, devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 12, taskLinkCount: 5, createdAt: iso(600), updatedAt: iso(30) },
     { id: "wp2", name: "星港回响 · AI 漫剧", kind: "ai_comic", status: "active", rootPath: "D:\\\\Projects\\\\starlight", rootExists: true, devProjectId: null, devProjectExists: false, devProjectName: null, note: "", itemCount: 28, taskLinkCount: 9, createdAt: iso(1200), updatedAt: iso(90) },
   ];
+  // 开发工作空间（D1）走查夹具：?dev=1 时把 wp3 设为当前项目，?module=<tab> 指定初始页签。
+  // 只用于视觉走查，数值与记录都是构造出来的，不代表真实项目状态。
+  const DEV_PROJECT = {
+    id: "wp3", name: "Task Dock 桌面端", kind: "development", status: "active",
+    rootPath: "D:\\\\Develop\\\\task_dock", rootExists: true,
+    devProjectId: "dv1", devProjectExists: true, devProjectName: "task_dock",
+    note: "任务、Agent 与构建验收在同一处可核对",
+    itemCount: 7, taskLinkCount: 3, createdAt: iso(4000), updatedAt: iso(18),
+  };
+  const DEV_ITEMS = [
+    { id: "it-1001", projectId: "wp3", parentId: null, title: "剪贴板隐私扫描：密钥与令牌命中规则", stage: "安全,剪贴板", status: "doing", sortOrder: 0, metadataJson: JSON.stringify({ note: "命中规则要在锁内比较后再写入，避免覆盖新复制", owner: "主 Agent", dueAt: iso(-1440), estimate: "2d", tags: "R14,D1" }), createdAt: iso(900), updatedAt: iso(25) },
+    { id: "it-1002", projectId: "wp3", parentId: "it-1001", title: "补 fail-closed 配置读取", stage: "安全", status: "doing", sortOrder: 1, metadataJson: JSON.stringify({ note: "配置损坏时按关闭处理" }), createdAt: iso(600), updatedAt: iso(40) },
+    { id: "it-1003", projectId: "wp3", parentId: "it-1001", title: "敏感命中计数与日志脱敏", stage: "安全", status: "todo", sortOrder: 2, metadataJson: JSON.stringify({ note: "日志只记计数，不记正文" }), createdAt: iso(600), updatedAt: iso(60) },
+    { id: "it-1004", projectId: "wp3", parentId: null, title: "工作空间七页按效果图对齐", stage: "UI,工作空间", status: "doing", sortOrder: 3, metadataJson: JSON.stringify({ note: "七页共用 D1 视觉层", owner: "主 Agent", estimate: "3d", tags: "D1" }), createdAt: iso(700), updatedAt: iso(12) },
+    { id: "it-1005", projectId: "wp3", parentId: null, title: "构建台账只读解析与验收追溯", stage: "构建,集成", status: "blocked", sortOrder: 4, metadataJson: JSON.stringify({ note: "等待台账来源目录可读", tags: "E3" }), createdAt: iso(1200), updatedAt: iso(120) },
+    { id: "it-1006", projectId: "wp3", parentId: null, title: "文件工作区预览二次渲染", stage: "UI", status: "done", sortOrder: 5, metadataJson: JSON.stringify({ note: "首帧骨架屏已验证" }), createdAt: iso(2400), updatedAt: iso(400) },
+    { id: "it-1007", projectId: "wp3", parentId: null, title: "旧版事项列表样式", stage: "UI", status: "archived", sortOrder: 6, metadataJson: JSON.stringify({ note: "已被 D1 看板替代" }), createdAt: iso(5200), updatedAt: iso(2000) },
+  ];
+  const DEV_TASKS = [
+    { taskId: "t1", title: "剪贴板隐私扫描收敛", status: "open", priority: 1, dueAt: iso(-1440), linkOrigin: "workspace_link" },
+    { taskId: "t2", title: "工作空间七页视觉对齐", status: "open", priority: 1, dueAt: iso(-2880), linkOrigin: "workspace_link" },
+    { taskId: "t3", title: "构建台账只读解析", status: "completed", priority: 2, dueAt: null, linkOrigin: "manual" },
+  ];
+  const DEV_SUMMARY = {
+    projectId: "wp3", projectName: "Task Dock 桌面端", kind: "development", archived: false,
+    weakDevProjectId: "dv1",
+    devProjects: [{
+      devProjectId: "dv1", name: "task_dock", rootPath: "D:\\\\Develop\\\\task_dock", exists: true,
+      note: "主仓库", linkOrigin: "manual",
+      git: { status: "ok", branch: "main", detached: false, isWorktree: false, mainRepoPath: null, headSha: "e7e9001c4f5a9b2d", dirtyCount: 6, probedAt: iso(6) },
+    }],
+    tasks: DEV_TASKS,
+  };
+  const DEV_ACCEPT = [
+    { id: "ar-1", subjectKind: "task", subjectId: "t3", verdict: "pass", summary: "只读解析不再触发写入，快照卡可见", evidence: ["cargo test devwork 19 passed", "台账来源可读"], createdAt: iso(300), agentSourceId: null, agentSessionExternalId: null, agentRunExternalId: null },
+    { id: "ar-2", subjectKind: "task", subjectId: "t1", verdict: "fail", summary: "锁内比较后仍覆盖了新复制", evidence: ["复现步骤 3 次"], createdAt: iso(90), agentSourceId: null, agentSessionExternalId: "sess-a", agentRunExternalId: "run-a" },
+  ];
+  const devHandoff = (taskId) => {
+    const task = DEV_TASKS.find((t) => t.taskId === taskId) ?? DEV_TASKS[0];
+    const packs = taskId === "t3"
+      ? [{ id: "pk-31", taskId, title: "台账来源清单", version: 2, contentMd: ["# 台账来源清单", "", "- 读取 tmp/integration/snapshots.json", "- 读取 tmp/integration/builds/*/meta.json", "- 人工验收只登记结论与证据描述"].join("\\n"), sourceSummary: "{}", secretScan: "未命中密钥/令牌", createdAt: iso(360), agentSourceId: null, agentSessionExternalId: "sess-c", agentSessionTitle: "会话 C · 台账解析", agentSessionAvailable: true }]
+      : [
+        { id: "pk-11", taskId, title: "扫描规则与锁序", version: 1, contentMd: ["# 扫描规则与锁序", "", "## 改动", "- clipboard/platform.rs：命中后先比较再写入", "## 未解决", "- 大图哈希耗时仍需采样"].join("\\n"), sourceSummary: "{}", secretScan: "未命中密钥/令牌", createdAt: iso(420), agentSourceId: null, agentSessionExternalId: "sess-a", agentSessionTitle: "会话 A · 剪贴板", agentSessionAvailable: true },
+        { id: "pk-12", taskId, title: "fail-closed 配置", version: 2, contentMd: "# fail-closed 配置\\n配置损坏时按关闭处理，不写日志正文。", sourceSummary: "{}", secretScan: "命中 1 处疑似 token，已脱敏", createdAt: iso(200), agentSourceId: null, agentSessionExternalId: "sess-b", agentSessionTitle: null, agentSessionAvailable: false },
+      ];
+    const candidates = taskId === "t3"
+      ? [{ sourceId: "src-c", sessionExternalId: "sess-c", sessionId: "sid-c", sessionTitle: "会话 C · 台账解析", sessionStatus: "completed", linkOrigin: "handoff", runExternalId: "run-c", runTaskTitle: "台账来源清单", runStatus: "completed", endedAt: iso(320), updatedAt: iso(320), acceptedRecordId: "ar-1", acceptedVerdict: "pass", acceptedAt: iso(300) }]
+      : [
+        { sourceId: "src-a", sessionExternalId: "sess-a", sessionId: "sid-a", sessionTitle: "会话 A · 剪贴板", sessionStatus: "running", linkOrigin: "handoff", runExternalId: "run-a", runTaskTitle: "扫描规则与锁序", runStatus: "completed", endedAt: iso(80), updatedAt: iso(80), acceptedRecordId: "ar-2", acceptedVerdict: "fail", acceptedAt: iso(90) },
+        { sourceId: "src-b", sessionExternalId: "sess-b", sessionId: "sid-b", sessionTitle: "会话 B · 配置", sessionStatus: "idle", linkOrigin: "user", runExternalId: "run-b", runTaskTitle: "fail-closed 配置", runStatus: "running", endedAt: null, updatedAt: iso(15), acceptedRecordId: null, acceptedVerdict: null, acceptedAt: null },
+      ];
+    const records = DEV_ACCEPT.filter((r) => r.subjectId === taskId);
+    return { handoff: {
+      taskId, taskTitle: task.title, taskStatus: task.status, packs,
+      agentCandidates: candidates, acceptanceRecords: records,
+      links: [], latestAcceptanceVerdict: records[0]?.verdict ?? null,
+      acceptanceRecordCount: records.length,
+      agentSelfReportedCompleted: candidates.some((c) => c.runStatus === "completed"),
+    } };
+  };
+  const DEV_LINKS = [
+    { id: "lk-1", projectId: "wp3", devProjectId: "dv1", devProjectName: "task_dock", taskId: "t1", taskTitle: "剪贴板隐私扫描收敛", handoffPackId: "pk-11", handoffTitle: "扫描规则与锁序", buildId: "", acceptanceRecordId: "ar-2", acceptanceVerdict: "fail", note: "交接包与验收记录已手工绑定", createdAt: iso(420), updatedAt: iso(90) },
+    { id: "lk-2", projectId: "wp3", devProjectId: "dv1", devProjectName: "task_dock", taskId: "t3", taskTitle: "构建台账只读解析", handoffPackId: "pk-31", handoffTitle: "台账来源清单", buildId: "b03-web-r1", acceptanceRecordId: "ar-1", acceptanceVerdict: "pass", note: "构建与验收可追溯", createdAt: iso(360), updatedAt: iso(300) },
+  ];
+  // 工作空间「任务关联」页读的是 workspace_task_link_list（title/status 扁平结构），
+  // 与 dws_task_link_list（DwsTaskLink）不是同一个契约，这里分开给两套夹具。
+  const DEV_TASK_LINKS = [
+    { projectId: "wp3", taskId: "t1", title: "剪贴板隐私扫描收敛", status: "pending", priority: 1, dueAt: iso(-1440), createdAt: iso(420) },
+    { projectId: "wp3", taskId: "t3", title: "构建台账只读解析", status: "completed", priority: 2, dueAt: null, createdAt: iso(360) },
+  ];
+  const DEV_TRACE = {
+    ledgerAvailable: true, ledgerRoot: "D:\\\\Develop\\\\task_dock\\\\tmp\\\\integration", ledgerReason: null,
+    tasks: [
+      { id: "td-1", module: "clipboard", owner: "主 Agent", status: "ready", paths: ["src-tauri/src/clipboard/platform.rs"], snapshot: "snap-r14", buildId: "b03-web-r1", acceptance: "pass", notes: "锁内比较后写入", updatedAt: iso(200), repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock", checks: [{ cmd: "npm run typecheck", exitCode: 0, at: iso(210), logPath: "tmp/integration/checks/typecheck.log" }, { cmd: "cargo test devwork", exitCode: 0, at: iso(205), logPath: "tmp/integration/checks/devwork.log" }] },
+      { id: "td-2", module: "workbench", owner: "主 Agent", status: "ready", paths: ["src/workbench/ProjectWorkspacePanel.tsx"], snapshot: "snap-d1", buildId: "b04-web-r1", acceptance: "not_verified", notes: "视觉走查待补", updatedAt: iso(120), repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock", checks: [{ cmd: "cargo check --lib", exitCode: 0, at: iso(130), logPath: null }] },
+    ],
+    snapshots: [
+      { id: "snap-d1", branch: "main", base: "e7e9001", commit: "f1a2b3c4d5e6", tasks: ["td-1", "td-2"], note: "七页重构", createdAt: iso(240), repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+      { id: "snap-r14", branch: "main", base: "3086351", commit: "9c8d7e6f5a4b", tasks: ["td-1"], note: "剪贴板收敛", createdAt: iso(2400), repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+    ],
+    builds: [
+      { id: "b04-web-r1", snapshot: "snap-d1", commit: "f1a2b3c4d5e6", shortCommit: "f1a2b3c4", dirty: false, platform: "windows", config: "release", status: "success", exitCode: 0, startedAt: iso(180), finishedAt: iso(160), durationMs: 1180000, tasks: ["td-1", "td-2"], logPath: "tmp/integration/builds/b04-web-r1/build.log", artifacts: [{ name: "Task Dock.exe", kind: "installer", files: 1, bytes: 48234496, sha256: "3f1c9e2a8b4d" }], host: "ci", repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+      { id: "b03-web-r1", snapshot: "snap-r14", commit: "9c8d7e6f5a4b", shortCommit: "9c8d7e6f", dirty: false, platform: "windows", config: "release", status: "success", exitCode: 0, startedAt: iso(1900), finishedAt: iso(1880), durationMs: 1100000, tasks: ["td-1"], logPath: null, artifacts: [], host: "ci", repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+      { id: "b02-web-r1", snapshot: "snap-r14", commit: "9c8d7e6f5a4b", shortCommit: "9c8d7e6f", dirty: true, platform: "windows", config: "release", status: "failed", exitCode: 0, startedAt: iso(2100), finishedAt: iso(2090), durationMs: 900000, tasks: ["td-1"], logPath: "tmp/integration/builds/b02-web-r1/build.log", artifacts: [], host: "ci", repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+      { id: "b01-web-r1", snapshot: "snap-r14", commit: "9c8d7e6f5a4b", shortCommit: "9c8d7e6f", dirty: false, platform: "windows", config: "release", status: "success", exitCode: null, startedAt: iso(2300), finishedAt: iso(2280), durationMs: 870000, tasks: [], logPath: null, artifacts: [], host: "ci", repoName: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock" },
+    ],
+    links: DEV_LINKS,
+    acceptanceRecords: DEV_ACCEPT,
+    acceptanceError: null, acceptanceRecordsTruncated: false, acceptanceTasksCovered: 2, acceptanceTasksTotal: 2,
+    sources: [
+      { devProjectId: "dv1", name: "task_dock", repoRoot: "D:\\\\Develop\\\\task_dock", ledgerDir: "D:\\\\Develop\\\\task_dock\\\\tmp\\\\integration", available: true, reason: null, taskCount: 2, snapshotCount: 2, buildCount: 4, truncated: false },
+    ],
+  };
+  const DEV_GIT = {
+    repos: [{
+      devProjectId: "dv1", name: "task_dock", rootPath: "D:\\\\Develop\\\\task_dock", exists: true,
+      git: { status: "ok", branch: "main", detached: false, isWorktree: false, mainRepoPath: null, headSha: "e7e9001c4f5a9b2d", dirtyCount: 6, probedAt: iso(4) },
+      changedFiles: [
+        { path: "src/workbench/ProjectWorkspacePanel.tsx", status: " M", group: "src/workbench" },
+        { path: "src/workbench/creative/development/ItemsPanel.tsx", status: "??", group: "src/workbench" },
+        { path: "src/workbench/creative/development/d1.css", status: "A ", group: "src/workbench" },
+        { path: "src-tauri/src/clipboard/platform.rs", status: " M", group: "src-tauri" },
+        { path: "src/lib/contracts/models.ts", status: "MM", group: "src/lib" },
+        { path: "docs/workspaces/development/ACCEPTANCE.md", status: " M", group: "docs" },
+      ],
+      truncated: false, changedFilesKnown: true,
+      risks: [
+        { level: "warn", code: "conflict", message: "1 个文件存在未解决冲突标记", files: ["src/lib/contracts/models.ts"] },
+        { level: "warn", code: "shared_file", message: "公共契约文件被本任务改动，需登记兼容范围", files: ["src/lib/contracts/models.ts"] },
+        { level: "info", code: "untracked", message: "新增文件未跟踪，提交前需精确 add", files: ["src/workbench/creative/development/ItemsPanel.tsx"] },
+      ],
+    }],
+    risks: [
+      { level: "warn", code: "conflict", message: "1 个文件存在未解决冲突标记", files: ["src/lib/contracts/models.ts"] },
+      { level: "warn", code: "shared_file", message: "公共契约文件被本任务改动，需登记兼容范围", files: ["src/lib/contracts/models.ts"] },
+      { level: "info", code: "untracked", message: "新增文件未跟踪，提交前需精确 add", files: ["src/workbench/creative/development/ItemsPanel.tsx"] },
+    ],
+    advice: "提交前只 add 本任务文件；公共契约文件的兼容范围要写进交付说明。",
+    persisted: true,
+    history: [
+      { id: "ph-2", probedAt: iso(4), gitStatus: "ok", branch: "main", headSha: "e7e9001c4f5a9b2d", dirtyCount: 6, repoCount: 1, truncated: false },
+      { id: "ph-1", probedAt: iso(1860), gitStatus: "ok", branch: "main", headSha: "3086351a2b3c", dirtyCount: 41, repoCount: 1, truncated: true },
+    ],
+  };
+
   const WORKBENCH_WORKFLOWS = [
     { id: "wf1", name: "需求收集与整理", description: "收集内容 → 任务分类 → 生成摘要", enabled: true, sort_order: 0, step_count: 4, created_at: iso(900), updated_at: iso(60), last_run_at: iso(25) },
     { id: "wf2", name: "版本发布准备", description: "检查清单 → 资源打包 → 发布通知", enabled: true, sort_order: 1, step_count: 3, created_at: iso(800), updated_at: iso(120), last_run_at: iso(600) },
@@ -1366,8 +1494,12 @@ const shim = `
       case "get_settings": return settings;
       case "update_settings": return { ...settings, ...(args?.patch || {}) };
       // ── 统一工作台外壳（workspace.html）走查：Shell 启动门 + 首页/状态栏最小数据 ──
-      case "workspace_project_list": return { projects: PROJECTS_EMPTY ? [] : WORKBENCH_PROJECTS };
-      case "dev_project_list": return { projects: [] };
+      case "workspace_project_list": return { projects: PROJECTS_EMPTY ? [] : DEV ? [...WORKBENCH_PROJECTS, DEV_PROJECT] : WORKBENCH_PROJECTS };
+      case "dev_project_list":
+        if (DEV) return { projects: [{ id: "dv1", name: "task_dock", rootPath: "D:\\\\Develop\\\\task_dock", note: "主仓库", createdAt: iso(4000), updatedAt: iso(18), exists: true }] };
+        return { projects: [] };
+      case "dev_project_probe":
+        return { status: "ok", branch: "main", detached: false, isWorktree: false, mainRepoPath: null, headSha: "e7e9001c4f5a9b2d", dirtyCount: 6, probedAt: iso(5) };
       case "workspace_project_save": return { project: WORKBENCH_PROJECTS[0] };
       case "workspace_set_active_project": return { ok: true };
       case "workbench_take_nav": return null;
@@ -1390,14 +1522,23 @@ const shim = `
         };
       // ── 项目工作空间（workspace 路由页头/概览卡）：事项/关联/实例最小夹具 ──
       case "workspace_instance_get":
-        return { instance: { projectId: args?.projectId ?? "wp1", activeModule: "overview", layoutJson: null, lastOpenedAt: iso(30) } };
+        return { instance: {
+          projectId: args?.projectId ?? (DEV ? "wp3" : "wp1"),
+          activeModule: DEV ? DEV_MODULE : "overview",
+          layoutJson: DEV && args?.projectId === "wp3"
+            ? JSON.stringify({ version: 1, moduleOrder: ["overview", "items", "git", "agents", "builds", "links", "settings"], hiddenModules: [], activeModule: DEV_MODULE })
+            : null,
+          lastOpenedAt: iso(30),
+        } };
       case "workspace_item_list":
+        if (args?.projectId === "wp3") return { items: DEV_ITEMS };
         return { items: [
           { id: "wi1", projectId: "wp1", parentId: null, title: "第 1 章 · 苏醒之森", stage: "episode", status: "done", sortOrder: 0, metadataJson: "{}", createdAt: iso(500), updatedAt: iso(60) },
           { id: "wi2", projectId: "wp1", parentId: null, title: "角色移动系统", stage: "system", status: "in_progress", sortOrder: 1, metadataJson: "{}", createdAt: iso(400), updatedAt: iso(45) },
           { id: "wi3", projectId: "wp1", parentId: null, title: "交互提示系统", stage: "system", status: "todo", sortOrder: 2, metadataJson: "{}", createdAt: iso(300), updatedAt: iso(120) },
         ] };
       case "workspace_task_link_list":
+        if (args?.projectId === "wp3") return { links: DEV_TASK_LINKS };
         return { links: [
           { projectId: "wp1", taskId: "t1", title: "重构登录模块", status: "pending", priority: 1, dueAt: null, createdAt: iso(200) },
         ] };
@@ -1405,6 +1546,15 @@ const shim = `
       case "workspace_task_link_add":
       case "workspace_task_unlink":
         return { ok: true };
+      // ── 开发工作空间（D1）七页走查：真实契约形状，数值为构造夹具 ──
+      case "dws_development_summary": return { summary: DEV_SUMMARY };
+      case "dws_task_handoff": return devHandoff(args?.taskId ?? "t1");
+      case "dws_task_link_list": return { links: DEV_LINKS };
+      case "dws_task_link_save": return { link: DEV_LINKS[0] };
+      case "dws_task_link_delete": return { ok: true };
+      case "dws_build_trace": return { trace: DEV_TRACE };
+      case "dws_git_risk_probe": return { risk: DEV_GIT };
+      case "fs_reveal": return undefined;
       // ── 工作流列表态（对照效果图 05）：真实形状摘要，含最近运行 ──
       case "workflow_list": return WORKBENCH_WORKFLOWS;
       case "workflow_active": return null;
@@ -1491,6 +1641,17 @@ const shim = `
         return JUNK_MODE === "partial" ? junkExecutePartial : junkExecuteOk;
       case "list_tasks": {
         const f = args?.filter || {};
+        if (DEV) {
+          const devTasks = DEV_TASKS.map((t, i) => ({
+            id: t.taskId, title: t.title, description: "", priority: t.priority,
+            status: t.status === "completed" ? "completed" : "pending",
+            category: "开发", tags: [], due_at: t.dueAt, remind_at: null, advance_minutes: 0,
+            recurrence: null, created_at: iso(600 + i), updated_at: iso(20 + i),
+            completed_at: t.status === "completed" ? iso(300) : null, linked_agents: i,
+          }));
+          const q0 = (f.search || "").trim();
+          return devTasks.filter((t) => (f.status && f.status !== "all" ? t.status === f.status : true) && (!q0 || t.title.includes(q0)));
+        }
         const q2 = (f.search || "").trim();
         const now2 = Date.now();
         return LIST_TASKS.filter((t) => {

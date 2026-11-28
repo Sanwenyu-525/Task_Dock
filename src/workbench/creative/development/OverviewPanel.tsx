@@ -247,7 +247,7 @@ export default function OverviewPanel({
     id: "items",
     tone: "brand",
     icon: ListChecks,
-    title: openItems > 0 ? `推进 ${openItems} 项待办 / 进行中事项` : "开发事项已全部收口",
+    title: openItems > 0 ? `推进 ${openItems} 项未收口事项` : "开发事项已全部收口",
     sub: openItems > 0 ? "看板按状态分栏，可直接切换状态" : "可在「开发事项」继续新建",
     go: () => switchModule("items"),
   });
@@ -558,7 +558,7 @@ export default function OverviewPanel({
               </D1Empty>
             ) : latestBuild ? (
               <div className="d1-table" role="table" aria-label="最近构建">
-                <div className="d1-table-head" role="row" style={{ "--d1-cols": "104px 96px 72px minmax(0,1fr) 104px" } as CSSProperties}>
+                <div className="d1-table-head" role="row" style={{ "--d1-cols": "96px 84px 60px minmax(88px,1fr) 96px" } as CSSProperties}>
                   <span>构建编号</span>
                   <span>状态</span>
                   <span>退出码</span>
@@ -575,7 +575,7 @@ export default function OverviewPanel({
                         key={`${build.repoRoot}:${build.id}`}
                         className="d1-table-row"
                         role="row"
-                        style={{ "--d1-cols": "104px 96px 72px minmax(0,1fr) 104px" } as CSSProperties}
+                        style={{ "--d1-cols": "96px 84px 60px minmax(88px,1fr) 96px" } as CSSProperties}
                       >
                         <span className="d1-cell" data-mono="true" title={build.id}>{build.id}</span>
                         <span className="d1-cell">
