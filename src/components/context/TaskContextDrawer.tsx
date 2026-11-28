@@ -24,7 +24,6 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import AgentIcon from "../ui/AgentIcon";
 import {
   actionsOpenSession,
   clipboardSnapshotLinks,
@@ -78,8 +77,7 @@ import {
   type TaskNavLink,
 } from "../../lib/navigation";
 import { TargetAvatar } from "../navigation/TargetMenu";
-import { Checkbox } from "../ui";
-import { useFocusTrap, useOverlayLayer } from "../ui/overlay";
+import { AgentIcon, Checkbox, useFocusTrap, useOverlayLayer } from "../ui";
 import { revealDevHandoff } from "../devwork/DevHandoffSection";
 
 const ITEM_KIND_LABELS: Record<string, string> = {

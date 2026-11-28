@@ -18,8 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import Select from "../components/ui/Select";
-import CollapsibleSection from "../components/ui/CollapsibleSection";
+import { CollapsibleSection, Select } from "../components/ui";
 import type { DevProject, WorkspaceKind, WorkspaceProject } from "../lib/bridge";
 import {
   workspaceProjectDelete,

@@ -19,8 +19,7 @@ import { errorMessage } from "../../lib/errors";
 import { logEvent, startOperation } from "../../lib/diagnostics";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
-import { Dialog } from "../ui/Dialog";
-import Select from "../ui/Select";
+import { Dialog, Select } from "../ui";
 
 const EMPTY_SET: ShelfRuleSet = { version: 1, rules: [] };
 

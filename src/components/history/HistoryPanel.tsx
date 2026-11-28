@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CheckCheck, Trash2, ChevronRight, ChevronDown, History, Inbox } from "lucide-react";
 import "./history-page.css";
-import AgentIcon from "../ui/AgentIcon";
+import { AgentIcon, SearchField } from "../ui";
 import {
   clearNotifications,
   listAgentEvents,
@@ -44,7 +44,6 @@ function formatHistoryTime(iso: string): string {
     hour12: false,
   });
 }
-import SearchField from "../ui/SearchField";
 import {
   WorkbenchDetailFacts,
   WorkbenchPageDetail,

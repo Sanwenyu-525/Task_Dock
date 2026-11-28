@@ -13,8 +13,7 @@ import {
 import { errorMessage } from "../../lib/errors";
 import { useShelfStore } from "../../store/useShelfStore";
 import { useUiStore } from "../../store/useUiStore";
-import { Dialog } from "../ui/Dialog";
-import Select from "../ui/Select";
+import { Dialog, Select } from "../ui";
 
 type BatchLinkTarget = "project" | "task";
 type OptionsState = "loading" | "ready" | "error";

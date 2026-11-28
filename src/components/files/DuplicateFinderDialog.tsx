@@ -3,8 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Files, Search, Square, Trash2 } from "lucide-react";
-import { Dialog, ConfirmDialog } from "../ui/Dialog";
-import Select from "../ui/Select";
+import { ConfirmDialog, Dialog, Select } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import type { VerifiedDuplicateDeleteGroup } from "../../lib/bridge";
 import {

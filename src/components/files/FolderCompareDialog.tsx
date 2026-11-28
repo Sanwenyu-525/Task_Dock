@@ -1,9 +1,7 @@
 //! 文件夹对比：两层可解释差异 + 用户显式哈希 + 确认后才复制（默认不删除）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog } from "../ui/Dialog";
-import { Checkbox } from "../ui";
-import Select from "../ui/Select";
+import { Checkbox, Dialog, Select } from "../ui";
 import { useLocale } from "../../hooks/useLocale";
 import { useUiStore } from "../../store/useUiStore";
 import { fsHashFiles, type FsHashEntry, type FsOpReport } from "../../lib/bridge";

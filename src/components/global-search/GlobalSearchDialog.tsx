@@ -16,8 +16,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X, CircleX, Search, Clock, RotateCw, Wand2, FolderSearch } from "lucide-react";
 
-import Popover from "../ui/Popover";
-import { useOverlayLayer, useFocusTrap } from "../ui/overlay";
+import { Popover, useFocusTrap, useOverlayLayer } from "../ui";
 import {
   GLOBAL_SEARCH_CATEGORIES,
   GLOBAL_SEARCH_CATEGORY_LABELS,
