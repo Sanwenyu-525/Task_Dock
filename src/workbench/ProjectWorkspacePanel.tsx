@@ -16,9 +16,9 @@ import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   ArrowUpRight,
-  BookOpen,
   CheckCircle2,
   ClipboardList,
+  Code2,
   FolderKanban,
   FolderOpen,
   GitBranch,
@@ -29,7 +29,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Route,
   Settings2,
   Trash2,
 } from "lucide-react";
@@ -2148,7 +2147,9 @@ export default function ProjectWorkspacePanel({
             </header>
             {!editing ? (
               <>
-                <div className="ws-fact-list ws-settings-facts">
+                <div className="ws-settings-info-body">
+                  <span className="ws-settings-info-icon" aria-hidden="true"><Code2 size={22} /></span>
+                  <div className="ws-fact-list ws-settings-facts">
                   <div className="ws-fact"><span>名称</span><strong>{project.name}</strong></div>
                   <div className="ws-fact"><span>类型</span><strong>{profile.label}</strong></div>
                   <div className="ws-fact">
@@ -2186,6 +2187,7 @@ export default function ProjectWorkspacePanel({
                     ) : (
                       <span className="ws-meta">未填写备注。</span>
                     )}
+                  </div>
                   </div>
                 </div>
               </>
@@ -2262,42 +2264,34 @@ export default function ProjectWorkspacePanel({
 
           <section className="ws-card ws-settings-cap" aria-label="能力与实现说明">
             <header className="ws-card-head">
-              <h3>能力与实现说明（{profile.label}）</h3>
+              <div className="ws-settings-info-title">
+                <h3>能力与范围（{profile.label}）</h3>
+                <span className="ws-meta">本项目启用的工作空间能力；状态来自声明式能力清单，入口按状态闸门渲染。</span>
+              </div>
               <span className="ws-badge ws-badge-soft">声明式</span>
             </header>
-            <p className="ws-meta ws-settings-cap-lead">
-              四项状态来自声明式能力清单；入口按状态闸门渲染，未接入能力不会出现假入口。
-            </p>
-            <div className="ws-settings-cap-rows">
-              <div className="ws-settings-cap-row">
-                <span className="ws-settings-cap-icon" aria-hidden="true"><BookOpen size={15} /></span>
-                <div>
-                  <strong>核心能力</strong>
-                  <span>
-                    {profile.capabilities
-                      .slice(0, 4)
-                      .map((id) => WORKSPACE_CAPABILITIES[id]?.label ?? id)
-                      .join("、")}
-                    {profile.capabilities.length > 4 ? ` 等 ${profile.capabilities.length} 项` : ""}
+            <div className="ws-settings-cap-grid">
+              {profile.capabilities.map((id) => {
+                const cap = WORKSPACE_CAPABILITIES[id];
+                return (
+                  <span
+                    className="ws-settings-cap-chip"
+                    key={id}
+                    data-state={cap.state}
+                    data-tip={`${cap.summary}（${CAPABILITY_STATE_LABEL[cap.state]}）`}
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    {cap.label}
                   </span>
-                </div>
-              </div>
-              <div className="ws-settings-cap-row">
-                <span className="ws-settings-cap-icon" aria-hidden="true"><Route size={15} /></span>
-                <div>
-                  <strong>实现状态</strong>
-                  <span>
-                    可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中 {capabilityStats.planned} · 未接入 {capabilityStats.unavailable}
-                  </span>
-                </div>
-              </div>
-              <div className="ws-settings-cap-row">
-                <span className="ws-settings-cap-icon" aria-hidden="true"><Info size={15} /></span>
-                <div>
-                  <strong>使用说明</strong>
-                  <span>在「能力中心」查看完整能力与配置；本页下方可展开逐项说明。</span>
-                </div>
-              </div>
+                );
+              })}
+              <span className="ws-settings-cap-chip" data-state="dashed" data-tip="自定义能力尚未接入">
+                <Plus size={13} aria-hidden="true" /> 自定义能力（0）
+              </span>
+            </div>
+            <div className="ws-meta ws-settings-cap-foot">
+              可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中 {capabilityStats.planned} · 未接入 {capabilityStats.unavailable}
+              ；完整能力与配置入口在「能力中心」。
             </div>
             <CollapsibleSection
               className="ws-cap-section ws-settings-cap-details"
@@ -2343,17 +2337,31 @@ export default function ProjectWorkspacePanel({
               </div>
               <span className="ws-badge ws-badge-soft">单用户</span>
             </header>
-            <div className="ws-settings-member-row">
-              <span className="ws-settings-member-avatar" aria-hidden="true">我</span>
-              <strong>我（项目负责人）</strong>
-              <span className="ws-badge ws-badge-available">负责人</span>
-              <span className="ws-meta">管理 / 编辑</span>
-            </div>
-            <div className="ws-settings-member-row" data-muted="true">
-              <span className="ws-settings-member-avatar" aria-hidden="true">—</span>
-              <strong>成员与角色</strong>
-              <span className="ws-badge ws-badge-soft">未接入</span>
-              <span className="ws-meta">没有账号体系与成员接口，多角色分工不在此页伪造。</span>
+            <div className="ws-settings-member-table" role="table" aria-label="项目成员与权限">
+              <div className="ws-settings-member-head" role="row" aria-hidden="true">
+                <span>成员</span>
+                <span>角色</span>
+                <span>主要职责</span>
+                <span>权限范围</span>
+              </div>
+              <div className="ws-settings-member-row" role="row">
+                <span className="ws-settings-member-name">
+                  <span className="ws-settings-member-avatar" aria-hidden="true">我</span>
+                  <strong>我（项目负责人）</strong>
+                </span>
+                <span><span className="ws-badge ws-badge-available">负责人</span></span>
+                <span className="ws-meta">项目规划、事项拆分、验收结论</span>
+                <span className="ws-meta">管理 / 编辑</span>
+              </div>
+              <div className="ws-settings-member-row" data-muted="true" role="row">
+                <span className="ws-settings-member-name">
+                  <span className="ws-settings-member-avatar" aria-hidden="true">—</span>
+                  <strong>其他成员</strong>
+                </span>
+                <span><span className="ws-badge ws-badge-soft">未接入</span></span>
+                <span className="ws-meta">没有账号体系与成员接口，多角色分工不在本页伪造。</span>
+                <span className="ws-meta">未接入</span>
+              </div>
             </div>
           </section>
           </div>
@@ -2389,6 +2397,9 @@ export default function ProjectWorkspacePanel({
                       </strong>
                       <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>{repo.rootPath}</span>
                     </div>
+                    <span className="ws-settings-repo-branch" data-tip="分支与领先/落后需要新的只读接口，本轮未接入">
+                      <GitBranch size={12} aria-hidden="true" /> 分支未读取
+                    </span>
                     <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
                       {repo.exists ? "已连接" : "目录失效"}
                     </span>
@@ -2407,6 +2418,32 @@ export default function ProjectWorkspacePanel({
             <div className="ws-meta">分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。</div>
           </section>
 
+          {/* 工作空间配置：原型五项都需要独立设置键，本轮不新增契约，只如实标归属。 */}
+          <section className="ws-card ws-settings-workspace" aria-label="工作空间配置">
+            <header className="ws-card-head">
+              <div className="ws-settings-info-title">
+                <h3>工作空间配置</h3>
+                <span className="ws-meta">这五项没有项目级设置键；由全局「设置」统一维护，本页只说明归属。</span>
+              </div>
+              <span className="ws-badge ws-badge-soft">只读</span>
+            </header>
+            <div className="ws-settings-config-list">
+              {[
+                ["自动关联 Git 分支", "按当前分支自动标记开发事项与构建记录", "未接入"],
+                ["构建产物存放目录", "台账只登记路径与校验值，不复制产物", "未接入"],
+                ["测试报告存放目录", "检查记录引用台账 task check 的结果", "未接入"],
+                ["最大构建记录保留", "保留策略与清理在全局设置里维护", "全局设置"],
+                ["任务与开发事项联动", "关联任务与开发事项是两种对象，不互相替代", "未接入"],
+              ].map(([label, desc, state]) => (
+                <div className="ws-settings-config-row" key={label}>
+                  <span className="ws-settings-config-label">{label}</span>
+                  <span className="ws-meta">{desc}</span>
+                  <span className="ws-badge ws-badge-soft">{state}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
           {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
           <section className="ws-card ws-settings-security" aria-label="数据与安全">
             <header className="ws-card-head">
@@ -2416,27 +2453,19 @@ export default function ProjectWorkspacePanel({
               </div>
               <span className="ws-badge ws-badge-soft">本机存储</span>
             </header>
-            <div className="ws-settings-security-grid">
-              <div className="ws-settings-security-item">
-                <Info size={15} />
-                <strong>项目数据</strong>
-                <span>事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。</span>
-              </div>
-              <div className="ws-settings-security-item">
-                <AlertCircle size={15} />
-                <strong>Git 探测</strong>
-                <span>只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。</span>
-              </div>
-              <div className="ws-settings-security-item">
-                <Trash2 size={15} />
-                <strong>敏感信息</strong>
-                <span>剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。</span>
-              </div>
-              <div className="ws-settings-security-item">
-                <BookOpen size={15} />
-                <strong>备份与保留</strong>
-                <span>自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。</span>
-              </div>
+            <div className="ws-settings-security-list">
+              {[
+                ["项目数据", "事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。", "本机"],
+                ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
+                ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
+                ["备份与保留", "自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。", "全局设置"],
+              ].map(([label, desc, state]) => (
+                <div className="ws-settings-security-row" key={label}>
+                  <span className="ws-settings-security-label">{label}</span>
+                  <span className="ws-meta">{desc}</span>
+                  <span className="ws-badge ws-badge-soft">{state}</span>
+                </div>
+              ))}
             </div>
           </section>
 

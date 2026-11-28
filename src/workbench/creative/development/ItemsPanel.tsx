@@ -514,7 +514,7 @@ export default function ItemsPanel({
                 disabled={archived}
                 data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击按 待办 → 进行中 → 受阻 → 已完成 → 归档 切换"}
               >
-                <span className="d1-dot" style={{ background: "var(--status-success)" }} data-tone={statusTone(selected.status)} />
+                <span className="d1-dot" data-tone={statusTone(selected.status)} aria-hidden="true" />
                 {statusLabel(selected.status)} <ChevronRight size={12} />
               </button>
 
@@ -646,7 +646,7 @@ export default function ItemsPanel({
                 onClick={() => void remove(selected)}
                 disabled={archived}
                 data-tip={archived ? "项目已归档，恢复后可删除事项" : "删除这条事项"}
-                style={{ alignSelf: "flex-start", color: "var(--status-danger)" }}
+                style={{ alignSelf: "flex-start", color: "var(--color-error)" }}
               >
                 <Trash2 size={13} /> 删除事项
               </button>

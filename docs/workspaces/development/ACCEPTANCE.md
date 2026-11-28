@@ -387,3 +387,26 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 本轮视觉走查改用 `npx vite build` 出图；开发工作空间相关文件自身无类型报错。
 
 **未覆盖**：另一套视觉预设、材质切换、320–400 窄窗、DPI 缩放、真机 `tauri dev`。
+
+### 9.3 配色与布局口径（2026-11-28）
+
+**口径**：颜色一律取项目 Design System 语义 Token（`--color-*` / `--status-*`，深浅两套自动切换、不带原型稿的具体色值）；
+版式、区块顺序、列数、行高与留白按效果图。`d1.css` 保持 0 处 hex/rgba，设置页新增样式同样只用 `color-mix(... , var(--color-*))`。
+
+**按原型稿重排（设置页）**：
+
+| 区块 | 原型布局 | 本轮实现 |
+|---|---|---|
+| 项目信息 | 左侧 88px 图标块 + 右列标签/值 | 新增 `ws-settings-info-body` + `ws-settings-info-icon`，字段仍是真实值（无编码/分组/周期字段） |
+| 能力与范围 | 多列勾选 chips + 虚线「自定义能力(0)」 | 改为 `ws-settings-cap-grid` 芯片组，状态色按 available/limited/planned/unavailable 派生，虚线项如实标 0 |
+| 项目成员与权限 | 成员 / 角色 / 主要职责 / 权限范围 四列表 | 改为 `ws-settings-member-table`，仅「我（项目负责人）」真实，其余一行标「未接入」 |
+| 仓库与目录配置 | 图标 + 名称(主/文档) + 路径 + 分支 + 已连接 + 操作 | 行内补「分支未读取」位（无分支接口，不猜）；主/文档仓库区分无数据 |
+| 工作空间配置 | 5 行配置（开关/目录/保留天数/联动） | 补只读卡：5 行标签 + 归属说明 + 「未接入 / 全局设置」徽标，不摆假开关 |
+| 数据与安全 | 4 行（自动备份/频率/保留/敏感信息） | 改为行式清单 `ws-settings-security-row`，说明真实边界与归属 |
+
+**顺带修正**：事项详情状态按钮的圆点原来固定 `--status-success`（任何状态都绿），改为由 `data-tone` 驱动 `--d1-tone`；删除按钮改用 `--color-error`。
+
+**验证**：`development.test.tsx` 41/41 通过；`npx vite build ✓ 19.71s`（`npm run build` 仍被他人 novel 改动阻塞）；设置页 / 事项页深浅两套截图复核于
+`tmp/acceptance/dev-workspace-prototypes/{shots,shots-light}/`。
+
+**未覆盖**：另一套视觉预设、材质、320–400 窄窗、DPI、真机 `tauri dev`。
