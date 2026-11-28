@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
-  ClipboardList,
   Handshake,
   Plus,
   RefreshCw,
@@ -20,7 +19,6 @@ import {
   XCircle,
 } from "lucide-react";
 
-import Select from "../../../components/ui/Select";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
 import {
@@ -32,20 +30,30 @@ import {
   gameContentImplementationList,
 } from "./ipc";
 import {
-  GAME_DELIVERY_RESULTS,
-  GAME_DELIVERY_VERIFICATION_OUTCOMES,
-  gameDeliveryResultLabel,
-  gameDeliveryVerificationOutcomeLabel,
   gameHandoffStatusLabel,
   type GameContentDesignVersion,
   type GameContentImplementationRef,
   type GameDeliveryReport,
-  type GameDeliveryResult,
-  type GameDeliveryVerificationOutcome,
-  type GameHandoff,
-  type GameHandoffContextSnapshot,
   type GameHandoffOverview,
 } from "./types";
+import {
+  contextOf,
+  defaultCreateDraft,
+  defaultDeliveryDraft,
+  defaultVerifyDraft,
+  formatTime,
+  lines,
+  newRequestId,
+  statusTone,
+  type DeliveryDraft,
+  type HandoffCreateDraft,
+  type VerifyDraft,
+} from "./handoffModel";
+import GameHandoffCreateForm from "./GameHandoffCreateForm";
+import GameHandoffDetailSummary from "./GameHandoffDetailSummary";
+import GameHandoffReportList from "./GameHandoffReportList";
+import GameHandoffVerifyForm from "./GameHandoffVerifyForm";
+import GameHandoffDeliveryForm from "./GameHandoffDeliveryForm";
 
 export interface GameHandoffSectionProps {
   projectId: string;
@@ -55,133 +63,6 @@ export interface GameHandoffSectionProps {
   readonly: boolean;
   designVersions: GameContentDesignVersion[];
   items: WorkspaceItem[];
-}
-
-interface HandoffCreateDraft {
-  taskItemId: string;
-  designVersionId: string;
-  targetAgentId: string;
-  summary: string;
-  goals: string;
-  nonGoals: string;
-  allowedScope: string;
-  acceptanceCriteria: string;
-  forbiddenActions: string;
-  contextBudget: string;
-  authorizedRefIds: string[];
-  createdBy: string;
-}
-
-interface DeliveryDraft {
-  result: GameDeliveryResult;
-  summary: string;
-  completedItems: string;
-  changedFiles: string;
-  commitRefs: string;
-  testCommands: string;
-  testResults: string;
-  evidence: string;
-  unverifiedScope: string;
-  deviations: string;
-  risks: string;
-  rollbackPlan: string;
-  submittedBy: string;
-}
-
-interface VerifyDraft {
-  outcome: GameDeliveryVerificationOutcome;
-  note: string;
-  verifiedBy: string;
-}
-
-function newRequestId(): string {
-  const cryptoApi = globalThis.crypto;
-  if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
-    return cryptoApi.randomUUID();
-  }
-  return `handoff-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function lines(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function formatTime(value: string): string {
-  if (!value) return "未记录时间";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("zh-CN", { hour12: false });
-}
-
-function statusTone(status: string): string {
-  switch (status) {
-    case "verified":
-      return "verified";
-    case "rejected":
-      return "rejected";
-    case "delivered":
-      return "delivered";
-    case "cancelled":
-      return "cancelled";
-    default:
-      return "ready";
-  }
-}
-
-function contextOf(handoff: GameHandoff): GameHandoffContextSnapshot | null {
-  const snapshot = handoff.contextSnapshot;
-  if (!snapshot || typeof snapshot !== "object") return null;
-  return snapshot;
-}
-
-function defaultCreateDraft(
-  approvedVersions: GameContentDesignVersion[],
-  items: WorkspaceItem[],
-): HandoffCreateDraft {
-  const active = items.filter((item) => item.status !== "archived");
-  return {
-    taskItemId: active[0]?.id ?? "",
-    designVersionId: approvedVersions[0]?.id ?? "",
-    targetAgentId: "",
-    summary: "",
-    goals: "",
-    nonGoals: "",
-    allowedScope: "",
-    acceptanceCriteria: "",
-    forbiddenActions: "",
-    contextBudget: "8000",
-    authorizedRefIds: [],
-    createdBy: "本地交接人",
-  };
-}
-
-function defaultDeliveryDraft(handoff: GameHandoff): DeliveryDraft {
-  return {
-    result: "completed",
-    summary: "",
-    completedItems: "",
-    changedFiles: "",
-    commitRefs: "",
-    testCommands: "",
-    testResults: "",
-    evidence: "",
-    unverifiedScope: "无",
-    deviations: "",
-    risks: "",
-    rollbackPlan: "",
-    submittedBy: handoff.targetAgentId || "本地执行者",
-  };
-}
-
-function defaultVerifyDraft(report: GameDeliveryReport | null): VerifyDraft {
-  return {
-    outcome: "verified",
-    note: "",
-    verifiedBy: report?.submittedBy === "本地验收人" ? "第二验收人" : "本地验收人",
-  };
 }
 
 export default function GameHandoffSection({
@@ -613,230 +494,19 @@ export default function GameHandoffSection({
       ) : null}
 
       {createOpen ? (
-        <div className="gc-form gc-handoff-form" data-testid="handoff-create-form">
-          <h5>新建对象交接包</h5>
-          <p className="gc-muted">
-            交接固化当前对象 revision {objectRevision}；保存后对象再变更，该交接将不可回执/核验。
-          </p>
-          <div className="gc-form-grid">
-            <label>
-              <span>交接任务 *</span>
-              <Select<string>
-                ariaLabel="交接任务"
-                value={createDraft.taskItemId}
-                options={[
-                  { value: "", label: "选择未归档制作事项" },
-                  ...usingItems.map((item) => ({
-                    value: item.id,
-                    label: `${item.title}${item.stage ? ` · ${item.stage}` : ""}`,
-                  })),
-                ]}
-                onChange={(value) =>
-                  setCreateDraft((prev) => ({ ...prev, taskItemId: value }))
-                }
-                size="sm"
-                block
-              />
-            </label>
-            <label>
-              <span>设计版本</span>
-              <Select<string>
-                ariaLabel="交接设计版本"
-                value={createDraft.designVersionId}
-                options={[
-                  { value: "", label: "不绑定设计版本（明确缺失）" },
-                  ...approvedVersions.map((version) => ({
-                    value: version.id,
-                    label: `v${version.versionNo} · ${version.summary || "无摘要"}`,
-                  })),
-                ]}
-                onChange={(value) =>
-                  setCreateDraft((prev) => ({ ...prev, designVersionId: value }))
-                }
-                size="sm"
-                block
-              />
-            </label>
-            <label>
-              <span>执行方（可填 Agent ID）</span>
-              <input
-                value={createDraft.targetAgentId}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({
-                    ...prev,
-                    targetAgentId: event.target.value,
-                  }))
-                }
-                maxLength={120}
-                placeholder="留空表示人工交接"
-              />
-            </label>
-            <label>
-              <span>上下文预算（1000–30000）</span>
-              <input
-                type="number"
-                min={1000}
-                max={30000}
-                step={500}
-                value={createDraft.contextBudget}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({
-                    ...prev,
-                    contextBudget: event.target.value,
-                  }))
-                }
-              />
-            </label>
-            <label className="gc-form-full">
-              <span>交接摘要 *</span>
-              <textarea
-                value={createDraft.summary}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({ ...prev, summary: event.target.value }))
-                }
-                rows={2}
-                maxLength={2000}
-                placeholder="这次要交付什么，为什么现在做"
-              />
-            </label>
-            <label>
-              <span>目标（每行一条）</span>
-              <textarea
-                value={createDraft.goals}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({ ...prev, goals: event.target.value }))
-                }
-                rows={3}
-              />
-            </label>
-            <label>
-              <span>非目标（每行一条）</span>
-              <textarea
-                value={createDraft.nonGoals}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({ ...prev, nonGoals: event.target.value }))
-                }
-                rows={3}
-              />
-            </label>
-            <label>
-              <span>允许修改范围（每行一条）</span>
-              <textarea
-                value={createDraft.allowedScope}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({
-                    ...prev,
-                    allowedScope: event.target.value,
-                  }))
-                }
-                rows={3}
-                placeholder="例如 src/combat/dodge.rs"
-              />
-            </label>
-            <label>
-              <span>禁止操作（每行一条）</span>
-              <textarea
-                value={createDraft.forbiddenActions}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({
-                    ...prev,
-                    forbiddenActions: event.target.value,
-                  }))
-                }
-                rows={3}
-                placeholder="默认禁止执行引擎、Shell 与任意文件访问"
-              />
-            </label>
-            <label className="gc-form-full">
-              <span>验收标准 *（每行一条）</span>
-              <textarea
-                value={createDraft.acceptanceCriteria}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({
-                    ...prev,
-                    acceptanceCriteria: event.target.value,
-                  }))
-                }
-                rows={3}
-                placeholder="独立核验人可复跑、可核对的标准"
-              />
-            </label>
-            <label className="gc-form-full">
-              <span>交接人</span>
-              <input
-                value={createDraft.createdBy}
-                onChange={(event) =>
-                  setCreateDraft((prev) => ({ ...prev, createdBy: event.target.value }))
-                }
-                maxLength={120}
-              />
-            </label>
-          </div>
-
-          <div className="gc-handoff-refs">
-            <h6>授权工程引用</h6>
-            {implementationError ? (
-              <p className="gc-acceptance-error" role="alert">
-                <AlertTriangle size={13} /> {implementationError}
-              </p>
-            ) : activeRefs.length === 0 ? (
-              <p className="gc-muted">
-                当前对象没有可用的实现引用；交接仍可创建，但 Agent 不应猜测文件路径。
-              </p>
-            ) : (
-              <ul>
-                {activeRefs.map((ref) => (
-                  <li key={ref.id}>
-                    <label className="gc-handoff-check">
-                      <input
-                        type="checkbox"
-                        checked={createDraft.authorizedRefIds.includes(ref.id)}
-                        onChange={(event) =>
-                          setCreateDraft((prev) => ({
-                            ...prev,
-                            authorizedRefIds: event.target.checked
-                              ? [...prev.authorizedRefIds, ref.id]
-                              : prev.authorizedRefIds.filter((id) => id !== ref.id),
-                          }))
-                        }
-                      />
-                      <span>
-                        <b>{ref.targetTitle || ref.assetKind}</b>
-                        <span className="gc-muted">
-                          {ref.role || "未标注角色"} · {ref.targetPath || "相对路径缺失"}
-                        </span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {formError ? (
-            <p className="gc-acceptance-error" role="alert">
-              <AlertTriangle size={13} /> {formError}
-            </p>
-          ) : null}
-          <div className="gc-form-actions">
-            <button
-              type="button"
-              className="ws-btn"
-              onClick={() => void submitCreate()}
-              disabled={busy}
-            >
-              创建交接包
-            </button>
-            <button
-              type="button"
-              className="ws-btn ws-btn-quiet"
-              onClick={() => setCreateOpen(false)}
-              disabled={busy}
-            >
-              取消
-            </button>
-          </div>
-        </div>
+        <GameHandoffCreateForm
+          objectRevision={objectRevision}
+          createDraft={createDraft}
+          setCreateDraft={setCreateDraft}
+          usingItems={usingItems}
+          approvedVersions={approvedVersions}
+          activeRefs={activeRefs}
+          implementationError={implementationError}
+          formError={formError}
+          busy={busy}
+          submitCreate={submitCreate}
+          setCreateOpen={setCreateOpen}
+        />
       ) : null}
 
       {!overview ? null : overview.handoffs.length === 0 ? (
@@ -892,132 +562,11 @@ export default function GameHandoffSection({
 
           {selected ? (
             <article className="gc-handoff-detail" aria-label="交接包详情">
-              <div className="gc-handoff-detail-head">
-                <span
-                  className={`gc-handoff-status gc-handoff-status-${statusTone(
-                    selected.status,
-                  )}`}
-                >
-                  {gameHandoffStatusLabel(selected.status)}
-                </span>
-                <div>
-                  <b>{selected.summary}</b>
-                  <p className="gc-muted">
-                    {selected.targetAgentId
-                      ? `执行方：${selected.targetAgentId}`
-                      : "执行方：未指派（人工交接）"}
-                    {` · 交接人：${selected.createdBy}`}
-                    {` · revision ${selected.revision}`}
-                    {` · ${formatTime(selected.createdAt)}`}
-                  </p>
-                </div>
-              </div>
-
-              {selected.objectArchived ? (
-                <p className="gc-handoff-warning">
-                  <AlertTriangle size={13} /> 对象已归档；本交接只读，不能再回执或核验。
-                </p>
-              ) : selectedStale ? (
-                <p className="gc-handoff-warning">
-                  <AlertTriangle size={13} />
-                  对象在装配后已从 revision {selected.objectRevision} 变为{" "}
-                  {selected.objectCurrentRevision}；旧交接已过期，必须重新装配后再交给 Agent。
-                </p>
-              ) : null}
-              {!selected.taskItemExists ? (
-                <p className="gc-handoff-warning">
-                  <AlertTriangle size={13} /> 交接任务已被删除；回执仍可追溯，但不能再据此验收。
-                </p>
-              ) : null}
-
-              <div className="gc-handoff-meta">
-                <span>
-                  交接任务 <b>{selected.taskTitle || "已删除"}</b>
-                </span>
-                <span>
-                  设计版本{" "}
-                  <b>
-                    {selected.designVersionNo
-                      ? `v${selected.designVersionNo}`
-                      : "缺失"}
-                  </b>
-                </span>
-                <span>
-                  对象 revision <b>{selected.objectRevision}</b>
-                </span>
-                <span>
-                  上下文预算 <b>{selected.contextBudget}</b>
-                </span>
-                <span>
-                  回执 <b>{selected.reportCount}</b>
-                </span>
-              </div>
-
-              <div className="gc-handoff-columns">
-                <div className="gc-handoff-panel">
-                  <h5>目标与边界</h5>
-                  <ul className="gc-handoff-bullets">
-                    {selected.goals.length === 0 ? (
-                      <li className="gc-muted">未填写目标</li>
-                    ) : (
-                      selected.goals.map((goal) => <li key={goal}>{goal}</li>)
-                    )}
-                    {selected.nonGoals.map((goal) => (
-                      <li key={`non-${goal}`} className="gc-muted">
-                        非目标：{goal}
-                      </li>
-                    ))}
-                    {selected.allowedScope.map((scope) => (
-                      <li key={`scope-${scope}`}>
-                        <code>{scope}</code>
-                      </li>
-                    ))}
-                    {selected.forbiddenActions.map((action) => (
-                      <li key={`forbidden-${action}`} className="gc-handoff-danger">
-                        禁止：{action}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="gc-handoff-panel">
-                  <h5>验收标准</h5>
-                  <ul className="gc-handoff-bullets">
-                    {selected.acceptanceCriteria.map((criterion) => (
-                      <li key={criterion}>{criterion}</li>
-                    ))}
-                  </ul>
-                  <h6>上下文摘要</h6>
-                  {context ? (
-                    <p className="gc-handoff-context">
-                      <ClipboardList size={13} />
-                      {`${context.counts.returnedRelations}/${context.counts.relations} 条一跳关系 · `}
-                      {`${context.counts.activeTestCases} 个有效用例 · `}
-                      {`${context.counts.implementationRefs} 条实现引用`}
-                      {context.truncated.relations ? " · 关系已按预算截断" : ""}
-                    </p>
-                  ) : (
-                    <p className="gc-muted">上下文快照不可读。</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="gc-handoff-refs-readonly">
-                <h6>授权工程引用</h6>
-                {selected.authorizedRefs.length === 0 ? (
-                  <p className="gc-muted">未授权任何工程引用。</p>
-                ) : (
-                  <ul>
-                    {selected.authorizedRefs.map((ref) => (
-                      <li key={ref.linkId}>
-                        <b>{ref.name}</b>
-                        <span className="gc-muted">
-                          {ref.role || ref.kind} · {ref.relativePath || "相对路径缺失"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <GameHandoffDetailSummary
+                selected={selected}
+                selectedStale={selectedStale}
+                context={context}
+              />
 
               <div className="gc-handoff-reports">
                 <div className="gc-handoff-reports-head">
@@ -1036,102 +585,7 @@ export default function GameHandoffSection({
                 {selectedReports.length === 0 ? (
                   <p className="gc-muted">尚无回执；Agent 尚未交回成果。</p>
                 ) : (
-                  <ul className="gc-handoff-report-list">
-                    {selectedReports.map((report) => {
-                      const verificationTone = report.verificationOutcome
-                        ? report.verificationOutcome
-                        : "pending";
-                      return (
-                        <li
-                          key={report.id}
-                          className={`gc-handoff-report gc-handoff-report-${verificationTone}`}
-                        >
-                          <div className="gc-handoff-report-head">
-                            <span className="gc-handoff-chip">
-                              {gameDeliveryResultLabel(report.result)}
-                            </span>
-                            <span
-                              className={`gc-handoff-chip gc-handoff-chip-${verificationTone}`}
-                            >
-                              {report.verificationOutcome
-                                ? gameDeliveryVerificationOutcomeLabel(
-                                    report.verificationOutcome,
-                                  )
-                                : "待独立核验"}
-                            </span>
-                            <span className="gc-muted">
-                              {report.submittedBy} · {formatTime(report.createdAt)}
-                            </span>
-                          </div>
-                          <p>{report.summary}</p>
-                          {report.completedItems.length ? (
-                            <p className="gc-muted">
-                              <b>完成：</b> {report.completedItems.join("；")}
-                            </p>
-                          ) : null}
-                          {report.changedFiles.length ? (
-                            <p className="gc-muted">
-                              <b>变更：</b> {report.changedFiles.join("；")}
-                            </p>
-                          ) : null}
-                          {report.commitRefs.length ? (
-                            <p className="gc-muted">
-                              <b>提交：</b> {report.commitRefs.join(" · ")}
-                            </p>
-                          ) : null}
-                          {report.testCommands.length ? (
-                            <ul className="gc-handoff-tests">
-                              {report.testCommands.map((command, index) => (
-                                <li key={`${report.id}-test-${index}`}>
-                                  <code>{command}</code>
-                                  <span>
-                                    {report.testResults[index] || "未记录结果"}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                          {report.evidence.length ? (
-                            <p className="gc-muted">
-                              <b>证据：</b> {report.evidence.join("；")}
-                            </p>
-                          ) : null}
-                          <p className="gc-muted">
-                            <b>未验证范围：</b> {report.unverifiedScope || "未填写"}
-                          </p>
-                          {report.deviations ? (
-                            <p className="gc-muted">
-                              <b>偏差：</b> {report.deviations}
-                            </p>
-                          ) : null}
-                          {report.risks ? (
-                            <p className="gc-handoff-danger">
-                              <b>剩余风险：</b> {report.risks}
-                            </p>
-                          ) : null}
-                          {report.rollbackPlan ? (
-                            <p className="gc-muted">
-                              <b>回滚：</b> {report.rollbackPlan}
-                            </p>
-                          ) : null}
-                          {report.verificationOutcome ? (
-                            <div className="gc-handoff-verification">
-                              <b>
-                                {report.verifiedBy} ·{" "}
-                                {gameDeliveryVerificationOutcomeLabel(
-                                  report.verificationOutcome,
-                                )}
-                              </b>
-                              <span>{report.verificationNote}</span>
-                              <span className="gc-muted">
-                                {formatTime(report.verifiedAt || "")}
-                              </span>
-                            </div>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <GameHandoffReportList selectedReports={selectedReports} />
                 )}
 
                 {canWrite &&
@@ -1139,301 +593,25 @@ export default function GameHandoffSection({
                 latestReport &&
                 !latestReport.verificationId &&
                 verifyForm ? (
-                  <div className="gc-form gc-handoff-form" data-testid="handoff-verify-form">
-                    <h5>独立核验最新回执</h5>
-                    <p className="gc-muted">
-                      核验人是 {latestReport.submittedBy}；必须换一个核验人复跑/核对，不能自报自验。
-                    </p>
-                    <div className="gc-form-grid">
-                      <label>
-                        <span>核验结论</span>
-                        <Select<GameDeliveryVerificationOutcome>
-                          ariaLabel="核验结论"
-                          value={verifyForm.outcome}
-                          options={GAME_DELIVERY_VERIFICATION_OUTCOMES.map((row) => ({
-                            value: row.value,
-                            label: row.label,
-                          }))}
-                          onChange={(value) =>
-                            setVerifyDraft((prev) => ({
-                              ...(prev ?? verifyForm),
-                              outcome: value,
-                            }))
-                          }
-                          size="sm"
-                          block
-                        />
-                      </label>
-                      <label>
-                        <span>核验人 *</span>
-                        <input
-                          value={verifyForm.verifiedBy}
-                          onChange={(event) =>
-                            setVerifyDraft((prev) => ({
-                              ...(prev ?? verifyForm),
-                              verifiedBy: event.target.value,
-                            }))
-                          }
-                          maxLength={120}
-                          placeholder="独立核验人"
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>核验说明 *</span>
-                        <textarea
-                          value={verifyForm.note}
-                          onChange={(event) =>
-                            setVerifyDraft((prev) => ({
-                              ...(prev ?? verifyForm),
-                              note: event.target.value,
-                            }))
-                          }
-                          rows={3}
-                          maxLength={4000}
-                          placeholder="复跑了哪些命令、核对了哪些证据、哪些范围仍未验证"
-                        />
-                      </label>
-                    </div>
-                    {formError ? (
-                      <p className="gc-acceptance-error" role="alert">
-                        <AlertTriangle size={13} /> {formError}
-                      </p>
-                    ) : null}
-                    <div className="gc-form-actions">
-                      <button
-                        type="button"
-                        className="ws-btn"
-                        onClick={() => void submitVerify()}
-                        disabled={busy}
-                      >
-                        提交核验
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        onClick={() => setVerifyDraft(null)}
-                        disabled={busy}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
+                  <GameHandoffVerifyForm
+                    latestReport={latestReport}
+                    verifyForm={verifyForm}
+                    setVerifyDraft={setVerifyDraft}
+                    formError={formError}
+                    busy={busy}
+                    submitVerify={submitVerify}
+                  />
                 ) : null}
 
                 {deliveryDraft ? (
-                  <div className="gc-form gc-handoff-form" data-testid="handoff-delivery-form">
-                    <h5>
-                      {selected.status === "rejected" ? "重新提交回执" : "提交成果回执"}
-                    </h5>
-                    <p className="gc-muted">
-                      回执先记为 reported；提交人不能同时作为独立核验人。对象 revision 必须仍为{" "}
-                      {selected.objectRevision}。
-                    </p>
-                    <div className="gc-form-grid">
-                      <label>
-                        <span>结果</span>
-                        <Select<GameDeliveryResult>
-                          ariaLabel="回执结果"
-                          value={deliveryDraft.result}
-                          options={GAME_DELIVERY_RESULTS.map((row) => ({
-                            value: row.value,
-                            label: row.label,
-                          }))}
-                          onChange={(value) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, result: value } : prev,
-                            )
-                          }
-                          size="sm"
-                          block
-                        />
-                      </label>
-                      <label>
-                        <span>提交人 *</span>
-                        <input
-                          value={deliveryDraft.submittedBy}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, submittedBy: event.target.value }
-                                : prev,
-                            )
-                          }
-                          maxLength={120}
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>回执摘要 *</span>
-                        <textarea
-                          value={deliveryDraft.summary}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, summary: event.target.value } : prev,
-                            )
-                          }
-                          rows={2}
-                          maxLength={2000}
-                        />
-                      </label>
-                      <label>
-                        <span>完成项（每行一条）</span>
-                        <textarea
-                          value={deliveryDraft.completedItems}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, completedItems: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={3}
-                        />
-                      </label>
-                      <label>
-                        <span>变更文件（每行一条）</span>
-                        <textarea
-                          value={deliveryDraft.changedFiles}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, changedFiles: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={3}
-                        />
-                      </label>
-                      <label>
-                        <span>提交引用（每行一条）</span>
-                        <textarea
-                          value={deliveryDraft.commitRefs}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, commitRefs: event.target.value } : prev,
-                            )
-                          }
-                          rows={2}
-                          placeholder="commit hash / PR / 构建 ID"
-                        />
-                      </label>
-                      <label>
-                        <span>证据引用（每行一条）</span>
-                        <textarea
-                          value={deliveryDraft.evidence}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, evidence: event.target.value } : prev,
-                            )
-                          }
-                          rows={2}
-                          placeholder="相对路径或记录 ID；不要粘贴敏感内容"
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>测试命令（每行一条）</span>
-                        <textarea
-                          value={deliveryDraft.testCommands}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, testCommands: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>逐条测试结果（与命令一一对应）</span>
-                        <textarea
-                          value={deliveryDraft.testResults}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, testResults: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>未验证范围 *（completed 必填，没有写“无”）</span>
-                        <textarea
-                          value={deliveryDraft.unverifiedScope}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, unverifiedScope: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                      <label>
-                        <span>偏差</span>
-                        <textarea
-                          value={deliveryDraft.deviations}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, deviations: event.target.value } : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                      <label>
-                        <span>剩余风险</span>
-                        <textarea
-                          value={deliveryDraft.risks}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev ? { ...prev, risks: event.target.value } : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                      <label className="gc-form-full">
-                        <span>回滚说明</span>
-                        <textarea
-                          value={deliveryDraft.rollbackPlan}
-                          onChange={(event) =>
-                            setDeliveryDraft((prev) =>
-                              prev
-                                ? { ...prev, rollbackPlan: event.target.value }
-                                : prev,
-                            )
-                          }
-                          rows={2}
-                        />
-                      </label>
-                    </div>
-                    {formError ? (
-                      <p className="gc-acceptance-error" role="alert">
-                        <AlertTriangle size={13} /> {formError}
-                      </p>
-                    ) : null}
-                    <div className="gc-form-actions">
-                      <button
-                        type="button"
-                        className="ws-btn"
-                        onClick={() => void submitDelivery()}
-                        disabled={busy}
-                      >
-                        追加回执
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-quiet"
-                        onClick={() => setDeliveryDraft(null)}
-                        disabled={busy}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
+                  <GameHandoffDeliveryForm
+                    selected={selected}
+                    deliveryDraft={deliveryDraft}
+                    setDeliveryDraft={setDeliveryDraft}
+                    formError={formError}
+                    busy={busy}
+                    submitDelivery={submitDelivery}
+                  />
                 ) : null}
               </div>
 
