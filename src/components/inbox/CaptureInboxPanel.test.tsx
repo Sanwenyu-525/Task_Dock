@@ -24,6 +24,7 @@ const bridge = vi.hoisted(() => ({
     focused: true,
     focusError: null as string | null,
   })),
+  quickCaptureAttachmentThumb: vi.fn(async () => "data:image/png;base64,thumb"),
 }));
 
 const clipboard = vi.hoisted(() => ({
@@ -298,6 +299,82 @@ describe("CaptureInboxPanel", () => {
     await waitFor(() => {
       expect(bridge.quickCaptureList).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("当前页没有该类型时仍可加载更多，下一页结果正确展示", async () => {
+    const first = Array.from({ length: 50 }, (_, i) =>
+      makeItem({
+        id: `page1-${i}`,
+        client_id: `page1-c-${i}`,
+        kind: "task",
+        content: `第一页任务 ${i}`,
+      }),
+    );
+    bridge.quickCaptureList.mockReset();
+    bridge.quickCaptureList
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce([
+        makeItem({
+          id: "page2-link",
+          client_id: "page2-c-link",
+          kind: "link",
+          content: "第二页链接",
+          url: "https://example.com/late",
+        }),
+      ]);
+    const user = userEvent.setup();
+    render(<CaptureInboxPanel />);
+    await screen.findByText("第一页任务 0");
+
+    // 当前页 50 条全是任务：链接类型为空，但后端还有下一页。
+    await user.click(screen.getByRole("button", { name: "链接" }));
+    expect(screen.getByText("当前类型没有记录")).toBeTruthy();
+    const more = screen.getByRole("button", { name: "加载更多捕获记录" });
+    expect(more).toBeTruthy();
+
+    await user.click(more);
+    expect(await screen.findByText("第二页链接")).toBeTruthy();
+  });
+
+  it("第一页没有图片附件，加载更多后出现的附件仍能展示缩略图", async () => {
+    const first = Array.from({ length: 50 }, (_, i) =>
+      makeItem({
+        id: `noatt-${i}`,
+        client_id: `noatt-c-${i}`,
+        kind: "text",
+        content: `无附件 ${i}`,
+      }),
+    );
+    bridge.quickCaptureList.mockReset();
+    bridge.quickCaptureList
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce([
+        makeItem({
+          id: "with-att",
+          client_id: "with-att-c",
+          kind: "text",
+          content: "迟到附件条目",
+          attachments: [
+            {
+              id: "att-late",
+              mime: "image/png",
+              byte_size: 2048,
+              width: 640,
+              height: 360,
+              position: 0,
+            },
+          ],
+        }),
+      ]);
+    const user = userEvent.setup();
+    render(<CaptureInboxPanel />);
+    await screen.findByText("无附件 0");
+    await user.click(screen.getByRole("button", { name: "加载更多捕获记录" }));
+    expect(await screen.findByText("迟到附件条目")).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "图片附件（1 张）" })).toBeTruthy();
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledWith("att-late"),
+    );
   });
 });
 

@@ -91,7 +91,9 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
 
   load: async () => {
     const seq = ++loadSeq;
-    set({ loading: true, error: null });
+    // 新的首屏/刷新开始：作废旧续页。旧续页若迟到会在 seq 检查处丢弃，
+    // 不能让它永久占着 loadingMore，也不能把旧筛选的下一页拼到新列表上。
+    set({ loading: true, loadingMore: false, hasMore: false, error: null });
     const status = get().filter === "inbox" ? "inbox" : "all";
     try {
       // 计数直接取后端快照；列表与计数并行，避免串行等待
@@ -196,6 +198,11 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   markHandled: async (id) => {
+    // 删除/处理会改变列表长度与 offset；在途续页已不再对应这个列表，作废它。
+    if (get().loading || get().loadingMore) {
+      loadSeq += 1;
+      set({ loading: false, loadingMore: false });
+    }
     const updated = await quickCaptureMarkHandled(id);
     const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
     set((state) => {
@@ -212,6 +219,10 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   convertToTask: async (id) => {
+    if (get().loading || get().loadingMore) {
+      loadSeq += 1;
+      set({ loading: false, loadingMore: false });
+    }
     const updated = await quickCaptureConvertToTask(id);
     const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
     set((state) => {
@@ -228,6 +239,10 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   remove: async (id) => {
+    if (get().loading || get().loadingMore) {
+      loadSeq += 1;
+      set({ loading: false, loadingMore: false });
+    }
     const wasInbox = get().items.some((item) => item.id === id && isInbox(item));
     await quickCaptureDelete(id);
     set((state) => ({

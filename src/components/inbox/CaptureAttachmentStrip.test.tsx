@@ -7,10 +7,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CaptureAttachment } from "../../lib/bridge";
+import { useUiStore } from "../../store/useUiStore";
 
 const bridge = vi.hoisted(() => ({
   quickCaptureAttachmentThumb: vi.fn(),
   quickCaptureAttachmentPreview: vi.fn(),
+  quickCaptureAttachmentToShelf: vi.fn(),
 }));
 
 vi.mock("../../lib/bridge", async (importOriginal) => ({
@@ -30,6 +32,8 @@ beforeEach(() => {
   bridge.quickCaptureAttachmentPreview.mockImplementation(
     async (id: string) => `data:image/png;base64,full-${id}`,
   );
+  bridge.quickCaptureAttachmentToShelf.mockResolvedValue(undefined);
+  useUiStore.setState({ toasts: [] });
 });
 
 afterEach(cleanup);
@@ -86,5 +90,115 @@ describe("收集箱图片附件", () => {
     render(<CaptureAttachmentStrip attachments={[attachment("strip4-a")]} />);
     const button = await screen.findByRole("button", { name: "查看第 1 张图片大图" });
     await waitFor(() => expect(button.className).toContain("is-pending"));
+  });
+
+  it("列表模式只读取展示范围内的缩略图", async () => {
+    const list = ["a", "b", "c", "d", "e", "f"].map((id) => attachment(`range-${id}`));
+    render(<CaptureAttachmentStrip attachments={list} />);
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledTimes(4),
+    );
+    const ids = bridge.quickCaptureAttachmentThumb.mock.calls.map((call) => call[0]);
+    expect(ids).toEqual(["range-a", "range-b", "range-c", "range-d"]);
+  });
+
+  it("保存到暂存架成功：原条目与附件保留", async () => {
+    render(<CaptureAttachmentStrip attachments={[attachment("save-ok")]} />);
+    await waitFor(() => expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "查看第 1 张图片大图" }));
+    const save = await screen.findByRole("button", { name: "保存当前图片到暂存架" });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentToShelf).toHaveBeenCalledWith("save-ok"),
+    );
+    expect(useUiStore.getState().toasts.some((t) => t.message.includes("已保存到暂存架"))).toBe(
+      true,
+    );
+    // 没有删除/迁移原附件，列表仍能再次打开同一张。
+    expect(screen.getByRole("button", { name: "查看第 1 张图片大图" })).toBeTruthy();
+  });
+
+  it("保存失败：原条目保留并给出错误提示", async () => {
+    bridge.quickCaptureAttachmentToShelf.mockRejectedValueOnce(new Error("磁盘已满"));
+    render(<CaptureAttachmentStrip attachments={[attachment("save-fail")]} />);
+    await waitFor(() => expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "查看第 1 张图片大图" }));
+    fireEvent.click(await screen.findByRole("button", { name: "保存当前图片到暂存架" }));
+    await waitFor(() =>
+      expect(useUiStore.getState().toasts.some((t) => t.message.includes("磁盘已满"))).toBe(true),
+    );
+    expect(screen.getByRole("button", { name: "查看第 1 张图片大图" })).toBeTruthy();
+  });
+
+  it("多次点击保存只产生一次请求", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    bridge.quickCaptureAttachmentToShelf.mockImplementationOnce(() => gate);
+    render(<CaptureAttachmentStrip attachments={[attachment("save-once")]} />);
+    await waitFor(() => expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "查看第 1 张图片大图" }));
+    const save = await screen.findByRole("button", { name: "保存当前图片到暂存架" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(bridge.quickCaptureAttachmentToShelf).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it("同一附件在列表与详情同时展示时共用一次在途保存", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    bridge.quickCaptureAttachmentToShelf.mockImplementationOnce(() => gate);
+    const shared = attachment("save-shared");
+    render(
+      <>
+        <CaptureAttachmentStrip attachments={[shared]} />
+        <CaptureAttachmentStrip attachments={[shared]} variant="detail" />
+      </>,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "查看第 1 张图片大图" })).toHaveLength(2),
+    );
+    const thumbs = screen.getAllByRole("button", { name: "查看第 1 张图片大图" });
+    fireEvent.click(thumbs[0]);
+    fireEvent.click(thumbs[1]);
+    const saves = await screen.findAllByRole("button", { name: "保存当前图片到暂存架" });
+    expect(saves).toHaveLength(2);
+    fireEvent.click(saves[0]);
+    fireEvent.click(saves[1]);
+    expect(bridge.quickCaptureAttachmentToShelf).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(bridge.quickCaptureAttachmentToShelf).toHaveBeenCalledTimes(1));
+  });
+
+  it("多个附件条同时挂载时全局缩略图并发不超过 4", async () => {
+    let release!: (url: string) => void;
+    let gate!: Promise<string>;
+    gate = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    // 前 4 个请求占满并发；后面 4 个必须排队，直到前面的释放。
+    bridge.quickCaptureAttachmentThumb.mockImplementation(() => gate);
+    const a = ["q1", "q2", "q3", "q4"].map((id) => attachment(id));
+    const b = ["q5", "q6", "q7", "q8"].map((id) => attachment(id));
+    render(
+      <>
+        <CaptureAttachmentStrip attachments={a} />
+        <CaptureAttachmentStrip attachments={b} />
+      </>,
+    );
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledTimes(4),
+    );
+    const first = bridge.quickCaptureAttachmentThumb.mock.calls.map((c) => c[0]);
+    expect(first).toEqual(["q1", "q2", "q3", "q4"]);
+    release("data:image/png;base64,x");
+    await waitFor(() =>
+      expect(bridge.quickCaptureAttachmentThumb).toHaveBeenCalledTimes(8),
+    );
   });
 });

@@ -21,13 +21,19 @@
 
 use std::path::Path;
 
+use percent_encoding::percent_decode_str;
+
 use crate::db::Db;
+use crate::dragdrop::text::{filename_from_disposition, filename_hint};
 use crate::error::{AppError, AppResult};
 use crate::shelf::fsops::{self, DropReport};
 use crate::shelf::url_download::{self, NAME_MAX_CHARS};
 
 /// 单图上限：与常见聊天工具生成图对齐，避免把超大文件读进内存。
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
+/// 图片边长/总像素上限：与智能剪贴板同一口径，防止解码炸弹。
+const MAX_IMAGE_EDGE: u32 = 4096;
+const MAX_IMAGE_PIXELS: u64 = 16_777_216;
 /// 请求 `Accept`：按浏览器常见顺序声明图片类型（故意不含 SVG）。
 const ACCEPT: &str = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8";
 
@@ -87,6 +93,238 @@ pub fn sniff_image_ext(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+fn be16(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_be_bytes([
+        *bytes.get(offset)?,
+        *bytes.get(offset + 1)?,
+    ]))
+}
+
+
+fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_be_bytes([
+        *bytes.get(offset)?,
+        *bytes.get(offset + 1)?,
+        *bytes.get(offset + 2)?,
+        *bytes.get(offset + 3)?,
+    ]))
+}
+
+fn le16(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_le_bytes([
+        *bytes.get(offset)?,
+        *bytes.get(offset + 1)?,
+    ]))
+}
+
+/// JPEG 尺寸：扫描 SOF 段，不解码整张图。
+fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2usize;
+    while i + 4 <= bytes.len() {
+        if bytes[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        let marker = bytes[i + 1];
+        // 无参数的填充/重启标记。
+        if marker == 0x01 || (0xD0..=0xD9).contains(&marker) {
+            i += 2;
+            continue;
+        }
+        let len = be16(bytes, i + 2)? as usize;
+        if len < 2 || i + 2 + len > bytes.len() {
+            return None;
+        }
+        if matches!(
+            marker,
+            0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE
+                | 0xCF
+        ) {
+            let h = be16(bytes, i + 5)? as u32;
+            let w = be16(bytes, i + 7)? as u32;
+            return (w > 0 && h > 0).then_some((w, h));
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// WebP 尺寸：支持 VP8X / VP8 / VP8L 三种头。
+fn webp_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 30 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return None;
+    }
+    match &bytes[12..16] {
+        b"VP8X" => {
+            let w = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
+            let h = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
+            Some((w, h))
+        }
+        b"VP8 " => {
+            if bytes.len() < 30 || &bytes[23..26] != &[0x9D, 0x01, 0x2A] {
+                return None;
+            }
+            let w = u32::from(le16(bytes, 26)? & 0x3FFF);
+            let h = u32::from(le16(bytes, 28)? & 0x3FFF);
+            Some((w, h))
+        }
+        b"VP8L" => {
+            if bytes.len() < 25 || bytes[20] != 0x2F {
+                return None;
+            }
+            let b0 = u32::from(bytes[21]);
+            let b1 = u32::from(bytes[22]);
+            let b2 = u32::from(bytes[23]);
+            let b3 = u32::from(bytes[24]);
+            let w = 1 + (b0 | ((b1 & 0x3F) << 8));
+            let h = 1 + (((b1 >> 6) | (b2 << 2) | ((b3 & 0x0F) << 10)) & 0x3FFF);
+            Some((w, h))
+        }
+        _ => None,
+    }
+}
+
+/// BMP 尺寸（支持 12 字节 CORE 头与 40+ 字节 INFO 头）。
+fn bmp_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if !bytes.starts_with(b"BM") || bytes.len() < 26 {
+        return None;
+    }
+    let header = le32(bytes, 14)?;
+    match header {
+        12 => Some((
+            u32::from(le16(bytes, 18)?),
+            u32::from(le16(bytes, 20)?),
+        )),
+        _ if header >= 40 => {
+            let w = le32(bytes, 18)? as i32;
+            let h = le32(bytes, 22)? as i32;
+            (w > 0 && h != 0).then_some((w as u32, h.unsigned_abs()))
+        }
+        _ => None,
+    }
+}
+
+fn le32(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes([
+        *bytes.get(offset)?,
+        *bytes.get(offset + 1)?,
+        *bytes.get(offset + 2)?,
+        *bytes.get(offset + 3)?,
+    ]))
+}
+
+/// ICO 尺寸：取目录里最大的一个（0 表示 256）。
+fn ico_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 6 || &bytes[0..4] != &[0, 0, 1, 0] {
+        return None;
+    }
+    let count = u32::from(le16(bytes, 4)?) as usize;
+    if count == 0 || bytes.len() < 6 + count * 16 {
+        return None;
+    }
+    let mut max_w = 0u32;
+    let mut max_h = 0u32;
+    for i in 0..count {
+        let off = 6 + i * 16;
+        let w = u32::from(*bytes.get(off)?);
+        let h = u32::from(*bytes.get(off + 1)?);
+        max_w = max_w.max(if w == 0 { 256 } else { w });
+        max_h = max_h.max(if h == 0 { 256 } else { h });
+    }
+    Some((max_w, max_h))
+}
+
+/// TIFF 尺寸（读取第一个 IFD 的 ImageWidth/ImageLength 标签）。
+fn tiff_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let le = bytes.starts_with(b"II*\0");
+    if !le && !bytes.starts_with(b"MM\0*") {
+        return None;
+    }
+    let read16 = |off: usize| -> Option<u16> {
+        let raw = [*bytes.get(off)?, *bytes.get(off + 1)?];
+        Some(if le { u16::from_le_bytes(raw) } else { u16::from_be_bytes(raw) })
+    };
+    let read32 = |off: usize| -> Option<u32> {
+        let raw = [
+            *bytes.get(off)?,
+            *bytes.get(off + 1)?,
+            *bytes.get(off + 2)?,
+            *bytes.get(off + 3)?,
+        ];
+        Some(if le { u32::from_le_bytes(raw) } else { u32::from_be_bytes(raw) })
+    };
+    let ifd = read32(4)? as usize;
+    let count = read16(ifd)? as usize;
+    let mut width = None;
+    let mut height = None;
+    for i in 0..count {
+        let entry = ifd + 2 + i * 12;
+        let tag = read16(entry)?;
+        let kind = read16(entry + 2)?;
+        let n = read32(entry + 4)?;
+        if n != 1 {
+            continue;
+        }
+        let value = match kind {
+            3 => u32::from(read16(entry + 8)?),
+            4 => read32(entry + 8)?,
+            _ => continue,
+        };
+        match tag {
+            256 => width = Some(value),
+            257 => height = Some(value),
+            _ => {}
+        }
+    }
+    Some((width?, height?))
+}
+
+/// 从图片字节读取真实尺寸，并做边长/总像素上限检查。
+///
+/// PNG 额外走一遍项目现有的完整解码（验证数据完整性并防止伪造尺寸头）；
+/// 其它格式只做有界头部解析。AVIF/HEIC 结构复杂且项目没有对应解码器，
+/// 下载侧明确拒绝，避免「只凭魔数就相信尺寸」。
+fn image_dimensions(ext: &str, bytes: &[u8]) -> Result<(u32, u32), &'static str> {
+    let dims = match ext {
+        "png" => {
+            let (w, h) = crate::clipboard::image::png_dimensions(bytes)
+                .map_err(|_| "图片数据损坏或不是有效 PNG")?;
+            if !within_limits(w, h) {
+                return Err("图片尺寸超过上限（最多 4096×4096、1600 万像素）");
+            }
+            // 真实解码一遍：尺寸头可以伪造，解码失败就不能落盘。
+            crate::clipboard::image::decode_png_rgba(bytes)
+                .map_err(|_| "图片数据损坏，无法解码")?;
+            (w, h)
+        }
+        "jpg" => jpeg_dimensions(bytes).ok_or("无法读取 JPEG 尺寸（文件可能已损坏）")?,
+        "gif" => {
+            let w = u32::from(le16(bytes, 6).ok_or("GIF 头部不完整")?);
+            let h = u32::from(le16(bytes, 8).ok_or("GIF 头部不完整")?);
+            (w, h)
+        }
+        "webp" => webp_dimensions(bytes).ok_or("无法读取 WebP 尺寸（文件可能已损坏）")?,
+        "bmp" => bmp_dimensions(bytes).ok_or("无法读取 BMP 尺寸（文件可能已损坏）")?,
+        "ico" => ico_dimensions(bytes).ok_or("无法读取 ICO 尺寸（文件可能已损坏）")?,
+        "tif" => tiff_dimensions(bytes).ok_or("无法读取 TIFF 尺寸（文件可能已损坏）")?,
+        "avif" | "heic" | "heif" => {
+            return Err("该图片格式暂不支持安全尺寸校验，已拒绝保存")
+        }
+        _ => return Err("不支持的图片格式"),
+    };
+    if dims.0 == 0 || dims.1 == 0 || !within_limits(dims.0, dims.1) {
+        return Err("图片尺寸超过上限（最多 4096×4096、1600 万像素）");
+    }
+    Ok(dims)
+}
+
+fn within_limits(w: u32, h: u32) -> bool {
+    w <= MAX_IMAGE_EDGE && h <= MAX_IMAGE_EDGE && u64::from(w) * u64::from(h) <= MAX_IMAGE_PIXELS
+}
+
 /// 去掉已知图片扩展名（不区分大小写），扩展名以实际字节为准。
 fn strip_image_ext(name: &str) -> &str {
     let lower = name.to_ascii_lowercase();
@@ -116,6 +354,30 @@ pub fn file_name_for(raw_segment: Option<&str>, ext: &str) -> String {
     format!("{stem}.{ext}")
 }
 
+/// 由响应头 / 签名 URL / 最终 URL 末段选文件名，扩展名一律以真实字节为准。
+///
+/// 优先级：`Content-Disposition` > `rscd`/`response-content-disposition` >
+/// 最终 URL 路径末段。所有来源都只提供**主干提示**，仍要经过 Windows
+/// 安全清洗；不使用原始 URL 的 query 拼接文件名。
+fn image_file_name(
+    disposition: Option<&str>,
+    final_url: &reqwest::Url,
+    original_url: &reqwest::Url,
+    ext: &str,
+) -> String {
+    let header = disposition.and_then(filename_from_disposition);
+    let hint = header
+        .or_else(|| filename_hint(final_url.as_str()))
+        .or_else(|| filename_hint(original_url.as_str()));
+    let fallback = final_url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| percent_decode_str(s).decode_utf8_lossy().to_string());
+    let raw = hint.or(fallback);
+    file_name_for(raw.as_deref(), ext)
+}
+
 /// 把 `raw_url` 指向的图片保存进 `folder_path`。默认复制语义 + 同名自动重命名。
 pub fn save_url_image(
     db: &Db,
@@ -137,9 +399,15 @@ pub fn save_url_image(
     let ext = sniff_image_ext(&fetched.bytes).ok_or_else(|| {
         AppError::Validation("图片地址返回的不是可识别的图片（可能是登录页或错误页）".into())
     })?;
+    // 魔数只证明「像什么」，解码/尺寸校验才证明「能不能安全保存」。
+    image_dimensions(ext, &fetched.bytes).map_err(|reason| AppError::Validation(reason.into()))?;
 
-    let segment = url.path_segments().and_then(|mut s| s.next_back());
-    let name = file_name_for(segment, ext);
+    let name = image_file_name(
+        fetched.content_disposition.as_deref(),
+        &fetched.final_url,
+        &url,
+        ext,
+    );
     url_download::commit_bytes(db, root, &dir, &name, &fetched.bytes, "img")
 }
 
@@ -151,10 +419,9 @@ mod tests {
     use std::net::TcpListener;
 
     fn tiny_png() -> Vec<u8> {
-        // 只需要魔数前缀，本模块不做解码。
-        let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-        v.extend_from_slice(&[0, 0, 0, 13]);
-        v
+        // 真实可解码的 PNG：尺寸校验会走完整解码，不能再只造魔数前缀。
+        crate::clipboard::image::encode_png(&[255, 0, 0, 255, 0, 255, 0, 255], 2, 1)
+            .expect("encode png")
     }
 
     /// 一次性本地 HTTP 服务：验证真实请求 → 落盘链路（不依赖外网）。
@@ -282,6 +549,100 @@ mod tests {
         let name = file_name_for(Some(&long), "png");
         assert_eq!(name.chars().count(), NAME_MAX_CHARS + 4);
         assert!(name.ends_with(".png"));
+    }
+
+    #[test]
+    fn 文件名优先级依次为响应头_rscd_最终_url() {
+        let ext = "webp";
+        let original = reqwest::Url::parse(
+            "https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3D原始名.webp&sig=x",
+        )
+        .unwrap();
+        // 1) Content-Disposition 最权威。
+        assert_eq!(
+            image_file_name(
+                Some("attachment; filename*=UTF-8''%E8%A7%86%E5%9B%BE.png"),
+                &original,
+                &original,
+                ext
+            ),
+            "视图.webp",
+            "扩展名必须改用真实字节嗅探结果"
+        );
+        // 2) 没有响应头时用签名 URL 的 rscd。
+        assert_eq!(
+            image_file_name(None, &original, &original, ext),
+            "原始名.webp"
+        );
+        // 3) 都没有时用最终 URL 路径末段。
+        let final_url = reqwest::Url::parse("https://cdn.example/final/封面.jpg").unwrap();
+        assert_eq!(
+            image_file_name(None, &final_url, &final_url, ext),
+            "封面.webp"
+        );
+    }
+
+    #[test]
+    fn 图片尺寸与像素上限在执行解码前拦截() {
+        // 1×1 合法 PNG。
+        let png = tiny_png();
+        assert_eq!(image_dimensions("png", &png).unwrap(), (2, 1));
+        // 伪造超大 PNG 头：只改 IHDR 宽高，解码前就应按尺寸拒绝。
+        let mut huge = png.clone();
+        huge[16..20].copy_from_slice(&4097u32.to_be_bytes());
+        assert!(image_dimensions("png", &huge).is_err());
+        // AVIF/HEIC 没���安全解码器，下载侧明确拒绝。
+        assert!(image_dimensions("avif", b"\0\0\0\x1cftypavif").is_err());
+        assert!(image_dimensions("heic", b"\0\0\0\x1cftypheic").is_err());
+        // 常见格式的头部尺寸解析。
+        assert_eq!(
+            image_dimensions("gif", b"GIF89a\x10\0\x10\0\0\0\0").unwrap(),
+            (16, 16)
+        );
+        let mut bmp = vec![0u8; 40];
+        bmp[0..2].copy_from_slice(b"BM");
+        bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+        bmp[18..22].copy_from_slice(&32i32.to_le_bytes());
+        bmp[22..26].copy_from_slice(&(-32i32).to_le_bytes());
+        assert_eq!(image_dimensions("bmp", &bmp).unwrap(), (32, 32));
+    }
+
+    fn serve_with_disposition(body: Vec<u8>, disposition: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nContent-Disposition: {disposition}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}/file-abc123")
+    }
+
+    #[test]
+    fn 保存优先使用响应头文件名且扩展名按真实字节() {
+        let tmp = Temp::new();
+        let folder = tmp.dir("out");
+        let root = tmp.dir("shelf");
+        let db = Db::open_in_memory().unwrap();
+        let url = serve_with_disposition(
+            tiny_png(),
+            // HTTP 头只能承载 ASCII；中文名按 RFC 5987 编码，服务端不会发送原始 UTF-8。
+            "attachment; filename*=UTF-8''%E7%BD%91%E9%A1%B5%E5%90%8D.jpg",
+        );
+        let report = save_url_image(&db, &root, &folder.to_string_lossy(), &url).unwrap();
+        assert_eq!(report.success, 1, "{:?}", report.entries);
+        assert!(
+            folder.join("网页名.png").exists(),
+            "响应头文件名优先，扩展名必须由 PNG 字节纠正"
+        );
     }
 
     #[test]

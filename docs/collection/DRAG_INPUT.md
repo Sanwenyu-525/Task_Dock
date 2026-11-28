@@ -31,7 +31,7 @@
 | 3 | `FileGroupDescriptorW` + `FileContents` | `virtual-files`（流式托管副本） |
 | 3b | 只有 ANSI `FileGroupDescriptor` | `unsupported`（明确「暂不支持」，不让文本/HTML 顶替） |
 | 4 | 命名 `PNG` / `image/png` 且字节头合法 | `image`（PNG 直通） |
-| 5 | `text/uri-list` / `UniformResourceLocator(W)` / 单行 URL 文本 | `url`（`isImage` 见 §3） |
+| 5 | `text/uri-list` / `UniformResourceLocator(W)` / 单行 URL 文本 | `url`（`isImage` 见 §3）；**若 HTML 有非空正文，先走行 6 保留文本**，即使 URI 自身带图片扩展名 |
 | 6 | `HTML Format` | `html`（提取纯文本 + 首个图片地址） |
 | 6b | 文本整段只是 `blob:` / `data:` | `unsupported`（页面内存图片，无可读字节） |
 | 7 | `CF_UNICODETEXT` | `text`（上限与 `shelf::MAX_TEXT_BYTES` 对齐） |
@@ -96,12 +96,18 @@ text { textPreview, chars } | mixed { parts[] } | unsupported { formats, reason,
 
 - 只接受 http/https 绝对地址，拒绝 URL 内嵌账号密码；
 - **SSRF 防护**：请求前解析主机并校验所有地址，loopback / 私有 / link-local / CGNAT /
-  保留段 / IPv4-mapped 内网地址一律拒绝；解析结果用于地址钉扎（`resolve_to_addrs`），
-  防止校验后 DNS rebinding 改指内网；
+  保留段 / IPv4-mapped 内网地址一律拒绝；NAT64 `64:ff9b::/96`、6to4 `2002::/16`、Teredo
+  `2001:0::/32` 等内嵌 IPv4 的转换地址按内嵌值判定，内嵌私网同样拒绝；
+- **代理策略**：显式 `no_proxy()`，不走系统代理。走代理时目标由代理解析，`resolve_to_addrs`
+  的 DNS 钉扎失效，SSRF 校验会被绕过；代理环境宁可下载失败也不放开直连钉扎；
 - **逐跳重定向**：不交给客户端自动跟随，每一跳重新校验 URL 与地址，拒绝 https→http 降级，
   最多 5 跳；20s 总超时（所有跳共享）、6s 连接超时；
 - 图片 32 MiB、文件 128 MiB 上限；超限直接失败，不写半截文件；
 - 图片按字节魔数识别（PNG/JPEG/GIF/WebP/BMP/ICO/TIFF/AVIF/HEIC/HEIF），扩展名以字节为准；
+  落盘前再做真实解码/尺寸校验（PNG 完整解码；其它常见格式有界解析宽高），单边 4096、
+  总像素 1600 万；AVIF/HEIC 没有安全解码器时明确拒绝，不只信魔数；
+- 图片文件名优先级：`Content-Disposition` → 签名 URL 的 `rscd`/`response-content-disposition`
+  → 最终 URL 路径末段；扩展名始终以真实字节为准，统一经过 Windows 路径清洗；
 - **SVG 默认拒绝**：SVG 是带脚本/外链能力的 XML，只检查 `<svg` 不足以证明安全
   （`<foreignObject>`、`xlink:href`、内联事件都能绕过）；需要时另设净化流程；
 - 登录页/错误页/空响应一律不落盘；错误文案不含带签名的 URL。
@@ -121,11 +127,18 @@ text { textPreview, chars } | mixed { parts[] } | unsupported { formats, reason,
 `TASKDOCK_DRAG_OBSERVE=1` 时，每次 `Drop` 向 `<数据目录>/drag-observe.jsonl` 追加一行结构性
 观测（实现 `src-tauri/src/dragdrop/observe.rs`，文件上限 2 MiB）：
 
-- `EnumFormatEtc` 的格式名（≤64 条）与每个格式的 **TYMED**（HGLOBAL/FILE/ISTREAM/ISTorage/GDI/MFPICT/ENHMF）；
+- `EnumFormatEtc` 的格式名（≤64 条）与每个格式**声明支持**的 TYMED（HGLOBAL/FILE/ISTREAM/ISTorage/GDI/MFPICT/ENHMF）；
+- 每次实际 `GetData` 的 `requested` 与 `STGMEDIUM.tymed` **实际返回**介质、字节数、稳定结果码
+  （最多 64 条）；两者分开记录，避免把「声明支持 ISTREAM」误当成「这次真的返回了 ISTREAM」；
 - `HTML Format` 是否存在、是否含 `<img>`、`img src` 的 scheme；
 - URI 的 scheme / host / 路径段数 / 末段扩展名；
 - 文本字符数、`FileGroupDescriptorW` 数量、是否只有 ANSI 描述符、PNG / DIB 标志；
-- 分类 kind 与稳定错误码。
+- 分类 kind、稳定错误码；
+- 图片解码结果（来源、字节数、宽高、结果码）；
+- 暂存最终结果（成功/失败/跳过数量、`ok|partial|failed`、第一条失败码）。
+
+PNG 读取先按 `TYMED_HGLOBAL`，再按 `TYMED_ISTREAM`（有界、检查短读/空流，按实际
+`STGMEDIUM.tymed` 释放）；`CF_DIBV5`/`CF_DIB` 只作为预览兜底，真实 PNG/虚拟文件优先。
 
 **不记录**：完整 URL（query/签名）、Cookie、图片字节、正文、本地绝对路径、错误说明原文。
 它回答「系统给了什么格式」，不回答「用户内容是什么」。

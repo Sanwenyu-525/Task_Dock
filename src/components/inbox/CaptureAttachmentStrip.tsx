@@ -21,9 +21,45 @@ import { useUiStore } from "../../store/useUiStore";
 
 /** 缩略图缓存上限：超过后整体清空，避免长期运行无限增长。 */
 const THUMB_CACHE_LIMIT = 240;
+/** 全局缩略图并发上限：列表里多个条目同时挂载也只允许 4 个 IPC 在途。 */
+const THUMB_CONCURRENCY = 4;
 
 const thumbCache = new Map<string, string | null>();
 const thumbInflight = new Map<string, Promise<string | null>>();
+
+let activeThumbs = 0;
+const thumbQueue: Array<() => void> = [];
+
+/** 同一附件可能同时出现在列表卡片与详情栏：保存动作按附件 ID 全局去重。 */
+const savingAttachments = new Map<string, Promise<unknown>>();
+
+function saveAttachmentOnce(id: string): Promise<unknown> {
+  const existing = savingAttachments.get(id);
+  if (existing) return existing;
+  const task = quickCaptureAttachmentToShelf(id).finally(() => {
+    savingAttachments.delete(id);
+  });
+  savingAttachments.set(id, task);
+  return task;
+}
+
+function acquireThumbSlot(): Promise<void> {
+  if (activeThumbs < THUMB_CONCURRENCY) {
+    activeThumbs += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    thumbQueue.push(() => {
+      activeThumbs += 1;
+      resolve();
+    });
+  });
+}
+
+function releaseThumbSlot() {
+  activeThumbs = Math.max(0, activeThumbs - 1);
+  thumbQueue.shift()?.();
+}
 
 function rememberThumb(id: string, url: string | null) {
   if (thumbCache.size >= THUMB_CACHE_LIMIT) thumbCache.clear();
@@ -35,14 +71,18 @@ function loadThumb(id: string): Promise<string | null> {
   if (thumbCache.has(id)) return Promise.resolve(thumbCache.get(id) ?? null);
   const existing = thumbInflight.get(id);
   if (existing) return existing;
-  const task = quickCaptureAttachmentThumb(id)
-    .then((url) => {
+  const task = (async () => {
+    await acquireThumbSlot();
+    try {
+      const url = await quickCaptureAttachmentThumb(id);
       rememberThumb(id, url);
       return url;
-    })
-    .finally(() => {
-      thumbInflight.delete(id);
-    });
+    } finally {
+      releaseThumbSlot();
+    }
+  })().finally(() => {
+    thumbInflight.delete(id);
+  });
   thumbInflight.set(id, task);
   return task;
 }
@@ -77,14 +117,20 @@ export default function CaptureAttachmentStrip({
     };
   }, []);
 
-  // 附件列表变化：补齐缺失的缩略图（已缓存的立即返回）
+  const limit = variant === "detail" ? attachments.length : 4;
+  const shown = attachments.slice(0, limit);
+  const hidden = attachments.length - shown.length;
+
+  // 附件列表变化：只补齐当前展示范围（列表 4 张；详情全部），
+  // 不为了折叠的 +N 提前读取全部缩略图。
   useEffect(() => {
-    if (attachments.length === 0) return;
+    const visible = attachments.slice(0, limit);
+    if (visible.length === 0) return;
     let cancelled = false;
     void (async () => {
       const next: Record<string, string | null> = {};
       await Promise.all(
-        attachments.map(async (item) => {
+        visible.map(async (item) => {
           try {
             next[item.id] = await loadThumb(item.id);
           } catch {
@@ -99,7 +145,7 @@ export default function CaptureAttachmentStrip({
     return () => {
       cancelled = true;
     };
-  }, [attachments]);
+  }, [attachments, limit]);
 
   // 打开大图：按需读取原图（不使用缩略图放大冒充）
   useEffect(() => {
@@ -146,12 +192,18 @@ export default function CaptureAttachmentStrip({
   if (attachments.length === 0) return null;
   const current = viewer === null ? null : attachments[viewer] ?? null;
 
+  const closeViewer = () => {
+    setViewer(null);
+    // 关闭大图后立刻释放 data URL，不等下一次打开再覆盖。
+    setPreview({ id: "", url: null, error: null, loading: false });
+  };
+
   /** 保存当前这张到暂存架：逐张显式动作，失败不改动任何本地状态。 */
   async function saveCurrentToShelf() {
     if (!current || savingId) return;
     setSavingId(current.id);
     try {
-      await quickCaptureAttachmentToShelf(current.id);
+      await saveAttachmentOnce(current.id);
       showToast("已保存到暂存架（原收集箱条目保留）", {
         kind: "success",
         action: { label: "查看", run: () => setTab("shelf") },
@@ -162,10 +214,6 @@ export default function CaptureAttachmentStrip({
       setSavingId(null);
     }
   }
-
-  const limit = variant === "detail" ? attachments.length : 4;
-  const shown = attachments.slice(0, limit);
-  const hidden = attachments.length - shown.length;
 
   return (
     <>
@@ -207,7 +255,7 @@ export default function CaptureAttachmentStrip({
 
       <Dialog
         open={viewer !== null}
-        onClose={() => setViewer(null)}
+        onClose={closeViewer}
         size="lg"
         ariaLabel="图片预览"
         panelClassName="inbox-image-dialog"

@@ -1,106 +1,105 @@
 # 收集 / 拖入验收矩阵
 
-本矩阵是「ChatGPT 网页图片拖入修复 + 收集箱图片附件小步完善」任务的验收底账。
-状态只认实测证据：自动化用例给出文件与数量；Windows 实机项单独列出，不以代码推断通过。
+本矩阵是「跨应用图片拖拽与收集箱可靠性修复（2026-11-28 返工）」的验收底账。
+状态只认当前源码与实测证据；不以代码推断替代 Windows 真机结论。
 
 ## 1. 结论先行
 
 | 项 | 结论 |
 |---|---|
-| P0-A 代码链路（分类、OLE 解码、前端载荷、暂存架/文件工作区落点） | 自动化通过，Windows 真机未验证 |
-| P0-B ChatGPT → Task Dock 原生 OLE 诊断 | **BLOCKED**：无 ChatGPT 登录态与可控跨应用拖拽，无法采集真机格式/TYMED |
-| P1 收集箱附件与分页 | 自动化通过（附件读取有单测；转存按钮无自动化，未真机点验） |
-| P2 文档 | 完成，入口见 [`README.md`](README.md) |
+| A Windows OLE 图片拖拽（诊断/介质/分类器） | 已实现，自动化通过（`dragdrop` 149 例）；**Windows 真机 BLOCKED** |
+| B 网页下载安全与文件正确性 | 已实现，自动化通过（`shelf::url` 27 例） |
+| C 收集箱分页/附件/缩略图 | 已实现，自动化通过（定向前端 358 例；Rust `quick_capture` 54 例） |
+| D 附件备份恢复 | ADR Proposed，**未实施迁移**，等待确认 |
+| 整体 | **CONDITIONAL PASS**（缺 ChatGPT 真机，不得 PASS） |
 
-因此整体不能判 PASS；按任务书口径记为 **BLOCKED**，待补 P0-B 真机证据后才能升级。
+详见 [`docs/acceptance/collection-rework-2026-11-28/report.md`](../acceptance/collection-rework-2026-11-28/report.md)。
 
 ## 2. 环境与证据
 
-- 仓库：`D:\Develop\task_dock`，Windows 11，PowerShell 7，时间 2026-11-25。
-- 前端：Vitest（jsdom）+ `tsc --noEmit` + `vite build`；Rust：`cargo test --lib`。
-- 证据日志：`tmp/acceptance/collection-drag/pnpm-test.log`（全量前端测试）。
-- 注意：工作树含多个并行任务的未提交改动，本次只对列出的用例负责；全量套件的既有失败单独记账（§6）。
+- 仓库：`D:\Develop\task_dock`，Windows 11，PowerShell 7，时间 2026-11-28。
+- 开工基线：`main` / `6ddb57d`；任务期间并行提交推进到 `ab923a5`。
+- 共享文件 `src-tauri/src/lib.rs`、`src/lib/bridge.ts`、`src/components/files/FilesWorkspacePanel.tsx` 全程未改。
+- 日志目录：`tmp/acceptance/collection-rework-2026-11-28/`。
 
 ### 2.1 自动化命令与结果
 
 | 命令 | 结果 |
 |---|---|
-| `cd src-tauri && cargo test --lib dragdrop::text::tests` | 12 passed |
-| `cargo test --lib dragdrop::classify::tests` | 23 passed |
-| `cargo test --lib shelf::url` | 17 passed（下载、SSRF、SVG、disposition） |
-| `cargo test --lib dragdrop::observe` | 5 passed |
+| `pnpm vitest run src/lib/dragPayload.test.ts src/lib/fileDrop.test.ts src/components/shelf src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx src/components/inbox src/store/useCaptureStore.test.ts src/capture/CaptureApp.test.tsx` | **22 files / 358 tests passed** |
+| `pnpm typecheck` | exit 0 |
+| `pnpm build` | exit 0（12.78s） |
+| `cargo test --lib dragdrop::text` | 12 passed |
+| `cargo test --lib dragdrop::classify` | 27 passed |
+| `cargo test --lib dragdrop::observe` | 7 passed |
+| `cargo test --lib dragdrop::` | 149 passed |
+| `cargo test --lib shelf::url` | 27 passed |
 | `cargo test --lib quick_capture` | 54 passed |
-| `pnpm vitest run src/lib/dragPayload.test.ts src/components/shelf src/components/files/FilesWorkspacePanel.dragLifecycle.test.tsx src/components/inbox src/capture/CaptureApp.test.tsx src/store/useCaptureStore.test.ts` | 21 files / 301 tests passed |
-| `pnpm typecheck` | 通过（exit 0） |
-| `pnpm build` | 通过（tsc + vite，exit 0） |
+| `pnpm test`（全量） | 505 files / 7020 tests，25 failed / 6995 passed |
 
-## 3. P0-A 拖入链路
+## 3. 工作包 A
 
 | # | 验收点 | 判据 | 状态 | 证据 |
 |---|---|---|---|---|
-| A1 | 无扩展名签名图 URL 判为图片 | `rscd` / `Content-Disposition` 的 `filename` 解出图片扩展名；`is_image=true`（无 HTML、只有 URI 也成立） | 通过（自动化） | `dragdrop::text::tests::无扩展名签名图片链接按_rscd_文件名判定`；`dragdrop::classify::tests::只有_URI_没有_HTML_的签名图片链接仍按图片` |
-| A2 | HTML 自带 `<img>` 且无正文 | 命中图片而不是文本 | 通过（自动化） | `dragdrop::classify` 图片/HTML 用例 |
-| A3 | 富文本含正文 | 不因 `<img>` 误判为图片 | 通过（自动化） | `dragdrop::classify` 文本优先用例 |
-| A4 | 真实 PNG 字节 vs 同批 DIB 预览 | 取真实字节，不落预览 | 通过（自动化） | `真实_PNG_字节优先于同批_DIB_预览` |
-| A5 | 真实虚拟文件 vs 资源管理器预览 | 虚拟文件优先，避免 0 字节 | 通过（自动化） | `dragdrop::classify` 虚拟文件用例 |
-| A6 | 只有 `blob:` / `data:` 文本、无字节 | 明确拒绝（`DRAG_FORMAT_UNSUPPORTED`），不退化成链接/文本（HTML 里只有 `blob:` 图也一样） | 通过（自动化） | `data_地址没有真实字节时明确拒绝`；`html_只有_blob_图片且无正文时明确拒绝`；`内存内地址只认整段单个_blob_data` |
-| A7 | Rust→前端字段 camelCase | `isImage`/`fileName` 等可读；snake_case 兜底 | 通过（自动化） | `dragdrop::payload` 契约测试；`src/lib/dragPayload.test.ts` |
-| A8 | 单消费者、`operationId` 匹配、迟到载荷丢弃 | 一次拖入只消费一次，旧操作不落点 | 通过（自动化，jsdom） | `FilesWorkspacePanel.dragLifecycle.test.tsx`（22 例）、`ShelfWorkspace.drop.test.tsx`（48 例） |
-| A9 | 落点：暂存架 | 图片下载一次 → 托管文件 → 一条图片条目；链接/文本按各自语义 | 通过（自动化，mock 后端） | `ShelfWorkspace.drop.test.tsx` |
-| A10 | 落点：文件夹卡片 | 落在卡片对应子目录；高亮与实际目标一致 | 通过（自动化，mock 后端） | 同上 + 文件工作区 22 例 |
-| A11 | 落点：文件工作区 | 目录行优先于窗格目录；只处理一次 | 通过（自动化，jsdom） | `FilesWorkspacePanel.dragLifecycle.test.tsx` |
-| A12 | 下载侧安全 | 仅 http(s)、拒绝内网/本机、DNS 钉扎、逐跳校验、最多 5 跳、SVG 默认拒绝 | 通过（自动化） | `shelf::url` 17 例（含 `内网目标在发请求前就被拒绝`、`svg_响应默认拒绝而不是落盘`） |
-| A13 | 失败可解释 | 大小/像素/格式/网络错误给出人话，不含签名 URL | 通过（代码审查 + 既有单测） | `url_image`/`url_download` 错误路径 |
-| A14 | **Windows 实机 ChatGPT 图片拖入** | 真机 OLE 格式与 TYMED + 实际落图 | **BLOCKED** | 见 §4 |
+| A1 | 声明介质 vs 实际介质 | `ObservedRead.requested` 与 `STGMEDIUM.tymed` 分开记录 | 已实现/自动化 | `observe` 7 例；`windows_ole` 149 例 |
+| A2 | 读取阶段可定位 | GetData 失败、错 TYMED、空、超限、成功均有稳定码 | 已实现/自动化 | `read_hglobal_index` / `read_stream_index` 出口记录 |
+| A3 | PNG IStream | 仅 `TYMED_ISTREAM` 时可读取、短读/空流/超限/释放 | 已实现/自动化 | `受控_ole_png_只提供_istream_时也能读取` |
+| A4 | 真实 PNG 优先于 DIB | 真实字节优先，DIB 只兜底 | 已实现/自动化 | `真实_PNG_字节优先于同批_DIB_预览` |
+| A5 | 虚拟文件优先于预览 | FileGroupDescriptorW/FileContents 优先 | 已实现/自动化 | `真实虚拟文件优先于同一批的图片预览与链接` |
+| A6 | HTML 正文优先 | 有非空正文 + 图片 URI 时保留正文 | 已实现/自动化 | `正文与图片地址同时存在时保留正文而不是吞掉选区文字` |
+| A7 | 签名 URL | 无扩展名、`rscd` 文件名仍判图片 | 已实现/自动化 | `签名_chatgpt_地址无扩展名时仍按_rscd_文件名识别图片` |
+| A8 | URI-only / HTML-only / blob/data | 各自正确归类或明确拒绝 | 已实现/自动化 | classify 27 例 |
+| A9 | **ChatGPT 图片 → 暂存架文件夹** | 真实 OLE、实际 TYMED、落图、SHA-256 | **BLOCKED** | 无 ChatGPT 登录态 |
+| A10 | **ChatGPT 图片 → 文件工作区当前目录** | 同上 | **BLOCKED** | 同上 |
+| A11 | **ChatGPT 图片 → 文件工作区子目录** | 同上 | **BLOCKED** | 同上 |
+| A12 | 其他浏览器/资源管理器/虚拟文件 | 不回归 | 未验证 | 无实机 |
 
-## 4. P0-B Windows 实机 OLE 证据
-
-| 要求字段 | 本次结果 |
-|---|---|
-| Windows 版本 / 安装形态 | 有环境（Windows 11 本机），但无 ChatGPT 桌面/浏览器登录态 |
-| ChatGPT 拖拽暴露的格式名 + `TYMED` | **未采集**（无法发起受控拖拽） |
-| `HTML Format` 是否存在、是否含 `<img>`、`src` 方案 | **未采集** |
-| `UniformResourceLocator`/`text/uri-list` 方案与扩展名 | **未采集** |
-| 分类器输入/输出与结果码 | 只有合成用例（`dragdrop::classify` 21 例），非真机 |
-| 实际落点（暂存架/文件夹卡片/文件工作区）与文件大小 | **未采集** |
-
-已有的 `dragdrop/ole_test_source.rs` 是 `cfg(test)` 下受控的 `IDataObject`，只覆盖 `GetData`/TYMED 契约，
-不覆盖 `RegisterDragDrop` 接管、WebView2 窗口链、真实鼠标时序，不能替代真机证据。
-
-补证据方式：
-1. 设置 `TASKDOCK_DRAG_OBSERVE=1` 启动 Dev 实例，数据目录隔离到 `tmp/debug/<task>/`。
-2. 在 ChatGPT 网页把生成图分别拖到暂存架、文件夹卡片、文件工作区各一次。
-3. 取 `<数据目录>/drag-observe.jsonl`（只含结构：格式名/TYMED、`HTML` 是否含图、URI 方案与末段扩展名、
-   文本长度、文件描述符数量、是否含 PNG/DIB、结果码；不含正文、签名 URL、路径），连同落点截图与文件大小归档。
-4. 若仍不落图，用观测中 `formats` 缺失项定位是「OLE 未提供字节」「HTML 优先」「URL 无扩展名」还是「落点拒绝」。
-
-## 5. P1 收集箱
+## 4. 工作包 B
 
 | # | 验收点 | 状态 | 证据 |
 |---|---|---|---|
-| B1 | 捕获窗口粘贴 PNG/JPEG/WebP → 统一 PNG，缩略图生成 | 通过（自动化） | `quick_capture` 53 例；`CaptureApp.test.tsx` 48 例 |
-| B2 | 上限：单条 8 张、单张 12 MiB、单边 4096、总像素 16,777,216 | 通过（自动化） | 同上（超限明确报错） |
-| B3 | 提交失败保留附件，不产生半条目 | 通过（自动化） | `quick_capture` 事务用例 |
-| B4 | 转任务/转笔记/加暂存架**不迁移图片附件**，界面说明留在原条目 | 通过（代码 + 文案）；无独立用例 | `CaptureInboxPanel` `attachmentNote`、详情栏说明 |
-| B5 | 逐张「保存到暂存架」 | 后端读取已单测（`read_image_png_requires_row_and_existing_file`）；命令/按钮无自动化，未真机点验 | `quick_capture_attachment_to_shelf` |
-| B6 | 侧栏「未处理 / 全部」取后端快照；类型计数按已加载并标注 | 通过（自动化） | `useCaptureStore.test.ts` 4 例 |
-| B7 | 50 条/页、加载更多、按 id 去重、切换筛选作废旧响应 | 通过（自动化） | 同上 |
-| B8 | 列表底部「加载更多」按钮与空/到底文案 | 实现完成，无 UI 用例 | `CaptureInboxPanel` |
+| B1 | IPv4 私有/回环/链路本地/CGNAT | 已实现/自动化 | `内网与本机地址不属于公网` |
+| B2 | IPv6 ULA/回环/链路本地 | 已实现/自动化 | `is_public_ip` 测试 |
+| B3 | IPv4-mapped / IPv4-compatible | 已实现/自动化 | 转换地址内嵌私网用例 |
+| B4 | NAT64 / 6to4 / Teredo | 已实现/自动化 | 同用例 |
+| B5 | 代理不得绕过 SSRF | `no_proxy()`；代码审查 | 未真实代理抓包 |
+| B6 | 重定向到私网/回环 | 已实现/自动化 | `公网目标重定向到私有地址时逐跳拒绝`；`重定向到另一个回环地址被拒绝` |
+| B7 | HTTPS→HTTP | 已实现/自动化 | `https_重定向到_http_被拒绝` |
+| B8 | 超过 5 跳 | 已实现/自动化 | `超过五次重定向被拒绝`；`重定向循环超过上限后停止` |
+| B9 | 正常 HTTPS/HTTP 重定向 | 已实现/自动化 | `正常_http_重定向跟随并返回最终正文` |
+| B10 | 图片字节/宽高/像素/解码 | 已实现/自动化 | `图片尺寸与像素上限在执行解码前拦截` |
+| B11 | SVG 默认拒绝 | 已实现/自动化 | `svg_响应默认拒绝而不是落盘` |
+| B12 | 命名优先级 | 已实现/自动化 | `文件名优先级依次为响应头_rscd_最终_url` |
+| B13 | 落盘扩展名按真实字节 | 已实现/自动化 | `保存优先使用响应头文件名且扩展名按真实字节` |
 
-## 6. 全量套件既有失败（非本任务）
+## 5. 工作包 C
 
-`pnpm test` 全量：464 files / 6499 tests，22 例失败（10 files），日志
-`tmp/acceptance/collection-drag/pnpm-test.log`。失败文件：
-`ClipboardLite`、`FileTextPreview`（大文件超时）、`FullView.navigationContract`、
-`HelpCenterPanel`、`NavigationVisibility*`（含 reorder）、`help/health`、
-`filesWorkspace/columnWidths`、`WorkbenchShell.selectGuard`。
-全部落在剪贴板胶囊、导航显隐/契约、帮助中心、文件列宽与项目切换守卫，**没有一例在本任务的
-收集箱/拖入/暂存架范围**；属并行任务或既有状态，本次未修改，也不能拿来当作本任务通过依据。
-本任务定向范围 301 例全绿。
+| # | 验收点 | 状态 | 证据 |
+|---|---|---|---|
+| C1 | `loadMore` 旧响应不永久占用 loading | 已实现/自动化 | `useCaptureStore.test.ts` 9 例 |
+| C2 | 切筛选/刷新/删除期间分页一致 | 已实现/自动化 | 同上 |
+| C3 | 连续触发只产生一个有效续页 | 已实现/自动化 | 同上 |
+| C4 | 类型为空但 `hasMore=true` 可加载 | 已实现/自动化 | `CaptureInboxPanel.test.tsx` 20 例 |
+| C5 | 首页无附件、后续页有附件 | 已实现/自动化 | 同上 |
+| C6 | 未处理视图计数与状态一致 | 已实现/自动化 | 同上 |
+| C7 | 大图读取/保存成功/失败/原记录保留 | 已实现/自动化 | `CaptureAttachmentStrip.test.tsx` 11 例 |
+| C8 | 多次点击/列表+详情在途保护 | 已实现/自动化 | 同上 |
+| C9 | 列表只加载前 4 张、详情全部 | 已实现/自动化 | 同上 |
+| C10 | 全局并发上限、缓存、关闭释放 | 已实现/自动化 | 同上 |
+| C11 | 不迁移附件到任务/笔记 | 已实现（代码/文案） | 无独立真机点验 |
 
-## 7. 未验证与风险
+## 6. 未验证 / BLOCKED / 风险
 
-- Windows 真机 OLE / ChatGPT 拖拽：BLOCKED（最高风险，决定 P0-B 结论）。
-- 「保存到暂存架」按钮无自动化用例；成功/失败 toast 与源文件缺失路径仅代码审查。
-- 下载 5 跳 / 总 20s / 6s connect 为固定上限，慢网络下大图可能超时；错误会提示重试，不静默。
-- `percent-encoding` 为新增直接依赖，但版本已在 `Cargo.lock`（reqwest 传递依赖），不新增下载。
+- **BLOCKED**：ChatGPT 真实 Windows OLE 拖拽三段落点；无登录态，未用受控 OLE 测试替代。
+- **未验证**：其他浏览器、资源管理器、虚拟文件拖入实机回归；代理环境真实抓包；CF_BITMAP/GDI 来源。
+- **部分通过**：全量前端 25 例失败（样式/主题、导航契约、布局、PowerShell 脚本、帮助、工作台/文件/小说等），均不在本任务范围，未删除/跳过。
+- **风险**：Rust 证据来自含并行任务改动的工作树，不是干净快照；D 未实施，附件备份仍不含原图/缩略图。
+
+## 7. 证据日志
+
+`tmp/acceptance/collection-rework-2026-11-28/`：
+
+- `frontend-targeted-final.log`、`typecheck-final.log`、`build-final.log`
+- `frontend-full-final.log`
+- `cargo-dragdrop-text.log`、`cargo-dragdrop-classify.log`、`rust-dragdrop-observe.log`、`rust-dragdrop.log`
+- `rust-shelf-url.log`、`rust-quick-capture.log`

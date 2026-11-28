@@ -75,26 +75,68 @@ pub fn validate_http_url(raw: &str, what: &str) -> AppResult<reqwest::Url> {
 pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_public_v4(v4),
-        IpAddr::V6(v6) => {
-            if v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || v6.is_unique_local()
-                || v6.is_unicast_link_local()
-            {
-                return false;
-            }
-            // 2001:db8::/32 文档段。
-            let segs = v6.segments();
-            if segs[0] == 0x2001 && segs[1] == 0x0db8 {
-                return false;
-            }
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_public_v4(v4);
-            }
-            true
-        }
+        IpAddr::V6(v6) => is_public_v6(v6),
     }
+}
+
+/// IPv6 里可能内嵌 IPv4 的转换地址：只要内嵌的 IPv4 是本机/内网/保留段，
+/// 就必须拒绝，否则 `64:ff9b::7f00:1`、`2002:7f00:1::` 这类地址会绕过
+/// 只检查 `Ipv6Addr` 文本的 SSRF 防护。
+fn is_public_v6(v6: std::net::Ipv6Addr) -> bool {
+    if v6.is_loopback()
+        || v6.is_unspecified()
+        || v6.is_multicast()
+        || v6.is_unique_local()
+        || v6.is_unicast_link_local()
+    {
+        return false;
+    }
+    let segs = v6.segments();
+    // 2001:db8::/32 文档段；2001:2::/48 基准测试段；100::/64 丢弃前缀。
+    if (segs[0] == 0x2001 && segs[1] == 0x0db8)
+        || (segs[0] == 0x2001 && segs[1] == 0x0002)
+        || (segs[0] == 0x0100 && segs[1] == 0 && segs[2] == 0 && segs[3] == 0)
+    {
+        return false;
+    }
+    // IPv4-mapped（::ffff:a.b.c.d）与已废弃的 IPv4-compatible（::a.b.c.d）。
+    if let Some(v4) = v6.to_ipv4_mapped() {
+        return is_public_v4(v4);
+    }
+    let o = v6.octets();
+    if o[..12].iter().all(|b| *b == 0) {
+        // ::/96：最后 32 位就是 IPv4；只允许公网值，私网一律拒绝。
+        let embedded = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
+        return is_public_v4(embedded);
+    }
+    // NAT64 64:ff9b::/96（最后 32 位是 IPv4）。
+    if segs[0] == 0x0064
+        && segs[1] == 0xff9b
+        && segs[2..6].iter().all(|s| *s == 0)
+    {
+        let embedded = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
+        return is_public_v4(embedded);
+    }
+    // RFC 8215 本地 NAT64 64:ff9b:1::/48 不做公网判定。
+    if segs[0] == 0x0064 && segs[1] == 0xff9b && segs[2] == 0x0001 {
+        return false;
+    }
+    // 6to4 2002:V4ADDR::/16：第 3–6 字节是 IPv4。
+    if segs[0] == 0x2002 {
+        let embedded = Ipv4Addr::new(o[2], o[3], o[4], o[5]);
+        return is_public_v4(embedded);
+    }
+    // Teredo 2001:0000::/32：服务器 IPv4 在 4..8，客户端 IPv4 在最后 4 字节
+    // （规范里以按位取反形式编码，两种解释都检查，避免漏掉私网）。
+    if segs[0] == 0x2001 && segs[1] == 0 {
+        let server = Ipv4Addr::new(o[4], o[5], o[6], o[7]);
+        let client = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
+        let client_inverted = Ipv4Addr::new(!o[12], !o[13], !o[14], !o[15]);
+        return is_public_v4(server)
+            && is_public_v4(client)
+            && is_public_v4(client_inverted);
+    }
+    true
 }
 
 fn is_public_v4(v4: Ipv4Addr) -> bool {
@@ -127,7 +169,7 @@ fn is_public_v4(v4: Ipv4Addr) -> bool {
 /// 生产构建里回环同样被拒绝（SSRF 防护不受影响）。
 fn allowed_ip(ip: IpAddr) -> bool {
     #[cfg(test)]
-    if ip.is_loopback() {
+    if ip == IpAddr::V4(Ipv4Addr::LOCALHOST) {
         return true;
     }
     is_public_ip(ip)
@@ -189,6 +231,10 @@ fn build_client(target: &Target, timeout: Duration, what: &str) -> AppResult<req
         .timeout(timeout)
         .connect_timeout(CONNECT_TIMEOUT.min(timeout))
         .redirect(reqwest::redirect::Policy::none())
+        // 显式禁用系统代理：reqwest 默认会读取 HTTP(S)_PROXY；一旦走代理，
+        // `resolve_to_addrs` 的 DNS 钉扎只影响本机解析，真正连接目标由代理
+        // 重新解析，SSRF 校验会被绕过。安全优先，代理环境也不放开直连钉扎。
+        .no_proxy()
         .user_agent(USER_AGENT);
     // 域名才需要覆盖解析；IP 字面量本身已是钉扎目标。
     if target.host.trim_matches(['[', ']']).parse::<IpAddr>().is_err() {
@@ -197,6 +243,29 @@ fn build_client(target: &Target, timeout: Duration, what: &str) -> AppResult<req
     builder
         .build()
         .map_err(|_| AppError::Unavailable(format!("无法初始化{what}下载客户端")))
+}
+
+fn next_redirect(
+    current: &reqwest::Url,
+    location: &str,
+    redirects: usize,
+    what: &str,
+) -> AppResult<reqwest::Url> {
+    if redirects >= MAX_REDIRECTS {
+        return Err(AppError::Unavailable(format!(
+            "{what}下载失败：重定向次数超过上限"
+        )));
+    }
+    let next = current
+        .join(location)
+        .map_err(|_| AppError::Unavailable(format!("{what}下载失败：重定向目标不是合法地址")))?;
+    let next_url = validate_http_url(next.as_str(), what)?;
+    if current.scheme() == "https" && next_url.scheme() != "https" {
+        return Err(AppError::Unavailable(format!(
+            "{what}下载失败：不允许从 https 降级到明文连接"
+        )));
+    }
+    Ok(next_url)
 }
 
 /// 下载字节（大小/时间/重定向上限）。错误文案不包含 URL。
@@ -222,11 +291,6 @@ pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppR
             .map_err(|_| AppError::Unavailable(format!("{what}下载失败：网络请求未完成")))?;
 
         if response.status().is_redirection() {
-            if redirects >= MAX_REDIRECTS {
-                return Err(AppError::Unavailable(format!(
-                    "{what}下载失败：重定向次数超过上限"
-                )));
-            }
             let location = response
                 .headers()
                 .get(reqwest::header::LOCATION)
@@ -234,16 +298,7 @@ pub fn get(url: &reqwest::Url, accept: &str, max_bytes: u64, what: &str) -> AppR
                 .ok_or_else(|| {
                     AppError::Unavailable(format!("{what}下载失败：重定向缺少目标地址"))
                 })?;
-            let next = current.join(location).map_err(|_| {
-                AppError::Unavailable(format!("{what}下载失败：重定向目标不是合法地址"))
-            })?;
-            let next_url = validate_http_url(next.as_str(), what)?;
-            if current.scheme() == "https" && next_url.scheme() != "https" {
-                return Err(AppError::Unavailable(format!(
-                    "{what}下载失败：不允许从 https 降级到明文连接"
-                )));
-            }
-            current = next_url;
+            current = next_redirect(&current, location, redirects, what)?;
             redirects += 1;
             continue;
         }
@@ -365,6 +420,8 @@ pub fn commit_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     #[test]
     fn 只允许_http_https_绝对地址() {
@@ -453,5 +510,144 @@ mod tests {
         let url = validate_http_url("http://10.0.0.1/never.png", "图片").unwrap();
         let err = get(&url, "image/*", 1024, "图片").unwrap_err();
         assert!(err.to_string().contains("本机或内网"), "{err}");
+    }
+
+    #[test]
+    fn 转换地址内嵌私网_ipv4_时同样拒绝() {
+        for raw in [
+            // NAT64
+            "64:ff9b::7f00:1",
+            "64:ff9b::a00:1",
+            "64:ff9b::c0a8:101",
+            // 6to4
+            "2002:7f00:1::",
+            "2002:a00:1::",
+            "2002:c0a8:101::",
+            // Teredo（服务器 / 客户端私网两种编码都覆盖）
+            "2001:0:7f00:1::1",
+            "2001:0:1:2:3:4:a00:1",
+            "2001:0:4136:e378:8000:63bf:7f00:1",
+            // IPv4-compatible
+            "::7f00:1",
+            "::a00:1",
+            // 本地 NAT64 段整体拒绝
+            "64:ff9b:1::1",
+        ] {
+            let ip: IpAddr = raw.parse().unwrap();
+            assert!(!is_public_ip(ip), "{raw} 内嵌私网 IPv4，必须拒绝");
+        }
+        for raw in [
+            "64:ff9b::808:808",
+            "2002:808:808::",
+            "2606:4700::1111",
+        ] {
+            let ip: IpAddr = raw.parse().unwrap();
+            assert!(is_public_ip(ip), "{raw} 内嵌公网 IPv4，可以放行");
+        }
+    }
+
+    #[test]
+    fn https_重定向到_http_被拒绝() {
+        let current = validate_http_url("https://example.com/a", "文件").unwrap();
+        let err = next_redirect(&current, "http://example.com/a", 0, "文件").unwrap_err();
+        assert!(err.to_string().contains("降级"), "{err}");
+        let ok = next_redirect(&current, "https://cdn.example.com/a", 0, "文件").unwrap();
+        assert_eq!(ok.scheme(), "https");
+    }
+
+    #[test]
+    fn 超过五次重定向被拒绝() {
+        let current = validate_http_url("https://example.com/a", "文件").unwrap();
+        assert!(next_redirect(&current, "/b", 4, "文件").is_ok());
+        let err = next_redirect(&current, "/b", MAX_REDIRECTS, "文件").unwrap_err();
+        assert!(err.to_string().contains("重定向次数"), "{err}");
+    }
+
+    /// 一次性 302：只接受一次连接，`Location` 由调用方给定。
+    fn serve_redirect(location: String) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}/start")
+    }
+
+    /// 一次性 200：返回固定正文。
+    fn serve_body(body: &'static [u8]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}/final")
+    }
+
+    #[test]
+    fn 公网目标重定向到私有地址时逐跳拒绝() {
+        let start = serve_redirect("http://10.0.0.1/secret".into());
+        let url = validate_http_url(&start, "图片").unwrap();
+        let err = get(&url, "image/*", 1024, "图片").unwrap_err();
+        assert!(err.to_string().contains("本机或内网"), "{err}");
+    }
+
+    #[test]
+    fn 重定向到另一个回环地址被拒绝() {
+        // 测试只放行 127.0.0.1；127.0.0.2 仍按回环拒绝，证明第二跳重新校验。
+        let start = serve_redirect("http://127.0.0.2/secret".into());
+        let url = validate_http_url(&start, "图片").unwrap();
+        let err = get(&url, "image/*", 1024, "图片").unwrap_err();
+        assert!(err.to_string().contains("本机或内网"), "{err}");
+    }
+
+    #[test]
+    fn 正常_http_重定向跟随并返回最终正文() {
+        let final_url = serve_body(b"ok");
+        let start = serve_redirect(final_url);
+        let url = validate_http_url(&start, "文件").unwrap();
+        let fetched = get(&url, "*/*", 1024, "文件").expect("正常重定向应成功");
+        assert_eq!(fetched.bytes, b"ok");
+        assert!(fetched.final_url.as_str().contains("/final"));
+    }
+
+    #[test]
+    fn 重定向循环超过上限后停止() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for _ in 0..=MAX_REDIRECTS {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://{addr}/loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        let url = validate_http_url(&format!("http://{addr}/loop"), "文件").unwrap();
+        let err = get(&url, "*/*", 1024, "文件").unwrap_err();
+        assert!(err.to_string().contains("重定向次数"), "{err}");
     }
 }

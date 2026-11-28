@@ -204,6 +204,18 @@ pub fn classify(facts: &DragFacts) -> Classification {
     let html_extract = facts.html.as_deref().map(extract_html);
     if let Some(url) = url_candidate {
         let is_image = looks_like_image_url(&url);
+        // 带正文的 HTML 选区优先保留文本：即使 uri-list/文本本身是图片地址，
+        // 也不能把用户选中的文字吞掉。只有正文为空时，才把图片地址当本体。
+        if is_image {
+            if let Some(extract) = html_extract.as_ref() {
+                if !extract.text.trim().is_empty() {
+                    return Classification::Html {
+                        text: extract.text.clone(),
+                        image_url: Some(url),
+                    };
+                }
+            }
+        }
         if !is_image {
             if let Some(extract) = html_extract.as_ref() {
                 if extract.text.trim().is_empty() {
@@ -449,6 +461,85 @@ mod tests {
                 assert!(!is_image, "带正文的选区仍按用户拖的链接处理");
                 assert_eq!(url, "https://example.com/a");
             }
+            other => panic!("实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn 正文与图片地址同时存在时保留正文而不是吞掉选区文字() {
+        // 浏览器拖选区：text/uri-list 可能先给出图片地址（带扩展名），
+        // 但 HTML 正文明确存在。旧逻辑先命中 URL 分支会直接返回图片链接，
+        // 用户选中的文字被静默丢弃。
+        let f = DragFacts {
+            formats: vec!["HTML Format".into(), "text/uri-list".into()],
+            html: Some(r#"<p>这段话必须保留</p><img src="https://cdn.example/cat.png">"#.into()),
+            url: Some("https://cdn.example/cat.png".into()),
+            ..facts()
+        };
+        match classify(&f) {
+            Classification::Html { text, image_url } => {
+                assert!(text.contains("这段话必须保留"), "选区正文不得丢失: {text}");
+                assert_eq!(image_url.as_deref(), Some("https://cdn.example/cat.png"));
+            }
+            other => panic!("应保留正文，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn 正文与无扩展名签名图片地址同时存在时保留正文() {
+        let f = DragFacts {
+            formats: vec!["HTML Format".into(), "text/uri-list".into()],
+            html: Some(
+                r#"<p>生成结果说明</p><img src="https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3Dcat.webp">"#
+                    .into(),
+            ),
+            url: Some(
+                "https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3Dcat.webp"
+                    .into(),
+            ),
+            ..facts()
+        };
+        match classify(&f) {
+            Classification::Html { text, image_url } => {
+                assert!(text.contains("生成结果说明"), "{text}");
+                assert_eq!(
+                    image_url.as_deref(),
+                    Some("https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3Dcat.webp")
+                );
+            }
+            other => panic!("应保留正文，实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn 签名_chatgpt_地址无扩展名时仍按_rscd_文件名识别图片() {
+        let f = DragFacts {
+            formats: vec!["HTML Format".into(), "text/uri-list".into()],
+            html: Some(
+                r#"<img src="https://files.oaiusercontent.com/file-abc?se=2026&rscd=attachment%3B%20filename%3DDALL%C2%B7E.webp&sig=x">"#
+                    .into(),
+            ),
+            url: Some(
+                "https://files.oaiusercontent.com/file-abc?se=2026&rscd=attachment%3B%20filename%3DDALL%C2%B7E.webp&sig=x"
+                    .into(),
+            ),
+            ..facts()
+        };
+        match classify(&f) {
+            Classification::Url { is_image, .. } => assert!(is_image),
+            other => panic!("实际 {other:?}"),
+        }
+    }
+
+    #[test]
+    fn 只有_html_的图片地址没有正文时按图片链接() {
+        let f = DragFacts {
+            formats: vec!["HTML Format".into()],
+            html: Some(r#"<div><img src="https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3Dcat.png"></div>"#.into()),
+            ..facts()
+        };
+        match classify(&f) {
+            Classification::Url { is_image, .. } => assert!(is_image),
             other => panic!("实际 {other:?}"),
         }
     }

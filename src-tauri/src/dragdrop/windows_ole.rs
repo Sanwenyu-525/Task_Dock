@@ -518,21 +518,21 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
         SESSION.lock().unwrap_or_else(|e| e.into_inner()).take();
 
         // Drop 阶段重新采样：enter 与 drop 之间来源内容可能已经变化。
+        // 读取日志必须在采样之前挂上：文本/HTML/PNG 的每次 `GetData` 都要能
+        // 记录「请求了什么介质、实际返回了什么介质」。
+        let read_log = crate::dragdrop::observe::begin_read_log();
         let facts = probe_facts(obj, ProbeDepth::Full);
         let class = classify(&facts);
-        // 结构性诊断（默认关闭）：记录系统给了哪些格式/介质与分类结论，
-        // 不含 URL query、正文、图片字节或本地路径。见 `dragdrop::observe`。
-        if crate::dragdrop::observe::enabled() {
-            crate::dragdrop::observe::record(
-                &app,
-                &crate::dragdrop::observe::build(
-                    &facts,
-                    &class,
-                    list_format_mediums(obj),
-                    crate::diagnostics::now_iso(),
-                ),
-            );
-        }
+        // 结构性诊断（默认关闭）：分类后先建骨架，真正读取/解码/暂存的
+        // 结果码在对应阶段补进去，最后只落一条完整记录。
+        let mut observation = crate::dragdrop::observe::enabled().then(|| {
+            crate::dragdrop::observe::build(
+                &facts,
+                &class,
+                list_format_mediums(obj),
+                crate::diagnostics::now_iso(),
+            )
+        });
         let mut base_view = class.to_probe_view();
         if let DragPayloadView::Unsupported { formats, .. } = &mut base_view {
             *formats = facts.formats.clone();
@@ -593,20 +593,36 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
                 );
             }
             Classification::Image(source) => match read_image(obj, *source) {
-                Ok((bytes, w, h)) => pending.push(Pending::Bytes {
-                    name: "拖入图片.png".to_string(),
-                    bytes,
-                    kind: StagedKind::Image,
-                    mime: Some("image/png".into()),
-                    width: Some(w),
-                    height: Some(h),
-                }),
-                Err(code) => failures.push(PayloadFailure {
-                    code: code.to_string(),
-                    scope: "image".into(),
-                    format: Some(image_source_label(*source).to_string()),
-                    reason: codes::message(code).into(),
-                }),
+                Ok((bytes, w, h)) => {
+                    if let Some(obs) = observation.as_mut() {
+                        obs.set_decode(
+                            image_source_label(*source),
+                            bytes.len(),
+                            Some(w),
+                            Some(h),
+                            None,
+                        );
+                    }
+                    pending.push(Pending::Bytes {
+                        name: "拖入图片.png".to_string(),
+                        bytes,
+                        kind: StagedKind::Image,
+                        mime: Some("image/png".into()),
+                        width: Some(w),
+                        height: Some(h),
+                    })
+                }
+                Err(code) => {
+                    if let Some(obs) = observation.as_mut() {
+                        obs.set_decode(image_source_label(*source), 0, None, None, Some(code));
+                    }
+                    failures.push(PayloadFailure {
+                        code: code.to_string(),
+                        scope: "image".into(),
+                        format: Some(image_source_label(*source).to_string()),
+                        reason: codes::message(code).into(),
+                    })
+                }
             },
             Classification::Url { url, is_image, .. } => items.push(StagedItem::Url {
                 url: url.clone(),
@@ -650,6 +666,23 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
         if pending.is_empty() {
             // 纯内存条目：立刻收尾，不引入任何后台调度。
             op.finish(items, failures.clone(), skipped);
+            if let Some(mut obs) = observation.take() {
+                obs.reads = read_log
+                    .as_deref()
+                    .map(crate::dragdrop::observe::snapshot_reads)
+                    .unwrap_or_default();
+                obs.set_staging(
+                    op.inner
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .items
+                        .len(),
+                    &failures,
+                    skipped,
+                );
+                crate::dragdrop::observe::record(&app, &obs);
+            }
+            crate::dragdrop::observe::deactivate_read_log();
             let view = op
                 .inner
                 .lock()
@@ -682,8 +715,11 @@ impl IDropTarget_Impl for BridgeTarget_Impl {
                 pending,
                 failures,
                 skipped,
+                observation,
+                read_log,
             });
         }
+        crate::dragdrop::observe::deactivate_read_log();
 
         // `Drop` 是拖放的最后一次回调：来源据此判断落点是否真的接受了内容。
         // 可处理内容回 COPY（我们已受理，会在后台落库）；完全不可读时保持
@@ -945,9 +981,32 @@ unsafe fn read_hglobal_index(
     let mut medium = match obj.GetData(&fmt) {
         Ok(m) => m,
         // 来源没提供这个格式/索引是正常情况；其它错误是真正的读取失败。
-        Err(e) if is_missing_format(e.code()) => return Err(HgError::Unavailable),
-        Err(_) => return Err(HgError::Failed),
+        Err(e) if is_missing_format(e.code()) => {
+            crate::dragdrop::observe::note_read(
+                &format_display_name(cf),
+                (index >= 0).then_some(index),
+                "HGLOBAL",
+                None,
+                0,
+                Some(codes::DRAG_NO_READABLE_CONTENT),
+            );
+            return Err(HgError::Unavailable);
+        }
+        Err(_) => {
+            crate::dragdrop::observe::note_read(
+                &format_display_name(cf),
+                (index >= 0).then_some(index),
+                "HGLOBAL",
+                None,
+                0,
+                Some(codes::DRAG_PAYLOAD_INVALID),
+            );
+            return Err(HgError::Failed);
+        }
     };
+    let actual_tymed = medium.tymed;
+    let format_name = format_display_name(cf);
+    let left_index = (index >= 0).then_some(index);
     // `GetData` 成功不等于返回的就是请求的 TYMED：OLE 允许来源忽略请求
     // （个别邮件客户端/浏览器扩展会这么做）。此时 `u` 联合体里不是 HGLOBAL，
     // 直接读等同于拿句柄当内存指针——必须先核对。
@@ -957,21 +1016,53 @@ unsafe fn read_hglobal_index(
     // （实测：把 HGLOBAL 谎报成 ISTREAM 会在 ReleaseStgMedium 里 AV）。
     // 这里选择拒绝并泄漏这一个异常 medium：拖入回调崩溃的代价远大于一次泄漏，
     // 且这类来源本身违反 OLE 契约。
-    if medium.tymed != TYMED_HGLOBAL.0 as u32 {
+    if actual_tymed != TYMED_HGLOBAL.0 as u32 {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            0,
+            Some(codes::DRAG_PAYLOAD_INVALID),
+        );
         return Err(HgError::WrongTymed);
     }
     let h = medium.u.hGlobal;
     let size = GlobalSize(h);
     if size == 0 {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            0,
+            Some(codes::DRAG_NO_READABLE_CONTENT),
+        );
         ReleaseStgMedium(&mut medium);
         return Err(HgError::Empty);
     }
     if size > cap {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            0,
+            Some(codes::DRAG_SIZE_LIMIT_EXCEEDED),
+        );
         ReleaseStgMedium(&mut medium);
         return Err(HgError::TooLarge);
     }
     let ptr = GlobalLock(h);
     if ptr.is_null() {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            0,
+            Some(codes::DRAG_NO_READABLE_CONTENT),
+        );
         ReleaseStgMedium(&mut medium);
         return Err(HgError::Empty);
     }
@@ -979,9 +1070,152 @@ unsafe fn read_hglobal_index(
     let _ = GlobalUnlock(h);
     ReleaseStgMedium(&mut medium);
     if out.is_empty() {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            0,
+            Some(codes::DRAG_NO_READABLE_CONTENT),
+        );
         Err(HgError::Empty)
     } else {
+        crate::dragdrop::observe::note_read(
+            &format_name,
+            left_index,
+            "HGLOBAL",
+            Some(actual_tymed),
+            out.len(),
+            None,
+        );
         Ok(out)
+    }
+}
+
+/// 从 `TYMED_ISTREAM` 读取图片字节（有界、检查短读与空流）。
+///
+/// ChatGPT/浏览器有时把 PNG 只放在流里：`FORMATETC.tymed` 声明 ISTREAM，
+/// 必须按实际 `STGMEDIUM.tymed` 读取；不能因为 HGLOBAL 读不到就断定图片不存在。
+fn read_stream_index(
+    obj: &IDataObject,
+    cf: u16,
+    index: i32,
+    cap: usize,
+) -> Result<Vec<u8>, HgError> {
+    let fmt = FORMATETC {
+        cfFormat: cf,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: index,
+        tymed: TYMED_ISTREAM.0 as u32,
+    };
+    let format_name = format_display_name(cf);
+    let left_index = (index >= 0).then_some(index);
+    unsafe {
+        let mut medium = match obj.GetData(&fmt) {
+            Ok(m) => m,
+            Err(e) if is_missing_format(e.code()) => {
+                crate::dragdrop::observe::note_read(
+                    &format_name,
+                    left_index,
+                    "ISTREAM",
+                    None,
+                    0,
+                    Some(codes::DRAG_NO_READABLE_CONTENT),
+                );
+                return Err(HgError::Unavailable);
+            }
+            Err(_) => {
+                crate::dragdrop::observe::note_read(
+                    &format_name,
+                    left_index,
+                    "ISTREAM",
+                    None,
+                    0,
+                    Some(codes::DRAG_PAYLOAD_INVALID),
+                );
+                return Err(HgError::Failed);
+            }
+        };
+        let actual_tymed = medium.tymed;
+        if actual_tymed != TYMED_ISTREAM.0 as u32 {
+            // 与 HGLOBAL 分支同样的契约违例：不 Release（类型可能谎报）。
+            crate::dragdrop::observe::note_read(
+                &format_name,
+                left_index,
+                "ISTREAM",
+                Some(actual_tymed),
+                0,
+                Some(codes::DRAG_PAYLOAD_INVALID),
+            );
+            return Err(HgError::WrongTymed);
+        }
+        let held: Option<IStream> = (*medium.u.pstm).clone();
+        ReleaseStgMedium(&mut medium);
+        let Some(stream) = held else {
+            crate::dragdrop::observe::note_read(
+                &format_name,
+                left_index,
+                "ISTREAM",
+                Some(actual_tymed),
+                0,
+                Some(codes::DRAG_NO_READABLE_CONTENT),
+            );
+            return Err(HgError::Empty);
+        };
+        let mut out = Vec::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let mut read: u32 = 0;
+            let hr = stream.Read(buf.as_mut_ptr() as *mut _, buf.len() as u32, Some(&mut read));
+            if hr.is_err() {
+                crate::dragdrop::observe::note_read(
+                    &format_name,
+                    left_index,
+                    "ISTREAM",
+                    Some(actual_tymed),
+                    out.len(),
+                    Some(codes::DRAG_PAYLOAD_INVALID),
+                );
+                return Err(HgError::Failed);
+            }
+            if read == 0 {
+                break;
+            }
+            out.extend_from_slice(&buf[..read as usize]);
+            if out.len() > cap {
+                crate::dragdrop::observe::note_read(
+                    &format_name,
+                    left_index,
+                    "ISTREAM",
+                    Some(actual_tymed),
+                    out.len(),
+                    Some(codes::DRAG_SIZE_LIMIT_EXCEEDED),
+                );
+                return Err(HgError::TooLarge);
+            }
+        }
+        if out.is_empty() {
+            crate::dragdrop::observe::note_read(
+                &format_name,
+                left_index,
+                "ISTREAM",
+                Some(actual_tymed),
+                0,
+                Some(codes::DRAG_NO_READABLE_CONTENT),
+            );
+            Err(HgError::Empty)
+        } else {
+            crate::dragdrop::observe::note_read(
+                &format_name,
+                left_index,
+                "ISTREAM",
+                Some(actual_tymed),
+                out.len(),
+                None,
+            );
+            Ok(out)
+        }
     }
 }
 
@@ -1210,8 +1444,22 @@ fn read_image(
             let id = format_id("PNG")
                 .or_else(|| format_id("image/png"))
                 .ok_or(codes::DRAG_FORMAT_UNSUPPORTED)?;
-            let raw = read_image_hglobal(obj, id as u16, MAX_IMAGE_BYTES as usize)
-                .map_err(image_read_error)?;
+            // 先试 HGLOBAL（浏览器最常见），再试 ISTREAM（部分 OLE 来源只给流）。
+            // 两种都失败时保留更具体的原因：超限优先于「没有可用内容」。
+            let raw = match read_image_hglobal(obj, id as u16, MAX_IMAGE_BYTES as usize) {
+                Ok(raw) => raw,
+                Err(hg_error) => match read_stream_index(obj, id as u16, -1, MAX_IMAGE_BYTES as usize)
+                {
+                    Ok(raw) => raw,
+                    Err(stream_error) => {
+                        return Err(image_read_error(if hg_error == HgError::TooLarge {
+                            hg_error
+                        } else {
+                            stream_error
+                        }))
+                    }
+                },
+            };
             // 真正解码一遍：魔数、MIME、尺寸、数据完整性都在这一步被验证。
             let (rgba, w, h) =
                 decode_png_rgba(&raw).map_err(|_| codes::DRAG_IMAGE_DECODE_FAILED)?;
@@ -1574,6 +1822,8 @@ struct WorkerJob {
     pending: Vec<Pending>,
     failures: Vec<PayloadFailure>,
     skipped: usize,
+    observation: Option<crate::dragdrop::observe::DragObservation>,
+    read_log: Option<Arc<crate::dragdrop::observe::ReadLog>>,
 }
 
 enum Pending {
@@ -1641,9 +1891,26 @@ fn run_job(job: WorkerJob) {
         pending,
         mut failures,
         skipped,
+        observation,
+        read_log,
     } = job;
 
+    // 后台线程接管同一个读取日志：虚拟文件流在这里才真正读字节，
+    // 结果必须能回到 Drop 建立的那条观测。
+    if let Some(log) = read_log.as_ref() {
+        crate::dragdrop::observe::activate_read_log(log);
+    }
     stage_pending(&op, &mut items, pending, &mut failures);
+
+    if let Some(mut obs) = observation {
+        obs.reads = read_log
+            .as_deref()
+            .map(crate::dragdrop::observe::snapshot_reads)
+            .unwrap_or_default();
+        obs.set_staging(items.len(), &failures, skipped);
+        crate::dragdrop::observe::record(&app, &obs);
+    }
+    crate::dragdrop::observe::deactivate_read_log();
 
     // 会话在读取期间被放弃/淘汰/提交：不再收尾、不再发事件。
     // 还要再删一次目录：`open_part` / `write_bytes` 都会 `ensure_dir`，
@@ -2210,6 +2477,20 @@ mod tests {
             ));
             let (bytes, w, h) = read_image(&obj, ImageSource::Png).expect("read png");
             assert_eq!((w, h), (2, 2));
+            assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']));
+        }
+
+        #[test]
+        fn 受控_ole_png_只提供_istream_时也能读取() {
+            let _com = ComGuard::new();
+            let rgba = vec![255u8, 0, 0, 255, 0, 255, 0, 255];
+            let png = crate::clipboard::image::encode_png(&rgba, 2, 1).expect("encode png");
+            let obj = src::png_stream(png);
+            let facts = probe_facts(&obj, ProbeDepth::Full);
+            assert!(facts.has_png_bytes);
+            let (bytes, w, h) = read_image(&obj, ImageSource::Png)
+                .expect("ISTREAM PNG 必须能按实际 TYMED 读取");
+            assert_eq!((w, h), (2, 1));
             assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']));
         }
 

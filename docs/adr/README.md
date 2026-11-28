@@ -13,7 +13,7 @@
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0023）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0024）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0023
+### 全局 ADR 0002–0024
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -56,6 +56,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0021](0021-game-acceptance-gate-and-release-refs.md) | 对象级验收决定、质量门禁、豁免与发布引用（W5b 切片） | Accepted（2026-11-28；Rust 26 passed、前端 32 passed、真机主流程与备份往返通过，窄视口限制见正文） |
 | [0022](0022-game-agent-handoff-and-delivery.md) | 对象 Agent 交接包、成果回执与独立核验（W6 切片） | Accepted（2026-11-28；v115 三表、5 个 IPC、2 个 Agent operation；自动化检查与定向真机见正文） |
 | [0023](0023-game-engine-plugin-ci-execution-boundary.md) | 引擎插件、CI 回执与受控执行的准入边界（W7 预留） | **Proposed / Deferred（仅边界设计，未实现执行器、未建表、未注册 operation）** |
+| [0024](0024-capture-attachment-backup.md) | 收集箱图片附件纳入备份：文件清单、校验与可回滚恢复 | **Proposed（2026-11-28，仅方案与迁移计划；未实施）** |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 

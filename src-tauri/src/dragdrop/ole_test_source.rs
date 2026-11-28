@@ -466,6 +466,15 @@ pub fn png(bytes: Vec<u8>) -> IDataObject {
     }])
 }
 
+/// 命名 `PNG` 格式、只提供 `TYMED_ISTREAM` 的来源。
+pub fn png_stream(bytes: Vec<u8>) -> IDataObject {
+    object(vec![Entry {
+        cf: registered_id("PNG"),
+        lindex: -1,
+        payload: Payload::Stream(std::sync::Arc::new(bytes)),
+    }])
+}
+
 /// 命名 `PNG` 格式存在，但内容是合法空 HGLOBAL（验证错误码不是「超限」）。
 pub fn png_empty() -> IDataObject {
     object(vec![Entry {

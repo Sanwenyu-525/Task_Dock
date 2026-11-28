@@ -425,14 +425,20 @@ export default function CaptureInboxPanel() {
                       <em
                         title={
                           kind === "all"
-                            ? "后端统计的全部条目数"
+                            ? filter === "inbox"
+                              ? "后端统计的未处理条目数（与当前「未处理」筛选一致）"
+                              : "后端统计的全部条目数"
                             : "按已加载条目统计，不代表全量；继续加载可看到更多"
                         }
                       >
                         {kind === "all"
-                          ? totalCountLoaded
-                            ? totalCount
-                            : kindCounts.all
+                          ? filter === "inbox"
+                            ? inboxCountLoaded
+                              ? inboxCount
+                              : kindCounts.all
+                            : totalCountLoaded
+                              ? totalCount
+                              : kindCounts.all
                           : kindCounts[kind]}
                       </em>
                     </button>
@@ -643,7 +649,7 @@ export default function CaptureInboxPanel() {
             </ul>
           )}
 
-          {visibleItems.length > 0 && hasMore && (
+          {hasMore && !showLoading && (
             <div className="inbox-load-more">
               <button
                 type="button"
