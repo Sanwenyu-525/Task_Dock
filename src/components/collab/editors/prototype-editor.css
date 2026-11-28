@@ -3,7 +3,7 @@
 .proto-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   outline: none;
 }
@@ -11,7 +11,7 @@
 .proto-editor-toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
   padding: 6px;
   border: 1px solid var(--border-subtle);
@@ -23,10 +23,10 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   background: var(--surface-raised);
 }
@@ -35,7 +35,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -44,7 +44,7 @@
 .proto-page-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
 }
 
@@ -52,12 +52,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: var(--space-1) 10px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
@@ -81,7 +81,7 @@
 .proto-editor-body {
   display: grid;
   grid-template-columns: minmax(110px, 140px) minmax(0, 1fr) minmax(200px, 250px);
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 420px;
 }
 
@@ -90,9 +90,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--card-face);
   min-width: 0;
   max-height: 66vh;
@@ -105,12 +105,12 @@
   grid-template-rows: auto auto;
   gap: 0 6px;
   align-items: center;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -128,7 +128,7 @@
 .proto-palette-item em {
   grid-column: 2;
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -137,9 +137,9 @@
 
 .proto-canvas-wrap {
   overflow: auto;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   max-height: 66vh;
 }
@@ -149,7 +149,7 @@
   margin: 0 auto;
   background: var(--card-face);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--card-shadow);
 }
@@ -186,7 +186,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   min-width: 0;
 }
@@ -215,24 +215,24 @@
 .proto-event-row {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
 }
 
 .proto-event-key {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
 .proto-layer-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .proto-editor-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -242,9 +242,9 @@
   justify-content: center;
   gap: 6px;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   background: var(--surface-sunken);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 
 @container collab (max-width: 820px) {

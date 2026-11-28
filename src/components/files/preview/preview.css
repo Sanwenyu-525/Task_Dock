@@ -8,11 +8,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 24px;
+  gap: var(--space-2);
+  padding: var(--space-6);
   text-align: center;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .fw-preview-state p {
@@ -32,11 +32,11 @@
 
 .fw-preview-state-detail {
   max-width: 100%;
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   border-radius: var(--radius-xs);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   overflow-wrap: anywhere;
 }
 
@@ -106,7 +106,7 @@
   gap: 2px;
   padding: 3px 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: var(--elev-1, 0 4px 14px rgb(0 0 0 / 12%));
@@ -116,7 +116,7 @@
 .fw-preview-hud-value {
   min-width: 48px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -132,15 +132,15 @@
 .fw-preview-hud-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 0 0 auto;
   height: 22px;
   padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -221,7 +221,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -230,9 +230,9 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--file-accent) 14%, transparent);
   color: var(--text-primary);
   font-size: 10px;
@@ -265,7 +265,7 @@
   flex-wrap: wrap;
   gap: 5px;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -288,13 +288,13 @@
 }
 
 .fw-file-head[data-variant="panel"] {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: transparent;
   border-bottom: 0;
 }
 
 .fw-file-head[data-variant="panel"] .fw-file-head-name {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .fw-file-head[data-variant="panel"] .fw-file-head-icon {
@@ -318,8 +318,8 @@
    （R14.2 实测：上限还是 520px 时，用户窗口下就没命中）；
    快速预览弹窗是 `.fw-preview-dialog`，不含 `.fw-preview-pane`，因此不受影响。 */
 .fw-preview-pane .fw-preview-toolbar {
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   align-content: flex-start;
 }
 .fw-preview-pane .fw-preview-segment-btn {
@@ -345,14 +345,14 @@
   margin-left: 0;
 }
 .fw-preview-pane .fw-preview-text-meta {
-  gap: 4px;
-  padding: 2px 8px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
   font-size: 10px;
 }
 /* 「大小 · 时间」与路径并排：路径按剩余宽度截断（悬停看全文、详细信息页有完整路径），
    少占一整个行高；弹窗仍是路径独占一行。 */
 .fw-preview-pane .fw-file-head[data-variant="panel"] {
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
 }
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-meta {
   flex-direction: row;
@@ -384,8 +384,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 24px;
+  gap: var(--space-2);
+  padding: var(--space-6);
   text-align: center;
   min-height: 0;
 }
@@ -395,14 +395,14 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   color: var(--accent, #3b82f6);
   background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent);
 }
 
 .fw-preview-folder-name {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -410,11 +410,11 @@
 
 .fw-preview-folder-path {
   max-width: 100%;
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   border-radius: 5px;
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   overflow-wrap: anywhere;
 }
 
@@ -422,7 +422,7 @@
   margin: 0;
   max-width: 52ch;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.55;
 }
 
@@ -481,20 +481,20 @@ html[data-theme="light"] .fw-preview-text {
   align-items: center;
   flex: 0 0 auto;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
 .fw-preview-segment-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   height: 24px;
   padding: 0 9px;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   cursor: pointer;
 }
 
@@ -511,7 +511,7 @@ html[data-theme="light"] .fw-preview-text {
 .fw-preview-search {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 1 1 210px;
   min-width: 0;
   max-width: 430px;
@@ -524,7 +524,7 @@ html[data-theme="light"] .fw-preview-text {
 
 .fw-preview-search-count {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -570,7 +570,7 @@ html[data-theme="light"] .fw-preview-text {
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 8px 12px 14px;
+  padding: var(--space-2) var(--space-3) 14px;
   font-size: var(--fw-preview-font-size, 12px);
 }
 
@@ -581,7 +581,7 @@ html[data-theme="light"] .fw-preview-text {
 .fw-preview-code-line {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 1.6em;
 }
 
@@ -617,9 +617,9 @@ html[data-theme="light"] .fw-preview-text {
 }
 
 .fw-preview-empty-text {
-  margin: 18px 4px;
+  margin: 18px var(--space-1);
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 /* 语义 token 着色：只上色，不改变字符。 */
@@ -698,7 +698,7 @@ html[data-theme="light"] .fw-preview-text {
   position: relative;
   margin: 0.8em 0;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-base) 70%, transparent);
   overflow: hidden;
 }
@@ -714,7 +714,7 @@ html[data-theme="light"] .fw-preview-text {
 
 .fw-md-pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   overflow: auto;
   font-family: var(--font-mono, ui-monospace, Consolas, monospace);
   font-size: 0.9em;
@@ -724,7 +724,7 @@ html[data-theme="light"] .fw-preview-text {
 
 .fw-md-quote {
   margin: 0.8em 0;
-  padding: 2px 0 2px 12px;
+  padding: 2px 0 2px var(--space-3);
   border-left: 3px solid color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent);
   color: var(--text-secondary);
 }
@@ -773,7 +773,7 @@ html[data-theme="light"] .fw-preview-text {
   margin: 0.9em 0;
   overflow: auto;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .fw-md-table {
@@ -828,14 +828,14 @@ html[data-theme="light"] .fw-preview-text {
 .fw-md-html {
   margin: 0.8em 0;
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) 10px;
   background: color-mix(in srgb, var(--warning, #d97706) 6%, transparent);
 }
 
 .fw-md-html-note {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   font-size: 10px;
   color: var(--warning, #d97706);
 }
@@ -851,7 +851,7 @@ html[data-theme="light"] .fw-preview-text {
 
 /* 面板变窄时：工具栏分组换行、Markdown 不强行 78ch。 */
 .fw-preview-text[data-variant="panel"] .fw-preview-toolbar {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
 }
 
 .fw-preview-text[data-variant="panel"] .fw-preview-search {
@@ -868,7 +868,7 @@ html[data-theme="light"] .fw-preview-text {
 }
 
 .fw-preview-text[data-variant="panel"] .fw-preview-text-scroll {
-  padding: 8px 10px 14px;
+  padding: var(--space-2) 10px 14px;
 }
 
 /* ── 结构化视图（CSV / TSV 表格、JSON 树）──────────────────────────────────
@@ -896,7 +896,7 @@ html[data-theme="light"] .fw-preview-text {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   text-align: left;
   white-space: nowrap;
   font-weight: 600;
@@ -909,14 +909,14 @@ html[data-theme="light"] .fw-preview-text {
   position: sticky;
   left: 0;
   z-index: var(--z-content);
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   text-align: left;
   background: var(--surface-base, var(--surface-raised));
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .fw-csv-table tbody td {
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   max-width: 26em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -982,7 +982,7 @@ html[data-theme="light"] .fw-preview-text {
 .fw-json-view {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -1005,7 +1005,7 @@ html[data-theme="light"] .fw-preview-text {
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 4px 1px var(--fw-json-indent, 0);
+  padding: 1px var(--space-1) 1px var(--fw-json-indent, 0);
   border-radius: var(--radius-xs, 4px);
   font-family: var(--font-mono, ui-monospace, Consolas, monospace);
   font-size: 0.94em;

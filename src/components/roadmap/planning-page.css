@@ -13,13 +13,13 @@
 .planning-panel .planning-source-switch {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
   min-width: 0;
 }
 
 .planning-panel .planning-source-label {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   letter-spacing: 0.04em;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -29,10 +29,10 @@
 .planning-panel .planning-view-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
+  gap: var(--space-2);
+  padding: var(--space-1) 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-raised);
 }
 
@@ -45,16 +45,16 @@
 .planning-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .planning-summary-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -82,7 +82,7 @@
 }
 
 .planning-summary-value {
-  font-size: 24px;
+  font-size: var(--font-size-page-title);
   line-height: 1.05;
   font-weight: 700;
   color: var(--text-primary);
@@ -116,7 +116,7 @@
 
 .planning-side-empty {
   margin: 0;
-  padding: 2px 4px;
+  padding: 2px var(--space-1);
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--text-tertiary);
@@ -126,7 +126,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-control);
   background: transparent;
@@ -181,7 +181,7 @@
 
 .planning-side-milestone-name {
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   color: var(--text-primary);
   text-overflow: ellipsis;
@@ -199,8 +199,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 4px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   border: 0;
   background: transparent;
   color: var(--accent);
@@ -213,14 +213,14 @@
 .planning-rail-project {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .planning-rail-project strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.35;
   color: var(--text-primary);
   overflow-wrap: anywhere;
@@ -235,8 +235,8 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding-top: 8px;
-  margin-top: 8px;
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -244,8 +244,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -264,7 +264,7 @@
 
 .planning-rail-milestones h4 {
   margin: 10px 0 5px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -272,7 +272,7 @@
 .planning-rail-milestones ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -283,7 +283,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px dashed var(--border-subtle);
   font-size: 10.5px;
   color: var(--text-secondary);
@@ -349,7 +349,7 @@
   .roadmap-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: var(--layout-gap, 8px);
+    gap: var(--layout-gap, var(--space-2));
     align-items: start;
   }
 }

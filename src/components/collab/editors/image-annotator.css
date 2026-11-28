@@ -3,14 +3,14 @@
 .image-annotator {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .image-annotator-toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
   padding: 6px;
   border: 1px solid var(--border-subtle);
@@ -22,8 +22,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 32px 16px;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--surface-sunken);
@@ -33,18 +33,18 @@
 
 .image-annotator-empty p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
 .image-annotator-stage {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   max-height: 64vh;
   overflow: auto;
@@ -55,7 +55,7 @@
   width: min(100%, 880px);
   background: var(--card-face);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -89,11 +89,11 @@
 .image-annotation-props {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--card-face);
 }
 
@@ -101,7 +101,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
@@ -125,19 +125,19 @@
 .image-annotation-readonly-list {
   list-style: none;
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--card-face);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .image-annotation-readonly-list li {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
   align-items: baseline;
 }

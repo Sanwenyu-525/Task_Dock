@@ -8,7 +8,7 @@
   .resource-rail {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
     min-height: 0;
   }
 
@@ -72,7 +72,7 @@
   .workspace-split__main > .resource-page-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 0 2px 8px;
+    padding: 0 2px var(--space-2);
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -118,7 +118,7 @@
 
   @container wb-content (max-width: 820px) {
     .resource-page-body {
-      padding-bottom: 4px;
+      padding-bottom: var(--space-1);
     }
   }
 }

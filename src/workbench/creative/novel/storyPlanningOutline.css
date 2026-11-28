@@ -10,7 +10,7 @@
 .novel-spo-root {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, 16px);
+  gap: var(--card-gap, var(--space-4));
   min-width: 0;
 }
 
@@ -35,7 +35,7 @@
 
 .novel-spo-lead {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
@@ -45,7 +45,7 @@
 .novel-spo-empty-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--card-gap, 16px);
+  gap: var(--card-gap, var(--space-4));
   align-items: start;
   min-width: 0;
 }
@@ -55,7 +55,7 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -64,7 +64,7 @@
 .novel-spo-card-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -75,7 +75,7 @@
 
 .novel-spo-card-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
@@ -93,7 +93,7 @@
 
 .novel-spo-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
   text-align: center;
@@ -101,7 +101,7 @@
 
 .novel-spo-desc {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.7;
   color: var(--text-secondary);
   text-align: center;
@@ -126,19 +126,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
 .novel-spo-badge {
   min-width: 22px;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -153,13 +153,13 @@
 .novel-spo-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-base) 54%, var(--surface-raised));
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   min-width: 0;
 }
 
@@ -173,32 +173,32 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 
 .novel-spo-kind-label {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
 .novel-spo-kind-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* 底部只读提示条：大纲与正文互不覆盖。 */
 .novel-spo-note-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
 }
 

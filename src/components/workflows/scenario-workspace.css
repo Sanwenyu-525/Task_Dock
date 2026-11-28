@@ -28,7 +28,7 @@
    宽屏单卡由 --layout-card-max 封顶，不写死固定列数、不按窗口宽度断档。 */
 .scenario-cards {
   --ui-card-min: 300px;
-  gap: var(--layout-gap-comfort, 12px);
+  gap: var(--layout-gap-comfort, var(--space-3));
 }
 
 .scenario-cards .scenario-card {
@@ -38,7 +38,7 @@
 .scenario-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -59,13 +59,13 @@
 .scenario-result-state {
   flex: 0 0 auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
 .scenario-status {
-  padding: 4px 8px;
-  border-radius: 999px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
 }
 
@@ -101,7 +101,7 @@
   grid-template-columns: minmax(90px, 1fr) auto;
   gap: 2px 10px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .scenario-result-name,
@@ -151,13 +151,13 @@
 .scenario-section-head h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .scenario-app-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -179,20 +179,20 @@
   border-left: 2px solid var(--accent);
   background: var(--surface-hover);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .scenario-shelf-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .scenario-shelf-count {
   margin-left: 5px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 500;
 }
 
@@ -213,7 +213,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   padding: 7px 9px;
   border: 1px solid var(--border-subtle);
@@ -247,7 +247,7 @@
 
 .scenario-shelf-item-meta {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -262,7 +262,7 @@
 
 .scenario-last-entered {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 /* 窄内容区（<520px）按容器宽度降级：应用行收成「字段 + 删除按钮」两列，
@@ -291,27 +291,27 @@
 .scenario-icon-trigger {
   display: flex;
   align-items: center;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2, var(--space-2));
   min-height: 32px;
   cursor: pointer;
   text-align: left;
 }
 
 .scenario-icon-value {
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   line-height: 1;
 }
 
 .scenario-icon-placeholder {
   color: var(--text-tertiary, var(--text-secondary));
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .scenario-icon-grid {
   display: grid;
   grid-template-columns: repeat(7, 34px);
-  gap: 4px;
-  padding: 8px;
+  gap: var(--space-1);
+  padding: var(--space-2);
 }
 
 .scenario-icon-option {
@@ -338,14 +338,14 @@
 }
 
 .scenario-icon-clear {
-  margin: 0 8px 8px;
+  margin: 0 var(--space-2) var(--space-2);
 }
 
 .scenario-folder-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 0 0 8px;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
   padding: 0;
   list-style: none;
 }
@@ -353,8 +353,8 @@
 .scenario-folder-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 4px 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--accent-soft);
@@ -365,13 +365,13 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .scenario-folder-manual {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 @container ui-page (max-width: 519px) {

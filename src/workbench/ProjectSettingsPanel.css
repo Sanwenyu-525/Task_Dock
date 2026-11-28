@@ -6,7 +6,7 @@
 .ws-settings {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -28,7 +28,7 @@
 }
 
 .ws-cap-section .ws-cap-list {
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 
 .ws-cap-section .ws-cap {
@@ -41,7 +41,7 @@
    分页与「当前不可用」失效提示全部保留（分页在有数据时才有意义，控件始终渲染）。 */
 .ws-settings .ws-resources-card {
   /* 卡片各段之间只留一层间距：head 自身还有 8px margin-bottom，网格 gap 再叠加会变成双倍空档。 */
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .ws-settings .ws-resources-card .ws-card-head {
@@ -49,13 +49,13 @@
 }
 
 .ws-settings .ws-resources-card .ws-resource-add {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
 }
 
 .ws-settings .ws-resources-card .ws-resource-empty {
   margin: 0;
   padding: 0 2px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
@@ -67,7 +67,7 @@
 .ws-settings {
   display: grid;
   grid-template-columns: minmax(0, 1.72fr) minmax(280px, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
 }
 
@@ -119,7 +119,7 @@
 .ws-settings-facts .ws-fact {
   align-items: center;
   gap: 14px;
-  padding: 8px 2px;
+  padding: var(--space-2) 2px;
   font-size: 12.5px;
 }
 
@@ -141,7 +141,7 @@
 .ws-fact-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -153,15 +153,15 @@
 .ws-settings-inline-btn {
   flex: 0 0 auto;
   height: 26px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .ws-settings-status {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   border-radius: 5px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--status-success);
   background: color-mix(in srgb, var(--status-success) 10%, var(--color-bg-surface));
@@ -199,8 +199,8 @@
 }
 
 .ws-settings-cap-details {
-  margin-top: 4px;
-  padding-top: 8px;
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--color-border-subtle);
 }
 
@@ -211,7 +211,7 @@
 .ws-settings-danger-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .ws-settings-danger-item {
@@ -219,9 +219,9 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 12px 13px;
+  padding: var(--space-3) 13px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-bg-surface-secondary) 66%, transparent);
 }
 
@@ -263,7 +263,7 @@
 
 .ws-settings-danger-copy p {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--color-text-secondary);
 }
@@ -304,7 +304,7 @@
 .ws-settings-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -313,14 +313,14 @@
 .ws-settings-info-body {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
 }
 
 .ws-settings-info-icon {
   width: 88px;
   height: 88px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -333,15 +333,15 @@
 .ws-settings-cap-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .ws-settings-cap-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  border-radius: 8px;
+  padding: 7px var(--space-3);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface-secondary);
   font-size: 12.5px;
@@ -361,7 +361,7 @@
   color: var(--color-text-muted);
 }
 
-.ws-settings-cap-foot { margin-top: 10px; font-size: 12px; }
+.ws-settings-cap-foot { margin-top: 10px; font-size: var(--font-size-caption); }
 
 .ws-settings-member-table { display: flex; flex-direction: column; }
 
@@ -371,13 +371,13 @@
   grid-template-columns: minmax(150px, 1.2fr) 84px minmax(0, 1.1fr) 84px;
   gap: 10px;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 
 .ws-settings-member-head {
   padding: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-border-subtle);
 }
@@ -392,7 +392,7 @@
 .ws-settings-member-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -410,9 +410,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 76px;
   gap: 10px;
   align-items: center;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border-subtle);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .ws-settings-config-label { color: var(--color-text-primary); }
@@ -424,9 +424,9 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 76px;
   gap: 10px;
   align-items: center;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border-subtle);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .ws-settings-security-label { color: var(--color-text-primary); }

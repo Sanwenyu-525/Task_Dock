@@ -7,7 +7,7 @@
 .ws-links-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -15,7 +15,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--color-border-subtle));
   border-radius: 9px;
   background: color-mix(in srgb, var(--accent) 5%, var(--color-bg-surface));
@@ -52,7 +52,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
@@ -60,7 +60,7 @@
 .ws-task-card-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -74,7 +74,7 @@
 .ws-task-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -91,14 +91,14 @@
 .ws-task-segment {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: 5px;
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   cursor: pointer;
 }
 
@@ -138,8 +138,8 @@
 }
 
 .ws-task-table-head {
-  padding: 8px 2px;
-  font-size: 11px;
+  padding: var(--space-2) 2px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
   border-bottom: 1px solid var(--color-border-subtle);
 }
@@ -160,7 +160,7 @@
 .ws-task-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   font-size: 12.5px;
   color: var(--color-text-primary);
@@ -180,7 +180,7 @@
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--color-bg-surface));
 }
@@ -188,8 +188,8 @@
 .ws-task-status {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--color-text-secondary);
@@ -218,7 +218,7 @@
 
 .ws-task-action {
   height: 27px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -230,7 +230,7 @@
 .ws-task-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
   margin-top: 10px;
 }
@@ -253,7 +253,7 @@
 
   .ws-task-table-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 8px;
+    gap: 5px var(--space-2);
   }
 
   .ws-task-name {
@@ -286,16 +286,16 @@
 .ws-links-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .ws-links-stat {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: var(--space-3);
+  padding: 14px var(--space-4);
   border: 1px solid var(--color-border-subtle);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--color-bg-surface);
   min-width: 0;
 }
@@ -320,12 +320,12 @@
 }
 
 .ws-links-stat-copy > span { font-size: 12.5px; color: var(--color-text-muted); }
-.ws-links-stat-copy > strong { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.ws-links-stat-copy > strong { font-size: var(--font-size-page-title); font-weight: 700; line-height: 1.1; }
 
 .ws-links-stat-split {
   margin-left: auto;
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   font-size: 12.5px;
   color: var(--color-text-secondary);
 }
@@ -333,7 +333,7 @@
 .ws-links-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
 }
 
@@ -342,8 +342,8 @@
   min-width: 26px;
   justify-content: center;
   padding: 1px 6px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--color-text-secondary);
   background: color-mix(in srgb, var(--color-border-subtle) 45%, transparent);
@@ -362,7 +362,7 @@
 .ws-links-rules-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 20px;
+  gap: 10px var(--space-5);
 }
 
 .ws-links-rule {

@@ -2,7 +2,7 @@
   display: grid;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -18,7 +18,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   /* 空间不足时允许换行；输入框/按钮按弹性基宽落到下一行，不挤成不可用宽度。 */
   flex-wrap: wrap;
@@ -35,7 +35,7 @@
 .voice-pack-card h4 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
@@ -46,7 +46,7 @@
 .voice-pack-binding-label small {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.45;
 }
 
@@ -54,14 +54,14 @@
 .voice-pack-create > label,
 .voice-pack-import-row > strong {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
 }
 
 .voice-pack-create,
 .voice-pack-card-body {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -78,7 +78,7 @@
   background: var(--surface-base);
   color: var(--text-primary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .voice-pack-input-row input:focus-visible,
@@ -109,13 +109,13 @@
 
 .voice-pack-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .voice-pack-card {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   padding: 9px;
   border: 1px solid var(--border-subtle);
@@ -127,7 +127,7 @@
 .voice-pack-asset-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -138,14 +138,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .voice-pack-current,
 .voice-pack-enabled {
   width: fit-content;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 10px;
@@ -167,20 +167,20 @@
 .voice-pack-confirm {
   flex-wrap: wrap;
   justify-content: flex-start;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: var(--radius-control);
   background: var(--surface-hover);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .voice-pack-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-danger, var(--text-primary));
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .voice-pack-assets,
@@ -245,7 +245,7 @@
 }
 
 .voice-pack-card h4 {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .voice-pack-binding-list {

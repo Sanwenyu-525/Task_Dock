@@ -11,7 +11,7 @@
 }
 
 .capability-panel .agent-access-heading {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -47,12 +47,12 @@
 .capability-panel .agent-access-input {
   flex: 1 1 180px;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: calc(var(--radius-card) - 4px);
   background: var(--surface-sunken, var(--surface-raised));
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-family: inherit;
 }
 
@@ -64,7 +64,7 @@
 .capability-panel .agent-access-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -72,7 +72,7 @@
   text-align: left;
   font-weight: 600;
   color: var(--text-tertiary);
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
   border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
@@ -109,9 +109,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 .capability-panel .agent-access-list li:last-child {
@@ -125,42 +125,42 @@
 
 .capability-panel .agent-access-pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   max-height: 240px;
   overflow: auto;
   border: 1px solid var(--border-subtle);
   border-radius: calc(var(--radius-card) - 4px);
   background: var(--surface-sunken, var(--surface-raised));
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .capability-panel .agent-access-hint {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 /* 写能力提醒：授权前明确告知会改数据。 */
 .capability-panel .agent-access-warning {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--status-warning, #b8860b);
   background: var(--status-warning-soft, rgba(184, 134, 11, 0.08));
   border: 1px solid var(--status-warning-border, var(--border-subtle));
   border-radius: calc(var(--radius-card) - 4px);
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   margin: 0;
 }
 
 /* 授权按能力族分组，避免一长串同质条目。 */
 .capability-panel .agent-access-grant-group {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   min-width: 0;
 }
 
 .capability-panel .agent-access-grant-group .cap-card-title {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   margin-bottom: 2px;
 }
@@ -183,7 +183,7 @@
 .capability-panel .agent-access-notice {
   padding: 6px 10px;
   border-radius: calc(var(--radius-card) - 4px);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .capability-panel .agent-access-error {
@@ -232,7 +232,7 @@
 
 /* 职责边界说明（项目中枢 S7）：Agent 接入与项目资源分开管理。 */
 .capability-panel .agent-access-scope {
-  margin: 6px 0 8px;
-  font-size: 11px;
+  margin: 6px 0 var(--space-2);
+  font-size: var(--font-size-micro);
   line-height: 1.5;
 }

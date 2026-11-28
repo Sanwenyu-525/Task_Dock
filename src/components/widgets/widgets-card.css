@@ -13,9 +13,9 @@
 .widget-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 10px 12px 9px;
+  padding: 10px var(--space-3) 9px;
   align-self: start;
 }
 
@@ -33,7 +33,7 @@
 
 .widget-card-head h3 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 620;
   color: var(--text-primary);
   white-space: nowrap;
@@ -70,7 +70,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -129,14 +129,14 @@
 .widget-config-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .widget-config-field {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   /* 窄卡片下字段可收缩、标签与下拉可上下排列，不把输入框压到不可用。 */
   min-width: 0;
   flex-wrap: wrap;

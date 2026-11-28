@@ -9,7 +9,7 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 8vh 16px 16px;
+    padding: 8vh var(--space-4) var(--space-4);
   }
 
   .gs-panel {
@@ -48,8 +48,8 @@
   .gs-input-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--space-2);
+    padding: 10px var(--space-3);
     border-bottom: 1px solid var(--divider);
     flex: none;
   }
@@ -141,16 +141,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
-    padding: 8px 12px 6px;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3) 6px;
     flex: none;
   }
 
   .gs-cat {
     flex: none;
     padding: 3px 10px;
-    font-size: 12px;
-    border-radius: 999px;
+    font-size: var(--font-size-caption);
+    border-radius: var(--radius-pill);
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-secondary);
@@ -180,14 +180,14 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0 12px 6px;
-    padding: 5px 8px 5px 10px;
+    margin: 0 var(--space-3) 6px;
+    padding: 5px var(--space-2) 5px 10px;
     flex: none;
     border: 1px solid var(--color-border-subtle, var(--border-subtle));
     border-radius: var(--radius-sm, 8px);
     background: var(--color-bg-surface-secondary, var(--color-bg-hover));
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.4;
   }
 
@@ -216,7 +216,7 @@
     border-radius: var(--radius-sm, 6px);
     background: transparent;
     color: var(--accent);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     cursor: pointer;
   }
 
@@ -245,7 +245,7 @@
     min-height: 120px;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 0 6px 8px;
+    padding: 0 6px var(--space-2);
   }
 
   .gs-results {
@@ -258,8 +258,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 8px 3px;
-    font-size: 11px;
+    padding: var(--space-2) var(--space-2) 3px;
+    font-size: var(--font-size-micro);
     font-weight: 600;
     color: var(--text-tertiary);
     position: sticky;
@@ -276,9 +276,9 @@
   .gs-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
-    padding: 6px 8px;
+    padding: 6px var(--space-2);
     border: none;
     border-radius: var(--radius-sm, 8px);
     background: transparent;
@@ -320,7 +320,7 @@
   }
 
   .gs-item-title {
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     line-height: 1.35;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -332,7 +332,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 
@@ -408,15 +408,15 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 2px 4px;
+    padding: 2px var(--space-1);
   }
 
   .gs-recent-head {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px 3px;
-    font-size: 11px;
+    padding: 6px var(--space-2) 3px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 
@@ -425,7 +425,7 @@
     border: none;
     background: transparent;
     color: var(--text-tertiary);
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     cursor: pointer;
     padding: 2px 6px;
     border-radius: var(--radius-sm, 8px);
@@ -441,8 +441,8 @@
     background: transparent;
     color: var(--text-primary);
     text-align: start;
-    font-size: 13px;
-    padding: 6px 8px;
+    font-size: var(--font-size-secondary);
+    padding: 6px var(--space-2);
     border-radius: var(--radius-sm, 8px);
     cursor: pointer;
     overflow: hidden;
@@ -465,24 +465,24 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding: 28px 12px;
+    padding: var(--space-7) var(--space-3);
     color: var(--text-tertiary);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
   }
 
   .gs-state.gs-error {
     color: var(--status-error, #d64545);
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .gs-retry {
     border: 1px solid var(--divider);
     background: transparent;
     color: var(--text-primary);
-    font-size: 12px;
-    padding: 4px 14px;
-    border-radius: 999px;
+    font-size: var(--font-size-caption);
+    padding: var(--space-1) 14px;
+    border-radius: var(--radius-pill);
     cursor: pointer;
   }
 
@@ -494,13 +494,13 @@
   .gs-notice {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 12px;
+    gap: var(--space-2);
+    margin: 0 var(--space-3);
     padding: 6px 10px;
     border-radius: var(--radius-sm, 8px);
     background: var(--color-bg-hover);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     flex: none;
   }
 
@@ -516,8 +516,8 @@
   .gs-foot {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 6px 12px 8px;
+    gap: var(--space-3);
+    padding: 6px var(--space-3) var(--space-2);
     border-top: 1px solid var(--divider);
     font-size: 10px;
     color: var(--text-tertiary);
@@ -555,7 +555,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     line-height: 1.45;
     min-width: 0;
   }
@@ -574,8 +574,8 @@
   }
 
   .gs-phrase-empty {
-    padding: 8px;
-    font-size: 11px;
+    padding: var(--space-2);
+    font-size: var(--font-size-micro);
     line-height: 1.5;
     color: var(--text-tertiary);
   }
@@ -586,14 +586,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px;
-    font-size: 11px;
+    padding: 6px var(--space-2);
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 
   .gs-phrase-hint {
-    padding: 2px 8px;
-    border-radius: 999px;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-pill);
     background: var(--color-bg-hover);
     color: var(--text-secondary);
     white-space: nowrap;
@@ -609,8 +609,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    font-size: 11px;
+    gap: var(--space-1);
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 
@@ -632,7 +632,7 @@
   /* 窄窗：320/400 全宽贴合 */
   @media (max-width: 400px) {
     .gs-mask {
-      padding: 5vh 8px 8px;
+      padding: 5vh var(--space-2) var(--space-2);
     }
   }
 }

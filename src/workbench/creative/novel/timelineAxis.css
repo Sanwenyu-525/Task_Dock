@@ -25,7 +25,7 @@
 .novel-tlx-layout {
   display: grid;
   grid-template-columns: minmax(0, 3.1fr) minmax(320px, 1fr);
-  gap: var(--card-gap, 16px);
+  gap: var(--card-gap, var(--space-4));
   align-items: start;
 }
 
@@ -34,9 +34,9 @@
 .novel-tlx-board {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
@@ -54,7 +54,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-tlx-search {
@@ -65,7 +65,7 @@
 .novel-tlx-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* ── 轴体：左分组标签列 + 右侧事件轨道 ────────────────────────────────── */
@@ -95,7 +95,7 @@
 
 .novel-tlx-row-label {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
   min-width: 0;
 }
@@ -115,13 +115,13 @@
 
 .novel-tlx-row-label-text strong {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
 
 .novel-tlx-row-label-text span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.4;
   color: var(--text-tertiary);
 }
@@ -161,12 +161,12 @@
 .novel-tlx-card {
   position: relative;
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
   width: 100%;
   min-width: var(--tlx-card-min-w);
   max-width: var(--tlx-card-max-w);
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-base);
@@ -193,7 +193,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -203,7 +203,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   word-break: break-word;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 20px;
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-primary);
@@ -212,7 +212,7 @@
 .novel-tlx-card-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -221,7 +221,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -272,9 +272,9 @@
 .novel-tlx-card-status {
   flex: none;
   align-self: center;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-secondary);
   background: var(--color-neutral-bg);
@@ -298,7 +298,7 @@
 .novel-tlx-track-empty {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
@@ -308,22 +308,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  padding: 10px 16px;
+  gap: 10px var(--space-4);
+  padding: 10px var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
 }
 
 .novel-tlx-legend-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-secondary);
 }
 
 .novel-tlx-legend-item {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 
@@ -339,13 +339,13 @@
 }
 
 .novel-tlx-legend-text strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-primary);
 }
 
 .novel-tlx-legend-text span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -354,7 +354,7 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -383,35 +383,35 @@
 .novel-tlx-detail-title-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .novel-tlx-detail-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .novel-tlx-detail-title-row h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
 
 .novel-tlx-detail-sub {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
 .novel-tlx-detail-status {
   flex: none;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-secondary);
   background: var(--color-neutral-bg);
@@ -435,7 +435,7 @@
 .novel-tlx-detail-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-tlx-detail-tab {
@@ -447,7 +447,7 @@
   border-radius: var(--radius-md);
   background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 
@@ -482,12 +482,12 @@
 
 .novel-tlx-fields .novel-form-section {
   padding: 14px;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-tlx-fields .novel-field-grid {
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-tlx-fields .novel-field {
@@ -510,7 +510,7 @@
 /* 长提示语落在控件下方：11px tertiary 单行说明，不占标签行高、不挤压控件。 */
 .novel-tlx-field-hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -533,15 +533,15 @@
 .novel-tlx-rail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .novel-tlx-rail-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: var(--space-1);
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -551,15 +551,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 
 .novel-tlx-rail-title {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
@@ -572,12 +572,12 @@
 .novel-tlx-rail-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   border: 0;
   background: none;
   padding: 0;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
@@ -610,7 +610,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium, 500);
   color: var(--text-primary);
 }
@@ -619,30 +619,30 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
 .novel-tlx-rail-count {
   flex: none;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   background: var(--color-neutral-bg);
 }
 
 .novel-tlx-rail-empty {
-  margin: 4px 0;
-  font-size: 12px;
+  margin: var(--space-1) 0;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
 .novel-tlx-chain-tag {
   flex: none;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-tlx-chain-tag.is-before {
@@ -683,7 +683,7 @@
   .novel-tlx-fields .novel-field {
     flex-direction: row;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--space-3);
   }
 
   .novel-tlx-fields .novel-field-label {
@@ -720,7 +720,7 @@
 
   .novel-tlx-detail-tab {
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
   }
 }
 
@@ -734,7 +734,7 @@
 .novel-cand-picker {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 

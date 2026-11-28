@@ -3,7 +3,7 @@
 .ws-game {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   padding: 2px;
 }
 
@@ -36,7 +36,7 @@
   /* 窄窗资源行：路径含盘符与长目录，不能被压成逐字竖排；让它独占一行并按任意字符换行。 */
   .ws-game .ws-row[data-asset-id] {
     align-items: flex-start;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .ws-game .ws-row[data-asset-id] .ws-path,

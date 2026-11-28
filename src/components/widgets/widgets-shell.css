@@ -8,9 +8,9 @@
 .widgets-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 100%;
-  padding: 2px 2px 16px;
+  padding: 2px 2px var(--space-4);
 
   /* 微件页局部材质：柔光/清透玻璃预设下，半透明卡面会让底层页面文字透出。
      这里仅把本页卡片提升为实色表面（取主题的胶囊实色），不改变全局胶囊与
@@ -29,7 +29,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
@@ -63,7 +63,7 @@
 }
 
 .widgets-count {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   margin-right: 2px;
   white-space: nowrap;
@@ -92,7 +92,7 @@
 .widgets-grid {
   /* 列数由 .ui-adaptive-grid 的 auto-fill minmax(--layout-card-min, 1fr) 按内容
      宽度自然算出，不再手写 1/2/3 列断点；宽屏不再封顶三列留下大片空白。 */
-  gap: 12px;
+  gap: var(--space-3);
   /* 卡片按内容自然高度排列，不为了填满行高而拉伸内容。 */
   align-items: start;
   align-content: start;

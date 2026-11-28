@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--space-3);
   color: var(--text-primary);
   min-width: 0;
 }
@@ -34,12 +34,12 @@
 }
 
 .focus-head-text h3 {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .focus-head-text p {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -54,7 +54,7 @@
 .focus-hint {
   padding: 7px 9px;
   border-radius: var(--radius-control);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
 }
 
@@ -72,8 +72,8 @@
 .focus-timer-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 12px;
+  gap: var(--space-2);
+  padding: 14px var(--space-3);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -89,14 +89,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
 .focus-state-dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text-tertiary);
   flex: 0 0 auto;
 }
@@ -120,7 +120,7 @@
 
 .focus-progress {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   overflow: hidden;
 }
@@ -142,12 +142,12 @@
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .focus-current-label {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   flex: 0 0 auto;
 }
 
@@ -161,7 +161,7 @@
 }
 
 .focus-pause-reason {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--status-waiting);
 }
@@ -179,7 +179,7 @@
 .focus-actions .btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .focus-stats {
@@ -192,7 +192,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -205,7 +205,7 @@
 }
 
 .focus-stat strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
   overflow: hidden;
@@ -217,7 +217,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--space-3);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -226,15 +226,15 @@
 .focus-prefs-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .focus-prefs-grid label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -247,7 +247,7 @@
 }
 
 .focus-sedentary {
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -270,7 +270,7 @@
 }
 
 .focus-history-head h4 {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -288,7 +288,7 @@
   gap: 6px;
   padding: 5px 7px;
   border-radius: var(--radius-control);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -298,7 +298,7 @@
 
 .focus-history-kind {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10px;
   background: var(--accent-soft);
   color: var(--accent);
@@ -335,8 +335,8 @@
 }
 
 .focus-empty {
-  padding: 8px 0;
-  font-size: 11px;
+  padding: var(--space-2) 0;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -344,7 +344,7 @@
 @media (max-width: 400px) {
   .focus-workspace {
     padding: 10px;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .focus-countdown {
@@ -369,7 +369,7 @@
 
 /* 集成时挂在胶囊面板顶部的布局挂钩（无活动会话时徽标整体返回 null，不占位）。 */
 .capsule-focus-slot {
-  margin: 6px 8px 0;
+  margin: 6px var(--space-2) 0;
 }
 
 .focus-capsule-badge {
@@ -378,12 +378,12 @@
   gap: 5px;
   height: 22px;
   max-width: 118px;
-  padding: 0 8px;
-  border-radius: 999px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;

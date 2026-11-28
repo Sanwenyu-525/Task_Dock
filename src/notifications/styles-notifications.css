@@ -23,7 +23,7 @@ body {
 body {
   font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei",
     -apple-system, sans-serif;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   user-select: none;
   -webkit-user-select: none;
@@ -75,7 +75,7 @@ body {
      落在窗口边缘被平切，透明度极低不可见。
      内容盒仍是 360px（卡片宽度不变），左右 padding 让栈的总宽接近窗口宽 400px，
      侧面阴影也能画进 padding 区而不是被裁在卡片边缘。 */
-  padding: 8px 16px 12px;
+  padding: var(--space-2) var(--space-4) var(--space-3);
 }
 .ntf-stack::-webkit-scrollbar {
   width: 0;
@@ -110,7 +110,7 @@ body {
   overflow: hidden;
   box-sizing: border-box;
   border-radius: var(--radius-xl);
-  padding: 8px 12px 7px;
+  padding: var(--space-2) var(--space-3) 7px;
   --tone: var(--ntf-blue);
   /* 2D 表面：实色语义面 + 低对比度轮廓 + 柔和外阴影。
      状态色只在 `--tone` 控制的图标/标记上出现，不整卡铺渐变。 */
@@ -141,10 +141,10 @@ body {
 .ntf-card[data-state="agent_done"] {
   --tone: var(--ntf-green);
   /* 成功通知轻量化：压缩垂直空间，保留绿色图标与结果摘要即可 */
-  padding: 8px 12px 7px;
+  padding: var(--space-2) var(--space-3) 7px;
 }
 .ntf-card[data-state="agent_done"] .ntf-main {
-  margin: 5px 0 4px;
+  margin: 5px 0 var(--space-1);
 }
 .ntf-card[data-state="agent_done"] .ntf-status-icon {
   width: 20px;
@@ -177,7 +177,7 @@ body {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   position: relative;
   z-index: 1;
 }
@@ -255,7 +255,7 @@ body {
 }
 .ntf-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.2px;
@@ -274,7 +274,7 @@ body {
 /* 结果摘要 / 错误原因 / 等待原因：两行内可读，超出部分进展开详情 */
 .ntf-summary {
   margin: 3px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.4;
   color: var(--text-primary);
   word-break: break-word;
@@ -289,7 +289,7 @@ body {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .ntf-progress-track {
   height: 5px;
@@ -318,7 +318,7 @@ body {
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 4px 7px;
+  padding: var(--space-1) 7px;
 }
 .ntf-inline-meta svg {
   flex: none;
@@ -334,9 +334,9 @@ body {
 }
 .ntf-count-chip {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
-  padding: 4px 7px;
+  padding: var(--space-1) 7px;
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -359,7 +359,7 @@ body {
 /* ── 动作按钮 ─────────────────────────────────────────────── */
 .ntf-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   position: relative;
   z-index: 1;
 }
@@ -372,7 +372,7 @@ body {
   color: var(--text-primary);
   background: var(--surface-raised);
   border-radius: var(--radius-md);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   flex: 1;
   cursor: pointer;
@@ -476,7 +476,7 @@ body {
   background: color-mix(in srgb, var(--status-waiting) 8%, var(--surface-raised));
   border: 1px solid color-mix(in srgb, var(--status-waiting) 28%, var(--border-subtle));
   border-radius: var(--radius-sm);
-  padding: 4px 7px;
+  padding: var(--space-1) 7px;
   position: relative;
   z-index: 1;
 }

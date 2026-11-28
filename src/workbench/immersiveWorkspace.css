@@ -16,7 +16,7 @@
      但不小于图标轨（72px），避免把中央内容压成横向溢出。 */
   grid-template-columns: clamp(72px, 24%, 224px) minmax(0, 1fr);
   align-items: stretch;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 0;
 }
 
@@ -45,7 +45,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 10px 8px 8px;
+  padding: 10px var(--space-2) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -54,9 +54,9 @@
 .ws-nav-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex: 0 0 auto;
-  padding: 2px 4px 10px;
+  padding: 2px var(--space-1) 10px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--font-size-secondary);
   color: var(--text-secondary);
@@ -81,7 +81,7 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 /* 侧栏内的 SectionNavigation 不再画沉降轨道：轨道背景是给页内模块条用的，
@@ -173,7 +173,7 @@
 
 .ws-nav-foot {
   flex: 0 0 auto;
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 

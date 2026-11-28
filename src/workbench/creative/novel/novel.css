@@ -21,7 +21,7 @@
 /* 侧栏自己管理滚动：标题与工具条固定，只有列表滚动。 */
 .novel-split-root .workspace-split__sidebar {
   display: flex;
-  padding: 12px 10px 12px 12px;
+  padding: var(--space-3) 10px var(--space-3) var(--space-3);
   overflow: hidden;
 }
 
@@ -51,13 +51,13 @@
 }
 
 .novel-sidebar-head strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
   color: var(--text-primary);
 }
 
 .novel-count {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -98,9 +98,9 @@
   border: 1px solid var(--border-subtle);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) 10px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -122,7 +122,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   overflow-y: auto;
   min-height: 0;
   flex: 1 1 auto;
@@ -138,7 +138,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   cursor: pointer;
   color: var(--text-primary);
   position: relative;
@@ -159,12 +159,12 @@
   inset-block: 7px;
   inset-inline-start: 3px;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
 }
 
 .novel-row-name {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -172,7 +172,7 @@
 }
 
 .novel-row-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -183,7 +183,7 @@
 .novel-detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -224,9 +224,9 @@
   flex: 0 0 auto;
   padding: 3px 9px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -244,7 +244,7 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -259,7 +259,7 @@
 
 .novel-form-section-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -267,14 +267,14 @@
 .novel-form-section-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .novel-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -286,7 +286,7 @@
 .novel-field-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -302,7 +302,7 @@
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
@@ -320,8 +320,8 @@
   border-radius: var(--radius-control);
   background: var(--field-bg, var(--surface-raised));
   color: var(--text-primary);
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: var(--space-2) 10px;
+  font-size: var(--font-size-secondary);
   font-family: inherit;
 }
 
@@ -375,7 +375,7 @@
   background: transparent;
   color: var(--text-secondary);
   min-height: var(--btn-height, 30px);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   font-size: var(--font-size-secondary, 13px);
   cursor: pointer;
   white-space: nowrap;
@@ -405,27 +405,27 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
 
 .novel-section-head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .novel-section-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
 
 .novel-ref-add {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
   min-width: 0;
@@ -457,14 +457,14 @@
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
 }
 
 .novel-ref-title {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -474,7 +474,7 @@
 .novel-ref-note {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -496,9 +496,9 @@
 
 .novel-tag {
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  padding: 2px var(--space-2);
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   background: var(--surface-hover);
 }
@@ -507,8 +507,8 @@
 .novel-banner {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 10px var(--space-3);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   background: var(--surface-raised);
 }
@@ -525,20 +525,20 @@
   justify-content: space-between;
   border: 1px solid color-mix(in srgb, var(--status-error) 40%, transparent);
   border-radius: var(--radius-control);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   color: var(--status-error);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-inline-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--status-error);
 }
 
 .novel-empty-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
   padding: 6px 2px;
@@ -546,33 +546,33 @@
 
 .novel-muted {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   padding: 6px 2px;
 }
 
 .novel-empty-panel {
-  padding: 8px 2px;
+  padding: var(--space-2) 2px;
 }
 
 /* 集合为空时的首次创建引导：纯文本，不重复放创建按钮（入口只在 toolbar）。 */
 .novel-empty-guide {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 2px;
+  gap: var(--space-1);
+  padding: var(--space-2) 2px;
 }
 
 .novel-empty-guide-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .novel-empty-guide-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
@@ -580,8 +580,8 @@
 /* 右侧详情区的紧凑状态说明（加载失败 / 集合为空 / 筛选无结果）。 */
 .novel-empty-note {
   margin: 0;
-  padding: 12px 2px;
-  font-size: 12px;
+  padding: var(--space-3) 2px;
+  font-size: var(--font-size-caption);
   line-height: 1.7;
   color: var(--text-tertiary);
 }
@@ -591,11 +591,11 @@
 }
 
 .novel-empty-panel .empty-title {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .novel-empty-panel .empty-hint {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
 }
 
@@ -609,7 +609,7 @@
   min-height: 160px;
   max-width: none;
   margin: 0;
-  padding: 24px 12px;
+  padding: var(--space-6) var(--space-3);
   text-align: center;
 }
 
@@ -638,7 +638,7 @@
 }
 
 .novel-split-root .workspace-split__sidebar {
-  padding: 16px 13px;
+  padding: var(--space-4) 13px;
   background: var(--surface-raised);
 }
 
@@ -653,7 +653,7 @@
 }
 
 .novel-sidebar-head strong {
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -712,7 +712,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 11%, var(--surface-raised));
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
 }
@@ -738,14 +738,14 @@
 .novel-row-name {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .novel-row-status {
   flex: 0 0 auto;
   padding: 1px 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 9.5px;
   line-height: 1.5;
   color: var(--text-tertiary);
@@ -778,7 +778,7 @@
 .novel-row-tags {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
   min-width: 0;
   padding-top: 1px;
@@ -786,7 +786,7 @@
 
 .novel-row-tags > span {
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   font-size: 9.5px;
   line-height: 1.55;
@@ -796,7 +796,7 @@
 
 .novel-detail {
   gap: 14px;
-  padding: 18px 20px 22px;
+  padding: 18px var(--space-5) 22px;
 }
 
 .novel-detail-head {
@@ -808,7 +808,7 @@
 .novel-detail-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   flex: 1 1 240px;
 }
@@ -849,7 +849,7 @@
 }
 
 .novel-detail-chips .novel-chip {
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   font-size: 10.5px;
 }
 
@@ -896,7 +896,7 @@
   align-items: flex-start;
   gap: 9px;
   min-width: 0;
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: 11px;
   background: color-mix(in srgb, var(--surface-base) 46%, var(--surface-raised));
@@ -937,7 +937,7 @@
 }
 
 .novel-profile-metric strong {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   line-height: 1.2;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
@@ -962,13 +962,13 @@
 }
 
 .novel-form--profile {
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-profile-sections {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -985,7 +985,7 @@
 }
 
 .novel-profile-sections .novel-form-section-head h3 {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .novel-profile-sections .novel-form-section-head p {
@@ -1010,7 +1010,7 @@
 .novel-worldview-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -1024,7 +1024,7 @@
 .novel-worldview-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -1156,10 +1156,10 @@
   flex-wrap: wrap;
   padding: 7px 10px;
   border: 1px solid var(--color-danger-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-danger-bg);
   color: var(--color-danger);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-avatar-xl[data-kind="location"] {
@@ -1193,7 +1193,7 @@
   }
 
   .novel-detail {
-    padding: 14px 12px 18px;
+    padding: 14px var(--space-3) 18px;
   }
 }
 
@@ -1234,14 +1234,14 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  padding: 16px 20px 24px;
+  padding: var(--space-4) var(--space-5) var(--space-6);
   overflow: auto;
 }
 
 .novel-planning-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1272,7 +1272,7 @@
 }
 
 .novel-planning-tab .novel-count {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -1281,7 +1281,7 @@
   flex-direction: column;
   gap: 14px;
   width: min(1120px, 100%);
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .novel-planning-lead h2 {
@@ -1292,14 +1292,14 @@
 }
 
 .novel-planning-lead p {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
 }
 
 .novel-planning-lead-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
@@ -1337,7 +1337,7 @@
 .novel-planning-list-row {
   display: block;
   width: 100%;
-  padding: 8px 9px;
+  padding: var(--space-2) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-base) 54%, var(--surface-raised));
@@ -1381,7 +1381,7 @@
   align-items: stretch;
   gap: 3px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 0;
   background: transparent;
   color: var(--text-primary);
@@ -1408,14 +1408,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium, 500);
 }
 
 .novel-outline-editor {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -1433,9 +1433,9 @@
 }
 
 .novel-outline-plotlines legend {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-check-row {
@@ -1443,7 +1443,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .novel-outline-sort-actions {
@@ -1454,7 +1454,7 @@
 
 .novel-field-error {
   color: var(--status-error);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -1507,7 +1507,7 @@
 .novel-scene-detail,
 .novel-scene-chapters {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
@@ -1530,7 +1530,7 @@
 }
 
 .novel-timeline-view-tabs {
-  padding-bottom: 4px;
+  padding-bottom: var(--space-1);
   border-bottom: 0;
 }
 
@@ -1556,7 +1556,7 @@
 .novel-timeline-group-head h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -1589,7 +1589,7 @@
 .novel-timeline-events {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0 0 0 14px;
   border-left: 1px dashed var(--border-subtle);
@@ -1599,9 +1599,9 @@
 .novel-timeline-event-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1631,13 +1631,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium, 500);
 }
 
 .novel-timeline-event-time {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1646,11 +1646,11 @@
 .novel-timeline-lanes {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-timeline-lane {
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
 }
@@ -1666,7 +1666,7 @@
 .novel-timeline-lane h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-timeline-lane-events {
@@ -1708,12 +1708,12 @@
 .novel-timeline-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-timeline-table th,
 .novel-timeline-table td {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   text-align: left;
   vertical-align: top;
@@ -1734,7 +1734,7 @@
 }
 
 .novel-timeline-hint {
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px dashed var(--border-subtle);
 }
 
@@ -1753,7 +1753,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-timeline-detail-head h2,
@@ -1761,7 +1761,7 @@
 .novel-scene-list-head h2 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold, 600);
 }
 
@@ -1792,17 +1792,17 @@
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-check-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 4px 10px;
+  gap: var(--space-1) 10px;
 }
 
 .novel-timeline-relation-list,
@@ -1819,8 +1819,8 @@
 .novel-timeline-presentation-list li {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -1832,9 +1832,9 @@
   flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-timeline-relation-main strong,
@@ -1869,7 +1869,7 @@
 .novel-scene-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   max-height: 650px;
   overflow: auto;
 }
@@ -1886,7 +1886,7 @@
 .novel-scene-rows > li {
   display: flex;
   align-items: stretch;
-  gap: 4px;
+  gap: var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
 }
@@ -1899,9 +1899,9 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1938,13 +1938,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium, 500);
 }
 
 .novel-scene-row-main span {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-scene-row-actions {
@@ -1958,11 +1958,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: var(--radius-control);
   background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-scene-context strong {
@@ -2011,7 +2011,7 @@
 .novel-thread-list,
 .novel-thread-detail {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 74%, transparent);
@@ -2043,7 +2043,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-arc-list-head h2,
@@ -2051,12 +2051,12 @@
 .novel-arc-section-head h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: var(--font-weight-semibold, 600);
 }
 
 .novel-arc-section-head h3 {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .novel-arc-list-head p,
@@ -2095,7 +2095,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -2106,13 +2106,13 @@
   gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -2153,9 +2153,9 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 8px 9px;
+  padding: var(--space-2) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -2200,7 +2200,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-medium, 500);
 }
 
@@ -2237,17 +2237,17 @@
 .novel-arc-nodes {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding-top: 10px;
   border-top: 1px dashed var(--border-subtle);
 }
 
 .novel-arc-node-row {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
 }
 
 .novel-arc-node-row strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-arc-node-row .novel-meta {
@@ -2274,9 +2274,9 @@
 .novel-stage-current {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-stage-layout {
@@ -2293,13 +2293,13 @@
 
 .novel-thread-filters {
   grid-column: 1 / -1;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
 }
 
 .novel-thread-filter-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
 }
 
 .novel-thread-search {
@@ -2335,10 +2335,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 7px 9px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
   list-style: none;
 }
@@ -2349,21 +2349,21 @@
 
 .novel-thread-link-group > summary em {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-style: normal;
 }
 
 .novel-thread-link-type {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 9px 8px;
+  gap: var(--space-1);
+  padding: 6px 9px var(--space-2);
   border-top: 1px dashed var(--border-subtle);
 }
 
 .novel-thread-link-type > strong {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: var(--font-weight-medium, 500);
 }
 
@@ -2376,7 +2376,7 @@
 .novel-check-compact {
   gap: 5px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-check-compact input {
@@ -2410,7 +2410,7 @@
 .novel-thread-history ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2421,7 +2421,7 @@
   flex-wrap: wrap;
   gap: 5px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
 }
 
@@ -2432,9 +2432,9 @@
 
 .novel-thread-history li {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
 }
 
@@ -2449,7 +2449,7 @@
   align-items: center;
   gap: 5px;
   margin-top: 10px;
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px dashed var(--border-subtle);
 }
 
@@ -2522,15 +2522,15 @@
 .novel-review-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .novel-revision-grid {
   display: grid;
   grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
   min-width: 0;
 }
@@ -2541,7 +2541,7 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -2552,7 +2552,7 @@
 .novel-review-issue-rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2565,8 +2565,8 @@
   width: 100%;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -2602,7 +2602,7 @@
 .novel-review-round-row strong,
 .novel-review-issue-row strong {
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2612,14 +2612,14 @@
 .novel-review-round-no {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
 }
 
 .novel-revision-create {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -2636,7 +2636,7 @@
 .novel-revision-list h3,
 .novel-review-issues h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 
@@ -2662,9 +2662,9 @@
 }
 
 .novel-diff-head {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -2672,7 +2672,7 @@
   max-height: 440px;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.55;
 }
 
@@ -2737,9 +2737,9 @@
 }
 
 .novel-revision-preview summary {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
@@ -2751,7 +2751,7 @@
   overflow: auto;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2763,7 +2763,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-review-head h2 {
@@ -2776,7 +2776,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -2802,12 +2802,12 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid color-mix(in srgb, var(--warning, #e8590c) 40%, var(--border-subtle));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--warning, #e8590c) 10%, transparent);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-review-error {
@@ -2818,7 +2818,7 @@
 .novel-review-grid {
   display: grid;
   grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
   min-width: 0;
 }
@@ -2829,7 +2829,7 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -2865,7 +2865,7 @@
 .novel-review-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .novel-filter-chip {
@@ -2874,7 +2874,7 @@
   border-radius: var(--radius-pill, 999px);
   background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   cursor: pointer;
 }
 
@@ -2909,9 +2909,9 @@
 .novel-review-issue-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-review-issue-detail {
@@ -2922,7 +2922,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.65;
 }
 
@@ -2943,17 +2943,17 @@
 
 .novel-review-history h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
 .novel-review-history ol {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding-left: 18px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-review-history li {
@@ -2983,14 +2983,14 @@
 .novel-continuity {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-continuity-run {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -3010,8 +3010,8 @@
 .novel-continuity-rules {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 5px 12px;
-  padding-top: 8px;
+  gap: 5px var(--space-3);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -3020,7 +3020,7 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
 }
 
@@ -3031,7 +3031,7 @@
 .novel-continuity-grid {
   display: grid;
   grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
   min-width: 0;
 }
@@ -3039,7 +3039,7 @@
 .novel-continuity-list,
 .novel-continuity-detail-wrap {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -3049,7 +3049,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .novel-continuity-rows li {
@@ -3059,9 +3059,9 @@
 .novel-continuity-row {
   display: flex;
   width: 100%;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  padding: 8px 9px;
+  padding: var(--space-2) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -3087,7 +3087,7 @@
 
 .novel-continuity-row-main strong {
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3106,7 +3106,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.65;
 }
 
@@ -3119,7 +3119,7 @@
 
 .novel-continuity-detail-head h3 {
   margin: 0 0 3px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -3158,7 +3158,7 @@
 
 .novel-continuity-evidence h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
 }
 
@@ -3176,7 +3176,7 @@
   gap: 6px;
   align-items: baseline;
   list-style: none;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-continuity-evidence em {
@@ -3194,8 +3194,8 @@
 .novel-continuity-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 

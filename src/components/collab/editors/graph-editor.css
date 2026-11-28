@@ -3,7 +3,7 @@
 .graph-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   outline: none;
 }
@@ -11,7 +11,7 @@
 .graph-editor-toolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
   padding: 6px;
   border: 1px solid var(--border-subtle);
@@ -40,18 +40,18 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, var(--card-face));
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .graph-editor-body {
   display: grid;
   grid-template-columns: minmax(120px, 150px) minmax(0, 1fr) minmax(180px, 220px);
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 420px;
 }
 
@@ -60,9 +60,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--card-face);
   min-width: 0;
   overflow: auto;
@@ -71,7 +71,7 @@
 
 .graph-palette > strong,
 .graph-properties > strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
 
@@ -81,12 +81,12 @@
   grid-template-rows: auto auto;
   gap: 0 6px;
   align-items: center;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -104,7 +104,7 @@
 .graph-palette-item em {
   grid-column: 2;
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -113,7 +113,7 @@
 
 .graph-palette-meta {
   margin-top: auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -122,7 +122,7 @@
   overflow: hidden;
   min-height: 360px;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background-color: var(--surface-sunken);
   background-image:
     linear-gradient(var(--border-subtle) 1px, transparent 1px),
@@ -170,7 +170,7 @@
 
 .graph-edge-label {
   fill: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .graph-arrow-head {
@@ -187,7 +187,7 @@
   gap: 2px;
   padding: 6px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--card-face);
   color: var(--text-primary);
   box-shadow: var(--elev-1);
@@ -220,7 +220,7 @@
 }
 
 .graph-node-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -246,7 +246,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   min-width: 0;
 }
@@ -281,7 +281,7 @@
 .graph-ai-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -296,17 +296,17 @@
 
 .graph-ai-head strong {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .graph-ai-proposal {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
@@ -315,7 +315,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--surface-sunken);
   color: var(--text-tertiary);
 }

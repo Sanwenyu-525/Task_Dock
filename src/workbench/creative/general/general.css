@@ -3,29 +3,29 @@
 .ws-general {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .ws-general-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .ws-general-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--ws-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--ws-surface);
 }
 
 .ws-general-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   justify-content: space-between;
   align-items: center;
 }
@@ -33,15 +33,15 @@
 .ws-general-draft {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px;
   border: 1px dashed var(--ws-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 .ws-general-draft-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   justify-content: flex-end;
 }
 
@@ -78,7 +78,7 @@
 
 .ws-general-row-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   flex: none;
 }
 

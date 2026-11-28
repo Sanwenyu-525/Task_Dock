@@ -61,7 +61,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 12px 18px;
+  padding: 14px var(--space-3) 18px;
   /* 右侧分界线由分栏拖拽条绘制（见 `.workspace-split__resizer`）：侧栏自己
      再画 border-right 会与拖拽线并排成两根竖线（2026-11-22 修复）。 */
   /* 侧栏用 bg-sidebar，靠色阶而不是渐变区分（v1.0 §10：不铺渐变）。 */
@@ -97,7 +97,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   padding: 0 2px;
 }
 .workspace-rail-eyebrow {
@@ -109,7 +109,7 @@
 }
 .workspace-rail-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
   line-height: 1.3;
   color: var(--text-primary);
@@ -120,7 +120,7 @@
 .workspace-split__sidebar .seg-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
   padding: 0;
   border: 0;
@@ -131,12 +131,12 @@
   flex: 1 1 calc(50% - 4px);
   min-width: 0;
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-raised) 68%, transparent);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .workspace-split__sidebar .seg-btn:hover {
@@ -170,7 +170,7 @@
     /* 高度由上面的 42% 轨道控制；不要再写百分比 max-height（会二次压缩
        到轨道的 42%，筛选项被裁掉）。 */
     max-height: none;
-    padding: 10px 10px 12px;
+    padding: 10px 10px var(--space-3);
     /* 分隔条在窄模式隐藏，上下分区的边界由侧栏自己的底边线承担；
        右边界线只属于宽态的分栏拖拽条，这里不需要再补。 */
     border-bottom: 1px solid var(--color-border-default);

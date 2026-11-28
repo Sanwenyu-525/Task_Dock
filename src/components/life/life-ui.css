@@ -10,7 +10,7 @@
   min-height: 0;
   min-width: 0;
   height: 100%;
-  padding: 14px 16px 16px;
+  padding: 14px var(--space-4) var(--space-4);
   overflow: hidden;
   color: var(--text-primary);
 }
@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 10px var(--space-4);
   flex: none;
   min-width: 0;
 }
@@ -62,7 +62,7 @@
 
 .life-title p {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -96,8 +96,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 11px;
+  gap: var(--space-2);
+  padding: var(--space-2) 11px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -142,9 +142,9 @@
 .life-detail {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -186,8 +186,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 10px 0 4px;
+  gap: var(--space-2) var(--space-3);
+  padding: 10px 0 var(--space-1);
   color: var(--text-secondary);
   font-size: 12.5px;
 }
@@ -200,7 +200,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   color: var(--text-secondary);
   font-size: 12.5px;
 }
@@ -268,7 +268,7 @@
 
 .life-event-title,
 .life-item-name {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -292,9 +292,9 @@
 .life-task-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 5px 4px;
+  padding: 5px var(--space-1);
   border-radius: var(--radius-control);
 }
 
@@ -310,7 +310,7 @@
   height: 24px;
   flex: none;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -352,11 +352,11 @@
 .life-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: none;
   padding: 1px 7px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10.5px;
   line-height: 1.6;
   color: var(--text-secondary);
@@ -391,7 +391,7 @@
   grid-template-areas:
     "name price"
     "meta price";
-  gap: 1px 8px;
+  gap: 1px var(--space-2);
   align-items: center;
   padding: 7px 6px;
 }
@@ -454,7 +454,7 @@
 }
 
 .life-detail-stats span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -487,7 +487,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -503,7 +503,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 56px 8px 2px;
+  padding: var(--space-2) 56px var(--space-2) 2px;
   border-bottom: 1px solid var(--border-subtle);
   min-width: 0;
 }
@@ -515,7 +515,7 @@
 .life-history-main {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -532,7 +532,7 @@
 .life-history-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .life-history-actions {
@@ -573,7 +573,7 @@
 
 .life-link-owner {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -583,7 +583,7 @@
 .life-detail-pending {
   min-height: 96px;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .life-link-open {
@@ -598,7 +598,7 @@
   background: var(--surface-base);
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -615,11 +615,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.45;
 }
 
@@ -637,7 +637,7 @@
 .life-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1 1 160px;
 }
@@ -652,7 +652,7 @@
 .life-field-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -680,7 +680,7 @@
 .life-shelf-list label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 7px 6px;
   border-radius: var(--radius-control);
   cursor: pointer;
@@ -708,12 +708,12 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 11px;
+  padding: var(--space-2) 11px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background: var(--surface-overlay);
   box-shadow: var(--shadow-raised);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 /* ── 窄内容区降级（容器查询，只作用于 .ui-page-frame 的后代）──────────────────

@@ -3,21 +3,21 @@
 .dws-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 0;
-  padding: 4px;
+  padding: var(--space-1);
 }
 
 .dws-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .dws-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -25,13 +25,13 @@
 .dws-repo-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .dws-repo {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .dws-facts {
@@ -41,12 +41,12 @@
 }
 
 .dws-fact {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
 .dws-path {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -58,28 +58,28 @@
   flex-direction: column;
   gap: 6px;
   border-top: 1px solid var(--border-subtle);
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 .dws-subhead {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--space-2);
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .dws-file-status {
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   min-width: 32px;
 }
 
 .dws-file-path {
   flex: 1 1 auto;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -87,7 +87,7 @@
 }
 
 .dws-truncated {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -102,12 +102,12 @@
 
 .dws-risk {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
   flex-wrap: wrap;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: var(--surface-raised);
 }
 
@@ -116,12 +116,12 @@
 }
 
 .dws-risk-message {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
 
 .dws-risk-files {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -144,7 +144,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 4px;
+  padding-top: var(--space-1);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -158,16 +158,16 @@
 
 .dws-run-title {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .dws-run-sub {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -175,7 +175,7 @@
 }
 
 .dws-latest {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 400;
   color: var(--text-secondary);
   display: inline-flex;
@@ -185,7 +185,7 @@
 
 .dws-link-form {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -196,7 +196,7 @@
 }
 
 .dws-save-error {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--danger, #e5484d);
 }
 
@@ -204,7 +204,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* ── 2026-11-24 按效果图重构：仓库事实条 / 改动分组 / 风险分级 / 区块卡片 ── */
@@ -214,14 +214,14 @@
 .dws-repo-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .dws-repo-fact {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface-secondary);
@@ -229,12 +229,12 @@
 }
 
 .dws-repo-fact span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-muted);
 }
 
 .dws-repo-fact strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--color-text-primary);
   overflow: hidden;
@@ -260,15 +260,15 @@
 .dws-change-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .dws-change-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--color-text-secondary);
 }
@@ -281,7 +281,7 @@
 
 /* 模块内的分区统一成卡片层次：surface + 1px 边框 + 12px 圆角，不叠阴影。 */
 .dws-panel > .dws-section {
-  padding: 14px 16px;
+  padding: 14px var(--space-4);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);

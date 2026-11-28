@@ -14,7 +14,7 @@
   display: grid;
   grid-template-columns: var(--tasks-rail-width) 8px minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
-  column-gap: 8px;
+  column-gap: var(--space-2);
   min-height: 0;
   overflow: hidden;
   /* 窄窗回退依赖容器查询；没有 container-type 时 @container 永远不会命中，
@@ -168,7 +168,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1fr);
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 /* 网格容器里不再需要弹性占位：留空会让网格多出一格并挤掉工具位。 */

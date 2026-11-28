@@ -12,7 +12,7 @@
    网格一个无条件的最小列宽，主区窄时自动回到两列，名字不被压成省略号。 */
 .apps-panel .apps-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 @container (min-width: 560px) {
@@ -34,15 +34,15 @@
     flex-direction: column;
     align-items: flex-start;
     justify-content: flex-start;
-    gap: 8px;
-    padding: 13px 58px 12px 13px;
+    gap: var(--space-2);
+    padding: 13px 58px var(--space-3) 13px;
   }
 
   /* 关键：列方向里 `flex:1` 会变成「高度增长」，名称会被推到卡片底部。
      文字块只取内容高度，状态紧跟名称。 */
   .apps-panel .apps-tile-text {
     flex: 0 0 auto;
-    gap: 4px;
+    gap: var(--space-1);
     align-items: flex-start;
     min-width: 0;
     max-width: 100%;
@@ -50,7 +50,7 @@
 
   .apps-panel .apps-tile-name {
     max-width: 100%;
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     font-weight: 600;
     letter-spacing: -0.01em;
   }
@@ -59,13 +59,13 @@
   .apps-panel .apps-tile-avatar {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
   }
 
   .apps-panel .apps-tile-state {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     max-width: 100%;
     font-size: 10.5px;
     line-height: 1.4;
@@ -80,7 +80,7 @@
     flex: 0 0 auto;
     width: 5px;
     height: 5px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: currentColor;
   }
 
@@ -112,7 +112,7 @@
 .apps-rail-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -120,7 +120,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0 7px;
   font-size: 10px;
@@ -149,17 +149,17 @@
 .apps-rail-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   min-height: 30px;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: left;
   cursor: pointer;
 }
@@ -203,7 +203,7 @@
 
 .apps-rail-note {
   margin: 0;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
   font-size: 10.5px;
@@ -217,7 +217,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
   margin: 0 0 9px;
   padding: 0 2px;
@@ -241,7 +241,7 @@
 }
 
 .apps-result-title span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -263,7 +263,7 @@
 
 .apps-rail-title strong {
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -362,7 +362,7 @@
   flex: 0 0 auto;
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: currentColor;
   opacity: 0.55;
 }
@@ -373,12 +373,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 2px 8px;
+  margin: 0 2px var(--space-2);
   padding: 6px 9px;
   border: 1px solid color-mix(in srgb, var(--status-warning) 35%, var(--border-subtle));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-warning) 8%, transparent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--text-secondary);
 }

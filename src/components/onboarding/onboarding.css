@@ -33,10 +33,10 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: var(--space-2);
+    padding: var(--space-3) 14px;
     border: 1px solid var(--border-subtle);
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     background: var(--dialog-face);
     box-shadow: var(--dialog-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
   }
@@ -44,25 +44,25 @@
   .onboarding-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .onboarding-step-label {
     flex: 1;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 
   .onboarding-title {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--font-size-body);
     font-weight: 600;
     color: var(--text-primary);
   }
 
   .onboarding-body {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.7;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -91,9 +91,9 @@
     border: none;
     background: transparent;
     color: var(--text-tertiary);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     cursor: pointer;
-    padding: 4px 6px;
+    padding: var(--space-1) 6px;
   }
 
   .onboarding-skip:hover {
@@ -102,7 +102,7 @@
 
   .onboarding-hint {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
 }

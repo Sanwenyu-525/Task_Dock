@@ -21,7 +21,7 @@
 .novel-faction-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
   min-width: 0;
 }
@@ -30,7 +30,7 @@
 .novel-faction-rail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -57,14 +57,14 @@
 
 .novel-faction-card-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
 
 .novel-faction-hint {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -89,7 +89,7 @@
 .novel-faction-head {
   flex-direction: row;
   flex-wrap: wrap;
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -124,7 +124,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -148,7 +148,7 @@
 .novel-faction-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   font-size: 11.5px;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -179,7 +179,7 @@
 .novel-faction-fields {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  gap: 9px 12px;
+  gap: 9px var(--space-3);
   margin: 0;
   min-width: 0;
 }
@@ -215,7 +215,7 @@
 
 .novel-faction-sub-title {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--text-secondary);
 }
@@ -225,7 +225,7 @@
 .novel-faction-members {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -253,7 +253,7 @@
 
 .novel-faction-member-name {
   max-width: 100%;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
   text-align: center;
   overflow: hidden;
@@ -284,7 +284,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 2px;
+  padding: var(--space-2) 2px;
   border-bottom: 1px solid var(--border-subtle);
 }
 

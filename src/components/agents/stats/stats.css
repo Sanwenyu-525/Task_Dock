@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .astats-title {
@@ -20,7 +20,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -40,12 +40,12 @@
   display: flex;
   gap: 6px;
   align-items: flex-start;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--status-waiting) 10%, var(--surface-raised));
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
 }
 
@@ -61,24 +61,24 @@
 }
 
 .astats-error {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--status-error) 40%, transparent);
   color: var(--status-error);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .astats-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .astats-card {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--surface-raised);
@@ -100,14 +100,14 @@
 .astats-card-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .astats-card-value {
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
@@ -130,7 +130,7 @@
 .astats-legend {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-tertiary);
   font-size: 10.5px;
 }
@@ -140,7 +140,7 @@
   height: 7px;
   border-radius: 2px;
   display: inline-block;
-  margin-left: 4px;
+  margin-left: var(--space-1);
 }
 
 .astats-legend .dot.is-exec,
@@ -206,7 +206,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) minmax(0, 0.9fr) minmax(0, 0.8fr);
   gap: 6px;
-  padding: 4px 2px;
+  padding: var(--space-1) 2px;
   font-size: 10.5px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -273,7 +273,7 @@
 .astats-session-metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
   color: var(--text-secondary);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -289,7 +289,7 @@
 .astats-quality {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .astats-quality > span {
@@ -311,7 +311,7 @@
   }
 
   .astats-source-row {
-    gap: 4px;
+    gap: var(--space-1);
     font-size: 10px;
   }
 

@@ -10,7 +10,7 @@
 .novel-spb-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  gap: var(--card-gap, 16px);
+  gap: var(--card-gap, var(--space-4));
   align-items: start;
   min-width: 0;
 }
@@ -19,7 +19,7 @@
 .novel-spb-aside {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, 16px);
+  gap: var(--card-gap, var(--space-4));
   min-width: 0;
 }
 
@@ -30,7 +30,7 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -39,7 +39,7 @@
 .novel-spb-card-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -50,7 +50,7 @@
 
 .novel-spb-card-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: var(--font-weight-semibold, 600);
   color: var(--text-primary);
 }
@@ -66,7 +66,7 @@
 .novel-spb-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -74,7 +74,7 @@
 
 .novel-spb-counter {
   align-self: flex-end;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -91,8 +91,8 @@
 .novel-spb-meta-row {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
   min-width: 0;
 }
 
@@ -101,14 +101,14 @@
 }
 
 .novel-spb-meta-label {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   min-width: 0;
 }
 
 .novel-spb-meta-value {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   overflow-wrap: anywhere;
   min-width: 0;
@@ -122,7 +122,7 @@
 
 .novel-spb-empty {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
@@ -146,6 +146,6 @@
 
   .novel-spb-meta-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
 }

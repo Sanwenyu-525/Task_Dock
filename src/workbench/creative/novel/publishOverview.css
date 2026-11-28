@@ -16,7 +16,7 @@
 .novel-pub {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -26,27 +26,27 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .novel-pub-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
 .novel-pub-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
 
 .novel-pub-loading {
-  padding: 16px 0;
+  padding: var(--space-4) 0;
 }
 
 /* ── 四列网格 ──────────────────────────────────────────────────── */
@@ -59,7 +59,7 @@
     minmax(240px, 1.06fr)
     minmax(280px, 1.52fr)
     minmax(220px, 0.97fr);
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
   min-width: 0;
 }
@@ -67,7 +67,7 @@
 .novel-pub-col {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -76,9 +76,9 @@
 .novel-pub-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 14px 16px;
+  padding: 14px var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -94,7 +94,7 @@
 
 .novel-pub-card-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -105,7 +105,7 @@
 }
 
 .novel-pub-summary {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -116,7 +116,7 @@
   padding: 1px 7px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -166,13 +166,13 @@
 }
 
 .novel-pub-field-label {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
 .novel-pub-field-value {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text-primary);
   min-width: 0;
@@ -182,16 +182,16 @@
 .novel-pub-field-value--strong {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-weight: 600;
 }
 
 .novel-pub-rate {
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
@@ -233,7 +233,7 @@
 .novel-pub-ready-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -243,7 +243,7 @@
 .novel-pub-ready-state {
   flex: 0 0 auto;
   min-width: 52px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: right;
   color: var(--text-tertiary);
 }
@@ -265,7 +265,7 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 12px 8px;
+  padding: var(--space-3) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -279,7 +279,7 @@
 }
 
 .novel-pub-scheme-sub {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -306,7 +306,7 @@
 .novel-pub-volume-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   color: var(--text-secondary);
 }
@@ -314,7 +314,7 @@
 .novel-pub-volume-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -330,7 +330,7 @@
 .novel-pub-chapter-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -342,12 +342,12 @@
   gap: 10px;
   width: 100%;
   min-height: 36px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -371,26 +371,26 @@
 
 .novel-pub-chapter-words {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
 
 .novel-pub-empty-note {
-  padding: 4px 2px;
+  padding: var(--space-1) 2px;
 }
 
 .novel-pub-add {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   cursor: not-allowed;
 }
 
@@ -413,7 +413,7 @@
 
 .novel-pub-view-tabs {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
   padding: 3px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -441,7 +441,7 @@
 
 .novel-pub-tool-icons {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .novel-pub-icon-btn {
@@ -465,7 +465,7 @@
   gap: 10px;
   min-width: 0;
   min-height: 280px;
-  padding: 8px 2px;
+  padding: var(--space-2) 2px;
 }
 
 .novel-pub-preview-chapter-title {
@@ -485,7 +485,7 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -509,7 +509,7 @@
 }
 
 .novel-pub-nav-meta {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -519,7 +519,7 @@
 .novel-pub-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   border: none;
   background: transparent;
   color: var(--accent);
@@ -541,7 +541,7 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -563,7 +563,7 @@
 }
 
 .novel-pub-format-title {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -580,14 +580,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--accent-text-on);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 500;
   cursor: not-allowed;
 }
@@ -607,7 +607,7 @@
 .novel-pub-revisions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -617,7 +617,7 @@
   display: flex;
   gap: 10px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -634,12 +634,12 @@
 .novel-pub-revision-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .novel-pub-revision-title {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
   overflow: hidden;
@@ -653,7 +653,7 @@
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -676,12 +676,12 @@
   align-items: center;
   gap: 6px;
   min-height: 84px;
-  padding: 12px 10px;
+  padding: var(--space-3) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   cursor: not-allowed;
 }
 

@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px 4px;
+  padding: var(--space-2) 14px var(--space-1);
   flex-wrap: nowrap;
 }
 
@@ -29,7 +29,7 @@
 }
 
 .shelf-add-main {
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .shelf-add-more {
@@ -45,7 +45,7 @@
 
 .shelf-filter-btn {
   flex: 0 0 auto;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .shelf-filter-btn-label {
@@ -60,8 +60,8 @@
 .shelf-filter-badge {
   min-width: 15px;
   height: 15px;
-  padding: 0 4px;
-  border-radius: 999px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--accent-text-on);
   font-size: 9.5px;
@@ -116,12 +116,12 @@
 .shelf-active-filter {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 0 0 auto;
   height: 22px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--control-face);
   color: var(--text-secondary);
   font-size: 10.5px;
@@ -155,7 +155,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
 }
 
 .shelf-filter-section {
@@ -186,9 +186,9 @@
   align-items: center;
   gap: 3px;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--control-face);
   color: var(--text-secondary);
   font-size: 10.5px;
@@ -220,9 +220,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 14px 0;
-  padding: 6px 8px;
+  gap: var(--space-1);
+  margin: var(--space-1) 14px 0;
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -231,7 +231,7 @@
 }
 
 .shelf-workspace .shelf-selectbar-count {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   white-space: nowrap;
   min-width: 0;
@@ -345,7 +345,7 @@
   border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   max-height: 190px;
   overflow-y: auto;
 }
@@ -354,7 +354,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 3px 8px;
+  gap: 3px var(--space-2);
   min-width: 0;
 }
 
@@ -373,7 +373,7 @@
 .shelf-drop-report-tag {
   flex: 0 0 auto;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 9.5px;
   line-height: 15px;
   background: var(--control-face);
@@ -416,7 +416,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-1) 10px;
   margin-top: 6px;
 }
 
@@ -431,7 +431,7 @@
 /* ── 窄容器：添加/筛选收成图标，搜索仍保留可输入宽度 ── */
 @container shelf-panel (max-width: 360px) {
   .shelf-workspace .shelf-toolbar {
-    gap: 4px;
+    gap: var(--space-1);
     padding-inline: 10px;
   }
 
@@ -525,7 +525,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  padding: 8px;
+  padding: var(--space-2);
   min-width: 0;
 }
 
@@ -608,7 +608,7 @@
   position: absolute;
   inset: -5px;
   border: 1px dashed transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   pointer-events: none;
   transition: border-color 0.12s ease, inset 0.12s ease;
 }
@@ -648,7 +648,7 @@
   gap: 5px;
   padding: 5px 9px;
   border: 1px solid color-mix(in srgb, var(--status-error) 45%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--status-error);
   font-size: 10.5px;
@@ -661,7 +661,7 @@
 .shelf-recycle {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 11.5px;
 }
 
@@ -669,7 +669,7 @@
   margin: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -685,14 +685,14 @@
 .shelf-recycle-list {
   list-style: none;
   margin: 0;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   max-height: 180px;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .shelf-recycle-list li,
@@ -723,7 +723,7 @@
 }
 
 .shelf-recycle-blocked {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border: 1px solid color-mix(in srgb, var(--status-waiting) 38%, transparent);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-waiting) 7%, transparent);
@@ -732,7 +732,7 @@
 .shelf-recycle-blocked-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--status-waiting);
   font-weight: 600;
 }
@@ -769,7 +769,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
   color: var(--text-primary);
   cursor: pointer;
@@ -791,8 +791,8 @@
 .shelf-lightbox-count {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -830,7 +830,7 @@
 @container shelf-panel (max-width: 360px) {
   .shelf-list.shelf-list--grid {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 8px;
+    gap: var(--space-2);
   }
 }
 
@@ -849,7 +849,7 @@
 .shelf-context-menu {
   min-width: 184px;
   max-width: 260px;
-  padding: 4px;
+  padding: var(--space-1);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -869,9 +869,9 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-primary);
   font-size: 11.5px;
@@ -937,7 +937,7 @@
 }
 
 .wb-detail-card .shelf-detail-title {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.4;
 }
 
@@ -956,12 +956,12 @@
 }
 
 .wb-detail-card .shelf-text-pre {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .wb-detail-card .shelf-meta-row {
-  gap: 8px;
-  font-size: 11px;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
 }
 
 .wb-detail-card .shelf-meta-row dt {
@@ -1004,7 +1004,7 @@
   z-index: var(--z-drawer);
   width: min(360px, 94%);
   min-width: 0;
-  padding: 10px 12px 14px;
+  padding: 10px var(--space-3) 14px;
   border-left: 1px solid var(--border-strong);
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised);
@@ -1027,7 +1027,7 @@
   }
 
   .shelf-item-meta {
-    gap: 4px;
+    gap: var(--space-1);
     font-size: 10px;
   }
 }

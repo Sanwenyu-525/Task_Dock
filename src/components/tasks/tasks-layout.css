@@ -41,9 +41,9 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-height: 80px;
-  padding: 13px 16px;
+  padding: 13px var(--space-4);
   border-radius: var(--radius-card);
   /* 统计卡是左栏卡内的次级面（v1.0：避免卡中卡同用白底）。
      原适配层规则因动态加载顺序从未生效，2026-11-21 就地落值。 */
@@ -53,12 +53,12 @@
 }
 
 .tasks-panel .tasks-overview--stats .overview-value {
-  font-size: 24px;
+  font-size: var(--font-size-page-title);
   line-height: 1.05;
 }
 
 .tasks-panel .tasks-overview--stats .overview-label {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -73,13 +73,13 @@
 
   .tasks-panel .tasks-overview--stats .overview-card {
     min-height: 56px;
-    padding: 8px 10px;
+    padding: var(--space-2) 10px;
     gap: 2px;
     border-radius: var(--radius-control);
   }
 
   .tasks-panel .tasks-overview--stats .overview-value {
-    font-size: 18px;
+    font-size: var(--font-size-section-title);
   }
 
   .tasks-panel .tasks-overview--stats .overview-label {
@@ -127,8 +127,8 @@
 .tasks-panel .tasks-overview--compact .overview-card {
   flex: 0 1 auto;
   padding: 2px 7px;
-  gap: 4px;
-  border-radius: 6px;
+  gap: var(--space-1);
+  border-radius: var(--radius-xs);
   border-color: transparent;
   background: none;
 }
@@ -185,7 +185,7 @@
 
 /* 任务页内快速添加行收紧：只调本页（QuickAdd 还被首页/全视图等宿主复用）。 */
 .tasks-panel .quick-add-row {
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   gap: 6px;
 }
 
@@ -293,7 +293,7 @@
      「逾期」。把日期分段的内边距从 8px 收到 4px，5 个标签全部露出，
      不再需要滚动或渐隐遮罩。 */
   .tasks-panel .tasks-viewbar .seg-btn {
-    padding: 3px 4px;
+    padding: 3px var(--space-1);
     font-size: 10.5px;
     letter-spacing: 0;
   }
@@ -305,7 +305,7 @@
 @media (max-width: 480px) {
   .tasks-panel .tasks-filterbar {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .tasks-panel .tasks-filterbar .search-box {
@@ -329,7 +329,7 @@
 /* 任务卡密度（仅任务页）：把固定头部让出的高度还给列表，
    同时保留标题行省略与元信息换行规则。 */
 .tasks-panel .task-item {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   gap: 7px;
 }
 
@@ -362,7 +362,7 @@
    位置在密度/搜索基础规则之后：同特异性下靠源码顺序生效。 */
 @media (min-width: 900px) {
   .tasks-panel .task-item {
-    padding: 7px 12px;
+    padding: 7px var(--space-3);
   }
 
   .tasks-panel .tasks-filterbar .search-box {
@@ -378,7 +378,7 @@
 .tasks-subview .tasks-subview-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
@@ -429,7 +429,7 @@
   background: none;
   border: none;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   text-align: left;
 }
 
@@ -519,7 +519,7 @@
 .task-detail-links {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin-top: 10px;
   padding-top: 9px;
   border-top: 1px solid var(--border-subtle);
@@ -551,7 +551,7 @@
   min-width: 0;
   padding: 6px 7px;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-hover);
   color: var(--text-primary);
   text-align: left;
@@ -568,7 +568,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .task-detail-link-meta {

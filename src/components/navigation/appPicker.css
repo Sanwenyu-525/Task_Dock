@@ -7,7 +7,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 /* 只有「扫描中」允许水平+垂直居中；未扫描与首次失败保持列表区常规布局 */
@@ -86,10 +86,10 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   max-width: 100%;
-  padding: 4px 0 6px;
+  padding: var(--space-1) 0 6px;
   /* 入口卡自己是表面，外层不再套一张虚线框（否则五层描边叠在一起）。 */
   border: 0;
   background: transparent;
@@ -98,19 +98,19 @@
 .picker-unscanned-head {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .picker-unscanned--intro .picker-unscanned-title {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
 }
 
 .picker-unscanned--intro .picker-unscanned-desc {
   max-width: 62ch;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.65;
   color: var(--text-secondary);
 }
@@ -172,7 +172,7 @@
 
 .picker-entry-text em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -181,5 +181,5 @@
    卡片仍是图标 + 名称 + 状态，不再用 220px 的大格。 */
 .app-picker-page-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }

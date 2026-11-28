@@ -14,7 +14,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .history-panel .history-toolbar-meta {
@@ -59,7 +59,7 @@
 /* 2026-11-15 R2：按效果图把同一天的条目收进一张分组卡，避免每条记录都是
    独立浮卡、时间轴被切得过碎；行间只留 1px 分隔线。 */
 .history-panel .history-day {
-  gap: 8px;
+  gap: var(--space-2);
 }
 .history-panel .history-list {
   gap: 0;
@@ -74,7 +74,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
 }
 .history-panel .history-item.surface-card:hover {
   background: var(--surface-hover);
@@ -91,7 +91,7 @@
 .history-filter-pane {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -109,7 +109,7 @@
 .history-filter-pane .history-toolbar .seg-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
 }
 
@@ -189,7 +189,7 @@
 @container ui-page (max-width: 519px) {
   .history-panel .history-head {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .history-panel .history-kind {

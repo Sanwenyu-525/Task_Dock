@@ -336,7 +336,7 @@
 .a02-dev-workbench .wb-handoff-section-chip {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   color: var(--text-secondary);
 }
 

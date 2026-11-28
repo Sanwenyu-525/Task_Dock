@@ -7,14 +7,14 @@
 
   .inbox-panel {
     min-height: 0;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .inbox-commandbar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-2);
     min-height: 32px;
     flex: 0 0 auto;
   }
@@ -70,10 +70,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
     min-height: 30px;
-    padding: 5px 8px;
+    padding: 5px var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -127,7 +127,7 @@
   .inbox-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 2px 2px 12px;
+    padding: 2px 2px var(--space-3);
   }
 
   .inbox-select {
@@ -155,7 +155,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
     background: var(--surface-raised);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.6;
     color: var(--text-primary);
     white-space: pre-wrap;
@@ -164,7 +164,7 @@
 
   .inbox-detail-note {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     line-height: 1.55;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -172,7 +172,7 @@
 
   .inbox-detail-hint {
     margin: 0;
-    padding-top: 8px;
+    padding-top: var(--space-2);
     border-top: 1px solid var(--border-subtle);
     font-size: 10.5px;
     line-height: 1.5;
@@ -185,7 +185,7 @@
   .inbox-attachments {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     overflow: hidden;
   }
@@ -196,7 +196,7 @@
     height: 38px;
     padding: 0;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: var(--radius-xs);
     background: var(--surface-raised);
     overflow: hidden;
     cursor: zoom-in;
@@ -233,7 +233,7 @@
     height: 38px;
     padding: 0 6px;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: var(--radius-xs);
     background: var(--control-face);
     color: var(--text-secondary);
     font: inherit;
@@ -254,7 +254,7 @@
   .inbox-attachments.is-detail .inbox-attachment {
     width: 72px;
     height: 60px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
   }
 
   .inbox-attachments.is-detail .inbox-attachment-more {
@@ -294,14 +294,14 @@
 
   .inbox-image-nav {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
     justify-content: flex-end;
     width: 100%;
   }
 
   @container wb-content (max-width: 700px) {
     .inbox-panel.has-detail .inbox-body {
-      padding-bottom: 4px;
+      padding-bottom: var(--space-1);
     }
 
     .inbox-body .inbox-list {
@@ -318,7 +318,7 @@
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding: 22px 12px 28px;
+    padding: 22px var(--space-3) var(--space-7);
   }
 
   .inbox-empty-wrap .empty-state {
@@ -329,13 +329,13 @@
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .inbox-empty-shortcut {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     font-size: 10.5px;
     color: var(--text-tertiary);
   }
@@ -368,9 +368,9 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 9px;
+    padding: var(--space-1) 9px;
     border: 1px solid var(--border-subtle);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--surface-raised);
     font-size: 10.5px;
     color: var(--text-secondary);

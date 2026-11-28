@@ -25,7 +25,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   min-width: 0;
 }
@@ -37,7 +37,7 @@
 }
 .workflows-panel .wf-stat-chip em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 .workflows-panel .wf-stat-progress {
@@ -77,7 +77,7 @@
 .workflows-panel .wf-list-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 0;
   padding: 10px;
@@ -127,22 +127,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 2px 4px 8px;
+  gap: var(--space-2);
+  padding: 2px var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--text-primary);
 }
 .workflows-panel .wf-rail-head strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 .workflows-panel .wf-rail-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -151,10 +151,10 @@
 .workflows-panel .wf-rail-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  padding: 9px 8px 9px 10px;
+  padding: 9px var(--space-2) 9px 10px;
   border: 1px solid transparent;
   border-left: 2px solid transparent;
   border-radius: 7px;
@@ -210,7 +210,7 @@
   align-items: center;
   gap: 3px;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--text-secondary);
   font-size: 10px;
@@ -234,7 +234,7 @@
 }
 .workflows-panel .wf-rail-empty {
   margin: 0;
-  padding: 8px 4px;
+  padding: var(--space-2) var(--space-1);
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--text-tertiary);
@@ -249,9 +249,9 @@
 .workflows-panel .wf-detail-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 14px 16px;
+  padding: 14px var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -259,7 +259,7 @@
 .workflows-panel .wf-detail-head {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 .workflows-panel .wf-detail-title-wrap {
@@ -284,7 +284,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -294,7 +294,7 @@
 .workflows-panel .wf-detail-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .workflows-panel .wf-detail-stats > span {
   display: flex;
@@ -303,13 +303,13 @@
   min-width: 0;
   padding: 7px 9px;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-hover);
   font-size: 10.5px;
   color: var(--text-tertiary);
 }
 .workflows-panel .wf-detail-stats strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   font-weight: 620;
 }
@@ -320,12 +320,12 @@
 .workflows-panel .wf-detail-section-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin-bottom: 5px;
 }
 .workflows-panel .wf-detail-section-head h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -343,9 +343,9 @@
 .workflows-panel .wf-step-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 7px 4px;
+  padding: 7px var(--space-1);
   border-bottom: 1px solid var(--border-subtle);
 }
 .workflows-panel .wf-step-row.is-disabled {
@@ -374,7 +374,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
 .workflows-panel .wf-step-summary {
@@ -387,7 +387,7 @@
 .workflows-panel .wf-step-badge {
   flex: 0 0 auto;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--text-secondary);
   font-size: 10px;
@@ -398,7 +398,7 @@
 }
 .workflows-panel .wf-detail-empty-hint {
   margin: 0;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--text-tertiary);
@@ -411,7 +411,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 11.5px;
   color: var(--text-secondary);
 }
@@ -426,7 +426,7 @@
    给三栏工作区一个明确的“最近发生了什么”阅读终点。 */
 .workflows-panel .wf-timeline {
   margin-top: 14px;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -443,7 +443,7 @@
 .workflows-panel .wf-timeline-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   padding: 7px 2px;
   border-top: 1px solid var(--border-subtle);
@@ -491,7 +491,7 @@
 
 /* 当前执行卡：有活动运行时列出真实步骤状态；无运行时是真实空态。 */
 .workflows-panel .wf-current {
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -500,7 +500,7 @@
 .workflows-panel .wf-current-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .workflows-panel .wf-current-head strong {
@@ -508,12 +508,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
 }
 .workflows-panel .wf-current-meta {
-  margin: 4px 0 8px;
-  font-size: 11px;
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 .workflows-panel .wf-current-steps {
@@ -522,14 +522,14 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .workflows-panel .wf-current-step {
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--border-subtle);
   font-size: 11.5px;
 }
@@ -559,7 +559,7 @@
 .workflows-panel .wf-current-step-state {
   flex: 0 0 auto;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10px;
   background: var(--surface-hover);
   color: var(--text-secondary);
@@ -579,36 +579,36 @@
 .workflows-panel .wf-current-progress {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 11px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
 }
 .workflows-panel .wf-current-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .workflows-panel .wf-current-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 .workflows-panel .wf-current-empty > p {
   margin: 0;
 }
 .workflows-panel .wf-current-empty .btn {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 /* 活动进度条（复用首页 wb-wf-bar 的形态语义，作用域为本页）。 */
 .workflows-panel .wf-wf-bar {
   flex: 1 1 auto;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   overflow: hidden;
   display: inline-block;
@@ -617,14 +617,14 @@
 .workflows-panel .wf-wf-bar > i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-gradient);
 }
 
 /* 最近运行：名称 + 真实状态徽标 + 本地时间，整行可点开运行历史。 */
 .workflows-panel .wf-recent {
   margin-top: 0;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -632,7 +632,7 @@
 }
 .workflows-panel .wf-recent-title {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -651,7 +651,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 7px 4px;
+  padding: 7px var(--space-1);
   border: none;
   background: none;
   color: var(--text-primary);
@@ -667,7 +667,7 @@
 .workflows-panel .wf-recent-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .workflows-panel .wf-recent-name {
   flex: 1 1 auto;
@@ -678,7 +678,7 @@
 }
 .workflows-panel .wf-recent-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }

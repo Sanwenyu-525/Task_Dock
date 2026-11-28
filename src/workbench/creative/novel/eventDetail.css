@@ -23,7 +23,7 @@
 .novel-event-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
   min-width: 0;
 }
@@ -32,7 +32,7 @@
 .novel-event-rail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -59,7 +59,7 @@
 
 .novel-event-card-title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -85,7 +85,7 @@
   flex-direction: row;
   align-items: flex-start;
   flex-wrap: wrap;
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -115,7 +115,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -139,7 +139,7 @@
 .novel-event-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   font-size: 11.5px;
   color: var(--text-tertiary);
@@ -152,7 +152,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -176,7 +176,7 @@
 .novel-event-fields {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  gap: 9px 12px;
+  gap: 9px var(--space-3);
   margin: 0;
   min-width: 0;
 }
@@ -207,7 +207,7 @@
 /* ── 核心意点 chips 占位行 ────────────────────────────────────────── */
 
 .novel-event-subhead {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -228,7 +228,7 @@
   min-height: 88px;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-md);
-  padding: 12px;
+  padding: var(--space-3);
   text-align: center;
 }
 
@@ -272,7 +272,7 @@
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
 }
 
@@ -290,7 +290,7 @@
 .novel-event-chapter-note {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

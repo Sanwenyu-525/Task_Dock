@@ -2,10 +2,10 @@
 
 .comic-layout {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   height: 100%;
   min-height: 0;
-  padding: 4px;
+  padding: var(--space-1);
 }
 
 .comic-pane {
@@ -28,8 +28,8 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow-y: auto;
-  gap: 16px;
-  padding-right: 4px;
+  gap: var(--space-4);
+  padding-right: var(--space-1);
 }
 
 @container ui-page (max-width: 720px) {
@@ -45,7 +45,7 @@
 
 .comic-toolbar {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -55,12 +55,12 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   text-align: left;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   cursor: pointer;
   color: var(--text-primary);
 }
@@ -83,7 +83,7 @@ button.comic-list-row:hover {
 }
 
 .comic-row-title {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,14 +93,14 @@ button.comic-list-row:hover {
 .comic-row-actions {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 0 0 auto;
 }
 
 .comic-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .comic-field {
@@ -110,7 +110,7 @@ button.comic-list-row:hover {
 }
 
 .comic-field-label {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
@@ -138,7 +138,7 @@ button.comic-list-row:hover {
 .comic-check-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: var(--space-2) var(--space-4);
   margin-top: 6px;
 }
 
@@ -146,15 +146,15 @@ button.comic-list-row:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
 }
 
 .comic-import-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3);
 }
 
 .ws-btn-danger.is-armed {
@@ -167,7 +167,7 @@ button.comic-list-row:hover {
 .comic-row-with-thumb {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .comic-row-text {
@@ -202,7 +202,7 @@ button.comic-list-row:hover {
 
 .comic-compare-toggle {
   flex: 0 0 auto;
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
 }
 
 .comic-compare-toggle.is-on {
@@ -300,11 +300,11 @@ button.comic-list-row:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 20px;
+  gap: var(--space-2);
+  padding: var(--space-5);
   text-align: center;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .comic-preview-placeholder p {
@@ -323,14 +323,14 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .comic-compare-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .comic-compare-grid {
@@ -348,9 +348,9 @@ button.comic-list-row:hover {
 .comic-compare-pane {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -360,7 +360,7 @@ button.comic-list-row:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -378,21 +378,21 @@ button.comic-list-row:hover {
 .comic-shot-media {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .comic-shot-media-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .comic-shot-media-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .comic-shot-media-row .ws-btn {
@@ -409,7 +409,7 @@ button.comic-list-row:hover {
 .comic-legacy-refs {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   padding-top: 6px;
   border-top: 1px dashed var(--border-subtle);
   min-width: 0;
@@ -435,7 +435,7 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -445,15 +445,15 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .comic-stats-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  font-size: 12px;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -465,7 +465,7 @@ button.comic-list-row:hover {
 
 .comic-stats-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   overflow: hidden;
 }
@@ -473,7 +473,7 @@ button.comic-list-row:hover {
 .comic-stats-bar > span {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   transition: width 160ms ease-out;
 }
@@ -489,7 +489,7 @@ button.comic-list-row:hover {
 .comic-character-cards {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -503,7 +503,7 @@ button.comic-list-row:hover {
 .comic-character-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -513,7 +513,7 @@ button.comic-list-row:hover {
 
 .comic-character-card-head {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
   min-width: 0;
 }
@@ -531,10 +531,10 @@ button.comic-list-row:hover {
 
 .comic-character-badge {
   align-self: flex-start;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
-  padding: 1px 8px;
-  font-size: 11px;
+  padding: 1px var(--space-2);
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -555,13 +555,13 @@ button.comic-list-row:hover {
 }
 
 .comic-character-facts dt {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
 .comic-character-facts dd {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
@@ -590,7 +590,7 @@ button.comic-list-row:hover {
 
 .comic-empty-roster p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -624,19 +624,19 @@ button.comic-list-row:hover {
 .comic-prompt-vars {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   min-width: 0;
 }
 
 .comic-prompt-vars summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 
 .comic-prompt-vars code {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-primary);
 }
 
@@ -645,7 +645,7 @@ button.comic-list-row:hover {
 .comic-prompt-snapshot {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -666,13 +666,13 @@ button.comic-list-row:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-primary);
   background: var(--surface-sunken, var(--surface-raised));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
 }
 
 .comic-prompt-manifest {
@@ -681,7 +681,7 @@ button.comic-list-row:hover {
 
 .comic-prompt-skill-name {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -691,26 +691,26 @@ button.comic-list-row:hover {
 .comic-generation-runs {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
+  padding-top: var(--space-3);
 }
 
 .comic-generation-run {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
 }
 
 .comic-generation-run-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-1) 10px;
   align-items: baseline;
   justify-content: space-between;
   min-width: 0;
@@ -726,7 +726,7 @@ button.comic-list-row:hover {
   gap: 10px;
   height: 100%;
   min-height: 0;
-  padding: 2px 4px 4px;
+  padding: 2px var(--space-1) var(--space-1);
   overflow-y: auto;
   color: var(--color-text-primary);
 }
@@ -735,8 +735,8 @@ button.comic-list-row:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 10px 10px;
+  gap: var(--space-4);
+  padding: var(--space-2) 10px 10px;
   border-bottom: 1px solid var(--color-border-default);
   flex: 0 0 auto;
 }
@@ -773,14 +773,14 @@ button.comic-list-row:hover {
   gap: 5px 10px;
   min-width: 0;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
 .comic-workspace-description {
   margin: 0;
   max-width: 72ch;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.55;
   color: var(--color-text-secondary);
 }
@@ -838,7 +838,7 @@ button.comic-list-row:hover {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
   overflow: hidden;
 }
@@ -854,7 +854,7 @@ button.comic-list-row:hover {
   gap: 10px;
   flex: 0 0 auto;
   min-width: 0;
-  padding: 9px 12px;
+  padding: 9px var(--space-3);
   border-bottom: 1px solid var(--color-border-default);
 }
 
@@ -862,20 +862,20 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-1) 10px;
   min-width: 0;
 }
 
 .comic-panel-heading h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.3;
   font-weight: 650;
   color: var(--color-text-primary);
 }
 
 .comic-panel-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.4;
   color: var(--color-text-tertiary);
 }
@@ -894,7 +894,7 @@ button.comic-list-row:hover {
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 10px 12px 12px;
+  padding: 10px var(--space-3) var(--space-3);
 }
 
 .comic-panel-body > .comic-empty {
@@ -914,19 +914,19 @@ button.comic-list-row:hover {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-height: 140px;
-  padding: 20px;
+  padding: var(--space-5);
   border: 1px dashed var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface-secondary);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.55;
 }
 
 .comic-empty strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--color-text-primary);
 }
 
@@ -939,19 +939,19 @@ button.comic-list-row:hover {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-bg-surface);
 }
 
 .comic-metric > span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
 .comic-metric > strong {
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   line-height: 1.2;
   font-weight: 650;
   color: var(--color-text-primary);
@@ -960,7 +960,7 @@ button.comic-list-row:hover {
 .comic-metric > strong em {
   margin-left: 2px;
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 500;
   color: var(--color-text-tertiary);
 }
@@ -1007,7 +1007,7 @@ button.comic-list-row:hover {
 @container ui-page (max-width: 600px) {
   .comic-workspace-header {
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .comic-workbench,
   .comic-workbench.has-inspector,
@@ -1028,7 +1028,7 @@ button.comic-list-row:hover {
 /* 内部 tab 轨道放在面板头上，保持紧凑而不是第二套页面导航。 */
 .comic-inline-tabs {
   flex: 0 0 auto;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
 }
 
@@ -1041,10 +1041,10 @@ button.comic-list-row:hover {
   gap: 10px;
   padding: 7px 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-bg-surface-secondary);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .comic-overview-warnings > span {
@@ -1055,23 +1055,23 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 14px 12px;
+  gap: var(--space-2);
+  padding: 14px var(--space-3);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .comic-overview-people-error {
   display: block;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .comic-overview-metrics {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   flex: 0 0 auto;
 }
 
@@ -1089,9 +1089,9 @@ button.comic-list-row:hover {
   flex: 0 0 auto;
   align-items: center;
   gap: 5px;
-  margin-right: 4px;
+  margin-right: var(--space-1);
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .comic-overview-toolsbar .ws-btn {
@@ -1138,13 +1138,13 @@ button.comic-list-row:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 74px 40px;
   grid-template-rows: auto auto;
-  column-gap: 8px;
+  column-gap: var(--space-2);
   row-gap: 3px;
   width: 100%;
   text-align: left;
-  padding: 8px 9px;
+  padding: var(--space-2) 9px;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   cursor: pointer;
@@ -1157,7 +1157,7 @@ button.comic-list-row:hover {
 
 .comic-overview-episode-title {
   grid-column: 1 / 2;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1167,7 +1167,7 @@ button.comic-list-row:hover {
 .comic-overview-episode-meta {
   grid-column: 1 / 4;
   grid-row: 2;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
@@ -1176,7 +1176,7 @@ button.comic-list-row:hover {
   grid-row: 1;
   align-self: center;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg-surface-secondary);
   overflow: hidden;
 }
@@ -1192,7 +1192,7 @@ button.comic-list-row:hover {
   grid-row: 1;
   align-self: center;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1207,14 +1207,14 @@ button.comic-list-row:hover {
   display: grid;
   grid-template-columns: 54px minmax(0, 1fr) 28px;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
   color: var(--color-text-secondary);
 }
 
 .comic-overview-bar-track {
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg-surface-secondary);
   overflow: hidden;
 }
@@ -1239,7 +1239,7 @@ button.comic-list-row:hover {
 
 .comic-overview-bar-row strong {
   text-align: right;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
@@ -1249,7 +1249,7 @@ button.comic-list-row:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
   padding-top: 10px;
   border-top: 1px solid var(--color-border-default);
 }
@@ -1261,13 +1261,13 @@ button.comic-list-row:hover {
 }
 
 .comic-overview-facts dt {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
 .comic-overview-facts dd {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   color: var(--color-text-primary);
 }
@@ -1276,14 +1276,14 @@ button.comic-list-row:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
-  gap: 2px 8px;
-  padding: 7px 8px;
+  gap: 2px var(--space-2);
+  padding: 7px var(--space-2);
   border-left: 2px solid var(--color-border-strong);
   background: var(--color-bg-surface-secondary);
 }
 
 .comic-overview-focus-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1292,7 +1292,7 @@ button.comic-list-row:hover {
 
 .comic-overview-focus-meta {
   grid-column: 1;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
@@ -1306,7 +1306,7 @@ button.comic-list-row:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
-  gap: 2px 8px;
+  gap: 2px var(--space-2);
   padding: 6px 0;
   border-bottom: 1px solid var(--color-border-default);
 }
@@ -1316,7 +1316,7 @@ button.comic-list-row:hover {
 }
 
 .comic-overview-activity-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1325,14 +1325,14 @@ button.comic-list-row:hover {
 
 .comic-overview-activity-meta {
   grid-column: 1 / 3;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
 .comic-overview-activity-output {
   grid-column: 2;
   grid-row: 1;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
@@ -1346,12 +1346,12 @@ button.comic-list-row:hover {
 .comic-overview-shortcut {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 8px 9px;
+  padding: var(--space-2) 9px;
   text-align: left;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   cursor: pointer;
@@ -1376,13 +1376,13 @@ button.comic-list-row:hover {
 }
 
 .comic-overview-shortcut strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .comic-overview-shortcut em {
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
@@ -1394,8 +1394,8 @@ button.comic-list-row:hover {
 
 .comic-overview-people-label {
   display: block;
-  margin-bottom: 4px;
-  font-size: 11px;
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
@@ -1412,15 +1412,15 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--color-border-default);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .comic-overview-people li strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1489,7 +1489,7 @@ button.comic-list-row:hover {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
   overflow: hidden;
 }
@@ -1497,15 +1497,15 @@ button.comic-list-row:hover {
 .comic-shots-object-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 0 8px;
+  gap: var(--space-1);
+  padding: 0 0 var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
 }
 
 .comic-object-link {
   max-width: 100%;
   padding: 2px 7px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1513,9 +1513,9 @@ button.comic-list-row:hover {
 }
 
 .comic-quality-hints {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--color-warning-border);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-warning-bg);
 }
 
@@ -1523,11 +1523,11 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .comic-quality-hints-head strong {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 650;
   color: var(--color-text-primary);
 }
@@ -1541,7 +1541,7 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1549,7 +1549,7 @@ button.comic-list-row:hover {
 .comic-quality-hints li {
   position: relative;
   padding-left: 10px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.45;
   color: var(--color-text-secondary);
 }
@@ -1560,7 +1560,7 @@ button.comic-list-row:hover {
   top: 0.55em;
   width: 4px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-warning);
   content: "";
 }
@@ -1573,7 +1573,7 @@ button.comic-list-row:hover {
 .comic-shots-sidebar {
   background: var(--color-bg-surface-secondary);
   padding: 10px;
-  gap: 8px;
+  gap: var(--space-2);
   overflow-y: auto;
 }
 
@@ -1581,12 +1581,12 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 2px 8px;
+  padding: 0 2px var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
 }
 
 .comic-shots-sidebar-head strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.35;
   font-weight: 650;
   overflow: hidden;
@@ -1595,7 +1595,7 @@ button.comic-list-row:hover {
 }
 
 .comic-shots-sidebar-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.4;
   color: var(--color-text-tertiary);
 }
@@ -1604,15 +1604,15 @@ button.comic-list-row:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
   border-bottom: 1px solid var(--color-border-default);
 }
 
 .comic-shots-main-head h3,
 .comic-shots-inspector-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   line-height: 1.3;
   font-weight: 650;
   color: var(--color-text-primary);
@@ -1646,7 +1646,7 @@ button.comic-list-row:hover {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--color-text-primary);
 }
 
@@ -1654,9 +1654,9 @@ button.comic-list-row:hover {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   text-align: left;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   color: var(--color-text-tertiary);
   background: var(--color-bg-surface-secondary);
@@ -1672,7 +1672,7 @@ button.comic-list-row:hover {
 .comic-shots-table th:nth-child(8) { width: 42px; }
 
 .comic-shots-table td {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
   vertical-align: middle;
   min-width: 0;
@@ -1730,7 +1730,7 @@ button.comic-list-row:hover {
 
 .comic-shots-desc {
   display: block;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.45;
   overflow: hidden;
   display: -webkit-box;
@@ -1742,7 +1742,7 @@ button.comic-list-row:hover {
 .comic-shots-dialogue {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.35;
   color: var(--color-text-tertiary);
   overflow: hidden;
@@ -1774,7 +1774,7 @@ button.comic-list-row:hover {
 .comic-shots-scene,
 .comic-shots-duration,
 .comic-shots-media-count {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1793,7 +1793,7 @@ button.comic-list-row:hover {
   max-width: 100%;
   padding: 2px 6px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10px;
   line-height: 1.4;
   color: var(--color-text-secondary);
@@ -1818,16 +1818,16 @@ button.comic-list-row:hover {
 }
 
 .comic-shots-table-empty {
-  padding: 28px 12px !important;
+  padding: var(--space-7) var(--space-3) !important;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--color-text-tertiary);
 }
 
 .comic-shots-loading {
   margin: 0;
-  padding: 8px 12px;
-  font-size: 11px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
   border-top: 1px solid var(--color-border-default);
 }
@@ -1836,8 +1836,8 @@ button.comic-list-row:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   border-bottom: 1px solid var(--color-border-default);
   flex: 0 0 auto;
 }
@@ -1846,7 +1846,7 @@ button.comic-list-row:hover {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px 14px;
+  padding: 10px var(--space-3) 14px;
 }
 
 .comic-shots-inspector .comic-form {
@@ -1917,12 +1917,12 @@ button.comic-list-row:hover {
 .comic-episodes-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 0;
   padding: 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface-secondary);
   overflow-y: auto;
 }
@@ -1930,7 +1930,7 @@ button.comic-list-row:hover {
 .comic-episode-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1939,9 +1939,9 @@ button.comic-list-row:hover {
 .comic-episode-row {
   display: flex;
   align-items: stretch;
-  gap: 4px;
+  gap: var(--space-1);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   padding: 3px;
 }
 
@@ -1957,7 +1957,7 @@ button.comic-list-row:hover {
 .comic-episode-row-main {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   flex: 1 1 auto;
   min-width: 0;
   padding: 5px 6px;
@@ -1978,7 +1978,7 @@ button.comic-list-row:hover {
   border: 1px solid var(--color-border-default);
   border-radius: 5px;
   background: var(--color-bg-surface);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -2000,7 +2000,7 @@ button.comic-list-row:hover {
   width: 100%;
   height: 3px;
   margin-top: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg-surface);
   overflow: hidden;
 }
@@ -2015,14 +2015,14 @@ button.comic-list-row:hover {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 10px 12px 14px;
+  padding: 10px var(--space-3) 14px;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
 }
 
 .comic-episodes-main .comic-form {
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .comic-episodes-inspector .comic-panel-body {
@@ -2032,8 +2032,8 @@ button.comic-list-row:hover {
 .comic-episode-inspector-pad {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 10px 12px 14px;
+  gap: var(--space-3);
+  padding: 10px var(--space-3) 14px;
 }
 
 .comic-episode-inspector-metrics {
@@ -2054,23 +2054,23 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .comic-episode-inspector-head strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .comic-episode-inspector-head span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
 .comic-episode-cast-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2080,7 +2080,7 @@ button.comic-list-row:hover {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--color-border-default);
 }
 
@@ -2092,13 +2092,13 @@ button.comic-list-row:hover {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .comic-episode-cast-name em {
   font-style: normal;
-  padding: 1px 4px;
+  padding: 1px var(--space-1);
   border: 1px solid var(--color-border-default);
   border-radius: 3px;
   font-size: 9px;
@@ -2116,7 +2116,7 @@ button.comic-list-row:hover {
 }
 
 .comic-episode-cast-look {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2126,7 +2126,7 @@ button.comic-list-row:hover {
 .comic-episode-inspector-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--space-1);
   margin: 6px 0 0;
 }
 
@@ -2143,7 +2143,7 @@ button.comic-list-row:hover {
 
 .comic-episode-inspector-facts dd {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
@@ -2170,7 +2170,7 @@ button.comic-list-row:hover {
   min-height: 0;
   padding: 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface-secondary);
   overflow-y: auto;
 }
@@ -2179,17 +2179,17 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0 2px;
 }
 
 .comic-roles-sidebar-head strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
 }
 
 .comic-roles-sidebar-head span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
 }
 
@@ -2200,7 +2200,7 @@ button.comic-list-row:hover {
 .comic-roles-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   width: 100%;
 }
@@ -2224,22 +2224,22 @@ button.comic-list-row:hover {
 .comic-roles-main {
   min-width: 0;
   min-height: 0;
-  padding: 12px 14px 16px;
+  padding: var(--space-3) 14px var(--space-4);
   overflow-y: auto;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
 }
 
 .comic-roles-main .comic-form {
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .comic-roles-inspector {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 10px 12px 14px;
+  gap: var(--space-3);
+  padding: 10px var(--space-3) 14px;
 }
 
 .comic-roles-inspector-metrics {
@@ -2257,14 +2257,14 @@ button.comic-list-row:hover {
 }
 
 .comic-roles-inspector-section > strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .comic-roles-episode-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2274,10 +2274,10 @@ button.comic-list-row:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--color-border-default);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .comic-roles-episode-list li:last-child {
@@ -2321,7 +2321,7 @@ button.comic-list-row:hover {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
   overflow-y: auto;
 }
@@ -2334,7 +2334,7 @@ button.comic-list-row:hover {
 }
 
 .comic-prompts-editor {
-  padding: 12px;
+  padding: var(--space-3);
   gap: 10px;
 }
 
@@ -2367,7 +2367,7 @@ button.comic-list-row:hover {
 
 .comic-prompts-context .comic-prompt-skill-context h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--color-text-primary);
 }
@@ -2382,7 +2382,7 @@ button.comic-list-row:hover {
 }
 
 .comic-prompts-context .comic-prompt-skill-context li {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2392,7 +2392,7 @@ button.comic-list-row:hover {
 .comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] {
   flex: 0 0 auto;
   max-height: 168px;
-  padding-bottom: 8px;
+  padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
   overflow-y: auto;
 }
@@ -2421,11 +2421,11 @@ button.comic-list-row:hover {
 }
 
 .comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .comic-row-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .comic-prompts-editor .comic-prompts-section[aria-label="版本历史"] .ws-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2495,14 +2495,14 @@ button.comic-list-row:hover {
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
   overflow: hidden;
 }
 
 .comic-assets-sidebar {
   padding: 10px;
-  gap: 8px;
+  gap: var(--space-2);
   background: var(--color-bg-surface-secondary);
   overflow-y: auto;
 }
@@ -2514,8 +2514,8 @@ button.comic-list-row:hover {
 }
 
 .comic-assets-stage {
-  padding: 10px 12px;
-  gap: 8px;
+  padding: 10px var(--space-3);
+  gap: var(--space-2);
   background: var(--color-bg-surface-secondary);
   overflow: auto;
 }
@@ -2523,7 +2523,7 @@ button.comic-list-row:hover {
 .comic-assets-preview {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 0;
 }
 
@@ -2532,7 +2532,7 @@ button.comic-list-row:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 8px;
+  padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--color-border-default);
 }
 
@@ -2557,7 +2557,7 @@ button.comic-list-row:hover {
   min-height: 240px;
   flex: 1 1 auto;
   border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-bg-surface);
   overflow: hidden;
 }
@@ -2600,7 +2600,7 @@ button.comic-list-row:hover {
 .comic-assets-detail > .comic-form,
 .comic-assets-detail > .comic-compare,
 .comic-assets-detail > .comic-generation-runs {
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
 }
 
 .comic-assets-detail .comic-form {

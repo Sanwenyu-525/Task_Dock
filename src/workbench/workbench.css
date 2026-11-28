@@ -103,7 +103,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 10px 8px 8px;
+  padding: 10px var(--space-2) var(--space-2);
   gap: 2px;
   background: var(--surface-raised);
   /* 右边界细线由分栏拖拽条绘制（`.wb-resizer-nav`），避免 border 与 hover
@@ -111,7 +111,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .wb-nav-head {
-  padding: 2px 2px 8px;
+  padding: 2px 2px var(--space-2);
 }
 
 .wb-new-task {
@@ -120,13 +120,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-card);
   background: var(--accent);
   color: var(--accent-text-on);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   cursor: pointer;
 }
@@ -172,7 +172,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   --wb-nav-row-padding: 3px 4px 3px 2px;
   display: grid;
   grid-template-columns: var(--wb-nav-row-columns);
-  column-gap: 4px;
+  column-gap: var(--space-1);
   align-items: center;
   width: 100%;
   min-height: 40px;
@@ -182,7 +182,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
   position: relative;
@@ -221,7 +221,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   grid-column: 2 / 5;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
-  column-gap: 4px;
+  column-gap: var(--space-1);
   align-items: center;
   width: 100%;
   height: 28px;
@@ -232,7 +232,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: inherit;
 }
@@ -302,7 +302,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 /* 图标轨行：不再用三列网格，改为单行居中；手柄 / × 浮在行内两侧。 */
 .wb-root[data-nav-compact="true"] .wb-nav {
   /* 左右各 4px：72px 轨道内给 20px 图标 + 两侧浮层留出 2px 间隙。 */
-  padding: 8px 4px;
+  padding: var(--space-2) var(--space-1);
 }
 .wb-root[data-nav-compact="true"] .wb-nav-items {
   gap: 2px;
@@ -365,7 +365,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* 列表可滚动时 flex 子项默认收缩，1px 会被压成 0：显式禁止收缩。 */
   flex: 0 0 1px;
   height: 1px;
-  margin: 6px 10px 4px;
+  margin: 6px 10px var(--space-1);
   overflow: hidden;
   background: var(--border-subtle);
   color: transparent;
@@ -407,7 +407,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   min-width: 18px;
   height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
   font-size: 9.5px;
@@ -537,9 +537,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   grid-area: top;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 8px 14px 8px 16px;
+  padding: var(--space-2) 14px var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
   /* Design System v1（2026-11-20）：顶栏是不透明白面，不再用 92% 半透明
      叠在渐变窗口上——那会让顶栏与页面背景一起发虚、边界消失。 */
@@ -553,7 +553,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-topbar-context {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   flex: 0 0 180px;
   max-width: 180px;
@@ -570,7 +570,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -582,9 +582,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 8px;
+  padding-right: var(--space-2);
   border-right: 1px solid var(--border-subtle);
-  margin-right: 8px;
+  margin-right: var(--space-2);
 }
 
 /* ── 自绘标题栏的窗口控制（最小化 / 最大化-还原 / 关闭）──────────────
@@ -742,7 +742,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .tab-content-workspace {
-  padding: 16px 20px;
+  padding: var(--space-4) var(--space-5);
 }
 
 /* 文件工作区是满幅工具页：页面画布直接铺到内容区边缘，不再由 `.tab-content`
@@ -757,7 +757,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 24px 26px;
+  padding: var(--space-5) var(--space-6) 26px;
 }
 
 /* ── 右侧上下文栏 ───────────────────────────────────────────────────── */
@@ -767,7 +767,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 14px 20px;
+  padding: 14px 14px var(--space-5);
   border-left: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
 }
@@ -779,7 +779,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 
 .wb-context-head h3 {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--text-secondary);
   text-transform: none;
@@ -806,7 +806,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex-direction: column;
   gap: 9px;
   min-width: 0;
-  padding: 12px 13px;
+  padding: var(--space-3) 13px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -816,7 +816,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -833,21 +833,21 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-detail-card-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 0 0 auto;
 }
 
 .wb-detail-card-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .wb-detail-title {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   font-size: 13.5px;
   font-weight: 650;
@@ -864,7 +864,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 /* 描述块：浅底 + 内边距，和效果图「任务详情」里的正文块同构。 */
 .wb-detail-desc {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border-radius: 9px;
   background: var(--surface-hover);
   font-size: 11.5px;
@@ -928,7 +928,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-detail-empty {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px;
   border: 1px dashed var(--border-subtle);
   border-radius: 9px;
@@ -952,12 +952,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-detail-progress {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .wb-detail-progress-bar {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-subtle);
   overflow: hidden;
 }
@@ -976,19 +976,19 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .wb-context-block {
-  margin-bottom: 16px;
-  padding-bottom: 12px;
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
 .wb-context-block:last-child {
   border-bottom: none;
 }
 .wb-context-block h4 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 650;
   color: var(--text-secondary);
 }
@@ -997,17 +997,17 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 .wb-context-project strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .wb-context-facts {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 10px;
-  margin: 0 0 8px;
-  font-size: 11px;
+  gap: var(--space-1) 10px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-micro);
 }
 .wb-context-facts dt {
   color: var(--text-tertiary);
@@ -1021,10 +1021,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .wb-path {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   word-break: break-all;
   margin: 0 0 6px;
@@ -1039,13 +1039,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 7px 4px;
+  padding: 7px var(--space-1);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-base);
 }
 .wb-agent-grid strong {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
 }
 .wb-agent-grid span {
   font-size: 10px;
@@ -1053,13 +1053,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 
 .wb-muted {
-  margin: 0 0 8px;
-  font-size: 12px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 .wb-inline-warn {
   margin: 6px 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--status-warning, var(--text-secondary));
 }
 
@@ -1075,14 +1075,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 /* v0.8 2D：问候区不再叠径向渐变，改为实面 + 细边；层级由边框和间距表达。 */
 .wb-home-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   padding: 15px 18px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -1113,12 +1113,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 0 0 auto;
 }
 .wb-home-head h2 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   font-size: 20px;
 }
 /* 首页 v2：问候语作为主视觉文案（稳定的 h2 用 sr-only 锚定在上方）。 */
 .wb-home-greeting {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0;
@@ -1127,7 +1127,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-home-sub {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 /* 日期改成胶囊：效果图里日期是右上一个独立控件，不是裸文字。
@@ -1139,9 +1139,9 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   gap: 6px;
   padding: 5px 10px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
   white-space: nowrap;
   flex: 0 0 auto;
@@ -1165,7 +1165,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   .wb-home-head {
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: 10px 12px;
+    gap: 10px var(--space-3);
   }
   /* 问候语独占一行：日期整体下移到第二行，两者不再抢同一行的宽度。 */
   .wb-home-head-main {
@@ -1178,7 +1178,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     line-height: 1.45;
   }
   .wb-home-greeting {
-    font-size: 24px;
+    font-size: var(--font-size-page-title);
   }
   /* 卡片标题行：标题可换行（min-width:0 保证它能收缩而不是把卡片撑破），
      右侧操作/计数保持完整，必要时整体换到下一行右边。 */
@@ -1207,7 +1207,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     padding: 14px;
   }
   .wb-home-slot {
-    padding: 14px 12px 18px;
+    padding: 14px var(--space-3) 18px;
   }
 }
 
@@ -1220,8 +1220,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: var(--space-1);
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -1238,11 +1238,11 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   outline-offset: 1px;
 }
 .wb-stat-label {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 .wb-stat strong {
-  font-size: 24px;
+  font-size: var(--font-size-page-title);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -1261,14 +1261,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-secondary);
 }
 .wb-section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .wb-section-actions {
   display: flex;
@@ -1278,19 +1278,19 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-quick-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .wb-quick {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   text-align: left;
 }
@@ -1319,13 +1319,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 9px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -1344,7 +1344,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   font-weight: 600;
 }
 .wb-project-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -1431,7 +1431,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 @container wb-content (max-width: 900px) {
   .wb-worksite-grid {
@@ -1449,7 +1449,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: flex-start;
   gap: 6px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-base);
@@ -1457,7 +1457,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-worksite-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 }
@@ -1472,7 +1472,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   color: var(--text-primary);
 }
 .wb-worksite-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.45;
   color: var(--text-tertiary);
   overflow: hidden;
@@ -1488,8 +1488,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-quick-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* 概览卡片：卡片数为奇数时最后一张跨满两列，避免第三张卡下面留半屏空白
@@ -1505,8 +1505,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 14px 18px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 14px 16px;
+  margin-bottom: var(--space-3);
+  padding: 14px var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -1532,19 +1532,19 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   font-variant-numeric: tabular-nums;
 }
 .ws-stat span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 .ws-overview-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .ws-overview-meta {
   flex: 1 0 100%;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 @container wb-content (max-width: 720px) {
@@ -1558,20 +1558,20 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
 .wb-project-head-main {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   flex-wrap: wrap;
 }
 .wb-project-head .wb-project-name {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   font-weight: 700;
   color: var(--text-primary);
   overflow: hidden;
@@ -1580,7 +1580,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-project-head .wb-project-meta {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
   white-space: normal;
   word-break: break-all;
@@ -1606,7 +1606,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-project-empty h2 {
   margin: 0 0 6px;
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   color: var(--text-primary);
 }
 
@@ -1618,7 +1618,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 32px 20px;
+  padding: var(--space-8) var(--space-5);
   text-align: center;
 }
 .wb-empty-icon {
@@ -1634,14 +1634,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-empty-title {
   margin: 2px 0 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
 }
 .wb-empty-desc {
   margin: 0;
   max-width: 46ch;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.65;
   color: var(--text-secondary);
 }
@@ -1649,8 +1649,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
   flex-wrap: wrap;
 }
 
@@ -1663,8 +1663,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-create-form label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 .wb-create-form textarea {
@@ -1676,7 +1676,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-path-picker {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .wb-path-picker .wb-path-value {
   flex: 1 1 auto;
@@ -1694,7 +1694,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 /* ── 启动门 ────────────────────────────────────────────────────────── */
@@ -1711,11 +1711,11 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 24px 28px;
+  padding: var(--space-6) var(--space-7);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: center;
 }
 .wb-boot-card p {
@@ -1723,13 +1723,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-boot-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 /* 慢启动说明：只解释「还在等哪一段」，不改变卡片结构，也不占成功路径。 */
 .wb-boot-hint {
   max-width: 360px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -1754,7 +1754,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 
 /* ── 统一工作台第一批（2026-11-14）：顶栏品牌 / 全局搜索 / 快速创建 ────── */
 .wb-topbar {
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .wb-topbar-brand {
@@ -1787,7 +1787,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   -webkit-user-drag: none;
 }
 .wb-brand-name {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text-primary);
@@ -1809,11 +1809,11 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* 内边距由触发按钮/输入行各自负责：打开后字段本体就是输入框的容器。 */
   padding: 0;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
   color: var(--text-tertiary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   overflow: hidden;
 }
 .wb-search-field:hover {
@@ -1841,7 +1841,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-search-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -1850,7 +1850,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
   text-align: left;
 }
@@ -1926,10 +1926,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   flex: 0 0 auto;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-gradient);
   color: var(--accent-text-on);
   font: inherit;
@@ -1950,7 +1950,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 /* 分组只靠统一的间距与标题建立层级：三组共用同一字号/字重/颜色/上下边距，
    首页与第一组之间同样走这一份 14px 间距（不再单独画一条分割线）。 */
 .wb-nav-group {
-  margin: 14px 9px 4px;
+  margin: 14px 9px var(--space-1);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -2070,10 +2070,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   gap: 14px;
   min-height: 30px;
-  padding: 4px 16px;
+  padding: var(--space-1) var(--space-4);
   border-top: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 .wb-status-item {
@@ -2096,7 +2096,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
    文本层负责省略，刷新按钮固定尺寸并保持可点；按钮沿用状态栏的字号/色彩，
    不引入第二套按钮外观。窄窗仍由下方 `.wb-status-disk { display:none }` 整项收起。 */
 .wb-status-disk {
-  gap: 4px;
+  gap: var(--space-1);
   /* 焦点环不被截断容器裁掉；长文案的省略交给文本层。 */
   overflow: visible;
 }
@@ -2177,7 +2177,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 
 .wb-build-hint {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
@@ -2191,10 +2191,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   margin-top: 14px;
 }
 .wb-build-section-title {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -2211,24 +2211,24 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-build-label {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 .wb-build-value {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
   word-break: break-all;
 }
 .wb-build-note {
-  margin: 12px 0 0;
-  font-size: 11px;
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-micro);
   line-height: 1.6;
   color: var(--text-tertiary);
 }
 .wb-build-machine-title {
   margin: 14px 0 6px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 .wb-build-machine {
@@ -2241,7 +2241,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
   color: var(--text-secondary);
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-all;
@@ -2265,7 +2265,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     padding: 0 9px;
   }
   .wb-statusbar {
-    gap: 8px;
+    gap: var(--space-2);
     padding-inline: 10px;
   }
   /* 「包信息」在窄窗只留提交号：状态栏还要放 Agent 会话数、磁盘与版本，不挤掉它们。 */
@@ -2331,7 +2331,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   background: var(--surface-raised);
   /* 卡片内距 16/18：标题、行、操作之间保持 4px 基准节奏；过窄的 12px
      会让密集页显得拥挤（效果图也是 16px 侧内距）。 */
-  padding: 16px 18px 16px;
+  padding: var(--space-4) 18px var(--space-4);
   min-width: 0;
   min-height: 0;
 }
@@ -2349,7 +2349,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
 .wb-panel-head h3 {
   display: flex;
@@ -2372,8 +2372,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-panel-more {
   border: none;
   background: none;
-  padding: 2px 4px;
-  border-radius: 6px;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-xs);
   color: var(--text-secondary);
   font: inherit;
   font-size: 11.5px;
@@ -2405,12 +2405,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   gap: 9px;
   width: 100%;
   min-height: 36px;
-  padding: 9px 4px;
+  padding: 9px var(--space-1);
   border: none;
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
   min-width: 0;
@@ -2421,7 +2421,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .wb-row-title {
   flex: 1 1 auto;
@@ -2459,7 +2459,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-row-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -2467,7 +2467,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-due-chip {
   flex: 0 0 auto;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 10.5px;
   background: var(--surface-hover);
   color: var(--text-secondary);
@@ -2504,13 +2504,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   /* 内容区被导航/右栏压窄时，200px 的固定最小列会把卡片顶出容器（实测 220px
      内容区溢出 11px）。min(200px, 100%) 让最小列跟随可用宽度，宽屏仍是 200 起。 */
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .wb-pcard {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   /* 内层项目行用不透明的 raised 面：base 面是半透明的，在渐变背景上会把
@@ -2537,7 +2537,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   gap: 6px;
   min-width: 0;
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .wb-pcard-name span {
   overflow: hidden;
@@ -2549,7 +2549,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 0 0 auto;
 }
 .wb-pcard-meta {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 
@@ -2559,16 +2559,16 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 .wb-resource-total strong {
-  font-size: 24px;
+  font-size: var(--font-size-page-title);
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 .wb-resource-total span {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 .wb-resource-grid {
@@ -2578,10 +2578,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-resource-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 7px 2px;
   border-top: 1px solid var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 .wb-resource-row:first-child {
@@ -2627,7 +2627,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-agent-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .wb-agent-row .wb-row-title {
   font-weight: 500;
@@ -2637,8 +2637,8 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 1px 8px;
-  border-radius: 999px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
   font-size: 10.5px;
   background: var(--surface-hover);
   color: var(--text-secondary);
@@ -2676,20 +2676,20 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-quick-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .wb-quick-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 12px 6px 10px;
+  padding: var(--space-3) 6px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-base);
   color: var(--text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   cursor: pointer;
   min-width: 0;
 }
@@ -2707,7 +2707,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -2732,12 +2732,12 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-wf-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .wb-wf-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .wb-wf-name {
@@ -2750,27 +2750,27 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 }
 .wb-wf-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 .wb-wf-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-hover);
   overflow: hidden;
 }
 .wb-wf-bar > i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-gradient);
 }
 
 /* 右栏：当前任务详情 / 最近活动 */
 .wb-context-task-name {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   line-height: 1.4;
 }
@@ -2778,13 +2778,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .wb-activity-row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 6px 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   min-width: 0;
 }
 .wb-activity-row + .wb-activity-row {
@@ -2831,7 +2831,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   color: var(--accent);
   background: var(--accent-soft);
   border: 1px solid var(--border-subtle);
@@ -2846,13 +2846,13 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-ph-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .wb-ph-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   /* Design System v1：页面标题 24px（原先 20px 与卡片标题 14px 差距不足，
      六个页面看起来像同一层级）。 */
@@ -2886,7 +2886,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
 .wb-ph-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex: 0 0 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -3052,7 +3052,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
     flex-basis: 200px;
   }
   .wb-topbar {
-    gap: 8px;
+    gap: var(--space-2);
   }
 }
 

@@ -17,11 +17,11 @@
   flex-direction: row;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .characters-profile .cp-sidebar-title {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -36,7 +36,7 @@
   width: 38px;
   height: 38px;
   border-radius: var(--radius-md);
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
 }
 
 /* 分页「加载更多」区：列表底部整行按钮；失败时错误文案 + 重试入口并排。 */
@@ -44,13 +44,13 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 10px;
-  padding: 4px 2px 2px;
+  padding: var(--space-1) 2px 2px;
 }
 
 .characters-profile .cp-load-more-error {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--danger, #dc2626);
 }
 
@@ -64,9 +64,9 @@
 .characters-profile .cp-detail-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -85,7 +85,7 @@
 }
 
 .characters-profile .cp-subtitle {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text-tertiary);
   overflow: hidden;
@@ -102,11 +102,11 @@
 
 .characters-profile .cp-quote {
   margin: 0;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.7;
 }
 
@@ -119,7 +119,7 @@
 .characters-profile .cp-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
   min-width: 0;
 }
@@ -127,7 +127,7 @@
 .characters-profile .cp-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -139,7 +139,7 @@
 .characters-profile .cp-rail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -154,20 +154,20 @@
 .characters-profile .cp-readonly-row {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .characters-profile .cp-readonly-label {
   flex: 0 0 64px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
 .characters-profile .cp-readonly-value {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -184,12 +184,12 @@
 
 @container workspace-split (max-width: 559px) {
   .characters-profile .cp-detail-card {
-    padding: 12px;
+    padding: var(--space-3);
   }
 
   .characters-profile .cp-avatar-xl {
     width: 60px;
     height: 60px;
-    font-size: 24px;
+    font-size: var(--font-size-page-title);
   }
 }

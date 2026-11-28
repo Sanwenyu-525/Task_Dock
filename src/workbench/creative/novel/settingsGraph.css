@@ -14,7 +14,7 @@
 .novel-graph-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr) 296px;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 0;
   align-items: start;
 }
@@ -28,9 +28,9 @@
 .novel-graph-side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -38,7 +38,7 @@
 
 .novel-graph-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -53,9 +53,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -81,12 +81,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-graph-filter-head h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -101,9 +101,9 @@
 }
 
 .novel-graph-filter-legend {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   padding: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -111,7 +111,7 @@
 .novel-graph-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 5px 2px;
   cursor: pointer;
 }
@@ -146,7 +146,7 @@
 .novel-graph-pending {
   flex: 0 0 auto;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--text-tertiary);
   font-size: 10px;
@@ -159,7 +159,7 @@
 .novel-graph-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -173,7 +173,7 @@
 
 .novel-graph-main-head h3 {
   margin: 0 0 2px;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -212,9 +212,9 @@
 .novel-graph-stage {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 320px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -258,13 +258,13 @@
 
 .novel-graph-node-initial {
   fill: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .novel-graph-node-label {
   fill: var(--text-primary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .novel-graph-node-sub {
@@ -328,14 +328,14 @@
 /* ── 层级图 ───────────────────────────────────────────────────────── */
 
 .novel-graph-tree {
-  gap: 12px;
+  gap: var(--space-3);
   overflow-y: auto;
 }
 
 .novel-graph-tree-group ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 6px 0 0;
   padding: 0 0 0 10px;
   list-style: none;
@@ -354,9 +354,9 @@
 .novel-graph-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -386,7 +386,7 @@
 .novel-graph-row-sub {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -403,7 +403,7 @@
 }
 
 .novel-graph-table th {
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
   font-weight: 600;
@@ -411,7 +411,7 @@
 }
 
 .novel-graph-table td {
-  padding: 8px;
+  padding: var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
@@ -437,20 +437,20 @@
 .novel-graph-bottom {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .novel-graph-card {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
 }
 
 .novel-graph-card h4 {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -459,7 +459,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -481,21 +481,21 @@
 
 .novel-graph-path-edge {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
 .novel-graph-overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-graph-overview-card {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-base);
@@ -534,7 +534,7 @@
 }
 
 .novel-graph-overview-body strong {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -550,7 +550,7 @@
 
 .novel-graph-detail {
   min-width: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -571,13 +571,13 @@
 
 .novel-graph-detail-head h3 {
   margin: 0 0 2px;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
 }
 
 .novel-graph-detail-section h4 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -592,7 +592,7 @@
 
 .novel-graph-fields dt {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .novel-graph-fields dd {
@@ -605,14 +605,14 @@
 .novel-graph-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .novel-graph-stat {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-base);
@@ -668,8 +668,8 @@
 .novel-graph-ambiguity {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: var(--space-1);
+  padding: 10px var(--space-3);
   border: 1px solid color-mix(in srgb, var(--color-warning) 30%, var(--border-subtle));
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--color-warning) 7%, var(--surface-raised));
@@ -684,16 +684,16 @@
 .novel-graph-path-hops {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
 .novel-graph-path-note {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .novel-graph-overview-meta {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .novel-graph-jump {

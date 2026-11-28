@@ -10,8 +10,8 @@
 .project-hub .ph-toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -20,9 +20,9 @@
 .project-hub .ph-project-select {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   min-width: 0;
 }
 
@@ -33,13 +33,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-toolbar-meta {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -48,14 +48,14 @@
 .project-hub .ph-error {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--status-danger);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-empty {
@@ -63,7 +63,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 240px;
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-card);
@@ -81,7 +81,7 @@
   margin: 0;
   max-width: 420px;
   line-height: 1.6;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-layout {
@@ -90,15 +90,15 @@
   gap: 10px;
   min-height: 0;
   overflow: auto;
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
 }
 
 .project-hub .ph-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: var(--space-4);
   align-items: start;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -106,7 +106,7 @@
 
 .project-hub .ph-hero-eyebrow {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-hero h2 {
@@ -132,26 +132,26 @@
 
 .project-hub .ph-hero-side span {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-hero-side strong {
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   text-align: right;
 }
 
 .project-hub .ph-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -160,12 +160,12 @@
 .project-hub .ph-metric span,
 .project-hub .ph-metric small {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-metric strong {
   color: var(--text-primary);
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
 }
 
 /* 视图切换改用公共 SectionTabs（section-navigation.css），此处不再自定义 ph-tabs 样式。 */
@@ -198,7 +198,7 @@
 }
 
 .project-hub .ph-section {
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -209,8 +209,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
   color: var(--text-primary);
 }
 
@@ -218,7 +218,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-section-head h3 {
@@ -228,12 +228,12 @@
 .project-hub .ph-board {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
   align-items: start;
 }
 
 .project-hub .ph-board-col {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised, var(--card-face));
@@ -242,7 +242,7 @@
 
 .project-hub .ph-board-col h4 {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   font-weight: 600;
 }
@@ -264,13 +264,13 @@
 }
 
 .project-hub .ph-board-col strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
 .project-hub .ph-board-col small {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
   overflow-wrap: anywhere;
 }
@@ -278,14 +278,14 @@
 .project-hub .ph-bind-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .project-hub .ph-muted {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
 }
 
@@ -306,9 +306,9 @@
 .project-hub .ph-tasks li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 
@@ -326,7 +326,7 @@
 .project-hub .ph-list time {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -343,7 +343,7 @@
 .project-hub .ph-milestones time {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -355,10 +355,10 @@
 .project-hub .ph-next {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin-top: 10px;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
@@ -377,7 +377,7 @@
 .project-hub .ph-phases {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-phase {
@@ -392,23 +392,23 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-phase-head strong {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-phase-head span {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-phase p {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -417,13 +417,13 @@
   align-items: center;
   gap: 5px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-cap-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-cap {
@@ -437,20 +437,20 @@
 .project-hub .ph-cap > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   justify-content: space-between;
 }
 
 .project-hub .ph-cap strong {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-cap p,
 .project-hub .ph-cap small {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
   display: block;
 }
@@ -460,9 +460,9 @@
   align-items: center;
   padding: 1px 7px;
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   white-space: nowrap;
 }
 
@@ -486,7 +486,7 @@
 
 .project-hub .ph-mode-switch {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   flex-wrap: wrap;
 }
 
@@ -503,21 +503,21 @@
 
 .project-hub .ph-create-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .project-hub .ph-template-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-template {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-1);
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -532,7 +532,7 @@
 
 .project-hub .ph-template span {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.5;
 }
 
@@ -547,7 +547,7 @@
 .project-hub .ph-draft-head {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-draft-head .field {
@@ -562,9 +562,9 @@
 
 .project-hub .ph-draft-grid h4,
 .project-hub .ph-uncertain h4 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .project-hub .ph-draft-grid ul {
@@ -573,15 +573,15 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .project-hub .ph-draft-grid li {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-draft-grid small {
@@ -589,7 +589,7 @@
 }
 
 .project-hub .ph-uncertain {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border-left: 3px solid var(--status-warning);
   background: var(--surface-raised);
   border-radius: var(--radius-card);
@@ -598,7 +598,7 @@
 .project-hub .ph-uncertain p {
   margin: 2px 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-dialog-error {
@@ -606,7 +606,7 @@
   align-items: center;
   gap: 6px;
   color: var(--status-danger);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 @media (max-width: 720px) {
@@ -656,9 +656,9 @@
 .project-hub .ph-domain-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 .project-hub .ph-domain-head h3 {
@@ -669,7 +669,7 @@
 .project-hub .ph-domain-meta {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -679,7 +679,7 @@
 .project-hub .ph-domain-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .project-hub .ph-domain-metric {
@@ -687,7 +687,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -695,7 +695,7 @@
 
 .project-hub .ph-domain-metric span {
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-domain-metric strong {
@@ -705,7 +705,7 @@
 
 .project-hub .ph-domain-metric small {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -728,8 +728,8 @@
 .project-hub .ph-domain-lines {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -737,10 +737,10 @@
 .project-hub .ph-domain-lines li {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-domain-lines li > span {
@@ -762,9 +762,9 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-domain-progress-head b {
@@ -773,8 +773,8 @@
 
 .project-hub .ph-domain-bar {
   height: 6px;
-  margin-top: 4px;
-  border-radius: 999px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   overflow: hidden;
 }
@@ -788,8 +788,8 @@
 .project-hub .ph-domain-repos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(216px, 1fr));
-  gap: 8px;
-  margin: 8px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -799,7 +799,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -815,7 +815,7 @@
 .project-hub .ph-domain-repo-head strong {
   min-width: 0;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -828,7 +828,7 @@
 
 .project-hub .ph-domain-repos small {
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -849,7 +849,7 @@
 
 .project-hub .ph-domain-skeleton span {
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--accent-soft);
   animation: ph-domain-pulse 1.4s ease-in-out infinite;
 }
@@ -882,18 +882,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--status-danger);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .project-hub .ph-domain-foot {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 10px 0 0;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 /* 游戏内容对象入口（M0，2026-11-26）：放在概览摘要区，不改六模块导航。 */
@@ -901,11 +901,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 10px;
 }
 
 .project-hub .ph-domain-actions .ph-muted {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 

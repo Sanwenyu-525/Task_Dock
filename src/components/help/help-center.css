@@ -6,10 +6,10 @@
      --status-*），不自造颜色/圆角/阴影；布局随 320/400 窄窗折行。 */
 
   .help-panel {
-    padding: 14px 16px 20px;
+    padding: 14px var(--space-4) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
     max-width: 760px;
   }
 
@@ -22,14 +22,14 @@
 
   .help-subtitle {
     margin: 2px 0 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     color: var(--text-secondary);
   }
 
   .help-toolbar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
     flex-wrap: wrap;
   }
 
@@ -49,9 +49,9 @@
     border: 1px solid var(--border-subtle);
     background: transparent;
     color: var(--text-secondary);
-    border-radius: 999px;
-    padding: 4px 12px;
-    font-size: 12px;
+    border-radius: var(--radius-pill);
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--font-size-caption);
     cursor: pointer;
   }
 
@@ -70,19 +70,19 @@
   .help-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .help-item {
     text-align: left;
     border: 1px solid var(--border-subtle);
     background: var(--surface-raised);
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    padding: 10px var(--space-3);
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     width: 100%;
   }
 
@@ -92,7 +92,7 @@
 
   .help-item-title {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     font-weight: 600;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -100,7 +100,7 @@
 
   .help-item-summary {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }
@@ -114,16 +114,16 @@
   }
 
   .help-meta-text {
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
     min-width: 0;
     overflow-wrap: anywhere;
   }
 
   .help-empty {
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     color: var(--text-secondary);
-    padding: 16px 4px;
+    padding: var(--space-4) var(--space-1);
   }
 
   /* 文章阅读视图：正文按可读行宽封顶（72ch），超宽容器不再拉成整行巨文；
@@ -145,7 +145,7 @@
 
   .help-article-summary {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
   }
@@ -153,12 +153,12 @@
   .help-sections {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .help-h {
     margin: 6px 0 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     font-weight: 600;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -174,10 +174,10 @@
 
   .help-steps {
     margin: 0;
-    padding-left: 20px;
+    padding-left: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .help-steps li {
@@ -190,9 +190,9 @@
   .help-tip,
   .help-note,
   .help-callout {
-    border-radius: 8px;
-    padding: 8px 10px;
-    font-size: 12px;
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) 10px;
+    font-size: var(--font-size-caption);
     line-height: 1.6;
     overflow-wrap: anywhere;
     border: 1px solid var(--border-subtle);
@@ -230,12 +230,12 @@
 
   .help-article pre {
     margin: 0;
-    padding: 8px 10px;
+    padding: var(--space-2) 10px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm, 6px);
     background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
     font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.6;
     overflow-x: auto;
     max-width: 100%;
@@ -258,12 +258,12 @@
     padding-top: 10px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .help-related-title {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     font-weight: 600;
     color: var(--text-secondary);
   }
@@ -283,7 +283,7 @@
 
   .help-route-hint {
     flex-basis: 100%;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
     overflow-wrap: anywhere;
   }
@@ -291,7 +291,7 @@
   /* ContextHelpButton 弹层 */
   .help-context-pop {
     width: min(300px, calc(100vw - 24px));
-    padding: 10px 12px;
+    padding: 10px var(--space-3);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -299,7 +299,7 @@
 
   .help-context-title {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     font-weight: 600;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -317,7 +317,7 @@
 
   .help-context-summary {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.6;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -326,7 +326,7 @@
   .help-context-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
 }
 
@@ -346,7 +346,7 @@
 
   .help-toolbar-count {
     flex: 0 0 auto;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-tertiary);
     white-space: nowrap;
   }
@@ -364,7 +364,7 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    padding: 12px 10px;
+    padding: var(--space-3) 10px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-card);
     background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
@@ -380,13 +380,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
     min-width: 0;
     padding: 7px 9px;
     border-radius: var(--radius-sm);
     text-align: left;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
   }
 
   .help-cat span {
@@ -416,14 +416,14 @@
     justify-content: space-between;
     gap: 6px;
     margin-bottom: 6px;
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-secondary);
   }
 
   .help-side-section-head span {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .help-side-recent-list {
@@ -435,12 +435,12 @@
   .help-side-recent-row {
     width: 100%;
     min-width: 0;
-    padding: 6px 8px;
+    padding: 6px var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     line-height: 1.35;
     text-align: left;
     overflow-wrap: anywhere;
@@ -477,7 +477,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 10px var(--space-3);
     border-bottom: 1px solid var(--border-subtle);
     flex: 0 0 auto;
   }
@@ -490,7 +490,7 @@
   .help-pane-head h3,
   .help-reader-head h3 {
     margin: 2px 0 0;
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
     font-weight: 650;
     line-height: 1.35;
     color: var(--text-primary);
@@ -535,18 +535,18 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 24px;
+    padding: var(--space-6);
     text-align: center;
     color: var(--text-tertiary);
   }
 
   .help-reader-empty strong {
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
   }
 
   .help-reader-empty span {
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     max-width: 260px;
   }
 

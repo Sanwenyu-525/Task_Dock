@@ -16,13 +16,13 @@
    与任务页/资源页的统计卡同一语义 Token；零值语义（.muted）与状态色
    沿用 styles.css，不在此重复。 */
 .agents-panel .agent-summary {
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* 工具行：分区切换 + 状态筛选 + 搜索同行，刷新 / 帮助靠右；窄窗沿用
    .filter-bar 的整体换行，这里只把换行后的行距再收紧一档。 */
 .agents-panel .agents-tool-row {
-  row-gap: 4px;
+  row-gap: var(--space-1);
 }
 
 /* 会话树行密度：行高压紧凑一档，同一屏容纳更多会话行。 */
@@ -112,7 +112,7 @@
 }
 
 .agents-panel .agent-summary-rail .summary-card {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   min-height: 54px;
 }
 
@@ -195,7 +195,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: 10px 12px;
+  gap: 10px var(--space-3);
 }
 
 /* 外壳详情宿主可用时，任务上下文投送到右栏；中间会话树与底部运行记录占满主区，
@@ -227,7 +227,7 @@
   grid-row: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 0;
   max-height: 100%;
@@ -249,7 +249,7 @@
 .agent-inspector-head h2,
 .agent-runlog-head h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text-primary);
 }
@@ -274,7 +274,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .agent-inspector-identity .session-state {
@@ -291,14 +291,14 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 5%, var(--color-bg-surface-secondary));
 }
 
 .agent-inspector-metrics strong {
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -339,7 +339,7 @@
 }
 
 .agent-inspector-note {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   border-left: 2px solid color-mix(in srgb, var(--accent) 42%, transparent);
   background: color-mix(in srgb, var(--accent) 5%, transparent);
   font-size: 10px;
@@ -357,7 +357,7 @@
 }
 
 .agent-inspector-empty strong {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
 
@@ -400,7 +400,7 @@
 .agent-runlog-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 5px 12px;
+  gap: 5px var(--space-3);
 }
 
 .agent-runlog-item {
@@ -408,7 +408,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text-secondary) 4%, transparent);
   font-size: 10.5px;

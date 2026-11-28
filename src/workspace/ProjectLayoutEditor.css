@@ -9,7 +9,7 @@
 .ws-layout-groups {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -17,27 +17,27 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  padding: 4px;
+  padding: var(--space-1);
   min-width: 0;
 }
 
 .ws-layout-group-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
 }
 
 .ws-layout-group-head .ws-layout-name {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .ws-layout-group .ws-layout-list {
   gap: 2px;
-  padding: 0 0 2px 12px;
+  padding: 0 0 2px var(--space-3);
 }
 
 .ws-layout-group .ws-layout-row.is-child {
@@ -52,6 +52,6 @@
 }
 
 .ws-layout-group .ws-layout-row.is-child .ws-layout-name {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }

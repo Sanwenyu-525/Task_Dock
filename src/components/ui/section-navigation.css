@@ -92,7 +92,7 @@
   gap: 5px;
   min-height: 26px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 /* ── 纵向轨道（沉浸模式专属侧栏）───────────────────────────────────────
@@ -127,7 +127,7 @@
 
 .section-nav[data-orientation="vertical"][data-size="sm"] .section-nav-item {
   min-height: 30px;
-  padding-inline: 12px;
+  padding-inline: var(--space-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

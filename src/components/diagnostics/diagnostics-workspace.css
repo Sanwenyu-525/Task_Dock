@@ -14,8 +14,8 @@
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr) minmax(280px, 330px);
   align-items: start;
-  gap: 10px 12px;
-  padding-right: 4px;
+  gap: 10px var(--space-3);
+  padding-right: var(--space-1);
   min-width: 0;
   /* 横向防护：长串折行由下方长文本规则负责，不用 hidden 裁掉正文。 */
   overflow-x: hidden;
@@ -54,7 +54,7 @@
   align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 240px;
   max-height: calc(100vh - 180px);
@@ -77,7 +77,7 @@
 .diag-center-inspector-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-primary);
 }
 
@@ -85,7 +85,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 4px 2px;
+  padding: var(--space-1) 2px;
   font-size: 10px;
   color: var(--text-secondary);
 }
@@ -93,7 +93,7 @@
 .diag-center-inspector .diag-center-details {
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0;
   border-top: 0;
 }
@@ -124,7 +124,7 @@
 .diag-body .diag-center-filters .diag-center-filter-grid,
 .diag-body .diag-center-filters .diag-center-advanced .diag-center-filter-grid {
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .diag-body .diag-center-filters .diag-center-filter-actions {
@@ -249,7 +249,7 @@
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 8px 14px;
+    gap: var(--space-2) 14px;
   }
 
   .diag-center .diag-center-inspector .diag-center-detail,
@@ -311,7 +311,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -329,7 +329,7 @@
 
 .diag-body .diag-section-filters .diag-center-filter-grid {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* ── 安全审计：来源覆盖状态条 ──────────────────────────────── */
@@ -347,11 +347,11 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
   background: var(--color-bg-surface-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .diag-audit-source-name {
@@ -378,11 +378,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
   background: var(--color-bg-surface-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .diag-perf-table {
@@ -392,7 +392,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .diag-perf-row {
@@ -401,7 +401,7 @@
 
 .diag-perf-head > span,
 .diag-perf-head > button {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   background: var(--color-bg-surface-secondary);
   color: var(--text-secondary);
   font-size: 10px;
@@ -412,7 +412,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   text-align: left;
   color: var(--text-primary);
   background: transparent;
@@ -425,7 +425,7 @@
 }
 
 .diag-perf-sort {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   text-align: right;
   background: transparent;
   border: 0;
@@ -441,7 +441,7 @@
 }
 
 .diag-perf-num-col {
-  padding: 7px 8px;
+  padding: 7px var(--space-2);
   text-align: right;
   min-width: 0;
 }
@@ -450,8 +450,8 @@
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px 14px;
-  padding: 8px;
+  gap: var(--space-2) 14px;
+  padding: var(--space-2);
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-1);
 }
@@ -459,27 +459,27 @@
 /* ── 导出预览对话框 ───────────────────────────────────────── */
 .diag-preview-hint {
   margin: 0 0 10px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
 .diag-preview-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
 }
 
 .diag-preview-row {
   display: grid;
   grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.4fr);
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
   min-width: 0;
 }
 
 .diag-preview-row dt {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
 
@@ -492,7 +492,7 @@
 .diag-preview-row-check {
   grid-template-columns: minmax(0, 1fr);
   border-top: 1px solid var(--border-subtle);
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 .diag-preview-check-hint {

@@ -15,7 +15,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(290px, 330px);
     grid-template-rows: minmax(0, 1fr) auto;
-    gap: 10px 12px;
+    gap: 10px var(--space-3);
     flex: 1 1 auto;
     min-height: 0;
   }
@@ -70,7 +70,7 @@
   .action-inspector-title {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--font-size-caption);
     line-height: 1.4;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -80,7 +80,7 @@
     flex: 0 0 auto;
     padding: 1px 6px;
     border: 1px solid var(--border-subtle);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-size: 9px;
     color: var(--text-secondary);
   }
@@ -93,7 +93,7 @@
   .action-inspector-message {
     max-height: 98px;
     overflow: auto;
-    padding: 7px 8px;
+    padding: 7px var(--space-2);
     border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
     font-size: 10.5px;
@@ -152,7 +152,7 @@
   }
 
   .action-inspector-empty span {
-    font-size: 11px;
+    font-size: var(--font-size-micro);
     color: var(--text-primary);
   }
 
@@ -254,7 +254,7 @@
   .action-runtime-state {
     margin-left: auto;
     padding: 0 5px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--text-secondary) 8%, transparent);
     font-family: var(--font-mono, ui-monospace, "Cascadia Mono", monospace);
     font-size: 8.5px;
@@ -284,7 +284,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
     min-height: 31px;
     padding: 5px 9px;
@@ -300,7 +300,7 @@
     font-style: normal;
     font-size: 10px;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     color: var(--accent);
   }
@@ -440,7 +440,7 @@
     .action-rail-counts {
       flex-direction: row;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: var(--space-2);
     }
 
     /* 窄内容区：操作按钮从右侧竖排改为条目底部横排右对齐。三枚按钮全部保留，
@@ -454,7 +454,7 @@
       flex-direction: row;
       justify-content: flex-end;
       gap: 5px;
-      padding-top: 4px;
+      padding-top: var(--space-1);
     }
   }
 }

@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: center;
   padding: 6px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
   flex-shrink: 0;
