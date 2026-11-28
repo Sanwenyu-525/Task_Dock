@@ -687,13 +687,10 @@ const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "timeline", label: "时间线" },
   { id: "characters", label: "人物" },
   { id: "characterArcs", label: "弧光" },
-  { id: "worldview", label: "世界观" },
-  { id: "location", label: "地点" },
-  { id: "faction", label: "势力/组织" },
-  { id: "settingItem", label: "物品/道具" },
-  { id: "settingAbility", label: "规则/能力" },
-  { id: "historyEvent", label: "历史事件" },
-  { id: "settingsGraph", label: "关系总览" },
+  // 2026-11-28 导航收敛（P2）：地点/势力/物品/规则/历史事件五个旧一级入口并入「世界观资料」，
+  // 详情按条目的 `kind` 分派模板。旧 id 仍在 WorkspaceModuleId / isModuleId 中保留，供旧布局迁移。
+  { id: "worldview", label: "世界观资料" },
+  { id: "settingsGraph", label: "关系图谱" },
   { id: "threads", label: "伏笔与线索" },
   { id: "items", label: "写作事项" },
   { id: "links", label: "任务关联" },
@@ -718,18 +715,11 @@ const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
   {
     id: "setting",
-    label: "设定",
-    modules: [
-      "characters",
-      "characterArcs",
-      "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
-      "settingsGraph",
-    ],
+    label: "人物与世界观",
+    // 2026-11-28 导航收敛（P2）：子项由 9 个收敛为 4 个。
+    // 地点 / 势力 / 物品 / 规则 / 历史事件不再是独立一级入口，统一进「世界观资料」，
+    // 由 WorldviewPanel 按 `entry.kind` 分派只读详情；关系图谱独立保留。
+    modules: ["characters", "characterArcs", "worldview", "settingsGraph"],
   },
   { id: "progress", label: "推进", modules: ["items", "links"] },
   // 2026-11-27：出版与交付 / 项目推进各自成组，原型里是两条带支出的独立一级入口。
@@ -956,6 +946,51 @@ export function defaultLayout(profile: WorkspaceProfile): WorkspaceLayoutConfig 
   };
 }
 
+/**
+ * 已并入「世界观资料」的五个旧设定入口（2026-11-28 导航收敛，P2）。
+ *
+ * 这五个 id **必须继续被 `WorkspaceModuleId` / `isModuleId` 接受**：旧项目布局里可能
+ * `activeModule` / `moduleOrder` 就是它们，直接删类型会让旧布局静默丢入口。
+ * 它们不再出现在 `NOVEL_MODULES` / `NOVEL_NAV_GROUPS` 里，也不再注册模块包装。
+ */
+export const LEGACY_SETTING_MODULE_IDS = [
+  "location",
+  "faction",
+  "settingItem",
+  "settingAbility",
+  "historyEvent",
+] as const;
+
+/** 只在小说项目里做入口收敛：其它 profile 不共用这些 id，避免误迁移。 */
+function isCollapsedLegacySettingModule(
+  profile: WorkspaceProfile,
+  id: WorkspaceModuleId,
+): boolean {
+  return profile.kind === "novel" && (LEGACY_SETTING_MODULE_IDS as readonly string[]).includes(id);
+}
+
+/** 旧设定入口 → `worldview`；非小说 / 非旧 id 原样返回。 */
+function mapLegacySettingModule(
+  profile: WorkspaceProfile,
+  id: WorkspaceModuleId,
+): WorkspaceModuleId {
+  return isCollapsedLegacySettingModule(profile, id) ? "worldview" : id;
+}
+
+/** `moduleOrder` 收敛：旧 id 替换成 `worldview`，同序去重（保留首次出现位置）。 */
+function collapseLegacySettingModules(
+  profile: WorkspaceProfile,
+  order: readonly WorkspaceModuleId[],
+): WorkspaceModuleId[] {
+  if (profile.kind !== "novel") return [...order];
+  const collapsed: WorkspaceModuleId[] = [];
+  for (const id of order) {
+    const mapped = mapLegacySettingModule(profile, id);
+    if (!collapsed.includes(mapped)) collapsed.push(mapped);
+  }
+  return collapsed;
+}
+
 function isModuleId(value: unknown): value is WorkspaceModuleId {
   return (
     value === "overview" ||
@@ -996,6 +1031,14 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
 /**
  * 解析 `layout_json`：损坏 / 旧版本 / 非对象一律回退默认布局，**绝不抛错**。
  * 旧版（本轮之前）存的是 `"{}"` 或空串——视为「未配置」，返回默认布局。
+ *
+ * 2026-11-28 导航收敛（P2）迁移：小说项目里五个旧设定入口（地点/势力/物品/规则/历史事件）
+ * 已并入 `worldview`（展示名「世界观资料」）。为避免"直接删 id 导致旧项目布局丢入口"
+ * （`resolveModuleOrder` 会把不在 Profile 里的 id 静默丢弃），这里对小说布局做三项迁移：
+ * 1. `moduleOrder` 里的旧 id → `worldview`，同序去重（保留它第一次出现的位置）；
+ * 2. `activeModule` 是旧 id 时 → `worldview`；
+ * 3. `hiddenModules` **不整体映射**：旧 id 直接剔除，只保留显式 `worldview` 隐藏。
+ *    理由：用户可能只隐藏过「势力」，整体映射会把整个世界观资料一起隐藏掉。
  */
 export function parseWorkspaceLayout(
   json: string | null | undefined,
@@ -1024,14 +1067,20 @@ export function parseWorkspaceLayout(
       if (isModuleId(value) && !order.includes(value)) order.push(value);
     }
   }
+  const collapsedOrder = collapseLegacySettingModules(profile, order);
   const hidden = Array.isArray(obj.hiddenModules)
-    ? obj.hiddenModules.filter((m): m is WorkspaceModuleId => isModuleId(m) && m !== "overview")
+    ? obj.hiddenModules.filter(
+        (m): m is WorkspaceModuleId =>
+          isModuleId(m) && m !== "overview" && !isCollapsedLegacySettingModule(profile, m),
+      )
     : [];
-  const active = isModuleId(obj.activeModule) ? obj.activeModule : profile.defaultModule;
+  const active = isModuleId(obj.activeModule)
+    ? mapLegacySettingModule(profile, obj.activeModule)
+    : profile.defaultModule;
   return {
     layout: {
       version: WORKSPACE_LAYOUT_VERSION,
-      moduleOrder: order,
+      moduleOrder: collapsedOrder,
       hiddenModules: hidden,
       activeModule: active,
     },

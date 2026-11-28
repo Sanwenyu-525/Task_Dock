@@ -52,11 +52,19 @@ const RELATION_OPTIONS: SelectOption<RelationType>[] = (
   Object.keys(RELATION_TYPE_LABELS) as RelationType[]
 ).map((value) => ({ value, label: RELATION_TYPE_LABELS[value] }));
 
+/** 首屏与后续分页单页条数；服务端 clamp：默认 200、单页最大 500。 */
+const PAGE_LIMIT = 200;
+
 export function CharactersPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  // 分页与全量统计：`total` 为后端过滤后全量条数；缺失时按「已加载」口径降级显示。
+  const [total, setTotal] = useState<number | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -77,6 +85,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   // 人物列表与关系列表各自独立代次，避免一条在途请求作废另一条。
   const characterListSeqRef = useRef(0);
   const relationListSeqRef = useRef(0);
+  // 「加载更多」独立代次：首屏刷新/切项目时作废旧分页在途响应。
+  const moreSeqRef = useRef(0);
   const detailRef = useRef<HTMLDivElement>(null);
 
   // 卸载保护 effect 必须最先声明。
@@ -100,6 +110,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     // 作废旧项目在途请求；清空与新项目无关的状态。
     characterListSeqRef.current += 1;
     relationListSeqRef.current += 1;
+    moreSeqRef.current += 1;
     setCharacters([]);
     setRelations([]);
     setEntityRefs([]);
@@ -111,26 +122,73 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setDeleteArmed(false);
     setRelationTarget("");
     setRelationDesc("");
+    setTotal(null);
+    setTruncated(false);
+    setLoadingMore(false);
+    setMoreError(null);
     setLoading(true);
   }, [projectId]);
 
   // 统一搜索刷新路径：关键词只从 search 派生，不接收参数，任何调用点都带当前筛选。
+  // 首屏/搜索重置：offset 归零，替换已加载列表；total/truncated 以服务端响应为准。
   const loadCurrentCharacters = useCallback(async () => {
     const keyword = search.trim() || null;
     const token = ++characterListSeqRef.current;
+    // 首屏刷新作废在途的分页请求，避免旧分页响应把新筛选结果覆盖；
+    // 同时复位分页忙碌态，避免被作废请求的 finally 漏写导致按钮永久禁用。
+    moreSeqRef.current += 1;
+    setLoadingMore(false);
     setLoading(true);
+    setMoreError(null);
     try {
-      const result = await novelCharacterList(projectId, keyword);
+      const result = await novelCharacterList(projectId, keyword, {
+        limit: PAGE_LIMIT,
+        offset: 0,
+      });
       if (!mountedRef.current || token !== characterListSeqRef.current) return;
-      setCharacters(result.characters ?? []);
+      const rows = result.characters ?? [];
+      setCharacters(rows);
+      setTotal(typeof result.total === "number" ? result.total : null);
+      setTruncated(Boolean(result.truncated));
       setLoadError(null);
     } catch (error) {
       if (!mountedRef.current || token !== characterListSeqRef.current) return;
+      // 首屏失败保留已加载列表与既有 total，仅展示失败与重试，不清空、不把已加载当全量。
       setLoadError(errorText(error));
     } finally {
       if (mountedRef.current && token === characterListSeqRef.current) setLoading(false);
     }
   }, [projectId, search]);
+
+  // 追加下一页：offset 以当前已加载条数为准（不假设固定 200），按 id 去重追加，不覆盖既有列表。
+  const loadMoreCharacters = useCallback(async () => {
+    if (loading || loadingMore || !truncated) return;
+    const offset = characters.length;
+    const token = ++moreSeqRef.current;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const result = await novelCharacterList(projectId, search.trim() || null, {
+        limit: PAGE_LIMIT,
+        offset,
+      });
+      if (!mountedRef.current || token !== moreSeqRef.current) return;
+      const rows = result.characters ?? [];
+      setCharacters((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const appended = rows.filter((item) => !seen.has(item.id));
+        return [...prev, ...appended];
+      });
+      if (typeof result.total === "number") setTotal(result.total);
+      setTruncated(Boolean(result.truncated));
+    } catch (error) {
+      if (!mountedRef.current || token !== moreSeqRef.current) return;
+      // 分页失败：保留已加载列表与 total，仅展示分页重试入口。
+      setMoreError(errorText(error));
+    } finally {
+      if (mountedRef.current && token === moreSeqRef.current) setLoadingMore(false);
+    }
+  }, [characters.length, loading, loadingMore, truncated, projectId, search]);
 
   const loadRelations = useCallback(
     async (characterId: string) => {
@@ -150,6 +208,14 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   useEffect(() => {
     void loadCurrentCharacters();
   }, [loadCurrentCharacters]);
+
+  // 重新加载（筛选/搜索/切项目）后选中项已不在列表：安全降级为未选中，不残留旧表单、不崩溃。
+  useEffect(() => {
+    if (creating) return;
+    if (selectedId !== null && !characters.some((item) => item.id === selectedId)) {
+      resetDetail(false);
+    }
+  }, [characters, selectedId, creating]);
 
   function selectCharacter(character: NovelCharacter) {
     setCreating(false);
@@ -227,6 +293,15 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
           : filtering
             ? "filtered"
             : "empty";
+
+  // 人数口径：优先后端全量 total；total 缺失时明确标注「已加载」，不静默当全量。
+  // 首屏失败且尚无已加载数据时不展示「0 人」，避免把失败误读为空集合。
+  const countLabel =
+    total !== null
+      ? `${total} 人`
+      : loadError !== null && characters.length === 0
+        ? "读取失败"
+        : `已加载 ${characters.length} 人`;
 
   async function saveCharacter() {
     if (archived || saving) return;
@@ -335,7 +410,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
           <div className="novel-sidebar">
             <div className="novel-sidebar-head cp-sidebar-head">
               <span className="cp-sidebar-title">全部人物</span>
-              <span className="novel-count cp-sidebar-count">{characters.length} 人</span>
+              <span className="novel-count cp-sidebar-count">{countLabel}</span>
             </div>
             <div className="novel-toolbar">
               <input
@@ -384,6 +459,32 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
             </li>
           ))}
             </ul>
+            )}
+            {listState === "ready" && truncated && (
+              <div className="cp-load-more">
+                {moreError ? (
+                  <>
+                    <span className="cp-load-more-error">{moreError}</span>
+                    <button
+                      type="button"
+                      className="novel-btn-ghost"
+                      disabled={loadingMore}
+                      onClick={() => void loadMoreCharacters()}
+                    >
+                      加载更多失败，重试
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="novel-btn"
+                    disabled={loadingMore}
+                    onClick={() => void loadMoreCharacters()}
+                  >
+                    {loadingMore ? "加载中…" : "加载更多"}
+                  </button>
+                )}
+              </div>
             )}
             {listState === "empty" && (
               <div className="novel-empty-guide">

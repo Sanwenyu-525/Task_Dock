@@ -9,9 +9,11 @@
 //!   chapterId / chapterTitle / volumeTitle / note / sortOrder）、`characters`、
 //!   `relations`（后两者本地未维护「事件–人物」关联表，本视图不据此派生节点）。
 //! - 可核对派生：
-//!   - 「章节区间 / 发生时间」= refs 按章节去重后，`sortOrder` 齐全且互不相同才可
-//!     取首尾；次序无法判定（缺次序、次序并列）时只列出章节标题，不猜区间。
-//!   - 「出场记录」= refs 按章节去重分组后的章节行；章数用 `countRefChapters(refs)`，
+//!   - 「章节呈现范围」= `deriveChapterRange(refs)` 按全书序派生（卷序 → 章序 →
+//!     创建时间 → id）；顺序不可判定（章节已删/缺章序）时只列章节标题，不渲染区间。
+//!   - 「故事发生时间」：本地无该字段，独立一行写「暂未提供」，**绝不允许拿章节
+//!     呈现范围冒充故事发生时间**，两者是两个独立字段。
+//!   - 「出场记录」= `orderedChapterList(refs)` 的章节行；章数用 `countRefChapters(refs)`，
 //!     同一章多条引用只算一章；refs 为空时不显示「0 章」。
 //!   - 「类型徽章」= `entry.kind` 的中文标签。
 //! - 本地无字段（事件类型、持续时间、发生地点、当前状态、重要程度星级、核心意点、
@@ -20,66 +22,14 @@
 
 import { CalendarDays } from "lucide-react";
 import { RefSection } from "./RefSection";
-import { refChapterLabel } from "./chapterLabels";
-import { countRefChapters, type SettingDetailProps } from "./settingDetailProps";
-import { WORLDVIEW_KIND_LABELS, type NovelEntityRef } from "./types";
+import {
+  countRefChapters,
+  deriveChapterRange,
+  orderedChapterList,
+  type SettingDetailProps,
+} from "./settingDetailProps";
+import { WORLDVIEW_KIND_LABELS } from "./types";
 import "./eventDetail.css";
-
-/** 按章节去重后的一条出场记录。 */
-interface ChapterGroup {
-  key: string;
-  chapterId: string;
-  chapterTitle: string;
-  volumeTitle: string;
-  note: string;
-  sortOrder: number;
-}
-
-/** refs 按章节去重分组；组内取最早 `sortOrder` 作为组次序，备注保留第一条非空备注。 */
-function groupRefsByChapter(refs: readonly NovelEntityRef[]): ChapterGroup[] {
-  const map = new Map<string, ChapterGroup>();
-  for (const ref of refs) {
-    const key = ref.chapterId || `${ref.volumeTitle}::${ref.chapterTitle}`;
-    const existing = map.get(key);
-    if (existing) {
-      if (!existing.note && ref.note) existing.note = ref.note;
-      if (ref.sortOrder < existing.sortOrder) existing.sortOrder = ref.sortOrder;
-    } else {
-      map.set(key, {
-        key,
-        chapterId: ref.chapterId,
-        chapterTitle: ref.chapterTitle,
-        volumeTitle: ref.volumeTitle,
-        note: ref.note,
-        sortOrder: ref.sortOrder,
-      });
-    }
-  }
-  return [...map.values()].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.chapterTitle.localeCompare(b.chapterTitle),
-  );
-}
-
-/**
- * 章节区间派生文案。
- * - 无引用 → null（视图写「暂未提供」）；
- * - 单章 → 该章标签；
- * - 多章：每条次序都是有限数值且互不相同才可判定首尾，返回 `首章 ~ 末章`；
- *   次序缺失或并列时只列出章节标题，不猜区间。
- */
-function chapterRangeLabel(chapters: readonly ChapterGroup[]): string | null {
-  if (chapters.length === 0) return null;
-  if (chapters.length === 1) return refChapterLabel(chapters[0]);
-
-  const orderable =
-    chapters.every((ref) => Number.isFinite(ref.sortOrder)) &&
-    new Set(chapters.map((ref) => ref.sortOrder)).size === chapters.length;
-  if (!orderable) {
-    return chapters.map((ref) => refChapterLabel(ref)).join("、");
-  }
-  const sorted = [...chapters].sort((a, b) => a.sortOrder - b.sortOrder);
-  return `${refChapterLabel(sorted[0])} ~ ${refChapterLabel(sorted[sorted.length - 1])}`;
-}
 
 /** 事件影响三类：本地无影响记录字段，三行统一占位。 */
 const IMPACT_ROWS = [
@@ -97,9 +47,11 @@ export function EventDetailView(props: SettingDetailProps) {
   const tags = entry.tags.filter((tag) => tag.trim() !== "");
 
   const chapterCount = countRefChapters(refs);
-  const chapters = groupRefsByChapter(refs);
-  const range = chapterRangeLabel(chapters);
+  const chapters = orderedChapterList(refs);
+  const range = deriveChapterRange(refs);
   const hasRefs = refs.length > 0;
+  // 无引用时不渲染任何章节文案；list/range/single 均由 refs 真实派生。
+  const rangeLabel = range.kind === "none" ? null : range.label;
 
   return (
     <div className="novel-event-layout">
@@ -116,7 +68,8 @@ export function EventDetailView(props: SettingDetailProps) {
             </div>
             <div className="novel-event-meta">
               <span className="novel-event-meta-item">
-                章节区间：{range ?? <span className="novel-event-placeholder">暂未提供</span>}
+                章节呈现范围：
+                {rangeLabel ?? <span className="novel-event-placeholder">暂未提供</span>}
               </span>
               <span className="novel-event-meta-item">
                 持续时间：<span className="novel-event-placeholder">暂未提供</span>
@@ -176,8 +129,12 @@ export function EventDetailView(props: SettingDetailProps) {
               <dd className="novel-event-placeholder">暂未提供</dd>
             </div>
             <div className="novel-event-field">
-              <dt>发生时间</dt>
-              <dd>{range ?? <span className="novel-event-placeholder">暂未提供</span>}</dd>
+              <dt>章节呈现范围</dt>
+              <dd>{rangeLabel ?? <span className="novel-event-placeholder">暂未提供</span>}</dd>
+            </div>
+            <div className="novel-event-field">
+              <dt>故事发生时间</dt>
+              <dd className="novel-event-placeholder">暂未提供</dd>
             </div>
             <div className="novel-event-field">
               <dt>持续时间</dt>
@@ -260,9 +217,7 @@ export function EventDetailView(props: SettingDetailProps) {
             <ul className="novel-event-chapter-list">
               {chapters.map((chapter) => (
                 <li key={chapter.key} className="novel-event-chapter-row">
-                  <span className="novel-event-chapter-title">
-                    {refChapterLabel(chapter)}
-                  </span>
+                  <span className="novel-event-chapter-title">{chapter.label}</span>
                   {chapter.note ? (
                     <span className="novel-event-chapter-note">{chapter.note}</span>
                   ) : null}

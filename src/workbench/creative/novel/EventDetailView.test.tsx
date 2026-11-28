@@ -53,8 +53,23 @@ function makeRef(overrides: Partial<NovelEntityRef> = {}): NovelEntityRef {
     sortOrder: 0,
     note: "",
     createdAt: "",
+    volumeId: null,
+    volumeSortOrder: null,
+    chapterSortOrder: 0,
+    chapterCreatedAt: "",
+    volumeCreatedAt: null,
+    chapterExists: true,
     ...overrides,
   };
+}
+
+/** 读取基础信息字段行的取值。 */
+function fieldValue(container: HTMLElement, label: string): string | null {
+  const dt = [...container.querySelectorAll(".novel-event-field dt")].find(
+    (node) => node.textContent?.trim() === label,
+  );
+  const dd = dt?.parentElement?.querySelector("dd");
+  return dd?.textContent?.trim() ?? null;
 }
 
 function baseProps(overrides: Partial<SettingDetailProps> = {}): SettingDetailProps {
@@ -105,9 +120,9 @@ describe("EventDetailView", () => {
 
   it("出场记录按章去重，同章多条只算一章；章节行与备注回显", () => {
     const refs = [
-      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", sortOrder: 0, note: "事件开端" }),
-      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", sortOrder: 1, note: "补充记录" }),
-      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", sortOrder: 2, note: "阵容磨合" }),
+      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", chapterSortOrder: 0, sortOrder: 0, note: "事件开端" }),
+      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", chapterSortOrder: 0, sortOrder: 1, note: "补充记录" }),
+      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", chapterSortOrder: 1, sortOrder: 2, note: "阵容磨合" }),
     ];
     render(<EventDetailView {...baseProps({ refs })} />);
 
@@ -121,38 +136,43 @@ describe("EventDetailView", () => {
     expect(screen.getByText("阵容磨合")).toBeTruthy();
   });
 
-  it("refs 为空时出场记录与发生时间写「暂未提供」，不显示 0 章", () => {
-    render(<EventDetailView {...baseProps()} />);
+  it("refs 为空时出场记录与章节呈现范围写「暂未提供」，不显示 0 章", () => {
+    const { container } = render(<EventDetailView {...baseProps()} />);
 
     expect(screen.queryByText(/共 \d+ 章/)).toBeNull();
     expect(screen.queryByText("共 0 章")).toBeNull();
     expect(screen.getByText("暂未提供出场记录")).toBeTruthy();
 
-    // 基础信息「发生时间」行同样占位，不猜章节。
-    const timeDd = screen
-      .getAllByText("暂未提供")
-      .find((node) => node.tagName === "DD");
-    expect(timeDd).toBeTruthy();
+    // 章节呈现范围与故事发生时间两行都占位，不猜章节、不互相冒充。
+    expect(fieldValue(container, "章节呈现范围")).toBe("暂未提供");
+    expect(fieldValue(container, "故事发生时间")).toBe("暂未提供");
   });
 
-  it("章节次序可判定时取首尾区间；次序并列时只列章节标题，不猜区间", () => {
-    // 次序互不相同：可判定首尾。
+  it("章节次序可判定时取首尾区间；章节失效/缺章序时只列章节标题，不猜区间", () => {
+    // 章序齐全：可判定首尾区间。
     const orderedRefs = [
-      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", sortOrder: 0 }),
-      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", sortOrder: 2 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", chapterSortOrder: 1, sortOrder: 0 }),
+      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", chapterSortOrder: 2, sortOrder: 2 }),
     ];
-    const { unmount } = render(<EventDetailView {...baseProps({ refs: orderedRefs })} />);
+    const { container, unmount } = render(
+      <EventDetailView {...baseProps({ refs: orderedRefs })} />,
+    );
     expect(
       screen.getAllByText("未分卷 / 失利的代价 ~ 未分卷 / 新的队伍").length,
     ).toBeGreaterThanOrEqual(1);
+    // 双语义：章节呈现范围有值，故事发生时间仍独立占位「暂未提供」。
+    expect(fieldValue(container, "章节呈现范围")).toBe(
+      "未分卷 / 失利的代价 ~ 未分卷 / 新的队伍",
+    );
+    expect(fieldValue(container, "故事发生时间")).toBe("暂未提供");
     unmount();
 
-    // 次序并列：无法判定首尾，只列出章节标题，不出现区间符号。
-    const tiedRefs = [
-      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", sortOrder: 0 }),
-      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", sortOrder: 0 }),
+    // 章节已删/悬空：顺序不可判定，只列出章节标题，不出现区间符号。
+    const invalidRefs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "失利的代价", chapterSortOrder: 1, chapterExists: true }),
+      makeRef({ chapterId: "ch2", chapterTitle: "新的队伍", chapterSortOrder: 2, chapterExists: false }),
     ];
-    render(<EventDetailView {...baseProps({ refs: tiedRefs })} />);
+    render(<EventDetailView {...baseProps({ refs: invalidRefs })} />);
     expect(screen.queryByText(/~/)).toBeNull();
     expect(
       screen.getByText("未分卷 / 失利的代价、未分卷 / 新的队伍"),
@@ -220,5 +240,97 @@ describe("EventDetailView", () => {
     await waitFor(() => {
       expect(onRefsChange).toHaveBeenCalledWith([]);
     });
+  });
+});
+
+describe("EventDetailView · 全书顺序口径（P1-A 根因修复）", () => {
+  function chapterRows(container: HTMLElement): string[] {
+    return [...container.querySelectorAll(".novel-event-chapter-list li")].map((li) =>
+      li.textContent?.trim() ?? "",
+    );
+  }
+
+  it("跨章 sortOrder 倒挂：第 1 章资料序 8、第 2 章资料序 2，区间首尾仍是第 1 章", () => {
+    const refs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 8 }),
+      makeRef({ chapterId: "ch2", chapterTitle: "第二章", chapterSortOrder: 2, sortOrder: 2 }),
+    ];
+    const { container } = render(<EventDetailView {...baseProps({ refs })} />);
+
+    expect(fieldValue(container, "章节呈现范围")).toBe("未分卷 / 第一章 ~ 未分卷 / 第二章");
+  });
+
+  it("跨卷：卷 A 第 3 章排在卷 B 第 1 章之前", () => {
+    const refs = [
+      makeRef({
+        chapterId: "cB1",
+        chapterTitle: "B卷第一章",
+        volumeId: "vb",
+        volumeTitle: "卷B",
+        volumeSortOrder: 1,
+        chapterSortOrder: 1,
+      }),
+      makeRef({
+        chapterId: "cA3",
+        chapterTitle: "A卷第三章",
+        volumeId: "va",
+        volumeTitle: "卷A",
+        volumeSortOrder: 0,
+        chapterSortOrder: 3,
+      }),
+    ];
+    const { container } = render(<EventDetailView {...baseProps({ refs })} />);
+
+    expect(fieldValue(container, "章节呈现范围")).toBe("卷A / A卷第三章 ~ 卷B / B卷第一章");
+  });
+
+  it("未分卷章节排在所有卷之后", () => {
+    const refs = [
+      makeRef({
+        chapterId: "cu",
+        chapterTitle: "未分卷章",
+        volumeId: null,
+        volumeSortOrder: null,
+        chapterSortOrder: 0,
+      }),
+      makeRef({
+        chapterId: "cv",
+        chapterTitle: "卷内章",
+        volumeId: "va",
+        volumeTitle: "卷A",
+        volumeSortOrder: 0,
+        chapterSortOrder: 1,
+      }),
+    ];
+    const { container } = render(<EventDetailView {...baseProps({ refs })} />);
+
+    const rows = chapterRows(container);
+    expect(rows[0]).toContain("卷内章");
+    expect(rows[1]).toContain("未分卷章");
+  });
+
+  it("同章三条引用只算一章，区间只出现一次", () => {
+    const refs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 0 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 1 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 2 }),
+    ];
+    render(<EventDetailView {...baseProps({ refs })} />);
+
+    expect(screen.getByText("共 1 章")).toBeTruthy();
+    expect(screen.queryByText(/~/)).toBeNull();
+  });
+
+  it("refs 数组倒序时，区间与出场记录仍按章节顺序排列", () => {
+    const refs = [
+      makeRef({ chapterId: "ch2", chapterTitle: "第二章", chapterSortOrder: 2, sortOrder: 0 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 0 }),
+    ];
+    const { container } = render(<EventDetailView {...baseProps({ refs })} />);
+
+    expect(fieldValue(container, "章节呈现范围")).toBe("未分卷 / 第一章 ~ 未分卷 / 第二章");
+    const rows = chapterRows(container);
+    expect(rows[0]).toContain("第一章");
+    expect(rows[1]).toContain("第二章");
   });
 });

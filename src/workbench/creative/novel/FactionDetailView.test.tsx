@@ -186,6 +186,36 @@ describe("FactionDetailView · 成员派生（按所属组织精确匹配）", (
     expect(screen.getByText(/核心成员：0 人/)).toBeTruthy();
   });
 
+  it("charactersTruncated 时显示「已加载 N / 共 M（还有未加载成员）」，不把当前页当全部", () => {
+    render(
+      <FactionDetailView
+        {...makeProps({
+          characters: [makeCharacter("c1", "林激", "江城篮球队")],
+          charactersTotal: 5,
+          charactersTruncated: true,
+        })}
+      />,
+    );
+
+    const counted = screen.getAllByText(/已加载 1 \/ 共 5 人（还有未加载成员）/);
+    expect(counted.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("total 大于已加载但未截断：显示共 M 人（已加载 N）", () => {
+    render(
+      <FactionDetailView
+        {...makeProps({
+          characters: [makeCharacter("c1", "林激", "江城篮球队")],
+          charactersTotal: 3,
+          charactersTruncated: false,
+        })}
+      />,
+    );
+
+    const counted = screen.getAllByText(/3 人（已加载 1）/);
+    expect(counted.length).toBeGreaterThanOrEqual(1);
+  });
+
   it("人物档案未加载：成员区与相关人物均标注暂未提供，绝不显示 0 人", () => {
     render(
       <FactionDetailView

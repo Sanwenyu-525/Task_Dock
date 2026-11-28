@@ -58,13 +58,10 @@ describe("Profile 注册中心", () => {
       "时间线",
       "人物",
       "弧光",
-      "世界观",
-      "地点",
-      "势力/组织",
-      "物品/道具",
-      "规则/能力",
-      "历史事件",
-      "关系总览",
+      // 2026-11-28 导航收敛（P2）：地点/势力/物品/规则/历史事件并入「世界观资料」，
+      // 「关系总览」改名「关系图谱」。
+      "世界观资料",
+      "关系图谱",
       "伏笔与线索",
       "写作事项",
       "任务关联",
@@ -84,11 +81,6 @@ describe("Profile 注册中心", () => {
       "characters",
       "characterArcs",
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
       "threads",
       "items",
@@ -333,6 +325,7 @@ describe("布局解析与模块顺序", () => {
       expect(legacy.repaired).toBe(false);
     }
     // 小说默认布局来自自己的 Profile（概览起步，正文、故事规划随后，人物与世界观再后）
+    // 2026-11-28 导航收敛（P2）：worldview 之后不再有 location/faction/settingItem/settingAbility/historyEvent。
     expect(defaultLayout(novel).moduleOrder).toEqual([
       "overview",
       "manuscript",
@@ -345,11 +338,6 @@ describe("布局解析与模块顺序", () => {
       "characters",
       "characterArcs",
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
       "threads",
       "items",
@@ -392,6 +380,52 @@ describe("布局解析与模块顺序", () => {
     expect(parsed.layout.moduleOrder).toEqual(["items", "overview"]);
     expect(parsed.layout.hiddenModules).toEqual(["links"]); // overview 不可隐藏
     expect(parsed.layout.activeModule).toBe("items");
+  });
+
+  it("旧设定入口在小说项目迁移到 worldview：顺序 / 活跃 / 隐藏三条口径（2026-11-28 导航收敛）", () => {
+    const parsed = parseWorkspaceLayout(
+      JSON.stringify({
+        version: 1,
+        // 旧项目可能把五个旧入口散落在不同位置，也可能已经有 worldview。
+        moduleOrder: ["location", "characters", "faction", "worldview", "historyEvent", "items"],
+        hiddenModules: ["faction", "links"],
+        activeModule: "settingItem",
+      }),
+      novel,
+    );
+    expect(parsed.repaired).toBe(false);
+    // 同序去重：第一个旧入口的位置变成 worldview，后续同类不再重复。
+    expect(parsed.layout.moduleOrder).toEqual(["worldview", "characters", "items"]);
+    // 旧 hidden 不整体映射：隐藏过「势力」不等于隐藏整个世界观资料，只保留显式隐藏项。
+    expect(parsed.layout.hiddenModules).toEqual(["links"]);
+    // 旧 activeModule 落到 worldview，不丢入口。
+    expect(parsed.layout.activeModule).toBe("worldview");
+    // 迁移结果在 Profile 里真实存在：入口不会被 resolveModuleOrder 静默丢弃。
+    expect(resolveModuleOrder(novel, parsed.layout).map((m) => m.id)).toContain("worldview");
+  });
+
+  it("显式隐藏 worldview 仍生效，迁移不吞用户意图", () => {
+    const parsed = parseWorkspaceLayout(
+      JSON.stringify({
+        version: 1,
+        moduleOrder: ["worldview", "location", "characters"],
+        hiddenModules: ["worldview"],
+        activeModule: "overview",
+      }),
+      novel,
+    );
+    expect(parsed.layout.hiddenModules).toEqual(["worldview"]);
+    expect(resolveModuleOrder(novel, parsed.layout).map((m) => m.id)).not.toContain("worldview");
+  });
+
+  it("非小说 Profile 不做旧设定入口迁移（避免跨类型误映射）", () => {
+    const parsed = parseWorkspaceLayout(
+      JSON.stringify({ version: 1, moduleOrder: ["location", "items"], activeModule: "location" }),
+      dev,
+    );
+    // dev 不接受这些 id 作为真实模块，但解析层不把它们改写成 worldview。
+    expect(parsed.layout.moduleOrder).toEqual(["location", "items"]);
+    expect(parsed.layout.activeModule).toBe("location");
   });
 
   it('切换模块只替换 activeModule，保留用户顺序与隐藏项（不再写 "{}"）', () => {
@@ -450,11 +484,6 @@ describe("布局解析与模块顺序", () => {
       "characters",
       "characterArcs",
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
       "threads",
       "links",
@@ -478,11 +507,6 @@ describe("布局解析与模块顺序", () => {
       "characters",
       "characterArcs",
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
       "threads",
       "publish",
@@ -497,12 +521,13 @@ describe("布局解析与模块顺序", () => {
 describe("展示层导航分组（小说，2026-11-20）", () => {
   const novel = WORKSPACE_PROFILES.novel;
 
-  it("只有小说声明分组；二十三个模块 ID 全都保留且只归属一个分组", () => {
+  it("只有小说声明分组；十八个模块 ID 全都保留且只归属一个分组", () => {
     expect(hasNavGroups(novel)).toBe(true);
     for (const kind of ["development", "game", "ai_comic", "general"] as const) {
       expect(hasNavGroups(WORKSPACE_PROFILES[kind])).toBe(false);
     }
-    // 模块 ID 没有被删减或改名
+    // 模块 ID 没有被删减或改名（2026-11-28：五个旧设定入口并入 worldview，不再是一级模块；
+    // 但类型与 isModuleId 仍接受旧 id，见本节末尾的旧布局迁移用例）
     expect(novel.modules.map((m) => m.id)).toEqual([
       "overview",
       "manuscript",
@@ -515,11 +540,6 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "characters",
       "characterArcs",
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
       "threads",
       "items",
@@ -538,8 +558,8 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(findNavGroup(novel, "review")?.label).toBe("修订与审校");
     expect(findNavGroup(novel, "continuity")?.label).toBe("修订与审校");
     expect(findNavGroup(novel, "scenePlanning")?.label).toBe("写作工作台");
-    expect(findNavGroup(novel, "characters")?.label).toBe("设定");
-    expect(findNavGroup(novel, "characterArcs")?.label).toBe("设定");
+    expect(findNavGroup(novel, "characters")?.label).toBe("人物与世界观");
+    expect(findNavGroup(novel, "characterArcs")?.label).toBe("人物与世界观");
     expect(findNavGroup(novel, "links")?.label).toBe("推进");
     expect(findNavGroup(novel, "overview")?.label).toBe("概览");
   });
@@ -551,7 +571,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "写作工作台",
       "修订与审校",
       "故事规划",
-      "设定",
+      "人物与世界观",
       "推进",
       "出版与交付",
       "项目推进",
@@ -575,17 +595,14 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(planning?.modules.map((m) => m.id)).toEqual(["storyPlanning", "timeline", "threads"]);
     expect(planning?.defaultModule).toBe("storyPlanning");
     const setting = groups.find((g) => g.id === "setting");
+    expect(setting?.label).toBe("人物与世界观");
     expect(setting?.modules.map((m) => m.label)).toEqual([
       "人物",
       "弧光",
-      "世界观",
-      "地点",
-      "势力/组织",
-      "物品/道具",
-      "规则/能力",
-      "历史事件",
-      "关系总览",
+      "世界观资料",
+      "关系图谱",
     ]);
+
     expect(setting?.defaultModule).toBe("characters");
     const progress = groups.find((g) => g.id === "progress");
     expect(progress?.modules.map((m) => m.label)).toEqual(["写作事项", "任务关联"]);
@@ -620,7 +637,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "推进",
       "写作工作台",
       "故事规划",
-      "设定",
+      "人物与世界观",
       "项目设置",
       "修订与审校",
       // moduleOrder 未覆盖的新组按默认顺序追加在末尾（用户排序优先，新增模块不抢占位置）
@@ -648,11 +665,6 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "worldview",
       "characters",
       "characterArcs",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
     ]);
     expect(groups.find((g) => g.id === "progress")?.modules.map((m) => m.id)).toEqual([
@@ -667,14 +679,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       hiddenModules: ["characters", "characterArcs"],
     };
     const groups = resolveNavGroups(novel, onlyWorldview);
-    expect(groups.map((g) => g.label)).toContain("设定");
+    expect(groups.map((g) => g.label)).toContain("人物与世界观");
     expect(groups.find((g) => g.id === "setting")?.modules.map((m) => m.id)).toEqual([
       "worldview",
-      "location",
-      "faction",
-      "settingItem",
-      "settingAbility",
-      "historyEvent",
       "settingsGraph",
     ]);
     expect(groups.find((g) => g.id === "setting")?.defaultModule).toBe("worldview");
@@ -686,11 +693,6 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
         "characters",
         "characterArcs",
         "worldview",
-        "location",
-        "faction",
-        "settingItem",
-        "settingAbility",
-        "historyEvent",
         "settingsGraph",
       ],
     };
@@ -716,7 +718,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "写作工作台",
       "修订与审校",
       "故事规划",
-      "设定",
+      "人物与世界观",
       "推进",
       "出版与交付",
       "项目推进",
@@ -854,3 +856,4 @@ describe("创作工作台五线模块注册（2026-11-16）", () => {
     expect(canInvokeCapability("ai_comic", "comic.generate")).toBe(false);
   });
 });
+

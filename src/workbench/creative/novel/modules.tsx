@@ -24,16 +24,13 @@ export const NOVEL_CREATIVE_MODULES: CreativeModuleMap = {
   timeline: TimelinePanel,
   scenePlanning: ScenePlanningPanel,
   characters: CharactersPanel,
+  // 2026-11-28 导航收敛（P2）：地点 / 势力 / 物品 / 规则 / 历史事件不再注册独立入口，
+  // 统一由 `worldview`（展示名「世界观资料」）按选中条目的 `kind` 分派只读详情模板。
+  // 旧五个 id 仍被 `WorkspaceModuleId` / `CreativeModuleId` / `isModuleId` 接受，
+  // 旧布局由 `parseWorkspaceLayout` 迁移到 `worldview`；若陈旧入口仍被唤起，
+  // 由 `CreativeModuleHost` 显示「未接入」，不静默渲染错模板。
   worldview: WorldviewPanel,
-  // 地点：同一份 worldview 数据（kind = location），以独立入口挂载只读详情骨架。
-  location: (props) => <WorldviewPanel {...props} locationContext />,
-  // 2026-11-27：势力/组织、物品/道具、规则/能力、历史事件四类设定详情入口，
-  // 复用同一份 worldview 数据，按 kindContext 分派各自的只读详情视图。
-  faction: (props) => <WorldviewPanel {...props} kindContext="faction" />,
-  settingItem: (props) => <WorldviewPanel {...props} kindContext="item" />,
-  settingAbility: (props) => <WorldviewPanel {...props} kindContext="ability" />,
-  historyEvent: (props) => <WorldviewPanel {...props} kindContext="event" />,
-  // 设定关系总览：独立面板，只绘制本地可核对的两类关系（所属/成员、人物关系）。
+  // 关系图谱：独立面板，只绘制本地可核对的两类关系（所属/成员、人物关系）。
   settingsGraph: SettingsGraphPanel,
   characterArcs: CharacterArcPanel,
   threads: StoryThreadPanel,

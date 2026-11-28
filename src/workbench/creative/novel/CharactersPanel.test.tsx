@@ -41,8 +41,26 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-type CharacterListResult = { characters: NovelCharacter[] };
+type CharacterListResult = {
+  characters: NovelCharacter[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  truncated?: boolean;
+};
 type RelationListResult = { relations: NovelCharacterRelation[] };
+
+/** 构造指定条数的人物；id/名称带前缀，便于分页追加后定位行。 */
+function makeChars(count: number, prefix: string): NovelCharacter[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...charA,
+    id: `${prefix}${index}`,
+    name: `${prefix}${index}`,
+  }));
+}
+
+/** 首屏/搜索请求的固定分页入参：offset 归零，单页 200。 */
+const FIRST_PAGE_OPTIONS = { limit: 200, offset: 0 };
 
 const base = {
   projectId: "p1",
@@ -213,7 +231,7 @@ describe("CharactersPanel", () => {
     fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "无此人物" } });
 
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "无此人物");
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "无此人物", FIRST_PAGE_OPTIONS);
     });
     expect(await screen.findByText("没有匹配的人物")).toBeTruthy();
     // 筛选无结果不能退化成首次创建引导。
@@ -223,7 +241,7 @@ describe("CharactersPanel", () => {
     screen.getByRole("button", { name: "清空搜索" }).click();
 
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null);
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, FIRST_PAGE_OPTIONS);
     });
     expect((screen.getByLabelText("搜索人物") as HTMLInputElement).value).toBe("");
   });
@@ -422,7 +440,7 @@ describe("CharactersPanel", () => {
       <CharactersPanel {...base} projectId="p1" archived={false} onNotice={onNotice} />,
     );
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null);
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, FIRST_PAGE_OPTIONS);
     });
 
     api.novelCharacterList.mockResolvedValueOnce({ characters: [charB] });
@@ -453,7 +471,7 @@ describe("CharactersPanel", () => {
 
     screen.getByRole("button", { name: "重试" }).click();
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林");
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
     expect(await screen.findByText("林雷")).toBeTruthy();
   });
@@ -464,7 +482,7 @@ describe("CharactersPanel", () => {
 
     fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "林");
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
 
     screen.getByText("林雷").click();
@@ -476,7 +494,7 @@ describe("CharactersPanel", () => {
     screen.getByRole("button", { name: "保存人物" }).click();
 
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林");
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
     expect(screen.getByDisplayValue("林雷改")).toBeTruthy();
   });
@@ -487,7 +505,7 @@ describe("CharactersPanel", () => {
 
     fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "林");
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
 
     screen.getByText("林雷").click();
@@ -498,7 +516,128 @@ describe("CharactersPanel", () => {
     confirm.click();
 
     await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林");
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
+  });
+
+  // ── 分页、全量总数与失败降级 ────────────────────────────────────────────
+
+  it("total 为全量条数：首屏 200 条时侧栏显示 205 人并出现加载更多", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: makeChars(200, "c"),
+      total: 205,
+      limit: 200,
+      offset: 0,
+      truncated: true,
+    });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("c0");
+    expect(screen.getByText("205 人")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
+  });
+
+  it("点击加载更多以已加载条数为 offset 追加，末页后按钮消失", async () => {
+    api.novelCharacterList
+      .mockResolvedValueOnce({
+        characters: makeChars(200, "c"),
+        total: 205,
+        limit: 200,
+        offset: 0,
+        truncated: true,
+      })
+      .mockResolvedValue({
+        characters: makeChars(5, "d"),
+        total: 205,
+        limit: 200,
+        offset: 200,
+        truncated: false,
+      });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("c0");
+    screen.getByRole("button", { name: "加载更多" }).click();
+
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", null, {
+        limit: 200,
+        offset: 200,
+      });
+    });
+    expect(await screen.findByText("d0")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+    expect(screen.getByText("205 人")).toBeTruthy();
+  });
+
+  it("搜索关键词时 offset 归零并携带 query，列表重置", async () => {
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("林雷");
+
+    api.novelCharacterList.mockResolvedValue({
+      characters: [charA],
+      total: 1,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+    });
+    fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
+
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
+    });
+    expect(await screen.findByText("林雷")).toBeTruthy();
+    expect(screen.queryByText("艾米")).toBeNull();
+  });
+
+  it("列表读取失败时不显示 0 人，展示失败文案与重试", async () => {
+    api.novelCharacterList.mockRejectedValueOnce(new Error("读取失败"));
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("读取失败");
+    });
+    expect(screen.queryByText(/0 人/)).toBeNull();
+    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("加载更多失败时保留已加载列表并出现分页重试，重试成功后追加", async () => {
+    api.novelCharacterList
+      .mockResolvedValueOnce({
+        characters: makeChars(2, "c"),
+        total: 4,
+        limit: 200,
+        offset: 0,
+        truncated: true,
+      })
+      .mockRejectedValueOnce(new Error("分页失败"))
+      .mockResolvedValue({
+        characters: makeChars(2, "d"),
+        total: 4,
+        limit: 200,
+        offset: 2,
+        truncated: false,
+      });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findByText("c0");
+    screen.getByRole("button", { name: "加载更多" }).click();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "加载更多失败，重试" })).toBeTruthy();
+    });
+    // 原列表未被清空，total 口径不变。
+    expect(screen.getByText("c0")).toBeTruthy();
+    expect(screen.getByText("c1")).toBeTruthy();
+    expect(screen.getByText("4 人")).toBeTruthy();
+
+    screen.getByRole("button", { name: "加载更多失败，重试" }).click();
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", null, {
+        limit: 200,
+        offset: 2,
+      });
+    });
+    expect(await screen.findByText("d0")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /加载更多/ })).toBeNull();
   });
 });

@@ -46,8 +46,19 @@ function FactionPlaceholder({ text }: { text: string }) {
 }
 
 export function FactionDetailView(props: SettingDetailProps) {
-  const { entry, characters, charactersLoaded, refs, projectId, archived, onNotice, onRefsChange, onEdit } =
-    props;
+  const {
+    entry,
+    characters,
+    charactersLoaded,
+    charactersTotal,
+    charactersTruncated,
+    refs,
+    projectId,
+    archived,
+    onNotice,
+    onRefsChange,
+    onEdit,
+  } = props;
 
   // 成员派生：人物档案未加载/读取失败时 derived=false，成员区必须降级为「暂未提供」。
   const { members, derived } = deriveFactionMembers(entry.name, characters, charactersLoaded);
@@ -55,6 +66,26 @@ export function FactionDetailView(props: SettingDetailProps) {
   const description = entry.description.trim();
   const kindLabel = WORLDVIEW_KIND_LABELS[entry.kind];
   const displayName = entry.name.trim() || "未命名势力";
+
+  /**
+   * 成员计数口径：
+   * - `charactersTotal` 是后端过滤后全量；缺失时降级为已加载条数并标注「已加载」；
+   * - `charactersTruncated === true` 表示还有未加载成员，必须写成「已加载 N / 共 M」，
+   *   不得把当前页条数当全部；
+   * - 未加载（derived=false）返回 null，由调用方写「暂未提供」，不显示 0 人。
+   */
+  function memberCountText(): string | null {
+    if (!derived) return null;
+    const loaded = members.length;
+    if (charactersTruncated === true) {
+      const total = typeof charactersTotal === "number" ? charactersTotal : loaded;
+      return `已加载 ${loaded} / 共 ${total} 人（还有未加载成员）`;
+    }
+    if (typeof charactersTotal === "number" && charactersTotal !== loaded) {
+      return `${charactersTotal} 人（已加载 ${loaded}）`;
+    }
+    return `${loaded} 人`;
+  }
 
   return (
     <div className="novel-faction-layout">
@@ -78,7 +109,7 @@ export function FactionDetailView(props: SettingDetailProps) {
               </span>
               <span className="novel-faction-meta-item">
                 <Users size={12} aria-hidden="true" />
-                核心成员：{derived ? `${members.length} 人` : "暂未提供"}
+                核心成员：{memberCountText() ?? "暂未提供"}
               </span>
               <span className="novel-faction-meta-item">
                 <BookOpen size={12} aria-hidden="true" />
@@ -219,7 +250,7 @@ export function FactionDetailView(props: SettingDetailProps) {
               </span>
               <span className="novel-faction-count-label">相关人物</span>
               <span className="novel-faction-count-value">
-                {derived ? `${members.length} 人` : <FactionPlaceholder text="暂未提供" />}
+                {memberCountText() ?? <FactionPlaceholder text="暂未提供" />}
               </span>
             </div>
             <div className="novel-faction-count-row">

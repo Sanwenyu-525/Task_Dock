@@ -72,6 +72,9 @@ const KIND_STAT_ICONS: Record<WorldviewKind, typeof MapPin> = {
 
 const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
 
+/** 列表单页大小（与服务端 clamp 默认值一致；单页最大 500，这里取默认 200）。 */
+const PAGE_LIMIT = 200;
+
 /**
  * kind 入口语境下对用户显示的名词（地点 / 势力·组织 / 物品·道具 / 规则·能力 / 历史事件）。
  * 世界观设定语境（无 kindContext）一律用「设定」，与既有文案逐字一致。
@@ -117,8 +120,6 @@ export function WorldviewPanel({
   /** 语境名词：地点 / 势力/组织 / 物品 / 规则/能力 / 历史事件；世界观语境为「设定」。 */
   const ctxNoun = fixedKind ? KIND_CONTEXT_NOUN[fixedKind] : "设定";
   const [entries, setEntries] = useState<NovelWorldviewEntry[]>([]);
-  /** 全量条目数（由后端统计，不受类型/关键词筛选影响）。 */
-  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<KindFilter>(fixedKind ?? "all");
@@ -147,6 +148,17 @@ export function WorldviewPanel({
   const [charactersLoaded, setCharactersLoaded] = useState(false);
   const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
   const [relationsLoaded, setRelationsLoaded] = useState(false);
+  /** 人物列表后端全量总数（`novel_character_list.total`）；缺失 = 未提供，不当作已加载条数。 */
+  const [charactersTotal, setCharactersTotal] = useState<number | undefined>(undefined);
+  /** 后端标明人物列表仍有未加载条目（>limit）。 */
+  const [charactersTruncated, setCharactersTruncated] = useState<boolean | undefined>(
+    undefined,
+  );
+  /** 世界观列表分页：下一页 offset、是否仍有未加载条目、过滤后总数（后端口径）。 */
+  const [offset, setOffset] = useState(0);
+  const [entriesTruncated, setEntriesTruncated] = useState(false);
+  const [filteredTotal, setFilteredTotal] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const seqRef = useRef(0);
   const countsSeqRef = useRef(0);
@@ -167,39 +179,68 @@ export function WorldviewPanel({
         projectId,
         effectiveKind === "all" ? null : effectiveKind,
         search.trim() || null,
+        { limit: PAGE_LIMIT, offset: 0 },
       );
       if (token !== seqRef.current) return;
       setEntries(result.entries ?? []);
-      setTotal(typeof result.total === "number" ? result.total : (result.entries ?? []).length);
+      // 侧栏计数用后端过滤后总数 `filteredTotal`；缺失/失败不回退成当前页条数，不显示 0。
+      setFilteredTotal(typeof result.filteredTotal === "number" ? result.filteredTotal : null);
+      setEntriesTruncated(Boolean(result.truncated));
+      setOffset(PAGE_LIMIT);
       setLoadError(null);
     } catch (error) {
       if (token !== seqRef.current) return;
+      setFilteredTotal(null);
       setLoadError(errorText(error));
     } finally {
       if (token === seqRef.current) setLoading(false);
     }
   }, [projectId, kindFilter, search, fixedKind]);
 
+  /** 追加下一页：不清空已有条目；请求被新筛选/新项目作废时由 seqRef 丢弃。 */
+  const loadMoreEntries = useCallback(async () => {
+    const token = ++seqRef.current;
+    setLoadingMore(true);
+    try {
+      const effectiveKind: KindFilter = fixedKind ?? kindFilter;
+      const result = await novelWorldviewList(
+        projectId,
+        effectiveKind === "all" ? null : effectiveKind,
+        search.trim() || null,
+        { limit: PAGE_LIMIT, offset },
+      );
+      if (token !== seqRef.current) return;
+      setEntries((prev) => [...prev, ...(result.entries ?? [])]);
+      setFilteredTotal(typeof result.filteredTotal === "number" ? result.filteredTotal : null);
+      setEntriesTruncated(Boolean(result.truncated));
+      setOffset((prev) => prev + PAGE_LIMIT);
+    } catch (error) {
+      if (token !== seqRef.current) return;
+      setLoadError(errorText(error));
+    } finally {
+      if (token === seqRef.current) setLoadingMore(false);
+    }
+  }, [projectId, kindFilter, search, fixedKind, offset]);
+
   const loadCounts = useCallback(async () => {
     const token = ++countsSeqRef.current;
     try {
       // 顶部统计只看全量，不受左侧类型/关键词筛选影响。
-      const result = await novelWorldviewList(projectId, null, null);
+      const result = await novelWorldviewList(projectId, null, null, { limit: PAGE_LIMIT });
       if (token !== countsSeqRef.current) return;
-      const next = {
-        location: 0,
-        faction: 0,
-        event: 0,
-        item: 0,
-        ability: 0,
-        custom: 0,
-      } satisfies Record<WorldviewKind, number>;
-      for (const entry of result.entries ?? []) {
-        if (entry.kind in next) next[entry.kind] += 1;
+      // 类别计数必须用服务端 SQL GROUP BY 结果 `kindCounts`，禁止前端遍历条目统计。
+      if (result.kindCounts) {
+        setKindCounts({
+          location: result.kindCounts.location,
+          faction: result.kindCounts.faction,
+          event: result.kindCounts.event,
+          item: result.kindCounts.item,
+          ability: result.kindCounts.ability,
+          custom: result.kindCounts.custom,
+        });
       }
-      setKindCounts(next);
       setAllEntries(result.entries ?? []);
-      setTotalAll(typeof result.total === "number" ? result.total : (result.entries ?? []).length);
+      setTotalAll(typeof result.kindCounts?.total === "number" ? result.kindCounts.total : null);
       setCountsError(null);
     } catch (error) {
       if (token !== countsSeqRef.current) return;
@@ -219,8 +260,13 @@ export function WorldviewPanel({
     setAllEntries([]);
     setCharacters([]);
     setCharactersLoaded(false);
+    setCharactersTotal(undefined);
+    setCharactersTruncated(undefined);
     setRelations([]);
     setRelationsLoaded(false);
+    setEntriesTruncated(false);
+    setFilteredTotal(null);
+    setOffset(0);
     return () => {
       countsSeqRef.current += 1;
       seqRef.current += 1;
@@ -242,15 +288,19 @@ export function WorldviewPanel({
    */
   const kindCtxSeqRef = useRef(0);
   const loadKindContextData = useCallback(async () => {
-    if (!inKindContext || fixedKind === null || fixedKind === "location") return;
+    // 地点语境不需要人物/关系；其余语境（含统一世界观页）在分派到势力等需要成员派生的
+    // 视图时加载。读取失败只降级为「暂未提供」，不阻断详情。
+    if (fixedKind === "location") return;
     const token = ++kindCtxSeqRef.current;
     try {
       const [charResult, relResult] = await Promise.all([
-        novelCharacterList(projectId, null),
+        novelCharacterList(projectId, null, { limit: PAGE_LIMIT, offset: 0 }),
         novelCharacterRelationList(projectId, null),
       ]);
       if (token !== kindCtxSeqRef.current) return;
       setCharacters(charResult.characters ?? []);
+      setCharactersTotal(typeof charResult.total === "number" ? charResult.total : undefined);
+      setCharactersTruncated(Boolean(charResult.truncated));
       setCharactersLoaded(true);
       setRelations(relResult.relations ?? []);
       setRelationsLoaded(true);
@@ -258,10 +308,12 @@ export function WorldviewPanel({
       if (token !== kindCtxSeqRef.current) return;
       setCharacters([]);
       setCharactersLoaded(false);
+      setCharactersTotal(undefined);
+      setCharactersTruncated(undefined);
       setRelations([]);
       setRelationsLoaded(false);
     }
-  }, [projectId, inKindContext, fixedKind]);
+  }, [projectId, fixedKind]);
 
   useEffect(() => {
     void loadKindContextData();
@@ -296,10 +348,10 @@ export function WorldviewPanel({
     resetDetail(true);
   }
 
-  // 已选中/正在新建时不依赖列表里是否还能找到该条：筛选掉当前编辑项不应关闭表单。
-  const editorOpen = creating || (inKindContext ? editing : selectedId !== null);
-  // kind 入口语境的只读详情骨架：选中且未在编辑/新建时展示。
-  const kindDetailOpen = inKindContext && selectedId !== null && !creating && !editing;
+  // 选中条目先展示只读详情；点「编辑」才进表单。统一页与 kindContext 入口同一套口径，
+  // 不再出现「选中即进表单」。
+  const detailOpen = selectedId !== null && !creating && !editing;
+  const editorOpen = creating || editing;
 
   const currentEntry = entries.find((entry) => entry.id === selectedId) ?? null;
   // 搜索筛选把当前条目过滤掉时，详情仍按草稿回显，不闪回空态。
@@ -322,16 +374,19 @@ export function WorldviewPanel({
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
 
   /**
-   * kind 入口语境（faction/item/ability/event）的详情入参：只透传真实数据，
-   * 人物/关系快照未就绪时以 `false` 交给视图自行降级为「暂未提供」。
+   * 详情入参：统一页与 kindContext 入口共用同一份组装逻辑。只透传真实数据，
+   * 人物/关系快照未就绪时以 `false` 交给视图自行降级为「暂未提供」；
+   * `charactersTotal / charactersTruncated` 来自人物列表分页响应，缺失 = 未提供。
    */
-  const kindDetailProps: SettingDetailProps | null =
-    kindDetailOpen && detailEntry && fixedKind
+  const detailProps: SettingDetailProps | null =
+    detailOpen && detailEntry
       ? {
           entry: detailEntry,
           entries: allEntries,
           characters,
           charactersLoaded,
+          charactersTotal,
+          charactersTruncated,
           relations,
           relationsLoaded,
           refs: entryRefs,
@@ -342,6 +397,277 @@ export function WorldviewPanel({
           onEdit: () => setEditing(true),
         }
       : null;
+
+  /** 地点三栏只读骨架：复用既有 locationDetail.css 结构，统一页与 locationContext 共用。 */
+  function renderLocationSkeleton() {
+    if (!detailEntry) return null;
+    return (
+      <div className="novel-loc-layout">
+        <div className="novel-loc-main">
+          <header className="novel-loc-head">
+            <span
+              className="novel-avatar-xl novel-row-kind-icon"
+              data-kind={detailEntry.kind}
+              aria-hidden="true"
+            >
+              <MapPin size={20} />
+            </span>
+            <div className="novel-loc-head-id">
+              <div className="novel-loc-title-row">
+                <strong className="novel-loc-title">
+                  {detailEntry.name.trim() || "未命名地点"}
+                </strong>
+                <span className="novel-chip">{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</span>
+              </div>
+              <div className="novel-loc-meta">
+                <span className="novel-loc-meta-item">
+                  <MapPin size={12} aria-hidden="true" />
+                  类型：{WORLDVIEW_KIND_LABELS[detailEntry.kind]}
+                </span>
+                <span className="novel-loc-meta-item">
+                  <BookOpen size={12} aria-hidden="true" />
+                  关联 {entryRefs.length} 章
+                </span>
+              </div>
+            </div>
+            {!archived && (
+              <div className="novel-loc-actions">
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                  编辑
+                </button>
+              </div>
+            )}
+          </header>
+
+          <section className="novel-loc-card" aria-label="地点简介">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">地点简介</h3>
+            </header>
+            {detailEntry.description.trim() ? (
+              <p className="novel-loc-desc">{detailEntry.description.trim()}</p>
+            ) : (
+              <p className="novel-loc-placeholder">暂未提供简介</p>
+            )}
+            <div className="novel-loc-tags">
+              {detailEntry.tags.length > 0 ? (
+                detailEntry.tags.map((tag) => (
+                  <span key={tag} className="novel-chip novel-chip-sm">
+                    {tag}
+                  </span>
+                ))
+              ) : (
+                <span className="novel-loc-placeholder">暂未设置标签</span>
+              )}
+            </div>
+          </section>
+
+          <section className="novel-loc-card" aria-label="基础信息">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">基础信息</h3>
+            </header>
+            <dl className="novel-loc-fields">
+              <div className="novel-loc-field">
+                <dt>正式名称</dt>
+                <dd>{detailEntry.name.trim() || "暂未命名"}</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>类型</dt>
+                <dd>{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>别名</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>所属地区</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>重要性</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>首次出现</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <aside className="novel-loc-rail">
+          <section className="novel-loc-card" aria-label="关联信息">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">关联信息</h3>
+            </header>
+            <dl className="novel-loc-fields">
+              <div className="novel-loc-field">
+                <dt>所属势力</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>相关人物</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>相关事件</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>相关规则</dt>
+                <dd className="novel-loc-placeholder">暂未提供</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="novel-loc-card" aria-label="空间关系">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">空间关系</h3>
+            </header>
+            <p className="novel-loc-placeholder">暂未提供空间关系数据</p>
+          </section>
+
+          <RefSection
+            projectId={projectId}
+            entityType="worldview"
+            entityId={selectedId}
+            disabled={archived}
+            onNotice={onNotice}
+            title="关联章节"
+            onRefsChange={setEntryRefs}
+          />
+        </aside>
+      </div>
+    );
+  }
+
+  /** custom 通用只读块：名称/类型/标签/描述 + 章节引用，另提供编辑入口。 */
+  function renderCustomDetail() {
+    if (!detailEntry) return null;
+    const name = detailEntry.name.trim() || "未命名设定";
+    const description = detailEntry.description.trim();
+    const tags = detailEntry.tags.filter((tag) => tag.trim() !== "");
+    return (
+      <div className="novel-loc-layout">
+        <div className="novel-loc-main">
+          <header className="novel-loc-head">
+            <span
+              className="novel-avatar-xl novel-row-kind-icon"
+              data-kind={detailEntry.kind}
+              aria-hidden="true"
+            >
+              <Box size={20} />
+            </span>
+            <div className="novel-loc-head-id">
+              <div className="novel-loc-title-row">
+                <strong className="novel-loc-title">{name}</strong>
+                <span className="novel-chip">{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</span>
+              </div>
+              <div className="novel-loc-meta">
+                <span className="novel-loc-meta-item">
+                  类型：{WORLDVIEW_KIND_LABELS[detailEntry.kind]}
+                </span>
+                <span className="novel-loc-meta-item">
+                  <BookOpen size={12} aria-hidden="true" />
+                  关联 {entryRefs.length} 章
+                </span>
+              </div>
+            </div>
+            {!archived && (
+              <div className="novel-loc-actions">
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                  编辑
+                </button>
+              </div>
+            )}
+          </header>
+
+          <section className="novel-loc-card" aria-label="设定简介">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">设定简介</h3>
+            </header>
+            {description ? (
+              <p className="novel-loc-desc">{description}</p>
+            ) : (
+              <p className="novel-loc-placeholder">暂未提供简介</p>
+            )}
+            <div className="novel-loc-tags">
+              {tags.length > 0 ? (
+                tags.map((tag) => (
+                  <span key={tag} className="novel-chip novel-chip-sm">
+                    {tag}
+                  </span>
+                ))
+              ) : (
+                <span className="novel-loc-placeholder">暂未设置标签</span>
+              )}
+            </div>
+          </section>
+
+          <section className="novel-loc-card" aria-label="基础信息">
+            <header className="novel-loc-card-head">
+              <h3 className="novel-loc-card-title">基础信息</h3>
+            </header>
+            <dl className="novel-loc-fields">
+              <div className="novel-loc-field">
+                <dt>正式名称</dt>
+                <dd>{name}</dd>
+              </div>
+              <div className="novel-loc-field">
+                <dt>类型</dt>
+                <dd>{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <aside className="novel-loc-rail">
+          <RefSection
+            projectId={projectId}
+            entityType="worldview"
+            entityId={selectedId}
+            disabled={archived}
+            onNotice={onNotice}
+            title="关联章节"
+            onRefsChange={setEntryRefs}
+          />
+        </aside>
+      </div>
+    );
+  }
+
+  /**
+   * 共用分派：按 `entry.kind` 路由到对应只读详情。统一页（无 kindContext）与旧
+   * kindContext / locationContext 入口走同一份映射，避免两套分派逻辑分叉。
+   */
+  function renderDetailBody() {
+    if (!detailProps || !detailEntry) return null;
+    switch (detailEntry.kind) {
+      case "faction":
+        return <FactionDetailView {...detailProps} />;
+      case "item":
+        return <ItemDetailView {...detailProps} />;
+      case "ability":
+        return <AbilityDetailView {...detailProps} />;
+      case "event":
+        return <EventDetailView {...detailProps} />;
+      case "location":
+        return renderLocationSkeleton();
+      case "custom":
+        return renderCustomDetail();
+      default:
+        return null;
+    }
+  }
 
   // 列表五态：过滤（搜索或类型）生效时的空结果不能判定为「整个集合为空」。
   // 已有数据时保持列表可见（保存后刷新不闪回空态），失败提示由上方 LoadError 承担。
@@ -472,7 +798,11 @@ export function WorldviewPanel({
               <span className="novel-eyebrow">{ctxNoun}</span>
               <strong>{inKindContext ? `${ctxNoun}管理` : "世界观"}</strong>
               <span className="novel-count">
-                {filtering ? `筛选 ${entries.length} / 共 ${total} 条` : `共 ${total} 条`}
+                {loadError
+                  ? "暂未提供"
+                  : filtering
+                    ? `筛选 ${entries.length} / 共 ${filteredTotal ?? "暂未提供"} 条`
+                    : `共 ${filteredTotal ?? "暂未提供"} 条`}
               </span>
             </div>
             <div className="novel-toolbar">
@@ -542,6 +872,16 @@ export function WorldviewPanel({
           ))}
             </ul>
             )}
+            {listState === "ready" && entriesTruncated && (
+              <button
+                type="button"
+                className="novel-btn-ghost"
+                disabled={loadingMore}
+                onClick={() => void loadMoreEntries()}
+              >
+                {loadingMore ? "加载中…" : "加载更多"}
+              </button>
+            )}
             {listState === "empty" && (
               <div className="novel-empty-guide">
                 <p className="novel-empty-guide-title">
@@ -586,13 +926,13 @@ export function WorldviewPanel({
         <div className="novel-detail novel-wvo-detail" ref={detailRef}>
         {archived && <ArchivedBanner />}
 
-        {!editorOpen && !kindDetailOpen && listState === "error" && (
+        {!editorOpen && !detailOpen && listState === "error" && (
           <p className="novel-empty-note is-error">
             {inKindContext ? `${ctxNoun}列表读取失败，请在左侧重试。` : "设定列表读取失败，请在左侧重试。"}
           </p>
         )}
 
-        {!editorOpen && !kindDetailOpen && listState === "empty" && (
+        {!editorOpen && !detailOpen && listState === "empty" && (
           <p className="novel-empty-note">
             {inKindContext
               ? `还没有${ctxNoun}。创建后会在这里显示${ctxNoun}简介与关联章节。`
@@ -600,7 +940,7 @@ export function WorldviewPanel({
           </p>
         )}
 
-        {!editorOpen && !kindDetailOpen && listState === "filtered" && (
+        {!editorOpen && !detailOpen && listState === "filtered" && (
           <p className="novel-empty-note">
             {inKindContext
               ? `当前筛选没有匹配的${ctxNoun}，清空搜索后可从左侧选择查看。`
@@ -608,7 +948,7 @@ export function WorldviewPanel({
           </p>
         )}
 
-        {!editorOpen && !kindDetailOpen && listState === "ready" && (
+        {!editorOpen && !detailOpen && listState === "ready" && (
           <EmptyState
             className="novel-empty-detail"
             icon={<Compass size={18} />}
@@ -621,152 +961,8 @@ export function WorldviewPanel({
           />
         )}
 
-        {kindDetailOpen && detailEntry && fixedKind === "location" && (
-          <div className="novel-loc-layout">
-            <div className="novel-loc-main">
-              <header className="novel-loc-head">
-                <span
-                  className="novel-avatar-xl novel-row-kind-icon"
-                  data-kind={detailEntry.kind}
-                  aria-hidden="true"
-                >
-                  <MapPin size={20} />
-                </span>
-                <div className="novel-loc-head-id">
-                  <div className="novel-loc-title-row">
-                    <strong className="novel-loc-title">{detailEntry.name.trim() || "未命名地点"}</strong>
-                    <span className="novel-chip">{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</span>
-                  </div>
-                  <div className="novel-loc-meta">
-                    <span className="novel-loc-meta-item">
-                      <MapPin size={12} aria-hidden="true" />
-                      类型：{WORLDVIEW_KIND_LABELS[detailEntry.kind]}
-                    </span>
-                    <span className="novel-loc-meta-item">
-                      <BookOpen size={12} aria-hidden="true" />
-                      关联 {entryRefs.length} 章
-                    </span>
-                  </div>
-                </div>
-                {!archived && (
-                  <div className="novel-loc-actions">
-                    <button
-                      type="button"
-                      className="novel-btn-ghost"
-                      onClick={() => setEditing(true)}
-                    >
-                      <Pencil size={13} aria-hidden="true" />
-                      编辑
-                    </button>
-                  </div>
-                )}
-              </header>
-
-              <section className="novel-loc-card" aria-label="地点简介">
-                <header className="novel-loc-card-head">
-                  <h3 className="novel-loc-card-title">地点简介</h3>
-                </header>
-                {detailEntry.description.trim() ? (
-                  <p className="novel-loc-desc">{detailEntry.description.trim()}</p>
-                ) : (
-                  <p className="novel-loc-placeholder">暂未提供简介</p>
-                )}
-                <div className="novel-loc-tags">
-                  {detailEntry.tags.length > 0 ? (
-                    detailEntry.tags.map((tag) => (
-                      <span key={tag} className="novel-chip novel-chip-sm">
-                        {tag}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="novel-loc-placeholder">暂未设置标签</span>
-                  )}
-                </div>
-              </section>
-
-              <section className="novel-loc-card" aria-label="基础信息">
-                <header className="novel-loc-card-head">
-                  <h3 className="novel-loc-card-title">基础信息</h3>
-                </header>
-                <dl className="novel-loc-fields">
-                  <div className="novel-loc-field">
-                    <dt>正式名称</dt>
-                    <dd>{detailEntry.name.trim() || "暂未命名"}</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>类型</dt>
-                    <dd>{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>别名</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>所属地区</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>重要性</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>首次出现</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                </dl>
-              </section>
-            </div>
-
-            <aside className="novel-loc-rail">
-              <section className="novel-loc-card" aria-label="关联信息">
-                <header className="novel-loc-card-head">
-                  <h3 className="novel-loc-card-title">关联信息</h3>
-                </header>
-                <dl className="novel-loc-fields">
-                  <div className="novel-loc-field">
-                    <dt>所属势力</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>相关人物</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>相关事件</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                  <div className="novel-loc-field">
-                    <dt>相关规则</dt>
-                    <dd className="novel-loc-placeholder">暂未提供</dd>
-                  </div>
-                </dl>
-              </section>
-
-              <section className="novel-loc-card" aria-label="空间关系">
-                <header className="novel-loc-card-head">
-                  <h3 className="novel-loc-card-title">空间关系</h3>
-                </header>
-                <p className="novel-loc-placeholder">暂未提供空间关系数据</p>
-              </section>
-
-              <RefSection
-                projectId={projectId}
-                entityType="worldview"
-                entityId={selectedId}
-                disabled={archived}
-                onNotice={onNotice}
-                title="关联章节"
-                onRefsChange={setEntryRefs}
-              />
-            </aside>
-          </div>
-        )}
-
-        {/* kind 入口语境：按 kind 分派只读详情视图（location 走上方的既有三栏骨架）。 */}
-        {kindDetailProps && fixedKind === "faction" && <FactionDetailView {...kindDetailProps} />}
-        {kindDetailProps && fixedKind === "item" && <ItemDetailView {...kindDetailProps} />}
-        {kindDetailProps && fixedKind === "ability" && <AbilityDetailView {...kindDetailProps} />}
-        {kindDetailProps && fixedKind === "event" && <EventDetailView {...kindDetailProps} />}
+        {/* 统一页与 kindContext 入口共用同一套 kind → 只读详情分派。 */}
+        {renderDetailBody()}
 
         {editorOpen && (
           <>

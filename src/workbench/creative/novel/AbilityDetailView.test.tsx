@@ -47,6 +47,12 @@ function makeRef(
     appearanceType: "",
     note: "",
     createdAt: NOW,
+    volumeId: "v1",
+    volumeSortOrder: 0,
+    chapterSortOrder: 0,
+    chapterCreatedAt: NOW,
+    volumeCreatedAt: NOW,
+    chapterExists: true,
     ...over,
     id,
     chapterId,
@@ -125,9 +131,9 @@ describe("AbilityDetailView 字段回显", () => {
 describe("refs 出场口径", () => {
   it("同一章多条引用只算一章，首次出现取次序最早一章", () => {
     const refs = [
-      makeRef("r1", "c1", "新的思路", 0, { note: "首次建立" }),
-      makeRef("r2", "c1", "新的思路", 1),
-      makeRef("r3", "c2", "战术试验", 2),
+      makeRef("r1", "c1", "新的思路", 0, { chapterSortOrder: 0, note: "首次建立" }),
+      makeRef("r2", "c1", "新的思路", 1, { chapterSortOrder: 0 }),
+      makeRef("r3", "c2", "战术试验", 2, { chapterSortOrder: 1 }),
     ];
     const { container } = render(<AbilityDetailView {...makeProps({ refs })} />);
 
@@ -228,5 +234,27 @@ describe("空态", () => {
 
     expect(screen.getByText("暂未提供简介")).toBeTruthy();
     expect(screen.getByText("暂未设置标签")).toBeTruthy();
+  });
+});
+
+describe("AbilityDetailView · 全书顺序口径（P1-A 根因修复）", () => {
+  it("refs 数组倒序时仍按章节顺序取首次出现", () => {
+    const refs = [
+      makeRef("r3", "c2", "战术试验", 2, { chapterSortOrder: 2 }),
+      makeRef("r1", "c1", "新的思路", 0, { chapterSortOrder: 1 }),
+    ];
+    const { container } = render(<AbilityDetailView {...makeProps({ refs })} />);
+
+    expect(fieldValue(container, "首次出现")).toBe("正篇 / 新的思路");
+  });
+
+  it("章节已删/悬空时首次出现写暂未提供，不猜位置且不崩溃", () => {
+    const refs = [
+      makeRef("r1", "c1", "新的思路", 0, { chapterSortOrder: 1, chapterExists: true }),
+      makeRef("r2", "c2", "战术试验", 2, { chapterSortOrder: 2, chapterExists: false }),
+    ];
+    const { container } = render(<AbilityDetailView {...makeProps({ refs })} />);
+
+    expect(fieldValue(container, "首次出现")).toBe("暂未提供");
   });
 });

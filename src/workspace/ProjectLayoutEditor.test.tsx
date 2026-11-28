@@ -59,7 +59,7 @@ describe("ProjectLayoutEditor", () => {
     expect((screen.getByRole("button", { name: "保存布局" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("小说：分组展示概览/正文/修订与审校/设定/推进/项目设置，隐藏人物后回退到世界观", async () => {
+  it("小说：分组展示概览/正文/修订与审校/人物与世界观/推进/项目设置，隐藏人物后回退到世界观资料", async () => {
     const onSave = vi.fn(async (_layout: WorkspaceLayoutConfig) => "ok" as const);
     render(
       <ProjectLayoutEditor
@@ -72,7 +72,7 @@ describe("ProjectLayoutEditor", () => {
       />,
     );
 
-    for (const label of ["概览", "正文", "修订与审校", "设定", "推进", "项目设置"]) {
+    for (const label of ["概览", "正文", "修订与审校", "人物与世界观", "推进", "项目设置"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     // 一级分组的上移按钮存在；概览分组固定（按钮禁用）
@@ -85,7 +85,7 @@ describe("ProjectLayoutEditor", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const layout = onSave.mock.calls[0][0];
     expect(layout.hiddenModules).toEqual(["characters", "characterArcs"]);
-    // 设定组仍保留世界观，当前模块不被踢回概览
+    // 人物与世界观组仍保留 worldview，当前模块不被踢回概览
     expect(layout.activeModule).toBe("worldview");
   });
 
@@ -127,14 +127,13 @@ describe("ProjectLayoutEditor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "隐藏 人物" }));
     fireEvent.click(screen.getByRole("button", { name: "隐藏 弧光" }));
-    fireEvent.click(screen.getByRole("button", { name: "隐藏 世界观" }));
-    fireEvent.click(screen.getByRole("button", { name: "隐藏 地点" }));
-    for (const label of ["势力/组织", "物品/道具", "规则/能力", "历史事件", "关系总览"]) {
-      fireEvent.click(screen.getByRole("button", { name: `隐藏 ${label}` }));
-    }
+    // 2026-11-28：五个旧设定入口已并入 worldview，「隐藏 世界观资料 / 关系图谱」即整组隐藏。
+    fireEvent.click(screen.getByRole("button", { name: "隐藏 世界观资料" }));
+    fireEvent.click(screen.getByRole("button", { name: "隐藏 关系图谱" }));
     fireEvent.click(screen.getByRole("button", { name: "保存布局" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0].activeModule).toBe("overview");
   });
 });
+

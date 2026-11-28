@@ -7,9 +7,9 @@
 //! ## 数据诚实口径（硬规则）
 //! - 真实可用：`entry.name / description / tags / kind`、`refs`（章节引用）。
 //! - 可核对派生：
-//!   - 「首次出现」= refs 中按 `sortOrder`（次序相同再按章标题）最早的一条；
-//!     refs 为空时写「暂未提供」，不猜章节。
-//!   - 「出场记录」= refs 按章节去重分组后的章节行；章数用 `countRefChapters(refs)`，
+//!   - 「首次出现」= `firstRef(refs)`（全书序：卷序 → 章序 → 创建时间 → id；
+//!     顺序不可判定时返回 null，写「暂未提供」，不猜章节）。
+//!   - 「出场记录」= `orderedChapterList(refs)` 的章节行；章数用 `countRefChapters(refs)`，
 //!     同一章多条引用只算一章；refs 为空时不显示「0 章」。
 //!   - 「类型」= `entry.kind` 的中文标签。
 //! - 本地无字段（别名、当前状态、重要程度星级、持有与流转、状态变化时间轴、核心意义、
@@ -19,52 +19,14 @@
 import { Package } from "lucide-react";
 import { RefSection } from "./RefSection";
 import { refChapterLabel } from "./chapterLabels";
-import { countRefChapters, type SettingDetailProps } from "./settingDetailProps";
-import { WORLDVIEW_KIND_LABELS, type NovelEntityRef } from "./types";
+import {
+  countRefChapters,
+  firstRef,
+  orderedChapterList,
+  type SettingDetailProps,
+} from "./settingDetailProps";
+import { WORLDVIEW_KIND_LABELS } from "./types";
 import "./itemDetail.css";
-
-/** 按章节去重后的一条出场记录。 */
-interface ChapterGroup {
-  key: string;
-  chapterId: string;
-  chapterTitle: string;
-  volumeTitle: string;
-  note: string;
-  sortOrder: number;
-}
-
-/** refs 按章节去重分组；组内取最早 `sortOrder` 作为组次序，备注保留第一条非空备注。 */
-function groupRefsByChapter(refs: readonly NovelEntityRef[]): ChapterGroup[] {
-  const map = new Map<string, ChapterGroup>();
-  for (const ref of refs) {
-    const key = ref.chapterId || `${ref.volumeTitle}::${ref.chapterTitle}`;
-    const existing = map.get(key);
-    if (existing) {
-      if (!existing.note && ref.note) existing.note = ref.note;
-      if (ref.sortOrder < existing.sortOrder) existing.sortOrder = ref.sortOrder;
-    } else {
-      map.set(key, {
-        key,
-        chapterId: ref.chapterId,
-        chapterTitle: ref.chapterTitle,
-        volumeTitle: ref.volumeTitle,
-        note: ref.note,
-        sortOrder: ref.sortOrder,
-      });
-    }
-  }
-  return [...map.values()].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.chapterTitle.localeCompare(b.chapterTitle),
-  );
-}
-
-/** refs 中次序最早的一条；无可判定顺序时返回 null（视图写「暂未提供」）。 */
-function firstRef(refs: readonly NovelEntityRef[]): NovelEntityRef | null {
-  if (refs.length === 0) return null;
-  return [...refs].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.chapterTitle.localeCompare(b.chapterTitle),
-  )[0];
-}
 
 /** 关联设定计数格：本地未维护条目间关联字段，四类全部占位。 */
 const RELATED_CELLS = ["相关人物", "相关事件", "相关地点", "相关规则/能力"] as const;
@@ -78,7 +40,7 @@ export function ItemDetailView(props: SettingDetailProps) {
   const tags = entry.tags.filter((tag) => tag.trim() !== "");
 
   const chapterCount = countRefChapters(refs);
-  const chapters = groupRefsByChapter(refs);
+  const chapters = orderedChapterList(refs);
   const first = firstRef(refs);
   const hasRefs = refs.length > 0;
 
@@ -239,7 +201,7 @@ export function ItemDetailView(props: SettingDetailProps) {
             <ul className="novel-item-chapter-list">
               {chapters.map((chapter) => (
                 <li key={chapter.key} className="novel-item-chapter-row">
-                  <span className="novel-item-chapter-title">{refChapterLabel(chapter)}</span>
+                  <span className="novel-item-chapter-title">{chapter.label}</span>
                   {chapter.note ? (
                     <span className="novel-item-chapter-note">{chapter.note}</span>
                   ) : null}

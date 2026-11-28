@@ -406,4 +406,123 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     await waitFor(() => expect(screen.queryByText(/345,678/)).toBeNull());
     expect(screen.getAllByText(/1,000/).length).toBeGreaterThan(0);
   });
+
+  it("最近编辑按 updated 倒序取小批量人物 / 世界观候选（order=updated, limit=20）", async () => {
+    render(
+      <NovelOverviewSummary projectId="p1" projectName="最后一种打法" archived={false} onOpenManuscript={vi.fn()} />,
+    );
+    await screen.findByText("《最后一种打法》");
+
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, {
+        order: "updated",
+        limit: 20,
+      });
+      expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", null, null, {
+        order: "updated",
+        limit: 20,
+      });
+    });
+  });
+
+  it("晚创建但最近修改的人物 / 世界观条目能进入最近编辑（不被最早创建的前 200 条挡住）", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: [
+        {
+          id: "c-late",
+          projectId: "p1",
+          name: "沈星",
+          aliases: "",
+          intro: "后来加入的队员",
+          appearance: "",
+          background: "",
+          motivation: "",
+          faction: "",
+          status: "active",
+          notes: "",
+          tags: [],
+          sortOrder: 99,
+          createdAt: "2026-11-26T09:00:00+08:00",
+          updatedAt: "2026-11-27T22:40:00+08:00",
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [
+        {
+          id: "w-late",
+          projectId: "p1",
+          kind: "location",
+          name: "旧体育馆",
+          description: "",
+          tags: [],
+          sortOrder: 99,
+          createdAt: "2026-11-26T09:00:00+08:00",
+          updatedAt: "2026-11-27T22:50:00+08:00",
+        },
+      ],
+      total: 1,
+      filteredTotal: 1,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+      kindCounts: { total: 1, location: 1, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+    });
+
+    render(
+      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
+    );
+
+    const activity = screen.getByLabelText("最近编辑");
+    expect(await within(activity).findByText("人物：沈星")).toBeTruthy();
+    expect(await within(activity).findByText("世界观：旧体育馆")).toBeTruthy();
+  });
+
+  it("人物 / 世界观正常返回空不算读取失败，不显示部分缺失警告", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+      kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+    });
+
+    render(
+      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
+    );
+    await screen.findByText(/345,678/);
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalled());
+
+    expect(screen.queryByText(/部分资料未读取/)).toBeNull();
+  });
+
+  it("人物档案读取失败时标注部分缺失、不显示 0 条，章节记录仍正常", async () => {
+    api.novelCharacterList.mockRejectedValueOnce(new Error("人物表读取失败"));
+    render(
+      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
+    );
+    await screen.findByText(/345,678/);
+
+    const activity = screen.getByLabelText("最近编辑");
+    // 章节快照记录不受人物源失败影响。
+    expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
+    await waitFor(() =>
+      expect(within(activity).getByText(/部分资料未读取（人物档案）/)).toBeTruthy(),
+    );
+    // 失败不得被渲染成「0 条」之类的假总数。
+    expect(within(activity).queryByText(/0 条/)).toBeNull();
+  });
 });

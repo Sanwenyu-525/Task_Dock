@@ -203,8 +203,22 @@ const MAX_RELATION_DESC_CHARS: usize = 1000;
 const MAX_REF_NOTE_CHARS: usize = 500;
 const MAX_TAGS: usize = 20;
 const MAX_TAG_CHARS: usize = 40;
-/// 列表限量：禁止把整本书的人物/设定全量读进内存。
-const LIST_LIMIT: i64 = 200;
+/// 列表默认单页条数：前端未传 `limit` 时的口径。
+const DEFAULT_LIST_LIMIT: u32 = 200;
+/// 单页最大条数：超过则 clamp 到该值，避免一次把整本书读进内存。
+const MAX_LIST_LIMIT: u32 = 500;
+
+/// 归一化分页窗口：`None` → 默认 200；`0` → 只取统计、不取条目；
+/// 其余值 clamp 到 1..=500；`offset` 缺省为 0。超界 offset 由 SQL 自然返回空行集，不报错。
+fn normalize_list_window(limit: Option<u32>, offset: Option<u32>) -> (u32, u32) {
+    let limit = match limit {
+        Some(0) => 0,
+        Some(value) => value.clamp(1, MAX_LIST_LIMIT),
+        None => DEFAULT_LIST_LIMIT,
+    };
+    let offset = offset.unwrap_or(0);
+    (limit, offset)
+}
 
 // ── 返回模型 ─────────────────────────────────────────────────────────
 
@@ -274,15 +288,36 @@ pub struct NovelEntityRef {
     pub volume_title: String,
     /// 人物出现类型；世界观引用为空串。
     pub appearance_type: String,
+    /// 章节内资料顺序（章节 + entity_type 分组内）；语义见 `next_ref_sort_order`，
+    /// 与下面的章节/卷顺序事实互不替代。
     pub sort_order: i64,
     pub note: String,
     pub created_at: String,
+    /// 所属卷 ID；未分卷为 `None`。
+    pub volume_id: Option<String>,
+    /// 卷内顺序；未分卷为 `None`。
+    pub volume_sort_order: Option<i64>,
+    /// 卷创建时间；未分卷为 `None`。
+    pub volume_created_at: Option<String>,
+    /// 章节内顺序；章节被删/失效引用时为 `None`。
+    pub chapter_sort_order: Option<i64>,
+    /// 章节创建时间；章节被删/失效引用时为 `None`。
+    pub chapter_created_at: Option<String>,
+    /// 引用指向的章节是否仍然存在；章节被删/失效引用时为 `false`，不猜测补值。
+    pub chapter_exists: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharactersList {
     pub characters: Vec<NovelCharacter>,
+    /// 过滤后命中总数（分页前的条数）。
+    pub total: u32,
+    /// 本页实际采用的单页条数（已 clamp；`0` 表示只取统计）。
+    pub limit: u32,
+    pub offset: u32,
+    /// 是否还有下一页：`offset + 本页条数 < total`。
+    pub truncated: bool,
 }
 
 /// 最近编辑的一章（概览卡片的「继续写作」入口）。
@@ -343,13 +378,35 @@ pub struct NovelRelationSaved {
     pub relation: NovelCharacterRelation,
 }
 
+/// 世界观各类型条目计数（服务端 `GROUP BY kind` 聚合，整项目口径，不随关键词筛选变化）。
+/// `includeKindCounts = false` 时返回零值结构，前端不需要判空。
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelWorldviewKindCounts {
+    pub total: i64,
+    pub location: i64,
+    pub faction: i64,
+    pub item: i64,
+    pub ability: i64,
+    pub event: i64,
+    pub custom: i64,
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelWorldviewList {
     pub entries: Vec<NovelWorldviewEntry>,
-    /// 该项目全部设定条目数（忽略类型/关键词筛选）。
-    /// 列表页要同时显示「全量」与「筛选结果」，不能把筛选后的条数当成总数。
+    /// 该项目全部设定条目数（忽略类型/关键词筛选）—— 旧 `total` 语义，保持不变。
     pub total: i64,
+    /// 经 kind/关键词过滤后的命中总数（分页前的条数）。
+    pub filtered_total: i64,
+    /// 本页实际采用的单页条数（已 clamp；`0` 表示只取统计）。
+    pub limit: u32,
+    pub offset: u32,
+    /// 是否还有下一页：`offset + 本页条数 < filteredTotal`。
+    pub truncated: bool,
+    /// 各类型计数；`includeKindCounts = false` 时为零值结构。
+    pub kind_counts: NovelWorldviewKindCounts,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -553,16 +610,60 @@ fn like_pattern(raw: &str) -> String {
 }
 
 
+/// 人物列表「最近编辑」排序：`updated_at` 倒序；缺更新时间时由 `created_at DESC, id` 兜底稳定排序。
+const CHARACTER_UPDATED_ORDER: &str = "ORDER BY updated_at DESC, created_at DESC, id";
+
+/// 解析列表排序口径：`"updated"` 走最近编辑倒序，其余（含空串/未知值）回退手工顺序。
+fn resolve_list_order(order: Option<&str>, manual: &'static str, updated: &'static str) -> &'static str {
+    match order.map(str::trim).filter(|value| !value.is_empty()) {
+        Some("updated") => updated,
+        _ => manual,
+    }
+}
+
 pub fn novel_character_list_impl(
     db: &Db,
     project_id: &str,
     query: Option<&str>,
-) -> AppResult<Vec<NovelCharacter>> {
+    faction: Option<&str>,
+    order: Option<&str>,
+    window: (u32, u32),
+) -> AppResult<NovelCharactersList> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
-        let (sql, values) = novel_character_query(project_id, query);
-        novel_list_rows(conn, &format!("{sql} {NOVEL_MASTER_LIST_ORDER} LIMIT {LIST_LIMIT}"), &values, row_to_character)
+        let (limit, offset) = normalize_list_window(Some(window.0), Some(window.1));
+        let window = (limit, offset);
+        let (sql, values) = novel_character_query(project_id, query, faction);
+        let order_sql = resolve_list_order(order, NOVEL_MASTER_LIST_ORDER, CHARACTER_UPDATED_ORDER);
+        let (characters, total) =
+            novel_list_page(conn, &sql, order_sql, &values, window, row_to_character)?;
+        let truncated = (offset + characters.len() as u32) < total;
+        Ok(NovelCharactersList {
+            characters,
+            total,
+            limit,
+            offset,
+            truncated,
+        })
     })
+}
+
+/// 旧签名兼容入口：默认窗口、不过滤 faction、manual 排序，仅返回条目向量。
+/// 新代码请走 [`novel_character_list_impl`] 的分页口径。
+pub fn novel_character_list_vec_impl(
+    db: &Db,
+    project_id: &str,
+    query: Option<&str>,
+) -> AppResult<Vec<NovelCharacter>> {
+    Ok(novel_character_list_impl(
+        db,
+        project_id,
+        query,
+        None,
+        None,
+        (DEFAULT_LIST_LIMIT, 0),
+    )?
+    .characters)
 }
 
 const NOVEL_MASTER_LIST_ORDER: &str = "ORDER BY sort_order, created_at, id";
@@ -601,12 +702,25 @@ fn novel_list_page<T>(
     Ok((rows, total))
 }
 
-fn novel_character_query(project_id: &str, query: Option<&str>) -> (String, Vec<String>) {
+fn novel_character_query(
+    project_id: &str,
+    query: Option<&str>,
+    faction: Option<&str>,
+) -> (String, Vec<String>) {
     let mut sql = format!("{CHARACTER_SELECT} WHERE project_id = ?1");
     let mut values = vec![project_id.to_string()];
+    // 阵营/组织精确相等匹配（`=`，非 LIKE）；trim 后为空串视为不过滤。
+    if let Some(faction) = faction.map(str::trim).filter(|value| !value.is_empty()) {
+        values.push(faction.to_string());
+        let idx = values.len();
+        sql.push_str(&format!(" AND faction = ?{idx}"));
+    }
     if let Some(keyword) = query.map(str::trim).filter(|value| !value.is_empty()) {
         values.push(like_pattern(keyword));
-        sql.push_str(" AND (name LIKE ?2 ESCAPE '\\' OR aliases LIKE ?2 ESCAPE '\\' OR tags LIKE ?2 ESCAPE '\\')");
+        let idx = values.len();
+        sql.push_str(&format!(
+            " AND (name LIKE ?{idx} ESCAPE '\\' OR aliases LIKE ?{idx} ESCAPE '\\' OR tags LIKE ?{idx} ESCAPE '\\')"
+        ));
     }
     (sql, values)
 }
@@ -617,7 +731,7 @@ pub(crate) fn novel_character_list_page_in_conn(
     query: Option<&str>,
     window: (u32, u32),
 ) -> AppResult<(Vec<NovelCharacter>, u32)> {
-    let (sql, values) = novel_character_query(project_id, query);
+    let (sql, values) = novel_character_query(project_id, query, None);
     novel_list_page(conn, &sql, NOVEL_MASTER_LIST_ORDER, &values, window, row_to_character)
 }
 
@@ -978,17 +1092,104 @@ const WORLDVIEW_SELECT: &str = "
     FROM novel_worldview_entries";
 
 
+/// 世界观列表「最近编辑」排序：`updated_at` 倒序；缺更新时间时由 `created_at DESC, id` 兜底稳定排序。
+const WORLDVIEW_UPDATED_ORDER: &str = "ORDER BY updated_at DESC, created_at DESC, id";
+
+/// 服务端 `GROUP BY kind` 聚合各类型计数（整项目口径，不随 kind/query 筛选变化）。
+fn load_worldview_kind_counts(
+    conn: &Connection,
+    project_id: &str,
+) -> AppResult<NovelWorldviewKindCounts> {
+    let mut counts = NovelWorldviewKindCounts::default();
+    let mut stmt = conn.prepare(
+        "SELECT kind, COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1 GROUP BY kind",
+    )?;
+    let rows = stmt.query_map(params![project_id], |row| {
+        let kind: String = row.get(0)?;
+        let count: i64 = row.get(1)?;
+        Ok((kind, count))
+    })?;
+    for row in rows {
+        let (kind, count) = row?;
+        match kind.as_str() {
+            "location" => counts.location = count,
+            "faction" => counts.faction = count,
+            "item" => counts.item = count,
+            "ability" => counts.ability = count,
+            "event" => counts.event = count,
+            "custom" => counts.custom = count,
+            _ => {}
+        }
+    }
+    // 全量以独立 COUNT 为准，避免历史脏类型被漏算。
+    counts.total = conn.query_row(
+        "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
+        params![project_id],
+        |row| row.get(0),
+    )?;
+    Ok(counts)
+}
+
 pub fn novel_worldview_list_impl(
     db: &Db,
     project_id: &str,
     kind: Option<&str>,
     query: Option<&str>,
-) -> AppResult<Vec<NovelWorldviewEntry>> {
+    order: Option<&str>,
+    include_kind_counts: bool,
+    window: (u32, u32),
+) -> AppResult<NovelWorldviewList> {
     db.with_read(|conn| {
         ensure_novel_project(conn, project_id, false)?;
+        let (limit, offset) = normalize_list_window(Some(window.0), Some(window.1));
+        let window = (limit, offset);
         let (sql, values) = novel_worldview_query(project_id, kind, query)?;
-        novel_list_rows(conn, &format!("{sql} {NOVEL_MASTER_LIST_ORDER} LIMIT {LIST_LIMIT}"), &values, row_to_worldview)
+        let order_sql = resolve_list_order(order, NOVEL_MASTER_LIST_ORDER, WORLDVIEW_UPDATED_ORDER);
+        let (entries, filtered_total) =
+            novel_list_page(conn, &sql, order_sql, &values, window, row_to_worldview)?;
+        // 旧 `total` 语义：全项目设定总量，忽略 kind/query 筛选，保持不变；
+        // 过滤后的命中数放在 `filtered_total`。
+        let total: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
+            params![project_id],
+            |row| row.get(0),
+        )?;
+        let kind_counts = if include_kind_counts {
+            load_worldview_kind_counts(conn, project_id)?
+        } else {
+            NovelWorldviewKindCounts::default()
+        };
+        let truncated = (offset + entries.len() as u32) < filtered_total;
+        Ok(NovelWorldviewList {
+            entries,
+            total,
+            filtered_total: filtered_total as i64,
+            limit,
+            offset,
+            truncated,
+            kind_counts,
+        })
     })
+}
+
+/// 旧签名兼容入口：默认窗口、manual 排序、不返回 kindCounts，仅返回条目向量。
+/// 新代码请走 [`novel_worldview_list_impl`] 的分页口径。
+pub fn novel_worldview_list_vec_impl(
+    db: &Db,
+    project_id: &str,
+    kind: Option<&str>,
+    query: Option<&str>,
+) -> AppResult<Vec<NovelWorldviewEntry>> {
+    Ok(novel_worldview_list_impl(
+        db,
+        project_id,
+        kind,
+        query,
+        None,
+        false,
+        (DEFAULT_LIST_LIMIT, 0),
+    )?
+    .entries)
 }
 
 fn novel_worldview_query(
@@ -1172,6 +1373,12 @@ fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
         sort_order: row.get("sort_order")?,
         note: row.get("note")?,
         created_at: row.get("created_at")?,
+        volume_id: row.get("volume_id")?,
+        volume_sort_order: row.get("volume_sort_order")?,
+        chapter_sort_order: row.get("chapter_sort_order")?,
+        chapter_created_at: row.get("chapter_created_at")?,
+        volume_created_at: row.get("volume_created_at")?,
+        chapter_exists: row.get::<_, i64>("chapter_exists")? != 0,
     })
 }
 
@@ -1180,6 +1387,12 @@ const REF_SELECT: &str = "
            r.appearance_type, r.sort_order,
            c.title AS chapter_title,
            v.title AS volume_title,
+           v.id AS volume_id,
+           v.sort_order AS volume_sort_order,
+           v.created_at AS volume_created_at,
+           c.sort_order AS chapter_sort_order,
+           c.created_at AS chapter_created_at,
+           CASE WHEN c.id IS NOT NULL THEN 1 ELSE 0 END AS chapter_exists,
            COALESCE(
              (SELECT name FROM novel_characters WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'character'),
              (SELECT name FROM novel_worldview_entries WHERE id = r.entity_id AND project_id = r.project_id AND r.entity_type = 'worldview')
@@ -1916,10 +2129,20 @@ pub fn novel_character_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
     query: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+    faction: Option<String>,
+    order: Option<String>,
 ) -> AppResult<NovelCharactersList> {
-    Ok(NovelCharactersList {
-        characters: novel_character_list_impl(&db, &project_id, query.as_deref())?,
-    })
+    let window = normalize_list_window(limit, offset);
+    novel_character_list_impl(
+        &db,
+        &project_id,
+        query.as_deref(),
+        faction.as_deref(),
+        order.as_deref(),
+        window,
+    )
 }
 
 #[tauri::command]
@@ -2022,10 +2245,21 @@ pub fn novel_worldview_list(
     project_id: String,
     kind: Option<String>,
     query: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+    order: Option<String>,
+    include_kind_counts: Option<bool>,
 ) -> AppResult<NovelWorldviewList> {
-    let entries = novel_worldview_list_impl(&db, &project_id, kind.as_deref(), query.as_deref())?;
-    let total = novel_worldview_count_impl(&db, &project_id)?;
-    Ok(NovelWorldviewList { entries, total })
+    let window = normalize_list_window(limit, offset);
+    novel_worldview_list_impl(
+        &db,
+        &project_id,
+        kind.as_deref(),
+        query.as_deref(),
+        order.as_deref(),
+        include_kind_counts.unwrap_or(false),
+        window,
+    )
 }
 
 #[tauri::command]
@@ -2288,9 +2522,9 @@ mod tests {
         assert_eq!(updated.tags, vec!["主角"]);
 
         // 项目隔离：B 项目列表看不到 A 的人物。
-        let list_b = novel_character_list_impl(&db, &b.id, None).unwrap();
+        let list_b = novel_character_list_vec_impl(&db, &b.id, None).unwrap();
         assert!(list_b.is_empty());
-        let list_a = novel_character_list_impl(&db, &a.id, None).unwrap();
+        let list_a = novel_character_list_vec_impl(&db, &a.id, None).unwrap();
         assert_eq!(list_a.len(), 1);
 
         // 跨项目写入被拒绝。
@@ -2324,16 +2558,16 @@ mod tests {
         save_character(&db, &a.id, "林雷·主角", &["主角"]);
 
         // 列表限量 200，避免把整本书读进内存。
-        let all = novel_character_list_impl(&db, &a.id, None).unwrap();
-        assert_eq!(all.len(), LIST_LIMIT as usize);
+        let all = novel_character_list_vec_impl(&db, &a.id, None).unwrap();
+        assert_eq!(all.len(), DEFAULT_LIST_LIMIT as usize);
 
         // 服务端按姓名检索：500+ 条量级下仍能命中目标条目。
-        let found = novel_character_list_impl(&db, &a.id, Some("林雷")).unwrap();
+        let found = novel_character_list_vec_impl(&db, &a.id, Some("林雷")).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "林雷·主角");
 
         // 标签关键词同样可检索。
-        let by_tag = novel_character_list_impl(&db, &a.id, Some("主角")).unwrap();
+        let by_tag = novel_character_list_vec_impl(&db, &a.id, Some("主角")).unwrap();
         assert_eq!(by_tag.len(), 1);
     }
 
@@ -2489,17 +2723,17 @@ mod tests {
         )
         .unwrap();
 
-        let all = novel_worldview_list_impl(&db, &a.id, None, None).unwrap();
+        let all = novel_worldview_list_vec_impl(&db, &a.id, None, None).unwrap();
         assert_eq!(all.len(), 2);
-        let factions = novel_worldview_list_impl(&db, &a.id, Some("faction"), None).unwrap();
+        let factions = novel_worldview_list_vec_impl(&db, &a.id, Some("faction"), None).unwrap();
         assert_eq!(factions.len(), 1);
         assert_eq!(factions[0].id, kingdom.id);
-        let items = novel_worldview_list_impl(&db, &a.id, Some("item"), None).unwrap();
+        let items = novel_worldview_list_vec_impl(&db, &a.id, Some("item"), None).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].tags, vec!["武器", "传说"]);
 
         // 非法类型拒绝。
-        assert!(novel_worldview_list_impl(&db, &a.id, Some("planet"), None).is_err());
+        assert!(novel_worldview_list_vec_impl(&db, &a.id, Some("planet"), None).is_err());
 
         // 更新描述。
         let updated = novel_worldview_save_impl(
@@ -2664,8 +2898,8 @@ mod tests {
         workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
 
         // 归档后读取仍允许。
-        assert!(novel_character_list_impl(&db, &a.id, None).is_ok());
-        assert!(novel_worldview_list_impl(&db, &a.id, None, None).is_ok());
+        assert!(novel_character_list_vec_impl(&db, &a.id, None).is_ok());
+        assert!(novel_worldview_list_vec_impl(&db, &a.id, None, None).is_ok());
         assert!(novel_entity_ref_list_impl(&db, &a.id, None, None, None).is_ok());
 
         // 归档后所有写入拒绝。
@@ -2795,7 +3029,7 @@ mod tests {
             assert_eq!(restored_project.len(), 1);
             let pid = restored_project[0].id.clone();
 
-            let characters = novel_character_list_impl(&dst, &pid, None).unwrap();
+            let characters = novel_character_list_vec_impl(&dst, &pid, None).unwrap();
             assert_eq!(characters.len(), 2, "{:?} 恢复后人物丢失", kind);
             let restored_hero = characters.iter().find(|c| c.name == "林雷").unwrap();
             assert_eq!(restored_hero.tags, vec!["主角"]);
@@ -2806,7 +3040,7 @@ mod tests {
             assert_eq!(relations[0].description, "挚友");
             let _ = rel.id;
 
-            let entries = novel_worldview_list_impl(&dst, &pid, None, None).unwrap();
+            let entries = novel_worldview_list_vec_impl(&dst, &pid, None, None).unwrap();
             assert_eq!(entries.len(), 1, "{:?} 恢复后设定丢失", kind);
             assert_eq!(entries[0].name, "艾尔王国");
             assert_eq!(entries[0].description, "北部强权");
@@ -4010,5 +4244,381 @@ mod tests {
             )
             .unwrap();
         assert_eq!(index_count, 1);
+    }
+
+    fn save_worldview(
+        db: &Db,
+        project_id: &str,
+        kind: &str,
+        name: &str,
+    ) -> NovelWorldviewEntry {
+        novel_worldview_save_impl(
+            db,
+            None,
+            project_id.to_string(),
+            kind.to_string(),
+            name.to_string(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .expect("保存世界观条目")
+    }
+
+    /// 人物列表分页：超过默认 200 条时按窗口返回，`total/truncated` 口径正确。
+    #[test]
+    fn character_pagination_exposes_total_offset_truncated() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        for i in 0..205 {
+            save_character(&db, &a.id, &format!("角色{i}"), &[]);
+        }
+
+        let page1 = novel_character_list_impl(&db, &a.id, None, None, None, (200, 0)).unwrap();
+        assert_eq!(page1.characters.len(), 200);
+        assert_eq!(page1.total, 205);
+        assert_eq!(page1.limit, 200);
+        assert_eq!(page1.offset, 0);
+        assert!(page1.truncated);
+
+        let page2 = novel_character_list_impl(&db, &a.id, None, None, None, (200, 200)).unwrap();
+        assert_eq!(page2.characters.len(), 5);
+        assert_eq!(page2.total, 205);
+        assert!(!page2.truncated);
+    }
+
+    /// 阵营过滤是精确相等匹配（非前缀/LIKE），且 trim 后生效；空白视为不过滤。
+    #[test]
+    fn character_faction_filter_is_exact_and_trims() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let make = |faction: &str, name: &str| {
+            novel_character_save_impl(
+                &db,
+                None,
+                a.id.clone(),
+                name.into(),
+                "".into(),
+                "".into(),
+                "".into(),
+                "".into(),
+                "".into(),
+                faction.into(),
+                "active".into(),
+                "".into(),
+                vec![],
+                None,
+            )
+            .unwrap()
+        };
+        make("江城篮球队", "林雷");
+        make("江城篮球队二队", "贝贝");
+
+        let exact =
+            novel_character_list_impl(&db, &a.id, None, Some("江城篮球队"), None, (200, 0)).unwrap();
+        assert_eq!(exact.characters.len(), 1);
+        assert_eq!(exact.characters[0].name, "林雷");
+
+        let trimmed =
+            novel_character_list_impl(&db, &a.id, None, Some(" 江城篮球队 "), None, (200, 0)).unwrap();
+        assert_eq!(trimmed.characters.len(), 1);
+
+        let blank =
+            novel_character_list_impl(&db, &a.id, None, Some("   "), None, (200, 0)).unwrap();
+        assert_eq!(blank.characters.len(), 2, "空白阵营视为不过滤");
+    }
+
+    /// 世界观 kindCounts 由服务端 GROUP BY 聚合；六类 + 全量口径正确，过滤不影响全量计数。
+    #[test]
+    fn worldview_kind_counts_aggregated_server_side() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let kinds = ["location", "faction", "item", "ability", "event", "custom"];
+        for kind in kinds {
+            for j in 0..36 {
+                save_worldview(&db, &a.id, kind, &format!("{kind}-{j}"));
+            }
+        }
+
+        let all = novel_worldview_list_impl(&db, &a.id, None, None, None, true, (200, 0)).unwrap();
+        assert_eq!(all.total, 216);
+        assert_eq!(all.filtered_total, 216);
+        let counts = &all.kind_counts;
+        assert_eq!(counts.total, 216);
+        assert_eq!(counts.location, 36);
+        assert_eq!(counts.faction, 36);
+        assert_eq!(counts.item, 36);
+        assert_eq!(counts.ability, 36);
+        assert_eq!(counts.event, 36);
+        assert_eq!(counts.custom, 36);
+
+        let filtered =
+            novel_worldview_list_impl(&db, &a.id, Some("faction"), None, None, true, (200, 0)).unwrap();
+        assert_eq!(filtered.filtered_total, 36);
+        assert_eq!(filtered.total, 216, "total 保持全项目口径");
+        assert_eq!(filtered.kind_counts.faction, 36);
+
+        let no_counts =
+            novel_worldview_list_impl(&db, &a.id, None, None, None, false, (200, 0)).unwrap();
+        assert_eq!(no_counts.kind_counts, NovelWorldviewKindCounts::default());
+    }
+
+    /// `order = "updated"`：较早创建但较晚更新的人物排在首位。
+    #[test]
+    fn character_order_updated_pins_latest_edited_first() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let old = save_character(&db, &a.id, "老人物", &[]);
+        let recent = save_character(&db, &a.id, "新人物", &[]);
+        db.with_transaction(|conn| {
+            conn.execute(
+                "UPDATE novel_characters SET created_at = ?2, updated_at = ?3 WHERE id = ?1",
+                params![
+                    old.id,
+                    "2026-01-01T00:00:00+08:00",
+                    "2026-11-01T00:00:00+08:00"
+                ],
+            )?;
+            conn.execute(
+                "UPDATE novel_characters SET created_at = ?2, updated_at = ?3 WHERE id = ?1",
+                params![
+                    recent.id,
+                    "2026-06-01T00:00:00+08:00",
+                    "2026-06-01T00:00:00+08:00"
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let updated =
+            novel_character_list_impl(&db, &a.id, None, None, Some("updated"), (200, 0)).unwrap();
+        assert_eq!(updated.characters[0].id, old.id, "较早创建但较晚更新的排首位");
+
+        let manual = novel_character_list_impl(&db, &a.id, None, None, None, (200, 0)).unwrap();
+        assert_eq!(manual.characters[0].id, old.id, "manual 按 created_at 升序");
+    }
+
+    /// `limit = 0`：条目为空，但 total/filteredTotal/kindCounts 照常返回。
+    #[test]
+    fn limit_zero_returns_stats_only() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        for i in 0..5 {
+            save_character(&db, &a.id, &format!("角色{i}"), &[]);
+        }
+        for j in 0..3 {
+            save_worldview(&db, &a.id, "location", &format!("地点{j}"));
+        }
+
+        let chars = novel_character_list_impl(&db, &a.id, None, None, None, (0, 0)).unwrap();
+        assert!(chars.characters.is_empty());
+        assert_eq!(chars.total, 5);
+        // limit=0 不取条目，但仍有未取条目，truncated 按口径为 true。
+        assert!(chars.truncated);
+
+        let worlds =
+            novel_worldview_list_impl(&db, &a.id, None, None, None, true, (0, 0)).unwrap();
+        assert!(worlds.entries.is_empty());
+        assert_eq!(worlds.total, 3);
+        assert_eq!(worlds.filtered_total, 3);
+        assert_eq!(worlds.kind_counts.location, 3);
+    }
+
+    /// 项目隔离：另一项目的人物/设定不出现在条目与计数里。
+    #[test]
+    fn list_counts_and_entries_are_project_scoped() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let b = novel_project(&db, "小说 B");
+        for i in 0..3 {
+            save_character(&db, &a.id, &format!("A人物{i}"), &[]);
+        }
+        for i in 0..2 {
+            save_character(&db, &b.id, &format!("B人物{i}"), &[]);
+        }
+        save_worldview(&db, &a.id, "location", "A地点");
+        save_worldview(&db, &b.id, "faction", "B势力");
+
+        let ca = novel_character_list_impl(&db, &a.id, None, None, None, (200, 0)).unwrap();
+        assert_eq!(ca.total, 3);
+        assert_eq!(ca.characters.len(), 3);
+        let cb = novel_character_list_impl(&db, &b.id, None, None, None, (200, 0)).unwrap();
+        assert_eq!(cb.total, 2);
+
+        let wa = novel_worldview_list_impl(&db, &a.id, None, None, None, true, (200, 0)).unwrap();
+        assert_eq!(wa.total, 1);
+        assert_eq!(wa.filtered_total, 1);
+        assert_eq!(wa.kind_counts.location, 1);
+        let wb = novel_worldview_list_impl(&db, &b.id, None, None, None, true, (200, 0)).unwrap();
+        assert_eq!(wb.total, 1);
+        assert_eq!(wb.kind_counts.faction, 1);
+    }
+
+    /// 归档项目：分页列表可读，写操作仍被拒绝。
+    #[test]
+    fn archived_project_list_readable_writes_still_rejected() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        let kingdom = save_worldview(&db, &a.id, "faction", "艾尔王国");
+
+        workspace_project_set_status_impl(&db, &a.id, "archived".into()).unwrap();
+
+        let chars = novel_character_list_impl(&db, &a.id, None, None, None, (200, 0)).unwrap();
+        assert_eq!(chars.total, 1);
+        let worlds = novel_worldview_list_impl(&db, &a.id, None, None, None, true, (200, 0)).unwrap();
+        assert_eq!(worlds.total, 1);
+
+        assert!(novel_character_save_impl(
+            &db,
+            Some(hero.id.clone()),
+            a.id.clone(),
+            "改名".into(),
+            "".into(),
+            "".into(),
+            "".into(),
+            "".into(),
+            "".into(),
+            "".into(),
+            "active".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .is_err());
+        assert!(novel_character_delete_impl(&db, &hero.id).is_err());
+        assert!(novel_worldview_save_impl(
+            &db,
+            Some(kingdom.id.clone()),
+            a.id.clone(),
+            "faction".into(),
+            "改名".into(),
+            "".into(),
+            vec![],
+            None,
+        )
+        .is_err());
+        assert!(novel_worldview_delete_impl(&db, &kingdom.id).is_err());
+    }
+
+    /// limit clamp：1000 压到 500；offset 超界返回空行集且不报错。
+    #[test]
+    fn limit_is_clamped_and_offset_beyond_range_returns_empty() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        for i in 0..10 {
+            save_character(&db, &a.id, &format!("角色{i}"), &[]);
+        }
+
+        let clamped = novel_character_list_impl(&db, &a.id, None, None, None, (1000, 0)).unwrap();
+        assert_eq!(clamped.limit, 500);
+        assert_eq!(clamped.characters.len(), 10);
+        assert_eq!(clamped.total, 10);
+
+        let beyond = novel_character_list_impl(&db, &a.id, None, None, None, (200, 500)).unwrap();
+        assert!(beyond.characters.is_empty());
+        assert_eq!(beyond.total, 10);
+        assert!(!beyond.truncated);
+    }
+
+    /// 引用带出章节/卷顺序事实；指向失效章节时 `chapterExists=false`，字段为空且不 panic。
+    #[test]
+    fn ref_exposes_chapter_volume_order_facts_and_missing_chapter_flag() {
+        let db = memdb();
+        let a = novel_project(&db, "小说 A");
+        let b = novel_project(&db, "小说 B");
+        let volume = novel_volume_save_impl(&db, None, a.id.clone(), "第一卷".into(), None).unwrap();
+        let ch1 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        let ch2 = novel_chapter_save_impl(
+            &db,
+            None,
+            a.id.clone(),
+            Some(volume.id.clone()),
+            "第二章".into(),
+            None,
+        )
+        .unwrap();
+        let hero = save_character(&db, &a.id, "林雷", &[]);
+        let b_volume = novel_volume_save_impl(&db, None, b.id.clone(), "B卷".into(), None).unwrap();
+        let b_chapter = novel_chapter_save_impl(
+            &db,
+            None,
+            b.id.clone(),
+            Some(b_volume.id.clone()),
+            "B章".into(),
+            None,
+        )
+        .unwrap();
+
+        let r1 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            ch1.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let r2 = novel_entity_ref_add_impl(
+            &db,
+            a.id.clone(),
+            "character".into(),
+            hero.id.clone(),
+            ch2.id.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(r1.volume_id, Some(volume.id.clone()));
+        assert_eq!(r1.volume_sort_order, Some(0));
+        assert!(r1.volume_created_at.is_some());
+        assert_eq!(r1.chapter_sort_order, Some(0));
+        assert!(r1.chapter_created_at.is_some());
+        assert!(r1.chapter_exists);
+        assert_ne!(r1.chapter_sort_order, r2.chapter_sort_order);
+
+        // 脏数据：引用指向他项目章节（外键满足，但 join 按项目落空）→ 章节事实为空、不 panic。
+        let now = now_iso();
+        db.with_transaction(|conn| {
+            conn.execute(
+                "INSERT INTO novel_entity_refs
+                 (id, project_id, entity_type, entity_id, chapter_id, note,
+                  appearance_type, sort_order, created_at)
+                 VALUES ('ref-dangling', ?1, 'character', ?2, ?3, '', 'on_stage', 0, ?4)",
+                params![a.id, hero.id, b_chapter.id, now],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let dangling = novel_entity_ref_list_impl(
+            &db,
+            &a.id,
+            Some("character"),
+            Some(&hero.id),
+            None,
+        )
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == "ref-dangling")
+        .expect("悬空引用");
+        assert!(!dangling.chapter_exists);
+        assert!(dangling.volume_id.is_none());
+        assert!(dangling.volume_sort_order.is_none());
+        assert!(dangling.volume_created_at.is_none());
+        assert!(dangling.chapter_sort_order.is_none());
+        assert!(dangling.chapter_created_at.is_none());
     }
 }

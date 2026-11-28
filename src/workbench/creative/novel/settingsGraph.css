@@ -639,6 +639,42 @@
   list-style: none;
 }
 
+/* ── 分页 / 截断口径与跳转 ──────────────────────────────────────────── */
+
+.novel-graph-subgraph {
+  grid-column: 1 / -1;
+}
+
+.novel-graph-loadmore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.novel-graph-loadmore .novel-meta {
+  margin: 0;
+}
+
+.novel-graph-path-hops {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.novel-graph-path-note {
+  margin: 8px 0 0;
+}
+
+.novel-graph-overview-meta {
+  margin: 8px 0 0;
+}
+
+.novel-graph-jump {
+  margin-bottom: 6px;
+}
+
 /* ── 窄容器降级（容器查询，不写视口断点） ───────────────────────────── */
 
 @container ui-page (max-width: 1080px) {

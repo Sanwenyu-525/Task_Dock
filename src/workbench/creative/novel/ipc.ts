@@ -80,10 +80,38 @@ import type {
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
-export function novelCharacterList(projectId: string, query?: string | null) {
-  return creativeInvoke<{ characters: NovelCharacter[] }>("novel_character_list", {
+/**
+ * 列表分页入参（服务端 clamp：默认 200、单页最大 500、`limit=0` 只取统计）。
+ * `faction` 为 trim 后**精确相等**匹配，用于势力成员；`order="updated"` 用于「最近编辑」。
+ */
+export interface NovelCharacterListOptions {
+  limit?: number | null;
+  offset?: number | null;
+  faction?: string | null;
+  order?: "manual" | "updated" | null;
+}
+
+/** 人物列表响应：`total` 是过滤后全量条数（不再被 200 截断），`truncated` 表示仍有未加载。 */
+export interface NovelCharactersListResult {
+  characters: NovelCharacter[];
+  total: number;
+  limit: number;
+  offset: number;
+  truncated: boolean;
+}
+
+export function novelCharacterList(
+  projectId: string,
+  query?: string | null,
+  options: NovelCharacterListOptions = {},
+) {
+  return creativeInvoke<NovelCharactersListResult>("novel_character_list", {
     projectId,
     query: query ?? null,
+    limit: options.limit ?? null,
+    offset: options.offset ?? null,
+    faction: options.faction ?? null,
+    order: options.order ?? null,
   });
 }
 
@@ -156,19 +184,65 @@ export function novelCharacterRelationDelete(id: string) {
 
 // ── 世界观设定 ────────────────────────────────────────────────────────
 
+/** 世界观类别计数（服务端 SQL GROUP BY 聚合，与分页无关，永不受 200 截断影响）。 */
+export interface NovelWorldviewKindCounts {
+  total: number;
+  location: number;
+  faction: number;
+  item: number;
+  ability: number;
+  event: number;
+  custom: number;
+}
+
+export const EMPTY_WORLDVIEW_KIND_COUNTS: NovelWorldviewKindCounts = {
+  total: 0,
+  location: 0,
+  faction: 0,
+  item: 0,
+  ability: 0,
+  event: 0,
+  custom: 0,
+};
+
+export interface NovelWorldviewListOptions {
+  limit?: number | null;
+  offset?: number | null;
+  order?: "manual" | "updated" | null;
+  includeKindCounts?: boolean | null;
+}
+
+/**
+ * 世界观列表响应口径（三处数字含义不同，不得互相顶替）：
+ * - `total`：**全项目**该 kind 过滤前的条目总数（沿用旧语义，与筛选无关）；
+ * - `filteredTotal`：经 kind / 关键词过滤后的总数（分页计数的分母）；
+ * - `kindCounts`：六类 + 全量的服务端聚合。
+ */
+export interface NovelWorldviewListResult {
+  entries: NovelWorldviewEntry[];
+  total: number;
+  filteredTotal: number;
+  limit: number;
+  offset: number;
+  truncated: boolean;
+  kindCounts: NovelWorldviewKindCounts;
+}
+
 export function novelWorldviewList(
   projectId: string,
   kind?: WorldviewKind | null,
   query?: string | null,
+  options: NovelWorldviewListOptions = {},
 ) {
-  return creativeInvoke<{ entries: NovelWorldviewEntry[]; total: number }>(
-    "novel_worldview_list",
-    {
-      projectId,
-      kind: kind ?? null,
-      query: query ?? null,
-    },
-  );
+  return creativeInvoke<NovelWorldviewListResult>("novel_worldview_list", {
+    projectId,
+    kind: kind ?? null,
+    query: query ?? null,
+    limit: options.limit ?? null,
+    offset: options.offset ?? null,
+    order: options.order ?? null,
+    includeKindCounts: options.includeKindCounts ?? true,
+  });
 }
 
 export function novelWorldviewGet(id: string) {

@@ -12,6 +12,8 @@
 //! - 题材、叙事视角、预计完成来自故事企划（`novel_story_planning_snapshot`）；
 //! - 最近编辑来自章节 `updatedAt`、人物 `updatedAt`、世界观 `updatedAt` 与时间线事件
 //!   `updatedAt`，只说明「这份资料最近保存过」，不冒充新增字数；
+//!   人物 / 世界观由后端按 `updated_at` 倒序取小批量候选（`order="updated"` + 小 limit），
+//!   避免只在最早创建的前 200 条里挑「最新」，晚创建但刚改过的资料也能进入最近编辑；
 //! - 「近 7 天更新」是**近 7 天有保存的章节及其当前字数**，不是按日增量（本地没有该历史）；
 //! - 分卷完成度按「有正文字数（wordCount > 0）的章节 / 卷内章节数」计算，界面上写明
 //!   「章节完成度」，不把章节占比说成字数完成率；
@@ -69,6 +71,8 @@ const MAX_TARGET_WORDS = 50_000_000;
 const CHAPTER_PREVIEW_LIMIT = 6;
 const ACTIVITY_PREVIEW_LIMIT = 4;
 const ACTIVITY_EXPANDED_LIMIT = 10;
+/** 最近编辑候选：人物 / 世界观各取最近更新的前 20 条，再与章节快照合并倒序展示。 */
+const RECENT_EDIT_CANDIDATE_LIMIT = 20;
 const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
 
 /** 概览可跳转的模块：全部是既有 `WorkspaceModuleId`，不造新入口。 */
@@ -329,6 +333,8 @@ export function NovelOverviewSummary({
   /**
    * 故事企划 + 人物 + 世界观 + 时间线：都只取「资料最近的更新时间与标题」，
    * 不读正文。四路独立降级：某一路失败不拖垮其它卡，但要在最近编辑里写明可能不完整。
+   * 人物 / 世界观按 `updated_at` 倒序取小批量候选；接口正常返回空（或 total 为 0）不算失败，
+   * 只有 invoke 抛错才计入 `extrasFailed`。
    */
   const loadExtras = useCallback(async (targetProject: string) => {
     const token = ++extrasSeqRef.current;
@@ -336,8 +342,14 @@ export function NovelOverviewSummary({
     try {
       const [briefResult, characterResult, worldviewResult, timelineResult] = await Promise.allSettled([
         novelStoryPlanningSnapshot(targetProject),
-        novelCharacterList(targetProject),
-        novelWorldviewList(targetProject),
+        novelCharacterList(targetProject, null, {
+          order: "updated",
+          limit: RECENT_EDIT_CANDIDATE_LIMIT,
+        }),
+        novelWorldviewList(targetProject, null, null, {
+          order: "updated",
+          limit: RECENT_EDIT_CANDIDATE_LIMIT,
+        }),
         novelTimelineSnapshot(targetProject),
       ]);
       if (!mountedRef.current || token !== extrasSeqRef.current || projectRef.current !== targetProject) {

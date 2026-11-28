@@ -321,4 +321,275 @@ describe("SettingsGraphPanel", () => {
     await screen.findByText(/项目已归档；本面板为只读视图/);
     expect(await screen.findByRole("heading", { name: "林森" })).toBeTruthy();
   });
+
+  // ── A. 真 BFS：≤2 跳，优先 2 跳 ──────────────────────────────────────
+
+  it("2 跳链路：A—B—C 且 A 与 C 无直连时，返回 2 跳路径并标注「2 跳」", async () => {
+    const chainCharacters = [
+      character({ id: "c1", name: "林森", faction: "" }),
+      character({ id: "c2", name: "陈默", faction: "" }),
+      character({ id: "c3", name: "苏晚晴", faction: "" }),
+    ];
+    const chainRelations = [
+      relation({ id: "r1", fromCharacterId: "c1", toCharacterId: "c2" }),
+      relation({
+        id: "r2",
+        fromCharacterId: "c2",
+        toCharacterId: "c3",
+        fromName: "陈默",
+        toName: "苏晚晴",
+      }),
+    ];
+    api.novelCharacterList.mockResolvedValue({
+      characters: chainCharacters,
+      total: 3,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+      kindCounts: {
+        total: 0,
+        location: 0,
+        faction: 0,
+        item: 0,
+        ability: 0,
+        event: 0,
+        custom: 0,
+      },
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: chainRelations });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const pathCard = screen.getByRole("region", { name: "关联路径" });
+    expect(within(pathCard).getByText("（2 跳）")).toBeTruthy();
+    expect(within(pathCard).getAllByText("林森").length).toBeGreaterThan(0);
+    expect(within(pathCard).getAllByText("陈默").length).toBeGreaterThan(0);
+    expect(within(pathCard).getAllByText("苏晚晴").length).toBeGreaterThan(0);
+    expect(within(pathCard).getAllByText(/基于当前可见子图/).length).toBeGreaterThan(0);
+  });
+
+  it("1 跳兜底：只有直连时返回 1 跳路径并标注「1 跳」", async () => {
+    const directCharacters = [
+      character({ id: "c1", name: "林森", faction: "" }),
+      character({ id: "c2", name: "陈默", faction: "" }),
+    ];
+    api.novelCharacterList.mockResolvedValue({
+      characters: directCharacters,
+      total: 2,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+      kindCounts: {
+        total: 0,
+        location: 0,
+        faction: 0,
+        item: 0,
+        ability: 0,
+        event: 0,
+        custom: 0,
+      },
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: RELATIONS });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const pathCard = screen.getByRole("region", { name: "关联路径" });
+    expect(within(pathCard).getByText("（1 跳）")).toBeTruthy();
+    expect(within(pathCard).queryByText("（2 跳）")).toBeNull();
+  });
+
+  // ── D. 过滤一致性：边不指向被过滤节点，路径改为不可达 ─────────────────
+
+  it("过滤掉中间节点后，边不残留，路径改为不可达而非硬算", async () => {
+    const sharedFaction = [
+      character({ id: "c1", name: "林森", faction: "江城篮球队" }),
+      character({ id: "c2", name: "陈默", faction: "江城篮球队" }),
+    ];
+    const sharedEntry = [entry({ id: "w1", kind: "faction", name: "江城篮球队" })];
+    api.novelCharacterList.mockResolvedValue({
+      characters: sharedFaction,
+      total: 2,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: sharedEntry,
+      total: 1,
+      filteredTotal: 1,
+      limit: 200,
+      offset: 0,
+      truncated: false,
+      kindCounts: {
+        total: 1,
+        location: 0,
+        faction: 1,
+        item: 0,
+        ability: 0,
+        event: 0,
+        custom: 0,
+      },
+    });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    // 未过滤：经组织形成 2 跳路径
+    const pathCard = screen.getByRole("region", { name: "关联路径" });
+    expect(within(pathCard).getByText("（2 跳）")).toBeTruthy();
+
+    // 取消勾选「组织/势力」：成员边两端不可见，边应被剔除
+    const typeGroup = screen.getByRole("group", { name: "设定类型筛选" });
+    fireEvent.click(within(typeGroup).getByRole("checkbox", { name: /组织\/势力/ }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
+    expect(await screen.findByText("暂无可核对的关系边")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "关系图" }));
+    expect(await screen.findByText("暂未提供可核对路径。")).toBeTruthy();
+  });
+
+  // ── C. 分页加载与截断口径 ────────────────────────────────────────────
+
+  it("截断时展示已加载/后端 total 口径与「不代表全量」说明，并提供加载更多", async () => {
+    api.novelCharacterList.mockResolvedValue({
+      characters: CHARACTERS,
+      total: 10,
+      limit: 200,
+      offset: 0,
+      truncated: true,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: ENTRIES,
+      total: 20,
+      filteredTotal: 20,
+      limit: 200,
+      offset: 0,
+      truncated: true,
+      kindCounts: {
+        total: 20,
+        location: 1,
+        faction: 1,
+        item: 1,
+        ability: 1,
+        event: 1,
+        custom: 1,
+      },
+    });
+
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toMatch(/当前为已加载子图/);
+    expect(banner.textContent).toMatch(/人物 4 \/ 共 10/);
+    expect(banner.textContent).toMatch(/设定 6 \/ 共 20/);
+    expect(banner.textContent).toMatch(/路径与计数不代表全量/);
+
+    const overview = screen.getByRole("region", { name: "关系网络概览" });
+    expect(within(overview).getByText(/已加载节点 10 \/ 后端共 30/)).toBeTruthy();
+
+    const loadMore = screen.getByRole("button", { name: "加载更多子图" });
+    expect(loadMore).toBeTruthy();
+
+    api.novelCharacterList.mockResolvedValue({
+      characters: [],
+      total: 10,
+      limit: 200,
+      offset: 4,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 20,
+      filteredTotal: 20,
+      limit: 200,
+      offset: 6,
+      truncated: false,
+      kindCounts: {
+        total: 20,
+        location: 1,
+        faction: 1,
+        item: 1,
+        ability: 1,
+        event: 1,
+        custom: 1,
+      },
+    });
+    fireEvent.click(loadMore);
+
+    await waitFor(() => {
+      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", null, {
+        limit: 200,
+        offset: 4,
+      });
+      expect(api.novelWorldviewList).toHaveBeenLastCalledWith("p1", null, null, {
+        limit: 200,
+        offset: 6,
+      });
+    });
+  });
+
+  // ── D. 跳转：仅切模块，不假装定位 ────────────────────────────────────
+
+  it("人物节点跳转 characters 模块、设定节点跳转 worldview 模块，并提示不自动定位", async () => {
+    const switchModule = vi.fn();
+    render(<SettingsGraphPanel {...props({ switchModule })} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    expect(screen.getByText(/仅切换到对应模块，不会自动定位到该条目/)).toBeTruthy();
+
+    const jumpCharacter = screen.getByRole("button", { name: "打开人物档案" });
+    fireEvent.click(jumpCharacter);
+    expect(switchModule).toHaveBeenCalledWith("characters");
+
+    // 切到设定条目（地点）
+    fireEvent.click(screen.getByRole("tab", { name: "层级图" }));
+    const tree = await screen.findByRole("group", { name: "层级图" });
+    fireEvent.click(within(tree).getByRole("button", { name: /江城一中/ }));
+    expect(await screen.findByRole("heading", { name: "江城一中" })).toBeTruthy();
+
+    const jumpEntry = screen.getByRole("button", { name: "打开设定条目" });
+    fireEvent.click(jumpEntry);
+    expect(switchModule).toHaveBeenCalledWith("worldview");
+  });
+
+  // ── B. 假边排除：不同 kind 且无 faction 精确匹配的条目之间不产生边 ────
+
+  it("地点/物品/能力/事件/自定义条目之间不产生假边，列表只含可核对边", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row");
+    // 表头 1 行 + 2 条成员边 + 1 条人物关系边；地点/物品等条目之间无边
+    expect(rows).toHaveLength(4);
+
+    // 非 faction 条目名称不出现在边的源/目标单元格
+    expect(within(table).queryByText("江城一中")).toBeNull();
+    expect(within(table).queryByText("战术笔记本")).toBeNull();
+    expect(within(table).queryByText("篮球决策模型")).toBeNull();
+    expect(within(table).queryByText("篮球队重组")).toBeNull();
+    expect(within(table).queryByText("自定义条目")).toBeNull();
+  });
 });

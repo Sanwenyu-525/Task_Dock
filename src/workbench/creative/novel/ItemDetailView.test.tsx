@@ -53,8 +53,23 @@ function makeRef(overrides: Partial<NovelEntityRef> = {}): NovelEntityRef {
     sortOrder: 0,
     note: "",
     createdAt: "",
+    volumeId: null,
+    volumeSortOrder: null,
+    chapterSortOrder: 0,
+    chapterCreatedAt: "",
+    volumeCreatedAt: null,
+    chapterExists: true,
     ...overrides,
   };
+}
+
+/** 读取「首次出现」字段行的取值。 */
+function firstValue(container: HTMLElement): string | null {
+  const dt = [...container.querySelectorAll(".novel-item-field dt")].find(
+    (node) => node.textContent?.trim() === "首次出现",
+  );
+  const dd = dt?.parentElement?.querySelector("dd");
+  return dd?.textContent?.trim() ?? null;
 }
 
 function baseProps(overrides: Partial<SettingDetailProps> = {}): SettingDetailProps {
@@ -104,9 +119,9 @@ describe("ItemDetailView", () => {
 
   it("首次出现取 refs 中最早一条；出场记录按章去重，同章多条只算一章", () => {
     const refs = [
-      makeRef({ chapterId: "ch1", chapterTitle: "新环境", sortOrder: 0, note: "初次登场" }),
-      makeRef({ chapterId: "ch1", chapterTitle: "新环境", sortOrder: 1, note: "训练记录" }),
-      makeRef({ chapterId: "ch2", chapterTitle: "战术雏形", sortOrder: 2, note: "团队雏形" }),
+      makeRef({ chapterId: "ch1", chapterTitle: "新环境", chapterSortOrder: 0, sortOrder: 0, note: "初次登场" }),
+      makeRef({ chapterId: "ch1", chapterTitle: "新环境", chapterSortOrder: 0, sortOrder: 1, note: "训练记录" }),
+      makeRef({ chapterId: "ch2", chapterTitle: "战术雏形", chapterSortOrder: 1, sortOrder: 2, note: "团队雏形" }),
     ];
     render(<ItemDetailView {...baseProps({ refs })} />);
 
@@ -192,5 +207,111 @@ describe("ItemDetailView", () => {
     await waitFor(() => {
       expect(onRefsChange).toHaveBeenCalledWith([]);
     });
+  });
+});
+
+describe("ItemDetailView · 全书顺序口径（P1-A 根因修复）", () => {
+  function chapterRows(container: HTMLElement): string[] {
+    return [...container.querySelectorAll(".novel-item-chapter-list li")].map((li) =>
+      li.textContent?.trim() ?? "",
+    );
+  }
+
+  it("跨章 sortOrder 倒挂：第 1 章资料序 8、第 2 章资料序 2，首次出现仍是第 1 章", () => {
+    const refs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 8 }),
+      makeRef({ chapterId: "ch2", chapterTitle: "第二章", chapterSortOrder: 2, sortOrder: 2 }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    expect(firstValue(container)).toBe("未分卷 / 第一章");
+    expect(chapterRows(container)[0]).toContain("第一章");
+  });
+
+  it("跨卷：卷 A 第 3 章排在卷 B 第 1 章之前（按卷序而非章内序号）", () => {
+    const refs = [
+      makeRef({
+        chapterId: "cB1",
+        chapterTitle: "B卷第一章",
+        volumeId: "vb",
+        volumeTitle: "卷B",
+        volumeSortOrder: 1,
+        chapterSortOrder: 1,
+      }),
+      makeRef({
+        chapterId: "cA3",
+        chapterTitle: "A卷第三章",
+        volumeId: "va",
+        volumeTitle: "卷A",
+        volumeSortOrder: 0,
+        chapterSortOrder: 3,
+      }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    expect(firstValue(container)).toBe("卷A / A卷第三章");
+    expect(chapterRows(container)[0]).toContain("A卷第三章");
+  });
+
+  it("未分卷章节排在所有卷之后", () => {
+    const refs = [
+      makeRef({
+        chapterId: "cu",
+        chapterTitle: "未分卷章",
+        volumeId: null,
+        volumeSortOrder: null,
+        chapterSortOrder: 0,
+      }),
+      makeRef({
+        chapterId: "cv",
+        chapterTitle: "卷内章",
+        volumeId: "va",
+        volumeTitle: "卷A",
+        volumeSortOrder: 0,
+        chapterSortOrder: 1,
+      }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    const rows = chapterRows(container);
+    expect(rows[0]).toContain("卷内章");
+    expect(rows[1]).toContain("未分卷章");
+  });
+
+  it("同章三条引用只算一章，出场记录只出现一次", () => {
+    const refs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 0 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 1 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 2 }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    expect(screen.getByText("共 1 章")).toBeTruthy();
+    expect(chapterRows(container)).toHaveLength(1);
+  });
+
+  it("refs 数组顺序与章节顺序完全相反，结果仍按章节顺序排列", () => {
+    const refs = [
+      makeRef({ chapterId: "ch2", chapterTitle: "第二章", chapterSortOrder: 2, sortOrder: 0 }),
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, sortOrder: 0 }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    expect(firstValue(container)).toBe("未分卷 / 第一章");
+    const rows = chapterRows(container);
+    expect(rows[0]).toContain("第一章");
+    expect(rows[1]).toContain("第二章");
+  });
+
+  it("章节已删/悬空（chapterExists=false）：首次出现返回暂未提供，不猜位置且不崩溃", () => {
+    const refs = [
+      makeRef({ chapterId: "ch1", chapterTitle: "第一章", chapterSortOrder: 1, chapterExists: true }),
+      makeRef({ chapterId: "ch2", chapterTitle: "第二章", chapterSortOrder: 2, chapterExists: false }),
+    ];
+    const { container } = render(<ItemDetailView {...baseProps({ refs })} />);
+
+    expect(firstValue(container)).toBe("暂未提供");
+    // 出场记录仍列出可核对的章节标题，不渲染首尾区间。
+    expect(chapterRows(container).length).toBeGreaterThan(0);
   });
 });

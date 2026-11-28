@@ -137,10 +137,34 @@ export interface NovelEntityRef {
   volumeTitle: string;
   /** 人物出现类型；世界观引用为空串（不参与该维度）。 */
   appearanceType: AppearanceType | "";
-  /** 章节内顺序（同章节同类资料内升序）。 */
+  /**
+   * 章节内资料顺序（同章节、同 entity_type、worldview 再按 kind 分组的升序计数器）。
+   *
+   * **绝不可跨章节比较**：它只回答「同一章里这份资料排第几」。判断全书先后必须用下面的
+   * `volumeSortOrder` / `chapterSortOrder`，或直接用 `settingDetailProps.ts` 的共享 helper。
+   */
   sortOrder: number;
   note: string;
   createdAt: string;
+
+  // ── 全书顺序事实（后端 REF_SELECT 由章节/卷 join 直接投影，2026-11-28）─────────
+  // 以下字段**可选**：旧 mock、旧 IPC 快照可能没有，调用方必须容忍缺失并降级。
+
+  /** 章节所属卷 id；未分卷（章节没有 volume_id）时为 null。 */
+  volumeId?: string | null;
+  /** 卷在全书中的先后（`novel_volumes.sort_order`）；未分卷为 null。 */
+  volumeSortOrder?: number | null;
+  /** 章在卷内（或未分卷区）的先后（`novel_chapters.sort_order`）。 */
+  chapterSortOrder?: number | null;
+  /** 章创建时间，用于章序并列时的稳定 tie-break。 */
+  chapterCreatedAt?: string | null;
+  /** 卷创建时间，用于卷序并列时的稳定 tie-break。 */
+  volumeCreatedAt?: string | null;
+  /**
+   * 引用的章节是否仍存在（章节被删/引用悬空时为 false）。
+   * false 时不得猜测它排在哪，只能按「顺序无法判定」降级。
+   */
+  chapterExists?: boolean;
 }
 
 /** 章节资料计数：正文页头部与资料面板共用同一口径。 */
