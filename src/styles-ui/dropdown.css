@@ -1,0 +1,346 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：下拉与菜单
+   Option / Select / Combobox / Menu 以及旧布局类对接。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+@layer ui {
+/* ── 选项（Select / Combobox 共用） ─────────────────────────── */
+
+.ui-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 5px 8px;
+  border-radius: calc(var(--menu-radius) - 5px);
+  font-size: 12px;
+  color: var(--menu-text);
+  cursor: pointer;
+}
+
+.ui-option.is-active {
+  background: var(--menu-hover);
+}
+
+.ui-option:active:not(.is-disabled) {
+  background: var(--menu-active-face);
+}
+
+.ui-option.is-selected {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+  font-weight: 600;
+}
+
+.ui-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-option-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: currentColor;
+  opacity: 0.85;
+}
+
+.ui-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-option-hint {
+  /* 下拉宽度已被锁成触发按钮宽：hint 允许被压缩并省略，绝不能把弹层撑宽 */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--menu-text-dim);
+}
+
+.ui-option-check {
+  flex: none;
+  color: var(--menu-active-text);
+}
+
+/* ── Select 触发器 ──────────────────────────────────────────── */
+
+.ui-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--control-face);
+  box-shadow: var(--control-shadow);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: box-shadow 0.14s var(--ease-out), border-color 0.14s var(--ease-out),
+    background-color 0.14s var(--ease-out);
+}
+
+.ui-select-trigger.size-sm {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.ui-select-trigger.block {
+  display: flex;
+  width: 100%;
+}
+
+.ui-select-trigger:hover:not(:disabled) {
+  box-shadow: var(--control-shadow-hover, var(--control-shadow));
+}
+
+/* 按下态：只压暗一档，不做位移，避免与「展开」动画打架 */
+.ui-select-trigger:active:not(:disabled) {
+  box-shadow: var(--control-shadow-press, var(--control-shadow));
+  transform: translateY(0.5px);
+}
+
+.ui-select-trigger.is-open,
+.ui-select-trigger:focus-visible {
+  box-shadow: var(--control-shadow-focus);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.ui-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ui-select-trigger.is-placeholder .ui-select-label {
+  color: var(--text-tertiary);
+}
+
+.ui-select-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ui-select-label {
+  /* 按钮宽度固定：标签负责吃掉剩余空间并省略，chevron 与 hint 永不变形 */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* `<button>` 的 UA 样式默认 text-align:center，会让标签在自己的弹性盒里居中。
+     选择器值必须左对齐（与下拉选项同一基线），hint/caret 仍靠右。 */
+  text-align: start;
+}
+
+.ui-select-caret {
+  flex-shrink: 0;
+  opacity: 0.6;
+  transition: transform 0.14s var(--ease-out);
+}
+
+.ui-select-trigger.is-open .ui-select-caret {
+  transform: rotate(180deg);
+}
+
+/* ── Combobox ───────────────────────────────────────────────── */
+
+.ui-combobox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  background: var(--inset-face, var(--control-face));
+  box-shadow: var(--inset-shadow, var(--control-shadow));
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: text;
+  transition: box-shadow 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
+}
+
+.ui-combobox.size-sm {
+  padding: 2px 6px;
+}
+
+.ui-combobox.is-open,
+.ui-combobox:focus-within {
+  box-shadow: var(--inset-shadow-focus, var(--control-shadow-focus));
+  border-color: var(--accent);
+}
+
+.ui-combobox input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.ui-combobox input:focus-visible {
+  outline: none;
+}
+
+.ui-combobox-icon {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.ui-combobox-caret {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+/* 纯搜索模式（browse=false）的清空按钮：与 .ui-search 共用 icon-btn 尺寸，
+   始终占位（无检索词时只隐藏可见性），清空瞬间不改变输入宽度。 */
+.ui-combobox-clear {
+  flex: 0 0 auto;
+}
+
+.ui-combobox-clear.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── 菜单 ───────────────────────────────────────────────────── */
+
+.ui-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+}
+
+/* 分隔线项：真实的一条分界线，不是空白可点行；不参与 hover/焦点。
+   上下只留 1px 呼吸位（加 .ui-menu 的 1px gap 共 2px），紧贴相邻选项。 */
+.ui-menu-sep {
+  flex: none;
+  height: 1px;
+  margin: 1px 2px;
+  background: var(--divider);
+  pointer-events: none;
+}
+
+.ui-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: calc(var(--menu-radius) - 5px);
+  font-size: 12px;
+  color: var(--menu-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-menu-item.is-active:not(.is-disabled) {
+  background: var(--menu-hover);
+  box-shadow: var(--menu-highlight);
+}
+
+.ui-menu-item.is-checked {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+  font-weight: 600;
+  box-shadow: var(--menu-highlight);
+}
+
+/* 勾选行的 trailing 标记继承强调色，不用默认 dim 色 */
+.ui-menu-item.is-checked .ui-menu-trailing {
+  color: var(--menu-active-text);
+}
+
+.ui-menu-item.is-danger {
+  color: var(--menu-danger);
+}
+
+.ui-menu-item.is-danger.is-active:not(.is-disabled) {
+  background: var(--menu-danger-hover);
+}
+
+.ui-menu-item:active:not(.is-disabled) {
+  background: var(--menu-active-face);
+}
+
+.ui-menu-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.ui-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ui-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-desc {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--menu-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-menu-trailing {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--menu-text-dim);
+  flex-shrink: 0;
+}
+
+/* ── 与既有样式类对接（保持旧布局尺寸） ─────────────────────── */
+
+.ui-select-trigger.sort-select {
+  max-width: 112px;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+
+.ui-select-trigger.nav-link-behavior {
+  width: 100px;
+  flex-shrink: 0;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+
+.ui-select-trigger.input.sm {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+}

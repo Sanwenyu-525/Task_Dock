@@ -13,7 +13,7 @@
 // 也不需要给 tsconfig 加 @types/node。
 import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
-import uiCss from "./styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "./styles-ui-source";
 import appCss from "./styles.css?raw";
 import componentsCss from "./styles-components.css?raw";
 

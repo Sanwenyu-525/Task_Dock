@@ -9,7 +9,7 @@
 Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三层结构：
 
 1. **Token 事实源**：`src/styles-tokens.css` 定义颜色、圆角、层级、间距、字号与组件 Token，旧语义名保留为别名。详见 [18 主题与 Token](18-theme-token-and-webview-contract.md)。
-2. **分层骨架**：`styles.css`（base）/ `styles-themes.css`（theme）/ `styles-ui.css`（ui）/ `styles-flat.css`（flat）/ `styles-tokens.css`（tokens）/ `styles-components.css`（components）按固定 layer 顺序级联；页面适配层与拖拽条是唯二有意不分层的全局文件。
+2. **分层骨架**：`styles.css`（base）/ `styles-themes.css`（theme）/ `styles-ui.css`（聚合 `styles-ui/` 功能文件，ui）/ `styles-flat.css`（flat）/ `styles-tokens.css`（tokens）/ `styles-components.css`（components）按固定 layer 顺序级联；页面适配层、拖拽条与 `styles-ui/` 中历史未分层规则保持未分层。
 3. **入口契约**：六个 WebView 各自静态导入同一组层文件，`styles-entry-contract.test.ts` 锁死「必须加载」与「先后顺序」；`styles-entry-scope.test.ts` + `scripts/entryCssScope.mjs` 锁死裸根选择器不得声明布局属性。
 
 **全局样式不承载业务**：页面结构、页面私有密度与状态映射写在页面自己的 CSS；公共层只提供 Token、控件结构、公共组件默认视觉与全局骨架。[源码]
@@ -22,7 +22,7 @@ Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三
 |---|---|---|
 | `src/styles.css` L1 | `@layer base, theme, ui, menu;` | **建立全局层序**（CSS 只认第一次声明），随后 `@layer base {` 写主体 |
 | `src/styles-themes.css` L1 | `@layer base, theme, ui, menu;` | 重复声明既有层序（不改变顺序），主体在 `@layer theme` |
-| `src/styles-ui.css` L1 | `@layer base, theme, ui, menu;` | 同上，主体在 `@layer ui` |
+| `src/styles-ui/primitives.css` L7 | `@layer base, theme, ui, menu;` | 首个导入的功能文件建立/重复层序；`styles-ui.css` 只做 `@import` 聚合 |
 | `src/styles-flat.css` L26 | `@layer base, theme, ui, menu, flat;` | **追加** `flat` 层（排在 menu 之后） |
 | `src/styles-tokens.css` L25 | `@layer tokens {` | **追加** `tokens` 层（加载晚于 flat，故高于 flat） |
 | `src/styles-components.css` L16 | `@layer components {` | **追加** `components` 层（加载晚于 tokens，故高于 tokens） |
@@ -73,7 +73,7 @@ flowchart TD
 | `src/styles-themes.css` | 两套视觉预设 × 明暗 × 材质的 Token 赋值 + 预设专属结构 | 约 342 | 167KB | 299 | 1 | 119 |
 | `src/styles-flat.css` | v0.8 二维扁平：用语义 Token 抹掉立体材质，几乎只写 `:root` | 约 13 | 24KB | 168 | 1 | 206 |
 | `src/styles-tokens.css` | **唯一颜色事实源**：Primitive / Semantic / Component 三层 | 约 9 | 32KB | 221 | 0 | 358 |
-| `src/styles-ui.css` | 控件结构（Select/Combobox/Menu/Popover/Dialog/日期族）、布局原语、`--z-*`、输入 Token | 约 235 | 50KB | 5 | 3 | 21 |
+| `src/styles-ui/`（入口 `styles-ui.css`） | 控件结构（Select/Combobox/Menu/Popover/Dialog/日期族）、布局原语、`--z-*`、输入 Token | 约 245 | 53.5KB | 5 | 3 | 21 |
 | `src/styles-components.css` | 公共组件默认视觉：按钮、输入、徽标、标签、浮层圆角 | 约 40 | 10KB | 0 | 0 | 0 |
 | `src/styles-pages.css` | **只做静态层适配**，不得出现动态页面选择器 | 约 8 | 4KB | 0 | 0 | 0 |
 | `src/styles-resizer.css` | 全站唯一拖拽条视觉（1px 细线 + 三段品牌色状态） | 约 17 | 6KB | 0 | 2 | 6 |
@@ -83,12 +83,12 @@ flowchart TD
 
 - `styles.css`：窗口骨架 → 标题栏 → 通用控件 → Agent 状态点 → 极简/紧凑/完整模式 → 任务面板 → 快速添加 → 提醒 → 空状态 → Agent 面板 → 历史 → 设置 → 资源 → 弹窗 → Toast → 提示 → 滚动条 → 响应式 → v0.4 统一导航 → 智能剪贴板抽屉。
 - `styles-themes.css`：四套「预设 × 明暗」变量块 + 清透玻璃渲染（`data-glass-render="css"`）覆写。
-- `styles-ui.css`：控件族（`.ui-select-*` / `.ui-combobox-*` / `.ui-menu-*` / `.ui-popover` / `.ui-dialog-*` / `.ui-checkbox` / `.ui-switch` / `.ui-dp-*` / `.ui-dtp-*`）+ 布局原语（`.ui-page-frame` / `.ui-adaptive-grid` / `.ui-toolbar-row` / `.ui-content-pad`）+ `--z-*` + 输入 Token。
+- `styles-ui/`（入口 `styles-ui.css`）：控件族（`.ui-select-*` / `.ui-combobox-*` / `.ui-menu-*` / `.ui-popover` / `.ui-dialog-*` / `.ui-checkbox` / `.ui-switch` / `.ui-dp-*` / `.ui-dtp-*`）+ 布局原语（`.ui-page-frame` / `.ui-adaptive-grid` / `.ui-toolbar-row` / `.ui-content-pad`）+ `--z-*` + 输入 Token。
 - `styles-components.css`：基础排版 → 按钮（`.btn` / `.icon-btn`）→ 输入框/文本域（`.field` / `.input-embedded`）→ 徽标/标签 → 浮层统一 10px 圆角。
 
-### 3.1 CSS 文件粒度与归属（一个组件 / 一类组件一个文件）
+### 3.1 CSS 文件粒度与归属（按功能域一个文件）
 
-**口径（2026-11-28 定稿）**：文件边界按「**视觉责任域**」划分，而不是按体积、目录历史或开发批次。一个 CSS 文件只负责**一个组件（含页面组件、子面板）**，或**一类共享基元（控件族 / 公共组件族 / 全局层）**；一个文件不得同时服务两个互不相关的页面或视觉域。
+**口径（2026-11-28 定稿）**：按「**功能域**」拆分——弹窗、下拉框、表单控件、日期选择、浮层、导航等；同一功能域内多个组件共用一个 CSS，**不为每个组件单独开文件**。
 
 #### 3.1.1 归属矩阵
 
@@ -96,22 +96,24 @@ flowchart TD
 |---|---|---|---|---|
 | 窗口骨架、标题栏、旧面板默认值、响应式兜底 | `src/styles.css`（层职责文件，不按组件拆） | — | 入口静态 | `base` |
 | 预设 × 明暗 × 材质赋值 | `src/styles-themes.css` | — | 入口静态 | `theme` |
-| 共享控件族（Select / Combobox / Menu / Dialog / 日期族） | `src/styles-ui.css`（**一类**，允许集中） | `.ui-*` | 入口静态 | `ui` |
+| 共享控件功能域（弹窗 / 下拉 / 表单 / 日期 / 浮层） | `src/styles-ui/` 下按功能域文件；`styles-ui.css` 只做聚合导入 | primitives / overlay / dropdown / form-controls / dialog / date-picker / chrome / accessibility | 入口静态导入聚合入口 | `ui`，原未分层规则保持未分层 |
 | 跨页公共组件默认视觉 | `src/styles-components.css`（**一类**） | `.btn` / `.field` / `.surface-card` | 入口静态 | `components` |
 | 页面外壳（路由级） | 页面目录 `<page-name>.css` | 与页面同名 kebab-case | 页面 chunk 内静态 `import` | 未分层 |
-| 页面子面板 / 子组件 | 与子组件同目录 `<panel-name>.css` | 与组件同名 kebab-case | 子组件自己 `import` | 未分层 |
-| 单组件基元（目标态） | `src/components/ui/<component>.css` | 与组件同名 kebab-case | 组件自己 `import` | 目标 `ui` |
+| 页面功能区 | 页面目录 `page-function.css` | 按功能命名 | 页面根 import | 未分层 |
+| 功能区内的组件差异 | 同一功能域 CSS，用本组件根选择器 | 不单独开文件 | 随功能域加载 | 未分层 |
 
-现状说明：控件视觉目前集中在 `styles-ui.css`（按「控件族」算一类，符合口径）；迁成单组件文件属于后续可选项，不要求为了粒度立刻拆散公共控件层。**[源码]**
+现状：已按 8 个功能域文件拆分（2026-11-28），`styles-ui.css` 只保留 `@import`；245 条规则条目（选择器 + 声明）与拆分前一致，六个入口与入口契约不变。**[源码]**
+
+已落地文件：`primitives.css`（读屏 / 根变量 / 图标 / 响应式布局）、`overlay.css`（Popover / Tooltip）、`dropdown.css`（Option / Select / Combobox / Menu）、`form-controls.css`（内嵌输入 / SearchField / StatusBadge / Checkbox / Switch / NumberInput）、`dialog.css`（Dialog / ConfirmDialog）、`date-picker.css`（DatePicker / DateTimePicker / CalendarGrid）、`chrome.css`（任务导航 / 拖拽 / 标题栏 / 灯箱平移）、`accessibility.css`（减少动画 / 高对比度）。
 
 #### 3.1.2 硬规则
 
-1. **单文件单责任域**：新增子面板/子组件时新建同名 CSS，不把规则追加到父页面的大文件；一个文件里出现两个互不相关页面的前缀即违规。
-2. **同目录同命名**：`FooBar.tsx` ↔ `foo-bar.css`；页面外壳允许用页面目录名（如 `files/files.css`）。文件名只描述它负责的组件/类，不用 `styles2.css`、`misc.css`、`common.css` 这类无责任名。
-3. **谁使用谁导入**：组件或页面根自己 `import "./xxx.css"`；禁止在入口、导航壳或 `index.ts` barrel 里集中导入页面 CSS（会破坏按需加载）。同一组合根需要固定顺序时可集中导入该页子面板 CSS，但只限本页。
-4. **选择器不出域**：文件内的规则只作用于本组件根作用域；不得定义其他页面前缀，不得改别的组件的基类默认值；共享基类只允许在「本组件根 + 基类」下写差异。
-5. **一类一 owner**：控件族 = `styles-ui.css`，公共组件族 = `styles-components.css`；同一类不得再起平行文件。只有超过 §3.1.3 阈值才按子类拆，拆完仍要保证同类只有一个事实源。
-6. **层归属不变**：全局层文件必须显式 `@layer`；页面/组件 CSS 保持未分层。组件 CSS 不得声明或重排全局层序，不得新增 `:root` 颜色变量（布局/密度变量除外，见 §6）。
+1. **单文件单功能域**：同类新组件（新的下拉变体、第二个确认弹窗）写入对应功能域 CSS，不新建单组件文件；一个文件出现两个无关功能前缀即违规。
+2. **按功能命名**：用 dialog.css / dropdown.css / form-controls.css 这类功能名；页面用 page-function.css，不用 misc.css / common.css 这类无责任名。
+3. **谁使用谁导入**：组件或页面根自己 `import "./xxx.css"`；禁止在入口、导航壳或 `index.ts` barrel 里集中导入页面 CSS（会破坏按需加载）。同一组合根需要固定顺序时可集中导入该页功能区块 CSS，但只限本页。
+4. **选择器不出域**：规则只作用于本功能域/组件根作用域；不得定义其他页面前缀，不得改别的功能域基类默认值。
+5. **一个功能域一个 owner**：弹窗 = dialog、下拉 = dropdown、表单 = form-controls、日期 = date-picker；同一功能域不得再起平行文件，超过阈值按子功能拆仍保持单事实源。
+6. **层归属不变**：新增全局规则必须显式 `@layer`；页面/组件 CSS 保持未分层。`styles-ui/` 中从旧文件原样搬出的未分层规则（`chrome` 拖拽、日期尺寸复位、布局原语）保持未分层，不得顺手改层，登记为已知偏差。组件 CSS 不得声明或重排全局层序，不得新增 `:root` 颜色变量（布局/密度变量除外，见 §6）。
 7. **不复制视觉**：拆文件不是复制样式。同一视觉（卡面、焦点环、输入态）只能有一个 owner 文件，其他文件通过基类或 Token 复用。
 
 #### 3.1.3 拆分阈值
@@ -119,25 +121,26 @@ flowchart TD
 | 条件 | 动作 |
 |---|---|
 | 单文件 > 300 行或 > 8KB | 进入拆分评估，评审必须给出「拆 / 不拆 + 理由」 |
-| 含 ≥ 2 个独立视觉域（如列表 / 详情 / 对话框 / 工具栏） | **必须拆**，一域一文件 |
+| 含 ≥ 2 个功能域（如列表 / 详情 / 对话框 / 工具栏） | **必须拆**，一域一文件 |
 | 同一文件被 ≥ 2 个路由或页面复用 | 拆出公共部分到 `components` / `ui`，页面差异回各自文件 |
-| 拆完单文件 < 80 行且只服务一个小组件 | 不拆，避免碎片化；并入父组件 CSS |
-| 全局层文件（`styles*.css`） | 不按组件拆，按层职责维护；`ui` / `components` 允许按「类」超过 8KB |
+| 单个组件样式 < 80 行且无独立交互语义 | 不单独开文件，并入所属功能域 CSS |
+| 全局层文件（`styles*.css`） | 不按组件拆，按层职责维护；`ui` / `components` 按功能域维护 |
 
-阈值是评审触发器，不是自动门禁：现有 59 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
+阈值是评审触发器，不是自动门禁：现有 62 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
 
 #### 3.1.4 现状审计（2026-11-28 快照）
 
-- `src/` 下共 **102 个 CSS、2191KB**；其中 **59 个 > 8KB（1988KB，占 91%）**，67 个 > 300 行。
-- 9 个全局层文件合计 **858KB（39%）**；`styles.css` 单文件 474KB / 17703 行。
+- `src/` 下共 **112 个 CSS、2196KB**；其中 **62 个 > 8KB（1962KB，占 89%）**，71 个 > 300 行。
+- 9 个全局层文件合计 **862KB（39%）**；`styles.css` 单文件 474KB / 17703 行。
 - 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 48.1KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 43.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
+- `styles-ui/` 已拆为 8 个功能文件，合计 53.5KB / 1821 行：`primitives` 7.1KB、`overlay` 7.9KB、`dropdown` 8.3KB、`form-controls` 12.2KB、`dialog` 2.8KB、`date-picker` 10.8KB、`chrome` 1.9KB、`accessibility` 2.5KB；245 条规则与拆分前一致，新增仅为文件头与 `@import` 聚合入口。
 - 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3.7 / 3.9 / 4.1 / 4.9 / 6.9 / 7.9KB），最大 `widgets-config.css` 410 行；规则文本经去注释、去空白后与拆分前逐字符一致。
 
-已按「一组件一文件」组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
+已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
 
 拆分候选（行号区间仅示意，迁移时以源码注释分段为准）：
 
-| 文件 | 体量 | 已识别视觉域（源码分段） | 建议拆分 |
+| 文件 | 体量 | 已识别功能域（源码分段） | 建议拆分 |
 |---|---|---|---|
 | `components/files/files.css` | 91KB / 4141 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） |
 | `workbench/creative/novel/novel.css` | 68.6KB / 3267 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、Phase 4 修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 |
@@ -149,13 +152,13 @@ flowchart TD
 | `components/settings/settings-page.css` | 32.3KB / 1170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` |
 | `workbench/creative/novel/novelOverview.css` | 30.6KB / 1486 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） |
 
-#### 3.1.5 迁移顺序（建议；微件试点已执行，其余未执行）
+#### 3.1.5 迁移顺序（建议；微件与 styles-ui 已执行，其余未执行）
 
-1. **冻结增量**：新代码只能写进对应组件文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
-2. **已执行试点**：`widgets.css` 按连续行区间拆为 6 个文件，两个导入点保持原顺序，规则文本逐字符一致；受影响测试 44 用例通过。下一步可选 `settings-page.css`，拆分口径与验收同 §3.1.6。
+1. **冻结增量**：新代码只能写进对应功能域文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
+2. **已执行试点**：`widgets.css` 拆为 6 个功能文件；`styles-ui.css`（49.8KB / 1782 行）拆为 8 个功能文件，`styles-ui.css` 保留为聚合入口。两者都保持规则文本，`styles-ui` 的六个入口导入位置不变，172 个样式/拖拽用例通过。下一批 `settings-page.css`，按同一口径处理。
 3. **有未提交改动的文件由当前任务所有者拆**：以开工 `git status --short` 为准，本节不维护固定占用名单；本轮 `files.css` / `novel.css` / `game-content.css` 有在途改动时不碰，避免覆盖他人修改。
 4. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收，不能混在页面拆分里做。
-5. **一次一个责任域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
+5. **一次一个功能域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
 
 #### 3.1.6 拆分验收
 
@@ -182,7 +185,7 @@ flowchart LR
     A["styles.css<br/>base"] --> B["styles-themes.css<br/>theme"]
     B --> C["styles-flat.css<br/>flat"]
     C --> D["styles-tokens.css<br/>tokens"]
-    D --> E["styles-ui.css<br/>ui"]
+    D --> E["styles-ui/*.css<br/>ui"]
     E --> F["styles-resource.css<br/>base + ui"]
     F --> G["workbench.css / global-search.css<br/>未分层"]
     G --> H["styles-components.css<br/>components"]
@@ -279,7 +282,7 @@ flowchart LR
 
 新增一个**全局层文件**属于架构变更，不是随手加 CSS：
 
-1. 先判断能否并入既有层**或既有组件文件**：能写进 `components` / `ui` / `tokens` / 对应组件 CSS 就不新开文件（避免层序与文件碎片继续膨胀）；单组件、单页样式按 §3.1 归属处理，不因为「想拆」就新建全局层文件。
+1. 先判断能否并入既有层**或既有功能域文件**：能写进 `components` / `ui` / `tokens` / 对应功能域 CSS 就不新开文件；单功能域、单页样式按 §3.1 归属处理。
 2. 确需新层时，在**已有层之后追加**声明（例如 `@layer charts` 必须晚于 `components`），并说明「为什么既有层放不下」。
 3. 在 `styles-entry-contract.test.ts` 登记：哪些入口必须加载、相对顺序（前 → 后）。
 4. 若只服务单页，不要进全局层：放页面 CSS；若必须静态（如需在动态页面之前生效），在文档与本文件 §8 登记理由与体积影响。
@@ -290,7 +293,7 @@ flowchart LR
 
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
-| P2 | **文件粒度与职责不符**：102 个 CSS 中 59 个 > 8KB（1988KB，占 91%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个视觉域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；微件已完成 6 文件试点（规则一致、44 用例通过），其余未拆 |
+| P2 | **文件粒度与职责不符**：112 个 CSS 中 62 个 > 8KB（1962KB，占 89%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个功能域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；微件已完成 6 文件、`styles-ui` 已完成 8 文件（规则一致、172 用例通过），其余未拆 |
 | P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
 | P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`），移除或调序会直接失败 |
 | P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
@@ -322,4 +325,6 @@ flowchart LR
 - 2026-11-28：建立本文；确认 layer 追加顺序、六入口导入链、动态 chunk 归位规则、resizer/resource 隔离与守卫覆盖；登记 6 项已知风险。
 - 2026-11-28（后续）：补齐入口契约对 `styles-resource.css` / `styles-resizer.css` 的存在与顺序断言，17 §11 首条与 §12 已同步。
 - 2026-11-28（粒度）：新增 §3.1「CSS 文件粒度与归属」——归属矩阵、7 条硬规则、拆分阈值、现状审计、拆分候选与迁移/验收顺序。
-- 2026-11-28（粒度试点）：`components/widgets/widgets.css`（29.7KB / 1428 行）按责任域拆为 6 个 CSS（shell / card / elements / content / library / config），两个导入点保持原顺序；规则文本去注释去空白后逐字符一致，WidgetsPanel 33 + WidgetWindow 11 用例通过。未做视觉走查。
+- 2026-11-28（功能域口径）：§3.1 明确「按功能域一个文件」——弹窗 / 下拉 / 表单 / 日期等；同域多个组件共用一个文件，不为单个组件单独开 CSS。微件 6 文件试点符合该口径。
+- 2026-11-28（styles-ui 拆分）：`styles-ui.css` 49.8KB / 1782 行拆为 `src/styles-ui/` 下 8 个功能文件，聚合入口只做 `@import`；245 条规则条目与拆分前一致，172 个样式/拖拽用例通过；未做视觉走查。
+- 2026-11-28（粒度试点）：`widgets.css`（29.7KB / 1428 行）拆为 6 个功能文件；两个导入点保持原顺序，规则文本逐字符一致，44 用例通过；未做视觉走查。

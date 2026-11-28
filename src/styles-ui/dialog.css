@@ -1,0 +1,115 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：对话框
+   Dialog / ConfirmDialog 的遮罩、面板、头身脚与确认文案。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+@layer ui {
+/* ── 对话框 ─────────────────────────────────────────────────── */
+
+.ui-dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--dialog-scrim);
+  animation: ui-fade-in 0.14s var(--ease-out);
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ui-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 40px);
+  background: var(--dialog-face);
+  border-radius: var(--radius-dialog);
+  /* 描边是唯一的边界表达：阴影不再带外环（见 styles-tokens 的 --dialog-shadow） */
+  box-shadow: var(--dialog-shadow);
+  border: 1px solid var(--dialog-border, var(--menu-border));
+  overflow: hidden;
+  animation: ui-dialog-in 0.16s var(--ease-out);
+}
+
+.ui-dialog.size-sm {
+  max-width: 400px;
+}
+.ui-dialog.size-lg {
+  max-width: 720px;
+}
+
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ui-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+
+.ui-dialog-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ui-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.ui-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  border-top: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+
+.ui-confirm-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ui-confirm-title.is-danger {
+  color: var(--menu-danger);
+}
+
+.ui-confirm-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  /* 确认框文案常含换行的风险说明（如备份恢复、数据清理），保留换行可读性 */
+  white-space: pre-line;
+}
+}

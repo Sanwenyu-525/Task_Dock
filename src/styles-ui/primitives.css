@@ -1,0 +1,161 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：基础原语（读屏 / 根变量 / 图标 / 响应式布局）
+   层序声明也在这里，必须最先导入。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+@layer base, theme, ui, menu;
+
+@layer ui {
+/* 读屏专用：视觉隐藏但保留在可访问性树中（页级 h1 等）。 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 焦点环间隙在深色主题用窗口底同族的实色，避免白环把元素圈成"贴纸"。
+   选择器 specificity 高于 :root，浅/深切换即时生效。 */
+:root[data-theme="dark"] {
+  --focus-ring-gap: #141826;
+}
+
+:root {
+  /* ── 层级刻度 ────────────────────────────────────────────────
+     内容 < 抽屉 < 模态 < 浮层 < 轻提示。
+     全部走 Token，业务样式里不再写裸 z-index 数字——
+     否则「模态里弹出的 Toast 被遮罩盖住」这类问题只能靠继续加数字解决。 */
+  --z-content: 1;
+  --z-sticky: 5;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-modal-top: 80;
+  --z-menu: 900;
+  --z-dialog: 940;
+  /* Toast 只作反馈，不能压住菜单/对话框：低于 --z-menu(900) 与 --z-dialog(940)，
+     高于抽屉/模态内容。否则确认框底部按钮会被提示气泡挡住（v0.7 通知整改）。 */
+  --z-toast: 890;
+  --focus-ring-gap: #ffffff;
+  --focus-ring: 0 0 0 2px var(--focus-ring-gap), 0 0 0 3.5px var(--accent);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ── 输入框排版 ──────────────────────────────────────────────
+     原生光标（caret）的视觉高度由 font-size/字体度量决定，
+     caret-color 只决定颜色。要修「光标过小」必须统一字号，
+     不能靠伪元素、动画或 JS 模拟光标。
+     sm 档仅用于高度受限的紧凑容器，下限 12px；常规文本输入 13px。 */
+  --input-font-size-sm: 12px;
+  --input-font-size: 13px;
+  --input-font-size-lg: 14px;
+  --input-line-height: 1.45;
+  --input-height-sm: 30px;
+  --input-caret-color: var(--accent);
+}
+}
+
+/* ════════════════════════════════════════════════════════════════
+   v0.8 图标统一（2026-11-15）：全项目图标都是 lucide 线性图标，但历史代码里
+   strokeWidth 散落着 1.4 / 1.5 / 1.6 / 1.7 / 1.72 / 1.8 / 1.9 / 2 / 2.2 /
+   2.4 / 2.5 / 2.6 / 3 十余个取值，同一屏里粗细不一致。这里按**渲染尺寸**
+   给三档光学描边，作为唯一事实源（CSS 覆盖 SVG 的 presentation attribute）：
+     ≤13px  → 1.9（小图标加粗，保证可辨）
+     14–20px → 1.75（正文/导航主档）
+     ≥22px  → 1.6（大图标减细，避免视觉过重）
+   例外：stroke-width="0" 的实心图标（星标等）保持实心；非 .lucide 的
+   品牌/示意图 SVG 不受影响。 */
+@layer ui {
+  svg.lucide:not([stroke-width="0"]) {
+    stroke-width: 1.75;
+  }
+  :is(svg.lucide[width="11"], svg.lucide[width="12"], svg.lucide[width="13"]) {
+    stroke-width: 1.9;
+  }
+  :is(
+    svg.lucide[width="22"],
+    svg.lucide[width="24"],
+    svg.lucide[width="26"],
+    svg.lucide[width="28"],
+    svg.lucide[width="30"],
+    svg.lucide[width="32"],
+    svg.lucide[width="34"]
+  ) {
+    stroke-width: 1.6;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   共享响应式布局原语（2026-11-16）
+   ────────────────────────────────────────────────────────────────
+   桌面端功能页的**唯一**响应式入口。规则三条：
+
+   1. 判断依据是「内容区真实可用宽度」，不是窗口宽度。大型工作台里同时存在
+      左侧主导航、页内筛选侧栏与右侧详情栏，窗口 1920 时内容区可能只有 900。
+      因此这里只使用 Container Queries（容器由页面自己声明）。
+   2. 卡片列数由 minmax() 自适应算出，不手写「>=1320 就四列」这类断点。
+      `--layout-card-min` 是内容最小宽度，页面可覆盖，但不得复制一套新数字。
+   3. 容器必须是**祖先**：容器不能查询自己的尺寸（2026-11-16 修复的
+      WorkspaceSplit 缺陷就是自引用）。声明 container-type 的元素不要再写
+      依赖自身宽度的 @container 规则。
+
+   接入方式（其他页面）：
+     <div class="ui-page-frame">
+       <div class="ui-adaptive-grid">…卡片…</div>
+     </div>
+   需要多列/单列切换时优先调 `--layout-card-min`，而不是新增断点。
+   详细规范见 docs/ui-responsive-layout.md。
+   ════════════════════════════════════════════════════════════════ */
+
+/* 内容区宽度查询容器：只负责测量，不参与自身布局变化（避免循环依赖）。 */
+.ui-page-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  container-name: ui-page;
+}
+
+/* 自适应卡片网格：列数 = 可用宽度能放下几个「最小合理宽度」。 */
+.ui-adaptive-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--ui-card-min, var(--layout-card-min, 280px)), 1fr)
+  );
+  gap: var(--ui-grid-gap, var(--layout-gap, 8px));
+  min-width: 0;
+}
+
+/* 窄内容区（<520px）：强制单列，避免 auto-fill 在两列临界处抖动。 */
+@container ui-page (max-width: 519px) {
+  .ui-adaptive-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-grid-gap-compact, var(--layout-gap-compact, 6px));
+  }
+}
+
+/* 工具栏：允许换行，右侧动作组在换行后仍保持右对齐且不溢出。 */
+.ui-toolbar-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--layout-gap-compact, 6px);
+  min-width: 0;
+}
+.ui-toolbar-row > .ui-toolbar-spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 页面内容内边距：与 WorkbenchShell 的 16/20 不同层级，统一走 Token。 */
+.ui-content-pad {
+  padding: var(--layout-page-pad, 14px);
+}

@@ -8,7 +8,7 @@
 //! - 搜索框占位符必须用语义文字色，不能沿用 Chromium UA 的固定 #757575。
 import { describe, expect, it } from "vitest";
 import themesCss from "./styles-themes.css?raw";
-import uiCss from "./styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "./styles-ui-source";
 import appCss from "./styles.css?raw";
 
 const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");

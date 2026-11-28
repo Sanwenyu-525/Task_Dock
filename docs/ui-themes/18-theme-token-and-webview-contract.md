@@ -146,7 +146,7 @@ flowchart LR
 | 液态玻璃族 · 深 | 同上 + `[data-theme="dark"]` | L764–L766 | — |
 | 清透前景 | `[data-preset="clear"][data-clear-fg="dark|light"]` | L1746 / L1769 | 桌面明暗不确定时按前景配对 |
 
-`dream-gradient` 与 `liquid-glass/frosted/clear` 的差异只落在 Token（颜色/透明度/圆角/阴影/高光/动画），**DOM 结构与 ARIA 语义完全相同**——这是 `08-interaction-spec.md` 的第一条主线，也是两套预设能共用一份 `styles-ui.css` 的前提。**[源码]**
+`dream-gradient` 与 `liquid-glass/frosted/clear` 的差异只落在 Token（颜色/透明度/圆角/阴影/高光/动画），**DOM 结构与 ARIA 语义完全相同**——这是 `08-interaction-spec.md` 的第一条主线，也是两套预设能共用同一套 `styles-ui/` 功能规则的前提。**[源码]**
 
 ## 7. Solid / Glass 材质与玻璃渲染通道
 

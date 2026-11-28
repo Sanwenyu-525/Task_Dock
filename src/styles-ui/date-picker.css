@@ -1,0 +1,455 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：日期与日期时间
+   DatePicker / DateTimePicker / CalendarGrid；含未分层的尺寸复位。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+@layer ui {
+/* ── 日期 / 日期时间共用视觉基座 ─────────────────────────────
+   触发区、日格、弹层宽度/间距、底部操作只用一套 Token。
+   业务交互差异（纯日期选中即提交；日期时间选完时间再确认）保持不变。 */
+
+.ui-date-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0 5px 0 8px;
+  font-size: var(--input-font-size);
+  color: var(--text-primary);
+  background: var(--control-face);
+  box-shadow: var(--control-shadow);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  transition: box-shadow 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
+}
+
+.ui-date-trigger.size-sm {
+  min-height: 26px;
+  padding: 0 3px 0 6px;
+  font-size: var(--input-font-size-sm);
+}
+
+.ui-date-trigger:hover:not(:disabled):not(.is-disabled) {
+  box-shadow: var(--control-shadow-hover, var(--control-shadow));
+}
+
+.ui-date-trigger:active:not(:disabled):not(.is-disabled) {
+  box-shadow: var(--control-shadow-press, var(--control-shadow));
+}
+
+.ui-date-trigger.is-open,
+.ui-date-trigger:focus-visible,
+.ui-date-trigger:focus-within {
+  box-shadow: var(--control-shadow-focus);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.ui-date-trigger:disabled,
+.ui-date-trigger.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ui-date-trigger.is-placeholder {
+  color: var(--text-tertiary);
+}
+
+/* 日期时间的触发区整块可点；纯日期的输入区要保留文本光标，
+   因此 pointer 只给日期时间的按钮。 */
+.ui-dtp-trigger {
+  cursor: pointer;
+}
+
+.ui-dtp-icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.ui-dtp-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-dtp-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.ui-dtp-clear:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 日期 / 日期时间弹层的内层：宽度、内边距与纵向节奏完全一致；
+   窄窗口下用 min() 收敛，避免撑破 320/400 宽窗体。 */
+.ui-date-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(272px, calc(100vw - 24px));
+  min-width: 0;
+  padding: 4px;
+  color: var(--menu-text);
+}
+
+.ui-dtp-top {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ui-dtp-input {
+  width: 100%;
+  padding: 5px 7px;
+  font-size: var(--input-font-size-sm);
+  line-height: var(--input-line-height);
+  color: var(--text-primary);
+  background: var(--control-face);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  outline: none;
+}
+
+.ui-dtp-input:focus {
+  border-color: var(--accent);
+}
+
+.ui-dtp-input.is-error {
+  border-color: var(--menu-danger);
+}
+
+.ui-dtp-error {
+  font-size: 10px;
+  color: var(--menu-danger);
+}
+
+.ui-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ui-cal-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--menu-text);
+}
+
+.ui-cal {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.ui-cal th {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--menu-text-dim);
+  padding: 2px 0;
+}
+
+.ui-cal td {
+  padding: 1px;
+  text-align: center;
+}
+
+.ui-cal td.is-outside .ui-cal-day {
+  opacity: 0.34;
+}
+
+.ui-cal-day {
+  width: 100%;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  color: var(--menu-text);
+  cursor: pointer;
+  transition: background-color 0.1s var(--ease-out), color 0.1s var(--ease-out);
+}
+
+.ui-cal-day:hover {
+  background: var(--menu-hover);
+}
+
+.ui-cal-day:active {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+}
+
+.ui-cal-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ui-cal-day.is-today {
+  box-shadow: inset 0 0 0 1px var(--menu-ring);
+}
+
+.ui-cal-day.is-selected {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+  font-weight: 600;
+}
+
+.ui-dtp-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+  color: var(--menu-text-dim);
+}
+
+.ui-dtp-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.ui-dtp-field input {
+  width: 44px;
+  padding: 3px 4px;
+  font-size: var(--input-font-size-sm);
+  line-height: var(--input-line-height);
+  text-align: center;
+  color: var(--menu-text);
+  background: var(--control-face);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.ui-dtp-field input::-webkit-outer-spin-button,
+.ui-dtp-field input::-webkit-inner-spin-button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.ui-dtp-field input:focus {
+  border-color: var(--accent);
+}
+
+/* 底部操作：两个选择器共用同一视觉等级（清除为次要、今天/此刻为强调项），
+   分隔线与内边距也一致。 */
+.ui-date-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.ui-date-link {
+  padding: 3px 6px;
+  font-size: 11px;
+  color: var(--menu-text-dim);
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ui-date-link:hover {
+  color: var(--menu-text);
+  background: var(--menu-hover);
+}
+
+.ui-date-link.is-accent {
+  color: var(--accent);
+}
+
+/* ── 纯日期选择器（DatePicker） ────────────────────────────────
+   与 DateTimePicker 共用 .ui-cal-* 网格；这里只补触发区、底部操作与
+   错误提示。颜色全部走 Token，四套主题自动适配。 */
+
+/* 纯日期触发区：视觉与尺寸来自 .ui-date-trigger，这里只负责宽度与定位。 */
+.ui-dp {
+  position: relative;
+  width: 100%;
+}
+
+/* 内嵌输入消费者：挂 .input-embedded（见文件上方「嵌入式输入原语」）。
+   边框 / 背景 / 焦点环全部由外层 .ui-dp 唯一绘制，这里只保留布局与排版。 */
+.ui-dp-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 0;
+  font-size: var(--input-font-size);
+  line-height: var(--input-line-height);
+  color: var(--text-primary);
+}
+
+.ui-dp.size-sm .ui-dp-input {
+  padding: 3px 0;
+  font-size: var(--input-font-size-sm);
+}
+
+.ui-dp-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ui-dp-input.is-error {
+  color: var(--menu-danger);
+}
+
+.ui-dp-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--menu-text-dim);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ui-dp-toggle:hover:not(:disabled) {
+  background: var(--menu-hover);
+  color: var(--menu-text);
+}
+
+.ui-dp-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ui-dp-toggle:disabled {
+  cursor: not-allowed;
+}
+
+/* 错误提示绝对定位，不推动表单布局、不遮挡输入框 */
+.ui-dp-error {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 3px);
+  z-index: var(--z-sticky);
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--menu-danger);
+  background: var(--menu-face);
+  border-radius: 6px;
+  box-shadow: var(--menu-shadow);
+  pointer-events: none;
+}
+
+.ui-dp-popover {
+  min-width: 0;
+}
+
+.ui-dp-panel {
+  /* 宽度、内边距与纵向节奏由 .ui-date-panel 统一；
+     这里只允许日历区内部滚动，底部操作固定可见。 */
+  max-height: calc(var(--popover-max-h, 440px) - 8px);
+}
+
+.ui-dp-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.ui-dp-main::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ui-dp-main::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* 日历区内部滚动时，日格尺寸仍由 .ui-cal-day 统一，不再单独放大。 */
+}
+
+/* 日期组件按钮样式复位。
+   src/widgets/widgets-desktop.css 在最后声明的 @layer widget-window 里写了
+   全局 `button { font: inherit; color: inherit; border: 0; background: none }`，
+   其层优先级高于 @layer ui，会把日期组件的触发区底色/文字色、日格的选中与
+   hover 底色、底部操作强调色全部退化为按钮默认值。这里用无层级规则（优先级
+   高于任何 @layer）把日期组件的必要视觉显式复位，数值与上面 @layer ui 中的
+   视觉基座一致；若后续把该全局规则收敛到 .widget-window 作用域，本段可直接
+   删除而不改变视觉结果。 */
+.ui-date-trigger {
+  font-size: var(--input-font-size);
+  color: var(--text-primary);
+  background: var(--control-face);
+  border: 1px solid transparent;
+}
+
+.ui-date-trigger.size-sm {
+  font-size: var(--input-font-size-sm);
+}
+
+.ui-date-trigger.is-placeholder {
+  color: var(--text-tertiary);
+}
+
+.ui-date-trigger.is-open,
+.ui-date-trigger:focus-visible,
+.ui-date-trigger:focus-within {
+  border-color: var(--accent);
+}
+
+.ui-cal-day {
+  font-size: 11.5px;
+  color: var(--menu-text);
+  background: transparent;
+}
+
+.ui-cal-day:hover {
+  background: var(--menu-hover);
+}
+
+.ui-cal-day:active {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+}
+
+.ui-cal-day.is-selected {
+  background: var(--menu-active-face);
+  color: var(--menu-active-text);
+  font-weight: 600;
+}
+
+.ui-date-link {
+  font-size: 11px;
+  color: var(--menu-text-dim);
+  background: transparent;
+}
+
+.ui-date-link:hover {
+  color: var(--menu-text);
+  background: var(--menu-hover);
+}
+
+.ui-date-link.is-accent {
+  color: var(--accent);
+}

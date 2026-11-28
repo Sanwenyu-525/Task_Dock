@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import uiCss from "../styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "../styles-ui-source";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useUiStore } from "../store/useUiStore";
 import TitleBar from "./TitleBar";

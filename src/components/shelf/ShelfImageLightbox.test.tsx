@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ShelfItem } from "../../lib/bridge";
 import { resetOverlayStack } from "../../lib/overlayStack";
-import uiCss from "../../styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "../../styles-ui-source";
 import stylesCss from "../../styles.css?raw";
 
 const bridge = vi.hoisted(() => ({ shelfReadImage: vi.fn() }));

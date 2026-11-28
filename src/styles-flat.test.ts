@@ -21,6 +21,7 @@ import notificationCss from "./notifications/styles-notifications.css?raw";
 import filesCss from "./components/files/files.css?raw";
 import tasksWorkspaceCss from "./components/tasks/tasks-workspace.css?raw";
 import splitCss from "./workbench/workspaceSplit.css?raw";
+import { stylesUiCss } from "./styles-ui-source";
 
 const repo = process.cwd();
 const read = (path: string): string => readFileSync(join(repo, path), "utf8");
@@ -127,7 +128,7 @@ describe("旧材质组件的实际选择器", () => {
   });
 
   it("开关滑块与胶囊搜索不再使用直接内阴影", () => {
-    const ui = read("src/styles-ui.css");
+    const ui = stylesUiCss;
     const thumb = singleBody(ui, ".ui-switch-thumb");
     expect(thumb).not.toMatch(/\binset\b/);
     const capsuleSearch = singleBody(ui, ".ui-search.ui-search--capsule");

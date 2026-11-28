@@ -1,0 +1,91 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：可访问性兜底
+   减少动画、脉冲关键帧、系统高对比度；必须最后导入，保证覆盖前面的视觉规则。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+@layer ui {
+/* ── 减少动画 ───────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-popover,
+  .ui-tooltip,
+  .ui-dialog,
+  .ui-dialog-mask {
+    animation: none;
+  }
+  .ui-select-caret,
+  .ui-switch-thumb,
+  .ui-option,
+  .ui-cal-day,
+  .ui-date-trigger {
+    transition: none;
+  }
+  .ui-select-trigger:active:not(:disabled),
+  .ui-date-trigger:active:not(:disabled):not(.is-disabled),
+  .ui-checkbox input:active:not(:disabled) + .ui-checkbox-box {
+    transform: none;
+  }
+  /* 加载指示改成呼吸而不是持续旋转——同样是「还在转」的信号，但没有连续旋转 */
+  .spin {
+    animation: td-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes td-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ── 系统高对比度：把「靠颜色区分」的状态补上边框与文字 ────────── */
+
+@media (forced-colors: active) {
+  .ui-popover,
+  .ui-dialog,
+  .ui-tooltip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .ui-option.is-selected,
+  .ui-menu-item.is-checked,
+  .ui-cal-day.is-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    color: Highlight;
+  }
+
+  .ui-option.is-active,
+  .ui-menu-item.is-active {
+    outline: 1px dashed Highlight;
+    outline-offset: -2px;
+  }
+
+  .ui-dp-error {
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .ui-option.is-disabled,
+  .ui-menu-item.is-disabled {
+    color: GrayText;
+  }
+
+  .ui-checkbox-box,
+  .ui-switch-track {
+    border: 1px solid CanvasText;
+  }
+
+  .ui-select-trigger,
+  .ui-date-trigger,
+  .ui-number {
+    border: 1px solid CanvasText;
+  }
+}
+}

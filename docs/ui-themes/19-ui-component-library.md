@@ -296,7 +296,7 @@ flowchart TD
 1. 先查 `ui/index.ts` 与本节分组表：能扩展 Props 就不复制新组件。
 2. 需要新基元时，同时提交：组件文件 + Props 导出 + index 导出 + 最小测试 + 本文 §3 条目 + 使用示例。
 3. 需要新业务外壳时，放对应业务目录，不进 `ui/`；外壳不得复制 `WorkbenchShell` 的窗口结构。
-4. 组件引入的样式：结构写 `styles-ui.css`（`@layer ui`），默认视觉写 `styles-components.css`（`@layer components`），不要在组件内写内联 hex。
+4. 组件引入的样式：结构写 `src/styles-ui/` 对应功能域文件（`@layer ui`），新增同类组件并入现有功能文件，不另开单组件 CSS；默认视觉写 `styles-components.css`（`@layer components`），不要在组件内写内联 hex。
 5. 更新本文「使用热度」与重复实现清单，避免下一轮 Agent 再发现一遍。
 
 ### 5.6 向后兼容策略

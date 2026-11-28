@@ -22,7 +22,7 @@ import { useEdgeSnapStore } from "../../store/useEdgeSnapStore";
 import type { RailStatus } from "../../lib/capsuleModel";
 import type { SnapEdge } from "../../lib/edgeSnap";
 import stylesCss from "../../styles.css?raw";
-import uiCss from "../../styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "../../styles-ui-source";
 
 const STATUS: RailStatus = {
   agentTone: "idle",

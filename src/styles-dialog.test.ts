@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import tokensCss from "./styles-tokens.css?raw";
-import uiCss from "./styles-ui.css?raw";
+import { stylesUiCss as uiCss } from "./styles-ui-source";
 import themesCss from "./styles-themes.css?raw";
 import baseCss from "./styles.css?raw";
 import filesCss from "./components/files/files.css?raw";

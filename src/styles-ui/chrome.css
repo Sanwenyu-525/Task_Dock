@@ -1,0 +1,41 @@
+/* ════════════════════════════════════════════════════════════════
+   全局控件层 · 功能域：窗口切面与拖拽
+   任务导航默认目标、拖拽光标、标题栏操作区、暂存架灯箱平移。
+   来源：src/styles-ui.css 按功能域拆分（2026-11-28），仅移动规则，未改值。
+   ════════════════════════════════════════════════════════════════ */
+
+/* 任务卡直列目标：默认目标需要有可感知的视觉入口（与 Hover 强度区分） */
+.task-nav-btn[data-default="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ── 拖拽光标语义（2026-11-05 · drag-cursor-feedback）────────────
+   只表达「可拖 / 正在拖」，不参与命中判定，也不改变 Tauri startDragging。
+   标题栏拖拽区挂 .ui-drag-surface（grab）；拖拽会话期间容器加 .is-dragging，
+   整组切换为 grabbing。按钮与操作区自带 cursor，不受影响。 */
+.ui-drag-surface {
+  cursor: grab;
+}
+
+.ui-drag-session.is-dragging,
+.ui-drag-session.is-dragging .ui-drag-surface {
+  cursor: grabbing;
+}
+
+/* 标题栏操作区没有 data-tauri-drag-region（不会触发原生拖动），
+   空白间隙保持默认箭头，避免误示可拖。按钮仍由全局 button 规则给 pointer。 */
+.titlebar-actions {
+  cursor: default;
+}
+
+/* 暂存架图片灯箱：舞台与图片可平移（styles.css 已给图片 grab），
+   按住拖动期间切换为 grabbing。舞台遮罩本体不在此列，保持默认箭头。 */
+.shelf-lightbox-stage {
+  cursor: grab;
+}
+
+.shelf-lightbox-stage.is-dragging,
+.shelf-lightbox-stage.is-dragging img {
+  cursor: grabbing;
+}
