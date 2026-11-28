@@ -30,14 +30,6 @@ body {
 }
 
 /* 状态语义色：直接消费全局状态 Token，不再维护通知窗口独立色板。 */
-:root {
-  --ntf-blue: var(--status-running);
-  --ntf-amber: var(--status-waiting);
-  --ntf-green: var(--status-success);
-  --ntf-red: var(--status-error);
-  --ntf-orange: var(--status-waiting);
-  --ntf-purple: var(--icon-violet);
-}
 
 /* ── 根容器：窗口 400px 宽，卡片 360px 居中 ──────────────────
    阴影余量统一由下方栈容器的 padding 承担：overflow 的裁剪发生在
@@ -111,7 +103,7 @@ body {
   box-sizing: border-box;
   border-radius: var(--radius-xl);
   padding: var(--space-2) var(--space-3) 7px;
-  --tone: var(--ntf-blue);
+  --tone: var(--status-running);
   /* 2D 表面：实色语义面 + 低对比度轮廓 + 柔和外阴影。
      状态色只在 `--tone` 控制的图标/标记上出现，不整卡铺渐变。 */
   background: var(--surface-overlay);
@@ -133,13 +125,13 @@ body {
 /* 2D round-2：取消顶部镜面高光；层级由表面色与 1px 轮廓承担。 */
 
 .ntf-card[data-state="agent_running"] {
-  --tone: var(--ntf-blue);
+  --tone: var(--status-running);
 }
 .ntf-card[data-state="agent_waiting"] {
-  --tone: var(--ntf-amber);
+  --tone: var(--status-waiting);
 }
 .ntf-card[data-state="agent_done"] {
-  --tone: var(--ntf-green);
+  --tone: var(--status-success);
   /* 成功通知轻量化：压缩垂直空间，保留绿色图标与结果摘要即可 */
   padding: var(--space-2) var(--space-3) 7px;
 }
@@ -155,17 +147,17 @@ body {
   height: 12px;
 }
 .ntf-card[data-state="agent_failed"] {
-  --tone: var(--ntf-red);
+  --tone: var(--status-error);
 }
 .ntf-card[data-state="agent_disconnected"] {
-  --tone: var(--ntf-orange);
+  --tone: var(--status-waiting);
 }
 .ntf-card[data-state="digest"] {
-  --tone: var(--ntf-purple);
+  --tone: var(--icon-violet);
 }
 .ntf-card[data-state="reminder"],
 .ntf-card[data-state="generic"] {
-  --tone: var(--ntf-blue);
+  --tone: var(--status-running);
 }
 
 .ntf-card.leaving {

@@ -1069,7 +1069,7 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
      的变量接管，这里只覆盖首页自己的值；页面不再锁死 1080 阅读宽，
      宽屏靠单卡 --layout-card-max 封顶，而不是把整张表拉成巨卡。 */
   --ui-card-min: 260px;
-  --ui-grid-gap: 14px;
+  --ui-grid-gap: var(--space-3-5);
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
@@ -1365,7 +1365,10 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   margin-inline: auto;
   /* workspace.css 的 --ws-* 默认指向浅色纸张 token，嵌入工作台深色主题时
      若不覆盖，.ws-card 会变成白底 + 浅色文字（2026-11-15 深色实测不可读）。
-     这里把 legacy 工作空间变量映射回当前语义 token；standalone 窗口不受影响。 */
+     这里把 legacy 工作空间变量映射回当前语义 token；standalone 窗口不受影响。
+     注意：主窗不加载 workspace.css，创意模块的 general.css/comic.css 也引用
+     --ws-*，所以本块是主窗侧唯一来源，不能删；与 workspace.css 的同名定义
+     必须保持等值，改语义 Token 时两处一起改。 */
   --ws-bg: transparent;
   --ws-surface: var(--surface-raised);
   --ws-border: var(--border-subtle);

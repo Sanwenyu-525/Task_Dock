@@ -1,7 +1,9 @@
 :root {
   /* 旧 workspace 变量曾用 --c-paper（恒为白色）做表面，导致深色主题下的
      项目输入框、按钮仍是白底。这里改为语义 Token，让 workspace 与全局
-     2D 主题共用同一套明暗表面。 */
+     2D 主题共用同一套明暗表面。
+     注意：主窗不加载本文件，workbench.css 的 .wb-project 另有一份不等值的
+     同名映射（--ws-bg 透明）；两处必须保持等值，改语义 Token 时一起改。 */
   --ws-bg: var(--surface-base);
   --ws-surface: var(--surface-raised);
   --ws-border: var(--border-subtle);
