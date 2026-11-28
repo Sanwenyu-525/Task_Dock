@@ -2424,14 +2424,88 @@ where
     }
 }
 
+fn development_item_request_body(method: &str, path: &str) -> Option<Value> {
+    let update = match (method, path) {
+        ("POST", "/api/v1/projects/{id}/development/items") => false,
+        ("PUT", "/api/v1/projects/{id}/development/items/{itemId}") => true,
+        _ => return None,
+    };
+    let mut properties = json!({
+        "title": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "更新时省略则保持原值"
+        },
+        "stage": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "省略保持原值；显式 null 清空阶段"
+        },
+        "status": {
+            "type": "string",
+            "enum": ["todo", "doing", "blocked", "done", "archived"]
+        },
+        "sort_order": {
+            "type": "integer",
+            "minimum": -1_000_000,
+            "maximum": 1_000_000
+        },
+        "metadata_json": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 65_536,
+            "description": "合法 JSON 字符串；省略保持原值，显式 null 重置"
+        },
+        "parent_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "必须属于当前项目；省略保持原值，显式 null 解除父级"
+        }
+    });
+    if update {
+        properties["id"] = json!({
+            "type": "string",
+            "description": "必须与路径 itemId 一致"
+        });
+        properties["expected_revision"] = json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "事项当前有效 revision；不匹配返回版本冲突"
+        });
+    }
+    let required = if update {
+        json!(["id", "expected_revision"])
+    } else {
+        json!(["title"])
+    };
+    Some(json!({
+        "required": true,
+        "content": {
+            "application/json": {
+                "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": properties,
+                    "required": required
+                }
+            }
+        }
+    }))
+}
+
 fn openapi() -> Value {
     let mut paths = serde_json::Map::new();
     for (method, path, summary) in ROUTES {
         let methods = paths.entry(*path).or_insert_with(|| json!({}));
-        methods[method.to_lowercase()] = json!({
+        let mut operation = json!({
             "summary": summary,
             "responses": { "200": { "description": "统一 JSON 信封" } }
         });
+        if let Some(body) = development_item_request_body(method, path) {
+            operation["requestBody"] = body;
+        }
+        methods[method.to_lowercase()] = operation;
     }
     json!({
         "openapi": "3.0.3",

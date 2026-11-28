@@ -3978,8 +3978,18 @@ fn development_items_route_through_real_rest_with_idempotency_and_openapi() {
     assert_eq!(status, 200);
     let route = &api["data"]["paths"]["/api/v1/projects/{id}/development/items"];
     assert!(route["get"].is_object() && route["post"].is_object());
+    let create_schema = &route["post"]["requestBody"]["content"]["application/json"]["schema"];
+    assert_eq!(create_schema["required"], json!(["title"]));
+    assert_eq!(create_schema["properties"]["title"]["maxLength"], 240);
+    assert_eq!(
+        create_schema["properties"]["status"]["enum"],
+        json!(["todo", "doing", "blocked", "done", "archived"])
+    );
     let item_route = &api["data"]["paths"]["/api/v1/projects/{id}/development/items/{itemId}"];
     assert!(item_route["get"].is_object() && item_route["put"].is_object());
+    let update_schema = &item_route["put"]["requestBody"]["content"]["application/json"]["schema"];
+    assert_eq!(update_schema["required"], json!(["id", "expected_revision"]));
+    assert_eq!(update_schema["additionalProperties"], false);
 
     mcp_auth::revoke_project(&db, principal.agent_row_id.as_deref().unwrap(), &project).unwrap();
     assert_eq!(rest.get(&base, &token).0, 403);

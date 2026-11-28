@@ -865,8 +865,9 @@ fn validate_parent(
 
 /// 保存事项：id 为空 = 新建；更新时项目不可变（防止跨项目搬移绕过校验）。
 ///
-/// 本入口保留既有的“无 expectedRevision”调用语义，供历史命令与测试使用；
-/// 桌面 IPC 的新路径必须走 `workspace_item_save_checked_impl`。
+/// 仅测试夹具使用的旧签名：生产路径必须走 `workspace_item_save_checked_impl`，
+/// 避免任何无 `expectedRevision` 的桌面写入绕过版本校验。
+#[cfg(test)]
 pub fn workspace_item_save_impl(
     db: &Db,
     id: Option<String>,

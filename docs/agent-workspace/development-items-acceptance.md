@@ -69,7 +69,16 @@ skill / generation` 帮助文本。该不一致在 `HEAD` 已存在，属于其�
 （`Copy` derive、`with_read` 可变连接、未闭合括号）。这些文件不属于本任务，未修改、未回退、
 未提交。因此最终全量结果以改动完成时已通过的命令为准，最后时刻的复跑记为 `ENVIRONMENT BLOCKED`。
 
-## 7. 兼容性
+## 7. 续修（同日）
+
+- `workspace_item_save_impl` 收口为 `#[cfg(test)]` 测试夹具；生产代码与 IPC 只能走
+  `workspace_item_save_checked_impl`，避免新增无版本写入路径。
+- OpenAPI 的 `POST` / `PUT .../development/items` 增加字段级 requestBody schema：
+  标题 240 字符、阶段 64 字符、状态枚举、排序范围、metadata 上限、显式 null 语义，
+  更新要求 `id` 与 `expected_revision`。
+- 架构文档补充 Agent 删除开放前的预览、确认、事务、审计与验收准入条件，删除仍保持关闭。
+
+## 8. 兼容性
 
 无新表、无迁移、无新依赖。既有桌面 IPC 仍可调用旧签名；新增可选 `expected_revision`。
 旧客户端不传版本仍能写入但会推进版本，Agent 能检测 UI 修改。其他四类工作空间继续共用事项核心。
