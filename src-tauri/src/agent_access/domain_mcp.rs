@@ -47,6 +47,14 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("comic.prompt.get", "taskdock_comic_get_prompt_version"),
     ("comic.skill.list", "taskdock_comic_list_skill_snapshots"),
     ("comic.skill.get", "taskdock_comic_get_skill_snapshot"),
+    (
+        "comic.generation.list",
+        "taskdock_comic_list_generation_runs",
+    ),
+    (
+        "comic.generation.create",
+        "taskdock_comic_create_generation_run",
+    ),
     ("comic.shot.list", "taskdock_comic_list_shots"),
     ("comic.media.list", "taskdock_comic_list_media_versions"),
     (
@@ -66,6 +74,8 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("game.asset.save", "taskdock_game_save_asset"),
     ("game.build.list", "taskdock_game_list_builds"),
     ("game.test.list", "taskdock_game_list_tests"),
+    ("game.handoff.get", "taskdock_game_get_handoff"),
+    ("game.delivery.create", "taskdock_game_create_delivery"),
     ("general.milestone.list", "taskdock_general_list_milestones"),
     ("general.material.list", "taskdock_general_list_materials"),
     ("general.material.read", "taskdock_general_get_material"),
@@ -115,6 +125,15 @@ fn int_prop(desc: &str, minimum: i64, maximum: Option<i64>) -> Value {
 
 fn enum_prop(desc: &str, values: &[&str]) -> Value {
     json!({ "type": "string", "enum": values, "description": desc })
+}
+
+fn string_list_prop(desc: &str, max_items: usize, max_len: usize) -> Value {
+    json!({
+        "type": "array",
+        "maxItems": max_items,
+        "items": { "type": "string", "maxLength": max_len },
+        "description": desc,
+    })
 }
 
 fn request_id_prop() -> Value {
@@ -271,6 +290,50 @@ fn schema_for(op_id: &str) -> Option<Value> {
             }),
             &["project_id", "snapshot_id"],
         ),
+        "comic.generation.list" => (
+            list_props(json!({
+                "episode_id": str_prop("只返回指定剧集的生成记录", 128),
+                "shot_id": str_prop("只返回指定镜头的生成记录", 128),
+            })),
+            &["project_id"],
+        ),
+        "comic.generation.create" => (
+            json!({
+                "project_id": project_prop(),
+                "episode_id": str_prop("剧集 ID", 128),
+                "shot_id": str_prop("可选：镜头 ID，必须属于该剧集", 128),
+                "prompt_version_id": str_prop("必填：本次生成使用的提示词版本 ID", 128),
+                "rendered_prompt_snapshot": str_prop(
+                    "必填：外部工具实际收到的提示词正文；最大 240 KiB",
+                    comic::MAX_AGENT_GENERATION_PROMPT_BYTES as u32,
+                ),
+                "skill_snapshot_id": str_prop("可选：本次生成使用的 Skill 快照 ID", 128),
+                "model_provider": str_prop("模型提供商，≤ 120 字符", 120),
+                "model_name": str_prop("模型名称，≤ 120 字符", 120),
+                "model_version": str_prop("模型版本，≤ 120 字符", 120),
+                "parameters_json": str_prop("可选：生成参数 JSON 字符串，≤ 64 KiB", 65536),
+                "seed": str_prop("随机种子，≤ 120 字符", 120),
+                "input_media_ids": json!({
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": { "type": "string", "maxLength": 128 },
+                    "description": "可选：本次生成使用的输入素材 ID，必须属于当前项目"
+                }),
+                "external_job_id": str_prop("外部任务 ID，≤ 240 字符", 240),
+                "note": str_prop("备注，≤ 2000 字符", 2000),
+                "requestId": request_id_prop(),
+            }),
+            &[
+                "project_id",
+                "episode_id",
+                "prompt_version_id",
+                "rendered_prompt_snapshot",
+                "model_provider",
+                "model_name",
+                "model_version",
+                "requestId",
+            ],
+        ),
         "comic.shot.list" => (
             list_props(json!({"episode_id": str_prop("只返回指定剧集的分镜", 128)})),
             &["project_id"],
@@ -382,6 +445,13 @@ fn schema_for(op_id: &str) -> Option<Value> {
         "game.asset.list" => (list_props(json!({})), &["project_id"]),
         "game.build.list" => (list_props(json!({})), &["project_id"]),
         "game.test.list" => (list_props(json!({})), &["project_id"]),
+        "game.handoff.get" => (
+            json!({
+                "project_id": project_prop(),
+                "handoff_id": str_prop("对象交接包 ID", 128),
+            }),
+            &["project_id", "handoff_id"],
+        ),
         "general.milestone.list" => (list_props(json!({})), &["project_id"]),
         "general.material.list" => (list_props(json!({})), &["project_id"]),
         "general.material.read" => (
@@ -442,6 +512,31 @@ fn schema_for(op_id: &str) -> Option<Value> {
                 "note": str_prop("备注", 2000),
             }),
             &["title", "result"],
+        )),
+        "game.delivery.create" => return Some(write_schema(
+            json!({
+                "handoff_id": str_prop("对象交接包 ID", 128),
+                "expected_handoff_revision": int_prop("读取交接时的 revision", 1, None),
+                "result": enum_prop("自述结果；始终按 reported 记录", &["completed", "partial", "blocked", "failed"]),
+                "summary": str_prop("回执摘要", 2000),
+                "completed_items": string_list_prop("完成项", 30, 500),
+                "changed_files": string_list_prop("变更文件引用", 30, 500),
+                "commit_refs": string_list_prop("提交引用", 30, 500),
+                "test_commands": string_list_prop("测试命令", 30, 500),
+                "test_results": string_list_prop("逐条测试结果", 30, 500),
+                "evidence": string_list_prop("证据引用", 30, 500),
+                "unverified_scope": str_prop("未验证范围；completed 必填，没有写“无”", 4000),
+                "deviations": str_prop("与设计/目标的偏差", 4000),
+                "risks": str_prop("剩余风险", 4000),
+                "rollback_plan": str_prop("回滚说明", 4000),
+            }),
+            &[
+                "handoff_id",
+                "expected_handoff_revision",
+                "result",
+                "summary",
+                "unverified_scope",
+            ],
         )),
         "general.milestone.save" => return Some(write_schema(
             json!({
@@ -770,6 +865,65 @@ pub(crate) fn call(
                     id,
                 )
             }
+            "comic.generation.list" => {
+                let (items, page) = comic::list_generations(
+                    db,
+                    &principal,
+                    &raw_project,
+                    arg_str(args, "episode_id"),
+                    arg_str(args, "shot_id"),
+                    opt_i64(args, "limit"),
+                    opt_i64(args, "offset"),
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            }
+            "comic.generation.create" => {
+                let conn = conn.ok_or_else(|| {
+                    AppError::Unavailable("领域写操作缺少事务连接".into())
+                })?;
+                let _request_id = need_request_id(args)?;
+                let input_media_ids = match args.get("input_media_ids") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Array(_)) => Some(
+                        serde_json::from_value::<Vec<String>>(args["input_media_ids"].clone())
+                            .map_err(|_| {
+                                AppError::Validation("input_media_ids 必须是字符串数组".into())
+                            })?,
+                    ),
+                    Some(_) => {
+                        return Err(AppError::Validation(
+                            "input_media_ids 必须是字符串数组".into(),
+                        ))
+                    }
+                };
+                let input = crate::commands::comic_workspace::ComicGenerationRecordInput {
+                    project_id: raw_project.clone(),
+                    episode_id: need(args, "episode_id")?,
+                    shot_id: arg_str(args, "shot_id").map(str::to_string),
+                    prompt_version_id: need(args, "prompt_version_id")?,
+                    rendered_prompt_snapshot: need(args, "rendered_prompt_snapshot")?,
+                    skill_snapshot_id: arg_str(args, "skill_snapshot_id").map(str::to_string),
+                    model_provider: need(args, "model_provider")?,
+                    model_name: need(args, "model_name")?,
+                    model_version: need(args, "model_version")?,
+                    parameters_json: arg_str(args, "parameters_json").map(str::to_string),
+                    seed: arg_str(args, "seed").unwrap_or("").to_string(),
+                    input_media_ids,
+                    external_job_id: arg_str(args, "external_job_id")
+                        .unwrap_or("")
+                        .to_string(),
+                    note: arg_str(args, "note").unwrap_or("").to_string(),
+                };
+                let run = comic::create_generation_in_conn(
+                    conn,
+                    &principal,
+                    &raw_project,
+                    input,
+                    &crate::agent_access::store::NoGuard,
+                )?;
+                let id = run.id.clone();
+                (serde_json::to_value(run)?, id)
+            }
             "comic.shot.list" => {
                 let (items, page) = comic::list_shots(
                     db,
@@ -973,6 +1127,10 @@ pub(crate) fn call(
                 let (items, page) = game::list_tests(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
             },
+            "game.handoff.get" => {
+                let id = need(args, "handoff_id")?;
+                (game::get_handoff(db, &principal, &raw_project, &id)?, id)
+            },
             "general.milestone.list" => {
                 let (items, page) = general::list_milestones(db, &principal, &raw_project, limit, offset)?;
                 (page_list(items, page)?, raw_project.clone())
@@ -1006,9 +1164,10 @@ pub(crate) fn call(
                 (page_list(items, page)?, raw_project.clone())
             }
             "game.facts.confirm" | "game.build.create" | "game.test.create" | "game.asset.save"
+            | "game.delivery.create"
             | "general.milestone.save" | "general.material.save" | "development.task_link.create" => {
                 let conn = conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
-                need_request_id(args)?;
+                let request_id = need_request_id(args)?;
                 let input = args.get("input").cloned().ok_or_else(|| AppError::Validation("缺少 input".into()))?;
                 registry::validate_payload_size(op, input.to_string().len())?;
                 let guard = crate::agent_access::store::NoGuard;
@@ -1022,6 +1181,9 @@ pub(crate) fn call(
                     "game.test.create" => serde_json::to_value(game::create_test_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,
+                    "game.delivery.create" => game::submit_delivery_in_conn(
+                        conn, &principal, &raw_project, serde_json::from_value(input)?, &request_id, &guard,
+                    )?,
                     "game.asset.save" => serde_json::to_value(game::save_asset_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,

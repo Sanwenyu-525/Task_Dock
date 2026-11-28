@@ -160,6 +160,16 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "/api/v1/projects/{id}/comic/skill-snapshots/{snapshotId}",
         "漫剧 Skill 快照正文",
     ),
+    (
+        "GET",
+        "/api/v1/projects/{id}/comic/generation-runs",
+        "漫剧外部生成记录列表",
+    ),
+    (
+        "POST",
+        "/api/v1/projects/{id}/comic/generation-runs",
+        "登记漫剧外部生成记录",
+    ),
     ("GET", "/api/v1/projects/{id}/comic/shots", "漫剧镜头列表"),
     ("PUT", "/api/v1/projects/{id}/comic/shots/{shotId}", "受控更新漫剧分镜"),
     ("GET", "/api/v1/projects/{id}/comic/media-versions", "漫剧素材版本列表"),
@@ -1160,6 +1170,7 @@ fn rebuild_committed_response(
         "comic.episode" => {
             comic::rebuild_committed_episode_script(db, principal, operation_id)
         }
+        "comic.generation_run" => comic::rebuild_committed_generation(db, principal, operation_id),
         "game.build" => game::rebuild_committed(db, principal, "game.build.create", operation_id),
         "game.asset" => game::rebuild_asset_committed(db, principal, operation_id),
         "game.facts" => game::rebuild_facts_committed(db, principal, operation_id),

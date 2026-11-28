@@ -130,6 +130,8 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "comic", "prompts", _])
             | ("GET", ["projects", _, "comic", "skill-snapshots"])
             | ("GET", ["projects", _, "comic", "skill-snapshots", _])
+            | ("GET", ["projects", _, "comic", "generation-runs"])
+            | ("POST", ["projects", _, "comic", "generation-runs"])
             | ("GET", ["projects", _, "comic", "shots"])
             | ("PUT", ["projects", _, "comic", "shots", _])
             | ("GET", ["projects", _, "comic", "media-versions"])
@@ -395,6 +397,32 @@ pub(crate) fn handle(
                 )?)?,
                 None,
             ),
+            ("GET", ["projects", _, "comic", "generation-runs"]) => {
+                let (items, page) = comic::list_generations(
+                    db,
+                    principal,
+                    raw_project,
+                    q(query, "episodeId"),
+                    q(query, "shotId"),
+                    limit,
+                    offset,
+                )?;
+                (serde_json::to_value(items)?, Some(page))
+            }
+            ("POST", ["projects", _, "comic", "generation-runs"]) => {
+                let mut value: Value = parse_sized("comic.generation.create", body)?;
+                let object = value.as_object_mut().ok_or_else(|| {
+                    AppError::Validation("生成记录请求体必须是 JSON 对象".into())
+                })?;
+                object.insert("projectId".into(), Value::String(raw_project.to_string()));
+                let input = serde_json::from_value::<
+                    crate::commands::comic_workspace::ComicGenerationRecordInput,
+                >(value)?;
+                let run = comic::create_generation_with_guard(
+                    db, principal, raw_project, input, guard,
+                )?;
+                (serde_json::to_value(run)?, None)
+            },
             ("GET", ["projects", _, "comic", "shots"]) => {
                 let (items, page) = comic::list_shots(
                     db,

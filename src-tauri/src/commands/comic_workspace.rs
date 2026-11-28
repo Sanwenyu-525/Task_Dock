@@ -720,7 +720,7 @@ pub struct ComicGenerationRun {
     pub created_at: String,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ComicGenerationRecordInput {
     pub project_id: String,
@@ -735,9 +735,12 @@ pub struct ComicGenerationRecordInput {
     pub model_name: String,
     pub model_version: String,
     pub parameters_json: Option<String>,
+    #[serde(default)]
     pub seed: String,
     pub input_media_ids: Option<Vec<String>>,
+    #[serde(default)]
     pub external_job_id: String,
+    #[serde(default)]
     pub note: String,
 }
 
@@ -4589,7 +4592,10 @@ fn row_to_generation_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<ComicGener
     })
 }
 
-fn read_generation_run(conn: &Connection, id: &str) -> AppResult<ComicGenerationRun> {
+pub(crate) fn read_generation_run(
+    conn: &Connection,
+    id: &str,
+) -> AppResult<ComicGenerationRun> {
     let sql = format!("SELECT {GENERATION_RUN_COLUMNS} {GENERATION_RUN_JOINS} WHERE r.id = ?1");
     conn.query_row(&sql, params![id], row_to_generation_run)
         .optional()?
@@ -4656,6 +4662,13 @@ pub fn comic_generation_record_create_impl(
     db: &Db,
     input: ComicGenerationRecordInput,
 ) -> AppResult<ComicGenerationRun> {
+    db.with_transaction(|conn| comic_generation_record_create_in_conn(conn, input))
+}
+
+pub(crate) fn comic_generation_record_create_in_conn(
+    conn: &Connection,
+    input: ComicGenerationRecordInput,
+) -> AppResult<ComicGenerationRun> {
     let project_id = input.project_id.trim().to_string();
     let episode_id = input.episode_id.trim().to_string();
     if project_id.is_empty() || episode_id.is_empty() {
@@ -4697,96 +4710,94 @@ pub fn comic_generation_record_create_impl(
             )
         })?;
 
-    db.with_transaction(|conn| {
-        ensure_comic_project(conn, &project_id, true)?;
-        ensure_episode_belongs(conn, &project_id, &episode_id)?;
-        if let Some(shot_id) = shot_id.as_deref() {
-            ensure_shot_belongs(conn, &project_id, shot_id)?;
-            let shot_episode: String = conn.query_row(
-                "SELECT episode_id FROM comic_shots WHERE id = ?1",
-                params![shot_id],
-                |row| row.get(0),
-            )?;
-            if shot_episode != episode_id {
-                return Err(AppError::Validation(
-                    "生成记录的镜头不属于所选剧集".into(),
-                ));
-            }
-        }
-        for media_id in &input_media_ids {
-            let owner: Option<String> = conn
-                .query_row(
-                    "SELECT project_id FROM comic_media_versions WHERE id = ?1",
-                    params![media_id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            match owner {
-                Some(owner) if owner == project_id => {}
-                Some(_) => {
-                    return Err(AppError::Validation("输入素材不属于当前项目".into()));
-                }
-                None => return Err(AppError::Validation("输入素材不存在".into())),
-            }
-        }
-        let version = read_prompt_version(conn, &prompt_version_id)?;
-        let template = read_prompt_template(conn, &version.template_id)?;
-        if template.project_id != project_id {
-            return Err(AppError::Validation("提示词版本不属于当前项目".into()));
-        }
-        // 只为上下文摘要读取真实数据；提示词正文用用户提交的实际内容，绝不重新渲染覆盖。
-        let context =
-            build_comic_prompt_context_conn(conn, &project_id, &episode_id, shot_id.as_deref())?;
-        let context_snapshot_json = build_comic_context_snapshot_json(&context);
-        let prompt_content_hash_snapshot = version.content_hash.clone();
-        let (skill_hash, snapshot_project) = match skill_snapshot_id.as_deref() {
-            Some(snapshot_id) => {
-                let snapshot = read_skill_snapshot(conn, snapshot_id)?;
-                (snapshot.content_hash, Some(snapshot.project_id))
-            }
-            None => (String::new(), None),
-        };
-        if let Some(snapshot_project) = snapshot_project {
-            if snapshot_project != project_id {
-                return Err(AppError::Validation(
-                    "Skill 快照不属于当前项目".into(),
-                ));
-            }
-        }
-        let id = uuid::Uuid::new_v4().to_string();
-        conn.execute(
-            "INSERT INTO comic_generation_runs
-             (id, project_id, episode_id, shot_id, prompt_version_id,
-              prompt_content_hash_snapshot, skill_snapshot_id, rendered_prompt_snapshot,
-              context_snapshot_json, skill_content_hash_snapshot, model_provider,
-              model_name, model_version, parameters_json, seed, input_media_ids_json,
-              external_job_id, note, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                     ?17, ?18, ?19)",
-            params![
-                id,
-                project_id,
-                episode_id,
-                shot_id,
-                prompt_version_id,
-                prompt_content_hash_snapshot,
-                skill_snapshot_id,
-                rendered_prompt_snapshot,
-                context_snapshot_json,
-                skill_hash,
-                model_provider,
-                model_name,
-                model_version,
-                parameters_json,
-                seed,
-                serialize_id_array(&input_media_ids)?,
-                external_job_id,
-                note,
-                now_iso()
-            ],
+    ensure_comic_project(conn, &project_id, true)?;
+    ensure_episode_belongs(conn, &project_id, &episode_id)?;
+    if let Some(shot_id) = shot_id.as_deref() {
+        ensure_shot_belongs(conn, &project_id, shot_id)?;
+        let shot_episode: String = conn.query_row(
+            "SELECT episode_id FROM comic_shots WHERE id = ?1",
+            params![shot_id],
+            |row| row.get(0),
         )?;
-        read_generation_run(conn, &id)
-    })
+        if shot_episode != episode_id {
+            return Err(AppError::Validation(
+                "生成记录的镜头不属于所选剧集".into(),
+            ));
+        }
+    }
+    for media_id in &input_media_ids {
+        let owner: Option<String> = conn
+            .query_row(
+                "SELECT project_id FROM comic_media_versions WHERE id = ?1",
+                params![media_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match owner {
+            Some(owner) if owner == project_id => {}
+            Some(_) => {
+                return Err(AppError::Validation("输入素材不属于当前项目".into()));
+            }
+            None => return Err(AppError::Validation("输入素材不存在".into())),
+        }
+    }
+    let version = read_prompt_version(conn, &prompt_version_id)?;
+    let template = read_prompt_template(conn, &version.template_id)?;
+    if template.project_id != project_id {
+        return Err(AppError::Validation("提示词版本不属于当前项目".into()));
+    }
+    // 只为上下文摘要读取真实数据；提示词正文用用户提交的实际内容，绝不重新渲染覆盖。
+    let context =
+        build_comic_prompt_context_conn(conn, &project_id, &episode_id, shot_id.as_deref())?;
+    let context_snapshot_json = build_comic_context_snapshot_json(&context);
+    let prompt_content_hash_snapshot = version.content_hash.clone();
+    let (skill_hash, snapshot_project) = match skill_snapshot_id.as_deref() {
+        Some(snapshot_id) => {
+            let snapshot = read_skill_snapshot(conn, snapshot_id)?;
+            (snapshot.content_hash, Some(snapshot.project_id))
+        }
+        None => (String::new(), None),
+    };
+    if let Some(snapshot_project) = snapshot_project {
+        if snapshot_project != project_id {
+            return Err(AppError::Validation(
+                "Skill 快照不属于当前项目".into(),
+            ));
+        }
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO comic_generation_runs
+         (id, project_id, episode_id, shot_id, prompt_version_id,
+          prompt_content_hash_snapshot, skill_snapshot_id, rendered_prompt_snapshot,
+          context_snapshot_json, skill_content_hash_snapshot, model_provider,
+          model_name, model_version, parameters_json, seed, input_media_ids_json,
+          external_job_id, note, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                 ?17, ?18, ?19)",
+        params![
+            id,
+            project_id,
+            episode_id,
+            shot_id,
+            prompt_version_id,
+            prompt_content_hash_snapshot,
+            skill_snapshot_id,
+            rendered_prompt_snapshot,
+            context_snapshot_json,
+            skill_hash,
+            model_provider,
+            model_name,
+            model_version,
+            parameters_json,
+            seed,
+            serialize_id_array(&input_media_ids)?,
+            external_job_id,
+            note,
+            now_iso()
+        ],
+    )?;
+    read_generation_run(conn, &id)
 }
 
 pub fn comic_generation_record_list_impl(
@@ -4796,32 +4807,60 @@ pub fn comic_generation_record_list_impl(
     shot_id: Option<&str>,
 ) -> AppResult<Vec<ComicGenerationRun>> {
     db.with_read(|conn| {
-        ensure_comic_project(conn, project_id, false)?;
-        let episode_id = episode_id.map(str::trim).filter(|value| !value.is_empty());
-        let shot_id = shot_id.map(str::trim).filter(|value| !value.is_empty());
-        if let Some(episode_id) = episode_id {
-            ensure_episode_belongs(conn, project_id, episode_id)?;
-        }
-        if let Some(shot_id) = shot_id {
-            ensure_shot_belongs(conn, project_id, shot_id)?;
-        }
-        let sql = format!(
-            "SELECT {GENERATION_RUN_COLUMNS} {GENERATION_RUN_JOINS}
-             WHERE r.project_id = ?1 AND (?2 IS NULL OR r.episode_id = ?2)
-               AND (?3 IS NULL OR r.shot_id = ?3)
-             ORDER BY r.created_at DESC, r.id DESC LIMIT ?4"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(
-            params![project_id, episode_id, shot_id, MAX_LIST_ROWS],
-            row_to_generation_run,
+        let (items, _) = comic_generation_record_list_page_in_conn(
+            conn,
+            project_id,
+            episode_id,
+            shot_id,
+            0,
+            MAX_LIST_ROWS,
         )?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
+        Ok(items)
     })
+}
+
+pub(crate) fn comic_generation_record_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    episode_id: Option<&str>,
+    shot_id: Option<&str>,
+    offset: i64,
+    limit: i64,
+) -> AppResult<(Vec<ComicGenerationRun>, i64)> {
+    ensure_comic_project(conn, project_id, false)?;
+    let episode_id = episode_id.map(str::trim).filter(|value| !value.is_empty());
+    let shot_id = shot_id.map(str::trim).filter(|value| !value.is_empty());
+    if let Some(episode_id) = episode_id {
+        ensure_episode_belongs(conn, project_id, episode_id)?;
+    }
+    if let Some(shot_id) = shot_id {
+        ensure_shot_belongs(conn, project_id, shot_id)?;
+    }
+    let total: i64 = conn.query_row(
+        &format!(
+            "SELECT COUNT(*) {GENERATION_RUN_JOINS}
+             WHERE r.project_id = ?1 AND (?2 IS NULL OR r.episode_id = ?2)
+               AND (?3 IS NULL OR r.shot_id = ?3)"
+        ),
+        params![project_id, episode_id, shot_id],
+        |row| row.get(0),
+    )?;
+    let sql = format!(
+        "SELECT {GENERATION_RUN_COLUMNS} {GENERATION_RUN_JOINS}
+         WHERE r.project_id = ?1 AND (?2 IS NULL OR r.episode_id = ?2)
+           AND (?3 IS NULL OR r.shot_id = ?3)
+         ORDER BY r.created_at DESC, r.id DESC LIMIT ?4 OFFSET ?5"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(
+        params![project_id, episode_id, shot_id, limit, offset],
+        row_to_generation_run,
+    )?;
+    let mut out = Vec::with_capacity(limit.clamp(0, 512) as usize);
+    for row in rows {
+        out.push(row.map_err(AppError::from)?);
+    }
+    Ok((out, total))
 }
 
 // ── 薄包装（注册进 lib.rs 由集成负责人完成） ─────────────────────────────

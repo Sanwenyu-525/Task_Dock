@@ -2913,6 +2913,193 @@ fn comic_skill_snapshots_are_readable_across_mcp_cli_rest_and_bounded() {
     );
 }
 
+/// 外部生成记录创建必须绑定真实提示词版本与项目；列表只返回摘要，不放大正文。
+#[test]
+fn comic_generation_runs_are_created_and_read_across_mcp_cli_rest() {
+    let db = memdb();
+    let project = seed_project(&db, "ai_comic", "active", "");
+    seed_shot(&db, &project, "shot1");
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO comic_prompt_templates
+               (id, project_id, name, category, description, created_at, updated_at)
+             VALUES ('tpl-g1', ?1, '生成模板', 'image_generation', '', '2026-01-01', '2026-01-01')",
+            [&project],
+        )?;
+        conn.execute(
+            "INSERT INTO comic_prompt_versions
+               (id, template_id, version_no, content, variables_json, content_hash,
+                change_note, is_default, created_at)
+             VALUES ('pv-g1', 'tpl-g1', 1, '模板正文', '[]', 'hash-g1', '', 1, '2026-01-01')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let (principal, token) = agent(
+        &db,
+        "generation",
+        "project_rw",
+        &["projects.read", "projects.write"],
+        &[&project],
+    );
+    let ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &token),
+        emit: collector(),
+    };
+    let base_args = json!({
+        "project_id": project,
+        "episode_id": "ep1",
+        "shot_id": "shot1",
+        "prompt_version_id": "pv-g1",
+        "rendered_prompt_snapshot": "实际提示词\n保持角色一致",
+        "model_provider": "openai",
+        "model_name": "gpt-image-1",
+        "model_version": "2026-01",
+        "seed": "42",
+        "external_job_id": "job-g1",
+        "note": "P2-6 测试",
+        "requestId": "gen-mcp-1",
+    });
+
+    let read_only = agent(
+        &db,
+        "generation-readonly",
+        "project_rw",
+        &["projects.read"],
+        &[&project],
+    );
+    let read_ctx = ToolCtx {
+        db: db.clone(),
+        agent: agent_row(&db, &read_only.1),
+        emit: collector(),
+    };
+    let denied = mcp_err(
+        &read_ctx,
+        "taskdock_comic_create_generation_run",
+        base_args.clone(),
+    );
+    assert_eq!(denied["error"], "AGENT_ERROR");
+    assert!(
+        denied["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("projects.write"),
+        "{denied}"
+    );
+
+    let created = mcp_ok(
+        &ctx,
+        "taskdock_comic_create_generation_run",
+        base_args.clone(),
+    );
+    assert!(created.get("renderedPromptSnapshot").is_none());
+    assert_eq!(
+        created["renderedPromptBytes"],
+        "实际提示词\n保持角色一致".len() as i64
+    );
+    let replay = mcp_ok(&ctx, "taskdock_comic_create_generation_run", base_args);
+    assert_eq!(replay["id"], created["id"], "同一 requestId 必须重放同一记录");
+
+    let list = mcp_ok(
+        &ctx,
+        "taskdock_comic_list_generation_runs",
+        json!({"project_id": project, "episode_id": "ep1"}),
+    );
+    assert_eq!(list["page"]["total"], 1);
+    let item = &list["items"][0];
+    assert_eq!(item["id"], created["id"]);
+    assert!(item.get("renderedPromptSnapshot").is_none());
+
+    let rest = DomainRestFixture::start(&db);
+    let (status, body) = rest.post(
+        &format!("/api/v1/projects/{project}/comic/generation-runs"),
+        &token,
+        &json!({
+            "episodeId": "ep1",
+            "shotId": "shot1",
+            "promptVersionId": "pv-g1",
+            "renderedPromptSnapshot": "REST 实际提示词",
+            "modelProvider": "openai",
+            "modelName": "gpt-image-1",
+            "modelVersion": "2026-01"
+        }),
+        "gen-rest-1",
+    );
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["data"]["episodeId"], "ep1");
+    assert!(body["data"].get("renderedPromptSnapshot").is_none());
+
+    let cli = cli_domain_value(
+        &db,
+        &principal,
+        "comic",
+        "generation",
+        vec![
+            "create".into(),
+            "--project-id".into(),
+            project.clone(),
+            "--episode-id".into(),
+            "ep1".into(),
+            "--shot-id".into(),
+            "shot1".into(),
+            "--prompt-version-id".into(),
+            "pv-g1".into(),
+            "--rendered-prompt".into(),
+            "CLI 实际提示词".into(),
+            "--model-provider".into(),
+            "openai".into(),
+            "--model-name".into(),
+            "gpt-image-1".into(),
+            "--model-version".into(),
+            "2026-01".into(),
+            "--note".into(),
+            "CLI 登记".into(),
+        ],
+        "gen-cli-1",
+        Some("comic.generation.create"),
+    )
+    .unwrap();
+    assert_eq!(cli["note"], "CLI 登记");
+
+    let oversized = "字".repeat(comic::MAX_AGENT_GENERATION_PROMPT_BYTES + 1);
+    let input = crate::commands::comic_workspace::ComicGenerationRecordInput {
+        project_id: project.clone(),
+        episode_id: "ep1".into(),
+        shot_id: Some("shot1".into()),
+        prompt_version_id: "pv-g1".into(),
+        rendered_prompt_snapshot: oversized,
+        skill_snapshot_id: None,
+        model_provider: "openai".into(),
+        model_name: "gpt-image-1".into(),
+        model_version: "2026-01".into(),
+        parameters_json: None,
+        seed: String::new(),
+        input_media_ids: None,
+        external_job_id: String::new(),
+        note: String::new(),
+    };
+    let err = comic::create_generation_with_guard(
+        &db,
+        &principal,
+        &project,
+        input,
+        &crate::agent_access::store::NoGuard,
+    )
+    .unwrap_err();
+    assert!(matches!(err, crate::error::AppError::Validation(_)));
+
+    let (status, api) = rest.get("/api/v1/openapi.json", &token);
+    assert_eq!(status, 200, "{api}");
+    assert!(
+        api["data"]["paths"]["/api/v1/projects/{id}/comic/generation-runs"]["post"]
+            .is_object(),
+        "OpenAPI 必须登记生成记录创建"
+    );
+}
+
 /// UI 保存分镜必须推进 revision，Agent 才能安全地基于新版本继续写入。
 #[test]
 fn comic_ui_shot_save_advances_revision_and_agent_writes_on_top() {

@@ -93,6 +93,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock game asset save --project-id ID --payload JSON
   taskdock game build list|create --project-id ID [--payload JSON]
   taskdock game test list|create --project-id ID [--payload JSON]
+  taskdock game handoff get --project-id ID --handoff-id ID
+  taskdock game delivery create --project-id ID --payload JSON
   taskdock general stats get --project-id ID
   taskdock general milestone list|save --project-id ID [--payload JSON]
   taskdock general material list --project-id ID
@@ -139,8 +141,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("sync", "status|init|export|scan|conflicts|resolve", "文件同步与冲突"),
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     ("novel", "chapter|character|worldview|ref", "小说领域：章节/人物/世界观/引用"),
-    ("comic", "episode|shot|media|character|scene|prompt|skill", "漫剧领域：剧集/镜头/素材/角色/场景/提示词/Skill 快照"),
-    ("game", "facts|asset|build|test", "游戏领域：引擎事实、资源、构建与测试"),
+    ("comic", "episode|shot|media|character|scene|prompt|skill|generation", "漫剧领域：剧集/镜头/素材/角色/场景/提示词/Skill 快照/生成记录"),
+    ("game", "facts|asset|build|test|handoff|delivery", "游戏领域：引擎事实、资源、构建、测试、对象交接与回执"),
     ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
     ("development", "summary|git-snapshot|task-evidence|task-link|build-trace", "开发领域：Git 快照与任务、构建证据"),
 ];
@@ -307,6 +309,8 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         ("comic", "media", Some("adopt")) => ("comic.media.adopt", "comic.media_version"),
         ("game", "build", Some("create")) => ("game.build.create", "game.build"),
         ("game", "test", Some("create")) => ("game.test.create", "game.test"),
+        ("game", "handoff", Some("get")) => ("game.handoff.get", "game.handoff"),
+        ("game", "delivery", Some("create")) => ("game.delivery.create", "game.delivery"),
         ("game", "asset", Some("save")) => ("game.asset.save", "game.asset"),
         ("game", "facts", Some("confirm")) => ("game.facts.confirm", "game.facts"),
         ("general", "milestone", Some("save")) => ("general.milestone.save", "general.milestone"),

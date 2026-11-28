@@ -26,8 +26,8 @@ fn usage(detail: &str) -> AppError {
     AppError::Validation(format!(
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
          | taskdock novel <chapter|character|worldview|ref> <action> --project-id ID \
-         | taskdock comic <episode|shot|media|character|scene|prompt|skill> <action> --project-id ID \
-         | taskdock game <facts|asset|build|test> <action> --project-id ID \
+         | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
+         | taskdock game <facts|asset|build|test|handoff|delivery> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
          | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID"
     ))
@@ -44,8 +44,8 @@ mod tests {
         for (group, subs) in [
             ("domain", "manifest|ops"),
             ("novel", "chapter|character|worldview|ref"),
-            ("comic", "episode|shot|media|character|scene|prompt|skill"),
-            ("game", "facts|asset|build|test"),
+            ("comic", "episode|shot|media|character|scene|prompt|skill|generation"),
+            ("game", "facts|asset|build|test|handoff|delivery"),
             ("general", "milestone|material|stats"),
             (
                 "development",
@@ -167,6 +167,10 @@ pub fn execute(
                     let (items, info) = game::list_tests(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
                 }
+                ("game", "handoff", "get") => {
+                    let handoff_id = required(args, "--handoff-id")?;
+                    unpaged(game::get_handoff(db, principal, &project, &handoff_id)?)
+                }
                 ("general", "milestone", "list") => {
                     let (items, info) = general::list_milestones(db, principal, &project, limit, offset)?;
                     page(to_value(items)?, info)
@@ -214,6 +218,12 @@ pub fn execute(
                     unpaged(to_value(game::create_test_with_request(
                         db, principal, &project, input, request_id, guard,
                     )?)?)
+                }
+                ("game", "delivery", "create") => {
+                    let input = parse_payload(args, "game.delivery.create")?;
+                    unpaged(game::submit_delivery_with_request(
+                        db, principal, &project, input, request_id, guard,
+                    )?)
                 }
                 ("general", "milestone", "save") => {
                     let input = parse_payload(args, "general.milestone.save")?;
@@ -453,6 +463,60 @@ fn execute_comic(
         ("skill", "get") => {
             let id = required(args, "--snapshot-id")?;
             to_value(comic::get_skill_snapshot(db, principal, &project, &id)?)?
+        }
+        ("generation", "list") => {
+            let (items, p) = comic::list_generations(
+                db,
+                principal,
+                &project,
+                take_flag(args, "--episode-id").as_deref(),
+                take_flag(args, "--shot-id").as_deref(),
+                limit,
+                offset,
+            )?;
+            page = Some(p);
+            to_value(items)?
+        }
+        ("generation", "create") => {
+            let episode_id = required(args, "--episode-id")?;
+            let prompt_version_id = required(args, "--prompt-version-id")?;
+            let rendered_prompt_snapshot = match take_flag(args, "--rendered-prompt-file") {
+                Some(path) => std::fs::read_to_string(&path).map_err(|err| {
+                    AppError::Validation(format!("读取提示词文件 {path} 失败：{err}"))
+                })?,
+                None => take_flag(args, "--rendered-prompt")
+                    .ok_or_else(|| usage("缺少 --rendered-prompt 或 --rendered-prompt-file"))?,
+            };
+            let input = crate::commands::comic_workspace::ComicGenerationRecordInput {
+                project_id: project.clone(),
+                episode_id,
+                shot_id: take_flag(args, "--shot-id"),
+                prompt_version_id,
+                rendered_prompt_snapshot,
+                skill_snapshot_id: take_flag(args, "--skill-snapshot-id"),
+                model_provider: required(args, "--model-provider")?,
+                model_name: required(args, "--model-name")?,
+                model_version: required(args, "--model-version")?,
+                parameters_json: take_flag(args, "--parameters-json"),
+                seed: take_flag(args, "--seed").unwrap_or_default(),
+                input_media_ids: take_flag(args, "--input-media-ids").map(|raw| {
+                    raw.split(',')
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                }),
+                external_job_id: take_flag(args, "--external-job-id").unwrap_or_default(),
+                note: take_flag(args, "--note").unwrap_or_default(),
+            };
+            to_value(comic::create_generation_with_request(
+                db,
+                principal,
+                &project,
+                input,
+                request_id,
+                guard,
+            )?)?
         }
         ("shot", "list") => {
             let (items, p) = comic::list_shots(
