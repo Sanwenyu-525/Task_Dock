@@ -19,7 +19,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 ## 2. 当前实现能力矩阵
 
-当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 18 个操作：
+当前 `agent_access/domains/comic.rs::OPERATIONS` 登记 20 个操作：
 
 | Operation ID | 资源 | 权限 | 接口 | Revision | Request ID |
 |---|---|---|---|---|---|
@@ -31,6 +31,8 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 | `comic.prompt.get` | `comic.prompt` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.skill.list` | `comic.skill_snapshot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.skill.get` | `comic.skill_snapshot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.generation.list` | `comic.generation_run` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
+| `comic.generation.create` | `comic.generation_run` | ProjectsWrite | CLI / MCP / REST | 否 | 是 |
 | `comic.shot.list` | `comic.shot` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.list` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
 | `comic.media.get` | `comic.media_version` | ProjectsRead | CLI / MCP / REST | 否 | 否 |
@@ -50,9 +52,9 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`）。P2-5a `comic.prompt.list` / `comic.prompt.get` 已实现（`1d1cbe2`）；P2-5b `comic.skill.list` / `comic.skill.get` 已实现（`3468a97`），操作总数为 18（14 只读 + 4 写）。目标测试已执行：P2-5b Skill 精确测试 1 passed、`comic` 过滤 48 passed；P2-5a Prompt 精确测试 1 passed、`comic` 过滤 47 passed；P2-4b 的历史证据为精确 1 passed、`comic` 46 passed、`agent_access::` 376 passed。测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`）。P2-5a `comic.prompt.list` / `comic.prompt.get` 已实现（`1d1cbe2`）；P2-5b `comic.skill.list` / `comic.skill.get` 已实现（`3468a97`）；P2-6 `comic.generation.list` / `comic.generation.create` 已实现（`05632c1`），操作总数为 20（15 只读 + 5 写）。目标测试已执行：P2-6 生成记录精确测试 1 passed、`comic` 过滤 49 passed（73.57s）；P2-5b Skill 精确测试 1 passed、`comic` 过滤 48 passed；P2-5a Prompt 精确测试 1 passed、`comic` 过滤 47 passed；P2-4b 的历史证据为精确 1 passed、`comic` 46 passed、`agent_access::` 376 passed。测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
-不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
+不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、模型生成调用或视频后期；`comic.generation.create` 只登记外部工具已经发生的生成事实，不发起生成、不写入输出素材。Agent 文件导入仍为评估结论，未注册操作（见 §15）。
 
 桌面 `ipc.ts` 存在的命令不等于 Agent 已注册同名操作。
 
@@ -124,13 +126,13 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 
 | 顺序 | 能力 | 前置 |
 |---|---|---|
-| 1 | 角色/场景读取详情 | 明确 DTO 和项目作用域 |
-| 2 | 受控分镜写入 | revision、引用完整性和幂等 |
+| 1 | 角色/场景读取详情（P2-1 已实现） | 明确 DTO 和项目作用域 |
+| 2 | 受控分镜写入（P2-2 已实现） | revision、引用完整性和幂等 |
 | 3 | 剧集/剧本单条读取（P2-3 已实现） | 长文本权限、审计和长度限制 |
-| 4 | 剧集/剧本写入 | 版本快照和冲突合并 |
-| 5 | Prompt/Skill 快照读取 | 数据最小化 |
-| 6 | 外部生成记录创建 | 实际调用证据和不可变快照 |
-| 7 | 素材导入/关联 | 文件安全、授权和幂等 |
+| 4 | 剧集/剧本写入（P2-4b 已实现；P2-4a 已补 UI 前置） | 版本快照和冲突合并 |
+| 5 | Prompt/Skill 快照读取（P2-5a/P2-5b 已实现） | 数据最小化 |
+| 6 | 外部生成记录创建（P2-6 已实现） | 实际调用证据和不可变快照 |
+| 7 | 素材导入/关联（P2-7 评估完成，条件式开放、未注册） | 文件安全、授权和幂等 |
 | 8 | 生成任务调度 | 14 的 Provider/Job 架构完成后 |
 
 不要为了追求工具数量一次性注册大量操作。
@@ -329,3 +331,112 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 - 未验证：真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；`agent_access::`
   全量过滤未在本轮重跑。
 - 未实现：Skill 快照捕获/删除、正文分页或大文件例外；当前超过 240 KiB 一律拒绝。
+
+## 14. P2-6 外部生成记录创建（2026-11-28）
+
+> 状态：`comic.generation.list` / `comic.generation.create` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`05632c1`）；
+> 漫剧 Agent 操作总数为 **20**（15 只读 + 5 写）。
+
+### 14.1 边界
+
+- `comic.generation.list`：分页返回生成记录摘要，可按 `episode_id` / `shot_id` 过滤；`shot_id` 必须属于项目，
+  传入 `episode_id` 时还必须属于该剧集。返回 `AgentGenerationRun`，**不返回** `renderedPromptSnapshot`、
+  上下文明细 JSON 与 `parameters_json`，只给 `renderedPromptBytes`，避免一次响应放大与提示词泄漏。
+- `comic.generation.create`：只登记**外部工具已经发生**的生成事实，不发起模型调用、不生成素材、不写输出素材 ID。
+  新增的是追加型记录，因此不要求 `expectedRevision`；`requestId` 必填，同一请求重放返回同一条记录。
+- 归属校验复用桌面业务核心：项目必须 `active`；剧集必须属于项目；可选镜头必须属于项目且属于该剧集；
+  可选 Skill 快照必须属于项目；输入素材必须存在且属于项目；提示词版本必须存在且其模板属于项目。
+  跨项目与不存在统一使用资源错误，不泄露归属。
+- `rendered_prompt_snapshot` 必填、非空，按 UTF-8 字节 **≤240 KiB**；服务端**不重新渲染、不截断、不覆盖**，
+  原样保存外部工具实际收到的提示词。操作级 payload **≤244 KiB**，与 MCP 256 KiB body 上限留出信封余量。
+- 其余字段沿用桌面校验：模型提供商/名称/版本各 ≤120 字符；`seed` ≤120；`external_job_id` ≤240；
+  `note` ≤2,000；`parameters_json` ≤64 KiB；`input_media_ids` ≤50 个且必须属于项目。`output_media_ids`
+  由后续素材关联产生，本轮不接受 Agent 直接写入。
+- 服务端仍用项目真实上下文生成 `context_snapshot_json` 供 UI/追溯使用，但该字段不进入 Agent DTO，
+  也不回显给调用方。
+- 写入经 `OperationGuard` 记录 `resource_kind=comic.generation_run`、`resource_id=<run id>`；
+  不新增生成记录历史表、不推进任何 revision 基线。桌面创建命令与 Agent 共用
+  `comic_generation_record_create_in_conn`，列表共用 `comic_generation_record_list_page_in_conn`，避免两套 SQL。
+- 未实现：生成任务状态机、异步 Job/Run 分离、模型调用、输出素材自动关联、生成记录删除/修改、
+  生成记录 revision 与事件广播。Agent 写入后 UI 仍依赖现有 `loadAll()` 刷新，多面板实时一致性未验证。
+
+### 14.2 接口
+
+| 操作 | MCP | CLI | REST |
+|---|---|---|---|
+| `comic.generation.list` | `taskdock_comic_list_generation_runs` | `comic generation list [--episode-id ID] [--shot-id ID]` | `GET /api/v1/projects/{id}/comic/generation-runs?episodeId=...&shotId=...` |
+| `comic.generation.create` | `taskdock_comic_create_generation_run` | `comic generation create --project-id ID --episode-id ID --prompt-version-id ID (--rendered-prompt TEXT \| --rendered-prompt-file PATH) --model-provider P --model-name N --model-version V [...]` | `POST /api/v1/projects/{id}/comic/generation-runs` |
+
+CLI 可选参数：`--shot-id`、`--skill-snapshot-id`、`--parameters-json`、`--seed`、`--input-media-ids a,b`、
+`--external-job-id`、`--note`；REST body 使用 camelCase，路径中的 project 覆盖 body 的 `projectId`，
+`Idempotency-Key` 承载请求 ID，成功返回 **201**。
+
+### 14.3 实施 / 验证
+
+- 域层：`AgentGenerationRun`、`list_generations`、`create_generation_in_conn`、
+  `create_generation_with_guard`、`create_generation_with_request`、`rebuild_committed_generation`
+  （`src-tauri/src/agent_access/domains/comic.rs`）。
+- 桌面核心：`comic_generation_record_create_impl` 拆为事务 wrapper + `pub(crate)` 事务内实现；
+  列表拆出 `comic_generation_record_list_page_in_conn` 并保留原全量 wrapper；
+  `read_generation_run` 提升为 `pub(crate)`；`ComicGenerationRecordInput` 增加 `Serialize` 与
+  `seed` / `external_job_id` / `note` 的 `serde(default)`。
+- 入口：MCP 工具与精确 schema、CLI `comic generation list|create`、REST 两条路由、OpenAPI 登记、
+  `operations::describe_rest_write` 的 POST 映射与 `rest.rs` 的 `comic.generation_run` 已提交恢复分支。
+- 目标测试 `comic_generation_runs_are_created_and_read_across_mcp_cli_rest`
+  **1 passed / 0 failed**；`comic` 过滤 **49 passed / 0 failed**（73.57s）。
+  覆盖 MCP 创建与同 `requestId` 重放、MCP 列表、REST 201、CLI 创建、只读能力拒绝
+  （`AGENT_ERROR` + 缺少 `projects.write`）、DTO 不含提示词正文与 `renderedPromptBytes` 统计、
+  240 KiB + 1 字节超限拒绝、OpenAPI 路由断言。
+- 未验证：真实 Agent MCP 客户端会话、桌面 Runtime（该能力无桌面入口）、Release `buildId`；
+  `agent_access::` 全量过滤未在本轮重跑。主工作区整体 `cargo test` 仍被其他任务改动阻塞，
+  本轮在 `tmp/acceptance/comic-p2-20261127/isolated-p22` 隔离源码快照执行，证据见
+  `cargo-test-p26.log`、`cargo-test-comic-p26.log`、`report-p2-6.md`。
+
+## 15. P2-7 Agent 文件导入评估（2026-11-28）
+
+> 状态：**评估完成，未注册操作**。当前 HEAD 不开放 `comic.media.import`；完成 §15.3 的 P1–P5 前置后，
+> 按 §15.2 最小契约仅开放 File 通道。完整证据与源码行号见
+> `tmp/acceptance/comic-p2-20261127/report-p2-7.md`。
+
+### 15.1 结论
+
+条件式开放。File 入口基础设施已经存在，且 `comic.media.update` / `comic.media.adopt` 已是两个 File 写操作，
+但**不能把桌面 `comic_media_import` 直接映射成 Agent 工具**：桌面命令没有 Principal、requestId、revision，
+其 `validate_ref_path` 只检查空、≤4096 字节、控制字符与绝对路径，不检查 `..`、symlink/junction 或项目根包含。
+若现在开放，Agent 可让桌面导入链路登记项目根之外或链接路径，再由桌面预览读取本机文件，属于高风险的路径越界。
+
+### 15.2 最小契约（开放时采用）
+
+- 操作 ID `comic.media.import`；`ProjectsWrite`；`DomainKind::Comic`；项目 `active`；
+  `interfaces` 起步仅 `[File]`，不同时开 CLI/MCP/REST。
+- 输入信封（snake_case）：`media_kind`（`image` / `video` / `other`）、`target`
+  （`shot_id` / `character_id` / `scene_id` 三选一且只能一个，必须属于当前项目）、
+  `source_rel_path`（**相对项目根**、非绝对、≤4096 字节、无控制字符、无 `..` 段、非 symlink/junction）、
+  `content_hash`（sha256 小写 hex，服务端复核与文件实际 Hash 一致）、可选 `version_label`（≤240）/
+  `review_note`（≤4000）、条件 `expected_revision`（目标已有 revision 基线时必填，不一致返回 `CONFLICT`）。
+- 路径策略：Agent 只提交相对路径 + Hash；服务端用项目根解析并逐段 `symlink_metadata`，命中链接/重解析点即拒绝；
+  复用 `project_relative_path` 拒 `..`、盘符、UNC、冒号、结尾空格/点；落库只存项目内相对引用，不存绝对路径。
+  本阶段只登记引用，**不复制文件**。
+- 失败语义：类型/路径越界/链接/超限/Hash 不符 → `VALIDATION_ERROR`；目标跨项目或不存在 → `NOT_FOUND`；
+  revision 冲突或同路径同 Hash 内容不同 → `CONFLICT`；无写能力或目录策略 `Off` → `FORBIDDEN`；
+  租约被他人持有 → `UNAVAILABLE`。File 通道无 requestId，以 `claim_key(source_rel_path, media_kind,
+  content_hash, "file-import")` 的导入租约做幂等，`AlreadyImported` 返回既有 `media_id`；需在契约中显式声明
+  该豁免及替代依据。
+- 审计只记 `media_kind`、相对路径、内容 Hash 与字节数，不记绝对路径、不记文件内容；新建版本必须在同一事务内
+  `ensure_baseline`，避免首次读取 effective revision 为 0。
+
+### 15.3 前置与风险
+
+前置：**P1 路径安全基线（阻断项）**——新增服务端根内解析与链接拒绝；**P2 revision 基线**——导入事务内
+`ensure_baseline`；**P3 目录策略定级**——明确 `Trusted` 目录下 Agent 写入是否允许无人工确认自动放行；
+**P4 审计最小化**——只记相对路径 + Hash；**P5 契约测试**——把新操作纳入 File 一致性契约
+（`supported_kinds` / 能力 / registry / File 接口 / `resource_table` 五断言）。
+
+主要风险：R1（高）复用桌面导入会登记根外/链接路径，缓解为 P1；R2（中）`Trusted` 目录无人工确认；
+R3（中）File 无 requestId 与“写操作必须 requestId”的口径不对称，需显式豁免；R4（中）只登记不复制，
+原文件移动/删除后素材失效；R5–R7（低）素材文件无大小上限、无引用计数/孤立清理、无事件广播。
+
+明确不纳入：目录遍历/批量/递归/通配符导入、读取任意本机文件内容、绝对路径、把桌面 IPC 映射为 Agent 工具、
+受控复制到项目 assets、素材版本历史表、引用计数与孤立回收、批量批准命令、把 File 接到
+`comic.shot.update` / `comic.episode.script.update`。
+

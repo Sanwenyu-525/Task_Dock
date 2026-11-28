@@ -121,7 +121,7 @@
 | `novel.worldview.list` | 读（分页） | `taskdock_novel_list_worldview` | `GET .../novel/worldview` | `novel worldview list` | 不适用 |
 | `novel.ref.list` | 读（分页） | `taskdock_novel_list_entity_refs` | `GET .../novel/refs` | `novel ref list` | 不适用 |
 
-### Comic（18 个操作，2026-11-28）
+### Comic（20 个操作，2026-11-28）
 
 | 操作 | 类型 | MCP 工具 | REST | CLI | 文件导入 |
 |---|---|---|---|---|---|
@@ -133,6 +133,8 @@
 | `comic.prompt.get` | 读（版本正文，≤240 KiB） | `taskdock_comic_get_prompt_version` | `GET .../comic/prompts/{id}` | `comic prompt get` | 不适用 |
 | `comic.skill.list` | 读（分页，不含正文/清单 JSON） | `taskdock_comic_list_skill_snapshots` | `GET .../comic/skill-snapshots` | `comic skill list` | 不适用 |
 | `comic.skill.get` | 读（快照正文，≤240 KiB） | `taskdock_comic_get_skill_snapshot` | `GET .../comic/skill-snapshots/{id}` | `comic skill get` | 不适用 |
+| `comic.generation.list` | 读（分页，不含实际提示词/上下文/参数） | `taskdock_comic_list_generation_runs` | `GET .../comic/generation-runs` | `comic generation list` | 不适用 |
+| `comic.generation.create` | 写（登记外部生成事实，requestId） | `taskdock_comic_create_generation_run` | `POST .../comic/generation-runs` | `comic generation create` | 不纳入 |
 | `comic.shot.list` | 读（分页，含 revision，不含历史 assetRefs） | `taskdock_comic_list_shots` | `GET .../comic/shots` | `comic shot list` | 不适用 |
 | `comic.media.list` | 读（分页） | `taskdock_comic_list_media_versions` | `GET .../comic/media-versions` | `comic media list` | 不适用 |
 | `comic.media.get` | 读（详情 + revision） | `taskdock_comic_get_media_version` | `GET .../comic/media-versions/{id}` | `comic media get` | 不适用 |
@@ -154,6 +156,8 @@
 | 漫剧完整剧本单次读取 | 未开放 | 剧本正文只允许有界分页（`comic.episode.script.read`）；不提供一次返回完整剧本。全文替换需 `expectedRevision` + `requestId`，上限与边界见 [13 §11](../comic-workspace/13-Agent领域能力与安全契约.md) |
 | 漫剧剧本历史版本/回滚 | 未开放 | 不新增剧本版本表；revision 是并发令牌，不是历史版本 |
 | 漫剧 Skill 快照捕获/删除 | 未开放 | 当前只提供列表与正文读取；捕获仍走 UI 能力中心 |
+| 漫剧 Agent 文件导入 | 评估完成 / 未开放 | P2-7 结论为条件式开放，需先补路径安全基线、revision 基线、目录策略与 File 契约测试；最小契约见 [13 §15](../comic-workspace/13-Agent领域能力与安全契约.md) |
+| 漫剧生成任务状态机/模型调用 | 未开放 | `comic.generation.create` 只登记外部已发生的生成事实；不发起生成、不写输出素材、不提供任务取消/重试 |
 
 ## 游戏、通用、开发领域（2026-11-24）
 
