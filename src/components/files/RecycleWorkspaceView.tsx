@@ -51,11 +51,8 @@ import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
 import { useLocale } from "../../hooks/useLocale";
 import type { MessageKey } from "../../i18n/messages";
 import { useUiStore } from "../../store/useUiStore";
-import { Checkbox } from "../ui/Toggle";
-import { Dialog, ConfirmDialog } from "../ui/Dialog";
+import { Checkbox, ConfirmDialog, Dialog, SearchField, Select } from "../ui";
 import PointerMenu from "../ui/PointerMenu";
-import SearchField from "../ui/SearchField";
-import Select from "../ui/Select";
 
 import "./recycle.css";
 

@@ -9,9 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 
-import Select from "../components/ui/Select";
-import SearchField from "../components/ui/SearchField";
-import { ConfirmDialog } from "../components/ui/Dialog";
+import { ConfirmDialog, SearchField, Select } from "../components/ui";
 import {
   notesList,
   workspaceProjectProgress,

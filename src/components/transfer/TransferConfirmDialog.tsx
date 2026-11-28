@@ -8,8 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { Dialog } from "../ui/Dialog";
-import Select from "../ui/Select";
+import { Dialog, Select } from "../ui";
 import { errorMessage } from "../../lib/errors";
 import * as client from "../../lib/crossTab/transferClient";
 import {

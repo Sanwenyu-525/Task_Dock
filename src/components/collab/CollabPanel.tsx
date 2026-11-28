@@ -60,10 +60,7 @@ import {
   type VisualKind,
 } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
-import EmptyState from "../ui/EmptyState";
-import Select from "../ui/Select";
-import StatusBadge from "../ui/StatusBadge";
-import { Dialog } from "../ui/Dialog";
+import { Dialog, EmptyState, Select, StatusBadge } from "../ui";
 import VisualViewer from "./VisualViewer";
 import { graphTemplate, type GraphKind } from "./editors/graph-types";
 import { emptyPrototype, prototypeTemplate } from "./editors/prototype-types";

@@ -8,8 +8,7 @@ import "./appPicker.css";
 import {
   X, RefreshCw, Plus, Star, Clock, Monitor, AppWindow, ArrowLeft, Check,
 } from "lucide-react";
-import SearchField from "../ui/SearchField";
-import AgentIcon from "../ui/AgentIcon";
+import { AgentIcon, radioTabIndex, SearchField, useFocusTrap, useOverlayLayer, useRovingRadioGroup } from "../ui";
 import AppIcon from "../ui/AppIcon";
 import { searchApps, APP_PAGE_SIZE } from "../../lib/appSearch";
 import { clearTip, syncTruncatedTip } from "../../lib/nameTip";
@@ -24,8 +23,6 @@ import { useTasksStore } from "../../store/useTasksStore";
 import type { AgentSession } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { reportError } from "../../lib/errorReport";
-import { useFocusTrap, useOverlayLayer } from "../ui/overlay";
-import { radioTabIndex, useRovingRadioGroup } from "../ui/radioGroup";
 import {
   navLinkTask, navListWindows, navListTargetWindows, navListTargets, navLinkTaskWindow, navPickTaskWindow, navPickWindowIdentity, navSaveTarget, navSaveWindowTarget, navSaveAgentSessionTarget, navUpdateTarget,
   CATEGORY_LABELS,

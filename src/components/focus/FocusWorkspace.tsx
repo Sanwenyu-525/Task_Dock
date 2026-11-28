@@ -34,9 +34,7 @@ import {
   type FocusPrefs,
   type FocusSessionView,
 } from "../../store/useFocusStore";
-import NumberInput from "../ui/NumberInput";
-import Select from "../ui/Select";
-import { Switch } from "../ui/Toggle";
+import { NumberInput, Select, Switch } from "../ui";
 import "./focus.css";
 
 type Translate = (key: MessageKey, params?: MessageParams) => string;

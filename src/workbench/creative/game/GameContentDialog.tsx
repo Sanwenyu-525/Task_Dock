@@ -22,9 +22,7 @@ import {
   Undo2,
 } from "lucide-react";
 
-import { Dialog } from "../../../components/ui/Dialog";
-import EmptyState from "../../../components/ui/EmptyState";
-import Select from "../../../components/ui/Select";
+import { Dialog, EmptyState, Select } from "../../../components/ui";
 import GamePlaytestSection from "./GamePlaytestSection";
 import GameQualitySection from "./GameQualitySection";
 import GameAcceptanceSection from "./GameAcceptanceSection";

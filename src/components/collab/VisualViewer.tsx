@@ -16,8 +16,7 @@ import {
   Pencil,
   Eye,
 } from "lucide-react";
-import StatusBadge from "../ui/StatusBadge";
-import EmptyState from "../ui/EmptyState";
+import { EmptyState, StatusBadge } from "../ui";
 import {
   collabVisualCompare,
   collabVisualExport,

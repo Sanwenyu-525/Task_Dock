@@ -14,14 +14,10 @@ import {
   ShieldQuestion, ListChecks, Radar, PlugZap, Trash2, Plus, ChevronRight, ChevronDown,
   Activity, Eye, EyeOff, CircleSlash, MonitorUp, BarChart3, ArrowLeft, Loader2,
 } from "lucide-react";
-import AgentIcon from "../ui/AgentIcon";
+import { AgentIcon, CollapsibleSection, EmptyState, SearchField, StatusBadge, type StatusTone } from "../ui";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
 import { WorkbenchPageDetail, useWorkbenchDetailHost } from "../../workbench/pageDetail";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
-import CollapsibleSection from "../ui/CollapsibleSection";
-import EmptyState from "../ui/EmptyState";
-import SearchField from "../ui/SearchField";
-import StatusBadge, { type StatusTone } from "../ui/StatusBadge";
 import { persistCollapsibleState, readCollapsibleState } from "../../lib/collapsibleState";
 import {
   adapterUninstall, adapterVerify,
