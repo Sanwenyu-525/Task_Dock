@@ -86,6 +86,84 @@ flowchart TD
 - `styles-ui.css`：控件族（`.ui-select-*` / `.ui-combobox-*` / `.ui-menu-*` / `.ui-popover` / `.ui-dialog-*` / `.ui-checkbox` / `.ui-switch` / `.ui-dp-*` / `.ui-dtp-*`）+ 布局原语（`.ui-page-frame` / `.ui-adaptive-grid` / `.ui-toolbar-row` / `.ui-content-pad`）+ `--z-*` + 输入 Token。
 - `styles-components.css`：基础排版 → 按钮（`.btn` / `.icon-btn`）→ 输入框/文本域（`.field` / `.input-embedded`）→ 徽标/标签 → 浮层统一 10px 圆角。
 
+### 3.1 CSS 文件粒度与归属（一个组件 / 一类组件一个文件）
+
+**口径（2026-11-28 定稿）**：文件边界按「**视觉责任域**」划分，而不是按体积、目录历史或开发批次。一个 CSS 文件只负责**一个组件（含页面组件、子面板）**，或**一类共享基元（控件族 / 公共组件族 / 全局层）**；一个文件不得同时服务两个互不相关的页面或视觉域。
+
+#### 3.1.1 归属矩阵
+
+| 样式对象 | 归属位置 | 命名 | 加载方式 | Layer |
+|---|---|---|---|---|
+| 窗口骨架、标题栏、旧面板默认值、响应式兜底 | `src/styles.css`（层职责文件，不按组件拆） | — | 入口静态 | `base` |
+| 预设 × 明暗 × 材质赋值 | `src/styles-themes.css` | — | 入口静态 | `theme` |
+| 共享控件族（Select / Combobox / Menu / Dialog / 日期族） | `src/styles-ui.css`（**一类**，允许集中） | `.ui-*` | 入口静态 | `ui` |
+| 跨页公共组件默认视觉 | `src/styles-components.css`（**一类**） | `.btn` / `.field` / `.surface-card` | 入口静态 | `components` |
+| 页面外壳（路由级） | 页面目录 `<page-name>.css` | 与页面同名 kebab-case | 页面 chunk 内静态 `import` | 未分层 |
+| 页面子面板 / 子组件 | 与子组件同目录 `<panel-name>.css` | 与组件同名 kebab-case | 子组件自己 `import` | 未分层 |
+| 单组件基元（目标态） | `src/components/ui/<component>.css` | 与组件同名 kebab-case | 组件自己 `import` | 目标 `ui` |
+
+现状说明：控件视觉目前集中在 `styles-ui.css`（按「控件族」算一类，符合口径）；迁成单组件文件属于后续可选项，不要求为了粒度立刻拆散公共控件层。**[源码]**
+
+#### 3.1.2 硬规则
+
+1. **单文件单责任域**：新增子面板/子组件时新建同名 CSS，不把规则追加到父页面的大文件；一个文件里出现两个互不相关页面的前缀即违规。
+2. **同目录同命名**：`FooBar.tsx` ↔ `foo-bar.css`；页面外壳允许用页面目录名（如 `files/files.css`）。文件名只描述它负责的组件/类，不用 `styles2.css`、`misc.css`、`common.css` 这类无责任名。
+3. **谁使用谁导入**：组件或页面根自己 `import "./xxx.css"`；禁止在入口、导航壳或 `index.ts` barrel 里集中导入页面 CSS（会破坏按需加载）。同一组合根需要固定顺序时可集中导入该页子面板 CSS，但只限本页。
+4. **选择器不出域**：文件内的规则只作用于本组件根作用域；不得定义其他页面前缀，不得改别的组件的基类默认值；共享基类只允许在「本组件根 + 基类」下写差异。
+5. **一类一 owner**：控件族 = `styles-ui.css`，公共组件族 = `styles-components.css`；同一类不得再起平行文件。只有超过 §3.1.3 阈值才按子类拆，拆完仍要保证同类只有一个事实源。
+6. **层归属不变**：全局层文件必须显式 `@layer`；页面/组件 CSS 保持未分层。组件 CSS 不得声明或重排全局层序，不得新增 `:root` 颜色变量（布局/密度变量除外，见 §6）。
+7. **不复制视觉**：拆文件不是复制样式。同一视觉（卡面、焦点环、输入态）只能有一个 owner 文件，其他文件通过基类或 Token 复用。
+
+#### 3.1.3 拆分阈值
+
+| 条件 | 动作 |
+|---|---|
+| 单文件 > 300 行或 > 8KB | 进入拆分评估，评审必须给出「拆 / 不拆 + 理由」 |
+| 含 ≥ 2 个独立视觉域（如列表 / 详情 / 对话框 / 工具栏） | **必须拆**，一域一文件 |
+| 同一文件被 ≥ 2 个路由或页面复用 | 拆出公共部分到 `components` / `ui`，页面差异回各自文件 |
+| 拆完单文件 < 80 行且只服务一个小组件 | 不拆，避免碎片化；并入父组件 CSS |
+| 全局层文件（`styles*.css`） | 不按组件拆，按层职责维护；`ui` / `components` 允许按「类」超过 8KB |
+
+阈值是评审触发器，不是自动门禁：现有 60 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
+
+#### 3.1.4 现状审计（2026-11-28 快照）
+
+- `src/` 下共 **97 个 CSS、2187KB**；其中 **60 个 > 8KB（2015KB，占 92%）**，56 个 > 300 行。
+- 9 个全局层文件合计 **858KB（39%）**；`styles.css` 单文件 474KB / 17703 行。
+- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 46.9KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 42.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`widgets.css` 29.7KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
+
+已按「一组件一文件」组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
+
+拆分候选（行号区间仅示意，迁移时以源码注释分段为准）：
+
+| 文件 | 体量 | 已识别视觉域（源码分段） | 建议拆分 |
+|---|---|---|---|
+| `components/files/files.css` | 91KB / 4141 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） |
+| `workbench/creative/novel/novel.css` | 68.6KB / 3267 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、Phase 4 修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 |
+| `workbench/creative/comic/comic.css` | 53.5KB / 2656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` |
+| `workbench/creative/development/d1.css` | 46.9KB / 1820 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` |
+| `components/clipboard/clipboard-page.css` | 43.7KB / 1379 行 | 列表网格与密度、卡片态、大图预览、分组卡片、工具栏、详情宽屏 | 4 个：`clipboard-list.css`、`clipboard-card.css`、`clipboard-preview.css`、`clipboard-toolbar.css` |
+| `workbench/ProjectWorkspacePanel.css` | 42.4KB / 2108 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` |
+| `components/mobile/virtual-display.css` | 35.2KB / 1882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` |
+| `components/settings/settings-page.css` | 32.3KB / 1170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` |
+| `components/widgets/widgets.css` | 29.7KB / 1428 行 | 顶栏、网格、卡片、小元素、今日任务、提醒、快捷操作、依赖/专注/效率、微件库、空态、布局配置 | 3 个：`widgets-shell.css`、`widgets-card.css`、`widgets-library.css`（含配置） |
+| `workbench/creative/novel/novelOverview.css` | 30.6KB / 1486 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） |
+
+#### 3.1.5 迁移顺序（建议，本轮未执行）
+
+1. **冻结增量**：新代码只能写进对应组件文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
+2. **先拆干净、边界清晰、有测试的文件**：`widgets.css` / `settings-page.css` 作为机械拆分试点，按连续行区间搬移并在同一组合根保持原导入顺序，**不改任何视觉值**；先证明「只移动不改观感」。
+3. **有未提交改动的文件由当前任务所有者拆**：`files.css`、`novel.css`、`comic.css`、`d1.css`、`ProjectWorkspacePanel.css`、`game-content.css` 本轮不碰，避免覆盖他人在途修改。
+4. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收，不能混在页面拆分里做。
+5. **一次一个责任域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
+
+#### 3.1.6 拆分验收
+
+1. 受影响的组件/页面测试全部通过（至少覆盖该页主交互）。
+2. 8 个样式守卫 140 用例通过（见 §12）。
+3. **视觉走查**：明/暗 × 两套预设 × 1440/1024/400/320，覆盖受影响页；仅单测通过不足以证明拆分未改变观感。
+4. `npm run typecheck`；若被其他任务未提交文件阻塞，需在交付中注明文件与错误数，不伪报通过。
+
 ## 4. CSS 文件加载顺序
 
 ### 4.1 顺序不等于层序
@@ -201,7 +279,7 @@ flowchart LR
 
 新增一个**全局层文件**属于架构变更，不是随手加 CSS：
 
-1. 先判断能否并入既有层：能写进 `components` / `ui` / `tokens` 就不新开文件（避免层序继续膨胀）。
+1. 先判断能否并入既有层**或既有组件文件**：能写进 `components` / `ui` / `tokens` / 对应组件 CSS 就不新开文件（避免层序与文件碎片继续膨胀）；单组件、单页样式按 §3.1 归属处理，不因为「想拆」就新建全局层文件。
 2. 确需新层时，在**已有层之后追加**声明（例如 `@layer charts` 必须晚于 `components`），并说明「为什么既有层放不下」。
 3. 在 `styles-entry-contract.test.ts` 登记：哪些入口必须加载、相对顺序（前 → 后）。
 4. 若只服务单页，不要进全局层：放页面 CSS；若必须静态（如需在动态页面之前生效），在文档与本文件 §8 登记理由与体积影响。
@@ -212,6 +290,7 @@ flowchart LR
 
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
+| P2 | **文件粒度与职责不符**：97 个 CSS 中 60 个 > 8KB（2015KB，占 92%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个视觉域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；本轮只登记，**未拆任何文件** |
 | P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
 | P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`），移除或调序会直接失败 |
 | P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
@@ -242,3 +321,4 @@ flowchart LR
 
 - 2026-11-28：建立本文；确认 layer 追加顺序、六入口导入链、动态 chunk 归位规则、resizer/resource 隔离与守卫覆盖；登记 6 项已知风险。
 - 2026-11-28（后续）：补齐入口契约对 `styles-resource.css` / `styles-resizer.css` 的存在与顺序断言，17 §11 首条与 §12 已同步。
+- 2026-11-28（粒度）：新增 §3.1「CSS 文件粒度与归属」——归属矩阵、7 条硬规则、拆分阈值、97 个文件的现状审计、10 个拆分候选与迁移/验收顺序；本轮只写规范，未修改任何 CSS。

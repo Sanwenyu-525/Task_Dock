@@ -50,7 +50,7 @@ flowchart TD
 
 1. 先查 `src/components/ui/index.ts` 与 [19 §3](19-ui-component-library.md)，能扩展 Props 就不复制。
 2. 新基元必须：组件文件 + 导出 `XxxProps` + `index.ts` 导出 + 最小测试 + 文档条目 + 使用示例。
-3. 结构写 `styles-ui.css`（`@layer ui`），默认视觉写 `styles-components.css`（`@layer components`）；组件内不写内联 hex。
+3. 结构写 `styles-ui.css`（`@layer ui`），默认视觉写 `styles-components.css`（`@layer components`）；组件内不写内联 hex。页面目录内的新组件必须用**与组件同名的单文件 CSS**（`FooBar.tsx` ↔ `foo-bar.css`），由组件自己 `import`；不得把新规则追加到父页面巨型 CSS 或其他组件的文件。
 4. 业务外壳（页面专属、需要业务 store）不进 `ui/`。
 5. 新组件不得改变既有组件的公开契约（导出名、Props、`aria-*`、`.ui-*` 类名）。
 6. 反向要求：**不允许为了复用给每个列表项再套一层大卡片或折叠外壳**（`CollapsibleSection` 的适用边界见 [19 §3](19-ui-component-library.md)）。
@@ -60,12 +60,15 @@ flowchart TD
 | 情形 | 允许吗 | 做法 |
 |---|---|---|
 | 页面/工作空间专属样式 | 允许 | 与页面组件同目录，`import "./xxx.css"`，随 chunk 动态加载；选择器带页面作用域 |
+| 单组件 / 子面板样式 | 允许 | 与组件同目录、同名 kebab-case，组件自己 `import`；一个文件只服务该组件 |
+| 一个 CSS 服务多个不相关页面/视觉域 | **不允许** | 按 [17 §3.1](17-css-layer-and-style-architecture.md) 拆；共享部分上移 `components` / `ui` |
+| 继续往 > 8KB 页面 CSS 追加新功能样式 | 需评审 | 先评估拆分；确因共享选择器/顺序不能拆，评审记录写明理由 |
 | 单页共享骨架 | 允许 | 放组件自己的 CSS，或 `workbench/*.css` 由入口静态导入 |
 | 新的全局层 | **默认不允许** | 需架构评审：说明既有层放不下、在层序尾部追加、登记入口契约与守卫 |
 | 把某页 CSS 改成全局静态 | 不允许 | 破坏按需加载；性能专项例外须登记 |
 | 在 `styles-pages.css` 写动态页面规则 | 不允许 | 死规则（`styles-pages.test.ts`） |
 
-新 CSS 文件必须带**文件头注释**：职责、作用域、与相邻文件的关系、层归属（参考 `styles-resource.css` / `styles-resizer.css` 的写法）。**[源码]**
+新 CSS 文件必须带**文件头注释**：责任组件/类、职责、作用域、与相邻文件的关系、层归属（参考 `styles-resource.css` / `styles-resizer.css` 的写法）。**[源码]**
 
 ## 6. 弹层使用规范（强制）
 
@@ -113,6 +116,7 @@ flowchart TD
 
 | 状态 | 事项 | 处置 |
 |---|---|---|
+| P2 | 文件粒度：97 个 CSS 中 60 个 > 8KB，合计占 92% 体积；`files.css` / `novel.css` / `comic.css` 等单文件承载多个视觉域 | 按 [17 §3.1.5](17-css-layer-and-style-architecture.md) 分批；`widgets.css` / `settings-page.css` 可作机械试点，有在途改动的文件由当前所有者拆 |
 | 已完成 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required 与顺序断言（`ui → resource → components → pages → resizer`） |
 | 已完成 2026-11-28 | `EmptyStateProps` 未导出 | 已补 `export interface` 并从 `ui/index.ts` 导出，无行为变化 |
 | P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
@@ -133,6 +137,8 @@ flowchart TD
 样式：
 
 - [ ] 颜色/圆角/阴影来自语义或组件 Token，没有新增 hex
+- [ ] 新增/修改样式落在对应组件文件，没有追加进无关的巨型 CSS
+- [ ] 超过 8KB / 300 行的文件本次未继续变胖，或评审已记录不拆理由
 - [ ] 规则写在对的层（页面 CSS / components / ui / tokens），没有往 `styles-pages.css` 塞动态页面选择器
 - [ ] 没有新增 `!important`、裸 `z-index`、第二条焦点环
 - [ ] 窄窗（320/400/560）无横向滚动，长文案有换行或 tooltip 策略
@@ -193,3 +199,4 @@ flowchart TD
 - 2026-11-28：建立本文；固化新增页面/组件/CSS/Token/WebView 流程、九条禁止项与例外、守卫命令、评审清单、多 Agent 写域与废弃策略；登记 9 项待处置事项（均未在源码中修改）。
 - 2026-11-28（后续）：完成其中两项低成本项——入口契约补锁 resource/resizer、`EmptyStateProps` 导出；其余待立项。
 - 2026-11-28（批 1）：18 个页面 CSS 完成 50 处无定义 Token 映射；批 2/3 待执行，视觉走查未做。
+- 2026-11-28（粒度）：§4/§5/§10/§9 同步「一个组件或一类组件一个 CSS」规则、拆分阈值与评审项；未修改源码。
