@@ -14,9 +14,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
-  AlertCircle,
-  ArrowUpRight,
-  FolderKanban,
   FolderOpen,
   GitBranch,
   Link2,
@@ -25,7 +22,6 @@ import {
   Settings2,
 } from "lucide-react";
 
-import WorkbenchPageHeader from "./WorkbenchPageHeader";
 import NovelManuscriptPanel from "./NovelManuscriptPanel";
 // 小说专属概览摘要（第三轮）：仅 novel 项目渲染，通用项目概览不受影响。
 import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
@@ -60,11 +56,12 @@ import { scopeWorkspaceContext } from "../workspace/workspaceContextScope";
 import ProjectLayoutEditor from "../workspace/ProjectLayoutEditor";
 import GenericItemsPanel from "./GenericItemsPanel";
 import ProjectOverviewCards, { type AgentSummary } from "./ProjectOverviewCards";
+import ProjectWorkspaceEmpty from "./ProjectWorkspaceEmpty";
+import ProjectWorkspaceHeader from "./ProjectWorkspaceHeader";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
 import { TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
-import { workspaceProfileIcon } from "../workspace/workspaceProfileIcons";
 import {
   CAPABILITY_STATE_LABEL,
   WORKSPACE_CAPABILITIES,
@@ -629,29 +626,7 @@ export default function ProjectWorkspacePanel({
 
 
   if (!project) {
-    return (
-      <section className="wb-project wb-project-empty ui-page-frame" aria-label="项目工作空间">
-        <WorkbenchPageHeader
-          icon={FolderKanban}
-          title="项目工作空间"
-          subtitle="项目只用于组织专业模块（开发 / 游戏 / AI 漫剧 / 小说 / 通用）"
-        />
-        <div className="wb-empty-state">
-          <span className="wb-empty-icon" aria-hidden="true">
-            <FolderKanban size={24} />
-          </span>
-          <h3 className="wb-empty-title">还没有工作空间项目</h3>
-          <p className="wb-empty-desc">
-            项目只用于把开发、游戏、AI 漫剧、小说等专业模块组织在一起。任务、Agent、收集与暂存、剪贴板、开发工作台都不需要项目即可使用。
-          </p>
-          <div className="wb-empty-actions">
-            <button className="ws-btn ws-btn-primary" onClick={onCreateProject}>
-              <Plus size={12} /> 新建项目
-            </button>
-          </div>
-        </div>
-      </section>
-    );
+    return <ProjectWorkspaceEmpty onCreateProject={onCreateProject} />;
   }
 
   /**
@@ -709,69 +684,16 @@ export default function ProjectWorkspacePanel({
         />
       )}
       <div className="wb-project-main">
-      {/* 项目页头（2026-11-15 统一为 WorkbenchPageHeader）：项目名作标题、
-          登记信息作副标题、类型与状态作 meta，避免「页面标题 + 项目名」两层大标题。 */}
-      <WorkbenchPageHeader
-        icon={workspaceProfileIcon(profile.icon)}
-        title={project.name}
-        meta={
-          <>
-            <span className="ws-badge ws-badge-soft">{profile.label}</span>
-            <span className={`ws-badge ws-badge-${project.status === "archived" ? "planned" : "available"}`}>
-              {project.status === "archived" ? "已归档" : "进行中"}
-            </span>
-          </>
-        }
-        subtitle={
-          profile.kind === "development" ? (
-            <span className="d1-hero-meta">
-              <span className="d1-hero-goal" data-tip={project.note || undefined}>
-                {project.note ? `目标：${project.note}` : "目标：未填写（可在「设置」补充项目概要）"}
-              </span>
-              <span className="d1-hero-split" aria-hidden="true" />
-              <span className="d1-hero-path">
-                <FolderOpen size={13} aria-hidden="true" />
-                <span className="d1-hero-path-text" data-tip={project.rootPath || undefined}>
-                  工作目录：{project.rootPath || "未设置"}
-                </span>
-              </span>
-            </span>
-          ) : (
-            <>
-              事项 {ctx.items.length} · 关联任务 {ctx.links.length}
-              {project.rootPath ? (
-                <>
-                  {" · 根目录 "}
-                  <span className="ws-header-path" data-tip={project.rootPath}>
-                    {project.rootPath}
-                  </span>
-                </>
-              ) : (
-                " · 未设置根目录"
-              )}
-            </>
-          )
-        }
-        actions={
-          project.devProjectId ? (
-            <button className="ws-btn" onClick={onNavigateWorkbench}>
-              <ArrowUpRight size={12} /> 开发工作台
-            </button>
-          ) : null
-        }
+      <ProjectWorkspaceHeader
+        project={project}
+        profile={profile}
+        itemsCount={ctx.items.length}
+        linksCount={ctx.links.length}
+        archived={archived}
+        loadError={ctx.error}
+        onReload={() => void context.reload()}
+        onNavigateWorkbench={onNavigateWorkbench}
       />
-      {archived && (
-        <div className="ws-notice" data-tone="info">
-          该项目已归档，事项、任务关联和项目信息只读；恢复为进行中后可继续修改与日常使用。
-        </div>
-      )}
-      {ctx.error && (
-        <div className="ws-notice" data-tone="error" role="alert">
-          <AlertCircle size={13} />
-          <span>读取项目数据失败：{ctx.error}</span>
-          <button className="ws-btn" onClick={() => void context.reload()}>重试</button>
-        </div>
-      )}
 
       {/* 导航语义：一级是分组（或平铺模块）入口，二级是组内模块入口，选中态用
           aria-current="page"；布局按钮是普通操作，独立于导航容器。导航项来自

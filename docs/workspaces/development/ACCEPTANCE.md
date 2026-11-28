@@ -457,3 +457,18 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - `npx vite build ✓ 17.17s`；通用项目概览浅/深截图（`tmp/acceptance/dev-workspace-prototypes/shots-split/wb-general-overview-{light,dark}.png`）4 张卡片齐全，项目信息/事项进度/关联任务的行高与徽标与拆分前一致。
 
 **未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
+## 9.7 页头与空态抽成纯展示组件（2026-11-28 续）
+
+动机：父面板还剩「页头 + 归档/读取失败提示」与「无项目空态」两段纯 JSX。为避免把壳层状态机拆散，本轮只抽展示层：状态、IPC、切项目守卫、导航与布局编辑器全部留在 `ProjectWorkspacePanel`。
+
+- 新增 `src/workbench/ProjectWorkspaceHeader.tsx`（100 行）：渲染项目名、类型/状态徽标、开发目标与工作目录、开发工作台入口，以及「已归档」「读取项目数据失败」两条提示；`onReload` 仍由父级注入 `context.reload()`。
+- 新增 `src/workbench/ProjectWorkspaceEmpty.tsx`（36 行）：仅渲染空态图标、说明与「新建项目」按钮，创建流程仍在 shell。
+- 父面板删除对应两段 JSX 与不再使用的图标/页头导入，1088 → 1010 行；沉浸导航、`SectionNavigation`、`ProjectLayoutEditor`、模块分支和 `WorkbenchPageDetail` 均未移动。
+- 两个组件都不持有状态、不发 IPC、不注册监听，架构上仍是「壳层持有事实，展示组件只读渲染」。
+
+**验证**：
+- `npx tsc --noEmit`：0 报错。
+- `npx vitest run src/workbench/creative/development/development.test.tsx src/workbench/ProjectWorkspacePanel.nav.test.tsx`：41/41 + 44/44 = **85/85**（导航语义、归档只读、设置/关联页均未回归）。
+- `npx vite build ✓ 14.43s`；通用项目概览、`?projects=empty` 空态、`?dev=1&module=overview` 开发页头三张截图复核（`shots-split/wb-{general-overview-after-header,project-empty-light,dev-overview-after-header}.png`）：页头副标题、徽标、目标/工作目录、导航与布局入口位置一致。
+
+**未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
