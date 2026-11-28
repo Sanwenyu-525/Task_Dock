@@ -49,13 +49,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .picker-scanning-line {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* 真实进度（已发现数 / 已扫描来源），等宽数字避免文字抖动 */
@@ -89,7 +89,7 @@
   gap: var(--space-3);
   width: 100%;
   max-width: 100%;
-  padding: var(--space-1) 0 6px;
+  padding: var(--space-1) 0 var(--space-1-5);
   /* 入口卡自己是表面，外层不再套一张虚线框（否则五层描边叠在一起）。 */
   border: 0;
   background: transparent;
@@ -118,7 +118,7 @@
 .picker-entry-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -128,7 +128,7 @@
   align-items: flex-start;
   gap: 9px;
   min-width: 0;
-  padding: 14px;
+  padding: var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -145,7 +145,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   border: 1px solid var(--border-subtle);
   background: var(--surface-base);
   color: var(--text-secondary);
@@ -165,7 +165,7 @@
 }
 
 .picker-entry-text strong {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 650;
   color: var(--text-primary);
 }

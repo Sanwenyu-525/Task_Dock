@@ -40,9 +40,9 @@
 .novel-ability-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: 13px 14px;
+  padding: 13px var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -52,14 +52,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
 .novel-ability-card-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   font-size: var(--font-size-secondary);
   font-weight: 650;
@@ -68,7 +68,7 @@
 
 .novel-ability-desc {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: break-word;
@@ -76,7 +76,7 @@
 
 /* 本地无字段的占位文本：明确标注「暂未提供」，不渲染假数据。 */
 .novel-ability-placeholder {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -108,7 +108,7 @@
 .novel-ability-head-id {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex: 1 1 200px;
   min-width: 0;
 }
@@ -134,7 +134,7 @@
 .novel-ability-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: var(--space-1-5) var(--space-3-5);
   min-width: 0;
 }
 
@@ -142,7 +142,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -166,7 +166,7 @@
 .novel-ability-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -186,14 +186,14 @@
 }
 
 .novel-ability-field dt {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   line-height: 1.5;
 }
 
 .novel-ability-field dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-primary);
   line-height: 1.5;
   overflow-wrap: break-word;
@@ -206,7 +206,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: var(--space-1-5) var(--space-2-5);
   min-width: 0;
 }
 
@@ -234,7 +234,7 @@
 .novel-ability-relation-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -243,7 +243,7 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
@@ -266,11 +266,11 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .novel-ability-sibling-item {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-primary);
   overflow-wrap: break-word;
 }
@@ -283,24 +283,24 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .novel-ability-chapter-row {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2-5);
   align-items: baseline;
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
 }
 
 .novel-ability-chapter-title {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   color: var(--text-primary);
   overflow: hidden;

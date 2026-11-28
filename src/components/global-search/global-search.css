@@ -49,7 +49,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: 10px var(--space-3);
+    padding: var(--space-2-5) var(--space-3);
     border-bottom: 1px solid var(--divider);
     flex: none;
   }
@@ -142,13 +142,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
-    padding: var(--space-2) var(--space-3) 6px;
+    padding: var(--space-2) var(--space-3) var(--space-1-5);
     flex: none;
   }
 
   .gs-cat {
     flex: none;
-    padding: 3px 10px;
+    padding: 3px var(--space-2-5);
     font-size: var(--font-size-caption);
     border-radius: var(--radius-pill);
     border: 1px solid transparent;
@@ -179,9 +179,9 @@
   .gs-scope {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 0 var(--space-3) 6px;
-    padding: 5px var(--space-2) 5px 10px;
+    gap: var(--space-1-5);
+    margin: 0 var(--space-3) var(--space-1-5);
+    padding: 5px var(--space-2) 5px var(--space-2-5);
     flex: none;
     border: 1px solid var(--color-border-subtle, var(--border-subtle));
     border-radius: var(--radius-sm, 8px);
@@ -211,7 +211,7 @@
   .gs-scope-exit {
     margin-left: auto;
     flex: none;
-    padding: 1px 6px;
+    padding: 1px var(--space-1-5);
     border: none;
     border-radius: var(--radius-sm, 6px);
     background: transparent;
@@ -245,7 +245,7 @@
     min-height: 120px;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 0 6px var(--space-2);
+    padding: 0 var(--space-1-5) var(--space-2);
   }
 
   .gs-results {
@@ -270,7 +270,7 @@
 
   .gs-group-more {
     font-weight: 400;
-    font-size: 10px;
+    font-size: var(--font-size-10);
   }
 
   .gs-item {
@@ -278,7 +278,7 @@
     align-items: center;
     gap: var(--space-2);
     width: 100%;
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border: none;
     border-radius: var(--radius-sm, 8px);
     background: transparent;
@@ -304,7 +304,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     border-radius: var(--radius-sm, 8px);
     background: var(--color-bg-hover);
     color: var(--text-secondary);
@@ -330,7 +330,7 @@
   .gs-item-sub {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-1-5);
     min-width: 0;
     font-size: var(--font-size-micro);
     color: var(--text-tertiary);
@@ -358,7 +358,7 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 1px;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     color: var(--text-tertiary);
   }
 
@@ -414,8 +414,8 @@
   .gs-recent-head {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px var(--space-2) 3px;
+    gap: var(--space-1-5);
+    padding: var(--space-1-5) var(--space-2) 3px;
     font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
@@ -427,7 +427,7 @@
     color: var(--text-tertiary);
     font-size: var(--font-size-micro);
     cursor: pointer;
-    padding: 2px 6px;
+    padding: 2px var(--space-1-5);
     border-radius: var(--radius-sm, 8px);
   }
 
@@ -442,7 +442,7 @@
     color: var(--text-primary);
     text-align: start;
     font-size: var(--font-size-secondary);
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border-radius: var(--radius-sm, 8px);
     cursor: pointer;
     overflow: hidden;
@@ -464,7 +464,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: var(--space-2-5);
     padding: var(--space-7) var(--space-3);
     color: var(--text-tertiary);
     font-size: var(--font-size-caption);
@@ -481,7 +481,7 @@
     background: transparent;
     color: var(--text-primary);
     font-size: var(--font-size-caption);
-    padding: var(--space-1) 14px;
+    padding: var(--space-1) var(--space-3-5);
     border-radius: var(--radius-pill);
     cursor: pointer;
   }
@@ -496,7 +496,7 @@
     align-items: center;
     gap: var(--space-2);
     margin: 0 var(--space-3);
-    padding: 6px 10px;
+    padding: var(--space-1-5) var(--space-2-5);
     border-radius: var(--radius-sm, 8px);
     background: var(--color-bg-hover);
     color: var(--text-primary);
@@ -517,9 +517,9 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: 6px var(--space-3) var(--space-2);
+    padding: var(--space-1-5) var(--space-3) var(--space-2);
     border-top: 1px solid var(--divider);
-    font-size: 10px;
+    font-size: var(--font-size-10);
     color: var(--text-tertiary);
     flex: none;
   }
@@ -539,7 +539,7 @@
 
   .gs-phrase-summary {
     font-weight: 400;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     color: var(--text-tertiary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -585,8 +585,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 6px var(--space-2);
+    gap: var(--space-1-5);
+    padding: var(--space-1-5) var(--space-2);
     font-size: var(--font-size-micro);
     color: var(--text-tertiary);
   }
@@ -601,7 +601,7 @@
 
   .gs-state.gs-phrase-start {
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .gs-phrase-examples {
@@ -617,7 +617,7 @@
   /* 命令行/最近搜索已占位时的可发现性条：贴近输入区，不与空态争空间。 */
   .gs-phrase-examples-bar {
     justify-content: flex-start;
-    padding: 6px 10px;
+    padding: var(--space-1-5) var(--space-2-5);
     border-bottom: 1px solid var(--divider);
     background: var(--color-bg-hover);
   }

@@ -13,7 +13,7 @@
   align-items: center;
   gap: var(--space-1);
   flex-wrap: wrap;
-  padding: 6px;
+  padding: var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -23,7 +23,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-caption);
@@ -34,8 +34,8 @@
 .proto-pages {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px var(--space-2);
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--card-face);
@@ -51,8 +51,8 @@
 .proto-page-tab {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--space-1) 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
@@ -70,7 +70,7 @@
 .proto-page-edit {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -89,7 +89,7 @@
 .proto-properties {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -103,9 +103,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 0 6px;
+  gap: 0 var(--space-1-5);
   align-items: center;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -195,20 +195,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .proto-prop-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .proto-prop-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -240,7 +240,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--text-tertiary);
   font-size: var(--font-size-caption);
   background: var(--surface-sunken);

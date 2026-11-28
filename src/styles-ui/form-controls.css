@@ -96,7 +96,7 @@
    时退化为原来的紧贴布局，不影响功能。 */
 .ui-search .ui-search-input::placeholder,
 .ui-combobox input::placeholder {
-  padding-left: 6px;
+  padding-left: var(--space-1-5);
 }
 
 /* compact 档只压缩水平留白与图标间距，不再压低字号：
@@ -120,7 +120,7 @@
 .ui-search.ui-search--capsule {
   height: var(--input-height-sm);
   padding: 0 9px;
-  gap: 6px;
+  gap: var(--space-1-5);
   border-radius: var(--radius-md);
   background: var(--cap-chip-face);
   box-shadow: 0 0 0 1px var(--border-subtle);
@@ -156,12 +156,12 @@
   gap: 3px;
   flex-shrink: 0;
   max-width: 100%;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border: 1px solid color-mix(in srgb, var(--ui-status-tone) 28%, transparent);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ui-status-tone) 12%, transparent);
   color: var(--ui-status-tone);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
   font-weight: 600;
   white-space: normal;
@@ -241,7 +241,7 @@
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   border: 1px solid var(--border-strong);
   background: var(--inset-face, var(--control-face));
   box-shadow: var(--inset-shadow-sm);
@@ -330,7 +330,7 @@
 
 .ui-number-input {
   width: 62px;
-  padding: 5px 6px;
+  padding: 5px var(--space-1-5);
   border: none !important;
   background: none !important;
   box-shadow: none !important;

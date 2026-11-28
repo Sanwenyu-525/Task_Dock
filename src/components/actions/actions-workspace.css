@@ -15,7 +15,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(290px, 330px);
     grid-template-rows: minmax(0, 1fr) auto;
-    gap: 10px var(--space-3);
+    gap: var(--space-2-5) var(--space-3);
     flex: 1 1 auto;
     min-height: 0;
   }
@@ -52,7 +52,7 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 10px;
+    padding: var(--space-2-5);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 8px);
     background: var(--color-bg-surface-secondary);
@@ -61,7 +61,7 @@
   .action-inspector-head {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
+    gap: var(--space-1-5);
     min-width: 0;
     padding-bottom: 7px;
     border-bottom: 1px solid var(--border-subtle);
@@ -78,7 +78,7 @@
 
   .action-inspector-state {
     flex: 0 0 auto;
-    padding: 1px 6px;
+    padding: 1px var(--space-1-5);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-pill);
     font-size: 9px;
@@ -96,7 +96,7 @@
     padding: 7px var(--space-2);
     border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
     background: color-mix(in srgb, var(--accent) 5%, transparent);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.55;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
@@ -105,7 +105,7 @@
   .action-inspector-facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px 10px;
+    gap: 7px var(--space-2-5);
     margin: 0;
   }
 
@@ -120,7 +120,7 @@
 
   .action-inspector-facts dd {
     margin: 1px 0 0;
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.4;
     color: var(--text-primary);
   }
@@ -147,7 +147,7 @@
   .action-inspector-empty {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1-5);
     color: var(--text-secondary);
   }
 
@@ -158,7 +158,7 @@
 
   .action-inspector-empty p {
     margin: 0;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     line-height: 1.55;
   }
 
@@ -172,7 +172,7 @@
     grid-row: 2;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1-5);
     min-width: 0;
     padding: 9px 11px;
     border: 1px solid var(--border-subtle);
@@ -183,12 +183,12 @@
   .action-runtime-head {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-2-5);
   }
 
   .action-runtime-head h2 {
     margin: 0;
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     letter-spacing: 0.04em;
     color: var(--text-primary);
   }
@@ -201,7 +201,7 @@
   .action-runtime-track {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px 14px;
+    gap: 5px var(--space-3-5);
     min-width: 0;
   }
 
@@ -270,7 +270,7 @@
   .action-rail {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-3-5);
     min-height: 0;
   }
 
@@ -292,14 +292,14 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 11.5px;
+    font-size: var(--font-size-11-5);
     text-align: left;
   }
 
   .action-rail-item em {
     font-style: normal;
-    font-size: 10px;
-    padding: 0 6px;
+    font-size: var(--font-size-10);
+    padding: 0 var(--space-1-5);
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     color: var(--accent);
@@ -321,14 +321,14 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding-top: 10px;
+    padding-top: var(--space-2-5);
     border-top: 1px solid var(--border-subtle);
   }
 
   .action-rail-label {
     margin: 0;
     padding: 0 2px;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     font-weight: 650;
     letter-spacing: 0.06em;
     color: var(--color-text-muted);
@@ -341,7 +341,7 @@
   }
 
   .action-rail-section .check-inline {
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.4;
   }
 
@@ -351,7 +351,7 @@
     gap: 3px;
     padding: 9px 2px 0;
     border-top: 1px solid var(--border-subtle);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     color: var(--text-secondary);
   }
 
@@ -405,7 +405,7 @@
     .action-workspace {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: var(--space-2-5);
       overflow-y: auto;
     }
 

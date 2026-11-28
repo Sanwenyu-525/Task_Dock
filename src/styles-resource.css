@@ -14,7 +14,7 @@
 .resource-management {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
@@ -22,7 +22,7 @@
 .resource-diagnostics {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -51,7 +51,7 @@
 
 .resource-overview-value {
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -59,7 +59,7 @@
 
 .resource-overview-sub {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -80,7 +80,7 @@
   gap: 2px;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -90,7 +90,7 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -106,7 +106,7 @@
 .resource-process-self {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   padding: var(--space-2) 9px;
   border: 1px solid var(--border-subtle);
@@ -124,7 +124,7 @@
 .resource-process-self-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   min-width: 0;
 }
@@ -162,7 +162,7 @@
 
 .resource-process-meta {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -220,19 +220,19 @@
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-1) 6px;
+  gap: var(--space-1) var(--space-1-5);
   min-width: 0;
 }
 
 .resource-process-bar-label {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   white-space: nowrap;
 }
 
 .resource-process-bar-note {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -255,7 +255,7 @@
   gap: 2px var(--space-2);
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
 }
 
@@ -264,12 +264,12 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .resource-process-chip {
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
@@ -387,7 +387,7 @@ html[data-theme="dark"] .resource-page {
   flex: 1 1 0;
   min-width: 0;
   padding: 5px var(--space-2);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   color: var(--text-secondary);
   font-size: var(--font-size-micro);
   white-space: nowrap;
@@ -432,7 +432,7 @@ html[data-theme="dark"] .resource-page {
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
   border-radius: var(--radius-pill);
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
   white-space: nowrap;
 }
@@ -444,7 +444,7 @@ html[data-theme="dark"] .resource-page {
 .resource-storage {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -452,7 +452,7 @@ html[data-theme="dark"] .resource-page {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 6px 0;
+  padding: var(--space-1-5) 0;
   border-bottom: 1px dashed var(--border-subtle);
   color: var(--text-secondary);
   font-size: var(--font-size-micro);
@@ -484,18 +484,18 @@ html[data-theme="dark"] .resource-page {
   min-width: 0;
   padding: 5px 0;
   border-bottom: 1px dashed var(--border-subtle);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-storage-share {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .resource-kind-tag {
-  margin-left: 6px;
+  margin-left: var(--space-1-5);
   padding: 0 var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
@@ -532,9 +532,9 @@ html[data-theme="dark"] .resource-page {
 .resource-memory-release {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
-  padding-top: 6px;
+  padding-top: var(--space-1-5);
   border-top: 1px dashed var(--border-subtle);
 }
 
@@ -556,7 +556,7 @@ html[data-theme="dark"] .resource-page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-2) 0;
 }
@@ -576,7 +576,7 @@ html[data-theme="dark"] .resource-page {
 
 .resource-entry-text span {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
 }
 
@@ -584,7 +584,7 @@ html[data-theme="dark"] .resource-page {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding-top: 6px;
+  padding-top: var(--space-1-5);
   border-top: 1px dashed var(--border-subtle);
 }
 
@@ -600,10 +600,10 @@ html[data-theme="dark"] .resource-page {
 .resource-ring {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   margin: 0;
-  padding: 10px 9px;
+  padding: var(--space-2-5) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
 }
@@ -670,7 +670,7 @@ html[data-theme="dark"] .resource-page {
 
 .resource-ring-center span {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .resource-ring.is-attention .resource-ring-center span {
@@ -693,14 +693,14 @@ html[data-theme="dark"] .resource-page {
 
 .resource-ring-title {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 650;
 }
 
 .resource-ring-caption span:not(.resource-ring-title) {
   color: var(--text-tertiary);
   /* 已用/剩余/总量是功能性信息，不按装饰性小字处理。 */
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -726,8 +726,8 @@ html[data-theme="dark"] .resource-page {
     display: grid;
     grid-template-columns: 92px minmax(0, 1fr);
     align-items: center;
-    gap: 10px;
-    padding: var(--space-2) 10px;
+    gap: var(--space-2-5);
+    padding: var(--space-2) var(--space-2-5);
   }
 
   .resource-ring-figure {
@@ -763,7 +763,7 @@ html[data-theme="dark"] .resource-page {
 .resource-volume-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -771,7 +771,7 @@ html[data-theme="dark"] .resource-page {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  gap: 0 6px;
+  gap: 0 var(--space-1-5);
   min-width: 0;
   padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
@@ -786,7 +786,7 @@ html[data-theme="dark"] .resource-page {
 
 .resource-volume-value {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -813,7 +813,7 @@ html[data-theme="dark"] .resource-page {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -833,7 +833,7 @@ html[data-theme="dark"] .resource-page {
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
 }
@@ -843,7 +843,7 @@ html[data-theme="dark"] .resource-page {
   min-width: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -852,7 +852,7 @@ html[data-theme="dark"] .resource-page {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -866,7 +866,7 @@ html[data-theme="dark"] .resource-page {
 .resource-analysis-summary {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -900,7 +900,7 @@ html[data-theme="dark"] .resource-page {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px var(--space-2);
   min-width: 0;
-  padding: 6px var(--space-1);
+  padding: var(--space-1-5) var(--space-1);
 }
 
 .resource-analysis-folder {
@@ -954,7 +954,7 @@ html[data-theme="dark"] .resource-page {
 .resource-analysis-meta {
   grid-column: 1 / -1;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
 }
 
@@ -963,7 +963,7 @@ html[data-theme="dark"] .resource-page {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2);
-  padding: 6px var(--space-1);
+  padding: var(--space-1-5) var(--space-1);
 }
 
 .resource-analysis-file-main {
@@ -1034,7 +1034,7 @@ html[data-theme="dark"] .resource-page {
   gap: 2px;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
   overflow-wrap: anywhere;
   /* 窄卡副文本折两行时均分，避免末行只剩一两个字。 */
@@ -1111,7 +1111,7 @@ html[data-theme="dark"] .resource-page {
 
 .resource-bar-detail {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1168,7 +1168,7 @@ html[data-theme="dark"] .resource-page {
 .resource-stacked-empty {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-swatch {
@@ -1200,13 +1200,13 @@ html[data-theme="dark"] .resource-page {
 .resource-trend-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .resource-trend-scope {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -1224,7 +1224,7 @@ html[data-theme="dark"] .resource-page {
   gap: var(--space-1);
   min-width: 0;
   margin: 0;
-  padding: 7px 9px 6px;
+  padding: 7px 9px var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
 }
@@ -1249,7 +1249,7 @@ html[data-theme="dark"] .resource-page {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 2px var(--space-1-5);
   min-width: 0;
 }
 
@@ -1269,7 +1269,7 @@ html[data-theme="dark"] .resource-page {
 
 .resource-trend-status {
   color: var(--chart-level, var(--chart-neutral));
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 600;
 }
 
@@ -1293,7 +1293,7 @@ html[data-theme="dark"] .resource-page {
   align-items: center;
   min-height: 34px;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.4;
 }
 
@@ -1302,7 +1302,7 @@ html[data-theme="dark"] .resource-page {
   flex-wrap: wrap;
   gap: 2px var(--space-2);
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
@@ -1329,7 +1329,7 @@ html[data-theme="dark"] .resource-page {
   }
 
   .resource-page-title p {
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
   }
 
   /* 五个分区在窄窗必须全部可见：按内容宽度排布并允许换行，
@@ -1341,7 +1341,7 @@ html[data-theme="dark"] .resource-page {
   .resource-segment {
     flex: 1 1 auto;
     min-height: 26px;
-    padding: 5px 6px;
+    padding: 5px var(--space-1-5);
   }
 
   .resource-storage-row {
@@ -1397,7 +1397,7 @@ html[data-theme="dark"] .resource-page {
   .runtime-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-2-5);
     min-width: 0;
   }
 
@@ -1418,14 +1418,14 @@ html[data-theme="dark"] .resource-page {
   .runtime-section-head h3 {
     margin: 0;
     color: var(--text-primary);
-    font-size: 12.5px;
+    font-size: var(--font-size-12-5);
     font-weight: 650;
   }
 
   .runtime-section-head p {
     margin: 2px 0 0;
     color: var(--text-tertiary);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.5;
   }
 
@@ -1437,13 +1437,13 @@ html[data-theme="dark"] .resource-page {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: var(--space-1-5);
     margin: 0;
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border: 1px solid color-mix(in srgb, var(--status-error) 35%, var(--border-subtle));
     border-radius: var(--radius-sm);
     color: var(--text-secondary);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.5;
   }
 
@@ -1504,7 +1504,7 @@ html[data-theme="dark"] .resource-page {
     width: 22px;
     height: 22px;
     margin-top: 1px;
-    border-radius: 7px;
+    border-radius: var(--radius-7);
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
@@ -1527,7 +1527,7 @@ html[data-theme="dark"] .resource-page {
 
   .runtime-title strong {
     color: var(--text-primary);
-    font-size: 11.5px;
+    font-size: var(--font-size-11-5);
     font-weight: 600;
   }
 
@@ -1537,7 +1537,7 @@ html[data-theme="dark"] .resource-page {
     gap: 3px;
     padding: 1px 5px;
     border-radius: var(--radius-pill);
-    font-size: 10px;
+    font-size: var(--font-size-10);
     line-height: 1.4;
     white-space: nowrap;
     color: var(--text-secondary);
@@ -1585,7 +1585,7 @@ html[data-theme="dark"] .resource-page {
   .runtime-bg-list {
     margin: 0;
     color: var(--text-tertiary);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
@@ -1597,7 +1597,7 @@ html[data-theme="dark"] .resource-page {
   .runtime-error {
     margin: 1px 0 0;
     color: var(--status-error);
-    font-size: 10px;
+    font-size: var(--font-size-10);
     line-height: 1.45;
   }
 
@@ -1610,7 +1610,7 @@ html[data-theme="dark"] .resource-page {
 
   .runtime-managed {
     color: var(--text-tertiary);
-    font-size: 10px;
+    font-size: var(--font-size-10);
     line-height: 1.4;
     text-align: right;
     max-width: 110px;
@@ -1627,7 +1627,7 @@ html[data-theme="dark"] .resource-page {
   .runtime-section-footnote {
     margin: 0;
     color: var(--text-tertiary);
-    font-size: 10px;
+    font-size: var(--font-size-10);
     line-height: 1.5;
   }
 
@@ -1668,7 +1668,7 @@ html[data-theme="dark"] .resource-page {
 
 /* ── 页面骨架：页头 + 分区条 ─────────────────────────── */
 .resource-page {
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .resource-page-head {
@@ -1696,9 +1696,9 @@ html[data-theme="dark"] .resource-page {
 .resource-page-head > .btn {
   flex: 0 0 auto;
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .resource-page-head > .btn svg {
@@ -1717,7 +1717,7 @@ html[data-theme="dark"] .resource-page {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1;
   white-space: nowrap;
   cursor: default;
@@ -1749,13 +1749,13 @@ html[data-theme="dark"] .resource-page {
 .resource-segment {
   min-height: 32px;
   padding: 5px var(--space-2);
-  border-radius: 9px;
-  font-size: 11.5px;
+  border-radius: var(--radius-9);
+  font-size: var(--font-size-11-5);
   font-weight: 550;
 }
 
 html[lang^="en"] .resource-segment {
-  padding: 5px 6px;
+  padding: 5px var(--space-1-5);
   font-size: var(--font-size-micro);
 }
 
@@ -1773,7 +1773,7 @@ html[lang^="en"] .resource-segment {
 .resource-section-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -1781,7 +1781,7 @@ html[lang^="en"] .resource-segment {
   margin: 0;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 650;
   line-height: 1.35;
   overflow: hidden;
@@ -1795,7 +1795,7 @@ html[lang^="en"] .resource-segment {
   padding: 0 9px;
   gap: 5px;
   border-radius: var(--radius-control);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .resource-page .btn.sm svg,
@@ -1808,7 +1808,7 @@ html[lang^="en"] .resource-segment {
 .resource-management .resource-link-btn {
   min-height: 28px;
   padding: 2px 9px;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-anchor {
@@ -1824,12 +1824,12 @@ html[lang^="en"] .resource-segment {
 .resource-anchor:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
 }
 
 /* 资源页普通说明文字：正文下限 10.5px。 */
 .resource-page .setting-note {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
 }
 
@@ -1870,7 +1870,7 @@ html[lang^="en"] .resource-segment {
     color-mix(in srgb, var(--status-error, var(--c-danger)) 40%, transparent);
   border-radius: var(--radius-pill);
   color: var(--status-error, var(--c-danger));
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
@@ -1933,7 +1933,7 @@ html[lang^="en"] .resource-segment {
 .resource-summary-label {
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2012,12 +2012,12 @@ html[lang^="en"] .resource-segment {
 .resource-rail-status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding-bottom: var(--space-2);
   margin-bottom: var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-rail-status strong {
@@ -2047,7 +2047,7 @@ html[lang^="en"] .resource-segment {
 .resource-rail-note {
   margin: 9px 0 0;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
 }
 
@@ -2062,7 +2062,7 @@ html[lang^="en"] .resource-segment {
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-raised, transparent) 52%, transparent);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
 }
 
@@ -2083,7 +2083,7 @@ html[lang^="en"] .resource-segment {
 .resource-freshness-time {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2188,7 +2188,7 @@ html[lang^="en"] .resource-segment {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2201,7 +2201,7 @@ html[lang^="en"] .resource-segment {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
   white-space: nowrap;
 }
@@ -2272,13 +2272,13 @@ html[lang^="en"] .resource-segment {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .resource-hero-facts dt {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -2288,7 +2288,7 @@ html[lang^="en"] .resource-segment {
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
@@ -2300,7 +2300,7 @@ html[lang^="en"] .resource-segment {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   margin-top: auto;
   padding-top: var(--space-1);
@@ -2311,7 +2311,7 @@ html[lang^="en"] .resource-segment {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2328,7 +2328,7 @@ html[lang^="en"] .resource-segment {
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2347,13 +2347,13 @@ html[lang^="en"] .resource-segment {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 3px 6px;
+  gap: 3px var(--space-1-5);
   min-height: 30px;
   padding: 3px 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -2399,10 +2399,10 @@ html[lang^="en"] .resource-segment {
   margin-left: auto;
   padding: 0 var(--space-1);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: transparent;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
 }
 
@@ -2439,7 +2439,7 @@ html[lang^="en"] .resource-segment {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-attention-dot {
@@ -2490,7 +2490,7 @@ html[lang^="en"] .resource-segment {
 .resource-metric-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -2500,7 +2500,7 @@ html[lang^="en"] .resource-segment {
   gap: 0;
   min-width: 0;
   min-height: 60px;
-  padding: 6px 9px;
+  padding: var(--space-1-5) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -2516,7 +2516,7 @@ button.resource-metric {
 
 .resource-overview-label {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 550;
   line-height: 1.3;
 }
@@ -2535,7 +2535,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2567,7 +2567,7 @@ button.resource-metric {
   gap: 2px;
   margin-top: auto;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
 }
 
@@ -2582,7 +2582,7 @@ button.resource-metric {
 .resource-trend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -2625,7 +2625,7 @@ button.resource-metric {
 
 .resource-trend-title {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2641,7 +2641,7 @@ button.resource-metric {
 
 .resource-trend-status {
   color: var(--chart-level, var(--chart-neutral));
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2666,16 +2666,16 @@ button.resource-metric {
   align-items: center;
   min-height: 28px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
 }
 
 .resource-trend-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 1px 6px;
+  gap: 1px var(--space-1-5);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
@@ -2748,7 +2748,7 @@ button.resource-metric {
 .resource-volume-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -2786,7 +2786,7 @@ button.resource-metric {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
@@ -2796,7 +2796,7 @@ button.resource-metric {
   flex: 0 0 auto;
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: nowrap;
 }
 
@@ -2805,15 +2805,15 @@ button.resource-metric {
 }
 
 .resource-volume-card .resource-bar-head {
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .resource-volume-card .resource-bar-label {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-volume-card .resource-bar-value {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .resource-volume-card .resource-bar-track {
@@ -2821,7 +2821,7 @@ button.resource-metric {
 }
 
 .resource-volume-card .resource-bar-detail {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
@@ -2830,7 +2830,7 @@ button.resource-metric {
 
 /* ── 磁盘：清理区块 ─────────────────────────────────── */
 .resource-cleaning {
-  padding: 9px 10px;
+  padding: 9px var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -2866,8 +2866,8 @@ button.resource-metric {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(120px, 150px);
   align-items: start;
-  gap: 10px;
-  padding: 6px 0;
+  gap: var(--space-2-5);
+  padding: var(--space-1-5) 0;
 }
 
 .resource-page .resource-cleanup-title {
@@ -2875,7 +2875,7 @@ button.resource-metric {
   align-items: center;
   gap: 5px;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -2886,14 +2886,14 @@ button.resource-metric {
   -webkit-line-clamp: 2;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
 .resource-page .resource-cleanup-category-stats,
 .resource-page .resource-cleanup-row-status,
 .resource-page .resource-cleanup-selection-summary {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -2907,25 +2907,25 @@ button.resource-metric {
 }
 
 .resource-page .resource-cleanup-category-stats strong {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-page .resource-cleanup-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* 共享状态徽标在资源页同样保持 10.5px 下限（只影响本页）。 */
 .resource-page .ui-status-badge.size-sm {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-page .resource-cleanup-actions .btn {
   min-height: 32px;
   padding: 0 9px;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .resource-page .btn.primary:disabled,
@@ -2939,9 +2939,9 @@ button.resource-metric {
 
 .resource-page .resource-cleanup-confirm,
 .resource-page .resource-cleanup-result {
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius-control);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
 }
 
@@ -2955,7 +2955,7 @@ button.resource-metric {
 .resource-analysis {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -2963,9 +2963,9 @@ button.resource-metric {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-base) 45%, transparent);
@@ -3021,14 +3021,14 @@ button.resource-metric {
 
 .resource-analysis-scope-time {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
 }
 
 .resource-analysis-summary {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -3036,7 +3036,7 @@ button.resource-metric {
 .resource-analysis-subtitle {
   margin: 1px 0 0;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 650;
 }
 
@@ -3060,7 +3060,7 @@ button.resource-metric {
 .resource-analysis-root-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 1px 6px;
+  gap: 1px var(--space-1-5);
   min-width: 0;
   padding: 5px var(--space-1);
 }
@@ -3095,7 +3095,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3103,7 +3103,7 @@ button.resource-metric {
 
 .resource-analysis-size {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3116,7 +3116,7 @@ button.resource-metric {
 .resource-analysis-meta {
   grid-column: 1 / -1;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3124,7 +3124,7 @@ button.resource-metric {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 5px var(--space-1);
 }
 
@@ -3138,7 +3138,7 @@ button.resource-metric {
 .resource-analysis-file-parent {
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3190,7 +3190,7 @@ button.resource-metric {
 .resource-storage-sampled {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-storage-group {
@@ -3206,17 +3206,17 @@ button.resource-metric {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   padding: 1px 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 650;
 }
 
 .resource-storage-group-title span {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 400;
 }
 
@@ -3231,11 +3231,11 @@ button.resource-metric {
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 2px 6px;
+  gap: 2px var(--space-1-5);
   min-width: 0;
   padding: var(--space-1) 0;
   border-bottom: 1px dashed var(--border-subtle);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-storage-row:last-child {
@@ -3246,14 +3246,14 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .resource-storage-share {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3264,7 +3264,7 @@ button.resource-metric {
   max-width: 150px;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   text-align: right;
   text-overflow: ellipsis;
@@ -3291,7 +3291,7 @@ button.resource-metric {
   align-items: center;
   width: 100%;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: var(--space-1-5) var(--space-2-5);
   border-radius: var(--radius-card);
   color: inherit;
   text-align: left;
@@ -3309,7 +3309,7 @@ button.resource-metric {
 .resource-collapsible-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   min-width: 0;
 }
@@ -3324,7 +3324,7 @@ button.resource-metric {
 .resource-collapsible-title {
   flex: 0 0 auto;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 650;
   line-height: 1.35;
   white-space: nowrap;
@@ -3336,7 +3336,7 @@ button.resource-metric {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
@@ -3347,7 +3347,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   text-align: right;
   text-overflow: ellipsis;
@@ -3365,7 +3365,7 @@ button.resource-metric {
 }
 
 .resource-collapsible-body {
-  padding: 0 10px 9px;
+  padding: 0 var(--space-2-5) 9px;
   min-width: 0;
 }
 
@@ -3402,21 +3402,21 @@ button.resource-metric {
 
 .resource-memory .resource-bar-label,
 .resource-memory .resource-bar-value {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .resource-memory .resource-bar-detail {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-memory .resource-metric-strip {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .resource-memory .resource-metric {
   min-height: 56px;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
 }
 
 .resource-memory .resource-metric-value {
@@ -3451,7 +3451,7 @@ button.resource-metric {
   gap: var(--space-1);
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -3488,14 +3488,14 @@ button.resource-metric {
   display: block;
   margin-top: 1px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
 .resource-memory-more {
   margin-top: 1px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
 }
 
@@ -3508,7 +3508,7 @@ button.resource-metric {
 .resource-memory-more summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 .resource-memory-more p {
@@ -3518,7 +3518,7 @@ button.resource-metric {
 .resource-memory-remaining {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
 }
 
@@ -3526,7 +3526,7 @@ button.resource-metric {
 .resource-diagnostics {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -3554,7 +3554,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3578,7 +3578,7 @@ button.resource-metric {
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding: 6px 9px;
+  padding: var(--space-1-5) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -3593,13 +3593,13 @@ button.resource-metric {
 }
 
 .resource-process-self-head .resource-process-name {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
 }
 
 .resource-process-sampled {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3607,7 +3607,7 @@ button.resource-metric {
 .resource-process-self-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px 6px;
+  gap: 3px var(--space-1-5);
   margin: 0;
   padding-top: var(--space-1);
   border-top: 1px dashed var(--border-subtle);
@@ -3623,14 +3623,14 @@ button.resource-metric {
 
 .resource-process-self-grid dt {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.3;
 }
 
 .resource-process-self-grid dd {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -3653,7 +3653,7 @@ button.resource-metric {
 
 .resource-process-list-count {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
 }
 
@@ -3671,7 +3671,7 @@ button.resource-metric {
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 550;
   line-height: 1;
   white-space: nowrap;
@@ -3771,7 +3771,7 @@ button.resource-metric {
 .resource-process-values em {
   margin-right: 2px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-style: normal;
   font-weight: 400;
 }
@@ -3782,7 +3782,7 @@ button.resource-metric {
   gap: 5px;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
 }
 
@@ -3792,7 +3792,7 @@ button.resource-metric {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -3817,7 +3817,7 @@ button.resource-metric {
 
 .resource-process-status {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: nowrap;
 }
 
@@ -3843,14 +3843,14 @@ button.resource-metric {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 3px 6px;
+  gap: 3px var(--space-1-5);
   min-width: 0;
 }
 
 .resource-process-bar-label,
 .resource-process-bar-note {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3862,7 +3862,7 @@ button.resource-metric {
 .resource-process-detail-meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 3px 10px;
+  gap: 3px var(--space-2-5);
   margin: 1px 0 0;
 }
 
@@ -3875,7 +3875,7 @@ button.resource-metric {
 .resource-process-detail-meta dt {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .resource-process-detail-meta dd {
@@ -3883,7 +3883,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3891,7 +3891,7 @@ button.resource-metric {
 .resource-process-detail-note {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -3911,7 +3911,7 @@ button.resource-metric {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 2px var(--space-1-5);
   min-width: 0;
 }
 
@@ -3926,7 +3926,7 @@ button.resource-metric {
 .runtime-section-count {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: nowrap;
 }
 
@@ -3936,7 +3936,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3952,7 +3952,7 @@ button.resource-metric {
   border: 1px solid color-mix(in srgb, var(--status-error) 35%, var(--border-subtle));
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -3964,12 +3964,12 @@ button.resource-metric {
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px dashed color-mix(in srgb, var(--status-waiting) 45%, var(--border-subtle));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-waiting) 7%, transparent);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -3982,7 +3982,7 @@ button.resource-metric {
 .runtime-section-loading {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .runtime-group {
@@ -3995,7 +3995,7 @@ button.resource-metric {
 .runtime-group-title {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 650;
   letter-spacing: 0.02em;
 }
@@ -4007,9 +4007,9 @@ button.resource-metric {
   width: 100%;
   min-height: 28px;
   padding: 3px 5px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 650;
   letter-spacing: 0.01em;
   text-align: left;
@@ -4040,7 +4040,7 @@ button.resource-metric {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 500;
 }
 
@@ -4051,7 +4051,7 @@ button.resource-metric {
   padding: 0;
   list-style: none;
   border: 1px solid var(--border-subtle);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   overflow: hidden;
   background: var(--surface-raised);
 }
@@ -4102,7 +4102,7 @@ button.resource-metric {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -4127,7 +4127,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -4143,7 +4143,7 @@ button.resource-metric {
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--text-tertiary) 12%, transparent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -4174,7 +4174,7 @@ button.resource-metric {
   margin-left: 3px;
   padding-left: 3px;
   border-left: 1px solid currentColor;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-style: normal;
   opacity: 0.9;
 }
@@ -4185,7 +4185,7 @@ button.resource-metric {
   border-radius: var(--radius-pill);
   color: var(--text-tertiary);
   background: transparent;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -4200,7 +4200,7 @@ button.resource-metric {
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4221,7 +4221,7 @@ button.resource-metric {
   grid-row: 1;
   display: flex;
   align-items: center;
-  padding-right: 6px;
+  padding-right: var(--space-1-5);
 }
 
 .runtime-action .btn {
@@ -4233,7 +4233,7 @@ button.resource-metric {
 .runtime-managed {
   max-width: 78px;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.3;
   text-align: right;
   white-space: normal;
@@ -4262,7 +4262,7 @@ button.resource-metric {
 
 .runtime-detail-grid dt {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
@@ -4270,7 +4270,7 @@ button.resource-metric {
   margin: 0;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -4278,20 +4278,20 @@ button.resource-metric {
 .runtime-category-note {
   margin: var(--space-1) 0 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
 .runtime-error {
   margin: 3px 0 0;
   color: var(--status-error);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
 }
 
 .runtime-section-footnote {
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 /* ── 内容区宽度（container query）：不按外窗推断组件宽度 ── */
@@ -4381,7 +4381,7 @@ button.resource-metric {
   }
 
   .resource-dashboard {
-    gap: 10px;
+    gap: var(--space-2-5);
   }
 
   .resource-volume-grid {
@@ -4410,7 +4410,7 @@ button.resource-metric {
 @media (max-width: 440px) {
   .resource-segment {
     flex: 0 1 auto;
-    padding: 5px 6px;
+    padding: 5px var(--space-1-5);
   }
 }
 
@@ -4424,7 +4424,7 @@ button.resource-metric {
   }
 
   .resource-metric {
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
   }
 
   .resource-metric-value {
@@ -4436,7 +4436,7 @@ button.resource-metric {
   }
 
   .runtime-row-toggle {
-    padding: 5px 6px;
+    padding: 5px var(--space-1-5);
   }
 
   .runtime-row-detail {

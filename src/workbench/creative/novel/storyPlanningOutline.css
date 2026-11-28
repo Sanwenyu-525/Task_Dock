@@ -19,7 +19,7 @@
 .novel-spo-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -53,7 +53,7 @@
 .novel-spo-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border-subtle);
@@ -110,7 +110,7 @@
 .novel-spo-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   margin-top: 2px;
 }
 
@@ -125,7 +125,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
   font-size: var(--font-size-caption);
@@ -147,14 +147,14 @@
 .novel-spo-chips {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .novel-spo-chip {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--surface-base) 54%, var(--surface-raised));
@@ -172,7 +172,7 @@
 .novel-spo-kind-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
@@ -193,7 +193,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--accent-soft) 50%, transparent);

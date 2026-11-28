@@ -12,7 +12,7 @@
 .ui-date-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   max-width: 100%;
   min-height: 30px;
@@ -28,7 +28,7 @@
 
 .ui-date-trigger.size-sm {
   min-height: 26px;
-  padding: 0 3px 0 6px;
+  padding: 0 3px 0 var(--space-1-5);
   font-size: var(--input-font-size-sm);
 }
 
@@ -118,7 +118,7 @@
   color: var(--text-primary);
   background: var(--control-face);
   border: 1px solid var(--border-subtle);
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   outline: none;
 }
 
@@ -131,7 +131,7 @@
 }
 
 .ui-dtp-error {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--menu-danger);
 }
 
@@ -139,7 +139,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .ui-cal-title {
@@ -155,7 +155,7 @@
 }
 
 .ui-cal th {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 500;
   color: var(--menu-text-dim);
   padding: 2px 0;
@@ -173,8 +173,8 @@
 .ui-cal-day {
   width: 100%;
   height: 28px;
-  border-radius: 7px;
-  font-size: 11.5px;
+  border-radius: var(--radius-7);
+  font-size: var(--font-size-11-5);
   color: var(--menu-text);
   cursor: pointer;
   transition: background-color 0.1s var(--ease-out), color 0.1s var(--ease-out);
@@ -253,12 +253,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 6px 2px 0;
+  padding: var(--space-1-5) 2px 0;
   border-top: 1px solid var(--divider);
 }
 
 .ui-date-link {
-  padding: 3px 6px;
+  padding: 3px var(--space-1-5);
   font-size: var(--font-size-micro);
   color: var(--menu-text-dim);
   background: transparent;
@@ -291,7 +291,7 @@
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 6px 0;
+  padding: var(--space-1-5) 0;
   font-size: var(--input-font-size);
   line-height: var(--input-line-height);
   color: var(--text-primary);
@@ -344,9 +344,9 @@
   top: calc(100% + 3px);
   z-index: var(--z-sticky);
   max-width: 100%;
-  padding: 2px 6px;
+  padding: 2px var(--space-1-5);
   overflow: hidden;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.4;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -419,7 +419,7 @@
 }
 
 .ui-cal-day {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--menu-text);
   background: transparent;
 }

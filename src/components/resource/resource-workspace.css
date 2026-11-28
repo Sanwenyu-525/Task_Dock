@@ -37,7 +37,7 @@
     background: transparent;
     color: var(--text-secondary);
     text-align: left;
-    font-size: 11.5px;
+    font-size: var(--font-size-11-5);
   }
 
   .resource-rail .resource-segment:hover {
@@ -56,7 +56,7 @@
     margin: 0;
     padding: 9px 2px 0;
     border-top: 1px solid var(--border-subtle);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.55;
     color: var(--text-tertiary);
   }

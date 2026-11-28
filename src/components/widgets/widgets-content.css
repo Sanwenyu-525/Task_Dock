@@ -22,13 +22,13 @@
 .widget-reminder-main {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .widget-reminder-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--accent);
   min-width: 0;
 }
@@ -43,7 +43,7 @@
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-secondary);
 }
 
@@ -69,20 +69,20 @@
 .widget-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .widget-action-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-2) 9px;
   border: 0;
   border-radius: var(--radius-control);
   background: var(--control-face);
   box-shadow: var(--control-shadow);
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   cursor: pointer;
   min-width: 0;
   transition: background-color 0.12s ease, color 0.12s ease;
@@ -120,26 +120,26 @@
 }
 
 .widget-unavailable strong {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-secondary);
 }
 
 .widget-unavailable span {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
 }
 
 .widget-focus {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .widget-focus-phase {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-11-5);
   color: var(--text-secondary);
 }
 
@@ -156,7 +156,7 @@
 
 /* 刷新失败时保留旧数字，仅附加过期提示与重试入口。 */
 .widget-stale {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-secondary);
 }
 
@@ -173,7 +173,7 @@
   padding: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
   flex: 0 0 auto;
 }

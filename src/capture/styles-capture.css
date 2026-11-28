@@ -59,7 +59,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: 14px;
+  padding: var(--space-3-5);
   border-radius: var(--radius-capture, 16px);
   background: var(--surface-base);
   border: 1px solid var(--window-border);
@@ -147,7 +147,7 @@ body {
   height: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -181,11 +181,11 @@ body {
   position: absolute;
   right: 10px;
   bottom: 8px;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--pill-face);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   pointer-events: none;
 }
@@ -267,7 +267,7 @@ body {
 .capture-feedback-action:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
 }
 
 /* ── 语音输入：麦克风按钮 + 实时转写 ───────────────────────
@@ -276,7 +276,7 @@ body {
 .capture-voice-live {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   max-width: 100%;
   min-width: 0;
   color: var(--text-secondary);
@@ -380,7 +380,7 @@ body {
 
 .capture-kind {
   flex: 1;
-  padding: var(--space-1) 6px;
+  padding: var(--space-1) var(--space-1-5);
   border: none;
   border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
@@ -412,7 +412,7 @@ body {
 .capture-foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: 30px;
 }
 
@@ -452,7 +452,7 @@ body {
 
 .capture-hint {
   flex: none;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -461,7 +461,7 @@ body {
 .capture-submit {
   flex: none;
   min-width: 84px;
-  padding: 6px var(--space-4);
+  padding: var(--space-1-5) var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--accent);
@@ -505,7 +505,7 @@ body {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--text-primary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -531,7 +531,7 @@ body {
   align-items: center;
   gap: 7px;
   min-height: 48px;
-  padding: 6px 6px 2px;
+  padding: var(--space-1-5) var(--space-1-5) 2px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -644,8 +644,8 @@ body {
 .capture-attachment-count {
   flex: none;
   margin-left: auto;
-  padding-left: 6px;
-  font-size: 10px;
+  padding-left: var(--space-1-5);
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -729,7 +729,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding-top: 10px;
+  padding-top: var(--space-2-5);
 }
 
 .capture-preview-count {
@@ -773,7 +773,7 @@ body {
 }
 
 .capture-preview-close {
-  margin-left: 6px;
+  margin-left: var(--space-1-5);
 }
 
 @keyframes capture-preview-in {

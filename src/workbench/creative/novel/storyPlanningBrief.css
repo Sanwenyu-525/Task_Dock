@@ -28,7 +28,7 @@
 .novel-spb-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--border-subtle);
@@ -58,7 +58,7 @@
 .novel-spb-card-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 

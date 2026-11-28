@@ -60,7 +60,7 @@
 .ws-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: var(--btn-height);
   padding: 0 var(--space-3);
   border: 1px solid var(--btn-secondary-border);
@@ -99,7 +99,7 @@
 .ws-input, .ws-textarea {
   width: 100%;
   min-height: var(--control-height);
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border: 1px solid var(--field-border);
   background: var(--field-bg);
   color: var(--color-text-primary);
@@ -115,7 +115,7 @@
   box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
 }
 
-.ws-textarea { min-height: 80px; padding: var(--space-2) 10px; resize: vertical; }
+.ws-textarea { min-height: 80px; padding: var(--space-2) var(--space-2-5); resize: vertical; }
 
 .ws-project-item {
   padding: var(--space-2);
@@ -149,8 +149,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  row-gap: 6px;
+  gap: var(--space-1-5);
+  row-gap: var(--space-1-5);
   margin-bottom: var(--space-3);
   min-width: 0;
 }
@@ -161,7 +161,7 @@
 .ws-empty { color: var(--ws-muted); font-size: var(--font-size-secondary); padding: var(--space-4); text-align: center; }
 
 .ws-list { display: flex; flex-direction: column; gap: var(--space-2); }
-.ws-row { display: flex; align-items: center; gap: var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--ws-border); min-width: 0; }
+.ws-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) 0; border-bottom: 1px solid var(--ws-border); min-width: 0; }
 .ws-row:last-child { border-bottom: none; }
 /* 行内纯文案 span 超长时在自身位置省略，不把徽标/操作按钮挤出可视区；
    含多行子结构的 .ws-general-row-main（div）不在此列，保持原有换行。 */
@@ -178,7 +178,7 @@
   overflow: visible;
 }
 
-.ws-badge { font-size: 10px; padding: 2px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ws-accent) 15%, transparent); color: var(--ws-accent); }
+.ws-badge { font-size: var(--font-size-10); padding: 2px var(--space-1-5); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ws-accent) 15%, transparent); color: var(--ws-accent); }
 
 /* 概览卡片自适应网格：复用 .ui-adaptive-grid 原语，列数按内容宽度自然算出；
    单卡最小宽度 300px，宽内容区封顶三列，避免超宽屏一排碎卡或一行一张巨卡。 */
@@ -215,7 +215,7 @@
   white-space: nowrap;
   max-width: 40ch;
 }
-.ws-topbar-actions { margin-left: auto; display: flex; gap: 6px; }
+.ws-topbar-actions { margin-left: auto; display: flex; gap: var(--space-1-5); }
 .ws-profile-icon { color: var(--ws-accent); }
 
 .ws-btn-quiet { padding: 5px 7px; }
@@ -239,11 +239,11 @@
   flex: 1;
   min-width: 0;
 }
-.ws-form-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-3); align-items: center; }
+.ws-form-row { display: flex; flex-wrap: wrap; gap: var(--space-1-5); margin-bottom: var(--space-3); align-items: center; }
 .ws-form-row .ws-input,
 .ws-form-row .ws-textarea { min-width: 0; }
-.ws-form-actions { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
-.ws-subhead { margin: 14px 0 6px; font-size: var(--font-size-secondary); }
+.ws-form-actions { display: flex; gap: var(--space-1-5); margin-top: var(--space-2-5); align-items: center; flex-wrap: wrap; }
+.ws-subhead { margin: var(--space-3-5) 0 var(--space-1-5); font-size: var(--font-size-secondary); }
 
 /* ── 小说正文（B1，v58）：卷 → 章树 + 纯文本编辑器 ───────────────────── */
 .ws-novel {
@@ -260,13 +260,13 @@
   max-height: 64vh;
   overflow: auto;
 }
-.ws-novel-toolbar { display: flex; gap: 6px; margin-bottom: var(--space-2); }
-.ws-novel-volume { margin-bottom: 10px; }
+.ws-novel-toolbar { display: flex; gap: var(--space-1-5); margin-bottom: var(--space-2); }
+.ws-novel-volume { margin-bottom: var(--space-2-5); }
 .ws-novel-volume:last-of-type { margin-bottom: var(--space-1); }
 .ws-novel-volume-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-1) 2px;
   border-bottom: 1px solid var(--ws-border);
 }
@@ -290,7 +290,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px 2px 2px 10px;
+  padding: 2px 2px 2px var(--space-2-5);
   border-radius: var(--radius-xs);
 }
 .ws-novel-chapter.is-active { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); }
@@ -310,13 +310,13 @@
   padding: var(--space-1) 0;
 }
 .ws-novel-chapter-title:hover { color: var(--ws-accent); }
-.ws-novel-count { font-size: 10px; color: var(--ws-muted); white-space: nowrap; }
+.ws-novel-count { font-size: var(--font-size-10); color: var(--ws-muted); white-space: nowrap; }
 .ws-novel-actions { display: flex; gap: 2px; }
-.ws-novel-add { margin: var(--space-1) 0 var(--space-1) 10px; }
+.ws-novel-add { margin: var(--space-1) 0 var(--space-1) var(--space-2-5); }
 .ws-novel-empty {
   font-size: var(--font-size-micro);
   color: var(--ws-muted);
-  padding: 6px 10px;
+  padding: var(--space-1-5) var(--space-2-5);
   line-height: 1.5;
 }
 .ws-novel-editor {
@@ -342,7 +342,7 @@
   line-height: 1.65;
 }
 .ws-novel-delete-warning {
-  margin: 6px 0 0;
+  margin: var(--space-1-5) 0 0;
   font-size: var(--font-size-caption);
   line-height: 1.55;
   color: var(--ws-error);
@@ -366,14 +366,14 @@
   outline-offset: 1px;
 }
 .ws-novel-editor-empty { padding: var(--space-8) var(--space-3); text-align: center; color: var(--ws-muted); }
-.ws-novel-editor-empty h3 { margin: 0 0 6px; font-size: var(--font-size-body); color: var(--ws-text); }
+.ws-novel-editor-empty h3 { margin: 0 0 var(--space-1-5); font-size: var(--font-size-body); color: var(--ws-text); }
 .ws-novel-editor-empty p { margin: 0; font-size: var(--font-size-caption); line-height: 1.6; }
 @container ui-page (max-width: 800px) {
   .ws-novel { grid-template-columns: 1fr; }
   .ws-novel-tree { max-height: 40vh; }
 }
 
-.ws-project-head { display: flex; align-items: center; gap: 6px; }
+.ws-project-head { display: flex; align-items: center; gap: var(--space-1-5); }
 .ws-project-head strong { font-size: var(--font-size-secondary); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .ws-badge-soft { background: color-mix(in srgb, var(--c-ink) 8%, transparent); color: var(--ws-muted); }
@@ -394,8 +394,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) 10px;
-  margin-bottom: 10px;
+  padding: var(--space-2) var(--space-2-5);
+  margin-bottom: var(--space-2-5);
   border: 1px solid var(--ws-border);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-caption);
@@ -406,7 +406,7 @@
 .ws-notice[data-tone="error"] { border-color: color-mix(in srgb, var(--ws-error) 45%, var(--ws-border)); color: var(--ws-error); }
 .ws-notice[data-tone="info"] { border-color: color-mix(in srgb, var(--ws-accent) 35%, var(--ws-border)); color: var(--ws-text); }
 
-.ws-state { display: flex; align-items: center; gap: 6px; font-size: var(--font-size-caption); padding: 6px 0; flex-wrap: wrap; }
+.ws-state { display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--font-size-caption); padding: var(--space-1-5) 0; flex-wrap: wrap; }
 .ws-state[data-tone="muted"] { color: var(--ws-muted); }
 .ws-state[data-tone="ok"] { color: var(--ws-ok); }
 .ws-state[data-tone="warn"] { color: var(--ws-warn); }
@@ -428,8 +428,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: 10px;
-  padding: var(--space-2) 10px;
+  margin-top: var(--space-2-5);
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid color-mix(in srgb, var(--ws-error) 45%, var(--ws-border));
   border-radius: var(--radius-sm);
   font-size: var(--font-size-caption);
@@ -437,7 +437,7 @@
 }
 .ws-confirm > span { flex: 1; min-width: 0; }
 
-.ws-cap-list { display: flex; flex-direction: column; gap: 10px; }
+.ws-cap-list { display: flex; flex-direction: column; gap: var(--space-2-5); }
 .ws-cap { padding: var(--space-2); border: 1px solid var(--ws-border); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 3px; }
 .ws-cap-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 
@@ -455,7 +455,7 @@
 .ws-agent-grid strong { font-size: 16px; line-height: 1.2; }
 .ws-agent-grid span { font-size: var(--font-size-micro); color: var(--ws-muted); }
 
-.ws-dev-actions { display: flex; gap: 6px; margin-top: var(--space-2); flex-wrap: wrap; }
+.ws-dev-actions { display: flex; gap: var(--space-1-5); margin-top: var(--space-2); flex-wrap: wrap; }
 
 /* ── 遗留独立项目列表面板（WorkspaceProjectsPanel；样式走归属 CSS，不再内联） ── */
 .workspace-projects-panel {
@@ -487,11 +487,11 @@
 .wsp-item {
   border: 1px solid var(--ws-border);
   border-radius: var(--radius-sm);
-  padding: 10px;
+  padding: var(--space-2-5);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 .wsp-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -508,7 +508,7 @@
 
 /* ── 项目进度（v69 后端事实，2026-11-17）────────────────────────── */
 .ws-card-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
-.ws-progress-body { display: grid; gap: 10px; }
+.ws-progress-body { display: grid; gap: var(--space-2-5); }
 .ws-progress-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -537,12 +537,12 @@
 }
 
 /* ── 项目资源关联（v69）──────────────────────────────────────────── */
-.ws-resources-card { display: grid; gap: 10px; }
+.ws-resources-card { display: grid; gap: var(--space-2-5); }
 .ws-resource-add {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-2);
   border: 1px dashed var(--ws-border);
   border-radius: var(--radius-sm);
@@ -553,7 +553,7 @@
 .ws-resource-label { flex: 1 1 140px; min-width: 120px; }
 .ws-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ws-resource-pager { margin-left: auto; display: inline-flex; gap: var(--space-1); }
-.ws-resource-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ws-resource-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); }
 .ws-resource-row {
   display: flex;
   align-items: center;
@@ -566,7 +566,7 @@
 .ws-resource-row.is-missing { border-style: dashed; }
 .ws-resource-kind {
   flex: none;
-  padding: 2px 6px;
+  padding: 2px var(--space-1-5);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-micro);
   background: color-mix(in srgb, var(--ws-accent) 12%, var(--ws-surface));
@@ -596,7 +596,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--ws-border);
   border-radius: var(--radius-sm);
 }
@@ -604,7 +604,7 @@
 .ws-layout-name { flex: 1 1 auto; min-width: 0; font-size: var(--font-size-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-layout-badge {
   flex: none;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-micro);
   color: var(--ws-muted);

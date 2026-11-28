@@ -6,7 +6,7 @@
 .notes-panel {
   display: grid;
   grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--space-2-5);
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -73,7 +73,7 @@
 
 .notes-empty-hint {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.6;
 }
 
@@ -105,7 +105,7 @@
   border: 1px solid color-mix(in srgb, var(--c-danger) 35%, transparent);
   background: color-mix(in srgb, var(--c-danger) 8%, transparent);
   color: var(--c-danger);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -113,9 +113,9 @@
 .notes-list-hint {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 2px;
-  font-size: 11.5px;
+  gap: var(--space-1-5);
+  padding: var(--space-2-5) 2px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
 }
 
@@ -141,7 +141,7 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-y: auto;
   min-height: 0;
 }
@@ -154,7 +154,7 @@
   flex-direction: column;
   gap: var(--space-1);
   width: 100%;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   color: inherit;
   text-align: left;
 }
@@ -162,14 +162,14 @@
 .notes-item-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .notes-item-title {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -200,8 +200,8 @@
 .notes-item-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   min-width: 0;
 }
@@ -233,7 +233,7 @@
 
 .notes-main-empty p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
 }
 
 .notes-main-empty-hint {
@@ -261,7 +261,7 @@
 .notes-title-input {
   flex: 1 1 160px;
   min-width: 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background: var(--card-face);
@@ -352,18 +352,18 @@
 
 .notes-char-count {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
 
 .notes-restored {
-  padding: 6px 9px;
+  padding: var(--space-1-5) 9px;
   border-radius: var(--radius-control);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   background: var(--accent-soft);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
 }
 
@@ -380,7 +380,7 @@
   gap: 3px;
   min-width: 0;
   flex: 1 1 160px;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
 }
 
@@ -395,13 +395,13 @@
   min-height: 160px;
   min-width: 0;
   resize: none;
-  padding: 10px;
+  padding: var(--space-2-5);
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--card-face);
   color: var(--text-primary);
   font-family: var(--font-mono, ui-monospace, "Cascadia Code", Consolas, monospace);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.65;
   outline: none;
   overflow-y: auto;
@@ -475,13 +475,13 @@
   justify-content: center;
   min-width: 18px;
   height: 17px;
-  margin-left: 6px;
+  margin-left: var(--space-1-5);
   padding: 0 5px;
   border-radius: var(--radius-pill);
   background: var(--surface-hover);
   color: var(--text-tertiary);
   font-style: normal;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   vertical-align: 1px;
@@ -498,7 +498,7 @@
   min-width: 0;
   padding: 2px var(--space-1) 3px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: transparent;
   color: var(--text-primary);
   font-size: var(--font-size-section-title);
@@ -537,7 +537,7 @@
    和正文编辑区形成明确分组；窄窗仍由既有容器查询改为上下排列。 */
 .notes-link-row {
   gap: var(--space-2);
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
@@ -549,13 +549,13 @@
 }
 
 .notes-link-field > span {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
 .notes-content-input {
   border-radius: var(--radius-md);
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3-5);
   font-size: var(--font-size-secondary);
   line-height: 1.7;
 }
@@ -564,7 +564,7 @@
    「两块白底浮在页面上」。窄窗改为上下布局时去掉分隔线。 */
 .notes-main {
   border-left: 1px solid var(--border-subtle);
-  padding-left: 14px;
+  padding-left: var(--space-3-5);
 }
 
 .notes-main-empty {
@@ -584,7 +584,7 @@
     border-left: 0;
     padding-left: 0;
     border-top: 1px solid var(--border-subtle);
-    padding-top: 10px;
+    padding-top: var(--space-2-5);
   }
 }
 

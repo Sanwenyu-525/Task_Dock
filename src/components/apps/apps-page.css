@@ -67,7 +67,7 @@
     align-items: center;
     gap: var(--space-1);
     max-width: 100%;
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     line-height: 1.4;
   }
 
@@ -123,7 +123,7 @@
   gap: var(--space-2);
   margin: 0;
   padding: 0 7px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 650;
   letter-spacing: 0.07em;
   color: var(--color-text-muted);
@@ -132,7 +132,7 @@
 
 .apps-rail-label em {
   font-style: normal;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--text-tertiary);
@@ -175,7 +175,7 @@
 .apps-rail-item > em {
   flex: 0 0 auto;
   font-style: normal;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -206,7 +206,7 @@
   padding: 7px var(--space-2);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius-control);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -248,7 +248,7 @@
 .apps-rail-hero {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding-bottom: 9px;
   margin-bottom: 9px;
   border-bottom: 1px solid var(--border-subtle);
@@ -270,15 +270,15 @@
 }
 
 .apps-rail-title span {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
 .apps-rail-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
 }
 
 /* ── 大型工作台：左侧分类/筛选栏（2026-11-16）────────────────────────
@@ -287,14 +287,14 @@
 .apps-filter-pane {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
 .apps-filter-pane .apps-search-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   /* 全局搜索行带 `flex: 1 1 200px`；在列方向里会变成 200px 高度，
      把视图/分类导航整体推下去。这里只占内容高度。 */
@@ -372,9 +372,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0 2px var(--space-2);
-  padding: 6px 9px;
+  padding: var(--space-1-5) 9px;
   border: 1px solid color-mix(in srgb, var(--status-warning) 35%, var(--border-subtle));
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--status-warning) 8%, transparent);

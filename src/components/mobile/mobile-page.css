@@ -7,7 +7,7 @@
  */
 
 .mobile-transfer-panel.page-fill {
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 /* 2026-11-16 R6：页面级分区切换（文件互传 / 屏幕控制）。
@@ -33,9 +33,9 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
@@ -68,7 +68,7 @@
   width: 24px;
   height: 24px;
   flex: 0 0 auto;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: var(--surface-raised);
   color: var(--text-tertiary);
 }
@@ -100,7 +100,7 @@
 .mobile-transfer-panel .mobile-pane-tab-hint {
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -109,7 +109,7 @@
 .mobile-transfer-panel .mobile-pane-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
@@ -123,7 +123,7 @@
 
   .mobile-transfer-panel .mobile-pane-tab {
     flex: 1 1 0;
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
   }
 
   .mobile-transfer-panel .mobile-pane-tab-hint {
@@ -148,12 +148,12 @@
   container-name: mobile-body;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
 }
 .mobile-transfer-panel .mobile-sync-workspace {
   display: grid;
   grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(280px, 350px);
-  gap: 14px;
+  gap: var(--space-3-5);
   align-items: stretch;
   min-width: 0;
   /* 超宽内容区封顶，避免中间传输列被拉成一行一张巨卡（对齐 .vd-panel 1180px）。 */
@@ -165,7 +165,7 @@
 .mobile-transfer-panel .mobile-sync-workspace__files,
 .mobile-transfer-panel .mobile-sync-workspace__inspector {
   min-width: 0;
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -179,7 +179,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
   padding-bottom: 7px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -191,7 +191,7 @@
 }
 .mobile-transfer-panel .mobile-workspace-count {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -219,7 +219,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 7px;
-  padding: 10px 2px;
+  padding: var(--space-2-5) 2px;
   color: var(--text-secondary);
 }
 .mobile-transfer-panel .mobile-inspector-empty-icon {
@@ -233,11 +233,11 @@
 }
 .mobile-transfer-panel .mobile-inspector-empty p {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.65;
 }
 .mobile-transfer-panel .mobile-inspector-empty-hint {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
 }
 .mobile-transfer-panel .mobile-inspector-card {
@@ -293,7 +293,7 @@
   align-items: flex-start;
   gap: 5px;
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
   color: var(--text-secondary);
 }
@@ -306,7 +306,7 @@
 .mobile-transfer-panel .mobile-inspector-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* ── 操作按钮命中区（--layout-hit-target，WCAG 2.5.8）──────────────
@@ -360,7 +360,7 @@
 @container mobile-body (max-width: 560px) {
   .mobile-transfer-panel .mobile-sync-workspace .setting-row {
     flex-wrap: wrap;
-    row-gap: 6px;
+    row-gap: var(--space-1-5);
   }
 
   .mobile-transfer-panel .mobile-sync-workspace .setting-row > span {

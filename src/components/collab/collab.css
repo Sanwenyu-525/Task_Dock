@@ -6,7 +6,7 @@
 .collab-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: 0;
   padding: var(--space-3);
   height: 100%;
@@ -18,14 +18,14 @@
 .collab-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
 .collab-project-select {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-left: auto;
   min-width: 0;
 }
@@ -39,7 +39,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -61,8 +61,8 @@
 .collab-inline-error {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--space-2) 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid color-mix(in srgb, var(--status-danger) 40%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--status-danger) 10%, var(--card-face));
@@ -73,7 +73,7 @@
 .collab-layout {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: 0;
   flex: 1;
 }
@@ -104,7 +104,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 10px;
+  padding: var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -112,7 +112,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: 10px;
+  padding: var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-raised);
 }
@@ -128,8 +128,8 @@
 .collab-visual-filters {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--space-2) 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--card-face);
 }
@@ -172,7 +172,7 @@
 .collab-form-inline {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -196,7 +196,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
@@ -225,7 +225,7 @@
 .collab-row-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -247,14 +247,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
 .collab-detail-kicker {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   margin-bottom: var(--space-1);
 }
@@ -269,7 +269,7 @@
 .collab-detail-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -285,11 +285,11 @@
 .collab-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .collab-facts > div {
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -300,7 +300,7 @@
 .collab-facts strong,
 .collab-section strong {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
   font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
@@ -312,7 +312,7 @@
 }
 
 .collab-section {
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   min-width: 0;
@@ -329,13 +329,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
 }
 
 .collab-evidence-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--font-size-caption);
   min-width: 0;
 }
@@ -359,7 +359,7 @@
 
 .collab-markdown {
   margin: 0;
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
@@ -373,7 +373,7 @@
 }
 
 .collab-task-list {
-  margin: 6px 0 0;
+  margin: var(--space-1-5) 0 0;
   padding: 0;
   list-style: none;
   display: flex;
@@ -385,12 +385,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .collab-chip-list {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -398,7 +398,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -407,7 +407,7 @@
 .collab-ai-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--font-size-caption);
   flex-wrap: wrap;
 }
@@ -433,7 +433,7 @@
 .collab-job-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--font-size-caption);
   min-width: 0;
 }
@@ -464,7 +464,7 @@
 .collab-visual-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -479,7 +479,7 @@
 .collab-viewer-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -493,7 +493,7 @@
 .collab-graph-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -554,7 +554,7 @@
 .collab-visual-edit {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .collab-visual-edit label {
@@ -671,7 +671,7 @@
 .proto-switch {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
@@ -731,7 +731,7 @@
 }
 
 .proto-tab {
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
@@ -744,7 +744,7 @@
 .proto-list {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   font-size: var(--font-size-caption);
   overflow: auto;
 }
@@ -752,8 +752,8 @@
 .proto-chart {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 6px;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
@@ -809,7 +809,7 @@
 .collab-version-compare {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   font-size: var(--font-size-caption);
   color: var(--text-secondary);
@@ -838,7 +838,7 @@
 .collab-diff-row {
   display: grid;
   grid-template-columns: auto minmax(80px, 120px) minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--space-1-5);
   align-items: center;
   font-size: var(--font-size-caption);
 }
@@ -867,7 +867,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-caption);

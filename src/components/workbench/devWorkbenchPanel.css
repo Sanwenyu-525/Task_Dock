@@ -165,7 +165,7 @@
 
 .a02-dev-workbench .wb-chip {
   min-height: 28px;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 3px 9px;
 }
 
@@ -185,7 +185,7 @@
 /* 形状区分：等待=方角，失败=实心圆底，运行=圆环，断开=虚线环，
  * 最近完成=对勾圆；颜色仍走既有 tone-* 状态别名。 */
 .a02-dev-workbench .glyph-waiting {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   color: var(--status-waiting);
 }
 

@@ -59,7 +59,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 360px;
   max-width: 100%;
   /* 小屏/超高堆叠：内容区有界并在窗口内部滚动（含键盘/滚轮），
@@ -202,7 +202,7 @@ body {
 .ntf-timestamp {
   color: var(--text-tertiary);
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 .ntf-icon-btn {
   border: 0;
@@ -262,7 +262,7 @@ body {
 }
 .ntf-body {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.4;
   color: var(--text-secondary);
   word-break: break-word;
@@ -311,9 +311,9 @@ body {
 .ntf-inline-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 10.5px;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1-5);
+  font-size: var(--font-size-10-5);
   color: var(--text-secondary);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -328,7 +328,7 @@ body {
 .ntf-count-line {
   display: flex;
   gap: 7px;
-  margin-top: 6px;
+  margin-top: var(--space-1-5);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -341,7 +341,7 @@ body {
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 .ntf-count-chip b {
   font-variant-numeric: tabular-nums;
@@ -404,7 +404,7 @@ body {
 .ntf-cta.text {
   flex: 0 0 auto;
   height: 20px;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-color: transparent;
   background: transparent;
   color: var(--accent);
@@ -424,12 +424,12 @@ body {
 /* ── 展开详情 ─────────────────────────────────────────────── */
 .ntf-extra {
   border-top: 1px solid var(--border-subtle);
-  padding: 6px 2px 0;
+  padding: var(--space-1-5) 2px 0;
   margin-top: 7px;
   display: grid;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   animation: ntfDetailIn 0.2s ease-out;
 }
@@ -447,7 +447,7 @@ body {
 .ntf-extra-line {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 .ntf-extra-line strong {
   font-weight: 550;
@@ -471,7 +471,7 @@ body {
 
 .ntf-feedback {
   margin: 5px 0 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--status-waiting);
   background: color-mix(in srgb, var(--status-waiting) 8%, var(--surface-raised));
   border: 1px solid color-mix(in srgb, var(--status-waiting) 28%, var(--border-subtle));
@@ -485,7 +485,7 @@ body {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--accent);
   background: transparent;
   border: 0;

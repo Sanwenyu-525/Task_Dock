@@ -13,7 +13,7 @@
 .novel-ov {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 316px;
-  gap: var(--card-gap, 14px);
+  gap: var(--card-gap, var(--space-3-5));
   align-items: start;
   min-width: 0;
 }
@@ -22,7 +22,7 @@
 .novel-ov-aside {
   display: flex;
   flex-direction: column;
-  gap: var(--card-gap, 14px);
+  gap: var(--card-gap, var(--space-3-5));
   min-width: 0;
 }
 
@@ -90,7 +90,7 @@
   flex: 0 0 auto;
   width: 92px;
   height: 128px;
-  padding: var(--space-3) 10px 10px var(--space-4);
+  padding: var(--space-3) var(--space-2-5) var(--space-2-5) var(--space-4);
   border-radius: 4px var(--radius-md) var(--radius-md) 4px;
   background: linear-gradient(
     158deg,
@@ -123,7 +123,7 @@
 }
 
 .novel-ov-cover-title {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.45;
   color: var(--text-secondary);
   overflow: hidden;
@@ -138,7 +138,7 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex: 1 1 320px;
   min-width: 0;
 }
@@ -146,7 +146,7 @@
 .novel-ov-hero-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -187,7 +187,7 @@
 .novel-ov-tags {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -243,7 +243,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   padding: 9px 11px;
   border: 1px solid var(--color-danger-border);
@@ -271,7 +271,7 @@
 .novel-ov-stat {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: 13px 15px var(--space-3);
   background: var(--surface-raised);
   min-width: 0;
@@ -279,7 +279,7 @@
 
 .novel-ov-stat--primary {
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-3-5);
   padding-right: var(--space-4);
 }
 
@@ -355,7 +355,7 @@
 
 .novel-ov-stat-sub {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -400,7 +400,7 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  padding: 14px var(--space-4) 15px;
+  padding: var(--space-3-5) var(--space-4) 15px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   background: var(--surface-raised);
@@ -412,7 +412,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -420,7 +420,7 @@
 .novel-ov-card-head h3 {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   color: var(--text-primary);
   font-size: 13.5px;
@@ -441,7 +441,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -498,7 +498,7 @@
 .novel-ov-note {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
 }
 
@@ -536,7 +536,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-2) 2px;
   color: var(--text-tertiary);
   font-size: var(--font-size-caption, 12px);
@@ -550,7 +550,7 @@
 /* ── 左主区两列 ─────────────────────────────────────────────────── */
 .novel-ov-row {
   display: grid;
-  gap: var(--card-gap, 14px);
+  gap: var(--card-gap, var(--space-3-5));
   min-width: 0;
 }
 
@@ -615,7 +615,7 @@
 
 .novel-ov-continue-meta {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -644,7 +644,7 @@
 
 .novel-ov-overall-head span {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .novel-ov-overall-head strong {
@@ -705,7 +705,7 @@
 
 .novel-ov-vp-title {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -730,7 +730,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   cursor: pointer;
   white-space: nowrap;
@@ -752,14 +752,14 @@
 .novel-ov-goal-hint {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.45;
 }
 
 .novel-ov-goal-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -773,7 +773,7 @@
 
 .novel-ov-stat--primary[data-editing="true"] {
   flex-wrap: wrap;
-  row-gap: 10px;
+  row-gap: var(--space-2-5);
 }
 
 .novel-ov-goal-label {
@@ -781,7 +781,7 @@
   flex-direction: column;
   gap: var(--space-1);
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .novel-ov-goal-form .novel-input {
@@ -855,7 +855,7 @@
 .novel-ov-volume strong {
   min-width: 0;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -865,13 +865,13 @@
 .novel-ov-volume-meta {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .novel-ov-chapters {
-  padding: 0 0 6px 22px;
+  padding: 0 0 var(--space-1-5) 22px;
   min-width: 0;
 }
 
@@ -892,7 +892,7 @@
   gap: 7px;
   width: 100%;
   min-width: 0;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -942,7 +942,7 @@
 
 .novel-ov-chapter-words {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -953,7 +953,7 @@
 
 .novel-ov-more {
   margin: var(--space-1) 0 0 22px;
-  padding: var(--space-1) 6px;
+  padding: var(--space-1) var(--space-1-5);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -1058,7 +1058,7 @@
 
 .novel-ov-activity-main strong {
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.35;
   font-weight: 600;
   overflow: hidden;
@@ -1068,7 +1068,7 @@
 
 .novel-ov-activity-main > span {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1077,7 +1077,7 @@
 
 .novel-ov-activity-right {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1099,7 +1099,7 @@
   gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  padding: 7px 6px;
+  padding: 7px var(--space-1-5);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1179,7 +1179,7 @@
 .novel-ov-focus-stage {
   margin-left: auto;
   flex: 0 0 auto;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--text-tertiary);
@@ -1193,7 +1193,7 @@
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   white-space: nowrap;
 }
 
@@ -1219,7 +1219,7 @@
 .novel-ov-rhythm-caption {
   margin: -6px 0 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .novel-ov-rhythm-chart {
@@ -1283,7 +1283,7 @@
 
 .novel-ov-rhythm-label {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.2;
 }
 
@@ -1321,7 +1321,7 @@
   margin: 0;
   min-width: 0;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1342,13 +1342,13 @@
   justify-content: center;
   gap: 5px;
   min-height: 34px;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface-sunken) 42%, var(--surface-raised));
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
@@ -1417,14 +1417,14 @@
 
   .novel-ov-hero {
     align-items: flex-start;
-    gap: 14px;
+    gap: var(--space-3-5);
     padding: var(--space-4);
   }
 
   .novel-ov-cover {
     width: 76px;
     height: 108px;
-    padding: 10px var(--space-2) var(--space-2) 14px;
+    padding: var(--space-2-5) var(--space-2) var(--space-2) var(--space-3-5);
   }
 
   .novel-ov-cover-mark {

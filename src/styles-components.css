@@ -34,7 +34,7 @@
   .btn {
     min-height: var(--btn-height);
     padding: 0 13px;
-    gap: 6px;
+    gap: var(--space-1-5);
     border: 1px solid var(--btn-secondary-border);
     border-radius: var(--radius-control);
     background: var(--btn-secondary-face);
@@ -101,7 +101,7 @@
 
   .btn.sm {
     min-height: var(--btn-height-sm);
-    padding: 0 10px;
+    padding: 0 var(--space-2-5);
     font-size: var(--font-size-caption);
   }
 
@@ -147,7 +147,7 @@
   select,
   textarea {
     min-height: var(--control-height);
-    padding: 0 10px;
+    padding: 0 var(--space-2-5);
     border: 1px solid var(--field-border);
     border-radius: var(--radius-control);
     background: var(--field-bg);
@@ -157,7 +157,7 @@
   }
 
   textarea {
-    padding: var(--space-2) 10px;
+    padding: var(--space-2) var(--space-2-5);
   }
 
   input::placeholder,
@@ -196,7 +196,7 @@
   .ui-combobox,
   .ui-search {
     min-height: var(--control-height);
-    padding: 0 10px;
+    padding: 0 var(--space-2-5);
     font-size: var(--font-size-secondary);
     border-radius: var(--radius-control);
     background: var(--field-bg);
@@ -229,7 +229,7 @@
      旧 `.badge` 默认是红色，会让任意计数看起来像错误告警。 */
   .badge {
     min-height: 18px;
-    padding: 0 6px;
+    padding: 0 var(--space-1-5);
     border-radius: var(--radius-pill);
     border: 1px solid var(--color-neutral-border);
     background: var(--color-neutral-bg);

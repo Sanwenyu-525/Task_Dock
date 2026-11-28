@@ -36,10 +36,10 @@
 .widget-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   min-height: 24px;
-  padding: 5px 6px;
+  padding: 5px var(--space-1-5);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -71,7 +71,7 @@
 }
 
 .widget-task-title {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -80,7 +80,7 @@
 }
 
 .widget-task-meta {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   white-space: nowrap;
   flex: 0 0 auto;
@@ -101,10 +101,10 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: var(--space-3) 6px;
+  padding: var(--space-3) var(--space-1-5);
   border-radius: var(--radius-control);
   color: var(--text-tertiary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-align: center;
 }
 
@@ -122,7 +122,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--accent);
   cursor: pointer;
   display: inline-flex;
@@ -141,9 +141,9 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.6;
   background: var(--accent-soft);
   color: var(--accent);

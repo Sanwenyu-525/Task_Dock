@@ -39,9 +39,9 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--space-3-5);
   flex-wrap: wrap;
-  padding: 14px;
+  padding: var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background:
@@ -91,7 +91,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -144,7 +144,7 @@
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px 0;
+  padding: var(--space-1-5) 0;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--font-size-secondary);
 }
@@ -211,7 +211,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: 6px 0;
+  padding: var(--space-1-5) 0;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--font-size-secondary);
 }
@@ -231,7 +231,7 @@
 .ws-module-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -325,12 +325,12 @@
 .ws-links-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .ws-links-section + .ws-links-section {
-  padding-top: 10px;
+  padding-top: var(--space-2-5);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -374,7 +374,7 @@
 /* ── 事项 / 任务关联：与开发概览共用卡片语言（2026-11-24）──────────── */
 .ws-items-card,
 .ws-links-card {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-3-5);
   padding: var(--space-4) 18px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
@@ -394,11 +394,11 @@
 }
 
 .ws-items-card .ws-items-hint {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2-5);
 }
 
 .ws-items-card .ws-item-list {
-  padding-top: 10px;
+  padding-top: var(--space-2-5);
   border-top: 1px solid var(--color-border-subtle);
 }
 
@@ -420,9 +420,9 @@
 .ws-dev-hero {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   padding: var(--space-4) 18px;
-  margin-bottom: 14px;
+  margin-bottom: var(--space-3-5);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
@@ -441,7 +441,7 @@
 .ws-dev-hero-main {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex: 1 1 320px;
   min-width: 0;
 }
@@ -460,7 +460,7 @@
 .ws-dev-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-subtle);
 }
@@ -469,7 +469,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3-5);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface-secondary);
@@ -492,9 +492,9 @@
 .ws-dev-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--space-3-5);
   align-items: start;
-  margin-top: 14px;
+  margin-top: var(--space-3-5);
 }
 
 .ws-dev-card {
@@ -592,7 +592,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) var(--space-3-5);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
@@ -654,7 +654,7 @@
 
 .ws-items-board {
   margin: 0;
-  padding: 14px;
+  padding: var(--space-3-5);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
@@ -667,7 +667,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2-5);
 }
 
 .ws-items-board-title {
@@ -729,7 +729,7 @@
   align-items: center;
   gap: 7px;
   padding: 7px var(--space-2);
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: color-mix(in srgb, var(--color-bg-surface-secondary) 74%, transparent);
 }
 
@@ -745,7 +745,7 @@
 
 .ws-items-group-head .ws-meta {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .ws-items-group-mark {
@@ -770,7 +770,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--color-text-primary);
 }
 
@@ -785,7 +785,7 @@
 }
 
 .ws-items-col-date {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -797,7 +797,7 @@
 .ws-item-status-chip {
   min-width: 0;
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   font-size: var(--font-size-micro);
   line-height: 1.45;
 }
@@ -806,11 +806,11 @@
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  padding: 2px 6px;
-  border-radius: 4px;
+  padding: 2px var(--space-1-5);
+  border-radius: var(--radius-4);
   background: color-mix(in srgb, var(--accent) 8%, var(--color-bg-surface));
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -827,7 +827,7 @@
 
 .ws-items-rail .ws-card {
   margin: 0;
-  padding: 13px 14px;
+  padding: 13px var(--space-3-5);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
@@ -835,7 +835,7 @@
 }
 
 .ws-items-rail .ws-card-head {
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2-5);
 }
 
 .ws-items-rail .ws-card-head h3 {
@@ -850,7 +850,7 @@
   border: 0;
   background: transparent;
   color: var(--color-text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
 }
 
@@ -881,7 +881,7 @@
 }
 
 .ws-items-goal-figure > div > span {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--color-text-tertiary);
 }
 
@@ -889,7 +889,7 @@
   min-width: 0;
   margin-left: auto;
   color: var(--color-text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   text-align: right;
 }
 
@@ -912,7 +912,7 @@
 
 .ws-items-goal-track {
   height: 7px;
-  margin-top: 6px;
+  margin-top: var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--color-bg-hover);
   overflow: hidden;
@@ -932,7 +932,7 @@
   flex-wrap: wrap;
   margin-top: var(--space-2);
   color: var(--color-text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .ws-items-goal-meta > span:first-child {
@@ -951,7 +951,7 @@
 .ws-items-goal-state {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: 44px;
   font-size: var(--font-size-micro);
   color: var(--color-text-tertiary);
@@ -973,7 +973,7 @@
 .ws-items-donut-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
@@ -1028,7 +1028,7 @@
 }
 
 .ws-items-workload-stats span {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--color-text-secondary);
 }
 
@@ -1037,7 +1037,7 @@
   flex-direction: column;
   gap: 7px;
   margin-top: var(--space-3);
-  padding-top: 10px;
+  padding-top: var(--space-2-5);
   border-top: 1px solid var(--color-border-subtle);
 }
 
@@ -1045,9 +1045,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 38px minmax(52px, 1.1fr) 30px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .ws-items-stage-name {
@@ -1084,8 +1084,8 @@
 }
 
 .ws-items-focus-hint {
-  margin: 0 0 6px;
-  font-size: 10.5px;
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--font-size-10-5);
 }
 
 .ws-items-focus-list {
@@ -1132,7 +1132,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--color-text-primary);
 }
 
@@ -1140,7 +1140,7 @@
 .ws-items-focus-row .ws-item-status-chip {
   flex: 0 0 auto;
   max-width: 86px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 @container ui-page (max-width: 900px) {
@@ -1191,7 +1191,7 @@
 
   .ws-items-table-row {
     grid-template-columns: minmax(0, 1fr) 96px 78px 34px;
-    padding: 9px 6px;
+    padding: 9px var(--space-1-5);
   }
 
   .ws-items-col-title {

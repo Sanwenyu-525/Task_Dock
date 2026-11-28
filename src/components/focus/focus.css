@@ -4,7 +4,7 @@
 .focus-workspace {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-3);
   color: var(--text-primary);
   min-width: 0;
@@ -13,7 +13,7 @@
 .focus-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .focus-head-icon {
@@ -73,7 +73,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: 14px var(--space-3);
+  padding: var(--space-3-5) var(--space-3);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
@@ -88,7 +88,7 @@
 .focus-phase {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
@@ -140,7 +140,7 @@
 .focus-current-task {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   font-size: var(--font-size-caption);
 }
@@ -173,7 +173,7 @@
 .focus-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .focus-actions .btn {
@@ -185,7 +185,7 @@
 .focus-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .focus-stat {
@@ -200,7 +200,7 @@
 }
 
 .focus-stat-label {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
@@ -216,7 +216,7 @@
 .focus-prefs {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-3);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -243,7 +243,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .focus-sedentary {
@@ -253,19 +253,19 @@
 
 .focus-prefs-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .focus-history {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .focus-history-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   color: var(--text-secondary);
 }
 
@@ -285,7 +285,7 @@
   display: grid;
   grid-template-columns: auto auto auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 5px 7px;
   border-radius: var(--radius-control);
   font-size: var(--font-size-micro);
@@ -297,9 +297,9 @@
 }
 
 .focus-history-kind {
-  padding: 1px 6px;
+  padding: 1px var(--space-1-5);
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   background: var(--accent-soft);
   color: var(--accent);
   white-space: nowrap;
@@ -343,7 +343,7 @@
 /* ── 窄窗（320 / 400）：统计改两列，历史隐藏状态与开始时间，倒计时等比收小 ── */
 @media (max-width: 400px) {
   .focus-workspace {
-    padding: 10px;
+    padding: var(--space-2-5);
     gap: var(--space-2);
   }
 
@@ -369,7 +369,7 @@
 
 /* 集成时挂在胶囊面板顶部的布局挂钩（无活动会话时徽标整体返回 null，不占位）。 */
 .capsule-focus-slot {
-  margin: 6px var(--space-2) 0;
+  margin: var(--space-1-5) var(--space-2) 0;
 }
 
 .focus-capsule-badge {

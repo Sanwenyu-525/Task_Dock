@@ -61,7 +61,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px var(--space-3) 18px;
+  padding: var(--space-3-5) var(--space-3) 18px;
   /* 右侧分界线由分栏拖拽条绘制（见 `.workspace-split__resizer`）：侧栏自己
      再画 border-right 会与拖拽线并排成两根竖线（2026-11-22 修复）。 */
   /* 侧栏用 bg-sidebar，靠色阶而不是渐变区分（v1.0 §10：不铺渐变）。 */
@@ -101,7 +101,7 @@
   padding: 0 2px;
 }
 .workspace-rail-eyebrow {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 650;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
@@ -170,7 +170,7 @@
     /* 高度由上面的 42% 轨道控制；不要再写百分比 max-height（会二次压缩
        到轨道的 42%，筛选项被裁掉）。 */
     max-height: none;
-    padding: 10px 10px var(--space-3);
+    padding: var(--space-2-5) var(--space-2-5) var(--space-3);
     /* 分隔条在窄模式隐藏，上下分区的边界由侧栏自己的底边线承担；
        右边界线只属于宽态的分栏拖拽条，这里不需要再补。 */
     border-bottom: 1px solid var(--color-border-default);

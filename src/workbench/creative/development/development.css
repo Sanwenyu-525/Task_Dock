@@ -36,7 +36,7 @@
 
 .dws-facts {
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: var(--space-1-5) var(--space-2-5);
   align-items: center;
 }
 
@@ -56,7 +56,7 @@
 .dws-files {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-2);
 }
@@ -97,7 +97,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .dws-risk {
@@ -107,7 +107,7 @@
   flex-wrap: wrap;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   background: var(--surface-raised);
 }
 
@@ -130,7 +130,7 @@
 
 .dws-task-switch {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -143,7 +143,7 @@
 .dws-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding-top: var(--space-1);
   border-top: 1px solid var(--border-subtle);
 }
@@ -180,7 +180,7 @@
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .dws-link-form {
@@ -221,7 +221,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-bg-surface-secondary);
@@ -254,7 +254,7 @@
 .dws-change-groups {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .dws-change-group {
@@ -281,7 +281,7 @@
 
 /* 模块内的分区统一成卡片层次：surface + 1px 边框 + 12px 圆角，不叠阴影。 */
 .dws-panel > .dws-section {
-  padding: 14px var(--space-4);
+  padding: var(--space-3-5) var(--space-4);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);

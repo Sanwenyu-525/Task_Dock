@@ -13,7 +13,7 @@
   align-items: center;
   gap: var(--space-1);
   flex-wrap: wrap;
-  padding: 6px;
+  padding: var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -38,9 +38,9 @@
 .graph-hint {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, var(--card-face));
@@ -59,7 +59,7 @@
 .graph-properties {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -79,9 +79,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 0 6px;
+  gap: 0 var(--space-1-5);
   align-items: center;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -185,7 +185,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 6px 10px;
+  padding: var(--space-1-5) var(--space-2-5);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--card-face);
@@ -228,7 +228,7 @@
 }
 
 .graph-node-kind {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -237,8 +237,8 @@
 .graph-prop-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -254,13 +254,13 @@
 .graph-two-col {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .graph-color-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
@@ -282,7 +282,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -291,7 +291,7 @@
 .graph-ai-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .graph-ai-head strong {
@@ -314,7 +314,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px;
+  padding: var(--space-1-5);
   border-radius: var(--radius-xs);
   background: var(--surface-sunken);
   color: var(--text-tertiary);

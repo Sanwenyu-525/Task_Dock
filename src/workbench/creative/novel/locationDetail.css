@@ -74,7 +74,7 @@
 .novel-loc-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: var(--space-1-5) var(--space-3-5);
   min-width: 0;
 }
 
@@ -82,7 +82,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -91,7 +91,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .novel-loc-actions .novel-btn-ghost {
@@ -105,9 +105,9 @@
 .novel-loc-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: 13px 14px;
+  padding: 13px var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -130,7 +130,7 @@
 
 .novel-loc-desc {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: break-word;
@@ -139,13 +139,13 @@
 .novel-loc-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 /* 本地无字段的占位行：明确标注「暂未提供」，不渲染假数据。 */
 .novel-loc-placeholder {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -166,14 +166,14 @@
 }
 
 .novel-loc-field dt {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   line-height: 1.5;
 }
 
 .novel-loc-field dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-primary);
   line-height: 1.5;
   overflow-wrap: break-word;

@@ -6,7 +6,7 @@
      --status-*），不自造颜色/圆角/阴影；布局随 320/400 窄窗折行。 */
 
   .help-panel {
-    padding: 14px var(--space-4) var(--space-5);
+    padding: var(--space-3-5) var(--space-4) var(--space-5);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -42,7 +42,7 @@
   .help-cats {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .help-cat {
@@ -78,7 +78,7 @@
     border: 1px solid var(--border-subtle);
     background: var(--surface-raised);
     border-radius: var(--radius-md);
-    padding: 10px var(--space-3);
+    padding: var(--space-2-5) var(--space-3);
     cursor: pointer;
     display: flex;
     flex-direction: column;
@@ -109,7 +109,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-1-5);
     min-width: 0;
   }
 
@@ -131,7 +131,7 @@
   .help-article {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-2-5);
     max-width: min(72ch, 100%);
   }
 
@@ -157,7 +157,7 @@
   }
 
   .help-h {
-    margin: 6px 0 0;
+    margin: var(--space-1-5) 0 0;
     font-size: var(--font-size-secondary);
     font-weight: 600;
     color: var(--text-primary);
@@ -166,7 +166,7 @@
 
   .help-p {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--font-size-12-5);
     line-height: 1.65;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -181,7 +181,7 @@
   }
 
   .help-steps li {
-    font-size: 12.5px;
+    font-size: var(--font-size-12-5);
     line-height: 1.6;
     color: var(--text-primary);
     overflow-wrap: anywhere;
@@ -191,7 +191,7 @@
   .help-note,
   .help-callout {
     border-radius: var(--radius-sm);
-    padding: var(--space-2) 10px;
+    padding: var(--space-2) var(--space-2-5);
     font-size: var(--font-size-caption);
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -230,7 +230,7 @@
 
   .help-article pre {
     margin: 0;
-    padding: var(--space-2) 10px;
+    padding: var(--space-2) var(--space-2-5);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm, 6px);
     background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
@@ -255,7 +255,7 @@
   /* 相关功能 / 相关页面 */
   .help-related {
     border-top: 1px solid var(--border-subtle);
-    padding-top: 10px;
+    padding-top: var(--space-2-5);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -272,7 +272,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-1-5);
     min-width: 0;
   }
 
@@ -291,10 +291,10 @@
   /* ContextHelpButton 弹层 */
   .help-context-pop {
     width: min(300px, calc(100vw - 24px));
-    padding: 10px var(--space-3);
+    padding: var(--space-2-5) var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .help-context-title {
@@ -354,7 +354,7 @@
   .help-workspace {
     display: grid;
     grid-template-columns: 216px minmax(280px, 340px) minmax(360px, 1fr);
-    gap: 10px;
+    gap: var(--space-2-5);
     flex: 1 1 auto;
     min-height: 0;
     align-items: stretch;
@@ -364,7 +364,7 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-3) 10px;
+    padding: var(--space-3) var(--space-2-5);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-card);
     background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
@@ -396,7 +396,7 @@
 
   .help-cat em {
     font-style: normal;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     color: var(--text-tertiary);
   }
 
@@ -405,8 +405,8 @@
   }
 
   .help-side-recent {
-    margin-top: 14px;
-    padding-top: 10px;
+    margin-top: var(--space-3-5);
+    padding-top: var(--space-2-5);
     border-top: 1px solid var(--border-subtle);
   }
 
@@ -414,8 +414,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    margin-bottom: 6px;
+    gap: var(--space-1-5);
+    margin-bottom: var(--space-1-5);
     font-size: var(--font-size-micro);
     color: var(--text-secondary);
   }
@@ -435,7 +435,7 @@
   .help-side-recent-row {
     width: 100%;
     min-width: 0;
-    padding: 6px var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -476,8 +476,8 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px var(--space-3);
+    gap: var(--space-2-5);
+    padding: var(--space-2-5) var(--space-3);
     border-bottom: 1px solid var(--border-subtle);
     flex: 0 0 auto;
   }
@@ -499,7 +499,7 @@
 
   .help-pane-meta {
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: var(--font-size-10);
     color: var(--text-tertiary);
     padding-top: 2px;
   }
@@ -509,11 +509,11 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: 10px;
+    padding: var(--space-2-5);
   }
 
   .help-list-scroll .help-list {
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   /* 页内小文本按钮命中区对齐 --layout-hit-target（32px，WCAG 2.5.8）；
@@ -534,7 +534,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-1-5);
     padding: var(--space-6);
     text-align: center;
     color: var(--text-tertiary);

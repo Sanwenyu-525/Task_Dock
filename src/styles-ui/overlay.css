@@ -184,7 +184,7 @@
 }
 
 .ui-listbox-empty {
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   font-size: var(--font-size-caption);
   color: var(--menu-text-dim);
 }
@@ -217,9 +217,9 @@
 /* 胶囊轨道等窄表面：小一号字号与内边距，让气泡在 56px 翼片/面板边缘内放得下。
    仅由 `data-tip-compact="1"` 的锚点触发，普通页面提示保持默认尺寸。 */
 .ui-tooltip.is-compact {
-  padding: 3px 6px;
-  font-size: 10.5px;
-  border-radius: 7px;
+  padding: 3px var(--space-1-5);
+  font-size: var(--font-size-10-5);
+  border-radius: var(--radius-7);
 }
 
 .ui-tooltip-anchor {

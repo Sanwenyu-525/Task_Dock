@@ -27,7 +27,7 @@
   border-radius: var(--radius-pill);
   background: var(--inset-face);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 /* ── 设备连接卡 ─────────────────────────────────────────── */
@@ -35,9 +35,9 @@
 .vd-device-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: 14px var(--space-4);
+  padding: var(--space-3-5) var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -47,7 +47,7 @@
 .vd-device-head {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -102,7 +102,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: nowrap;
 }
 
@@ -128,7 +128,7 @@
   gap: 5px;
   flex-wrap: wrap;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
 }
 
@@ -165,7 +165,7 @@
 .vd-device-picker {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   padding-top: 9px;
   border-top: 1px solid var(--border-subtle);
@@ -203,7 +203,7 @@
 .vd-device-empty-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
@@ -214,7 +214,7 @@
   flex-direction: column;
   gap: 7px;
   min-width: 0;
-  padding: 10px 13px;
+  padding: var(--space-2-5) 13px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--inset-face);
@@ -230,7 +230,7 @@
 
 .vd-toolchain-title {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: nowrap;
 }
 
@@ -252,7 +252,7 @@
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   white-space: nowrap;
 }
 
@@ -300,9 +300,9 @@
 .vd-block {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: 14px var(--space-4);
+  padding: var(--space-3-5) var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -329,20 +329,20 @@
   min-width: 0;
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
 }
 
 .vd-hint {
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .vd-mono {
   font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-variant-numeric: tabular-nums;
 }
 
@@ -350,7 +350,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .vd-link {
@@ -361,7 +361,7 @@
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   cursor: pointer;
 }
@@ -401,7 +401,7 @@
 .vd-mode-card {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-3) 13px;
   border: 1px solid var(--border-subtle);
@@ -443,7 +443,7 @@
   width: 32px;
   height: 32px;
   flex: 0 0 auto;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: var(--surface-raised);
   color: var(--text-secondary);
 }
@@ -463,26 +463,26 @@
 
 .vd-mode-title {
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 650;
   line-height: 1.35;
 }
 
 .vd-mode-desc {
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
 }
 
 .vd-mode-use {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
 }
 
 .vd-mode-unavailable {
   color: var(--status-waiting);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
 }
 
@@ -506,7 +506,7 @@
   align-items: center;
   gap: 9px;
   min-width: 0;
-  padding: 9px 10px;
+  padding: 9px var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--inset-face);
@@ -534,7 +534,7 @@
 .vd-config-device-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -543,7 +543,7 @@
 .vd-config-device-meta {
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -581,20 +581,20 @@
 .vd-field-count {
   margin-left: auto;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
 }
 
 .vd-size-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .vd-size-seg {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   max-width: 360px;
 }
 
@@ -602,9 +602,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
-  padding: 7px 10px;
+  padding: 7px var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--inset-face);
@@ -636,7 +636,7 @@
 .vd-start-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
   min-width: 0;
   padding-top: 2px;
@@ -656,7 +656,7 @@
   gap: 2px;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
 }
 
@@ -699,7 +699,7 @@
   gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
@@ -740,7 +740,7 @@
   width: 24px;
   height: 24px;
   flex: 0 0 auto;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: var(--surface-raised);
   color: var(--text-secondary);
 }
@@ -760,7 +760,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -796,7 +796,7 @@
 .vd-app-tag {
   padding: 1px 5px;
   border: 1px solid var(--border-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: var(--surface-raised);
   color: var(--text-tertiary);
   font-size: 9px;
@@ -820,7 +820,7 @@
   border-radius: var(--radius-control);
   background: var(--inset-face);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
   text-align: center;
 }
@@ -831,7 +831,7 @@
 
 .vd-app-state-title {
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 600;
 }
 
@@ -843,20 +843,20 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
 .vd-manual-package {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .vd-input {
   width: 100%;
   min-width: 0;
-  padding: 6px 9px;
+  padding: var(--space-1-5) 9px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--inset-face);
@@ -877,7 +877,7 @@
 
 .vd-field-error {
   color: var(--status-error);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -894,11 +894,11 @@
   justify-content: center;
   min-width: 34px;
   height: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-9);
   background: var(--inset-face);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-variant-numeric: tabular-nums;
 }
 
@@ -958,7 +958,7 @@
 .vd-session-name {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 650;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -968,11 +968,11 @@
 .vd-session-status-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   min-width: 0;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .vd-session-stage {
@@ -985,7 +985,7 @@
 
 .vd-mode-chip {
   flex: 0 0 auto;
-  padding: 2px 6px;
+  padding: 2px var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   background: var(--surface-raised);
@@ -1004,11 +1004,11 @@
 .vd-session-facts {
   display: flex;
   align-items: baseline;
-  gap: var(--space-1) 14px;
+  gap: var(--space-1) var(--space-3-5);
   flex-wrap: wrap;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .vd-session-fact {
@@ -1037,7 +1037,7 @@
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -1059,13 +1059,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
 }
 
 .vd-session-actions .btn {
   min-height: var(--layout-hit-target);
-  padding-inline: 10px;
+  padding-inline: var(--space-2-5);
 }
 
 .vd-session-close {
@@ -1081,7 +1081,7 @@
 
 .vd-session-ended {
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
 }
 
@@ -1097,10 +1097,10 @@
 .vd-advanced-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   min-width: 0;
-  padding: 10px 2px var(--space-1);
+  padding: var(--space-2-5) 2px var(--space-1);
   border: 0;
   border-top: 1px solid var(--border-subtle);
   background: none;
@@ -1110,7 +1110,7 @@
 }
 
 .vd-advanced-toggle:focus-visible {
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1136,7 +1136,7 @@
   margin-left: auto;
   overflow: hidden;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1144,7 +1144,7 @@
 .vd-advanced-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -1162,7 +1162,7 @@
 .vd-card-title {
   margin: 0;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 650;
   line-height: 1.4;
 }
@@ -1171,7 +1171,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   padding: 3px 0;
 }
@@ -1199,10 +1199,10 @@
 .vd-fact-grid {
   display: grid;
   grid-template-columns: minmax(70px, 92px) minmax(0, 1fr);
-  gap: 5px 10px;
+  gap: 5px var(--space-2-5);
   min-width: 0;
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.5;
 }
 
@@ -1240,7 +1240,7 @@
 .vd-advanced-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   padding-top: 2px;
 }
@@ -1262,7 +1262,7 @@
 .vd-diag-list {
   max-height: 110px;
   margin: 0;
-  padding: 6px var(--space-2) 6px 22px;
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) 22px;
   overflow: auto;
   border-radius: var(--radius-sm);
   background: var(--inset-face);
@@ -1293,12 +1293,12 @@
   align-items: flex-start;
   gap: 7px;
   min-width: 0;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--inset-face);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   line-height: 1.55;
 }
 
@@ -1369,25 +1369,25 @@
   position: absolute;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: var(--space-1-5);
+  padding: 5px var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .vd-shot-error {
   padding: var(--space-7) var(--space-4);
   color: var(--status-error);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.6;
   text-align: center;
 }
 
 .vd-shot-facts {
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
 }
 
 .vd-shot-actions {
@@ -1464,7 +1464,7 @@
   }
 
   .vd-mode-card {
-    padding: 10px 11px;
+    padding: var(--space-2-5) 11px;
   }
 
   .vd-mode-icon {
@@ -1479,7 +1479,7 @@
   .vd-app-foot {
     align-items: flex-start;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .vd-session-actions {
@@ -1567,7 +1567,7 @@
 
 @container mobile-body (min-width: 720px) {
   .vd-mode-card {
-    padding: 10px var(--space-3);
+    padding: var(--space-2-5) var(--space-3);
   }
 
   .vd-mode-use {
@@ -1587,10 +1587,10 @@
 .vd-app-section-title {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   font-weight: 600;
 }
 
@@ -1604,7 +1604,7 @@
 .vd-app-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
   max-height: min(330px, 42vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1732,7 +1732,7 @@
   align-self: center;
   margin-right: 3px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -1759,12 +1759,12 @@
   gap: 5px;
   width: 100%;
   min-height: 32px;
-  padding: 6px 10px;
+  padding: var(--space-1-5) var(--space-2-5);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
 }
 
@@ -1780,11 +1780,11 @@
 }
 
 .vd-app-quiet {
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius-sm);
   background: var(--inset-face);
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
 }
 
@@ -1804,14 +1804,14 @@
   gap: var(--space-1);
   flex-wrap: wrap;
   min-width: 0;
-  padding-top: 6px;
+  padding-top: var(--space-1-5);
   border-top: 1px solid var(--border-subtle);
 }
 
 .vd-nav-btn {
   min-height: var(--layout-hit-target);
   padding-inline: var(--space-2);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .vd-nav-note {

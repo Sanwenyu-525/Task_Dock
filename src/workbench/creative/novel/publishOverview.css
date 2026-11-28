@@ -78,7 +78,7 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  padding: 14px var(--space-4);
+  padding: var(--space-3-5) var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -88,7 +88,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -100,7 +100,7 @@
 }
 
 .novel-pub-card-hint {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
 }
 
@@ -126,7 +126,7 @@
 
 .novel-pub-info {
   display: flex;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
@@ -152,7 +152,7 @@
 .novel-pub-fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   margin: 0;
   padding-top: 2px;
@@ -209,7 +209,7 @@
 .novel-pub-ready {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: 36px;
   padding: 0;
 }
@@ -257,14 +257,14 @@
 .novel-pub-schemes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .novel-pub-scheme {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-3) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
@@ -274,7 +274,7 @@
 }
 
 .novel-pub-scheme-title {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
 }
 
@@ -292,14 +292,14 @@
 .novel-pub-toc {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3-5);
   min-width: 0;
 }
 
 .novel-pub-volume {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -323,7 +323,7 @@
 
 .novel-pub-volume-meta {
   flex: 0 0 auto;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
 }
 
@@ -339,10 +339,10 @@
 .novel-pub-chapter {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   width: 100%;
   min-height: 36px;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -407,7 +407,7 @@
 .novel-pub-preview-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -423,14 +423,14 @@
 .novel-pub-view {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   cursor: not-allowed;
 }
 
@@ -462,7 +462,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   min-height: 280px;
   padding: var(--space-2) 2px;
@@ -483,7 +483,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   margin-top: auto;
   padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
@@ -492,14 +492,14 @@
 .novel-pub-nav {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   cursor: pointer;
 }
 
@@ -523,14 +523,14 @@
   border: none;
   background: transparent;
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   cursor: not-allowed;
 }
 
 .novel-pub-formats {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -539,9 +539,9 @@
 .novel-pub-format-label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-height: 44px;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -569,7 +569,7 @@
 }
 
 .novel-pub-format-desc {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -582,7 +582,7 @@
   justify-content: center;
   gap: var(--space-2);
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--space-3-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--accent);
@@ -615,9 +615,9 @@
 
 .novel-pub-revision {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: var(--space-2) 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);
@@ -659,7 +659,7 @@
 
 .novel-pub-revision-meta {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 /* ── 发布与交付 ────────────────────────────────────────────────── */
@@ -667,16 +667,16 @@
 .novel-pub-publish {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .novel-pub-publish-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: 84px;
-  padding: var(--space-3) 10px;
+  padding: var(--space-3) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   background: var(--surface-base);

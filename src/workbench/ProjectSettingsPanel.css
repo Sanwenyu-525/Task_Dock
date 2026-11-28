@@ -93,7 +93,7 @@
 
 .ws-settings-info-head {
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .ws-settings-info-title {
@@ -118,15 +118,15 @@
 
 .ws-settings-facts .ws-fact {
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3-5);
   padding: var(--space-2) 2px;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
 }
 
 .ws-settings-facts .ws-fact > span:first-child {
   min-width: 92px;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .ws-settings-facts .ws-fact > strong,
@@ -160,7 +160,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-2);
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   font-size: var(--font-size-micro);
   line-height: 1.5;
   color: var(--status-success);
@@ -185,12 +185,12 @@
 
 .ws-settings-cap {
   margin: 0;
-  padding: 14px;
+  padding: var(--space-3-5);
   min-width: 0;
 }
 
 .ws-settings-cap .ws-card-head {
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
 }
 
 .ws-settings-cap .ws-card-head h3 {
@@ -217,7 +217,7 @@
 .ws-settings-danger-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
   padding: var(--space-3) 13px;
   border: 1px solid var(--color-border-subtle);
@@ -237,7 +237,7 @@
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, var(--color-bg-surface));
 }
@@ -256,7 +256,7 @@
 }
 
 .ws-settings-danger-copy strong {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   color: var(--color-text-primary);
 }
@@ -339,12 +339,12 @@
 .ws-settings-cap-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 7px var(--space-3);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.2;
   color: var(--color-text-primary);
 }
@@ -361,7 +361,7 @@
   color: var(--color-text-muted);
 }
 
-.ws-settings-cap-foot { margin-top: 10px; font-size: var(--font-size-caption); }
+.ws-settings-cap-foot { margin-top: var(--space-2-5); font-size: var(--font-size-caption); }
 
 .ws-settings-member-table { display: flex; flex-direction: column; }
 
@@ -369,14 +369,14 @@
 .ws-settings-member-row {
   display: grid;
   grid-template-columns: minmax(150px, 1.2fr) 84px minmax(0, 1.1fr) 84px;
-  gap: 10px;
+  gap: var(--space-2-5);
   align-items: center;
   font-size: var(--font-size-secondary);
   min-width: 0;
 }
 
 .ws-settings-member-head {
-  padding: 0 0 6px;
+  padding: 0 0 var(--space-1-5);
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-border-subtle);
@@ -408,7 +408,7 @@
 .ws-settings-config-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 76px;
-  gap: 10px;
+  gap: var(--space-2-5);
   align-items: center;
   padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border-subtle);
@@ -422,7 +422,7 @@
 .ws-settings-security-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 76px;
-  gap: 10px;
+  gap: var(--space-2-5);
   align-items: center;
   padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border-subtle);

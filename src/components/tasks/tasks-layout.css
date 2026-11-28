@@ -14,14 +14,14 @@
 .tasks-panel {
   min-height: 0;
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* 固定头部：紧凑概览 + 快速添加 + 工具行 + 搜索行。 */
 .tasks-panel .tasks-head {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-shrink: 0;
   min-width: 0;
 }
@@ -32,7 +32,7 @@
 .tasks-panel .tasks-overview--stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -68,12 +68,12 @@
 @media (max-width: 560px) {
   .tasks-panel .tasks-overview--stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-1-5);
   }
 
   .tasks-panel .tasks-overview--stats .overview-card {
     min-height: 56px;
-    padding: var(--space-2) 10px;
+    padding: var(--space-2) var(--space-2-5);
     gap: 2px;
     border-radius: var(--radius-control);
   }
@@ -83,7 +83,7 @@
   }
 
   .tasks-panel .tasks-overview--stats .overview-label {
-    font-size: 10px;
+    font-size: var(--font-size-10);
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
@@ -134,11 +134,11 @@
 }
 
 .tasks-panel .tasks-overview--compact .overview-value {
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
 }
 
 .tasks-panel .tasks-overview--compact .overview-label {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   /* 概览摘要必须严格一行：压过 styles.css ≤280px 断点里 label 换行的降级 */
   white-space: nowrap;
 }
@@ -153,7 +153,7 @@
     display: grid;
     grid-template-columns: fit-content(280px) minmax(0, 1fr);
     align-items: center;
-    column-gap: 10px;
+    column-gap: var(--space-2-5);
     row-gap: 5px;
   }
 
@@ -186,7 +186,7 @@
 /* 任务页内快速添加行收紧：只调本页（QuickAdd 还被首页/全视图等宿主复用）。 */
 .tasks-panel .quick-add-row {
   padding: 3px var(--space-2);
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 /* 日期筛选 + 工具操作安排在同一行；窄窗只允许日期分段横向滚动，
@@ -194,7 +194,7 @@
 .tasks-panel .tasks-viewbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: nowrap;
   min-width: 0;
 }
@@ -262,7 +262,7 @@
 .tasks-panel .tasks-filterbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: nowrap;
   min-width: 0;
 }
@@ -294,7 +294,7 @@
      不再需要滚动或渐隐遮罩。 */
   .tasks-panel .tasks-viewbar .seg-btn {
     padding: 3px var(--space-1);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     letter-spacing: 0;
   }
 }
@@ -318,7 +318,7 @@
   }
 
   .tasks-panel .tasks-filterbar .seg-btn {
-    padding: 3px 6px;
+    padding: 3px var(--space-1-5);
   }
 
   .tasks-panel .tasks-filterbar .sort-select {
@@ -329,7 +329,7 @@
 /* 任务卡密度（仅任务页）：把固定头部让出的高度还给列表，
    同时保留标题行省略与元信息换行规则。 */
 .tasks-panel .task-item {
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   gap: 7px;
 }
 
@@ -342,7 +342,7 @@
 
 .tasks-panel .task-meta {
   margin-top: 2px;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .tasks-panel .task-nav-row {
@@ -390,7 +390,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   color: var(--text-secondary);
   min-width: 0;
@@ -422,7 +422,7 @@
 .tasks-panel .active-reminders-summary {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -520,7 +520,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
   padding-top: 9px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -531,7 +531,7 @@
   justify-content: space-between;
   margin: 0 0 2px;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -546,10 +546,10 @@
 .task-detail-link {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
   min-width: 0;
-  padding: 6px 7px;
+  padding: var(--space-1-5) 7px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-hover);

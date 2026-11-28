@@ -22,7 +22,7 @@
   .wb-pick-list .wb-row {
     flex-wrap: wrap;
     align-items: flex-start;
-    row-gap: 6px;
+    row-gap: var(--space-1-5);
   }
 
   .wb-pick-list .wb-row .priority-tag {

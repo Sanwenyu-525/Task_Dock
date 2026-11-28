@@ -27,7 +27,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 6px var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
   border-bottom: 1px solid var(--fw-border-subtle);
   font-size: var(--font-size-caption);
   flex-wrap: wrap;
@@ -36,7 +36,7 @@
 .rc-stats-main {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -50,7 +50,7 @@
 .rc-stats-side {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
@@ -60,8 +60,8 @@
 }
 
 .rc-state {
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-4);
   border: 1px solid var(--fw-border-subtle);
   color: var(--text-secondary);
   background: var(--fw-surface-overlay);
@@ -95,8 +95,8 @@
 .rc-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2-5);
   border-bottom: 1px solid var(--fw-border-subtle);
   flex-wrap: wrap;
   container-type: inline-size;
@@ -111,7 +111,7 @@
 .rc-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-left: auto;
   flex-wrap: wrap;
 }
@@ -119,7 +119,7 @@
 .rc-job {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: 5px var(--space-3);
   border-bottom: 1px solid var(--fw-border-subtle);
   font-size: var(--font-size-micro);
@@ -212,7 +212,7 @@
   right: 0;
   height: 30px;
   padding: 0 var(--space-1);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   font-size: var(--font-size-caption);
   cursor: default;
   user-select: none;
@@ -283,7 +283,7 @@
   background: color-mix(in srgb, var(--warning, #d97706) 16%, transparent);
   color: var(--warning, #d97706);
   font-weight: 700;
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .rc-empty,
@@ -308,7 +308,7 @@
   width: 264px;
   flex: 0 0 264px;
   border-left: 1px solid var(--fw-border-subtle);
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   overflow: auto;
   font-size: var(--font-size-caption);
   background: var(--fw-surface-raised);
@@ -317,7 +317,7 @@
 .rc-detail-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-bottom: var(--space-2);
 }
 
@@ -334,7 +334,7 @@
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: var(--space-1) var(--space-2);
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2-5);
 }
 
 .rc-detail-list dt {
@@ -355,9 +355,9 @@
 }
 
 .rc-detail-path {
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--fw-border-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: var(--fw-surface-base);
   overflow-wrap: anywhere;
   line-height: 1.5;
@@ -367,8 +367,8 @@
 
 .rc-detail-anomaly {
   margin-top: var(--space-2);
-  padding: var(--space-1) 6px;
-  border-radius: 4px;
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-4);
   background: color-mix(in srgb, var(--warning, #d97706) 12%, transparent);
   color: var(--text-secondary);
   font-size: var(--font-size-micro);
@@ -377,14 +377,14 @@
 
 .rc-detail-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-top: var(--space-3);
 }
 
 .rc-selection-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-1) var(--space-3);
   border-top: 1px solid var(--fw-border-subtle);
   font-size: var(--font-size-micro);
@@ -418,10 +418,10 @@
 .rc-ctx-item {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px var(--space-2);
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: transparent;
   color: var(--text-primary);
   font-size: var(--font-size-caption);
@@ -438,7 +438,7 @@
 }
 
 .rc-dialog-note {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2-5);
   color: var(--text-secondary);
   font-size: var(--font-size-caption);
   line-height: 1.6;
@@ -458,9 +458,9 @@
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--fw-border-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   cursor: pointer;
 }
 
@@ -483,8 +483,8 @@
 .rc-volume-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-2-5);
 }
 
 /* 窄窗：路径列先让位，再缩时间列；详情改为隐藏（可从行内查看路径） */

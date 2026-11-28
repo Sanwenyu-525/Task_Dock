@@ -64,8 +64,8 @@
 .ui-dialog-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px var(--space-3);
+  gap: var(--space-2-5);
+  padding: var(--space-2-5) var(--space-3);
   border-bottom: 1px solid var(--divider);
   flex-shrink: 0;
 }
@@ -89,7 +89,7 @@
   align-items: center;
   gap: var(--space-2);
   justify-content: flex-end;
-  padding: 10px var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border-top: 1px solid var(--divider);
   flex-shrink: 0;
 }
@@ -97,7 +97,7 @@
 .ui-confirm-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .ui-confirm-title.is-danger {

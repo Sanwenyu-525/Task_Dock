@@ -28,7 +28,7 @@
   body {
     font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei",
       -apple-system, sans-serif;
-    font-size: 12.5px;
+    font-size: var(--font-size-12-5);
     line-height: 1.5;
     color: var(--text-primary);
     user-select: none;
@@ -100,7 +100,7 @@
     align-items: center;
     gap: var(--space-1);
     height: 30px;
-    padding: 0 6px 0 var(--space-1);
+    padding: 0 var(--space-1-5) 0 var(--space-1);
   }
 
   /* 拖动区与点击区分离：只有标题条可拖动，按钮永远不落在拖动区。 */
@@ -127,7 +127,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
     font-weight: 650;
     letter-spacing: 0.24px;
     color: var(--text-secondary);
@@ -145,7 +145,7 @@
     height: 22px;
     display: grid;
     place-items: center;
-    border-radius: 7px;
+    border-radius: var(--radius-7);
     color: var(--text-tertiary);
     transition: background-color 0.12s ease, color 0.12s ease;
   }
@@ -170,13 +170,13 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 0 6px var(--space-1);
-    padding: var(--space-1) 6px var(--space-1) var(--space-2);
+    gap: var(--space-1-5);
+    margin: 0 var(--space-1-5) var(--space-1);
+    padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-2);
     border-radius: var(--radius-xs);
     background: color-mix(in srgb, var(--status-error, #ff6b6b) 12%, transparent);
     color: var(--text-primary);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
   }
 
   .wd-action-error-text {
@@ -188,9 +188,9 @@
   .wd-action-error-close {
     flex: 0 0 auto;
     padding: 1px 5px;
-    border-radius: 4px;
+    border-radius: var(--radius-4);
     color: var(--text-secondary);
-    font-size: 10.5px;
+    font-size: var(--font-size-10-5);
   }
 
   .wd-action-error-close:hover {
@@ -210,7 +210,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 var(--space-3) 10px;
+    padding: 0 var(--space-3) var(--space-2-5);
     overflow: auto;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--text-primary) 22%, transparent) transparent;
@@ -236,11 +236,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 10px var(--space-3);
+    gap: var(--space-1-5);
+    padding: var(--space-2-5) var(--space-3);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 11.5px;
+    font-size: var(--font-size-11-5);
   }
 
   .wd-message {

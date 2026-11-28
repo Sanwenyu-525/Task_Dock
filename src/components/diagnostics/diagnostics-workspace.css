@@ -14,7 +14,7 @@
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr) minmax(280px, 330px);
   align-items: start;
-  gap: 10px var(--space-3);
+  gap: var(--space-2-5) var(--space-3);
   padding-right: var(--space-1);
   min-width: 0;
   /* 横向防护：长串折行由下方长文本规则负责，不用 hidden 裁掉正文。 */
@@ -59,7 +59,7 @@
   min-height: 240px;
   max-height: calc(100vh - 180px);
   overflow: auto;
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
   background: var(--color-bg-surface-secondary);
@@ -68,7 +68,7 @@
 .diag-center-inspector-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   padding-bottom: 7px;
   border-bottom: 1px solid var(--border-subtle);
@@ -86,7 +86,7 @@
   flex-direction: column;
   gap: 5px;
   padding: var(--space-1) 2px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-secondary);
 }
 
@@ -131,7 +131,7 @@
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .diag-body .diag-center-filters .diag-center-advanced-toggle {
@@ -228,7 +228,7 @@
   .diag-center .diag-body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-2-5);
     overflow-y: auto;
   }
 
@@ -249,7 +249,7 @@
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: var(--space-2) 14px;
+    gap: var(--space-2) var(--space-3-5);
   }
 
   .diag-center .diag-center-inspector .diag-center-detail,
@@ -278,7 +278,7 @@
 
 /* ── 顶层三视图切换（v0.17）────────────────────────────────── */
 .diag-center .diag-tabs {
-  margin: 2px 0 10px;
+  margin: 2px 0 var(--space-2-5);
   max-width: 100%;
   overflow-x: auto;
 }
@@ -292,7 +292,7 @@
 .diag-center .diag-body.is-view-performance {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .diag-center .diag-body.is-view-security > *,
@@ -336,7 +336,7 @@
 .diag-audit-sources {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -345,7 +345,7 @@
 .diag-audit-source {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
   padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
@@ -377,8 +377,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  padding: var(--space-2) 10px;
+  gap: var(--space-1-5) var(--space-2-5);
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 8px);
   background: var(--color-bg-surface-secondary);
@@ -404,7 +404,7 @@
   padding: 7px var(--space-2);
   background: var(--color-bg-surface-secondary);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
 }
 
 .diag-perf-name {
@@ -450,7 +450,7 @@
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-2) 14px;
+  gap: var(--space-2) var(--space-3-5);
   padding: var(--space-2);
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-1);
@@ -458,7 +458,7 @@
 
 /* ── 导出预览对话框 ───────────────────────────────────────── */
 .diag-preview-hint {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2-5);
   font-size: var(--font-size-micro);
   color: var(--text-secondary);
 }
@@ -497,7 +497,7 @@
 
 .diag-preview-check-hint {
   display: block;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-secondary);
 }
 

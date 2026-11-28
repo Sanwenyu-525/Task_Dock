@@ -50,7 +50,7 @@
 
 .widgets-head-title p {
   margin: 3px 0 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
   color: var(--text-secondary);
 }

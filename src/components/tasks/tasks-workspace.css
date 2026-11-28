@@ -68,7 +68,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 6px 5px;
+  padding: var(--space-1-5) var(--space-1-5) 5px;
 }
 
 .tasks-panel.tasks-workspace-layout > .active-reminders {
@@ -84,8 +84,8 @@
   min-height: 0;
   overflow-y: auto;
   /* 卡片自带阴影：留 2px 内边距，避免首/末行阴影被滚动容器裁掉。 */
-  padding: 2px 2px 10px;
-  gap: 6px;
+  padding: 2px 2px var(--space-2-5);
+  gap: var(--space-1-5);
 }
 
 /* 分隔条只保留布局：8px 网格列 + 自身列内命中带。1px 可见线、悬停 / 聚焦 /
@@ -140,12 +140,12 @@
    指标，又不让四张竖排大卡吃掉筛选与搜索的可见高度。 */
 .tasks-panel.tasks-workspace-layout .tasks-overview--stats {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .tasks-panel.tasks-workspace-layout .tasks-overview--stats .overview-card {
   min-height: 68px;
-  padding: 10px 10px;
+  padding: var(--space-2-5) var(--space-2-5);
   gap: 3px;
 }
 
@@ -154,7 +154,7 @@
 }
 
 .tasks-panel.tasks-workspace-layout .tasks-overview--stats .overview-label {
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   white-space: normal;
 }
 
@@ -208,7 +208,7 @@
 
 .tasks-panel.tasks-workspace-layout .tasks-filterbar {
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .tasks-panel.tasks-workspace-layout .tasks-filterbar .search-box {

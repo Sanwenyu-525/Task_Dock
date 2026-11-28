@@ -49,7 +49,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: 10px 10px var(--space-2);
+  padding: var(--space-2-5) var(--space-2-5) var(--space-2);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-overlay);
 }
@@ -58,7 +58,7 @@
 .tp-head-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .tp-head-main {
@@ -68,8 +68,8 @@
 .tp-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-12-5);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -113,13 +113,13 @@
 .tp-more-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 100%;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-align: left;
   border-radius: var(--radius-control, 8px);
   cursor: pointer;
@@ -132,7 +132,7 @@
 .tp-tabs {
   display: flex;
   gap: var(--space-1);
-  padding: var(--space-2) 10px 0;
+  padding: var(--space-2) var(--space-2-5) 0;
 }
 
 .tp-tab {
@@ -141,12 +141,12 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-control, 8px);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   cursor: pointer;
 }
 
@@ -158,7 +158,7 @@
 }
 
 .tp-tab-count {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -166,14 +166,14 @@
 .tp-tools {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: var(--space-2) 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
 }
 
 .tp-search {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control, 8px);
@@ -188,7 +188,7 @@
   outline: 0;
   background: transparent;
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
 }
 
 .tp-filters {
@@ -203,7 +203,7 @@
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
 }
 
@@ -228,7 +228,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 7px;
+  padding: var(--space-1-5) 7px;
   border: 1px solid transparent;
   border-radius: var(--radius-control, 8px);
   cursor: default;
@@ -282,11 +282,11 @@
 
 .tp-row-preview {
   margin-top: 3px;
-  padding: 5px 6px;
+  padding: 5px var(--space-1-5);
   border-radius: var(--radius-control, 8px);
   background: var(--surface-base);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -295,7 +295,7 @@
 }
 
 .tp-row-title {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -303,7 +303,7 @@
 }
 
 .tp-row-sub {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -333,27 +333,27 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-7) var(--space-4);
   color: var(--text-tertiary);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   text-align: center;
 }
 
 .tp-hint {
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   max-width: 240px;
   line-height: 1.5;
 }
 
 .tp-error {
-  margin: 0 10px 6px;
+  margin: 0 var(--space-2-5) var(--space-1-5);
   padding: 5px 7px;
   border-radius: var(--radius-control, 8px);
   background: color-mix(in srgb, var(--danger, #b42318) 10%, transparent);
   color: var(--danger, #b42318);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .tp-load-more {
@@ -361,29 +361,29 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  margin: 0 10px var(--space-2);
+  margin: 0 var(--space-2-5) var(--space-2);
   padding: var(--space-1);
   border: 0;
   border-top: 1px dashed var(--border-subtle);
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
 }
 
 .tp-clip-actions {
   display: flex;
   justify-content: flex-end;
-  padding: 0 10px var(--space-2);
+  padding: 0 var(--space-2-5) var(--space-2);
 }
 
 .tp-batch {
-  margin: 0 10px var(--space-2);
+  margin: 0 var(--space-2-5) var(--space-2);
   padding: 7px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control, 8px);
   background: var(--surface-base);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
 }
 
 .tp-batch.is-bad {
@@ -398,7 +398,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .tp-progress {
@@ -431,8 +431,8 @@
 .tp-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: var(--space-2) 10px 10px;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
   border-top: 1px solid var(--border-subtle);
   background: var(--surface-overlay);
 }
@@ -444,7 +444,7 @@
 }
 
 .tp-target-label {
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
@@ -453,12 +453,12 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  padding: var(--space-1) 6px;
+  padding: var(--space-1) var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control, 8px);
   background: var(--surface-base);
   color: var(--text-primary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   cursor: pointer;
   text-align: left;
 }
@@ -484,7 +484,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
@@ -499,7 +499,7 @@
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   cursor: pointer;
   padding: 0;
 }
@@ -531,7 +531,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-1) 7px;
   border-radius: var(--radius-control, 8px);
   background: var(--surface-base);
@@ -574,7 +574,7 @@
 .tp-preview-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 10px;
+  gap: var(--space-1-5) var(--space-2-5);
   padding: var(--space-2) 0;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
@@ -620,7 +620,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -639,7 +639,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 10px;
+  font-size: var(--font-size-10);
   color: var(--text-tertiary);
 }
 
@@ -665,13 +665,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin: 0 10px 6px;
+  gap: var(--space-1-5);
+  margin: 0 var(--space-2-5) var(--space-1-5);
   padding: 5px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control, 8px);
   background: var(--surface-base);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-secondary);
 }
 
@@ -689,7 +689,7 @@
 .tp-report {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: var(--font-size-caption);
 }
 
@@ -728,7 +728,7 @@
 .tp-batch-entry-msg {
   grid-column: 1 / -1;
   color: var(--text-tertiary);
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   overflow-wrap: anywhere;
 }
 

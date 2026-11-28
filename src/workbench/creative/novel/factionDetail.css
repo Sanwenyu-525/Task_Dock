@@ -39,9 +39,9 @@
 .novel-faction-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
-  padding: 13px 14px;
+  padding: 13px var(--space-3-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
@@ -51,7 +51,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   min-width: 0;
 }
 
@@ -71,7 +71,7 @@
 
 .novel-faction-desc {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: break-word;
@@ -79,7 +79,7 @@
 
 /* 本地无字段的占位行：明确标注「暂未提供」，不渲染假数据。 */
 .novel-faction-placeholder {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   line-height: 1.5;
   color: var(--text-tertiary);
 }
@@ -115,7 +115,7 @@
 .novel-faction-head-id {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex: 1 1 220px;
   min-width: 0;
 }
@@ -141,7 +141,7 @@
 .novel-faction-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: var(--space-1-5) var(--space-3-5);
   min-width: 0;
 }
 
@@ -149,7 +149,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   white-space: nowrap;
 }
@@ -157,7 +157,7 @@
 .novel-faction-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -165,7 +165,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .novel-faction-actions .novel-btn-ghost {
@@ -190,14 +190,14 @@
 }
 
 .novel-faction-field dt {
-  font-size: 11.5px;
+  font-size: var(--font-size-11-5);
   color: var(--text-tertiary);
   line-height: 1.5;
 }
 
 .novel-faction-field dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-primary);
   line-height: 1.5;
   overflow-wrap: break-word;
@@ -209,7 +209,7 @@
 .novel-faction-sub {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
@@ -233,7 +233,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: 88px;
   min-width: 0;
 }
@@ -263,7 +263,7 @@
 
 .novel-faction-member-alias {
   max-width: 100%;
-  font-size: 10.5px;
+  font-size: var(--font-size-10-5);
   color: var(--text-tertiary);
   text-align: center;
   overflow: hidden;
@@ -283,7 +283,7 @@
 .novel-faction-count-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-2) 2px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -301,13 +301,13 @@
 .novel-faction-count-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-secondary);
 }
 
 .novel-faction-count-value {
   flex: 0 0 auto;
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   color: var(--text-primary);
   white-space: nowrap;
 }
