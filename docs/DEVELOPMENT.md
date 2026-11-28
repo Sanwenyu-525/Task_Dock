@@ -61,6 +61,11 @@ npm run build
 npm test
 npm run cargo -- test
 
+# Windows 下 / `cargo test --lib`（lib test）不会继承 Tauri 主程序的 manifest；
+# 测试若加载 rfd / TaskDialog，需显式嵌入 tests.manifest：
+# PowerShell: $env:TASK_DOCK_TEST_MANIFEST=1; npm run cargo -- test --lib <filter>
+# 该环境变量只影响本次构建，未设置时发布二进制与普通 cargo build 不变。
+
 # 生成应用图标（scripts/gen-icons.mjs，零依赖 PNG/ICO 编码）
 npm run icons
 

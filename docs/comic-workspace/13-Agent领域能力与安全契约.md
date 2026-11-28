@@ -46,7 +46,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`），操作总数为 14。目标测试已执行：精确测试 1 passed、`comic` 过滤 46 passed、`agent_access::` 过滤 376 passed；测试二进制需注入 `tests.manifest` 才能启动（既有 build.rs 对 lib test 的 link arg 缺口）。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`），操作总数为 14。目标测试已执行：精确测试 1 passed、`comic` 过滤 46 passed、`agent_access::` 过滤 376 passed；测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接，设置后 `cargo test --lib` 可直接运行。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
 不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
@@ -242,7 +242,7 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 ### 11.6 本任务实施 / 未验证
 
 - P2-4 评估本身未写 Agent 写入代码；P2-4a 已补 UI episode 事务、revision 基线/推进与外部变更令牌；P2-4b 已实现 `comic.episode.script.update` 的域层、CLI/MCP/REST 入口、OpenAPI、240 KiB 内容上限、244 KiB payload 上限、现有大剧本拒绝、空字符串清空、`expectedRevision` + `requestId` 与事务内 revision 推进；操作总数为 14。
-- Rust 目标测试（MCP/CLI/REST 三入口、幂等重放、旧 revision 冲突、空字符串清空、OpenAPI 路由）已执行：精确测试 1 passed，`comic` 过滤 46 passed，`agent_access::` 过滤 376 passed。测试二进制需嵌入 `tests.manifest` 才能启动；默认 `cargo test --lib` 的 `rustc` 命令未收到 `build.rs` 的 `rustc-link-arg-tests`，属既有测试链接缺口，未在本轮业务代码中修改。
+- Rust 目标测试（MCP/CLI/REST 三入口、幂等重放、旧 revision 冲突、空字符串清空、OpenAPI 路由）已执行：精确测试 1 passed，`comic` 过滤 46 passed，`agent_access::` 过滤 376 passed。测试二进制默认不设环境变量时需嵌入 `tests.manifest`；`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接，设置后 `cargo test --lib` 可直接运行。
 - 未验证备份恢复后的 revision 一致性。
 - 未验证 Agent 写剧本后 UI 旧令牌保存的桌面端交叉场景；测试代码已通过，但未跑真实桌面端到端。
 - 未验证真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；P2-4a 的 Rust/前端测试是当前代码层证据，P2-4b 为代码层测试，均不冒充运行时验收。
@@ -250,6 +250,6 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 ### 11.7 后续拆分
 
 1. **P2-4a（已完成，`5675910`）**：UI episode revision 安全与外部变更令牌；含 Rust/前端测试。
-2. **P2-4b（已实现并执行目标测试，`5ee781f`）**：`comic.episode.script.update` 三入口、OpenAPI、幂等/冲突与空正文测试已加入；精确测试 1 passed，`comic` 46 passed，`agent_access::` 376 passed。测试二进制需注入 `tests.manifest`，默认 `cargo test --lib` 的链接缺口待单独修复。
+2. **P2-4b（已实现并执行目标测试，`5ee781f`）**：`comic.episode.script.update` 三入口、OpenAPI、幂等/冲突与空正文测试已加入；精确测试 1 passed，`comic` 46 passed，`agent_access::` 376 passed。测试二进制默认需注入 `tests.manifest`；`build.rs` 已增加 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接，设置后可直接运行。
 3. **P2-4c（可选）**：如产品确认需要历史回滚，再设计剧本版本快照表；不与 P2-4b 捆绑。
 4. **P2-4d（可选）**：剧集元数据写入与脚本写入的版本键拆分。
