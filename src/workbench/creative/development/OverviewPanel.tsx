@@ -316,6 +316,11 @@ export default function OverviewPanel({
                 <div className="d1-table-empty">
                   <Loader2 size={12} /> 正在加载开发事项…
                 </div>
+              ) : loadStatus === "error" && !items.length ? (
+                // 读取失败且没有任何缓存：说清原因，绝不退化成「空集合」。
+                <div className="d1-table-empty">
+                  开发事项读取失败{loadError ? `：${loadError}` : ""}
+                </div>
               ) : recentItems.length === 0 ? (
                 <div className="d1-table-empty">还没有开发事项；从「新建开发事项」开始记录这一步要做的事。</div>
               ) : (
@@ -479,7 +484,14 @@ export default function OverviewPanel({
               </D1Note>
             }
           >
-            {links.length === 0 ? (
+            {loadStatus === "loading" && !links.length ? (
+              <div className="d1-table-empty">
+                <Loader2 size={12} /> 正在加载关联任务…
+              </div>
+            ) : loadStatus === "error" && !links.length ? (
+              // 关联任务未知 ≠ 没有关联：失败时给原因，避免误导成空集合。
+              <D1Empty>关联任务读取失败{loadError ? `：${loadError}` : ""}</D1Empty>
+            ) : links.length === 0 ? (
               <D1Empty
                 actions={
                   <button type="button" className="d1-btn" data-size="sm" onClick={() => switchModule("links")}>

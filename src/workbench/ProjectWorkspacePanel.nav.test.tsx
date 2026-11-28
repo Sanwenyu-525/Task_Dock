@@ -944,7 +944,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     activeModule,
   });
 
-  it("开发概览 loading 时统计显示占位，不把未知当成 0", async () => {
+  it("开发概览 loading 时统计显示占位，事项与接续卡不落空态", async () => {
     renderPanel({
       kind: "development",
       context: { status: "loading", items: [], links: [] },
@@ -952,12 +952,12 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("—")).toHaveLength(4);
     expect(within(stats).queryByText("0")).toBeNull();
-    const itemsCard = screen.getByLabelText("开发事项");
-    const linksCard = screen.getByLabelText("关联任务");
-    expect(within(itemsCard).getByText(/正在加载/)).toBeTruthy();
-    expect(within(linksCard).getByText(/正在加载/)).toBeTruthy();
-    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
-    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
+    const itemsCard = screen.getByLabelText("最近开发事项");
+    const agentCard = screen.getByLabelText("Agent 接续");
+    expect(within(itemsCard).getByText(/正在加载开发事项/)).toBeTruthy();
+    expect(within(agentCard).getByText(/正在加载关联任务/)).toBeTruthy();
+    expect(within(itemsCard).queryByText(/还没有开发事项/)).toBeNull();
+    expect(within(agentCard).queryByText(/还没有关联任务/)).toBeNull();
   });
 
   it("开发概览 error 时统计仍为占位，并明确提示读取失败", async () => {
@@ -967,24 +967,24 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     });
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("—")).toHaveLength(4);
-    expect(screen.getByText(/项目数据读取失败：db unavailable；统计不显示为 0/)).toBeTruthy();
+    expect(
+      screen.getByText(/项目数据读取失败：db unavailable；统计保持「—」，不显示为 0/),
+    ).toBeTruthy();
   });
 
-  it("开发概览首次读取失败时事项/关联卡显示原因与重试，不显示空态", async () => {
+  it("开发概览首次读取失败时事项/关联卡显示原因，不显示空态", async () => {
     renderPanel({
       kind: "development",
       context: { status: "error", error: "db unavailable", items: [], links: [] },
     });
     await screen.findByText(/项目数据读取失败：db unavailable/);
-    const itemsCard = screen.getByLabelText("开发事项");
-    const linksCard = screen.getByLabelText("关联任务");
+    const itemsCard = screen.getByLabelText("最近开发事项");
+    const agentCard = screen.getByLabelText("Agent 接续");
 
     expect(within(itemsCard).getByText(/开发事项读取失败：db unavailable/)).toBeTruthy();
-    expect(within(linksCard).getByText(/关联任务读取失败：db unavailable/)).toBeTruthy();
-    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
-    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
-    expect(within(itemsCard).getByRole("button", { name: "重试" })).toBeTruthy();
-    expect(within(linksCard).getByRole("button", { name: "重试" })).toBeTruthy();
+    expect(within(agentCard).getByText(/关联任务读取失败：db unavailable/)).toBeTruthy();
+    expect(within(itemsCard).queryByText(/还没有开发事项/)).toBeNull();
+    expect(within(agentCard).queryByText(/还没有关联任务/)).toBeNull();
   });
 
   it("开发概览错误态重试复用 context.reload 并恢复真实数据", async () => {
@@ -1003,17 +1003,23 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       });
     };
 
-    fireEvent.click(within(screen.getByLabelText("开发事项")).getByRole("button", { name: "重试" }));
+    fireEvent.click(
+      within(
+        screen
+          .getByText(/项目数据读取失败：db unavailable/)
+          .closest(".d1-note") as HTMLElement,
+      ).getByRole("button", { name: "重试" }),
+    );
 
     await waitFor(() => expect(reloadApi.calls).toBe(1));
     await waitFor(() => {
-      expect(within(screen.getByLabelText("开发事项")).getByText("第一章推进")).toBeTruthy();
-      expect(within(screen.getByLabelText("关联任务")).getByText("写作任务")).toBeTruthy();
+      expect(within(screen.getByLabelText("最近开发事项")).getByText("第一章推进")).toBeTruthy();
     });
-    expect(within(screen.getByLabelText("开发事项")).queryByText(/读取失败/)).toBeNull();
+    expect(screen.queryByText(/开发事项读取失败/)).toBeNull();
+    expect(screen.queryByText(/关联任务读取失败/)).toBeNull();
   });
 
-  it("开发概览刷新失败但保留旧数据时明确标记上次成功数据", async () => {
+  it("开发概览刷新失败但保留旧数据时保留内容，不翻成空态", async () => {
     renderPanel({
       kind: "development",
       context: { status: "ready", error: null, items: [item], links: [link] },
@@ -1028,18 +1034,15 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       });
     });
 
-    const itemsCard = screen.getByLabelText("开发事项");
-    const linksCard = screen.getByLabelText("关联任务");
-    expect(within(itemsCard).getByText(/上次成功数据；本次刷新失败：refresh failed/)).toBeTruthy();
+    const itemsCard = screen.getByLabelText("最近开发事项");
     expect(within(itemsCard).getByText("第一章推进")).toBeTruthy();
-    expect(within(itemsCard).queryByText("暂无事项")).toBeNull();
-    expect(within(itemsCard).getByText("上次成功 1 项")).toBeTruthy();
-    expect(within(linksCard).getByText(/上次成功数据；本次刷新失败：refresh failed/)).toBeTruthy();
-    expect(within(linksCard).getByText("写作任务")).toBeTruthy();
-    expect(within(linksCard).queryByText("暂无关联任务")).toBeNull();
-    expect(within(linksCard).getByText("上次成功 1 个")).toBeTruthy();
+    expect(within(itemsCard).queryByText(/开发事项读取失败/)).toBeNull();
+    expect(within(itemsCard).queryByText(/还没有开发事项/)).toBeNull();
+    expect(screen.getByLabelText("Agent 接续")).toBeTruthy();
+    expect(screen.queryByText(/还没有关联任务/)).toBeNull();
     const stats = screen.getByLabelText("开发统计");
     expect(within(stats).getAllByText("—")).toHaveLength(4);
+    expect(screen.getByText(/项目数据读取失败：refresh failed/)).toBeTruthy();
   });
 
   it("开发概览 ready 且集合确实为空时仍显示真实空态", async () => {
@@ -1048,8 +1051,8 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       context: { status: "ready", error: null, items: [], links: [] },
     });
     await screen.findByLabelText("开发统计");
-    expect(within(screen.getByLabelText("开发事项")).getByText("暂无事项")).toBeTruthy();
-    expect(within(screen.getByLabelText("关联任务")).getByText("暂无关联任务")).toBeTruthy();
+    expect(within(screen.getByLabelText("最近开发事项")).getByText(/还没有开发事项/)).toBeTruthy();
+    expect(within(screen.getByLabelText("Agent 接续")).getByText(/还没有关联任务/)).toBeTruthy();
   });
 
   it("开发概览 ready 空项目显示真实 0 与开发事项引导", async () => {
@@ -1059,7 +1062,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     });
     const stats = await screen.findByLabelText("开发统计");
     expect(within(stats).getAllByText("0")).toHaveLength(4);
-    expect(screen.getByText(/暂无开发事项；可在「开发事项」中新建/)).toBeTruthy();
+    expect(screen.getByText(/可在「开发事项」继续新建/)).toBeTruthy();
   });
 
   it("开发事项空态使用开发文案，不落到写作分支", async () => {
@@ -1068,8 +1071,8 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       layout: devLayout("items"),
       context: { status: "ready", items: [], links: [] },
     });
-    expect(await screen.findByText(/还没有开发事项/)).toBeTruthy();
-    expect(screen.getByText(/快速添加开发事项/)).toBeTruthy();
+    expect((await screen.findAllByText(/本轮筛选下没有事项/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /新建事项/ }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByText(/写作事项/)).toBeNull();
     expect(screen.queryByText(/还没有写作事项/)).toBeNull();
   });
@@ -1091,9 +1094,12 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
       layout: devLayout("items"),
     });
     expect(await screen.findByText(/该项目已归档，事项、任务关联和项目信息只读/)).toBeTruthy();
-    expect((screen.getByLabelText("事项标题") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("阶段") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: /添加/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /新建事项/ }) as HTMLButtonElement).disabled).toBe(true);
+    const addButtons = screen.getAllByRole("button", { name: /添加事项/ }) as HTMLButtonElement[];
+    expect(addButtons.length).toBeGreaterThan(0);
+    for (const button of addButtons) expect(button.disabled).toBe(true);
+    // 看板卡只负责打开详情；状态切换与删除在列表视图的按钮上，切过去验禁用。
+    fireEvent.click(screen.getByRole("button", { name: "列表" }));
     expect(
       (screen.getByRole("button", { name: /切换「第一章推进」状态/ }) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -1136,7 +1142,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect((screen.getByRole("button", { name: "恢复为进行中" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("项目设置 DOM 顺序为 信息 → 能力 → 资源 → 管理，CSS 不再用 order 重排", async () => {
+  it("项目设置两列内的 DOM 顺序与原型一致，CSS 不再用 order 重排", async () => {
     renderPanel({
       kind: "development",
       layout: devLayout("settings"),
@@ -1144,11 +1150,21 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect(await screen.findByText(/资源与开发流程的协同/)).toBeTruthy();
     const settings = document.querySelector(".ws-settings");
     expect(settings).not.toBeNull();
-    const children = Array.from(settings!.children);
-    expect(children[0].className).toContain("ws-settings-info");
-    expect(children[1].className).toContain("ws-settings-cap");
-    expect(children[2].getAttribute("data-testid")).toBe("resources-stub");
-    expect(children[3].className).toContain("ws-settings-danger");
+    const columns = Array.from(settings!.children);
+    expect(columns).toHaveLength(2);
+
+    const left = Array.from(columns[0].children);
+    expect(left[0].className).toContain("ws-settings-info");
+    expect(left[1].className).toContain("ws-settings-cap");
+    expect(left[2].className).toContain("ws-settings-members");
+
+    const right = Array.from(columns[1].children);
+    expect(right[0].className).toContain("ws-settings-repos");
+    expect(right[1].className).toContain("ws-settings-workspace");
+    expect(right[2].className).toContain("ws-settings-security");
+    expect(right[3].getAttribute("data-testid")).toBe("resources-stub");
+    expect(right[4].className).toContain("ws-settings-danger");
+
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);
   });

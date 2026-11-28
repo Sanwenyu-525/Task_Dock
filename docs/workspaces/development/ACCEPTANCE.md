@@ -424,6 +424,6 @@ hex/rgba 硬编码颜色，也不得为 `html[data-theme|data-material|data-pres
 - `npx tsc --noEmit`：本轮四个文件 0 报错（全局仍被他人 novel 改动阻塞）。
 - `npx vitest run src/workbench/creative/development/development.test.tsx`：41/41。
 - `npx vite build ✓ 20.38s`；`workbench-preview.html?dev=1&module=settings|links` 浅/深截图复核（`tmp/acceptance/dev-workspace-prototypes/shots-split/{wb-settings-light,wb-settings-dark,wb-links-light}.png`）。拆分中曾因重复的 `.ws-settings` 包裹导致两列塌缩，已修正并复验。
-- `ProjectWorkspacePanel.nav.test.tsx` 本轮 34/44：10 个失败都在「开发工作空间（D1）」段，且该测试文件在共享工作区里有他人未提交改动（小说导航收敛）。失败断言仍指向 e7e9001 之前的旧 DOM（如 `getByLabelText("开发事项")`、`.ws-settings` 直接子节点）。基线对照：把父面板换回 HEAD 版跑同一 describe 仍是 10 失败 / 3 通过，可确认与本轮拆分无关；本轮未改该测试文件，留给该测试负责人更新。
+- `ProjectWorkspacePanel.nav.test.tsx` 更新前 34/44：10 个失败都在「开发工作空间（D1）」段，且该测试文件在共享工作区里有他人未提交改动（小说导航收敛）。失败断言仍指向 e7e9001 之前的旧 DOM（如 `getByLabelText("开发事项")`、`.ws-settings` 直接子节点）。基线对照：把父面板换回 HEAD 版跑同一 describe 仍是 10 失败 / 3 通过，可确认与拆分无关。随后按现状更新 D1 段：概览改查「最近开发事项 / Agent 接续」卡、事项空态改用看板泳道文案、归档用例切列表视图验状态/删除禁用、设置改查两列内部顺序；同时补齐概览在 error 且无缓存时的事项/关联失败文案（未知不退化成空态）。更新后 `ProjectWorkspacePanel.nav.test.tsx` 44/44（含他人未提交的小说导航改动一起跑）、`development.test.tsx` 41/41。
 
 **未覆盖**：真机 `tauri dev`、320–400 窄窗、另一套视觉预设/材质、DPI。
