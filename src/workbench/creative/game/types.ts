@@ -987,6 +987,258 @@ export interface GameReleaseRefInput {
   note?: string;
 }
 
+/** W6：交接状态由回执/核验派生并固化；reported 不等于 verified。 */
+export type GameHandoffStatus =
+  | "ready"
+  | "delivered"
+  | "verified"
+  | "rejected"
+  | "cancelled";
+
+export type GameDeliveryResult = "completed" | "partial" | "blocked" | "failed";
+export type GameDeliveryVerificationOutcome = "verified" | "rejected";
+
+export interface GameHandoffAuthorizedRef {
+  linkId: string;
+  assetId: string;
+  kind: string;
+  name: string;
+  role: string;
+  relativePath: string;
+  note: string;
+}
+
+export interface GameHandoffContextSnapshot {
+  generatedAt: string;
+  generator: string;
+  trust: {
+    handoff: string;
+    agentReport: string;
+    verification: string;
+  };
+  project: { projectId: string; facts: Record<string, unknown> };
+  object: {
+    objectId: string;
+    objectType: string;
+    name: string;
+    revision: number;
+    lifecycleStatus: string;
+    summary: string;
+    parent: unknown;
+  };
+  task: {
+    itemId: string;
+    title: string;
+    status: string;
+    stage: string;
+  };
+  designVersion: {
+    designVersionId: string | null;
+    versionNo: number | null;
+    status: string;
+    summary?: string;
+    contentHash?: string;
+  } | null;
+  authorizedRefs: GameHandoffAuthorizedRef[];
+  relations: Array<Record<string, unknown>>;
+  counts: {
+    relations: number;
+    returnedRelations: number;
+    activeTestCases: number;
+    implementationRefs: number;
+  };
+  truncated: { relations: boolean; notes: string[] };
+  constraints: Record<string, boolean>;
+}
+
+export interface GameHandoff {
+  id: string;
+  projectId: string;
+  objectId: string;
+  objectName: string;
+  objectType: string;
+  objectRevision: number;
+  objectCurrentRevision: number;
+  objectArchived: boolean;
+  objectRevisionStale: boolean;
+  designVersionId: string | null;
+  designVersionNo: number | null;
+  taskItemId: string | null;
+  taskTitle: string | null;
+  taskItemExists: boolean;
+  targetAgentId: string;
+  status: GameHandoffStatus;
+  summary: string;
+  goals: string[];
+  nonGoals: string[];
+  allowedScope: string[];
+  authorizedRefs: GameHandoffAuthorizedRef[];
+  acceptanceCriteria: string[];
+  forbiddenActions: string[];
+  contextBudget: number;
+  contextSnapshot: GameHandoffContextSnapshot;
+  requestId: string;
+  createdBy: string;
+  revision: number;
+  cancelledAt: string | null;
+  cancelReason: string;
+  createdAt: string;
+  updatedAt: string;
+  reportCount: number;
+  latestReportId: string | null;
+  latestReportResult: GameDeliveryResult | null;
+  latestVerificationOutcome: GameDeliveryVerificationOutcome | null;
+}
+
+export interface GameDeliveryReport {
+  id: string;
+  projectId: string;
+  handoffId: string;
+  objectId: string;
+  baseObjectRevision: number;
+  designVersionId: string | null;
+  result: GameDeliveryResult;
+  summary: string;
+  completedItems: string[];
+  changedFiles: string[];
+  commitRefs: string[];
+  testCommands: string[];
+  testResults: string[];
+  evidence: string[];
+  unverifiedScope: string;
+  deviations: string;
+  risks: string;
+  rollbackPlan: string;
+  submittedBy: string;
+  source: "reported" | "observed";
+  requestId: string;
+  createdAt: string;
+  verificationId: string | null;
+  verificationOutcome: GameDeliveryVerificationOutcome | null;
+  verificationNote: string | null;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+}
+
+export interface GameDeliveryVerification {
+  id: string;
+  projectId: string;
+  reportId: string;
+  handoffId: string;
+  outcome: GameDeliveryVerificationOutcome;
+  note: string;
+  verifiedBy: string;
+  requestId: string;
+  createdAt: string;
+}
+
+export interface GameHandoffOverview {
+  handoffs: GameHandoff[];
+  reports: GameDeliveryReport[];
+  verifications: GameDeliveryVerification[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface GameHandoffCreateInput {
+  projectId: string;
+  objectId: string;
+  /** 对象详情当前依据的 revision；后端复核过期即冲突。 */
+  objectRevision: number;
+  taskItemId: string;
+  designVersionId?: string | null;
+  targetAgentId?: string | null;
+  summary: string;
+  goals?: string[];
+  nonGoals?: string[];
+  allowedScope?: string[];
+  authorizedRefIds?: string[];
+  acceptanceCriteria: string[];
+  forbiddenActions?: string[];
+  contextBudget?: number | null;
+  requestId: string;
+  createdBy?: string | null;
+}
+
+export interface GameHandoffCancelInput {
+  projectId: string;
+  handoffId: string;
+  expectedRevision: number;
+  reason: string;
+}
+
+export interface GameDeliveryCreateInput {
+  projectId: string;
+  handoffId: string;
+  expectedHandoffRevision: number;
+  result: GameDeliveryResult;
+  summary: string;
+  completedItems?: string[];
+  changedFiles?: string[];
+  commitRefs?: string[];
+  testCommands?: string[];
+  testResults?: string[];
+  evidence?: string[];
+  unverifiedScope?: string;
+  deviations?: string;
+  risks?: string;
+  rollbackPlan?: string;
+  submittedBy: string;
+  requestId: string;
+}
+
+export interface GameDeliveryVerifyInput {
+  projectId: string;
+  reportId: string;
+  expectedHandoffRevision: number;
+  outcome: GameDeliveryVerificationOutcome;
+  note: string;
+  verifiedBy: string;
+  requestId: string;
+}
+
+export const GAME_HANDOFF_STATUSES: ReadonlyArray<{
+  value: GameHandoffStatus;
+  label: string;
+}> = [
+  { value: "ready", label: "待接手" },
+  { value: "delivered", label: "待核验" },
+  { value: "verified", label: "已核验通过" },
+  { value: "rejected", label: "核验未通过" },
+  { value: "cancelled", label: "已取消" },
+];
+
+export const GAME_DELIVERY_RESULTS: ReadonlyArray<{
+  value: GameDeliveryResult;
+  label: string;
+}> = [
+  { value: "completed", label: "完成" },
+  { value: "partial", label: "部分完成" },
+  { value: "blocked", label: "受阻" },
+  { value: "failed", label: "失败" },
+];
+
+export const GAME_DELIVERY_VERIFICATION_OUTCOMES: ReadonlyArray<{
+  value: GameDeliveryVerificationOutcome;
+  label: string;
+}> = [
+  { value: "verified", label: "核验通过" },
+  { value: "rejected", label: "退回返工" },
+];
+
+export function gameHandoffStatusLabel(value: string): string {
+  return GAME_HANDOFF_STATUSES.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameDeliveryResultLabel(value: string): string {
+  return GAME_DELIVERY_RESULTS.find((s) => s.value === value)?.label ?? value;
+}
+
+export function gameDeliveryVerificationOutcomeLabel(value: string): string {
+  return GAME_DELIVERY_VERIFICATION_OUTCOMES.find((s) => s.value === value)?.label ?? value;
+}
+
 export const GAME_ACCEPTANCE_GATE_STATUSES: ReadonlyArray<{
   value: GameAcceptanceGateStatus;
   label: string;

@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
+use crate::commands::game_handoff::{
+    create_delivery_in_conn, get_delivery_report_in_conn, get_handoff_context_in_conn,
+    GameDeliveryCreateInput,
+};
 use crate::commands::game_workspace::{
     game_asset_get_in_conn, game_asset_list_page_in_conn, game_asset_save_in_conn,
     game_build_get_in_conn, game_build_list_page_in_conn, game_build_save_in_conn,
@@ -136,6 +140,29 @@ pub const OPERATIONS: &[DomainOperationDef] = &[
             Interface::Rest,
             Interface::File,
         ],
+        revision_required: false,
+        request_id_required: true,
+        max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
+    },
+    DomainOperationDef {
+        id: "game.handoff.get",
+        domain: DomainKind::Game,
+        access: OperationAccess::Read,
+        resource_kind: "game.handoff",
+        permission: Capability::HandoffsRead,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        revision_required: false,
+        request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "game.delivery.create",
+        domain: DomainKind::Game,
+        access: OperationAccess::Write,
+        resource_kind: "game.delivery",
+        permission: Capability::HandoffsWrite,
+        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
+        // 交接版本与对象 revision 由领域核心复核；通用 revision 字段不适用。
         revision_required: false,
         request_id_required: true,
         max_payload_bytes: Some(MAX_CREATE_PAYLOAD_BYTES),
@@ -448,6 +475,173 @@ fn validate_payload<T: Serialize>(input: &T) -> AppResult<()> {
         return Err(AppError::Validation("登记输入超过 16384 字节上限".into()));
     }
     Ok(())
+}
+
+pub fn get_handoff(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    handoff_id: &str,
+) -> AppResult<serde_json::Value> {
+    read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, false)?;
+        let handoff = get_handoff_context_in_conn(conn, &project, handoff_id)?;
+        resource_owner_scope(Ok(serde_json::to_value(handoff)?))
+    })
+}
+
+/// Agent 回执输入：身份、项目、requestId 由入口提供，不接受自报。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SubmitDeliveryInput {
+    pub handoff_id: String,
+    pub expected_handoff_revision: i64,
+    pub result: String,
+    pub summary: String,
+    #[serde(default)]
+    pub completed_items: Vec<String>,
+    #[serde(default)]
+    pub changed_files: Vec<String>,
+    #[serde(default)]
+    pub commit_refs: Vec<String>,
+    #[serde(default)]
+    pub test_commands: Vec<String>,
+    #[serde(default)]
+    pub test_results: Vec<String>,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+    #[serde(default)]
+    pub unverified_scope: String,
+    #[serde(default)]
+    pub deviations: String,
+    #[serde(default)]
+    pub risks: String,
+    #[serde(default)]
+    pub rollback_plan: String,
+}
+
+fn delivery_command_input(
+    project_id: &str,
+    principal: &Principal,
+    request_id: &str,
+    input: SubmitDeliveryInput,
+) -> GameDeliveryCreateInput {
+    GameDeliveryCreateInput {
+        project_id: project_id.to_string(),
+        handoff_id: input.handoff_id,
+        expected_handoff_revision: input.expected_handoff_revision,
+        result: input.result,
+        summary: input.summary,
+        completed_items: input.completed_items,
+        changed_files: input.changed_files,
+        commit_refs: input.commit_refs,
+        test_commands: input.test_commands,
+        test_results: input.test_results,
+        evidence: input.evidence,
+        unverified_scope: input.unverified_scope,
+        deviations: input.deviations,
+        risks: input.risks,
+        rollback_plan: input.rollback_plan,
+        submitted_by: if principal.agent_id.trim().is_empty() {
+            "local".to_string()
+        } else {
+            principal.agent_id.clone()
+        },
+        request_id: request_id.to_string(),
+    }
+}
+
+fn recover_delivery(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    id: &str,
+) -> AppResult<serde_json::Value> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let report = get_delivery_report_in_conn(conn, &project, id)?;
+    Ok(serde_json::to_value(report)?)
+}
+
+pub fn submit_delivery_with_request(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: SubmitDeliveryInput,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<serde_json::Value> {
+    let payload = serde_json::json!({"projectId": project_ref, "input": input});
+    super::idempotency::execute(
+        db,
+        principal,
+        "game.delivery.create",
+        project_ref,
+        request_id,
+        &payload,
+        guard,
+        |conn, kind, id| {
+            if kind != "game.delivery" {
+                return Err(resource_access_error());
+            }
+            recover_delivery(conn, principal, project_ref, id)
+        },
+        |conn, stacked| {
+            let project = resolve_authorized_project(
+                conn,
+                principal,
+                project_ref,
+                DomainKind::Game,
+                true,
+            )?;
+            let command = delivery_command_input(&project, principal, request_id, input);
+            validate_payload(&command)?;
+            let report = create_delivery_in_conn(conn, command)?;
+            stacked.record_operation(conn, "game.delivery", &report.id)?;
+            Ok(serde_json::to_value(report)?)
+        },
+    )
+}
+
+pub fn submit_delivery_with_guard(
+    db: &Db,
+    principal: &Principal,
+    project_ref: &str,
+    input: SubmitDeliveryInput,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<serde_json::Value> {
+    db.with_transaction(|conn| {
+        guard.check(conn)?;
+        let value = submit_delivery_in_conn(
+            conn,
+            principal,
+            project_ref,
+            input,
+            request_id,
+            guard,
+        )?;
+        guard.complete(conn)?;
+        Ok(value)
+    })
+}
+
+pub fn submit_delivery_in_conn(
+    conn: &Connection,
+    principal: &Principal,
+    project_ref: &str,
+    input: SubmitDeliveryInput,
+    request_id: &str,
+    guard: &dyn WriteGuard,
+) -> AppResult<serde_json::Value> {
+    let project =
+        resolve_authorized_project(conn, principal, project_ref, DomainKind::Game, true)?;
+    let command = delivery_command_input(&project, principal, request_id, input);
+    validate_payload(&command)?;
+    let report = create_delivery_in_conn(conn, command)?;
+    guard.record_operation(conn, "game.delivery", &report.id)?;
+    Ok(serde_json::to_value(report)?)
 }
 
 fn ensure_links(
@@ -941,6 +1135,7 @@ pub fn rebuild_committed(
             "game.asset.save" => "game_assets",
             "game.build.create" => "game_builds",
             "game.test.create" => "game_tests",
+            "game.delivery.create" => "game_delivery_reports",
             _ => return Err(AppError::Validation("不支持的游戏登记操作".into())),
         };
         let project: String = conn
@@ -963,6 +1158,9 @@ pub fn rebuild_committed(
             }
             "game.test.create" => {
                 recover_test(conn, principal, &project, resource_id).map(|row| serde_json::json!(row))
+            }
+            "game.delivery.create" => {
+                recover_delivery(conn, principal, &project, resource_id)
             }
             _ => unreachable!(),
         };
@@ -1717,5 +1915,109 @@ mod tests {
                 .total,
             0
         );
+    }
+
+    #[test]
+    fn handoff_context_and_delivery_are_agent_scoped_and_idempotent() {
+        use crate::commands::game_content::{game_content_save_impl, GameContentSaveInput};
+        use crate::commands::game_handoff::{
+            game_content_handoff_create_impl, GameHandoffCreateInput,
+        };
+        use crate::commands::project_workspace::workspace_item_save_impl;
+
+        let (db, principal) = setup();
+        let object = game_content_save_impl(
+            &db,
+            GameContentSaveInput {
+                project_id: "game-a".into(),
+                object_type: "mechanic".into(),
+                name: "Agent 交接对象".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let item = workspace_item_save_impl(
+            &db,
+            None,
+            "game-a".into(),
+            None,
+            "Agent 交接任务".into(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let handoff = game_content_handoff_create_impl(
+            &db,
+            GameHandoffCreateInput {
+                project_id: "game-a".into(),
+                object_id: object.id.clone(),
+                object_revision: object.revision,
+                task_item_id: item.id.clone(),
+                design_version_id: None,
+                target_agent_id: Some("game-dev".into()),
+                summary: "读取上下文并回执".into(),
+                goals: vec!["完成机制接入".into()],
+                non_goals: vec![],
+                allowed_scope: vec!["src/combat".into()],
+                authorized_ref_ids: vec![],
+                acceptance_criteria: vec!["可复跑".into()],
+                forbidden_actions: vec!["不得执行引擎".into()],
+                context_budget: Some(4000),
+                request_id: "agent-handoff-1".into(),
+                created_by: Some("local".into()),
+            },
+        )
+        .unwrap();
+
+        let context = get_handoff(&db, &principal, "game-a", &handoff.id).unwrap();
+        assert_eq!(context["status"], "ready");
+        assert_eq!(context["objectId"], object.id);
+        assert_eq!(context["taskItemId"], item.id);
+        assert_eq!(
+            context["contextSnapshot"]["constraints"]["noShell"],
+            true
+        );
+
+        let input = SubmitDeliveryInput {
+            handoff_id: handoff.id.clone(),
+            expected_handoff_revision: handoff.revision,
+            result: "completed".into(),
+            summary: "Agent 已完成".into(),
+            completed_items: vec!["机制接入".into()],
+            changed_files: vec!["src/combat/dodge.rs".into()],
+            commit_refs: vec!["abc1234".into()],
+            test_commands: vec!["cargo test dodge".into()],
+            test_results: vec!["12 passed".into()],
+            evidence: vec!["tmp/agent.log".into()],
+            unverified_scope: "无".into(),
+            deviations: String::new(),
+            risks: String::new(),
+            rollback_plan: "回滚 abc1234".into(),
+        };
+        let report = submit_delivery_with_request(
+            &db,
+            &principal,
+            "game-a",
+            input.clone(),
+            "agent-delivery-1",
+            &NoGuard,
+        )
+        .unwrap();
+        assert_eq!(report["source"], "reported");
+        let replay = submit_delivery_with_request(
+            &db,
+            &principal,
+            "game-a",
+            input,
+            "agent-delivery-1",
+            &NoGuard,
+        )
+        .unwrap();
+        assert_eq!(report["id"], replay["id"], "Agent 回执重放应幂等");
+        let context = get_handoff(&db, &principal, "game-a", &handoff.id).unwrap();
+        assert_eq!(context["status"], "delivered");
+        assert_eq!(context["revision"], 2);
     }
 }

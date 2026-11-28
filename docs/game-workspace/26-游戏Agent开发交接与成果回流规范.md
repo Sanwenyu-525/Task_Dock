@@ -1,6 +1,6 @@
 # 26 · 游戏 Agent 开发交接与成果回流规范
 
-> v2.1.0 | Proposed | M0 尚未提供对象级 Agent 写操作；本文不得被当成已注册接口。
+> v2.1.0 | **Accepted · v115 已实现（2026-11-28，W6）** | 决策见 [ADR-0022](../adr/0022-game-agent-handoff-and-delivery.md)。实现边界：不执行引擎/命令/任意文件，`reported` 回执必须经独立核验后才为 `verified`；真实引擎/CI 回执留 W7。
 
 ## 1. 基础原则
 
@@ -33,3 +33,22 @@ Agent 自述默认是 reported；可信执行器回执是 observed/verified 的�
 ## 7. 验收
 
 未授权写入、越权项目、过期 revision、重复 requestId、伪造执行回执、恶意文件内指令、缺失测试结果、归档项目均被正确处理。真实链路至少验证一次对象→公共任务→Agent 交接→成果→独立验收；无外部 Agent 时人工交接仍能走通。
+
+## 8. v115 实现状态（W6，2026-11-28）
+
+| 契约 | 实现 |
+|---|---|
+| `HandoffContext` | `game_handoffs` 固化对象 revision、批准设计（可缺失）、必填任务、授权引用 ID、目标/非目标、范围、禁止动作、验收标准、预算与只读 `context_snapshot_json` |
+| `DeliveryReport` | `game_delivery_reports` 只追加；`source` 当前固定 `reported`；`completed` 必须填未验证范围；测试命令/结果非空时逐条等长 |
+| 独立核验 | `game_delivery_verifications` 只追加；同一回执只能核验一次；核验人不能与提交人相同；`rejected` 后可在同一交接下新回执返工 |
+| 状态机 | `ready→delivered→verified/rejected`，`rejected→delivered`，`ready/delivered/rejected→cancelled`；`verified` 不可取消 |
+| 时效门禁 | 对象归档、对象 revision 前进、设计版本不再批准、交接 revision 过期、交接取消后，均拒绝回执/核验 |
+| 幂等 | 三表 `(project_id, request_id)` 唯一；并发令牌不进入内容指纹，同 requestId 可重放，内容变化 Conflict |
+| IPC | `game_content_handoff_overview`、`game_content_handoff_create`、`game_content_handoff_cancel`、`game_content_delivery_create`、`game_content_delivery_verify` |
+| Agent | `game.handoff.get`（HandoffsRead）、`game.delivery.create`（HandoffsWrite，强制 request_id，提交人由 Principal 注入）；MCP `taskdock_game_get_handoff` / `taskdock_game_create_delivery`；CLI `taskdock game handoff get` / `taskdock game delivery create` |
+| UI | 对象详情“验收与发布”后新增交接区：装配表单、历史状态、回执卡、独立核验表单、过期/归档只读；760px 单列仅 CSS 静态检查，WebView2 原生最小宽 960，未取得真实窄视口 |
+| 备份 | 规则 695/696/697，恢复顺序 handoffs→reports→verifications |
+
+**明确不做**：引擎/CI/Shell/任意文件执行；`source=observed` 或可信执行器；Agent 自核验；外部 Agent 运行平台。这些归 W7 专项 ADR 与安全评审。
+
+**验证**：`commands::game_handoff::tests` 6 passed；Agent 交接测试 1 passed；游戏线前端 58 passed；W6 完成后全项目 `npm run typecheck` 曾 exit 0，最后一次样式微调后定向 `tsconfig-w6.json` 复跑 exit 0（并行任务 novel 文件未完成时全项目 typecheck 可能失败，不归 W6）。真机与备份结果见 `tmp/acceptance/game-content-w6/evidence.md`。

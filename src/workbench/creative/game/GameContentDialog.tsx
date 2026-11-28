@@ -28,6 +28,7 @@ import Select from "../../../components/ui/Select";
 import GamePlaytestSection from "./GamePlaytestSection";
 import GameQualitySection from "./GameQualitySection";
 import GameAcceptanceSection from "./GameAcceptanceSection";
+import GameHandoffSection from "./GameHandoffSection";
 import "./game-content.css";
 import { errorMessage } from "../../../lib/errors";
 import type { WorkspaceItem } from "../../../lib/bridge";
@@ -2016,6 +2017,18 @@ export default function GameContentDialog({
     />
   ) : null;
 
+  const handoffSection = detail ? (
+    <GameHandoffSection
+      projectId={projectId}
+      objectId={detail.object.id}
+      objectName={detail.object.name}
+      objectRevision={detail.object.revision}
+      readonly={readonly || detail.object.lifecycleStatus === "archived"}
+      designVersions={designVersions}
+      items={items}
+    />
+  ) : null;
+
   const acceptanceSection = detail ? (
     <GameAcceptanceSection
       projectId={projectId}
@@ -2558,6 +2571,8 @@ export default function GameContentDialog({
       {qualitySection}
 
       {acceptanceSection}
+
+      {handoffSection}
 
       {playtestSection}
 

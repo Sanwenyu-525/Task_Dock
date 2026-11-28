@@ -268,6 +268,11 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "game_acceptance_blockers",
     "game_acceptance_waivers",
     "game_release_refs",
+    // 游戏内容 W6（v115）：交接包 → 成果回执 → 独立核验；按外键依赖顺序登记。
+    // 交接引用对象，回执引用交接与对象，核验引用回执与交接。
+    "game_handoffs",
+    "game_delivery_reports",
+    "game_delivery_verifications",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -1392,6 +1397,38 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "workspace_projects",
             "game_content_objects",
             "game_acceptance_decisions"
+        ],
+        true
+    ),
+    rule!(
+        "game_handoffs",
+        "core",
+        "all",
+        695,
+        &["workspace_projects", "game_content_objects"],
+        true
+    ),
+    rule!(
+        "game_delivery_reports",
+        "core",
+        "all",
+        696,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "game_handoffs"
+        ],
+        true
+    ),
+    rule!(
+        "game_delivery_verifications",
+        "core",
+        "all",
+        697,
+        &[
+            "workspace_projects",
+            "game_handoffs",
+            "game_delivery_reports"
         ],
         true
     ),

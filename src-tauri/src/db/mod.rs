@@ -2272,6 +2272,9 @@ CREATE INDEX idx_project_folders_project
     // 游戏内容 W5b（v114，2026-11-28）：对象级验收决定、阻断、豁免与发布引用。
     // 纯新增四表；决定保存完整门禁快照，发布引用外键绑定已批准决定。
     crate::commands::game_content::MIGRATION_114,
+    // 游戏内容 W6（v115，2026-11-28）：对象 Agent 交接、成果回执与独立核验。
+    // 纯新增三表；交接固化对象 revision/设计版本/授权引用/上下文快照，回执与核验只追加。
+    crate::commands::game_handoff::MIGRATION_115,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

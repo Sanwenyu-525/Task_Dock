@@ -4,15 +4,17 @@
 
 游戏 IPC 唯一包装层：`src/workbench/creative/game/ipc.ts`。所有调用经 `creativeInvoke`，组件禁止直接 `invoke()`。
 
-当前命令族：
-- `game_project_detect`
-- `game_project_facts_get` / `game_project_facts_save`
-- `game_asset_list` / `game_asset_save` / `game_asset_delete`
-- `game_build_list` / `game_build_save` / `game_build_delete`
-- `game_test_list` / `game_test_save` / `game_test_delete`
-- `game_overview_stats`
-- `workspace_item_list` / `workspace_item_save` / `workspace_item_delete`
-- `fs_open`（受控只读打开）
+当前命令族（按领域分组，实际注册以 `lib.rs` 与 `ipc.ts` 为准）：
+
+- 项目/台账：`game_project_detect`、`game_project_facts_get/save`、`game_asset_list/save/delete`、`game_build_list/save/delete`、`game_test_list/save/delete`、`game_overview_stats`
+- 内容对象 M0：`game_content_list/get/save/set_lifecycle`、`game_content_relation_list/create/delete`
+- 跨域关联与实现引用：`game_content_link_list/create/delete`、`game_content_implementation_list/create/delete/resolve/refresh/open`
+- 设计版本与影响：`game_content_design_version_list/create/approve/restore/compare`、`game_content_impact_analysis`
+- 试玩：`game_content_playtest_session_list/create`、`game_content_playtest_observation_create/status`
+- 对象用例与运行：`game_content_test_case_list/save`、`game_content_test_run_list/create`
+- 验收与发布（W5b）：`game_content_acceptance_overview`、`game_content_acceptance_decision_create`、`game_content_acceptance_blocker_save`、`game_content_acceptance_waiver_create`、`game_release_ref_create`
+- Agent 交接（W6）：`game_content_handoff_overview`、`game_content_handoff_create`、`game_content_handoff_cancel`、`game_content_delivery_create`、`game_content_delivery_verify`
+- 复用能力：`workspace_item_list/save/delete`、`fs_open`（受控只读打开）
 
 新增命令同步更新 Rust command、IPC wrapper、前端类型、注册入口、单测/集成测试、Agent 接入（如适用）、能力目录和本文档。
 
@@ -40,8 +42,10 @@
 | `game.test.list` | Read | 分页读取测试登记 |
 | `game.build.create` | Write | 创建构建登记 |
 | `game.test.create` | Write | 创建测试登记 |
+| `game.handoff.get` | Read | 读取对象交接详情与固化上下文（W6） |
+| `game.delivery.create` | Write | 追加 Agent 成果回执；强制 request_id，提交人由 Principal 注入（W6） |
 
-读取使用 ProjectsRead，写入使用 ProjectsWrite。写操作要求 request_id；更新有 revision 保护。文件导入仅对允许写操作开放。
+读取使用 ProjectsRead / HandoffsRead，写入使用 ProjectsWrite / HandoffsWrite。写操作要求 request_id；更新有 revision 保护。文件导入仅对允许写操作开放。核验 operation 未注册，必须由独立人工路径完成。
 
 ## 4. Agent 写入安全规则
 
@@ -93,8 +97,8 @@ interface GameBuildExecutor {
 
 必须支持白名单、超时、取消、重试、幂等、并发配额、输出限制、日志脱敏、产物校验和审计。
 
-## 8. v2.1 外部工具与 Agent 交接（Proposed）
+## 8. v2.1 外部工具与 Agent 交接（W6 部分已实现）
 
 - 工程实现引用（22）：typed locator + `list/link/unlink/resolve/open/refresh` 目标操作；`open` 只返回启动结果，不等于实现或构建成功。错误沿用现有协议（NOT_FOUND/FORBIDDEN/PROJECT_ARCHIVED/REVISION_CONFLICT/PATH_OUTSIDE_SCOPE/TARGET_MISSING/PROVIDER_UNAVAILABLE）。
-- Agent 交接（26）：`HandoffContext` 只含任务相关字段与一跳关系，附批准设计版本、授权工程引用、禁止操作、上下文预算；`DeliveryReport` 区分 reported 与 observed/verified，最终批准由人或既有审批策略形成。
-- 现有命令与 operation 清单不变；22/26 的新操作在注册、授权与测试前不得暴露。
+- Agent 交接（26）：`HandoffContext` 只含任务相关字段与一跳关系，附批准设计版本、授权工程引用、禁止操作、上下文预算；`DeliveryReport` 区分 reported 与 observed/verified，最终批准由人或既有审批策略形成。**v115 已注册** `game.handoff.get`（HandoffsRead）与 `game.delivery.create`（HandoffsWrite）；MCP `taskdock_game_get_handoff` / `taskdock_game_create_delivery`，CLI `taskdock game handoff get` / `taskdock game delivery create`。Agent 不能自核验，真实 `observed` 与引擎/CI 执行未开放。
+- 其余 22/26 新操作在注册、授权与测试前不得暴露；W7 才评估真实执行器回执。

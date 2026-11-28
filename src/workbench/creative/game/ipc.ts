@@ -47,6 +47,14 @@ import type {
   GameAcceptanceWaiverInput,
   GameReleaseRef,
   GameReleaseRefInput,
+  GameHandoffOverview,
+  GameHandoff,
+  GameHandoffCreateInput,
+  GameHandoffCancelInput,
+  GameDeliveryReport,
+  GameDeliveryCreateInput,
+  GameDeliveryVerification,
+  GameDeliveryVerifyInput,
   GameContentVerificationStatus,
   GameDetectionReport,
   GameOverviewStats,
@@ -607,6 +615,42 @@ export function gameContentAcceptanceWaiverCreate(input: GameAcceptanceWaiverInp
 
 export function gameReleaseRefCreate(input: GameReleaseRefInput) {
   return creativeInvoke<GameReleaseRef>("game_release_ref_create", { input });
+}
+
+// ── W6：对象 Agent 交接、回执与独立核验 ─────────────────────────────────
+
+export function gameContentHandoffOverview(input: {
+  projectId: string;
+  objectId: string;
+  limit?: number | null;
+  offset?: number | null;
+}) {
+  return creativeInvoke<GameHandoffOverview>("game_content_handoff_overview", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    limit: input.limit ?? null,
+    offset: input.offset ?? null,
+  });
+}
+
+export function gameContentHandoffCreate(input: GameHandoffCreateInput) {
+  return creativeInvoke<GameHandoff>("game_content_handoff_create", { input });
+}
+
+export function gameContentHandoffCancel(input: GameHandoffCancelInput) {
+  return creativeInvoke<GameHandoff>("game_content_handoff_cancel", { input });
+}
+
+export function gameContentDeliveryCreate(input: GameDeliveryCreateInput) {
+  return creativeInvoke<GameDeliveryReport>("game_content_delivery_create", {
+    input,
+  });
+}
+
+export function gameContentDeliveryVerify(input: GameDeliveryVerifyInput) {
+  return creativeInvoke<GameDeliveryVerification>("game_content_delivery_verify", {
+    input,
+  });
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────

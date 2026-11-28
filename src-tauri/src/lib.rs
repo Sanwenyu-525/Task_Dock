@@ -2266,6 +2266,12 @@ pub fn run() {
             commands::game_content::game_content_acceptance_blocker_save,
             commands::game_content::game_content_acceptance_waiver_create,
             commands::game_content::game_release_ref_create,
+            // 游戏内容对象 W6（v115）：Agent 交接 / 成果回执 / 独立核验
+            commands::game_handoff::game_content_handoff_overview,
+            commands::game_handoff::game_content_handoff_create,
+            commands::game_handoff::game_content_handoff_cancel,
+            commands::game_handoff::game_content_delivery_create,
+            commands::game_handoff::game_content_delivery_verify,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

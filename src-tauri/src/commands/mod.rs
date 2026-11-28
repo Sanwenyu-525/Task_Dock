@@ -19,6 +19,7 @@ pub mod development_workspace;
 pub mod game_workspace;
 // 游戏内容对象（v101，M0）：注册表 / 关系 / 三类扩展表，与 game_workspace 分文件避免热点冲突。
 pub mod game_content;
+pub mod game_handoff;
 pub mod general_workspace;
 pub mod novel_arcs_threads;
 pub mod novel_continuity;
