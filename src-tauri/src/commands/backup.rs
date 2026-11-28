@@ -182,6 +182,10 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // 幂等请求归属（v92）：project_id 是 ON DELETE CASCADE 外键，指向
     // workspace_projects，必须排在父表之后。
     "project_create_requests",
+    // 文件工作区目录注册表（v111）：用户级目录无外键；项目绑定挂在
+    // workspace_projects 之后，恢复时父行必须先存在。
+    "file_workspace_folders",
+    "project_folders",
     // 暂存架↔项目关联：`shelf_project_links.project_id` 是 NOT NULL + ON DELETE
     // CASCADE 外键，指向 workspace_projects，恢复时父行必须先存在。2026-11-17
     // 集成修复：原先排在 shelf 段（远早于本表），带 project 关联的备份会在恢复
@@ -786,6 +790,10 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     rule!("workspace_projects", "core", "all", 435, &[], true),
     // 幂等请求归属（v92）：随项目根一起备份/恢复，保证备份往返后创建重试仍幂等。
     rule!("project_create_requests", "core", "all", 436, &["workspace_projects"], true),
+    // 目录注册表（v111）：用户级目录与项目级绑定分表。
+    // file_workspace_folders 无外键，先恢复；project_folders 依赖 workspace_projects。
+    rule!("file_workspace_folders", "core", "all", 437, &[], true),
+    rule!("project_folders", "core", "all", 438, &["workspace_projects"], true),
     rule!(
         "workspace_instances",
         "core",

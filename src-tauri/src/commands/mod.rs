@@ -29,6 +29,7 @@ pub mod novel_workspace;
 pub mod dragdrop;
 pub mod duplicate_delete;
 pub mod file_workspace;
+pub mod file_workspace_folders;
 pub mod focus;
 pub mod global_search;
 pub mod hotkeys;

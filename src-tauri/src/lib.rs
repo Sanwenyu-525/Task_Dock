@@ -2021,6 +2021,14 @@ pub fn run() {
             commands::file_workspace::fs_show_properties,
             commands::file_workspace::fs_open_terminal,
             commands::file_workspace::fs_thumbnail,
+            // 目录注册表（v111）：用户级目录 / 项目级绑定分表，只存元数据。
+            commands::file_workspace_folders::file_workspace_folders_list,
+            commands::file_workspace_folders::file_workspace_folder_add,
+            commands::file_workspace_folders::file_workspace_folder_update,
+            commands::file_workspace_folders::file_workspace_folder_remove,
+            commands::file_workspace_folders::project_folders_list,
+            commands::file_workspace_folders::project_folder_bind,
+            commands::file_workspace_folders::project_folder_unbind,
             // 统一文件操作服务 + 回收站索引（v68）：批量任务、进度、取消与缓存查询
             commands::recycle::fs_copy_job_start,
             commands::recycle::fs_drag_out,

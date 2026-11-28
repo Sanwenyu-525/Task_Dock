@@ -2227,6 +2227,40 @@ CREATE INDEX idx_sec_audit_cat ON security_audit_log(category, created_at);
     // 游戏内容对象 W4b（v109，2026-11-27）：试玩会话 / 会话对象 / 观察记录。
     // 纯新增三表与复合外键索引；观察只追加，状态流转只改状态与说明。
     crate::commands::game_content::MIGRATION_109,
+    // 文件工作区目录注册表（v111，2026-11-27）：用户级目录与项目级绑定**分表**。
+    // - file_workspace_folders：跨项目存活，path 大小写不敏感唯一；
+    // - project_folders：项目删除级联清理；folder_id 只做软引用，不建外键；
+    // - 两表不共享行、不互相级联，只共享路径规范化。pinnedDirs/recentDirs 暂不迁移。
+    (
+        111,
+        r#"
+CREATE TABLE file_workspace_folders (
+  id TEXT PRIMARY KEY NOT NULL,
+  path TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  label TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'custom'
+    CHECK (role IN ('source','assets','documents','build','export','reference','cache','custom')),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_fw_folders_sort
+  ON file_workspace_folders(sort_order, created_at);
+
+CREATE TABLE project_folders (
+  project_id TEXT NOT NULL
+    REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  folder_id TEXT,
+  path TEXT NOT NULL COLLATE NOCASE,
+  role TEXT NOT NULL DEFAULT 'custom'
+    CHECK (role IN ('source','assets','documents','build','export','reference','cache','custom')),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, path)
+);
+CREATE INDEX idx_project_folders_project
+  ON project_folders(project_id, sort_order);
+"#,
+    ),
     // 小说 Phase 5（v112，2026-11-27）：连续性检查运行、Finding、证据与状态历史。
     // 为何在 v111 之后：文件工作区已占用 v111；若把小说迁移放在 111 之前，
     // 已升级到 v111 的库会跳过它。纯新增四表，规则只产生 Finding。
