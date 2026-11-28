@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeCss, diffCounts } from "./styles-guard.mjs";
+import { analyzeCss, analyzeTsxInline, diffCounts } from "./styles-guard.mjs";
 
 test("Token、0px、1px 边框都不计字面值", () => {
   const result = analyzeCss(`
@@ -87,4 +87,27 @@ test("棘轮比较只拦增加，允许减少", () => {
   assert.equal(violations.length, 1);
   assert.equal(violations[0].metric, "spacing");
   assert.equal(violations[0].delta, 1);
+});
+
+test("TSX 内联 hex：只计 style 对象字面量里写死的颜色", () => {
+  const source = `
+    const a = <div style={{ color: "#ff0000", background: "var(--surface, #fff)" }} />;
+    const b = <div style={{ color: \`hsl(\${hue} 58% 45%)\`, borderColor: node.color }} />;
+    const c = <div style={{ boxShadow: "0 0 0 1px #ABC" }} />;
+    const d = <div style={baseStyle} />;
+    const e = <meta themeColor="#00ff00" />;
+  `;
+  const result = analyzeTsxInline(source);
+  assert.equal(result.inlineHex, 2);
+});
+
+test("TSX 棘轮只拦新增，动态值减少也算通过", () => {
+  const before = analyzeTsxInline(`<div style={{ color: "#123456", background: "var(--bg)" }} />`);
+  const same = analyzeTsxInline(`<div style={{ color: "var(--text-primary)", background: "var(--bg)" }} />`);
+  assert.deepEqual(diffCounts(before, same, ["inlineHex"]), []);
+
+  const worse = analyzeTsxInline(`<div style={{ color: "#123456", borderColor: "#abcdef" }} />`);
+  const violations = diffCounts(before, worse, ["inlineHex"]);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].metric, "inlineHex");
 });

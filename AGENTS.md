@@ -161,7 +161,7 @@ Debug 不能证明正式性能、安装包、升级/卸载、签名/更新或生
   直接涉及窄形态时才兜底抽查，并在报告里标为可选项。详细断点规范见
   [ui-responsive-layout](docs/ui-responsive-layout.md)，与本条验收口径冲突时以本条为准。
 - 轮询/订阅不重复，隐藏/恢复不重复全量刷新，高频 IPC 合并/节流，取消/异常/超时后资源释放、状态正确。
-- 样式改动提交前跑 `npm run styles:guard`（以 HEAD 为基线，新增字面间距/字号/圆角、裸 z-index 或 `.btn` 覆写会阻断；确需新增先落 Token）。
+- 样式改动提交前跑 `npm run styles:guard`（以 HEAD 为基线，新增字面间距/字号/圆角、裸 z-index、`.btn` 覆写或 TSX 内联 hex 会阻断；确需新增先落 Token）。
 
 ### 6.1 前端 Skill 路由
 

@@ -352,7 +352,7 @@ head 尾部**——晚于入口静态导入的一切 CSS。同特异性下「晚
 
 ## 26. 样式字面值门禁（2026-11-28）
 
-Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以 **HEAD 提交内容**为基线、以 **暂存区内容**为待检对象，按文件统计五类偏离，任何一类比基线多即退出码 1：
+Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以 **HEAD 提交内容**为基线、以 **暂存区内容**为待检对象，按文件统计五类 CSS 偏离 + 一类 TSX 内联偏离，任何一类比基线多即退出码 1：
 
 | 指标 | 命中条件 |
 |---|---|
@@ -361,10 +361,11 @@ Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以
 | 圆角 | `border-radius`（含四角）的 px 字面值 |
 | 层级 | 非 0 的裸 `z-index`（应使用 `--z-content/sticky/drawer/modal/menu/dialog/toast`） |
 | 按钮 | 页面 CSS 里对 `.btn` 的覆写声明（`styles-components.css` 除外） |
+| 内联颜色 | TSX `style={{}}` 对象字面量里写死的 hex（`var(--x, #hex)` 兜底、`hsl(${hue})` 等动态值不计） |
 
-规则是单向的：变少通过，变多阻断；提交后新 HEAD 自动成为下一轮基线，不需要维护基线文件。自定义属性（`--wb-gap: 10px`）不计入，局部布局变量另由局部 Token 治理专项处理。
+CSS 与 TSX 都参与扫描（非测试 `.tsx`；`style={someVar}` 这类变量对象不解析）。规则是单向的：变少通过，变多阻断；提交后新 HEAD 自动成为下一轮基线，不需要维护基线文件。自定义属性（`--wb-gap: 10px`）不计入，局部布局变量另由局部 Token 治理专项处理。
 
-用法：`npm run styles:guard`（提交前）、`npm run styles:guard:all`（工作树全量审计）、`node scripts/styles-guard.mjs --files a.css --json`。新增文件按零字面值要求；确实需要新增字面值时，先用 Token 或先提交等量削减，不允许绕过。
+用法：`npm run styles:guard`（提交前）、`npm run styles:guard:all`（工作树全量审计）、`node scripts/styles-guard.mjs --files a.css --json`（也可传 `.tsx`）。新增文件按零字面值要求；确实需要新增字面值时，先用 Token 或先提交等量削减，不允许绕过。
 
 本轮已把 26 处 `z-index: 1` 收敛到 `--z-content`（值不变，只换命名）；剩余 42 处多为组件内局部层叠（-1/0/2/3…）或 boot splash 独立入口（该入口不加载 Token），按文件级棘轮冻结，不做跨层替换——改数值会改变堆叠顺序，必须按页面单独验收。
 
