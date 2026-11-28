@@ -53,10 +53,19 @@ test("守卫 --json 产出稳定结构且退出码 0", () => {
 
 test("守卫报告模式包含关键规则", () => {
   const out = run("node scripts/architecture/architecture-guard.mjs");
-  for (const id of ["LAYER-001", "ERROR-001", "DUP-001", "DOC-001"]) {
+  for (const id of ["LAYER-001", "ERROR-001", "DUP-001", "DOC-001", "UI-IMPORT-001"]) {
     assert.ok(out.includes(id), `报告缺少规则 ${id}`);
   }
   assert.ok(out.includes("不阻断构建"), "未声明报告模式");
+});
+
+test("UI-IMPORT-001 能单独运行并识别公共组件绕过出口", () => {
+  const out = run("node scripts/architecture/architecture-guard.mjs --json --rule UI-IMPORT-001");
+  const data = JSON.parse(out);
+  assert.equal(data.results.length, 1, "应只返回 UI-IMPORT-001");
+  assert.equal(data.results[0].rule, "UI-IMPORT-001");
+  assert.ok(Array.isArray(data.results[0].violations), "缺少 violations");
+  assert.ok(data.results[0].violations.some((v) => v.detail.includes("components/ui/")), "未识别直接路径引用");
 });
 
 test("--rule 只跑指定规则", () => {

@@ -197,6 +197,33 @@ function runRule(rule, files, ctx) {
         }
       }
     }
+  } else if (rule.check === "ui-public-imports") {
+    // 公共组件只从 src/components/ui/index.ts 引入；下列路径是刻意不走统一出口的私有入口：
+    // TooltipLayer/PointerMenu/AppIcon/CalendarGrid 由窗口/导航/内部基元按路径挂载，
+    // positioning/sectionNavKeyboard 是内部纯函数，CSS 是组件私有样式。
+    const UI_DIR = "src/components/ui";
+    const PRIVATE_ENTRY = new Set([
+      "TooltipLayer",
+      "PointerMenu",
+      "AppIcon",
+      "CalendarGrid",
+      "positioning",
+      "sectionNavKeyboard",
+    ]);
+    for (const f of scoped) {
+      const rel = relOf(f);
+      if (rel.startsWith(UI_DIR + "/")) continue;
+      for (const im of collectImports(readSource(f))) {
+        const resolved = resolveRelative(rel, im.spec);
+        if (!resolved || !resolved.startsWith(UI_DIR + "/")) continue;
+        const leaf = resolved.slice(UI_DIR.length + 1);
+        if (leaf === "index" || leaf.startsWith("index.") || /\.css$/.test(leaf)) continue;
+        const stem = leaf.replace(/\.(ts|tsx)$/, "");
+        const entry = stem.split("/")[0];
+        if (PRIVATE_ENTRY.has(entry)) continue;
+        V.push(violation(rule, rel, im.line, `绕过 ui/index.ts 直接引用 components/ui/${stem}: ${im.spec}`));
+      }
+    }
   } else if (rule.check === "circular-deps") {
     // 文件级保守环检测：只解析同目录相对 import，构建邻接表后找环
     const graph = new Map();

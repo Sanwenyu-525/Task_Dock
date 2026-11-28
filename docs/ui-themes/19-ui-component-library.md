@@ -269,6 +269,7 @@ flowchart TD
 ### 5.1 统一导出
 
 1. 新公共组件必须从 `src/components/ui/index.ts` 导出（具名或 default as），调用方只从 `../components/ui` 引入；**不允许页面跨目录直接引 `ui/内部文件`**。
+   - 2026-11-28 起由架构守卫 `UI-IMPORT-001`（report 模式）扫描；首次扫描发现 **152 处 / 104 个文件**直接路径引用（含 `../ui/...` 相对路径，不只是 `components/ui/...` 字面串），按文件批次迁移，存量清零前不升级 stage。
 2. 仅在「基元的使用者只有另一个基元」时才可不导出（如 `CalendarGrid` 只服务日期族）；`PointerMenu` / `AppIcon` / `TooltipLayer` 属于历史现状，新代码优先走统一出口，若必须按路径引入需在 PR 说明。
 3. 目录内文件名与组件名一致；同族组件放同一文件（`Toggle.tsx`、`Dialog.tsx`）。
 
