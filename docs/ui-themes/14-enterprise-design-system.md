@@ -349,3 +349,19 @@ head 尾部**——晚于入口静态导入的一切 CSS。同特异性下「晚
 | 保险箱 | Token 对齐 | 未逐页重排 |
 
 迁移按第 21 节顺序执行；每页迁移是独立任务，需单独验收明暗两主题。
+
+## 26. 样式字面值门禁（2026-11-28）
+
+Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以 **HEAD 提交内容**为基线、以 **暂存区内容**为待检对象，按文件统计五类偏离，任何一类比基线多即退出码 1：
+
+| 指标 | 命中条件 |
+|---|---|
+| 间距 | `margin`/`padding`/`gap` 的 px 字面值（0px 不计） |
+| 字号 | `font-size` 的 px 字面值 |
+| 圆角 | `border-radius`（含四角）的 px 字面值 |
+| 层级 | 非 0 的裸 `z-index`（应使用 `--z-content/sticky/drawer/modal/menu/dialog/toast`） |
+| 按钮 | 页面 CSS 里对 `.btn` 的覆写声明（`styles-components.css` 除外） |
+
+规则是单向的：变少通过，变多阻断；提交后新 HEAD 自动成为下一轮基线，不需要维护基线文件。自定义属性（`--wb-gap: 10px`）不计入，局部布局变量另由局部 Token 治理专项处理。
+
+用法：`npm run styles:guard`（提交前）、`npm run styles:guard:all`（工作树全量审计）、`node scripts/styles-guard.mjs --files a.css --json`。新增文件按零字面值要求；确实需要新增字面值时，先用 Token 或先提交等量削减，不允许绕过。

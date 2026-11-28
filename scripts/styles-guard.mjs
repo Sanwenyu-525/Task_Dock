@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+//! 样式字面值棘轮门禁：只允许「比 HEAD 更少」，不允许新增绕过 Token 的写法。
+//!
+//! 背景：2026-11 的两轮批量替换把 7774 处字面值换成语义 Token，但没有任何
+//! 机械约束阻止新代码继续写 `padding: 10px` / `font-size: 12px` / `z-index: 30`，
+//! 几个月后存量会重新长回来。这里以 **HEAD 提交内容**为基线、以 **暂存区内容**
+//! 为待检对象，按文件统计五类偏离的条数，任何一类变多就阻断提交：
+//!
+//!   spacing     margin/padding/gap 的 px 字面值（0px 不计）
+//!   fontSize    font-size 的 px 字面值
+//!   radius      border-radius（含四角）的 px 字面值
+//!   zIndex      非 0 的裸 z-index
+//!   btnOverride 页面 CSS 里对 `.btn` 的覆写声明（全局组件文件不计）
+//!
+//! 自定义属性（`--x: 10px`）不计入：局部布局变量是合法用法，另由「局部 Token
+//! 治理」专项处理；本门禁只拦直接写在声明里的字面值。
+//!
+//! 用法：
+//!   node scripts/styles-guard.mjs                      # 检查暂存区 CSS（默认）
+//!   node scripts/styles-guard.mjs --all                # 检查工作树全部 CSS（审计用）
+//!   node scripts/styles-guard.mjs --files a.css,b.css  # 指定文件
+//!   node scripts/styles-guard.mjs --base origin/main   # 换基线
+//!   node scripts/styles-guard.mjs --json
+//!
+//! 退出码：0 通过/无改动；1 命中新增；2 Git 或解析失败。
+//!
+//! 说明：postcss 由 Vite 工具链提供（vite 直接依赖），此处不额外声明依赖。
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import postcss from "postcss";
+
+const MAX_BUFFER = 64 * 1024 * 1024;
+
+/** 五类指标；顺序即输出顺序。 */
+export const METRICS = ["spacing", "fontSize", "radius", "zIndex", "btnOverride"];
+
+export const METRIC_LABELS = {
+  spacing: "间距字面值",
+  fontSize: "字号字面值",
+  radius: "圆角字面值",
+  zIndex: "裸 z-index",
+  btnOverride: ".btn 覆写",
+};
+
+/** 全局组件文件：`.btn` 的定义在这里是合法的，不计覆写。 */
+const GLOBAL_COMPONENT_FILE = /(^|[\\/])styles-components\.css$/;
+
+const SPACING_PROPS = /^(margin|padding)(-(top|right|bottom|left))?$|^(row-)?gap$|^column-gap$/;
+const RADIUS_PROPS = /^border-radius$|^border-(top|bottom)-(left|right)-radius$/;
+
+function hasNonZeroPx(value) {
+  const matches = value.match(/-?\d*\.?\d+px/g);
+  if (!matches) return false;
+  return matches.some((token) => Number.parseFloat(token) !== 0);
+}
+
+function isBtnOverride(decl) {
+  let node = decl.parent;
+  while (node) {
+    if (node.type === "rule" && node.selector && /\.btn(?![\w-])/.test(node.selector)) return true;
+    node = node.parent;
+  }
+  return false;
+}
+
+/**
+ * 统计一份 CSS 的五类偏离条数。
+ * @param {string} source CSS 文本
+ * @param {{ file?: string, skipBtnOverride?: boolean }} [options]
+ * @returns {{ spacing:number, fontSize:number, radius:number, zIndex:number, btnOverride:number, samples: Record<string,string[]> }}
+ */
+export function analyzeCss(source, options = {}) {
+  const { file = "", skipBtnOverride = false } = options;
+  const root = postcss.parse(source, { from: file || undefined });
+  const counts = { spacing: 0, fontSize: 0, radius: 0, zIndex: 0, btnOverride: 0 };
+  /** @type {Record<string, string[]>} */
+  const samples = { spacing: [], fontSize: [], radius: [], zIndex: [], btnOverride: [] };
+
+  const record = (metric, decl, prop) => {
+    counts[metric] += 1;
+    if (samples[metric].length < 4) {
+      const line = decl.source?.start?.line ?? 0;
+      samples[metric].push(`${line ? `L${line} ` : ""}${prop}: ${decl.value.trim()}`);
+    }
+  };
+
+  root.walkDecls((decl) => {
+    const prop = decl.prop.toLowerCase().trim();
+    if (prop.startsWith("--")) return;
+
+    if (SPACING_PROPS.test(prop) && hasNonZeroPx(decl.value)) record("spacing", decl, prop);
+    else if (prop === "font-size" && hasNonZeroPx(decl.value)) record("fontSize", decl, prop);
+    else if (RADIUS_PROPS.test(prop) && hasNonZeroPx(decl.value)) record("radius", decl, prop);
+    else if (prop === "z-index" && /^-?\d+$/.test(decl.value.trim()) && Number(decl.value.trim()) !== 0) {
+      record("zIndex", decl, prop);
+    }
+
+    if (!skipBtnOverride && !GLOBAL_COMPONENT_FILE.test(file) && isBtnOverride(decl)) {
+      record("btnOverride", decl, prop);
+    }
+  });
+
+  return { ...counts, samples };
+}
+
+/**
+ * 比较基线与待检计数，返回每类增加的指标。
+ * @param {ReturnType<typeof analyzeCss>} before
+ * @param {ReturnType<typeof analyzeCss>} after
+ */
+export function diffCounts(before, after) {
+  const violations = [];
+  for (const metric of METRICS) {
+    const delta = after[metric] - before[metric];
+    if (delta > 0) {
+      violations.push({ metric, before: before[metric], after: after[metric], delta });
+    }
+  }
+  return violations;
+}
+
+function git(args) {
+  return execFileSync("git", args, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    maxBuffer: MAX_BUFFER,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function readFromGit(ref, file) {
+  try {
+    return git(["show", `${ref}:${file}`]);
+  } catch {
+    return null;
+  }
+}
+
+function readFromIndex(file) {
+  return git(["show", `:${file}`]);
+}
+
+function listStagedCss() {
+  const out = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR", "--", "src/**/*.css"]);
+  return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
+function listAllCss() {
+  const out = git(["ls-files", "-c", "-o", "--exclude-standard", "--", "src/**/*.css"]);
+  return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
+function parseArgs(argv) {
+  const args = { mode: "staged", files: [], base: "HEAD", json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === "--all") args.mode = "all";
+    else if (token === "--staged") args.mode = "staged";
+    else if (token === "--files") {
+      args.mode = "files";
+      args.files = (argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean);
+    } else if (token === "--base") args.base = argv[++i] || args.base;
+    else if (token === "--json") args.json = true;
+    else if (token === "--help" || token === "-h") args.mode = "help";
+  }
+  return args;
+}
+
+const HELP = `样式字面值棘轮门禁
+
+  node scripts/styles-guard.mjs                 检查暂存区 CSS（默认，提交前用）
+  node scripts/styles-guard.mjs --all           检查工作树全部 CSS（审计用）
+  node scripts/styles-guard.mjs --files a.css,b.css
+  node scripts/styles-guard.mjs --base <ref>    指定基线（默认 HEAD）
+  node scripts/styles-guard.mjs --json
+
+规则：间距/字号/圆角的 px 字面值、非 0 裸 z-index、页面 .btn 覆写，
+任何一项比基线多即失败；变少通过。`;
+
+function main(argv) {
+  const args = parseArgs(argv);
+  if (args.mode === "help") {
+    process.stdout.write(`${HELP}\n`);
+    return 0;
+  }
+
+  let files = [];
+  try {
+    if (args.mode === "staged") files = listStagedCss();
+    else if (args.mode === "all") files = listAllCss();
+    else files = args.files;
+  } catch (error) {
+    process.stderr.write(`\n[styles-guard] 读取文件列表失败: ${error.message}\n`);
+    return 2;
+  }
+
+  if (!files.length) {
+    process.stdout.write("\n[styles-guard] 没有待检查的 CSS 改动，通过。\n");
+    return 0;
+  }
+
+  const results = [];
+  for (const file of files) {
+    let afterSource;
+    try {
+      afterSource = args.mode === "staged" ? readFromIndex(file) : readFileSync(resolve(file), "utf8");
+    } catch (error) {
+      process.stderr.write(`\n[styles-guard] 读取 ${file} 失败: ${error.message}\n`);
+      return 2;
+    }
+    const beforeSource = readFromGit(args.base, file);
+    if (beforeSource === null && args.mode !== "staged") {
+      // 工作树模式下新文件：基线视为空。
+    }
+
+    let after;
+    let before;
+    try {
+      after = analyzeCss(afterSource, { file });
+      before = beforeSource === null
+        ? analyzeCss("", { file })
+        : analyzeCss(beforeSource, { file });
+    } catch (error) {
+      process.stderr.write(`\n[styles-guard] 解析 ${file} 失败: ${error.message}\n`);
+      return 2;
+    }
+
+    const violations = diffCounts(before, after);
+    if (violations.length) results.push({ file, violations, samples: after.samples });
+  }
+
+  if (args.json) {
+    process.stdout.write(`${JSON.stringify({ base: args.base, mode: args.mode, files: files.length, results }, null, 2)}\n`);
+    return results.length ? 1 : 0;
+  }
+
+  if (!results.length) {
+    process.stdout.write(`\n[styles-guard] ${files.length} 个 CSS 文件：未新增字面值，通过。\n`);
+    return 0;
+  }
+
+  process.stdout.write(`\n[styles-guard] 发现 ${results.length} 个文件新增字面值（基线 ${args.base}）：\n`);
+  for (const result of results) {
+    process.stdout.write(`\n  ${result.file}\n`);
+    for (const v of result.violations) {
+      process.stdout.write(
+        `    ${METRIC_LABELS[v.metric]}：${v.before} → ${v.after}（+${v.delta}）\n`,
+      );
+      for (const sample of result.samples[v.metric] || []) {
+        process.stdout.write(`      · ${sample}\n`);
+      }
+    }
+  }
+  process.stdout.write(
+    "\n  改用 Token：间距 --space-*、字号 --font-size-*、圆角 --radius-*、层级 --z-*；\n" +
+      "  页面不要覆写 .btn（用 .btn + 尺寸修饰或改用 icon-btn）。\n",
+  );
+  return 1;
+}
+
+const invoked = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+if (invoked === import.meta.url) {
+  process.exitCode = main(process.argv.slice(2));
+}
