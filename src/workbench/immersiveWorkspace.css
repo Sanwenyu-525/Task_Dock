@@ -12,23 +12,38 @@
 /* ── 两列：专属侧栏 + 内容 ───────────────────────────────────────────── */
 .wb-project.wb-project-immersive {
   display: grid;
-  /* 侧栏宽度随内容区收缩：宽屏 224px，窄到放不下名称时逐级收窄，
-     但不小于图标轨（72px），避免把中央内容压成横向溢出。 */
-  grid-template-columns: clamp(72px, 24%, 224px) minmax(0, 1fr);
+  /* 侧栏宽度按可用宽度分档（2026-11-28 治理）：
+     沉浸态隐藏了全局导航，若继续用 24% 比例，1280 窗口下侧栏要吃掉 223px，
+     主内容只剩约 663px；改为 16% 且保留 72px 图标轨下限、224px 上限，
+     同一窗口下主内容可回到约 770px。百分比仍取「项目面板」宽度，
+     不写视口断点（容器宽度才是真实可用宽度）。 */
+  grid-template-columns: clamp(72px, 16%, 224px) minmax(0, 1fr);
   align-items: stretch;
   gap: var(--space-3);
   min-height: 0;
+  /* 沉浸态取消 `.wb-project` 的 1440px 阅读宽度封顶与居中：
+     该封顶是给 Global 模式（左侧仍有全局导航）准备的；沉浸态下外壳已隐藏
+     全局导航，1920 窗口实测面板被压到 1440px 并在 1616px 主列里居中，
+     左右各留 88px 无业务意义空白。沉浸态必须用满外壳给出的主列。 */
+  max-width: none;
+  margin-inline: 0;
 }
 
 /* 内容列：仍是纵向 flex（与 .ui-page-frame 原行为一致，不加 gap，避免
-   改变既有页头/导航/内容的间距）。同时作为页内容器查询的新容器：
-   侧栏占用宽度后，卡片网格按「内容列」而不是整块面板宽度折叠。 */
+   改变既有页头/导航/内容的间距）。 */
 .wb-project-main {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+}
+
+/* 主列才是页内容器查询的测量对象：项目面板宽度包含侧栏，若用它做断点，
+   1280 窗口的「内容区」会被判成 930px 而不是真实的 694px。
+   这里声明后，`@container ui-page` 在模块内部量到的是内容列宽度。
+   注意：本项目约定「声明 container-type 的元素不再写依赖自身宽度的规则」。 */
+.wb-project-main {
   container-type: inline-size;
   container-name: ui-page;
 }
@@ -49,6 +64,12 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
+  /* 侧栏自己作为宽度容器：收窄到放不下名称时由下面的 `@container ws-nav`
+     切图标轨。用外层 `ui-page` 查询是错的——那是「项目面板」宽度（含侧栏），
+     1280 窗口下永远 >560，图标轨规则实际上是死规则（2026-11-28 实测确认）。
+     侧栏宽度由父级 grid track 决定，声明 inline-size 容器不会产生自引用。 */
+  container-type: inline-size;
+  container-name: ws-nav;
 }
 
 .ws-nav-head {
@@ -182,10 +203,17 @@
   justify-content: flex-start;
 }
 
-/* 侧栏收窄到放不下名称时只留图标轨（名称视觉隐藏但保留 accessible name）。 */
-@container ui-page (max-width: 560px) {
+/* 侧栏收窄到放不下名称时只留图标轨（名称视觉隐藏但保留 accessible name）。
+   阈值 128px：1280 窗口实测侧栏 149px，常见 5–7 字模块名（72–84px）+ 图标
+   + 内边距仍放得下，此时不能提前收成图标轨；只有 800 窗口这类 121px 的档位
+   才会出现半截名称，才切换。 */
+@container ws-nav (max-width: 128px) {
   .ws-nav-head-label,
-  .ws-nav-text {
+  .ws-nav-text,
+  /* 未分组 Profile 走公共 SectionNavigation，标签类是 `.section-nav-text`；
+     旧规则只写了 `.ws-nav-text`（仅分组导航专用），导致通用工作空间在
+     121px 侧栏里仍强行显示文字、挤成半截（2026-11-28 实测）。 */
+  .ws-nav .section-nav-text {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -196,8 +224,11 @@
     white-space: nowrap;
   }
 
+  /* 纵向轨道的 `justify-content/padding` 由 `.section-nav[data-orientation="vertical"]`
+     （(0,3,0)）声明；这里必须带上同样的复合选择器，否则图标轨仍是左对齐 + 两侧留白。 */
   .ws-nav-group-btn,
-  .ws-nav .section-nav-item {
+  .ws-nav .section-nav-item,
+  .ws-nav .section-nav[data-orientation="vertical"] .section-nav-item {
     justify-content: center;
     padding-inline: 0;
   }

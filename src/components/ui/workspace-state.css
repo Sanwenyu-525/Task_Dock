@@ -1,0 +1,100 @@
+/*
+ * 工作空间状态块（WorkspaceState，2026-11-28）。
+ *
+ * 只做「状态语义 → 排版与色调」：颜色走语义 Token，间距走 --space-*，
+ * 不再复制一套图标圆/虚线框。块级用于页面或卡片内的空态/错误态，
+ * 行内用于工具栏、页头、详情槽位的一行提示。
+ */
+
+.ws-state {
+  min-width: 0;
+}
+
+.ws-state.ws-state--block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+}
+
+.ws-state.ws-state--inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) 0;
+  font-size: var(--font-size-caption);
+}
+
+.ws-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.ws-state__title {
+  color: var(--text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium, 600);
+  line-height: 1.5;
+}
+
+.ws-state.ws-state--inline .ws-state__title {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium, 600);
+}
+
+.ws-state__hint {
+  max-width: var(--ui-state-hint-measure, 46ch);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ws-state.ws-state--inline .ws-state__hint {
+  max-width: none;
+}
+
+.ws-state__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: var(--space-1);
+}
+
+.ws-state[data-tone="error"] .ws-state__title {
+  color: var(--color-danger);
+}
+
+.ws-state[data-tone="warn"] .ws-state__title {
+  color: var(--color-warning);
+}
+
+.ws-state[data-tone="info"] .ws-state__title {
+  color: var(--text-secondary);
+}
+
+.ws-state[data-tone="muted"] .ws-state__title {
+  color: var(--text-secondary);
+}
+
+/* 状态块内的徽标跟随状态色：只读/无权限靠文字表达，不单靠颜色。 */
+.ws-state__badge {
+  flex: 0 0 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-state {
+    transition: none;
+  }
+}
+

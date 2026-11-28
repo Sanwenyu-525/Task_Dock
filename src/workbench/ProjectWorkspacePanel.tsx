@@ -37,6 +37,7 @@ import type {
   CreativeNavigationTarget,
 } from "./creative/types";
 import SectionNavigation from "../components/ui/SectionNavigation";
+import { WorkspaceState } from "../components/ui";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
 import {
@@ -599,9 +600,15 @@ export default function ProjectWorkspacePanel({
     return (
       <section className="ws-overview ws-overview-novel" aria-label="小说工作空间概览">
         {project.rootPath && !project.rootExists && (
-          <div className="ws-state" data-tone="error">
-            工作目录不存在（登记仍保留，可在项目设置中重新指定）
-          </div>
+          // 工作目录丢失是「错误 + 旧登记仍在」，不是空数据：说明保留哪部分事实，
+          // 并指向项目设置里的重新指定入口，不提供无效按钮。
+          <WorkspaceState
+            kind="error"
+            density="inline"
+            title="工作目录不存在"
+            hint="项目登记仍保留，可在项目设置中重新指定路径"
+            testId="novel-overview-root-missing"
+          />
         )}
 
         {selectedId && (

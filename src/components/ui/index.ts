@@ -4,6 +4,11 @@
 export { default as Select, type SelectOption, type SelectProps } from "./Select";
 export { default as EmptyState, type EmptyStateProps } from "./EmptyState";
 export {
+  default as WorkspaceState,
+  type WorkspaceStateKind,
+  type WorkspaceStateProps,
+} from "./WorkspaceState";
+export {
   useRovingRadioGroup,
   radioTabIndex,
   type RovingRadioGroup,

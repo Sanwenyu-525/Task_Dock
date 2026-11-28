@@ -1,0 +1,92 @@
+//! 工作空间状态渲染统一入口（2026-11-28，UI 治理 02 §3）。
+//!
+//! 背景：小说与通用工作空间里的状态块大多是手写 `div.ws-state`，只有色调差异，
+//! 结果「搜索无结果」「初始无数据」「加载失败」都落到同一句「暂无内容」，
+//! 用户无法判断下一步该做什么。本组件把**状态语义**与视觉解耦：
+//! - `kind` 决定语义、角色与徽标，不决定业务文案；
+//! - 文案和动作由调用方传入（公共组件不持有领域状态、不调领域 IPC）；
+//! - 空数据 / 无结果 / 未接入 / 加载失败 / 只读互不复用同一文案。
+//!
+//! 与 `EmptyState` 的关系：页面级大空态继续用 `EmptyState`（同一套视觉）；
+//! 本组件补的是「状态分类 + 行内密度 + 语义徽标」，不新建第二套皮肤。
+
+import type { ReactNode } from "react";
+import "./workspace-state.css";
+
+export type WorkspaceStateKind =
+  | "no-data"
+  | "no-results"
+  | "no-selection"
+  | "loading"
+  | "refreshing"
+  | "error"
+  | "stale-error"
+  | "unavailable"
+  | "permission"
+  | "archived"
+  | "prerequisite";
+
+type Tone = "muted" | "warn" | "error" | "info";
+
+const KIND_META: Record<
+  WorkspaceStateKind,
+  { tone: Tone; badge?: string; role: "alert" | "status"; busy?: boolean }
+> = {
+  "no-data": { tone: "muted", role: "status" },
+  "no-results": { tone: "muted", role: "status" },
+  "no-selection": { tone: "muted", role: "status" },
+  loading: { tone: "muted", role: "status", busy: true },
+  refreshing: { tone: "info", role: "status", busy: true },
+  error: { tone: "error", role: "alert" },
+  "stale-error": { tone: "warn", role: "status" },
+  unavailable: { tone: "muted", role: "status", badge: "未接入" },
+  permission: { tone: "warn", role: "status", badge: "无权限" },
+  archived: { tone: "info", role: "status", badge: "只读" },
+  prerequisite: { tone: "warn", role: "status", badge: "缺少前置" },
+};
+
+export interface WorkspaceStateProps {
+  kind: WorkspaceStateKind;
+  /** 一句话说明「当前发生什么」。必填：禁止用「暂无内容」兜底所有状态。 */
+  title: string;
+  /** 为什么为空、缺少什么前置条件；刷新失败时说明展示的是旧数据。 */
+  hint?: ReactNode;
+  /** 一个主要下一步动作；没有可执行动作时不要传无效按钮。 */
+  action?: ReactNode;
+  /** 行内密度：工具栏 / 卡片内的单行提示；默认块级。 */
+  density?: "block" | "inline";
+  icon?: ReactNode;
+  className?: string;
+  testId?: string;
+}
+
+export default function WorkspaceState({
+  kind,
+  title,
+  hint,
+  action,
+  density = "block",
+  icon,
+  className,
+  testId,
+}: WorkspaceStateProps) {
+  const meta = KIND_META[kind];
+  const full = `ws-state ws-state--${density}${className ? ` ${className}` : ""}`;
+
+  return (
+    <div
+      className={full}
+      data-state={kind}
+      data-tone={meta.tone}
+      role={meta.role}
+      aria-busy={meta.busy || undefined}
+      data-testid={testId}
+    >
+      {meta.badge ? <span className="ws-badge ws-state__badge">{meta.badge}</span> : null}
+      {icon ? <span className="ws-state__icon" aria-hidden="true">{icon}</span> : null}
+      <span className="ws-state__title">{title}</span>
+      {hint ? <span className="ws-state__hint">{hint}</span> : null}
+      {action ? <span className="ws-state__action">{action}</span> : null}
+    </div>
+  );
+}

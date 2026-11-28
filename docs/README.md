@@ -57,7 +57,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
-| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)；v1.1 目标包已登记，Phase 0–5 已落地并通过 Dev 验收 |
+| 小说工作空间 | [工程文档索引](novel-workspace/00-总览与文档治理.md)；v1.1 目标包已登记，Phase 0–5 已落地并通过 Dev 验收；UI 与沉浸布局治理基线见 [ui-governance](novel-workspace/ui-governance/README.md) |
 | 游戏工作空间 | [工程文档索引](game-workspace/00-总览与文档索引.md)；内容对象、设计版本、试玩、用例/验收、W6 Agent 交接与 W7 准入边界（未实施） |
 | Personal Hub | [模块索引](personal-hub/README.md)与[架构基线](personal-hub/ARCHITECTURE_BASELINE_v1.0.md) |
 | Android 配对/同步/文件互传 | [移动端索引](mobile/README.md) + [移动端规范](../apps/mobile/AGENTS.md) |

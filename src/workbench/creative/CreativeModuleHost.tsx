@@ -8,6 +8,7 @@
 import type { CreativeModuleId, CreativeModuleProps } from "./types";
 import { CREATIVE_MODULE_PENDING_TEXT } from "./types";
 import { resolveCreativeModule } from "./moduleRegistry";
+import { WorkspaceState } from "../../components/ui";
 
 export interface CreativeModuleHostProps extends CreativeModuleProps {
   moduleId: CreativeModuleId;
@@ -17,10 +18,13 @@ export default function CreativeModuleHost({ moduleId, kind, ...rest }: Creative
   const Component = resolveCreativeModule(kind, moduleId);
   if (!Component) {
     return (
-      <div className="ws-state" data-tone="muted" role="status">
-        <span className="ws-badge">未接入</span>
-        <span>{CREATIVE_MODULE_PENDING_TEXT}</span>
-      </div>
+      // 「未接入」必须与「没有数据」区分：不渲染创建入口，也不伪装成空列表。
+      <WorkspaceState
+        kind="unavailable"
+        density="inline"
+        title={CREATIVE_MODULE_PENDING_TEXT}
+        testId={`creative-module-unavailable-${moduleId}`}
+      />
     );
   }
   return <Component {...rest} kind={kind} />;
