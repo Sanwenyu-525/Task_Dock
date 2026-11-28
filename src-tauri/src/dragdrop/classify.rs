@@ -200,15 +200,27 @@ pub fn classify(facts: &DragFacts) -> Classification {
         .or_else(|| facts.text.as_deref().and_then(single_url_in_text));
     // HTML 只解析一次：浏览器拖 <img> 时 uri-list 往往是无扩展名的 CDN 地址
     // （例如 ChatGPT 生成图 `files.oaiusercontent.com/file-…`），图片语义只在
-    // `<img src>` 里；但正文非空时仍按链接/文本处理，避免把选区里的图片误当成本体。
+    // `<img src>` 里；但**纯文本选区**非空时仍按正文处理，避免把选区里的图片
+    // 误当成本体。
     let html_extract = facts.html.as_deref().map(extract_html);
+    // 浏览器拖图片元素时通常没有 text/plain（或只有图片 URL）；拖选区时
+    // `text/plain` 会带用户选中的正文。HTML 里可能夹带容器的说明文字，不能只
+    // 凭 HTML 文本判断选区，否则 ChatGPT 图片会被降级成普通文本。
+    let has_plain_selection_text = facts
+        .text
+        .as_deref()
+        .map(|text| {
+            let trimmed = text.trim();
+            !trimmed.is_empty() && single_url_in_text(trimmed).is_none()
+        })
+        .unwrap_or(false);
     if let Some(url) = url_candidate {
         let is_image = looks_like_image_url(&url);
         // 带正文的 HTML 选区优先保留文本：即使 uri-list/文本本身是图片地址，
-        // 也不能把用户选中的文字吞掉。只有正文为空时，才把图片地址当本体。
+        // 也不能把用户选中的文字吞掉。只有纯文本没有正文时，才把图片地址当本体。
         if is_image {
             if let Some(extract) = html_extract.as_ref() {
-                if !extract.text.trim().is_empty() {
+                if !extract.text.trim().is_empty() && has_plain_selection_text {
                     return Classification::Html {
                         text: extract.text.clone(),
                         image_url: Some(url),
@@ -218,7 +230,14 @@ pub fn classify(facts: &DragFacts) -> Classification {
         }
         if !is_image {
             if let Some(extract) = html_extract.as_ref() {
-                if extract.text.trim().is_empty() {
+                // 只有 uri-list 指向的正是 HTML 里的图片时，才允许用图片语义
+                // 顶替无扩展名地址；uri-list 是别的链接（HTML 里另有 <a>）时，
+                // 仍然是用户拖的链接，不能换成预览图。
+                let html_image_matches_url =
+                    extract.image_url.as_deref() == Some(url.as_str());
+                if extract.text.trim().is_empty()
+                    || (html_image_matches_url && !has_plain_selection_text)
+                {
                     if let Some(img) = extract.image_url.clone() {
                         // 只有页面内存图（blob:/data:）时不能当成可下载的图片链接：
                         // 后端拿不到字节，前端也不该发起一次注定失败的下载。
@@ -251,6 +270,7 @@ pub fn classify(facts: &DragFacts) -> Classification {
     if let Some(extract) = html_extract {
         if !extract.text.trim().is_empty() || extract.image_url.is_some() {
             // HTML 里只有图片地址、没有正文：当成「图片链接」而不是空文本。
+            // 正文非空时仍保留 HTML，避免吞掉选区文本。
             if extract.text.trim().is_empty() {
                 if let Some(url) = extract.image_url.clone() {
                     if is_memory_only_url(&url) {
@@ -466,6 +486,33 @@ mod tests {
     }
 
     #[test]
+    fn chatgpt_图片元素夹带容器说明但无纯文本正文时仍按图片() {
+        // Chromium 拖图片元素时 text/html 可能带容器的说明文字，但没有
+        // text/plain 选区正文；不能仅凭 HTML 文本把 ChatGPT 图片降级成文本。
+        let f = DragFacts {
+            formats: vec![
+                "HTML Format".into(),
+                "text/uri-list".into(),
+                "text/plain".into(),
+            ],
+            html: Some(
+                r#"<div>ChatGPT image<img src="https://chatgpt.com/backend-api/estuary/content?id=file-abc&sig=x"></div>"#
+                    .into(),
+            ),
+            url: Some("https://chatgpt.com/backend-api/estuary/content?id=file-abc&sig=x".into()),
+            text: Some("https://chatgpt.com/backend-api/estuary/content?id=file-abc&sig=x".into()),
+            ..facts()
+        };
+        match classify(&f) {
+            Classification::Url { url, is_image, .. } => {
+                assert!(is_image, "无扩展名的 estuary 图片应取 HTML <img> 语义");
+                assert!(url.contains("backend-api/estuary/content"));
+            }
+            other => panic!("应识别为图片链接，实际 {other:?}"),
+        }
+    }
+
+    #[test]
     fn 正文与图片地址同时存在时保留正文而不是吞掉选区文字() {
         // 浏览器拖选区：text/uri-list 可能先给出图片地址（带扩展名），
         // 但 HTML 正文明确存在。旧逻辑先命中 URL 分支会直接返回图片链接，
@@ -474,6 +521,7 @@ mod tests {
             formats: vec!["HTML Format".into(), "text/uri-list".into()],
             html: Some(r#"<p>这段话必须保留</p><img src="https://cdn.example/cat.png">"#.into()),
             url: Some("https://cdn.example/cat.png".into()),
+            text: Some("这段话必须保留".into()),
             ..facts()
         };
         match classify(&f) {
@@ -497,6 +545,7 @@ mod tests {
                 "https://files.oaiusercontent.com/file-abc?rscd=attachment%3B%20filename%3Dcat.webp"
                     .into(),
             ),
+            text: Some("生成结果说明".into()),
             ..facts()
         };
         match classify(&f) {

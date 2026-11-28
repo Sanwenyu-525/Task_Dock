@@ -99,6 +99,7 @@ export default function ShelfItemCard({
 }) {
   const type = shelfFileTypeUi(item);
   const Icon = type.icon;
+  const isFolder = item.kind === "folder";
   const missing = item.exists_state === "missing";
   const { t } = useLocale();
   const fromMobile = item.origin === "mobile_capture";
@@ -191,7 +192,7 @@ export default function ShelfItemCard({
       </button>
       <button
         type="button"
-        className={`shelf-thumb file-tone-${type.tone}`}
+        className={`shelf-thumb file-tone-${type.tone} ${isFolder ? "shelf-thumb--folder" : ""}`}
         aria-label={`预览 ${item.display_name}`}
         data-tip={dragEnabled ? "点击预览 · 拖到其他窗口 · Alt+拖动可拖入垃圾桶" : undefined}
         onClick={(event) => {
@@ -207,7 +208,13 @@ export default function ShelfItemCard({
         {thumb ? (
           <img src={thumb} alt="" loading="lazy" draggable={false} />
         ) : (
-          <Icon size={layout === "grid" ? 30 : 22} strokeWidth={1.6} aria-hidden="true" />
+          <Icon
+            size={layout === "grid" ? (isFolder ? 36 : 30) : isFolder ? 30 : 22}
+            strokeWidth={1.6}
+            fill={isFolder ? "currentColor" : "none"}
+            fillOpacity={isFolder ? 0.16 : undefined}
+            aria-hidden="true"
+          />
         )}
         {missing && (
           <span className="shelf-thumb-badge missing" data-tip="原文件/副本已失效">

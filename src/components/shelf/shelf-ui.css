@@ -541,6 +541,17 @@
   background: var(--accent);
 }
 
+.shelf-thumb.shelf-thumb--folder {
+  width: 48px;
+  height: 48px;
+  border-color: color-mix(in srgb, var(--file-tone-folder) 34%, var(--border-subtle));
+  background: color-mix(in srgb, var(--file-tone-folder) 10%, var(--surface-raised));
+}
+
+.shelf-thumb--folder svg {
+  color: var(--file-tone-folder);
+}
+
 .shelf-item--grid .shelf-thumb {
   width: 100%;
   height: auto;

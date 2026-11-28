@@ -973,6 +973,28 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
     [reportFolderDrop, showToast],
   );
 
+  /**
+   * 拖到暂存架根（不是文件夹卡片/投递目标）的网页图片：浏览器只给 URL/HTML，
+   * 不能像普通链接一样只存一条 URL；下载并校验后作为受管原图新增条目。
+   */
+  const deliverImageUrlToShelf = useCallback(
+    async (url: string) => {
+      showToast("正在保存图片到暂存架…", { kind: "info" });
+      try {
+        const report = await shelfDownloadImageToFolder("", url);
+        if (report.success <= 0) {
+          const first = (report.entries ?? []).find((entry) => entry.status !== "ok");
+          throw new Error(first?.reason || "图片未保存到暂存架");
+        }
+        await Promise.all([load({ silent: true }), refreshMeta()]);
+        showToast("已保存图片到暂存架", { kind: "success" });
+      } catch (e) {
+        showToast(`保存图片失败：${errorMessage(e)}`, { kind: "error" });
+      }
+    },
+    [load, refreshMeta, showToast],
+  );
+
   /** 暂存动作：原始路径直接交给 addPaths，与工具条/选择器同一口径。 */
   const stageDropped = useCallback(
     (paths: string[]) => {
@@ -1239,9 +1261,17 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
         stageDropped(payload.paths);
         return;
       }
+      // 暂存架根：网页图片不能退化成链接，下载为受管原图后新增条目。
+      // 文件夹卡片/投递目标已在上方优先处理，不会重复下载。
+      const shelfImageUrl = imageUrlOf(payload);
+      if (shelfImageUrl) {
+        void discardOperation(meta.operationId, "shelf-image-url");
+        void deliverImageUrlToShelf(shelfImageUrl);
+        return;
+      }
       stageOperation(meta.operationId);
     },
-    [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, hitFolder, hitTarget, pointInTrash, requestRecycle, showToast, stageDropped, stageOperation],
+    [deliverDropped, deliverFileUrlToFolder, deliverFileUrlToTarget, deliverImageUrlToFolder, deliverImageUrlToTarget, deliverImageUrlToShelf, deliverOperation, deliverOperationToFolder, deliverPathsToFolder, hitFolder, hitTarget, pointInTrash, requestRecycle, showToast, stageDropped, stageOperation],
   );
 
   const dropEnabled = active && fullViewVisible && !capsuleMode;

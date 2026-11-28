@@ -38,6 +38,7 @@ const api = vi.hoisted(() => ({
   shelfReadText: vi.fn(async () => ({ content: "正文", truncated: false })),
   shelfReadImage: vi.fn(async () => null),
   shelfDragOut: vi.fn(),
+  shelfDownloadImageToFolder: vi.fn(),
   shelfPasteCurrent: vi.fn(),
   shelfPasteScreenshot: vi.fn(),
   shelfRecentTags: vi.fn(),
@@ -53,7 +54,10 @@ vi.mock("../../lib/bridge", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
-const dropMock = vi.hoisted(() => ({ register: vi.fn(() => () => {}) }));
+const dropMock = vi.hoisted(() => ({
+  register: vi.fn((_consumer?: unknown) => () => {}),
+  consumer: null as unknown,
+}));
 vi.mock("../../lib/fileDrop", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/fileDrop")>();
   return { ...actual, registerFileDropConsumer: dropMock.register };
@@ -168,6 +172,18 @@ beforeEach(() => {
   }));
   api.shelfCheckExists.mockResolvedValue([]);
   api.shelfDragOut.mockResolvedValue({ effect: "none", count: 0, missing_ids: [] });
+  api.shelfDownloadImageToFolder.mockResolvedValue({
+    batch_id: "batch-image-1",
+    target_id: "shelf-root",
+    target_path: "",
+    op: "copy",
+    total: 1,
+    success: 1,
+    skipped: 0,
+    failed: 0,
+    partial: 0,
+    entries: [],
+  });
   api.shelfSendToStatus.mockResolvedValue({
     enabled: false,
     exe: "C:/TaskDock/task-dock.exe",
@@ -204,6 +220,11 @@ beforeEach(() => {
   api.shelfDropTargets.mockResolvedValue([]);
   api.shelfGetItem.mockResolvedValue(shelfRow("s1"));
   dropMock.register.mockClear();
+  dropMock.consumer = null;
+  dropMock.register.mockImplementation((consumer?: unknown) => {
+    dropMock.consumer = consumer;
+    return () => {};
+  });
 
   useShelfStore.setState({
     items: [],
@@ -329,6 +350,31 @@ describe("ShelfWorkspace 内容视图分离", () => {
     const dialog = await screen.findByRole("dialog", { name: "删除暂存条目？" });
     expect(within(dialog).getByText(/该条目已被场景引用，确认后会一并删除/)).toBeTruthy();
     expect(within(dialog).getByText(/删除后对应场景会失去该文件引用/)).toBeTruthy();
+  });
+
+  it("网页图片拖到暂存架根时下载为图片，而不是只存链接", async () => {
+    render(<ShelfWorkspace active />);
+    await screen.findByPlaceholderText("搜索名称 / 内容 / 备注");
+    await waitFor(() => expect(dropMock.consumer).toBeTruthy());
+    const consumer = dropMock.consumer as {
+      onPayload?: (
+        payload: Record<string, unknown>,
+        point: null,
+        meta: { operationId: string; failures: []; skipped: number },
+      ) => void;
+    };
+    const url = "https://files.oaiusercontent.com/file-abc?se=2026";
+    await act(async () => {
+      consumer.onPayload?.(
+        { kind: "url", url, isImage: true },
+        null,
+        { operationId: "op-shelf-image", failures: [], skipped: 0 },
+      );
+    });
+    await waitFor(() => {
+      expect(api.shelfDownloadImageToFolder).toHaveBeenCalledWith("", url);
+    });
+    expect(api.shelfDownloadImageToFolder).toHaveBeenCalledTimes(1);
   });
 
   it("进入投递目标管理后，暂存架工具栏/筛选/空态不再出现，返回后恢复", async () => {

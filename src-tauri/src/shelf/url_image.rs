@@ -2,8 +2,9 @@
 //!
 //! 为什么需要：浏览器拖 `<img>` 时经常只提供 HTML/URL，CDN 地址还可能没有
 //! 扩展名（例如 ChatGPT 网页端生成图 `files.oaiusercontent.com/file-…`）。
-//! 这类内容没有本地文件可复制，只有在用户**显式**把图片拖到文件夹卡片时，
-//! 才按 URL 取回字节并落盘；拖进暂存架仍按既有规则保存为链接（不隐式下载）。
+//! 这类内容没有本地文件可复制。用户把图片拖到**暂存架根**时，下载后作为受管
+//! 原图加入；拖到**文件夹卡片**时，复制进该真实目录。两者都是显式落点，不能
+//! 在普通 URL 链接上隐式触发下载。
 //!
 //! 边界（fail closed）：
 //! - 只接受 http/https 绝对 URL，且不允许 URL 内嵌账号密码；
@@ -378,15 +379,11 @@ fn image_file_name(
     file_name_for(raw.as_deref(), ext)
 }
 
-/// 把 `raw_url` 指向的图片保存进 `folder_path`。默认复制语义 + 同名自动重命名。
-pub fn save_url_image(
-    db: &Db,
-    root: &Path,
-    folder_path: &str,
-    raw_url: &str,
-) -> AppResult<DropReport> {
-    // 先校验落点：目录不可用时不发网络请求，也不产生无主临时文件。
-    let dir = fsops::normalize_target_dir(folder_path, root)?;
+/// 下载并校验图片，返回（真实字节、清洗后的文件名）。
+///
+/// 只做网络与内容安全边界；落盘目标由调用方决定：文件夹条目走
+/// [`save_url_image`]，暂存架根走 [`add_url_image`]。
+fn fetch_url_image(raw_url: &str) -> AppResult<(Vec<u8>, String)> {
     let url = validate_image_url(raw_url)?;
     let fetched = url_download::get(&url, ACCEPT, MAX_BYTES, "图片")?;
     // SVG 是带脚本/外链能力的 XML：只检查 `<svg` 不能证明安全，默认拒绝。
@@ -401,14 +398,54 @@ pub fn save_url_image(
     })?;
     // 魔数只证明「像什么」，解码/尺寸校验才证明「能不能安全保存」。
     image_dimensions(ext, &fetched.bytes).map_err(|reason| AppError::Validation(reason.into()))?;
-
     let name = image_file_name(
         fetched.content_disposition.as_deref(),
         &fetched.final_url,
         &url,
         ext,
     );
-    url_download::commit_bytes(db, root, &dir, &name, &fetched.bytes, "img")
+    Ok((fetched.bytes, name))
+}
+
+/// 把 `raw_url` 指向的图片保存进 `folder_path`。默认复制语义 + 同名自动重命名。
+pub fn save_url_image(
+    db: &Db,
+    root: &Path,
+    folder_path: &str,
+    raw_url: &str,
+) -> AppResult<DropReport> {
+    // 先校验落点：目录不可用时不发网络请求，也不产生无主临时文件。
+    let dir = fsops::normalize_target_dir(folder_path, root)?;
+    let (bytes, name) = fetch_url_image(raw_url)?;
+    url_download::commit_bytes(db, root, &dir, &name, &bytes, "img")
+}
+
+/// 把图片 URL 下载后作为**受管原图**加入暂存架根。
+///
+/// 与 [`save_url_image`] 的区别：后者只把字节复制到用户指定目录，不新增暂存架
+/// 条目；这里走 `shelf::add_managed`，生成独立副本、缩略图与数据库行。用于
+/// 「直接从浏览器把图片拖进暂存架」——不能退化成一条链接，也不能依赖页面
+/// 临时目录或预览 DIB。
+pub fn add_url_image(
+    db: &Db,
+    root: &Path,
+    raw_url: &str,
+    group_id: Option<&str>,
+) -> AppResult<crate::shelf::ShelfItem> {
+    let (bytes, name) = fetch_url_image(raw_url)?;
+    let temp = std::env::temp_dir().join(format!("taskdock-url-image-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&temp)?;
+    let file = temp.join(&name);
+    std::fs::write(&file, &bytes)?;
+    let result = crate::shelf::add_managed(
+        db,
+        root,
+        &file.to_string_lossy(),
+        "url",
+        group_id,
+    );
+    let _ = std::fs::remove_dir_all(&temp);
+    result
 }
 
 #[cfg(test)]
@@ -507,6 +544,24 @@ mod tests {
             None
         );
         assert_eq!(sniff_image_ext(b""), None);
+    }
+
+    #[test]
+    fn 拖到暂存架根时新增受管图片而不是链接() {
+        let tmp = Temp::new();
+        let root = tmp.dir("shelf");
+        let db = Db::open_in_memory().unwrap();
+        let url = serve(tiny_png(), "200 OK", "image/png");
+        let item = add_url_image(&db, &root, &url, None).unwrap();
+        assert_eq!(item.kind, crate::shelf::KIND_IMAGE);
+        assert_eq!(item.storage_mode, "managed");
+        assert!(item.content.is_none(), "不能退化成链接");
+        let managed = item.managed_path.expect("受管副本路径");
+        let on_disk = root.join(&managed);
+        assert!(on_disk.is_file(), "受管副本应真实落盘: {managed}");
+        assert!(on_disk.metadata().unwrap().len() > 0);
+        let persisted = crate::shelf::get_item(&db, &item.id).unwrap();
+        assert_eq!(persisted.kind, crate::shelf::KIND_IMAGE);
     }
 
     #[test]

@@ -1521,12 +1521,13 @@ pub async fn shelf_drop_paths_to_folder(
     result
 }
 
-/// 把「图片链接」保存到暂存架某个文件夹条目指向的真实目录。
+/// 把「图片链接」保存到暂存架文件夹条目指向的真实目录；`folder_path` 为空时
+/// 保存到暂存架根并新增一个受管原图条目（浏览器把 ChatGPT 图片直接拖进暂存架）。
 ///
 /// 浏览器拖 `<img>` 时经常只给 HTML/URL（CDN 地址还可能没有扩展名），
-/// 没有本地文件可复制；用户把它拖到文件夹卡片就是明确的「保存这张图」意图。
-/// 下载/校验/落盘边界见 `shelf::url_image`，落盘仍复用 `fsops::drop_paths`
-/// （复制语义 + 同名自动重命名）。
+/// 没有本地文件可复制；用户把它拖到文件夹卡片是「保存这张图」，拖到暂存架根
+/// 是「把这张图收进来」。下载/校验/落盘边界见 `shelf::url_image`；文件夹落点
+/// 仍复用 `fsops::drop_paths`（复制语义 + 同名自动重命名）。
 #[tauri::command]
 pub async fn shelf_download_image_to_folder(
     state: State<'_, Arc<ShelfState>>,
@@ -1536,8 +1537,37 @@ pub async fn shelf_download_image_to_folder(
 ) -> AppResult<shelf::fsops::DropReport> {
     let st = state.inner().clone();
     let started = std::time::Instant::now();
+    let to_shelf_root = folder_path.trim().is_empty();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        shelf::url_image::save_url_image(&st.db, &st.root, &folder_path, &url)
+        if to_shelf_root {
+            // 拖到暂存架根：不能退化成链接。下载/校验后作为受管原图加入暂存架。
+            let item = shelf::url_image::add_url_image(&st.db, &st.root, &url, None)?;
+            let target_path = st.root.to_string_lossy().into_owned();
+            Ok(shelf::fsops::DropReport {
+                batch_id: format!("url-image-{}", item.id),
+                target_id: "shelf-root".into(),
+                target_path,
+                op: "copy".into(),
+                total: 1,
+                success: 1,
+                skipped: 0,
+                failed: 0,
+                partial: 0,
+                entries: vec![shelf::fsops::DropEntry {
+                    source: "url".into(),
+                    display_name: item.display_name.clone(),
+                    target: item.managed_path.clone(),
+                    status: "ok".into(),
+                    reason: None,
+                    recovery: None,
+                    residual_source: None,
+                    code: None,
+                    stage: None,
+                }],
+            })
+        } else {
+            shelf::url_image::save_url_image(&st.db, &st.root, &folder_path, &url)
+        }
     })
     .await
     .map_err(|e| AppError::Agent(format!("图片保存任务失败: {e}")))?;

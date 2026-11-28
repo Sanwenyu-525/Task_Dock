@@ -65,4 +65,23 @@ describe("ShelfItemCard 来源标记", () => {
     renderCard({ origin: null });
     expect(screen.queryByText("移动端采集")).toBeNull();
   });
+
+  it("文件夹使用独立的大图标样式，与普通文件区分", () => {
+    const { container } = renderCard({
+      kind: "folder",
+      display_name: "小说工作空间",
+      file_ext: null,
+      storage_mode: "reference",
+    });
+    const thumb = container.querySelector(".shelf-thumb--folder");
+    expect(thumb).toBeTruthy();
+    expect(thumb?.querySelector("svg")?.getAttribute("width")).toBe("30");
+    expect(container.querySelector(".shelf-thumb.file-tone-doc")).toBeNull();
+  });
+
+  it("普通文件不套用文件夹大图标样式", () => {
+    const { container } = renderCard({ kind: "file" });
+    expect(container.querySelector(".shelf-thumb--folder")).toBeNull();
+    expect(container.querySelector(".shelf-thumb svg")?.getAttribute("width")).toBe("22");
+  });
 });
