@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-11-28",
+  "description": "TaskDock 代码规模检查规则（阶段 A：只读报告模式，不阻断构建）。函数/组件/圈复杂度没有可靠静态工具，按 docs/engineering/QUALITY_GATES.md §7.2 人工评审，不用正则冒充。",
+  "stage": "report",
+  "thresholds": {
+    "fileWarn": 400,
+    "fileMax": 500,
+    "legacyHigh": 800
+  },
+  "roots": [
+    "src",
+    "src-tauri/src",
+    "apps/mobile/src",
+    "apps/mobile/tests"
+  ],
+  "sourceExtensions": [
+    ".ts",
+    ".tsx",
+    ".rs",
+    ".css"
+  ],
+  "excludeDirs": [
+    "node_modules",
+    "dist",
+    "target",
+    ".expo",
+    "android",
+    "ios",
+    "vendor"
+  ],
+  "excludeGlobs": [
+    "**/*.min.*"
+  ],
+  "baseline": "scripts/architecture/size-baseline.json",
+  "exceptions": []
+}

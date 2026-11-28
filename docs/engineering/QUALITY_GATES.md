@@ -136,11 +136,12 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 
 截至 2026-11-28 对当前工作区的相关源码核对：
 
-- `scripts/architecture/architecture-guard.mjs` 已支持规则驱动检查、报告/阶段机制和按变更文件过滤结果。
-- `scripts/architecture/architecture-rules.json` 当前没有文件行数或函数/组件规模规则。
-- `architecture-guard.mjs` 当前的源码收集范围使用 `.ts`、`.tsx`、`.rs`，并排除测试文件及 `__tests__`、`test`、`tests` 目录；不能直接复用该列表来覆盖测试文件规模。
-- `package.json` 当前没有独立的代码规模检查命令；ESLint/Biome 也未配置为现行门禁。
-- 因此，**本节定义的是立即生效的工程规范与待实施门禁方案，不代表自动检查已经落地**。当前执行 `npm run arch:guard` 不能证明文件规模合规。
+- 阶段 A 只读检查已落地：`scripts/architecture/size-guard.mjs`（规则 `size-rules.json`、基线 `size-baseline.json`，命令 `npm run size:guard` / `size:guard:json`），默认 `stage=report`、退出码 0。
+- 规模检查使用独立文件枚举，覆盖手写 `.ts`、`.tsx`、`.rs`、`.css` 与测试源码（`__tests__`、`test`、`tests`、`*.test.*`、`*.spec.*`），不复用架构守卫排除测试的 `allFiles`。
+- 基线由已提交树 `eb3c576` 生成，记录 >400 行文件（含 401–500 预警区），其中 >500 行文件冻结净增长；工作树相对基线的变化在报告中单列，报告模式不阻断。
+- `scripts/architecture/architecture-rules.json` 仍没有文件规模规则；`package.json` 尚无提交前/CI 接入规模检查的钩子；ESLint/Biome 也未配置为现行门禁。
+- 函数、组件、圈复杂度未自动化：没有可靠静态工具前不做正则估算，按 §7.2 人工评审。
+- 因此，**当前只有阶段 A 的报告能力；§7.2 的强制阶段与 §7.3 阶段 B/C 尚未实施**。执行 `npm run size:guard` 只能报告现状与相对基线的变化，不能证明新增债务已被阻断；`npm run arch:guard` 也不包含规模检查。
 
 ### 7.2 规模指标与判定
 
@@ -168,6 +169,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 4. 明确排除生成代码、vendor、构建产物、压缩文件和纯数据 fixture；排除项必须具体、可审查。
 5. 输出人类可读报告和机器可读 JSON；报告阶段不阻断构建。
 
+**当前状态（2026-11-28）**：阶段 A 已由 `scripts/architecture/size-guard.mjs` 实现——独立枚举手写源码与测试源码、400/500/800 分级、`size-baseline.json` 历史基线（登记 >400 行文件，>500 行冻结净增长）、人类可读与 `--json` 输出；`--changed-file` 保留 Windows 路径规范化，`--base <sha>` 读取提交版本比较行数；例外强制 `reason`/`exitWhen`/`approvedBy`，并支持 `expiresOn` 过期判定。尚未接入提交前/CI 门禁，未启用 `staged`/`enforced`。
+
 #### 阶段 B：阻止新债务
 
 1. 新增手写源码文件超过 500 行时阻断，除非存在经过评审的路径级例外。
@@ -194,6 +197,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 - 例外必须限定具体文件，并包含 `reason` 与 `exitWhen`；禁止无理由的 `ALL` 例外或宽泛目录豁免。
 - 如果扩展现有架构守卫会显著增加复杂度，可以独立实现只读规模检查脚本，但阈值、例外和报告格式必须只有一个事实源。
 
+**当前实现（2026-11-28）**：采用独立只读脚本，未扩展现有守卫；规模枚举含测试源码；`--base` 模式必须配合 `--changed-file`，避免全量读取 Git 对象；阈值、例外与报告只有 `size-rules.json` 一个事实源。
+
 ### 7.5 自动化测试要求
 
 规模检查器实施时至少覆盖：
@@ -206,6 +211,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 - 具体文件例外、缺少 `reason`、缺少 `exitWhen`、过期例外。
 - `--changed-file` 过滤与 JSON 输出稳定性。
 - 基线缺失、base SHA 不存在、Git 命令失败时明确失败或报告阻塞，不得静默跳过检查。
+
+**当前覆盖（阶段 A）**：`scripts/architecture/size-guard.test.mjs` 已覆盖上述边界、基线判定、净增长/净减少/跨阈值、测试源码与排除项、LF/CRLF、Windows 路径、例外缺失/过期、`--changed-file`、JSON 稳定性、基线缺失与无效 base SHA 的阻塞；已纳入 `npm run test:scripts`。
 
 ### 7.6 例外治理
 
