@@ -24,7 +24,7 @@ flowchart TD
     B -->|不能| D{"属于哪一层？"}
     D -->|单页视觉| E["写页面自己的 CSS（随 chunk 动态加载）"]
     D -->|跨页公共视觉| F["styles-components.css @layer components"]
-    D -->|控件结构| G["styles-ui/*.css @layer ui"]
+    D -->|控件结构| G["styles-ui/*.css<br/>ui + 未分层"]
     D -->|颜色/尺寸事实| H["styles-tokens.css 同时写浅色+深色"]
     D -->|窗口骨架| I["styles.css @layer base（谨慎）"]
     E --> J["补测试 + 更新文档归属章节"]
@@ -117,7 +117,7 @@ flowchart TD
 
 | 状态 | 事项 | 处置 |
 |---|---|---|
-| P2 | 文件粒度：112 个 CSS 中 62 个 > 8KB，合计占 89% 体积；`files.css` / `novel.css` / `comic.css` 等单文件承载多个功能域 | 微件已拆 6 个文件；`styles-ui.css` 已拆 8 个功能文件并保留聚合入口（245 条规则条目一致，172 用例通过）；下一批 settings-page；有在途改动的文件由当前所有者拆 |
+| P2 | 文件粒度：112 个 CSS 中 62 个 > 8KB，合计占 89% 体积；`files.css` / `novel.css` / `comic.css` 等单文件承载多个功能域 | 微件已拆 6 个文件；`styles-ui.css` 已拆为 `styles-ui/` 下 8 个功能文件并保留聚合入口（245 条规则条目一致，172 用例通过）；下一批 settings-page；有在途改动的文件由当前所有者拆 |
 | 已完成 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required 与顺序断言（`ui → resource → components → pages → resizer`） |
 | 已完成 2026-11-28 | `EmptyStateProps` 未导出 | 已补 `export interface` 并从 `ui/index.ts` 导出，无行为变化 |
 | P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
@@ -203,4 +203,4 @@ flowchart TD
 - 2026-11-28（批 1）：18 个页面 CSS 完成 50 处无定义 Token 映射；批 2/3 待执行，视觉走查未做。
 - 2026-11-28（功能域口径）：§4/§5/§10/§9 同步「按功能域一个 CSS（弹窗 / 下拉 / 表单 / 日期等）」规则、拆分阈值与评审项。
 - 2026-11-28（粒度试点）：`widgets.css` 按责任域拆为 6 个文件（仅移动规则文本，导入顺序不变），WidgetsPanel 33 + WidgetWindow 11 用例通过；视觉走查未做。
-- 2026-11-28（styles-ui 拆分）：`styles-ui.css` 按功能域拆为 8 个文件，`styles-ui.css` 保留聚合入口；245 条规则条目一致，172 个样式/拖拽用例通过；视觉走查未做。
+- 2026-11-28（styles-ui 拆分）：`styles-ui.css` 按功能域拆为 `styles-ui/` 下 8 个文件，`styles-ui.css` 保留聚合入口；245 条规则条目一致，172 个样式/拖拽用例通过；视觉走查未做。

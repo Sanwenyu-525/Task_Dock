@@ -210,7 +210,7 @@ flowchart LR
 
 ### 9.3 结构性变量（保留，不是迁移对象）
 
-`--z-content/sticky/drawer/modal/modal-top/menu/dialog/toast`（`styles-ui.css`）、`--layout-*`（`styles.css`）、`--focus-ring`（`styles-ui.css`）、`--input-*`（tokens/ui）、`--popover-max-h/min-w/exact-w`（`Popover` 运行时写入）、`--c-paper/--c-night`（材质内部）。这些定义在 tokens 之外是**架构分工**，不要合并进 tokens，也不要当旧名删除。
+`--z-content/sticky/drawer/modal/modal-top/menu/dialog/toast`（`styles-ui/primitives.css`）、`--layout-*`（`styles.css`）、`--focus-ring`（`styles-ui/primitives.css`）、`--input-*`（`styles-ui/primitives.css` 根变量 + `tokens/ui` 的 `--input-caret-color`）、`--popover-max-h/min-w/exact-w`（`Popover` 运行时写入）、`--c-paper/--c-night`（材质内部）。这些定义在 tokens 之外是**架构分工**，不要合并进 tokens，也不要当旧名删除。
 
 ### 9.4 迁移批次（必须分批，禁止全量正则替换）
 

@@ -50,7 +50,7 @@
 
 ## 5. UI 与样式约束（继承 AGENTS.md §6）
 
-- 复用 `src/components/ui/` 基元与语义 Token（`styles-themes.css` / `styles-ui.css`），不硬编码颜色/圆角/阴影，不新增平行组件。
+- 复用 `src/components/ui/` 基元与语义 Token（`styles-themes.css` / `styles-ui/`），不硬编码颜色/圆角/阴影，不新增平行组件。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
 - 覆盖深/浅主题、两套视觉预设、320/400 窄窗、不同 DPI；长文本截断或换行（`-webkit-line-clamp` 必须与 `overflow:hidden` 同声明）；尊重 `prefers-reduced-motion`。

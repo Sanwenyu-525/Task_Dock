@@ -147,7 +147,7 @@ sequenceDiagram
 
 ## 5. Z-index 体系
 
-刻度集中定义在 `src/styles-ui.css` `:root`（**全站唯一**）：**[源码]**
+刻度集中定义在 `src/styles-ui/primitives.css` `:root`（**全站唯一**）：**[源码]**
 
 | Token | 值 | 用途 |
 |---|---|---|

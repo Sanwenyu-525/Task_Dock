@@ -283,7 +283,7 @@ interface DatePickerProps {
 两者**只统一视觉语言，不统一提交语义**：纯日期选中即提交并关闭；日期时间需选日期与时间，
 底部提供「清空 / 现在」，不额外强制确认按钮。差异属有意设计。
 
-共享结构（`src/styles-ui.css`，全部走语义 Token，不复制第二套）：
+共享结构（`src/styles-ui/` 功能文件，入口 `styles-ui.css` 只做聚合；全部走语义 Token，不复制第二套）：
 
 | 部件 | 规格 |
 | --- | --- |
@@ -296,7 +296,7 @@ interface DatePickerProps {
 
 实现提示：全局样式层顺序为 `base → theme → ui → menu → ntf → widget-window`，
 `widget-window` 层存在未限定作用域的 `button` 重置，会压过 `@layer ui` 内的按钮样式。
-日期组件因此在 `styles-ui.css` 末尾保留一段**非分层**的重置块（仅作用于上述类名），
+日期组件因此在 `date-picker.css` 末尾保留一段**非分层**的重置块（仅作用于上述类名），
 后续若把该全局 `button` 重置收敛到 `.widget-window` 作用域内，可删除这段兜底。
 
 ## 6. NumberInput
@@ -459,7 +459,7 @@ scrollIntoViewIfNeeded(container, item): void;
 
 1. **不要在业务组件里直接写原生 `<select>`**：一律用 `Select` / `Combobox`。
    `src/styles-themes.test.ts` 会对 `src/` 做守卫。
-2. **不要写裸 `z-index` 数字**：用 `styles-ui.css` 里的 `--z-*` 刻度。
+2. **不要写裸 `z-index` 数字**：用 `src/styles-ui/primitives.css` 里的 `--z-*` 刻度。
 3. **新弹层必须调 `useOverlayLayer`**：否则 Escape 不会关它，而是直接隐藏窗口。
 4. **图标按钮必须给 `aria-label`**：窄窗下文字标签会隐藏，可访问名不能丢。
    提示文案同时放 `data-tip`。
@@ -601,7 +601,7 @@ interface StatusBadgeProps {
 
 ## 16. 输入框 Typography 与原生光标（2026-11-04）
 
-Token 位于 `src/styles-ui.css` 的 `@layer ui :root`，所有文本输入共用：
+Token 位于 `src/styles-ui/primitives.css` 的 `@layer ui :root`，所有文本输入共用：
 
 | Token | 值 | 用途 |
 |---|---|---|

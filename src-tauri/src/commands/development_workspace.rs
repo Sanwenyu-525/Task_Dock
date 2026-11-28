@@ -112,6 +112,7 @@ const PUBLIC_FILE_PATHS: &[&str] = &[
     "src-tauri/cargo.toml",
     "src/styles-themes.css",
     "src/styles-ui.css",
+    "src/styles-ui",
 ];
 
 // ── 返回模型 ─────────────────────────────────────────────────────────
@@ -2425,6 +2426,14 @@ mod tests {
     use super::*;
     use crate::error::AppError;
     use std::process::Command;
+
+    #[test]
+    fn public_paths_cover_styles_ui_split() {
+        assert!(matches_public_file("src/styles-ui.css"));
+        assert!(matches_public_file("src/styles-ui/dialog.css"));
+        assert!(matches_public_file("src/styles-ui/dropdown.css"));
+        assert!(!matches_public_file("src/styles-ui2/dialog.css"));
+    }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
