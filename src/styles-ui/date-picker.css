@@ -16,7 +16,7 @@
   min-width: 0;
   max-width: 100%;
   min-height: 30px;
-  padding: 0 5px 0 8px;
+  padding: 0 5px 0 var(--space-2);
   font-size: var(--input-font-size);
   color: var(--text-primary);
   background: var(--control-face);
@@ -97,10 +97,10 @@
 .ui-date-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   width: min(272px, calc(100vw - 24px));
   min-width: 0;
-  padding: 4px;
+  padding: var(--space-1);
   color: var(--menu-text);
 }
 
@@ -143,7 +143,7 @@
 }
 
 .ui-cal-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
   color: var(--menu-text);
 }
@@ -207,7 +207,7 @@
 .ui-dtp-time {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 2px 2px 0;
   color: var(--menu-text-dim);
 }
@@ -215,20 +215,20 @@
 .ui-dtp-field {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
 }
 
 .ui-dtp-field input {
   width: 44px;
-  padding: 3px 4px;
+  padding: 3px var(--space-1);
   font-size: var(--input-font-size-sm);
   line-height: var(--input-line-height);
   text-align: center;
   color: var(--menu-text);
   background: var(--control-face);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   outline: none;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -252,17 +252,17 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 6px 2px 0;
   border-top: 1px solid var(--divider);
 }
 
 .ui-date-link {
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--menu-text-dim);
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
 }
 
@@ -317,7 +317,7 @@
   flex-shrink: 0;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--menu-text-dim);
   background: transparent;
   cursor: pointer;
@@ -352,7 +352,7 @@
   text-overflow: ellipsis;
   color: var(--menu-danger);
   background: var(--menu-face);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   box-shadow: var(--menu-shadow);
   pointer-events: none;
 }
@@ -381,7 +381,7 @@
 
 .ui-dp-main::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -440,7 +440,7 @@
 }
 
 .ui-date-link {
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--menu-text-dim);
   background: transparent;
 }

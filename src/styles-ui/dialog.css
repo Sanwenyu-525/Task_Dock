@@ -14,7 +14,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--space-5);
   background: var(--dialog-scrim);
   animation: ui-fade-in 0.14s var(--ease-out);
 }
@@ -65,14 +65,14 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border-bottom: 1px solid var(--divider);
   flex-shrink: 0;
 }
 
 .ui-dialog-title {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -81,15 +81,15 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .ui-dialog-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   justify-content: flex-end;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border-top: 1px solid var(--divider);
   flex-shrink: 0;
 }
@@ -106,7 +106,7 @@
 
 .ui-confirm-detail {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   color: var(--text-secondary);
   /* 确认框文案常含换行的风险说明（如备份恢复、数据清理），保留换行可读性 */

@@ -54,7 +54,7 @@
 .ui-resizer::after {
   content: "";
   position: absolute;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--ui-resizer-line);
   transition: var(--ui-resizer-transition);
   /* 细线只是视觉：命中判定始终落在整条透明命中带上。 */

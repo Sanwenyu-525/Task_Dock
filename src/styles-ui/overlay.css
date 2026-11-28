@@ -28,7 +28,7 @@
   /* 宽度上限：调用方声明的 cap（默认 420）与本次实测可用宽取小；
      两者都是「不得超过」语义，min-width 由 Popover 收敛到可用宽以内。 */
   max-width: min(var(--popover-width-cap, 420px), var(--popover-max-w, 100vw - 24px));
-  padding: 4px;
+  padding: var(--space-1);
   background: var(--menu-face);
   border-radius: var(--menu-radius);
   box-shadow: var(--menu-shadow);
@@ -178,14 +178,14 @@
 .ui-listbox::-webkit-scrollbar-thumb,
 .ui-menu::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 .ui-listbox-empty {
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 10px var(--space-3);
+  font-size: var(--font-size-caption);
   color: var(--menu-text-dim);
 }
 
@@ -193,12 +193,12 @@
 
 .ui-tooltip {
   max-width: 240px;
-  padding: 5px 8px;
-  font-size: 11px;
+  padding: 5px var(--space-2);
+  font-size: var(--font-size-micro);
   line-height: 1.45;
   color: var(--menu-text);
   background: var(--menu-face);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   box-shadow: var(--elev-2);
   border: 1px solid var(--border-strong);
   pointer-events: none;

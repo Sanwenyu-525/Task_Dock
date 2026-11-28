@@ -157,7 +157,7 @@
   }
 
   textarea {
-    padding: 8px 10px;
+    padding: var(--space-2) 10px;
   }
 
   input::placeholder,
@@ -341,7 +341,7 @@
     width: 100%;
     min-width: 0;
     min-height: var(--ui-row-min-height, 32px);
-    padding: 4px var(--ui-row-pad-x, var(--space-2));
+    padding: var(--space-1) var(--ui-row-pad-x, var(--space-2));
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;

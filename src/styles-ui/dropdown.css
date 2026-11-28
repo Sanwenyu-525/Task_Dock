@@ -12,9 +12,9 @@
   align-items: center;
   gap: 7px;
   min-height: 28px;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border-radius: calc(var(--menu-radius) - 5px);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--menu-text);
   cursor: pointer;
 }
@@ -79,8 +79,8 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  padding: 5px 8px;
-  font-size: 12px;
+  padding: 5px var(--space-2);
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
   background: var(--control-face);
   box-shadow: var(--control-shadow);
@@ -93,7 +93,7 @@
 
 .ui-select-trigger.size-sm {
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 
 .ui-select-trigger.block {
@@ -165,7 +165,7 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   background: var(--inset-face, var(--control-face));
   box-shadow: var(--inset-shadow, var(--control-shadow));
   border: 1px solid transparent;
@@ -244,11 +244,11 @@
 .ui-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: calc(var(--menu-radius) - 5px);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--menu-text);
   text-align: left;
   cursor: pointer;
@@ -319,7 +319,7 @@
 
 .ui-menu-trailing {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--menu-text-dim);
   flex-shrink: 0;
 }
@@ -328,19 +328,19 @@
 
 .ui-select-trigger.sort-select {
   max-width: 112px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   padding: 3px 6px;
 }
 
 .ui-select-trigger.nav-link-behavior {
   width: 100px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   padding: 3px 6px;
 }
 
 .ui-select-trigger.input.sm {
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
 }
 }

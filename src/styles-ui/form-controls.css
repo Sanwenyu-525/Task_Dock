@@ -105,7 +105,7 @@
    容器仍为 26px，不改变 9 处工具栏的既有行高。 */
 .ui-search--compact {
   min-height: 26px;
-  padding: 2px 4px 2px 7px;
+  padding: 2px var(--space-1) 2px 7px;
 }
 
 .ui-search--compact .ui-search-input {
@@ -158,7 +158,7 @@
   max-width: 100%;
   padding: 1px 6px;
   border: 1px solid color-mix(in srgb, var(--ui-status-tone) 28%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ui-status-tone) 12%, transparent);
   color: var(--ui-status-tone);
   font-size: 10px;
@@ -210,7 +210,7 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--text-primary);
 }
 
@@ -278,7 +278,7 @@
   height: 17px;
   flex-shrink: 0;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-strong);
   box-shadow: var(--inset-shadow-sm);
   transition: background-color 0.16s var(--ease-out), box-shadow 0.14s var(--ease-out);
@@ -379,7 +379,7 @@
 
 .ui-number-suffix {
   padding-right: 7px;
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   color: var(--text-tertiary);
 }
 }
