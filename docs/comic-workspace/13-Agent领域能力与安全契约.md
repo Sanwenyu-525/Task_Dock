@@ -46,7 +46,7 @@ Agent 接入不是把桌面 IPC 命令全部无差别暴露给外部 Agent。每
 
 `comic.shot.update` 是受控局部写入：只接受可写字段，不改变剧集归属、镜头序号、排序和历史 `asset_refs_json`。REST 使用 `PUT .../comic/shots/{shotId}`，与现有“带 expectedRevision 的幂等更新”语义一致，避免 PATCH 无法使用 `Idempotency-Key` 的入口缺口。
 
-实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`），操作总数为 14。目标测试已执行：精确测试 1 passed、`comic` 过滤 46 passed、`agent_access::` 过滤 376 passed；测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接，设置后 `cargo test --lib` 可直接运行。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
+实现状态：P2-2 的 `comic.shot.update` 已实现并通过域层、MCP/CLI/REST 三入口与 OpenAPI 测试；UI 保存分镜已补 revision 基线/推进。P2-3 的 `comic.episode.get` / `comic.episode.script.read` 已实现，剧本分页、UTF-8 边界、项目作用域、审计不含正文与三入口一致性已有测试。P2-4a UI 剧集版本安全前置已实现（`5675910`）；P2-4b `comic.episode.script.update` 已实现并注册 CLI/MCP/REST 与 OpenAPI（`5ee781f`）。P2-5a `comic.prompt.list` / `comic.prompt.get` 已实现，操作总数为 16。目标测试已执行：Prompt 精确测试 1 passed、`comic` 过滤 47 passed；P2-4b 的历史证据为精确 1 passed、`comic` 46 passed、`agent_access::` 376 passed。测试二进制默认不设环境变量时需注入 `tests.manifest`，`build.rs` 已提供 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接。真实 Agent 客户端会话、桌面 Runtime 与 Release 未验证。
 
 不能把这张表扩写成完整漫剧 Agent 能力。当前 Agent 没有覆盖剧集元数据写入、角色/场景写入、Prompt 管理、Skill 快照捕获、生成记录创建、模型生成或视频后期。
 
@@ -253,3 +253,38 @@ Agent `AgentFileRef` 返回相对路径、存在状态和文件类型，不返�
 2. **P2-4b（已实现并执行目标测试，`5ee781f`）**：`comic.episode.script.update` 三入口、OpenAPI、幂等/冲突与空正文测试已加入；精确测试 1 passed，`comic` 46 passed，`agent_access::` 376 passed。测试二进制默认需注入 `tests.manifest`；`build.rs` 已增加 `TASK_DOCK_TEST_MANIFEST=1` opt-in 链接，设置后可直接运行。
 3. **P2-4c（可选）**：如产品确认需要历史回滚，再设计剧本版本快照表；不与 P2-4b 捆绑。
 4. **P2-4d（可选）**：剧集元数据写入与脚本写入的版本键拆分。
+
+## 12. P2-5a Prompt 版本读取（2026-11-28）
+
+> 状态：`comic.prompt.list` / `comic.prompt.get` 已实现并注册 CLI/MCP/REST 与 OpenAPI；
+> 漫剧 Agent 操作总数为 **16**（10 只读 + 4 写 + 2 Prompt 只读）。Skill 快照读取仍待 P2-5b。
+
+### 12.1 边界
+
+- `comic.prompt.list`：分页返回模板元信息（名称、分类、描述、版本数、默认版本 ID/版本号/内容 Hash、时间）；
+  **不返回正文**，不返回本机路径。
+- `comic.prompt.get`：按不可变 `promptVersionId` 返回版本正文与元信息；正文单次上限
+  **240 KiB**（与 P2-4b 一致，必须落在 MCP 256 KiB body 内），超过上限一律拒绝，
+  不提供“截断后假装完整”的结果。UI 仍可编辑最大 512 KiB 提示词，Agent 只能读取较小版本。
+- 模板与版本必须属于授权项目且项目 `active`；跨项目与不存在使用同一资源错误，不泄露存在性。
+- 版本只读：不提供 Agent 创建/修改/设默认提示词；这些仍走 UI。
+- 每次读取正文写审计，只记模板 ID、版本号与字节数，不记正文。
+- `variables_json` 解析为 `variables` 数组；解析失败按空数组处理，不返回原始 JSON 大字段。
+
+### 12.2 接口
+
+| 操作 | MCP | CLI | REST |
+|---|---|---|---|
+| `comic.prompt.list` | `taskdock_comic_list_prompts` | `comic prompt list` | `GET /api/v1/projects/{id}/comic/prompts` |
+| `comic.prompt.get` | `taskdock_comic_get_prompt_version` | `comic prompt get --prompt-version-id ID` | `GET /api/v1/projects/{id}/comic/prompts/{promptVersionId}` |
+
+### 12.3 实施 / 验证
+
+- 域层：`list_prompts` / `get_prompt`（`src-tauri/src/agent_access/domains/comic.rs`）；
+  读取在 `read_snapshot` 同一 SQLite 快照内完成授权、查询与正文上限检查。
+- 目标测试：`comic_prompts_are_readable_across_mcp_cli_rest_and_bounded`
+  **1 passed / 0 failed**；`comic` 过滤 **47 passed / 0 failed**（64.52s）。
+  覆盖 MCP 列表/正文、CLI 正文、REST 列表/正文、OpenAPI、240 KiB 超限拒绝。
+- 未验证：真实 Agent MCP 客户端会话、桌面 Runtime、Release `buildId`；`agent_access::`
+  全量过滤未在本轮重跑。
+- 未实现：Skill 快照列表/正文读取（P2-5b）。

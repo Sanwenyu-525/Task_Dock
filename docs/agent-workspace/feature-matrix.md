@@ -121,7 +121,7 @@
 | `novel.worldview.list` | 读（分页） | `taskdock_novel_list_worldview` | `GET .../novel/worldview` | `novel worldview list` | 不适用 |
 | `novel.ref.list` | 读（分页） | `taskdock_novel_list_entity_refs` | `GET .../novel/refs` | `novel ref list` | 不适用 |
 
-### Comic（14 个操作，2026-11-27）
+### Comic（16 个操作，2026-11-28）
 
 | 操作 | 类型 | MCP 工具 | REST | CLI | 文件导入 |
 |---|---|---|---|---|---|
@@ -129,6 +129,8 @@
 | `comic.episode.get` | 读（详情，不含 script） | `taskdock_comic_get_episode` | `GET .../comic/episodes/{id}` | `comic episode get` | 不适用 |
 | `comic.episode.script.read` | 读（UTF-8 字节分页） | `taskdock_comic_get_episode_script` | `GET .../comic/episodes/{id}/script` | `comic episode script` | 不适用 |
 | `comic.episode.script.update` | 写（全文替换，expectedRevision） | `taskdock_comic_update_episode_script` | `PUT .../comic/episodes/{id}/script` | `comic episode update-script` | 不纳入 |
+| `comic.prompt.list` | 读（分页，不含正文） | `taskdock_comic_list_prompts` | `GET .../comic/prompts` | `comic prompt list` | 不适用 |
+| `comic.prompt.get` | 读（版本正文，≤240 KiB） | `taskdock_comic_get_prompt_version` | `GET .../comic/prompts/{id}` | `comic prompt get` | 不适用 |
 | `comic.shot.list` | 读（分页，含 revision，不含历史 assetRefs） | `taskdock_comic_list_shots` | `GET .../comic/shots` | `comic shot list` | 不适用 |
 | `comic.media.list` | 读（分页） | `taskdock_comic_list_media_versions` | `GET .../comic/media-versions` | `comic media list` | 不适用 |
 | `comic.media.get` | 读（详情 + revision） | `taskdock_comic_get_media_version` | `GET .../comic/media-versions/{id}` | `comic media get` | 不适用 |
@@ -149,6 +151,7 @@
 | 漫剧剧集元数据/角色/场景编辑 | 未开放 | 剧本正文已有受控全文替换；剧集标题/状态/进度、角色/场景仍走 UI |
 | 漫剧完整剧本单次读取 | 未开放 | 剧本正文只允许有界分页（`comic.episode.script.read`）；不提供一次返回完整剧本。全文替换需 `expectedRevision` + `requestId`，上限与边界见 [13 §11](../comic-workspace/13-Agent领域能力与安全契约.md) |
 | 漫剧剧本历史版本/回滚 | 未开放 | 不新增剧本版本表；revision 是并发令牌，不是历史版本 |
+| 漫剧 Skill 快照读取 | 未开放 | P2-5b 待实现；当前只有 UI 能力中心的 Skill 只读投影和项目快照捕获 |
 
 ## 游戏、通用、开发领域（2026-11-24）
 
