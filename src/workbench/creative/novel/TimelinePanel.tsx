@@ -598,7 +598,7 @@ function TimelineFields({
   return (
     <div className="novel-timeline-fields novel-tlx-fields">
       <FormSection title="基础信息">
-        <Field label="事件名称" htmlFor="timeline-event-title" hint="必填；不是章节标题">
+        <Field label="事件名称" htmlFor="timeline-event-title">
           <input
             id="timeline-event-title"
             className="novel-input"
@@ -608,8 +608,9 @@ function TimelineFields({
             onChange={(event) => setDraft({ ...draft, title: event.target.value })}
           />
           {errors.title && <span className="novel-field-error">{errors.title}</span>}
+          <p className="novel-tlx-field-hint">必填；不是章节标题</p>
         </Field>
-        <Field label="事件简介" htmlFor="timeline-event-summary" hint="计划/事实摘要，不复制正文">
+        <Field label="事件简介" htmlFor="timeline-event-summary">
           <textarea
             id="timeline-event-summary"
             className="novel-textarea"
@@ -618,6 +619,7 @@ function TimelineFields({
             disabled={archived || saving}
             onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
           />
+          <p className="novel-tlx-field-hint">计划/事实摘要，不复制正文</p>
         </Field>
       </FormSection>
       <FormSection title="时间信息">
@@ -644,7 +646,6 @@ function TimelineFields({
             <Field
               label={draft.timeKind === "interval" ? "开始时间" : "发生时间"}
               htmlFor="timeline-start"
-              hint="自由文本；可写「第三纪元 302 年春」"
             >
               <input
                 id="timeline-start"
@@ -655,6 +656,7 @@ function TimelineFields({
                 onChange={(event) => setDraft({ ...draft, startValue: event.target.value })}
               />
               {errors.startValue && <span className="novel-field-error">{errors.startValue}</span>}
+              <p className="novel-tlx-field-hint">自由文本；可写「第三纪元 302 年春」</p>
             </Field>
           )}
           {draft.timeKind === "interval" && (
@@ -672,7 +674,7 @@ function TimelineFields({
           )}
           {draft.timeKind === "relative" && (
             <>
-              <Field label="锚点事件" hint="必须同项目；不能形成锚点循环">
+              <Field label="锚点事件">
                 <Select
                   ariaLabel="相对时间锚点"
                   value={draft.relativeAnchorEventId}
@@ -686,8 +688,9 @@ function TimelineFields({
                 {errors.relativeAnchor && (
                   <span className="novel-field-error">{errors.relativeAnchor}</span>
                 )}
+                <p className="novel-tlx-field-hint">必须同项目；不能形成锚点循环</p>
               </Field>
-              <Field label="相对偏移" htmlFor="timeline-offset" hint="例如「三天后」「战争结束前」">
+              <Field label="相对偏移" htmlFor="timeline-offset">
                 <input
                   id="timeline-offset"
                   className="novel-input"
@@ -699,6 +702,7 @@ function TimelineFields({
                 {errors.relativeOffset && (
                   <span className="novel-field-error">{errors.relativeOffset}</span>
                 )}
+                <p className="novel-tlx-field-hint">例如「三天后」「战争结束前」</p>
               </Field>
             </>
           )}
@@ -713,7 +717,7 @@ function TimelineFields({
               />
             </Field>
           )}
-          <Field label="发生地点" hint="只接受当前项目 kind=location 的条目">
+          <Field label="发生地点">
             <Select
               ariaLabel="事件地点"
               value={draft.locationId}
@@ -722,6 +726,7 @@ function TimelineFields({
               disabled={archived || saving}
               onChange={(locationId) => setDraft({ ...draft, locationId: locationId || null })}
             />
+            <p className="novel-tlx-field-hint">只接受当前项目 kind=location 的条目</p>
           </Field>
           <Field label="事件状态">
             <Select
@@ -1188,7 +1193,7 @@ function TimelinePresentations({
               onChange={setSceneId}
             />
           </Field>
-          <Field label="叙事顺序" htmlFor="timeline-presentation-order" hint="读者接触顺序，不是故事时间">
+          <Field label="叙事顺序" htmlFor="timeline-presentation-order">
             <input
               id="timeline-presentation-order"
               type="number"
@@ -1201,6 +1206,7 @@ function TimelinePresentations({
             {errors.presentationOrder && (
               <span className="novel-field-error">{errors.presentationOrder}</span>
             )}
+            <p className="novel-tlx-field-hint">读者接触顺序，不是故事时间</p>
           </Field>
           <Field label="呈现方式">
             <Select

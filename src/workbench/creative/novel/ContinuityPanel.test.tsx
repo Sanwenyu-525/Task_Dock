@@ -233,4 +233,93 @@ describe("ContinuityPanel", () => {
     expect(screen.getByRole("button", { name: "运行检查" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("button", { name: "接受" })).toBeNull();
   });
+
+  it("总览瓦片映射真实严重度计数，未接入项标注暂未提供", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([
+        finding({ id: "f-high", severity: "high" }),
+        finding({ id: "f-mid", severity: "medium", title: "普通描述前后不一致" }),
+      ]),
+    );
+    render(<ContinuityPanel {...props()} />);
+    expect(await screen.findByText("严重问题")).toBeTruthy();
+    expect(screen.getByText("一般问题")).toBeTruthy();
+    expect(screen.getByText("通过项（暂未提供）")).toBeTruthy();
+    expect(screen.getByText("总计 2")).toBeTruthy();
+  });
+
+  it("筛选已修复状态，列表只保留终态 Finding 与状态徽标", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([
+        finding({ id: "f-new", status: "new" }),
+        finding({ id: "f-fixed", status: "fixed", title: "已修复的旧问题" }),
+      ]),
+    );
+    render(<ContinuityPanel {...props()} />);
+    await screen.findByRole("button", {
+      name: "连续性问题 线索「铜钥匙」已标记回收但没有实际位置",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "已修复" }));
+    expect(
+      screen.queryByRole("button", {
+        name: "连续性问题 线索「铜钥匙」已标记回收但没有实际位置",
+      }),
+    ).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "连续性问题 已修复的旧问题" }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("已修复").length).toBeGreaterThan(0);
+  });
+
+  it("证据卡片展示真实摘录，无摘录时明确提示暂无可展示片段", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([
+        finding({
+          id: "f-ev",
+          evidence: [
+            {
+              id: "e1",
+              projectId: "p1",
+              findingId: "f-ev",
+              refType: "chapter",
+              refId: "ch2",
+              role: "chapter",
+              label: "第 2 章《熟悉的球场》",
+              excerpt: "至少需要两周的恢复时间。",
+              createdAt: "2026-11-27T12:00:00+08:00",
+            },
+            {
+              id: "e2",
+              projectId: "p1",
+              findingId: "f-ev",
+              refType: "scene",
+              refId: "sc1",
+              role: "scene",
+              label: "北门夜战",
+              excerpt: "",
+              createdAt: "2026-11-27T12:00:00+08:00",
+            },
+          ],
+        }),
+      ]),
+    );
+    render(<ContinuityPanel {...props()} />);
+    expect(await screen.findByText("至少需要两周的恢复时间。")).toBeTruthy();
+    expect(screen.getByText("暂无可展示片段。")).toBeTruthy();
+  });
+
+  it("未接入的影响范围、处理人与修复建议不出现假数据", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()]));
+    render(<ContinuityPanel {...props()} />);
+    await screen.findByRole("heading", {
+      name: "线索「铜钥匙」已标记回收但没有实际位置",
+    });
+    expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("暂未提供一键修复建议；请在右侧「处理与记录」中确认接受或驳回。"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/通过率/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /一键应用/ })).toBeNull();
+  });
 });

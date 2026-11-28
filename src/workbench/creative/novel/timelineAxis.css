@@ -500,8 +500,19 @@
 .novel-tlx-fields .novel-field-label {
   width: auto;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   word-break: normal;
   overflow-wrap: normal;
+}
+
+/* 长提示语落在控件下方：11px tertiary 单行说明，不占标签行高、不挤压控件。 */
+.novel-tlx-field-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
 }
 
 .novel-tlx-fields .novel-input,

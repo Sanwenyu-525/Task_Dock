@@ -1,0 +1,500 @@
+/*
+ * 小说「故事连续性 · 检查详情」面板样式（ContinuityPanel 独占，2026-11-28）。
+ *
+ * 结构：三栏 —— 左栏结果总览 / 检查维度 / 问题列表 · 中栏证据对比与时间状态 ·
+ * 右栏影响范围 / 关联资料 / 处理记录。颜色、圆角、间距全部走 Design System v1.0
+ * 语义 Token；不写视口断点，响应式只查询祖先 `.ui-page-frame`（container-name:
+ * ui-page）。本文件选择器一律 `novel-cnt-` 前缀；尺寸常量收敛在 `.novel-cnt-root`。
+ *
+ * 原型画布约 1672×941（内容区 ≈1474）；1920 窗口下应用内容区 1360px，接近 1:1
+ * 还原原型几何；1536 / 760 档由容器查询收栈，不使用 `@media`。
+ */
+
+.novel-cnt-root {
+  /* ── 尺寸常量 ─────────────────────────────────────────────── */
+  --cnt-gap: 12px;
+  --cnt-list-w: 212px;
+  --cnt-rail-w: 296px;
+  --cnt-card-pad: 12px 14px;
+  --cnt-row-min-h: 42px;
+  --cnt-tile-h: 58px;
+  --cnt-radius-card: var(--radius-card);
+  --cnt-radius-control: var(--radius-control);
+  --cnt-radius-sm: var(--radius-sm, 8px);
+
+  min-width: 0;
+}
+
+/* 徽标基元（novel.css 只定义了状态色调，这里在面板作用域内补齐基础外观）。 */
+.novel-cnt-root .novel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro, 11px);
+  font-weight: var(--font-weight-medium, 500);
+  white-space: nowrap;
+}
+
+/* ── 页头 ─────────────────────────────────────────────────────── */
+
+.novel-cnt-head {
+  gap: 12px;
+}
+
+/* ── 三栏网格 ─────────────────────────────────────────────────── */
+
+.novel-cnt-grid {
+  display: grid;
+  /* 确定性列宽：左栏 200px 固定，右栏 334px 固定，中栏吃满剩余；
+     原型 190 : 802 : 414（内容 1474）≈ 0.13 : 0.55 : 0.28。 */
+  grid-template-columns: 200px minmax(0, 1fr) 334px;
+  gap: var(--cnt-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-cnt-left,
+.novel-cnt-main,
+.novel-cnt-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cnt-gap);
+  min-width: 0;
+}
+
+/* ── 卡片基元 ─────────────────────────────────────────────────── */
+
+.novel-cnt-card,
+.novel-cnt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--cnt-card-pad);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--cnt-radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-cnt-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.novel-cnt-card h3,
+.novel-cnt-section-head h4 {
+  margin: 0;
+  font-size: var(--font-size-card-title, 15px);
+  font-weight: var(--font-weight-card-title, 600);
+  line-height: 1.35;
+}
+
+/* ── 左栏：结果总览 tiles ──────────────────────────────────────── */
+
+.novel-cnt-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.novel-cnt-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--cnt-tile-h);
+  padding: 8px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--cnt-radius-sm);
+  background: var(--surface-base);
+  text-align: center;
+}
+
+.novel-cnt-tile strong {
+  font-size: 20px;
+  font-weight: var(--font-weight-section-title, 600);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-cnt-tile span {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro, 11px);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.novel-cnt-tile.is-high {
+  border-color: color-mix(in srgb, var(--status-error) 30%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-error) 8%, var(--surface-base));
+}
+.novel-cnt-tile.is-high strong {
+  color: var(--status-error);
+}
+
+.novel-cnt-tile.is-medium {
+  border-color: color-mix(in srgb, var(--status-warning) 30%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-warning) 10%, var(--surface-base));
+}
+.novel-cnt-tile.is-medium strong {
+  color: var(--status-warning);
+}
+
+.novel-cnt-tile.is-low {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-base));
+}
+.novel-cnt-tile.is-low strong {
+  color: var(--accent);
+}
+
+.novel-cnt-tile.is-na strong {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-cnt-summary-strip {
+  margin: 0;
+}
+
+/* ── 左栏：检查维度（规则行） ───────────────────────────────────── */
+
+.novel-cnt-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-cnt-rule-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-height: var(--cnt-row-min-h);
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--cnt-radius-control);
+  background: var(--surface-base);
+}
+
+.novel-cnt-rule-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--text-tertiary);
+}
+
+.novel-cnt-rule-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.novel-cnt-rule-title {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: var(--font-size-secondary, 13px);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1.4;
+}
+
+.novel-cnt-rule-badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.novel-cnt-rule-desc {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro, 11px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* ── 左栏：问题列表 ────────────────────────────────────────────── */
+
+.novel-cnt-list .novel-continuity-rows {
+  margin-top: 4px;
+}
+
+.novel-cnt-list .novel-continuity-row {
+  min-height: var(--cnt-row-min-h);
+}
+
+.novel-cnt-list .novel-continuity-row-main {
+  min-width: 0;
+}
+
+.novel-cnt-list .novel-continuity-row-main strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+/* ── 中栏：工具栏 ─────────────────────────────────────────────── */
+
+.novel-cnt-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 36px;
+  min-width: 0;
+}
+
+.novel-cnt-index {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption, 12px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.novel-cnt-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.novel-cnt-nav .novel-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+
+.novel-cnt-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ── 中栏：标题与说明 ─────────────────────────────────────────── */
+
+.novel-cnt-title-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.novel-cnt-title-icon {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--status-error);
+}
+
+.novel-cnt-title-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.novel-cnt-title-body h3 {
+  margin: 0;
+  font-size: var(--font-size-section-title, 18px);
+  font-weight: var(--font-weight-section-title, 600);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.novel-cnt-explanation {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary, 13px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+/* ── 中栏：证据对比双列卡 ──────────────────────────────────────── */
+
+.novel-cnt-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.novel-cnt-evidence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--cnt-radius-sm);
+  background: var(--surface-base);
+}
+
+.novel-cnt-evidence-card header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.novel-cnt-evidence-label {
+  min-width: 0;
+  font-size: var(--font-size-secondary, 13px);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.novel-cnt-evidence-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary, 13px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ── 中栏：时间与状态 ──────────────────────────────────────────── */
+
+.novel-cnt-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-cnt-timeline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--cnt-radius-control);
+  background: var(--surface-base);
+}
+
+.novel-cnt-timeline-item p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary, 13px);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* ── 中栏：可能原因 / 修复建议双列 ──────────────────────────────── */
+
+.novel-cnt-reason-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ── 右栏：信息行 ─────────────────────────────────────────────── */
+
+.novel-cnt-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-cnt-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.novel-cnt-info-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  color: var(--text-tertiary);
+}
+
+.novel-cnt-info-label {
+  flex: 0 0 72px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption, 12px);
+  line-height: 1.7;
+}
+
+.novel-cnt-info-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption, 12px);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.novel-cnt-record .novel-review-history {
+  padding: 10px;
+}
+
+/* ── 响应式：容器查询（祖先 .ui-page-frame） ────────────────────── */
+
+/* 中等宽度：右栏下沉到整行，左栏 + 中栏并排。 */
+@container ui-page (max-width: 1180px) {
+  .novel-cnt-grid {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
+  }
+
+  .novel-cnt-rail {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 窄内容区：证据 / 原因双列上下堆叠；三栏全部单列。 */
+@container ui-page (max-width: 980px) {
+  .novel-cnt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-cnt-evidence-grid,
+  .novel-cnt-reason-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 窗口很窄：tiles 两列，工具栏允许换行。 */
+@container ui-page (max-width: 760px) {
+  .novel-cnt-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .novel-cnt-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .novel-cnt-pills {
+    margin-left: 0;
+  }
+}

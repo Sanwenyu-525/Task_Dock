@@ -140,9 +140,12 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--text-tertiary);
-  white-space: nowrap;
+  /* 章节区间可能是「第 2 卷：… / 第 2 章：…」这类长串，窄栏必须换行而不是撑出卡片。 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .novel-event-actions {
