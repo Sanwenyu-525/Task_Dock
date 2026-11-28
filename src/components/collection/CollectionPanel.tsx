@@ -86,7 +86,9 @@ export default function CollectionPanel() {
             sidebar={<CollectionRail />}
             sidebarLabel={t("workbench.page.collectionCategories")}
             defaultWidth={236}
-            minWidth={216}
+            /* 左栏只承载类型/分组/空间；按截图箭头位置把下限收到 120，
+               允许把筛选栏拖窄，把宽度让给文件列表。 */
+            minWidth={120}
             maxWidth={320}
           >
             <ShelfPanel />

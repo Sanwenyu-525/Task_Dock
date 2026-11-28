@@ -73,6 +73,13 @@ describe("CollectionPanel", () => {
     expect(screen.getByText("inbox-panel")).toBeTruthy();
   });
 
+  it("文件暂存左栏允许收窄到箭头位置的最小宽度", () => {
+    useUiStore.setState({ tab: "shelf", collectionSub: "shelf" });
+    render(<CollectionPanel />);
+    const separator = screen.getByRole("separator", { name: /分类与筛选/ });
+    expect(separator.getAttribute("aria-valuemin")).toBe("120");
+  });
+
   it("「笔记」子页只切换 collectionSub，不占用逻辑 Tab", async () => {
     const user = userEvent.setup();
     render(<CollectionPanel />);
