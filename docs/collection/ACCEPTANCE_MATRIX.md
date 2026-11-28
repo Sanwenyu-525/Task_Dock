@@ -18,7 +18,7 @@
 ## 2. 环境与证据
 
 - 仓库：`D:\Develop\task_dock`，Windows 11，PowerShell 7，时间 2026-11-28。
-- 开工基线：`main` / `6ddb57d`；任务期间并行提交推进到 `ab923a5`。
+- 开工基线：`main` / `6ddb57d`；任务期间并行提交推进到 `ab923a5`；本任务交付 `b322c30`（19 个文件）。
 - 共享文件 `src-tauri/src/lib.rs`、`src/lib/bridge.ts`、`src/components/files/FilesWorkspacePanel.tsx` 全程未改。
 - 日志目录：`tmp/acceptance/collection-rework-2026-11-28/`。
 

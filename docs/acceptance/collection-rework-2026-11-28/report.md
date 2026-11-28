@@ -2,7 +2,7 @@
 
 > 范围：Windows OLE 图片拖拽可靠性（A）、网页下载安全与文件正确性（B）、收集箱可靠性与效率（C）、附件备份恢复架构方案（D）。
 > 本文只认当前源码、当前工作树和真实执行结果；不沿用上一轮 `collection-drag` 报告的结论。
-> 基线：开工 `main` / `6ddb57d`；任务期间并行任务推进到 `ab923a5`，本任务文件仍未提交（提交哈希见交付说明）。
+> 基线：开工 `main` / `6ddb57d`；任务期间并行任务推进到 `ab923a5`，本任务交付 `b322c30`（19 个文件）。
 > 共享文件 `src-tauri/src/lib.rs`、`src/lib/bridge.ts`、`src/components/files/FilesWorkspacePanel.tsx` 全程未改、未提交、未覆盖。
 
 ## 0. 结论
@@ -254,5 +254,5 @@ ADR：`docs/adr/0024-capture-attachment-backup.md`，状态 **Proposed**。
 ## 11. 回滚方式
 
 - 代码尚未提交时：按文件反向应用本任务 diff；不使用 `reset --hard`、`clean`、`checkout -- <path>`、`stash`，不覆盖其他 Agent 改动。
-- 提交后：对本任务交付提交执行 `git revert <commit>`；本任务没有数据库迁移、没有备份格式升级、没有删除附件，回滚不需要数据修复。
+- 提交后：对本任务交付提交 `b322c30` 执行 `git revert b322c30`；本任务没有数据库迁移、没有备份格式升级、没有删除附件，回滚不需要数据修复。
 - D 包只新增 ADR；回滚即删除 ADR 与索引条目，不影响运行时。
