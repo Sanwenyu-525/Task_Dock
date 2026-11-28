@@ -256,7 +256,7 @@ html[data-theme="light"] .fw-root {
 .fw-divider {
   flex: 0 0 8px;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   user-select: none;
   /* 两张窗格卡片之间的分隔线由拖拽条自己画：静止 1px 边框色，交互时只改颜色。
      卡片边框属于卡片本身，不能再让拖拽线贴上去叠成两根。 */
@@ -2536,7 +2536,7 @@ html[data-theme="light"] .fw-root {
 .fw-batch-preview-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-content);
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
@@ -2743,7 +2743,7 @@ html[data-theme="light"] .fw-root {
 .fw-compare-row.is-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-content);
   background: var(--surface-raised);
   color: var(--text-tertiary);
 }

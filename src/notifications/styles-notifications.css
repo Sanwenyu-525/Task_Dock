@@ -171,7 +171,7 @@ body {
   gap: 7px;
   font-size: var(--font-size-micro);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .ntf-head strong {
   font-weight: 600;
@@ -353,7 +353,7 @@ body {
   display: flex;
   gap: var(--space-2);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .ntf-actions.lightweight {
   justify-content: flex-end;
@@ -470,7 +470,7 @@ body {
   border-radius: var(--radius-sm);
   padding: var(--space-1) 7px;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 .ntf-inline-expand {

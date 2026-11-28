@@ -366,6 +366,8 @@ Token 覆盖靠人记不住，必须有机械棘轮。`npm run styles:guard` 以
 
 用法：`npm run styles:guard`（提交前）、`npm run styles:guard:all`（工作树全量审计）、`node scripts/styles-guard.mjs --files a.css --json`。新增文件按零字面值要求；确实需要新增字面值时，先用 Token 或先提交等量削减，不允许绕过。
 
+本轮已把 26 处 `z-index: 1` 收敛到 `--z-content`（值不变，只换命名）；剩余 42 处多为组件内局部层叠（-1/0/2/3…）或 boot splash 独立入口（该入口不加载 Token），按文件级棘轮冻结，不做跨层替换——改数值会改变堆叠顺序，必须按页面单独验收。
+
 ## 27. 局部 Token 分类口径（2026-11-28 试点）
 
 页面自建变量（`--ws-*`、`--ntf-*`、`--wb-*`）不入门禁，按三类处理，避免「一刀切删变量」破坏窗口差异：

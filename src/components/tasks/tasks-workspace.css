@@ -44,7 +44,7 @@
 
 .tasks-panel.tasks-workspace-layout > .tasks-head {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 /* 2026-11-24：列表不再自己画整块卡面（会与行内卡片形成「卡中卡」双白底），
@@ -98,7 +98,7 @@
   justify-content: center;
   width: 8px;
   min-height: 0;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 /* 容器查询触发的单列降级：分隔条隐藏，筛选项回到上方，任务列表保持可滚动。

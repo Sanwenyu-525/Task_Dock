@@ -998,7 +998,7 @@
 
 .ws-items-donut > span {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   font-size: 16px;
   font-weight: 650;
   color: var(--color-text-primary);

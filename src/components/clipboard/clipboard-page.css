@@ -994,7 +994,7 @@
    这里只保留轨道布局；指示条的位移/过渡/reduced-motion 都在公共动画层。 */
 .clip-side-sections button {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   display: flex;
   align-items: center;
   justify-content: space-between;

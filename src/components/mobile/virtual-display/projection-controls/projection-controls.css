@@ -49,7 +49,7 @@ body.projection-window #root {
   position: absolute;
   pointer-events: auto;
   display: flex;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 /* Side / Compact：右缘导航列（宽度 = NAV_COLUMN_LOGICAL）。 */

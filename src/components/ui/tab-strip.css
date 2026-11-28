@@ -22,7 +22,7 @@
 /* 指示条在项下层，且不参与命中测试；项统一抬到 z-index 1。 */
 [data-tab-pill="ready"] > :not(.ui-tab-pill) {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 .ui-tab-pill {

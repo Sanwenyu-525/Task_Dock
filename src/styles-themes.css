@@ -2136,7 +2136,7 @@
 
 .rail-items {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2177,7 +2177,7 @@
    不随主题/材质改色（用语义 tertiary 文本色混合，深浅主题一致）。 */
 .rail-foot {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2302,7 +2302,7 @@
 /* 新建任务是跨页面操作，不作为导航选中态；固定在导航轨顶部。 */
 .rail-head {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   flex: 0 0 auto;
   margin-bottom: 8px;
 }

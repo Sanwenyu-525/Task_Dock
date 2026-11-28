@@ -86,7 +86,7 @@
   justify-content: center;
   width: 8px;
   min-height: 0;
-  z-index: 1;
+  z-index: var(--z-content);
   /* 拖拽条就是这条内部分界线：静止画 1px 边框色，悬停/聚焦/拖拽只改颜色。
      线落在命中带起始边（= 侧栏右边界），整条命中带覆盖它，点线即可拖。 */
   --ui-resizer-line: var(--color-border-default);
