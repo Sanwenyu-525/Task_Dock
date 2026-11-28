@@ -2260,6 +2260,12 @@ pub fn run() {
             commands::game_content::game_content_test_case_save,
             commands::game_content::game_content_test_run_list,
             commands::game_content::game_content_test_run_create,
+            // 游戏内容对象 W5b（v114）：对象级验收决定 / 阻断 / 豁免 / 发布引用
+            commands::game_content::game_content_acceptance_overview,
+            commands::game_content::game_content_acceptance_decision_create,
+            commands::game_content::game_content_acceptance_blocker_save,
+            commands::game_content::game_content_acceptance_waiver_create,
+            commands::game_content::game_release_ref_create,
             // AI 漫剧 C1（v61）：剧集 / 分镜 / 角色 / 场景 / 素材版本
             commands::comic_workspace::comic_episode_list,
             commands::comic_workspace::comic_episode_get,

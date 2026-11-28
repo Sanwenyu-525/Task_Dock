@@ -262,6 +262,12 @@ pub const EXTENDED_TABLES: &[&str] = &[
     // 游戏内容对象 W5a（v113）：用例 → 运行；运行保存用例快照并依赖用例行。
     "game_test_cases",
     "game_test_runs",
+    // 游戏内容 W5b（v114）：验收决定保存完整门禁快照；阻断/豁免是门禁标注层；
+    // 发布引用外键依赖 decisions，必须排在 decisions 之后。
+    "game_acceptance_decisions",
+    "game_acceptance_blockers",
+    "game_acceptance_waivers",
+    "game_release_refs",
     // AI 漫剧 C1（v61）：剧集、角色、场景、分镜、素材版本。
     // 顺序即恢复插入顺序（data.rs 正向插、清理时逆序删），必须满足外键依赖：
     // comic_shots 同时引用 comic_episodes 与 comic_scenes(scene_id)，因此 shots 必须
@@ -1334,6 +1340,58 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
             "game_builds",
             "game_assets",
             "workspace_items"
+        ],
+        true
+    ),
+    // W5b：决定按对象/设计版本/构建保存；阻断项弱关联事项；豁免关联用例或阻断项；
+    // 发布引用只依赖已批准决定。
+    rule!(
+        "game_acceptance_decisions",
+        "core",
+        "all",
+        691,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "game_design_versions",
+            "game_builds"
+        ],
+        true
+    ),
+    rule!(
+        "game_acceptance_blockers",
+        "core",
+        "all",
+        692,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "workspace_items"
+        ],
+        true
+    ),
+    rule!(
+        "game_acceptance_waivers",
+        "core",
+        "all",
+        693,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "game_test_cases",
+            "game_acceptance_blockers"
+        ],
+        true
+    ),
+    rule!(
+        "game_release_refs",
+        "core",
+        "all",
+        694,
+        &[
+            "workspace_projects",
+            "game_content_objects",
+            "game_acceptance_decisions"
         ],
         true
     ),

@@ -774,6 +774,266 @@ export const GAME_TEST_RUN_SOURCES: ReadonlyArray<{
   { value: "imported", label: "外部导入" },
 ];
 
+/** W5b：对象级验收门禁状态。waived 不计为 pass；P0 不允许豁免。 */
+export type GameAcceptanceGateStatus =
+  | "pass"
+  | "fail"
+  | "blocked"
+  | "not_tested"
+  | "stale"
+  | "waived";
+
+export type GameAcceptanceConclusion = "approved" | "rejected";
+export type GameAcceptanceBlockerSeverity = "P0" | "P1" | "P2" | "P3";
+export type GameAcceptanceBlockerStatus = "open" | "resolved";
+export type GameAcceptanceWaiverTarget = "test_case" | "blocker";
+
+export interface GameAcceptanceGateCase {
+  caseId: string;
+  title: string;
+  mandatory: boolean;
+  caseRevision: number;
+  designVersionId: string | null;
+  designVersionNo: number | null;
+  status: GameAcceptanceGateStatus;
+  reason: string;
+  runId: string | null;
+  runResult: GameTestResult | null;
+  runCaseRevision: number | null;
+  runDesignVersionId: string | null;
+  runExecutedAt: string | null;
+  evidenceAssetId: string | null;
+  evidenceAssetName: string | null;
+  evidenceStatus: "available" | "missing";
+  waiverId: string | null;
+  waiverExpiresAt: string | null;
+}
+
+export interface GameAcceptanceGateBlocker {
+  id: string;
+  severity: GameAcceptanceBlockerSeverity;
+  title: string;
+  status: "open" | "waived";
+  reason: string;
+  itemId: string | null;
+  itemTitle: string | null;
+  itemExists: boolean;
+  waiverId: string | null;
+  waiverExpiresAt: string | null;
+}
+
+export interface GameAcceptanceGateWaiver {
+  id: string;
+  targetType: GameAcceptanceWaiverTarget;
+  targetId: string;
+  reason: string;
+  approvedBy: string;
+  expiresAt: string;
+}
+
+export interface GameAcceptanceGateSummary {
+  totalCases: number;
+  mandatoryTotal: number;
+  optionalTotal: number;
+  pass: number;
+  fail: number;
+  blocked: number;
+  notTested: number;
+  stale: number;
+  waived: number;
+  p0Open: number;
+  p1Open: number;
+  p1Waived: number;
+}
+
+export interface GameAcceptanceGateSnapshot {
+  schemaVersion: number;
+  objectId: string;
+  designVersionId: string;
+  buildId: string;
+  computedAt: string;
+  status: GameAcceptanceGateStatus;
+  approvable: boolean;
+  reasons: string[];
+  cases: GameAcceptanceGateCase[];
+  blockers: GameAcceptanceGateBlocker[];
+  waivers: GameAcceptanceGateWaiver[];
+  summary: GameAcceptanceGateSummary;
+}
+
+export interface GameAcceptanceDecision {
+  id: string;
+  projectId: string;
+  objectId: string;
+  designVersionId: string;
+  designVersionNo: number | null;
+  designVersionStatus: GameContentDesignVersionStatus | null;
+  buildId: string;
+  buildExists: boolean;
+  buildTarget: string | null;
+  buildStatus: string | null;
+  conclusion: GameAcceptanceConclusion;
+  gateStatus: GameAcceptanceGateStatus;
+  scope: string;
+  rationale: string;
+  decidedBy: string;
+  decidedAt: string;
+  gateSummary: GameAcceptanceGateSummary;
+  reasons: string[];
+  snapshotValid: boolean;
+  releaseCount: number;
+  createdAt: string;
+}
+
+export interface GameAcceptanceBlocker {
+  id: string;
+  projectId: string;
+  objectId: string;
+  severity: GameAcceptanceBlockerSeverity;
+  title: string;
+  detail: string;
+  itemId: string | null;
+  itemTitle: string | null;
+  itemStatus: string | null;
+  itemExists: boolean;
+  status: GameAcceptanceBlockerStatus;
+  resolution: string;
+  resolvedAt: string | null;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameAcceptanceWaiverRecord {
+  id: string;
+  projectId: string;
+  objectId: string;
+  targetType: GameAcceptanceWaiverTarget;
+  targetId: string;
+  targetTitle: string | null;
+  targetExists: boolean;
+  reason: string;
+  approvedBy: string;
+  expiresAt: string;
+  active: boolean;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface GameReleaseRef {
+  id: string;
+  projectId: string;
+  objectId: string;
+  decisionId: string;
+  releaseName: string;
+  channel: string;
+  url: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface GameAcceptanceOverview {
+  selectedDesignVersionId: string | null;
+  selectedBuildId: string | null;
+  gate: GameAcceptanceGateSnapshot | null;
+  decisions: GameAcceptanceDecision[];
+  blockers: GameAcceptanceBlocker[];
+  waivers: GameAcceptanceWaiverRecord[];
+  releaseRefs: GameReleaseRef[];
+}
+
+export interface GameAcceptanceDecisionInput {
+  projectId: string;
+  objectId: string;
+  designVersionId: string;
+  buildId: string;
+  conclusion: GameAcceptanceConclusion;
+  scope?: string;
+  rationale: string;
+  decidedBy: string;
+  decidedAt?: string;
+}
+
+export interface GameAcceptanceBlockerInput {
+  projectId: string;
+  objectId: string;
+  blockerId?: string | null;
+  expectedRevision?: number | null;
+  severity: GameAcceptanceBlockerSeverity;
+  title: string;
+  detail?: string;
+  itemId?: string | null;
+  status?: GameAcceptanceBlockerStatus;
+  resolution?: string;
+}
+
+export interface GameAcceptanceWaiverInput {
+  projectId: string;
+  objectId: string;
+  targetType: GameAcceptanceWaiverTarget;
+  targetId: string;
+  reason: string;
+  approvedBy: string;
+  expiresAt: string;
+}
+
+export interface GameReleaseRefInput {
+  projectId: string;
+  objectId: string;
+  decisionId: string;
+  releaseName: string;
+  channel?: string;
+  url?: string;
+  note?: string;
+}
+
+export const GAME_ACCEPTANCE_GATE_STATUSES: ReadonlyArray<{
+  value: GameAcceptanceGateStatus;
+  label: string;
+}> = [
+  { value: "pass", label: "通过" },
+  { value: "fail", label: "失败" },
+  { value: "blocked", label: "阻塞" },
+  { value: "not_tested", label: "未测试" },
+  { value: "stale", label: "结果过期" },
+  { value: "waived", label: "已豁免" },
+];
+
+export const GAME_ACCEPTANCE_CONCLUSIONS: ReadonlyArray<{
+  value: GameAcceptanceConclusion;
+  label: string;
+}> = [
+  { value: "approved", label: "批准" },
+  { value: "rejected", label: "拒绝" },
+];
+
+export const GAME_ACCEPTANCE_BLOCKER_SEVERITIES: ReadonlyArray<{
+  value: GameAcceptanceBlockerSeverity;
+  label: string;
+  hint: string;
+}> = [
+  { value: "P0", label: "P0", hint: "数据丢失、泄露、崩溃或核心不可用，阻止发布且不可豁免" },
+  { value: "P1", label: "P1", hint: "主要功能或严重仓库/数据风险，默认阻止，可显式豁免" },
+  { value: "P2", label: "P2", hint: "边界、次要错误或文档偏差，不阻断发布" },
+  { value: "P3", label: "P3", hint: "低风险体验或格式问题，不阻断发布" },
+];
+
+export function gameAcceptanceGateStatusLabel(value: string): string {
+  return GAME_ACCEPTANCE_GATE_STATUSES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gameAcceptanceConclusionLabel(value: string): string {
+  return GAME_ACCEPTANCE_CONCLUSIONS.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gameAcceptanceBlockerSeverityLabel(value: string): string {
+  return GAME_ACCEPTANCE_BLOCKER_SEVERITIES.find((row) => row.value === value)?.label ?? value;
+}
+
+export function gameAcceptanceWaiverTargetLabel(value: string): string {
+  return value === "test_case" ? "测试用例" : value === "blocker" ? "阻断项" : value;
+}
+
 export function gameTestRunSourceLabel(value: string): string {
   return GAME_TEST_RUN_SOURCES.find((row) => row.value === value)?.label ?? value;
 }

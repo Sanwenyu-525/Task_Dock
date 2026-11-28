@@ -38,6 +38,15 @@ import type {
   GameContentTestRun,
   GameContentTestRunInput,
   GameContentTestRunList,
+  GameAcceptanceOverview,
+  GameAcceptanceDecision,
+  GameAcceptanceDecisionInput,
+  GameAcceptanceBlocker,
+  GameAcceptanceBlockerInput,
+  GameAcceptanceWaiverRecord,
+  GameAcceptanceWaiverInput,
+  GameReleaseRef,
+  GameReleaseRefInput,
   GameContentVerificationStatus,
   GameDetectionReport,
   GameOverviewStats,
@@ -557,6 +566,47 @@ export function gameContentTestRunCreate(input: GameContentTestRunInput) {
   return creativeInvoke<GameContentTestRun>("game_content_test_run_create", {
     input,
   });
+}
+
+// ── W5b：对象级验收决定 / 阻断 / 豁免 / 发布引用 ─────────────────────
+
+export function gameContentAcceptanceOverview(input: {
+  projectId: string;
+  objectId: string;
+  designVersionId?: string | null;
+  buildId?: string | null;
+}) {
+  return creativeInvoke<GameAcceptanceOverview>("game_content_acceptance_overview", {
+    projectId: input.projectId,
+    objectId: input.objectId,
+    designVersionId: input.designVersionId ?? null,
+    buildId: input.buildId ?? null,
+  });
+}
+
+export function gameContentAcceptanceDecisionCreate(input: GameAcceptanceDecisionInput) {
+  return creativeInvoke<GameAcceptanceDecision>(
+    "game_content_acceptance_decision_create",
+    { input },
+  );
+}
+
+export function gameContentAcceptanceBlockerSave(input: GameAcceptanceBlockerInput) {
+  return creativeInvoke<GameAcceptanceBlocker>(
+    "game_content_acceptance_blocker_save",
+    { input },
+  );
+}
+
+export function gameContentAcceptanceWaiverCreate(input: GameAcceptanceWaiverInput) {
+  return creativeInvoke<GameAcceptanceWaiverRecord>(
+    "game_content_acceptance_waiver_create",
+    { input },
+  );
+}
+
+export function gameReleaseRefCreate(input: GameReleaseRefInput) {
+  return creativeInvoke<GameReleaseRef>("game_release_ref_create", { input });
 }
 
 // ── 既有制作事项（复用 workspace_items，不另建表）─────────────────────────

@@ -2269,6 +2269,9 @@ CREATE INDEX idx_project_folders_project
     // 游戏内容对象 W5a（v113，2026-11-27）：对象测试用例与只追加运行记录。
     // 纯新增两表；运行保存用例快照，构建/证据/事项为弱引用，不改既有 game_tests 台账。
     crate::commands::game_content::MIGRATION_113,
+    // 游戏内容 W5b（v114，2026-11-28）：对象级验收决定、阻断、豁免与发布引用。
+    // 纯新增四表；决定保存完整门禁快照，发布引用外键绑定已批准决定。
+    crate::commands::game_content::MIGRATION_114,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

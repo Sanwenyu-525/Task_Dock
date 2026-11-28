@@ -6,14 +6,14 @@
 | 文档类型 | Architecture Decision Index |
 | 责任模块 | 全项目架构 |
 | 维护角色 | 架构治理负责人 |
-| 最后更新 | 2026-11-27 |
+| 最后更新 | 2026-11-28 |
 | 最后源码核对 | 未核对（本轮只核对 ADR 正文状态与索引路径） |
 | 核对基准 | 未核对（文档治理基线 `main@e06183d`；未重新验证 ADR 实现事实） |
 | 适用范围 | Shared |
 | 事实依据 | `docs/adr/*.md` 正文、`docs/personal-hub/adr/*.md` 正文、索引路径存在性核对 |
 | 替代关系 | 无 |
 
-> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0020）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
+> **命名空间**：本索引主体是 `docs/adr/` 下的全局 ADR（0001–0021）。`docs/personal-hub/adr/` 另有 Personal Hub 专题 ADR（0001–0007）；两套编号独立，引用时必须带目录作用域，禁止跨目录按编号混用。
 
 ---
 
@@ -30,7 +30,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | 0001 | 确定性命令短语 | [0001-deterministic-command-phrases.md](0001-deterministic-command-phrases.md)（正文未标注决策状态） |
 | 0001–0007 | Personal Hub 系列（安全优先、本地认证、投屏双栈、Android 栈、服务形态、加密工具链、云信令） | [Personal Hub ADR 索引](../personal-hub/adr/README.md)（作用域独立，非本目录全局 ADR） |
 
-### 全局 ADR 0002–0020
+### 全局 ADR 0002–0021
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
@@ -53,6 +53,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 | [0018](0018-game-design-versions-impact.md) | 设计版本快照与对象级影响分析（W4a 切片） | Accepted（部分实现边界，2026-11-27；试玩反馈留 W4b，真实桌面见正文 §5） |
 | [0019](0019-game-playtest-feedback.md) | 试玩会话、观察与分诊状态机（W4b 切片） | Accepted（2026-11-27；三表、4 个 IPC、追加式观察与分诊状态机，真实桌面见正文 §5） |
 | [0020](0020-game-object-test-cases.md) | 对象测试用例与只追加运行（W5a 切片） | Accepted（2026-11-27；两表、4 个 IPC、用例修订与运行快照；验收决定/发布引用留 W5b，真实桌面见正文 §5） |
+| [0021](0021-game-acceptance-gate-and-release-refs.md) | 对象级验收决定、质量门禁、豁免与发布引用（W5b 切片） | Accepted（2026-11-28；Rust 26 passed、前端 32 passed、真机主流程与备份往返通过，窄视口限制见正文） |
 
 ## 战略草案决策（未正式 Accepted，待用户确认）
 
@@ -66,7 +67,7 @@ ADR 记录"为什么这样决策"，让未来 Agent 理解取舍、避免反复�
 
 ### 战略草案与正式 ADR 的区分
 
-| | 正式 ADR（0001–0017） | 战略草案（ADR-A01–A12） |
+| | 正式 ADR（0001–0021） | 战略草案（ADR-A01–A12） |
 |---|---|---|
 | 存放 | `docs/adr/00xx-*.md` 独立条目 | 战略文档 §12 表格 |
 | 状态 | 正文标注的 Accepted / Rejected / Superseded（本索引只同步） | Proposed（事实核对已完成，**待产品战略确认**） |

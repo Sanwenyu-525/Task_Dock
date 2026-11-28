@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
+use chrono::DateTime;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -388,6 +389,94 @@ CREATE INDEX idx_gc_test_runs_build
 "#,
 );
 
+/// v114：对象级验收决定、阻断、豁免与发布引用。纯新增四表，不改 W5a 用例/运行。
+///
+/// 决定保存完整门禁快照，后续用例修订或运行追加不改变历史结论；发布引用只引用已批准决定。
+pub const MIGRATION_114: (i64, &'static str) = (
+    114,
+    r#"
+CREATE TABLE game_acceptance_decisions (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  design_version_id TEXT NOT NULL,
+  build_id TEXT NOT NULL,
+  conclusion TEXT NOT NULL CHECK (conclusion IN ('approved','rejected')),
+  gate_status TEXT NOT NULL
+    CHECK (gate_status IN ('pass','fail','blocked','not_tested','stale','waived')),
+  scope TEXT NOT NULL DEFAULT '',
+  rationale TEXT NOT NULL,
+  decided_by TEXT NOT NULL,
+  decided_at TEXT NOT NULL,
+  gate_snapshot_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_acceptance_decisions_object
+  ON game_acceptance_decisions(project_id, object_id, decided_at DESC, created_at DESC);
+
+CREATE TABLE game_acceptance_blockers (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('P0','P1','P2','P3')),
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  item_id TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  resolution TEXT NOT NULL DEFAULT '',
+  resolved_at TEXT,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_acceptance_blockers_object
+  ON game_acceptance_blockers(project_id, object_id, status, severity, created_at);
+
+CREATE TABLE game_acceptance_waivers (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  target_type TEXT NOT NULL CHECK (target_type IN ('test_case','blocker')),
+  target_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  approved_by TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_acceptance_waivers_target
+  ON game_acceptance_waivers(project_id, object_id, target_type, target_id, expires_at DESC);
+
+CREATE TABLE game_release_refs (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  object_id TEXT NOT NULL,
+  decision_id TEXT NOT NULL,
+  release_name TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (decision_id, project_id)
+    REFERENCES game_acceptance_decisions(id, project_id) ON DELETE CASCADE,
+  FOREIGN KEY (object_id, project_id)
+    REFERENCES game_content_objects(id, project_id) ON DELETE CASCADE,
+  UNIQUE (id, project_id)
+);
+CREATE INDEX idx_gc_release_refs_decision
+  ON game_release_refs(project_id, decision_id, created_at);
+"#,
+);
+
 // ── 枚举与上限 ─────────────────────────────────────────────────────────
 
 const OBJECT_TYPES: &[&str] = &["system", "mechanic", "level"];
@@ -480,6 +569,30 @@ const MAX_TEST_RUN_TIME_CHARS: usize = 64;
 const MAX_TEST_RUN_TIMECODE_CHARS: usize = 40;
 const MAX_TEST_RUN_NOTE_CHARS: usize = 2000;
 const MAX_TEST_CASE_SNAPSHOT_BYTES: usize = 256 * 1024;
+
+/// W5b：验收决定是对象级最终判断；门禁状态与阻断严重级别分开，waived 不计为 pass。
+const ACCEPTANCE_CONCLUSIONS: &[&str] = &["approved", "rejected"];
+const BLOCKER_SEVERITIES: &[&str] = &["P0", "P1", "P2", "P3"];
+const BLOCKER_STATUSES: &[&str] = &["open", "resolved"];
+const WAIVER_TARGET_TYPES: &[&str] = &["test_case", "blocker"];
+const MAX_ACCEPTANCE_DECISIONS: i64 = 50;
+const MAX_ACCEPTANCE_BLOCKERS: i64 = 200;
+const MAX_ACCEPTANCE_WAIVERS: i64 = 200;
+const MAX_RELEASE_REFS: i64 = 200;
+const MAX_ACCEPTANCE_SCOPE_CHARS: usize = 240;
+const MAX_ACCEPTANCE_RATIONALE_CHARS: usize = 4000;
+const MAX_ACCEPTANCE_DECIDED_BY_CHARS: usize = 120;
+const MAX_ACCEPTANCE_TIME_CHARS: usize = 64;
+const MAX_BLOCKER_TITLE_CHARS: usize = 240;
+const MAX_BLOCKER_DETAIL_CHARS: usize = 4000;
+const MAX_BLOCKER_RESOLUTION_CHARS: usize = 2000;
+const MAX_WAIVER_REASON_CHARS: usize = 2000;
+const MAX_WAIVER_APPROVED_BY_CHARS: usize = 120;
+const MAX_RELEASE_NAME_CHARS: usize = 200;
+const MAX_RELEASE_CHANNEL_CHARS: usize = 80;
+const MAX_RELEASE_URL_CHARS: usize = 500;
+const MAX_RELEASE_NOTE_CHARS: usize = 2000;
+const MAX_ACCEPTANCE_SNAPSHOT_BYTES: usize = 1024 * 1024;
 
 // ── 返回模型 ────────────────────────────────────────────────────────────
 
@@ -4244,6 +4357,233 @@ pub struct GameContentTestRunInput {
     pub note: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceGateCase {
+    pub case_id: String,
+    pub title: String,
+    pub mandatory: bool,
+    pub case_revision: i64,
+    pub design_version_id: Option<String>,
+    pub design_version_no: Option<i64>,
+    pub status: String,
+    pub reason: String,
+    pub run_id: Option<String>,
+    pub run_result: Option<String>,
+    pub run_case_revision: Option<i64>,
+    pub run_design_version_id: Option<String>,
+    pub run_executed_at: Option<String>,
+    pub evidence_asset_id: Option<String>,
+    pub evidence_asset_name: Option<String>,
+    pub evidence_status: String,
+    pub waiver_id: Option<String>,
+    pub waiver_expires_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceGateBlocker {
+    pub id: String,
+    pub severity: String,
+    pub title: String,
+    pub status: String,
+    pub reason: String,
+    pub item_id: Option<String>,
+    pub item_title: Option<String>,
+    pub item_exists: bool,
+    pub waiver_id: Option<String>,
+    pub waiver_expires_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceGateWaiver {
+    pub id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub reason: String,
+    pub approved_by: String,
+    pub expires_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceGateSummary {
+    pub total_cases: i64,
+    pub mandatory_total: i64,
+    pub optional_total: i64,
+    pub pass: i64,
+    pub fail: i64,
+    pub blocked: i64,
+    pub not_tested: i64,
+    pub stale: i64,
+    pub waived: i64,
+    pub p0_open: i64,
+    pub p1_open: i64,
+    pub p1_waived: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceGateSnapshot {
+    pub schema_version: i64,
+    pub object_id: String,
+    pub design_version_id: String,
+    pub build_id: String,
+    pub computed_at: String,
+    pub status: String,
+    pub approvable: bool,
+    pub reasons: Vec<String>,
+    pub cases: Vec<GameAcceptanceGateCase>,
+    pub blockers: Vec<GameAcceptanceGateBlocker>,
+    pub waivers: Vec<GameAcceptanceGateWaiver>,
+    pub summary: GameAcceptanceGateSummary,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceDecision {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub design_version_id: String,
+    pub design_version_no: Option<i64>,
+    pub design_version_status: Option<String>,
+    pub build_id: String,
+    pub build_exists: bool,
+    pub build_target: Option<String>,
+    pub build_status: Option<String>,
+    pub conclusion: String,
+    pub gate_status: String,
+    pub scope: String,
+    pub rationale: String,
+    pub decided_by: String,
+    pub decided_at: String,
+    pub gate_summary: GameAcceptanceGateSummary,
+    pub reasons: Vec<String>,
+    pub snapshot_valid: bool,
+    pub release_count: i64,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceBlocker {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub severity: String,
+    pub title: String,
+    pub detail: String,
+    pub item_id: Option<String>,
+    pub item_title: Option<String>,
+    pub item_status: Option<String>,
+    pub item_exists: bool,
+    pub status: String,
+    pub resolution: String,
+    pub resolved_at: Option<String>,
+    pub revision: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceWaiverRecord {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub target_title: Option<String>,
+    pub target_exists: bool,
+    pub reason: String,
+    pub approved_by: String,
+    pub expires_at: String,
+    pub active: bool,
+    pub revoked_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameReleaseRef {
+    pub id: String,
+    pub project_id: String,
+    pub object_id: String,
+    pub decision_id: String,
+    pub release_name: String,
+    pub channel: String,
+    pub url: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct GameAcceptanceOverview {
+    pub selected_design_version_id: Option<String>,
+    pub selected_build_id: Option<String>,
+    pub gate: Option<GameAcceptanceGateSnapshot>,
+    pub decisions: Vec<GameAcceptanceDecision>,
+    pub blockers: Vec<GameAcceptanceBlocker>,
+    pub waivers: Vec<GameAcceptanceWaiverRecord>,
+    pub release_refs: Vec<GameReleaseRef>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameAcceptanceDecisionInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub design_version_id: String,
+    pub build_id: String,
+    pub conclusion: String,
+    pub scope: String,
+    pub rationale: String,
+    pub decided_by: String,
+    pub decided_at: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameAcceptanceBlockerInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub blocker_id: Option<String>,
+    pub expected_revision: Option<i64>,
+    pub severity: String,
+    pub title: String,
+    pub detail: String,
+    pub item_id: Option<String>,
+    pub status: String,
+    pub resolution: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameAcceptanceWaiverInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub reason: String,
+    pub approved_by: String,
+    pub expires_at: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GameReleaseRefInput {
+    pub project_id: String,
+    pub object_id: String,
+    pub decision_id: String,
+    pub release_name: String,
+    pub channel: String,
+    pub url: String,
+    pub note: String,
+}
+
 const TEST_CASE_SELECT: &str = "SELECT
   c.id, c.project_id, c.object_id, c.design_version_id, dv.version_no, dv.status,
   c.title, c.precondition, c.steps, c.expected, c.platform, c.mandatory,
@@ -4805,7 +5145,1252 @@ pub fn game_content_test_run_create_impl(
     })
 }
 
-// ── 薄命令 ─────────────────────────────────────────────────────────────────
+// ── W5b：门禁计算与验收服务 ─────────────────────────────────────────────
+
+fn acceptance_timestamp(value: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(value.trim()).ok()
+}
+
+fn waiver_is_active(record: &GameAcceptanceWaiverRecord, now: &str) -> bool {
+    if record.revoked_at.is_some() {
+        return false;
+    }
+    match (
+        acceptance_timestamp(&record.expires_at),
+        acceptance_timestamp(now),
+    ) {
+        (Some(expires), Some(reference)) => expires > reference,
+        _ => false,
+    }
+}
+
+struct GateCaseRow {
+    id: String,
+    title: String,
+    mandatory: bool,
+    revision: i64,
+    design_version_id: Option<String>,
+    design_version_no: Option<i64>,
+    design_version_status: Option<String>,
+}
+
+struct GateRunRow {
+    id: String,
+    result: String,
+    case_revision: i64,
+    design_version_id: Option<String>,
+    executed_at: String,
+    evidence_asset_id: Option<String>,
+    evidence_asset_name: Option<String>,
+    evidence_path: Option<String>,
+}
+
+fn acceptance_gate_for_conn(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+    design_version_id: &str,
+    build_id: &str,
+) -> AppResult<GameAcceptanceGateSnapshot> {
+    let version = design_version_by_id(conn, design_version_id)?.ok_or_else(|| {
+        AppError::NotFound(format!("设计版本不存在: {design_version_id}"))
+    })?;
+    if version.project_id != project_id || version.object_id != object_id {
+        return Err(AppError::NotFound(format!(
+            "设计版本不属于当前对象: {design_version_id}"
+        )));
+    }
+    if version.status != "approved" {
+        return Err(AppError::Validation(
+            "只有已批准的设计版本可以作为验收基线".into(),
+        ));
+    }
+    let build_status: Option<String> = conn
+        .query_row(
+            "SELECT status FROM game_builds WHERE id = ?1 AND project_id = ?2",
+            params![build_id, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let build_status = build_status.ok_or_else(|| {
+        AppError::NotFound(format!("构建不存在或不属于当前项目: {build_id}"))
+    })?;
+    if build_status != "success" {
+        return Err(AppError::Validation(
+            "只有成功构建可以作为验收运行载体".into(),
+        ));
+    }
+
+    let now = now_iso();
+    let waivers = load_acceptance_waivers(conn, project_id, object_id)?;
+    let blockers = load_acceptance_blockers(conn, project_id, object_id)?;
+
+    let mut stmt = conn.prepare(
+        "SELECT c.id, c.title, c.mandatory, c.revision, c.design_version_id,
+                dv.version_no, dv.status
+         FROM game_test_cases c
+         LEFT JOIN game_design_versions dv ON dv.id = c.design_version_id
+         WHERE c.project_id = ?1 AND c.object_id = ?2 AND c.status = 'active'
+         ORDER BY CASE WHEN c.mandatory = 1 THEN 0 ELSE 1 END,
+                  c.created_at, c.id",
+    )?;
+    let case_rows = stmt
+        .query_map(params![project_id, object_id], |row| {
+            Ok(GateCaseRow {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                mandatory: row.get(2)?,
+                revision: row.get(3)?,
+                design_version_id: row.get(4)?,
+                design_version_no: row.get(5)?,
+                design_version_status: row.get(6)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut cases = Vec::with_capacity(case_rows.len());
+    let mut summary = GameAcceptanceGateSummary::default();
+    summary.total_cases = case_rows.len() as i64;
+
+    for row in case_rows {
+        let latest_run: Option<GateRunRow> = conn
+            .query_row(
+                "SELECT r.id, r.result, r.case_revision, r.design_version_id,
+                        r.executed_at, r.evidence_asset_id, a.name, a.path
+                 FROM game_test_runs r
+                 LEFT JOIN game_assets a
+                   ON a.id = r.evidence_asset_id AND a.project_id = r.project_id
+                 WHERE r.project_id = ?1 AND r.case_id = ?2 AND r.build_id = ?3
+                 ORDER BY r.executed_at DESC, r.created_at DESC, r.id DESC
+                 LIMIT 1",
+                params![project_id, row.id, build_id],
+                |record| {
+                    Ok(GateRunRow {
+                        id: record.get(0)?,
+                        result: record.get(1)?,
+                        case_revision: record.get(2)?,
+                        design_version_id: record.get(3)?,
+                        executed_at: record.get(4)?,
+                        evidence_asset_id: record.get(5)?,
+                        evidence_asset_name: record.get(6)?,
+                        evidence_path: record.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+
+        let evidence_status = latest_run
+            .as_ref()
+            .and_then(|run| {
+                if run.evidence_asset_id.is_none() {
+                    return Some("missing");
+                }
+                match run.evidence_path.as_deref() {
+                    Some(path) if asset_path_status(path) == "available" => Some("available"),
+                    Some(_) => Some("missing"),
+                    None => Some("missing"),
+                }
+            })
+            .unwrap_or("missing")
+            .to_string();
+
+        let (mut status, mut reason) = if row.design_version_id.as_deref()
+            != Some(design_version_id)
+        {
+            (
+                "stale".to_string(),
+                "用例绑定的设计版本与所选验收基线不一致".to_string(),
+            )
+        } else if row.design_version_status.as_deref() != Some("approved") {
+            (
+                "stale".to_string(),
+                "用例绑定的设计版本已不再批准".to_string(),
+            )
+        } else {
+            match latest_run.as_ref() {
+                None => (
+                    "not_tested".to_string(),
+                    "所选构建上没有该用例的运行记录".to_string(),
+                ),
+                Some(run) if run.case_revision != row.revision => (
+                    "stale".to_string(),
+                    format!(
+                        "最新运行基于 revision {}，当前用例 revision {}",
+                        run.case_revision, row.revision
+                    ),
+                ),
+                Some(run) if run.design_version_id.as_deref() != Some(design_version_id) => (
+                    "stale".to_string(),
+                    "最新运行使用的设计版本与所选基线不一致".to_string(),
+                ),
+                Some(run) => match run.result.as_str() {
+                    "passed" if evidence_status != "available" => (
+                        "stale".to_string(),
+                        "通过的运行缺少可读取的证据文件".to_string(),
+                    ),
+                    "passed" => ("pass".to_string(), "已通过并附可读证据".to_string()),
+                    "failed" => ("fail".to_string(), "最新运行失败".to_string()),
+                    "blocked" => ("blocked".to_string(), "最新运行被阻塞".to_string()),
+                    "skipped" => ("not_tested".to_string(), "最新运行被跳过".to_string()),
+                    _ => ("not_tested".to_string(), "最新运行结果未知".to_string()),
+                },
+            }
+        };
+
+        let active_waiver = waivers.iter().find(|waiver| {
+            waiver.active
+                && waiver.target_type == "test_case"
+                && waiver.target_id == row.id
+        });
+        if status != "pass" && status != "waived" {
+            if let Some(waiver) = active_waiver {
+                status = "waived".to_string();
+                reason = format!(
+                    "已豁免：{}（到期 {}）",
+                    waiver.reason, waiver.expires_at
+                );
+            }
+        }
+
+        if row.mandatory {
+            summary.mandatory_total += 1;
+            match status.as_str() {
+                "pass" => summary.pass += 1,
+                "fail" => summary.fail += 1,
+                "blocked" => summary.blocked += 1,
+                "stale" => summary.stale += 1,
+                "waived" => summary.waived += 1,
+                _ => summary.not_tested += 1,
+            }
+        } else {
+            summary.optional_total += 1;
+        }
+
+        let waiver_id = if status == "waived" {
+            active_waiver.map(|waiver| waiver.id.clone())
+        } else {
+            None
+        };
+        let waiver_expires_at = if status == "waived" {
+            active_waiver.map(|waiver| waiver.expires_at.clone())
+        } else {
+            None
+        };
+        cases.push(GameAcceptanceGateCase {
+            case_id: row.id,
+            title: row.title,
+            mandatory: row.mandatory,
+            case_revision: row.revision,
+            design_version_id: row.design_version_id,
+            design_version_no: row.design_version_no,
+            status,
+            reason,
+            run_id: latest_run.as_ref().map(|run| run.id.clone()),
+            run_result: latest_run.as_ref().map(|run| run.result.clone()),
+            run_case_revision: latest_run.as_ref().map(|run| run.case_revision),
+            run_design_version_id: latest_run
+                .as_ref()
+                .and_then(|run| run.design_version_id.clone()),
+            run_executed_at: latest_run.as_ref().map(|run| run.executed_at.clone()),
+            evidence_asset_id: latest_run
+                .as_ref()
+                .and_then(|run| run.evidence_asset_id.clone()),
+            evidence_asset_name: latest_run
+                .as_ref()
+                .and_then(|run| run.evidence_asset_name.clone()),
+            evidence_status,
+            waiver_id,
+            waiver_expires_at,
+        });
+    }
+
+    let mut gate_blockers = Vec::new();
+    for blocker in blockers
+        .iter()
+        .filter(|blocker| blocker.status == "open")
+        .filter(|blocker| matches!(blocker.severity.as_str(), "P0" | "P1"))
+    {
+        let active_waiver = waivers.iter().find(|waiver| {
+            waiver.active
+                && waiver.target_type == "blocker"
+                && waiver.target_id == blocker.id
+        });
+        if blocker.severity == "P0" {
+            summary.p0_open += 1;
+            gate_blockers.push(GameAcceptanceGateBlocker {
+                id: blocker.id.clone(),
+                severity: blocker.severity.clone(),
+                title: blocker.title.clone(),
+                status: "open".to_string(),
+                reason: "P0 阻断项未解决，不能批准".to_string(),
+                item_id: blocker.item_id.clone(),
+                item_title: blocker.item_title.clone(),
+                item_exists: blocker.item_exists,
+                waiver_id: None,
+                waiver_expires_at: None,
+            });
+        } else if let Some(waiver) = active_waiver {
+            summary.p1_waived += 1;
+            gate_blockers.push(GameAcceptanceGateBlocker {
+                id: blocker.id.clone(),
+                severity: blocker.severity.clone(),
+                title: blocker.title.clone(),
+                status: "waived".to_string(),
+                reason: format!("P1 已豁免：{}（到期 {}）", waiver.reason, waiver.expires_at),
+                item_id: blocker.item_id.clone(),
+                item_title: blocker.item_title.clone(),
+                item_exists: blocker.item_exists,
+                waiver_id: Some(waiver.id.clone()),
+                waiver_expires_at: Some(waiver.expires_at.clone()),
+            });
+        } else {
+            summary.p1_open += 1;
+            gate_blockers.push(GameAcceptanceGateBlocker {
+                id: blocker.id.clone(),
+                severity: blocker.severity.clone(),
+                title: blocker.title.clone(),
+                status: "open".to_string(),
+                reason: "P1 阻断项未豁免，默认阻止批准".to_string(),
+                item_id: blocker.item_id.clone(),
+                item_title: blocker.item_title.clone(),
+                item_exists: blocker.item_exists,
+                waiver_id: None,
+                waiver_expires_at: None,
+            });
+        }
+    }
+
+    let mut reasons = Vec::new();
+    let status = if summary.mandatory_total == 0 {
+        reasons.push("没有强制用例，无法批准".to_string());
+        "not_tested"
+    } else if summary.p0_open > 0 {
+        reasons.push(format!("存在 {} 个未解决 P0 阻断项", summary.p0_open));
+        "blocked"
+    } else if summary.p1_open > 0 {
+        reasons.push(format!("存在 {} 个未豁免 P1 阻断项", summary.p1_open));
+        "blocked"
+    } else if summary.blocked > 0 {
+        reasons.push(format!("{} 个强制用例被阻塞", summary.blocked));
+        "blocked"
+    } else if summary.fail > 0 {
+        reasons.push(format!("{} 个强制用例失败", summary.fail));
+        "fail"
+    } else if summary.stale > 0 {
+        reasons.push(format!(
+            "{} 个强制用例结果过期（用例修订、设计版本或证据不匹配）",
+            summary.stale
+        ));
+        "stale"
+    } else if summary.not_tested > 0 {
+        reasons.push(format!("{} 个强制用例未测试", summary.not_tested));
+        "not_tested"
+    } else if summary.waived > 0 || summary.p1_waived > 0 {
+        reasons.push(format!(
+            "{} 个强制用例、{} 个 P1 阻断项已豁免；豁免不计为通过",
+            summary.waived, summary.p1_waived
+        ));
+        "waived"
+    } else {
+        "pass"
+    }
+    .to_string();
+
+    let approvable = summary.mandatory_total > 0
+        && summary.p0_open == 0
+        && summary.p1_open == 0
+        && summary.fail == 0
+        && summary.blocked == 0
+        && summary.stale == 0
+        && summary.not_tested == 0;
+
+    let gate_waivers = waivers
+        .iter()
+        .filter(|waiver| waiver.active)
+        .map(|waiver| GameAcceptanceGateWaiver {
+            id: waiver.id.clone(),
+            target_type: waiver.target_type.clone(),
+            target_id: waiver.target_id.clone(),
+            reason: waiver.reason.clone(),
+            approved_by: waiver.approved_by.clone(),
+            expires_at: waiver.expires_at.clone(),
+        })
+        .collect();
+
+    Ok(GameAcceptanceGateSnapshot {
+        schema_version: 1,
+        object_id: object_id.to_string(),
+        design_version_id: design_version_id.to_string(),
+        build_id: build_id.to_string(),
+        computed_at: now,
+        status,
+        approvable,
+        reasons,
+        cases,
+        blockers: gate_blockers,
+        waivers: gate_waivers,
+        summary,
+    })
+}
+
+fn latest_approved_design_version(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Option<String>> {
+    conn.query_row(
+        "SELECT id FROM game_design_versions
+         WHERE project_id = ?1 AND object_id = ?2 AND status = 'approved'
+         ORDER BY version_no DESC, created_at DESC LIMIT 1",
+        params![project_id, object_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+fn latest_successful_build(conn: &Connection, project_id: &str) -> AppResult<Option<String>> {
+    conn.query_row(
+        "SELECT id FROM game_builds
+         WHERE project_id = ?1 AND status = 'success'
+         ORDER BY built_at DESC, created_at DESC LIMIT 1",
+        params![project_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+fn load_acceptance_blockers(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Vec<GameAcceptanceBlocker>> {
+    let mut stmt = conn.prepare(
+        "SELECT b.id, b.project_id, b.object_id, b.severity, b.title, b.detail,
+                b.item_id, i.title, i.status, b.status, b.resolution, b.resolved_at,
+                b.revision, b.created_at, b.updated_at
+         FROM game_acceptance_blockers b
+         LEFT JOIN workspace_items i
+           ON i.id = b.item_id AND i.project_id = b.project_id
+         WHERE b.project_id = ?1 AND b.object_id = ?2
+         ORDER BY CASE WHEN b.status = 'open' THEN 0 ELSE 1 END,
+                  CASE b.severity WHEN 'P0' THEN 0 WHEN 'P1' THEN 1
+                                   WHEN 'P2' THEN 2 ELSE 3 END,
+                  b.created_at DESC, b.id
+         LIMIT ?3",
+    )?;
+    let rows = stmt
+        .query_map(params![project_id, object_id, MAX_ACCEPTANCE_BLOCKERS], |row| {
+            let item_id: Option<String> = row.get(6)?;
+            let item_title: Option<String> = row.get(7)?;
+            let item_status: Option<String> = row.get(8)?;
+            Ok(GameAcceptanceBlocker {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                object_id: row.get(2)?,
+                severity: row.get(3)?,
+                title: row.get(4)?,
+                detail: row.get(5)?,
+                item_id,
+                item_title,
+                item_status,
+                item_exists: row.get::<_, Option<String>>(7)?.is_some(),
+                status: row.get(9)?,
+                resolution: row.get(10)?,
+                resolved_at: row.get(11)?,
+                revision: row.get(12)?,
+                created_at: row.get(13)?,
+                updated_at: row.get(14)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+fn load_acceptance_blocker(
+    conn: &Connection,
+    project_id: &str,
+    blocker_id: &str,
+) -> AppResult<Option<GameAcceptanceBlocker>> {
+    let mut stmt = conn.prepare(
+        "SELECT b.id, b.project_id, b.object_id, b.severity, b.title, b.detail,
+                b.item_id, i.title, i.status, b.status, b.resolution, b.resolved_at,
+                b.revision, b.created_at, b.updated_at
+         FROM game_acceptance_blockers b
+         LEFT JOIN workspace_items i
+           ON i.id = b.item_id AND i.project_id = b.project_id
+         WHERE b.project_id = ?1 AND b.id = ?2",
+    )?;
+    let row = stmt
+        .query_row(params![project_id, blocker_id], |row| {
+            let item_id: Option<String> = row.get(6)?;
+            let item_title: Option<String> = row.get(7)?;
+            let item_status: Option<String> = row.get(8)?;
+            Ok(GameAcceptanceBlocker {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                object_id: row.get(2)?,
+                severity: row.get(3)?,
+                title: row.get(4)?,
+                detail: row.get(5)?,
+                item_id,
+                item_title,
+                item_status,
+                item_exists: row.get::<_, Option<String>>(7)?.is_some(),
+                status: row.get(9)?,
+                resolution: row.get(10)?,
+                resolved_at: row.get(11)?,
+                revision: row.get(12)?,
+                created_at: row.get(13)?,
+                updated_at: row.get(14)?,
+            })
+        })
+        .optional()?;
+    Ok(row)
+}
+
+fn load_acceptance_waivers(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Vec<GameAcceptanceWaiverRecord>> {
+    let now = now_iso();
+    let mut stmt = conn.prepare(
+        "SELECT w.id, w.project_id, w.object_id, w.target_type, w.target_id,
+                COALESCE(c.title, b.title), c.id, b.id, w.reason, w.approved_by,
+                w.expires_at, w.revoked_at, w.created_at
+         FROM game_acceptance_waivers w
+         LEFT JOIN game_test_cases c
+           ON w.target_type = 'test_case' AND c.id = w.target_id
+              AND c.project_id = w.project_id
+         LEFT JOIN game_acceptance_blockers b
+           ON w.target_type = 'blocker' AND b.id = w.target_id
+              AND b.project_id = w.project_id
+         WHERE w.project_id = ?1 AND w.object_id = ?2
+         ORDER BY w.created_at DESC, w.id
+         LIMIT ?3",
+    )?;
+    let rows = stmt
+        .query_map(
+            params![project_id, object_id, MAX_ACCEPTANCE_WAIVERS],
+            |row| {
+                let target_title: Option<String> = row.get(5)?;
+                let target_exists = row.get::<_, Option<String>>(6)?.is_some()
+                    || row.get::<_, Option<String>>(7)?.is_some();
+                Ok(GameAcceptanceWaiverRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    object_id: row.get(2)?,
+                    target_type: row.get(3)?,
+                    target_id: row.get(4)?,
+                    target_title,
+                    target_exists,
+                    reason: row.get(8)?,
+                    approved_by: row.get(9)?,
+                    expires_at: row.get(10)?,
+                    active: false,
+                    revoked_at: row.get(11)?,
+                    created_at: row.get(12)?,
+                })
+            },
+        )?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .map(|mut record| {
+            record.active = waiver_is_active(&record, &now);
+            record
+        })
+        .collect())
+}
+
+fn load_acceptance_waiver(
+    conn: &Connection,
+    project_id: &str,
+    waiver_id: &str,
+) -> AppResult<Option<GameAcceptanceWaiverRecord>> {
+    let now = now_iso();
+    let row = conn
+        .query_row(
+            "SELECT w.id, w.project_id, w.object_id, w.target_type, w.target_id,
+                    COALESCE(c.title, b.title), c.id, b.id, w.reason, w.approved_by,
+                    w.expires_at, w.revoked_at, w.created_at
+             FROM game_acceptance_waivers w
+             LEFT JOIN game_test_cases c
+               ON w.target_type = 'test_case' AND c.id = w.target_id
+                  AND c.project_id = w.project_id
+             LEFT JOIN game_acceptance_blockers b
+               ON w.target_type = 'blocker' AND b.id = w.target_id
+                  AND b.project_id = w.project_id
+             WHERE w.project_id = ?1 AND w.id = ?2",
+            params![project_id, waiver_id],
+            |row| {
+                let target_title: Option<String> = row.get(5)?;
+                let target_exists = row.get::<_, Option<String>>(6)?.is_some()
+                    || row.get::<_, Option<String>>(7)?.is_some();
+                Ok(GameAcceptanceWaiverRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    object_id: row.get(2)?,
+                    target_type: row.get(3)?,
+                    target_id: row.get(4)?,
+                    target_title,
+                    target_exists,
+                    reason: row.get(8)?,
+                    approved_by: row.get(9)?,
+                    expires_at: row.get(10)?,
+                    active: false,
+                    revoked_at: row.get(11)?,
+                    created_at: row.get(12)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row.map(|mut record| {
+        record.active = waiver_is_active(&record, &now);
+        record
+    }))
+}
+
+const ACCEPTANCE_DECISION_BASE: &str = "SELECT d.id, d.project_id, d.object_id,
+     d.design_version_id, dv.version_no, dv.status, d.build_id, b.target, b.status,
+     d.conclusion, d.gate_status, d.scope, d.rationale, d.decided_by, d.decided_at,
+     d.gate_snapshot_json, d.created_at,
+     (SELECT COUNT(*) FROM game_release_refs rr
+      WHERE rr.project_id = d.project_id AND rr.decision_id = d.id)
+     FROM game_acceptance_decisions d
+     LEFT JOIN game_design_versions dv
+       ON dv.id = d.design_version_id AND dv.project_id = d.project_id
+     LEFT JOIN game_builds b
+       ON b.id = d.build_id AND b.project_id = d.project_id";
+
+fn load_acceptance_decisions(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Vec<GameAcceptanceDecision>> {
+    let mut stmt = conn.prepare(&format!(
+        "{ACCEPTANCE_DECISION_BASE}
+         WHERE d.project_id = ?1 AND d.object_id = ?2
+         ORDER BY d.decided_at DESC, d.created_at DESC LIMIT ?3"
+    ))?;
+    let rows = stmt
+        .query_map(
+            params![project_id, object_id, MAX_ACCEPTANCE_DECISIONS],
+            acceptance_decision_from_row,
+        )?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+fn load_acceptance_decision(
+    conn: &Connection,
+    project_id: &str,
+    decision_id: &str,
+) -> AppResult<Option<GameAcceptanceDecision>> {
+    let sql = format!(
+        "{ACCEPTANCE_DECISION_BASE}
+         WHERE d.project_id = ?1 AND d.id = ?2"
+    );
+    conn.query_row(
+        &sql,
+        params![project_id, decision_id],
+        acceptance_decision_from_row,
+    )
+    .optional()
+    .map_err(AppError::from)
+}
+
+fn acceptance_decision_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameAcceptanceDecision> {
+    let design_version_no: Option<i64> = row.get(4)?;
+    let design_version_status: Option<String> = row.get(5)?;
+    let build_target: Option<String> = row.get(7)?;
+    let build_status: Option<String> = row.get(8)?;
+    let gate_snapshot_json: String = row.get(15)?;
+    let snapshot: Option<GameAcceptanceGateSnapshot> =
+        serde_json::from_str(&gate_snapshot_json).ok();
+    let (gate_summary, reasons, snapshot_valid) = match snapshot {
+        Some(snapshot) => (snapshot.summary, snapshot.reasons, true),
+        None => (GameAcceptanceGateSummary::default(), Vec::new(), false),
+    };
+    Ok(GameAcceptanceDecision {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        object_id: row.get(2)?,
+        design_version_id: row.get(3)?,
+        design_version_no,
+        design_version_status,
+        build_id: row.get(6)?,
+        build_exists: build_target.is_some(),
+        build_target,
+        build_status,
+        conclusion: row.get(9)?,
+        gate_status: row.get(10)?,
+        scope: row.get(11)?,
+        rationale: row.get(12)?,
+        decided_by: row.get(13)?,
+        decided_at: row.get(14)?,
+        gate_summary,
+        reasons,
+        snapshot_valid,
+        release_count: row.get(17)?,
+        created_at: row.get(16)?,
+    })
+}
+
+fn load_release_refs(
+    conn: &Connection,
+    project_id: &str,
+    object_id: &str,
+) -> AppResult<Vec<GameReleaseRef>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, object_id, decision_id, release_name, channel,
+                url, note, created_at
+         FROM game_release_refs
+         WHERE project_id = ?1 AND object_id = ?2
+         ORDER BY created_at DESC, id LIMIT ?3",
+    )?;
+    let rows = stmt
+        .query_map(params![project_id, object_id, MAX_RELEASE_REFS], |row| {
+            Ok(GameReleaseRef {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                object_id: row.get(2)?,
+                decision_id: row.get(3)?,
+                release_name: row.get(4)?,
+                channel: row.get(5)?,
+                url: row.get(6)?,
+                note: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn game_content_acceptance_overview_impl(
+    db: &Db,
+    project_id: &str,
+    object_id: &str,
+    design_version_id: Option<String>,
+    build_id: Option<String>,
+) -> AppResult<GameAcceptanceOverview> {
+    let project_id = project_id.trim().to_string();
+    let object_id = object_id.trim().to_string();
+    if project_id.is_empty() || object_id.is_empty() {
+        return Err(AppError::Validation("项目与对象不能为空".into()));
+    }
+    db.with_read(|conn| {
+        ensure_game_project(conn, &project_id, false)?;
+        ensure_object_exists(conn, &project_id, &object_id)?;
+
+        let explicit_design = design_version_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let selected_design_version_id = match explicit_design {
+            Some(id) => {
+                let version = design_version_by_id(conn, &id)?
+                    .ok_or_else(|| AppError::NotFound(format!("设计版本不存在: {id}")))?;
+                if version.project_id != project_id || version.object_id != object_id {
+                    return Err(AppError::NotFound(format!(
+                        "设计版本不属于当前对象: {id}"
+                    )));
+                }
+                if version.status != "approved" {
+                    return Err(AppError::Validation(
+                        "只有已批准的设计版本可以作为验收基线".into(),
+                    ));
+                }
+                Some(id)
+            }
+            None => latest_approved_design_version(conn, &project_id, &object_id)?,
+        };
+
+        let explicit_build = build_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let selected_build_id = match explicit_build {
+            Some(id) => {
+                let status: Option<String> = conn
+                    .query_row(
+                        "SELECT status FROM game_builds
+                         WHERE id = ?1 AND project_id = ?2",
+                        params![id, project_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                let status = status.ok_or_else(|| {
+                    AppError::NotFound(format!("构建不存在或不属于当前项目: {id}"))
+                })?;
+                if status != "success" {
+                    return Err(AppError::Validation(
+                        "只有成功构建可以作为验收运行载体".into(),
+                    ));
+                }
+                Some(id)
+            }
+            None => latest_successful_build(conn, &project_id)?,
+        };
+
+        let gate = match (&selected_design_version_id, &selected_build_id) {
+            (Some(design), Some(build)) => Some(acceptance_gate_for_conn(
+                conn,
+                &project_id,
+                &object_id,
+                design,
+                build,
+            )?),
+            _ => None,
+        };
+        let decisions = load_acceptance_decisions(conn, &project_id, &object_id)?;
+        let blockers = load_acceptance_blockers(conn, &project_id, &object_id)?;
+        let waivers = load_acceptance_waivers(conn, &project_id, &object_id)?;
+        let release_refs = load_release_refs(conn, &project_id, &object_id)?;
+        Ok(GameAcceptanceOverview {
+            selected_design_version_id,
+            selected_build_id,
+            gate,
+            decisions,
+            blockers,
+            waivers,
+            release_refs,
+        })
+    })
+}
+
+pub fn game_content_acceptance_decision_create_impl(
+    db: &Db,
+    input: GameAcceptanceDecisionInput,
+) -> AppResult<GameAcceptanceDecision> {
+    let project_id = clean_text(Some(input.project_id), "项目 ID", 64, true)?;
+    let object_id = clean_text(Some(input.object_id), "对象 ID", 64, true)?;
+    let design_version_id = clean_text(Some(input.design_version_id), "设计版本", 64, true)?;
+    let build_id = clean_text(Some(input.build_id), "构建", 64, true)?;
+    let conclusion = clean_enum(&input.conclusion, "验收结论", ACCEPTANCE_CONCLUSIONS)?;
+    let scope = {
+        let scope = clean_text(
+            Some(input.scope),
+            "验收范围",
+            MAX_ACCEPTANCE_SCOPE_CHARS,
+            false,
+        )?;
+        if scope.is_empty() {
+            "对象级验收".to_string()
+        } else {
+            scope
+        }
+    };
+    let rationale = clean_text(
+        Some(input.rationale),
+        "验收理由",
+        MAX_ACCEPTANCE_RATIONALE_CHARS,
+        true,
+    )?;
+    let decided_by = clean_text(
+        Some(input.decided_by),
+        "决策人",
+        MAX_ACCEPTANCE_DECIDED_BY_CHARS,
+        true,
+    )?;
+    let decided_at = {
+        let value = clean_text(
+            Some(input.decided_at),
+            "决策时间",
+            MAX_ACCEPTANCE_TIME_CHARS,
+            false,
+        )?;
+        if value.is_empty() {
+            now_iso()
+        } else {
+            value
+        }
+    };
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        let gate = acceptance_gate_for_conn(
+            conn,
+            &project_id,
+            &object_id,
+            &design_version_id,
+            &build_id,
+        )?;
+        if conclusion == "approved" && !gate.approvable {
+            let reasons = if gate.reasons.is_empty() {
+                "门禁未通过".to_string()
+            } else {
+                gate.reasons.join("；")
+            };
+            return Err(AppError::Validation(format!(
+                "门禁未通过，不能批准：{reasons}"
+            )));
+        }
+        let snapshot_json = serde_json::to_string(&gate)?;
+        if snapshot_json.len() > MAX_ACCEPTANCE_SNAPSHOT_BYTES {
+            return Err(AppError::Validation(
+                "门禁快照超过大小上限，无法记录验收决定".into(),
+            ));
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_acceptance_decisions
+             (id, project_id, object_id, design_version_id, build_id, conclusion,
+              gate_status, scope, rationale, decided_by, decided_at,
+              gate_snapshot_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                id,
+                project_id,
+                object_id,
+                design_version_id,
+                build_id,
+                conclusion,
+                gate.status,
+                scope,
+                rationale,
+                decided_by,
+                decided_at,
+                snapshot_json,
+                now
+            ],
+        )?;
+        load_acceptance_decision(conn, &project_id, &id)?
+            .ok_or_else(|| AppError::Validation("验收决定写入后无法读回（数据不一致）".into()))
+    })
+}
+
+fn ensure_acceptance_item(
+    conn: &Connection,
+    project_id: &str,
+    item_id: &str,
+) -> AppResult<()> {
+    let status: Option<String> = conn
+        .query_row(
+            "SELECT status FROM workspace_items WHERE id = ?1 AND project_id = ?2",
+            params![item_id, project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match status.as_deref() {
+        None => Err(AppError::NotFound(format!(
+            "事项不存在或不属于当前项目: {item_id}"
+        ))),
+        Some("archived") => Err(AppError::Validation(
+            "不能把已归档事项关联为阻断项".into(),
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+pub fn game_content_acceptance_blocker_save_impl(
+    db: &Db,
+    input: GameAcceptanceBlockerInput,
+) -> AppResult<GameAcceptanceBlocker> {
+    let project_id = clean_text(Some(input.project_id), "项目 ID", 64, true)?;
+    let object_id = clean_text(Some(input.object_id), "对象 ID", 64, true)?;
+    let severity = clean_enum(
+        &input.severity.trim().to_uppercase(),
+        "阻断级别",
+        BLOCKER_SEVERITIES,
+    )?;
+    let title = clean_text(
+        Some(input.title),
+        "阻断标题",
+        MAX_BLOCKER_TITLE_CHARS,
+        true,
+    )?;
+    let detail = clean_text(
+        Some(input.detail),
+        "阻断说明",
+        MAX_BLOCKER_DETAIL_CHARS,
+        false,
+    )?;
+    let status = clean_enum(
+        if input.status.trim().is_empty() {
+            "open"
+        } else {
+            input.status.trim()
+        },
+        "阻断状态",
+        BLOCKER_STATUSES,
+    )?;
+    let resolution = clean_text(
+        Some(input.resolution),
+        "解决说明",
+        MAX_BLOCKER_RESOLUTION_CHARS,
+        false,
+    )?;
+    if status == "resolved" && resolution.is_empty() {
+        return Err(AppError::Validation("解决阻断项时必须填写解决说明".into()));
+    }
+    let item_id = optional_id(input.item_id);
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        if let Some(id) = item_id.as_deref() {
+            ensure_acceptance_item(conn, &project_id, id)?;
+        }
+        let now = now_iso();
+        let resolved_at = if status == "resolved" {
+            Some(now.clone())
+        } else {
+            None
+        };
+
+        if let Some(blocker_id) = optional_id(input.blocker_id.clone()) {
+            let current = load_acceptance_blocker(conn, &project_id, &blocker_id)?
+                .ok_or_else(|| AppError::NotFound(format!("阻断项不存在: {blocker_id}")))?;
+            if current.object_id != object_id {
+                return Err(AppError::NotFound("阻断项不属于当前对象".into()));
+            }
+            let expected = input.expected_revision.ok_or_else(|| {
+                AppError::Validation("更新阻断项必须携带 expectedRevision".into())
+            })?;
+            if current.revision != expected {
+                return Err(AppError::Conflict(format!(
+                    "阻断项已被修改（当前 revision {}，提交 {}），请刷新后重试",
+                    current.revision, expected
+                )));
+            }
+            conn.execute(
+                "UPDATE game_acceptance_blockers
+                 SET severity = ?1, title = ?2, detail = ?3, item_id = ?4,
+                     status = ?5, resolution = ?6, resolved_at = ?7,
+                     revision = revision + 1, updated_at = ?8
+                 WHERE id = ?9 AND project_id = ?10",
+                params![
+                    severity,
+                    title,
+                    detail,
+                    item_id,
+                    status,
+                    resolution,
+                    resolved_at,
+                    now,
+                    blocker_id,
+                    project_id
+                ],
+            )?;
+            return load_acceptance_blocker(conn, &project_id, &blocker_id)?
+                .ok_or_else(|| AppError::Validation("阻断项更新后无法读回（数据不一致）".into()));
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO game_acceptance_blockers
+             (id, project_id, object_id, severity, title, detail, item_id, status,
+              resolution, resolved_at, revision, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12)",
+            params![
+                id,
+                project_id,
+                object_id,
+                severity,
+                title,
+                detail,
+                item_id,
+                status,
+                resolution,
+                resolved_at,
+                now,
+                now
+            ],
+        )?;
+        load_acceptance_blocker(conn, &project_id, &id)?
+            .ok_or_else(|| AppError::Validation("阻断项写入后无法读回（数据不一致）".into()))
+    })
+}
+
+pub fn game_content_acceptance_waiver_create_impl(
+    db: &Db,
+    input: GameAcceptanceWaiverInput,
+) -> AppResult<GameAcceptanceWaiverRecord> {
+    let project_id = clean_text(Some(input.project_id), "项目 ID", 64, true)?;
+    let object_id = clean_text(Some(input.object_id), "对象 ID", 64, true)?;
+    let target_type = clean_enum(&input.target_type, "豁免对象类型", WAIVER_TARGET_TYPES)?;
+    let target_id = clean_text(Some(input.target_id), "豁免对象", 64, true)?;
+    let reason = clean_text(
+        Some(input.reason),
+        "豁免理由",
+        MAX_WAIVER_REASON_CHARS,
+        true,
+    )?;
+    let approved_by = clean_text(
+        Some(input.approved_by),
+        "豁免批准人",
+        MAX_WAIVER_APPROVED_BY_CHARS,
+        true,
+    )?;
+    let expires_at = clean_text(
+        Some(input.expires_at),
+        "豁免到期时间",
+        MAX_ACCEPTANCE_TIME_CHARS,
+        true,
+    )?;
+    let now = now_iso();
+    let expires = acceptance_timestamp(&expires_at).ok_or_else(|| {
+        AppError::Validation(
+            "豁免到期时间必须是 RFC3339 时间，例如 2026-12-31T18:00:00+08:00".into(),
+        )
+    })?;
+    let reference = acceptance_timestamp(&now)
+        .ok_or_else(|| AppError::Validation("系统时间格式异常".into()))?;
+    if expires <= reference {
+        return Err(AppError::Validation("豁免到期时间必须晚于当前时间".into()));
+    }
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+
+        match target_type.as_str() {
+            "test_case" => {
+                let case = load_test_case(conn, &project_id, &target_id)?;
+                if case.object_id != object_id {
+                    return Err(AppError::NotFound("测试用例不属于当前对象".into()));
+                }
+                if case.status != "active" {
+                    return Err(AppError::Validation("只能豁免生效中的测试用例".into()));
+                }
+                if !case.mandatory {
+                    return Err(AppError::Validation("只能豁免强制用例".into()));
+                }
+            }
+            "blocker" => {
+                let blocker = load_acceptance_blocker(conn, &project_id, &target_id)?
+                    .ok_or_else(|| AppError::NotFound(format!("阻断项不存在: {target_id}")))?;
+                if blocker.object_id != object_id {
+                    return Err(AppError::NotFound("阻断项不属于当前对象".into()));
+                }
+                if blocker.status != "open" {
+                    return Err(AppError::Validation("只能豁免未解决的阻断项".into()));
+                }
+                if blocker.severity == "P0" {
+                    return Err(AppError::Validation("P0 阻断项不允许豁免".into()));
+                }
+                if blocker.severity != "P1" {
+                    return Err(AppError::Validation(
+                        "只有 P1 阻断项需要且允许显式豁免".into(),
+                    ));
+                }
+            }
+            _ => return Err(AppError::Validation("未知的豁免对象类型".into())),
+        }
+
+        let existing = load_acceptance_waivers(conn, &project_id, &object_id)?;
+        if existing.iter().any(|waiver| {
+            waiver.active
+                && waiver.target_type == target_type
+                && waiver.target_id == target_id
+        }) {
+            return Err(AppError::Conflict(
+                "该目标已有生效中的豁免，请等其到期或先撤销".into(),
+            ));
+        }
+
+        let id = uuid::Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO game_acceptance_waivers
+             (id, project_id, object_id, target_type, target_id, reason, approved_by,
+              expires_at, revoked_at, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)",
+            params![
+                id,
+                project_id,
+                object_id,
+                target_type,
+                target_id,
+                reason,
+                approved_by,
+                expires_at,
+                now
+            ],
+        )?;
+        load_acceptance_waiver(conn, &project_id, &id)?
+            .ok_or_else(|| AppError::Validation("豁免写入后无法读回（数据不一致）".into()))
+    })
+}
+
+pub fn game_release_ref_create_impl(
+    db: &Db,
+    input: GameReleaseRefInput,
+) -> AppResult<GameReleaseRef> {
+    let project_id = clean_text(Some(input.project_id), "项目 ID", 64, true)?;
+    let object_id = clean_text(Some(input.object_id), "对象 ID", 64, true)?;
+    let decision_id = clean_text(Some(input.decision_id), "验收决定", 64, true)?;
+    let release_name = clean_text(
+        Some(input.release_name),
+        "发布名称",
+        MAX_RELEASE_NAME_CHARS,
+        true,
+    )?;
+    let channel = clean_text(
+        Some(input.channel),
+        "发布渠道",
+        MAX_RELEASE_CHANNEL_CHARS,
+        false,
+    )?;
+    let url = clean_text(
+        Some(input.url),
+        "发布地址",
+        MAX_RELEASE_URL_CHARS,
+        false,
+    )?;
+    let note = clean_text(
+        Some(input.note),
+        "发布备注",
+        MAX_RELEASE_NOTE_CHARS,
+        false,
+    )?;
+
+    db.with_transaction(|conn| {
+        ensure_game_project(conn, &project_id, true)?;
+        ensure_object_linkable(conn, &project_id, &object_id)?;
+        let decision = load_acceptance_decision(conn, &project_id, &decision_id)?
+            .ok_or_else(|| AppError::NotFound(format!("验收决定不存在: {decision_id}")))?;
+        if decision.object_id != object_id {
+            return Err(AppError::NotFound("验收决定不属于当前对象".into()));
+        }
+        if decision.conclusion != "approved" {
+            return Err(AppError::Validation(
+                "只有已批准的验收决定可以追加发布引用".into(),
+            ));
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO game_release_refs
+             (id, project_id, object_id, decision_id, release_name, channel, url, note, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id,
+                project_id,
+                object_id,
+                decision_id,
+                release_name,
+                channel,
+                url,
+                note,
+                now
+            ],
+        )?;
+        Ok(GameReleaseRef {
+            id,
+            project_id,
+            object_id,
+            decision_id,
+            release_name,
+            channel,
+            url,
+            note,
+            created_at: now,
+        })
+    })
+}
 
 #[tauri::command]
 pub fn game_content_list(
@@ -5085,6 +6670,55 @@ pub fn game_content_test_run_create(
     input: GameContentTestRunInput,
 ) -> AppResult<GameContentTestRun> {
     game_content_test_run_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_acceptance_overview(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    object_id: String,
+    design_version_id: Option<String>,
+    build_id: Option<String>,
+) -> AppResult<GameAcceptanceOverview> {
+    game_content_acceptance_overview_impl(
+        &db,
+        &project_id,
+        &object_id,
+        design_version_id,
+        build_id,
+    )
+}
+
+#[tauri::command]
+pub fn game_content_acceptance_decision_create(
+    db: State<'_, Arc<Db>>,
+    input: GameAcceptanceDecisionInput,
+) -> AppResult<GameAcceptanceDecision> {
+    game_content_acceptance_decision_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_acceptance_blocker_save(
+    db: State<'_, Arc<Db>>,
+    input: GameAcceptanceBlockerInput,
+) -> AppResult<GameAcceptanceBlocker> {
+    game_content_acceptance_blocker_save_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_content_acceptance_waiver_create(
+    db: State<'_, Arc<Db>>,
+    input: GameAcceptanceWaiverInput,
+) -> AppResult<GameAcceptanceWaiverRecord> {
+    game_content_acceptance_waiver_create_impl(&db, input)
+}
+
+#[tauri::command]
+pub fn game_release_ref_create(
+    db: State<'_, Arc<Db>>,
+    input: GameReleaseRefInput,
+) -> AppResult<GameReleaseRef> {
+    game_release_ref_create_impl(&db, input)
 }
 
 // ── 测试 ──────────────────────────────────────────────────────────────────
@@ -7285,6 +8919,807 @@ mod tests {
         );
         assert!(matches!(archived_run, Err(AppError::Validation(_))));
 
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn acceptance_gate_requires_mandatory_cases_and_blocks_p0() {
+        let db = memdb();
+        let project = make_project(&db, "验收门禁项目", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "闪避机制"))
+            .unwrap();
+        let draft = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("验收基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let approved =
+            game_content_design_version_approve_impl(&db, &draft.id).unwrap();
+        let build = game_build_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "Windows".into(),
+            Some("unity".into()),
+            Some("dev".into()),
+            "success".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let overview =
+            game_content_acceptance_overview_impl(&db, &project.id, &object.id, None, None)
+                .unwrap();
+        assert_eq!(
+            overview.selected_design_version_id.as_deref(),
+            Some(approved.id.as_str())
+        );
+        assert_eq!(
+            overview.selected_build_id.as_deref(),
+            Some(build.id.as_str())
+        );
+        let gate = overview.gate.expect("应返回门禁");
+        assert_eq!(gate.status, "not_tested");
+        assert!(!gate.approvable);
+        assert_eq!(gate.summary.mandatory_total, 0);
+
+        let rejected = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "rejected".into(),
+                scope: "对象级验收".into(),
+                rationale: "尚无强制用例，先记录拒绝结论".into(),
+                decided_by: "制作人".into(),
+                decided_at: "2026-11-28T10:00:00+08:00".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(rejected.gate_status, "not_tested");
+        assert_eq!(rejected.conclusion, "rejected");
+
+        let premature = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "approved".into(),
+                rationale: "无强制用例也批准".into(),
+                decided_by: "制作人".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(premature, Err(AppError::Validation(_))));
+
+        let case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(approved.id.clone()),
+                title: "闪避取消后摇".into(),
+                precondition: "地面且耐力充足".into(),
+                steps: "闪避后立即攻击".into(),
+                expected: "取消恢复阶段".into(),
+                platform: "PC / 手柄".into(),
+                mandatory: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let failed_run = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(1),
+                build_id: build.id.clone(),
+                result: "failed".into(),
+                actual_result: "闪避后仍进入恢复阶段".into(),
+                executed_by: "QA 小周".into(),
+                executed_at: "2026-11-28T10:10:00+08:00".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(failed_run.result, "failed");
+        let gate = game_content_acceptance_overview_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap()
+        .gate
+        .expect("应返回门禁");
+        assert_eq!(gate.status, "fail");
+        assert!(!gate.approvable);
+        assert_eq!(gate.summary.fail, 1);
+
+        let p1 = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P1".into(),
+                title: "闪避取消手感偏硬".into(),
+                detail: "与设计基线存在可感知差异".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(p1.revision, 1);
+        let gate = game_content_acceptance_overview_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap()
+        .gate
+        .expect("应返回门禁");
+        assert_eq!(gate.status, "blocked");
+        assert_eq!(gate.summary.p1_open, 1);
+
+        let waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "test_case".into(),
+                target_id: case.id.clone(),
+                reason: "首轮失败已知，排期修复前先记录风险".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        )
+        .unwrap();
+        assert!(waiver.active);
+        let blocker_waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: p1.id.clone(),
+                reason: "手感偏差已排期修复，先记录风险".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        )
+        .unwrap();
+        assert!(blocker_waiver.active);
+        let gate = game_content_acceptance_overview_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap()
+        .gate
+        .expect("应返回门禁");
+        assert_eq!(gate.status, "waived");
+        assert_eq!(gate.summary.waived, 1);
+        assert_eq!(gate.summary.p1_waived, 1);
+        assert!(gate.approvable);
+
+        let approved_decision = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "approved".into(),
+                scope: "对象级验收".into(),
+                rationale: "强制用例显式豁免，记录风险后批准".into(),
+                decided_by: "制作人".into(),
+                decided_at: "2026-11-28T10:20:00+08:00".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(approved_decision.gate_status, "waived");
+        assert_eq!(approved_decision.gate_summary.waived, 1);
+        assert!(approved_decision.snapshot_valid);
+
+        let p0 = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P0".into(),
+                title: "闪避导致角色穿墙".into(),
+                detail: "可在关卡边界复现，属于数据与安全级缺陷".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let p0_waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: p0.id.clone(),
+                reason: "试图豁免 P0".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        );
+        assert!(matches!(p0_waiver, Err(AppError::Validation(_))));
+
+        let gate = game_content_acceptance_overview_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap()
+        .gate
+        .expect("应返回门禁");
+        assert_eq!(gate.status, "blocked");
+        assert_eq!(gate.summary.p0_open, 1);
+        assert!(!gate.approvable);
+        let after_p0 = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "approved".into(),
+                rationale: "P0 未解决仍批准".into(),
+                decided_by: "制作人".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(after_p0, Err(AppError::Validation(_))));
+
+        let decisions =
+            game_content_acceptance_overview_impl(&db, &project.id, &object.id, None, None)
+                .unwrap()
+                .decisions;
+        let historical = decisions
+            .iter()
+            .find(|decision| decision.id == approved_decision.id)
+            .expect("历史决定应保留");
+        assert_eq!(historical.gate_status, "waived");
+        assert_eq!(historical.gate_summary.waived, 1);
+        assert_eq!(historical.gate_summary.p0_open, 0);
+    }
+
+    #[test]
+    fn acceptance_blockers_revision_and_waiver_validation() {
+        let db = memdb();
+        let project = make_project(&db, "阻断项目", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "受击硬直"))
+            .unwrap();
+        let blocker = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P1".into(),
+                title: "受击硬直过长".into(),
+                detail: "轻击也进入 1.2 秒硬直".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let stale_update = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                blocker_id: Some(blocker.id.clone()),
+                expected_revision: Some(0),
+                severity: "P1".into(),
+                title: "受击硬直过长".into(),
+                status: "resolved".into(),
+                resolution: "已调整为 0.4 秒".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(stale_update, Err(AppError::Conflict(_))));
+
+        let no_resolution = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                blocker_id: Some(blocker.id.clone()),
+                expected_revision: Some(1),
+                severity: "P1".into(),
+                title: "受击硬直过长".into(),
+                status: "resolved".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(no_resolution, Err(AppError::Validation(_))));
+
+        let resolved = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                blocker_id: Some(blocker.id.clone()),
+                expected_revision: Some(1),
+                severity: "P1".into(),
+                title: "受击硬直过长".into(),
+                detail: "已调整".into(),
+                status: "resolved".into(),
+                resolution: "硬直从 1.2 秒缩短到 0.4 秒".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(resolved.status, "resolved");
+        assert_eq!(resolved.revision, 2);
+        assert!(resolved.resolved_at.is_some());
+
+        let p0 = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P0".into(),
+                title: "受击状态导致存档损坏".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let p0_waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: p0.id.clone(),
+                reason: "P0 不应允许豁免".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        );
+        assert!(matches!(p0_waiver, Err(AppError::Validation(_))));
+
+        let expired_waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: resolved.id.clone(),
+                reason: "过期豁免".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2026-11-27T18:00:00+08:00".into(),
+            },
+        );
+        assert!(matches!(expired_waiver, Err(AppError::Validation(_))));
+
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_blocker = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P1".into(),
+                title: "归档后写阻断".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(archived_blocker, Err(AppError::Validation(_))));
+        let archived_waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: p0.id.clone(),
+                reason: "归档后写豁免".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        );
+        assert!(matches!(archived_waiver, Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn release_refs_only_reference_approved_decisions() {
+        let db = memdb();
+        let project = make_project(&db, "发布项目", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "格挡"))
+            .unwrap();
+        let draft = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("格挡基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let approved =
+            game_content_design_version_approve_impl(&db, &draft.id).unwrap();
+        let build = game_build_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "Windows".into(),
+            Some("unity".into()),
+            Some("dev".into()),
+            "success".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(approved.id.clone()),
+                title: "格挡成功减免伤害".into(),
+                steps: "按住格挡承受一次攻击".into(),
+                expected: "伤害按配置减免".into(),
+                platform: "PC".into(),
+                mandatory: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let dir = temp_dir("w5b-release");
+        let evidence_path = dir.join("格挡证据.png");
+        std::fs::write(&evidence_path, b"png").unwrap();
+        let evidence = make_asset(&db, &project.id, &evidence_path);
+        let passed = game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(1),
+                build_id: build.id.clone(),
+                result: "passed".into(),
+                actual_result: "减免生效".into(),
+                evidence_asset_id: Some(evidence.id.clone()),
+                executed_by: "QA".into(),
+                executed_at: "2026-11-28T11:00:00+08:00".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(passed.result, "passed");
+        let gate = game_content_acceptance_overview_impl(
+            &db,
+            &project.id,
+            &object.id,
+            None,
+            None,
+        )
+        .unwrap()
+        .gate
+        .expect("应返回门禁");
+        assert_eq!(gate.status, "pass");
+        assert!(gate.approvable);
+
+        let decision = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "approved".into(),
+                rationale: "强制用例通过，证据可读".into(),
+                decided_by: "制作人".into(),
+                decided_at: "2026-11-28T11:10:00+08:00".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let release = game_release_ref_create_impl(
+            &db,
+            GameReleaseRefInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                decision_id: decision.id.clone(),
+                release_name: "2026.11 内部试玩版".into(),
+                channel: "steam_playtest".into(),
+                url: "https://example.com/build/2026-11".into(),
+                note: "首个通过对象级验收的构建".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(release.decision_id, decision.id);
+
+        let rejected = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "rejected".into(),
+                rationale: "发布范围不符合预期".into(),
+                decided_by: "制作人".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let rejected_release = game_release_ref_create_impl(
+            &db,
+            GameReleaseRefInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                decision_id: rejected.id,
+                release_name: "不应允许".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(rejected_release, Err(AppError::Validation(_))));
+
+        let other_project = make_project(&db, "别的项目", "game");
+        let cross_project_release = game_release_ref_create_impl(
+            &db,
+            GameReleaseRefInput {
+                project_id: other_project.id.clone(),
+                object_id: object.id.clone(),
+                decision_id: decision.id.clone(),
+                release_name: "跨项目".into(),
+                ..Default::default()
+            },
+        );
+        assert!(cross_project_release.is_err());
+
+        game_content_set_lifecycle_impl(&db, &object.id, true, 1).unwrap();
+        let archived_release = game_release_ref_create_impl(
+            &db,
+            GameReleaseRefInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                decision_id: decision.id,
+                release_name: "归档后发布引用".into(),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(archived_release, Err(AppError::Validation(_))));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn migration_v114_creates_acceptance_tables_and_backup_roundtrip() {
+        let db = memdb();
+        let version: i64 = db
+            .with_read(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+            .unwrap();
+        assert!(
+            version >= 114,
+            "迁移链应至少执行到 v114，当前 user_version={version}"
+        );
+        for table in [
+            "game_acceptance_decisions",
+            "game_acceptance_blockers",
+            "game_acceptance_waivers",
+            "game_release_refs",
+        ] {
+            let exists: bool = db
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                         WHERE type='table' AND name=?1)",
+                        params![table],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert!(exists, "表 {table} 未创建");
+            assert!(
+                BACKUP_TABLES.iter().any(|rule| rule.table == table),
+                "表 {table} 未登记 BACKUP_TABLES"
+            );
+        }
+
+        let project = make_project(&db, "验收备份项目", "game");
+        let object = game_content_save_impl(&db, save_input(&project.id, "mechanic", "冲刺"))
+            .unwrap();
+        let draft = game_content_design_version_create_impl(
+            &db,
+            GameContentDesignVersionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                summary: Some("冲刺基线".into()),
+                author: None,
+            },
+        )
+        .unwrap();
+        let approved =
+            game_content_design_version_approve_impl(&db, &draft.id).unwrap();
+        let blocker = game_content_acceptance_blocker_save_impl(
+            &db,
+            GameAcceptanceBlockerInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                severity: "P2".into(),
+                title: "冲刺残影略糊".into(),
+                detail: "P2 不阻断发布".into(),
+                status: "open".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let waiver = game_content_acceptance_waiver_create_impl(
+            &db,
+            GameAcceptanceWaiverInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                target_type: "blocker".into(),
+                target_id: blocker.id.clone(),
+                reason: "P2 不阻断，但仍登记豁免示例".into(),
+                approved_by: "制作人".into(),
+                expires_at: "2027-01-31T18:00:00+08:00".into(),
+            },
+        );
+        // P2 不是门禁阻断项，不开放豁免；这里验证 P2 拒绝而不是绕过 P1 规则。
+        assert!(matches!(waiver, Err(AppError::Validation(_))));
+
+        let decision = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: String::new(),
+                conclusion: "rejected".into(),
+                rationale: "无可用构建，先记录拒绝结论".into(),
+                decided_by: "制作人".into(),
+                ..Default::default()
+            },
+        );
+        assert!(decision.is_err());
+
+        let build = game_build_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            "Windows".into(),
+            Some("unity".into()),
+            Some("dev".into()),
+            "success".into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let case = game_content_test_case_save_impl(
+            &db,
+            GameContentTestCaseInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: Some(approved.id.clone()),
+                title: "冲刺无敌帧".into(),
+                steps: "冲刺穿过攻击判定".into(),
+                expected: "不受伤".into(),
+                mandatory: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let dir = temp_dir("w5b-backup");
+        let evidence_path = dir.join("冲刺证据.png");
+        std::fs::write(&evidence_path, b"png").unwrap();
+        let evidence = make_asset(&db, &project.id, &evidence_path);
+        game_content_test_run_create_impl(
+            &db,
+            GameContentTestRunInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                case_id: case.id.clone(),
+                expected_case_revision: Some(1),
+                build_id: build.id.clone(),
+                result: "passed".into(),
+                actual_result: "穿过攻击判定无伤".into(),
+                evidence_asset_id: Some(evidence.id),
+                executed_by: "QA".into(),
+                executed_at: "2026-11-28T12:00:00+08:00".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let decision = game_content_acceptance_decision_create_impl(
+            &db,
+            GameAcceptanceDecisionInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                design_version_id: approved.id.clone(),
+                build_id: build.id.clone(),
+                conclusion: "approved".into(),
+                rationale: "冲刺强制用例通过".into(),
+                decided_by: "制作人".into(),
+                decided_at: "2026-11-28T12:10:00+08:00".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        game_release_ref_create_impl(
+            &db,
+            GameReleaseRefInput {
+                project_id: project.id.clone(),
+                object_id: object.id.clone(),
+                decision_id: decision.id.clone(),
+                release_name: "冲刺验收构建".into(),
+                channel: "internal".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        for kind in [BackupKind::Full, BackupKind::Quick] {
+            let dir = temp_dir("w5b-backup-bundle");
+            let target = dir.join("backup.json");
+            write_bundle(&db, BackupSources::default(), &target, kind).unwrap();
+            let read = read_bundle(&target, &dir.join("staging")).unwrap();
+            let dst = memdb();
+            let parsed = validate_bundle(&dst, &read.data, &read.rows_dir).unwrap();
+            import_parsed_with(
+                &dst,
+                parsed,
+                &ImportOptions {
+                    allow_extended: true,
+                    commit_marker: None,
+                },
+            )
+            .unwrap();
+            let imported =
+                game_content_acceptance_overview_impl(&dst, &project.id, &object.id, None, None)
+                    .unwrap();
+            assert_eq!(imported.decisions.len(), 1, "{kind:?} 验收决定丢失");
+            assert_eq!(imported.blockers.len(), 1, "{kind:?} 阻断项丢失");
+            assert_eq!(imported.release_refs.len(), 1, "{kind:?} 发布引用丢失");
+            let violations: i64 = dst
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT COUNT(*) FROM pragma_foreign_key_check",
+                        [],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(violations, 0, "{kind:?} 恢复后外键存在违例");
+            std::fs::remove_dir_all(dir).ok();
+        }
         std::fs::remove_dir_all(dir).ok();
     }
 }
