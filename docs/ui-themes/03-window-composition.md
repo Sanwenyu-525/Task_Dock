@@ -489,7 +489,7 @@ RESIZABLE 时加 THICKFRAME；其 `WM_NCCALCSIZE` 返回 0 使客户区=整窗�
    `DWMWCP_ROUND` 还会沿整窗矩形画系统边框/投影（机制同 §9），在区域外或边缘形成异常边框。
    即：**同一窗口被 Win32 区域与 DWM 系统角同时裁剪**，这是锯齿之外的第二层缺陷。
 
-**修复**（`src-tauri/src/window_shape.rs`、`src-tauri/src/context_menu.rs`）：
+**修复**（`src-tauri/src/window_shape.rs`、`src-tauri/src/context_menu/`）：
 
 1. Popup 分支改用与主窗同一套 `support_rect_rgn()`（逐行 CSS 弧像素支撑形状）：覆盖 CSS
    真正触及的像素（含极低 alpha AA 外沿），排除完全透明像素；右/下边界用开区间，不引入
@@ -552,7 +552,7 @@ RESIZABLE 时加 THICKFRAME；其 `WM_NCCALCSIZE` 返回 0 使客户区=整窗�
 **根因**：`fit_context_menu()` 把窗口高度固定夹在 80–900 逻辑像素，`place_menu()` 只算位置，
 高 DPI 小屏上窗口底部会超出工作区，末项不可达。
 
-**策略**（`src-tauri/src/context_menu.rs`）：
+**策略**（`src-tauri/src/context_menu/`）：
 
 - **自然高度与实际窗口高度分离**：`MENU_NATURAL_HEIGHT`（前端 `scrollHeight` 实测）与
   `MENU_WINDOW_HEIGHT`（实际写入窗口）各自保存；被小屏裁剪不反向污染自然高度，回到大屏可恢复。
@@ -659,7 +659,7 @@ RESIZABLE 时加 THICKFRAME；其 `WM_NCCALCSIZE` 返回 0 使客户区=整窗�
 右键入口各只有一个（无重复创建、无第二套事件处理），但后端与前端各有一处结构性缺陷；
 不做 CSS 禁用动画、不加固定时长防抖来掩盖。
 
-**根因**（`src-tauri/src/context_menu.rs` / `src/context-menu/ContextMenuApp.tsx`）：
+**根因**（`src-tauri/src/context_menu/` / `src/context-menu/ContextMenuApp.tsx`）：
 
 1. `show_target()` 对**每次请求**都完整执行 `show()` + `set_focus()` + `emit(SHOW_EVENT)`，
    没有「窗口是否已显示」的判定 —— 右键事件被重复投递就会完整重跑一次显示流程。
@@ -694,4 +694,10 @@ RESIZABLE 时加 THICKFRAME；其 `WM_NCCALCSIZE` 返回 0 使客户区=整窗�
 **真机验收（待执行）**：`tmp/acceptance/context-menu-show-idempotent/` —— 100/125/150/200% DPI
 各连续快速右键 10 次（始终只有一个 `context-menu` 窗口、动画每次打开只播一次）；失焦关闭途中
 再次右键不闪烁；菜单失焦仍正常延迟关闭；按三种裁决日志逐条核对。
+
+**模块拆分（同日，行为不变）**：`src-tauri/src/context_menu.rs`（1344 行）拆为
+`context_menu/{mod,geometry,show_state,actions}.rs`：`mod.rs` 留窗口生命周期 / 显示隐藏入口 /
+命令层，`geometry.rs` 收定位与工作区高度，`show_state.rs` 收显示状态机，`actions.rs` 收菜单项
+业务与标签动作转发。`crate::context_menu` 公开路径（`WorkArea` / `place_menu` / `MENU_RADIUS` /
+`show_at_tab` / 命令）全部不变，外部引用无需改动；单测随所属模块迁移。
 

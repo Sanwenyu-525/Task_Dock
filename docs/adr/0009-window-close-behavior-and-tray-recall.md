@@ -7,7 +7,7 @@
   `WorkbenchWindowControls.tsx`、`src-tauri/src/commands/system.rs`（主窗统一关闭入口）、
   `src-tauri/src/lib.rs`（主窗 CloseRequested / 托盘 / request_exit）、
   `src-tauri/src/project_workspace_window.rs`（workspace CloseRequested / 统一创建入口）、
-  `src-tauri/src/context_menu.rs`（托盘右键菜单）、`db::Settings` / `commands/settings.rs`
+  `src-tauri/src/context_menu/`（托盘右键菜单）、`db::Settings` / `commands/settings.rs`
   （`window_close_behavior` 设置）
 
 ## 背景
