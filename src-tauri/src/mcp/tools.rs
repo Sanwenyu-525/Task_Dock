@@ -493,6 +493,11 @@ fn operation_target(tool: &str, args: &Value) -> (String, String, String) {
         "general.milestone" | "general.material" | "game.asset" | "game.facts" => {
             args["input"]["id"].as_str().unwrap_or("").trim().to_string()
         }
+        "development.item" => args["input"]["id"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .to_string(),
         _ => String::new(),
     };
     let project = pick(&["project_id"]);

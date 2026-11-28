@@ -1537,6 +1537,8 @@ pub fn describe_rest_write(method: &str, path: &str) -> Option<(&'static str, &'
             ("POST", ["projects", _, "general", "milestones"]) => return Some(("general.milestone.save", "general.milestone")),
             ("POST", ["projects", _, "general", "materials"]) => return Some(("general.material.save", "general.material")),
             ("POST", ["projects", _, "development", "task-links"]) => return Some(("development.task_link.create", "development.task_link")),
+            ("POST", ["projects", _, "development", "items"]) => return Some(("development.item.save", "development.item")),
+            ("PUT", ["projects", _, "development", "items", _]) => return Some(("development.item.save", "development.item")),
             _ => {}
         }
         if method == "PUT"
@@ -1624,6 +1626,9 @@ pub fn rest_target_id(path: &str) -> String {
             return rest.get(6).cloned().unwrap_or_default().to_string();
         }
         if rest.get(4) == Some(&"comic") && rest.get(5) == Some(&"media-versions") {
+            return rest.get(6).cloned().unwrap_or_default().to_string();
+        }
+        if rest.get(4) == Some(&"development") && rest.get(5) == Some(&"items") {
             return rest.get(6).cloned().unwrap_or_default().to_string();
         }
     }

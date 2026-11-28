@@ -392,6 +392,7 @@ export function useWorkspaceProjectContext(
             status: next,
             sortOrder: item.sortOrder,
             metadataJson: item.metadataJson,
+            expectedRevision: item.revision ?? 0,
           });
         },
         { items: true },

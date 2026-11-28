@@ -89,6 +89,21 @@ pub(crate) fn authorize_write_replay(
         let task = input["task_id"].as_str().unwrap_or("").trim();
         super::development::require_project_task(conn, principal, &root, task)?;
     }
+    if op.id == "development.item.save" {
+        let item_id = input["id"].as_str().unwrap_or("").trim();
+        if !item_id.is_empty() {
+            let owner: Option<String> = conn
+                .query_row(
+                    "SELECT project_id FROM workspace_items WHERE id = ?1",
+                    rusqlite::params![item_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if owner.as_deref() != Some(root.as_str()) {
+                return Err(resource_access_error());
+            }
+        }
+    }
     Ok(())
 }
 

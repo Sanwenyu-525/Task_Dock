@@ -2466,6 +2466,7 @@ export const workspaceItemSave = (input: {
   status?: WorkspaceItemStatus | null;
   sortOrder?: number | null;
   metadataJson?: string | null;
+  expectedRevision?: number | null;
 }) =>
   invoke<{ item: WorkspaceItem }>("workspace_item_save", {
     id: input.id ?? null,
@@ -2476,6 +2477,7 @@ export const workspaceItemSave = (input: {
     status: input.status ?? null,
     sortOrder: input.sortOrder ?? null,
     metadataJson: input.metadataJson ?? null,
+    expectedRevision: input.expectedRevision ?? null,
   });
 
 export const workspaceItemDelete = (id: string) =>

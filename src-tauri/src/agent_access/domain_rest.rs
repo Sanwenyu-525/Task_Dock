@@ -155,6 +155,10 @@ pub(crate) fn handle(
             | ("GET", ["projects", _, "development", "git-snapshot"])
             | ("GET", ["projects", _, "development", "task-evidence"])
             | ("GET", ["projects", _, "development", "build-trace"])
+            | ("GET", ["projects", _, "development", "items"])
+            | ("GET", ["projects", _, "development", "items", _])
+            | ("POST", ["projects", _, "development", "items"])
+            | ("PUT", ["projects", _, "development", "items", _])
             | ("POST", ["projects", _, "game", "assets"])
             | ("POST", ["projects", _, "game", "builds"])
             | ("POST", ["projects", _, "game", "tests"])
@@ -230,6 +234,56 @@ pub(crate) fn handle(
                     db, principal, raw_project, task, limit, offset,
                 )?;
                 (serde_json::to_value(items)?, Some(page))
+            },
+            ("GET", ["projects", _, "development", "items"]) => {
+                let (items, page) = development::list_items(
+                    db,
+                    principal,
+                    raw_project,
+                    q(query, "parent_id").map(str::to_string),
+                    q(query, "stage").map(str::to_string),
+                    q(query, "status").map(str::to_string),
+                    limit,
+                    offset,
+                )?;
+                (serde_json::to_value(items)?, Some(page))
+            },
+            ("GET", ["projects", _, "development", "items", item]) => (
+                serde_json::to_value(development::get_item(
+                    db, principal, raw_project, item,
+                )?)?,
+                None,
+            ),
+            ("POST", ["projects", _, "development", "items"]) => {
+                let input: development::SaveItemInput =
+                    parse_sized("development.item.save", body)?;
+                if input.id.is_some() {
+                    return Err(AppError::Validation(
+                        "创建事项不接受 id；更新请使用 PUT".into(),
+                    ));
+                }
+                let item = development::save_item_with_guard(
+                    db, principal, raw_project, input, guard,
+                )?;
+                (development::item_response(&item)?, None)
+            }
+            ("PUT", ["projects", _, "development", "items", item_id]) => {
+                let mut input: development::SaveItemInput =
+                    parse_sized("development.item.save", body)?;
+                if input
+                    .id
+                    .as_deref()
+                    .is_some_and(|id| id.trim() != *item_id)
+                {
+                    return Err(AppError::Validation(
+                        "请求体 id 与路径事项 ID 不一致".into(),
+                    ));
+                }
+                input.id = Some(item_id.to_string());
+                let item = development::save_item_with_guard(
+                    db, principal, raw_project, input, guard,
+                )?;
+                (development::item_response(&item)?, None)
             }
             ("POST", ["projects", _, "game", "builds"]) => {
                 (serde_json::to_value(game::create_build_with_guard(db, principal, raw_project, parse_sized("game.build.create", body)?, guard)?)?, None)

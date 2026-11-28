@@ -208,7 +208,7 @@ taskdock novel <chapter|character|worldview|ref> <action> --project-id ID
 taskdock comic <episode|shot|media|character|scene> <action> --project-id ID
 taskdock game <facts|asset|build|test> <action> --project-id ID
 taskdock general <milestone|material|stats> <action> --project-id ID
-taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID
+taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link|item> <action> --project-id ID
 ```
 
 `--project-id` 接受项目根 ID 或可解析到项目根的计划 ID。参数缺失、命令拼错或残留未知
@@ -235,3 +235,22 @@ taskdock development build-trace list --project-id <开发项目ID> --task-id <�
 更新时提供两者；从资源列表或资料详情/列表取得 `revision`。载荷上限分别为 16 KiB、32 KiB。
 游戏只登记项目相对引用，资料只新建无内嵌凭据的 HTTP(S) 链接；字段、缺省保留与目标安全规则
 见 [REST 请求体](rest-api-specification.md)。构建追溯为已有任务构建关联的分页只读摘要，不产生构建或验收结论。
+
+### 开发事项（2026-11-28）
+
+```powershell
+taskdock development item list --project-id <开发项目ID> --json
+taskdock development item list --project-id <开发项目ID> --status doing --limit 20 --offset 0 --json
+taskdock development item get --project-id <开发项目ID> --item-id <事项ID> --json
+taskdock development item save --project-id <开发项目ID> --request-id <请求ID> --payload '{"title":"实现事项接入","stage":"进行中","status":"doing","sort_order":10}' --json
+taskdock development item save --project-id <开发项目ID> --request-id <请求ID> --payload '{"id":"<事项ID>","title":"更新后的标题","stage":null,"expected_revision":2}' --json
+```
+
+`item list` 支持 `--parent-id`、`--stage`、`--status`、`--limit`、`--offset`；`item get`
+返回单个事项；`item save` 对应 `development.item.save`，要求 `projects.write`、项目
+`active` 且 `kind=development`，载荷上限 96 KiB。创建省略 `id`/`expected_revision`，更新
+必须提供两者。`stage`、`metadata_json`、`parent_id` 缺省保留原值，显式 `null` 分别表示
+清空阶段、重置元数据、解除父级；`title` 最多 240 字符，`stage` 最多 64 字符，
+`metadata_json` 须为合法 JSON 且不超过 64 KiB，状态只允许
+`todo/doing/blocked/done/archived`。写入进入既有幂等与 Operation 记录，返回
+`{item,id,projectId,revision}`。Agent 删除未开放。

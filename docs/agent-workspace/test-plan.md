@@ -573,3 +573,30 @@ npm run cargo -- test --lib agent_access::        # 领域 + v82 + 导入 + REST
 npm run arch:guard / arch:boundary / arch:deps    # 架构守卫
 npm run typecheck                                 # 前端全局类型
 ```
+
+## 24. 开发事项三入口（2026-11-28）
+
+测试位于 `src-tauri/src/agent_access/tests_domain.rs`，使用真实 SQLite 内存库和完整 Agent
+授权/操作管线，不使用 mock SQL。命令：
+
+```text
+npm run cargo -- test agent_access::tests_domain::development_item --lib
+npm run cargo -- test agent_access::tests_domain::other_workspace_kinds_still_share_item_core --lib
+npm run cargo -- test commands::project_workspace --lib
+```
+
+覆盖：
+
+| 场景 | 断言 |
+|---|---|
+| 跨入口创建读取 | MCP 创建后 CLI `get` 与 REST `GET` 返回同一 ID、标题、状态、排序、revision=1 |
+| 跨入口更新 | CLI 创建 → MCP 更新（revision=2）→ REST 回读一致；未传字段保持原值 |
+| UI/Agent revision | 桌面保存推进到 revision=3 后，Agent 用 revision=2 更新返回版本冲突且不写入 |
+| 幂等 | CLI 相同 `requestId` 与相同载荷重复提交，仅一条事项、返回同一 ID |
+| 权限 | 无 grant 拒绝；只读 Agent 拒绝；错误项目类型拒绝；归档项目拒绝写 |
+| 项目隔离 | 跨项目 item 更新统一「资源不可访问」；跨项目父级拒绝 |
+| 数据合法性 | 空/超长标题、非法状态、超长阶段、超大 metadata、非法 JSON、缺失父级、父子循环、不存在事项 |
+| 兼容性 | general/novel/ai_comic/game 四种共享事项仍可创建、列表并返回 revision |
+
+未覆盖：真实 `taskdock` 二进制端到端进程调用、HTTP 网络层、Windows 桌面 UI 同时操作同一
+事项的交互级冲突、Agent 删除（本轮未开放）。这些不能由上述单元测试替代。

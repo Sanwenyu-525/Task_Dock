@@ -55,7 +55,9 @@
 
 ### 2.3 `agent_resource_revisions`（统一版本计数器）
 
-`id` PK；`resource_kind`（task/project/plan/feature/knowledge/decision/handoff/report）；
+`id` PK；`resource_kind`（task/project/plan/feature/knowledge/decision/handoff/report，
+专业领域资源如 `novel.chapter`、`comic.shot`、`game.facts`、`general.material`、
+`development.item`）；
 `resource_id`；`revision`（0 起，每次经服务层写入 +1）；`updated_at`；`updated_by`（agent_id 或 `local`）；
 `actor_kind ∈ {human, agent, system}`；`source ∈ {ui, cli, mcp, rest, file, system}`；`content_hash`。
 唯一键 `(resource_kind, resource_id)`。
@@ -65,6 +67,11 @@
 
 任务 JSON 在 CLI/MCP/REST/文件入口输出 `revision` 字段（`Task` 的可选序列化字段），值由
 `read_revision` + `effective_revision` 实时计算；桌面端既有查询不填该字段，保持原响应契约。
+
+`WorkspaceItem`（`workspace_items`，五类工作空间共享）在桌面与 Agent DTO 中输出 `revision`，
+由 `development.item` 命名空间计数器与业务 `updated_at` 共同计算。事项复用既有表字段：
+`id`、`project_id`、`parent_id`、`title`、`stage`、`status`、`sort_order`、`metadata_json`、
+`created_at`、`updated_at`；无新增列或迁移。桌面与 Agent 写入同一事务推进计数器。
 
 ### 2.4 `agent_decisions`（架构/产品决策记录）
 

@@ -104,6 +104,9 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock development git-snapshot get --project-id ID
   taskdock development task-evidence list --project-id ID --task-id ID
   taskdock development build-trace list --project-id ID --task-id ID
+  taskdock development item list --project-id ID [--parent-id ID] [--stage S] [--status S]
+  taskdock development item get --project-id ID --item-id ID
+  taskdock development item save --project-id ID --payload JSON
   taskdock development task-link create --project-id ID --payload JSON
 
 全局:
@@ -144,7 +147,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("comic", "episode|shot|media|character|scene|prompt|skill|generation", "漫剧领域：剧集/镜头/素材/角色/场景/提示词/Skill 快照/生成记录"),
     ("game", "facts|asset|build|test|handoff|delivery", "游戏领域：引擎事实、资源、构建、测试、对象交接与回执"),
     ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
-    ("development", "summary|git-snapshot|task-evidence|task-link|build-trace", "开发领域：Git 快照与任务、构建证据"),
+    ("development", "summary|git-snapshot|task-evidence|task-link|build-trace|item", "开发领域：事项、Git 快照、任务与构建证据"),
 ];
 
 /// 供帮助输出与诊断使用的命令描述。
@@ -316,6 +319,7 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         ("general", "milestone", Some("save")) => ("general.milestone.save", "general.milestone"),
         ("general", "material", Some("save")) => ("general.material.save", "general.material"),
         ("development", "task-link", Some("create")) => ("development.task_link.create", "development.task_link"),
+        ("development", "item", Some("save")) => ("development.item.save", "development.item"),
         _ => return None,
     };
     // 失败也要能落到具体资源上：领域写入的 ID 来自显式 flag，
@@ -327,6 +331,7 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
     } else if matches!(
         action,
         "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm"
+            | "development.item.save"
     ) {
         flag_value(args, "--payload")
             .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())

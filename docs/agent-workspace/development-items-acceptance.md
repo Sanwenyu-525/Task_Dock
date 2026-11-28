@@ -1,0 +1,75 @@
+# 开发事项 Agent 接入验收（2026-11-28）
+
+## 1. 结论
+
+**CONDITIONAL PASS**：开发事项的列表、详情、创建、更新已在 CLI / MCP / REST 与桌面端共用同一
+`workspace_items` 业务核心；跨入口一致性、revision 冲突、幂等、权限、项目隔离、字段校验与
+其他四类工作空间兼容性均已用真实 SQLite 测试通过。条件项为：本轮结束前的全量复跑被其他任务
+正在编辑的未提交模块阻塞，且 Agent 删除未开放。
+
+## 2. 实际实现
+
+| 能力 | CLI | MCP | REST |
+|---|---|---|---|
+| 列表 | `development item list` | `taskdock_development_list_items` | `GET .../development/items` |
+| 详情 | `development item get` | `taskdock_development_get_item` | `GET .../development/items/{itemId}` |
+| 创建 | `development item save` | `taskdock_development_save_item` | `POST .../development/items` |
+| 更新 | `development item save` | `taskdock_development_save_item` | `PUT .../development/items/{itemId}` |
+| 删除 | 未开放 | 未开放 | 未开放 |
+
+列表支持 `parent_id`、`stage`、`status`、`limit`、`offset`。创建省略 `id/expected_revision`；
+更新必须提供 `expected_revision`。保存返回 `{item,id,projectId,revision}`。
+
+## 3. 修改文件
+
+- `src-tauri/src/commands/project_workspace.rs`：共享事项核心、分页/筛选、revision、带版本保存。
+- `src-tauri/src/agent_access/domains/development.rs`：事项领域服务、三态字段、幂等与恢复。
+- `src-tauri/src/agent_access/domains/policy.rs`：重放时事项真实归属校验。
+- `src-tauri/src/agent_access/domain_cli.rs` / `cli.rs`：CLI 命令、参数、写分类与资源 ID。
+- `src-tauri/src/agent_access/domain_mcp.rs` / `mcp/tools.rs`：MCP 工具、Schema、资源目标。
+- `src-tauri/src/agent_access/domain_rest.rs` / `rest.rs` / `operations.rs`：REST 路由、幂等、OpenAPI。
+- `src-tauri/src/agent_access/tests_domain.rs`：7 个跨入口/HTTP/兼容性测试。
+- `src/lib/contracts/models.ts` / `src/lib/bridge.ts` / `src/workspace/useWorkspaceProjectContext.ts`：
+  `WorkspaceItem.revision` 与 `expectedRevision` 透传。
+- `docs/agent-workspace/architecture.md`、`data-model.md`、`feature-matrix.md`、
+  `cli-specification.md`、`mcp-specification.md`、`rest-api-specification.md`、`test-plan.md`。
+
+## 4. 架构与安全
+
+- 桌面 IPC 与 Agent 三入口只调用 `workspace_item_save_in_conn` / `workspace_item_get_in_conn` /
+  `workspace_item_list_page_in_conn`，入口层不写事项 SQL。
+- 事务内完成项目授权、类型/状态门禁、字段校验、父级同项目与防环、业务写入和 revision 推进。
+- revision 复用 `agent_resource_revisions` 的 `development.item` 命名空间，无新表、无迁移。
+- 写入要求 `projects.write`、项目 `active`、`kind=development`；归档只读。
+- REST 使用 `RequestCacheGuard` + `OperationGuard`，MCP/CLI 进入既有幂等与 Operation 管线。
+- 跨项目事项、跨项目父级统一「资源不可访问」；重放按当前授权重新检查。
+- Agent 删除未开放：桌面删除会级联子事项，尚无 Agent 级确认与审计语义。
+
+## 5. 实际检查
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| `npm run cargo -- check` | 通过（改动完成时） | `tmp/cargo-check-agent-items.log` |
+| `npm run cargo -- test agent_access::tests_domain::development_item --lib` | 5 passed | `tmp/test-development-items.log` |
+| `npm run cargo -- test agent_access::tests_domain::other_workspace_kinds_still_share_item_core --lib` | 1 passed | 终端输出 |
+| `npm run cargo -- test agent_access::tests_domain::development_items_route_through_real_rest --lib` | 1 passed | `tmp/test-development-items-http.log` |
+| `npm run cargo -- test commands::project_workspace --lib` | 13 passed（改动完成时） | `tmp/test-project-workspace.log` |
+| `npm run cargo -- test agent_access:: --lib` | 385 passed / 1 failed | `tmp/test-agent-access-all.log` |
+| `npx tsc --noEmit` | 通过 | `tmp/typecheck-agent-items.log` |
+| `npx vitest run src/workspace` | 9 files / 101 tests passed | 终端输出 |
+| `npm run docs:check` | OK（历史归档链接 warning 不阻断） | 终端输出 |
+
+`agent_access::` 唯一失败为 `cli_help_matches_command_registry`，缺失 `taskdock comic prompt /
+skill / generation` 帮助文本。该不一致在 `HEAD` 已存在，属于其他模块遗留，本轮未改动漫剧命令。
+
+## 6. 最终复跑阻塞
+
+本轮结束前复跑 `cargo check` / `project_workspace` 时，其他任务正在编辑的未跟踪文件
+`src-tauri/src/commands/novel_delete_impact.rs` 及 `src/shelf/url_image.rs` 出现编译错误
+（`Copy` derive、`with_read` 可变连接、未闭合括号）。这些文件不属于本任务，未修改、未回退、
+未提交。因此最终全量结果以改动完成时已通过的命令为准，最后时刻的复跑记为 `ENVIRONMENT BLOCKED`。
+
+## 7. 兼容性
+
+无新表、无迁移、无新依赖。既有桌面 IPC 仍可调用旧签名；新增可选 `expected_revision`。
+旧客户端不传版本仍能写入但会推进版本，Agent 能检测 UI 修改。其他四类工作空间继续共用事项核心。

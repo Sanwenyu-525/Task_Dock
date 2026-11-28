@@ -3907,6 +3907,11 @@ export interface WorkspaceItem {
   metadataJson: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * 有效版本号。桌面端写回时必须随请求携带 expectedRevision；
+   * 旧数据/测试夹具可能暂缺，调用侧按 0 兜底。
+   */
+  revision?: number;
 }
 
 export interface WorkspaceTaskLink {

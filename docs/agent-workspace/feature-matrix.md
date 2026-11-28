@@ -26,6 +26,11 @@
 | 同步状态 | 已实现 | 未开放（MCP 不暴露同步写） | 已实现（`/sync/*`） | 已实现 | 文件接口需要明确动作 |
 | 小说章节正文 | 已实现 | 已实现（`taskdock_novel_update_chapter_content`） | 已实现（`PUT .../novel/chapters/{id}/content`） | 受控导入（`novel.chapter.content.update`） | 必须带 `base_revision` |
 | 漫剧素材元信息/采用 | 已实现 | 已实现（`taskdock_comic_save_media_version` / `..._adopt_media_version`） | 已实现（`PUT .../media-versions/{id}`、`POST .../adopt`） | 受控导入（`comic.media.update` / `comic.media.adopt`） | 采用时被替换版本同事务推进 revision |
+| 开发事项列表 | 已实现（`development item list`） | 已实现（`taskdock_development_list_items`） | 已实现（`GET .../development/items`） | 未开放 | 共享 `workspace_items`；支持父级/阶段/状态/分页 |
+| 开发事项详情 | 已实现（`development item get`） | 已实现（`taskdock_development_get_item`） | 已实现（`GET .../development/items/{id}`） | 未开放 | 不存在与跨项目统一为资源不可访问 |
+| 创建开发事项 | 已实现（`development item save`） | 已实现（`taskdock_development_save_item`） | 已实现（`POST .../development/items`） | 未开放 | 创建省略 `id/expected_revision` |
+| 更新开发事项 | 已实现 | 已实现 | 已实现（`PUT .../development/items/{id}`） | 未开放 | 必须带 `expected_revision`；缺省字段保留 |
+| 删除开发事项 | **未开放** | 未开放 | 未开放 | 未开放 | 桌面删除会级联子事项，Agent 语义待定 |
 | 删除 | **未实现（默认关闭）** | 未实现 | 未实现 | 未实现 | 破坏性能力不在本轮开放 |
 | 远程访问 | 未实现 | 未实现 | 未实现（设置项仅展示为未开放） | 未实现 | 只在 loopback |
 

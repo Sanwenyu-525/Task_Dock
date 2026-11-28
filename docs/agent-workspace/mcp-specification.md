@@ -175,6 +175,9 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 | `taskdock_general_get_material` | `project_id`、`material_id` | 返回登记元数据、`id/revision`，隐藏目标 |
 | `taskdock_general_save_material` | `project_id`、`requestId`、`input` | 创建需 `title/url`，更新需 `id/expected_revision`；32 KiB，只新建 HTTP(S) 链接，已有资料可改元数据 |
 | `taskdock_development_list_build_trace` | `project_id`、`task_id` | 可选 `limit/offset`；需项目与任务读取权限，返回已有构建关联和台账白名单摘要 |
+| `taskdock_development_list_items` | `project_id` | 可选 `parent_id`、`stage`、`status`、`limit`、`offset`；返回分页事项及 `revision` |
+| `taskdock_development_get_item` | `project_id`、`item_id` | 返回事项 DTO；不存在与跨项目统一为资源不可访问 |
+| `taskdock_development_save_item` | `project_id`、`requestId`、`input` | 创建省略 `id/expected_revision`，更新必须提供；96 KiB，返回 `{item,id,projectId,revision}` |
 
 引擎确认对应 `game.facts.confirm`，要求 `projects.write`。`input` 严格使用 snake_case，只接受
 `engine`、`engine_version`、`id`、`expected_revision`。已有事实必须先以 `taskdock_game_get_facts`
@@ -185,3 +188,11 @@ MCP 客户端 ──stdio──▶ taskdock.exe --mcp-server ──HTTP 127.0.0.
 资源和资料保存均返回 ID/版本，省略字段保留及清空规则见 REST 专题。工具不会访问资料链接、
 读取资源文件或发起构建。构建追溯不暴露台账路径、原始日志与产物内容，`record=null` 时不猜测结果。
 这些能力为增量扩展，Breaking Change: No。
+
+### 开发事项（2026-11-28）
+
+开发事项工具只操作共享 `workspace_items`，要求项目 `kind=development`。写入要求
+`projects.write` 且项目 `active`，进入统一操作记录并以真实事项 ID 登记
+`development.item`；`requestId` 相同且业务输入一致时只写一次。`input` 中
+`stage`/`metadata_json`/`parent_id` 缺省保留，显式 `null` 分别清空阶段、重置元数据、
+解除父级；更新必须带 `expected_revision`，冲突不覆盖。Agent 删除未开放。

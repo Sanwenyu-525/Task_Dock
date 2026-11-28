@@ -72,7 +72,7 @@ pub struct WorkspaceInstance {
     pub last_opened_at: Option<String>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceItem {
     pub id: String,
@@ -85,6 +85,9 @@ pub struct WorkspaceItem {
     pub metadata_json: String,
     pub created_at: String,
     pub updated_at: String,
+    /// 有效版本号：由 `agent_resource_revisions` 的计数器与业务行 `updated_at`
+    /// 共同推导，桌面端写回时据此做 expectedRevision 校验。
+    pub revision: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -261,6 +264,7 @@ fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceItem> {
         metadata_json,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
+        revision: 0,
     })
 }
 
@@ -704,23 +708,119 @@ pub fn workspace_instance_save_impl(
 
 // ── 通用事项 ────────────────────────────────────────────────────────
 
+/// `workspace_items` 的 Agent revision 命名空间。所有读写入口必须复用，
+/// 不能把小说/漫剧等领域的 revision 类型套到事项上。
+pub(crate) const ITEM_REVISION_KIND: &str = "development.item";
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WorkspaceItemListFilter {
+    pub parent_id: Option<String>,
+    pub stage: Option<String>,
+    pub status: Option<String>,
+}
+
+const ITEM_COLUMNS: &str = "id, project_id, parent_id, title, stage, status, sort_order, \
+     metadata_json, created_at, updated_at";
+
+const ITEM_FILTER_SQL: &str =
+    "project_id = ?1 AND (?2 IS NULL OR parent_id = ?2) \
+     AND (?3 IS NULL OR stage = ?3) AND (?4 IS NULL OR status = ?4)";
+
+fn apply_item_revision(conn: &Connection, item: &mut WorkspaceItem) -> AppResult<()> {
+    item.revision = crate::agent_access::domains::revision::read_revision_snapshot(
+        conn,
+        ITEM_REVISION_KIND,
+        &item.id,
+        &item.updated_at,
+    )?
+    .revision;
+    Ok(())
+}
+
+/// 按项目 + 归属读取单个事项；不存在或跨项目统一返回 NotFound，
+/// 领域层再用 `hide_missing_resource` 收敛为「资源不可访问」。
+pub(crate) fn workspace_item_get_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    item_id: &str,
+) -> AppResult<WorkspaceItem> {
+    let mut item = conn
+        .query_row(
+            &format!(
+                "SELECT {ITEM_COLUMNS} FROM workspace_items WHERE id = ?1 AND project_id = ?2"
+            ),
+            params![item_id, project_id],
+            row_to_item,
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("事项不存在: {item_id}")))?;
+    apply_item_revision(conn, &mut item)?;
+    Ok(item)
+}
+
+/// 桌面端全量列表：保持既有行为（不分页、不筛选）。
 pub fn workspace_item_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<WorkspaceItem>> {
     db.with_read(|conn| {
         ensure_project_exists(conn, project_id)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, parent_id, title, stage, status, sort_order,
-                    metadata_json, created_at, updated_at
-             FROM workspace_items
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {ITEM_COLUMNS} FROM workspace_items
              WHERE project_id = ?1
-             ORDER BY sort_order, created_at, id",
-        )?;
+             ORDER BY sort_order, created_at, id"
+        ))?;
         let rows = stmt.query_map(params![project_id], row_to_item)?;
         let mut out = Vec::new();
         for row in rows {
-            out.push(row.map_err(AppError::from)?);
+            let mut item = row.map_err(AppError::from)?;
+            apply_item_revision(conn, &mut item)?;
+            out.push(item);
         }
         Ok(out)
     })
+}
+
+/// Agent 分页列表：过滤条件与总数在同一 SQLite 快照内读取。
+pub(crate) fn workspace_item_list_page_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    filter: &WorkspaceItemListFilter,
+    limit: u32,
+    offset: u32,
+) -> AppResult<(Vec<WorkspaceItem>, i64)> {
+    ensure_project_exists(conn, project_id)?;
+    let total: i64 = conn.query_row(
+        &format!("SELECT COUNT(*) FROM workspace_items WHERE {ITEM_FILTER_SQL}"),
+        params![
+            project_id,
+            filter.parent_id.as_deref(),
+            filter.stage.as_deref(),
+            filter.status.as_deref()
+        ],
+        |row| row.get(0),
+    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ITEM_COLUMNS} FROM workspace_items
+         WHERE {ITEM_FILTER_SQL}
+         ORDER BY sort_order, created_at, id
+         LIMIT ?5 OFFSET ?6"
+    ))?;
+    let rows = stmt.query_map(
+        params![
+            project_id,
+            filter.parent_id.as_deref(),
+            filter.stage.as_deref(),
+            filter.status.as_deref(),
+            i64::from(limit),
+            i64::from(offset)
+        ],
+        row_to_item,
+    )?;
+    let mut out = Vec::new();
+    for row in rows {
+        let mut item = row.map_err(AppError::from)?;
+        apply_item_revision(conn, &mut item)?;
+        out.push(item);
+    }
+    Ok((out, total))
 }
 
 /// 父事项校验：必须同项目，且沿 parent 链上溯不得回到自身（防环）。
@@ -764,10 +864,108 @@ fn validate_parent(
 }
 
 /// 保存事项：id 为空 = 新建；更新时项目不可变（防止跨项目搬移绕过校验）。
+///
+/// 本入口保留既有的“无 expectedRevision”调用语义，供历史命令与测试使用；
+/// 桌面 IPC 的新路径必须走 `workspace_item_save_checked_impl`。
 pub fn workspace_item_save_impl(
     db: &Db,
     id: Option<String>,
     project_id: String,
+    parent_id: Option<String>,
+    title: String,
+    stage: Option<String>,
+    status: Option<String>,
+    sort_order: Option<i64>,
+    metadata_json: Option<String>,
+) -> AppResult<WorkspaceItem> {
+    workspace_item_save_checked_impl(
+        db,
+        id,
+        project_id,
+        parent_id,
+        title,
+        stage,
+        status,
+        sort_order,
+        metadata_json,
+        None,
+    )
+}
+
+/// 桌面端事项保存：可选 expectedRevision；创建时禁止传入版本。
+///
+/// 版本推进与业务写入在同一个 `BEGIN IMMEDIATE` 事务内完成。旧调用方不传
+/// expectedRevision 时仍会推进版本，避免 Agent 读不到 UI 的后续修改。
+#[allow(clippy::too_many_arguments)]
+pub fn workspace_item_save_checked_impl(
+    db: &Db,
+    id: Option<String>,
+    project_id: String,
+    parent_id: Option<String>,
+    title: String,
+    stage: Option<String>,
+    status: Option<String>,
+    sort_order: Option<i64>,
+    metadata_json: Option<String>,
+    expected_revision: Option<i64>,
+) -> AppResult<WorkspaceItem> {
+    let project_id = project_id.trim().to_string();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".into()));
+    }
+    let requested_id = id
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if requested_id.is_none() && expected_revision.is_some() {
+        return Err(AppError::Validation(
+            "创建事项不能传入 expectedRevision".into(),
+        ));
+    }
+    if expected_revision.is_some_and(|value| value < 0) {
+        return Err(AppError::Validation("expectedRevision 不能为负数".into()));
+    }
+
+    db.with_transaction(|conn| {
+        let before = match requested_id.as_deref() {
+            Some(item_id) => Some(
+                workspace_item_get_in_conn(conn, &project_id, item_id)?.updated_at,
+            ),
+            None => None,
+        };
+        let saved = workspace_item_save_in_conn(
+            conn,
+            requested_id.clone(),
+            &project_id,
+            parent_id,
+            title,
+            stage,
+            status,
+            sort_order,
+            metadata_json,
+        )?;
+        let next = crate::agent_access::domains::revision::bump_revision_from(
+            conn,
+            ITEM_REVISION_KIND,
+            &saved.id,
+            expected_revision,
+            &crate::agent_access::Principal::local(crate::agent_access::Source::Ui),
+            before.as_deref().unwrap_or(""),
+            &saved.updated_at,
+            "",
+        )?;
+        let mut saved = saved;
+        saved.revision = next;
+        Ok(saved)
+    })
+}
+
+/// 事务内事项保存核心：桌面 IPC 与 Agent 三入口共用，禁止在入口层重复 SQL。
+/// 调用方必须已在事务中，并自行完成权限、项目类型和 revision 校验。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn workspace_item_save_in_conn(
+    conn: &Connection,
+    id: Option<String>,
+    project_id: &str,
     parent_id: Option<String>,
     title: String,
     stage: Option<String>,
@@ -790,85 +988,77 @@ pub fn workspace_item_save_impl(
     }
     let metadata_json = normalize_json_object(metadata_json, "事项元数据", MAX_METADATA_BYTES)?;
     let parent_id = normalize_optional_id(parent_id, "父级事项")?;
-    let project_id = project_id.trim().to_string();
+    let project_id = project_id.trim();
     let id = id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
 
-    let saved_id = db.with_conn(|conn| {
-        ensure_project_exists(conn, &project_id)?;
-        match id {
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                validate_parent(conn, &project_id, Some(&id), parent_id.as_deref())?;
-                let now = now_iso();
-                conn.execute(
-                    "INSERT INTO workspace_items
-                     (id, project_id, parent_id, title, stage, status, sort_order,
-                      metadata_json, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-                    params![
-                        id,
-                        project_id,
-                        parent_id,
-                        title,
-                        stage,
-                        status,
-                        sort_order,
-                        metadata_json,
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-            Some(id) => {
-                let existing_project: Option<String> = conn
-                    .query_row(
-                        "SELECT project_id FROM workspace_items WHERE id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(existing_project) = existing_project else {
-                    return Err(AppError::NotFound(format!("事项不存在: {id}")));
-                };
-                if existing_project != project_id {
-                    return Err(AppError::Validation("事项所属项目不可变更".into()));
-                }
-                validate_parent(conn, &project_id, Some(&id), parent_id.as_deref())?;
-                let now = now_iso();
-                conn.execute(
-                    "UPDATE workspace_items
-                     SET parent_id = ?1, title = ?2, stage = ?3, status = ?4,
-                         sort_order = ?5, metadata_json = ?6, updated_at = ?7
-                     WHERE id = ?8",
-                    params![
-                        parent_id,
-                        title,
-                        stage,
-                        status,
-                        sort_order,
-                        metadata_json,
-                        now,
-                        id
-                    ],
-                )?;
-                Ok::<String, AppError>(id)
-            }
+    ensure_project_exists(conn, project_id)?;
+    let saved_id = match id {
+        None => {
+            let id = uuid::Uuid::new_v4().to_string();
+            validate_parent(conn, project_id, Some(&id), parent_id.as_deref())?;
+            let now = now_iso();
+            conn.execute(
+                "INSERT INTO workspace_items
+                 (id, project_id, parent_id, title, stage, status, sort_order,
+                  metadata_json, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+                params![
+                    id,
+                    project_id,
+                    parent_id,
+                    title,
+                    stage,
+                    status,
+                    sort_order,
+                    metadata_json,
+                    now
+                ],
+            )?;
+            id
         }
-    })?;
+        Some(id) => {
+            let existing_project: Option<String> = conn
+                .query_row(
+                    "SELECT project_id FROM workspace_items WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(existing_project) = existing_project else {
+                return Err(AppError::NotFound(format!("事项不存在: {id}")));
+            };
+            if existing_project != project_id {
+                return Err(AppError::Validation("事项所属项目不可变更".into()));
+            }
+            validate_parent(conn, project_id, Some(&id), parent_id.as_deref())?;
+            let now = now_iso();
+            let changed = conn.execute(
+                "UPDATE workspace_items
+                 SET parent_id = ?1, title = ?2, stage = ?3, status = ?4,
+                     sort_order = ?5, metadata_json = ?6, updated_at = ?7
+                 WHERE id = ?8 AND project_id = ?9",
+                params![
+                    parent_id,
+                    title,
+                    stage,
+                    status,
+                    sort_order,
+                    metadata_json,
+                    now,
+                    id,
+                    project_id
+                ],
+            )?;
+            if changed == 0 {
+                return Err(AppError::NotFound(format!("事项不存在: {id}")));
+            }
+            id
+        }
+    };
 
-    db.with_read(|conn| {
-        conn.query_row(
-            "SELECT id, project_id, parent_id, title, stage, status, sort_order,
-                    metadata_json, created_at, updated_at
-             FROM workspace_items WHERE id = ?1",
-            params![saved_id],
-            row_to_item,
-        )
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("事项不存在: {saved_id}")))
-    })
+    workspace_item_get_in_conn(conn, project_id, &saved_id)
 }
 
 /// 删除事项：级联删除其子事项；任务与外部文件不受影响。
@@ -1599,9 +1789,10 @@ pub fn workspace_item_save(
     status: Option<String>,
     sort_order: Option<i64>,
     metadata_json: Option<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<WorkspaceItemSaved> {
     Ok(WorkspaceItemSaved {
-        item: workspace_item_save_impl(
+        item: workspace_item_save_checked_impl(
             &db,
             id,
             project_id,
@@ -1611,6 +1802,7 @@ pub fn workspace_item_save(
             status,
             sort_order,
             metadata_json,
+            expected_revision,
         )?,
     })
 }

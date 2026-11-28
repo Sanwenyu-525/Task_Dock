@@ -367,3 +367,54 @@ revision=1，而不是无基线 0。Agent 领域核心只调用 `_in_conn`，不
 
 显式项目文件写入在业务事务内重新选择当前最长前缀目录策略，核对模式、项目、能力、绑定以及
 Agent 当前授权。策略更改使旧授权快照失效。领域文件冲突的外部解决请求按数据库记录的资源归属授权。
+
+## 开发事项 Agent 接入（2026-11-28）
+
+开发工作空间的事项仍是五类专业工作空间共享的 `workspace_items`，不新建领域表。Agent 的
+列表、详情、创建和更新与桌面 IPC 共用同一业务核心与同一份数据；本轮不开放 Agent 删除。
+
+### 13.1 共享业务核心
+
+- `workspace_item_save_in_conn`：事务内的唯一写入核心，负责标题/阶段/状态/排序/元数据校验、
+  项目存在性、父级同项目与层级防环；不自开事务、不二次取连接。
+- `workspace_item_get_in_conn`、`workspace_item_list_page_in_conn`：在同一连接内读取详情与分页，
+  列表过滤支持 `parent_id`、`stage`、`status`；桌面 `workspace_item_list_impl` 保留全量语义。
+- `workspace_item_save_checked_impl`：桌面与领域共用的带版本写入外壳，在 `db.with_transaction`
+  内读旧行、执行业务核心、推进 revision 并回填 DTO。旧 `workspace_item_save_impl` 转调该外壳，
+  保持原 IPC 签名可用。
+- Tauri `workspace_item_save` 新增可选 `expected_revision`；前端更新传 `item.revision ?? 0`，
+  创建不传。任何成功写入都会推进 revision，避免 UI 修改后 Agent 读到旧版本。
+
+### 13.2 三入口调用链
+
+- CLI：`taskdock development item list|get|save`，参数消费、写分类与资源 ID 提取在
+  `agent_access/cli.rs`，执行在 `domain_cli.rs`。
+- MCP：`taskdock_development_list_items`、`taskdock_development_get_item`、
+  `taskdock_development_save_item`，静态注册于工具表。
+- REST：`GET/POST /api/v1/projects/{id}/development/items`、
+  `GET/PUT /api/v1/projects/{id}/development/items/{itemId}`。
+- 三条链路都只调用 `development.rs` 的领域方法，领域方法再调用共享核心；入口层不写事项 SQL。
+
+### 13.3 事务所有权与幂等
+
+CLI、MCP 在既有领域执行器持有的事务内调用 `save_item_in_conn`；REST 走
+`RequestCacheGuard` + `OperationGuard`，预授权阶段解析请求体校验事项归属，提交后由同一
+Operation 记录真实 `development.item` 资源 ID。禁止在已持有 `Connection` 的作用域再次调用
+`db.with_conn` / `db.with_read` / `db.with_transaction`。写操作统一要求 `projects.write`、当前项目
+`active` 且 `kind=development`；重放按当前授权重新校验，不信任首次授权快照。
+
+### 13.4 Revision
+
+复用 `agent_resource_revisions`，命名空间为 `development.item`，与小说、漫剧资源隔离。
+`bump_revision_from` 在同一事务内推进计数器；读取使用 `read_revision_snapshot` 结合业务
+`updated_at` 计算有效版本。更新必须提供 `expected_revision`，不匹配返回版本冲突且不写入；
+创建禁止携带版本。桌面写入以 `Principal::local(Source::Ui)` 推进同一计数器。
+
+### 13.5 删除边界
+
+桌面现有删除为 `DELETE FROM workspace_items WHERE id = ?`，依赖外键级联删除子事项，缺少
+Agent 侧的确认、审计与级联影响披露，因此本轮三入口均不暴露 DELETE。后续开放需先定义
+级联/阻止策略、审计字段与验收口径，不能复用当前无保护的删除路径。
+
+兼容性：无新表、无迁移、无新依赖；旧数据库与旧 IPC 调用保持可用。旧客户端不传
+`expected_revision` 仍可写入，但会推进版本，Agent 会检测到变化。

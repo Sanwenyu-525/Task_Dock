@@ -192,6 +192,10 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/v1/projects/{id}/development/git-snapshot", "最新已保存 Git 快照"),
     ("GET", "/api/v1/projects/{id}/development/task-evidence", "任务的开发交接与人工验收证据"),
     ("GET", "/api/v1/projects/{id}/development/build-trace", "任务已关联构建的台账摘要"),
+    ("GET", "/api/v1/projects/{id}/development/items", "开发事项分页列表"),
+    ("GET", "/api/v1/projects/{id}/development/items/{itemId}", "开发事项详情"),
+    ("POST", "/api/v1/projects/{id}/development/items", "创建开发事项"),
+    ("PUT", "/api/v1/projects/{id}/development/items/{itemId}", "更新开发事项（需 expected_revision）"),
     ("POST", "/api/v1/projects/{id}/game/assets", "登记或更新游戏资源引用"),
     ("POST", "/api/v1/projects/{id}/game/builds", "登记构建结果"),
     ("POST", "/api/v1/projects/{id}/game/tests", "登记测试结果"),
@@ -1178,6 +1182,7 @@ fn rebuild_committed_response(
         "general.milestone" => general::rebuild_committed(db, principal, operation_id),
         "general.material" => general::rebuild_material_committed(db, principal, operation_id),
         "development.task_link" => development::rebuild_committed(db, principal, operation_id),
+        "development.item" => development::rebuild_item_committed(db, principal, operation_id),
         other => Err(AppError::Conflict(format!(
             "operation_kind={other} 不是可恢复的创建类操作，禁止重新执行"
         ))),
@@ -1358,7 +1363,9 @@ async fn handle(req: Request<Incoming>, state: Arc<RestState>) -> Response<Full<
                 if let Some(operation) = domain_write {
                     let project = operations::rest_project_ref(&path)
                         .ok_or_else(|| AppError::Validation("缺少项目 ID".into()))?;
-                    let input: Value = if operation.id == "development.task_link.create" {
+                    let input: Value = if operation.id == "development.task_link.create"
+                        || operation.id == "development.item.save"
+                    {
                         super::domain_rest::parse_sized(operation.id, &body)?
                     } else {
                         Value::Null

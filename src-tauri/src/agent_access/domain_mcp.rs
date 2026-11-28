@@ -85,6 +85,9 @@ pub const OP_TOOLS: &[(&str, &str)] = &[
     ("development.git.snapshot.get", "taskdock_development_get_git_snapshot"),
     ("development.task_evidence.list", "taskdock_development_list_task_evidence"),
     ("development.build_trace.list", "taskdock_development_list_build_trace"),
+    ("development.item.list", "taskdock_development_list_items"),
+    ("development.item.get", "taskdock_development_get_item"),
+    ("development.item.save", "taskdock_development_save_item"),
     ("game.build.create", "taskdock_game_create_build"),
     ("game.test.create", "taskdock_game_create_test"),
     ("general.milestone.save", "taskdock_general_save_milestone"),
@@ -463,6 +466,46 @@ fn schema_for(op_id: &str) -> Option<Value> {
         "development.git.snapshot.get" => (json!({"project_id": project_prop()}), &["project_id"]),
         "development.task_evidence.list" | "development.build_trace.list" =>
             (list_props(json!({"task_id": str_prop("已关联到该项目的任务 ID", 128)})), &["project_id", "task_id"]),
+        "development.item.list" => (
+            list_props(json!({
+                "parent_id": str_prop("父事项 ID；省略表示不按父级筛选", 64),
+                "stage": str_prop("阶段；省略表示不按阶段筛选", 64),
+                "status": enum_prop("事项状态", crate::commands::project_workspace::ITEM_STATUSES),
+            })),
+            &["project_id"],
+        ),
+        "development.item.get" => (
+            json!({
+                "project_id": project_prop(),
+                "item_id": str_prop("开发事项 ID", 64),
+            }),
+            &["project_id", "item_id"],
+        ),
+        "development.item.save" => return Some(write_schema(
+            json!({
+                "id": str_prop("更新时提供事项 ID，创建时省略", 64),
+                "title": str_prop("事项标题；创建必填", 240),
+                "stage": {
+                    "type": ["string", "null"],
+                    "maxLength": 64,
+                    "description": "阶段；null 表示清空，省略表示保持原值"
+                },
+                "status": enum_prop("事项状态", crate::commands::project_workspace::ITEM_STATUSES),
+                "sort_order": int_prop("排序值", -1_000_000, Some(1_000_000)),
+                "metadata_json": {
+                    "type": ["string", "null"],
+                    "maxLength": 65536,
+                    "description": "JSON 元数据对象字符串；null 或空串重置为 {}"
+                },
+                "parent_id": {
+                    "type": ["string", "null"],
+                    "maxLength": 64,
+                    "description": "父事项 ID；必须属于同一项目；null 表示解除父级"
+                },
+                "expected_revision": int_prop("更新必填，创建时省略", 0, None),
+            }),
+            &[],
+        )),
         "game.asset.save" => return Some(write_schema(
             json!({
                 "id": str_prop("更新时提供资源 ID，创建时省略", 128),
@@ -1162,10 +1205,29 @@ pub(crate) fn call(
                     db, &principal, &raw_project, &need(args, "task_id")?, limit, offset,
                 )?;
                 (page_list(items, page)?, raw_project.clone())
-            }
+            },
+            "development.item.list" => {
+                let (items, page) = development::list_items(
+                    db,
+                    &principal,
+                    &raw_project,
+                    arg_str(args, "parent_id").map(str::to_string),
+                    arg_str(args, "stage").map(str::to_string),
+                    arg_str(args, "status").map(str::to_string),
+                    limit,
+                    offset,
+                )?;
+                (page_list(items, page)?, raw_project.clone())
+            },
+            "development.item.get" => {
+                let item_id = need(args, "item_id")?;
+                let item = development::get_item(db, &principal, &raw_project, &item_id)?;
+                (serde_json::to_value(item)?, item_id)
+            },
             "game.facts.confirm" | "game.build.create" | "game.test.create" | "game.asset.save"
             | "game.delivery.create"
-            | "general.milestone.save" | "general.material.save" | "development.task_link.create" => {
+            | "general.milestone.save" | "general.material.save" | "development.task_link.create"
+            | "development.item.save" => {
                 let conn = conn.ok_or_else(|| AppError::Unavailable("领域写操作缺少事务连接".into()))?;
                 let request_id = need_request_id(args)?;
                 let input = args.get("input").cloned().ok_or_else(|| AppError::Validation("缺少 input".into()))?;
@@ -1196,6 +1258,16 @@ pub(crate) fn call(
                     "development.task_link.create" => serde_json::to_value(development::create_task_link_in_conn(
                         conn, &principal, &raw_project, serde_json::from_value(input)?, &guard,
                     )?)?,
+                    "development.item.save" => {
+                        let item = development::save_item_in_conn(
+                            conn,
+                            &principal,
+                            &raw_project,
+                            serde_json::from_value(input)?,
+                            &guard,
+                        )?;
+                        development::item_response(&item)?
+                    },
                     _ => unreachable!(),
                 };
                 let id = need(&value, "id")?;

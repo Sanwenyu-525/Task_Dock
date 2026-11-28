@@ -29,7 +29,7 @@ fn usage(detail: &str) -> AppError {
          | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
          | taskdock game <facts|asset|build|test|handoff|delivery> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
-         | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link> <action> --project-id ID"
+         | taskdock development <summary|git-snapshot|task-evidence|build-trace|task-link|item> <action> --project-id ID"
     ))
 }
 
@@ -49,7 +49,7 @@ mod tests {
             ("general", "milestone|material|stats"),
             (
                 "development",
-                "summary|git-snapshot|task-evidence|build-trace|task-link",
+                "summary|git-snapshot|task-evidence|build-trace|task-link|item",
             ),
         ] {
             let marker = format!("taskdock {group} <");
@@ -206,6 +206,32 @@ pub fn execute(
                     let (items, info) =
                         development::list_build_trace(db, principal, &project, &task, limit, offset)?;
                     page(to_value(items)?, info)
+                }
+                ("development", "item", "list") => {
+                    let (items, info) = development::list_items(
+                        db,
+                        principal,
+                        &project,
+                        take_flag(args, "--parent-id"),
+                        take_flag(args, "--stage"),
+                        take_flag(args, "--status"),
+                        limit,
+                        offset,
+                    )?;
+                    page(to_value(items)?, info)
+                }
+                ("development", "item", "get") => {
+                    let item_id = required(args, "--item-id")?;
+                    unpaged(to_value(development::get_item(
+                        db, principal, &project, &item_id,
+                    )?)?)
+                }
+                ("development", "item", "save") => {
+                    let input = parse_payload(args, "development.item.save")?;
+                    let item = development::save_item_with_request(
+                        db, principal, &project, input, request_id, guard,
+                    )?;
+                    unpaged(development::item_response(&item)?)
                 }
                 ("game", "build", "create") => {
                     let input = parse_payload(args, "game.build.create")?;

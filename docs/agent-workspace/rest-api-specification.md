@@ -184,6 +184,8 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
 | `game/facts` | 无 | 已登记事实摘要及 `id`、`revision`；尚未确认时为 `null` |
 | `general/materials/{materialId}` | 资料 ID | 资料登记元数据及 `id`、`revision`；不返回目标 |
 | `development/build-trace` | 必填 `task_id`；可选 `limit`、`offset` | 当前项目任务已有构建关联的分页追溯摘要 |
+| `development/items` | 可选 `parent_id`、`stage`、`status`、`limit`、`offset` | 开发事项分页及 `revision` |
+| `development/items/{itemId}` | 事项 ID | 单个开发事项 DTO |
 
 | POST 路径后缀 | 必填业务字段 | 可选业务字段 |
 |---|---|---|
@@ -194,6 +196,7 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
 | `general/milestones` | `title` | `target_date`、`status`、`note`、`sort_order`。更新另需 `id`、`expected_revision` |
 | `general/materials` | 创建需 `title`、`url`；更新需 `id`、`expected_revision` | `kind`、`title`、`url`、`note`，约束见下文 |
 | `development/task-links` | `task_id`，以及 `handoff_pack_id`、`acceptance_record_id` 至少一个 | `note` |
+| `development/items` | POST 创建需 `title`；PUT 更新需 `id`、`expected_revision` | `stage`、`status`、`sort_order`、`metadata_json`、`parent_id` |
 
 写入响应为统一信封，`data` 为创建或更新的对象。两个 save 操作在创建时省略 `id` 与
 `expected_revision`，更新必须同时提供两者；详情或分页回读的 `revision` 用于后续更新。
@@ -224,3 +227,15 @@ GET 列表使用 `limit` / `offset`，任务证据列表额外使用 `task_id`�
   存在时只返回 `status/platform/commit/dirty/exitCode/finishedAt/artifactCount`，平台包括 `desktop`、`android`、
   `web`。不返回路径、原始日志或产物内容，
   不启动构建、实时探测或创建构建关联；这些摘要不能替代验收结论。
+
+### 开发事项（2026-11-28）
+
+- `GET/POST /api/v1/projects/{id}/development/items` 与
+  `GET/PUT /api/v1/projects/{id}/development/items/{itemId}` 操作共享 `workspace_items`，
+  要求项目 `kind=development`。GET 支持 `parent_id`、`stage`、`status`、`limit`、`offset`；
+  POST 拒绝请求体携带 `id`，PUT 路径 ID 与请求体 `id` 必须一致。写入要求有效
+  `Idempotency-Key`、`projects.write` 与项目 `active`，POST/PUT 均进入
+  `RequestCacheGuard` + `OperationGuard`，以真实事项 ID 登记 `development.item`。
+  更新必须带 `expected_revision`，冲突返回版本冲突且不写入；`stage`/`metadata_json`/
+  `parent_id` 缺省保留，显式 `null` 分别清空阶段、重置元数据、解除父级。返回
+  `{item,id,projectId,revision}`。Agent 删除未开放；Breaking Change: No。
