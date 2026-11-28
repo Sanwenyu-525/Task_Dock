@@ -314,4 +314,84 @@
     background: var(--menu-active-face);
     color: var(--menu-active-text);
   }
+
+  /* ── 列表行 ───────────────────────────────────────────────────
+     业务行（导航项、侧栏项、筛选列表项）此前每页各写一遍 hover / 选中 /
+     禁用，全项目 71 个 *-row / *-item 类名里重复着同一组声明，且各处
+     选中底色与左侧条宽不一致。这里给出唯一原语：
+
+       hover          → --color-bg-hover
+       active/pressed → --color-bg-active
+       selected       → --color-bg-selected + 左侧 2px 品牌条（不整行品牌色）
+       focus-visible  → --focus-ring
+       disabled       → --color-text-disabled + --color-bg-disabled + not-allowed
+
+     几何用局部变量覆盖，不再复制一套 padding：
+       --ui-row-min-height（默认 32px）、--ui-row-gap（默认 --space-2）、
+       --ui-row-pad-x（默认 --space-2）
+
+     用法：<button class="ui-list-row" aria-selected={active}>…</button>
+     图标尺寸、字号、右侧计数这些页面私有视觉仍留在页面 CSS；本层只负责状态。
+     尚未迁移的旧行类保持原样，按页面逐个迁移，不要在这里加业务变体。 */
+  .ui-list-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--ui-row-gap, var(--space-2));
+    width: 100%;
+    min-width: 0;
+    min-height: var(--ui-row-min-height, 32px);
+    padding: 4px var(--ui-row-pad-x, var(--space-2));
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: var(--font-size-caption);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  }
+
+  .ui-list-row:hover:not(.is-disabled) {
+    background: var(--color-bg-hover);
+    color: var(--color-text-primary);
+  }
+
+  .ui-list-row:active:not(.is-disabled) {
+    background: var(--color-bg-active);
+  }
+
+  .ui-list-row.is-selected {
+    background: var(--color-bg-selected);
+    color: var(--color-brand-text);
+  }
+
+  /* 品牌条：用伪元素而不是 box-shadow，避免行本身有内阴影时被覆盖。 */
+  .ui-list-row.is-selected::before {
+    content: "";
+    position: absolute;
+    inset-block: 4px;
+    inset-inline-start: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--color-brand);
+  }
+
+  .ui-list-row:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .ui-list-row.is-disabled {
+    background: var(--color-bg-disabled);
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-list-row {
+      transition: none;
+    }
+  }
 }

@@ -187,6 +187,7 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 
 - 列表行高 44–52px；主信息 14px，次信息 12px muted；行间用 1px 分隔，不用斑马纹。
 - 行 hover 用 `--color-bg-hover`；选中用 `--color-bg-selected` + 左侧 2px 品牌条；不要整行品牌色。
+- 业务行的交互态统一走 `styles-components.css` 的 `.ui-list-row`（hover / active / selected / focus-visible / disabled 一套），页面只挂类，几何用 `--ui-row-min-height`、`--ui-row-gap`、`--ui-row-pad-x` 覆盖；不再逐页复制行状态声明。
 - 列头 12px/600，`--color-text-muted`；数字右对齐、`tabular-nums`。
 - 空列表给出「下一步动作」，不是只写“暂无数据”。
 
@@ -209,6 +210,7 @@ TaskDock 的气质是「安静、可信、可长时间工作的桌面中枢」�
 ## 17. 空态与错误态
 
 - 空态：一个 40–56px 中性图标/插画，标题 15px/600，说明 13px muted，最多一个主行动。
+- 空态原语（`.empty-state / .empty-icon / .empty-title / .empty-hint / .empty-action`）只在 `styles.css`「空状态」段定义一次，组件入口是 `src/components/ui/EmptyState.tsx`；`styles-themes.css` 不得再写同名副本（层序差异会让实际值取决于加载顺序）。
 - 错误态：左侧 2px 错误条或 `role=alert` 行，标题说清“发生了什么”，正文说清“下一步”；提供重试/返回，不暴露内部路径与堆栈。
 - 破坏性确认：标题明确对象与后果，正文说明不可逆影响；默认焦点在“取消”，最终按钮实心红。
 

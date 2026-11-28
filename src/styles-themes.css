@@ -2784,13 +2784,9 @@ textarea:focus {
 }
 
 /* ── 10. 空状态插画（纯 CSS，无位图） ───────────────────────── */
-
-.empty-state {
-  flex: 1;
-  justify-content: center;
-  gap: 3px;
-  padding: 14px 12px 26px;
-}
+/* 空态原语（.empty-state / .empty-title / .empty-hint / .empty-icon）已并回
+   styles.css 的单一事实源（2026-11-28）。此前这一组写在 theme 层，层序高于
+   base，导致同一原语两处定义、实际值取决于层序。本节只保留任务页插画资产。 */
 
 .task-list {
   flex: 1;
@@ -2841,26 +2837,6 @@ textarea:focus {
 /* 深色主题沿用同一块语义表面，不恢复球体渐变。 */
 :root[data-theme="dark"] .empty-orb {
   background: var(--surface-raised);
-  box-shadow: none;
-}
-
-.empty-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.empty-hint {
-  /* 功能提示抬到 11px 下限（UI-22）；装饰性微标签才允许 10/9.5。 */
-  font-size: 11px;
-  color: var(--text-tertiary);
-  max-width: 236px;
-  line-height: 1.55;
-}
-
-.empty-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
   box-shadow: none;
 }
 

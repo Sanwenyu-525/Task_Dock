@@ -1541,12 +1541,24 @@ code {
 
 /* ══ 空状态 ═══════════════════════════════════════════════════ */
 
+/* 唯一事实源（2026-11-28）：本段合并了 styles-themes.css @layer theme 里
+   同一组 `.empty-state / .empty-title / .empty-hint / .empty-icon` 的无预设
+   限定副本。此前 theme 层整体高于 base 层，那份副本会压过这里——连
+   `.is-framed` / `.is-handoff` 自己的 padding 也被越层盖掉，形成「同一原语
+   两处定义、实际值取决于层序」的隐性事实源。合并后取原 theme 的实际生效值，
+   普通空态视觉不变；带框变体恢复为作者声明的 22px 内边距。
+
+   `flex: 1` 是任务页「空态撑满列表剩余高度」的既有行为，162 处调用都在
+   依赖当前值，所以保留在这个原语里。若将来要拆成 `flex: none` 基础 +
+   页面变体，必须逐页走视觉验收，不要在这里直接改。 */
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 28px 12px;
+  justify-content: center;
+  flex: 1;
+  gap: 3px;
+  padding: 14px 12px 26px;
   text-align: center;
 }
 
@@ -1596,6 +1608,7 @@ code {
   background: var(--accent-soft);
   color: var(--accent);
   margin-bottom: 2px;
+  box-shadow: none;
 }
 
 .empty-title {
@@ -1604,11 +1617,16 @@ code {
   color: var(--text-primary);
 }
 
+/* 同时服务两种用法：EmptyState 组件内的说明行，以及直接挂在页面里的单行
+   提示（加载中 / 暂无数据 / 错误行）。原来「空状态」段与文末「通用提示」段
+   各写一份，11px 与 11.5px 互相打架，这里合并为一份。 */
 .empty-hint {
   font-size: 11px;
   color: var(--text-tertiary);
-  max-width: 260px;
-  line-height: 1.5;
+  max-width: 236px;
+  line-height: 1.55;
+  text-align: center;
+  padding: 18px 0;
 }
 
 /* ══ Agent 面板 ═══════════════════════════════════════════════ */
@@ -4110,13 +4128,8 @@ code {
 }
 
 /* ══ 通用提示 ═════════════════════════════════════════════════ */
-
-.empty-hint {
-  text-align: center;
-  color: var(--text-tertiary);
-  font-size: 11.5px;
-  padding: 18px 0;
-}
+/* 单行提示的样式已并入「空状态」段的 `.empty-hint`（同一类名只有一份定义），
+   这里不再重复声明。 */
 
 /* ══ 滚动条 ═══════════════════════════════════════════════════ */
 
