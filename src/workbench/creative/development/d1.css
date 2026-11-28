@@ -299,6 +299,7 @@
   justify-content: flex-end;
   gap: 8px;
   padding-top: 2px;
+  flex-wrap: wrap;
 }
 
 .d1-card-link {
@@ -514,6 +515,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* 五列表格在 276/206px 内容宽下按固定列宽会顶出卡片；
+     表格自身横向滚动，避免把整页撑出一条横向滚动条。 */
+  overflow-x: auto;
 }
 
 .d1-table-head,
@@ -995,6 +999,7 @@
 .d1-note {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 9px;
   padding: 10px 14px;
   border-radius: var(--d1-radius-sm);
@@ -1007,7 +1012,9 @@
 
 .d1-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--d1-tone); }
 .d1-note[data-tone="brand"] svg { color: var(--color-brand); }
-.d1-note .d1-note-actions { margin-left: auto; display: flex; gap: 8px; }
+/* 说明条里的标识符/命令是长不可断词；允许任意断行，避免 320px 下把卡片顶宽。 */
+.d1-note > span { min-width: 0; overflow-wrap: anywhere; }
+.d1-note .d1-note-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
 .d1-empty {
   display: flex;
@@ -1522,9 +1529,58 @@
 
 @media (max-width: 980px) {
   .d1-cols[data-cols="3"] { grid-template-columns: minmax(0, 1fr); }
+  /* 12 栅格里的 6/3/3 分栏在窄内容区会压到 50–80px，卡片标题被迫逐字竖排；
+     低于 980px 统一整行，保住内容可读性（宽屏仍按原型的 6/3/3 排布）。 */
+  .d1-cols-12 > * { grid-column: span 12; }
   .d1-board { grid-template-columns: repeat(var(--d1-lanes, 5), 200px); }
-  .d1-drawer { position: static; width: auto; flex-basis: auto; max-height: none; }
+  .d1-drawer {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    flex-basis: auto;
+    align-self: stretch;
+    max-height: none;
+  }
   .d1-items-split { flex-direction: column; }
+}
+
+/* 主窗 400/320：侧栏收成图标栏后内容区只剩约 276/206px。
+   指标卡、视图切换与页头若继续按桌面列数排，会出现逐字竖排和整行裁切。 */
+@media (max-width: 480px) {
+  .d1-cols[data-cols="2"],
+  .d1-cols[data-cols="4"],
+  .d1-cols[data-cols="5"] { grid-template-columns: minmax(0, 1fr); }
+  .d1-viewswitch { flex-wrap: wrap; }
+  .d1-viewswitch button { white-space: nowrap; }
+  .wb-project-dev .wb-ph-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+  .wb-project-dev .wb-ph-title { max-width: 100%; }
+  .wb-project-dev .wb-ph-meta { flex-wrap: nowrap; }
+  /* 全局窄窗规则把副标题压成单行省略；D1 的目标/目录是两段独立信息，
+     改为允许换行，避免「设置」等关键词被裁掉。 */
+  .wb-project-dev .wb-ph-sub {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+  .wb-project-dev .d1-hero-split { display: none; }
+  .wb-project-dev .d1-hero-goal,
+  .wb-project-dev .d1-hero-path-text {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .wb-project-dev .d1-hero-path { max-width: 100%; }
+  .wb-project-dev .d1-hero-path-text { max-width: none; }
+  /* Windows 路径与台账根没有自然断点；窄窗按需断行，避免把卡片撑出 1–2 个字符宽。 */
+  .wb-project-dev .d1-page { overflow-wrap: anywhere; }
+  .wb-project-dev .d1-setting-label,
+  .wb-project-dev .d1-setting-desc { overflow-wrap: anywhere; }
+  .d1-note .d1-note-actions { margin-left: 0; width: 100%; }
 }
 
 /* 减少动效偏好：本页没有强制动画，仅保证过渡立即生效。 */
@@ -1798,3 +1854,46 @@
 
 /* 设置页窄栏里项目管理卡改为纵向堆叠，避免两列挤压换行。 */
 .wb-project-dev .ws-settings-danger-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* 400/320px：设置页沿用的旧五列仓库行、四列成员行与三列配置行会顶出卡片。
+   规则放在基础样式之后，才能覆盖上面 `.ws-settings-repo-row` 的桌面网格。 */
+@media (max-width: 480px) {
+  .wb-project-dev .ws-settings-repos .ws-card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .wb-project-dev .ws-settings-repos .ws-settings-info-title { flex: 1 1 100%; }
+  .wb-project-dev .ws-settings .ws-card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .wb-project-dev .ws-settings .ws-card-head > .ws-badge {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .wb-project-dev .ws-settings-repo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    flex-shrink: 0;
+  }
+  .wb-project-dev .ws-settings-repo-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+    align-items: start;
+  }
+  .wb-project-dev .ws-settings-repo-branch,
+  .wb-project-dev .ws-settings-repo-row > .ws-badge,
+  .wb-project-dev .ws-settings-repo-row > .ws-btn { grid-column: 2; justify-self: start; }
+  .wb-project-dev .ws-settings-member-head { display: none; }
+  .wb-project-dev .ws-settings-member-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .wb-project-dev .ws-settings-config-row,
+  .wb-project-dev .ws-settings-security-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .wb-project-dev .ws-settings-config-row > :nth-child(3),
+  .wb-project-dev .ws-settings-security-row > :nth-child(3) { justify-self: start; }
+}
