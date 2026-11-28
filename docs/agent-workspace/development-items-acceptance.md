@@ -82,3 +82,20 @@ skill / generation` 帮助文本。该不一致在 `HEAD` 已存在，属于其�
 
 无新表、无迁移、无新依赖。既有桌面 IPC 仍可调用旧签名；新增可选 `expected_revision`。
 旧客户端不传版本仍能写入但会推进版本，Agent 能检测 UI 修改。其他四类工作空间继续共用事项核心。
+
+## 9. 隔离验证（续修）
+
+共享工作区被其他任务的未提交文件持续打断后，按 Worktree 规范在
+`D:\Develop\task_dock-worktrees\agent-items-fix` 基于 `bd114c9` 建立隔离工作区，
+应用续修补丁并使用独立 `target-agent-items-fix` 验证：
+
+| 命令 | 结果 |
+|---|---|
+| `cargo check` | 通过，`Finished dev profile ... in 10m 46s` |
+| `cargo test agent_access::tests_domain::development_item --lib` | 6 passed / 0 failed |
+| `cargo test commands::project_workspace --lib` | 13 passed / 0 failed |
+| `cargo test agent_access::tests_domain::other_workspace_kinds_still_share_item_core --lib` | 1 passed / 0 failed |
+
+证据：`tmp/cargo-check-agent-items-isolated.log`、`tmp/test-agent-items-isolated.log`、
+`tmp/test-project-workspace-isolated.log`。验证后 Worktree 与 5.63 GB 独立 target 已按工具清理。
+续修提交：`d61ead9 fix(agent): 收紧开发事项生产写入入口并补 OpenAPI 请求体`。
