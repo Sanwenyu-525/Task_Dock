@@ -1285,8 +1285,9 @@ html[data-theme="light"] .fw-root {
   box-sizing: border-box;
 }
 
+/* 与列表行共用 surface-hover；surface-overlay 在浅色主题下与页面底色相同，悬停不可见。 */
 .fw-cell:hover {
-  background: var(--surface-overlay);
+  background: var(--surface-hover);
 }
 
 .fw-cell.is-selected {
