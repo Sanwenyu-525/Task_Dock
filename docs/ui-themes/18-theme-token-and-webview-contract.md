@@ -174,7 +174,9 @@ flowchart LR
 
 ## 9. Token 别名与历史兼容（实际覆盖情况）
 
-`14-enterprise-design-system.md` 声称「旧 Token 全部保留为别名」。**源码核对结果是「大部分映射，少数未映射」**，必须按实际记录：**[源码]**
+`14-enterprise-design-system.md` 声称「旧 Token 全部保留为别名」。2026-11-28 源码核对结果更复杂：**一部分已映射、一部分只剩旧层赋值、还有 59 个名字在全仓没有任何定义**——最后一类会让整条声明静默失效（不是取默认值，而是该属性被丢弃）。**[源码]**
+
+### 9.1 已映射的旧名（可沿用，新代码优先写新名）
 
 | 旧名 | 在 tokens 层的实际状态 | 结论 |
 |---|---|---|
@@ -184,11 +186,42 @@ flowchart LR
 | `--border-subtle` / `--border-strong` | 映射到 `--color-border-*`（L209–L210） | 已映射 |
 | `--surface-base/raised/overlay` | 映射到 `--color-bg-app/surface/elevated`（L202–L204） | 已映射 |
 | `--status-success/waiting/error/...` | 映射到 `--color-*`（L228 起） | 已映射 |
-| `--border` | **tokens 未定义** | 仍由 `styles.css` / `theme` / `flat` 赋值，未收敛 |
-| `--card-radius` | **tokens 未定义** | 同上；新代码应直接用 `--radius-card` |
-| `--surface-2` / `--surface` | **tokens 未定义** | 仅剩历史引用（如有），新代码不得再用 |
 
-治理含义：新代码只允许写 Semantic / Component Token；旧页面的 `--border` / `--card-radius` 仍需在迁移任务里逐页替换，不能假设「别名已经全覆盖」。**[源码]**
+### 9.2 被引用但全仓无定义（真缺陷，按影响排序）
+
+审计口径：扫描 `src/` 全部非测试 `.css/.ts/.tsx` 的 `var(--x)`，与全仓 CSS 的 `--x:` 定义比对。**59 个名字无任何定义**；下表是影响最大的 15 个。**[源码]**
+
+| 变量 | 引用规模 | 当前实际行为 | 建议替换 |
+|---|---|---|---|
+| `--color-text-tertiary` | 3 文件 / 39 次（**全部无 fallback**） | 声明无效 → 文字继承父色 | `--color-text-muted`，或按层级用 `--color-text-secondary` |
+| `--text-muted` | 13 文件 / 19 次（无 fallback） | 同上 | `--color-text-muted` |
+| `--hover-bg` | 1 文件 / 17 次（无 fallback） | 悬停底失效 | `--color-bg-hover` |
+| `--surface-2` | 3 文件 / 10 次（无 fallback） | 面板底失效 | `--color-bg-surface-secondary` |
+| `--color-accent` | 3 文件 / 10 次（8 无 fallback） | 品牌色失效 | `--color-brand` |
+| `--color-danger` | 4 文件 / 10 次（7 无 fallback） | 危险色失效 | `--color-error` |
+| `--color-danger-border` / `--color-danger-bg` | 各 2 文件 / 2 次 | 危险描边/底失效 | `--color-error-border` / `--color-error-bg` |
+| `--color-bg-subtle` | 2 文件 / 9 次（8 无 fallback） | 弱底失效 | `--color-bg-surface-secondary` |
+| `--danger` / `--warning` / `--success` | 49 / 40 / 7 次（**全部带 fallback**） | 表面可用，但固定色不随主题/预设变化 | `--color-error` / `--color-warning` / `--color-success`，并删 fallback |
+| `--shadow-sm` | 2 文件 / 2 次 | 阴影失效 | `--elev-1` |
+| `--radius-base` | 2 文件 / 2 次 | 圆角失效 | `--radius-control`（需确认语义） |
+| `--border` | 1 文件 / 1 次 | 描边失效 | `--color-border-default` |
+| `--c-` | `styles-themes.css` 4 次 | 疑似拼写截断，10 个 hex 依赖它 | **人工排查，不得猜** |
+| `--card-radius` / `--surface` | 0 次引用 | 无影响 | 新代码用 `--radius-card` / `--color-bg-*` |
+
+### 9.3 结构性变量（保留，不是迁移对象）
+
+`--z-content/sticky/drawer/modal/modal-top/menu/dialog/toast`（`styles-ui.css`）、`--layout-*`（`styles.css`）、`--focus-ring`（`styles-ui.css`）、`--input-*`（tokens/ui）、`--popover-max-h/min-w/exact-w`（`Popover` 运行时写入）、`--c-paper/--c-night`（材质内部）。这些定义在 tokens 之外是**架构分工**，不要合并进 tokens，也不要当旧名删除。
+
+### 9.4 迁移批次（必须分批，禁止全量正则替换）
+
+1. **批 1（低风险、语义等价）**：`--text-muted`、`--color-text-tertiary`、`--hover-bg`、`--surface-2`、`--color-bg-subtle`、`--border`、`--shadow-sm`。
+2. **批 2（工作台创作页，集中 39 处）**：`comic.css` / `novel.css` / `ProjectWorkspacePanel.css` / `createProjectDialog.css` —— 这些文件当前有其他任务的未提交改动，必须由页面所有者执行，避免写域冲突。
+3. **批 3（带 fallback 的旧状态色）**：`--danger` / `--warning` / `--success` 替换后**删除 fallback**，否则主题切换仍不生效。
+4. **批 4（结构性）**：§9.3 保持不动，仅在文档登记。
+
+**风险提示**：未定义引用一旦补上值，原本「声明被丢弃」的地方会开始显示颜色/边框/阴影，等于视觉变更。每批都必须跑主题测试 + 受影响页面截图对比，不能只靠 `npm test` 通过。
+
+治理含义：新代码只允许写 Semantic / Component Token；不能假设「旧名还有别名兜底」。**[源码]**
 
 ## 10. 多 WebView 主题一致性
 
@@ -283,10 +316,12 @@ flowchart TD
 
 | 级别 | 问题 | 证据 |
 |---|---|---|
+| **P1** | **59 个变量名被引用但全仓无定义**；其中 `--color-text-tertiary` 39 次、`--text-muted` 19 次、`--hover-bg` 17 次全部无 fallback，声明被静默丢弃（文字/底色/悬停失效） | 本文 §9.2 审计表 |
 | P2 | `14-enterprise-design-system.md` 的 `--elev-*` 取值与源码不一致（多为扩散半径） | 本文 §4 对照 |
-| P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface-2` / `--surface` 未在 tokens 层映射 | 本文 §9 |
+| P2 | 别名覆盖不完整：`--border`（1 处）与 `--card-radius`（0 引用）未映射；`--surface-2` 实为无定义引用 | 本文 §9.2 / §9.3 |
 | P2 | `styles-tokens.css` 仍有 221 处 hex，属于「事实源本体」的必要绝对值，但新增值必须走 Primitive 派生 | 正则统计 |
 | P2 | 小窗口不加载 `styles-components.css`：在小窗口自建组件时无法复用公共组件默认视觉 | 本文 §10.3 |
+| P2 | 带 fallback 的旧状态色 `--danger`（49 次）/`--warning`（40 次）/`--success`（7 次）不随主题与预设变化 | 本文 §9.2 |
 | P3 | `styles-themes.css` 仍有 299 处 hex，属预设赋值本体 | 正则统计 |
 | 待验证 | 各预设 × 明暗 × 材质的真实观感未在本轮截图复核 | 需视觉走查 |
 
@@ -295,3 +330,4 @@ flowchart TD
 ## 15. 变更记录
 
 - 2026-11-28：建立本文；确认四维主题模型、358 个唯一 Token、四套上下文、六入口矩阵、别名覆盖真实情况与 6 项已知问题（含 1 项待视觉验证）。
+- 2026-11-28（后续审计）：补做「引用 × 定义」全量比对，发现 59 个无定义引用并给出迁移批次（§9.2–§9.4）；§14 新增 P1 项。
