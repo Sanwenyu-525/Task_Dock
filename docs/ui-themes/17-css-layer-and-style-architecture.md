@@ -1,0 +1,243 @@
+# 17 · 全局样式架构（CSS Layer、文件职责与页面样式边界）
+
+> 状态：当前规范（2026-11-28 建立） · 适用：`src/` 全部桌面端页面、六个 Tauri WebView 入口
+> 事实基线：源码 `main` @ `f416657`（工作区含其他任务未提交改动，本文只读调查，未修改任何 CSS/源码）。
+> 标注约定：**[源码]** 本轮直接读源码确认；**[测试]** 有对应守卫测试；**[待验证]** 未在本轮运行验证。
+
+## 1. 架构总览
+
+Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三层结构：
+
+1. **Token 事实源**：`src/styles-tokens.css` 定义颜色、圆角、层级、间距、字号与组件 Token，旧语义名保留为别名。详见 [18 主题与 Token](18-theme-token-and-webview-contract.md)。
+2. **分层骨架**：`styles.css`（base）/ `styles-themes.css`（theme）/ `styles-ui.css`（ui）/ `styles-flat.css`（flat）/ `styles-tokens.css`（tokens）/ `styles-components.css`（components）按固定 layer 顺序级联；页面适配层与拖拽条是唯二有意不分层的全局文件。
+3. **入口契约**：六个 WebView 各自静态导入同一组层文件，`styles-entry-contract.test.ts` 锁死「必须加载」与「先后顺序」；`styles-entry-scope.test.ts` + `scripts/entryCssScope.mjs` 锁死裸根选择器不得声明布局属性。
+
+**全局样式不承载业务**：页面结构、页面私有密度与状态映射写在页面自己的 CSS；公共层只提供 Token、控件结构、公共组件默认视觉与全局骨架。[源码]
+
+## 2. CSS Layer 层叠顺序
+
+### 2.1 Layer 声明位置
+
+| 文件 | 声明 | 作用 |
+|---|---|---|
+| `src/styles.css` L1 | `@layer base, theme, ui, menu;` | **建立全局层序**（CSS 只认第一次声明），随后 `@layer base {` 写主体 |
+| `src/styles-themes.css` L1 | `@layer base, theme, ui, menu;` | 重复声明既有层序（不改变顺序），主体在 `@layer theme` |
+| `src/styles-ui.css` L1 | `@layer base, theme, ui, menu;` | 同上，主体在 `@layer ui` |
+| `src/styles-flat.css` L26 | `@layer base, theme, ui, menu, flat;` | **追加** `flat` 层（排在 menu 之后） |
+| `src/styles-tokens.css` L25 | `@layer tokens {` | **追加** `tokens` 层（加载晚于 flat，故高于 flat） |
+| `src/styles-components.css` L16 | `@layer components {` | **追加** `components` 层（加载晚于 tokens，故高于 tokens） |
+| `src/styles-pages.css` | 无 `@layer` | 未分层，**高于所有 layer** |
+| `src/styles-resizer.css` | 无 `@layer` | 未分层，高于所有 layer（有意：拖拽视觉必须压过分层样式） |
+| `src/styles-resource.css` | `@layer base` / `@layer ui` 两个块 | 资源页差异覆盖，分别落在既有层 |
+
+补充事实 **[源码]**：`styles.css` 并非只写 base —— L2591 有一段顶层 `@layer ui { ... }`（历史卡 hover 修正），L2599 再重开 `@layer base`。也就是说「一个文件只对应一层」不成立，**层由规则块决定，而不是由文件决定**。
+
+### 2.2 层叠优先级
+
+```mermaid
+flowchart TD
+    subgraph ORDER["同源、正常声明下的层叠优先级：低 → 高"]
+        direction TB
+        A["@layer base<br/>骨架与旧组件默认值"] --> B["@layer theme<br/>预设 × 明暗 × 材质 Token"]
+        B --> C["@layer ui<br/>控件结构与布局原语"]
+        C --> D["@layer menu<br/>旧菜单层"]
+        D --> E["@layer flat<br/>二维扁平 Token 覆盖"]
+        E --> F["@layer tokens<br/>Design System v1.0 唯一事实源"]
+        F --> G["@layer components<br/>公共组件默认视觉"]
+        G --> H["未分层规则<br/>styles-pages / styles-resizer / 页面 CSS / 动态 chunk"]
+    end
+```
+
+关键规则 **[源码]**：
+
+- 未分层（unlayered）的正常声明**优先于任何 `@layer` 内的声明**，与特异性无关；层内才继续比较特异性与先后顺序。
+- `!important` 的层序是反向的（层越靠前越强），本项目不依赖这条规则；全局文件里 `!important` 仅少量历史兜底（见 §11）。
+- 同一层内后声明覆盖前声明；不同文件只要进入同一层，就按加载顺序比较。
+- 自定义属性（`--x`）同样参与层叠，所以 `tokens`/`flat` 覆盖 `theme` 的取值是**声明式**的，不依赖页面选择器改写。
+
+### 2.3 为什么新增层要「追加」而不是重排
+
+`base → theme → ui → menu` 是 v0.6「两套预设 × 明暗（四套上下文）」时代就固定的层级契约：`theme` 必须压过 `base` 才能整体换肤，`ui` 必须压过 `theme` 才能让控件结构稳定。v1.0 没有重排，而是在**尾部追加** `flat → tokens → components`：
+
+- `flat` 用 `:root` 变量替换立体材质，不能影响任何选择器权重；
+- `tokens` 晚于 `flat`，才能成为新的语义事实源；
+- `components` 晚于 `tokens`，才能把 Token 落到 `.btn` / `.field` 等公共组件上，而不必回改旧文件。
+
+## 3. CSS 文件职责与实测体量
+
+体量列为正则统计的规则块数（含 `@media` / `@layer` 内规则），仅用于比较规模，不是 AST 精确计数。**[源码]**
+
+| 文件 | 职责 | 主要规则块 | 体积 | hex 颜色 | `!important` | 定义变量（去重） |
+|---|---|---|---|---|---|---|
+| `src/styles.css` | 窗口骨架、标题栏、导航轨、旧面板与组件默认值、响应式兜底 | 约 2886 | 474KB | 134 | 7 | 153 |
+| `src/styles-themes.css` | 两套视觉预设 × 明暗 × 材质的 Token 赋值 + 预设专属结构 | 约 342 | 167KB | 299 | 1 | 119 |
+| `src/styles-flat.css` | v0.8 二维扁平：用语义 Token 抹掉立体材质，几乎只写 `:root` | 约 13 | 24KB | 168 | 1 | 206 |
+| `src/styles-tokens.css` | **唯一颜色事实源**：Primitive / Semantic / Component 三层 | 约 9 | 32KB | 221 | 0 | 358 |
+| `src/styles-ui.css` | 控件结构（Select/Combobox/Menu/Popover/Dialog/日期族）、布局原语、`--z-*`、输入 Token | 约 235 | 50KB | 5 | 3 | 21 |
+| `src/styles-components.css` | 公共组件默认视觉：按钮、输入、徽标、标签、浮层圆角 | 约 40 | 10KB | 0 | 0 | 0 |
+| `src/styles-pages.css` | **只做静态层适配**，不得出现动态页面选择器 | 约 8 | 4KB | 0 | 0 | 0 |
+| `src/styles-resizer.css` | 全站唯一拖拽条视觉（1px 细线 + 三段品牌色状态） | 约 17 | 6KB | 0 | 2 | 6 |
+| `src/styles-resource.css` | 资源管理页专属（图表基元、分析/存储/清理），作用域限 `.resource-page` / `.resource-cleaning` | 约 631 | 92KB | 18 | 0 | 38 |
+
+各文件的分段（源码注释分隔）可作为快速定位：
+
+- `styles.css`：窗口骨架 → 标题栏 → 通用控件 → Agent 状态点 → 极简/紧凑/完整模式 → 任务面板 → 快速添加 → 提醒 → 空状态 → Agent 面板 → 历史 → 设置 → 资源 → 弹窗 → Toast → 提示 → 滚动条 → 响应式 → v0.4 统一导航 → 智能剪贴板抽屉。
+- `styles-themes.css`：四套「预设 × 明暗」变量块 + 清透玻璃渲染（`data-glass-render="css"`）覆写。
+- `styles-ui.css`：控件族（`.ui-select-*` / `.ui-combobox-*` / `.ui-menu-*` / `.ui-popover` / `.ui-dialog-*` / `.ui-checkbox` / `.ui-switch` / `.ui-dp-*` / `.ui-dtp-*`）+ 布局原语（`.ui-page-frame` / `.ui-adaptive-grid` / `.ui-toolbar-row` / `.ui-content-pad`）+ `--z-*` + 输入 Token。
+- `styles-components.css`：基础排版 → 按钮（`.btn` / `.icon-btn`）→ 输入框/文本域（`.field` / `.input-embedded`）→ 徽标/标签 → 浮层统一 10px 圆角。
+
+## 4. CSS 文件加载顺序
+
+### 4.1 顺序不等于层序
+
+| 概念 | 决定什么 | 出错后果 |
+|---|---|---|
+| **Layer 顺序** | 不同层之间的优先级；未分层最高 | 层序写错 = 主题压不住骨架、Token 压不住主题，换肤失效 |
+| **加载顺序** | 层内部的先后；未分层文件之间的先后；Token 文件是否被入口带上 | 顺序写错 = 后加载的 `base` 规则覆盖先加载的 `base` 规则；小窗口缺层 = 该窗口颜色语义与主窗分叉 |
+
+**两者不能互换**：把 `styles-components.css` 调到 `styles.css` 之前，它仍然在 `components` 层，优先级不变；但把 `styles-tokens.css` 从入口删掉，`tokens` 层就不存在，`flat` 的旧值直接生效——这是真实发生过的窗口分叉故障（微件窗口曾缺 tokens 层）。**[源码]**
+
+### 4.2 主窗与工作台的静态链
+
+```mermaid
+flowchart LR
+    A["styles.css<br/>base"] --> B["styles-themes.css<br/>theme"]
+    B --> C["styles-flat.css<br/>flat"]
+    C --> D["styles-tokens.css<br/>tokens"]
+    D --> E["styles-ui.css<br/>ui"]
+    E --> F["styles-resource.css<br/>base + ui"]
+    F --> G["workbench.css / global-search.css<br/>未分层"]
+    G --> H["styles-components.css<br/>components"]
+    H --> I["styles-pages.css<br/>未分层"]
+    I --> J["styles-resizer.css<br/>未分层"]
+```
+
+工作台入口 `src/workspace/workspaceEntry.tsx` 与主窗一致，只在 `resource` 之后额外加载 `workspace.css`。**[源码]**
+
+### 4.3 六个 WebView 的实际导入链
+
+| 入口 | 实际 import 序列（源码顺序） | 契约测试要求 |
+|---|---|---|
+| 主窗 `src/main.tsx` | styles → themes → flat → tokens → ui → resource → workbench → global-search → components → pages → resizer | 「前七项必须存在 + 五组先后」；**未要求 resource / resizer** |
+| 工作台 `src/workspace/workspaceEntry.tsx` | 同上 + `workspace.css` | 同上 |
+| 捕获 `src/capture/main.tsx` | themes → flat → tokens → ui → styles-capture | 五项 + 三组先后 |
+| 通知 `src/notifications/main.tsx` | themes → flat → tokens → ui → styles-notifications | 同上 |
+| 投屏工具栏 `src/toolbar/main.tsx` | themes → flat → tokens → ui → projection-controls.css | 同栏五项 |
+| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → widgets.css → widgets-desktop.css | 五项，专用样式只登记 `widgets-desktop.css` |
+
+完整的一致性要求与新增窗口流程见 [18 §6](18-theme-token-and-webview-contract.md)。
+
+### 4.4 打包层事实
+
+`vite.config.ts` 关闭了 CSS 拆分（`cssCodeSplit: false`），**六个入口共享同一份打包 CSS**：任何无作用域的 `html` / `body` / `#root` 布局规则都会作用到主窗。历史故障是 tab-hint 页的 `#root{position:absolute;display:flex}` 把主窗 `.dock-window` 压成 0 宽。守卫分两层：
+
+1. `src/styles-entry-scope.test.ts`：解析选择器与声明（非字符串匹配），禁止裸根选择器声明布局属性，支持 `@layer` / `@media` 嵌套与压缩 CSS；
+2. `scripts/check-entry-css.mjs`：在 `dist` 产物上复查（`npm run build` 后）。**[测试]**
+
+## 5. 页面私有 CSS 与动态 chunk
+
+### 5.1 机制
+
+页面代码经 `featureRegistry` 登记、由 `FeatureView` 首见加载（见 [ON_DEMAND_LOADING](../ON_DEMAND_LOADING.md)）。页面 CSS 作为该 chunk 的依赖，**在运行时后插入 `<head>` 尾部**，而不是入口静态导入。**[源码]**
+
+### 5.2 后果（必须记住的三条）
+
+1. 动态页面 CSS 是**未分层**的，且比 `styles-pages.css` 更晚 → 同特异性下页面自己的规则生效，`styles-pages.css` 里针对动态页面的规则会成为**死规则**。
+2. 因此页面最终视觉（卡面、边框、圆角、列宽）必须写在页面自己的 CSS：`files/files.css`、`tasks/tasks-workspace.css`、`settings/settings-page.css`、`workbench/workspaceSplit.css` 等。
+3. `styles-pages.css` 只允许写「目标在静态层」的适配；`src/styles-pages.test.ts` 会断言它不再包含动态页面选择器。**[测试]**
+
+### 5.3 归位判据
+
+| 规则性质 | 应该写在哪 |
+|---|---|
+| 跨页面共享的结构/组件默认视觉 | `styles-components.css`（components 层）或组件自己的 CSS |
+| 单页最终视觉、列数、卡面、密度 | 页面自己的 CSS（随 chunk 动态加载） |
+| 对静态层的必要适配（极窄候选行、危险按钮、Agent 关注态） | `styles-pages.css`，并补 `styles-pages.test.ts` 断言 |
+| 全站拖拽条 | `styles-resizer.css` |
+| 资源页差异 | `styles-resource.css`（静态导入，见 §8） |
+
+判断口诀：**「目标选择器定义在哪个文件」决定适配能不能写进 pages**；目标在动态 chunk 里，就必须写回那个 chunk 自己的 CSS。
+
+## 6. 全局样式与业务样式的隔离原则
+
+1. **作用域**：全局层只写 `.ui-*` / `.btn` / `.field` / `.surface-card` / `.wb-*`（外壳，归档在 `workbench.css`）等公共命名；页面私有前缀（`.clip-*` / `.files-*` / `.shelf-*` / `.novel-*` …）只在页面 CSS 内定义。
+2. **不以页面选择器写全局默认值**：全局层不得针对某个业务页写 `!important` 或高特异性补丁；需要差异就在页面 CSS 覆盖。
+3. **禁止第二套卡面/输入/焦点环**：卡片统一 `.surface-card`（+ `--interactive` / `--selected`），输入统一 `.field` / `.input-embedded`，焦点环只由容器 `:focus-within` 或 `:focus-visible` 表达一层。
+4. **裸根规则**：全局层允许 `html` / `body` / `#root` 只声明非布局属性（背景、字体、滚动条等）；布局模型属性必须带作用域（见 §4.4）。
+5. **页面自建 Token 的边界**：页面可以定义**布局/密度/数量**变量（如 `clipboard-page.css` 的 `--clip-text-lines`），但不得定义一套并行的颜色事实源。现状仍存在页面私有颜色 Token（如 `styles.css` 中的 `--clip-detail-face: #ffffff`），属历史遗留，迁移见 [14 §21/§25](14-enterprise-design-system.md)。**[源码]**
+
+## 7. Resizer 统一规范
+
+`styles-resizer.css` 是全站唯一拖拽条视觉口径（2026-11-22 收敛，基准取自工作台左导航分栏）：**[源码]**
+
+- 可见部分只有正中 1px 细线；命中带保持透明（4–8px 实条会被误读成硬分界线）。
+- 单卡片内部（`WorkspaceSplit`）由拖拽条自己画 1px 边界线（`--ui-resizer-line` + `.ui-resizer--edge-line`）；以卡片边框为空档的布局保留卡片边框，不叠第二根同色线。
+- 状态：hover 30% 品牌色 → 键盘聚焦 38% → 拖拽中 46%，用 `.is-dragging` 显式标记，指针拖出命中带也不丢反馈。
+- 拖拽条同时是 `role="separator"` 的可聚焦控件，键盘可调（见 `WorkspaceSplit`）。
+
+## 8. Resource 专属样式隔离
+
+`styles-resource.css`（92KB）是资源管理页唯一入口，采用 `@layer base` + `@layer ui` 两个块：base 写资源面板结构、图表基元与默认值，ui 写功能运行与页面级布局；所有选择器限定 `.resource-page` / `.resource-cleaning`，不泄漏到设置页或其他页面。颜色走语义 Token。**[源码]**
+
+**与按需加载口径的偏差（已知）**：该文件被 `main.tsx` 与 `workspaceEntry.tsx` **静态导入**，因此资源页样式不随页面 chunk 动态加载，而是进入主窗/工作台首屏 CSS。92KB 是当前静态 CSS 中最大的一块页面样式。是否改为动态导入属于性能专项，需单独评估首屏收益与层叠顺序（改成动态后，资源规则会变成未分层且晚于 pages）——本轮不修改，登记为待决策。**[源码][待验证：首屏体积收益]**
+
+## 9. 常见样式覆盖问题与排查
+
+| 现象 | 最常见根因 | 证据/守卫 | 处理 |
+|---|---|---|---|
+| 页面规则写了却不生效 | 目标定义在动态 chunk 里，却写在 `styles-pages.css` | `styles-pages.test.ts` | 写回页面 CSS |
+| 改全局后某页没变化 | 页面 CSS 未分层且更晚，压过全局层 | §2.2 层叠规则 | 在页面 CSS 覆盖，或把规则提到 `components`/`ui` 并清理页面旧规则 |
+| 换肤后某块仍是浅色 | 该块写死 hex / 固定白纸色，或小窗口缺 tokens 层 | `styles-themes.test.ts`（深色/玻璃选中态）、`styles-entry-contract.test.ts` | 改语义 Token；补窗口层 |
+| 弹层被模态挡住 | portal 到 body 后落在遮罩（`--z-dialog` 940）之下 | `overlay.ts` 的 `findOverlayPortal` | 让 `Popover` 自动挂进 `.ui-dialog-mask` |
+| 主窗被压成 0 宽 / 停靠标签消失 | 某入口写了裸根布局规则 | `styles-entry-scope.test.ts` + `scripts/check-entry-css.mjs` | 给根规则加页面作用域 |
+| 焦点环出现两层同心边 | 容器与内层 input 各画一次焦点 | `styles-themes.test.ts`（内嵌输入清焦点）、`styles-dialog.test.ts`（面板不画焦点环） | 只由容器表达焦点 |
+| 拖拽条与卡片边框并排成两根线 | 在已有边框的布局里又画了一根 | `styles-resizer.css` 头注 | 用 `--edge-line` 或贴边规则 |
+| 窄窗列数不切换 | 用 `@media` 按窗口宽度判断，或容器自查询 | `styles-flat.test.ts`（560 边界）、`docs/ui-responsive-layout.md` | 外层 frame 声明容器、内层响应 |
+| 规则被静默丢弃 | 把渐变 Token 喂给 `color-mix()` 等不支持的语法 | `styles-themes.test.ts`（渐变 Token 不喂 color-mix） | 拆成可插值 Token |
+
+排查顺序建议：**先确认文件与层（`@layer` 归属）→ 再确认加载/插入顺序（静态 or 动态）→ 再看特异性 → 最后看 Token 取值与主题上下文（`data-theme` / `data-preset` / `data-material` / `data-glass-render`）**。
+
+## 10. 新增全局样式文件的接入流程
+
+新增一个**全局层文件**属于架构变更，不是随手加 CSS：
+
+1. 先判断能否并入既有层：能写进 `components` / `ui` / `tokens` 就不新开文件（避免层序继续膨胀）。
+2. 确需新层时，在**已有层之后追加**声明（例如 `@layer charts` 必须晚于 `components`），并说明「为什么既有层放不下」。
+3. 在 `styles-entry-contract.test.ts` 登记：哪些入口必须加载、相对顺序（前 → 后）。
+4. 若只服务单页，不要进全局层：放页面 CSS；若必须静态（如需在动态页面之前生效），在文档与本文件 §8 登记理由与体积影响。
+5. 补守卫：涉及颜色/主题 → `styles-themes.test.ts`；涉及层序 → `styles-flat.test.ts` / `styles-entry-contract.test.ts`；涉及适配层 → `styles-pages.test.ts`。
+6. 更新本文 §3 职责表与 [18](18-theme-token-and-webview-contract.md) §6 入口矩阵。
+
+## 11. 本轮调查发现（事实与风险）
+
+| 级别 | 发现 | 证据 | 说明 |
+|---|---|---|---|
+| P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
+| P2 | 入口契约测试未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` required 列表 | 两者被移除不会导致测试失败，只会视觉回归 |
+| P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
+| P2 | 页面私有颜色 Token 与 v1.0 语义并存（如 `--clip-detail-face` 固定白/深值） | `styles.css` L19 / L196 | 见 [14 §25](14-enterprise-design-system.md) 迁移清单 |
+| P3 | `styles.css` 内含一段顶层 `@layer ui`（历史卡 hover），文件与层不是一一对应 | `styles.css` L2591–2599 | 属有意修正，阅读时勿误判 |
+| P3 | `styles-flat.css` 仍有 168 处 hex、1 处 `!important`，与「flat 只用语义 Token」的自述不完全一致 | 正则统计 | 多为颜色值本体，属该层职责；不代表可继续新增 |
+| 观察 | `styles-themes.css` 与 `styles-tokens.css` 都定义了部分同名变量 | 两文件各 119 / 358 个唯一变量 | 层序保证 tokens 生效；修改时必须成对核对，避免「改了 theme 却没生效」 |
+
+以上均**未修改**，仅登记；处置建议见 [21 治理](21-style-component-governance.md) §9。
+
+## 12. 测试与守卫
+
+| 测试 | 保护什么 | 方式 |
+|---|---|---|
+| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确 | 读入口源码字符串（`toContain` + `indexOf`） |
+| `src/styles-entry-scope.test.ts` | 裸根选择器不得声明布局属性；tab-hint 规则必须带页面作用域 | 解析 CSS 规则（结构级断言） |
+| `src/styles-themes.test.ts`（61.9KB，最大） | 四套预设变量同名同层、深色不沿用浅色底、菜单/弹窗面不透明、玻璃约束、选中态、焦点环、输入光标、组件层不接管内嵌输入 | 读 CSS 文本 + 变量解析 |
+| `src/styles-flat.test.ts` | 入口加载、flat 层序、圆角/描边/阴影独立 Token、旧材质选择器不再写内高光、560 窄窗边界 | 文本 + 结构断言 |
+| `src/styles-dialog.test.ts` | 弹窗阴影不留外环/inset、遮罩不模糊、旧 `.modal` 同源、面板不画焦点环、大弹窗宽度落点 | 文本断言 |
+| `src/styles-pages.test.ts` | pages 只保留三条静态适配、无动态页面选择器；分栏/任务/设置卡面归位 | 文本断言 |
+| `src/styles-focus-and-accent.test.ts` | 对比度（状态色、三级文字、accent、主按钮渐变）、焦点环 Token、高对比度层位、极限宽度 | 计算对比度 + 文本断言 |
+| `src/styles-page-scroll.test.ts` | 页面滚动骨架（page-fill / page-scroll）、吸顶标签、开发工作台滚动终点 | 文本断言 |
+| `scripts/check-entry-css.mjs` | dist 产物上的裸根复查 | 构建后脚本 |
+
+已知缺口（如实记录）：多数守卫是**源码文本/结构断言**，不渲染真实浏览器；主题与布局的最终观感仍依赖 `scripts/serve-preview.mjs` 视觉走查与真机验收（见 [ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md)）。**[测试][待验证：本轮未跑全量]**
+
+## 13. 变更记录
+
+- 2026-11-28：建立本文；确认 layer 追加顺序、六入口导入链、动态 chunk 归位规则、resizer/resource 隔离与守卫覆盖；登记 6 项已知风险。

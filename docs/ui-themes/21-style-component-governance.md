@@ -1,0 +1,190 @@
+# 21 · 样式与组件工程治理（新增、评审、守卫与协作）
+
+> 状态：当前规范（2026-11-28 建立） · 适用：所有改 UI、改 CSS、加组件、加窗口、加 Token 的任务
+> 事实基线：源码 `main` @ `f416657`；本文只定义流程与红线，不替代 [17](17-css-layer-and-style-architecture.md) / [18](18-theme-token-and-webview-contract.md) / [19](19-ui-component-library.md) / [20](20-overlay-and-interaction-infrastructure.md) 的事实描述。
+> 标注：**[源码]** 已确认；**[测试]** 有守卫；**[待验证]** 未运行。
+
+## 1. 治理目标与分工
+
+四条目标：**不重复造组件、不新建第二套颜色事实源、不把样式写错层、不让六个 WebView 分叉**。
+
+| 角色 | 职责 |
+|---|---|
+| 设计系统架构师 | 维护 Token 三层与 `styles-tokens.css`；审批新 Token / 新预设 / 新全局层 |
+| 前端架构师 | 维护组件分层与 `ui/index.ts` 出口；审批新基元、Props 破坏性变更 |
+| 工程治理负责人 | 维护守卫测试、验收口径、文档归属与多 Agent 写域 |
+| 业务开发者 / Agent | 按本文流程接入；只在授权写域内改动 |
+
+## 2. 治理流程
+
+```mermaid
+flowchart TD
+    A["需求：新页面 / 新组件 / 新样式 / 新窗口"] --> B{"能否复用既有组件或样式基元？"}
+    B -->|能| C["扩展 Props 或复用 .ui-* / .surface-card<br/>不复制第二版"]
+    B -->|不能| D{"属于哪一层？"}
+    D -->|单页视觉| E["写页面自己的 CSS（随 chunk 动态加载）"]
+    D -->|跨页公共视觉| F["styles-components.css @layer components"]
+    D -->|控件结构| G["styles-ui.css @layer ui"]
+    D -->|颜色/尺寸事实| H["styles-tokens.css 同时写浅色+深色"]
+    D -->|窗口骨架| I["styles.css @layer base（谨慎）"]
+    E --> J["补测试 + 更新文档归属章节"]
+    F --> J
+    G --> J
+    H --> J
+    I --> J
+    J --> K["运行守卫测试 + 视觉走查"]
+    K --> L["Code Review 清单核对"]
+    L --> M["精确路径提交，交付说明写清影响范围"]
+```
+
+## 3. 新增页面
+
+1. **先读**：根 `AGENTS.md` §4/§6、[17 §5](17-css-layer-and-style-architecture.md)、[19 §3](19-ui-component-library.md)、[docs/ON_DEMAND_LOADING.md](../ON_DEMAND_LOADING.md) §9。
+2. 页面必须经 `featureRegistry` 登记，由 `FeatureView` 首次可见时加载；禁止在导航/外壳里静态 import 页面组件。
+3. 页面根节点用 `.ui-page-frame`（或自己声明一个**祖先**查询容器），卡片区用 `.ui-adaptive-grid`，需要页内筛选时用 `WorkspaceSplit`。
+4. 页面最终视觉写页面自己的 CSS；`styles-pages.css` 只允许静态层适配。
+5. 弹层、菜单、提示、焦点一律走公共基础设施（见 §6）。
+6. 交付前：明/暗 × 两套预设 × 1440/1024/400/320 宽度走查，窄窗无横向滚动，长文案不逐字换行。
+
+## 4. 新增组件
+
+1. 先查 `src/components/ui/index.ts` 与 [19 §3](19-ui-component-library.md)，能扩展 Props 就不复制。
+2. 新基元必须：组件文件 + 导出 `XxxProps` + `index.ts` 导出 + 最小测试 + 文档条目 + 使用示例。
+3. 结构写 `styles-ui.css`（`@layer ui`），默认视觉写 `styles-components.css`（`@layer components`）；组件内不写内联 hex。
+4. 业务外壳（页面专属、需要业务 store）不进 `ui/`。
+5. 新组件不得改变既有组件的公开契约（导出名、Props、`aria-*`、`.ui-*` 类名）。
+6. 反向要求：**不允许为了复用给每个列表项再套一层大卡片或折叠外壳**（`CollapsibleSection` 的适用边界见 [19 §3](19-ui-component-library.md)）。
+
+## 5. 新增 CSS 文件
+
+| 情形 | 允许吗 | 做法 |
+|---|---|---|
+| 页面/工作空间专属样式 | 允许 | 与页面组件同目录，`import "./xxx.css"`，随 chunk 动态加载；选择器带页面作用域 |
+| 单页共享骨架 | 允许 | 放组件自己的 CSS，或 `workbench/*.css` 由入口静态导入 |
+| 新的全局层 | **默认不允许** | 需架构评审：说明既有层放不下、在层序尾部追加、登记入口契约与守卫 |
+| 把某页 CSS 改成全局静态 | 不允许 | 破坏按需加载；性能专项例外须登记 |
+| 在 `styles-pages.css` 写动态页面规则 | 不允许 | 死规则（`styles-pages.test.ts`） |
+
+新 CSS 文件必须带**文件头注释**：职责、作用域、与相邻文件的关系、层归属（参考 `styles-resource.css` / `styles-resizer.css` 的写法）。**[源码]**
+
+## 6. 弹层使用规范（强制）
+
+1. 锚定浮层 → `Popover`；右键 → `PointerMenu`；模态 → `Dialog` / `ConfirmDialog`；操作菜单 → `DropdownMenu`。
+2. 每个弹层必须 `useOverlayLayer`（`Popover` 默认已做）；`layer={null}` 只用于瞬时提示。
+3. 定位只用 `positioning.ts` / `Popover` / `PointerMenu` 的参数；**禁止**页面自己 `getBoundingClientRect` 修边（现状仍有 47 处手动测量 / 26 文件，属历史与个别真实测量场景，新增代码必须解释理由）。**[源码]**
+4. 弹层优先级不得靠调 `z-index` 解决；层级看 `--z-*`，Escape 看 `overlayStack`。
+5. 同一弹层只允许一个关闭入口链：`onOpenChange(false)` → 卸载 → 注销栈层。
+6. 嵌套弹层必须传 `rootRef`，让 DOM 包含关系参与优先判定。
+7. 危险确认：默认焦点在「取消」，`dismissOnScrim=false`，最终按钮实心红。
+8. 不允许在抽屉上再叠第二层模态；窗口捕获等改用抽屉内展开区（`08-interaction-spec.md` §2.5）。
+
+## 7. 禁止项、原因与例外
+
+| 禁止 | 原因 | 例外/替代 |
+|---|---|---|
+| 原生 `<select>` | 无法适配两套预设与深色；系统弹层不遵守主题与键盘契约 | `Select` / `Combobox`。现状残留 3 处（`ProjectHubPanel.tsx`），迁移任务处理 |
+| 裸 `z-index` 数字 | 层序分散后浮层会被关进内容面板、被模态遮罩压住 | `--z-*` 刻度；`--z-toast` 低于菜单是有意设计 |
+| 用 `title` 做控件提示 | 原生提示是 OS 样式，不适配预设/深色，且会与 `data-tip` 双气泡 | `data-tip` + `aria-label`；**文本截断提示保留 `title` 是允许的** |
+| 重复焦点环 | 容器与内层 input 各画一次会出现双层同心边 | 容器 `:focus-within` 单层；内层 `.input-embedded` 不写 outline/shadow |
+| 硬编码 hex | 绕过 Token，暗色/预设切换必留浅色块 | 语义 Token；新增值从 Primitive 派生 |
+| `!important` | 靠权重掩盖结构问题，后续无法覆盖 | 收敛选择器与层序；全局层现有 14 处历史 `!important`（styles.css 7、themes 1、flat 1、ui 3、resizer 2）**不得增加** |
+| 新造页面级卡片基类 | 与 `.surface-card` 重复，视觉分叉 | `.surface-card` + `--interactive` / `--selected` |
+| 自建 Escape 监听 | 会双重消费，菜单关了窗口也隐藏 | `overlayStack` 唯一分发器 |
+| 自建定位补丁 | 每页边界算法不同，窄窗必坏 | `Popover` / `PointerMenu` |
+
+**「看起来像」不等于「语义相同」**：颜色相同但业务语义不同的状态徽标可以独立实现；视觉相似但交互语义不同的控件不允许合并（例如分段控件 ≠ 页面级 Tab）。
+
+## 8. 守卫测试与本地检查
+
+| 场景 | 必须执行 |
+|---|---|
+| 改 Token / 主题 | `npx vitest run src/styles-themes.test.ts src/styles-flat.test.ts src/styles-focus-and-accent.test.ts` |
+| 改弹窗/弹层 | `npx vitest run src/styles-dialog.test.ts src/components/ui/Popover.dialog.test.tsx src/components/ui/Popover.edge.test.tsx src/components/ui/overlayEscape.test.tsx` |
+| 改页面适配层 | `npx vitest run src/styles-pages.test.ts` |
+| 改入口 import | `npx vitest run src/styles-entry-contract.test.ts src/styles-entry-scope.test.ts` |
+| 改滚动骨架 | `npx vitest run src/styles-page-scroll.test.ts` |
+| 改组件 | 对应 `src/components/ui/*.test.tsx` + 该组件被使用页面的回归 |
+| 改文档 | `npm run docs:check`（本地链接 + `npm run` 脚本存在性）；改动规范时加 `docs:check:strict` |
+| 构建产物检查 | `npm run build` 后由 `scripts/check-entry-css.mjs` 复查裸根规则 |
+
+说明：`docs:check` **不检查**外链、纯锚点、标题锚点、源码符号与版本推断；Mermaid 语法不在其范围，需人工或单独校验。**[源码]**
+
+## 9. 本轮登记的待处置项（不擅自修改）
+
+| 级别 | 事项 | 建议处置 |
+|---|---|---|
+| P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
+| P2 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 在 `styles-entry-contract.test.ts` 的 required 列表补两项（需确认小窗口是否也要 resizer） |
+| P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface-2` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名 |
+| P2 | 业务 CSS 448 处 hex、57 处裸 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
+| P2 | `ProjectHubPanel.tsx` 3 处原生 `<select>` | 迁移到 `Select` / `Combobox` |
+| P2 | `EmptyStateProps` 未导出 | 修改该文件时补 `export type`，无行为变化 |
+| P2 | 6 个基元缺独立测试（Dialog/EmptyState/NumberInput/Checkbox/Switch/Tooltip/CalendarGrid） | 按 §4 逐个补齐，优先 Dialog 与 Toggle |
+| P3 | `14-enterprise-design-system.md` 的 `--elev-*` 取值、`08/09` 的 Escape 优先级过期 | 在各自归属章节更正，并在 17/18/20 保留「源码为准」的说明 |
+| P3 | 页面私有颜色 Token 与 v1.0 并存（`--clip-detail-face` 等） | 按 [14 §25](14-enterprise-design-system.md) 清单迁移 |
+
+处理原则：**先登记、再立项、最后改代码**；不允许在「只写文档」的任务里顺手改源码（本轮即如此）。
+
+## 10. Code Review 清单
+
+样式：
+
+- [ ] 颜色/圆角/阴影来自语义或组件 Token，没有新增 hex
+- [ ] 规则写在对的层（页面 CSS / components / ui / tokens），没有往 `styles-pages.css` 塞动态页面选择器
+- [ ] 没有新增 `!important`、裸 `z-index`、第二条焦点环
+- [ ] 窄窗（320/400/560）无横向滚动，长文案有换行或 tooltip 策略
+- [ ] 明暗 × 两套预设下没有残留浅色块
+
+组件：
+
+- [ ] 复用了 `ui/index.ts` 既有基元；新基元有 `XxxProps` 导出、index 导出、测试、文档条目
+- [ ] ARIA 名来自 `aria-label`，装饰图标 `aria-hidden`
+- [ ] 禁用态对比度保留，加载态不改变宽度
+- [ ] Props 变更向后兼容（旧字段 `@deprecated` 双写一版）
+
+弹层：
+
+- [ ] 走 `Popover` / `PointerMenu` / `Dialog`，没有自算边界、没有自建 Escape
+- [ ] `useOverlayLayer` 注册，嵌套弹层传 `rootRef`
+- [ ] 关闭后焦点归还，提示条不抢焦点
+- [ ] 危险确认默认焦点在取消
+
+工程：
+
+- [ ] 精确路径 `git add`，未提交他人改动、产物、DB、证据日志
+- [ ] 相关守卫测试实跑并记录命令/退出码
+- [ ] 文档归属章节已更新（不是新增重复手册）
+
+## 11. 多 Agent 协作约束
+
+1. **写域即所有权**：共享文件（`styles.css` / `styles-tokens.css` / `styles-themes.css` / `styles-ui.css` / `styles-components.css` / `ui/index.ts` / `featureRegistry` / `navigationRegistry` / `useUiStore` / 依赖与构建配置）同时只能有一个所有者串行写；交集出现立即协调。
+2. **不覆盖未提交改动**：开工 `git status --short`，未提交/未跟踪属于其他任务；不 `git add .`、不 `git clean`、不 `reset --hard`、不 `stash` 他人路径。
+3. **文档同理**：`docs/ui-themes/README.md`、`docs/README.md` 是共享索引；同一轮只能一个任务改索引，其他任务用独立文档 + 交付说明请求登记。
+4. **并行拆分按文件不按章节**：同一文档不允许多 Agent 同时编辑；拆分时先定好出口与术语（本套文档统一用「层 / Token / 基元 / 外壳 / 保留特殊实现」）。
+5. **术语与事实只有一个来源**：Token 事实源 = `styles-tokens.css`；组件清单 = `ui/index.ts` + [19](19-ui-component-library.md)；弹层优先级 = `overlayStack.ts` + [20](20-overlay-and-interaction-infrastructure.md)；其他文档只能引用，不复制第二份事实表。
+6. **交付说明必含**：任务/模块、写入范围、改动、实际检查（命令+退出码）、遗留问题、公共接口变化、提交哈希。
+
+## 12. 版本兼容与废弃策略
+
+| 对象 | 兼容要求 | 废弃流程 |
+|---|---|---|
+| Token | 旧名在过渡期保留（映射到新语义或继续由旧层赋值） | 先完成引用清零（含页面 CSS），再删除；删除前跑三套主题测试 |
+| 组件 Props | 公开字段不静默改名 | `@deprecated` + 新字段双写 ≥1 个版本 → 移除旧字段（示例 `matchWidth` → `widthMode`） |
+| 组件出口 | `ui/index.ts` 导出名稳定 | 新增出口优先；移除需迁移全部调用点并跑受影响页面回归 |
+| CSS 层 | 层名与顺序是公开契约 | 新层只能追加到尾部；重排属架构变更，需 ADR |
+| WebView 入口 | 六入口层文件集合稳定 | 新增窗口必须登记契约测试，不允许「只在自己窗口里引一半」 |
+| 页面 CSS | 动态加载契约不变 | 改静态需性能评估与层叠影响说明 |
+
+「视觉精修不改契约」：精修不得改业务逻辑、状态语义、测试选择器或 API；原生行为（贴边吸附、DPI、剪贴板）按 [ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md) 验收。**[源码]**
+
+## 13. 文档变更自检（本套文档同样适用）
+
+1. 每个关键结论有源码路径或测试文件；没有证据的写「待验证」。
+2. 不与源码冲突：发现旧文档与源码不一致时，**记录差异并指向源码**，不悄悄改写旧文档的历史结论。
+3. 不重复复制事实表：Token 表只在 [18](18-theme-token-and-webview-contract.md)，组件 Props 只在 [19](19-ui-component-library.md)，优先级只在 [20](20-overlay-and-interaction-infrastructure.md)。
+4. 新增文档进 `docs/ui-themes/README.md` 索引；`docs/README.md` 的模块入口已指向该索引，无需重复登记。
+5. 跑 `npm run docs:check`，链接必须全部可解析；Mermaid 图人工检查节点/箭头/引号配对。
+
+## 14. 变更记录
+
+- 2026-11-28：建立本文；固化新增页面/组件/CSS/Token/WebView 流程、九条禁止项与例外、守卫命令、评审清单、多 Agent 写域与废弃策略；登记 9 项待处置事项（均未在源码中修改）。
