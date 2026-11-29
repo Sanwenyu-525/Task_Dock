@@ -792,12 +792,15 @@ impl IngestPipeline {
         submitter: &'static str,
         wait: bool,
     ) -> AppResult<SubmitReceipt> {
-        // 按一次提交请求聚合（不逐条事件打点）；失败路径记失败计数。
+        // 按一次提交请求聚合（不逐条事件打点）；失败路径记耗时 + 失败计数（§26.3）。
         let started = Instant::now();
         let result = self.submit_inner(events, transport, submitter, wait).await;
         match &result {
             Ok(_) => crate::diagnostics::metrics::record_duration_async("agent", "submit", started),
-            Err(e) => crate::diagnostics::metrics::record_failure("agent", "submit", e),
+            Err(e) => {
+                crate::diagnostics::metrics::record_duration_async("agent", "submit", started);
+                crate::diagnostics::metrics::record_failure("agent", "submit", e);
+            }
         }
         result
     }

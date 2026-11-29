@@ -63,6 +63,9 @@ const RESULT_FAILED: &str = "failed";
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_PAGE_LIMIT: u32 = 100;
+/// 单源单次取数上限（含 1 条探测）：`min(offset+limit, 200) + 1`。
+/// 超过该深度的页不可回答，由 `hasMore=false` + `truncated=true` 如实收口。
+const FETCH_CAP: u32 = MAX_PAGE_LIMIT * 2 + 1;
 
 // ── 对外契约结构（序列化后与前端 `SecurityAuditPage` 逐字段一致） ────────────
 
@@ -115,10 +118,16 @@ pub struct UnifiedSourceStatus {
 #[serde(rename_all = "camelCase")]
 pub struct UnifiedAuditPage {
     pub items: Vec<UnifiedAuditEvent>,
-    /// 合并视图总条数（各源 COUNT 之和，不是物理表行数）。
+    /// 当前过滤条件下合并视图的真实总条数（`source` 过滤参与收窄）。
     pub total: i64,
     pub offset: u32,
     pub limit: u32,
+    /// `offset + limit < total`：当前过滤条件下还有下一页（下一页必非空）。
+    /// 旧前端忽略本字段时回退 `total` 判断。
+    pub has_more: bool,
+    /// 至少一个入选来源的取数触达单次 fetch 上限，合并结果可能不完整；
+    /// 前端须明确提示已达查询上限。不会出现「可点下一页却返回空」。
+    pub truncated: bool,
     pub sources: Vec<UnifiedSourceStatus>,
 }
 
@@ -208,15 +217,25 @@ impl VaultAuditReader for TauriVaultSource {
 
 // ── 统一查询入口 ────────────────────────────────────────────────────────────
 
-/// 合并查询：每个源按 `offset + limit` 取数，合并排序后切片；`total` 为各源计数之和。
+/// 合并查询：每源按 `min(offset+limit, 200)+1` 取数（含 1 条探测），合并排序后切片。
+///
+/// 契约（`docs/DIAGNOSTICS.md` §26.2）：
+/// - `total` = **当前过滤条件下**入选来源的真实计数之和（`source` 过滤参与收窄）；
+/// - `hasMore` = 合并可见条数 > `offset+limit`：下一页必非空，绝不会出现
+///   「可点下一页却返回空」；
+/// - `truncated` = 任一入选来源取数触达 fetch 上限：深分页不可再回答，前端明确提示；
+/// - 来源覆盖状态 `sources[]` 始终完整返回四源（source 过滤不影响状态列表完整性）。
 pub fn unified_query(
     db: &Db,
     filter: &AuditFilterArgs,
     sources: &AuditSources<'_>,
 ) -> AppResult<UnifiedAuditPage> {
     let (limit, offset) = filter.normalized_limit_offset();
-    // 各源取 `offset + limit` 条，保证合并切片后仍能填满当前页（上限 100）。
-    let fetch = offset.saturating_add(limit).clamp(0, MAX_PAGE_LIMIT as u32 + MAX_PAGE_LIMIT);
+    let fetch = offset
+        .saturating_add(limit)
+        .min(MAX_PAGE_LIMIT * 2)
+        .saturating_add(1)
+        .min(FETCH_CAP);
 
     let security = query_security(db, filter, fetch)?;
     let mcp = query_mcp(db, filter, fetch)?;
@@ -224,21 +243,36 @@ pub fn unified_query(
     let hub = query_hub(sources.hub, filter, fetch);
 
     let outcomes = [security, mcp, vault, hub];
-    let total: i64 = outcomes.iter().map(|o| o.total).sum();
+    let included = |source: &str| source_matches_filter(source, filter);
+    let total: i64 = outcomes
+        .iter()
+        .filter(|o| included(&o.status.source))
+        .map(|o| o.total)
+        .sum();
+    let truncated = outcomes
+        .iter()
+        .any(|o| included(&o.status.source) && o.truncated);
 
     let mut items: Vec<UnifiedAuditEvent> = outcomes
         .iter()
-        .flat_map(|o| o.items.clone())
-        .filter(|e| source_matches_filter(&e.source, filter))
+        .flat_map(|o| o.items.iter().cloned())
+        .filter(|e| included(&e.source))
         .collect();
     items.sort_by(compare_events_desc);
-    let items: Vec<_> = items.into_iter().skip(offset as usize).take(limit as usize).collect();
+    let has_more = items.len() as i64 > i64::from(offset.saturating_add(limit));
+    let items: Vec<_> = items
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
 
     Ok(UnifiedAuditPage {
         items,
         total,
         offset,
         limit,
+        has_more,
+        truncated,
         sources: outcomes.into_iter().map(|o| o.status).collect(),
     })
 }
@@ -255,6 +289,8 @@ impl AuditFilterArgs {
 struct SourceOutcome {
     items: Vec<UnifiedAuditEvent>,
     total: i64,
+    /// 该源可能还有未取到的匹配条目（取数触达 fetch 上限）。
+    truncated: bool,
     status: UnifiedSourceStatus,
 }
 
@@ -270,30 +306,50 @@ fn available_status(source: &str, total: i64) -> UnifiedSourceStatus {
 
 // ── 源 1：security_audit_log ─────────────────────────────────────────────────
 
-fn query_security(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<SourceOutcome> {
-    // category 映射：deviceRevoke 在库里落 event_type=DEVICE_REVOKED、category=auth，
-    // 因此拆成两条 SQL 谓词；其余分类按存储 category 直通。
-    let (category_sql, revoke_event) = match filter.category.as_deref() {
-        Some(CATEGORY_DEVICE_REVOKE) => (None, Some(EVENT_DEVICE_REVOKED.to_string())),
-        other => (other.map(str::to_string), None),
-    };
+/// 库内 category → 统一分类的 SQL 表达式，与 [`map_security_category`] 逐条对应：
+/// 设备撤销事件独立归 `deviceRevoke`；已知分类直通；其余落 `other`。
+/// 常量均为编译期 ASCII 标识，可安全内插。
+fn security_category_expr() -> String {
+    format!(
+        "CASE WHEN event_type = '{}' THEN 'deviceRevoke' \
+         WHEN category IN ('{}', '{}', '{}', '{}') THEN category \
+         ELSE 'other' END",
+        EVENT_DEVICE_REVOKED,
+        CATEGORY_PAIRING,
+        CATEGORY_AUTH,
+        CATEGORY_MCP,
+        CATEGORY_CLIPBOARD,
+    )
+}
 
+/// 主体过滤入参：空串视同未过滤（与 [`device_matches`] 的空条件语义一致）。
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.filter(|v| !v.is_empty())
+}
+
+fn query_security(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<SourceOutcome> {
+    // 过滤条件全部下沉为与内存过滤等价的 SQL 谓词：COUNT 与列表完全同条件，
+    // `total` 即当前过滤条件下的真实条数（`docs/DIAGNOSTICS.md` §26.2）。
+    let device = non_empty(filter.device.as_deref());
+    let category_expr = security_category_expr();
+    let where_clause = format!(
+        "WHERE (?1 IS NULL OR event_type = ?1)\
+         AND (?2 IS NULL OR result = ?2)\
+         AND (?3 IS NULL OR datetime(created_at) >= datetime(?3))\
+         AND (?4 IS NULL OR datetime(created_at) <= datetime(?4))\
+         AND (?5 IS NULL OR {category_expr} = ?5)\
+         AND (?6 IS NULL OR subject = ?6 OR substr(subject, 1, length(?6)) = ?6)"
+    );
     let count: i64 = db.with_read(|conn| {
         conn.query_row(
-            "SELECT COUNT(*) FROM security_audit_log
-             WHERE (?1 IS NULL OR event_type = ?1)
-               AND (?2 IS NULL OR result = ?2)
-               AND (?3 IS NULL OR datetime(created_at) >= datetime(?3))
-               AND (?4 IS NULL OR datetime(created_at) <= datetime(?4))
-               AND (?5 IS NULL OR category = ?5)
-               AND (?6 IS NULL OR event_type = ?6)",
+            &format!("SELECT COUNT(*) FROM security_audit_log {where_clause}"),
             rusqlite::params![
                 filter.event_type,
                 filter.result,
                 filter.from,
                 filter.to,
-                category_sql,
-                revoke_event,
+                filter.category,
+                device,
             ],
             |row| row.get(0),
         )
@@ -303,71 +359,64 @@ fn query_security(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<So
     let items = db.with_read(|conn| {
         let mut stmt = conn
             .prepare(
-                "SELECT id, category, event_type, subject, action, result,
-                        reason_code, correlation_id, created_at
-                 FROM security_audit_log
-                 WHERE (?1 IS NULL OR event_type = ?1)
-                   AND (?2 IS NULL OR result = ?2)
-                   AND (?3 IS NULL OR datetime(created_at) >= datetime(?3))
-                   AND (?4 IS NULL OR datetime(created_at) <= datetime(?4))
-                   AND (?5 IS NULL OR category = ?5)
-                   AND (?6 IS NULL OR event_type = ?6)
-                 ORDER BY created_at DESC, id DESC
-                 LIMIT ?7",
+                &format!(
+                    "SELECT id, category, event_type, subject, action, result,
+                            reason_code, correlation_id, created_at
+                     FROM security_audit_log {where_clause}
+                     ORDER BY created_at DESC, id DESC
+                     LIMIT ?7"
+                ),
             )
             .map_err(crate::error::AppError::from)?;
-        let rows = stmt.query_map(
-            rusqlite::params![
-                filter.event_type,
-                filter.result,
-                filter.from,
-                filter.to,
-                category_sql,
-                revoke_event,
-                fetch,
-            ],
-            |row| {
-                let raw_id: String = row.get(0)?;
-                let stored_category: String = row.get(1)?;
-                let event_type: String = row.get(2)?;
-                let subject: Option<String> = row.get(3)?;
-                let action: String = row.get(4)?;
-                let result: String = row.get(5)?;
-                let reason_code: Option<String> = row.get(6)?;
-                let correlation_id: Option<String> = row.get(7)?;
-                let created_at: String = row.get(8)?;
-                Ok(UnifiedAuditEvent {
-                    id: format!("{SOURCE_SECURITY_AUDIT_LOG}:{raw_id}"),
-                    source: SOURCE_SECURITY_AUDIT_LOG.to_string(),
-                    category: map_security_category(&event_type, &stored_category),
-                    event_type,
-                    subject,
-                    action,
-                    result,
-                    reason_code,
-                    trace_id: correlation_id.as_deref().and_then(validate_external_id),
-                    created_at,
-                })
-            },
-        )?;
+        let rows = stmt
+            .query_map(
+                rusqlite::params![
+                    filter.event_type,
+                    filter.result,
+                    filter.from,
+                    filter.to,
+                    filter.category,
+                    device,
+                    fetch,
+                ],
+                |row| {
+                    let raw_id: String = row.get(0)?;
+                    let stored_category: String = row.get(1)?;
+                    let event_type: String = row.get(2)?;
+                    let subject: Option<String> = row.get(3)?;
+                    let action: String = row.get(4)?;
+                    let result: String = row.get(5)?;
+                    let reason_code: Option<String> = row.get(6)?;
+                    let correlation_id: Option<String> = row.get(7)?;
+                    let created_at: String = row.get(8)?;
+                    Ok(UnifiedAuditEvent {
+                        id: format!("{SOURCE_SECURITY_AUDIT_LOG}:{raw_id}"),
+                        source: SOURCE_SECURITY_AUDIT_LOG.to_string(),
+                        category: map_security_category(&event_type, &stored_category),
+                        event_type,
+                        subject,
+                        action,
+                        result,
+                        reason_code,
+                        trace_id: correlation_id.as_deref().and_then(validate_external_id),
+                        created_at,
+                    })
+                },
+            )?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(crate::error::AppError::from)
     })?;
 
-    let items: Vec<_> = items
-        .into_iter()
-        .filter(|e| row_matches_filter(e, filter))
-        .collect();
-
     Ok(SourceOutcome {
         total: count,
+        truncated: count > i64::from(fetch),
         status: available_status(SOURCE_SECURITY_AUDIT_LOG, count),
         items,
     })
 }
 
 /// 库内 category → 统一分类：设备撤销事件独立归 `deviceRevoke`；已知分类直通；
-/// 其余落 `other`，不伪造枚举值。
+/// 其余落 `other`，不伪造枚举值。与 [`security_category_expr`] 的 SQL CASE 保持逐条等价。
 fn map_security_category(event_type: &str, stored: &str) -> String {
     if event_type == EVENT_DEVICE_REVOKED {
         return CATEGORY_DEVICE_REVOKE.to_string();
@@ -381,12 +430,40 @@ fn map_security_category(event_type: &str, stored: &str) -> String {
 // ── 源 2：mcp_audit_log ─────────────────────────────────────────────────────
 
 fn query_mcp(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<SourceOutcome> {
+    // 结果/事件类型映射与 Rust 侧投影逐条对应：authz=0 → denied；
+    // success=1 → ok；其余 failed；eventType = entity_type 非空则取之，否则 action。
+    // category 恒为 mcp：显式传其它类别时该源必然为空，直接短路（COUNT 与列表同空）。
+    if filter
+        .category
+        .as_deref()
+        .is_some_and(|category| category != CATEGORY_MCP)
+    {
+        return Ok(SourceOutcome {
+            items: Vec::new(),
+            total: 0,
+            truncated: false,
+            status: available_status(SOURCE_MCP_AUDIT_LOG, 0),
+        });
+    }
+    let device = non_empty(filter.device.as_deref());
+    let where_clause = format!(
+        "WHERE (?1 IS NULL OR datetime(created_at) >= datetime(?1))\
+         AND (?2 IS NULL OR datetime(created_at) <= datetime(?2))\
+         AND (?3 IS NULL OR CASE WHEN authz = 0 THEN '{}' WHEN success = 1 THEN '{}' ELSE '{}' END = ?3)\
+         AND (?4 IS NULL OR CASE WHEN entity_type != '' THEN entity_type ELSE action END = ?4)\
+         AND (?5 IS NULL OR agent_id = ?5 OR substr(agent_id, 1, length(?5)) = ?5)",
+        RESULT_DENIED, RESULT_OK, RESULT_FAILED,
+    );
     let count: i64 = db.with_read(|conn| {
         conn.query_row(
-            "SELECT COUNT(*) FROM mcp_audit_log
-             WHERE (?1 IS NULL OR datetime(created_at) >= datetime(?1))
-               AND (?2 IS NULL OR datetime(created_at) <= datetime(?2))",
-            rusqlite::params![filter.from, filter.to],
+            &format!("SELECT COUNT(*) FROM mcp_audit_log {where_clause}"),
+            rusqlite::params![
+                filter.from,
+                filter.to,
+                filter.result,
+                filter.event_type,
+                device,
+            ],
             |row| row.get(0),
         )
         .map_err(crate::error::AppError::from)
@@ -395,17 +472,24 @@ fn query_mcp(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<SourceO
     let items = db.with_read(|conn| {
         let mut stmt = conn
             .prepare(
-                "SELECT id, agent_id, action, entity_type, entity_id, request_id,
-                        success, authz, created_at
-                 FROM mcp_audit_log
-                 WHERE (?1 IS NULL OR datetime(created_at) >= datetime(?1))
-                   AND (?2 IS NULL OR datetime(created_at) <= datetime(?2))
-                 ORDER BY created_at DESC, rowid DESC
-                 LIMIT ?3",
+                &format!(
+                    "SELECT id, agent_id, action, entity_type, entity_id, request_id,
+                            success, authz, created_at
+                     FROM mcp_audit_log {where_clause}
+                     ORDER BY created_at DESC, rowid DESC
+                     LIMIT ?6"
+                ),
             )
             .map_err(crate::error::AppError::from)?;
         let rows = stmt.query_map(
-            rusqlite::params![filter.from, filter.to, fetch],
+            rusqlite::params![
+                filter.from,
+                filter.to,
+                filter.result,
+                filter.event_type,
+                device,
+                fetch,
+            ],
             |row| {
                 let raw_id: String = row.get(0)?;
                 let agent_id: String = row.get(1)?;
@@ -458,10 +542,10 @@ fn query_mcp(db: &Db, filter: &AuditFilterArgs, fetch: u32) -> AppResult<SourceO
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(crate::error::AppError::from)
     })?;
-    let items: Vec<_> = items.into_iter().filter(|e| row_matches_filter(e, filter)).collect();
 
     Ok(SourceOutcome {
         total: count,
+        truncated: count > i64::from(fetch),
         status: available_status(SOURCE_MCP_AUDIT_LOG, count),
         items,
     })
@@ -474,6 +558,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
         return SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_VAULT.to_string(),
                 status: "notWired".to_string(),
@@ -486,6 +571,9 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
     match reader.runtime() {
         "unlocked" => match reader.load_audit(fetch as usize) {
             Ok(rows) => {
+                // total = 可读窗口内同一过滤后的真实条数（不是 raw 计数、也不是 items 切片）；
+                // 受保险库存储自身上限（AUDIT_MAX_ROWS）约束。取数触达 fetch 即保守标记 truncated。
+                let window_truncated = rows.len() >= fetch as usize;
                 let items: Vec<UnifiedAuditEvent> = rows
                     .into_iter()
                     .map(|r| UnifiedAuditEvent {
@@ -505,6 +593,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
                 let total = items.len() as i64;
                 SourceOutcome {
                     total,
+                    truncated: window_truncated,
                     status: available_status(SOURCE_VAULT, total),
                     items,
                 }
@@ -512,6 +601,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
             Err(e) => SourceOutcome {
                 items: Vec::new(),
                 total: 0,
+                truncated: false,
                 status: UnifiedSourceStatus {
                     source: SOURCE_VAULT.to_string(),
                     status: "error".to_string(),
@@ -523,6 +613,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
         "noVault" => SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_VAULT.to_string(),
                 status: "locked".to_string(),
@@ -533,6 +624,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
         "recovery" => SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_VAULT.to_string(),
                 status: "locked".to_string(),
@@ -543,6 +635,7 @@ fn query_vault(reader: Option<&dyn VaultAuditReader>, filter: &AuditFilterArgs, 
         _ => SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_VAULT.to_string(),
                 status: "locked".to_string(),
@@ -564,6 +657,7 @@ fn query_hub(
         return SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_PERSONAL_HUB.to_string(),
                 status: "notWired".to_string(),
@@ -577,21 +671,25 @@ fn query_hub(
 
     match reader.query(filter, fetch, 0) {
         Ok(page) => {
+            // total 契约：reader 返回当前过滤条件下的真实总数（HubSourcePage.total），
+            // 适配层不再用 items 长度覆盖它；items 仍过同一内存过滤保持列表口径一致。
             let items: Vec<_> = page
                 .items
                 .into_iter()
                 .filter(|e| row_matches_filter(e, filter))
                 .collect();
-            let total = items.len() as i64;
+            let truncated = page.total > items.len() as i64;
             SourceOutcome {
-                total,
-                status: available_status(SOURCE_PERSONAL_HUB, total),
+                total: page.total,
+                truncated,
+                status: available_status(SOURCE_PERSONAL_HUB, page.total),
                 items,
             }
         }
         Err(e) => SourceOutcome {
             items: Vec::new(),
             total: 0,
+            truncated: false,
             status: UnifiedSourceStatus {
                 source: SOURCE_PERSONAL_HUB.to_string(),
                 status: "error".to_string(),
@@ -943,6 +1041,15 @@ mod tests {
         assert_eq!(page.items[0].source, SOURCE_MCP_AUDIT_LOG);
         // 覆盖状态仍列出全部来源，未命中源不报错。
         assert_eq!(page.sources.len(), 4);
+        // total 只计入选来源（security 的行不计入）。
+        assert_eq!(page.total, 1);
+        let security_status = page
+            .sources
+            .iter()
+            .find(|s| s.source == SOURCE_SECURITY_AUDIT_LOG)
+            .unwrap();
+        assert_eq!(security_status.status, "available");
+        assert_eq!(security_status.total, Some(1));
     }
 
     #[test]
@@ -1144,5 +1251,283 @@ mod tests {
         .unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].category, CATEGORY_DEVICE_REVOKE);
+    }
+
+    // ── §26.2 修复回归：过滤契约一致 / total 口径 / hasMore / truncated ──────
+
+    fn raw_security_row(db: &Db, category: &str, event_type: &str, created_at: &str) {
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO security_audit_log
+                   (id, category, event_type, subject, action, result, reason_code, correlation_id, created_at)
+                 VALUES (?1, ?2, ?3, NULL, 'action', 'ok', NULL, NULL, ?4)",
+                rusqlite::params![uuid::Uuid::new_v4().to_string(), category, event_type, created_at],
+            )
+            .map_err(crate::error::AppError::from)
+        })
+        .unwrap();
+    }
+
+    /// device 过滤下沉 SQL 后：COUNT 与列表同条件，前缀匹配语义不变。
+    #[test]
+    fn security_device_filter_total_matches_items() {
+        let db = Db::open_in_memory().unwrap();
+        security_row(&db, Some("device-alpha-1"), RESULT_OK, "2026-11-19T09:00:00.000Z", None);
+        security_row(&db, Some("device-alpha-2"), RESULT_OK, "2026-11-19T09:01:00.000Z", None);
+        security_row(&db, Some("other-dev"), RESULT_OK, "2026-11-19T09:02:00.000Z", None);
+        security_row(&db, None, RESULT_OK, "2026-11-19T09:03:00.000Z", None);
+
+        let page = unified_query(
+            &db,
+            &AuditFilterArgs {
+                device: Some("device-alpha".into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(page.total, 2, "COUNT 必须与列表同条件");
+        assert_eq!(page.items.len(), 2);
+        assert!(page
+            .items
+            .iter()
+            .all(|e| e.subject.as_deref().is_some_and(|s| s.starts_with("device-alpha"))));
+    }
+
+    /// MCP 的 result/eventType 过滤参与 COUNT（此前 COUNT 只有时间边界）。
+    #[test]
+    fn mcp_result_and_event_type_filters_narrow_count_and_items() {
+        let db = Db::open_in_memory().unwrap();
+        mcp_row(&db, "a1", "list_tasks", "task", "", 1, 1, "2026-11-19T09:00:00.000Z");
+        mcp_row(&db, "a2", "run_tool", "", "", 0, 1, "2026-11-19T09:01:00.000Z");
+        mcp_row(&db, "a3", "denied_tool", "task", "", 1, 0, "2026-11-19T09:02:00.000Z");
+
+        let ok = unified_query(
+            &db,
+            &AuditFilterArgs {
+                result: Some(RESULT_OK.into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(ok.total, 1, "result=ok 只计 1 条");
+        assert_eq!(ok.items.len(), 1);
+
+        let by_type = unified_query(
+            &db,
+            &AuditFilterArgs {
+                event_type: Some("task".into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(by_type.total, 2, "eventType=task 映射 entity_type 后命中 2 条");
+        assert_eq!(by_type.items.len(), 2);
+    }
+
+    /// MCP category 恒为 mcp：显式传其它类别时该源 COUNT 与列表同为空（短路一致）。
+    #[test]
+    fn mcp_category_mismatch_short_circuits_to_empty() {
+        let db = Db::open_in_memory().unwrap();
+        mcp_row(&db, "a1", "list_tasks", "task", "", 1, 1, "2026-11-19T09:00:00.000Z");
+
+        let mismatch = unified_query(
+            &db,
+            &AuditFilterArgs {
+                category: Some("auth".into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(mismatch.total, 0);
+        assert!(mismatch.items.is_empty());
+
+        let matched = unified_query(
+            &db,
+            &AuditFilterArgs {
+                category: Some("mcp".into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(matched.total, 1);
+        assert_eq!(matched.items.len(), 1);
+    }
+
+    /// 未知存储分类映射为 `other` 时，SQL CASE 与内存映射一致（COUNT 同步）。
+    #[test]
+    fn security_mapped_other_category_count_matches_items() {
+        let db = Db::open_in_memory().unwrap();
+        raw_security_row(&db, "weird", "SOMETHING", "2026-11-19T09:00:00.000Z");
+        security_row(&db, Some("dev-1"), RESULT_OK, "2026-11-19T09:01:00.000Z", None);
+
+        let page = unified_query(
+            &db,
+            &AuditFilterArgs {
+                category: Some(CATEGORY_OTHER.into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].category, CATEGORY_OTHER);
+    }
+
+    /// 组合过滤（result + from）：total = 各源同过滤计数之和。
+    #[test]
+    fn combined_filters_keep_total_consistent_with_items() {
+        let db = Db::open_in_memory().unwrap();
+        security_row(&db, Some("dev-1"), RESULT_OK, "2026-11-19T09:00:00.000Z", None);
+        security_row(&db, Some("dev-2"), RESULT_FAILED, "2026-11-19T10:00:00.000Z", None);
+        mcp_row(&db, "a1", "list_tasks", "task", "", 1, 1, "2026-11-19T09:30:00.000Z");
+
+        let page = unified_query(
+            &db,
+            &AuditFilterArgs {
+                result: Some(RESULT_OK.into()),
+                from: Some("2026-11-19T09:15:00.000Z".into()),
+                ..Default::default()
+            },
+            &AuditSources { vault: None, hub: None },
+        )
+        .unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].source, SOURCE_MCP_AUDIT_LOG);
+    }
+
+    /// 单源超过单次 fetch 上限：页 1 hasMore/truncated 如实；翻到末页后 hasMore=false，
+    /// 绝不出现「可点下一页却返回空」。
+    #[test]
+    fn fetch_cap_pagination_reports_has_more_and_truncated_honestly() {
+        let db = Db::open_in_memory().unwrap();
+        for idx in 0..250 {
+            let at = format!("2026-11-19T{:02}:{:02}:00.000Z", 8 + idx / 60, idx % 60);
+            security_row(&db, Some("dev"), RESULT_OK, &at, None);
+        }
+        let sources = AuditSources { vault: None, hub: None };
+
+        let first = unified_query(
+            &db,
+            &AuditFilterArgs { limit: Some(100), offset: Some(0), ..Default::default() },
+            &sources,
+        )
+        .unwrap();
+        assert_eq!(first.items.len(), 100);
+        assert_eq!(first.total, 250);
+        assert!(first.has_more, "可见 101 > offset+limit=100 → 有下一页");
+        assert!(first.truncated, "250 > fetch 101 → 可能不完整");
+
+        let second = unified_query(
+            &db,
+            &AuditFilterArgs { limit: Some(100), offset: Some(100), ..Default::default() },
+            &sources,
+        )
+        .unwrap();
+        assert_eq!(second.items.len(), 100);
+        assert!(second.has_more, "可见 201 > 200 → 有下一页");
+
+        let third = unified_query(
+            &db,
+            &AuditFilterArgs { limit: Some(100), offset: Some(200), ..Default::default() },
+            &sources,
+        )
+        .unwrap();
+        // fetch 钳制 201：深分页只交付可见窗口内的剩余 1 条，hasMore=false 收口，
+        // truncated=true 提示已达单次查询上限（不会出现可点下一页返回空）。
+        assert_eq!(third.items.len(), 1);
+        assert!(!third.has_more, "fetch 钳制后不再声称有下一页");
+        assert!(third.truncated);
+        // 三页无重叠，覆盖可见的 201 条。
+        let mut seen = std::collections::HashSet::new();
+        for page in [&first, &second, &third] {
+            for item in &page.items {
+                assert!(seen.insert(item.id.clone()), "分页不得重叠");
+            }
+        }
+        assert_eq!(seen.len(), 201);
+    }
+
+    /// vault 的 total 是可读窗口内同一过滤后的计数（result 过滤后不再报 raw 数）。
+    #[test]
+    fn vault_total_is_filtered_count_not_raw_window() {
+        let db = Db::open_in_memory().unwrap();
+        let vault = FakeVault {
+            runtime: "unlocked".into(),
+            rows: vec![
+                vault_event(1, "2026-11-19T09:00:00.000Z", "unlock", "ok"),
+                vault_event(2, "2026-11-19T09:01:00.000Z", "unlock", "ok"),
+                vault_event(3, "2026-11-19T09:02:00.000Z", "lock", "denied"),
+            ],
+        };
+        let page = unified_query(
+            &db,
+            &AuditFilterArgs {
+                source: Some(SOURCE_VAULT.into()),
+                result: Some(RESULT_OK.into()),
+                ..Default::default()
+            },
+            &AuditSources {
+                vault: Some(&vault),
+                hub: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, 2, "过滤后 total，而不是窗口内 raw 条数");
+        assert_eq!(page.items.len(), 2);
+        let status = page.sources.iter().find(|s| s.source == SOURCE_VAULT).unwrap();
+        assert_eq!(status.total, Some(2));
+    }
+
+    /// Hub total 契约：采用 reader 上报的真实过滤 total，不用 items 长度覆盖；
+    /// reader 报告更多条目时如实标记 truncated。
+    #[test]
+    fn hub_total_uses_reader_reported_total() {
+        struct FixedTotalHub {
+            items: Vec<UnifiedAuditEvent>,
+            total: i64,
+        }
+        impl HubAuditReader for FixedTotalHub {
+            fn query(
+                &self,
+                _filter: &AuditFilterArgs,
+                _fetch_limit: u32,
+                _offset: u32,
+            ) -> AppResult<HubSourcePage> {
+                Ok(HubSourcePage {
+                    total: self.total,
+                    items: self.items.clone(),
+                })
+            }
+        }
+        let db = Db::open_in_memory().unwrap();
+        let hub = FixedTotalHub {
+            items: vec![
+                hub_event("1", "2026-11-19T09:00:00.000Z", "dev-h1"),
+                hub_event("2", "2026-11-19T09:01:00.000Z", "dev-h2"),
+            ],
+            total: 7,
+        };
+        let page = unified_query(
+            &db,
+            &AuditFilterArgs {
+                source: Some(SOURCE_PERSONAL_HUB.into()),
+                ..Default::default()
+            },
+            &AuditSources {
+                vault: None,
+                hub: Some(&hub),
+            },
+        )
+        .unwrap();
+        assert_eq!(page.total, 7);
+        assert_eq!(page.items.len(), 2);
+        assert!(page.truncated, "7 > 2 → reader 还有未取回条目");
     }
 }

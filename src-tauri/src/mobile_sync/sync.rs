@@ -251,10 +251,13 @@ pub fn pull_with_trace(
             trace_id: trace_id.clone(),
         })
     });
-    // 按一次 pull 请求聚合（不逐分页/逐变更打点）。
+    // 按一次 pull 请求聚合（不逐分页/逐变更打点）；失败路径记耗时 + 失败计数（§26.3）。
     match &result {
         Ok(_) => crate::diagnostics::metrics::record_duration_async("mobile_sync", "pull", started),
-        Err(e) => crate::diagnostics::metrics::record_failure("mobile_sync", "pull", e),
+        Err(e) => {
+            crate::diagnostics::metrics::record_duration_async("mobile_sync", "pull", started);
+            crate::diagnostics::metrics::record_failure("mobile_sync", "pull", e);
+        }
     }
     result
 }
@@ -345,7 +348,10 @@ pub fn apply_push_with_trace(
     });
     match &result {
         Ok(_) => crate::diagnostics::metrics::record_duration_async("mobile_sync", "apply_push", started),
-        Err(e) => crate::diagnostics::metrics::record_failure("mobile_sync", "apply_push", e),
+        Err(e) => {
+            crate::diagnostics::metrics::record_duration_async("mobile_sync", "apply_push", started);
+            crate::diagnostics::metrics::record_failure("mobile_sync", "apply_push", e);
+        }
     }
     result
 }

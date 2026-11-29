@@ -516,6 +516,9 @@ impl Diagnostics {
             disabled = true;
             eprintln!("[diagnostics] 日志目录不可用，诊断落盘已降级: {e}");
         }
+        // 在进程启动路径固定性能指标聚合起点：startedAt 必须是「本进程聚合开始」
+        // 时刻，而不是首次观测的懒初始化时刻（docs/DIAGNOSTICS.md §26.3）。
+        let _ = metrics::started_at();
         let diag = Arc::new(Self {
             dir: dir.clone(),
             session_id: uuid::Uuid::new_v4().to_string(),

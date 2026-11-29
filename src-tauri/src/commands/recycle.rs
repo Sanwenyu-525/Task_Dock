@@ -55,7 +55,10 @@ pub fn recycle_list(
     let result = service.page(&query);
     match &result {
         Ok(_) => crate::diagnostics::metrics::record_duration_async("recycle", "list", started),
-        Err(e) => crate::diagnostics::metrics::record_failure("recycle", "list", e),
+        Err(e) => {
+            crate::diagnostics::metrics::record_duration_async("recycle", "list", started);
+            crate::diagnostics::metrics::record_failure("recycle", "list", e);
+        }
     }
     result
 }

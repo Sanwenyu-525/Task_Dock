@@ -46,6 +46,8 @@ pub async fn global_search(
             Ok(response)
         }
         Ok(Err(e)) | Err(e) => {
+            // 一次调用无论成败记一次耗时；失败额外记一次失败（docs/DIAGNOSTICS.md §26.3）。
+            crate::diagnostics::metrics::record_duration_async("search", "query", started);
             crate::diagnostics::metrics::record_failure("search", "query", &e);
             Err(e)
         }

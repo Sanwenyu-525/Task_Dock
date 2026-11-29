@@ -509,6 +509,53 @@ mod tests {
     }
 
     #[test]
+    fn production_capacity_is_256_and_evicts_beyond_it() {
+        // 生产容量 = MAX_FINGERPRINTS(256)：写入 256 个指纹恰好不淘汰，
+        // 第 257 个触发淘汰一次，指纹数守恒在 256。
+        let mut registry = MetricsRegistry::with_limits(MAX_FINGERPRINTS);
+        for i in 0..MAX_FINGERPRINTS as u64 {
+            registry.observe_duration("cap", &format!("op-{i}"), 1, 1_000_000);
+        }
+        let summary = registry.summary();
+        assert_eq!(summary.fingerprints, MAX_FINGERPRINTS);
+        assert_eq!(summary.evicted, 0, "恰好 256 个不淘汰");
+
+        registry.observe_duration("cap", "op-overflow", 1, 1_000_000);
+        let summary = registry.summary();
+        assert_eq!(summary.fingerprints, MAX_FINGERPRINTS, "容量守恒");
+        assert_eq!(summary.evicted, 1, "第 257 个指纹触发一次淘汰");
+        assert!(summary.entries.iter().any(|e| e.action == "op-overflow"));
+    }
+
+    #[test]
+    fn failure_path_records_duration_once_plus_one_failure() {
+        // §26.3 计次契约：一次失败调用 = 一次耗时（count）+ 一次失败（failures）；
+        // 成功调用 = 一次耗时。失败率分母（调用次数）因此完整，纯失败指纹 count≥failures。
+        let mut registry = local();
+        registry.observe_duration("acc", "ok-op", 10, 1_000_000);
+        // 与修复后业务埋点一致的失败路径：先记耗时、再记失败。
+        registry.observe_duration("acc", "fail-op", 20, 1_000_000);
+        registry.observe_failure("acc", "fail-op");
+        let summary = registry.summary();
+        let ok = summary
+            .entries
+            .iter()
+            .find(|e| e.action == "ok-op")
+            .expect("成功指纹存在");
+        assert_eq!(ok.count, 1);
+        assert_eq!(ok.failures, 0);
+        let failed = summary
+            .entries
+            .iter()
+            .find(|e| e.action == "fail-op")
+            .expect("失败指纹存在");
+        assert_eq!(failed.count, 1, "失败调用必须计入调用次数");
+        assert_eq!(failed.failures, 1);
+        assert!(failed.failures <= failed.count, "失败数不得大于总调用数");
+        assert_eq!(failed.avg_ms, 20, "失败路径的耗时参与均值");
+    }
+
+    #[test]
     fn sample_window_keeps_only_recent_and_p95_matches() {
         let mut registry = local();
         for i in 1..=100u64 {

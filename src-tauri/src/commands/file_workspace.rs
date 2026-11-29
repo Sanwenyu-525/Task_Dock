@@ -46,6 +46,8 @@ pub async fn fs_list_dir(
             Ok(listing)
         }
         Ok(Err(e)) | Err(e) => {
+            // 失败路径同样记一次耗时，失败率分母（调用次数）才完整（§26.3）。
+            crate::diagnostics::metrics::record_duration_async("file", "list_dir", started);
             crate::diagnostics::metrics::record_failure("file", "list_dir", &e);
             Err(e)
         }

@@ -14,12 +14,15 @@ use crate::resource_cleanup::{
 };
 use crate::shelf::ShelfState;
 
-/// 扫描类命令统一收尾：成功记耗时聚合，失败记失败计数；阈值表按 module 命中。
+/// 扫描类命令统一收尾：成败各记一次耗时，失败额外记失败计数；阈值表按 module 命中。
 /// 入参已在调用侧展平为单层 `Result<T, AppError>`（线程异常与业务错误同源映射）。
 fn observe_scan<T>(action: &str, started: std::time::Instant, result: AppResult<T>) -> AppResult<T> {
     match &result {
         Ok(_) => crate::diagnostics::metrics::record_duration_async("resource", action, started),
-        Err(e) => crate::diagnostics::metrics::record_failure("resource", action, e),
+        Err(e) => {
+            crate::diagnostics::metrics::record_duration_async("resource", action, started);
+            crate::diagnostics::metrics::record_failure("resource", action, e);
+        }
     }
     result
 }
