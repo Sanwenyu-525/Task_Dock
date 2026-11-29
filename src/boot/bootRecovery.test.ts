@@ -31,7 +31,7 @@ describe.each(["index.html", "workspace.html"])("%s 启动恢复", (entry) => {
           .not.toBe("none");
       }
       expect(document.getElementById("boot-detail")!.textContent).toContain("继续等待");
-      expect(schedule).toHaveBeenCalledTimes(2); // 不增加轮询/重载/新的超时
+      expect(schedule).toHaveBeenCalledTimes(3); // reveal / slow / timeout；不增加轮询/重载/新超时
       bootWindow.__TASK_DOCK_BOOT__.ready();
       timers.get(160)!();
       expect(document.getElementById("boot-splash")).toBeNull();
