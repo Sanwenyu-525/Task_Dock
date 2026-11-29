@@ -258,3 +258,33 @@ describe("WorkflowEditorView", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 });
+
+// ── 模板配置引导（P2，2026-11-29）────────────────────────
+
+describe("WorkflowEditorView 模板配置引导", () => {
+  it("模板创建后自动展开首个待配置步骤并标记未配置", async () => {
+    const template = {
+      key: "dev",
+      name: "开发工作流",
+      description: "套用模板",
+      steps: [
+        { id: "tpl-1", step_type: "open_app" as const, params: { target_id: "" }, enabled: true, on_error: "continue" as const },
+        { id: "tpl-2", step_type: "create_task" as const, params: { title: "开发任务" }, enabled: true, on_error: "stop" as const },
+      ],
+    };
+    render(
+      <WorkflowEditorView
+        workflow={null}
+        template={template}
+        onCancel={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    // 第一个待配置步骤（open_app 未选目标）自动展开参数区
+    expect(await screen.findByRole("combobox", { name: "选择导航目标" })).toBeTruthy();
+    // 待配置标识与「已配置」步骤并存：只有 open_app 显示待配置
+    expect(screen.getAllByText("待配置").length).toBe(1);
+    // 已配置的 create_task 模板步骤不展开
+    expect(screen.queryByLabelText("任务标题")).toBeNull();
+  });
+});

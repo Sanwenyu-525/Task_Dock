@@ -6,9 +6,9 @@
 import { useState } from "react";
 import { ArrowLeft, Loader2, Pause, Play, Square } from "lucide-react";
 import {
-  WORKFLOW_RUN_STATUS_LABELS,
   WORKFLOW_STEP_STATUS_LABELS,
   WORKFLOW_STEP_TYPE_LABELS,
+  deriveRunDisplay,
   stepParamsSummary,
 } from "./display";
 import {
@@ -29,7 +29,7 @@ const STEP_STATUS_KIND: Record<WorkflowRunStepStatus, string> = {
 };
 
 /** enter_scene 步骤的逐项回执清单；无 items（旧记录/未执行）返回 null 退回 detail 文案。 */
-function SceneReceiptList({ step }: { step: WorkflowRunStep }) {
+export function SceneReceiptList({ step }: { step: WorkflowRunStep }) {
   const receipt = parseSceneReceipt(step.result);
   if (!receipt || receipt.items.length === 0) return null;
   return (
@@ -88,7 +88,11 @@ export default function WorkflowRunView({
 
   const enabledSteps = workflow.steps.filter((s) => s.enabled);
   const total = detail?.total_steps ?? enabledSteps.length;
-  const completed = detail?.completed_steps ?? 0;
+  // 展示一律从回执派生（暂停请求中 / 继续请求中 / 取消中 / 完成含失败步骤），不用冗余计数。
+  const display = detail
+    ? deriveRunDisplay(detail, activeRun?.run_id === runId ? activeRun : null)
+    : null;
+  const completed = display?.completed ?? 0;
 
   const start = async () => {
     if (busy || running || conflict) return;
@@ -168,14 +172,13 @@ export default function WorkflowRunView({
       ) : (
         <div className="wf-run-progress" aria-live="polite">
           <div className="wf-run-meta">
-            <span className={`wf-run-state kind-${detail.status}`}>
-              {running && !paused ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
-              {WORKFLOW_RUN_STATUS_LABELS[detail.status]}
+            <span className={`wf-run-state kind-${display?.kind ?? detail.status}`}>
+              {display?.kind === "running" ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null}
+              {display?.label ?? detail.status}
             </span>
             <span className="wf-run-count">
               {completed}/{total} 步
             </span>
-            {paused ? <span className="wf-run-paused-hint">已暂停（等待继续）</span> : null}
           </div>
           {detail.error ? (
             <p className="wf-error-text" role="alert">

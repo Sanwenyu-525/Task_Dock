@@ -35,8 +35,8 @@ import { onWorkflowRunProgress } from "../../lib/bridge";
 import { useWorkflowsStore } from "../../store/useWorkflowsStore";
 import { errorMessage } from "../../lib/errors";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
-import { ConfirmDialog, DropdownMenu, EmptyState } from "../ui";
-import { runStatusKind, stepParamsSummary } from "./display";
+import { ConfirmDialog, DropdownMenu, EmptyState, SearchField } from "../ui";
+import { deriveRunDisplay, runStatusKind, stepParamsSummary } from "./display";
 import { WORKFLOW_TEMPLATES } from "./templates";
 import WorkflowEditorView from "./WorkflowEditorView";
 import WorkflowRunView from "./WorkflowRunView";
@@ -98,6 +98,7 @@ export default function WorkflowsPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   /** 三栏工作区：左栏只负责选择，中栏负责真实步骤与操作，右栏负责执行与最近记录。 */
+  const [wfQuery, setWfQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<WorkflowDetail | null>(null);
   const [selectedLoading, setSelectedLoading] = useState(false);
@@ -288,8 +289,22 @@ export default function WorkflowsPanel() {
   }, [workflows, lastRuns]);
 
   const activeTotal = activeRunDetail?.total_steps ?? 0;
+  // 展示计数与百分比同源：一律从运行回执派生，不读 completed_steps 冗余字段。
+  const activeDisplay = activeRunDetail ? deriveRunDisplay(activeRunDetail, activeRun) : null;
   const activePct =
-    activeTotal > 0 ? Math.round(((activeRunDetail?.completed_steps ?? 0) / activeTotal) * 100) : 0;
+    activeTotal > 0 && activeDisplay
+      ? Math.round((activeDisplay.completed / activeTotal) * 100)
+      : 0;
+
+  /** 左栏搜索：按名称 / 描述过滤（大小写不敏感）；不影响选中项与详情。 */
+  const filteredWorkflows = useMemo(() => {
+    if (!workflows) return null;
+    const needle = wfQuery.trim().toLocaleLowerCase();
+    if (!needle) return workflows;
+    return workflows.filter((w) =>
+      [w.name, w.description].some((value) => value.toLocaleLowerCase().includes(needle)),
+    );
+  }, [workflows, wfQuery]);
 
   const selectedSummary = workflows?.find((w) => w.id === selectedId) ?? null;
   const selectedIndex = selectedSummary
@@ -395,9 +410,12 @@ export default function WorkflowsPanel() {
             <Loader2 size={13} className="spin" aria-hidden="true" />
             <span>
               正在执行「{activeWorkflowName}」
-              {activeRun.paused ? "（已暂停）" : ""}
-              {activeRun.cancel_requested ? "（取消中）" : ""}
-              {activeRunDetail ? ` · ${activeRunDetail.completed_steps}/${activeRunDetail.total_steps} 步` : ""}
+              {activeDisplay
+                ? `（${activeDisplay.label}）`
+                : activeRun.paused ? "（已暂停）" : ""}
+              {activeDisplay
+                ? ` · ${activeDisplay.completed}/${activeRunDetail?.total_steps ?? 0} 步`
+                : ""}
             </span>
             <span className="flex-spacer" />
             <button type="button" className="btn sm" onClick={() => void openActiveRun()}>
@@ -442,12 +460,24 @@ export default function WorkflowsPanel() {
               <span>工作流</span>
               <strong>{workflows?.length ?? 0}</strong>
             </div>
+            {workflows && workflows.length > 0 ? (
+              <SearchField
+                value={wfQuery}
+                onChange={setWfQuery}
+                ariaLabel="搜索工作流"
+                placeholder="搜索名称或描述"
+                className="wf-rail-search"
+              />
+            ) : null}
             {workflows && workflows.length === 0 ? (
               <p className="wf-rail-empty">还没有工作流。从页头新建或套用模板开始。</p>
             ) : null}
-            {workflows && workflows.length > 0 ? (
+            {workflows && workflows.length > 0 && filteredWorkflows && filteredWorkflows.length === 0 ? (
+              <p className="wf-rail-empty">没有匹配的工作流。</p>
+            ) : null}
+            {filteredWorkflows && filteredWorkflows.length > 0 ? (
               <div className="wf-rail-list" role="list">
-                {workflows.map((w) => {
+                {filteredWorkflows.map((w) => {
                   const last = lastRuns[w.id];
                   const selected = selectedId === w.id;
                   return (
@@ -722,13 +752,13 @@ export default function WorkflowsPanel() {
               <>
                 <div className="wf-current-head">
                   <strong>{activeWorkflowName}</strong>
-                  <span className={`wf-run-state kind-${activeRun.paused ? "waiting" : "running"}`}>
-                    {activeRun.paused ? "已暂停" : activeRun.cancel_requested ? "取消中" : "运行中"}
+                  <span className={`wf-run-state kind-${activeDisplay?.kind ?? "running"}`}>
+                    {activeDisplay?.label ?? "运行中"}
                   </span>
                 </div>
                 <p className="wf-current-meta">
                   {activeTotal > 0
-                    ? `已完成 ${activeRunDetail?.completed_steps ?? 0}/${activeTotal} 步`
+                    ? `已完成 ${activeDisplay?.completed ?? 0}/${activeTotal} 步`
                     : "正在准备步骤…"}
                 </p>
                 {activeRunDetail?.steps?.length ? (

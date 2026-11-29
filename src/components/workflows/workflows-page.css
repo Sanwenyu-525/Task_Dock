@@ -396,6 +396,19 @@
 .workflows-panel .wf-step-badge.is-muted {
   color: var(--text-tertiary);
 }
+/* 待配置标识（模板新建后尚未选择目标/填写必填项）：走语义警示色，不硬编码。 */
+.workflows-panel .wf-step-badge.is-warn {
+  background: var(--status-warning-soft, var(--surface-hover));
+  color: var(--status-warning, var(--text-secondary));
+}
+.workflows-panel .wf-step-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--text-secondary);
+}
 .workflows-panel .wf-detail-empty-hint {
   margin: 0;
   padding: var(--space-2) 0;

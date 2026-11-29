@@ -9,7 +9,19 @@
 //! 「添加步骤」复用统一 `Select`（内部 Popover：锚定、翻转、边界收敛与层级由基础组件负责）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Loader2, Trash2 } from "lucide-react";
+import {
+  AppWindow,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  FolderOpen,
+  Globe,
+  Layers,
+  ListPlus,
+  Loader2,
+  MonitorUp,
+  Trash2,
+} from "lucide-react";
 import {
   WORKFLOW_STEP_TYPE_LABELS,
   scenarioList,
@@ -50,6 +62,16 @@ const STEP_TYPE_OPTIONS: { value: WorkflowStepType; label: string }[] = (
   value: t,
   label: WORKFLOW_STEP_TYPE_LABELS[t],
 }));
+
+/** 六种动作的图标（步骤行使用，选择器仍用统一 Select 文本项）。 */
+const STEP_ICONS: Record<WorkflowStepType, typeof AppWindow> = {
+  open_app: AppWindow,
+  open_url: Globe,
+  open_path: FolderOpen,
+  create_task: ListPlus,
+  restore_workspace: MonitorUp,
+  enter_scene: Layers,
+};
 
 const ON_ERROR_OPTIONS = [
   { value: "stop" as WorkflowOnError, label: "失败后停止" },
@@ -167,8 +189,11 @@ export default function WorkflowEditorView({
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 正在编辑参数的步骤 id（null = 列表态）。 */
-  const [editingId, setEditingId] = useState<string | null>(null);
+  /** 正在编辑参数的步骤 id（null = 列表态）；模板新建时自动展开首个待配置步骤。 */
+  const [editingId, setEditingId] = useState<string | null>(() => {
+    if (workflow !== null || !template) return null;
+    return buildForm(workflow, template).steps.find((s) => stepDraftError(s))?.id ?? null;
+  });
   /** 有未保存修改时，返回入口先给出页内确认条，而不是再叠一层大弹窗。 */
   const [leaveGuard, setLeaveGuard] = useState(false);
 
@@ -439,6 +464,14 @@ export default function WorkflowEditorView({
               <li key={s.id} id={`wf-step-${s.id}`} className={`wf-step ${s.enabled ? "" : "is-disabled"}`}>
                 <div className="wf-step-row">
                   <span className="wf-step-index">{idx + 1}</span>
+                  {(() => {
+                    const StepIcon = STEP_ICONS[s.step_type];
+                    return (
+                      <span className="wf-step-icon" aria-hidden="true">
+                        <StepIcon size={14} />
+                      </span>
+                    );
+                  })()}
                   <button
                     type="button"
                     className="wf-step-main"
@@ -449,6 +482,9 @@ export default function WorkflowEditorView({
                     <span className="wf-step-type">{label}</span>
                     <span className="wf-step-summary">{stepSummary(s, targets, snapshots, scenarios)}</span>
                   </button>
+                  {stepDraftError(s) ? (
+                    <span className="wf-step-badge is-warn" role="status">待配置</span>
+                  ) : null}
                   <div className="wf-step-tools">
                     <button
                       type="button"

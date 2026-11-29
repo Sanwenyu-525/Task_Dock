@@ -205,6 +205,7 @@ describe("ScenarioWorkspaceView 进入取消", () => {
       results: {
         "scene-1": {
           startedAt: "2026-01-01T00:00:00Z",
+          runId: "enter-run-1",
           total: 5,
           cancelled: true,
           timedOut: false,
@@ -229,6 +230,7 @@ describe("ScenarioWorkspaceView 进入取消", () => {
       results: {
         "scene-1": {
           startedAt: "2026-01-01T00:00:00Z",
+          runId: "enter-run-1",
           total: 3,
           cancelled: false,
           timedOut: true,
@@ -339,5 +341,86 @@ describe("ScenarioWorkspaceView 编辑器选择器", () => {
     expect(await screen.findByLabelText("移除文件夹 C:\\旧资料")).toBeTruthy();
     expect(screen.getByLabelText("移除文件夹 D:\\旧备份")).toBeTruthy();
     expect(screen.getByRole("button", { name: "场景图标 📚，点击更换" })).toBeTruthy();
+  });
+});
+
+// ── P1-4 场景编辑数据保护（2026-11-29）────────────────────
+
+describe("ScenarioWorkspaceView 编辑保护", () => {
+  it("有未保存修改时返回先给页内确认，可继续编辑或放弃", async () => {
+    const user = userEvent.setup();
+    render(<ScenarioWorkspaceView onBack={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "新建场景" }));
+    await user.type(screen.getByLabelText("名称"), "季度复盘");
+    expect(screen.getByText("未保存")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "返回场景列表" }));
+    expect(screen.getByText("有未保存的修改，返回列表会丢失这些修改。")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "继续编辑" }));
+    expect(screen.getByLabelText("名称")).toBeTruthy();
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("季度复盘");
+
+    await user.click(screen.getByRole("button", { name: "返回场景列表" }));
+    await user.click(screen.getByRole("button", { name: "放弃修改" }));
+    expect(screen.queryByLabelText("名称")).toBeNull();
+    expect(screen.getByRole("button", { name: "新建场景" })).toBeTruthy();
+  });
+
+  it("没有任何修改时返回不打扰（无确认条）", async () => {
+    const user = userEvent.setup();
+    render(<ScenarioWorkspaceView onBack={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "新建场景" }));
+    expect(screen.queryByText("未保存")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "返回场景列表" }));
+    expect(screen.queryByText("有未保存的修改，返回列表会丢失这些修改。")).toBeNull();
+    expect(screen.getByRole("button", { name: "新建场景" })).toBeTruthy();
+  });
+
+  it("保存失败保留全部输入与未保存标识，并展示错误", async () => {
+    const user = userEvent.setup();
+    bridge.scenarioSave.mockRejectedValue(new Error("名称已存在"));
+    render(<ScenarioWorkspaceView onBack={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "新建场景" }));
+    await user.type(screen.getByLabelText("名称"), "季度复盘");
+    await user.click(screen.getByRole("button", { name: "保存场景" }));
+
+    await waitFor(() => expect(bridge.scenarioSave).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/名称已存在/)).toBeTruthy();
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("季度复盘");
+    expect(screen.getByText("未保存")).toBeTruthy();
+  });
+
+  it("保存中重复点击不会触发第二次提交", async () => {
+    const user = userEvent.setup();
+    let resolveSave: (v: { id: string }) => void = () => undefined;
+    bridge.scenarioSave.mockImplementation(
+      () => new Promise<{ id: string }>((resolve) => { resolveSave = resolve; }),
+    );
+    render(<ScenarioWorkspaceView onBack={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "新建场景" }));
+    await user.type(screen.getByLabelText("名称"), "季度复盘");
+    const saveButton = screen.getByRole("button", { name: "保存场景" });
+    await user.click(saveButton);
+    await user.click(saveButton);
+    expect(bridge.scenarioSave).toHaveBeenCalledTimes(1);
+    resolveSave({ id: "scene-new" });
+    await waitFor(() => expect(screen.queryByLabelText("名称")).toBeNull());
+  });
+
+  it("Escape 不静默丢弃未保存草稿（确认条只在显式点击后关闭）", async () => {
+    const user = userEvent.setup();
+    render(<ScenarioWorkspaceView onBack={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: "新建场景" }));
+    await user.type(screen.getByLabelText("名称"), "季度复盘");
+    await user.keyboard("{Escape}");
+
+    expect((screen.getByLabelText("名称") as HTMLInputElement).value).toBe("季度复盘");
+    expect(screen.getByText("未保存")).toBeTruthy();
   });
 });

@@ -13,7 +13,8 @@ import {
   type WorkflowRunStepStatus,
 } from "../../lib/bridge";
 import { errText, useWorkflowsStore } from "../../store/useWorkflowsStore";
-import { runStatusKind, WORKFLOW_RUN_STATUS_LABELS } from "./display";
+import { formatLocalTime, runStatusKind, WORKFLOW_RUN_STATUS_LABELS } from "./display";
+import { SceneReceiptList } from "./WorkflowRunView";
 
 const PAGE_SIZE = 20;
 
@@ -133,7 +134,7 @@ export default function WorkflowHistoryView({
                 <span className={`wf-run-state kind-${runStatusKind(r.status)}`}>
                   {WORKFLOW_RUN_STATUS_LABELS[r.status]}
                 </span>
-                <span className="wf-history-time">{r.started_at}</span>
+                <span className="wf-history-time">{formatLocalTime(r.started_at)}</span>
                 <span className="wf-run-count">
                   {r.completed_steps}/{r.total_steps} 步
                 </span>
@@ -165,6 +166,7 @@ export default function WorkflowHistoryView({
                             {WORKFLOW_STEP_STATUS_LABELS[rs.status]}
                           </span>
                         </div>
+                        {rs.step_type === "enter_scene" ? <SceneReceiptList step={rs} /> : null}
                       </li>
                     ))}
                   </ol>

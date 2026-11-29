@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, FolderOpen, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
-  onWorkflowRunProgress,
-  onWorkspaceRestoreProgress,
   shelfCheckExists,
   shelfGetItem,
   shelfList,
@@ -22,7 +20,13 @@ import {
 import { navListTargets, type NavTarget } from "../../lib/navigation";
 import { createSubscriptionScope } from "../../lib/subscriptions";
 import { errorMessage } from "../../lib/errors";
-import { useScenarioStore, scenarioItemProgressKey, type ScenarioAsyncStatus } from "../../store/useScenarioStore";
+import {
+  useScenarioStore,
+  ensureScenarioEventSubscription,
+  scenarioAsyncProgressKey,
+  type ScenarioAsyncStatus,
+} from "../../store/useScenarioStore";
+import { useTabGuard } from "../../lib/tabGuard";
 import ContextHelpButton from "../help/ContextHelpButton";
 import { Combobox, ConfirmDialog, EmptyState, Popover, SearchField, Select } from "../ui";
 import "./scenario-workspace.css";
@@ -113,6 +117,18 @@ function normalizeDialogPaths(picked: string | string[] | null): string[] {
   return (Array.isArray(picked) ? picked : [picked]).map((p) => p.trim()).filter(Boolean);
 }
 
+/** 结果类型中文名（后端 label 已是真实资源名，这里只负责 kind 语义）。 */
+function kindLabel(kind: string): string {
+  switch (kind) {
+    case "app": return "应用";
+    case "url": return "网页";
+    case "folder": return "文件夹";
+    case "snapshot": return "工作现场";
+    case "workflow": return "工作流";
+    default: return kind;
+  }
+}
+
 function progressLabel(status: ScenarioAsyncStatus): string {
   switch (status) {
     case "accepted": return "已受理";
@@ -151,6 +167,7 @@ function resultState(
   items: ScenarioEnterItemResult[],
   progressByItem: Record<string, { status: ScenarioAsyncStatus; detail: string }>,
   result?: Pick<ScenarioEnterResult, "cancelled" | "timedOut">,
+  runId?: string,
 ): { status: ScenarioAsyncStatus; label: string } {
   if (result?.cancelled) return { status: "cancelled", label: "已取消" };
   if (result?.timedOut) return { status: "failed", label: "已超时" };
@@ -158,7 +175,7 @@ function resultState(
     itemPresentation(
       item,
       item.kind === "snapshot" || item.kind === "workflow"
-        ? progressByItem[scenarioItemProgressKey(item.kind, item.label)]
+        ? progressByItem[scenarioAsyncProgressKey(item, runId)]
         : undefined,
       result?.cancelled === true,
     ),
@@ -195,8 +212,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
   const duplicate = useScenarioStore((s) => s.duplicate);
   const enter = useScenarioStore((s) => s.enter);
   const cancelEnter = useScenarioStore((s) => s.cancelEnter);
-  const applyRestoreProgress = useScenarioStore((s) => s.applyRestoreProgress);
-  const applyWorkflowProgress = useScenarioStore((s) => s.applyWorkflowProgress);
+  const reconcileAsyncResults = useScenarioStore((s) => s.reconcileAsyncResults);
 
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<ScenarioDraft | null>(null);
@@ -221,14 +237,21 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconAnchorRef = useRef<HTMLButtonElement | null>(null);
   const [folderManual, setFolderManual] = useState("");
+  /** 编辑数据保护（与 WorkflowEditorView 同口径）：dirty 基线 + 页内离开确认。 */
+  const [draftBaseline, setDraftBaseline] = useState<string | null>(null);
+  const [leaveGuard, setLeaveGuard] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
+    // 事件订阅是 store 模块级常驻（不依赖本视图挂载）：这里只保证已启动；
+    // 视图卸载不再 dispose，卸载后事件照常写入 store，重挂载即可见最新进度。
+    ensureScenarioEventSubscription();
     const scope = createSubscriptionScope();
-    scope.add(onWorkspaceRestoreProgress(applyRestoreProgress));
-    scope.add(onWorkflowRunProgress(applyWorkflowProgress));
     void load();
+    // 后台可能已完成的异步项：主动查询终态（workflow 运行详情 / 快照恢复记录）
+    void reconcileAsyncResults();
     return () => scope.dispose();
-  }, [applyRestoreProgress, applyWorkflowProgress, load]);
+  }, [load, reconcileAsyncResults]);
 
   useEffect(() => {
     let alive = true;
@@ -319,6 +342,25 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
     return () => { alive = false; };
   }, [editingSceneId, draft?.shelfItemIds.join("\u001f")]);
 
+  const draftStable = JSON.stringify(draft);
+  const dirty =
+    draft !== null &&
+    draftBaseline !== null &&
+    (draftStable !== draftBaseline || folderManual.trim() !== "");
+
+  useTabGuard({
+    id: "scenario-editor",
+    label: draft?.id ? `编辑场景「${draft.name}」` : "新建场景",
+    dirty,
+    busy: saving,
+    discard: () => {
+      setDraft(null);
+      setDraftBaseline(null);
+      closeEditor();
+      setViewError(null);
+    },
+  });
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return summaries;
@@ -330,6 +372,8 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
   const beginCreate = () => {
     closeEditor();
     setDraft({ ...EMPTY_DRAFT });
+    setDraftBaseline(JSON.stringify({ ...EMPTY_DRAFT }));
+    setLeaveGuard(false);
     setViewError(null);
   };
 
@@ -338,7 +382,10 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
     setActionId(id);
     try {
       const detail = await openEditor(id);
-      setDraft(draftFromDetail(detail));
+      const next = draftFromDetail(detail);
+      setDraft(next);
+      setDraftBaseline(JSON.stringify(next));
+      setLeaveGuard(false);
     } catch (e) {
       setViewError(errorMessage(e));
     } finally {
@@ -346,8 +393,24 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
     }
   };
 
-  const cancelEdit = () => {
+  /** 返回列表：有未保存修改时先在页内确认，不弹大窗；保存中不允许离开。 */
+  const requestLeave = () => {
+    if (savingRef.current) return;
+    if (dirty) {
+      setLeaveGuard(true);
+      return;
+    }
     setDraft(null);
+    setDraftBaseline(null);
+    closeEditor();
+    setViewError(null);
+  };
+
+  const discardAndLeave = () => {
+    if (savingRef.current) return;
+    setLeaveGuard(false);
+    setDraft(null);
+    setDraftBaseline(null);
     closeEditor();
     setViewError(null);
   };
@@ -441,15 +504,19 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
   };
 
   const saveDraft = async () => {
-    if (!draft || saving) return;
+    if (!draft || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setViewError(null);
     try {
       await save(saveInput(draft));
+      // 保存成功才清空草稿；失败保留全部输入与错误文案（setViewError），不清基线
       setDraft(null);
+      setDraftBaseline(null);
     } catch (e) {
       setViewError(errorMessage(e));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -476,14 +543,31 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
     return (
       <section className="scenario-workspace">
         <header className="scenario-head">
-          <button type="button" className="icon-btn sm" aria-label="返回场景列表" onClick={cancelEdit}>
+          <button type="button" className="icon-btn sm" aria-label="返回场景列表" onClick={requestLeave} disabled={saving}>
             <ArrowLeft size={14} aria-hidden="true" />
           </button>
           <div className="scenario-heading">
             <h2 className="wf-title">{draft.id ? "编辑场景" : "新建场景"}</h2>
             <p className="wf-subtitle">场景只保存引用与启动清单，删除场景不会删除关联的真实文件。</p>
           </div>
+          {dirty ? (
+            <span className="wf-unsaved-badge" role="status">未保存</span>
+          ) : null}
         </header>
+
+        {leaveGuard ? (
+          <div className="wf-leave-guard" role="alert">
+            <span>有未保存的修改，返回列表会丢失这些修改。</span>
+            <div className="wf-leave-guard-actions">
+              <button type="button" className="btn sm" onClick={() => setLeaveGuard(false)}>
+                继续编辑
+              </button>
+              <button type="button" className="btn sm danger" onClick={discardAndLeave}>
+                放弃修改
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="scenario-form">
           <div className="form-grid">
@@ -674,7 +758,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
           {refError ? <p className="wf-error-text" role="status">{refError}</p> : null}
           {viewError || error ? <p className="wf-error-text" role="alert">{viewError ?? error}</p> : null}
           <div className="wf-editor-actions">
-            <button type="button" className="btn" onClick={cancelEdit} disabled={saving}>取消</button>
+            <button type="button" className="btn" onClick={requestLeave} disabled={saving}>取消</button>
             <button type="button" className="btn primary" onClick={() => void saveDraft()} disabled={saving || !draft.name.trim()}>
               {saving ? <Loader2 size={13} className="spin" aria-hidden="true" /> : null} 保存场景
             </button>
@@ -716,7 +800,7 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
       <div className="ui-adaptive-grid scenario-cards">
         {filtered.map((scene) => {
           const result = results[scene.id];
-          const state = result ? resultState(result.items, progressByItem, result) : null;
+          const state = result ? resultState(result.items, progressByItem, result, result.runId) : null;
           const summary = result ? stopSummary(result) : null;
           const entering = enteringId === scene.id;
           return (
@@ -733,12 +817,12 @@ export default function ScenarioWorkspaceView({ onBack }: { onBack: () => void }
                 <ol className="scenario-results" aria-label={`${scene.name} 进入结果`}>
                   {result.items.map((item, index) => {
                     const progress = item.kind === "snapshot" || item.kind === "workflow"
-                      ? progressByItem[scenarioItemProgressKey(item.kind, item.label)]
+                      ? progressByItem[scenarioAsyncProgressKey(item, result.runId)]
                       : undefined;
                     const shown = itemPresentation(item, progress, result.cancelled === true);
                     return (
                       <li className={`scenario-result tone-${shown.status}`} key={`${item.kind}-${index}`}>
-                        <span className="scenario-result-name">{item.kind} · {item.label}</span>
+                        <span className="scenario-result-name">{kindLabel(item.kind)} · {item.label}</span>
                         <span className="scenario-result-state">{shown.label}</span>
                         {shown.detail ? <span className="scenario-result-detail">{shown.detail}</span> : null}
                       </li>
