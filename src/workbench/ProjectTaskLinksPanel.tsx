@@ -10,7 +10,9 @@ import type { WorkspaceTaskLink } from "../lib/contracts/models";
 import type {
   TaskPickerState,
   TaskPickerStatus,
+  WorkspaceLoadStatus,
 } from "../workspace/useWorkspaceProjectContext";
+import { WorkspaceState } from "../components/ui";
 import { formatTaskDay, taskPriorityLabel } from "./projectPanelText";
 import "./ProjectTaskLinksPanel.css";
 
@@ -18,23 +20,34 @@ export interface ProjectTaskLinksPanelProps {
   links: WorkspaceTaskLink[];
   /** 可关联任务选择器（父级持有查询窗口，保证切页/切项目时统一取消）。 */
   picker: TaskPickerState;
+  /** 项目上下文读取状态：失败且无缓存时显示错误态，不显示 0 计数。 */
+  status?: WorkspaceLoadStatus;
+  error?: string | null;
   archived: boolean;
   /** 「开发事项 / 写作 / 游戏制作…」等本类型的领域名词。 */
   subjectLabel: string;
   onAddLink: (taskId: string) => Promise<void> | void;
   onRemoveLink: (taskId: string) => Promise<void> | void;
+  /** 重新读取项目上下文（已关联任务读取失败时的重试入口）。 */
+  onRetry?: () => void;
 }
 
 export default function ProjectTaskLinksPanel({
   links,
   picker,
+  status,
+  error,
   archived,
   subjectLabel,
   onAddLink,
   onRemoveLink,
+  onRetry,
 }: ProjectTaskLinksPanelProps) {
   const [linkQuery, setLinkQuery] = useState("");
   const [linkStatusFilter, setLinkStatusFilter] = useState<TaskPickerStatus>("all");
+
+  /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
+  const linkLoadFailed = status === "error" && links.length === 0;
 
   const filteredLinkedTasks = useMemo(() => {
     const query = linkQuery.trim().toLowerCase();
@@ -66,11 +79,11 @@ export default function ProjectTaskLinksPanel({
               <span className="ws-links-stat-icon" aria-hidden="true"><Link2 size={16} /></span>
               <div className="ws-links-stat-copy">
                 <span>已关联任务</span>
-                <strong>{links.length}</strong>
+                <strong>{linkLoadFailed ? "—" : links.length}</strong>
               </div>
               <div className="ws-links-stat-split">
-                <span>待办 {linkedStatusCounts.pending}</span>
-                <span>已完成 {linkedStatusCounts.completed}</span>
+                <span>待办 {linkLoadFailed ? "—" : linkedStatusCounts.pending}</span>
+                <span>已完成 {linkLoadFailed ? "—" : linkedStatusCounts.completed}</span>
               </div>
             </div>
             <div className="ws-links-stat">
@@ -88,7 +101,9 @@ export default function ProjectTaskLinksPanel({
               <div className="ws-task-card-title">
                 <h3>已关联任务</h3>
                 <span className="ws-meta">
-                  已关联 {links.length} 项：待办 {linkedStatusCounts.pending} / 已完成 {linkedStatusCounts.completed}
+                  {linkLoadFailed
+                    ? "已关联任务读取失败"
+                    : `已关联 ${links.length} 项：待办 ${linkedStatusCounts.pending} / 已完成 ${linkedStatusCounts.completed}`}
                 </span>
               </div>
               <div className="ws-task-toolbar">
@@ -103,7 +118,13 @@ export default function ProjectTaskLinksPanel({
                       onClick={() => setLinkStatusFilter(status)}
                     >
                       {status === "all" ? "全部" : status === "pending" ? "待办" : "已完成"}
-                      <span>{status === "all" ? linkedStatusCounts.all : linkedStatusCounts[status]}</span>
+                      <span>
+                        {linkLoadFailed
+                          ? "—"
+                          : status === "all"
+                            ? linkedStatusCounts.all
+                            : linkedStatusCounts[status]}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -156,12 +177,33 @@ export default function ProjectTaskLinksPanel({
                   </span>
                 </div>
               ))}
-              {links.length === 0 && (
+              {status === "loading" && links.length === 0 && (
+                <div className="ws-empty">
+                  <Loader2 size={12} className="ws-spin" /> 正在加载已关联任务…
+                </div>
+              )}
+              {linkLoadFailed && (
+                <WorkspaceState
+                  kind="error"
+                  density="inline"
+                  title="已关联任务读取失败"
+                  hint={error ?? "未能读取任务关联数据，请重试。"}
+                  action={
+                    onRetry ? (
+                      <button type="button" className="ws-btn" onClick={onRetry}>
+                        重试
+                      </button>
+                    ) : undefined
+                  }
+                  testId="workspace-links-error"
+                />
+              )}
+              {!linkLoadFailed && status !== "loading" && links.length === 0 && (
                 <div className="ws-empty">
                   还没有关联任务。可在下方「可关联任务」中搜索并建立关联；原任务不会被复制或移动。
                 </div>
               )}
-              {links.length > 0 && filteredLinkedTasks.length === 0 && (
+              {!linkLoadFailed && links.length > 0 && filteredLinkedTasks.length === 0 && (
                 <div className="ws-empty">没有符合当前搜索 / 状态筛选的已关联任务。</div>
               )}
             </div>

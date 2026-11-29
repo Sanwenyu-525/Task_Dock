@@ -8,7 +8,7 @@
 //! 版本 = 当前正文的不可变历史副本，不参与编辑；恢复前自动保留当前正文，哈希不符拒绝覆盖。
 //! 归档项目只读；快照、恢复等写入口在归档态置灰并说明原因。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronRight,
@@ -120,43 +120,68 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
 
   const mountedRef = useRef(true);
   const seqRef = useRef(0);
+  /** 首屏（章节 / 卷 / 审校快照）请求代次：重试时只接受最新一次结果。 */
+  const initialSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       seqRef.current += 1;
+      initialSeqRef.current += 1;
     };
   }, []);
 
-  // 首屏并行拉取章节、卷与审校快照；不遍历章节正文。
-  useEffect(() => {
-    let cancelled = false;
-    setLoadError(null);
-    Promise.all([
-      novelChapterList(projectId),
-      novelVolumeList(projectId),
-      novelReviewSnapshot(projectId),
-    ])
-      .then(([chapterResult, volumeResult, reviewResult]) => {
-        if (cancelled || !mountedRef.current) return;
-        setChapters(chapterResult.chapters);
-        setVolumes(volumeResult.volumes.map((volume) => ({ id: volume.id, title: volume.title })));
-        setSnapshot(reviewResult);
-        setChapterId((current) => {
-          if (current && chapterResult.chapters.some((chapter) => chapter.id === current)) {
-            return current;
-          }
-          return chapterResult.chapters[0]?.id ?? "";
-        });
-      })
-      .catch((error) => {
-        if (!cancelled && mountedRef.current) setLoadError(errorText(error));
+  /**
+   * 首屏并行拉取章节、卷与审校快照；不遍历章节正文。
+   *
+   * 错误页的重试必须复用这一整套加载：只重试 `loadVersions` 时 chapterId 仍为空，
+   * 会直接 return，用户永远走不出错误页。
+   */
+  const loadInitial = useCallback(async () => {
+    const seq = ++initialSeqRef.current;
+    try {
+      const [chapterResult, volumeResult, reviewResult] = await Promise.all([
+        novelChapterList(projectId),
+        novelVolumeList(projectId),
+        novelReviewSnapshot(projectId),
+      ]);
+      if (!mountedRef.current || seq !== initialSeqRef.current) return;
+      setChapters(chapterResult.chapters);
+      setVolumes(volumeResult.volumes.map((volume) => ({ id: volume.id, title: volume.title })));
+      setSnapshot(reviewResult);
+      setChapterId((current) => {
+        if (current && chapterResult.chapters.some((chapter) => chapter.id === current)) {
+          return current;
+        }
+        return chapterResult.chapters[0]?.id ?? "";
       });
-    return () => {
-      cancelled = true;
-    };
+      // 成功后才清除错误：重试期间保留错误页与重试入口，不闪成假空态。
+      setLoadError(null);
+    } catch (error) {
+      if (!mountedRef.current || seq !== initialSeqRef.current) return;
+      setLoadError(errorText(error));
+    }
   }, [projectId]);
+
+  // 项目变化：旧项目的章节、快照与版本选择不得留在新项目页。
+  useEffect(() => {
+    // 作废上一个项目仍在途的首屏请求。
+    initialSeqRef.current += 1;
+    setChapters([]);
+    setVolumes([]);
+    setSnapshot(null);
+    setChapterId("");
+    setList(null);
+    setSelectedId(null);
+    setCompareId(null);
+    setDiff(null);
+    setLoadError(null);
+  }, [projectId]);
+
+  useEffect(() => {
+    void loadInitial();
+  }, [loadInitial]);
 
   async function loadVersions(chapter: string, keepId: string | null = null) {
     if (!chapter) {
@@ -166,11 +191,11 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
       return;
     }
     const seq = ++seqRef.current;
-    setLoadError(null);
     try {
       const result = await novelManuscriptRevisionList(projectId, chapter);
       if (!mountedRef.current || seq !== seqRef.current) return;
       setList(result);
+      setLoadError(null);
       const exists = keepId && result.revisions.some((revision) => revision.id === keepId);
       setSelectedId(exists ? keepId : (result.revisions[0]?.id ?? null));
     } catch (error) {
@@ -314,7 +339,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
   if (loadError && !chapters.length) {
     return (
       <div className="novel-rev-shell">
-        <LoadError message={loadError} onRetry={() => void loadVersions(chapterId)} />
+        <LoadError message={loadError} onRetry={() => void loadInitial()} />
       </div>
     );
   }
@@ -325,6 +350,10 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
   return (
     <div className="novel-rev-shell">
       {archived && <ArchivedBanner />}
+      {/* 章节已加载但版本列表读取失败：不能渲染成「还没有历史快照」的空态。 */}
+      {loadError && chapters.length > 0 && (
+        <LoadError message={loadError} onRetry={() => void loadVersions(chapterId)} />
+      )}
 
       <header className="novel-rev-head">
         <div className="novel-rev-title-group">
@@ -409,6 +438,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
               title="还没有可版本化的章节"
               hint="先在正文中创建章节并写入内容，再回来建立第一个快照。"
             />
+          ) : loadError ? (
+            // 版本列表读取失败：错误与重试已在上方横幅给出，这里不再显示「没有快照」。
+            null
           ) : !selected ? (
             <EmptyState
               title="还没有历史快照"

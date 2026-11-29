@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import Select from "../components/ui/Select";
+import { WorkspaceState } from "../components/ui";
 import type { WorkspaceItem, WorkspaceKind } from "../lib/contracts/models";
 import type { WorkspaceLoadStatus } from "../workspace/useWorkspaceProjectContext";
 import type { NovelOverviewStats } from "./creative/novel/types";
@@ -23,6 +24,8 @@ import { ITEM_STATUS_LABEL, formatWordCount } from "./projectPanelText";
 export interface GenericItemsPanelProps {
   items: WorkspaceItem[];
   status: WorkspaceLoadStatus;
+  /** 读取失败原因；status=error 且无缓存数据时显示错误态而不是空态。 */
+  error?: string | null;
   archived: boolean;
   kind: WorkspaceKind;
   /** 「写作事项 / 开发事项 / …」等由项目类型派生的名词。 */
@@ -36,6 +39,8 @@ export interface GenericItemsPanelProps {
   onCycleItemStatus: (item: WorkspaceItem) => Promise<void>;
   onRemoveItem: (item: WorkspaceItem) => Promise<void>;
   onOpenOverview: () => void;
+  /** 重新读取项目上下文（列表读取失败时的重试入口）。 */
+  onRetry?: () => void;
   novelStats: NovelOverviewStats | null;
   novelStatsLoading: boolean;
   novelStatsError: string | null;
@@ -45,6 +50,7 @@ export interface GenericItemsPanelProps {
 export default function GenericItemsPanel({
   items,
   status,
+  error,
   archived,
   kind,
   itemsNoun,
@@ -54,6 +60,7 @@ export default function GenericItemsPanel({
   onCycleItemStatus,
   onRemoveItem,
   onOpenOverview,
+  onRetry,
   novelStats,
   novelStatsLoading,
   novelStatsError,
@@ -64,6 +71,9 @@ export default function GenericItemsPanel({
   const [itemStatusFilter, setItemStatusFilter] = useState("all");
   const [itemStageFilter, setItemStageFilter] = useState("all");
   const [itemQuery, setItemQuery] = useState("");
+
+  /** 读取失败且没有缓存数据：不能把「0 项」或空态当成真实结果。 */
+  const loadFailed = status === "error" && items.length === 0;
 
   /** 阶段筛选候选只来自当前项目真实存在的阶段，不造预设阶段。 */
   const itemStageOptions = useMemo(() => {
@@ -195,7 +205,9 @@ export default function GenericItemsPanel({
               <header className="ws-items-board-head">
                 <div className="ws-items-board-title">
                   <h3>{itemsNoun}</h3>
-                  <span className="ws-badge ws-badge-soft">共 {items.length} 项</span>
+                  <span className="ws-badge ws-badge-soft">
+                    {loadFailed ? "读取失败" : `共 ${items.length} 项`}
+                  </span>
                 </div>
                 <div className="ws-items-filters">
                   <Select
@@ -287,10 +299,26 @@ export default function GenericItemsPanel({
                   </section>
                 ))}
                 {status === "loading" && <div className="ws-empty">正在加载事项…</div>}
-                {status !== "loading" && items.length === 0 && (
+                {loadFailed && (
+                  <WorkspaceState
+                    kind="error"
+                    density="inline"
+                    title={`${itemsNoun}读取失败`}
+                    hint={error ?? "未能读取事项数据，请重试。"}
+                    action={
+                      onRetry ? (
+                        <button type="button" className="ws-btn" onClick={onRetry}>
+                          <RefreshCw size={11} /> 重试
+                        </button>
+                      ) : undefined
+                    }
+                    testId="workspace-items-error"
+                  />
+                )}
+                {!loadFailed && status !== "loading" && items.length === 0 && (
                   <div className="ws-empty">{emptyHint}</div>
                 )}
-                {status !== "loading" && items.length > 0 && itemGroups.length === 0 && (
+                {!loadFailed && status !== "loading" && items.length > 0 && itemGroups.length === 0 && (
                   <div className="ws-empty">没有符合当前筛选的事项。</div>
                 )}
               </div>
@@ -387,8 +415,19 @@ export default function GenericItemsPanel({
               <section className="ws-card ws-items-workload">
                 <header className="ws-card-head">
                   <h3>阶段工作量概览</h3>
-                  <span className="ws-badge ws-badge-soft">{itemMetrics.total} 项</span>
+                  <span className="ws-badge ws-badge-soft">
+                    {loadFailed ? "读取失败" : `${itemMetrics.total} 项`}
+                  </span>
                 </header>
+                {loadFailed ? (
+                  <WorkspaceState
+                    kind="error"
+                    density="inline"
+                    title="阶段统计暂不可用"
+                    hint={error ?? "事项读取失败，无法计算阶段工作量。"}
+                  />
+                ) : (
+                  <>
                 <div className="ws-items-donut-row">
                   <div
                     className="ws-items-donut"
@@ -425,18 +464,30 @@ export default function GenericItemsPanel({
                   })}
                   {itemAllGroups.length === 0 && <span className="ws-meta">还没有阶段数据。</span>}
                 </div>
+                  </>
+                )}
               </section>
 
               <section className="ws-card ws-items-focus">
                 <header className="ws-card-head">
                   <h3>待推进事项</h3>
                   <span className="ws-badge ws-badge-soft">
-                    {itemMetrics.active + itemMetrics.blocked + itemMetrics.todo} 项
+                    {loadFailed
+                      ? "—"
+                      : `${itemMetrics.active + itemMetrics.blocked + itemMetrics.todo} 项`}
                   </span>
                 </header>
                 <p className="ws-meta ws-items-focus-hint">按受阻 → 进行中 → 待办排序；只展示前 6 项。</p>
                 <div className="ws-items-focus-list">
-                  {(() => {
+                  {loadFailed ? (
+                    <WorkspaceState
+                      kind="error"
+                      density="inline"
+                      title="待推进事项不可用"
+                      hint={error ?? "事项读取失败，无法生成待推进列表。"}
+                    />
+                  ) : (
+                    (() => {
                     const openItems = items
                       .filter((item) => item.status === "blocked" || item.status === "doing" || item.status === "todo")
                       .sort((a, b) => {
@@ -460,7 +511,8 @@ export default function GenericItemsPanel({
                         </span>
                       </div>
                     ));
-                  })()}
+                    })()
+                  )}
                 </div>
               </section>
             </aside>

@@ -322,4 +322,20 @@ describe("ContinuityPanel", () => {
     expect(screen.queryByText(/通过率/)).toBeNull();
     expect(screen.queryByRole("button", { name: /一键应用/ })).toBeNull();
   });
+
+  it("首屏加载失败后重试重新拉取快照与章节，不整窗 reload", async () => {
+    api.novelContinuitySnapshot.mockRejectedValueOnce(new Error("快照读取失败"));
+    render(<ContinuityPanel {...props()} />);
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/快照读取失败/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+
+    // 局部重新加载：页面正常出现，数据源按当前项目重新请求。
+    expect(await screen.findByText("还没有检查结果")).toBeTruthy();
+    expect(api.novelContinuitySnapshot).toHaveBeenCalledTimes(2);
+    expect(api.novelChapterList).toHaveBeenCalledTimes(2);
+    expect(api.novelScenePlanningSnapshot).toHaveBeenCalledTimes(2);
+  });
 });

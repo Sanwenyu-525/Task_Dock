@@ -74,6 +74,11 @@ export function ProjectProgressPanel({
     const token = ++seqRef.current;
     setLoading(true);
     setLoadError(null);
+    // 切项目 / 重试先清空旧数据：失败时不能把上一个项目的统计留在新项目页。
+    setStats(null);
+    setChapters([]);
+    setSceneCount(0);
+    setGenre([]);
     try {
       const [statsResult, chapterResult, sceneResult] = await Promise.all([
         novelOverviewStats(projectId),
@@ -172,16 +177,14 @@ export function ProjectProgressPanel({
         <LoadError message={loadError} onRetry={() => void loadAll()} />
       ) : null}
 
-      {stats && !loadError ? (
+      {stats && !loadError && emptyProject ? (
+        <EmptyState
+          framed
+          title="还没有可汇总的项目进展"
+          hint="创建章节、场景并开始写作后，这里会汇总正文、章节与场景进度。"
+        />
+      ) : stats && !loadError ? (
         <>
-          {emptyProject ? (
-            <EmptyState
-              framed
-              title="还没有可汇总的项目进展"
-              hint="创建章节、场景并开始写作后，这里会汇总正文、章节与场景进度。"
-            />
-          ) : null}
-
           {/* ── Hero 作品卡 + 四张进度卡 ─────────────────────────────── */}
           <div className="novel-prog-top">
             <article className="novel-prog-hero" aria-label="作品概况">

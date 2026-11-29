@@ -2,11 +2,12 @@
 //!
 //! 诚实降级原则：
 //! - 作品名 / 类型 / 字数 / 目标字数 / 卷章目录与章节字数 / 版本快照 / 审校轮次
-//!   全部来自既有 IPC，不写示例数字；
+//!   全部来自既有 IPC，不写示例数字；辅助维度（题材 / 审校 / 版本）读取失败时
+//!   显示「读取失败」并提供局部重试，不落成空数组或 0；
 //! - 格式导出、批量导出、封面素材、发布与交付、版本「查看全部」等尚无接口的入口，
 //!   一律禁用并标注「未接入」，不渲染可点击的假按钮；
-//! - 章节正文在小说模块 IPC 层没有正文读取包装，预览区显示「暂未提供正文预览」，
-//!   不生成假段落；
+//! - 「正文预览 / 新建卷·章节」本身已有实现：跳转到正文模块（预览同时定位章节），
+//!   不在出版页伪造读取或保存命令；
 //! - 归档项目只读：保留归档横幅，所有写入口保持禁用。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -56,12 +57,14 @@ function completionRate(stats: NovelOverviewStats | null): number | null {
   return Math.min(100, Math.max(0, (stats.words / stats.targetWords) * 100));
 }
 
-type ReadyState = "done" | "open" | "pending";
+type ReadyState = "done" | "open" | "pending" | "error";
 
 const READY_STATE_META: Record<ReadyState, { label: string; cls: string }> = {
   done: { label: "已完成", cls: "is-done" },
   open: { label: "未完成", cls: "is-open" },
   pending: { label: "未接入", cls: "is-pending" },
+  // 辅助数据读取失败既不是「完成」也不是「未完成」：如实标注并给重试入口。
+  error: { label: "读取失败", cls: "is-pending" },
 };
 
 const FORMAT_OPTIONS = [
@@ -103,18 +106,32 @@ interface VolumeSummary {
   sortOrder: number;
 }
 
+export interface PublishOverviewPanelProps extends CreativeModuleProps {
+  /**
+   * 壳层注入：跳到正文模块并定位指定章节。
+   * 未注入时退回只切到正文模块，不假装已经定位。
+   */
+  openManuscriptChapter?: (chapterId: string | null) => void;
+}
+
 export function PublishOverviewPanel({
   projectId,
   projectName,
   archived,
-  onNotice,
-}: CreativeModuleProps) {
+  switchModule,
+  openManuscriptChapter,
+}: PublishOverviewPanelProps) {
   const [stats, setStats] = useState<NovelOverviewStats | null>(null);
   const [volumes, setVolumes] = useState<VolumeSummary[]>([]);
   const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
   const [genre, setGenre] = useState<string[]>([]);
+  const [genreError, setGenreError] = useState<string | null>(null);
+  const [genreLoading, setGenreLoading] = useState(false);
   const [reviewRounds, setReviewRounds] = useState(0);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<NovelManuscriptRevision[]>([]);
+  const [revisionError, setRevisionError] = useState<string | null>(null);
+  const [revisionLoading, setRevisionLoading] = useState(false);
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -122,19 +139,100 @@ export function PublishOverviewPanel({
 
   const mountedRef = useRef(true);
   const seqRef = useRef(0);
+  /** 版本列表请求代次：切章节时只接受当前章节的结果。 */
+  const revisionSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       seqRef.current += 1;
+      revisionSeqRef.current += 1;
     };
   }, []);
+
+  /**
+   * 辅助维度：题材。失败记录为「读取失败」而不是空数组，供局部重试。
+   * `token` 是主加载代次；切项目/重新加载后迟到的结果一律丢弃。
+   */
+  const loadGenre = useCallback(
+    async (token: number) => {
+      setGenreLoading(true);
+      setGenreError(null);
+      try {
+        const snapshot = await novelStoryPlanningSnapshot(projectId);
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setGenre(snapshot.brief?.genre ?? []);
+      } catch (error) {
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setGenreError(errorText(error));
+      } finally {
+        if (mountedRef.current && token === seqRef.current) setGenreLoading(false);
+      }
+    },
+    [projectId],
+  );
+
+  /** 辅助维度：审校轮次。失败不得显示成「0 轮审校 / 未完成」。 */
+  const loadReview = useCallback(
+    async (token: number) => {
+      setReviewError(null);
+      try {
+        const snapshot = await novelReviewSnapshot(projectId);
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setReviewRounds(snapshot.summary?.rounds ?? 0);
+      } catch (error) {
+        if (!mountedRef.current || token !== seqRef.current) return;
+        setReviewError(errorText(error));
+      }
+    },
+    [projectId],
+  );
+
+  /** 版本快照按选中章节读取；失败进入可见错误态并提供局部重试。 */
+  const loadRevisions = useCallback(
+    async (chapterId: string | null) => {
+      const seq = ++revisionSeqRef.current;
+      if (!chapterId) {
+        setRevisions([]);
+        setRevisionError(null);
+        setRevisionLoading(false);
+        return;
+      }
+      setRevisionLoading(true);
+      setRevisionError(null);
+      setRevisions([]);
+      try {
+        const result = await novelManuscriptRevisionList(projectId, chapterId);
+        if (!mountedRef.current || seq !== revisionSeqRef.current) return;
+        setRevisions(result.revisions ?? []);
+      } catch (error) {
+        if (!mountedRef.current || seq !== revisionSeqRef.current) return;
+        setRevisions([]);
+        setRevisionError(errorText(error));
+      } finally {
+        if (mountedRef.current && seq === revisionSeqRef.current) setRevisionLoading(false);
+      }
+    },
+    [projectId],
+  );
 
   const loadAll = useCallback(async () => {
     const token = ++seqRef.current;
     setLoading(true);
     setLoadError(null);
+    // 切项目 / 重试先清空旧数据：失败时不能把上一个项目的数据留在新项目页。
+    revisionSeqRef.current += 1;
+    setStats(null);
+    setVolumes([]);
+    setChapters([]);
+    setSelectedChapterId(null);
+    setGenre([]);
+    setGenreError(null);
+    setReviewRounds(0);
+    setReviewError(null);
+    setRevisions([]);
+    setRevisionError(null);
     try {
       const [statsResult, volumeResult, chapterResult] = await Promise.all([
         novelOverviewStats(projectId),
@@ -146,32 +244,16 @@ export function PublishOverviewPanel({
       setVolumes(volumeResult.volumes ?? []);
       setChapters(chapterResult.chapters ?? []);
 
-      // 次要维度：企划题材与审校轮次失败不阻断主信息展示。
-      void novelStoryPlanningSnapshot(projectId)
-        .then((snapshot) => {
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setGenre(snapshot.brief?.genre ?? []);
-        })
-        .catch(() => {
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setGenre([]);
-        });
-      void novelReviewSnapshot(projectId)
-        .then((snapshot) => {
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setReviewRounds(snapshot.summary?.rounds ?? 0);
-        })
-        .catch(() => {
-          if (!mountedRef.current || token !== seqRef.current) return;
-          setReviewRounds(0);
-        });
+      // 次要维度：企划题材与审校轮次失败不阻断主信息展示，但必须如实记录。
+      void loadGenre(token);
+      void loadReview(token);
     } catch (error) {
       if (!mountedRef.current || token !== seqRef.current) return;
       setLoadError(errorText(error));
     } finally {
       if (mountedRef.current && token === seqRef.current) setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, loadGenre, loadReview]);
 
   useEffect(() => {
     void loadAll();
@@ -189,27 +271,10 @@ export function PublishOverviewPanel({
     });
   }, [chapters, stats]);
 
-  // 版本快照按选中章节读取；失败给提示并置空，不假装有历史版本。
+  // 版本快照跟随选中章节；读取失败记录错误态，不假装「暂无版本快照」。
   useEffect(() => {
-    if (!selectedChapterId) {
-      setRevisions([]);
-      return;
-    }
-    let cancelled = false;
-    void novelManuscriptRevisionList(projectId, selectedChapterId)
-      .then((result) => {
-        if (cancelled) return;
-        setRevisions(result.revisions ?? []);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setRevisions([]);
-        onNotice("error", `版本快照读取失败：${errorText(error)}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, selectedChapterId, onNotice]);
+    void loadRevisions(selectedChapterId);
+  }, [selectedChapterId, loadRevisions]);
 
   const volumeMap = useMemo(() => {
     const map = new Map<string, VolumeSummary>();
@@ -244,7 +309,13 @@ export function PublishOverviewPanel({
   const rate = completionRate(stats);
   const genreLabel = genre.filter(Boolean).join(" / ");
 
-  const readiness: { key: string; label: string; state: ReadyState }[] = [
+  const readiness: {
+    key: string;
+    label: string;
+    state: ReadyState;
+    /** 辅助维度读取失败时的局部重试；主数据项没有。 */
+    retry?: () => void;
+  }[] = [
     { key: "info", label: "基础信息完善", state: "pending" },
     {
       key: "outline",
@@ -259,12 +330,14 @@ export function PublishOverviewPanel({
     {
       key: "snapshots",
       label: "存在版本快照",
-      state: revisions.length > 0 ? "done" : "open",
+      state: revisionError ? "error" : revisions.length > 0 ? "done" : "open",
+      retry: revisionError ? () => void loadRevisions(selectedChapterId) : undefined,
     },
     {
       key: "review",
       label: "已有审校轮次",
-      state: reviewRounds > 0 ? "done" : "open",
+      state: reviewError ? "error" : reviewRounds > 0 ? "done" : "open",
+      retry: reviewError ? () => void loadReview(seqRef.current) : undefined,
     },
     { key: "cover", label: "封面与素材准备", state: "pending" },
     { key: "preview", label: "排版与格式预览", state: "pending" },
@@ -276,6 +349,15 @@ export function PublishOverviewPanel({
     const next = selectedIndex + delta;
     if (next < 0 || next >= chapters.length) return;
     setSelectedChapterId(chapters[next].id);
+  }
+
+  /** 预览 / 新建都回到正文模块：出版页只做跳转，不复制正文读写实现。 */
+  function openInManuscript(chapterId: string | null) {
+    if (openManuscriptChapter) {
+      openManuscriptChapter(chapterId);
+      return;
+    }
+    void switchModule("manuscript");
   }
 
   const coverChar = projectName.trim().slice(0, 1) || "书";
@@ -320,7 +402,24 @@ export function PublishOverviewPanel({
                   </div>
                   <div className="novel-pub-field">
                     <dt className="novel-pub-field-label">作品类型</dt>
-                    <dd className="novel-pub-field-value">{genreLabel || "暂未提供"}</dd>
+                    <dd className="novel-pub-field-value">
+                      {genreError ? (
+                        <>
+                          读取失败{" "}
+                          <button
+                            type="button"
+                            className="novel-pub-link"
+                            onClick={() => void loadGenre(seqRef.current)}
+                          >
+                            重试
+                          </button>
+                        </>
+                      ) : genreLoading ? (
+                        "正在读取…"
+                      ) : (
+                        genreLabel || "暂未提供"
+                      )}
+                    </dd>
                   </div>
                   <div className="novel-pub-field">
                     <dt className="novel-pub-field-label">目标字数</dt>
@@ -363,6 +462,11 @@ export function PublishOverviewPanel({
                       <Icon size={15} className="novel-pub-ready-icon" aria-hidden="true" />
                       <span className="novel-pub-ready-label">{item.label}</span>
                       <span className="novel-pub-ready-state">{meta.label}</span>
+                      {item.retry && (
+                        <button type="button" className="novel-pub-link" onClick={item.retry}>
+                          重试
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -487,11 +591,15 @@ export function PublishOverviewPanel({
               <button
                 type="button"
                 className="novel-pub-add"
-                disabled
-                title="新建卷/章节尚未接入"
+                disabled={archived}
+                data-tip={
+                  archived
+                    ? "项目已归档，正文只读"
+                    : "打开正文模块，在章节列表中新建卷或章节"
+                }
+                onClick={() => openInManuscript(null)}
               >
-                <Plus size={14} aria-hidden="true" /> 新建卷 / 章节
-                <span className="novel-pub-tag">未接入</span>
+                <Plus size={14} aria-hidden="true" /> 前往正文新建卷 / 章节
               </button>
             </article>
           </div>
@@ -538,8 +646,17 @@ export function PublishOverviewPanel({
                     </p>
                     <EmptyState
                       framed
-                      title="暂未提供正文预览"
-                      hint="未接入章节正文读取接口，不展示占位段落。"
+                      title="正文预览请在正文工作台查看"
+                      hint="这里只汇总目录与字数；打开正文可直接定位到本章阅读和编辑。"
+                      action={
+                        <button
+                          type="button"
+                          className="novel-btn"
+                          onClick={() => openInManuscript(selectedChapter.id)}
+                        >
+                          <BookOpen size={13} /> 在正文中打开本章
+                        </button>
+                      }
                     />
                   </div>
                   <footer className="novel-pub-preview-footer">
@@ -618,7 +735,14 @@ export function PublishOverviewPanel({
                   查看全部 <span className="novel-pub-tag">未接入</span>
                 </button>
               </header>
-              {revisions.length === 0 ? (
+              {revisionError ? (
+                <LoadError
+                  message={`版本快照读取失败：${revisionError}`}
+                  onRetry={() => void loadRevisions(selectedChapterId)}
+                />
+              ) : revisionLoading ? (
+                <p className="novel-meta">正在读取版本快照…</p>
+              ) : revisions.length === 0 ? (
                 <EmptyState
                   framed
                   title="暂无版本快照"

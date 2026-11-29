@@ -3,7 +3,7 @@
  */
 //! 修订总览面板冒烟回归：章节树、本章问题计数与审校栏口径只来自真实快照。
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -169,5 +169,36 @@ describe("RevisionPanel 修订总览", () => {
 
     expect(await screen.findByText("审校问题（0）")).toBeTruthy();
     expect(screen.queryByText("灯的颜色不一致")).toBeNull();
+  });
+
+  it("首屏并行加载失败后，错误页重试重新执行完整首屏加载", async () => {
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节表读取失败"));
+    render(<RevisionPanel {...props()} />);
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/章节表读取失败/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+
+    // 重试必须重新拉取 chapters / volumes / review；旧实现只调 loadVersions("") 直接返回。
+    expect(await screen.findByRole("button", { name: "B 第一章" })).toBeTruthy();
+    expect(api.novelChapterList).toHaveBeenCalledTimes(2);
+    expect(api.novelVolumeList).toHaveBeenCalledTimes(2);
+    expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2);
+    expect(api.novelManuscriptRevisionList).toHaveBeenCalledWith("p1", "ch1");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("章节已加载但版本列表失败时显示错误与重试，不伪装成没有快照", async () => {
+    api.novelManuscriptRevisionList.mockRejectedValueOnce(new Error("版本表读取失败"));
+    render(<RevisionPanel {...props()} />);
+
+    await screen.findByRole("button", { name: "B 第一章" });
+    expect(await screen.findByText(/版本表读取失败/)).toBeTruthy();
+    expect(screen.queryByText("还没有历史快照")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(screen.getByText("还没有历史快照")).toBeTruthy());
+    expect(screen.queryByText(/版本表读取失败/)).toBeNull();
   });
 });

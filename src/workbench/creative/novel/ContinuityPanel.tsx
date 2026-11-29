@@ -9,7 +9,7 @@
 //! 关联资料 / 处理记录。原型中没有数据源的板块（通过项计数、潜在影响条目、
 //! 处理人、修复建议一键应用等）一律标注「暂未提供」，不编造证据或时间戳。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -468,49 +468,70 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const rulesInitializedRef = useRef(false);
+  /** 首屏/重试请求代次：只接受最新一次结果。 */
+  const loadSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      loadSeqRef.current += 1;
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  /**
+   * 首屏与错误重试共用完整加载（快照 + 章节 + 场景）。
+   *
+   * 重试只重新拉取数据，不整窗 `window.location.reload()`：项目切换、其他模块
+   * 状态与当前筛选 / 规则选择都留在原处；规则选择只在首次成功时初始化。
+   */
+  const loadAll = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setLoadError(null);
-    rulesInitializedRef.current = false;
-    Promise.all([
-      novelContinuitySnapshot(projectId),
-      novelChapterList(projectId),
-      novelScenePlanningSnapshot(projectId),
-    ])
-      .then(([nextSnapshot, chapterResult, sceneResult]) => {
-        if (cancelled || !mountedRef.current) return;
-        setSnapshot(nextSnapshot);
-        setChapters(chapterResult.chapters);
-        setScenes(sceneResult.scenes);
-        setScopeId((current) => {
-          if (current && chapterResult.chapters.some((chapter) => chapter.id === current)) {
-            return current;
-          }
-          return chapterResult.chapters[0]?.id ?? "";
-        });
+    try {
+      const [nextSnapshot, chapterResult, sceneResult] = await Promise.all([
+        novelContinuitySnapshot(projectId),
+        novelChapterList(projectId),
+        novelScenePlanningSnapshot(projectId),
+      ]);
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      setSnapshot(nextSnapshot);
+      setChapters(chapterResult.chapters);
+      setScenes(sceneResult.scenes);
+      setScopeId((current) => {
+        if (current && chapterResult.chapters.some((chapter) => chapter.id === current)) {
+          return current;
+        }
+        return chapterResult.chapters[0]?.id ?? "";
+      });
+      setSelectedId((current) =>
+        current && nextSnapshot.findings.some((finding) => finding.id === current)
+          ? current
+          : (nextSnapshot.findings[0]?.id ?? null),
+      );
+      if (!rulesInitializedRef.current) {
         setSelectedRules(nextSnapshot.rules.map((rule) => rule.id));
         rulesInitializedRef.current = true;
-        setSelectedId(nextSnapshot.findings[0]?.id ?? null);
-      })
-      .catch((error) => {
-        if (!cancelled && mountedRef.current) setLoadError(errorText(error));
-      })
-      .finally(() => {
-        if (!cancelled && mountedRef.current) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+      }
+    } catch (error) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      setLoadError(errorText(error));
+    } finally {
+      if (mountedRef.current && seq === loadSeqRef.current) setLoading(false);
+    }
   }, [projectId]);
+
+  useEffect(() => {
+    // 项目变化：先丢弃旧项目快照，避免失败时把旧数据留在新项目页。
+    setSnapshot(null);
+    setChapters([]);
+    setScenes([]);
+    setSelectedId(null);
+    setScopeId("");
+    rulesInitializedRef.current = false;
+    void loadAll();
+  }, [loadAll]);
 
   const filtered = useMemo(
     () => filterFindings(snapshot?.findings ?? [], filter),
@@ -612,7 +633,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
   if (loadError && !snapshot) {
     return (
       <section className="novel-review-shell novel-continuity novel-cnt-root">
-        <LoadError message={loadError} onRetry={() => window.location.reload()} />
+        <LoadError message={loadError} onRetry={() => void loadAll()} />
       </section>
     );
   }

@@ -172,7 +172,7 @@ describe("ProjectProgressPanel", () => {
     expect(sceneCard.querySelector(".novel-prog-rate")).toBeNull();
   });
 
-  it("空项目展示空态，不假造章节或场景", async () => {
+  it("空项目只展示空态，不渲染 0 值卡片与未接入区块", async () => {
     api.novelChapterList.mockResolvedValue({ chapters: [] });
     api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
     api.novelOverviewStats.mockResolvedValue({
@@ -187,6 +187,16 @@ describe("ProjectProgressPanel", () => {
 
     expect(await screen.findByText("还没有可汇总的项目进展")).toBeTruthy();
     expect(screen.queryByText("开学的风")).toBeNull();
+    // 空项目不再同时铺一整套 0 数据卡与「未接入」块。
+    expect(screen.queryByRole("article", { name: "正文进度" })).toBeNull();
+    expect(screen.queryByRole("article", { name: "章节完成" })).toBeNull();
+    expect(screen.queryByRole("article", { name: "场景总数" })).toBeNull();
+    expect(screen.queryByRole("article", { name: "任务完成" })).toBeNull();
+    expect(screen.queryByText("项目阶段")).toBeNull();
+    expect(screen.queryByText("创作计划（甘特视图）")).toBeNull();
+    expect(screen.queryByText("写作统计")).toBeNull();
+    // 页头操作与空态以外不出现「未接入」块（页头按钮自身仍标注未接入）。
+    expect(screen.queryByRole("article", { name: "里程碑" })).toBeNull();
   });
 
   it("主数据读取失败时可见错误与重试，重试后重新加载", async () => {
@@ -232,5 +242,25 @@ describe("ProjectProgressPanel", () => {
     }
     // 原型示例百分比 68 / 71 / 64 / 73 / 75 不得作为派生结果出现。
     expect(body).not.toMatch(/\b(68|71|64|73|75)%/);
+  });
+});
+
+// ── 切项目不残留旧项目统计（P2）────────────────────────────────────────
+describe("ProjectProgressPanel 项目切换", () => {
+  it("新项目读取失败时展示错误，不把旧项目统计留在新项目页", async () => {
+    const view = render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findAllByText(/加时赛/);
+
+    api.novelOverviewStats.mockRejectedValueOnce(new Error("新项目读取失败"));
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+    view.rerender(
+      <ProjectProgressPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/新项目读取失败/)).toBeTruthy();
+    expect(screen.queryByText(/20,000/)).toBeNull();
+    expect(screen.queryByText(/加时赛/)).toBeNull();
+    expect(screen.queryByRole("article", { name: "正文进度" })).toBeNull();
   });
 });
