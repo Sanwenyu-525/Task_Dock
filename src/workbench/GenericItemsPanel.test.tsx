@@ -4,7 +4,7 @@
 //! 通用事项页的读取失败态：失败不能渲染成「还没有事项 / 共 0 项」，
 //! 重试入口回到父级项目上下文；有缓存数据时刷新失败仍保留列表。
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import GenericItemsPanel from "./GenericItemsPanel";
@@ -73,12 +73,38 @@ describe("GenericItemsPanel 读取失败态", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("真实空数据仍显示空态与 0 计数，不误报错误", () => {
+  it("真实空数据仍显示完整空态与 0 计数，主操作聚焦标题输入", () => {
     render(<GenericItemsPanel {...props()} />);
 
     expect(screen.getByText("还没有开发事项。")).toBeTruthy();
+    expect(screen.getByTestId("workspace-items-empty")).toBeTruthy();
     expect(screen.getByText("共 0 项")).toBeTruthy();
     expect(screen.queryByTestId("workspace-items-error")).toBeNull();
+
+    const input = screen.getByLabelText("开发事项标题") as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: /添加第一条/ }));
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("状态芯片单击即触发切换回调，不复制系统任务数据", () => {
+    const onCycleItemStatus = vi.fn(async () => undefined);
+    render(<GenericItemsPanel {...props({ items: [item], onCycleItemStatus })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "切换「补全第二章」状态" }));
+    expect(onCycleItemStatus).toHaveBeenCalledWith(item);
+  });
+
+  it("筛选无结果时给出清除入口，清除后恢复真实列表", () => {
+    render(<GenericItemsPanel {...props({ items: [item] })} />);
+    const board = screen.getByLabelText("开发事项清单");
+
+    fireEvent.change(screen.getByLabelText("搜索事项"), { target: { value: "不存在的标题" } });
+    expect(screen.getByTestId("workspace-items-no-results")).toBeTruthy();
+    expect(within(board).queryByText("补全第二章")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.queryByTestId("workspace-items-no-results")).toBeNull();
+    expect(within(board).getByText("补全第二章")).toBeTruthy();
   });
 
   it("刷新失败但保留缓存数据时继续展示列表，不翻成空态", () => {

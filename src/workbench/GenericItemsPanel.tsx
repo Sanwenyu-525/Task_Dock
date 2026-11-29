@@ -4,7 +4,7 @@
 //! 从 ProjectWorkspacePanel 拆出：输入与筛选状态由本组件持有；写操作经 props 回到父级，
 //! 父级继续负责 IPC 代次保护、归档拦截与错误提示。颜色沿用项目语义 Token。
 
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   ClipboardList,
@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import EmptyState from "../components/ui/EmptyState";
 import Select from "../components/ui/Select";
 import { WorkspaceState } from "../components/ui";
 import type { WorkspaceItem, WorkspaceKind } from "../lib/contracts/models";
@@ -71,6 +72,17 @@ export default function GenericItemsPanel({
   const [itemStatusFilter, setItemStatusFilter] = useState("all");
   const [itemStageFilter, setItemStageFilter] = useState("all");
   const [itemQuery, setItemQuery] = useState("");
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  function clearFilters() {
+    setItemStatusFilter("all");
+    setItemStageFilter("all");
+    setItemQuery("");
+  }
+
+  function focusTitleInput() {
+    titleInputRef.current?.focus();
+  }
 
   /** 读取失败且没有缓存数据：不能把「0 项」或空态当成真实结果。 */
   const loadFailed = status === "error" && items.length === 0;
@@ -152,18 +164,19 @@ export default function GenericItemsPanel({
   return (
         <div className="ws-items-page">
           <section className="ws-items-quick" aria-label={`快速添加${itemsNoun}`}>
-            <span className="ws-items-quick-icon" aria-hidden="true">
-              <ClipboardList size={18} />
-            </span>
             <div className="ws-items-quick-head">
+              <span className="ws-items-quick-icon" aria-hidden="true">
+                <ClipboardList size={16} />
+              </span>
               <strong>快速添加{itemsNoun}</strong>
-              <span className="ws-meta">按阶段归组，点击状态可切换</span>
+              <span className="ws-meta">按阶段归组，点击状态可依次切换</span>
             </div>
             <div className="ws-items-quick-form">
               <input
+                ref={titleInputRef}
                 className="ws-input ws-items-title"
-                placeholder="输入事项标题"
-                aria-label="事项标题"
+                placeholder={`输入${itemsNoun}标题`}
+                aria-label={`${itemsNoun}标题`}
                 value={newItemTitle}
                 onChange={(e) => setNewItemTitle(e.target.value)}
                 disabled={archived}
@@ -193,7 +206,7 @@ export default function GenericItemsPanel({
                 className="ws-btn ws-btn-primary ws-items-add"
                 onClick={() => void submit()}
                 disabled={archived || !newItemTitle.trim()}
-                data-tip={archived ? "项目已归档，恢复后可新增事项" : undefined}
+                data-tip={archived ? "项目已归档，恢复后可新增事项" : "添加事项（Enter 也可提交）"}
               >
                 <Plus size={12} /> 添加
               </button>
@@ -243,13 +256,15 @@ export default function GenericItemsPanel({
               </header>
 
               <div className="ws-items-table" role="list">
-                <div className="ws-items-table-head" aria-hidden="true">
-                  <span className="ws-items-col-title">事项</span>
-                  <span className="ws-items-col-stage">阶段</span>
-                  <span className="ws-items-col-status">状态</span>
-                  <span className="ws-items-col-date">更新</span>
-                  <span className="ws-items-col-action">操作</span>
-                </div>
+                {itemGroups.length > 0 && (
+                  <div className="ws-items-table-head" aria-hidden="true">
+                    <span className="ws-items-col-title">事项</span>
+                    <span className="ws-items-col-stage">阶段</span>
+                    <span className="ws-items-col-status">状态</span>
+                    <span className="ws-items-col-date">更新</span>
+                    <span className="ws-items-col-action">操作</span>
+                  </div>
+                )}
                 {itemGroups.map((group) => (
                   <section className="ws-items-group" key={group.stage} aria-label={`${group.stage}阶段`}>
                     <div className="ws-items-group-head">
@@ -273,7 +288,11 @@ export default function GenericItemsPanel({
                             data-status={it.status}
                             onClick={() => void onCycleItemStatus(it)}
                             disabled={archived}
-                            data-tip={archived ? "项目已归档，恢复后可切换状态" : "点击切换状态"}
+                            data-tip={
+                              archived
+                                ? "项目已归档，恢复后可切换状态"
+                                : "点击切换状态：待办 → 进行中 → 受阻 → 完成 → 归档"
+                            }
                             aria-label={`切换「${it.title}」状态`}
                           >
                             {ITEM_STATUS_LABEL[it.status] ?? it.status}
@@ -298,11 +317,12 @@ export default function GenericItemsPanel({
                     ))}
                   </section>
                 ))}
-                {status === "loading" && <div className="ws-empty">正在加载事项…</div>}
+                {status === "loading" && items.length === 0 && (
+                  <WorkspaceState kind="loading" density="inline" title="正在加载事项…" />
+                )}
                 {loadFailed && (
                   <WorkspaceState
                     kind="error"
-                    density="inline"
                     title={`${itemsNoun}读取失败`}
                     hint={error ?? "未能读取事项数据，请重试。"}
                     action={
@@ -316,10 +336,33 @@ export default function GenericItemsPanel({
                   />
                 )}
                 {!loadFailed && status !== "loading" && items.length === 0 && (
-                  <div className="ws-empty">{emptyHint}</div>
+                  <EmptyState
+                    size="sm"
+                    framed
+                    title="从第一条开始"
+                    hint={emptyHint}
+                    action={
+                      archived ? undefined : (
+                        <button type="button" className="ws-btn ws-btn-primary" onClick={focusTitleInput}>
+                          <Plus size={12} aria-hidden="true" /> 添加第一条
+                        </button>
+                      )
+                    }
+                    testId="workspace-items-empty"
+                  />
                 )}
                 {!loadFailed && status !== "loading" && items.length > 0 && itemGroups.length === 0 && (
-                  <div className="ws-empty">没有符合当前筛选的事项。</div>
+                  <WorkspaceState
+                    kind="no-results"
+                    title="没有符合当前筛选的事项"
+                    hint="调整关键词、状态或阶段筛选后再试。"
+                    action={
+                      <button type="button" className="ws-btn" onClick={clearFilters}>
+                        清除筛选
+                      </button>
+                    }
+                    testId="workspace-items-no-results"
+                  />
                 )}
               </div>
             </section>
