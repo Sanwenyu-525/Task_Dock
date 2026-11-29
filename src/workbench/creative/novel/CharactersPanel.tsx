@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
+import { useModuleGuard } from "../../../lib/moduleGuard";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -44,6 +45,39 @@ const EMPTY_DRAFT: CharacterDraft = {
   tags: [],
 };
 
+/** 人物实体 → 表单草稿：选中、保存后回填与放弃修改共用同一份映射。 */
+function characterToDraft(character: NovelCharacter): CharacterDraft {
+  return {
+    name: character.name,
+    aliases: character.aliases,
+    intro: character.intro,
+    appearance: character.appearance,
+    background: character.background,
+    motivation: character.motivation,
+    faction: character.faction,
+    status: character.status,
+    notes: character.notes,
+    tags: character.tags,
+  };
+}
+
+/** 表单是否与已加载值不同：用于模块级未保存离开守卫。 */
+function sameCharacterDraft(a: CharacterDraft, b: CharacterDraft): boolean {
+  return (
+    a.name === b.name &&
+    a.aliases === b.aliases &&
+    a.intro === b.intro &&
+    a.appearance === b.appearance &&
+    a.background === b.background &&
+    a.motivation === b.motivation &&
+    a.faction === b.faction &&
+    a.status === b.status &&
+    a.notes === b.notes &&
+    a.tags.length === b.tags.length &&
+    a.tags.every((tag, index) => tag === b.tags[index])
+  );
+}
+
 const STATUS_OPTIONS: SelectOption<CharacterStatus>[] = (
   Object.keys(CHARACTER_STATUS_LABELS) as CharacterStatus[]
 ).map((value) => ({ value, label: CHARACTER_STATUS_LABELS[value] }));
@@ -69,11 +103,14 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<CharacterDraft>(EMPTY_DRAFT);
+  /** 进入编辑/新建时的基线草稿：脏判定与放弃修改都以它为事实源。 */
+  const [baseDraft, setBaseDraft] = useState<CharacterDraft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
 
   const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
+  const [relationError, setRelationError] = useState<string | null>(null);
   const [entityRefs, setEntityRefs] = useState<NovelEntityRef[]>([]);
   const [relationTarget, setRelationTarget] = useState<string | "">("");
   const [relationType, setRelationType] = useState<RelationType>("friend");
@@ -113,10 +150,12 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     moreSeqRef.current += 1;
     setCharacters([]);
     setRelations([]);
+    setRelationError(null);
     setEntityRefs([]);
     setSelectedId(null);
     setCreating(false);
     setDraft(EMPTY_DRAFT);
+    setBaseDraft(EMPTY_DRAFT);
     setLoadError(null);
     setSaveError(null);
     setDeleteArmed(false);
@@ -193,13 +232,18 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const loadRelations = useCallback(
     async (characterId: string) => {
       const token = ++relationListSeqRef.current;
+      setRelationError(null);
       try {
         const result = await novelCharacterRelationList(projectId, characterId);
         if (!mountedRef.current || token !== relationListSeqRef.current) return;
         setRelations(result.relations ?? []);
+        setRelationError(null);
       } catch (error) {
         if (!mountedRef.current || token !== relationListSeqRef.current) return;
-        onNotice("error", `关系读取失败：${errorText(error)}`);
+        const message = errorText(error);
+        // 保留已加载关系，错误单独展示并可重试；不把失败伪装成「0 条关系」。
+        setRelationError(message);
+        onNotice("error", `关系读取失败：${message}`);
       }
     },
     [projectId, onNotice],
@@ -220,20 +264,11 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   function selectCharacter(character: NovelCharacter) {
     setCreating(false);
     setSelectedId(character.id);
-    setDraft({
-      name: character.name,
-      aliases: character.aliases,
-      intro: character.intro,
-      appearance: character.appearance,
-      background: character.background,
-      motivation: character.motivation,
-      faction: character.faction,
-      status: character.status,
-      notes: character.notes,
-      tags: character.tags,
-    });
+    setDraft(characterToDraft(character));
+    setBaseDraft(characterToDraft(character));
     setSaveError(null);
     setDeleteArmed(false);
+    setRelationError(null);
     setEntityRefs([]);
     void loadRelations(character.id);
   }
@@ -242,7 +277,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setSelectedId(null);
     setCreating(openForCreate);
     setDraft(EMPTY_DRAFT);
+    setBaseDraft(EMPTY_DRAFT);
     setRelations([]);
+    setRelationError(null);
     setEntityRefs([]);
     setSaveError(null);
     setDeleteArmed(false);
@@ -256,6 +293,29 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
   // 已选中/正在新建时不依赖列表里是否还能找到该条：搜索过滤掉当前编辑项不应关闭表单。
   const editorOpen = creating || selectedId !== null;
+
+  /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
+  const characterDirty = editorOpen && !sameCharacterDraft(draft, baseDraft);
+
+  /**
+   * 用户明确放弃未保存修改：新建直接关闭编辑态；编辑恢复基线草稿（已加载人物）并保留档案。
+   * 由 `useModuleGuard` 在模块/项目切换确认后调用。
+   */
+  function discardCharacterEdits() {
+    setDraft(baseDraft);
+    setSaveError(null);
+    setDeleteArmed(false);
+    if (creating) {
+      resetDetail(false);
+    }
+  }
+
+  useModuleGuard({
+    id: `novel-characters:${projectId}`,
+    label: "人物档案编辑",
+    dirty: characterDirty,
+    discard: discardCharacterEdits,
+  });
 
   const selectedIndex = selectedId
     ? characters.findIndex((character) => character.id === selectedId)
@@ -421,14 +481,16 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <button
-                type="button"
-                className="novel-btn novel-new-btn"
-                disabled={archived}
-                onClick={startNew}
-              >
-                新建人物
-              </button>
+              {listState !== "empty" && (
+                <button
+                  type="button"
+                  className="novel-btn novel-new-btn"
+                  disabled={archived}
+                  onClick={startNew}
+                >
+                  新建人物
+                </button>
+              )}
             </div>
 
             {/* 06.1 状态表：无旧数据的首载失败 = alert + 重试；已有数据的后台刷新
@@ -461,7 +523,14 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 }
               />
             )}
-            {listState === "loading" && <p className="novel-muted">加载中…</p>}
+            {listState === "loading" && (
+              <WorkspaceState
+                kind="loading"
+                density="inline"
+                title="正在加载人物…"
+                hint="读取人物列表与总数。"
+              />
+            )}
 
             {listState === "ready" && (
             <ul className="novel-list">
@@ -516,17 +585,16 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               </div>
             )}
             {listState === "empty" && (
-              <div className="novel-empty-guide">
-                <p className="novel-empty-guide-title">还没有人物</p>
-                <p className="novel-empty-guide-hint">
-                  用上方「新建人物」创建第一条档案，记录姓名、阵营、动机与人物关系。
-                </p>
-              </div>
+              <WorkspaceState
+                kind="no-data"
+                density="inline"
+                title="列表为空"
+                hint="新建人物后会在这里按姓名、别名与标签检索。"
+              />
             )}
             {listState === "filtered" && (
-              <EmptyState
-                className="novel-empty-panel"
-                framed
+              <WorkspaceState
+                kind="no-results"
                 title="没有匹配的人物"
                 hint="换个关键词，或清空搜索查看全部人物。"
                 action={
@@ -544,20 +612,46 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
         {/*
           右侧只负责「当前人物详情」状态。集合为空 / 搜索无结果 / 列表失败
-          一律由左侧表达；这里用紧凑占位说明详情区用途，不复制空态卡片、
-          不提供创建按钮、不新增第二个 alert。
+          一律由左侧表达；初始未创建时给一次完整创建引导，其余情况用紧凑占位
+          说明详情区用途，不复制左侧错误 alert。
         */}
-        {!editorOpen && (
+        {!editorOpen && listState === "empty" && (
+          <EmptyState
+            className="cp-empty-create"
+            size="lg"
+            icon={<Users size={28} />}
+            title="还没有人物"
+            hint="创建第一条人物档案，记录姓名、阵营、动机与人物关系；保存后可关联出场章节。"
+            action={
+              <button
+                type="button"
+                className="novel-btn"
+                disabled={archived}
+                onClick={startNew}
+              >
+                新建人物
+              </button>
+            }
+          />
+        )}
+
+        {!editorOpen && listState !== "empty" && (
           <WorkspaceState
             kind="no-selection"
             className="cp-detail-placeholder"
             icon={<Users size={18} />}
-            title="人物档案"
+            title={
+              listState === "error"
+                ? "人物档案"
+                : listState === "loading"
+                  ? "正在加载人物…"
+                  : "选择一个人物"
+            }
             hint={
               listState === "error"
                 ? "列表读取失败，档案暂时无法打开；在左侧重试后可在此查看。"
-                : listState === "empty"
-                  ? "左侧还没有人物；新建后会在这里显示完整资料、关系与出场章节。"
+                : listState === "loading"
+                  ? "列表加载完成后，可从左侧选择人物查看资料、关系与出场章节。"
                   : listState === "filtered"
                     ? "当前搜索没有匹配人物；清空搜索后可从左侧选择查看档案。"
                     : "从左侧选择人物，查看资料、关系与出场章节。"
@@ -618,10 +712,10 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
             <div className={`cp-body${railOpen ? "" : " is-single"}`}>
               <div className="cp-main">
             <div className="novel-form novel-form--profile">
-              <div className="novel-profile-sections">
-                <div className="novel-profile-wide">
+              <div className="cp-profile-grid">
+                <div className="cp-span-2">
                   <FormSection
-                    title="基础资料"
+                    title="基础信息"
                     description="姓名、别名、状态与阵营用于列表检索与快速识别。"
                   >
                     <div className="novel-field-grid">
@@ -683,41 +777,48 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   </FormSection>
                 </div>
 
-                <FormSection
-                  title="人物设定"
-                  description="简介、成长背景、外貌性格与动机；同一张设定卡内的连续叙述资料。"
-                >
+                <div className="cp-span-2">
+                  <FormSection
+                    title="性格与背景"
+                    description="一句话简介、外貌性格与成长背景；长文本按可读行宽排列。"
+                  >
+                    <div className="cp-field-stack">
+                      <Field label="简介" htmlFor="novel-char-intro">
+                        <textarea
+                          id="novel-char-intro"
+                          className="novel-textarea"
+                          disabled={archived || saving}
+                          rows={3}
+                          value={draft.intro}
+                          onChange={(event) => setDraft({ ...draft, intro: event.target.value })}
+                        />
+                      </Field>
+                      <Field label="外貌与性格" htmlFor="novel-char-appearance">
+                        <textarea
+                          id="novel-char-appearance"
+                          className="novel-textarea"
+                          disabled={archived || saving}
+                          rows={3}
+                          value={draft.appearance}
+                          onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
+                        />
+                      </Field>
+                      <Field label="背景经历" htmlFor="novel-char-background">
+                        <textarea
+                          id="novel-char-background"
+                          className="novel-textarea"
+                          disabled={archived || saving}
+                          rows={4}
+                          value={draft.background}
+                          onChange={(event) => setDraft({ ...draft, background: event.target.value })}
+                        />
+                      </Field>
+                    </div>
+                  </FormSection>
+                </div>
+
+                <FormSection title="目标与动机" description="当前目标、驱动与行动理由。">
                   <div className="cp-field-stack">
-                    <Field label="简介" htmlFor="novel-char-intro">
-                      <textarea
-                        id="novel-char-intro"
-                        className="novel-textarea"
-                        disabled={archived || saving}
-                        rows={3}
-                        value={draft.intro}
-                        onChange={(event) => setDraft({ ...draft, intro: event.target.value })}
-                      />
-                    </Field>
-                    <Field label="背景经历" htmlFor="novel-char-background">
-                      <textarea
-                        id="novel-char-background"
-                        className="novel-textarea"
-                        disabled={archived || saving}
-                        rows={4}
-                        value={draft.background}
-                        onChange={(event) => setDraft({ ...draft, background: event.target.value })}
-                      />
-                    </Field>
-                    <Field label="外貌与性格" htmlFor="novel-char-appearance">
-                      <textarea
-                        id="novel-char-appearance"
-                        className="novel-textarea"
-                        disabled={archived || saving}
-                        rows={3}
-                        value={draft.appearance}
-                        onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
-                      />
-                    </Field>
                     <Field label="目标与动机" htmlFor="novel-char-motivation">
                       <textarea
                         id="novel-char-motivation"
@@ -731,8 +832,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                   </div>
                 </FormSection>
 
-                <div className="novel-profile-wide">
-                  <FormSection title="备注" description="不属于以上分类的补充信息。">
+                <FormSection title="备注" description="不属于以上分类的补充信息。">
+                  <div className="cp-field-stack">
                     <Field label="备注" htmlFor="novel-char-notes">
                       <textarea
                         id="novel-char-notes"
@@ -743,8 +844,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                         onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
                       />
                     </Field>
-                  </FormSection>
-                </div>
+                  </div>
+                </FormSection>
               </div>
 
               {saveError && (
@@ -779,11 +880,33 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 <section className="novel-section" aria-label="人物关系">
               <header className="novel-section-head">
                 <h3 className="novel-section-title">人物关系</h3>
-                <span className="novel-count">{relations.length} 条</span>
+                <span className="novel-count">
+                  {relationError && relations.length === 0
+                    ? "暂未提供"
+                    : `${relations.length} 条`}
+                </span>
               </header>
-              {relations.length === 0 ? (
+              {relationError && (
+                <WorkspaceState
+                  kind="stale-error"
+                  density="inline"
+                  title="人物关系读取失败"
+                  hint={relationError}
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn-ghost"
+                      onClick={() => selectedId && void loadRelations(selectedId)}
+                    >
+                      重试
+                    </button>
+                  }
+                />
+              )}
+              {!relationError && relations.length === 0 && (
                 <p className="novel-empty-hint">还没有关系记录。可把当前人物与其他人物关联，关系会双向可查。</p>
-              ) : (
+              )}
+              {relations.length > 0 && (
                 <ul className="novel-ref-list">
                   {relations.map((relation) => (
                     <li key={relation.id} className="novel-ref-row">

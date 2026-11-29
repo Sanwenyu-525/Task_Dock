@@ -68,12 +68,42 @@
   background: transparent;
 }
 
-/* 「人物设定」卡内的连续字段：同卡分组、间距统一，避免四个同等卡片重复堆叠。 */
+/* 「性格与背景」等卡内的连续字段：同卡分组、间距统一，避免四张同等卡片重复堆叠。 */
 .characters-profile .cp-field-stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+/* 档案分组网格：基础信息 / 性格与背景占整行，目标动机 / 备注各占一列；
+   卡片高度随内容，不按同行最高项拉伸。 */
+.characters-profile .cp-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.characters-profile .cp-profile-grid > * {
+  min-width: 0;
+}
+
+.characters-profile .cp-profile-grid .novel-form-section {
+  height: auto;
+}
+
+.characters-profile .cp-span-2 {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* 初始未创建：右侧大空间给完整创建引导，不与左侧列表空态重复。 */
+.characters-profile .cp-empty-create {
+  width: 100%;
+  max-width: var(--layout-card-max);
+  margin: auto;
 }
 
 .characters-profile .cp-detail-card {
@@ -189,10 +219,52 @@
   white-space: nowrap;
 }
 
-/* ── 窄主区降级：右栏落到主区下方，单列排布 ────────────────────────── */
+/* ── 长文本与窄容器：不撑破布局，右栏落到主区下方 ──────────────────── */
+
+.characters-profile .cp-quote-text {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.characters-profile .novel-textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.characters-profile .novel-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 列表行：长姓名 / 长副信息单行省略，不把列表行撑出侧栏。 */
+.characters-profile .novel-row-name,
+.characters-profile .novel-row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 页面内容变窄时先收右栏，避免档案编辑区被关系栏压到不可用。 */
+@container ui-page (max-width: 1100px) {
+  .characters-profile .cp-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .characters-profile .cp-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @container workspace-split (max-width: 900px) {
   .characters-profile .cp-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .characters-profile .cp-profile-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

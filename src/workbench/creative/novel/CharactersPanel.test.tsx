@@ -4,7 +4,7 @@
 //! 小说人物模块（B2）前端测试：列表渲染、空状态五态、归档只读、保存失败可见。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { CharactersPanel } from "./CharactersPanel";
+import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelCharacter, NovelCharacterRelation } from "./types";
 
 /** 可控 Promise：精确控制 resolve/reject 时机，不依赖随机延时。 */
@@ -128,7 +129,7 @@ const ref = {
   createdAt: "2026-11-16T09:00:00+00:00",
 };
 
-/** 页面上的「创建类入口」：空态下必须只剩 toolbar 那一个。 */
+/** 页面上的「创建类入口」：空态下只保留一个主创建入口。 */
 function createEntries() {
   return screen.queryAllByRole("button", {
     name: /新建人物|创建第一个人物|新建人物档案/,
@@ -170,7 +171,7 @@ describe("CharactersPanel", () => {
     expect(screen.getAllByText("实际出场").length).toBeGreaterThan(0);
   });
 
-  it("集合为空时只有 toolbar 一个创建入口，右侧不放大卡片", async () => {
+  it("集合为空时只有一处创建入口，右侧给完整创建引导", async () => {
     api.novelCharacterList.mockResolvedValue({ characters: [] });
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 
@@ -220,7 +221,7 @@ describe("CharactersPanel", () => {
 
     await screen.findByText("林雷");
     // 右侧只说明详情区用途（人物档案），不复制左侧集合状态，也不提供创建入口。
-    expect(screen.getByText("人物档案")).toBeTruthy();
+    expect(screen.getByText("选择一个人物")).toBeTruthy();
     expect(createEntries()).toHaveLength(1);
   });
 
@@ -619,6 +620,30 @@ describe("CharactersPanel", () => {
     });
     expect(screen.queryByText(/0 人/)).toBeNull();
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("编辑表单脏时注册模块守卫；放弃后恢复已加载值，卸载后注销", async () => {
+    const { unmount } = render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("林雷");
+    screen.getByText("林雷").click();
+    await screen.findByDisplayValue("林雷");
+
+    // 未修改时守卫存在但不脏，模块切换可直接放行。
+    expect(dirtyModuleGuard()).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("姓名"), { target: { value: "林雷改" } });
+    const guard = dirtyModuleGuard();
+    expect(guard).not.toBeNull();
+    expect(guard?.label()).toBe("人物档案编辑");
+
+    // 用户明确放弃：恢复加载值，守卫重新变为可放行。
+    act(() => guard?.discard());
+    expect(screen.getByDisplayValue("林雷")).toBeTruthy();
+    expect(dirtyModuleGuard()).toBeNull();
+
+    // 卸载（模块切走）后注销，不残留全局守卫。
+    unmount();
+    expect(activeModuleGuard()).toBeNull();
   });
 
   it("加载更多失败时保留已加载列表并出现分页重试，重试成功后追加", async () => {
