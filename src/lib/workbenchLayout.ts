@@ -79,6 +79,7 @@ export const WORKBENCH_ROUTES = [
   "history",
   "roadmap",
   "capability",
+  "component-library",
   "settings",
   "help",
   "diagnostics",

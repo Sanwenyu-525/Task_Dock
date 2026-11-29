@@ -45,6 +45,7 @@ const WORKBENCH_ROUTE_FEATURES: Partial<Record<WorkbenchRoute, string>> = {
   history: "page:history",
   roadmap: "page:roadmap",
   capability: "page:capability",
+  "component-library": "page:component-library",
   settings: "page:settings",
   help: "page:help",
   diagnostics: "page:diagnostics",
@@ -219,6 +220,14 @@ export const FEATURE_DEFINITIONS = [
     load: () => import("../components/capability/CapabilityCenterPanel"),
     tier: "heavy",
     instance: "release",
+    preload: "hover",
+  },
+  {
+    id: "page:component-library",
+    label: "组件库",
+    load: () => import("../components/component-library/ComponentLibraryPanel"),
+    tier: "heavy",
+    instance: "keep",
     preload: "hover",
   },
   {

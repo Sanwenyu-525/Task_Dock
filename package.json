@@ -13,6 +13,7 @@
     "build:candidate": "node scripts/build-candidate.mjs",
     "verify:candidate": "node scripts/build-candidate.mjs verify",
     "typecheck": "tsc --noEmit",
+    "manifest:components": "node scripts/component-manifest.mjs",
     "pretauri": "node scripts/build-guard.mjs precheck",
     "tauri": "node scripts/dev-launch.mjs",
     "tauri:raw": "tauri",

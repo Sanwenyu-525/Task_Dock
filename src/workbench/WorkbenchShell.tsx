@@ -3203,6 +3203,15 @@ export default function WorkbenchShell() {
               {(Panel) => <Panel />}
             </RouteSlot>
 
+            <RouteSlot
+              label={t("nav.componentLibrary")}
+              id="component-library"
+              feature="page:component-library"
+              active={route === "component-library"}
+            >
+              {(Panel) => <Panel />}
+            </RouteSlot>
+
             <RouteSlot label={t("nav.help")} id="help" feature="page:help" active={route === "help"}>
               {(Panel) => <Panel />}
             </RouteSlot>

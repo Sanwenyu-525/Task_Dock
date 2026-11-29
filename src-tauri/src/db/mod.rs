@@ -2278,6 +2278,127 @@ CREATE INDEX idx_project_folders_project
     // 章节正文哈希（v116，2026-11-29）：正文自动保存冲突检测。
     // 只追加可空列，旧行保持 NULL（SQLite 无 SHA-256，读侧惰性计算）；不改 v58 既有列。
     crate::commands::project_workspace::MIGRATION_116,
+    // 组件库（v117，2026-11-29）：本地项目组件源、扫描索引、使用/依赖边与设计 Token。
+    // 纯新增表；源码仍是唯一事实源，索引不保存源码正文，删除源只清索引。
+    // 使用/依赖边先建表（P2/P4 才写入），避免后续迁移与并行会话抢版本号。
+    (
+        117,
+        r#"
+CREATE TABLE component_sources (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  source_kind TEXT NOT NULL
+    CHECK (source_kind IN ('builtin','local_project','storybook')),
+  scope TEXT NOT NULL CHECK (scope IN ('builtin','global','project')),
+  project_id TEXT,
+  root_path TEXT,
+  framework TEXT NOT NULL DEFAULT 'unknown',
+  scan_status TEXT NOT NULL DEFAULT 'idle'
+    CHECK (scan_status IN ('idle','queued','scanning','succeeded','partial','failed','cancelled')),
+  last_scan_id TEXT,
+  last_scan_at TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (scope <> 'project' OR project_id IS NOT NULL),
+  CHECK (source_kind <> 'builtin' OR root_path IS NULL)
+);
+CREATE UNIQUE INDEX idx_component_sources_root
+  ON component_sources(root_path) WHERE root_path IS NOT NULL;
+
+CREATE TABLE component_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES component_sources(id) ON DELETE CASCADE,
+  stable_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  export_name TEXT NOT NULL,
+  export_kind TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (export_kind IN ('default','named','reexport','unknown')),
+  relative_file_path TEXT NOT NULL,
+  line_start INTEGER,
+  line_end INTEGER,
+  category TEXT NOT NULL DEFAULT 'unknown',
+  category_origin TEXT NOT NULL DEFAULT 'detected'
+    CHECK (category_origin IN ('detected','configured','user')),
+  description TEXT NOT NULL DEFAULT '',
+  props_type_name TEXT,
+  props_json TEXT NOT NULL DEFAULT '[]',
+  parse_status TEXT NOT NULL DEFAULT 'unsupported'
+    CHECK (parse_status IN ('complete','partial','unsupported','failed')),
+  preview_mode TEXT NOT NULL DEFAULT 'metadata_only'
+    CHECK (preview_mode IN ('builtin','storybook','static','metadata_only')),
+  content_hash TEXT NOT NULL DEFAULT '',
+  missing INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_id, stable_key)
+);
+CREATE INDEX idx_component_entries_source_name
+  ON component_entries(source_id, name COLLATE NOCASE);
+CREATE INDEX idx_component_entries_source_category
+  ON component_entries(source_id, category);
+
+CREATE TABLE component_usage_edges (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES component_sources(id) ON DELETE CASCADE,
+  component_id TEXT NOT NULL REFERENCES component_entries(id) ON DELETE CASCADE,
+  consumer_path TEXT NOT NULL,
+  line INTEGER,
+  import_source TEXT NOT NULL DEFAULT '',
+  usage_kind TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (usage_kind IN ('jsx','createElement','unknown')),
+  content_hash TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX idx_component_usage_component
+  ON component_usage_edges(component_id, consumer_path);
+
+CREATE TABLE component_dependency_edges (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES component_sources(id) ON DELETE CASCADE,
+  from_component_id TEXT NOT NULL REFERENCES component_entries(id) ON DELETE CASCADE,
+  to_component_id TEXT,
+  target_module TEXT NOT NULL,
+  relation TEXT NOT NULL DEFAULT 'unknown'
+    CHECK (relation IN ('imports','composes','unknown')),
+  confidence TEXT NOT NULL DEFAULT 'low'
+    CHECK (confidence IN ('high','medium','low'))
+);
+CREATE INDEX idx_component_dependency_from
+  ON component_dependency_edges(from_component_id);
+
+CREATE TABLE component_tokens (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES component_sources(id) ON DELETE CASCADE,
+  token_name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'other'
+    CHECK (category IN ('color','typography','spacing','radius','shadow','motion','other')),
+  raw_value TEXT NOT NULL DEFAULT '',
+  theme_name TEXT,
+  relative_file_path TEXT NOT NULL,
+  line INTEGER,
+  content_hash TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_id, token_name, theme_name)
+);
+CREATE INDEX idx_component_tokens_source
+  ON component_tokens(source_id, category);
+
+CREATE TABLE component_scan_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  source_id TEXT NOT NULL REFERENCES component_sources(id) ON DELETE CASCADE,
+  status TEXT NOT NULL
+    CHECK (status IN ('queued','running','succeeded','partial','failed','cancelled')),
+  started_at TEXT,
+  finished_at TEXT,
+  files_seen INTEGER NOT NULL DEFAULT 0,
+  files_parsed INTEGER NOT NULL DEFAULT 0,
+  components_found INTEGER NOT NULL DEFAULT 0,
+  errors_text TEXT,
+  scanner_version TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX idx_component_scan_runs_source
+  ON component_scan_runs(source_id, started_at DESC);
+"#,
+    ),
 ];
 
 /// 历史测试数据的保守回填（幂等）。

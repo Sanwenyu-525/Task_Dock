@@ -1,0 +1,515 @@
+#!/usr/bin/env node
+// 组件库内置 Manifest 生成器（构建期 / 手动执行，只读源码）。
+//
+// 事实源：`src/components/ui/index.ts` 的导出语句 + 各组件模块的 Props 类型与默认值。
+// 生成物：`src/lib/componentLibrary/builtinManifest.generated.ts`。
+//
+// 设计约束：
+// - 只用 TypeScript 编译器 API 读 AST，不用正则猜 Props；
+// - 分类来自本文件的 CURATED_CATEGORY（人工维护），扫描器不得凭组件名推断；
+// - 不读取运行时代码、不执行任何用户脚本；
+// - `--check` 只比较生成物是否与当前源码同步，不写文件（供 CI / 测试使用）。
+//
+// 用法：
+//   node scripts/component-manifest.mjs            # 重新生成
+//   node scripts/component-manifest.mjs --check    # 漂移检查（退出码 1 表示需重生成）
+
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const UI_DIR = join(ROOT, "src/components/ui");
+const INDEX_PATH = join(UI_DIR, "index.ts");
+const TOKENS_PATH = join(ROOT, "src/styles-tokens.css");
+const THEMES_PATH = join(ROOT, "src/styles-themes.css");
+const OUT_PATH = join(ROOT, "src/lib/componentLibrary/builtinManifest.generated.ts");
+
+/**
+ * 人工分类（唯一来源，不由扫描器推断）。
+ * basic | composite | layout | navigation | feedback | business | unknown
+ */
+const CURATED_CATEGORY = {
+  Select: "basic",
+  Combobox: "basic",
+  NumberInput: "basic",
+  SearchField: "basic",
+  Checkbox: "basic",
+  Switch: "basic",
+  AgentIcon: "basic",
+  PointerClickIcon: "basic",
+  SplitButton: "composite",
+  DatePicker: "composite",
+  DateTimePicker: "composite",
+  Popover: "composite",
+  DropdownMenu: "composite",
+  Dialog: "composite",
+  ConfirmDialog: "composite",
+  CollapsibleSection: "composite",
+  Tooltip: "feedback",
+  StatusBadge: "feedback",
+  EmptyState: "feedback",
+  WorkspaceState: "feedback",
+  SectionTabs: "navigation",
+  SectionNavigation: "navigation",
+  PageHeader: "layout",
+  WorkspacePanel: "layout",
+  DataCard: "layout",
+};
+
+/** 允许出现在 Props Playground 的基础类型（其余只读展示）。 */
+const CONTROL_BY_TYPE = [
+  { test: (t) => t === "boolean", control: "switch" },
+  { test: (t) => t === "number", control: "number" },
+  { test: (t) => /^"[^"]*"(\s*\|\s*"[^"]*")+$/.test(t), control: "select" },
+  { test: (t) => t === "string", control: "text" },
+];
+
+function readSource(path) {
+  // 工作树可能是 CRLF（core.autocrlf），AST 与行级解析统一按 LF 处理。
+  return readFileSync(path, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+}
+
+function createSourceFile(path, text) {
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+}
+
+function jsDocText(node) {
+  const docs = ts.getJSDocCommentsAndTags(node).filter((d) => ts.isJSDoc(d));
+  if (!docs.length) return "";
+  const comment = docs[docs.length - 1].comment;
+  if (typeof comment === "string") return comment.trim();
+  if (Array.isArray(comment)) {
+    return comment.map((part) => (typeof part.text === "string" ? part.text : "")).join("").trim();
+  }
+  return "";
+}
+
+/** 文件头 `//!` 注释的第一句，作为组件缺省说明。 */
+function headerSummary(text) {
+  const lines = text.split("\n").slice(0, 30);
+  const buffer = [];
+  for (const line of lines) {
+    const match = line.match(/^\s*\/\/!\s?(.*)$/);
+    if (match) {
+      buffer.push(match[1].trim());
+      continue;
+    }
+    if (buffer.length && !line.trim().startsWith("//!")) break;
+  }
+  const joined = buffer
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .replace(/^可复用交互控件。?/, "")
+    .trim();
+  if (!joined) return "";
+  const firstSentence = joined.split(/(?<=[。；;])/)[0] ?? joined;
+  return firstSentence.slice(0, 90);
+}
+
+function unwrapTypeText(node) {
+  return node.getText().replace(/\s+/g, " ").trim();
+}
+
+/** 联合字面量 → 可选值；`"sm" | "md"` / `1 | 2`. */
+function unionValues(typeText) {
+  const parts = typeText.split("|").map((part) => part.trim());
+  if (parts.length < 2) return null;
+  const values = [];
+  for (const part of parts) {
+    if (/^"[^"]*"$/.test(part)) values.push(part.slice(1, -1));
+    else if (/^-?\d+(\.\d+)?$/.test(part)) values.push(part);
+    else return null;
+  }
+  return values;
+}
+
+function controlFor(typeText, values) {
+  if (values && values.length && values.length <= 8) return "select";
+  for (const rule of CONTROL_BY_TYPE) {
+    if (rule.test(typeText)) return rule.control;
+  }
+  return "readonly";
+}
+
+function collectDefaults(file) {
+  const defaults = new Map();
+  const visit = (node) => {
+    if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+      const param = node.parameters?.[0];
+      if (param && ts.isObjectBindingPattern(param.name)) {
+        for (const element of param.name.elements) {
+          if (!element.initializer) continue;
+          const key = element.propertyName ?? element.name;
+          if (ts.isIdentifier(key)) {
+            defaults.set(key.text, element.initializer.getText());
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return defaults;
+}
+
+function findPropsDeclaration(file, typeName) {
+  let found = null;
+  const visit = (node) => {
+    if (found) return;
+    if (
+      (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
+      node.name?.text === typeName &&
+      (node.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      found = node;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function parseProps(decl) {
+  if (!decl) return { props: [], parseStatus: "unsupported", extendsText: null };
+  const extendsTexts = [];
+  let members = [];
+  if (ts.isInterfaceDeclaration(decl)) {
+    for (const clause of decl.heritageClauses ?? []) {
+      for (const type of clause.types) extendsTexts.push(unwrapTypeText(type));
+    }
+    members = decl.members.filter((m) => ts.isPropertySignature(m));
+  } else if (decl.type && ts.isTypeLiteralNode(decl.type)) {
+    members = decl.type.members.filter((m) => ts.isPropertySignature(m));
+  } else {
+    // `type Props = OtherProps & { ... }`：只解析交叉类型里的字面量分支。
+    const parts = decl.type && ts.isIntersectionTypeNode(decl.type) ? decl.type.types : [];
+    const literal = parts.find((part) => ts.isTypeLiteralNode(part));
+    if (literal) members = literal.members.filter((m) => ts.isPropertySignature(m));
+    for (const part of parts) {
+      if (!ts.isTypeLiteralNode(part)) extendsTexts.push(unwrapTypeText(part));
+    }
+  }
+
+  const props = members.map((member) => {
+    const typeNode = member.type;
+    const typeText = typeNode ? unwrapTypeText(typeNode) : "unknown";
+    const values = unionValues(typeText);
+    return {
+      name: member.name.getText(),
+      type: typeText,
+      required: !member.questionToken,
+      description: jsDocText(member).split("\n")[0] ?? "",
+      values,
+      control: controlFor(typeText, values),
+    };
+  });
+  const known = props.every((prop) => prop.type !== "unknown" && prop.type !== "");
+  return {
+    props,
+    parseStatus: known ? "complete" : "partial",
+    extendsText: extendsTexts.length ? extendsTexts.join(" & ") : null,
+  };
+}
+
+/** 从 index.ts 读公开导出：组件 / Hook / 纯函数 / 类型。 */
+function readIndexExports() {
+  const text = readSource(INDEX_PATH);
+  const file = createSourceFile(INDEX_PATH, text);
+  const components = [];
+  const hooks = [];
+  const functions = [];
+  const types = [];
+
+  for (const statement of file.statements) {
+    if (!ts.isExportDeclaration(statement) || !statement.exportClause) continue;
+    if (!ts.isNamedExports(statement.exportClause)) continue;
+    const moduleSpecifier = statement.moduleSpecifier;
+    const modulePath =
+      moduleSpecifier && ts.isStringLiteral(moduleSpecifier) ? moduleSpecifier.text : null;
+    for (const element of statement.exportClause.elements) {
+      const exportedName = element.name.text;
+      const isType = statement.isTypeOnly || element.isTypeOnly;
+      if (isType) {
+        types.push(exportedName);
+        continue;
+      }
+      const localName = element.propertyName ? element.propertyName.text : element.name.text;
+      const record = {
+        exportName: exportedName,
+        localName,
+        isDefault: localName === "default",
+        modulePath,
+      };
+      if (/^use[A-Z]/.test(exportedName)) hooks.push(record);
+      else if (/^[A-Z]/.test(exportedName)) components.push(record);
+      else functions.push(record);
+    }
+  }
+  return { components, hooks, functions, types };
+}
+
+function resolveModuleFile(modulePath) {
+  const base = join(UI_DIR, modulePath.replace(/^\.\//, ""));
+  for (const candidate of [`${base}.tsx`, `${base}.ts`, base]) {
+    try {
+      readFileSync(candidate);
+      return candidate;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
+}
+
+function buildComponents() {
+  const { components } = readIndexExports();
+  const result = [];
+
+  for (const entry of components) {
+    const filePath = entry.modulePath ? resolveModuleFile(entry.modulePath) : null;
+    if (!filePath) {
+      result.push({
+        id: entry.exportName,
+        name: entry.exportName,
+        exportName: entry.exportName,
+        exportKind: entry.isDefault ? "default" : "named",
+        modulePath: entry.modulePath ?? "",
+        category: CURATED_CATEGORY[entry.exportName] ?? "unknown",
+        description: "",
+        propsTypeName: null,
+        props: [],
+        propsExtends: null,
+        parseStatus: "unsupported",
+        hasJSDoc: false,
+      });
+      continue;
+    }
+    const text = readSource(filePath);
+    const file = createSourceFile(filePath, text);
+    const defaults = collectDefaults(file);
+
+    // Props 类型：优先同名 `XProps`；`ConfirmDialog` → `ConfirmDialogProps` 等。
+    const propsTypeName = `${entry.exportName}Props`;
+    const propsDecl = findPropsDeclaration(file, propsTypeName);
+    const { props, parseStatus, extendsText } = parseProps(propsDecl);
+
+    const withDefaults = props.map((prop) => ({
+      ...prop,
+      defaultValue: defaults.get(prop.name) ?? null,
+    }));
+
+    const exportNode = findExportedDeclaration(file, entry);
+    const jsdoc = jsDocText(exportNode ?? propsDecl ?? file).trim();
+    const description = jsdoc ? jsdoc.split("\n")[0].trim() : headerSummary(text);
+
+    result.push({
+      id: entry.exportName,
+      name: entry.exportName,
+      exportName: entry.exportName,
+      exportKind: entry.isDefault ? "default" : "named",
+      modulePath: filePath.replace(ROOT, "").replace(/\\/g, "/").replace(/^\//, ""),
+      category: CURATED_CATEGORY[entry.exportName] ?? "unknown",
+      description,
+      propsTypeName: propsDecl ? propsTypeName : null,
+      props: withDefaults,
+      propsExtends: extendsText,
+      parseStatus: propsDecl ? parseStatus : "unsupported",
+      hasJSDoc: Boolean(description),
+    });
+  }
+
+  result.sort((a, b) => a.name.localeCompare(b.name));
+  return result;
+}
+
+function findExportedDeclaration(file, entry) {
+  for (const statement of file.statements) {
+    const modifiers = statement.modifiers ?? [];
+    const isExported = modifiers.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    const isDefault = modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      if (entry.isDefault ? isDefault || statement.name.text === entry.exportName : statement.name.text === entry.exportName) {
+        return statement;
+      }
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const decl of statement.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.name.text === entry.exportName && isExported) {
+          return decl;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// ── Token 解析 ────────────────────────────────────────────────────────────
+
+function stripCssComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "));
+}
+
+function categorizeToken(name, value) {
+  if (/radius|corner/.test(name)) return "radius";
+  if (/shadow|elevation/.test(name)) return "shadow";
+  if (/(^|--)(font|type|text-size|text-weight|leading|line-height|tracking)/.test(name)) return "typography";
+  if (/duration|ease|delay|transition/.test(name)) return "motion";
+  if (/(space|gap|pad|inset|margin|indent)/.test(name)) return "spacing";
+  if (/(color|surface|bg|background|text|border|accent|fill|stroke|danger|success|warning|info)/.test(name)) {
+    return "color";
+  }
+  if (/^(#|rgb|hsl|color-mix)/.test(value)) return "color";
+  return "other";
+}
+
+/** 解析 `--token: value;`，记录所在选择器；同一选择器内后写覆盖前写。 */
+function parseTokenFile(path, { themeOnly = false } = {}) {
+  const raw = readSource(path);
+  const lines = stripCssComments(raw).split("\n");
+  const entries = new Map();
+  const stack = [];
+  let pendingSelector = "";
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const declaration = line.match(/^\s*(--[A-Za-z0-9-_]+)\s*:\s*(.+?);\s*$/);
+    if (declaration) {
+      const selector = stack.length ? stack[stack.length - 1] : ":root";
+      if (themeOnly && !/data-(theme|preset|material)/.test(selector)) continue;
+      const name = declaration[1];
+      const value = declaration[2].trim();
+      entries.set(`${selector}|${name}`, {
+        name,
+        value,
+        selector,
+        file: path.replace(ROOT, "").replace(/\\/g, "/").replace(/^\//, ""),
+        line: index + 1,
+      });
+      continue;
+    }
+    const openMatch = line.match(/([^{}]+)\{/);
+    if (openMatch) {
+      pendingSelector = openMatch[1].trim().replace(/\s+/g, " ");
+      stack.push(pendingSelector);
+    }
+    if (/\}/.test(line)) {
+      const closes = (line.match(/\}/g) ?? []).length;
+      for (let i = 0; i < closes; i += 1) stack.pop();
+    }
+  }
+  return [...entries.values()];
+}
+
+function buildTokens() {
+  const base = parseTokenFile(TOKENS_PATH);
+  const overrides = parseTokenFile(THEMES_PATH, { themeOnly: true });
+
+  const byName = new Map();
+  for (const token of base) {
+    const category = categorizeToken(token.name, token.value);
+    byName.set(token.name, {
+      name: token.name,
+      value: token.value,
+      category,
+      source: token.file,
+      line: token.line,
+      themes: [],
+    });
+  }
+  for (const token of overrides) {
+    const target = byName.get(token.name);
+    if (!target) continue;
+    if (target.themes.length >= 4) continue;
+    const label = token.selector
+      .replace(/^:root/, "")
+      .replace(/\[|\]/g, " ")
+      .trim() || "root";
+    if (!target.themes.includes(label)) target.themes.push(label);
+  }
+
+  const order = { color: 0, typography: 1, spacing: 2, radius: 3, shadow: 4, motion: 5, other: 6 };
+  return [...byName.values()].sort(
+    (a, b) => order[a.category] - order[b.category] || a.name.localeCompare(b.name),
+  );
+}
+
+// ── 输出 ─────────────────────────────────────────────────────────────────
+
+function buildManifest() {
+  const { components: exported, hooks, functions, types } = readIndexExports();
+  const components = buildComponents();
+  const tokens = buildTokens();
+
+  const hash = createHash("sha256");
+  hash.update(readSource(INDEX_PATH));
+  for (const component of components) {
+    if (component.modulePath) hash.update(readSource(join(ROOT, component.modulePath)));
+  }
+  hash.update(readSource(TOKENS_PATH));
+
+  return {
+    meta: {
+      generatedAt: new Date().toISOString().slice(0, 10),
+      sourceHash: hash.digest("hex").slice(0, 16),
+      counts: {
+        components: components.length,
+        hooks: hooks.length,
+        functions: functions.length,
+        types: types.length,
+        tokens: tokens.length,
+      },
+      exportedComponents: exported.map((entry) => entry.exportName).sort(),
+    },
+    components,
+    tokens,
+  };
+}
+
+function renderTypeScript(manifest) {
+  const json = JSON.stringify(manifest, null, 2);
+  return `// 由 scripts/component-manifest.mjs 生成，请勿手改。
+// 重新生成：node scripts/component-manifest.mjs
+// 事实源：src/components/ui/index.ts 与各组件模块的 Props 声明。
+
+import type { BuiltinManifest } from "./manifestTypes";
+
+export const BUILTIN_MANIFEST: BuiltinManifest = ${json} as const;
+`;
+}
+
+function main() {
+  const check = process.argv.includes("--check");
+  const manifest = buildManifest();
+  const output = renderTypeScript(manifest);
+
+  if (check) {
+    let current = "";
+    try {
+      current = readSource(OUT_PATH);
+    } catch {
+      console.error("组件 Manifest 缺失，请运行 node scripts/component-manifest.mjs");
+      process.exit(1);
+    }
+    if (current !== output) {
+      console.error("组件 Manifest 与源码不同步，请运行 node scripts/component-manifest.mjs");
+      process.exit(1);
+    }
+    console.log(
+      `组件 Manifest 已同步：${manifest.meta.counts.components} 个组件 / ${manifest.meta.counts.tokens} 个 Token`,
+    );
+    return;
+  }
+
+  writeFileSync(OUT_PATH, output, "utf8");
+  console.log(
+    `已生成 ${OUT_PATH.replace(ROOT + "\\", "").replace(ROOT + "/", "")}：` +
+      `${manifest.meta.counts.components} 个组件 / ${manifest.meta.counts.tokens} 个 Token / ` +
+      `${manifest.meta.counts.types} 个类型导出`,
+  );
+}
+
+main();

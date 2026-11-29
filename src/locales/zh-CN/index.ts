@@ -29,6 +29,7 @@ import { messages as filesInspection } from "./files-inspection";
 import { messages as filesOperations } from "./files-operations";
 import { messages as capture } from "./capture";
 import { messages as transfer } from "./transfer";
+import { messages as componentLibrary } from "./component-library";
 
 export const zhCN = {
   ...core,
@@ -54,6 +55,7 @@ export const zhCN = {
   ...filesOperations,
   ...capture,
   ...transfer,
+  ...componentLibrary,
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

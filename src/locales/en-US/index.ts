@@ -25,6 +25,7 @@ import { messages as filesInspection } from "./files-inspection";
 import { messages as filesOperations } from "./files-operations";
 import { messages as capture } from "./capture";
 import { messages as transfer } from "./transfer";
+import { messages as componentLibrary } from "./component-library";
 
 export const enUS: Record<MessageKey, string> = {
   ...core,
@@ -50,4 +51,5 @@ export const enUS: Record<MessageKey, string> = {
   ...filesOperations,
   ...capture,
   ...transfer,
+  ...componentLibrary,
 };

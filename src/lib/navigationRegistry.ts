@@ -29,6 +29,7 @@ import {
   History,
   Inbox,
   ListTodo,
+  LayoutGrid,
   LibraryBig,
   Milestone,
   PanelLeft,
@@ -77,6 +78,7 @@ export type NavEntryId =
   | "history"
   | "roadmap"
   | "capability"
+  | "component-library"
   | "settings"
   | "inbox"
   | "help"
@@ -422,6 +424,23 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     group: "planning",
     defaults: {
       left: { order: 10.2, visible: true },
+      capsule: { order: 0, visible: false },
+    },
+  },
+  {
+    // 组件库：UI 组件资产与设计规范，独立于能力中心（后者管理 AI 能力资源）。
+    // 归入 planning 组、紧随能力中心，不占 Ctrl+数字，不提供胶囊入口。
+    id: "component-library",
+    kind: "page",
+    workbenchOnly: true,
+    surfaces: ["left"],
+    labelKey: "nav.componentLibrary",
+    label: "组件库",
+    icon: LayoutGrid,
+    tabs: ["component-library"],
+    group: "planning",
+    defaults: {
+      left: { order: 10.3, visible: true },
       capsule: { order: 0, visible: false },
     },
   },

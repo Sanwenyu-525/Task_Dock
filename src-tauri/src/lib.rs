@@ -32,6 +32,7 @@ mod magnetic;
 pub mod mcp;
 pub mod capability;
 pub mod collab;
+pub mod component_library;
 pub mod mobile_sync;
 pub mod navigation;
 pub mod nlp;
@@ -2511,6 +2512,14 @@ pub fn run() {
             secure_vault::commands::vault_export_backup,
             secure_vault::commands::vault_backup_inspect,
             secure_vault::commands::vault_backup_import,
+            // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
+            component_library::component_library_source_list,
+            component_library::component_library_source_add,
+            component_library::component_library_source_remove,
+            component_library::component_library_scan_prepare,
+            component_library::component_library_scan_commit,
+            component_library::component_library_component_list,
+            component_library::component_library_token_list,
         ])
         .build(context)
         .expect("启动 Task Dock 失败")

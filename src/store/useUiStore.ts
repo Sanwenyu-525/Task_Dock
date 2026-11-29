@@ -21,6 +21,7 @@ export type Tab =
   | "history"
   | "roadmap"
   | "capability"
+  | "component-library"
   | "settings"
   | "help"
   | "diagnostics"
@@ -74,6 +75,7 @@ export const RAIL_ORDER: readonly Tab[] = [
   "history",
   "roadmap",
   "capability",
+  "component-library",
   "help",
   "diagnostics",
   "resource",
