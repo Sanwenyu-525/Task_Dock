@@ -1142,6 +1142,11 @@ export default function DiagnosticsCenterPanel() {
       <div className={`page-scroll diag-body${chain ? " is-chain" : ""}${detailHost ? " has-detail-host" : ""} is-view-${view}`}>
         {view === "runtime" && (
         <>
+        {/* 第二列内容流收敛为两个单一网格项（.diag-center-main）：隐式多行网格在
+            动态增删内容（按需加载展开/收起）后存在行高不重算的布局脆弱性，
+            包成普通文档流后与网格行高解耦（2026-11-29 §26.4 走查发现并修复）。
+            筛选栏（col1）与检查器（col3）仍为网格直接子级。 */}
+        <div className="diag-center-main">
         {loadError && (
           <div className="diag-center-state is-error" role="alert">
             <AlertTriangle size={13} aria-hidden="true" />
@@ -1247,6 +1252,7 @@ export default function DiagnosticsCenterPanel() {
             </div>
           </div>
         </section>
+        </div>
 
         {!chain && (
           <section className="diag-center-filters" aria-label={t("diagnosticsCenter.filter.title")}>
@@ -1375,6 +1381,7 @@ export default function DiagnosticsCenterPanel() {
           </section>
         )}
 
+        <div className="diag-center-main">
         {!chain && lastExport && (
           <div className="diag-center-export">
             <span className="diag-center-export-label">
@@ -1582,6 +1589,11 @@ export default function DiagnosticsCenterPanel() {
           </div>
         </section>
 
+        {/* 按需加载运行态：内容层级压到检查器之后的次要折叠区（§26.4），
+            只读内存记录，不新增 IPC / 存储 / 轮询。 */}
+        <FeatureLoadSection />
+        </div>
+
         {!chain && detailHost && (
           <WorkbenchPageDetail title={t("diagnosticsCenter.inspector.title")}>
             {renderInspectorContent()}
@@ -1596,10 +1608,6 @@ export default function DiagnosticsCenterPanel() {
             {renderInspectorContent()}
           </aside>
         )}
-
-        {/* 按需加载运行态：内容层级压到检查器之后的次要折叠区（§26.4），
-            只读内存记录，不新增 IPC / 存储 / 轮询。 */}
-        <FeatureLoadSection />
         </>
         )}
 

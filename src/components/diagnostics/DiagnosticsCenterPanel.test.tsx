@@ -1249,11 +1249,12 @@ describe("DiagnosticsCenterPanel", () => {
     );
     await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(1));
 
+    // 纯失败与封顶数据各渲染一个 100%。
     expect(
       screen.getAllByText(
         "diagnosticsCenter.perf.failureRate|" + JSON.stringify({ rate: 100 }),
       ),
-    ).toHaveLength(2, "纯失败与封顶数据各渲染一个 100%");
+    ).toHaveLength(2);
     expect(
       screen.getByText(
         "diagnosticsCenter.perf.failureRate|" + JSON.stringify({ rate: 30 }),

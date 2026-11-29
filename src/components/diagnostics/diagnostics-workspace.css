@@ -13,7 +13,11 @@
 .diag-center .diag-body {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr) minmax(280px, 330px);
-  align-items: start;
+  /* 容器用 stretch（隐式行随内容重排测高）；sticky 侧栏与检查器各自
+     align-self: start，不受影响。start + 隐式行在动态增删内容后会出现
+     行高不重算的陈旧布局（按需加载展开后第 2/3 行互相重叠），实测
+     stretch 消除重叠（2026-11-29 §26.4 走查发现并修复）。 */
+  align-items: stretch;
   gap: var(--space-2-5) var(--space-3);
   padding-right: var(--space-1);
   min-width: 0;
@@ -23,6 +27,17 @@
 
 .diag-center .diag-body > * {
   grid-column: 2;
+  min-width: 0;
+}
+
+/* 第二列内容流（§26.4）：收敛为单一网格项，内部普通文档流堆叠。
+   网格隐式多行在动态增删内容后存在行高不重算的脆弱性（按需加载展开后
+   列表行被后续区块覆盖），收敛后布局与网格行高解耦。 */
+.diag-center .diag-center-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2-5) var(--space-3);
   min-width: 0;
 }
 
@@ -145,8 +160,8 @@
   min-width: 0;
 }
 
-.diag-center .diag-body > .diag-center-list,
-.diag-center .diag-body > .diag-center-chain {
+.diag-center .diag-center-main > .diag-center-list,
+.diag-center .diag-center-main > .diag-center-chain {
   min-height: 0;
   min-width: 0;
 }
