@@ -41,7 +41,7 @@ import {
   Table2,
   Users,
 } from "lucide-react";
-import { EmptyState } from "../../../components/ui";
+import { EmptyState, WorkspacePanel, WorkspaceState } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterList,
@@ -61,7 +61,7 @@ import {
   type RelationType,
   type WorldviewKind,
 } from "./types";
-import { LoadError, errorText } from "./shared";
+import { errorText } from "./shared";
 import "./settingsGraph.css";
 
 const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
@@ -609,7 +609,13 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   if (loading) {
     return (
       <section className="novel-graph-shell" aria-label="设定关系总览">
-        <p className="novel-meta">正在加载设定关系…</p>
+        <div className="novel-graph-page-state">
+          <WorkspaceState
+            kind="loading"
+            title="正在加载设定关系…"
+            hint="并行读取人物、世界观条目与人物关系；分页只加载已声明的子图。"
+          />
+        </div>
       </section>
     );
   }
@@ -617,10 +623,28 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
   if (loadError) {
     return (
       <section className="novel-graph-shell" aria-label="设定关系总览">
-        <LoadError message={loadError} onRetry={() => setReloadCounter((counter) => counter + 1)} />
+        <div className="novel-graph-page-state">
+          <WorkspaceState
+            kind="error"
+            title="关系图谱读取失败"
+            hint={`${loadError} 首次读取失败不展示空态或图谱。`}
+            action={
+              <button
+                type="button"
+                className="novel-btn"
+                onClick={() => setReloadCounter((counter) => counter + 1)}
+              >
+                重试
+              </button>
+            }
+          />
+        </div>
       </section>
     );
   }
+
+  const noNodes = nodes.length === 0;
+  const noVisibleNodes = !noNodes && visibleNodes.length === 0;
 
   return (
     <section className="novel-graph-shell" aria-label="设定关系总览">
@@ -648,37 +672,20 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         </div>
       ) : null}
 
-      {/* ── 左栏：导航 + 关系筛选 ── */}
-      <aside className="novel-graph-side" aria-label="关系筛选与模块导航">
-        <h2 className="novel-graph-title">设定关系总览</h2>
-
-        <nav className="novel-graph-nav" aria-label="模块导航">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`novel-graph-nav-item${item.available ? " is-active" : ""}`}
-              disabled={!item.available}
-              aria-current={item.available ? "page" : undefined}
-              title={item.available ? undefined : "该模块尚未接入本轮实现"}
-            >
-              <span>{item.label}</span>
-              {item.available ? null : (
-                <span className="novel-graph-pending">未接入</span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="novel-graph-filter-head">
-          <h3>关系筛选</h3>
+      {/* ── 左栏：范围与关系类型筛选（未接入能力折叠说明） ── */}
+      <WorkspacePanel
+        className="novel-graph-side"
+        title="关系筛选"
+        subtitle="按设定类型与关系来源收窄可见子图。"
+        actions={
           <button type="button" className="novel-btn novel-btn-ghost" onClick={resetFilters}>
             清空
           </button>
-        </div>
-
-        <fieldset className="novel-graph-filter-group" aria-label="设定类型筛选">
-          <legend className="novel-graph-filter-legend">设定类型</legend>
+        }
+        testId="graph-filters"
+      >
+        <fieldset className="novel-graph-filter-group" aria-label="范围筛选">
+          <legend className="novel-graph-filter-legend">范围筛选</legend>
           {KIND_FILTERS.map((item) => (
             <label key={item.key} className="novel-graph-check">
               <input
@@ -712,9 +719,60 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
             </label>
           ))}
         </fieldset>
-      </aside>
 
-      {/* ── 中栏：视图 + 图区 + 底部两卡 ── */}
+        <section className="novel-graph-overview-block" aria-label="关系网络概览">
+          <h3 className="novel-graph-filter-legend">关系网络概览</h3>
+          <div className="novel-graph-overview">
+            {OVERVIEW_CARDS.map((card) => {
+              const Icon = KIND_ICONS[card.key];
+              const active = kindChecked[card.key] !== false;
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  className={`novel-graph-overview-card${active ? " is-active" : ""}`}
+                  data-kind={card.key}
+                  aria-pressed={active}
+                  onClick={() => toggleOverviewCard(card.key)}
+                >
+                  <span className="novel-graph-overview-icon">
+                    <Icon size={15} />
+                  </span>
+                  <span className="novel-graph-overview-body">
+                    <strong>{kindCounts[card.key] ?? 0}</strong>
+                    <span>{card.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="novel-meta novel-graph-overview-meta">
+            {`已加载节点 ${nodes.length} / 后端共 ${charactersTotal + entriesTotal}；已加载边 ${edges.length}${isSubgraph ? "；当前为已加载子图，计数不代表全量。" : "。"}`}
+          </p>
+        </section>
+
+        <details className="novel-graph-pending-group">
+          <summary>
+            其他分析能力（{NAV_ITEMS.filter((item) => !item.available).length} 项未接入）
+          </summary>
+          <div className="novel-graph-pending-list">
+            {NAV_ITEMS.filter((item) => !item.available).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="novel-graph-nav-item"
+                disabled
+                title="该模块尚未接入本轮实现"
+              >
+                <span>{item.label}</span>
+                <span className="novel-graph-pending">未接入</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      </WorkspacePanel>
+
+      {/* ── 中栏：视图切换 + 图区（占满剩余空间） ── */}
       <div className="novel-graph-main">
         <header className="novel-graph-main-head">
           <div>
@@ -774,11 +832,43 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
           </div>
         ) : null}
 
-        {visibleNodes.length === 0 ? (
-          <div className="novel-graph-stage">
+        {noNodes ? (
+          <div className="novel-graph-stage novel-graph-stage--empty">
             <EmptyState
+              size="lg"
+              title="还没有人物与关系"
+              hint="关系图谱只绘制已有人物、世界观条目与人物关系；先创建人物与关系，再回到这里查看网络。"
+              action={
+                <button
+                  type="button"
+                  className="novel-btn novel-btn-primary"
+                  onClick={() => void switchModule("characters")}
+                >
+                  打开人物档案
+                </button>
+              }
+              secondaryAction={
+                <button
+                  type="button"
+                  className="novel-btn novel-btn-ghost"
+                  onClick={() => void switchModule("worldview")}
+                >
+                  打开世界观资料
+                </button>
+              }
+            />
+          </div>
+        ) : noVisibleNodes ? (
+          <div className="novel-graph-stage novel-graph-stage--empty">
+            <WorkspaceState
+              kind="no-results"
               title="当前筛选下没有可绘制的节点"
-              hint="在左侧勾选设定类型，或点击「清空」恢复全部节点。"
+              hint="取消部分设定类型筛选，或清除全部筛选恢复默认视图。"
+              action={
+                <button type="button" className="novel-btn" onClick={resetFilters}>
+                  清除筛选
+                </button>
+              }
             />
           </div>
         ) : view === "graph" ? (
@@ -793,74 +883,15 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
         ) : (
           <ListStage edges={visibleEdges} nodeById={nodeById} onSelect={setSelectedId} />
         )}
-
-        <div className="novel-graph-bottom">
-          <section className="novel-graph-card" aria-label="关联路径">
-            <h4>关联路径（基于当前可见子图）</h4>
-            {path && selected ? (
-              <>
-                <ol className="novel-graph-path">
-                  <PathNode node={selected} />
-                  {path.edges.map((edge, index) => {
-                    const target = pathNodeIds[index + 1]
-                      ? nodeById.get(pathNodeIds[index + 1])
-                      : undefined;
-                    return (
-                      <li key={edge.id} className="novel-graph-path-step">
-                        <ArrowRight size={13} aria-hidden="true" />
-                        <span className="novel-graph-path-edge">{edge.label}</span>
-                        {target ? <PathNode node={target} /> : null}
-                        {index === path.edges.length - 1 ? (
-                          <span className="novel-graph-path-hops">（{path.hops} 跳）</span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ol>
-                <p className="novel-meta novel-graph-path-note">
-                  基于当前可见子图：节点与边只来自已加载数据，不是全量。
-                </p>
-              </>
-            ) : (
-              <p className="novel-meta">暂未提供可核对路径。</p>
-            )}
-          </section>
-
-          <section className="novel-graph-card" aria-label="关系网络概览">
-            <h4>关系网络概览</h4>
-            <div className="novel-graph-overview">
-              {OVERVIEW_CARDS.map((card) => {
-                const Icon = KIND_ICONS[card.key];
-                const active = kindChecked[card.key] !== false;
-                return (
-                  <button
-                    key={card.key}
-                    type="button"
-                    className={`novel-graph-overview-card${active ? " is-active" : ""}`}
-                    data-kind={card.key}
-                    aria-pressed={active}
-                    onClick={() => toggleOverviewCard(card.key)}
-                  >
-                    <span className="novel-graph-overview-icon">
-                      <Icon size={15} />
-                    </span>
-                    <span className="novel-graph-overview-body">
-                      <strong>{kindCounts[card.key] ?? 0}</strong>
-                      <span>{card.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="novel-meta novel-graph-overview-meta">
-              {`已加载节点 ${nodes.length} / 后端共 ${charactersTotal + entriesTotal}；已加载边 ${edges.length}${isSubgraph ? "；当前为已加载子图，计数不代表全量。" : "。"}`}
-            </p>
-          </section>
-        </div>
       </div>
 
-      {/* ── 右栏：选中节点详情 ── */}
-      <aside className="novel-graph-detail" aria-label="选中节点详情">
+      {/* ── 右栏：选中节点详情（名称 / 类型 / 关系 / 路径分析） ── */}
+      <WorkspacePanel
+        className="novel-graph-detail"
+        title="节点详情"
+        subtitle={selected ? "名称、类型、关系与两跳内路径分析。" : "从图谱中选择一个节点查看。"}
+        testId="graph-detail"
+      >
         {selected ? (
           <DetailPanel
             node={selected}
@@ -873,11 +904,17 @@ export function SettingsGraphPanel({ projectId, archived, switchModule }: Creati
             nodeById={nodeById}
             onSelect={setSelectedId}
             switchModule={switchModule}
+            path={path}
+            pathNodeIds={pathNodeIds}
           />
         ) : (
-          <EmptyState title="未选择节点" hint="从关系图、层级图或列表中选择一个节点查看详情。" />
+          <WorkspaceState
+            kind="no-selection"
+            title="从图谱中选择一个节点"
+            hint="点击关系图、层级图或列表中的节点，查看类型、关系与路径分析。"
+          />
         )}
-      </aside>
+      </WorkspacePanel>
     </section>
   );
 }
@@ -1159,6 +1196,8 @@ interface DetailPanelProps {
   nodeById: Map<string, GraphNode>;
   onSelect: (id: string) => void;
   switchModule: CreativeModuleProps["switchModule"];
+  path: GraphPath | null;
+  pathNodeIds: string[];
 }
 
 function DetailPanel({
@@ -1172,6 +1211,8 @@ function DetailPanel({
   nodeById,
   onSelect,
   switchModule,
+  path,
+  pathNodeIds,
 }: DetailPanelProps) {
   const isCharacter = node.kind === "character";
   const factionText = isCharacter ? node.faction.trim() : "";
@@ -1271,6 +1312,37 @@ function DetailPanel({
           </div>
         </div>
         <p className="novel-meta">关联地点、物品、规则/能力、事件：暂未提供可核对数据。</p>
+      </section>
+
+      <section className="novel-graph-detail-section" aria-label="关联路径">
+        <h4>路径分析（基于当前可见子图）</h4>
+        {path ? (
+          <>
+            <ol className="novel-graph-path">
+              <PathNode node={node} />
+              {path.edges.map((edge, index) => {
+                const target = pathNodeIds[index + 1]
+                  ? nodeById.get(pathNodeIds[index + 1])
+                  : undefined;
+                return (
+                  <li key={edge.id} className="novel-graph-path-step">
+                    <ArrowRight size={13} aria-hidden="true" />
+                    <span className="novel-graph-path-edge">{edge.label}</span>
+                    {target ? <PathNode node={target} /> : null}
+                    {index === path.edges.length - 1 ? (
+                      <span className="novel-graph-path-hops">（{path.hops} 跳）</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="novel-meta novel-graph-path-note">
+              基于当前可见子图：节点与边只来自已加载数据，不是全量。
+            </p>
+          </>
+        ) : (
+          <p className="novel-meta">暂未提供可核对路径。</p>
+        )}
       </section>
 
       <section className="novel-graph-detail-section" aria-label="主要关联（部分）">

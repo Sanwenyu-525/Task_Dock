@@ -7,101 +7,58 @@
  * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
  * - SVG 线条/文字跟随当前色板，暗色下用 Token 变量成立；
  * - 动效只做 120ms 颜色/边框过渡，并尊重 prefers-reduced-motion。
+ *
+ * 2026-11-29 UI 治理：三栏收敛为「筛选（窄）· 画布（主体）· 详情（上限）」，
+ * 画布吃掉剩余宽度与高度；关系网络概览移入筛选栏，路径分析移入详情节。
  */
 
 /* ── 三栏骨架 ─────────────────────────────────────────────────────── */
 
 .novel-graph-shell {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr) 296px;
+  grid-template-columns: minmax(212px, 240px) minmax(0, 1fr) minmax(264px, 312px);
   gap: var(--space-3);
+  min-width: 0;
   min-height: 0;
   align-items: start;
 }
 
-.novel-graph-archive {
+.novel-graph-archive,
+.novel-graph-subgraph,
+.novel-graph-relation-note,
+.novel-graph-ambiguity,
+.novel-graph-page-state {
   grid-column: 1 / -1;
+  min-width: 0;
 }
 
-/* ── 左栏：导航 + 筛选 ─────────────────────────────────────────────── */
+.novel-graph-relation-note {
+  margin: 0;
+}
 
-.novel-graph-side {
+.novel-graph-page-state {
+  padding: var(--space-4) 0;
+}
+
+/* ── 左栏：范围筛选 + 关系类型 + 概览计数 ──────────────────────────── */
+
+.novel-graph-side .workspace-panel__body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-}
-
-.novel-graph-title {
-  margin: 0;
-  font-size: var(--font-size-card-title);
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.novel-graph-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.novel-graph-nav-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.novel-graph-nav-item.is-active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.novel-graph-nav-item:disabled {
-  cursor: not-allowed;
-  color: var(--text-tertiary);
-}
-
-.novel-graph-filter-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.novel-graph-filter-head h3 {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-  color: var(--text-primary);
 }
 
 .novel-graph-filter-group {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   border: none;
 }
 
 .novel-graph-filter-legend {
-  margin-bottom: var(--space-1);
+  margin: 0 0 var(--space-1);
   padding: 0;
   font-size: var(--font-size-caption);
   font-weight: 600;
@@ -112,7 +69,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 5px 2px;
+  padding: var(--space-1) var(--space-1);
   cursor: pointer;
 }
 
@@ -145,7 +102,7 @@
 
 .novel-graph-pending {
   flex: 0 0 auto;
-  padding: 1px 7px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--text-tertiary);
@@ -154,13 +111,51 @@
   white-space: nowrap;
 }
 
-/* ── 中栏：标题栏 + 视图切换 ───────────────────────────────────────── */
+/* 未接入能力折叠区：默认收起，只保留「5 项未接入」的事实提示。 */
+.novel-graph-pending-group {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.novel-graph-pending-group summary {
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-graph-pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1-5);
+}
+
+.novel-graph-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: not-allowed;
+}
+
+/* ── 中栏：标题栏 + 视图切换 + 画布 ────────────────────────────────── */
 
 .novel-graph-main {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  align-self: stretch;
   min-width: 0;
+  min-height: 0;
 }
 
 .novel-graph-main-head {
@@ -172,7 +167,7 @@
 }
 
 .novel-graph-main-head h3 {
-  margin: 0 0 2px;
+  margin: 0 0 var(--space-1);
   font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
@@ -180,8 +175,8 @@
 
 .novel-graph-view-tabs {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
@@ -207,17 +202,23 @@
   font-weight: 600;
 }
 
-/* ── 图区三态 ──────────────────────────────────────────────────────── */
+/* ── 图区：占满中栏剩余空间 ────────────────────────────────────────── */
 
 .novel-graph-stage {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-2);
-  min-height: 320px;
+  min-width: 0;
+  min-height: 440px;
   padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+}
+
+.novel-graph-stage--empty {
+  justify-content: center;
 }
 
 .novel-graph-stage-hint {
@@ -228,7 +229,8 @@
 .novel-graph-svg {
   flex: 1 1 auto;
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-height: 380px;
 }
 
 /* 辐射图节点与连线：颜色全部走 Token / currentColor，暗色成立。 */
@@ -269,7 +271,7 @@
 
 .novel-graph-node-sub {
   fill: var(--text-tertiary);
-  font-size: 9.5px;
+  font-size: var(--font-size-10);
 }
 
 .novel-graph-edge {
@@ -356,7 +358,7 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: 7px var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -432,64 +434,20 @@
   color: var(--accent);
 }
 
-/* ── 底部：关联路径 + 关系网络概览 ─────────────────────────────────── */
+/* ── 左栏概览计数 ──────────────────────────────────────────────────── */
 
-.novel-graph-bottom {
-  display: grid;
-  /* 底部两卡位于 264–296px 的第三栏，并排后每卡内容宽 <128px，
-     概览徽标行（4×28 + 间距）会顶出 10–14px。这里始终单列堆叠。 */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.novel-graph-card {
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-}
-
-.novel-graph-card h4 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.novel-graph-path {
+.novel-graph-overview-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.novel-graph-path-step {
-  display: inline-flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-1-5);
   min-width: 0;
-}
-
-.novel-graph-path-node {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.novel-graph-path-edge {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-micro);
-  white-space: nowrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .novel-graph-overview {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -497,7 +455,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-base);
@@ -548,14 +507,14 @@
   color: var(--text-tertiary);
 }
 
-/* ── 右栏：详情 ────────────────────────────────────────────────────── */
+.novel-graph-overview-meta {
+  margin: 0;
+}
 
-.novel-graph-detail {
-  min-width: 0;
+/* ── 右栏：详情（名称 / 类型 / 关系 / 路径分析） ────────────────────── */
+
+.novel-graph-detail .workspace-panel__body {
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
 }
 
 .novel-graph-detail-body {
@@ -572,7 +531,7 @@
 }
 
 .novel-graph-detail-head h3 {
-  margin: 0 0 2px;
+  margin: 0 0 var(--space-1);
   font-size: var(--font-size-card-title);
   font-weight: 650;
   color: var(--text-primary);
@@ -602,6 +561,7 @@
   margin: 0;
   color: var(--text-primary);
   font-size: var(--font-size-12-5);
+  overflow-wrap: anywhere;
 }
 
 .novel-graph-stats {
@@ -613,7 +573,7 @@
 .novel-graph-stat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-1);
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -621,7 +581,7 @@
 }
 
 .novel-graph-stat strong {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -641,11 +601,50 @@
   list-style: none;
 }
 
-/* ── 分页 / 截断口径与跳转 ──────────────────────────────────────────── */
+/* ── 路径分析（右栏） ──────────────────────────────────────────────── */
 
-.novel-graph-subgraph {
-  grid-column: 1 / -1;
+.novel-graph-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
+
+.novel-graph-path-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-graph-path-node {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-graph-path-edge {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  white-space: nowrap;
+}
+
+.novel-graph-path-hops {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  white-space: nowrap;
+}
+
+.novel-graph-path-note {
+  margin: var(--space-2) 0 0;
+}
+
+/* ── 分页 / 截断口径与跳转 ──────────────────────────────────────────── */
 
 .novel-graph-loadmore {
   display: flex;
@@ -661,10 +660,6 @@
 .novel-graph-loadmore-error {
   color: var(--color-danger);
   font-size: var(--font-size-12-5);
-}
-
-.novel-graph-relation-note {
-  margin: 0;
 }
 
 .novel-graph-ambiguity {
@@ -683,30 +678,15 @@
   font-size: var(--font-size-12-5);
 }
 
-.novel-graph-path-hops {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-micro);
-  white-space: nowrap;
-}
-
-.novel-graph-path-note {
-  margin: var(--space-2) 0 0;
-}
-
-.novel-graph-overview-meta {
-  margin: var(--space-2) 0 0;
-}
-
 .novel-graph-jump {
   margin-bottom: var(--space-1-5);
 }
 
 /* ── 窄容器降级（容器查询，不写视口断点） ───────────────────────────── */
 
-@container ui-page (max-width: 1080px) {
+@container ui-page (max-width: 1180px) {
   .novel-graph-shell {
-    grid-template-columns: 216px minmax(0, 1fr) 264px;
+    grid-template-columns: minmax(196px, 220px) minmax(0, 1fr) minmax(248px, 280px);
   }
 }
 
@@ -715,17 +695,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .novel-graph-main {
+    align-self: auto;
+  }
+
   .novel-graph-stage {
-    min-height: 260px;
+    min-height: 320px;
+  }
+
+  .novel-graph-svg {
+    min-height: 280px;
   }
 
   .novel-graph-overview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .novel-graph-nav-item,
   .novel-graph-view-tab,
   .novel-graph-row,
   .novel-graph-overview-card {

@@ -187,7 +187,7 @@ describe("SettingsGraphPanel", () => {
     render(<SettingsGraphPanel {...props()} />);
     await screen.findByRole("heading", { name: "林森" });
 
-    const typeGroup = screen.getByRole("group", { name: "设定类型筛选" });
+    const typeGroup = screen.getByRole("group", { name: "范围筛选" });
     expect(within(typeGroup).getByText("人物")).toBeTruthy();
     expect(within(typeGroup).getByText("4")).toBeTruthy();
     expect(within(typeGroup).getByText("组织/势力")).toBeTruthy();
@@ -291,14 +291,49 @@ describe("SettingsGraphPanel", () => {
     expect(await screen.findByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
   });
 
-  it("无数据时空态诚实展示，不画假节点", async () => {
+  it("无任何人物与关系：页面级空态给出人物/世界观入口，不画假节点", async () => {
+    const switchModule = vi.fn();
     api.novelCharacterList.mockResolvedValue({ characters: [] });
     api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+    render(<SettingsGraphPanel {...props({ switchModule })} />);
+
+    expect(await screen.findByText("还没有人物与关系")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /为中心的关系图/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "打开人物档案" }));
+    expect(switchModule).toHaveBeenCalledWith("characters");
+    fireEvent.click(screen.getByRole("button", { name: "打开世界观资料" }));
+    expect(switchModule).toHaveBeenCalledWith("worldview");
+  });
+
+  it("有数据但筛选无结果：no-results 空态提供清除筛选入口，恢复后画布回来", async () => {
     render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const typeGroup = screen.getByRole("group", { name: "范围筛选" });
+    for (const checkbox of within(typeGroup).getAllByRole("checkbox")) {
+      fireEvent.click(checkbox);
+    }
 
     expect(await screen.findByText("当前筛选下没有可绘制的节点")).toBeTruthy();
-    expect(screen.queryByRole("img", { name: /为中心的关系图/ })).toBeNull();
+    expect(screen.queryByText("还没有人物与关系")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(await screen.findByRole("img", { name: /为中心的关系图/ })).toBeTruthy();
+  });
+
+  it("画布是主视觉：路径分析位于右侧详情节，中栏不再堆放底部卡片", async () => {
+    render(<SettingsGraphPanel {...props()} />);
+    await screen.findByRole("heading", { name: "林森" });
+
+    const detail = screen.getByTestId("graph-detail");
+    expect(within(detail).getByRole("region", { name: "关联路径" })).toBeTruthy();
+    expect(within(detail).getByRole("region", { name: "关联统计" })).toBeTruthy();
+
+    const filters = screen.getByTestId("graph-filters");
+    expect(within(filters).getByRole("region", { name: "关系网络概览" })).toBeTruthy();
+    expect(document.querySelector(".novel-graph-bottom")).toBeNull();
   });
 
   it("读取失败展示错误与重试入口，重试成功后渲染内容", async () => {
@@ -497,7 +532,7 @@ describe("SettingsGraphPanel", () => {
     expect(within(pathCard).getByText("（2 跳）")).toBeTruthy();
 
     // 取消勾选「组织/势力」：成员边两端不可见，边应被剔除
-    const typeGroup = screen.getByRole("group", { name: "设定类型筛选" });
+    const typeGroup = screen.getByRole("group", { name: "范围筛选" });
     fireEvent.click(within(typeGroup).getByRole("checkbox", { name: /组织\/势力/ }));
 
     fireEvent.click(screen.getByRole("tab", { name: "列表图" }));
@@ -673,7 +708,7 @@ describe("SettingsGraphPanel", () => {
     });
     api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
     rerender(<SettingsGraphPanel {...props({ projectId: "p2" })} />);
-    await screen.findByText("当前筛选下没有可绘制的节点");
+    await screen.findByText("还没有人物与关系");
 
     p1MoreChars.resolve({
       characters: [character({ id: "c9", name: "旧分页残留" })],
@@ -685,7 +720,7 @@ describe("SettingsGraphPanel", () => {
     await waitFor(() => {
       expect(screen.queryByText("旧分页残留")).toBeNull();
     });
-    expect(screen.getByText("当前筛选下没有可绘制的节点")).toBeTruthy();
+    expect(screen.getByText("还没有人物与关系")).toBeTruthy();
   });
 
   it("加载更多失败：已加载节点/边与图谱仍可查看，出现局部错误与重试入口", async () => {
