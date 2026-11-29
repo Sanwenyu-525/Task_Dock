@@ -502,8 +502,52 @@
 }
 
 @container ui-page (max-width: 620px) {
+  /* 窄窗性能表格改指标卡片（§26.4）：模块/动作为标题，五项指标各带 data-label
+     行标签（CSS attr() 渲染，无额外 DOM）；六项数据全部保留，不横向溢出。 */
   .diag-perf-table {
-    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(56px, 0.6fr)) minmax(52px, 0.5fr);
+    display: block;
+    overflow: visible;
+  }
+
+  .diag-perf-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .diag-perf-row:last-of-type {
+    border-bottom: 0;
+  }
+
+  .diag-perf-head {
+    display: none;
+  }
+
+  .diag-perf-name {
+    padding: 0 0 var(--space-1);
+  }
+
+  .diag-perf-num-col {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 0;
+    text-align: right;
+  }
+
+  .diag-perf-num-col::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    text-align: left;
+    min-width: 0;
+  }
+
+  .diag-perf-detail {
+    grid-column: auto;
   }
 
   .diag-preview-row {

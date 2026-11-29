@@ -218,6 +218,12 @@ const TERMINAL_STATUSES: ReadonlySet<DiagnosticStatusValue> = new Set([
   "cancelled",
 ] as const);
 
+/** 摘要过滤参数相等性（逐键严格比较；数组按引用比较，保守判定为不同）。 */
+function sameSummaryFilter(a: DiagnosticQuery, b: DiagnosticQuery): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((key) => a[key as keyof DiagnosticQuery] === b[key as keyof DiagnosticQuery]);
+}
+
 export default function DiagnosticsCenterPanel() {
   const { t } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
@@ -278,10 +284,20 @@ export default function DiagnosticsCenterPanel() {
           { ...applied, module: "ALL", errorCode: "ALL" },
           undefined,
         );
+        // 健康摘要固定 24h + anomaliesOnly；默认筛选下与分面摘要参数相同，
+        // 复用同一次扫描结果，避免重复扫 JSONL（不同筛选不混淆）。
+        const healthFilter: DiagnosticQuery = {
+          since: sinceForRange("24h"),
+          anomaliesOnly: true,
+        };
+        const healthPromise = diagnosticsSummary(healthFilter);
+        const facetPromise = sameSummaryFilter(healthFilter, facetFilter)
+          ? healthPromise
+          : diagnosticsSummary(facetFilter);
         const [nextStatus, nextHealth, nextFacets, nextPage] = await Promise.all([
           diagnosticsStatus(),
-          diagnosticsSummary({ since: sinceForRange("24h"), anomaliesOnly: true }),
-          diagnosticsSummary(facetFilter),
+          healthPromise,
+          facetPromise,
           diagnosticsQuery(listFilter),
         ]);
         if (seq !== requestSeq.current) return;
@@ -992,12 +1008,13 @@ export default function DiagnosticsCenterPanel() {
 
   function renderInspectorContent() {
     if (!selectedItem) {
+      // 检查器空态独立文案：与异常列表自身空态区分（§26.4）。
       return (
         <div className="diag-center-inspector-empty">
           <span className="diag-center-inspector-title">
-            {t("diagnosticsCenter.list.title")}
+            {t("diagnosticsCenter.inspector.title")}
           </span>
-          <span>{t("diagnosticsCenter.list.emptyHint")}</span>
+          <span>{t("diagnosticsCenter.inspector.empty")}</span>
         </div>
       );
     }
@@ -1230,10 +1247,6 @@ export default function DiagnosticsCenterPanel() {
             </div>
           </div>
         </section>
-
-        {/* 按需加载运行态：页面模块加载耗时/次数/实例释放；接在健康概览之后，
-            不新增第二个诊断页面，也不读数据库。 */}
-        <FeatureLoadSection />
 
         {!chain && (
           <section className="diag-center-filters" aria-label={t("diagnosticsCenter.filter.title")}>
@@ -1570,7 +1583,7 @@ export default function DiagnosticsCenterPanel() {
         </section>
 
         {!chain && detailHost && (
-          <WorkbenchPageDetail title={t("diagnosticsCenter.list.title")}>
+          <WorkbenchPageDetail title={t("diagnosticsCenter.inspector.title")}>
             {renderInspectorContent()}
           </WorkbenchPageDetail>
         )}
@@ -1578,11 +1591,15 @@ export default function DiagnosticsCenterPanel() {
         {!chain && !detailHost && (
           <aside
             className="diag-center-inspector"
-            aria-label={t("diagnosticsCenter.list.title")}
+            aria-label={t("diagnosticsCenter.inspector.title")}
           >
             {renderInspectorContent()}
           </aside>
         )}
+
+        {/* 按需加载运行态：内容层级压到检查器之后的次要折叠区（§26.4），
+            只读内存记录，不新增 IPC / 存储 / 轮询。 */}
+        <FeatureLoadSection />
         </>
         )}
 

@@ -234,6 +234,11 @@ export default function ExportPreviewDialog({
               }
             />
           </div>
+          {includeAudit && (
+            <div className="diag-center-note" role="status">
+              <span>{t("diagnosticsCenter.exportPreview.auditBytesNote")}</span>
+            </div>
+          )}
           {preview.truncated && (
             <div className="diag-center-note is-warn" role="status">
               <AlertTriangle size={13} aria-hidden="true" />

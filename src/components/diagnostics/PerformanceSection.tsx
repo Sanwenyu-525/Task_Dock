@@ -19,9 +19,12 @@ type SortKey = "avgMs" | "p95Ms" | "slowCount" | "failureRate";
 
 const SORT_KEYS: SortKey[] = ["avgMs", "p95Ms", "slowCount", "failureRate"];
 
+/** 失败率 = 失败 / 总调用（分母取 max(count, failures) 防御历史 only-failure 数据）：
+ *  封顶 100% —— 纯失败显示 100%，混合显示真实比例（docs/DIAGNOSTICS.md §26.3）。 */
 function failureRate(entry: DiagnosticsMetricsEntry): number {
-  if (entry.count <= 0) return 0;
-  return Math.round((entry.failures / entry.count) * 100);
+  const total = Math.max(entry.count, entry.failures);
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((entry.failures / total) * 100));
 }
 
 function formatMs(value: number): string {
@@ -216,22 +219,53 @@ export default function PerformanceSection({ verbose }: PerformanceSectionProps)
                     {key}
                   </span>
                 </button>
-                <span role="cell" className="diag-center-mono diag-perf-num-col">
+                {/* data-label 供 ≤620px 卡片布局的行标签（CSS attr() 渲染，§26.4）。 */}
+                <span
+                  role="cell"
+                  className="diag-center-mono diag-perf-num-col"
+                  data-label={t("diagnosticsCenter.perf.sort.avg")}
+                >
                   {formatMs(entry.avgMs)}
                 </span>
-                <span role="cell" className="diag-center-mono diag-perf-num-col">
+                <span
+                  role="cell"
+                  className="diag-center-mono diag-perf-num-col"
+                  data-label={t("diagnosticsCenter.perf.sort.p95")}
+                >
                   {formatMs(entry.p95Ms)}
                 </span>
-                <span role="cell" className="diag-center-mono diag-perf-num-col">
+                <span
+                  role="cell"
+                  className={`diag-center-mono diag-perf-num-col${entry.slowCount > 0 ? " is-warn" : ""}`}
+                  data-label={t("diagnosticsCenter.perf.sort.slow")}
+                  data-tip={
+                    entry.slowCount > 0
+                      ? t("diagnosticsCenter.perf.slowTip", { count: entry.slowCount })
+                      : undefined
+                  }
+                >
                   {entry.slowCount}
                 </span>
                 <span
                   role="cell"
                   className={`diag-center-mono diag-perf-num-col${rate > 0 ? " is-warn" : ""}`}
+                  data-label={t("diagnosticsCenter.perf.sort.failureRate")}
+                  data-tip={
+                    rate > 0
+                      ? t("diagnosticsCenter.perf.failureTip", {
+                          failures: entry.failures,
+                          total: Math.max(entry.count, entry.failures),
+                        })
+                      : undefined
+                  }
                 >
                   {t("diagnosticsCenter.perf.failureRate", { rate })}
                 </span>
-                <span role="cell" className="diag-center-mono diag-perf-num-col">
+                <span
+                  role="cell"
+                  className="diag-center-mono diag-perf-num-col"
+                  data-label={t("diagnosticsCenter.perf.col.count")}
+                >
                   {entry.count}
                 </span>
                 {isOpen && (
@@ -266,6 +300,12 @@ export default function PerformanceSection({ verbose }: PerformanceSectionProps)
             );
           })}
         </div>
+      )}
+
+      {sortedEntries.length > 0 && (
+        <p className="diag-center-section-hint" role="note">
+          {t("diagnosticsCenter.perf.p95Note")}
+        </p>
       )}
     </section>
   );

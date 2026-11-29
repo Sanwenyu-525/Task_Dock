@@ -191,10 +191,14 @@ export interface SecurityAuditSourceStatus {
 
 export interface SecurityAuditPage {
   items: SecurityAuditEvent[];
-  /** 合并视图总条数（各源 COUNT 之和，不是物理表行数）。 */
+  /** 当前过滤条件下合并视图的真实总条数（source 过滤参与收窄）。 */
   total: number;
   offset: number;
   limit: number;
+  /** `offset + limit < total`：还有下一页且下一页必非空；旧后端缺省时回退 total 判断。 */
+  hasMore?: boolean;
+  /** 至少一个来源取数触达单次上限，结果可能不完整；前端须提示已达查询上限。 */
+  truncated?: boolean;
   sources: SecurityAuditSourceStatus[];
 }
 

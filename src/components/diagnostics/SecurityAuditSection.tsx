@@ -235,14 +235,15 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
     }
   }
 
-  function eventSummary(event: SecurityAuditEvent): string {
+  /** 事件摘要与详情展示同一套字段权限：reasonCode/traceId 只在详细模式包含（§26.4）。 */
+  function eventSummary(event: SecurityAuditEvent, verbose: boolean): string {
     const lines = [
       `${event.createdAt}`,
       `source=${event.source} category=${event.category} eventType=${event.eventType}`,
       `subject=${event.subject ?? "-"} action=${event.action} result=${event.result}`,
     ];
-    if (event.reasonCode) lines.push(`reasonCode=${event.reasonCode}`);
-    if (event.traceId) lines.push(`traceId=${event.traceId}`);
+    if (verbose && event.reasonCode) lines.push(`reasonCode=${event.reasonCode}`);
+    if (verbose && event.traceId) lines.push(`traceId=${event.traceId}`);
     return lines.join("\n");
   }
 
@@ -269,6 +270,10 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
 
   const rows = page?.items ?? [];
   const total = page?.total ?? 0;
+  // 下一页可用性以后端 hasMore 为准（下一页必非空）；旧后端缺省时回退 total 判断。
+  const hasMore = page ? (page.hasMore ?? total > offset + rows.length) : false;
+  // 取数触达单次上限时结果可能不完整：明确提示，不伪装成完整列表。
+  const truncated = page?.truncated === true;
 
   return (
     <section className="diag-audit" aria-label={t("diagnosticsCenter.audit.title")}>
@@ -562,7 +567,7 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
                           <button
                             type="button"
                             className="btn sm"
-                            onClick={() => void copyText(eventSummary(event), t("diagnosticsCenter.audit.copyOk"))}
+                            onClick={() => void copyText(eventSummary(event, verbose), t("diagnosticsCenter.audit.copyOk"))}
                           >
                             <Copy size={11} aria-hidden="true" />
                             <span>{t("diagnosticsCenter.audit.copy")}</span>
@@ -575,6 +580,13 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
               );
             })}
           </ul>
+
+          {truncated && (
+            <div className="diag-center-note is-warn" role="status">
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>{t("diagnosticsCenter.audit.truncatedNote")}</span>
+            </div>
+          )}
 
           <div className="diag-center-pager">
             <button
@@ -589,7 +601,7 @@ export default function SecurityAuditSection({ verbose }: SecurityAuditSectionPr
               type="button"
               className="btn sm"
               onClick={() => void load(offset + PAGE_SIZE)}
-              disabled={!page || total <= offset + rows.length || loading}
+              disabled={!hasMore || loading}
             >
               {t("diagnosticsCenter.list.next")}
             </button>

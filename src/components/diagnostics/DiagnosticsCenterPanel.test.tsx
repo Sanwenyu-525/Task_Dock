@@ -321,15 +321,16 @@ describe("DiagnosticsCenterPanel", () => {
     expect(listFilter.limit).toBe(30);
     expect(listFilter.since).toBeTruthy();
 
-    // 健康概览固定 24h + anomaliesOnly；分面摘要不按模块/错误码收窄。
+    // 健康概览固定 24h + anomaliesOnly；默认筛选下与分面摘要参数相同，
+    // 复用同一次请求（只调一次 diagnosticsSummary，避免重复扫 JSONL）。
+    expect(mocks.summary).toHaveBeenCalledTimes(1);
     const healthCall = mocks.summary.mock.calls[0][0];
     expect(healthCall.anomaliesOnly).toBe(true);
+    expect(healthCall.modules).toBeUndefined();
+    expect(healthCall.errorCodes).toBeUndefined();
     expect(
       Math.abs(Date.now() - 24 * 3_600_000 - Date.parse(healthCall.since)),
     ).toBeLessThan(60_000);
-    const facetCall = mocks.summary.mock.calls[1][0];
-    expect(facetCall.modules).toBeUndefined();
-    expect(facetCall.errorCodes).toBeUndefined();
 
     const errorsMetric = screen
       .getByText("diagnosticsCenter.overview.errors")
@@ -1118,5 +1119,216 @@ describe("DiagnosticsCenterPanel", () => {
     }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(mocks.exportReport).not.toHaveBeenCalled();
+  });
+
+  // ── §26 修复回归：检查器文案 / 字段权限 / 失败率口径 / 摘要复用 / 审计分页 ──
+
+  it("详情检查器空态使用独立文案，不借用异常列表的空态", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+
+    const inspector = await screen.findByRole("complementary");
+    expect(inspector.textContent).toContain("diagnosticsCenter.inspector.title");
+    expect(inspector.textContent).toContain("diagnosticsCenter.inspector.empty");
+    // 检查器空态不得再出现列表空态文案（语义不同：列表空 ≠ 未选中事件）。
+    expect(inspector.textContent).not.toContain("diagnosticsCenter.list.emptyHint");
+    // 异常列表自身的标题保持不变。
+    expect(screen.getByText("diagnosticsCenter.list.title")).toBeTruthy();
+  });
+
+  it("默认筛选下健康摘要与分面摘要复用一次请求；筛选变化后按各自参数分别请求", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    expect(mocks.summary).toHaveBeenCalledTimes(1);
+
+    // 输入关键字后分面摘要带 text，与健康摘要参数不同 → 两次独立请求。
+    const keyword = screen.getByLabelText("diagnosticsCenter.filter.keyword");
+    fireEvent.change(keyword, { target: { value: "race" } });
+    fireEvent.keyDown(keyword, { key: "Enter" });
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.summary).toHaveBeenCalledTimes(3));
+
+    const calls = mocks.summary.mock.calls.slice(1);
+    const withText = calls.filter(([filter]) => (filter as { text?: string }).text === "race");
+    const withoutText = calls.filter(([filter]) => (filter as { text?: string }).text === undefined);
+    expect(withText).toHaveLength(1);
+    expect(withoutText).toHaveLength(1);
+  });
+
+  it("安全审计：hasMore=false 时下一页禁用；truncated 时明确提示达到查询上限", async () => {
+    mocks.auditQuery.mockResolvedValue({
+      ...AUDIT_PAGE,
+      hasMore: false,
+      truncated: true,
+    });
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "diagnosticsCenter.tabs.security" }),
+    );
+    await waitFor(() => expect(mocks.auditQuery).toHaveBeenCalledTimes(1));
+
+    // hasMore=false 收口：即使 total=60 也不渲染可点却返回空的下一页。
+    const next = screen.getByRole("button", { name: "diagnosticsCenter.list.next" }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    expect(screen.getByText("diagnosticsCenter.audit.truncatedNote")).toBeTruthy();
+  });
+
+  it("安全审计：普通模式复制摘要不含 reasonCode/traceId，详细模式完整包含", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    mocks.auditQuery.mockResolvedValue({
+      ...AUDIT_PAGE,
+      items: [
+        {
+          ...AUDIT_PAGE.items[0],
+          reasonCode: "auth_denied",
+          traceId: "trace-1234",
+        },
+      ],
+    });
+
+    const copyAndRead = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /device-uuid-1/ }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "diagnosticsCenter.audit.copy" }),
+      );
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      const text = writeText.mock.calls.at(-1)?.[0] as string;
+      writeText.mockClear();
+      return text;
+    };
+
+    try {
+      // 普通（normal）模式：显示与复制同一套字段权限，技术字段一律排除。
+      render(<DiagnosticsCenterPanel />);
+      await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+      fireEvent.click(
+        screen.getByRole("tab", { name: "diagnosticsCenter.tabs.security" }),
+      );
+      await waitFor(() => expect(mocks.auditQuery).toHaveBeenCalledTimes(1));
+      const normalText = await copyAndRead();
+      expect(normalText).not.toContain("reasonCode=");
+      expect(normalText).not.toContain("traceId=");
+
+      // 详细（verbose）模式：完整展示与复制。
+      cleanup();
+      mocks.query.mockClear();
+      mocks.auditQuery.mockClear();
+      mocks.status.mockResolvedValue({ ...STATUS, mode: "verbose" as const });
+      render(<DiagnosticsCenterPanel />);
+      await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+      fireEvent.click(
+        screen.getByRole("tab", { name: "diagnosticsCenter.tabs.security" }),
+      );
+      await waitFor(() => expect(mocks.auditQuery).toHaveBeenCalledTimes(1));
+      const verboseText = await copyAndRead();
+      expect(verboseText).toContain("reasonCode=auth_denied");
+      expect(verboseText).toContain("traceId=trace-1234");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+  });
+
+  it("性能分析：纯失败显示 100%、混合显示真实比例、异常数据封顶 100%", async () => {
+    mocks.metrics.mockResolvedValue({
+      ...METRICS_SUMMARY,
+      entries: [
+        { module: "m1", action: "pure-fail", count: 0, failures: 5, slowCount: 0, avgMs: 0, maxMs: 0, p95Ms: 0 },
+        { module: "m2", action: "mixed", count: 10, failures: 3, slowCount: 0, avgMs: 5, maxMs: 9, p95Ms: 8 },
+        { module: "m3", action: "capped", count: 2, failures: 5, slowCount: 0, avgMs: 1, maxMs: 2, p95Ms: 2 },
+      ],
+    });
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "diagnosticsCenter.tabs.performance" }),
+    );
+    await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(1));
+
+    expect(
+      screen.getAllByText(
+        "diagnosticsCenter.perf.failureRate|" + JSON.stringify({ rate: 100 }),
+      ),
+    ).toHaveLength(2, "纯失败与封顶数据各渲染一个 100%");
+    expect(
+      screen.getByText(
+        "diagnosticsCenter.perf.failureRate|" + JSON.stringify({ rate: 30 }),
+      ),
+    ).toBeTruthy();
+    // count=2 < failures=5 的异常历史数据：封顶 100%，绝不出现 >100%。
+    const rates = screen
+      .getAllByText(/diagnosticsCenter\.perf\.failureRate\|/)
+      .map((node) => node.textContent);
+    expect(rates.every((text) => JSON.parse(text!.split("|")[1]).rate <= 100)).toBe(true);
+  });
+
+  it("性能分析：慢操作次数>0 有警示视觉，表格附 P95 64 样本窗口说明", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "diagnosticsCenter.tabs.performance" }),
+    );
+    await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(1));
+
+    const table = screen.getByRole("table", { name: "diagnosticsCenter.perf.title" });
+    // METRICS_SUMMARY 中 clipboard/paste slowCount=1 → 警示类；search/query=0 → 无。
+    const slowCells = within(table)
+      .getAllByRole("cell")
+      .filter((cell) => cell.getAttribute("data-label")?.includes("perf.sort.slow"));
+    expect(slowCells.some((cell) => cell.className.includes("is-warn"))).toBe(true);
+    expect(screen.getByText("diagnosticsCenter.perf.p95Note")).toBeTruthy();
+  });
+
+  it("性能分析：窄窗卡片模式的行标签以 data-label 预置于指标单元格", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+    fireEvent.click(
+      screen.getByRole("tab", { name: "diagnosticsCenter.tabs.performance" }),
+    );
+    await waitFor(() => expect(mocks.metrics).toHaveBeenCalledTimes(1));
+
+    // jsdom 不算 CSS：只断言结构契约——每个数值单元格带 data-label，
+    // 真实卡片布局由 ≤620px 容器查询截图验收。
+    const labeled = screen
+      .getAllByRole("cell")
+      .filter((cell) => cell.getAttribute("data-label") !== null);
+    expect(labeled.length).toBeGreaterThanOrEqual(METRICS_SUMMARY.entries.length * 5);
+  });
+
+  it("按需加载为折叠次要区：默认只显短统计，展开后渲染表格与最近事件", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.query).toHaveBeenCalledTimes(1));
+
+    // 默认折叠：不渲染表格，空态文案也不出现（内容未加载）。
+    expect(screen.queryByRole("table", { name: "diagnosticsCenter.featureLoad.title" })).toBeNull();
+    expect(screen.queryByText("diagnosticsCenter.featureLoad.empty")).toBeNull();
+
+    const toggle = screen.getByRole("button", { name: "diagnosticsCenter.featureLoad.expand" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText("diagnosticsCenter.featureLoad.empty")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "diagnosticsCenter.featureLoad.collapse" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("导出预览：勾选安全审计时明示估算不含每条明细真实字节", async () => {
+    render(<DiagnosticsCenterPanel />);
+    await waitFor(() => expect(mocks.status).toHaveBeenCalled());
+
+    await openExportDialog();
+    expect(screen.queryByText("diagnosticsCenter.exportPreview.auditBytesNote")).toBeNull();
+    fireEvent.click(
+      screen.getByLabelText("diagnosticsCenter.exportPreview.includesAudit"),
+    );
+    expect(
+      await screen.findByText("diagnosticsCenter.exportPreview.auditBytesNote"),
+    ).toBeTruthy();
   });
 });
