@@ -54,7 +54,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |
 | 开发效率中枢 | [模块索引](developer-efficiency/README.md)；八项开发效率能力、迭代状态与验收档案 |
 | 协作与可视化中心 | [模块索引](collab-center/README.md)；需求、方案可视化、审批、任务拆解与证据闭环 |
-| 知识与 AI 能力中心 | [模块索引](ai-capability-center/README.md)；知识库、Skill、MCP、项目上下文与能力配方 |
+| 知识与 AI 能力中心 | [模块索引](ai-capability-center/README.md)（含 [v1.0 工程文档体系](ai-capability-center/TaskDock_AI能力中心工程文档体系/README.md)，2026-11-29 长期工程设计基线）；知识库、Skill、MCP、项目上下文与能力配方 |
 | 项目工作空间沉浸模式 | [设计文档包索引](immersive-workspace/00-总览与索引.md)；决策 [ADR-0013](adr/0013-immersive-workspace-p0.md)（P0、P1、工作空间范围搜索基础版、P2-2、P2-3 已实施；P2-4 Release 未进入，以正文为准） |
 | 开发工作空间（D1） | [领域文档索引](workspaces/development/README.md)；公共项目模型见 [WORKSPACE_PROJECTS](WORKSPACE_PROJECTS.md)，双模式见 [ADR-0013](adr/0013-immersive-workspace-p0.md) |
 | AI 漫剧工作空间 | [长期文档索引](comic-workspace/00-总览与索引.md)；00–20：领域模型、模块交互、接口契约、文件安全、Agent 能力、备份恢复与实施路线 |
