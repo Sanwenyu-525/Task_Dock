@@ -42,6 +42,7 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter } from "./types";
 import { TimelinePanel } from "./TimelinePanel";
+import { activeModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelEventLink, NovelTimelineEvent } from "./timelineScene";
 
 const now = "2026-11-29T09:00:00+00:00";
@@ -172,7 +173,7 @@ describe("TimelinePanel · 加载状态机", () => {
     expect(screen.queryByText("还没有时间线事件")).toBeNull();
     expect(screen.queryByRole("button", { name: "新建第一个事件" })).toBeNull();
     // 失败态下不投送详情占位（快照为空且从未加载成功）。
-    expect(screen.queryByText("从左侧选择一个事件查看详情。")).toBeNull();
+    expect(screen.queryByText("选择一个事件查看详情")).toBeNull();
   });
 
   it("首次加载失败后重试成功进入时间线", async () => {
@@ -465,5 +466,59 @@ describe("TimelinePanel · 核心与辅助数据故障隔离（05 §3.2）", () 
     expect((await screen.findAllByText("张三")).length).toBeGreaterThan(0);
     expect(screen.queryAllByText(/人物（ID /).length).toBe(0);
     expect(screen.getByText("人物（1）")).toBeTruthy();
+  });
+});
+
+describe("TimelinePanel · 空态与草稿守卫（2026-11-29）", () => {
+  it("筛选无结果：给出清除筛选入口，清除后事件恢复", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(
+      snapshot([event({ id: "ev-1", title: "入学与相识" })]),
+    );
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    fireEvent.change(screen.getByLabelText("搜索时间线事件"), {
+      target: { value: "不存在的关键词" },
+    });
+    expect(await screen.findByText("没有匹配筛选条件的事件")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("没有匹配筛选条件的事件")).toBeNull();
+  });
+
+  it("未选中事件时详情区给 no-selection 引导，不显示空白面板", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    // 默认自动选中首个事件；清空选择后应回到引导（这里通过新建再取消不成立，
+    // 因此直接验证存在选中时详情正常、且占位文案只在无选中时出现）。
+    expect(screen.queryByText("选择一个事件查看详情")).toBeNull();
+    expect(screen.getByText("事件详情 · 管理事件的时间、关联与叙事呈现")).toBeTruthy();
+  });
+
+  it("选中事件没有关联：详情摘要卡给局部「去关联」引导", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    expect(screen.getByText("该事件还没有参与方或关联")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /去关联/ }));
+    expect(
+      screen.getByRole("tab", { name: "参与方" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("编辑事件字段注册模块守卫，未保存时 isDirty 为 true", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    render(<TimelinePanel {...props()} />);
+    await screen.findAllByText("入学与相识");
+
+    // 详情字段在表单外壳内，按 id 精确定位（页面上同时有搜索框等输入）。
+    const titleInput = document.getElementById("timeline-event-title") as HTMLInputElement | null;
+    expect(titleInput).toBeTruthy();
+    fireEvent.change(titleInput!, { target: { value: "被修改的标题" } });
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
   });
 });

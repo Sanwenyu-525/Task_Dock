@@ -1,0 +1,25 @@
+/*! 故事时间线页面级布局（2026-11-29，09 §7 / 05 §3.2）。
+ *
+ * 时间轴是页面主体，详情是辅助：
+ * - 宽容器下时间轴吃掉全部剩余宽度（`minmax(0, 1fr)`），详情栏在 320–420px 之间
+ *   随宽度小幅加宽，不再用比例轨道抢主轴宽度；
+ * - 1100 以下沿用 timelineAxis.css 的上下分区，不在此新增断点；
+ * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
+ */
+
+@container ui-page (min-width: 1101px) {
+  .novel-tlx-root .novel-tlx-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 24%, 420px);
+  }
+}
+
+/* 未选中事件的详情占位：状态块在栏内垂直居中，不留空白面板。 */
+.novel-tlx-root .novel-timeline-placeholder {
+  justify-content: center;
+  min-height: 160px;
+}
+
+/* 详情摘要卡内的「去关联」引导使用行内密度，占满卡片宽度。 */
+.novel-tlx-root .novel-tlx-rail .ws-state {
+  width: 100%;
+}

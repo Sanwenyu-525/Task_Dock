@@ -84,6 +84,7 @@ import {
 } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import { useModuleGuard } from "../../../lib/moduleGuard";
 import {
   TIMELINE_REF_GROUP_LABELS,
   buildEventLinkNames,
@@ -98,9 +99,27 @@ import {
 } from "./timelineData";
 import "./timelineAxis.css";
 import "./timelineCards.css";
+import "./timeline.css";
 
 type ViewMode = "timeline" | "lanes" | "list";
 type DetailTab = "fields" | "relations" | "links" | "presentations";
+
+/** 草稿与基线是否一致：只用于「未保存修改」与模块级离开保护。 */
+function sameEventDraft(a: TimelineEventDraft, b: TimelineEventDraft): boolean {
+  return (
+    a.title === b.title &&
+    a.summary === b.summary &&
+    a.timeKind === b.timeKind &&
+    a.startValue === b.startValue &&
+    a.endValue === b.endValue &&
+    a.timePrecision === b.timePrecision &&
+    a.calendarRef === b.calendarRef &&
+    a.relativeAnchorEventId === b.relativeAnchorEventId &&
+    a.relativeOffset === b.relativeOffset &&
+    a.locationId === b.locationId &&
+    a.status === b.status
+  );
+}
 
 const TIME_KIND_OPTIONS: SelectOption<TimeKind>[] = TIME_KINDS.map((kind) => ({
   value: kind,
@@ -527,6 +546,25 @@ function TimelineBoard({
   const [filterLocation, setFilterLocation] = useState("");
   const [filterPrecision, setFilterPrecision] = useState("");
 
+  /** 筛选 / 搜索一键清除：只重置视图条件，不动任何事件数据。 */
+  function clearFilters() {
+    setQuery("");
+    setFilterPlotline("");
+    setFilterCharacter("");
+    setFilterFaction("");
+    setFilterLocation("");
+    setFilterPrecision("");
+  }
+
+  const filtersActive = Boolean(
+    query.trim() ||
+      filterPlotline ||
+      filterCharacter ||
+      filterFaction ||
+      filterLocation ||
+      filterPrecision,
+  );
+
   const events = snapshot.events;
   const eventLinks = snapshot.eventLinks;
 
@@ -708,8 +746,10 @@ function TimelineBoard({
 
       {events.length === 0 ? (
         <EmptyState
+          size="lg"
+          framed
           title="还没有时间线事件"
-          hint="先记录故事世界内发生的事；时间可以精确、模糊、区间、相对或未知。场景规划不是写正文的前置条件。"
+          hint="先记录故事世界内发生的事。时间可以填精确时刻 / 区间，也可以只写相对锚点（“某事件之后三天”）或未知时间；不确定的时间不必编造日期。场景规划不是写正文的前置条件。"
           action={
             <button
               type="button"
@@ -780,14 +820,25 @@ function TimelineBoard({
           )}
 
           {visibleEvents.length === 0 ? (
-            <p className="novel-muted novel-tlx-track-empty">没有匹配筛选条件的事件。</p>
+            <WorkspaceState
+              kind="no-results"
+              title="没有匹配筛选条件的事件"
+              hint={`当前条件：${filtersActive ? "搜索 / 剧情线 / 人物 / 势力 / 地点 / 时间精度" : "无"}。原始时间线仍有 ${events.length} 个事件，清除条件即可恢复。`}
+              action={
+                <button type="button" className="novel-btn-ghost" onClick={clearFilters}>
+                  清除筛选
+                </button>
+              }
+            />
           ) : (
             <div className="novel-tlx-axis" aria-label="时间轴分组">
               <div className="novel-tlx-axis-head" aria-hidden="true">
                 <div className="novel-tlx-row-label novel-tlx-axis-caption">
                   <div className="novel-tlx-row-label-text">
                     <strong>故事内时间轴</strong>
-                    <span>按记录顺序排列 · 时间位置以标签为准</span>
+                    <span>
+                      共 {visibleEvents.length} 个事件 · 按记录顺序排列 · 时间位置以标签为准
+                    </span>
                   </div>
                 </div>
                 <div className="novel-tlx-axis-head-track" />
@@ -1814,6 +1865,9 @@ function TimelineDetailRail({
 
   const summary = (names: string[]) =>
     names.length === 0 ? "暂无关联" : names.slice(0, 3).join("、") + (names.length > 3 ? "…" : "");
+  // 已关联但类型不在摘要组内（如世界观条目）也会让 links 非空；这里只按摘要组统计，
+  // 全部组为空时才给「去关联」引导，避免有数据却提示没有参与方。
+  const linkedCount = linkGroups.reduce((sum, group) => sum + group.items.length, 0);
 
   return (
     <div className="novel-tlx-rail">
@@ -1854,19 +1908,33 @@ function TimelineDetailRail({
             管理 <ChevronRight size={12} aria-hidden />
           </button>
         </header>
-        {linkGroups.map((group) => {
-          const Icon = group.icon;
-          return (
-            <div key={group.key} className="novel-tlx-rail-row">
-              <Icon size={15} className="novel-tlx-rail-row-icon" aria-hidden />
-              <span className="novel-tlx-rail-row-main">
-                <strong>{group.label}</strong>
-                <span>{summary(group.items.map((item) => item.name))}</span>
-              </span>
-              <span className="novel-tlx-rail-count">{group.items.length}</span>
-            </div>
-          );
-        })}
+        {linkedCount === 0 ? (
+          <WorkspaceState
+            kind="no-data"
+            density="inline"
+            title="该事件还没有参与方或关联"
+            hint="可关联人物、组织、地点、剧情线与大纲节点；关联后再保存。"
+            action={
+              <button type="button" className="novel-tlx-rail-link" onClick={() => onJump("links")}>
+                去关联 <ChevronRight size={12} aria-hidden />
+              </button>
+            }
+          />
+        ) : (
+          linkGroups.map((group) => {
+            const Icon = group.icon;
+            return (
+              <div key={group.key} className="novel-tlx-rail-row">
+                <Icon size={15} className="novel-tlx-rail-row-icon" aria-hidden />
+                <span className="novel-tlx-rail-row-main">
+                  <strong>{group.label}</strong>
+                  <span>{summary(group.items.map((item) => item.name))}</span>
+                </span>
+                <span className="novel-tlx-rail-count">{group.items.length}</span>
+              </div>
+            );
+          })
+        )}
       </section>
 
       <section className="novel-tlx-rail-card" aria-label="出场记录摘要">
@@ -2284,6 +2352,38 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
   const selected =
     snapshot.events.find((event) => event.id === selectedId) ?? null;
 
+  const baseEventDraft = selected ? eventDraftFrom(selected) : emptyEventDraft();
+  /** 新建事件只有在填过内容时才算未保存；编辑事件与已保存基线比较。 */
+  const eventDirty = creating
+    ? Boolean(
+        draft.title.trim() ||
+          draft.summary.trim() ||
+          draft.startValue.trim() ||
+          draft.endValue.trim() ||
+          draft.relativeOffset.trim(),
+      )
+    : selected !== null && !sameEventDraft(draft, baseEventDraft);
+
+  /** 放弃未保存修改：关闭新建并回到首个事件，或恢复当前事件的已保存字段。 */
+  function discardEventEdits() {
+    setSaveError(null);
+    if (creating) {
+      setCreating(false);
+      const first = snapshot.events[0] ?? null;
+      setSelectedId(first?.id ?? null);
+      setDraft(first ? eventDraftFrom(first) : emptyEventDraft());
+      return;
+    }
+    if (selected) setDraft(eventDraftFrom(selected));
+  }
+
+  useModuleGuard({
+    id: `novel-timeline:${projectId}`,
+    label: "时间线事件编辑",
+    dirty: eventDirty && !archived,
+    discard: discardEventEdits,
+  });
+
   /**
    * P1 状态分支：首次加载中 / 首次失败 / 已就绪（空或内容）。
    * 关键约束：从未成功加载过时，`snapshot.events` 是空数组，但绝不能因此渲染
@@ -2436,7 +2536,11 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
             )}
             {!selected && !creating && snapshot.events.length > 0 && (
               <aside className="novel-timeline-detail novel-timeline-placeholder">
-                <p className="novel-muted">从左侧选择一个事件查看详情。</p>
+                <WorkspaceState
+                  kind="no-selection"
+                  title="选择一个事件查看详情"
+                  hint="上方时间轴按剧情线 / 人物分组；选中事件后可编辑时间、关联参与方并记录叙事呈现。"
+                />
               </aside>
             )}
           </div>
