@@ -40,6 +40,9 @@ const EFFECT_KEY = {
   rename: "fw.queue.rename",
 } as const satisfies Record<QueueEffect, string>;
 
+/** 全部成功结束后的停留时长（ms）：之后 toast 自动收起；失败类结果不自动收起。 */
+const AUTO_HIDE_MS = 5000;
+
 const JOB_KIND_KEY = {
   copy: "fw.queue.copy",
   move: "fw.queue.move",
@@ -92,9 +95,49 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
     kind: "pause" | "resume" | "cancel";
   } | null>(null);
   const [expanded, setExpanded] = useState(false);
+  /** 结果 toast 已收起（自动或手动）；出现新任务时重新展开。 */
+  const [dismissed, setDismissed] = useState(false);
+  /** 指针停在 toast 上时暂停自动收起计时。 */
+  const [hovered, setHovered] = useState(false);
 
   useEffect(() => subscribeQueue(setEntries), []);
   useEffect(() => subscribeFileJobs(setJobs), []);
+
+  /** 仍有进行中的任务（后端任务或前端 IPC 批次）→ 常驻显示进度。 */
+  const hasRunning =
+    jobs.some((job) => !isFileJobTerminal(job)) ||
+    entries.some((entry) => entry.status === "running");
+  /** 结果含失败/跳过/部分完成：保留明细与重试入口，不自动收起。 */
+  const needsAttention =
+    jobs.some(
+      (job) =>
+        isFileJobTerminal(job) &&
+        (job.status === "failed" ||
+          job.status === "partial" ||
+          job.failed > 0 ||
+          job.partial > 0 ||
+          job.skipped > 0),
+    ) ||
+    entries.some(
+      (entry) =>
+        entry.status === "failed" || entry.failed > 0 || entry.skipped > 0 || entry.partial > 0,
+    );
+  /** 任务集合指纹：出现新任务（id 变化）时把已收起的结果提示重新展开。 */
+  const queueSignature = `${jobs.map((job) => job.id).join(",")}|${entries
+    .map((entry) => entry.id)
+    .join(",")}`;
+
+  useEffect(() => {
+    setDismissed(false);
+  }, [queueSignature]);
+
+  // toast 行为：全部成功结束后停留 5s 自动收起（不再占位）；悬停暂停计时。
+  // 失败/跳过/部分完成不收起：用户需要看清明细或点重试。
+  useEffect(() => {
+    if (dismissed || hasRunning || needsAttention || hovered) return;
+    const timer = setTimeout(() => setDismissed(true), AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [dismissed, hasRunning, needsAttention, hovered, queueSignature]);
 
   // 后端的暂停/继续/取消状态回传后解除 pending；任务结束也解除。
   useEffect(() => {
@@ -130,7 +173,8 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
   const visibleJobs = expanded ? allJobs : allJobs.slice(0, 2);
   const visibleLocal = expanded ? [...entries].reverse() : entries.slice(-1).reverse();
   const hiddenCount = Math.max(0, allJobs.length - visibleJobs.length) + (expanded ? 0 : Math.max(0, entries.length - visibleLocal.length));
-  if (!visibleJobs.length && !visibleLocal.length) return null;
+  // 结果已收起 / 无内容：不渲染任何占位节点（toast 不占布局）。
+  if (dismissed || (!visibleJobs.length && !visibleLocal.length)) return null;
 
   const handleRetry = async (job: FileJobSnapshot) => {
     setRetryingId(job.id);
@@ -203,7 +247,13 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
   };
 
   return (
-    <div className="fw-op-queue" role="status" aria-label={t("fw.queue.title")}>
+    <div
+      className="fw-op-queue"
+      role="status"
+      aria-label={t("fw.queue.title")}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       {/* 展开/收起切换在顶部（2026-11-29 验收）：「另有 N 个任务」或「收起任务列表」
           是第一条真实布局行，展开的任务列表直接出现在按钮正下方，不遮挡 footer 与文件末行。 */}
       {hiddenCount > 0 || expanded ? (

@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mockJobState = vi.hoisted(() => ({ value: null as unknown }));
+const mockJobState = vi.hoisted(() => ({
+  value: null as unknown,
+  listeners: new Set<(jobs: unknown[]) => void>(),
+}));
 
 const job = {
   id: "job-1",
@@ -60,9 +65,12 @@ vi.mock("../../lib/filesWorkspace/fileJobs", () => ({
   resumeFileJob: vi.fn(),
   retryFileJob: vi.fn().mockResolvedValue({}),
   subscribeFileJobs: (listener: (jobs: unknown[]) => void) => {
+    mockJobState.listeners.add(listener);
     const value = mockJobState.value;
     listener(Array.isArray(value) ? value : [value ?? job]);
-    return () => {};
+    return () => {
+      mockJobState.listeners.delete(listener);
+    };
   },
 }));
 
@@ -75,9 +83,18 @@ import {
   retryFileJob,
 } from "../../lib/filesWorkspace/fileJobs";
 
+const css = readFileSync("src/components/files/files.css", "utf8");
+
+/** 模拟后端任务推送：替换快照并通知所有订阅者。 */
+function pushJobs(next: unknown[]) {
+  mockJobState.value = next;
+  for (const listener of mockJobState.listeners) listener(next);
+}
+
 afterEach(() => {
   cleanup();
   mockJobState.value = null;
+  mockJobState.listeners.clear();
   vi.useRealTimers();
   vi.mocked(cancelFileJob).mockReset();
   vi.mocked(pauseFileJob).mockReset();
@@ -279,5 +296,82 @@ describe("任务状态配色与展开位置（2026-11-29 验收）", () => {
     // 收起行为保持：再点一次回到折叠态。
     fireEvent.click(queue.querySelector<HTMLElement>(".fw-op-more")!);
     expect(queue.querySelectorAll(".fw-op-queue-item")).toHaveLength(2);
+  });
+});
+
+describe("结果 toast：不占位、自动收起（2026-11-29 用户反馈）", () => {
+  it("全部成功后停留 5s 自动收起；失败结果保持常驻（重试入口不丢）", () => {
+    vi.useFakeTimers();
+    mockJobState.value = { ...job, status: "completed" as const, done: 2, ok: 2, cancelable: false };
+    const okRun = render(<OperationQueueBar />);
+    expect(okRun.container.querySelector(".fw-op-queue")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(4_999);
+    });
+    expect(okRun.container.querySelector(".fw-op-queue")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(2);
+    });
+    expect(okRun.container.querySelector(".fw-op-queue")).toBeNull();
+    okRun.unmount();
+
+    mockJobState.value = {
+      ...job,
+      status: "failed" as const,
+      done: 2,
+      ok: 1,
+      failed: 1,
+      cancelable: false,
+    };
+    const failedRun = render(<OperationQueueBar />);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(failedRun.container.querySelector(".fw-op-queue")).toBeTruthy();
+    expect(failedRun.container.querySelector(".fw-op-queue-item")?.className).toContain("has-error");
+  });
+
+  it("收起后出现新任务会重新展开，不吞掉后续结果", () => {
+    vi.useFakeTimers();
+    mockJobState.value = { ...job, status: "completed" as const, done: 2, ok: 2, cancelable: false };
+    const { container } = render(<OperationQueueBar />);
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(container.querySelector(".fw-op-queue")).toBeNull();
+
+    act(() => {
+      pushJobs([{ ...job, id: "job-2", status: "running" as const }]);
+    });
+    expect(container.querySelector(".fw-op-queue")).toBeTruthy();
+    expect(container.querySelector(".fw-op-queue-item")?.textContent).toContain("1/2");
+  });
+
+  it("悬停 toast 暂停自动收起计时，移出后重新计时", () => {
+    vi.useFakeTimers();
+    mockJobState.value = { ...job, status: "completed" as const, done: 2, ok: 2, cancelable: false };
+    const { container } = render(<OperationQueueBar />);
+    const queue = container.querySelector<HTMLElement>(".fw-op-queue")!;
+    fireEvent.mouseEnter(queue);
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(container.querySelector(".fw-op-queue")).toBeTruthy();
+    fireEvent.mouseLeave(queue);
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(container.querySelector(".fw-op-queue")).toBeNull();
+  });
+
+  it("CSS 契约：浮层绝对定位、不占 flex 布局行、带出现动画与阴影", () => {
+    const block = css.match(/\.fw-op-queue \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(block).toContain("position: absolute");
+    expect(block).not.toContain("flex: 0 0 auto");
+    expect(block).toContain("box-shadow: var(--shadow-overlay)");
+    expect(css).toContain("@keyframes fw-op-toast-in");
+    // 定位参照：面板根节点是 relative 容器。
+    const root = css.match(/^\.fw-root \{([\s\S]*?)\n\}/m)?.[1] ?? "";
+    expect(root).toContain("position: relative");
   });
 });

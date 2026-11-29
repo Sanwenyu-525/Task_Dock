@@ -24,6 +24,8 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  /* 操作队列 toast 的定位参照（页面右下角浮层，不参与 flex 布局）。 */
+  position: relative;
   /* 页面画布由工作台外壳提供：文件工作区不再绘制第二层页面背景，
      避免出现「页面背景 → 外层卡片 → 文件浏览器」的重复层级。 */
   background: transparent;
@@ -1370,6 +1372,20 @@ html[data-theme="light"] .fw-root {
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
+}
+
+/* 列区结束线（2026-11-29 用户反馈）：类型列右缘 = 行尾预留带起点，表头处用一条
+   竖线标出「空白区」从此开始。与列手柄分隔线同款（1px、上下内缩 4px、
+   --border-strong），只在表头出现；绝对定位，不参与 grid 轨道。 */
+.fw-list-head::after {
+  content: "";
+  position: absolute;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  right: var(--fw-trail-pad);
+  width: 1px;
+  background: var(--border-strong);
+  pointer-events: none;
 }
 
 .fw-list-head .fw-row-name {
@@ -3777,15 +3793,45 @@ html[data-theme="light"] .fw-root {
   }
 }
 
-/* 操作队列条：真实报告后端是否可取消，不用前端假按钮 */
+/* 操作队列 → 页内 toast（2026-11-29 用户反馈：结果条常驻占位置）。
+   真实报告后端是否可取消，不用前端假按钮。
+   不再占据 flex 布局行：浮在面板右下角（`.fw-root` 为定位参照），
+   进行中常驻、有失败/跳过保留，全部成功由组件 5s 后自动收起。 */
 .fw-op-queue {
-  flex: 0 0 auto;
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 10px;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--surface-raised);
+  box-sizing: border-box;
+  max-width: min(520px, calc(100% - var(--space-6)));
+  max-height: 45%;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay);
+  animation: fw-op-toast-in 160ms ease-out;
+}
+
+@keyframes fw-op-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-op-queue {
+    animation: none;
+  }
 }
 
 .fw-op-queue-item {

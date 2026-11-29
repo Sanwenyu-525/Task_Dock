@@ -104,6 +104,18 @@ describe("表头与行共用列定义（无需分别写百分比/固定 margin�
     expect(vars).toContain("--fw-col-size: 76px");
     expect(vars).toContain("--fw-col-type: 56px");
   });
+
+  it("表头列区结束线：类型列右缘竖线标出空白区起点", () => {
+    const line = ruleBlock(/^\.fw-list-head::after\s*\{/m);
+    expect(line).toBeTruthy();
+    // 与行尾预留带同一起点：类型列右缘 = 空白区左边界。
+    expect(line).toContain("right: var(--fw-trail-pad)");
+    expect(line).toContain("width: 1px");
+    // 与列手柄分隔线同款：1px 细线、上下内缩、不可点击。
+    expect(line).toContain("background: var(--border-strong)");
+    expect(line).toContain("pointer-events: none");
+    expect(line).not.toContain("grid-column");
+  });
 });
 
 describe("对齐方向：表头与数据行全部左对齐（2026-11-22 用户确认）", () => {
