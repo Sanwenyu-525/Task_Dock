@@ -1,0 +1,38 @@
+//! 从 `models.ts` 拆出的统一工作台导航协议契约。
+//!
+//! 本文件只含类型，不放运行时代码；由 `models.ts` barrel 汇总，外部继续从 `contracts/models` 导入。
+
+/** 目标功能 ID：与导航注册中心/Tab 一致；`home` 为工作台首页。 */
+export interface WorkbenchNavTarget {
+  tab: string;
+  projectId?: string | null;
+  taskId?: string | null;
+  objectId?: string | null;
+  /** 合并入口子页（如 collection 的 inbox/shelf/notes）。 */
+  sub?: string | null;
+}
+
+export interface WorkbenchNavRequest {
+  requestId: number;
+  target: WorkbenchNavTarget;
+}
+
+/** 导航回执终态；`pending` 之后工作台还会再发一条最终结果。 */
+export type WorkbenchNavStatus = "succeeded" | "pending" | "cancelled" | "failed";
+
+export interface WorkbenchNavAck {
+  requestId: number;
+  status: WorkbenchNavStatus;
+  error: string | null;
+}
+
+/** 跨窗口导航回执的终态；`pending` 之后主窗口还会再发一条最终回执。 */
+export type OpenDevWorkbenchStatus = "pending" | "succeeded" | "cancelled" | "failed";
+
+export interface OpenDevWorkbenchAck {
+  requestId: number;
+  ok: boolean;
+  pending: boolean;
+  status?: OpenDevWorkbenchStatus;
+  error: string | null;
+}
