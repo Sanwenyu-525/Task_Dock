@@ -436,7 +436,9 @@
 
 .novel-graph-bottom {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* 底部两卡位于 264–296px 的第三栏，并排后每卡内容宽 <128px，
+     概览徽标行（4×28 + 间距）会顶出 10–14px。这里始终单列堆叠。 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -710,10 +712,6 @@
 
 @container ui-page (max-width: 860px) {
   .novel-graph-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .novel-graph-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
 
