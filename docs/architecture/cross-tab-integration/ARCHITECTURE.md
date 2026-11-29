@@ -145,10 +145,16 @@ interface ActionDefinition {
 
 ## 5. 模块装配与扩展
 
-- 唯一装配点：`src/lib/crossTab/modules/index.ts` 的 `installCrossTabModules()`；
-  在 App 挂载时调用一次（幂等）。
-- 每个模块适配器导出 `register()`，内部只做三件事：注册动作、注册事件转发（如需）、
-  在页面进入时写上下文。
+- 窗口级装配点：`src/lib/crossTab/initialize.ts` 的 `initializeCrossTabModules()`；
+  主窗口 `App` 与完整工作台 `WorkbenchShell` 各自挂载时调用，卸载调用 `disposeCrossTabModules()`。
+  每个 WebView 独立注册，启动/释放均幂等。
+- 上下文事件必须等待本窗口 label 就绪后再过滤，不得在 label 为空时接受其他窗口广播。
+  本次初始化已收到本窗口新事件后，迟到的初始 `getContext()` 快照不再写回；释放后的所有异步响应
+  也不得写回。每次装配的有效标记独立，旧请求不能污染重新装配后的新上下文。
+  原因：旧实现的初始请求与事件分支无顺序保护，且退订不能取消已在途的 Promise。
+  自动化回归见 `src/lib/crossTab/initialize.test.ts`，不代表已完成真实双窗口验收。
+- 当前任务/工作篮适配器以 `installTaskActions()` / `installTrayActions()` 注册动作，
+  与对应 `uninstall*` 配对；页面上下文经 `contextResolver` 更新，事件订阅由窗口级装配管理。
 - 新增 Tab 不需要改 `FullView`：面板与菜单都从 `ActionRegistry` 动态生成。
 
 ## 6. 已知取舍

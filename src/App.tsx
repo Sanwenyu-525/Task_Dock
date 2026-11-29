@@ -13,7 +13,10 @@ import {
 import { useUiStore, type Tab } from "./store/useUiStore";
 import { useNavigationStore } from "./store/useNavigationStore";
 import { ensureAgentOperationSync } from "./store/useAgentOperationsStore";
-import { ensureAgentOperationBusinessRefresh } from "./lib/agentOperationRefresh";
+import {
+  ensureAgentOperationBusinessRefresh,
+  disposeAgentOperationBusinessRefresh,
+} from "./lib/agentOperationRefresh";
 import { useEdgeSnap, useWindowPersistence } from "./hooks/useEdgeSnap";
 import { useHotkeysRuntime } from "./store/useHotkeysStore";
 import TitleBar from "./components/TitleBar";
@@ -177,6 +180,7 @@ export default function App() {
     ensureAgentOperationSync();
     // CLI / REST / 文件导入不发 planning-changed：由操作终态驱动业务刷新。
     ensureAgentOperationBusinessRefresh();
+    return disposeAgentOperationBusinessRefresh;
   }, [loadSettings, refreshTasks, loadAgents, loadNavLinks, loadNavTargets]);
 
   // 启动占位的重试：与启动路径同一入口，成功后 settings 就绪、外壳自动进入正常界面。

@@ -245,10 +245,16 @@ REST（loopback） ─┤                                      │
 
 - 仅处理 `interface != 'mcp'` 且 `status = committed` 的操作；
 - 250ms 去抖后调用各 store 既有刷新入口（任务 / 笔记 / 规划局部刷新）；
+- 规划操作按项目 ID 去重后分别刷新；任务/笔记操作不参与规划项目归属，避免同一批中其他项目的笔记
+  覆盖规划刷新范围。此前仅保存最后一个项目 ID，会漏刷前面的项目或当前活动计划。
 - MCP 仍只走 `planning-changed`，同一次写入不会刷两遍；
 - 失败/冲突/中断不改业务数据，一律不刷新。
 
 主窗口与工作台窗口都在各自入口启动这层桥（`App.tsx` / `workspaceEntry.tsx`）。
+`disposeAgentOperationBusinessRefresh()` 退订、取消待执行的去抖定时器并清空本地去重/待刷新状态；
+主窗口由根组件 effect 清理调用，工作台由 `pagehide` 调用，释放后可重新启动。页面隐藏不停止此窗口级服务。
+公开 IPC/数据库不变；新增的是内部 TypeScript 清理入口。回归测试 `src/lib/agentOperationRefresh.test.ts`
+覆盖跨项目混合操作、同项目合并、历史/MCP/失败过滤、中断恢复与释放后重新启动。
 
 ---
 

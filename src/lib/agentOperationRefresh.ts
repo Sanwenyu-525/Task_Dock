@@ -20,14 +20,16 @@ const DEBOUNCE_MS = 250;
 const SEEN_LIMIT = 500;
 
 let started = false;
+let unsubscribe: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const pendingKinds = new Set<string>();
-let pendingProject = "";
+const pendingPlanningProjects = new Set<string>();
 const seen = new Set<string>();
 
 function schedule(kind: string, projectId: string): void {
   if (kind) pendingKinds.add(kind);
-  if (projectId) pendingProject = projectId;
+  // 只有规划域操作能影响规划刷新范围；笔记/任务不得覆盖其项目归属。
+  if (PLANNING_KINDS.has(kind)) pendingPlanningProjects.add(projectId);
   if (timer !== null) return;
   timer = setTimeout(flush, DEBOUNCE_MS);
   (timer as unknown as { unref?: () => void }).unref?.();
@@ -36,17 +38,14 @@ function schedule(kind: string, projectId: string): void {
 function flush(): void {
   timer = null;
   const kinds = new Set(pendingKinds);
-  const projectId = pendingProject;
+  const projects = [...pendingPlanningProjects];
   pendingKinds.clear();
-  pendingProject = "";
+  pendingPlanningProjects.clear();
   if (kinds.size === 0) return;
   if (kinds.has("task")) void useTasksStore.getState().refresh();
   if (kinds.has("note")) void useNotesStore.getState().load({ silent: true });
-  for (const kind of kinds) {
-    if (PLANNING_KINDS.has(kind)) {
-      refreshPlanningFromExternalChange(projectId);
-      break;
-    }
+  for (const projectId of projects) {
+    refreshPlanningFromExternalChange(projectId);
   }
 }
 
@@ -75,8 +74,20 @@ export function ensureAgentOperationBusinessRefresh(): void {
   for (const op of useAgentOperationsStore.getState().recent) {
     seen.add(`${op.id}:${op.status}`);
   }
-  useAgentOperationsStore.subscribe((state, prev) => {
+  unsubscribe = useAgentOperationsStore.subscribe((state, prev) => {
     if (state.recent === prev.recent) return;
     for (const op of state.recent) consider(op);
   });
+}
+
+/** 根组件卸载/窗口退出时释放本窗口的刷新桥；之后允许重新启动。 */
+export function disposeAgentOperationBusinessRefresh(): void {
+  started = false;
+  unsubscribe?.();
+  unsubscribe = null;
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  pendingKinds.clear();
+  pendingPlanningProjects.clear();
+  seen.clear();
 }

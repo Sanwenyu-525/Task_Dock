@@ -14,15 +14,16 @@
 | Rust 单元 | `src-tauri/src/transfer/tests.rs` | 去重键、正文分级阈值、排序写回、状态迁移、清理不动 pinned、关联去重与方向校验 |
 | Rust 单元 | `src-tauri/src/fsops/mod.rs`（`#[cfg(test)]`） | `write` 文件名清洗、冲突跳过/重命名/覆盖、目标禁止目录 |
 | 前端纯函数 | `src/lib/crossTab/*.test.ts` | 动作可见性/可执行性、上下文目标解析、事件总线循环与退订、面板模式阈值、目标校验 |
+| 前端初始化并发 | `src/lib/crossTab/initialize.test.ts` | label 未就绪的窗口过滤、事件优先于初始快照、释放后不写入、重新装配不受旧请求影响 |
 | 前端组件 | `src/components/transfer/*.test.tsx` | 多选、发送按钮禁用原因、预览计数渲染、失败清单渲染、Escape 关闭 |
 
 命令：
 
 ```bash
-# 前端类型与单测（经调度器）
+# 前端类型与单测（直接执行）
 npm run typecheck
 npm test -- --run src/lib/crossTab src/components/transfer
-# Rust（经调度器，在 src-tauri 内）
+# Rust（根目录入口会进入 src-tauri）
 npm run cargo -- test --lib transfer
 npm run cargo -- test --lib fsops
 ```

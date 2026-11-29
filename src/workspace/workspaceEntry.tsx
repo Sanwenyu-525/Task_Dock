@@ -26,7 +26,10 @@ import { installNativeDragBridge } from "../lib/dragCursorSession";
 import { initWorkbenchWindowFrame } from "../workbench/windowFrame";
 import WorkspaceApp from "./WorkspaceApp";
 import { ensureAgentOperationSync } from "../store/useAgentOperationsStore";
-import { ensureAgentOperationBusinessRefresh } from "../lib/agentOperationRefresh";
+import {
+  ensureAgentOperationBusinessRefresh,
+  disposeAgentOperationBusinessRefresh,
+} from "../lib/agentOperationRefresh";
 
 // 本模块由 bootstrap.ts 动态 import：走到这里说明整个静态依赖图已下载+解析完成，
 // 模块主体开始执行。modules 阶段因此改为「主体执行」语义，不再是「加载开始」——
@@ -65,6 +68,7 @@ bootInit("agentOperationSync", () => {
   ensureAgentOperationSync();
   ensureAgentOperationBusinessRefresh();
 });
+window.addEventListener("pagehide", disposeAgentOperationBusinessRefresh, { once: true });
 
 // 窗口级圆角/边框：CSS 弧与 Win32 区域同源（读当前预设的 --radius-window
 // 下发给 Rust），并同步最大化状态。首帧前注册，启动门与外壳共用同一规则。
