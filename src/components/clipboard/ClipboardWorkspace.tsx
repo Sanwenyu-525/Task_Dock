@@ -18,7 +18,6 @@
 //! 预览序列拼接抽到 status.ts / filterOptions.ts / preview.ts。
 
 import { useEffect, useRef, useState } from "react";
-import { clipboardStatus, type ClipboardStatus } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { useClipboardStore } from "../../store/useClipboardStore";
 import { useOptionalProjectContext } from "../../workbench/ProjectContext";
@@ -36,7 +35,7 @@ import type { ClipboardDetail } from "./types";
 import "./clipboard-page.css";
 
 import ClipboardWorkspaceLayout from "./ClipboardWorkspace.Layout";
-import { deriveMonitorStatus } from "./ClipboardWorkspace.status";
+import { useClipboardMonitor } from "./ClipboardWorkspace.useMonitor";
 import { usePreviewLightbox } from "./ClipboardWorkspace.usePreviewLightbox";
 import { useExitFlow } from "./ClipboardWorkspace.useExitFlow";
 import { useActions } from "./ClipboardWorkspace.useActions";
@@ -147,9 +146,7 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
 
   const { preview, previewItem, closePreview, openSingleImage, openGroupImage, onPreviewNeedMore } = usePreviewLightbox();
 
-  const [status, setStatus] = useState<ClipboardStatus | null>(null);
-  /** 状态读取失败：保留旧状态并标记过期，避免把「监听异常」显示成未知/正常 */
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const { monitor, statusError, setStatus, setStatusError } = useClipboardMonitor(uiActive, settings);
   /** 授权对话框：未授权时由页头/横幅入口打开；授权状态本身只由后端持久化。 */
   const [consentOpen, setConsentOpen] = useState(false);
   /** 批量管理：显式模式，即使 0 选中也保留「全选当前页 / 退出」入口。 */
@@ -235,25 +232,6 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
     return () => setFullLive(false);
   }, [uiActive, setFullLive]);
 
-  // 监听状态（区分「已暂停」与「监听线程未启动」）
-  useEffect(() => {
-    if (!uiActive) return;
-    let alive = true;
-    clipboardStatus()
-      .then((s) => {
-        if (alive) {
-          setStatus(s);
-          setStatusError(null);
-        }
-      })
-      .catch((e) => {
-        if (alive) setStatusError(errorMessage(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [uiActive]);
-
   // 关闭时重置子视图与确认框
   useEffect(() => {
     if (active) return;
@@ -275,7 +253,6 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
   // 焦点陷阱：抽屉内 Tab 循环；确认框打开时交由确认框自己接管
   useFocusTrap(uiActive && isDrawer && !confirm, drawerRef);
 
-  const monitor = deriveMonitorStatus(status, statusError, settings);
   const stats = view?.stats;
 
   const actions = useActions({
