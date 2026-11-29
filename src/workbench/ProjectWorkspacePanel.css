@@ -673,7 +673,7 @@
 .ws-items-table-head {
   padding: var(--space-2) 2px;
   font-size: var(--font-size-micro);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 
@@ -743,7 +743,7 @@
 
 .ws-items-col-date {
   font-size: var(--font-size-10-5);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -807,7 +807,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   font-size: var(--font-size-10-5);
   cursor: pointer;
 }
@@ -840,7 +840,7 @@
 
 .ws-items-goal-figure > div > span {
   font-size: var(--font-size-10-5);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
 }
 
 .ws-items-goal-recent {
@@ -889,7 +889,7 @@
   gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
   margin-top: var(--space-2);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   font-size: var(--font-size-10);
 }
 
@@ -912,7 +912,7 @@
   gap: var(--space-1-5);
   min-height: 44px;
   font-size: var(--font-size-micro);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
 }
 
 .ws-items-goal-state[data-tone="error"] {
@@ -1017,7 +1017,7 @@
 }
 
 .ws-items-stage-count {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1037,7 +1037,7 @@
 
 .ws-items-stage-pct {
   text-align: right;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1069,7 +1069,7 @@
   height: 7px;
   border-radius: 50%;
   flex: 0 0 auto;
-  background: var(--color-text-tertiary);
+  background: var(--color-text-muted);
 }
 
 .ws-items-focus-dot[data-status="doing"] {

@@ -189,21 +189,17 @@ flowchart LR
 
 ### 9.2 被引用但全仓无定义（2026-11-29 重新扫描）
 
-审计口径：扫描 `src/` 全部非测试 `.css/.ts/.tsx` 的 `var(--x)` 引用，与全仓 CSS 的 `--x:` 定义比对。**当前 58 个名字无任何定义**；其中约 20 个属于「运行时注入 / 前缀拼接 / 带 fallback 的局部变量」（`--popover-*`、`--ui-tab-pill-*`、`--ui-row-*`、`--wb-*`、`--clip-exit-h`、`--cap-panel-w`、`--app-hue`、`--file-tone-` 前缀、`--status-` 前缀等），其余为真实静态缺陷。下表按影响排序（计数为当前工作树；批 1 已修的 `--text-muted` / `--hover-bg` / `--surface-2` / `--shadow-sm` 已不在清单中）。**[源码]**
+审计口径：扫描 `src/` 全部非测试 `.css/.ts/.tsx` 的 `var(--x)` 引用，与全仓 CSS 的 `--x:` 定义比对。**当前 54 个名字无任何定义**（2026-11-29 本轮复扫；含运行时注入与 fallback，不能全算缺陷）；其中约 20 个属于「运行时注入 / 前缀拼接 / 带 fallback 的局部变量」（`--popover-*`、`--ui-tab-pill-*`、`--ui-row-*`、`--wb-*`、`--clip-exit-h`、`--cap-panel-w`、`--app-hue`、`--file-tone-` 前缀、`--status-` 前缀等），其余为真实静态缺陷。下表按影响排序（计数为当前工作树；批 1 已修的 `--text-muted` / `--hover-bg` / `--surface-2` / `--shadow-sm` 已不在清单中）。**[源码]**
 
 | 变量 | 引用规模 | 当前实际行为 | 建议替换 |
 |---|---|---|---|
 | `--danger` | 47 次（全部带 fallback） | 表面对可用，但固定色不随主题/预设变化 | `--color-error`，并删 fallback |
 | `--warning` | 40 次（全部带 fallback） | 同上 | `--color-warning`，并删 fallback |
-| `--color-text-tertiary` | 3 文件 / 39 次（**全部无 fallback**） | 声明无效 → 文字继承父色 | `--color-text-muted`，或按层级用 `--color-text-secondary` |
-| `--color-danger` | 4 文件 / 12 次（多数无 fallback） | 危险色失效；组件共置 CSS 也受影响（见 §9.6） | `--color-error` |
 | `--color-accent` | 3 文件 / 10 次（8 无 fallback） | 品牌色失效 | `--color-brand` |
 | `--color-bg-subtle` | 1 文件 / 8 次（`game-content.css`） | 弱底失效 | `--color-bg-surface-secondary` |
 | `--success` | 7 次（全部带 fallback） | 固定色不随主题变化 | `--color-success`，并删 fallback |
-| `--color-danger-border` / `--color-danger-bg` | 各 2 文件 / 2 次 | 危险描边/底失效 | `--color-error-border` / `--color-error-bg` |
 | `--radius-base` | 2 次（`ErrorBoundary.tsx`、`styles.css`） | 圆角失效 | `--radius-control`（需确认语义） |
 | `--border` | 1 次（`files.css`） | 描边失效 | `--color-border-default` |
-| `--text-disabled` | 1 次（`components/ui/section-navigation.css`） | 禁用项文字无效 | `--color-text-disabled` |
 | `--c-` | `styles-themes.css` 4 次 | 疑似注释/前缀截断，不是真实引用 | **人工确认后删除误报** |
 | `--card-radius` / `--surface` | 0 次引用 | 无影响 | 新代码用 `--radius-card` / `--color-bg-*` |
 
@@ -216,7 +212,7 @@ flowchart LR
 ### 9.4 迁移批次（必须分批，禁止全量正则替换）
 
 1. **批 1（低风险、语义等价）**：`--text-muted`、`--color-text-tertiary`、`--hover-bg`、`--surface-2`、`--color-bg-subtle`、`--border`、`--shadow-sm`。
-2. **批 2（工作台创作页，集中 39 处）**：`comic.css` / `novel.css` / `ProjectWorkspacePanel.css` / `createProjectDialog.css` —— 这些文件当前有其他任务的未提交改动，必须由页面所有者执行，避免写域冲突。
+2. **批 2（工作台创作页）**：2026-11-29 已在 8 个 CSS 中修复 54 处引用：三级文字 39 处、危险色 11 处、危险描边/底色各 2 处，直接使用已有 Semantic Token，不新增别名。实施前后须核对 Git 写域；页面全景与原生视觉仍待验证。
 3. **批 3（带 fallback 的旧状态色）**：`--danger` / `--warning` / `--success` 替换后**删除 fallback**，否则主题切换仍不生效。
 4. **批 4（结构性）**：§9.3 保持不动，仅在文档登记。
 
@@ -250,13 +246,15 @@ flowchart LR
 
 | 引用 Token | 引用位置 | 缺失证据 | 推荐语义 Token | 影响状态 | 处理 |
 |---|---|---|---|---|---|
-| `--color-danger` | `workspace-state.css` L75（`.ws-state[data-tone="error"] .ws-state__title`） | 全仓 `grep "^\s*--color-danger\s*:"` 0 条；`--color-danger` 仅出现在引用处 | `--color-error` | `error` 态标题颜色声明被静默丢弃，标题继承 `--text-primary`：错误状态不呈现危险色，暗色/两套预设下都不随状态变化 | **登记缺陷**，待组件 owner 修复并补组件级 Token 断言；本轮不改业务 CSS |
+| `--color-danger` | `workspace-state.css` L75（`.ws-state[data-tone="error"] .ws-state__title`） | 全仓 `grep "^\s*--color-danger\s*:"` 0 条；`--color-danger` 仅出现在引用处 | `--color-error` | `error` 态标题颜色声明被静默丢弃，标题继承 `--text-primary`：错误状态不呈现危险色，暗色/两套预设下都不随状态变化 | **已修复**：当前源码使用 `--color-error`，原现象仅作历史记录 |
 | `--color-warning` | 同文件 L79 | 已定义：`styles-tokens.css` L207（浅色）/ L528（深色） | — | 正常 | 无需处理 |
 | `--text-primary` / `--text-secondary` / `--text-tertiary` | 标题 / hint / info+muted tone | 均已定义（`--text-tertiary` 为 `--color-text-muted` 别名，L235） | — | 正常 | 无需处理 |
 | `--accent` / `--surface-raised` / `--radius-card` / `--space-*` / `--font-size-*` / `--font-weight-medium` | 图标、块级面、圆角、间距、字号 | 均已定义（`styles-tokens.css` 与 `styles-flat.css`） | — | 正常 | 无需处理 |
 | `--ui-state-hint-measure` | 同文件 L54（`max-width`） | 全仓无定义，但引用带 fallback `46ch` | 保持组件局部布局变量（可选择在 `.ws-state` 上显式声明） | 无视觉变化；属「未声明但有兜底」 | 可选清理，不列为缺陷 |
 
-同类组件共置 CSS 的横向检查：`section-navigation.css` L81 使用 `var(--text-disabled)`（无定义、无 fallback → 禁用项文字色失效，推荐 `--color-text-disabled`）；`tab-strip.css` 的 `--ui-tab-pill-*` 由 `useTabStrip` 运行时写入，属正常架构。**[源码]**
+历史横向检查：`section-navigation.css` L81 使用 `var(--text-disabled)`（无定义、无 fallback → 禁用项文字色失效，推荐 `--color-text-disabled`）；`tab-strip.css` 的 `--ui-tab-pill-*` 由 `useTabStrip` 运行时写入，属正常架构。**[源码]**
+
+2026-11-29 当前源码更正：`WorkspaceState` 已使用 `--color-error`；`section-navigation.css` 已无 `--text-disabled` 引用。上表为原审计记录，不再作为当前待修复项；这两处不是本轮新增修复。本轮修复的是工作空间 CSS 的未定义颜色引用，主题 Token 探针在 Edge 的两套预设 × 明暗下通过，未覆盖真实页面或原生合成。
 
 ## 10. 多 WebView 主题一致性
 

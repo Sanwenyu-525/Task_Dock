@@ -4,14 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiagnosticInput } from "./diagnostics";
 
-const bridgeMocks = vi.hoisted(() => ({
-  diagnosticsStatus: vi.fn(),
+const tauriMocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
 }));
 
-// `syncDiagnosticMode` 通过动态 import 调用 `./bridge`；单测注入固定状态，
-// 不发真实 IPC。
-vi.mock("./bridge", () => ({
-  diagnosticsStatus: bridgeMocks.diagnosticsStatus,
+// 诊断模式同步绕过业务 bridge；模拟底层 IPC，不发真实请求。
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: tauriMocks.invoke,
 }));
 
 type DiagnosticsModule = typeof import("./diagnostics");
@@ -53,7 +52,7 @@ beforeEach(async () => {
   // 假定时器：禁止 500ms 自动刷新干扰断言；只允许显式 flushDiagnostics()。
   vi.useFakeTimers();
   batches = [];
-  bridgeMocks.diagnosticsStatus.mockReset();
+  tauriMocks.invoke.mockReset();
   diag = await importDiagnostics();
   diag.setDiagnosticTransport(async (events) => {
     batches.push([...events]);
@@ -544,7 +543,7 @@ describe("详细模式本地截止时间", () => {
 
     await flushAll();
     expect(allEvents().map((event) => event.action)).toEqual(["before_expiry"]);
-    expect(bridgeMocks.diagnosticsStatus).not.toHaveBeenCalled();
+    expect(tauriMocks.invoke).not.toHaveBeenCalled();
   });
 
   it("setClientVerboseMode 保持向后兼容：只传布尔值时无期限", () => {
@@ -556,14 +555,15 @@ describe("详细模式本地截止时间", () => {
 
 describe("syncDiagnosticMode", () => {
   it("只调用一次 diagnostics_status，并应用模式与剩余时间", async () => {
-    bridgeMocks.diagnosticsStatus.mockResolvedValue({
+    tauriMocks.invoke.mockResolvedValue({
       mode: "verbose",
       verboseRemainingMs: 1_000,
     });
 
     await diag.syncDiagnosticMode();
 
-    expect(bridgeMocks.diagnosticsStatus).toHaveBeenCalledTimes(1);
+    expect(tauriMocks.invoke).toHaveBeenCalledTimes(1);
+    expect(tauriMocks.invoke).toHaveBeenCalledWith("diagnostics_status");
     expect(diag.clientDiagnosticsStats().verbose).toBe(true);
 
     vi.advanceTimersByTime(1_001);
@@ -571,23 +571,24 @@ describe("syncDiagnosticMode", () => {
   });
 
   it("同步失败被吞掉，不影响本地模式", async () => {
-    bridgeMocks.diagnosticsStatus.mockRejectedValue(new Error("offline"));
+    tauriMocks.invoke.mockRejectedValue(new Error("offline"));
 
     await expect(diag.syncDiagnosticMode()).resolves.toBeUndefined();
     expect(diag.isClientVerboseMode()).toBe(false);
+    expect(diag.clientDiagnosticsStats().queued).toBe(0);
   });
 
   it("installDiagnosticsFlushHooks 安装时只同步一次（重复安装不重复调用）", async () => {
-    bridgeMocks.diagnosticsStatus.mockResolvedValue({ mode: "normal", verboseRemainingMs: 0 });
+    tauriMocks.invoke.mockResolvedValue({ mode: "normal", verboseRemainingMs: 0 });
     const addEventListener = vi.fn();
     vi.stubGlobal("window", { addEventListener });
     try {
       diag.installDiagnosticsFlushHooks();
       diag.installDiagnosticsFlushHooks();
-      // 动态 import 与状态应用需要若干微任务；假定时器环境下手动放行。
-      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      // 等待真实动态加载完成，不把模块加载时序绑定到固定微任务次数。
+      await vi.dynamicImportSettled();
 
-      expect(bridgeMocks.diagnosticsStatus).toHaveBeenCalledTimes(1);
+      expect(tauriMocks.invoke).toHaveBeenCalledTimes(1);
       expect(addEventListener).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();

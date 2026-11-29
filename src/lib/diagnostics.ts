@@ -164,8 +164,9 @@ export function applyModeFromStatus(status: DiagnosticModeStatus): void {
 /** 从后端同步一次详细模式；失败静默（日志系统绝不能影响 UI）。 */
 export async function syncDiagnosticMode(): Promise<void> {
   try {
-    const { diagnosticsStatus } = await import("./bridge");
-    applyModeFromStatus(await diagnosticsStatus());
+    // 与日志发送一样绕过业务 bridge，避免 bridge → errors → diagnostics → bridge。
+    const { invoke } = await import("@tauri-apps/api/core");
+    applyModeFromStatus(await invoke<DiagnosticModeStatus>("diagnostics_status"));
   } catch {
     // 保留本地旧状态；后端仍按自身模式执行，设置页下次打开会再次同步。
   }

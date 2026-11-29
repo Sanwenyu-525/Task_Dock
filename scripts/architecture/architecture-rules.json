@@ -188,8 +188,7 @@
       "description": "检测模块级静态 import 环（文件级，保守检测）",
       "scope": ["src/lib/**", "src/store/**"],
       "exceptions": [
-        { "path": "featureRuntime->diagnostics", "reason": "已用延迟 import 打断，属正向处理", "exitWhen": "无（动态 import 已缓解，保持监控）" },
-        { "path": "errors->diagnostics->bridge", "reason": "diagnostics.ts:162 用动态 import('./bridge') 延迟打破运行时环，静态分析仍可见；属已缓解的既有环", "exitWhen": "改为事件/接口注入消除静态环后移除" }
+        { "path": "featureRuntime->diagnostics", "reason": "已用延迟 import 打断，属正向处理", "exitWhen": "无（动态 import 已缓解，保持监控）" }
       ]
     },
     {

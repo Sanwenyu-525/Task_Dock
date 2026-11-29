@@ -21,6 +21,12 @@
 
 ## 2. 统一调用契约（目标）
 
+**诊断基础设施例外（2026-11-29）**：`diagnostics.ts` 的日志发送与模式同步直接使用 Tauri 原始
+`invoke`，不经过 `bridge` / `invokeCommand`。模式同步原先动态加载 `bridge`，形成
+`bridge → errors → diagnostics → bridge` 的依赖闭环，并拉入整套业务出口；现直接读取
+`diagnostics_status`，保持对外 API、模式有效期与失败保留本地状态的语义。诊断自身失败不入诊断队列，
+防止递归上报。此例外仅限诊断基础设施，业务 IPC 仍经统一桥接。
+
 ```typescript
 // 命令契约：每个命令的 args / result 类型单一事实源
 interface CommandContracts {

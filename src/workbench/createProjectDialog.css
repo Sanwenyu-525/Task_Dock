@@ -74,6 +74,6 @@
   margin-top: var(--space-1);
   font-size: var(--font-size-micro);
   line-height: 1.6;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }

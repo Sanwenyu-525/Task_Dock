@@ -72,6 +72,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 ```
 
 - 规则与例外在 `scripts/architecture/architecture-rules.json`；每个例外必须有 `reason` 与 `exitWhen`（单测保证）。
+- 2026-11-29：诊断模式同步已绕过业务 bridge，移除对应旧环豁免并补防回归测试。
+  重复源码检测自测使用临时 Git 仓库验证已跟踪/未跟踪两种状态，不要求真实仓库维持某种历史布局。
 - 阶段升级：改 `architecture-rules.json` 的 `stage` 为 `staged`/`enforced`。
 
 ### 阶段二：新代码禁止新增违规
@@ -106,7 +108,8 @@ node --test scripts/architecture/architecture-guard.test.mjs   # 守卫自测
 
 `scripts/docs-check.mjs`（`npm run docs:check` / `npm run docs:check:strict`）是独立的**只读**文档检查器，零第三方依赖：
 
-- 扫描 `docs/**/*.md` 的本地相对文件/目录链接；目录必须有 `README.md`/`index.md` 入口。
+- 扫描 `docs/**/*.md` 与根目录 `*.md`（含 AGENTS、README、覆盖矩阵）的本地相对文件/目录链接；
+  目录必须有 `README.md`/`index.md` 入口，链接相对各文件解析；根入口不存在时不要求创建。
 - 忽略 HTTP(S)、`mailto:`、`tel:`、`data:`、`file://` 等非本地链接；跳过代码围栏和行内代码中的伪链接。
 - 从原文提取 `npm run <script>`，与根 `package.json` 及 `apps/mobile/package.json` 的 scripts 并集比对；明确标注“不存在”的命令不当作待执行命令。
 - 普通模式报告错误但退出 0；严格模式有当前文档错误时退出 1。

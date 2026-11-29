@@ -2,7 +2,7 @@
 // Task Dock 文档检查器（零第三方依赖，只读）。
 //
 // 第一阶段只做两类可靠检查：
-// 1. docs/ 下 Markdown 的本地相对链接和目录入口是否存在；
+// 1. docs/ 与根目录 Markdown 的本地相对链接和目录入口是否存在；
 // 2. 文档中的 `npm run <script>` 是否存在于 package.json scripts。
 //
 // 明确不检查：HTTP(S) 外链、纯锚点、标题锚点、源码符号、迁移版本推断。
@@ -153,7 +153,13 @@ export function checkDocs({ rootDir = DEFAULT_ROOT, docsDir = join(rootDir, "doc
     ...readScriptNames(join(rootDir, "apps", "mobile", "package.json")),
   ]);
 
-  const files = walkMarkdown(docsDir);
+  // 根入口同样包含运行命令与治理链接，不能只检查 docs/ 后给出全项目通过结论。
+  const files = [...new Set([
+    ...walkMarkdown(docsDir),
+    ...readdirSync(rootDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && extname(entry.name).toLowerCase() === ".md")
+      .map((entry) => join(rootDir, entry.name)),
+  ])];
   const brokenLinks = [];
   const historicalBrokenLinks = [];
   const invalidNpmCommands = [];

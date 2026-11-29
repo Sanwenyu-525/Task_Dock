@@ -130,8 +130,8 @@ flowchart TD
 
 | 级别 | 事项 | 处置 |
 |---|---|---|
-| P1 | 58 个变量名被引用但全仓无定义（`--danger` 47、`--color-text-tertiary` 39、`--color-danger` 12 等） | 按 [18 §9.4](18-theme-token-and-webview-contract.md) 分批：批 2 创作页由页面所有者执行，批 3 旧状态色替换后删 fallback |
-| P1 | 组件共置 CSS 未定义 Token：`workspace-state.css` 的 `--color-danger`、`section-navigation.css` 的 `--text-disabled` | 由组件 owner 改为 `--color-error` / `--color-text-disabled`，并补组件级 Token 断言（[18 §9.6](18-theme-token-and-webview-contract.md)） |
+| P1 | 静态扫描仍有 54 个无定义名字（含运行时变量和 fallback，须逐项确认） | 批 2 的 54 处三级文字/危险色引用已修；其余按 [18 §9.4](18-theme-token-and-webview-contract.md) 分批核对 |
+| P2 | 组件共置 CSS 的旧缺陷记录已与当前源码不符 | 两个旧名当前均已移除，不再列为待修复；组件级 Token 回归断言仍可补齐，见 [18 §9.6](18-theme-token-and-webview-contract.md) |
 | P2 | 文件粒度：114 个 CSS 中 69 个 > 8KB（占 91%）；`files.css` 106KB、`workbench.css` 95KB 等承载多个功能域 | 已完成：微件 6 文件、`styles-ui` 8 文件；仅建议：`files.css` / `novel.css` / `comic.css` / `d1.css` / `clipboard-page.css` / `settings-page.css` / `ProjectWorkspacePanel.css` / `novelOverview.css`；不建议：`styles-resource.css` / `styles.css` / `preview.css`（见 [17 §3.1.4](17-css-layer-and-style-architecture.md)） |
 | P2 | `styles-resource.css` 99.6KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
 | P2 | 带 fallback 的 `--danger`（47）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |

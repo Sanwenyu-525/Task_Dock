@@ -662,7 +662,7 @@
 }
 
 .novel-graph-loadmore-error {
-  color: var(--color-danger);
+  color: var(--color-error);
   font-size: var(--font-size-12-5);
 }
 

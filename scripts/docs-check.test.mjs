@@ -232,6 +232,22 @@ test("checker is read-only", () => {
   }
 });
 
+test("root entry documents are checked with paths relative to the repository root", () => {
+  const root = fixture();
+  try {
+    writeFileSync(join(root, "AGENTS.md"), "[index](docs/sub/README.md)\n[missing](docs/missing.md)\n");
+    writeFileSync(join(root, "README.md"), "npm run missing-root-command\n");
+    const result = runCli(root, ["--strict", "--json"]);
+    const data = JSON.parse(result.stdout);
+    assert.equal(result.status, 1);
+    assert.equal(data.brokenLinks.length, 1);
+    assert.equal(data.brokenLinks[0].file, "AGENTS.md");
+    assert.equal(data.invalidNpmCommands[0].file, "README.md");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("empty docs directory is clean", () => {
   const root = fixture();
   try {

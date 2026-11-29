@@ -3,9 +3,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { execSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { execSync, execFileSync } from "node:child_process";
 
 const ROOT = process.cwd();
 const ARCH = join(ROOT, "scripts", "architecture");
@@ -51,6 +52,15 @@ test("守卫 --json 产出稳定结构且退出码 0", () => {
   assert.ok(data.summary.head && data.summary.head !== "", "head 为空");
 });
 
+test("诊断基础设施不再与业务 bridge 形成依赖环或保留旧环豁免", () => {
+  const out = run("node scripts/architecture/architecture-guard.mjs --json --rule CIRC-001");
+  const data = JSON.parse(out);
+  assert.ok(!data.results[0].violations.some((v) => v.file.includes("diagnostics") && v.file.includes("bridge")));
+  const cfg = JSON.parse(readFileSync(join(ARCH, "architecture-rules.json"), "utf8"));
+  const rule = cfg.rules.find((r) => r.id === "CIRC-001");
+  assert.ok(!rule.exceptions.some((e) => e.path === "errors->diagnostics->bridge"));
+});
+
 test("守卫报告模式包含关键规则", () => {
   const out = run("node scripts/architecture/architecture-guard.mjs");
   for (const id of ["LAYER-001", "ERROR-001", "DUP-001", "DOC-001", "UI-IMPORT-001"]) {
@@ -75,13 +85,28 @@ test("--rule 只跑指定规则", () => {
   assert.equal(data.results[0].rule, "DUP-001");
 });
 
-test("重复源码检测识别未跟踪平行树", () => {
-  const out = run("node scripts/architecture/duplicate-source-check.mjs --json");
-  const data = JSON.parse(out);
-  assert.ok(Array.isArray(data.findings), "缺少 findings");
-  const comp = data.findings.find((f) => f.pathA === "src-tauri/components");
-  assert.ok(comp, "未检测到 src-tauri/components");
-  assert.equal(comp.trackedInA, 0, "平行树不应被 git 跟踪");
+test("重复源码检测区分未跟踪与已跟踪平行树，不依赖真实仓库历史", () => {
+  const root = mkdtempSync(join(tmpdir(), "taskdock-architecture-"));
+  try {
+    execFileSync("git", ["init", "--quiet", root]);
+    for (const dir of ["src-tauri/components", "src/components"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "Sample.ts"), "export const value = 1;\n");
+    }
+    const check = () => JSON.parse(execFileSync(process.execPath,
+      [join(ARCH, "duplicate-source-check.mjs"), "--json"], { cwd: root, encoding: "utf8" }));
+    const untracked = check().findings.find((f) => f.pathA === "src-tauri/components");
+    assert.ok(untracked, "未检测到平行树");
+    assert.equal(untracked.trackedInA, 0);
+    assert.equal(untracked.sameBasename, 1);
+    execFileSync("git", ["add", "--", "src-tauri/components/Sample.ts"], { cwd: root });
+    const tracked = check().findings.find((f) => f.pathA === "src-tauri/components");
+    assert.equal(tracked.trackedInA, 1);
+    assert.match(tracked.verdict, /已跟踪/);
+  } finally {
+    assert.ok(root.startsWith(join(tmpdir(), "taskdock-architecture-")));
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("依赖图产出合法 JSON 与图结构", () => {
