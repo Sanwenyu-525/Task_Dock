@@ -287,3 +287,37 @@ describe("sameZone 落点相等", () => {
     expect(sameZone({ type: "tabbar", paneId: "p", index: 1 }, { type: "tabbar", paneId: "p", index: 2 })).toBe(false);
   });
 });
+
+describe("fwClipboard sysSeqAtSet（FW-FILE-005）", () => {
+  beforeEach(() => setFwClipboard(null));
+
+  it("setFwClipboard 记录可选 sysSeqAtSet（复制/剪切时刻的系统序列号，仅内存态）", () => {
+    setFwClipboard({ mode: "copy", paths: ["C:\a"], sourcePaneId: "pane-1", sysSeqAtSet: 42 });
+    expect(getFwClipboard()?.sysSeqAtSet).toBe(42);
+    setFwClipboard({ mode: "cut", paths: ["C:\a"] });
+    // 未提供时字段缺省，不伪造序列号。
+    expect(getFwClipboard()?.sysSeqAtSet).toBeUndefined();
+  });
+
+  it("清空/空路径后 sysSeqAtSet 随载荷一起消失，不残留", () => {
+    setFwClipboard({ mode: "cut", paths: ["C:\a"], sysSeqAtSet: 7 });
+    clearFwClipboard();
+    expect(getFwClipboard()).toBeNull();
+    setFwClipboard({ mode: "copy", paths: ["C:\a"], sysSeqAtSet: 7 });
+    setFwClipboard({ mode: "copy", paths: [] });
+    expect(getFwClipboard()).toBeNull();
+  });
+
+  it("订阅通知不受 sysSeqAtSet 影响：set/clear 照常广播", () => {
+    const seen: Array<string | null> = [];
+    const unsub = subscribeFwClipboard((payload) => seen.push(payload?.mode ?? null));
+    try {
+      setFwClipboard({ mode: "copy", paths: ["C:\a"], sysSeqAtSet: 3 });
+      setFwClipboard(null);
+      expect(seen).toContain("copy");
+      expect(seen.at(-1)).toBeNull();
+    } finally {
+      unsub();
+    }
+  });
+});

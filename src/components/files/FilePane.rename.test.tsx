@@ -21,6 +21,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsMovePaths: vi.fn(),
   fsDeletePaths: vi.fn(),
   shelfAddPaths: vi.fn(),
+  clipboardReadFilesForPaste: vi.fn(async () => null),
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);

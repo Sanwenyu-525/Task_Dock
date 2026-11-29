@@ -42,6 +42,11 @@ export interface MarqueeGeometry {
   gridPaddingX: number;
   /** 滚动容器内容盒左右内边距（与 `.fw-body` 的 padding 一致；列表命中共用）。 */
   bodyPaddingX?: number;
+  /**
+   * 列表行尾部空白带宽度（TRAIL_PAD=28，镜像 CSS `--space-7`）：该带 pointer 语义
+   * 等同目录空白处，因此也不参与框选命中——列表命中矩形的右缘按它收缩。
+   */
+  listTrailPad?: number;
   /** 列表行可选择区域宽度（内容坐标）。 */
   bodyWidth: number;
 }
@@ -115,6 +120,8 @@ export function marqueeHitTest(
     );
     const width = Math.max(0, geometry.bodyWidth);
     const padX = Math.max(0, geometry.bodyPaddingX ?? 0);
+    // 行尾空白带（TRAIL_PAD）等同目录空白处：命中矩形右缘按它收缩。
+    const trailPad = Math.max(0, geometry.listTrailPad ?? 0);
     for (let index = firstRow; index <= lastRow; index += 1) {
       // 行槽本身参与虚拟滚动；绘制背景的 inset 不改变行槽高度。
       const rowTop = index * rowHeight + 1;
@@ -122,7 +129,7 @@ export function marqueeHitTest(
       const item: MarqueeRect = {
         left: padX + 2,
         top: rowTop,
-        right: width - padX - 2,
+        right: width - padX - 2 - trailPad,
         bottom: rowBottom,
       };
       if (rectsIntersect(rect, item)) hits.push(joinPath(dirPath, entries[index].name));

@@ -1778,6 +1778,39 @@ pub fn clipboard_probe(state: State<'_, Arc<ClipboardRuntime>>) -> serde_json::V
     }
 }
 
+// ── 文件工作区双剪贴板互通（FW-FILE-005，架构 §2.5.1）────────────────────
+// 两个只读薄壳：只在用户主动复制/粘贴时由前端调用；无事件、无轮询、诊断不记录路径。
+
+/// 系统剪贴板当前序列号（GetClipboardSequenceNumber 元数据，不读内容、不打开剪贴板）。
+/// 文件工作区 Ctrl+C/X 记录「复制时刻序列号」，粘贴时用于最近写入来源判断。
+#[tauri::command]
+pub fn clipboard_sequence_now() -> AppResult<u32> {
+    Ok(platform::current_sequence())
+}
+
+/// 系统文件剪贴板读取（用户主动粘贴时调用）：仅当前载荷为 Files（CF_HDROP）时返回
+/// `{ sequence, files }`；文本/图片/标记跳过/占用一律返回 null，前端回落内部剪贴板。
+/// 复用 `platform::read_clipboard` 只读快照（尊重采集排除标记），无事件、无轮询；
+/// 路径只随本响应返回，不写日志与审计。
+#[derive(Debug, Clone, Serialize)]
+pub struct ClipboardFilesForPaste {
+    pub sequence: u32,
+    pub files: Vec<String>,
+}
+
+#[tauri::command]
+pub fn clipboard_read_files_for_paste() -> AppResult<Option<ClipboardFilesForPaste>> {
+    match platform::read_clipboard(false) {
+        platform::ClipboardRead::Content { sequence, content } if content.kind == KIND_FILES => {
+            Ok(Some(ClipboardFilesForPaste {
+                sequence,
+                files: content.file_paths,
+            }))
+        }
+        _ => Ok(None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Barrier;

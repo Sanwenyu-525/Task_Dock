@@ -1350,3 +1350,18 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - 原生项 ENVIRONMENT BLOCKED（同 §23.2 原因）：hover 真实显示层叠、顶部留白真实像素、
   暗色主题配色可读性、悬停删除到回收站的真实删除未执行；jsdom 已覆盖类名/结构/CSS 源码契约
   与删除链路（确认框 → fsDeleteJobStart(false)）断言，不冒充原生结论。
+
+### 23.5 批次 3：行尾空白带 / 面包屑自适应 / FW-FILE-005 双剪贴板（Dev，2026-11-29）
+
+- 范围：①列表行尾空白带（28px 右预留带）pointer 语义等同目录空白（右键=目录空白菜单、
+  按下不选行、点击清空、按钮独立分区、框选命中右缘收缩）；②面包屑按容器实测宽度自适应
+  （宽窗格完整路径、窄窗格折叠中段不变、data-tip/路径输入不变）；③FW-FILE-005 双剪贴板
+  互通（两只读薄壳命令 + resolvePasteSource 最近写入决策 + Ctrl+V 目标解析 + 文件夹右键
+  粘贴到此文件夹），FW-FILE-005 PLANNED→TESTING。
+- 已执行（A 通道）：定向 vitest 84 文件 / **1007 用例全通过**（exit 0，2026-11-29 15:38）；
+  `npm run cargo -- test --lib clipboard::platform` **44/44**（exit 0）；styles:guard exit 0；
+  docs:check exit 0；typecheck 唯一残留错误来自并行任务已暂存的 diagnostics 文件（非本批，
+  本批文件 0 类型错误）。
+- 原生项 ENVIRONMENT BLOCKED（同 §23.2）：CF_HDROP 真实互通与粘贴落点、真实右键空白带落点、
+  面包屑真实测量宽度、暗色主题可读性未执行；已知竞态（复制瞬间序列号）与全部 jsdom 覆盖
+  边界如实登记于 testing §24.4。

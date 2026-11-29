@@ -293,6 +293,12 @@ export interface FwClipboardPayload {
   sourcePaneId?: string;
   /** 复制/剪切时刻；同一 payload 内稳定，便于过期策略与排查。 */
   createdAt: number;
+  /**
+   * 复制/剪切时刻的系统剪贴板序列号（仅内存态，FW-FILE-005）：粘贴时与
+   * `clipboard_sequence_now` 比较——相同说明内部复制后系统未被改写，内部优先；
+   * 已变化且系统当前为 CF_HDROP 则系统新内容优先（恒复制语义）。
+   */
+  sysSeqAtSet?: number;
 }
 
 let fwClipboardValue: FwClipboardPayload | null = null;
@@ -323,7 +329,12 @@ export function subscribeFwClipboard(listener: FwClipboardListener): () => void 
 
 /** 设置文件剪贴板；路径为空等同清空，避免出现「有剪贴板但没有项」的假状态。 */
 export function setFwClipboard(
-  value: { mode: "copy" | "cut"; paths: string[]; sourcePaneId?: string } | null,
+  value: {
+    mode: "copy" | "cut";
+    paths: string[];
+    sourcePaneId?: string;
+    sysSeqAtSet?: number;
+  } | null,
 ): void {
   fwClipboardValue =
     value && value.paths.length > 0
@@ -332,6 +343,7 @@ export function setFwClipboard(
           paths: [...value.paths],
           sourcePaneId: value.sourcePaneId,
           createdAt: Date.now(),
+          sysSeqAtSet: value.sysSeqAtSet,
         }
       : null;
   notifyFwClipboard();

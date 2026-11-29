@@ -49,6 +49,7 @@ const bridgeMocks = vi.hoisted(() => ({
   isFileJobTerminal: (job: { status: string }) =>
     ["completed", "partial", "failed", "cancelled"].includes(job.status),
   shelfAddPaths: vi.fn(),
+  clipboardReadFilesForPaste: vi.fn(async () => null),
 }));
 
 const jobMocks = vi.hoisted(() => ({ finishFileJob: vi.fn() }));

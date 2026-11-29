@@ -217,6 +217,13 @@ src-tauri/src/
   自引用拒绝）；超过 fsops 批量上限时如实报错，不静默截断。
 - `clipboard_probe`（能力探测、受授权门禁）与 `shelf_paste_current`（暂存架业务）不复用为
   粘贴接口。
+- 2026-11-29 实现落点：薄壳命令在 `commands/clipboard.rs`（`clipboard_read_files_for_paste`
+  复用 `platform::read_clipboard(false)`，仅 `KIND_FILES` 载荷返回 `{sequence, files}`）；
+  决策入口是面板 `resolvePasteSource(targetDir)`（requestTransfer 前置，全来源统一收敛）。
+  Ctrl+V 的 `preventDefault` 是同步决策：仅内部剪贴板非空时拦截；纯系统来源为异步探测，
+  不拦截默认行为（无载荷时两者皆无操作）。右键菜单粘贴可用性按「内部非空 ∨ 系统探测
+  未确认无文件」乐观判定，探测只在菜单打开瞬间执行一次（无轮询）。已知窄窗口竞态
+  （复制瞬间取到新序列号）维持上文登记，多按一次 Ctrl+V 可恢复。
 
 **粘贴目标解析**：空白右键=当前目录；文件夹右键「粘贴到此文件夹」=该文件夹完整路径；
 Ctrl+V=恰好选中一个文件夹时该文件夹，否则 `tab.path`；键盘处理器只在实际存在可粘贴载荷时

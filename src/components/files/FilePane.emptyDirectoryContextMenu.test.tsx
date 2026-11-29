@@ -36,6 +36,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsOpenTerminal: vi.fn(),
   fsShowProperties: vi.fn(),
   shelfAddPaths: vi.fn(),
+  clipboardReadFilesForPaste: vi.fn(async (): Promise<{ sequence: number; files: string[] } | null> => null),
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => dialogMock);
@@ -317,5 +318,83 @@ describe("D 真·空窗格（tabs=[]）不被误当成空目录", () => {
     expect(labels).toContain("fw.pane.inputPath");
     // 空窗格没有目录内容区，不能出现新建文件夹。
     expect(labels).not.toContain(NEW_FOLDER);
+  });
+});
+
+describe("行尾空白带等同目录空白（2026-11-29 验收补充）", () => {
+  const TRAIL_DIR = "D:\\r11-trail";
+
+  it("行右预留带右键打开目录空白菜单，而不是行菜单", async () => {
+    bridgeMocks.fsListDir.mockResolvedValue({
+      path: TRAIL_DIR,
+      truncated: false,
+      hasMore: false,
+      nextOffset: 1,
+      entries: [entry("alpha.txt", "file")],
+    });
+    hydrateDir(TRAIL_DIR);
+    renderPane();
+
+    const row = (await screen.findAllByText("alpha.txt"))
+      .find((node) => node.closest("[data-fw-path]"))!
+      .closest("[data-fw-path]") as HTMLElement;
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 26,
+      width: 300,
+      height: 26,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+
+    // 右预留带内（右缘 10px）右键：与内容区空白共用同一套目录空白菜单。
+    fireEvent.contextMenu(row, { clientX: 290, clientY: 13 });
+    await screen.findByRole("menu");
+    const labels = menuLabels();
+    expect(labels).toContain("fw.menu.newFolder");
+    expect(labels).toContain("fw.menu.refresh");
+    // 不是行菜单（文件行的「打开」类条目不出现）。
+    expect(labels).not.toContain("fw.menu.open");
+  });
+
+  it("文件夹右键菜单提供「粘贴到此文件夹」，点击派发目标目录事件（FW-FILE-003）", async () => {
+    // 系统侧有文件载荷：粘贴菜单项保持可用（双来源可用性）。
+    bridgeMocks.clipboardReadFilesForPaste.mockResolvedValue({
+      sequence: 1,
+      files: ["C:\\outside\\capture.png"],
+    });
+    bridgeMocks.fsListDir.mockResolvedValue({
+      path: TRAIL_DIR,
+      truncated: false,
+      hasMore: false,
+      nextOffset: 2,
+      entries: [entry("alpha.txt", "file"), entry("beta", "dir")],
+    });
+    hydrateDir(TRAIL_DIR);
+    renderPane();
+
+    const row = (await screen.findAllByText("beta"))
+      .find((node) => node.closest("[data-fw-path]"))!
+      .closest("[data-fw-path]") as HTMLElement;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 20 });
+    const menu = await screen.findByRole("menu");
+    const pasteTo = within(menu)
+      .getAllByRole("menuitem")
+      .find((el) => el.textContent === "粘贴到此文件夹") as HTMLElement;
+    expect(pasteTo).toBeTruthy();
+
+    const dispatched: Array<CustomEvent<{ targetDir?: string }>> = [];
+    const listener = (e: Event) => dispatched.push(e as CustomEvent<{ targetDir?: string }>);
+    window.addEventListener("taskdock-fw-transfer-to", listener);
+    try {
+      fireEvent.click(pasteTo);
+      await waitFor(() => expect(dispatched).toHaveLength(1));
+      expect(dispatched[0].detail?.targetDir).toBe(`${TRAIL_DIR}\\beta`);
+    } finally {
+      window.removeEventListener("taskdock-fw-transfer-to", listener);
+    }
   });
 });

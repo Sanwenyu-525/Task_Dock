@@ -28,6 +28,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsMovePaths: vi.fn(),
   fsDeletePaths: vi.fn(),
   shelfAddPaths: vi.fn(),
+  clipboardReadFilesForPaste: vi.fn(async () => null),
 }));
 
 // 缓存状态由测试注入；loadDir/loadMore/reloadIfChanged 在组件层仅触发入口，这里置空操作桩。

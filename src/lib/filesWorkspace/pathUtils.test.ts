@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import {
   basename,
   breadcrumbSegments,
+  estimateCrumbsWidth,
   isSameOrChildPath,
   isSubPath,
   joinPath,
   normalizePath,
   parentOf,
+  pickCrumbView,
   samePath,
 } from "./pathUtils";
 
@@ -72,5 +74,46 @@ describe("breadcrumbSegments", () => {  it("盘符路径分段", () => {
     const segs = breadcrumbSegments("\\\\server\\share\\dir");
     expect(segs.map((s) => s.name)).toEqual(["server", "share", "dir"]);
     expect(segs[0].path).toBe("\\\\server");
+  });
+});
+
+describe("面包屑自适应视图（pickCrumbView/estimateCrumbsWidth）", () => {
+  const deep = breadcrumbSegments("D:\\小说\\群生纪\\2024\\第一章");
+
+  it("宽容器（估算宽度+余量）渲染全部段落", () => {
+    const need = estimateCrumbsWidth(deep.map((c) => c.name));
+    expect(pickCrumbView(deep, need + 40)).toEqual({ mode: "full" });
+  });
+
+  it("窄容器折叠中段：保留首段与末两段", () => {
+    const view = pickCrumbView(deep, 140);
+    expect(view.mode).toBe("collapsed");
+    if (view.mode === "collapsed") {
+      expect(view.segments).toHaveLength(3);
+      expect(view.segments[0].path).toBe(deep[0].path);
+      expect(view.segments[view.segments.length - 1].path).toBe(deep[deep.length - 1].path);
+      expect(view.segments[view.segments.length - 1].name).toBe("第一章");
+    }
+  });
+
+  it("恰好装得下时也显示完整路径（估算值即阈值）", () => {
+    expect(pickCrumbView(deep, estimateCrumbsWidth(deep.map((c) => c.name)))).toEqual({
+      mode: "full",
+    });
+  });
+
+  it("宽度未知（0）沿用旧的按段数规则：≤3 段全显、>3 段折叠", () => {
+    expect(pickCrumbView(deep.slice(0, 3), 0)).toEqual({ mode: "full" });
+    const collapsed = pickCrumbView(deep, 0);
+    expect(collapsed.mode).toBe("collapsed");
+    if (collapsed.mode === "collapsed") expect(collapsed.segments).toHaveLength(3);
+  });
+
+  it("CJK 与 ASCII 估算有区分度：同段数的纯 ASCII 路径更容易放下", () => {
+    const ascii = breadcrumbSegments("D:\\a\\b\\c\\d");
+    const cjk = breadcrumbSegments("D:\\小说\\群生纪\\2024\\第一章");
+    const width = estimateCrumbsWidth(cjk.map((c) => c.name)) - 1;
+    expect(pickCrumbView(ascii, width).mode).toBe("full");
+    expect(pickCrumbView(cjk, width).mode).toBe("collapsed");
   });
 });

@@ -102,6 +102,12 @@ export const TOP_PAD = 12;
  * 不用滚动容器 CSS padding 假装，避免虚拟化换算失真。
  */
 export const BOTTOM_PAD = 14;
+/**
+ * 列表行尾部空白带宽度（2026-11-29 验收补充）：行右预留带（类型列右缘到滚动条）
+ * 的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、点击清空选择。
+ * 镜像 files.css 行/表头的 `padding-right: var(--space-7)`（28px），两处需同步。
+ */
+export const TRAIL_PAD = 28;
 
 /** 网格行的几何解：列数 + 行内左右对称内边距 + 首列起点（框选/命中几何共用）。 */
 export interface GridLayout {
@@ -338,6 +344,10 @@ interface EntryRowProps {
   thumbnails: boolean;
   /** 悬停删除按钮文案（locale key 已在 FileList 层翻译）；缺省不渲染按钮。 */
   deleteLabel?: string;
+  /** 行尾部空白带的「等同空白」语义回调（仅列表行提供；见 TRAIL_PAD）。 */
+  onTrailPointerDown?: (e: React.PointerEvent) => void;
+  onTrailContextMenu?: (e: React.MouseEvent) => void;
+  onTrailBlankClick?: () => void;
   onPointerDown: (e: React.PointerEvent, entry: FsEntry, index: number) => void;
   onDoubleClick: (entry: FsEntry) => void;
   onContextMenu: (e: React.MouseEvent, entry: FsEntry) => void;
@@ -382,6 +392,9 @@ const ListRow = memo(function ListRow({
   cut,
   index,
   deleteLabel,
+  onTrailPointerDown,
+  onTrailContextMenu,
+  onTrailBlankClick,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
@@ -389,6 +402,12 @@ const ListRow = memo(function ListRow({
 }: EntryRowProps) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
+  /** 尾部空白带命中：删除按钮除外，行右缘 TRAIL_PAD 内且几何有效（jsdom 宽 0 时不算）。 */
+  const trailHit = (e: React.PointerEvent | React.MouseEvent): boolean => {
+    if ((e.target as HTMLElement).closest(".fw-entry-delete")) return false;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return rect.width > 0 && rect.right - e.clientX <= TRAIL_PAD;
+  };
   return (
     <div
       className={`fw-row${selected ? " is-selected" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-folder" : ""}${cut ? " is-cut" : ""}`}
@@ -397,9 +416,25 @@ const ListRow = memo(function ListRow({
       data-fw-kind={entry.kind}
       role="option"
       aria-selected={selected}
-      onPointerDown={(e) => onPointerDown(e, entry, index)}
+      onPointerDown={(e) => {
+        if (onTrailPointerDown && trailHit(e)) {
+          onTrailPointerDown(e);
+          return;
+        }
+        onPointerDown(e, entry, index);
+      }}
       onDoubleClick={() => onDoubleClick(entry)}
-      onContextMenu={(e) => onContextMenu(e, entry)}
+      onClick={(e) => {
+        // 空白带普通点击等同空白：清空选择（与目录空白区同一出口）。
+        if (onTrailBlankClick && trailHit(e)) onTrailBlankClick();
+      }}
+      onContextMenu={(e) => {
+        if (onTrailContextMenu && trailHit(e)) {
+          onTrailContextMenu(e);
+          return;
+        }
+        onContextMenu(e, entry);
+      }}
     >
       <span className="fw-row-icon" aria-hidden="true" style={{ color: toneVar(visual.tone) }}>
         <Icon size={15} strokeWidth={1.6} />
@@ -555,6 +590,9 @@ export interface FileListProps {
    * 只回调条目，确认对话框与 fsDeleteJobStart(paths,false) 链路由调用方统一执行。
    */
   onEntryDelete?: (entry: FsEntry) => void;
+  /** 列表行尾部空白带「等同空白」语义（TRAIL_PAD）：按下/右键/点击由调用方接空白处理。 */
+  onTrailPointerDown?: (e: React.PointerEvent) => void;
+  onTrailContextMenu?: (e: React.MouseEvent) => void;
   marqueeEnabled?: boolean;
   children?: ReactNode;
 }
@@ -584,6 +622,8 @@ export default function FileList({
   onBlankClick,
   onGridColsChange,
   onEntryDelete,
+  onTrailPointerDown,
+  onTrailContextMenu,
   marqueeEnabled = true,
   children,
 }: FileListProps) {
@@ -906,6 +946,8 @@ export default function FileList({
     // 与行内联 padding 同源的对称偏移：框选命中与视觉一致。
     gridPaddingX: layoutRef.current.gridPaddingX,
     bodyPaddingX: BODY_PAD_X,
+    // 列表行右预留带（TRAIL_PAD，镜像 CSS --space-7）不参与框选命中。
+    listTrailPad: viewMode === "list" ? TRAIL_PAD : 0,
     bodyWidth: Math.max(0, el.clientWidth),
   });
 
@@ -1165,6 +1207,9 @@ export default function FileList({
           dropLabel={dropTargetPath === path ? dropLabel : undefined}
           thumbnails={thumbnails}
           deleteLabel={deleteLabel}
+          onTrailPointerDown={onTrailPointerDown}
+          onTrailContextMenu={onTrailContextMenu}
+          onTrailBlankClick={onBlankClick}
           onPointerDown={onEntryPointerDown}
           onDoubleClick={onEntryActivate}
           onContextMenu={onEntryContextMenu}

@@ -911,6 +911,18 @@ export const clipboardCopyItemsRich = (itemIds: string[]) =>
 /** 任意多选批量文件复制：文件/图片条目取本地路径，普通文字不转为文件。 */
 export const clipboardCopyItemsFiles = (itemIds: string[]) =>
   invoke<CopyReport>("clipboard_copy_items_files", { itemIds });
+/**
+ * 系统剪贴板当前序列号（只读元数据，不读内容、不打开剪贴板）。
+ * 文件工作区 Ctrl+C/X 记录「复制时刻序列号」，粘贴时做最近写入来源判断（FW-FILE-005）。
+ */
+export const clipboardSequenceNow = () => invoke<number>("clipboard_sequence_now");
+/** 系统文件剪贴板读取（用户主动粘贴时调用）：仅 CF_HDROP Files 载荷返回 { sequence, files }。 */
+export interface ClipboardFilesForPaste {
+  sequence: number;
+  files: string[];
+}
+export const clipboardReadFilesForPaste = () =>
+  invoke<ClipboardFilesForPaste | null>("clipboard_read_files_for_paste");
 /** 编辑条目标题：非空设为手动标题；空串恢复自动生成。 */
 export const clipboardRenameItem = (itemId: string, title: string) =>
   invoke<ClipboardItem>("clipboard_rename_item", { itemId, title });

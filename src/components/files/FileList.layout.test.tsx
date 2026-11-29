@@ -610,3 +610,76 @@ describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
     expect(ruleBlock(".fw-entry-delete {")).toContain("position: absolute");
   });
 });
+
+describe("行尾空白带等同目录空白（2026-11-29 验收补充）", () => {
+  const few = many.slice(0, 3);
+  const ROW_RECT = {
+    left: 0,
+    top: 0,
+    right: 300,
+    bottom: 26,
+    width: 300,
+    height: 26,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  } as DOMRect;
+
+  function renderTrailRow(overrides: Partial<FileListProps>) {
+    return render(
+      <FileList
+        {...baseProps}
+        entries={few}
+        dirPath={"D:\\trail"}
+        viewMode="list"
+        onEntryDelete={vi.fn()}
+        {...overrides}
+      />,
+    );
+  }
+
+  it("空白带右键开目录菜单、按下不选行、点击清空选择；行内右键仍是行菜单", () => {
+    const onEntryContextMenu = vi.fn();
+    const onEntryPointerDown = vi.fn();
+    const onTrailContextMenu = vi.fn();
+    const onTrailPointerDown = vi.fn();
+    const onBlankClick = vi.fn();
+    const { container } = renderTrailRow({
+      onEntryContextMenu,
+      onEntryPointerDown,
+      onTrailContextMenu,
+      onTrailPointerDown,
+      onBlankClick,
+    });
+    const row = container.querySelector<HTMLElement>(".fw-row")!;
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue(ROW_RECT);
+
+    // 右预留带内（右缘 10px）：右键 → 空白菜单回调，行菜单不触发。
+    fireEvent.contextMenu(row, { clientX: 290, clientY: 13 });
+    expect(onTrailContextMenu).toHaveBeenCalledTimes(1);
+    expect(onEntryContextMenu).not.toHaveBeenCalled();
+    // 行内容区右键：仍是行菜单。
+    fireEvent.contextMenu(row, { clientX: 100, clientY: 13 });
+    expect(onEntryContextMenu).toHaveBeenCalledTimes(1);
+    // 空白带按下：不触发行选择/拖拽候选；点击走空白清空出口。
+    fireEvent.pointerDown(row, { clientX: 290, clientY: 13, button: 0, pointerId: 3 });
+    expect(onTrailPointerDown).toHaveBeenCalledTimes(1);
+    expect(onEntryPointerDown).not.toHaveBeenCalled();
+    fireEvent.click(row, { clientX: 290, clientY: 13 });
+    expect(onBlankClick).toHaveBeenCalledTimes(1);
+    // 删除按钮上右键仍是行菜单（按钮是独立交互分区）。
+    const btn = row.querySelector<HTMLElement>(".fw-entry-delete")!;
+    fireEvent.contextMenu(btn, { clientX: 290, clientY: 13 });
+    expect(onEntryContextMenu).toHaveBeenCalledTimes(2);
+    expect(onTrailContextMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it("未提供空白带回调时行为与旧行为一致（几何无效的 jsdom 默认不算命中）", () => {
+    const onEntryContextMenu = vi.fn();
+    const { container } = renderTrailRow({ onEntryContextMenu });
+    const row = container.querySelector<HTMLElement>(".fw-row")!;
+    // jsdom rect 宽 0：clientX 无论多少都不落入空白带。
+    fireEvent.contextMenu(row, { clientX: 290, clientY: 13 });
+    expect(onEntryContextMenu).toHaveBeenCalledTimes(1);
+  });
+});

@@ -35,6 +35,9 @@ const bridgeMocks = vi.hoisted(() => ({
   fsJobCancel: vi.fn(),
   isFileJobTerminal: vi.fn(() => true),
   onRecycleJobProgress: vi.fn(async () => () => {}),
+  // FW-FILE-005 双剪贴板：默认无系统文件载荷、序列号恒为 1（用例可按需覆盖）。
+  clipboardSequenceNow: vi.fn(async () => 1),
+  clipboardReadFilesForPaste: vi.fn(async (): Promise<{ sequence: number; files: string[] } | null> => null),
   // 外部 OS 拖入的通用载荷通道（浏览器图片/虚拟文件）。
   dragPayloadCommitFolder: vi.fn(),
   dragPayloadDiscard: vi.fn(async () => true),
@@ -446,8 +449,9 @@ describe("剪切链路（FW-FILE-004）", () => {
 
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
 
+    // Ctrl+X 现在先补记复制时刻序列号（FW-FILE-005）再写剪贴板：等待异步写入完成。
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
     const clip = getFwClipboard();
-    expect(clip?.mode).toBe("cut");
     expect(clip?.paths).toEqual([SOURCE_FILE]);
     expect(clip?.sourcePaneId).toBe("pane-1");
     expectNoFileIpc();
@@ -462,9 +466,9 @@ describe("剪切链路（FW-FILE-004）", () => {
       useFilesWorkspaceStore.getState().setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE);
     });
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
-    expect(getFwClipboard()?.mode).toBe("cut");
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
     fireEvent.keyDown(window, { key: "c", ctrlKey: true });
-    expect(getFwClipboard()?.mode).toBe("copy");
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("copy"));
     expectNoFileIpc();
   });
 
@@ -475,6 +479,7 @@ describe("剪切链路（FW-FILE-004）", () => {
       useFilesWorkspaceStore.getState().setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE);
     });
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
 
     // 活动窗格切到目标（DST）：粘贴目标必须不同于源目录。
     act(() => {
@@ -511,6 +516,7 @@ describe("剪切链路（FW-FILE-004）", () => {
       useFilesWorkspaceStore.getState().setSelection("pane-1", [SOURCE_FILE], SOURCE_FILE);
     });
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
     act(() => {
       useFilesWorkspaceStore.getState().setActivePane("pane-2");
     });
@@ -538,6 +544,7 @@ describe("剪切链路（FW-FILE-004）", () => {
         .setSelection("pane-1", [SOURCE_FILE, `${SRC}\b.txt`], SOURCE_FILE);
     });
     fireEvent.keyDown(window, { key: "x", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
     act(() => {
       useFilesWorkspaceStore.getState().setActivePane("pane-2");
     });
@@ -953,7 +960,10 @@ describe("P0：Ctrl+A 选择整个目录（含未加载分页）", () => {
     );
 
     fireEvent.keyDown(window, { key: "c", ctrlKey: true });
-    expect(getFwClipboard()?.paths).toEqual(NAMES.map((name) => `${SELECT_DIR}\\${name}`));
+    // Ctrl+C 先补记序列号再写剪贴板（FW-FILE-005）：等待异步写入完成。
+    await waitFor(() =>
+      expect(getFwClipboard()?.paths).toEqual(NAMES.map((name) => `${SELECT_DIR}\\${name}`)),
+    );
 
     fireEvent.keyDown(window, { key: "Delete" });
     const confirm = await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" });
@@ -1076,5 +1086,226 @@ describe("P0：目录递归规模进入预演门禁", () => {
     // 冲突对话框仍需存在，且不得启动复制任务。
     expect(screen.getByText("fw.conflict.title")).toBeTruthy();
     expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+  });
+});
+
+// ── 双剪贴板互通（FW-FILE-005，testing §24.1 12 类用例）───────────────────
+
+describe("双剪贴板互通（FW-FILE-005）", () => {
+  const SYS_FILE = "C:\\outside\\capture.png";
+  const SYS_FOLDER = "D:\\dst\\sub";
+
+  async function setupPanel(): Promise<void> {
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+  }
+
+  async function copySelection(paths: string[]): Promise<void> {
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", paths, paths[0]));
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("copy"));
+  }
+
+  async function cutSelection(paths: string[]): Promise<void> {
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", paths, paths[0]));
+    fireEvent.keyDown(window, { key: "x", ctrlKey: true });
+    await waitFor(() => expect(getFwClipboard()?.mode).toBe("cut"));
+  }
+
+  /** 切到 pane-2（目标窗格 DST）后按 Ctrl+V。 */
+  async function pasteInPane2(): Promise<void> {
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() =>
+      expect(
+        bridgeMocks.fsCopyJobStart.mock.calls.length + bridgeMocks.fsMoveJobStart.mock.calls.length,
+      ).toBeGreaterThan(0),
+    );
+  }
+
+  beforeEach(() => {
+    // 每个用例默认序列号=1、无系统文件载荷；按需在本用例内覆盖。
+    vi.mocked(bridgeMocks.clipboardSequenceNow).mockResolvedValue(1);
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue(null);
+  });
+
+  it("① 内部 Ctrl+C → Ctrl+V：复制语义落目标窗格，且拦截默认行为", async () => {
+    await setupPanel();
+    await copySelection([SOURCE_FILE]);
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    const ev = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true, bubbles: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SOURCE_FILE]);
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(DST);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+  });
+
+  it("② 内部 Ctrl+X → Ctrl+V：移动语义；全部成功后剪切载荷清空", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    await pasteInPane2();
+    expect(bridgeMocks.fsMoveJobStart).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsMoveJobStart.mock.calls[0][1]).toBe(DST);
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    await waitFor(() => expect(getFwClipboard()).toBeNull());
+  });
+
+  it("③ 智能剪贴板「复制为文件」→ Ctrl+V：系统文件按复制粘贴，内部剪贴板不受影响", async () => {
+    await setupPanel();
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 5,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SYS_FILE]);
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(DST);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    expect(getFwClipboard()).toBeNull();
+  });
+
+  it("④ 右键空白粘贴系统文件：transfer-to 事件以当前目录为目标执行复制", async () => {
+    await setupPanel();
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 5,
+      files: [SYS_FILE],
+    });
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    window.dispatchEvent(
+      new CustomEvent("taskdock-fw-transfer-to", { detail: { targetDir: DST } }),
+    );
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SYS_FILE]);
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(DST);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+  });
+
+  it("⑤ 右键文件夹「粘贴到此文件夹」：transfer-to 以文件夹完整路径为目标", async () => {
+    await setupPanel();
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 5,
+      files: [SYS_FILE],
+    });
+    window.dispatchEvent(
+      new CustomEvent("taskdock-fw-transfer-to", { detail: { targetDir: SYS_FOLDER } }),
+    );
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(SYS_FOLDER);
+  });
+
+  it("⑥ 选中单个文件夹 Ctrl+V：以该文件夹为目标，而不是当前目录", async () => {
+    await setupPanel();
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 5,
+      files: [SYS_FILE],
+    });
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-2"));
+    act(() =>
+      useFilesWorkspaceStore.getState().setSelection("pane-2", [SYS_FOLDER], SYS_FOLDER),
+    );
+    // fsStat 按路径分流：选中项是目录；其余查询（冲突预检）按不存在处理。
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) =>
+      paths.map((p) =>
+        p === SYS_FOLDER
+          ? { path: p, exists: true, kind: "dir", modifiedMs: 1, size: null }
+          : { path: p, exists: false, kind: "file", modifiedMs: 1, size: 1 },
+      ),
+    );
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][1]).toBe(SYS_FOLDER);
+  });
+
+  it("⑦ 序列号相同 → 内部优先；序列号变化且系统为文件 → 系统优先", async () => {
+    await setupPanel();
+    await copySelection([SOURCE_FILE]);
+    // 复制后系统序列号未变（都为 1）：内部载荷优先。
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 1,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SOURCE_FILE]);
+
+    // 清理后重试：系统序列号已变化 → 系统新内容优先，内部载荷不参与。
+    bridgeMocks.fsCopyJobStart.mockClear();
+    clearFwClipboard();
+    act(() => useFilesWorkspaceStore.getState().setActivePane("pane-1"));
+    await copySelection([SOURCE_FILE]);
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 9,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SYS_FILE]);
+  });
+
+  it("⑧ 序列号变化但系统为文本/HTML → 无可粘贴来源：不产生文件 IPC 且不拦截默认行为", async () => {
+    await setupPanel();
+    // 系统读不到文件载荷（文本/图片等）：read 返回 null → 回落逻辑下无可粘贴。
+    const ev = new KeyboardEvent("keydown", { key: "v", ctrlKey: true, cancelable: true, bubbles: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expectNoFileIpc();
+  });
+
+  it("⑨ 旧内部状态不覆盖新系统内容：系统优先时内部剪切载荷原样保留", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE]);
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 9,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    // 粘贴的是系统文件（复制），内部剪切载荷不被消费/清理。
+    expect(bridgeMocks.fsCopyJobStart.mock.calls[0][0]).toEqual([SYS_FILE]);
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    const clip = getFwClipboard();
+    expect(clip?.mode).toBe("cut");
+    expect(clip?.paths).toEqual([SOURCE_FILE]);
+  });
+
+  it("⑩ 系统来源恒为复制语义：无 move IPC", async () => {
+    await setupPanel();
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 5,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
+    expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("⑪ 剪切成功项清理仅对内部载荷：系统粘贴完成后内部剪切载荷一字不动", async () => {
+    await setupPanel();
+    await cutSelection([SOURCE_FILE, `${SRC}\\b.txt`]);
+    vi.mocked(bridgeMocks.clipboardReadFilesForPaste).mockResolvedValue({
+      sequence: 9,
+      files: [SYS_FILE],
+    });
+    await pasteInPane2();
+    // 系统粘贴走复制且不带 after 收尾：内部两项目原样保留。
+    await waitFor(() => expect(bridgeMocks.fsCopyJobStart).toHaveBeenCalledTimes(1));
+    const clip = getFwClipboard();
+    expect(clip?.mode).toBe("cut");
+    expect(clip?.paths).toEqual([SOURCE_FILE, `${SRC}\\b.txt`]);
+    expect(clip?.sysSeqAtSet).toBe(1);
+  });
+
+  it("⑫ 无任何载荷时 Ctrl+V：不 preventDefault、不产生文件 IPC", async () => {
+    await setupPanel();
+    const ev = new KeyboardEvent("keydown", {
+      key: "v",
+      ctrlKey: true,
+      cancelable: true,
+      bubbles: true,
+    });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    // 让异步 resolve 链跑完再断言无 IPC。
+    await waitFor(() => expect(bridgeMocks.clipboardReadFilesForPaste).toHaveBeenCalled());
+    expectNoFileIpc();
   });
 });

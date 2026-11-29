@@ -1212,9 +1212,34 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   资源管理器等第三方程序。工具栏层叠的 `getComputedStyle` 宽/窄两档断言同属此阻塞项——jsdom 侧只完成
   复合选择器源码契约与渲染分支验证，**不得当作层叠结果通过**。
 
-#### 阶段 B：双剪贴板互通（FW-FILE-005）
+#### 阶段 B：双剪贴板互通（FW-FILE-005）+ 尾部空白带 + 面包屑自适应（2026-11-29 实现）
 
-（待阶段 A 提交后按门禁检查结果执行并登记；未执行项保持「未执行」。）
+- 门禁复核：阶段 A 提交后 clipboard 在途文件已转干净（`git status --porcelain` 空输出），
+  按计划执行本阶段。
+- **定向复跑**：`npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2`
+  → **84 文件 / 1007 用例全部通过**（2026-11-29 15:38）；
+  `npm run cargo -- test --lib clipboard::platform` → **44/44 通过，exit 0**；
+  `npm run styles:guard` exit 0；`npm run docs:check` exit 0；
+  `npm run typecheck` 唯一残留错误为并行任务已暂存的 `DiagnosticsCenterPanel.test.tsx:1256`
+  （非本批文件；本批涉及文件 0 类型错误）。
+- 用例变更：
+  - `FilesWorkspacePanel.dragLifecycle.test.tsx`：新增双剪贴板 12 类用例（§24.1 计划行全覆盖：
+    内部 C→V / X→V / 复制为文件 / 空白右键粘贴 / 文件夹粘贴目标 / 单文件夹 Ctrl+V 目标 /
+    序列号同→内部优先·变→系统优先 / 系统非文件回落且不产生 IPC / 旧内部状态不覆盖系统内容 /
+    系统恒复制 / 剪切清理仅内部载荷 / 无载荷不 preventDefault）；既有剪切链路 5 用例与
+    Ctrl+A 两用例适配「Ctrl+C/X 先补记序列号再写剪贴板」的异步时序（waitFor，断言语义不变）。
+  - `interactions.test.ts` +3：`sysSeqAtSet` 记录/缺省、清空与空路径不残留、订阅广播不受影响。
+  - `transfer.test.ts` +2：系统来源 CF_HDROP 路径复用 `filterTransferablePaths` 的
+    自引用/子树拒绝与放行断言。
+  - 6 个面板测试与 15 个 FilePane 测试的 bridge mock 补 `clipboardSequenceNow/clipboardReadFilesForPaste`
+    （面板/窗格新增只读调用所需）。
+  - `FileList.layout.test.tsx` +2、`FilePane.emptyDirectoryContextMenu.test.tsx` +2、
+    `marqueeSelection.test.ts` +2、`pathUtils.test.ts` +5：行尾空白带语义（右键=目录菜单、
+    按下不选行、点击清空、按钮分区）、listTrailPad 命中收缩、文件夹右键「粘贴到此文件夹」
+    派发目标目录事件、面包屑两档自适应（已知宽度入参模拟）。
+- 原生验证（§24.3）仍 **ENVIRONMENT BLOCKED**：CF_HDROP 真实互通、层叠/滚动/暗色截图、
+  尾部空白带真实右键落点与面包屑真实测量均未执行；jsdom 只覆盖渲染分支/纯函数几何/类名契约。
+  本机其他任务 `task-dock.exe` 实例（PID 94004）未释放，第二 dev 实例不满足 §5.4.3 隔离条件。
 
 #### 验收补充批次（2026-11-29 fix：顶部留白 / 队列配色与展开位置 / 悬停删除）
 

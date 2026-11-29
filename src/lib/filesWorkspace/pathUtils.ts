@@ -93,3 +93,46 @@ export function breadcrumbSegments(raw: string): Array<{ name: string; path: str
   }
   return out;
 }
+
+// ── 面包屑自适应视图（2026-11-29 验收补充：宽窗格显示完整路径）──────────
+
+export type CrumbView =
+  | { mode: "full" }
+  | { mode: "collapsed"; segments: Array<{ name: string; path: string }> };
+
+/**
+ * 粗略估算面包屑渲染宽度（px）：CJK 字符≈字号，ASCII≈0.62×字号；
+ * 分隔符（ChevronRight 11px + 间隙）、段内边距与容器内边距按常量计入。
+ * 只用于「放不放得下」的二元判断，不追求像素级精度。
+ */
+export function estimateCrumbsWidth(names: readonly string[], fontSize = 12): number {
+  let text = 0;
+  for (const name of names) {
+    for (const ch of name) {
+      text += ch.charCodeAt(0) > 0x2e7f ? fontSize : fontSize * 0.62;
+    }
+  }
+  const separator = 15; // ChevronRight 11 + wrap gap 2 + inner gap 2
+  const segPadding = names.length * 8; // .fw-crumb 左右 padding
+  const innerPadding = 16; // .fw-crumbs-inner 左右 8+8
+  return innerPadding + segPadding + Math.max(0, names.length - 1) * separator + text;
+}
+
+/**
+ * 按容器可用宽度选择面包屑视图：容器装得下全部段落 → 完整路径；
+ * 装不下才折叠中段（保留首段 + 末两段，窄窗格行为不变）。
+ * availableWidth <= 0（未测量/jsdom）时沿用旧的按段数规则（≤3 段全显）。
+ */
+export function pickCrumbView(
+  crumbs: ReadonlyArray<{ name: string; path: string }>,
+  availableWidth: number,
+): CrumbView {
+  if (crumbs.length <= 3) return { mode: "full" };
+  if (availableWidth <= 0) {
+    return { mode: "collapsed", segments: [crumbs[0], ...crumbs.slice(-2)] };
+  }
+  if (estimateCrumbsWidth(crumbs.map((c) => c.name)) <= availableWidth) {
+    return { mode: "full" };
+  }
+  return { mode: "collapsed", segments: [crumbs[0], ...crumbs.slice(-2)] };
+}

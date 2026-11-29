@@ -1829,6 +1829,8 @@ pub fn run() {
             commands::clipboard::clipboard_copy_group_files,
             commands::clipboard::clipboard_copy_items_rich,
             commands::clipboard::clipboard_copy_items_files,
+            commands::clipboard::clipboard_sequence_now,
+            commands::clipboard::clipboard_read_files_for_paste,
             commands::clipboard::clipboard_toggle_item,
             commands::clipboard::clipboard_rename_item,
             commands::clipboard::clipboard_toggle_group,

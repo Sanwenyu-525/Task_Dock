@@ -78,6 +78,7 @@ import {
   isSameOrChildPath,
   joinPath,
   normalizePath,
+  pickCrumbView,
   parentOf,
   samePath,
 } from "../../lib/filesWorkspace/pathUtils";
@@ -122,6 +123,7 @@ import {
   fsCreateFile,
   fsRename,
   shelfAddPaths,
+  clipboardReadFilesForPaste,
   type FsEntry,
   type FsStat,
 } from "../../lib/bridge";
@@ -1427,6 +1429,24 @@ export default function FilePane({
   };
 
   // ── 右键菜单 ────────────────────────────────────────────────────────
+  /**
+   * 系统剪贴板是否有可粘贴文件（FW-FILE-005）：只在右键菜单打开瞬间探测一次
+   * （无事件/无轮询）。null=尚未探测（乐观可用）；false=确认无文件（菜单粘贴置灰）。
+   * 内部剪贴板非空时无论探测结果如何都可粘贴。
+   */
+  const [sysFilesHint, setSysFilesHint] = useState<boolean | null>(null);
+  const probeSysFiles = () => {
+    try {
+      void clipboardReadFilesForPaste()
+        .then((result) => setSysFilesHint(Boolean(result)))
+        .catch(() => setSysFilesHint(false));
+    } catch {
+      setSysFilesHint(false);
+    }
+  };
+  // 粘贴菜单项可用性：内部剪贴板非空，或系统侧可能/确认有文件（未知时乐观可用）。
+  const pasteMenuEnabled = Boolean(fwClipboard) || sysFilesHint !== false;
+
   const onEntryContextMenu = (e: ReactMouseEvent, entry: FsEntry) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1437,15 +1457,22 @@ export default function FilePane({
     }
     setFocusedPath(path);
     store.getState().setActivePane(paneId);
+    probeSysFiles();
     setMenu({ x: e.clientX, y: e.clientY, entry });
+  };
+
+  /** 目录空白菜单（内容区空白处与行尾空白带共用同一套菜单与事件路径）。 */
+  const openBlankContextMenu = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    store.getState().setActivePane(paneId);
+    probeSysFiles();
+    setMenu({ x: e.clientX, y: e.clientY, entry: null });
   };
 
   const onBodyContextMenu = (e: ReactMouseEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest("[data-fw-path]")) return;
-    e.preventDefault();
-    store.getState().setActivePane(paneId);
-    setMenu({ x: e.clientX, y: e.clientY, entry: null });
+    openBlankContextMenu(e);
   };
 
   /** 空态窗格右键：复用 FreeMenu 基元，不另建菜单系统。 */
@@ -1475,6 +1502,22 @@ export default function FilePane({
           label: t("fw.menu.enter"),
           icon: <ChevronRight size={13} />,
           onSelect: () => store.getState().openInPane(paneId, joinPath(dirPath, entry.name), "replace"),
+        });
+        // 「粘贴到此文件夹」（FW-FILE-003 扩展）：目标是该文件夹完整路径；
+        // 来源决策与执行统一在面板（taskdock-fw-transfer-to）。语言包被其他任务
+        // 占用，文案暂走代码内双语映射（与列名映射同一先例）。
+        items.push({
+          key: "pasteTo",
+          label: locale.startsWith("zh") ? "粘贴到此文件夹" : "Paste into folder",
+          disabled: !pasteMenuEnabled || !dirPath,
+          onSelect: () => {
+            const target = joinPath(dirPath, entry.name);
+            if (target) {
+              window.dispatchEvent(
+                new CustomEvent("taskdock-fw-transfer-to", { detail: { targetDir: target } }),
+              );
+            }
+          },
         });
       } else {
         items.push({
@@ -1638,11 +1681,12 @@ export default function FilePane({
       {
         key: "paste",
         label: t("fw.menu.paste"),
-        disabled: !fwClipboard || !dirPath,
+        // 双来源可用性（FW-FILE-005）：内部剪贴板非空，或系统侧可能有文件
+        //（探测中/未知时乐观可用；确认无文件才置灰）。
+        disabled: !pasteMenuEnabled || !dirPath,
         onSelect: () => {
-          const clip = getFwClipboard();
-          if (clip && dirPath) {
-            // 复制/移动、进度与剪切板收尾统一由面板执行；这里只交目标目录。
+          if (dirPath) {
+            // 复制/移动、来源决策、进度与剪切板收尾统一由面板执行；这里只交目标目录。
             window.dispatchEvent(
               new CustomEvent("taskdock-fw-transfer-to", {
                 detail: { targetDir: dirPath },
@@ -1671,10 +1715,27 @@ export default function FilePane({
       },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, t, refreshActiveDir]);
+  }, [menu, dirPath, paneId, menuSelection, singlePath, tab, fwClipboard, sysFilesHint, locale, t, refreshActiveDir]);
 
   // ── 面包屑 ──────────────────────────────────────────────────────────
   const crumbs = useMemo(() => breadcrumbSegments(dirPath), [dirPath]);
+  /**
+   * 面包屑自适应（2026-11-29 验收补充）：容器宽度足以容纳全部段落时显示完整路径，
+   * 放不下才按既有规则折叠中段（窄窗格行为不变）。宽度来自 ResizeObserver 实测；
+   * 未测量（0）时沿用旧的按段数规则，不回退任何既有收纳。
+   */
+  const [crumbsWidth, setCrumbsWidth] = useState(0);
+  const crumbsInnerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = crumbsInnerRef.current;
+    if (!el) return;
+    const measure = () => setCrumbsWidth(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pathEdit]);
+  const crumbView = useMemo(() => pickCrumbView(crumbs, crumbsWidth), [crumbs, crumbsWidth]);
   const canBack = tab ? tab.historyIndex > 0 : false;
   const canForward = tab ? tab.historyIndex < tab.history.length - 1 : false;
   const canUp = Boolean(parentOf(dirPath));
@@ -1958,18 +2019,20 @@ export default function FilePane({
             />
           ) : (
             <div
+              ref={crumbsInnerRef}
               className="fw-crumbs-inner"
               role="presentation"
               onClick={() => setPathEdit(dirPath)}
               title={dirPath}
             >
-              {crumbs.length <= 3 ? (
+              {crumbView.mode === "full" ? (
                 crumbs.map((seg, i) => (
                   <span key={seg.path} className="fw-crumb-wrap">
                     {i > 0 && <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />}
                     <button
                       type="button"
                       className="fw-crumb"
+                      data-tip={seg.path}
                       onClick={(e) => {
                         e.stopPropagation();
                         store.getState().openInPane(paneId, seg.path, "replace");
@@ -1984,6 +2047,7 @@ export default function FilePane({
                   <button
                     type="button"
                     className="fw-crumb"
+                    data-tip={crumbs[0].path}
                     onClick={(e) => {
                       e.stopPropagation();
                       store.getState().openInPane(paneId, crumbs[0].path, "replace");
@@ -1993,12 +2057,13 @@ export default function FilePane({
                   </button>
                   <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />
                   <span className="fw-crumb-ellipsis">…</span>
-                  {crumbs.slice(-2).map((seg) => (
+                  {crumbView.segments.slice(1).map((seg) => (
                     <span key={seg.path} className="fw-crumb-wrap">
                       <ChevronRight size={11} aria-hidden="true" className="fw-crumb-sep" />
                       <button
                         type="button"
                         className="fw-crumb"
+                        data-tip={seg.path}
                         onClick={(e) => {
                           e.stopPropagation();
                           store.getState().openInPane(paneId, seg.path, "replace");
@@ -2475,6 +2540,10 @@ export default function FilePane({
               onBodyContextMenu={onBodyContextMenu}
               onMarqueeChange={onMarqueeChange}
               onBlankClick={onBlankClick}
+              // 行尾空白带等同目录空白处（TRAIL_PAD）：按下只切活动窗格（清空延到
+              // 空白点击），右键开目录空白菜单；与内容区空白共用同一事件路径。
+              onTrailPointerDown={(e) => onBodyPointerDown(e)}
+              onTrailContextMenu={(e) => openBlankContextMenu(e)}
               onGridColsChange={setGridCols}
               onEntryDelete={(entry) => {
                 // 行/卡片悬停删除与右键/键盘删除同一条链路：先确认，进回收站

@@ -36,6 +36,9 @@ const bridgeMocks = vi.hoisted(() => ({
   fsJobReport: vi.fn(),
   shelfAddPaths: vi.fn(async () => ({ added: [], skipped: [], failed: [] })),
   onRecycleJobProgress: vi.fn(async () => () => {}),
+  // FW-FILE-005 双剪贴板：默认无系统文件载荷、序列号恒为 1（用例可按需覆盖）。
+  clipboardSequenceNow: vi.fn(async () => 1),
+  clipboardReadFilesForPaste: vi.fn(async (): Promise<{ sequence: number; files: string[] } | null> => null),
   isFileJobTerminal: vi.fn(() => true),
 }));
 

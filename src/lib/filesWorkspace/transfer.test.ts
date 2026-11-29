@@ -9,6 +9,7 @@ vi.mock("../../lib/bridge", () => ({
 import { fsStat } from "../../lib/bridge";
 import {
   detectTransferConflicts,
+  filterTransferablePaths,
   movedSourcesToClear,
   remainingSourcesAfterTransfer,
   pickAutomaticTarget,
@@ -146,5 +147,20 @@ describe("F5/F6 目标选择", () => {
       paneId: null,
       needsPicker: false,
     });
+  });
+});
+
+describe("系统来源路径安全过滤（FW-FILE-005）", () => {
+  it("自引用/源在目标子树内拒绝，普通外部路径放行（CF_HDROP 粘贴复用同一边界）", () => {
+    expect(filterTransferablePaths(["D:\\dst"], "D:\\dst")).toEqual([]);
+    expect(filterTransferablePaths(["D:\\dst\\sub"], "D:\\dst\\sub\\inner")).toEqual([]);
+    expect(filterTransferablePaths(["C:\\outside\\f.txt"], "D:\\dst")).toEqual([
+      "C:\\outside\\f.txt",
+    ]);
+  });
+
+  it("源目录的直接子级放进同级目标不受父级规则影响", () => {
+    // 源的父目录 == 目标 → 视为「已在目标内」拒绝（原语义保持）。
+    expect(filterTransferablePaths(["D:\\dst\\a.txt"], "D:\\dst")).toEqual([]);
   });
 });

@@ -159,3 +159,28 @@ describe("指针坐标换算", () => {
     expect(toMarqueeContentPoint(200, 150, body, 20, 0)).toEqual({ x: 100, y: 120 });
   });
 });
+
+describe("列表行尾空白带（listTrailPad）", () => {
+  const trailGeometry = (bodyWidth = 300): MarqueeGeometry => ({
+    ...listGeometry(bodyWidth),
+    bodyPaddingX: 6,
+    listTrailPad: 28,
+  });
+
+  it("命中矩形右缘按空白带收缩：只覆盖行尾空白带的框选不命中", () => {
+    // 右缘 = 300 - 6 - 2 - 28 = 264；[266,300] 完全落在空白带内 → 不命中。
+    expect(
+      marqueeHitTest(entries(2), DIR, { left: 266, right: 300, top: 0, bottom: 26 }, trailGeometry()),
+    ).toEqual([]);
+    // 覆盖可选区域的框选照常命中（首行）。
+    expect(
+      marqueeHitTest(entries(2), DIR, { left: 0, right: 300, top: 0, bottom: 26 }, trailGeometry()),
+    ).toEqual([`${DIR}\\file-00000.txt`]);
+  });
+
+  it("未提供 listTrailPad 时行为与旧版一致（右缘不收缩）", () => {
+    expect(
+      marqueeHitTest(entries(2), DIR, { left: 270, right: 296, top: 0, bottom: 26 }, listGeometry(300)),
+    ).toEqual([`${DIR}\\file-00000.txt`]);
+  });
+});

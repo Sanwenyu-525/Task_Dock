@@ -75,6 +75,8 @@ import {
   fsPlaces,
   projectFoldersList,
   fsStat,
+  clipboardSequenceNow,
+  clipboardReadFilesForPaste,
   shelfDownloadFileToFolder,
   dragPayloadCommitFolder,
   shelfDownloadImageToFolder,
@@ -1456,31 +1458,86 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     })();
   }, [applyFileDrop, previewPending, showToast, t]);
 
-  // 窗格空白处「粘贴」只派发目标目录；执行、进度与剪切板收尾统一留在面板，
-  // 不再让 FilePane 维护第二套复制/移动 IPC 流程。
+  /**
+   * 双来源粘贴统一入口（FW-FILE-005，架构 §2.5.1）：内部 fwClipboard 与系统 CF_HDROP
+   * 做最近写入判断。返回是否确实发起了一次粘贴；无可粘贴时返回 false，
+   * 键盘层据此不拦截默认行为。系统来源恒为复制语义（不读 Preferred DropEffect）。
+   */
+  const resolvePasteSource = useCallback(
+    async (targetDir: string): Promise<boolean> => {
+      if (!targetDir) return false;
+      const clip = getFwClipboard();
+      // 系统侧只在用户主动粘贴时读取（无事件/无轮询）；读不到/非文件载荷/IPC 异常都按 null。
+      let sys: Awaited<ReturnType<typeof clipboardReadFilesForPaste>> = null;
+      try {
+        sys = await clipboardReadFilesForPaste();
+      } catch {
+        sys = null;
+      }
+      // 序列号未变（或未知/系统读不到）→ 内部优先；系统序列号已变且当前为
+      // CF_HDROP → 系统新内容优先（已知窄窗口竞态已在架构 §2.5.1 登记）。
+      const systemWins =
+        sys !== null &&
+        (!clip?.paths.length ||
+          (clip.sysSeqAtSet !== undefined && sys.sequence !== clip.sysSeqAtSet));
+      if (sys && systemWins) {
+        await requestTransfer(sys.files, targetDir, "copy");
+        return true;
+      }
+      if (clip?.paths.length) {
+        // 剪切语义（P0）：失败不静默清空；after 只保留未完成项，并继承同一 sysSeqAtSet
+        // （载荷没变，序列号口径也不变）。
+        const after =
+          clip.mode === "cut"
+            ? (report: FsOpReport | null) => {
+                const pending = remainingSourcesAfterTransfer(report, clip.paths);
+                setFwClipboard(
+                  pending.length
+                    ? {
+                        mode: "cut",
+                        paths: pending,
+                        sourcePaneId: clip.sourcePaneId,
+                        sysSeqAtSet: clip.sysSeqAtSet,
+                      }
+                    : null,
+                );
+              }
+            : undefined;
+        await requestTransfer(clip.paths, targetDir, clip.mode === "copy" ? "copy" : "move", after);
+        return true;
+      }
+      return false;
+    },
+    [requestTransfer],
+  );
+
+  /**
+   * Ctrl+V 粘贴目标（FW-FILE-003 扩展）：恰好选中一个文件夹 → 该文件夹完整路径；
+   * 否则当前标签目录。不从未知多选推测目标。
+   */
+  const pasteTargetDir = useCallback(
+    async (paneId: string, tabPath: string): Promise<string> => {
+      const selection = store.getState().selection[paneId]?.paths ?? [];
+      if (selection.length === 1) {
+        const [stat] = await fsStat([selection[0]]).catch(() => []);
+        if (stat?.exists && stat.kind === "dir") return selection[0];
+      }
+      return tabPath;
+    },
+    [store],
+  );
+
+  // 窗格空白/文件夹「粘贴」只派发目标目录；来源决策、执行、进度与剪切板收尾
+  // 统一留在面板，不让 FilePane 维护第二套复制/移动 IPC 流程。
   useEffect(() => {
     const onTransferTo = (e: Event) => {
       const detail = (e as CustomEvent<{ targetDir?: string }>).detail;
       if (!detail?.targetDir) return;
-      const clip = getFwClipboard();
-      if (!clip?.paths.length) return;
-      const lastMode = clip.mode;
-      const after =
-        lastMode === "cut"
-          ? (report: FsOpReport | null) => {
-              const pending = remainingSourcesAfterTransfer(report, clip.paths);
-              setFwClipboard(
-                pending.length
-                  ? { mode: "cut", paths: pending, sourcePaneId: clip.sourcePaneId }
-                  : null,
-              );
-            }
-          : undefined;
-      void requestTransfer(clip.paths, detail.targetDir, lastMode === "copy" ? "copy" : "move", after);
+      void resolvePasteSource(detail.targetDir);
     };
     window.addEventListener("taskdock-fw-transfer-to", onTransferTo);
     return () => window.removeEventListener("taskdock-fw-transfer-to", onTransferTo);
-  }, [requestTransfer]);
+  }, [resolvePasteSource]);
 
   const revealSearchHit = useCallback(
     (paneId: string, dirPath: string, filePath: string) => {
@@ -2108,32 +2165,42 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         void selectAllInDir(paneId, tab.path, tab.showHidden);
       } else if (mod && (e.key === "c" || e.key === "C") && selection.length) {
         e.preventDefault();
-        setFwClipboard({ mode: "copy", paths: [...selection], sourcePaneId: paneId });
-        showToast(t("fw.report.clipCopy", { count: selection.length }), { kind: "info" });
+        // 记录复制时刻的系统序列号（只读元数据，FW-FILE-005）：粘贴时做最近写入
+        // 来源判断。序列号 IPC 失败时省略该字段——粘贴侧对「未知」按内部优先处理。
+        void clipboardSequenceNow()
+          .catch(() => null)
+          .then((seq) => {
+            setFwClipboard({
+              mode: "copy",
+              paths: [...selection],
+              sourcePaneId: paneId,
+              sysSeqAtSet: seq ?? undefined,
+            });
+            showToast(t("fw.report.clipCopy", { count: selection.length }), { kind: "info" });
+          });
       } else if (mod && (e.key === "x" || e.key === "X") && selection.length) {
         e.preventDefault();
-        setFwClipboard({ mode: "cut", paths: [...selection], sourcePaneId: paneId });
-        showToast(t("fw.report.clipCut", { count: selection.length }), { kind: "info" });
+        void clipboardSequenceNow()
+          .catch(() => null)
+          .then((seq) => {
+            setFwClipboard({
+              mode: "cut",
+              paths: [...selection],
+              sourcePaneId: paneId,
+              sysSeqAtSet: seq ?? undefined,
+            });
+            showToast(t("fw.report.clipCut", { count: selection.length }), { kind: "info" });
+          });
       } else if (mod && (e.key === "v" || e.key === "V")) {
-        e.preventDefault();
+        // 可编辑目标（重命名输入等）不接管 Ctrl+V。
+        if (inEditor) return;
+        const clip = getFwClipboard();
+        // 拦截决策必须同步做出：内部剪贴板非空才 preventDefault；纯系统来源是
+        // 异步探测，无内部载荷时不拦截默认行为（FW-FILE-005 ⑫）。
+        if (clip?.paths.length) e.preventDefault();
         void (async () => {
-          const clip = getFwClipboard();
-          if (!clip) return;
-          // 剪切语义（P0：失败不得静默清空剪切状态）：部分失败只保留未完成项。
-          // 冲突决策可能延后执行，因此把剪贴板收尾作为 after 回调绑定到这次请求。
-          const after =
-            clip.mode === "cut"
-              ? (report: FsOpReport | null) => {
-                  // 只移除报告明确成功的项；失败/部分/取消未处理项仍留在剪切待办。
-                  const pending = remainingSourcesAfterTransfer(report, clip.paths);
-                  setFwClipboard(
-                    pending.length
-                      ? { mode: "cut", paths: pending, sourcePaneId: clip.sourcePaneId }
-                      : null,
-                  );
-                }
-              : undefined;
-          await requestTransfer(clip.paths, tab.path, clip.mode === "copy" ? "copy" : "move", after);
+          const target = await pasteTargetDir(paneId, tab.path);
+          await resolvePasteSource(target);
         })();
       } else if (e.shiftKey && e.key === "Delete" && selection.length) {
         // 永久删除：独立入口 + 独立确认（不得混入回收站语义）。
@@ -2157,7 +2224,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageActive, hydrated, activePaneId, requestTransfer, quickTransfer, previewRequest, togglePreviewPane, selectAllInDir]);
+  }, [pageActive, hydrated, activePaneId, requestTransfer, resolvePasteSource, pasteTargetDir, quickTransfer, previewRequest, togglePreviewPane, selectAllInDir]);
 
   // Delete 的确认语义（键盘触发时复用 ConfirmDialog）。
   const [deleteOpen, setDeleteOpen] = useState(false);

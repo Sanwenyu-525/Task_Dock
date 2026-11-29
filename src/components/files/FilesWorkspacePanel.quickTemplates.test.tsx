@@ -29,6 +29,9 @@ const bridgeMocks = vi.hoisted(() => ({
   fsJobCancel: vi.fn(),
   isFileJobTerminal: vi.fn(() => true),
   onRecycleJobProgress: vi.fn(async () => () => {}),
+  // FW-FILE-005 双剪贴板：默认无系统文件载荷、序列号恒为 1（用例可按需覆盖）。
+  clipboardSequenceNow: vi.fn(async () => 1),
+  clipboardReadFilesForPaste: vi.fn(async (): Promise<{ sequence: number; files: string[] } | null> => null),
 }));
 
 vi.mock("../../lib/bridge", () => bridgeMocks);

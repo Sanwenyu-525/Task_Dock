@@ -67,9 +67,9 @@
 
 | 状态 | 数量 | Feature |
 |---|---|---|
-| TESTING | 23 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002 |
+| TESTING | 24 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-FILE-005、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002 |
 | PARTIAL | 17 | FW-NAV-001、FW-OPS-004、FW-SEARCH-003、FW-INFO-001、FW-SYS-001、FW-SYS-002、FW-WORKSPACE-001、FW-WORKSPACE-003、FW-FAV-001、FW-FAV-002、FW-FILTER-001、FW-COLLECT-001、FW-COLLECT-002、FW-PROJECT-001、FW-DEVICE-001、FW-PREVIEW-001、FW-DRAG-002 |
-| PLANNED | 12 | FW-FILE-005、FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001 |
+| PLANNED | 11 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001 |
 
 > 说明：`FW-LAYOUT-001`、`FW-SELECT-001/002`、`FW-DRAG-001/002`、`FW-RENAME-001`、
 > `FW-RECYCLE-001`、`FW-COMPARE-001`、`FW-PREVIEW-001` 是为覆盖现有能力而**补充登记**的 ID；
@@ -371,7 +371,7 @@
   不与系统剪贴板合并；`FwClipboardPayload` 增加可选 `sysSeqAtSet`（复制/剪切时刻的系统剪贴板
   序列号，仅内存态），用于粘贴时的最近写入来源判断；系统侧只有用户主动粘贴时读取。
 
-#### FW-FILE-005 系统文件剪贴板互通 `P0` · `PLANNED`
+#### FW-FILE-005 系统文件剪贴板互通 `P0` · `TESTING`
 - 目的/场景：智能剪贴板「复制为文件」（`clipboardCopyItemsFiles → copy_files_impl →
   ClipboardPayload::Files → CF_HDROP`）与其他程序复制的文件，能在文件工作区 Ctrl+V /
   右键粘贴；反向不变——文件工作区内部复制仍**不写**系统剪贴板（§1.3 安全边界第 7 条）。
@@ -398,6 +398,14 @@
 - 测试/验收：`FilesWorkspacePanel.dragLifecycle.test.tsx` 双来源切换用例 + Windows Dev
   原生验证（真实 CF_HDROP 写入后粘贴）；`clipboard_probe` 是能力探测不是粘贴接口，
   `shelf_paste_current` 业务目标是暂存架，二者均不复用。
+- 2026-11-29 实现（阶段 B）：Rust 薄壳 `clipboard_sequence_now`/`clipboard_read_files_for_paste`
+  （只读、无事件无轮询、诊断不记录路径，lib.rs 已注册）；`bridge.ts` 暴露对应函数；
+  `setFwClipboard` 支持可选 `sysSeqAtSet`；面板 `resolvePasteSource(targetDir)` 按架构 §2.5.1
+  做最近写入决策，系统来源恒复制语义；Ctrl+V 目标解析（恰好选中一个文件夹→该文件夹，
+  用 fsStat 判定；否则标签目录；无内部载荷时不 `preventDefault`、可编辑目标不接管）；
+  文件夹右键「粘贴到此文件夹」；右键菜单可用性按「内部非空 ∨ 系统探测未确认无文件」乐观判定
+  （探测只在菜单打开瞬间一次，无轮询）。dragLifecycle 12 类用例 + interactions/transfer 扩展
+  全部通过；原生 CF_HDROP 验证 ENVIRONMENT BLOCKED（见 testing §24.4）。
 
 #### FW-RENAME-001 重命名与批量重命名 `P1` · `TESTING`
 - 目的/场景：F2 重命名；多选批量前缀/后缀/替换/序列等。
@@ -1269,6 +1277,7 @@ P2：9
 | 2026-11-29 | 专项整改方案登记（文档先行，代码未动）：新增 `FW-FILE-005` 系统文件剪贴板互通（双来源粘贴 + 序列号最近写入判断 + 粘贴到指定文件夹）；FW-FILE-003/004、FW-WORKSPACE-002 扩展口径；新增 §15（工具栏去重/滚动连续性/网格卡片/底部留白/垃圾桶/空态权威口径）。实现与测试随本轮交付另行登记 |
 | 2026-11-29 | §15 阶段 A（文件域 P1+P2）实现：工具栏窄窗格入口层叠修复（`.fw-icon-btn.fw-narrow-view-trigger` 复合选择器）+ 渲染分支用例；垃圾桶改非导航拖放容器（44px、图标 22px、armed/over、容差 ≤4px、位置移至「文件/回收站」Tabs 旁）；滚动锚点跨视图连续（名称→索引 Map、偏移不含表头、restoredRef 按会话/视图/密度/目录代际/列数重置）；网格卡片分型与六态（`folderThumb`、语义 Token 底色、亮暗同源）；列表底部 14px 结束留白（rows*rowH+BOTTOM_PAD）；空态操作（新建文件夹/粘贴/刷新、清空搜索、清除筛选）；网格左右对称内边距（`gridLayout()` 单一来源，余数对半分，±1px，验收补充）。定向 84 文件 / 969 用例通过、typecheck/styles:guard/docs:check exit 0；原生验证 ENVIRONMENT BLOCKED（其他任务实例占用，见 testing §24.4 / acceptance §23）。阶段 B（FW-FILE-005 双剪贴板互通）待剪贴板任务交付门禁通过后另行登记 |
 | 2026-11-29 | 验收补充批次（fix）：①列表/网格内容顶部 12px 起始留白（`TOP_PAD` 与 `BOTTOM_PAD` 成对计入虚拟化：总高/可见行/锚点恢复/框选 y 同源，首行不贴工具栏）；②任务队列条状态配色按结果语义（进行中=中性、成功=`--color-success`、失败=`--color-error`、跳过/部分=`--color-warning`，只染类型名与状态图标，移除未定义 `var(--danger,#e5484d)` 整行染红）；③「另有 N 个任务/收起任务列表」切换按钮移到队列条顶部第一真实布局行，任务列表紧随其下；④列表行（右带预留 28px=`--space-7`，头行同步保列对齐）与网格卡片（右上角）悬停删除按钮：hover-reveal + focus-visible 常显、pointerdown/双击 stopPropagation、走既有删除确认链路 `fsDeleteJobStart(paths,false)` 不绕过确认不永久删除。定向 84 文件 / 979 用例通过、typecheck/styles:guard/docs:check exit 0；原生项仍 ENVIRONMENT BLOCKED（见 testing §24.4） |
+| 2026-11-29 | 验收补充批次 2（fix + FW-FILE-005 阶段 B）：①列表行尾空白带（右预留带 28px）pointer 语义等同目录空白处——右键开目录空白菜单（与内容区空白同一套菜单/事件路径）、按下不选行、点击清空选择、删除按钮为独立交互分区，框选命中右缘同步收缩（`listTrailPad`）；②面包屑按容器实测宽度自适应——装得下全部段落即渲染完整路径，放不下才折叠中段（`pickCrumbView`/`estimateCrumbsWidth`，宽度未知沿用旧按段数规则，data-tip/路径输入模式不变）；③FW-FILE-005 双剪贴板互通实现（见该条目登记），FW-FILE-005 PLANNED→TESTING。定向 84 文件 / 1007 用例通过、`cargo test --lib clipboard::platform` 44/44 通过；typecheck 唯一残留错误来自并行任务已暂存的 diagnostics 文件（与本批无关）；原生项 ENVIRONMENT BLOCKED。
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 

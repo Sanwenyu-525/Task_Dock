@@ -26,6 +26,7 @@ const bridgeMocks = vi.hoisted(() => ({
   fsMovePaths: vi.fn(),
   fsDeletePaths: vi.fn(),
   shelfAddPaths: vi.fn(),
+  clipboardReadFilesForPaste: vi.fn(async () => null),
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => dialogMock);
