@@ -98,6 +98,7 @@ describe("标签与导航", () => {
     expect(s.panes[paneId].tabs).toHaveLength(2);
     const activeTab = s.panes[paneId].tabs.find((t) => t.tabId === s.panes[paneId].activeTabId)!;
     expect(activeTab.path).toBe("D:\\b");
+    expect(activeTab.gridSize).toBe("medium");
     s.openInPane(paneId, "D:\\c", "replace");
     s = state();
     expect(s.panes[paneId].tabs).toHaveLength(2);
@@ -738,11 +739,13 @@ describe("会话字段持久化与迁移", () => {
     const id = state().panes[a].activeTabId!;
     state().patchTab(a, id, {
       viewMode: "grid",
+      gridSize: "large",
       sortField: "type",
       sortAsc: false,
       search: "q",
       filter: "doc",
       showHidden: true,
+      scroll: { anchorName: "file-050.txt", anchorOffset: 13, viewMode: "grid" },
     });
     await state().persistNow();
     await __flushFilesWorkspaceWrites();
@@ -754,11 +757,17 @@ describe("会话字段持久化与迁移", () => {
     expect(persistedTab.history).toEqual(["D:\\sess", "D:\\sess\\sub"]);
     expect(persistedTab.historyIndex).toBe(1);
     expect(persistedTab.viewMode).toBe("grid");
+    expect(persistedTab.gridSize).toBe("large");
     expect(persistedTab.sortField).toBe("type");
     expect(persistedTab.sortAsc).toBe(false);
     expect(persistedTab.search).toBe("q");
     expect(persistedTab.filter).toBe("doc");
     expect(persistedTab.showHidden).toBe(true);
+    expect(persistedTab.scroll).toEqual({
+      anchorName: "file-050.txt",
+      anchorOffset: 13,
+      viewMode: "grid",
+    });
 
     // 模拟重启：重新 hydrate 后所有字段保持（round-trip 稳定）。
     state().hydrate(saved, "global");
@@ -768,11 +777,34 @@ describe("会话字段持久化与迁移", () => {
     expect(restored.history).toEqual(["D:\\sess", "D:\\sess\\sub"]);
     expect(restored.historyIndex).toBe(1);
     expect(restored.viewMode).toBe("grid");
+    expect(restored.gridSize).toBe("large");
     expect(restored.sortField).toBe("type");
     expect(restored.sortAsc).toBe(false);
     expect(restored.search).toBe("q");
     expect(restored.filter).toBe("doc");
     expect(restored.showHidden).toBe(true);
+    expect(restored.scroll).toEqual({
+      anchorName: "file-050.txt",
+      anchorOffset: 13,
+      viewMode: "grid",
+    });
+  });
+
+  it("导航到新目录清空滚动锚点，不把旧目录锚到新目录", () => {
+    const pane = state().activePaneId;
+    state().openInPane(pane, "D:\\nav-a", "newTab");
+    const tabId = state().panes[pane].activeTabId!;
+    state().patchTab(pane, tabId, {
+      scroll: { anchorName: "a.txt", anchorOffset: 20, viewMode: "list" },
+    });
+    state().openInPane(pane, "D:\\nav-b", "replace");
+    expect(state().panes[pane].tabs[0].scroll).toBeUndefined();
+    // 同一路径重复打开（如刷新）不应清除锚点。
+    state().patchTab(pane, tabId, {
+      scroll: { anchorName: "b.txt", anchorOffset: 4, viewMode: "list" },
+    });
+    state().openInPane(pane, "D:\\nav-b", "replace");
+    expect(state().panes[pane].tabs[0].scroll?.anchorName).toBe("b.txt");
   });
 
   it("旧数据缺 openedPath 用 path 兜底，history 收敛单条", () => {

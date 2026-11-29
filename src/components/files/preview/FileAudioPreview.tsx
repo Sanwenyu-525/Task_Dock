@@ -5,7 +5,7 @@
 //! 并 `load()` 丢弃缓冲。页面切走/弹窗关闭/文件或版本切换都会卸载本组件，
 //! 不能只靠 DOM 消失或 Rust token 失效来停止已经开始的播放。
 
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Music2, Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useLocale } from "../../../hooks/useLocale";
 import { useMediaPreviewUrl } from "./useMediaPreviewUrl";
@@ -58,6 +58,41 @@ function clock(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/**
+ * `play()` 被拒绝时的归因。
+ *
+ * - `null`：正常中断（用户暂停、切源、卸载都会让在途 play() 以 `AbortError` 拒绝），
+ *   或元素已换/请求已过期——不进入错误态，也不动 token。
+ * - `blocked`：`NotAllowedError`，播放策略/权限阻止（自动播放限制、系统输出被禁）。
+ * - `format`：格式不受支持或解码失败（`NotSupportedError`/`EncodingError`，
+ *   或元素自身 `MediaError` 的 3=解码、4=源不可用）。
+ * - `generic`：其余未识别异常，仍要给用户可读反馈，不能静默吞掉。
+ */
+export type AudioPlayFailure = "blocked" | "format" | "generic";
+
+/** 失败类别 → 文案 key（三类都必须有可读反馈，且都在统一 markError 路径里释放 token）。 */
+const FAILURE_MESSAGE_KEY = {
+  blocked: "fw.preview.playbackBlocked",
+  format: "fw.preview.playbackFormat",
+  generic: "fw.preview.playbackError",
+} as const satisfies Record<AudioPlayFailure, string>;
+
+/**
+ * 把 `play()` 的拒绝 + 元素自身 `MediaError` 归成一个错误类别；返回 `null` 表示忽略。
+ *
+ * 顺序：元素 `MediaError` 是权威信号（有码就按码判），其次才看 rejection 的 `name`。
+ * `AbortError` 永远归为正常中断，不做错误展示（恢复「一律当解码失败」会误报用户暂停）。
+ */
+export function classifyPlayFailure(el: HTMLAudioElement, cause: unknown): AudioPlayFailure | null {
+  const code = el.error?.code ?? 0;
+  if (code) return code === 3 || code === 4 ? "format" : "generic";
+  const name = (cause as { name?: unknown } | null)?.name;
+  if (name === "AbortError") return null;
+  if (name === "NotAllowedError") return "blocked";
+  if (name === "NotSupportedError" || name === "EncodingError") return "format";
+  return "generic";
+}
+
 export default function FileAudioPreview({ path, name, revisionKey }: Props) {
   const { t } = useLocale();
   const media = useMediaPreviewUrl(path, revisionKey);
@@ -67,31 +102,57 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
+  /**
+   * 播放请求身份：每次用户点播放 +1，媒体实例（URL）更换也 +1。
+   * 在途 `play()` 的拒绝只有在身份仍然最新时才允许改状态。
+   */
+  const playAttemptRef = useRef(0);
+  /** 当前媒体实例的 URL（`media.url` 的同步副本，供 Promise 回调比对）。 */
+  const mediaUrlRef = useRef<string | null>(media.url);
 
-  // 切换文件/重试时重置播放态（音频元素随 URL 重建）。
+  // 切换文件/重试时重置播放态并作废所有在途 play 请求（音频元素随 URL 重建）。
   useEffect(() => {
+    playAttemptRef.current += 1;
+    mediaUrlRef.current = media.url;
     setPlaying(false);
     setCurrent(0);
     setDuration(0);
   }, [media.url]);
 
-  const fail = (el: HTMLAudioElement | null) => {
-    // 播放失败同样必须清掉媒体元素，避免半初始化的解码器继续占用文件。
-    stopMediaElement(el);
-    media.markError(t("fw.preview.playbackFailed"));
-  };
+  const fail = useCallback(
+    (el: HTMLAudioElement | null, failure: AudioPlayFailure = "generic") => {
+      // 过期元素的错误不得清掉新媒体实例的 URL（旧 Promise 不能污染新实例）。
+      if (el && audioRef.current !== el) return;
+      // 播放失败同样必须清掉媒体元素，避免半初始化的解码器继续占用文件。
+      stopMediaElement(el);
+      // 统一错误路径：markError 负责清 URL、置错误态并立即释放当前 token。
+      media.markError(t(FAILURE_MESSAGE_KEY[failure]));
+    },
+    [media.markError, t],
+  );
 
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (audio.paused) {
-      try {
-        await audio.play();
-      } catch {
-        fail(audio);
-      }
-    } else {
+    if (!audio.paused) {
+      // 正常暂停：在途 play() 会以 AbortError 拒绝，由 classifyPlayFailure 归为正常中断。
       audio.pause();
+      return;
+    }
+    const attempt = (playAttemptRef.current += 1);
+    const url = media.url;
+    try {
+      await audio.play();
+    } catch (cause) {
+      // 过期请求 / 元素已换 / 已卸载：都不属于当前会话，静默丢弃。
+      if (attempt !== playAttemptRef.current) return;
+      if (audioRef.current !== audio) return;
+      if (url !== mediaUrlRef.current || !audio.isConnected) return;
+      // 归因：AbortError 等正常中断返回 null；其余三类（策略阻止 / 格式解码 / 未识别）
+      // 都要给出可读反馈，不能只认两种 DOMException 名字。
+      const failure = classifyPlayFailure(audio, cause);
+      if (!failure) return;
+      fail(audio, failure);
     }
   };
 
@@ -214,7 +275,12 @@ export default function FileAudioPreview({ path, name, revisionKey }: Props) {
             setPlaying(false);
             setCurrent(0);
           }}
-          onError={(el) => fail(el)}
+          onError={(el) => {
+            // 元素自带 MediaError：按 code 归因（3/4 → 格式或解码，其余 → 通用）。
+            const failure = classifyPlayFailure(el, null);
+            if (!failure) return;
+            fail(el, failure);
+          }}
         />
       )}
     </div>

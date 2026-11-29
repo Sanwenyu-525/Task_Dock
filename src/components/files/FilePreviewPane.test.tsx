@@ -58,8 +58,8 @@ const target: FilePreviewTarget = {
   entry,
 };
 
-const singleSummary: PreviewSelectionSummary = { count: 1, files: 1, dirs: 0, bytes: 10, folder: null };
-const multiSummary: PreviewSelectionSummary = { count: 3, files: 2, dirs: 1, bytes: 30, folder: null };
+const singleSummary: PreviewSelectionSummary = { count: 1, files: 1, dirs: 0, bytes: 10, unknownSizeCount: 0, folder: null };
+const multiSummary: PreviewSelectionSummary = { count: 3, files: 2, dirs: 1, bytes: 30, unknownSizeCount: 0, folder: null };
 
 function videoTarget(name = "v.mp4", modifiedMs = 1_700_000_000_000): FilePreviewTarget {
   const videoEntry: FsEntry = {
@@ -143,10 +143,89 @@ afterEach(() => {
 });
 
 describe("空态与挂起", () => {
-  it("未选择文件时不读取任何内容", () => {
-    renderPane({ target: null, summary: { ...singleSummary, count: 0, files: 0, bytes: 0 } });
+  it("未选择文件且无目录上下文时保留简洁空态，不读取任何内容", () => {
+    renderPane({ target: null, summary: { ...singleSummary, count: 0, files: 0, bytes: 0, unknownSizeCount: 0 } });
     expect(screen.getByText("fw.inspector.empty")).toBeTruthy();
     expect(bridgeMocks.fsReadText).not.toHaveBeenCalled();
+  });
+
+  it("未选择文件且提供目录上下文时，显示轻量目录概览而不是只有眼睛图标", () => {
+    renderPane({
+      target: null,
+      summary: { ...singleSummary, count: 0, files: 0, bytes: 0, unknownSizeCount: 0 },
+      directory: {
+        path: "D:\\workspace\\docs",
+        viewMode: "grid",
+        loadedCount: 86,
+        files: 80,
+        dirs: 6,
+        hasMore: true,
+        loading: false,
+        search: "",
+        filterActive: false,
+      },
+    });
+    expect(screen.getByText("fw.inspector.dirTitle")).toBeTruthy();
+    expect(screen.getByText("docs")).toBeTruthy();
+    expect(screen.getByText("D:\\workspace\\docs")).toBeTruthy();
+    expect(screen.getByText(/fw\.inspector\.dirLoaded/)).toBeTruthy();
+    expect(screen.getByText(/"count":86/)).toBeTruthy();
+    expect(screen.getByText("fw.inspector.dirViewGrid")).toBeTruthy();
+    expect(screen.getByText("fw.inspector.dirMore")).toBeTruthy();
+    expect(screen.getByText("fw.inspector.dirHint")).toBeTruthy();
+    expect(bridgeMocks.fsReadText).not.toHaveBeenCalled();
+    expect(bridgeMocks.fsStat).not.toHaveBeenCalled();
+  });
+
+  it("目录加载中、真正空目录、筛选无匹配分别显示明确状态", () => {
+    const base = {
+      path: "D:\\workspace\\empty",
+      viewMode: "list" as const,
+      loadedCount: 0,
+      files: 0,
+      dirs: 0,
+      hasMore: false,
+      loading: false,
+      search: "",
+      filterActive: false,
+    };
+    const { view } = renderPane({
+      target: null,
+      summary: { ...singleSummary, count: 0, files: 0, bytes: 0, unknownSizeCount: 0 },
+      directory: base,
+    });
+    expect(screen.getByText("fw.inspector.dirEmpty")).toBeTruthy();
+    expect(screen.getByText("fw.inspector.dirViewList")).toBeTruthy();
+
+    view.rerender(
+      <FilePreviewPane
+        target={null}
+        summary={{ ...singleSummary, count: 0, files: 0, bytes: 0, unknownSizeCount: 0 }}
+        width={360}
+        suspended={false}
+        pageActive
+        onClose={vi.fn()}
+        onCommitWidth={vi.fn()}
+        onNotice={vi.fn()}
+        directory={{ ...base, loading: true }}
+      />,
+    );
+    expect(screen.getByText("fw.inspector.dirLoading")).toBeTruthy();
+
+    view.rerender(
+      <FilePreviewPane
+        target={null}
+        summary={{ ...singleSummary, count: 0, files: 0, bytes: 0, unknownSizeCount: 0 }}
+        width={360}
+        suspended={false}
+        pageActive
+        onClose={vi.fn()}
+        onCommitWidth={vi.fn()}
+        onNotice={vi.fn()}
+        directory={{ ...base, search: "needle" }}
+      />,
+    );
+    expect(screen.getByText("fw.inspector.dirNoMatch")).toBeTruthy();
   });
 
   it("多选显示统计，不擅自预览第一个文件", () => {
@@ -231,6 +310,14 @@ describe("快捷操作", () => {
 });
 
 describe("宽度调整", () => {
+  it("窄窗格底部内嵌时不渲染横向 resizer，也不写入像素宽度", async () => {
+    const { view } = renderPane({ width: 360, stacked: true });
+    expect(screen.queryByRole("separator")).toBeNull();
+    const aside = view.container.querySelector<HTMLElement>(".fw-preview-pane");
+    expect(aside).toBeTruthy();
+    expect(aside?.getAttribute("style")).toBeNull();
+  });
+
   it("键盘左右键按 16px 步进并钳制到边界", async () => {
     const { props } = renderPane({ width: 360 });
     const resizer = screen.getByRole("separator");
@@ -254,11 +341,6 @@ describe("宽度调整", () => {
     expect(props.onCommitWidth).toHaveBeenLastCalledWith(560);
     fireEvent.keyDown(resizer, { key: "ArrowRight", shiftKey: true });
     expect(props.onCommitWidth).toHaveBeenLastCalledWith(400);
-  });
-
-  it("窄窗抽屉模式不渲染拖拽条", () => {
-    renderPane({ overlay: true });
-    expect(screen.queryByRole("separator")).toBeNull();
   });
 
   it("鼠标拖拽只在结束时提交一次宽度，并清理整窗拖拽态", () => {

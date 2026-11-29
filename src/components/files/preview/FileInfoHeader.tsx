@@ -6,7 +6,7 @@
 
 import type { FsEntry } from "../../../lib/bridge";
 import { formatModified, formatSize } from "../../../lib/filesWorkspace/fileMeta";
-import { extOf } from "./previewKind";
+import { extOf, isMarkdownExt } from "./previewKind";
 import { fileVisual } from "./fileVisuals";
 
 export interface FileInfoHeaderProps {
@@ -21,6 +21,8 @@ export default function FileInfoHeader({ entry, path, variant = "dialog", dir }:
   const visual = fileVisual(entry);
   const ext = extOf(entry.name);
   const folder = entry.kind === "dir";
+  /* Markdown 统一显示可读类型名；其他类型继续复用 fileVisuals 的标签。 */
+  const typeLabel = isMarkdownExt(ext) ? "Markdown" : visual.label;
   return (
     <div className="fw-file-head" data-tone={visual.tone} data-variant={variant}>
       <span className="fw-file-head-icon" aria-hidden="true">
@@ -31,15 +33,18 @@ export default function FileInfoHeader({ entry, path, variant = "dialog", dir }:
           <span className="fw-file-head-name" title={entry.name}>
             {entry.name}
           </span>
-          <span className="fw-file-chip" data-tone={visual.tone}>
-            {visual.label}
-          </span>
-          {ext && !folder ? <span className="fw-file-chip is-quiet">.{ext}</span> : null}
         </div>
         <div className="fw-file-head-meta">
-          {/* 大小 · 修改时间（弹窗再追加所在目录）包成一组：面板里整体占一行，
-              不会被逐项换行拆成「大小 / · / 时间」三行、也不会只剩一个孤立的分隔点。 */}
+          {/* 第二层：类型/扩展名 · 大小 · 修改时间。类型与扩展名合并成一枚紧凑标识，
+              不再各占一个 pill，把宽度留给文件名。 */}
           <span className="fw-file-head-facts">
+            <span className="fw-file-head-kind">
+              <span>{typeLabel}</span>
+              {!folder && ext && typeLabel.toUpperCase() !== ext.toUpperCase() ? (
+                <span className="fw-file-head-ext"> · .{ext}</span>
+              ) : null}
+            </span>
+            <span aria-hidden="true">·</span>
             <span>{formatSize(entry.size)}</span>
             <span aria-hidden="true">·</span>
             <span>{formatModified(entry.modifiedMs)}</span>
@@ -52,6 +57,7 @@ export default function FileInfoHeader({ entry, path, variant = "dialog", dir }:
               </>
             ) : null}
           </span>
+          {/* 第三层：路径独占一行，悬停看全文；长文件名不会再被路径挤断。 */}
           {variant === "panel" ? (
             <span className="fw-file-head-path" title={path}>
               {path}

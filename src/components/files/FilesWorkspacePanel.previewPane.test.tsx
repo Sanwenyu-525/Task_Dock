@@ -99,8 +99,8 @@ const target: FilePreviewTarget = {
   revision: { path: PATH, size: 12, modifiedMs: 1_700_000_000_000 },
   entry,
 };
-const singleSummary: PreviewSelectionSummary = { count: 1, files: 1, dirs: 0, bytes: 12, folder: null };
-const multiSummary: PreviewSelectionSummary = { count: 2, files: 2, dirs: 0, bytes: 24, folder: null };
+const singleSummary: PreviewSelectionSummary = { count: 1, files: 1, dirs: 0, bytes: 12, unknownSizeCount: 0, folder: null };
+const multiSummary: PreviewSelectionSummary = { count: 2, files: 2, dirs: 0, bytes: 24, unknownSizeCount: 0, folder: null };
 
 const SPLIT_TREE = {
   type: "split" as const,
@@ -241,20 +241,30 @@ describe("内嵌位置与宽度", () => {
     expect(screen.getByTestId("stub-pane-pane-2").querySelector('[aria-label="fw.inspector.aria"]')).toBeNull();
   });
 
-  it("`fitPreviewPaneWidth`：未实测 / 窄窗格 / 宽裕窗格分别收敛", () => {
+  it("`fitPreviewPaneWidth`：未实测 / 窄窗格 / 宽裕窗格按 45% 比例与列表保底收敛", () => {
     // 尚未实测（首帧、jsdom）：按持久化值渲染，不假装成窄窗格。
     expect(fitPreviewPaneWidth(360, 0)).toBe(360);
-    // 窗格 700px：把余量让给列表（700 - 340 = 360）。
-    expect(fitPreviewPaneWidth(520, 700)).toBe(360);
+    // 窗格 700px：列表保底 340 与 45% 比例同时生效，检查器最多 315。
+    expect(fitPreviewPaneWidth(520, 700)).toBe(315);
     // 窗格窄到连 340px 列表都留不出：退回检查器最小宽度 280。
     expect(fitPreviewPaneWidth(520, 380)).toBe(280);
-    // 窗格宽裕：先按持久化宽度，再受「列表 340px」与 720 硬天花板约束。
+    // 窗格宽裕：先按持久化宽度，再受「列表 340px」与 45% 比例约束。
     expect(fitPreviewPaneWidth(360, 1200)).toBe(360);
-    expect(fitPreviewPaneWidth(600, 1200)).toBe(600);
-    expect(fitPreviewPaneWidth(800, 1200)).toBe(720);
-    expect(previewPaneMaxWidth(1200)).toBe(720);
-    expect(previewPaneMaxWidth(700)).toBe(360);
+    expect(fitPreviewPaneWidth(600, 1200)).toBe(540);
+    expect(fitPreviewPaneWidth(800, 1200)).toBe(540);
+    expect(previewPaneMaxWidth(1200)).toBe(540);
+    expect(previewPaneMaxWidth(900)).toBe(405);
+    expect(previewPaneMaxWidth(700)).toBe(315);
+    expect(previewPaneMaxWidth(620)).toBe(280);
     expect(previewPaneMaxWidth(0)).toBe(720);
+  });
+
+  it("没有浮层分支：检查器始终走内联宽度收敛", () => {
+    // 无论窗格多窄，宽度函数都返回内联列宽，不再返回「浮层」状态。
+    expect(fitPreviewPaneWidth(360, 320)).toBe(280);
+    expect(fitPreviewPaneWidth(360, 400)).toBe(280);
+    expect(fitPreviewPaneWidth(360, 527)).toBe(280);
+    expect(fitPreviewPaneWidth(360, 700)).toBe(315);
   });
 });
 

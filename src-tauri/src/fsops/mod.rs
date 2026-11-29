@@ -79,7 +79,7 @@ pub struct JobSnapshot {
     pub id: String,
     /// copy | move | rename | delete | delete_permanent | restore | purge | empty
     pub kind: String,
-    /// pending | running | cancelling | completed | partial | failed | cancelled
+    /// pending | running | paused | cancelling | completed | partial | failed | cancelled
     pub status: String,
     pub total: usize,
     pub done: usize,
@@ -114,6 +114,11 @@ struct JobInner {
     report: Mutex<Option<crate::file_workspace::FsOpReport>>,
     cancel: AtomicBool,
     executing_cancelable: bool,
+    /// 运行中任务的协作式暂停标志；worker 在条目/批次边界等待恢复。
+    paused: Mutex<bool>,
+    pause_signal: Condvar,
+    /// 失败项重试计划；终态后仍保留，直到任务被注册表淘汰。
+    retry_plan: Mutex<Option<RetryPlan>>,
     /// 终态通知：让同步等待方（资源清理面板）不必轮询。
     finished: Mutex<bool>,
     finished_signal: Condvar,
@@ -127,6 +132,18 @@ pub struct JobHandle {
 impl JobHandle {
     pub fn report(&self) -> Option<crate::file_workspace::FsOpReport> {
         self.inner.report.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set_retry_plan(&self, plan: Option<RetryPlan>) {
+        *self.inner.retry_plan.lock().unwrap_or_else(|e| e.into_inner()) = plan;
+    }
+
+    pub fn retry_plan(&self) -> Option<RetryPlan> {
+        self.inner
+            .retry_plan
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn snapshot(&self) -> JobSnapshot {
@@ -181,11 +198,12 @@ impl JobHandle {
     /// - `running` 且不可取消：拒绝并返回 false，UI 不显示假取消。
     pub fn cancel(&self) -> bool {
         let mut effective = false;
+        let mut wake_paused = false;
         self.update(|s| {
             if is_terminal(&s.status) {
                 return;
             }
-            if s.status == "running" && !s.cancelable {
+            if (s.status == "running" || s.status == "paused") && !s.cancelable {
                 return;
             }
             let first = !self.inner.cancel.swap(true, Ordering::SeqCst);
@@ -195,6 +213,13 @@ impl JobHandle {
                 return;
             }
             effective = true;
+            // 暂停中的 worker 阻塞在 pause_signal 上：取消必须同时解除暂停，
+            // 否则会等用户手动「继续」才真正停下（假取消）。
+            let mut paused = self.inner.paused.lock().unwrap_or_else(|e| e.into_inner());
+            if *paused {
+                *paused = false;
+                wake_paused = true;
+            }
             if s.status == "pending" {
                 s.status = "cancelled".into();
                 s.phase = "done".into();
@@ -204,11 +229,80 @@ impl JobHandle {
                 s.status = "cancelling".into();
             }
         });
+        if wake_paused {
+            self.inner.pause_signal.notify_all();
+        }
         effective
     }
 
     pub fn cancel_requested(&self) -> bool {
         self.inner.cancel.load(Ordering::Relaxed)
+    }
+
+    /// 暂停运行中的任务。返回是否发生变化：pending/已终态/不可取消的任务拒绝。
+    ///
+    /// 暂停是协作式的：worker 在当前条目/批次边界进入等待，已开始的单个文件操作
+    /// 不会被打断（与取消的边界一致）。`pending` 任务不消费 worker，因此不提供暂停。
+    pub fn pause(&self) -> bool {
+        let mut changed = false;
+        self.update(|s| {
+            if s.status != "running" || !s.cancelable || self.cancel_requested() {
+                return;
+            }
+            let mut paused = self.inner.paused.lock().unwrap_or_else(|e| e.into_inner());
+            if *paused {
+                return;
+            }
+            *paused = true;
+            s.status = "paused".into();
+            s.phase = "paused".into();
+            changed = true;
+        });
+        changed
+    }
+
+    /// 恢复暂停中的任务；取消已请求时不复活。
+    pub fn resume(&self) -> bool {
+        let mut changed = false;
+        self.update(|s| {
+            if s.status != "paused" || self.cancel_requested() {
+                return;
+            }
+            let mut paused = self.inner.paused.lock().unwrap_or_else(|e| e.into_inner());
+            if !*paused {
+                return;
+            }
+            *paused = false;
+            s.status = "running".into();
+            s.phase = "executing".into();
+            changed = true;
+        });
+        if changed {
+            self.inner.pause_signal.notify_all();
+        }
+        changed
+    }
+
+    /// worker 的条目/批次边界检查：取消立即返回 true；暂停则阻塞到继续或取消。
+    ///
+    /// 所有长任务的取消回调都应使用本方法，而不是直接读 `cancel_requested()`，
+    /// 否则暂停只能停在任务最外层，用户会看到「已暂停但进度还在走」。
+    pub fn should_stop(&self) -> bool {
+        loop {
+            if self.cancel_requested() {
+                return true;
+            }
+            let mut paused = self.inner.paused.lock().unwrap_or_else(|e| e.into_inner());
+            if !*paused {
+                return false;
+            }
+            let (guard, _) = self
+                .inner
+                .pause_signal
+                .wait_timeout(paused, std::time::Duration::from_millis(250))
+                .unwrap_or_else(|e| e.into_inner());
+            paused = guard;
+        }
     }
 
     fn begin_running(&self, cancelable: bool) -> bool {
@@ -587,6 +681,33 @@ fn record_index_failure(
     );
 }
 
+/// 可安全重试的任务计划：只保存重建任务所需的最小参数，不复制文件/不持有句柄。
+///
+/// 仅复制/移动支持按失败项重试；删除/恢复/清空无法从逐项报告可靠重建（尤其是
+/// 已进入回收站或批处理未记录路径的项目），因此不提供 retry，拒绝伪造能力。
+#[derive(Clone, Debug)]
+pub enum RetryPlan {
+    Copy { target_dir: String, conflict: String },
+    Move { target_dir: String, conflict: String },
+    Delete { permanent: bool },
+}
+
+/// 从逐项报告提取可重试路径：只取 failed / partial，跳过 skipped（冲突跳过是用户策略）。
+/// 返回去重后的 source 路径；调用方仍需走 `start_copy/start_move` 的完整校验。
+pub fn retry_paths_from_report(report: &crate::file_workspace::FsOpReport) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut paths = Vec::new();
+    for entry in &report.entries {
+        if entry.status != "failed" && entry.status != "partial" {
+            continue;
+        }
+        if seen.insert(entry.source.to_lowercase()) {
+            paths.push(entry.source.clone());
+        }
+    }
+    paths
+}
+
 /// 任务构造参数。
 struct JobSpec {
     kind: &'static str,
@@ -623,6 +744,9 @@ fn new_handle(spec: JobSpec) -> JobHandle {
             }),
             cancel: AtomicBool::new(false),
             executing_cancelable: spec.cancelable,
+            paused: Mutex::new(false),
+            pause_signal: Condvar::new(),
+            retry_plan: Mutex::new(None),
             finished: Mutex::new(false),
             finished_signal: Condvar::new(),
         }),
@@ -772,7 +896,17 @@ fn submit(
     spec: JobSpec,
     work: impl FnOnce(&AppHandle, &JobHandle) + Send + 'static,
 ) -> AppResult<JobSnapshot> {
+    submit_with_retry(app, spec, None, work)
+}
+
+fn submit_with_retry(
+    app: &AppHandle,
+    spec: JobSpec,
+    retry_plan: Option<RetryPlan>,
+    work: impl FnOnce(&AppHandle, &JobHandle) + Send + 'static,
+) -> AppResult<JobSnapshot> {
     let handle = new_handle(spec);
+    handle.set_retry_plan(retry_plan);
     let registry = app.state::<Arc<JobRegistry>>().inner().clone();
     registry.insert(handle.clone());
     let scheduler = app.state::<Arc<Scheduler>>().inner().clone();
@@ -818,7 +952,7 @@ pub fn start_delete(
     } else {
         "delete"
     };
-    submit(
+    submit_with_retry(
         app,
         JobSpec {
             kind,
@@ -826,11 +960,13 @@ pub fn start_delete(
             message: None,
             cancelable: true,
         },
+        Some(RetryPlan::Delete { permanent }),
         move |app, worker| {
             let started = std::time::Instant::now();
             let mut cancelled = false;
+            let mut entries = Vec::new();
             for chunk in paths.chunks(DELETE_BATCH) {
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -842,11 +978,21 @@ pub fn start_delete(
                 ) {
                     Ok(report) => {
                         for entry in &report.entries {
+                            entries.push(entry.clone());
                             record_result(worker, entry_of(entry));
                         }
                     }
                     Err(e) => {
                         for path in chunk {
+                            let entry = crate::file_workspace::FsEntryReport {
+                                source: path.clone(),
+                                target: None,
+                                status: "failed",
+                                reason: Some(e.to_string()),
+                                code: Some(e.code().to_string()),
+                                stage: Some("recycle".into()),
+                            };
+                            entries.push(entry.clone());
                             record_result(
                                 worker,
                                 JobEntryResult {
@@ -861,6 +1007,19 @@ pub fn start_delete(
                 }
                 emit_progress(app, worker);
             }
+            let snapshot = worker.snapshot();
+            *worker.inner.report.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some(crate::file_workspace::FsOpReport {
+                    operation_id: operation_id
+                        .clone()
+                        .unwrap_or_else(|| snapshot.id.clone()),
+                    attempted: entries.len(),
+                    ok: snapshot.ok,
+                    failed: snapshot.failed,
+                    skipped: snapshot.skipped,
+                    partial: snapshot.partial,
+                    entries,
+                });
             finish(worker, cancelled);
             emit_progress(app, worker);
             // 普通删除已进入系统回收站：回收站索引是派生缓存，必须由删除方标记失效，
@@ -922,7 +1081,7 @@ pub fn start_delete_duplicates(
                         emit_progress(app, worker);
                     }
                 },
-                &|| worker.cancel_requested(),
+                &|| worker.should_stop(),
             );
 
             let plan = match plan {
@@ -1020,7 +1179,7 @@ pub fn start_copy_traced(
     }
     let protected = protected_dirs(app);
     let policy = crate::file_workspace::parse_conflict(&conflict)?;
-    submit(
+    submit_with_retry(
         app,
         JobSpec {
             kind: "copy",
@@ -1028,6 +1187,10 @@ pub fn start_copy_traced(
             message: None,
             cancelable: true,
         },
+        Some(RetryPlan::Copy {
+            target_dir: target_dir.clone(),
+            conflict: conflict.clone(),
+        }),
         move |app, worker| {
             let started = std::time::Instant::now();
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
@@ -1037,7 +1200,7 @@ pub fn start_copy_traced(
                 policy,
                 operation_id.clone(),
                 &protected,
-                &|| worker.cancel_requested(),
+                &|| worker.should_stop(),
                 &|entry| transfer_progress(app, worker, entry, &last_emit),
             );
             record_transfer_report(worker, result, &paths, operation_id.as_deref());
@@ -1085,7 +1248,7 @@ pub fn start_move_traced(
     }
     let protected = protected_dirs(app);
     let policy = crate::file_workspace::parse_conflict(&conflict)?;
-    submit(
+    submit_with_retry(
         app,
         JobSpec {
             kind: "move",
@@ -1093,6 +1256,10 @@ pub fn start_move_traced(
             message: None,
             cancelable: true,
         },
+        Some(RetryPlan::Move {
+            target_dir: target_dir.clone(),
+            conflict: conflict.clone(),
+        }),
         move |app, worker| {
             let started = std::time::Instant::now();
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
@@ -1102,7 +1269,7 @@ pub fn start_move_traced(
                 policy,
                 operation_id.clone(),
                 &protected,
-                &|| worker.cancel_requested(),
+                &|| worker.should_stop(),
                 &|entry| transfer_progress(app, worker, entry, &last_emit),
             );
             record_transfer_report(worker, result, &paths, operation_id.as_deref());
@@ -1147,7 +1314,7 @@ pub fn start_rename(
             let started = std::time::Instant::now();
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
             let report = crate::file_workspace::batch_rename_with_progress(
-                &items, &protected, operation_id.clone(), &|| worker.cancel_requested(),
+                &items, &protected, operation_id.clone(), &|| worker.should_stop(),
                 &|entry| transfer_progress(app, worker, entry, &last_emit),
             );
             *worker.inner.report.lock().unwrap_or_else(|e| e.into_inner()) = Some(report);
@@ -1289,7 +1456,7 @@ pub fn start_restore(
             }
             let mut cancelled = false;
             for chunk in claimed_items.chunks(NATIVE_BATCH) {
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -1370,7 +1537,7 @@ pub fn start_restore(
                         }
                     }
                 }
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -1520,7 +1687,7 @@ pub fn start_purge(
             }
             let mut cancelled = false;
             for chunk in claimed_native.chunks(NATIVE_BATCH) {
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -1600,7 +1767,7 @@ pub fn start_purge(
                         }
                     }
                 }
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -1759,7 +1926,7 @@ pub fn start_empty(
             let mut cancelled = false;
             let mut needs_resync = false;
             for volume in selected {
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     cancelled = true;
                     break;
                 }
@@ -1785,7 +1952,7 @@ pub fn start_empty(
                     continue;
                 }
                 let outcome = crate::recycle::volume::empty_recycle_bin(&volume, || {
-                    worker.cancel_requested()
+                    worker.should_stop()
                 });
                 let reconcile = if matches!(outcome, crate::recycle::volume::EmptyOutcome::Completed) {
                     Some(recycle.reconcile_empty(&volume).map_err(|error| error.to_string()))
@@ -2076,7 +2243,7 @@ pub fn start_write(
             };
             let last_emit = std::cell::Cell::new(std::time::Instant::now());
             for entry in &entries {
-                if worker.cancel_requested() {
+                if worker.should_stop() {
                     let skipped = crate::file_workspace::FsEntryReport {
                         source: entry.item_id.clone(),
                         target: Some(entry.target.clone()),
@@ -2090,7 +2257,7 @@ pub fn start_write(
                     record_result(worker, entry_of(&skipped));
                     continue;
                 }
-                let result = write_one(entry, &|| worker.cancel_requested());
+                let result = write_one(entry, &|| worker.should_stop());
                 match result.status {
                     "ok" => report.ok += 1,
                     "skipped" => report.skipped += 1,
@@ -2568,6 +2735,101 @@ mod tests {
         assert!(!handle.cancel(), "复制执行中不得谎称可取消");
         assert!(!handle.snapshot().cancel_requested);
         assert_eq!(handle.snapshot().status, "running");
+    }
+
+    #[test]
+    fn pause_only_running_cancelable_jobs() {
+        let pending = make_handle("copy", 3);
+        assert!(!pending.pause(), "pending 任务尚未占用 worker，不提供暂停");
+        assert_eq!(pending.snapshot().status, "pending");
+
+        let running = new_handle(JobSpec {
+            kind: "copy",
+            total: 3,
+            message: None,
+            cancelable: true,
+        });
+        running.begin_running(true);
+        assert!(running.pause());
+        assert_eq!(running.snapshot().status, "paused");
+        assert_eq!(running.snapshot().phase, "paused");
+        assert!(!running.pause(), "重复暂停不重复改状态");
+        assert!(running.resume());
+        assert_eq!(running.snapshot().status, "running");
+        assert!(!running.resume());
+
+        let done = make_handle("copy", 1);
+        finish(&done, false);
+        assert!(!done.pause(), "终态任务不可暂停");
+    }
+
+    #[test]
+    fn should_stop_blocks_while_paused_and_wakes_on_resume() {
+        let handle = new_handle(JobSpec {
+            kind: "copy",
+            total: 3,
+            message: None,
+            cancelable: true,
+        });
+        handle.begin_running(true);
+        assert!(handle.pause());
+        let worker = handle.clone();
+        let join = std::thread::spawn(move || worker.should_stop());
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        assert!(!join.is_finished(), "暂停中的 worker 不应继续执行");
+        assert!(handle.resume());
+        assert!(!join.join().unwrap());
+        assert_eq!(handle.snapshot().status, "running");
+    }
+
+    #[test]
+    fn cancelling_paused_job_wakes_worker_without_resume() {
+        let handle = new_handle(JobSpec {
+            kind: "delete",
+            total: 3,
+            message: None,
+            cancelable: true,
+        });
+        handle.begin_running(true);
+        assert!(handle.pause());
+        let worker = handle.clone();
+        let join = std::thread::spawn(move || worker.should_stop());
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        assert!(handle.cancel(), "暂停中的任务仍可取消");
+        assert!(join.join().unwrap(), "取消应唤醒暂停等待并返回停止");
+        assert_eq!(handle.snapshot().status, "cancelling");
+        assert!(!handle.resume(), "取消后的任务不得被恢复");
+    }
+
+    #[test]
+    fn retry_paths_only_include_failed_or_partial_and_dedupe() {
+        let entry = |source: &str, status: &'static str| crate::file_workspace::FsEntryReport {
+            source: source.into(),
+            target: None,
+            status,
+            reason: None,
+            code: None,
+            stage: None,
+        };
+        let report = crate::file_workspace::FsOpReport {
+            operation_id: "retry-fixture".into(),
+            attempted: 4,
+            ok: 1,
+            failed: 1,
+            skipped: 1,
+            partial: 1,
+            entries: vec![
+                entry("D:\\a.txt", "ok"),
+                entry("D:\\b.txt", "failed"),
+                entry("d:\\b.txt", "partial"),
+                entry("D:\\c.txt", "skipped"),
+                entry("D:\\d.txt", "partial"),
+            ],
+        };
+        assert_eq!(
+            retry_paths_from_report(&report),
+            vec!["D:\\b.txt".to_string(), "D:\\d.txt".to_string()]
+        );
     }
 
     #[test]

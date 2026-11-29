@@ -65,13 +65,15 @@ function videoEntry(size = 10, modifiedMs = 1_700_000_000_000): FsEntry {
   return { name: "v.mp4", kind: "file", ext: "mp4", size, modifiedMs, hidden: false, category: "video" };
 }
 
+let requestSeq = 0;
 function requestFor(entry: FsEntry): PreviewRequest {
-  return { paneId: "p1", dir: "D:\\a", path: "D:\\a\\v.mp4", entries: [entry] };
+  requestSeq += 1;
+  return { requestId: `req-${requestSeq}`, paneId: "p1", dir: "D:\\a", path: "D:\\a\\v.mp4", entries: [entry] };
 }
 
-function emit(listing: FsEntry[]): void {
+function emit(listing: FsEntry[], dir = "D:\\a"): void {
   const state = {
-    path: "D:\\a",
+    path: dir,
     showHidden: false,
     listing,
     truncated: false,
@@ -140,6 +142,38 @@ describe("弹窗打开期间的文件版本变化", () => {
     expect(pauseSpy).toHaveBeenCalled();
     expect(loadSpy).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByText("fw.preview.staleHint")).toBeNull());
+  });
+
+  it("切换目录后同名文件：上一个目录的 listing 不参与新目录的过期判断", async () => {
+    const { rerender } = render(
+      <QuickPreviewDialog request={requestFor(videoEntry())} onClose={() => undefined} />,
+    );
+    await waitFor(() => expect(document.querySelector(".fw-preview-video")).toBeTruthy());
+
+    // A 目录里同名文件被改写：提示成立。
+    act(() => emit([videoEntry(20, 1_700_000_002_000)], "D:\\a"));
+    await screen.findByText("fw.preview.staleHint");
+
+    // 切到 B 目录的同名 v.mp4（请求身份、目录都变）：上一目录的观察不得沿用。
+    rerender(
+      <QuickPreviewDialog
+        request={{
+          requestId: "req-b",
+          paneId: "p1",
+          dir: "D:\\b",
+          path: "D:\\b\\v.mp4",
+          entries: [videoEntry()],
+        }}
+        onClose={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(document.querySelector(".fw-preview-video")).toBeTruthy());
+    expect(stagePath()).toBe("D:\\b\\v.mp4");
+    expect(screen.queryByText("fw.preview.staleHint")).toBeNull();
+
+    // B 目录自己报告新版本时才提示。
+    act(() => emit([videoEntry(20, 1_700_000_002_000)], "D:\\b"));
+    await screen.findByText("fw.preview.staleHint");
   });
 
   it("刷新 IPC 失败：保留旧内容并给出可读错误，不出现第二个播放器", async () => {

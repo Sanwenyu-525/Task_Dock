@@ -11,11 +11,11 @@ import { errorMessage } from "../../lib/errors";
 import {
   DEFAULT_SEARCH_OPTIONS,
   parseExtensions,
-  searchWorkspace,
   type SearchHit,
   type SearchProgress,
   type SearchSource,
 } from "../../lib/filesWorkspace/workspaceSearch";
+import { FileSearchSessionController } from "../../lib/filesWorkspace/fileSearchSession";
 
 export interface WorkspaceSearchRequest {
   sources: SearchSource[];
@@ -57,14 +57,16 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
   const [summary, setSummary] = useState<{ truncated: boolean; failedDirs: number; cancelled: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<FileSearchSessionController | null>(null);
+  if (!sessionRef.current) sessionRef.current = new FileSearchSessionController();
   /** 请求代际：只有最新一代允许写结果、进度、状态和清理控制器。 */
   const requestSeq = useRef(0);
+  /** 最新一代 run：防抖回调必须看到最新输入，不能捕获首次渲染的闭包。 */
+  const runRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     requestSeq.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
+    sessionRef.current?.cancel();
     if (open) {
       setSelected(sources.map((source) => source.paneId));
       setHits([]);
@@ -78,26 +80,26 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
     }
   }, [open, sources]);
 
+  useEffect(() => () => sessionRef.current?.dispose(), []);
+
   const sizeBytes = (value: string): number | null => {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 1024 * 1024) : null;
   };
 
   const run = async () => {
-    if (running || selected.length === 0) return;
-    abortRef.current?.abort();
+    // 输入即搜：新一代必须能抢占上一代，否则连续输入只有第一次真正执行。
+    if (selected.length === 0) return;
     const seq = ++requestSeq.current;
-    const controller = new AbortController();
-    abortRef.current = controller;
     setRunning(true);
     setHits([]);
     setSummary(null);
     setError(null);
     setProgress(null);
     try {
-      const result = await searchWorkspace(
-        sources.filter((source) => selected.includes(source.paneId)),
-        {
+      const result = await sessionRef.current!.start({
+        sources: sources.filter((source) => selected.includes(source.paneId)),
+        options: {
           ...DEFAULT_SEARCH_OPTIONS,
           query,
           extensions: parseExtensions(extensions),
@@ -108,12 +110,11 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
           includeHidden,
           maxDepth: Number(depth),
         },
-        (next) => {
+        onProgress: (next) => {
           if (seq === requestSeq.current) setProgress(next);
         },
-        controller.signal,
-      );
-      if (seq !== requestSeq.current) return;
+      });
+      if (seq !== requestSeq.current || !result) return;
       setHits(result.hits);
       setSummary({ truncated: result.truncated, failedDirs: result.failedDirs, cancelled: result.cancelled });
     } catch (e) {
@@ -124,19 +125,37 @@ export default function WorkspaceSearchDialog({ open, sources, onClose, onReveal
         setError(errorMessage(e));
       }
     } finally {
-      if (seq === requestSeq.current) {
-        setRunning(false);
-        abortRef.current = null;
-      }
+      if (seq === requestSeq.current) setRunning(false);
     }
   };
 
   const stop = () => {
     requestSeq.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
+    sessionRef.current?.cancel();
     setRunning(false);
   };
+
+  runRef.current = run;
+
+  // 输入/筛选变化后 350ms 自动发起；连续输入只保留最后一代，运行中的旧代会被 abort。
+  useEffect(() => {
+    if (!open || !query.trim() || selected.length === 0) return;
+    const timer = window.setTimeout(() => {
+      void runRef.current();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    open,
+    query,
+    selected,
+    extensions,
+    category,
+    depth,
+    recent,
+    minSizeMb,
+    maxSizeMb,
+    includeHidden,
+  ]);
 
   const toggleSource = (paneId: string) => {
     // 搜索目录变化会让上一代结果失去意义，立即失效并停止运行。

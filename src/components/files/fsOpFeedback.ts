@@ -11,7 +11,7 @@
 
 import type { FileJobSnapshot, FsOpReport } from "../../lib/bridge";
 import type { MessageKey } from "../../i18n";
-import { reportFromJob } from "../../lib/filesWorkspace/fileJobs";
+import { confirmedSucceededPaths, reportFromJob } from "../../lib/filesWorkspace/fileJobs";
 import {
   reasonKeyForCategory,
   summarizeOpReport,
@@ -90,7 +90,7 @@ export function describeOpSummary(summary: FsOpSummary): string {
   return `ok=${summary.ok} failed=${summary.failed} partial=${summary.partial} skipped=${summary.skipped} code=${summary.dominantCode ?? "-"}`;
 }
 
-export type FileJobOutcome = "ok" | "partial" | "cancelled" | "lost";
+export type FileJobOutcome = "ok" | "partial" | "cancelled" | "lost" | "unknown";
 
 /**
  * 展示一次**后端任务**（`fsops`）的业务结果。
@@ -120,4 +120,45 @@ export function showFileJobOutcome(args: {
   }
   const ok = showFsOpOutcome({ effect, report: reportFromJob(job), t, showToast });
   return ok ? "ok" : "partial";
+}
+
+/**
+ * 删除入口的统一收尾：业务反馈 + 可安全清理的路径一次算出。
+ *
+ * 三个入口（右键菜单、键盘 Delete/Shift+Delete、拖拽垃圾桶）都必须调用这里，
+ * 不允许各自按「任务结束」清空选择：
+ * - 只有报告明确 `status=ok` 的源路径进入 `succeeded`；
+ * - 报告读取失败 / 任务丢失 / 取消未执行项 / 失败 / 跳过 / 部分完成都保留；
+ * - 任务状态与报告冲突时宁可保留选择，也不假定成功。
+ */
+export function showDeleteJobOutcome(args: {
+  effect: Extract<FsOpEffect, "deleteRecycle" | "deletePermanent">;
+  job: FileJobSnapshot | null;
+  report: FsOpReport | null;
+  requestedPaths: readonly string[];
+  t: Translator;
+  showToast: ShowToast;
+}): { outcome: FileJobOutcome; succeeded: string[] } {
+  const { effect, job, report, requestedPaths, t, showToast } = args;
+  const succeeded = confirmedSucceededPaths(report, requestedPaths);
+  if (!job) {
+    return { outcome: showFileJobOutcome({ effect, job, t, showToast }), succeeded: [] };
+  }
+  if (!report) {
+    if (job.status === "cancelled" || job.status === "cancelling") {
+      return { outcome: showFileJobOutcome({ effect, job, t, showToast }), succeeded: [] };
+    }
+    // 本轮状态计数可能完整，但逐项报告不可读：不能据此清空任何选择。
+    showToast(
+      t("fw.queue.reportUnavailable", {
+        ok: job.ok,
+        failed: job.failed,
+        skipped: job.skipped,
+        remaining: Math.max(0, job.total - job.done),
+      }),
+      { kind: "warning" },
+    );
+    return { outcome: "unknown", succeeded: [] };
+  }
+  return { outcome: showFileJobOutcome({ effect, job, t, showToast }), succeeded };
 }

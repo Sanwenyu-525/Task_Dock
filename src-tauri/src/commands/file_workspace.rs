@@ -3,7 +3,6 @@
 //! 与核心层的分工：命令层只做参数解析、受保护目录解析（应用数据目录）与
 //! 打开/定位（opener / explorer），文件语义全部在 `file_workspace::` 核心。
 
-use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use base64::Engine as _;
@@ -302,9 +301,12 @@ pub async fn fs_preview_operation(
     .map_err(|e| AppError::Agent(format!("操作预演任务失败: {e}")))?
 }
 
-/// ShellExecuteW 要求调用线程为 COM 单线程套间（STA）且可泵消息；tauri 异步命令线程
-/// 不满足，真机上 `openas` / `properties` 动词返回 31（SE_ERR_NOASSOC）。用常驻专用
-/// STA 线程统一执行（动态加载 ole32，不为此入口新增 Cargo 特性）。
+/// Windows 属性页不能用 `ShellExecuteW` 的 `properties` 动词（系统对普通文件返回 31
+/// SE_ERR_NOASSOC）；必须走 `SHObjectProperties`。该 API 要求 STA 且宿主线程可泵消息，
+/// Tauri 异步命令线程不满足，因此用常驻专用 STA 线程统一执行（动态加载 shell32，
+/// 不为此入口新增 Cargo 特性）。
+/// 「打开方式」走官方 `SHOpenWithDialog`，同样要求 STA/消息队列；它自建模态循环并
+/// 阻塞到对话框关闭，因此必须在主线程调用，不能占用属性页的常驻 STA 线程。
 #[allow(non_snake_case)]
 mod sta_shell {
     use std::os::windows::ffi::OsStrExt;
@@ -321,6 +323,13 @@ mod sta_shell {
         point: (i32, i32),
     }
 
+    #[repr(C)]
+    struct OpenAsInfo {
+        pcsz_file: *const u16,
+        pcsz_class: *const u16,
+        oaif_in_flags: u32,
+    }
+
     #[link(name = "kernel32")]
     extern "system" {
         fn LoadLibraryA(name: *const u8) -> isize;
@@ -331,26 +340,57 @@ mod sta_shell {
         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
         fn TranslateMessage(msg: *const Msg) -> i32;
         fn DispatchMessageW(msg: *const Msg) -> isize;
+        fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+        fn SetForegroundWindow(hwnd: isize) -> i32;
+        fn GetForegroundWindow() -> isize;
+        fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
     }
 
-    pub struct StaJob {
-        pub verb: String,
-        pub target: String,
-        pub reply: mpsc::Sender<isize>,
+    /// 当前进程是否拥有前台窗口；拥有时直接拿它当 Shell 对话框的 owner。
+    /// 工作台窗口常会抢回前台，固定使用命令注入的主窗口反而会失去前台资格。
+    pub fn foreground_window_of_current_process() -> Option<isize> {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd == 0 {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            (pid == std::process::id()).then_some(hwnd)
+        }
     }
 
-    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    /// 把发起窗口还原并置前；`SHOpenWithDialog` 需要调用方具备前台资格才会
+    /// 激活真实选择器，否则 Shell 只会在屏幕外创建一个 dummy 宿主。
+    pub fn show_and_focus_window(hwnd: isize) {
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            ShowWindow(hwnd, 9); // SW_RESTORE
+            SetForegroundWindow(hwnd);
+        }
+    }
+
+    enum ShellAction {
+        Properties { target: String },
+    }
+
+    struct StaJob {
+        action: ShellAction,
+        reply: mpsc::Sender<i32>,
+    }
+
     const PM_REMOVE: u32 = 0x1;
+    const SHOP_FILEPATH: u32 = 0x2;
+    const OAIF_ALLOW_REGISTRATION: u32 = 0x1;
+    const OAIF_EXEC: u32 = 0x4;
 
-    type CoInitializeEx = unsafe extern "system" fn(*mut std::ffi::c_void, u32) -> i32;
-    type ShellExecuteWFn = unsafe extern "system" fn(
-        hwnd: isize,
-        verb: *const u16,
-        file: *const u16,
-        params: *const u16,
-        dir: *const u16,
-        show: i32,
-    ) -> isize;
+    type OleInitializeFn = unsafe extern "system" fn(*mut std::ffi::c_void) -> i32;
+    type ShObjectPropertiesFn =
+        unsafe extern "system" fn(isize, u32, *const u16, *const u16) -> i32;
+    type ShOpenWithDialogFn =
+        unsafe extern "system" fn(isize, *const OpenAsInfo) -> i32;
 
     /// 惰性启动常驻 STA 线程：初始化 COM STA 后循环消费任务并泵消息。
     fn sta_channel() -> &'static mpsc::Sender<StaJob> {
@@ -361,18 +401,35 @@ mod sta_shell {
                 .name("fw-shell-execute-sta".into())
                 .spawn(move || unsafe {
                     let ole32 = LoadLibraryA(b"ole32.dll\0".as_ptr());
-                    let co_init: Option<CoInitializeEx> = if ole32 != 0 {
-                        std::mem::transmute(GetProcAddress(ole32, b"CoInitializeEx\0".as_ptr()))
+                    let ole_init: Option<OleInitializeFn> = if ole32 != 0 {
+                        std::mem::transmute(GetProcAddress(ole32, b"OleInitialize\0".as_ptr()))
                     } else {
                         None
                     };
-                    if let Some(init) = co_init {
-                        init(std::ptr::null_mut(), COINIT_APARTMENTTHREADED);
+                    if let Some(init) = ole_init {
+                        init(std::ptr::null_mut());
                     }
-                    while let Ok(job) = rx.recv() {
-                        let code = run_shell_execute(&job.verb, std::path::Path::new(&job.target));
-                        let _ = job.reply.send(code);
-                        // 泵消息：Shell 对话框宿主需要 STA 线程可重入处理。
+                    // 先创建线程消息队列：Shell 激活在无队列线程上会启动进程但不显示窗口。
+                    let mut first = Msg {
+                        hwnd: 0,
+                        message: 0,
+                        wparam: 0,
+                        lparam: 0,
+                        time: 0,
+                        point: (0, 0),
+                    };
+                    let _ = PeekMessageW(&mut first, 0, 0, 0, 0);
+                    loop {
+                        match rx.recv_timeout(std::time::Duration::from_millis(10)) {
+                            Ok(job) => {
+                                let code = run_shell_action(&job.action);
+                                let _ = job.reply.send(code);
+                            }
+                            Err(mpsc::RecvTimeoutError::Timeout) => {}
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
+                        // 常驻泵消息：属性页由本线程承载，空闲时也必须持续处理
+                        // WM_PAINT/WM_CLOSE，不能停在阻塞 recv 上让窗口被抽掉。
                         let mut msg = Msg {
                             hwnd: 0,
                             message: 0,
@@ -392,67 +449,160 @@ mod sta_shell {
         })
     }
 
-    unsafe fn run_shell_execute(verb: &str, target: &std::path::Path) -> isize {
+    fn target_wide(target: &std::path::Path) -> Vec<u16> {
+        target
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    unsafe fn run_shell_action(action: &ShellAction) -> i32 {
         let shell32 = LoadLibraryA(b"shell32.dll\0".as_ptr());
         if shell32 == 0 {
             return 31;
         }
-        let execute: Option<ShellExecuteWFn> =
-            std::mem::transmute(GetProcAddress(shell32, b"ShellExecuteW\0".as_ptr()));
-        let Some(execute) = execute else { return 31 };
-        let verb_w: Vec<u16> = verb.encode_utf16().chain(std::iter::once(0)).collect();
-        let file_w: Vec<u16> = target
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-        // SAFETY: 两个 UTF-16 缓冲区在调用期间有效且以 NUL 结尾；其余参数为 Shell 约定的空值。
-        execute(0, verb_w.as_ptr(), file_w.as_ptr(), std::ptr::null(), std::ptr::null(), 1)
+        match action {
+            ShellAction::Properties { target } => {
+                let Some(properties): Option<ShObjectPropertiesFn> =
+                    std::mem::transmute(GetProcAddress(
+                        shell32,
+                        b"SHObjectProperties\0".as_ptr(),
+                    ))
+                else {
+                    return 31;
+                };
+                let path = target_wide(std::path::Path::new(target));
+                // SAFETY: UTF-16 路径在调用期间有效且 NUL 结尾；SHOP_FILEPATH 表示完整路径。
+                if properties(0, SHOP_FILEPATH, path.as_ptr(), std::ptr::null()) != 0 {
+                    0
+                } else {
+                    1
+                }
+            }
+        }
     }
 
-    pub fn execute(verb: &str, target: &std::path::Path) -> Result<(), String> {
+    fn dispatch(action: ShellAction) -> Result<i32, String> {
         let (reply_tx, reply_rx) = mpsc::channel();
         sta_channel()
             .send(StaJob {
-                verb: verb.into(),
-                target: target.to_string_lossy().into_owned(),
+                action,
                 reply: reply_tx,
             })
             .map_err(|_| "Shell 执行线程不可用".to_string())?;
-        let code = reply_rx
+        reply_rx
             .recv_timeout(std::time::Duration::from_secs(30))
-            .map_err(|_| "Shell 执行线程无响应".to_string())?;
-        if code > 32 {
+            .map_err(|_| "Shell 执行线程无响应".to_string())
+    }
+
+    pub fn properties(target: &std::path::Path) -> Result<(), String> {
+        let code = dispatch(ShellAction::Properties {
+            target: target.to_string_lossy().into_owned(),
+        })?;
+        if code == 0 {
             Ok(())
         } else {
-            Err(format!(
-                "系统对话框打开失败（ShellExecute 返回 {code}）"
-            ))
+            Err("打开 Windows 属性页失败".into())
+        }
+    }
+
+    /// 在主线程调用 `SHOpenWithDialog`（UTF-16 `OPENASINFO`，
+    /// `OAIF_ALLOW_REGISTRATION | OAIF_EXEC`）。调用会阻塞到对话框关闭，
+    /// 期间由系统模态循环接管主线程消息。
+    pub fn open_with_on_current_thread(
+        target: &std::path::Path,
+        owner: isize,
+    ) -> Result<(), String> {
+        unsafe {
+            // 没有线程消息队列时 SHOpenWithDialog 会只挂起而不创建可见对话框。
+            let mut first = Msg {
+                hwnd: 0,
+                message: 0,
+                wparam: 0,
+                lparam: 0,
+                time: 0,
+                point: (0, 0),
+            };
+            let _ = PeekMessageW(&mut first, 0, 0, 0, 0);
+            let ole32 = LoadLibraryA(b"ole32.dll\0".as_ptr());
+            let ole_init: Option<OleInitializeFn> = if ole32 != 0 {
+                std::mem::transmute(GetProcAddress(ole32, b"OleInitialize\0".as_ptr()))
+            } else {
+                None
+            };
+            if let Some(init) = ole_init {
+                // 已初始化时返回 S_FALSE，非错误；RPC_E_CHANGED_MODE 也不阻断调用。
+                let _ = init(std::ptr::null_mut());
+            }
+            let shell32 = LoadLibraryA(b"shell32.dll\0".as_ptr());
+            if shell32 == 0 {
+                return Err("加载 shell32.dll 失败".into());
+            }
+            let Some(open_with): Option<ShOpenWithDialogFn> =
+                std::mem::transmute(GetProcAddress(shell32, b"SHOpenWithDialog\0".as_ptr()))
+            else {
+                return Err("SHOpenWithDialog 不可用".into());
+            };
+            let path = target_wide(target);
+            let info = OpenAsInfo {
+                pcsz_file: path.as_ptr(),
+                pcsz_class: std::ptr::null(),
+                oaif_in_flags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC,
+            };
+            // SAFETY: 路径在调用期间有效且 NUL 结尾；owner 仅作为焦点归属，不持有生命周期。
+            let hr = open_with(owner, &info);
+            if hr < 0 {
+                Err(format!("打开 Windows 打开方式失败（HRESULT {hr:#x}）"))
+            } else {
+                Ok(())
+            }
         }
     }
 }
 
-/// 用 Shell 动词打开原生对话框：`openas` = 「打开方式」，`properties` = Windows 属性页。
-/// 只做系统 Shell 调用，不写文件；路径先过绝对路径与保护目录校验。
-fn shell_execute_verb(verb: &str, target: &std::path::Path) -> AppResult<()> {
-    sta_shell::execute(verb, target)
-        .map_err(|err| AppError::Validation(err))
-}
-
-/// 打开 Windows「打开方式」选择器。
+/// 打开 Windows「打开方式」选择器。主线程的系统模态循环会冻结 WebView 消息泵，
+/// 所以先返回 IPC，再延迟投递到主线程；命令本身只做校验与调度。
 #[tauri::command]
-pub fn fs_open_with(app: AppHandle, path: String) -> AppResult<()> {
+pub fn fs_open_with(
+    app: AppHandle,
+    window: tauri::Window,
+    path: String,
+) -> AppResult<()> {
     let target = crate::navigation::validate_local_path(&path)?;
     fw::ensure_not_protected(&target, &protected_dirs(&app))?;
-    shell_execute_verb("openas", &target)
+    let owner = window.hwnd().map(|hwnd| hwnd.0 as isize).unwrap_or(0);
+    let app_for_dialog = app.clone();
+    std::thread::spawn(move || {
+        // 让本次 invoke 的成功响应先回到前端，再进入系统模态循环。
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        let _ = app_for_dialog.run_on_main_thread(move || {
+            // SHOpenWithDialog 只在调用线程拥有可见前台窗口时激活真正的选择器。
+            // 优先复用进程当前的前台窗口；只有前台不在本进程时才还原发起窗口。
+            let mut dialog_owner = owner;
+            if let Some(foreground) = sta_shell::foreground_window_of_current_process() {
+                dialog_owner = foreground;
+            } else {
+                sta_shell::show_and_focus_window(owner);
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                if let Some(foreground) = sta_shell::foreground_window_of_current_process() {
+                    dialog_owner = foreground;
+                }
+            }
+            if let Err(err) = sta_shell::open_with_on_current_thread(&target, dialog_owner) {
+                eprintln!("[files] fs_open_with: {err}");
+            }
+        });
+    });
+    Ok(())
 }
 
-/// 打开 Windows 原生属性页（与内部只读属性对话框区分）。
+/// 打开 Windows 原生属性页（`SHObjectProperties`，不是 `properties` 动词）。
 #[tauri::command]
 pub fn fs_show_properties(app: AppHandle, path: String) -> AppResult<()> {
     let target = crate::navigation::validate_local_path(&path)?;
     fw::ensure_not_protected(&target, &protected_dirs(&app))?;
-    shell_execute_verb("properties", &target)
+    sta_shell::properties(&target).map_err(AppError::Validation)
 }
 
 /// 在终端中打开：优先 Windows Terminal，缺失时回退 cmd.exe。

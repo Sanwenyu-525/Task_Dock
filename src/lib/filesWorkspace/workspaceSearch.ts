@@ -3,39 +3,17 @@
 
 import { fsHashFiles, fsListDir, type FsEntry } from "../bridge";
 import { joinPath } from "./pathUtils";
+import type {
+  SearchHit,
+  SearchOptions,
+  SearchProgress,
+  SearchResult,
+  SearchSource,
+} from "./contracts";
 
-export interface SearchSource {
-  paneId: string;
-  label: string;
-  path: string;
-}
-
-export interface SearchHit {
-  paneId: string;
-  paneLabel: string;
-  dirPath: string;
-  entry: FsEntry;
-  /** 完整路径，供定位与哈希使用。 */
-  path: string;
-}
-
-export interface SearchOptions {
-  query: string;
-  /** 不带点的小写扩展名；空 = 不限。 */
-  extensions: string[];
-  /** 文件类别（folder/image/video/audio/text/doc/sheet/slide/archive/code/data/program/link/other）。 */
-  category: string | null;
-  modifiedWithinDays: number | null;
-  /** 文件字节下限/上限；null/缺省 = 不限。目录不参与大小过滤。 */
-  minSize?: number | null;
-  maxSize?: number | null;
-  /** 是否包含 Windows 隐藏项；缺省 false。 */
-  includeHidden?: boolean;
-  maxDepth: number;
-  maxResults: number;
-  /** 硬上限：最多进入多少个目录，避免误选大目录后长时间扫描。 */
-  maxDirs: number;
-}
+// 类型事实源在 contracts.ts（bridge 不能再反向依赖本模块，否则形成静态环）；
+// 这里保留 re-export，既有调用方无需改 import。
+export type { SearchHit, SearchOptions, SearchProgress, SearchResult, SearchSource };
 
 export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
   query: "",
@@ -49,31 +27,6 @@ export const DEFAULT_SEARCH_OPTIONS: SearchOptions = {
   maxResults: 500,
   maxDirs: 200,
 };
-
-export interface SearchProgress {
-  dirsVisited: number;
-  filesScanned: number;
-  hits: number;
-  currentDir: string;
-}
-
-export interface SearchResult {
-  hits: SearchHit[];
-  dirsVisited: number;
-  filesScanned: number;
-  /**
-   * 因结果数上限、目录数上限、扫描预算耗尽或分页停滞而未读全。
-   * 普通中间页 `hasMore=true` 是正常分页，**不**置 truncated。
-   */
-  truncated: boolean;
-  failedDirs: number;
-  cancelled: boolean;
-  /**
-   * 完整读完所有选中目录：未命中任何上限、未取消、无读取失败目录、无分页停滞。
-   * `truncated`/`cancelled`/`failedDirs` 字段保持对外兼容，本字段是合并后的完整性结论。
-   */
-  complete: boolean;
-}
 
 function matchesHit(entry: FsEntry, options: SearchOptions): boolean {
   if (!options.includeHidden && entry.hidden) return false;

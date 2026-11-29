@@ -68,9 +68,9 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 | 列目录/元数据 | `fs_list_dir`、`fs_dir_signature`、`fs_places`、`fs_stat`、`fs_volume_keys` | `fs_list_dir` 的 `offset` 是绝对磁盘序；`nextOffset` 才可翻页（r6 冻结） |
 | 创建/重命名 | `fs_create_dir`、`fs_create_file`、`fs_rename`、`fs_batch_rename` | 名称清洗、冲突策略显式 |
 | 复制/移动/删除 | `fs_copy_paths`、`fs_move_paths`、`fs_delete_paths` | 逐条报告；删除默认回收站 |
-| 任务 | `fs_copy_job_start`、`fs_move_job_start`、`fs_delete_job_start`、`fs_job_status`、`fs_job_cancel`、`fs_job_report`、`fs_batch_rename_job_start` | 事件 `recycle:job-progress`；轮询 100ms 节流 |
+| 任务 | `fs_copy_job_start`、`fs_move_job_start`、`fs_delete_job_start`、`fs_job_status`、`fs_job_cancel`、`fs_job_pause`、`fs_job_resume`、`fs_job_retry`、`fs_job_report`、`fs_batch_rename_job_start` | 事件 `recycle:job-progress`；`paused` 为协作式暂停，在条目/批次边界生效；retry 仅复制/移动/删除失败项 |
 | 预览 | `fs_preview_image`、`fs_read_text`、`fs_preview_media_url`、`fs_release_preview_url`、`fs_thumbnail` | 短期 token + Range；只读 |
-| 系统 | `fs_open`、`fs_reveal`、`fs_drag_out` | 只读/系统动作 |
+| 系统 | `fs_open`、`fs_open_with`、`fs_reveal`、`fs_show_properties`、`fs_open_terminal`、`fs_drag_out` | `fs_show_properties` 走常驻 STA + `SHObjectProperties`；`fs_open_with` 走主线程 `SHOpenWithDialog`（UTF-16，IPC 先返回）；均不写文件 |
 | 回收站 | `recycle_stats/list/sync/sync_status/sync_cancel/restore/purge/empty` | 索引只是缓存，Shell 为准；清空按 `EmptyOutcome` 五态收口，取消/未核实不得当成功 |
 | 手机文件 | `mobile_file_list/offer/delete/reveal/open_inbox/import_shelf/thumbnail` | 文件本体在 `data_dir/mobile_files` |
 | 暂存架 | `shelf_add_paths`、`shelf_paste_current`、`shelf_move_items`、`shelf_copy_to`、`shelf_drop_to_directory` 等 | 引用/托管两种模式 |
@@ -160,8 +160,8 @@ src-tauri/src/
 |---|---|---|
 | `plan.rs`（操作预演） | `src-tauri/src/file_workspace/mod.rs` 的 `measure_tree` / `preview_transfer` | 预演只有一个实现。`plan.rs` 拆分仅在预演逻辑增长到 mod.rs 无法承载时评估；拆分前必须证明收益（测试隔离/编译时间），且移动而非复制 |
 | `clipboard.ts`（文件剪贴板） | `src/lib/filesWorkspace/interactions.ts` 的 `fwClipboard`（`getFwClipboard / setFwClipboard / clearFwClipboard / hasFwClipboardItems / getFwClipboardOperation` + r9 新增 `subscribeFwClipboard`） | 剪贴板权威数据源只有 interactions.ts 模块级单例；**Store 不新增 `clipboard` 字段**（§3.2 的对应目标项作废）。订阅经 `useSyncExternalStore`（`useFwClipboard`），不在 Hook 内复制状态 |
-| `operations.ts`（操作队列） | `src/lib/filesWorkspace/operationQueue.ts`（前端会话视图 + 单并发槽）+ `fileJobs.ts`（后端 `fsops` 任务订阅）+ `OperationQueueBar.tsx`（唯一 UI） | 任务队列只有一个：Rust `fsops::JobRegistry` 为权威，前端只订阅与展示。`operations.ts` 仅当 facade 编排需要跨域组合时才引入 |
-| `search.ts`（搜索会话） | `src/lib/filesWorkspace/workspaceSearch.ts`（多目录/大小/隐藏/深度/条目/结果上限、AbortSignal、`complete` 四态）+ `WorkspaceSearchDialog.tsx` | 搜索引擎只有一个。`search.ts` 仅当统一会话 API（`start/update/cancel/status`）落地时才引入，且必须包 `workspaceSearch` 而非重写扫描 |
+| `operations.ts`（操作队列） | `operationQueue.ts`（前端会话视图 + 单并发槽）+ `fileJobs.ts`（`fsops` 订阅）+ `operationProgress.ts`（字节进度/速度/ETA）+ `OperationQueueBar.tsx`（唯一 UI） | 任务队列只有一个：Rust `fsops::JobRegistry` 为权威，前端只订阅与展示；字节进度只读 `bytesDone/bytesTotal` 派生，无字节总量时不得伪造 |
+| `search.ts`（搜索会话） | `workspaceSearch.ts`（多目录/大小/隐藏/深度/条目/结果上限、AbortSignal、`complete` 四态）+ `fileSearchSession.ts`（统一会话控制器）+ `WorkspaceSearchDialog.tsx` | 搜索引擎只有一个。W1 已落 `start/cancel/status` 控制器（代际丢弃旧结果）；后续 facade 必须包 `workspaceSearch` 而非重写扫描 |
 | `selection.ts`（选择 facade） | Store `selection: Record<paneId, PaneSelection>` + `marqueeSelection.ts` | facade 只允许薄封装既有 Store action，不复制状态 |
 
 **r9 实际改动**（对应上表）：只扩展 `interactions.ts`（剪贴板订阅）与
@@ -237,9 +237,9 @@ type WorkspaceFolderState = {
   sortAsc: boolean;
   filter: FileFilter;
   // r9 校准：选择状态属于窗格（Store `selection: Record<paneId, PaneSelection>`），
-  // 这里不再重复维护 selectedItems——两处并存必然漂移；滚动位置同理（会话 LRU）。
-  // scrollPosition/selectedItems 若未来需要持久化，必须给出迁移/回滚/兼容与数据验证
-  // 方案并经产品确认，不得静默落库。
+  // 这里不再重复维护 selectedItems——两处并存必然漂移。
+  // Phase 1B 决策：只持久化 path/viewMode/sort/filter + 滚动锚点；selectedItems 保持会话态。
+  // 滚动锚点存 `{anchorName, anchorOffset, viewMode}`，不存绝对 scrollTop，避免条目变化后错位。
 };
 
 type FileFilter = {
@@ -326,6 +326,49 @@ automations: FileAutomation[];
 - 手机文件继续使用 `mobile_files`（已存在）。
 - 暂存架继续使用 `shelf_items/shelf_groups/shelf_task_links`（已存在）。
 - 布局**不**迁入 DB：继续使用设置键 `file_workspace_layouts`（公开契约）。
+
+#### 3.3.1 分表决策（2026-11-27 已定）
+
+`file_workspace_folders` 与 `project_folders` **分表**，不采用「单表 + nullable project_id」：
+
+- `file_workspace_folders`：用户级目录注册表，跨项目存活；字段 `id, path, label, role,
+  sort_order, created_at`；`path TEXT NOT NULL COLLATE NOCASE UNIQUE`，规范化绝对路径；
+  删除项目不影响本表。
+- `project_folders`：项目级多目录绑定；`project_id TEXT NOT NULL REFERENCES
+  workspace_projects(id) ON DELETE CASCADE`；`path TEXT NOT NULL COLLATE NOCASE`，
+  `UNIQUE(project_id, path)`；`role` 限定 `source|assets|documents|build|export|reference|cache|custom`；
+  `folder_id` 仅作**可选软引用**（可为 NULL、不建外键、不参与权限判定），路径本身才是事实源。
+- 两表共享同一套路径规范化与 `COLLATE NOCASE` 语义；不共享行、不做级联删除。
+- 只追加迁移，两表都登记 `BACKUP_TABLES`（`restore_order` 先 `file_workspace_folders` 后
+  `project_folders`，后者 `depends_on` 前者仅在需要软引用时声明）。
+- 现有 `pinnedDirs/recentDirs` 继续留在 `file_workspace_layouts`，Phase 1B 不迁移；迁移随
+  FAV-001（P1）单独评估，必须先给迁移脚本、回滚路径、兼容窗口、条目数/顺序校验。
+- 项目模块所有权：`project_folders` 的 UI/CRUD 归项目模块；Phase 1B 只做最小
+  bind/unbind/list API 作为 `FW-SEARCH-001` 依赖切片。用户已批准纳入（2026-11-27），
+  项目模块 Owner 确认前只落 API 与契约，不把项目目录接进文件工作区侧栏。
+- 共享类型冻结在 `src/lib/filesWorkspace/contracts.ts`（`WorkspaceFolder` / `ProjectFolderBinding`），
+  后端 JSON 字段与 TypeScript 一一对应。
+
+**命令签名（W0 冻结，W1 实现）**
+
+| 命令 | 参数（camelCase） | 返回 |
+|---|---|---|
+| `file_workspace_folders_list` | 无 | `WorkspaceFolder[]` |
+| `file_workspace_folder_add` | `path, label?, role?` | `WorkspaceFolder` |
+| `file_workspace_folder_update` | `id, patch{label?,role?,sortOrder?}` | `WorkspaceFolder` |
+| `file_workspace_folder_remove` | `id` | `void` |
+| `project_folders_list` | `projectId` | `ProjectFolderBinding[]` |
+| `project_folder_bind` | `projectId, path, role?, folderId?` | `ProjectFolderBinding` |
+| `project_folder_unbind` | `projectId, path` | `void` |
+
+路径写入前统一规范化并拒绝相对路径；`project_folder_bind` 不因 `folderId` 不存在而失败
+（软引用只做提示），但 `projectId` 必须存在。所有删除只删本表行，不碰磁盘目录。
+
+**W1 落地（2026-11-27）**：迁移 111 建两表；Rust 命令在
+`src-tauri/src/commands/file_workspace_folders.rs`，前端包装在 `bridge.ts`；
+两表已登记 `EXTENDED_TABLES` / `BACKUP_TABLES`（恢复顺序 437 → 438）。
+Store 与 `WorkspaceFoldersDialog` 已接（登记/角色/打开/移除/状态），
+`project_folders` 的完整 CRUD 仍归项目模块，尚未接侧栏。
 
 ---
 
@@ -517,10 +560,25 @@ automations: FileAutomation[];
 ### 10.3 系统集成
 
 - `commands/file_workspace.rs` 新增：
-  - `fs_open_with`：`ShellExecuteW("openas")`；
-  - `fs_show_properties`：`ShellExecuteW("properties")`；
+  - `fs_open_with`：调用官方 `SHOpenWithDialog`，`OPENASINFO` 使用 UTF-16 的
+    `pcszFile/pcszClass`，flags 为 `OAIF_ALLOW_REGISTRATION | OAIF_EXEC`（`0x1 | 0x4`）。
+    系统对话框是模态循环，会冻结 WebView 消息泵，因此命令先校验路径并立即返回 IPC；
+    独立线程延迟约 800ms 后用 `AppHandle::run_on_main_thread` 投递到主线程执行。
+    owner 优先取当前进程的前台窗口（工作台窗口常抢回前台），只有前台不属于本进程时才
+    `ShowWindow(SW_RESTORE) + SetForegroundWindow` 还原发起窗口；Shell 只在调用方拥有
+    可见前台窗口时激活真实选择器，否则只创建屏幕外 dummy；
+  - `fs_show_properties`：常驻 STA 专用线程调用 `SHObjectProperties(SHOP_FILEPATH)`；
+    线程以 10ms `recv_timeout` 循环消费任务并持续 `PeekMessage/Translate/Dispatch`，
+    否则回复后停在阻塞 `recv` 会把属性页抽掉；
   - `fs_open_terminal`：优先 `wt.exe -d <dir>`，回退 `cmd.exe /K`（`current_dir`，不拼 cd）。
   - 全部先过 `validate_local_path` + 受保护目录校验；只调用系统 Shell/进程，不写文件。
+- 已知边界：`ShellExecuteW` 的 `properties`/`openas` 动词对普通文件不可用；真实
+  「打开方式」窗口是 `class="Open With"`、标题为空、约 448×624，进程为 `OpenWith`。
+  同进程还会有一个离屏 `Open With Dummy Window Class For Interim Dialog`（159×27、
+  标题「选取应用」），**永远不能当作成功证据**。本机 `EnumWindows` 有时枚举不到真实
+  `Open With` 窗口，探针需显式补前台窗口；验收按 class + 尺寸 + 截图判定，不能只看
+  进程名或标题。属性页是模态窗口，关闭后需留出 Shell 收尾时间再拉起打开方式。
+  若机器上残留无窗口的 `OpenWith.exe` 进程，会挡住新的选择器，验收前应清理。
 - `lib.rs` 注册三个命令；`bridge.ts` 新增 `fsOpenWith/fsShowProperties/fsOpenTerminal`；
   `FilePane` 右键菜单新增对应入口（与内部只读「属性」区分）。
 
@@ -639,6 +697,8 @@ interface FolderTab {
   history: string[];
   historyIndex: number;
   viewMode: ViewMode;
+  /** 网格档位；仅 viewMode="grid" 时有意义，旧数据缺省回落 medium（2026-11-28 §20）。 */
+  gridSize?: GridSize;
   sortField: SortField;
   sortAsc: boolean;
   search: string;
@@ -677,11 +737,11 @@ interface FolderTab {
 ### 12.5 持久化兼容（设置键 `file_workspace_layouts` 稳定）
 
 - `PersistedTab` 以**可选字段**追加：`openedPath?`、`history?`、`historyIndex?`、`viewMode?`、
-  `sortField?`、`sortAsc?`、`search?`、`filter?`、`showHidden?`。版本保持 `1`（`FILE_WORKSPACE_VERSION`），
-  不引入破坏性迁移；旧数据缺字段时 `normalizePanes`/`hydrate` 用 `path` 兜底 `openedPath`、其余用默认值。
-- 历史 `history/historyIndex` 当前代码**不持久化**（hydrate 时收敛为单条，见 Store 注释）。
-  R10 目标要求保存导航历史 → 以可选字段持久化；若最终产品决定仍不落历史，需在验收报告登记偏差，
-  但 `openedPath` 属会话身份必须持久化。
+  `gridSize?`、`sortField?`、`sortAsc?`、`search?`、`filter?`、`showHidden?`、`scroll?`。版本保持 `1`
+  （`FILE_WORKSPACE_VERSION`），不引入破坏性迁移；旧数据缺字段时 `normalizePanes`/`hydrate`
+  用 `path` 兜底 `openedPath`、其余用默认值。
+- `scroll` 只存滚动锚点 `{anchorName, anchorOffset, viewMode}`；切目录时清空，选择仍会话态。
+  恢复优先使用同会话缓存（用户刚滚过的位置），其次持久化锚点；跨列表/网格不混用。
 - 不写临时态：悬停、拖拽、临时焦点、未提交重命名、执行中 IPC Promise 一律不进 snapshot。
 
 ### 12.6 UI 修复方案（截图标记项，根因已定位）
@@ -1084,12 +1144,26 @@ FilesWorkspacePanel
   把它放进 `.fw-pane-body` 的右列，`SplitRender` 只对 `activePaneId` 对应窗格传入插槽。
   实例唯一 ⇒ N 个窗格不会产生 N 套播放器/PDF worker；位置随活动窗格移动 ⇒ 检查器仍然属于「正在看的那个目录」。
 - 布局契约（R14.2）：`.fw-pane`（列）→ 标签栏 / 工具栏 / `.fw-pane-body`（行：`.fw-pane-content` + 检查器）
-  / 状态条。`.fw-pane-content` 是 `position: relative`，因为选中操作条是浮层；
-  `.fw-pane-body` 也是 `position: relative`，因为窄窗格把检查器降级成窗格内浮层抽屉。
+  / `.fw-pane-footer`（行：条目计数在左，`DetailsSummary` 紧随右侧，共用一条上边框）。
+  `.fw-pane-content` 是 `position: relative`，因为选中操作条是浮层；
+  `.fw-pane-body` 不再设 `position: relative`，检查器也没有 `is-overlay` 浮层分支。
   检查器自身不画边框/圆角（外框由窗格卡片提供），分隔线由 8px `ui-resizer` 画，避免双线。
+- 顶部工具栏按 `.fw-root` 内容宽度做容器查询：`≤1240px` 隐藏按钮文字、模板入口，把次要操作
+  收成图标（动作保留 `data-tip` 与「更多」菜单）；`≤760px` 再把页名视觉隐藏；`>1240px` 恢复完整文案。
+  「保存为布局模板」不再固定占用宽窗工具栏，只在「更多」菜单与布局抽屉内提供，避免与抽屉按钮重复；
+  撤销/重做也不再常驻，统一收进「更多」菜单。页名 `.fw-toolbar-name` 在窄区用 1px + `clip-path`
+  视觉隐藏而不用 `display:none`，保留读屏文本；761–1240px 仍显示页名，因为 734px 的工具行能单行放下。
+  1200×760 原生窗口（内容区 690px）实测工具栏高 **48.8px**（原两行 84.8px），垃圾桶仍 30×30
+  位于动作组内、右缘 844.4px，未溢出 879.2px 的组右缘。
+- 顶栏垃圾桶是独立拖放目标 `.fw-trash-drop`（30×30，常态可见、虚线边框，命中区向四周扩 6px），
+  只在 `files` 数据源渲染；文件拖拽进入矩形时由组件登记 `FwDropZone = {type:"trash", paneId:TRASH_DROP_PANE_ID}`，
+  松手后 `FilesWorkspacePanel` 统一调用 `fsDeleteJobStart(paths, false, operationId)`，语义固定为
+  「移入回收站」，不复用目录移动/复制，也不触发永久删除。垃圾桶不使用绝对定位浮层，不遮挡列表；
+  标签拖拽和外部载荷不登记该落点，`finishFwDrag` / 取消 / 卸载都会清空落点。
 - 宽度基准是窗格主体实测宽度（`FilePane` 内 ResizeObserver，只在有插槽时建立，4px 粒度），
-  不再用整页宽度：`fitPreviewPaneWidth(width, availableWidth)` 先按「列表至少 340px」收敛，
-  `< 900px` 降级浮层；`availableWidth = 0` 表示未实测，退回持久化宽度。
+  不再用整页宽度：`fitPreviewPaneWidth(width, availableWidth)` 先按「列表至少 340px」收敛；
+  检查器始终内联，没有 `previewPaneOverlay` 或浮层状态；`availableWidth = 0` 表示未实测，
+  退回持久化宽度。
 - 密度契约（R14.2）：检查器是窄列（280-720px），内部 chrome 必须按宿主降级，不能靠整页宽度办事。约定：
   ① 紧凑规则按**宿主类** `.fw-preview-pane` 命中（`preview.css` / `files.css`），不按容器宽度：
   检查器宽度是动态的（280-720，还要再被「列表 340px」收敛），把阈值写成容器查询会在边界附近时紧时松
@@ -1160,7 +1234,7 @@ fsReadText(path, 512 KiB)            ← 唯一磁盘读取
 | CSV 渲染 | 600 行 × 40 列 | 超出提示切源码视图（不假装渲染了整张表） |
 | JSON 结构 | 2,000,000 字符 / 3,000 节点 / 200 子项 / 64 层 | 超字符上限 → `too-large` 不解析；超节点/子项/层级 → `truncated` |
 | 详细信息 | 每路径 1 次 `fs_stat`，LRU 32 | 切换选择不重复 IPC；失败可重试 |
-| 面板宽度 | 280-720 硬天花板的范围内再受「列表至少 340px」收敛 | 内容宽度 <900px 改浮层抽屉 |
+| 面板宽度 | 280-720 硬天花板的范围内再受「列表至少 340px」收敛 | 始终内联，不再有按宽度切换的浮层抽屉 |
 
 ### 15.6 持久化与兼容
 
@@ -1287,3 +1361,358 @@ fsReadText(path, 512 KiB)            ← 唯一磁盘读取
   `D:\Projects\AB`；盘符根与 UNC 根同样成立。
 - 检查器 `aside#fw-preview-pane` 与工具栏 `aria-controls` 真实对应（关闭时不声明）；
   tab 只在活动页声明 `aria-controls` 并指向存在的 tabpanel，双向 `aria-labelledby`。
+
+## 18. R14.2.1 预览生命周期、请求身份与检查器插槽（2026-11-26）
+
+基线 `ffdfba6`；本轮只改生命周期/请求身份/竞态，不动分层与 IPC 契约（`renderInspector`、事件名不变）。
+
+### 18.1 「单一活跃引用」的 token 模型
+
+`preview/useMediaPreviewUrl.ts` 原先只在卸载/换版本时释放，`markError` 只改状态 → 错误态仍持有
+后端凭证。现在：
+
+- `activeUrlRef` 记录**当前活跃**的 token，与 `url` 同源；`markError` 依次做：置空活跃引用 →
+  `setUrl(null)` → `setError` → `setLoading(false)` → `releaseMediaToken(tracker, active)`。
+- effect cleanup 用 `if (activeUrlRef.current === acquired) activeUrlRef.current = null` 再释放
+  `acquired`，因此「错误路径已释放」与「卸载释放」不会互相代表；`createPreviewTokenTracker`
+  的 `released` 集合是幂等兜底，最多一次 IPC。
+- 三条不变量：错误态不持凭证；同一 token 只释放一次；请求在途被取消后，晚到的 token 到手即释放
+  （`markError` 不会因为「URL 还没落到 state」而漏放）。
+- 不改的分层：URL 仍只由 `previewToken.ts` 生成，媒体元素仍由 `mediaLifecycle.stopMediaElement`
+  停止——token 释放解决后端凭证，元素停止解决播放，两者不可替换。
+
+### 18.2 `requestId` 作为快速预览的身份边界
+
+**旧方案（R14.2.1 之前，已废弃）** `requestKey`（paneId+dir+path+entries.length+size+mtime）在「关闭后同版本重开」时完全相同，
+而弹窗的 `nav` 状态跨关闭保留 → 复用上次浏览位置。现在：
+
+- `PreviewRequest` 增加必填 `requestId`；`PreviewRequestDetail = Omit<PreviewRequest,"requestId">`
+  作为事件 detail 的公开类型——产生方（`FilesWorkspacePanel`）负责身份，消费方（`QuickPreviewDialog`）
+  只读身份，避免双方各自拼 key。
+- 面板用 `previewRequestSeq` 自增 + 时间戳生成 `fw-preview-${seq}-${Date.now()}`；`nav` 变成
+  `{ requestId, index }`，`index` 仅当 `nav.requestId === requestId` 才沿用，否则按新请求的
+  `foundIndex` 在**首次渲染**直接派生（不用 `useEffect` 二次修正）。
+- `overrides`/`live` 的复位依赖由 `requestKey` 改为 `requestId`；旧请求的 IPC 结果通过请求身份
+  比对丢弃。
+- 语义边界：`requestId` 只保证「同一次打开」的浏览位置延续；目录重排、同名不同目录、版本变化
+  都属于新请求的重新定位，不复用旧 index。
+
+### 18.3 播放请求与媒体实例绑定（R14.2.2 修订：错误分类见 §19.1）
+
+`FileAudioPreview.togglePlay` 原先把任何 `play()` rejection 都当解码失败。现在：
+
+- `playAttemptRef`（每次用户播放 +1，`media.url` 变化也 +1）与 `mediaUrlRef`（同步当前 URL）
+  给每次播放请求一个身份；rejection 回调依次判断：尝试已过期 → 元素已换（`audioRef.current !== audio`）
+  → URL 不一致或 `!audio.isConnected` → 才进入错误分类（R14.2.2 起为 `classifyPlayFailure`，
+  见 §19.1；R14.2.1 阶段的 `isDecodeFailure` 只区分「是否解码失败」，会把 `NotAllowedError`
+  等未识别异常静默吞掉）。
+- 归因结果为 `null`（`AbortError` 等正常中断）时静默，不显示错误。
+- `fail` 增加实例守卫（旧元素的错误不改新实例状态），视频侧 `onError` 同样只处理当前元素。
+
+### 18.4 检查器插槽：`renderInspector` 只给活动窗格
+
+- `SplitRender` 对 pane 节点计算 `active = getState().activePaneId === node.paneId`，
+  仅在 `active` 时把 `renderInspector` 传下去（`FilePane` 两处插槽位于互斥分支），因此结构上
+  不可能同时存在两个检查器。
+- 活动窗格切换时旧 `FilePreviewPane` 卸载：其 effect 结束拖拽会话、`stopMediaElement` 停媒体、
+  `useMediaPreviewUrl` 释放 token——「旧检查器消失」与「旧媒体停止」是同一次卸载的两个结果。
+- 已知约束：`SplitRender` 用 `store.getState()` 读活动窗格（**非订阅**），依赖父级 `FilesWorkspacePanel`
+  因 `activePaneId` 变化重渲染来刷新 `active`。当前所有激活入口（行/标签/右键/快捷键）都会触发父级
+  重渲染，实测（`FilesWorkspacePanel.inspectorPanes.test.tsx` 5 例 + 原生 4 窗格切换）成立；
+  若将来新增「不经过父级状态」的活动窗格变更路径，需要改成 `useFilesWorkspaceStore` 订阅。
+- 宽度仍是 store 值，不随窗格变化；尺寸规则集中在 `FilesWorkspacePanel`（280 下限、720 硬上限、
+  列表 340px 预留），检查器始终内联，没有 900/500 之类浮层阈值。
+
+### 18.5 `live` 的目录身份
+
+`live` 从 `{listing, fetchedAt}` 变为 `{dir, listing, fetchedAt}`：`accept` 用 `samePath(prev.dir, dir)`
+比较，跨目录一律替换；`liveEntry` 只有 `samePath(live.dir, request.dir)` 时才参与 stale 判定。
+这消除「切目录后同名文件沿用上一目录 size/mtime 误报已修改」的路径，同时保留「弹窗打开期间内容稳定」。
+
+## 19. R14.2.2 音频 `play()` 失败分类与验收指纹（2026-11-26）
+
+本轮是 R14.2.1 的小范围收尾：只补错误分类与证据可追溯性，不改分层、IPC 契约、
+`requestId` 语义与检查器插槽（见 §18.1–§18.5，本轮无变更）。
+
+### 19.1 `play()` 拒绝的三档归因（取代 R14.2.1 的 `isDecodeFailure`）
+
+`preview/FileAudioPreview.tsx` 导出纯函数 `classifyPlayFailure(el, cause)`，返回
+`AudioPlayFailure = "blocked" | "format" | "generic"` 或 `null`（忽略）：
+
+- **优先级**：元素 `el.error?.code` 是权威信号——3（`MEDIA_ERR_DECODE`）/4（`MEDIA_ERR_SRC_NOT_SUPPORTED`）
+  → `format`，其余非零码 → `generic`；只有元素无 `MediaError` 时才看 rejection 的 `name`。
+- **按 `name` 归因**：`AbortError` → `null`；`NotAllowedError` → `blocked`；
+  `NotSupportedError`/`EncodingError` → `format`；其余（含普通 `Error`、无名异常）→ `generic`。
+- **统一错误路径**：三档都走 `fail(el, failure)`——先 `stopMediaElement(el)`，再 `media.markError(t(key))`；
+  因此终止错误态仍然经过 `markError`，token 立即释放（§18.1 的不变量不变）。
+- **文案 key**：`fw.preview.playbackBlocked`（权限/策略）/ `fw.preview.playbackFormat`（格式/解码）/
+  `fw.preview.playbackError`（通用）。映射表 `FAILURE_MESSAGE_KEY` 用
+  `as const satisfies Record<AudioPlayFailure, string>` 收窄，满足 `t()` 的字面量 key 类型。
+- **忽略路径**：过期播放尝试、元素已被替换、元素已卸载仍静默；旧 Promise 在 `audioRef.current !== el`
+  时直接返回，不清新媒体实例、不动新 token。
+- **重试**：进入 `PreviewError` 后点重试重新 `fsStat` + 重新申请 token，旧 token 不复用。
+- **禁止回归**：不得恢复「所有 rejection 一律当解码失败」；也不得把未识别异常静默吞掉。
+- **验证边界**：三档均在真实 WebView2 端到端跑通（注入 rejection），但 WebView2 窗口创建即
+  `hasBeenActive=true`，系统级 `NotAllowedError` 在本应用不可稳定构造；因此 `blocked` 分支的
+  系统策略来源仍只有单测与注入证据，不能当作真机策略已验证。
+
+### 19.2 验收来源指纹
+
+`scripts/acceptance-files-r14-1.mjs` 的汇总新增「来源指纹」段，独立写 `provenance.json`：
+Git HEAD、工作区脏状态（逐条 `git-status.txt`）、HEAD↔工作区差异 SHA256
+（`sha256('HEAD-DIFF' + 'git diff HEAD --binary' + 每个未跟踪文件的 'UNTRACKED <path> <sha256>')`）、
+二进制 SHA256、**Vite 实际地址（取自吸附页面 URL，不取配置值）**、开始/结束时间、PASS/FAIL 计数。
+`FW_TYPECHECK=1` 时额外产出独立 `typecheck.log` 与退出码；默认不跑，保持脚本原有耗时。
+git 不可用或命令失败时只写「未记录（原因）」，不使用推测值。
+
+脚本另有两个硬约束：
+
+- **HEAD 起止对比**：`headAtStart` 在模块初始化时取，`headAtEnd` 在汇总时取；不同则写
+  `headChanged=true` 与说明，避免「跑的过程中 HEAD 已经换人提交」被当成同一次来源。
+- **窗口尺寸**：`Browser.getWindowBounds` 只反映原生窗口，WebView2 视口重排滞后；`resizeWindow`
+  在尺寸命中后还要等 `clientWidth/Height` 变化并稳定两次（最多 3s）才返回实测值，超时返回
+  `ok:false`。**不能因为 `getWindowBounds` 命中就判定布局已生效**——这一点由 `run-20261126-222938`
+  第 15 项实测 973（1200 宽旧布局）暴露。
+
+## 20. 网格三档尺寸、视图下拉与表头排序（2026-11-28）
+
+> **2026-11-29 §22 修订**：视图下拉已改为列表/网格分段控件，网格三档度量、缩略图分型和
+> 非当前排序列箭头行为均已调整；本节保留当日历史记录，当前口径以 §22 为准。
+
+### 20.1 数据模型：`gridSize` 与 `viewMode` 正交
+
+`ViewMode` 保持 `"list" | "grid"` 不变（避免破坏旧持久化的 `viewMode:"grid"` 与布局模板），
+新增独立可选字段：
+
+```ts
+type GridSize = "small" | "medium" | "large";
+interface FolderTab {
+  viewMode: ViewMode;
+  /** 仅网格有意义；旧数据缺省时回落 medium。 */
+  gridSize?: GridSize;
+}
+```
+
+- 新标签默认 `gridSize: "medium"`，不再沿用历史的 104px 小卡片作为默认。
+- `PersistedTab.gridSize?` 以 `GRID_SIZES` 校验，非法值丢弃；`FILE_WORKSPACE_VERSION` 仍为 `1`，
+  旧数据缺字段时 `restoreTab` 用 `persisted.gridSize ?? "medium"`，空列宽/旧布局模板不受影响。
+- 布局模板保存/恢复跟随 `gridSize`；模板本身不是新的持久化版本。
+- 未新增 `"list-small"` 等枚举值；列表模式忽略 `gridSize`，切回网格时保留上次档位。
+
+### 20.2 卡片度量与虚拟化
+
+`FileList.tsx` 的 `GRID_METRICS` 为唯一事实源（CSS 通过内联宽高消费，不复制第二套常量）：
+
+| 档位 | 卡片 | 间距 | 缩略图显示 / 请求 | 图标 | 字号 |
+|---|---|---|---|---|---|
+| small | 104×116 | 8 | 72 / 96 | 34 | 11 |
+| medium（默认） | 144×160 | 10 | 100 / 136 | 46 | 12 |
+| large | 208×232 | 12 | 156 / 208 | 72 | 13 |
+
+- 列数：`inner = clientWidth - 6*2 - 2`（`clientWidth` 已排除滚动条，2px 只作边框/取整余量），
+  `per = floor((inner + gap) / (width + gap))`；
+  真实可见宽度下最小 `1` 列（large 在 280–500px 窗格必须允许单列，不能横向溢出）。
+  `clientWidth === 0`（jsdom/隐藏容器）保留 2 列占位，可见后由 `ResizeObserver` 重算。
+- 虚拟行槽 `rowH = height + gap`；框选几何、滚动锚点、键盘上下移动全部读同一档位的
+  `width/height/gap`，不再有 104×116 的硬编码分支。
+- 缩略图请求随档位为 96/144/208，可能三档缓存并存，仍受既有有界缓存约束。
+
+### 20.3 视图下拉
+
+`FilePane` 顶部原「列表/网格」双态按钮改为 `DropdownMenu`（非原生 `<select>`），触发按钮
+`.fw-view-trigger` 显示当前视图图标 + `ChevronDown`，`aria-label` 为「视图模式」。菜单四项：
+
+1. 列表
+2. 网格 · 小
+3. 网格 · 中（默认）
+4. 网格 · 大
+
+选择网格项一次写入 `{ viewMode: "grid", gridSize }`；选择列表只改 `viewMode`，不清 `gridSize`。
+网格模式保留无表头时的独立排序菜单；列表模式隐藏该 chevron，避免与表头排序重复并省工具栏宽度。
+
+### 20.4 表头排序
+
+- 四个列名是真正的 `<button class="fw-head-sort">`，整列可点（不是只点箭头）；
+  当前列 `.is-sorted` 高亮，降序显示 `ArrowDown`，升序/非当前列显示 `ArrowUp`。
+- 同列再次点击切换 `sortAsc`；换列时 `name`/`type` 默认升序、`modified`/`size` 默认降序。
+- `aria-pressed` 表示是否当前排序列；`aria-label`/`data-tip` 由 `fw.sort.byColumn`、
+  `fw.sort.headerAria` 生成，读屏能读出「按某列排序，当前升/降序；再次点击切换」。
+- 列宽拖拽手柄 `.fw-col-handle` 仍覆盖在列边界上，优先命中拖拽；表头按钮本身不画背景，
+  保持一行文字观感。
+- **ARIA 结构**：表头含交互按钮，不能作为 `role="listbox"` 子项。列表容器因此拆成
+  「滚动外壳」+「表头」+「`display:contents` 的 listbox 包装（只包行/空态）」；
+  `display:contents` 不生成盒，虚拟化绝对定位与滚动几何保持不变，表头在 DOM 上位于 listbox 之前；
+  翻页「加载更多」按钮也放在 listbox 外（位于行之后），避免按钮成为 listbox 子项。
+
+### 20.5 兼容与已知边界
+
+- 滚动锚点仍只记录 `viewMode`，不记录 `gridSize`；跨档位重启后按文件名+像素偏移近似恢复，
+  未逐档验证像素级精确。
+- 旧 104×116 卡片只在 small 档保留；任何依赖默认 168 行高的测试需显式按 medium 计算。
+- 列表表头排序与网格排序共用 `sortField/sortAsc`，不存在第二套排序状态。
+
+## 21. 文件工作区 P0 功能正确性整改（2026-11-28）
+
+本节记录对主 Agent 独立验收所发现 P0 缺陷的根因修复，不改变文件工作区的整体分层、Store、
+任务服务或回收站实现。所有路径语义仍以 `pathUtils` 为唯一入口。
+
+### 21.1 删除后的选择清理
+
+- 三个入口（右键菜单、键盘 Delete/Shift+Delete、顶栏垃圾桶拖放）统一走
+  `fsDeleteJobStart → registerFileJob → finishFileJob → showDeleteJobOutcome → removePathsFromSelections`。
+  永久删除仍使用独立的 `deletePermanent` 确认与后端永久删除语义，不与回收站混用。
+- `confirmedSucceededPaths(report, requestedPaths)` 只把 `entries[].status === "ok"` 且 source
+  命中请求路径的条目视为成功；路径比较用 `normalizePath(...).toLowerCase()`，返回调用方原字符串，
+  保持 Store 与 FileList 的路径键一致。
+- 报告缺失、任务状态丢失、报告条目为空、报告仅覆盖部分请求时，不推断其余项目成功；
+  删除路径显示 `fw.queue.reportUnavailable` 并返回 `unknown` / 空成功集合，选择集合保持不变。
+- 失败、跳过、部分完成、取消的未执行项都保留选择；三处入口共用同一结果处理，不各自实现清理规则。
+- 不论终态如何都失效父目录缓存，避免删除后列表仍显示旧条目。
+
+### 21.2 Ctrl+A 的整目录语义
+
+- `dirCache.loadAllDir` 的所有路径键统一经 `joinPath` 生成，分页使用后端 `nextOffset`；
+  每页并入同一目录缓存并 `notify`，支持去重、进度回调与 `AbortSignal` 取消。
+- 上限为 `SELECT_ALL_MAX_ENTRIES = 20_000`、`SELECT_ALL_MAX_PAGES = 64`。超限抛
+  `DirLoadLimitError`，取消抛 `DirLoadAbortedError`，两者都不写入目录错误态，也不改变原选择。
+- 缓存已完整时同步全选；缓存不完整时先弹出“全选整个目录”进度对话框，显示真实已加载项数/页数并可取消。
+  完成后 `setSelection` 使用整目录真实路径；失败、超限、取消均不改选择，不允许把已加载分页伪装成完整全选。
+- 该语义覆盖 `C:\` 根目录、普通目录与 UNC 目录；现有虚拟列表、大目录分页与缓存结构未改。
+
+### 21.3 多选大小统计
+
+- `selectionSummary.ts::summarizeSelection` 复用既有 `FsEntry` / `SelectionMetadata`：
+  文件与目录分别计数；目录只计数、不递归扫描、不把目录大小计入总字节。
+- 文件 `size === null`、非有限值或负值计入 `unknownSizeCount`，不再以 `entry.size ?? 0` 累加。
+- `FilePane`、`DetailsSummary`、`previewSelection` 共用该统计。底栏在完整时显示总大小，不完整时显示
+  “已知大小 + N 项大小未知 + 文件夹未计入大小”，保持紧凑布局。
+
+### 21.4 大目录操作预演门禁
+
+- `needsRecursivePreview(paths, effect)` 不再只按 `paths.length` 判断：先按复制 20 / 移动 10 的顶层阈值快速判定，
+  否则调用一次 `fsStat(paths)`；只要存在 `kind === "dir"` 就强制走 Rust `preview_transfer` 递归预演。
+- `previewRequiresConfirmation(preview, effect)` 在 `complete === false`、存在 `inaccessible` 或递归条目数达阈值时
+  要求显式确认；确认按钮在“不完整统计”时必须先勾选确认。
+- 预演异常直接中止操作，不静默降级为直接复制/移动。确认执行前再次验证目标目录仍存在且为目录、源文件存在性，
+  并重新 `detectTransferConflicts`，不使用过期冲突列表。
+
+### 21.5 队列控制反馈
+
+- `OperationQueueBar` 的暂停、继续、取消统一经 `handleControl` `await` 调用；成功、后端 false、IPC 异常分别映射
+  到 `actionPauseOk/actionResumeOk/actionCancelOk`、`actionRejected/actionEnded`、`actionFailed`。
+- `actionBusyRef` 同步闸门与按钮禁用避免同一事件循环重复 IPC；点击前用 `currentFileJobs()` 检查最新状态，
+  过期快照但任务已结束时只提示 `actionEnded`，不再发请求。
+- 默认最多显示 2 条任务，其余通过 `fw.queue.more` 展开；活动、历史与 local 条目都可访问，后端 `JobRegistry`
+  仍是唯一任务权威。
+
+### 21.6 窄窗格检查器
+
+- `previewLayout.ts` 固定 `PREVIEW_LIST_MIN_WIDTH = 340`、`PREVIEW_STACK_BREAKPOINT = 620`（280 检查器 + 340 列表）；
+  `shouldStackPreviewPane(width)` 在宽度未知（0）时不误判。
+- `FilePane` 按主体实测宽度给 `.fw-pane-body` 加 `is-inspector-stacked`；窄于断点时改为上下布局：
+  列表全宽在上，检查器固定在底部 `height: clamp(150px, 38%, 260px)`、`width: 100%`，隐藏横向 resizer。
+- 不恢复遮挡式浮层；宽窗格仍保持左右并排。320/400/527/619 走上下布局，620/900/1200 保持并排。
+
+## 22. 文件工作区 UI 精修（2026-11-29）
+
+本节只调整文件工作区内部的信息层级、密度和响应式收敛，**不改写 FilePane/FilesWorkspacePanel、
+不新增 Store、不新增文件操作服务**；`useFilesWorkspaceStore`、`fileJobs`、`fsops` 和回收站仍是唯一实现。
+第 20 节的网格度量与视图下拉、第 21.6 节的检查器宽度策略由本节覆盖，其余结论继续有效。
+
+### 22.1 选中操作条：真实布局行与状态分层
+
+`FilePane` 的选中操作条从 `.fw-pane-content` 内 `position:absolute; bottom:0` 的覆盖层，移到
+`.fw-pane-body` 与 `.fw-pane-footer` 之间的 pane 子项：
+
+```
+.fw-pane
+├─ tabbar / toolbar / filter
+├─ .fw-pane-body（内容列 + 检查器列，可收缩）
+├─ .fw-selection-bar（flex: 0 0 auto；仅 selectedPaths.length > 0）
+└─ .fw-pane-footer（目录计数 + DetailsSummary）
+```
+
+- 操作条 `min-height:30px`、横向 `overflow-x:auto`，不再使用绝对定位、`bottom` 或 z-index；
+  列表可用高度由 flex 真实收缩/恢复，不靠额外 `padding-bottom` 掩盖。
+- 动作按选择状态分层：
+  - 0 项：不渲染操作条；
+  - 单选 + 检查器开启：只保留数量、“更多操作”、取消选择；打开/预览/定位/复制路径/暂存架/属性
+    由检查器负责；
+  - 单选 + 检查器关闭：主区提供打开、预览、定位、复制路径、暂存架；
+  - 多选：主区提供复制、剪切、删除、批量重命名、暂存架；多窗格额外提供“移动到”。复制到、比较、
+    复制路径和仅单文件可用的重命名/打开方式/终端/文件信息/系统属性收进“更多”。
+- 多选时不会在主区和“更多”菜单里重复复制/剪切/删除；复制路径只在多选且主区没有该入口时出现。
+- `fw.menu.nativeProps` 统一为“系统属性…”，内部元数据入口为“文件信息”，防止两套属性概念混用。
+- 多选数量只由操作条显示一次；`DetailsSummary` 通过 `omitSelectedCount` 不再重复“已选 N 项”，
+  仍展示文件/目录拆分、已知总大小、未知大小和目录未计入提示。
+
+### 22.2 列表排序表头
+
+- 只有 `sortField` 对应的当前列渲染 `.fw-head-sort-direction`：升序 `ArrowUp`、降序 `ArrowDown`，
+  并使用 `--accent` 强调色。
+- 非当前列只渲染 `.fw-head-sort-hint`，CSS 默认 `opacity:0`；hover / focus-visible 时 `opacity:0.4`，
+  不再永久显示向上箭头。
+- 列头仍是整列 `<button>`，`aria-pressed` 表示当前排序列；列宽拖拽手柄 `.fw-col-handle` 覆盖列边界，
+  拖动不会触发排序。排序仍写 `FolderTab.sortField/sortAsc` 并随布局持久化。
+
+### 22.3 网格卡片分型与度量
+
+`GRID_METRICS` 仍是唯一几何事实源；CSS 只消费内联宽高，不复制常量：
+
+| 档位 | 卡片 | 行距 | 媒体缩略图显示 / 请求 | 文档图标容器 | 图标 | 字号 |
+|---|---|---|---|---|---|---|
+| small | 104×110 | 8 | 64 / 88 | 56 | 28 | 11 |
+| medium（默认） | 144×140 | 10 | 88 / 120 | 76 | 42 | 12 |
+| large | 208×196 | 12 | 144 / 192 | 104 | 62 | 13 |
+
+- `GridCell` 按类别选择绘制策略：图片/视频使用 `thumb` 真实缩略图；Markdown/TXT/JSON/CSV/XML/代码/
+  其他文档和文件夹使用更小的 `docThumb` 图标容器，不为普通文档生成缩略图。文件夹以 `--accent`
+  轻量底色区分；音频使用类型图标（无封面时不伪造）。
+- 视频仅在已有真实缩略图时叠加 `.fw-cell-play` 播放标识；时长不额外扫描，不新增 IPC。
+- 卡片高度与 `rowH = height + gap`、`gridCols`、滚动总高、锚点恢复、框选 `marqueeHitTest`、
+  拖拽命中区全部继续读 `GRID_METRICS`，视觉尺寸与几何尺寸一致。
+- 文件名最多两行：`-webkit-line-clamp: 2`、`word-break: normal`、`overflow-wrap: anywhere`，
+  中文正常换行、英文优先按词换行，连续字符才强制断行；`data-tip` 提供完整文件名，不覆盖相邻卡片。
+- 选中态沿用全局强调色背景/边框，焦点沿用列表同一 1px 强调色 outline；剪切态降低内容透明度，
+  拖拽目标沿用虚线强调描边。
+
+### 22.4 列表/网格切换与密度、排序
+
+- 工具栏视图入口改为 `.fw-view-switch` 分段控件，列表/网格各一个按钮，当前档 `.is-active` +
+  `aria-pressed=true`；不再需要先打开菜单。
+- 网格模式新增独立密度菜单（`fw.pane.gridDensity`，小/中/大）与独立排序菜单（字段 + 升降序）；
+  列表模式仍由表头排序，不重复渲染排序菜单。
+- `<=620px` 隐藏直接密度/排序入口，合并为 `.fw-narrow-view-trigger`（`fw.pane.viewOptions`）；
+  宽窗格不显示该折叠入口。
+- 视图、密度、排序都写各自 `FolderTab`，保持每标签独立持久化；不新增 Store 或第二套状态。
+
+### 22.5 检查器宽度、文件头与空态
+
+- `previewLayout.ts` 新增 `PREVIEW_PANE_MAX_RATIO = 0.45`；`previewPaneMaxWidth(available)` 同时受
+  720 硬上限、`available - 340` 列表保底、`floor(available*0.45)` 比例上限约束，下限 280：
+  1200 → 540，900 → 405，700 → 315，620 → 280；`available=0`（未实测）仍按 720 处理。
+- `FileInfoHeader` 的 panel 变体改为三层：图标 + 完整文件名（`flex:1`、单行省略、title 全文）、
+  类型/扩展名合并（如 `Markdown · .md`，PDF 这类大小写相同只显示一次）+ 大小 + 修改时间、
+  路径独占一行并省略；文件名不再与路径互挤。
+- `FilePreviewPane` 新增可选 `directory: InspectorDirectoryOverview`。无选择时展示轻量目录概览：
+  目录名、路径、已加载数量、当前可见文件/目录数量、列表/网格、是否仍有未加载项、加载中/真空目录/
+  筛选无匹配提示与基础操作提示。统计来自 `visibleEntries` 一次 reduce 与现有 `dirState`，不递归扫描、
+  不新增 IPC；无 `directory` 时回退原简洁空态。
+- 关闭/重开检查器、拖拽宽度、双窗格切换仍沿用既有 store 与 ResizeObserver 生命周期，不新增浮层。
+
+### 22.6 工具栏搜索与窄窗格收敛
+
+- `.fw-searchbox` 宽度改为 `clamp(140px, 18cqw, 240px)`，`min-width:120px`、`max-width:240px`；
+  地址栏 `.fw-crumbs` 保持 `flex:1 1 auto` 优先吃掉剩余宽度。
+- `<=620px` 搜索框固定 140px 并收起低频视图设置；`<=460px` 搜索框落到第二行、地址栏保留最小 72px；
+  `<=380px` 再收起历史、筛选、隐藏文件三个低频入口，保证 320px 第一行不横向溢出。
+- 以上只改工具栏内部收纳，不改变搜索规则、筛选语义或历史目录数据。
+
+### 22.7 兼容与边界
+
+- 持久化契约不变：`file_workspace_layouts` 版本仍为 1，仅继续使用既有 `viewMode/gridSize/sortField/
+  sortAsc/previewPane` 字段；旧数据缺字段按既有默认归一化。
+- 网格新度量为视觉与几何同步变更，旧测试中 104×116 / 144×160 / 208×232 的断言更新为新值；
+  small 档不再保留历史 116 高。
+- 320/400/527 等窄窗格检查器仍走 21.6 的上下内嵌；操作条、工具栏和状态栏均不恢复遮挡式浮层。
+

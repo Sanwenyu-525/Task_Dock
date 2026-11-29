@@ -69,8 +69,10 @@ const image = (name: string) => entry(name, "image", "png");
 const code = (name: string) => entry(name, "code", "ts");
 const binary = (name: string) => entry(name, "program", "exe");
 
+let requestSeq = 0;
 function requestFor(path: string, entries: FsEntry[]): PreviewRequest {
-  return { paneId: "p1", dir: "D:\\a", path, entries };
+  requestSeq += 1;
+  return { requestId: `req-${requestSeq}`, paneId: "p1", dir: "D:\\a", path, entries };
 }
 
 function deferred<T>() {

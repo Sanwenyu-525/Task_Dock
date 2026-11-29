@@ -167,8 +167,8 @@ describe("布局模板快捷入口", () => {
     expect(applySpy.mock.calls[0][0]).toBe("t1");
   });
 
-  it("窄窗 980px 收纳为单个「模板」图标菜单（回收站入口不受影响）", () => {
-    const block = containerBlock("@container fw-page (max-width: 980px)");
+  it("窄窗 1240px 收纳为单个「模板」图标菜单（回收站入口不受影响）", () => {
+    const block = containerBlock("@container fw-page (max-width: 1240px)");
     expect(block).toContain(".fw-quick-template,");
     expect(block).toContain(".fw-quick-template-more");
     expect(block).toContain(".fw-quick-template-compact");

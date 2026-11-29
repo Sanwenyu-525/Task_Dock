@@ -47,8 +47,10 @@ function video(name: string): FsEntry {
   return { name, kind: "file", ext: "mp4", size: 1000, modifiedMs: 1, hidden: false, category: "video" };
 }
 
+let requestSeq = 0;
 function requestFor(path: string, entries: FsEntry[]): PreviewRequest {
-  return { paneId: "p1", dir: "D:\\a", path, entries };
+  requestSeq += 1;
+  return { requestId: `req-${requestSeq}`, paneId: "p1", dir: "D:\\a", path, entries };
 }
 
 function deferred<T>() {

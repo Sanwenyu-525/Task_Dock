@@ -33,10 +33,15 @@ export type FwDropZone =
   | { type: "center"; paneId: string; dir: string }
   | { type: "folder"; paneId: string; path: string }
   | { type: "tabbar"; paneId: string; index: number }
+  /** 顶栏垃圾桶：只接受文件拖拽，落点执行移入回收站，不参与目录移动。 */
+  | { type: "trash"; paneId: string }
   /** 布局编辑模式：另一区域中心 = 交换两个区域（只换叶节点位置，不动标签）。 */
   | { type: "pane-swap"; paneId: string };
 
-export type FwEffect = "copy" | "move" | "tab";
+export type FwEffect = "copy" | "move" | "tab" | "trash";
+
+/** 垃圾桶落点的伪窗格 ID：只用于拖拽所有权，不会与真实窗格 ID 冲突。 */
+export const TRASH_DROP_PANE_ID = "__fw-trash";
 
 interface FwDragState {
   payload: FwDragPayload | null;
@@ -76,6 +81,8 @@ function zoneSig(zone: FwDropZone | null): string {
       return `t:${zone.paneId}:${zone.index}`;
     case "pane-swap":
       return `s:${zone.paneId}`;
+    case "trash":
+      return "trash";
   }
 }
 
@@ -126,6 +133,7 @@ export function sameZone(a: FwDropZone | null, b: FwDropZone | null): boolean {
   if (a.type === "folder" && b.type === "folder") return samePath(a.path, b.path);
   if (a.type === "tabbar" && b.type === "tabbar") return a.index === b.index;
   if (a.type === "pane-swap" && b.type === "pane-swap") return true;
+  if (a.type === "trash" && b.type === "trash") return true;
   return false;
 }
 
@@ -155,6 +163,16 @@ function zoneTargetDir(zone: FwDropZone | null): string | null {
   if (zone?.type === "folder") return zone.path;
   if (zone?.type === "center") return zone.dir;
   return null;
+}
+
+/** 垃圾桶只接受文件；其它载荷落在垃圾桶上不产生删除语义。 */
+function effectForZone(
+  payload: FwDragPayload,
+  zone: FwDropZone | null,
+  modifiers: { ctrlKey?: boolean; shiftKey?: boolean },
+): FwEffect {
+  if (zone?.type === "trash" && payload.kind === "files") return "trash";
+  return resolveEffect(payload, zoneTargetDir(zone), modifiers);
 }
 
 /** 开始拖拽（pointerdown 后移动超过阈值时由组件调用）。 */
@@ -187,7 +205,7 @@ export function moveFwDrag(
   if (x !== undefined) state.x = x;
   if (y !== undefined) state.y = y;
   state.modifiers = { ctrlKey: Boolean(modifiers.ctrlKey), shiftKey: Boolean(modifiers.shiftKey) };
-  state.effect = resolveEffect(state.payload, zoneTargetDir(state.hover), state.modifiers);
+  state.effect = effectForZone(state.payload, state.hover, state.modifiers);
   emit();
 }
 
@@ -207,7 +225,7 @@ export function updateFwHover(zone: FwDropZone | null, paneId?: string): boolean
     return false;
   }
   state.hover = zone;
-  state.effect = resolveEffect(state.payload, zoneTargetDir(zone), state.modifiers);
+  state.effect = effectForZone(state.payload, zone, state.modifiers);
   emit();
   return true;
 }

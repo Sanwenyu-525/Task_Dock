@@ -209,14 +209,14 @@ describe("FileList 矩形框选", () => {
     const onMarqueeChange = vi.fn();
     const onGridColsChange = vi.fn();
     const { container, rerender } = render(
-      <FileList {...baseProps({ viewMode: "grid", onMarqueeChange, onGridColsChange })} />,
+      <FileList {...baseProps({ viewMode: "grid", gridSize: "small", onMarqueeChange, onGridColsChange })} />,
     );
     const body = stubBody(container, 720, 360);
     // 首次 effect 在 jsdom 矩形未桩化时按兜底列数运行；桩化后换一个回调身份触发
     // 一次真实测量，模拟原生 ResizeObserver 在容器宽度确定后重算列数。
     rerender(
       <FileList
-        {...baseProps({ viewMode: "grid", onMarqueeChange, onGridColsChange: vi.fn() })}
+        {...baseProps({ viewMode: "grid", gridSize: "small", onMarqueeChange, onGridColsChange: vi.fn() })}
       />,
     );
     await drag(body, { x: 4 + 112 + 2, y: 2 * 124 + 2 }, { x: 4 + 112 + 100, y: 2 * 124 + 80 });
@@ -231,7 +231,7 @@ describe("FileList 矩形框选", () => {
     Object.defineProperty(body, "clientWidth", { value: 480, configurable: true });
     rerender(
       <FileList
-        {...baseProps({ viewMode: "grid", onMarqueeChange, onGridColsChange: vi.fn() })}
+        {...baseProps({ viewMode: "grid", gridSize: "small", onMarqueeChange, onGridColsChange: vi.fn() })}
       />,
     );
     await drag(body, { x: 4 + 112 + 2, y: 2 * 124 + 2 }, { x: 4 + 112 + 100, y: 2 * 124 + 80 });
@@ -254,11 +254,14 @@ describe("行视觉与状态通道（CSS 契约 + active/selected 分离）", ()
     return css.slice(open + 1, close);
   }
 
-  it("选中操作条为底部悬浮层：绝对定位不参与布局流，选中/清空不位移列表", () => {
+  it("选中操作条是 pane-body 与 footer 之间的真实布局行，不绝对定位、不覆盖文件内容", () => {
     const bar = rule(".fw-selection-bar {");
-    expect(bar).toContain("position: absolute");
-    expect(bar).toContain("bottom: 0");
-    expect(bar).not.toContain("flex: 0 0 auto");
+    expect(bar).toContain("flex: 0 0 auto");
+    expect(bar).toContain("min-height: 30px");
+    expect(bar).toContain("overflow-x: auto");
+    expect(bar).not.toContain("position: absolute");
+    expect(bar).not.toContain("bottom: 0");
+    expect(bar).not.toContain("z-index");
   });
 
   it("行槽不增加外边距，交互背景用 inset ::before 绘制", () => {

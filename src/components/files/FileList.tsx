@@ -16,6 +16,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { ArrowDown, ArrowUp, Play } from "lucide-react";
+
 import type { FsEntry } from "../../lib/bridge";
 import {
   applyBoundaryDrag,
@@ -24,6 +26,7 @@ import {
 } from "../../lib/filesWorkspace/columnWidths";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
 import { basename, joinPath } from "../../lib/filesWorkspace/pathUtils";
+import type { PersistedScrollAnchor } from "../../lib/filesWorkspace/persist";
 import {
   autoScrollVelocity,
   marqueeHitTest,
@@ -36,7 +39,7 @@ import { getFwDragState, subscribeFwDrag } from "../../lib/filesWorkspace/intera
 import { filterTransferablePaths } from "../../lib/filesWorkspace/transfer";
 import { useLocale } from "../../hooks/useLocale";
 import { peekThumbnail, requestThumbnail } from "./preview/thumbnails";
-import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { useFilesWorkspaceStore, type GridSize, type SortField } from "../../store/useFilesWorkspaceStore";
 
 const LIST_ROW_H = 26;
 /** 吸顶表头高度（与 .fw-list-head CSS 高度一致；虚拟化 headOffset 按此计入）。 */
@@ -51,9 +54,35 @@ const COLUMN_LABELS: Record<"name" | "time" | "size" | "type", { zh: string; en:
   size: { zh: "大小", en: "Size" },
   type: { zh: "类型", en: "Type" },
 };
-const GRID_CELL_W = 104;
-const GRID_CELL_H = 116;
-const GRID_GAP = 8;
+export interface GridMetrics {
+  /** 卡片宽高（px）；虚拟滚动、框选几何与 CSS 内联尺寸共用同一值。 */
+  width: number;
+  height: number;
+  gap: number;
+  /** 图片/视频缩略图显示尺寸（卡片主体）。 */
+  thumb: number;
+  /** 向缩略图缓存请求的像素尺寸（略大于显示尺寸，避免高分屏发虚）。 */
+  thumbRequest: number;
+  /** 普通文档/文件夹/音频的图标容器尺寸：比媒体缩略图小，但仍给两行文件名留空间。 */
+  docThumb: number;
+  /** 缩略图缺失时的类型图标尺寸。 */
+  icon: number;
+  /** 文件名行字号。 */
+  fontSize: number;
+}
+
+/**
+ * 三档网格卡片。文档卡片不再复用媒体的大方形缩略图区：把普通文档的图标容器
+ * 收紧到 56/76/104，卡片高度同步下降；图片/视频仍使用 64/88/144 的缩略图主体。
+ * 所有数值同时参与行高、列数、滚动高度、框选与拖拽命中，不能只改 CSS。
+ */
+export const GRID_METRICS: Record<GridSize, GridMetrics> = {
+  small: { width: 104, height: 110, gap: 8, thumb: 64, thumbRequest: 88, docThumb: 56, icon: 28, fontSize: 11 },
+  medium: { width: 144, height: 140, gap: 10, thumb: 88, thumbRequest: 120, docThumb: 76, icon: 42, fontSize: 12 },
+  large: { width: 208, height: 196, gap: 12, thumb: 144, thumbRequest: 192, docThumb: 104, icon: 62, fontSize: 13 },
+};
+
+export const DEFAULT_GRID_SIZE: GridSize = "medium";
 /** 滚动容器内容盒左右内边距（与 files.css 的 `.fw-body { padding: 0 6px }` 一致）。 */
 const BODY_PAD_X = 6;
 /** 鼠标移动超过该距离才从「空白点击」升级为框选，避免手抖误清空/误选。 */
@@ -202,9 +231,6 @@ function thumbCapable(category: string): boolean {
   return category === "image" || category === "video";
 }
 
-/** 缩略图尺寸口径：与 shared-thumbnails 的缓存键一致（列表/网格同一档）。 */
-const THUMB_PX = 96;
-
 // ── 虚拟化范围计算 ──────────────────────────────────────────────────────
 
 function useScrollRange(
@@ -308,41 +334,59 @@ const GridCell = memo(function GridCell({
   cut,
   index,
   thumbnails,
+  grid,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
-}: EntryRowProps) {
+}: EntryRowProps & { grid: GridMetrics }) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
+  const media = thumbCapable(entry.category);
+  const folder = entry.kind === "dir";
+  const artKind = folder ? "folder" : media ? "media" : entry.category === "audio" ? "audio" : "document";
+  /* 文档/文件夹/音频使用更小的图标容器；只有图片/视频把真实缩略图当卡片主体。 */
+  const artSize = media ? grid.thumb : grid.docThumb;
   const [thumb, setThumb] = useState<string | null>(
-    thumbnails && thumbCapable(entry.category)
-      ? (peekThumbnail(path, THUMB_PX) ?? null)
-      : null,
+    thumbnails && media ? (peekThumbnail(path, grid.thumbRequest) ?? null) : null,
   );
   useEffect(() => {
-    if (!thumbnails || !thumbCapable(entry.category)) return;
-    return requestThumbnail(path, THUMB_PX, setThumb);
-  }, [thumbnails, path, entry.category]);
+    if (!thumbnails || !media) return;
+    return requestThumbnail(path, grid.thumbRequest, setThumb);
+  }, [thumbnails, path, media, grid.thumbRequest]);
   return (
     <div
       className={`fw-cell${selected ? " is-selected" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-folder" : ""}${cut ? " is-cut" : ""}`}
-      style={{ width: GRID_CELL_W, height: GRID_CELL_H }}
+      style={{ width: grid.width, height: grid.height, fontSize: grid.fontSize }}
       data-fw-path={path}
       data-fw-kind={entry.kind}
+      data-fw-category={entry.category}
       role="option"
       aria-selected={selected}
       onPointerDown={(e) => onPointerDown(e, entry, index)}
       onDoubleClick={() => onDoubleClick(entry)}
       onContextMenu={(e) => onContextMenu(e, entry)}
     >
-      <span className="fw-cell-thumb" aria-hidden="true">
+      <span
+        className={`fw-cell-thumb is-${artKind}`}
+        aria-hidden="true"
+        style={{
+          width: artSize,
+          height: artSize,
+          borderRadius: grid.width >= 200 ? 8 : 6,
+        }}
+      >
         {thumb ? (
           <img src={thumb} alt="" draggable={false} loading="lazy" />
         ) : (
-          <Icon size={34} strokeWidth={1.4} style={{ color: toneVar(visual.tone) }} />
+          <Icon size={grid.icon} strokeWidth={1.4} style={{ color: toneVar(visual.tone) }} />
         )}
+        {thumb && entry.category === "video" ? (
+          <span className="fw-cell-play">
+            <Play size={12} fill="currentColor" aria-hidden="true" />
+          </span>
+        ) : null}
       </span>
-      <span className="fw-cell-name" title={entry.name}>
+      <span className="fw-cell-name" data-tip={entry.name} style={{ fontSize: grid.fontSize }}>
         {entry.name}
       </span>
       {isDropTarget && dropLabel ? (
@@ -358,11 +402,22 @@ export interface FileListProps {
   entries: FsEntry[];
   dirPath: string;
   viewMode: "list" | "grid";
+  /** 网格尺寸档；缺省按 medium（旧调用/旧持久化不沿用 104px 小卡片）。 */
+  gridSize?: GridSize;
+  /** 当前排序字段；列表表头据此显示升/降序箭头。 */
+  sortField?: SortField;
+  sortAsc?: boolean;
+  /** 点击表头：同一列再次点击切换升降序，由调用方决定排序与持久化。 */
+  onSortChange?: (field: SortField) => void;
   /**
    * 稳定会话标识（标签 tabId）。显式传入时滚动缓存按它归属；缺省时组件从最近的
    * `[data-fw-pane-id]` 窗格反查活动标签，再退回目录路径兜底。
    */
   sessionKey?: string;
+  /** 重启后的持久化滚动锚点；同会话缓存优先（用户刚滚过的位置更新）。 */
+  initialScroll?: PersistedScrollAnchor;
+  /** 滚动锚点变化（节流后）回调；用于写入标签会话并随布局持久化。 */
+  onScrollAnchorChange?: (anchor: PersistedScrollAnchor) => void;
   selectedPaths: ReadonlySet<string>;
   activePath: string | null;
   dropTargetPath: string | null;
@@ -401,7 +456,13 @@ export default function FileList({
   entries,
   dirPath,
   viewMode,
+  gridSize = DEFAULT_GRID_SIZE,
+  sortField = "name",
+  sortAsc = true,
+  onSortChange,
   sessionKey,
+  initialScroll,
+  onScrollAnchorChange,
   selectedPaths,
   activePath,
   dropTargetPath,
@@ -426,8 +487,15 @@ export default function FileList({
   const [geometryReady, setGeometryReady] = useState(false);
   /** 已恢复过位置的会话键：目录刷新重渲染时不重复回写滚动条，避免打断用户滚动。 */
   const restoredRef = useRef<string | null>(null);
+  const initialScrollRef = useRef<PersistedScrollAnchor | undefined>(initialScroll);
+  initialScrollRef.current = initialScroll;
+  const onScrollAnchorChangeRef = useRef(onScrollAnchorChange);
+  onScrollAnchorChangeRef.current = onScrollAnchorChange;
+  /** 同一标签内换目录：旧目录的会话锚点必须丢弃，不能拿来锚新目录。 */
+  const lastDirPathRef = useRef<string | null>(null);
   const { t, locale } = useLocale();
   const [dragState, setDragState] = useState(() => getFwDragState());
+  const grid = GRID_METRICS[gridSize];
 
   // ── 表头列宽拖拽（边界语义，2026-11-22 用户确认）──────────────────────
   // 手柄在列边界上：拖动只移动被抓住的那条分隔线，它左右两列互补增减
@@ -523,6 +591,12 @@ export default function FileList({
   // 表头列名与手柄文案：语言包本次被其他任务占用，暂以代码内双语映射承载（COLUMN_LABELS），待空闲后挪入 i18n。
   const zh = locale.startsWith("zh");
   const columnLabel = (col: "name" | "time" | "size" | "type") => (zh ? COLUMN_LABELS[col].zh : COLUMN_LABELS[col].en);
+  const sortColumns = [
+    { field: "name" as const, cls: "fw-row-name", label: columnLabel("name") },
+    { field: "modified" as const, cls: "fw-row-time", label: columnLabel("time") },
+    { field: "size" as const, cls: "fw-row-size", label: columnLabel("size") },
+    { field: "type" as const, cls: "fw-row-type", label: columnLabel("type") },
+  ];
   const colHandleText = RESIZABLE_BOUNDARIES.map((boundary) => {
     const pair: Record<ListBoundary, ["name" | "time" | "size" | "type", "time" | "size" | "type"]> = {
       "name-time": ["name", "time"],
@@ -570,8 +644,13 @@ export default function FileList({
       return;
     }
     const measure = () => {
-      const inner = el.clientWidth - BODY_PAD_X * 2 - 8;
-      const per = Math.max(2, Math.floor((inner + GRID_GAP) / (GRID_CELL_W + GRID_GAP)));
+      // clientWidth 已排除竖向滚动条；只再留 2px 边框/取整余量，避免多算一列导致横向溢出。
+      const inner = el.clientWidth - BODY_PAD_X * 2 - 2;
+      // jsdom/隐藏容器宽度为 0 时保留 2 列占位；真实可见后再由 ResizeObserver 按档位重算。
+      const per =
+        el.clientWidth > 0
+          ? Math.max(1, Math.floor((inner + grid.gap) / (grid.width + grid.gap)))
+          : 2;
       setCols(per);
       onGridColsChange?.(per);
       setGeometryReady(true);
@@ -580,11 +659,11 @@ export default function FileList({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [viewMode, onGridColsChange]);
+  }, [viewMode, onGridColsChange, grid.gap, grid.width]);
 
   const gridCols = Math.max(1, cols);
   const rowCount = viewMode === "list" ? entries.length : Math.ceil(entries.length / gridCols);
-  const rowH = viewMode === "list" ? LIST_ROW_H : GRID_CELL_H + GRID_GAP;
+  const rowH = viewMode === "list" ? LIST_ROW_H : grid.height + grid.gap;
   // 吸顶表头占去顶部 LIST_HEAD_H：可见行范围按「表头之下」的滚动偏移换算。
   const headOffset = viewMode === "list" ? LIST_HEAD_H : 0;
   const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset);
@@ -596,7 +675,19 @@ export default function FileList({
     if (!el) return;
     const key = resolveSessionKey(el, dirPath, sessionKey);
     activeSessions.add(key);
-    const saved = scrollCache.get(key);
+    // 同一标签换目录：旧目录的会话缓存不能用来锚新目录；持久化锚点同理已由 store 清空。
+    if (lastDirPathRef.current !== null && lastDirPathRef.current !== dirPath) {
+      scrollCache.delete(key);
+      restoredRef.current = null;
+    }
+    lastDirPathRef.current = dirPath;
+    const cached = scrollCache.get(key);
+    const initial = initialScrollRef.current;
+    const saved =
+      cached ??
+      (initial && initial.viewMode === viewMode
+        ? { ...initial, seq: 0 }
+        : undefined);
     if (saved && saved.viewMode === viewMode && saved.anchorName && entries.length) {
       if (restoredRef.current !== key && (viewMode === "list" || geometryReady)) {
         const index = findAnchorIndex(entries, saved.anchorName);
@@ -607,22 +698,39 @@ export default function FileList({
         restoredRef.current = key;
       }
     }
+    let pendingAnchor: PersistedScrollAnchor | null = null;
+    let reportTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushAnchor = () => {
+      if (reportTimer) {
+        clearTimeout(reportTimer);
+        reportTimer = null;
+      }
+      if (!pendingAnchor) return;
+      const anchor = pendingAnchor;
+      pendingAnchor = null;
+      onScrollAnchorChangeRef.current?.(anchor);
+    };
     const onScroll = () => {
       if (!entries.length) return;
       const visibleTop = Math.max(0, el.scrollTop - headOffset);
       const row = Math.floor(visibleTop / rowH);
       const index = viewMode === "list" ? row : row * gridCols;
       const anchor = entries[Math.min(Math.max(index, 0), entries.length - 1)];
-      rememberScroll(key, {
+      const next: PersistedScrollAnchor = {
         anchorName: anchor?.name ?? "",
         // 相对滚动容器顶部的绝对偏移：包含吸顶表头占位，恢复时无需再加 headOffset。
         anchorOffset: el.scrollTop - row * rowH,
         viewMode,
-      });
+      };
+      rememberScroll(key, next);
+      // 滚动期间不逐帧写 store：400ms 合并一次；卸载/重挂载前立即冲刷最后位置。
+      pendingAnchor = next;
+      if (!reportTimer) reportTimer = setTimeout(flushAnchor, 400);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
+      flushAnchor();
       activeSessions.delete(key);
     };
   }, [dirPath, viewMode, sessionKey, entries, rowCount, rowH, headOffset, gridCols, geometryReady]);
@@ -646,9 +754,9 @@ export default function FileList({
     viewMode: viewMode === "grid" ? "grid" : "list",
     rowHeight: rowH,
     gridCols: Math.max(1, colsRef.current),
-    gridCellWidth: GRID_CELL_W,
-    gridCellHeight: GRID_CELL_H,
-    gridGap: GRID_GAP,
+    gridCellWidth: grid.width,
+    gridCellHeight: grid.height,
+    gridGap: grid.gap,
     gridPaddingX: BODY_PAD_X + 4,
     bodyPaddingX: BODY_PAD_X,
     bodyWidth: Math.max(0, el.clientWidth),
@@ -914,7 +1022,11 @@ export default function FileList({
     }
     const slice = entries.slice(rowIndex * cols, rowIndex * cols + cols);
     return (
-      <div key={rowIndex} className="fw-grid-row" style={{ height: GRID_CELL_H, gap: GRID_GAP }}>
+      <div
+        key={rowIndex}
+        className="fw-grid-row"
+        style={{ height: grid.height, gap: grid.gap, marginBottom: grid.gap }}
+      >
         {slice.map((entry, i) => {
           const path = joinPath(dirPath, entry.name);
           return (
@@ -929,6 +1041,7 @@ export default function FileList({
               isDropTarget={dropTargetPath === path && entry.kind === "dir"}
               dropLabel={dropTargetPath === path ? dropLabel : undefined}
               thumbnails={thumbnails}
+              grid={grid}
               onPointerDown={onEntryPointerDown}
               onDoubleClick={onEntryActivate}
               onContextMenu={onEntryContextMenu}
@@ -954,18 +1067,46 @@ export default function FileList({
     <div
       className={`fw-body fw-${viewMode}${marqueeView ? " is-marquee-active" : ""}`}
       ref={containerRef}
-      role="listbox"
-      aria-multiselectable="true"
       style={colStyleVars}
       onPointerDown={handleBodyPointerDown}
       onContextMenu={onBodyContextMenu}
     >
       {viewMode === "list" && (
         <div className="fw-list-head">
-          <span className="fw-row-name" aria-hidden="true">{columnLabel("name")}</span>
-          <span className="fw-row-time" aria-hidden="true">{columnLabel("time")}</span>
-          <span className="fw-row-size" aria-hidden="true">{columnLabel("size")}</span>
-          <span className="fw-row-type" aria-hidden="true">{columnLabel("type")}</span>
+          {sortColumns.map(({ field, cls, label }) => {
+            const active = sortField === field;
+            const aria = active
+              ? t("fw.sort.headerAria", {
+                  column: label,
+                  order: sortAsc ? t("fw.sort.asc") : t("fw.sort.desc"),
+                })
+              : t("fw.sort.byColumn", { column: label });
+            return (
+              <button
+                key={field}
+                type="button"
+                className={`fw-head-sort ${cls}${active ? " is-sorted" : ""}`}
+                aria-label={aria}
+                aria-pressed={active}
+                data-tip={aria}
+                onClick={() => onSortChange?.(field)}
+              >
+                <span className="fw-head-sort-label">{label}</span>
+                {/* 非当前排序列默认不画箭头；悬停时才出现低对比方向提示。 */}
+                {active ? (
+                  <span className="fw-head-sort-direction" data-direction={sortAsc ? "asc" : "desc"}>
+                    {sortAsc ? (
+                      <ArrowUp size={11} aria-hidden="true" />
+                    ) : (
+                      <ArrowDown size={11} aria-hidden="true" />
+                    )}
+                  </span>
+                ) : (
+                  <ArrowUp size={11} aria-hidden="true" className="fw-head-sort-hint" />
+                )}
+              </button>
+            );
+          })}
           {colHandleText.map(({ boundary, label, tip }) => (
             <div
               key={boundary}
@@ -987,12 +1128,16 @@ export default function FileList({
           ))}
         </div>
       )}
-      <div style={innerStyle}>
-        <div style={offsetStyle}>
-          {Array.from({ length: Math.max(0, end - start) }, (_, i) => renderRow(start + i))}
-          {children}
+      {/* 表头含可交互排序按钮，不能作为 listbox 子项；用 display:contents 保持绝对定位与滚动几何。 */}
+      <div role="listbox" aria-multiselectable="true" style={{ display: "contents" }}>
+        <div style={innerStyle}>
+          <div style={offsetStyle}>
+            {Array.from({ length: Math.max(0, end - start) }, (_, i) => renderRow(start + i))}
+          </div>
         </div>
       </div>
+      {/* 翻页按钮等附加内容不属于 listbox 选项，放在包装外；视觉位置仍在行之后。 */}
+      {children}
       {marqueeView && (
         <div
           className="fw-marquee"

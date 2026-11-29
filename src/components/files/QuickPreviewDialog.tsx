@@ -16,7 +16,7 @@ import { useLocale } from "../../hooks/useLocale";
 import { fsOpen, fsStat, type FsEntry } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { getDirState, subscribeDir, type DirState } from "../../lib/filesWorkspace/dirCache";
-import { joinPath } from "../../lib/filesWorkspace/pathUtils";
+import { joinPath, samePath } from "../../lib/filesWorkspace/pathUtils";
 import { revisionKey, revisionOf, type PreviewRevision } from "../../lib/filesWorkspace/previewRevision";
 import { useUiStore } from "../../store/useUiStore";
 import FileInfoHeader from "./preview/FileInfoHeader";
@@ -27,11 +27,19 @@ import { getPreviewKind } from "./preview/previewKind";
 export { createPreviewTokenTracker, type PreviewTokenTracker } from "./preview/mediaToken";
 
 export interface PreviewRequest {
+  /**
+   * 请求身份：由面板在用户每次发起预览时生成。
+   * 关闭后重新打开同一文件、或同版本重开，都必须得到新的 id——否则会复用上一次的浏览位置。
+   */
+  requestId: string;
   paneId: string;
   path: string;
   dir: string;
   entries: FsEntry[];
 }
+
+/** 目录窗格派发的事件载荷：请求身份由唯一容器（面板）生成，窗格不自行编造。 */
+export type PreviewRequestDetail = Omit<PreviewRequest, "requestId">;
 
 interface Props {
   request: PreviewRequest | null;
@@ -51,12 +59,14 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
   const { t } = useLocale();
   const showToast = useUiStore((state) => state.showToast);
   /**
-   * 导航索引与请求身份绑定：请求变化后**首次渲染**就用新请求的目标文件，
+   * 导航索引与**请求身份**绑定：请求变化后**首次渲染**就用新请求的目标文件，
    * 不再先读旧 index 再靠 effect 修正（否则会短暂挂载错误文件）。
+   * 身份来自 `request.requestId`（每次用户发起预览都唯一），因此关闭后重开
+   * 同一文件也不会复用上一次的浏览位置。
    */
-  const [nav, setNav] = useState<{ key: string; index: number }>({ key: "", index: 0 });
+  const [nav, setNav] = useState<{ requestId: string; index: number }>({ requestId: "", index: 0 });
   /** 目录事件带来的最新条目，只用于检测版本变化，不自动替换当前内容。 */
-  const [live, setLive] = useState<{ listing: FsEntry[]; fetchedAt: number } | null>(null);
+  const [live, setLive] = useState<{ dir: string; listing: FsEntry[]; fetchedAt: number } | null>(null);
   /** 用户在弹窗内显式刷新后采用的版本（按小写路径索引）。 */
   const [overrides, setOverrides] = useState<Record<string, PreviewRevision>>({});
   const [refreshing, setRefreshing] = useState(false);
@@ -68,24 +78,15 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
     () => (request ? request.entries.filter((entry) => entry.kind !== "dir") : []),
     [request],
   );
-  const requestKey = request
-    ? (() => {
-        const targetEntry = request.entries.find((entry) => joinPath(request.dir, entry.name) === request.path);
-        return [
-          request.paneId,
-          request.dir,
-          request.path,
-          request.entries.length,
-          targetEntry?.size ?? "-",
-          targetEntry?.modifiedMs ?? "-",
-        ].join("\u0000");
-      })()
-    : "";
+  const requestId = request?.requestId ?? "";
   const foundIndex = request ? files.findIndex((entry) => joinPath(request.dir, entry.name) === request.path) : -1;
-  const index = nav.key === requestKey ? Math.min(Math.max(nav.index, 0), Math.max(files.length - 1, 0)) : Math.max(foundIndex, 0);
+  const maxIndex = Math.max(files.length - 1, 0);
+  const index =
+    nav.requestId === requestId && requestId
+      ? Math.min(Math.max(nav.index, 0), maxIndex)
+      : Math.max(foundIndex, 0);
   const selectIndex = (next: number) => {
-    const clamped = Math.min(Math.max(next, 0), Math.max(files.length - 1, 0));
-    setNav({ key: requestKey, index: clamped });
+    setNav({ requestId, index: Math.min(Math.max(next, 0), maxIndex) });
   };
 
   const current = files[index] ?? null;
@@ -95,16 +96,23 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
   // 订阅当前目录：目录事件/刷新只更新「最新条目」，用于版本提示；不自动重载内容。
   useEffect(() => {
     if (!request?.dir) return;
+    const dir = request.dir;
     let alive = true;
+    /**
+     * 目录身份是 listing 的一部分：换目录后即使旧订阅晚到一条同名文件事件，
+     * 也不能用它判断新目录文件的版本（`samePath` 比对后再决定替换还是保留）。
+     */
     const accept = (state: DirState) => {
       if (!alive || !state.listing) return;
       const listing = state.listing;
       const fetchedAt = state.fetchedAt;
-      setLive((prev) => (!prev || fetchedAt >= prev.fetchedAt ? { listing, fetchedAt } : prev));
+      setLive((prev) =>
+        prev && samePath(prev.dir, dir) && fetchedAt < prev.fetchedAt ? prev : { dir, listing, fetchedAt },
+      );
     };
-    const unsubscribers = [subscribeDir(request.dir, false, accept), subscribeDir(request.dir, true, accept)];
+    const unsubscribers = [subscribeDir(dir, false, accept), subscribeDir(dir, true, accept)];
     for (const hidden of [false, true]) {
-      const state = getDirState(request.dir, hidden);
+      const state = getDirState(dir, hidden);
       if (state.listing) accept(state);
     }
     return () => {
@@ -117,13 +125,15 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
   useEffect(() => {
     setOverrides({});
     setLive(null);
-  }, [requestKey]);
+  }, [requestId]);
 
   const baseRevision = current && request ? revisionOf(currentPath, current) : null;
   const override = current ? overrides[currentPath.toLowerCase()] : undefined;
   const effectiveRevision = override ?? baseRevision;
-  const liveEntry = current
-    ? live?.listing.find((entry) => entry.name.toLowerCase() === current.name.toLowerCase()) ?? null
+  /** 只有「同一目录」的 listing 才参与版本判定，避免上个目录的同名文件误报已修改。 */
+  const liveListing = request && live && samePath(live.dir, request.dir) ? live.listing : null;
+  const liveEntry = current && liveListing
+    ? liveListing.find((entry) => entry.name.toLowerCase() === current.name.toLowerCase()) ?? null
     : null;
   /**
    * 版本语义：弹窗打开期间内容保持稳定；检测到同路径新版本时只提示，

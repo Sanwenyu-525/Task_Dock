@@ -34,9 +34,9 @@ describe("applyBoundaryDrag：time-size 边界", () => {
     const left = applyBoundaryDrag(1300, atMin, "time-size", -50);
     expect(left.applied).toBe(-(DEFAULT_COL_WIDTHS.time - MIN_COL_WIDTHS.time));
     expect(left.widths).toEqual({ time: MIN_COL_WIDTHS.time, size: MIN_COL_WIDTHS.size + 46 });
-    // 大小列钳到下限时位移被截断。
-    const mid = applyBoundaryDrag(1300, {}, "time-size", -100);
-    expect(mid.applied).toBe(-(DEFAULT_COL_WIDTHS.size - MIN_COL_WIDTHS.size));
+    // 大小列钳到下限时位移被截断：向右拖到大小列最小宽，日期列随之变宽。
+    const mid = applyBoundaryDrag(1300, {}, "time-size", 100);
+    expect(mid.applied).toBe(DEFAULT_COL_WIDTHS.size - MIN_COL_WIDTHS.size);
     expect(mid.widths).toEqual({ time: DEFAULT_COL_WIDTHS.time + 28, size: MIN_COL_WIDTHS.size });
   });
 

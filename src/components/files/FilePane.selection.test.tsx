@@ -83,7 +83,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function renderPane(): Promise<void> {
+async function renderPane(options?: { inspector?: boolean }): Promise<void> {
   render(
     <FilePane
       paneId="pane-1"
@@ -93,9 +93,22 @@ async function renderPane(): Promise<void> {
       layoutEditMode={false}
       projectRoot={null}
       onHoverZone={() => {}}
+      renderInspector={options?.inspector ? () => <div data-testid="stub-inspector" /> : undefined}
     />,
   );
   await waitFor(() => expect(screen.getByText("file-00.txt")).toBeTruthy());
+}
+
+function clickRow(name: string, ctrlKey = false): void {
+  const row = screen.getByText(name).closest<HTMLElement>("[data-fw-path]")!;
+  fireEvent.pointerDown(row, {
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+    pointerId: 1,
+    ctrlKey,
+  });
+  fireEvent.pointerUp(window, { pointerId: 1 });
 }
 
 function selectionPaths(): string[] {
@@ -117,7 +130,11 @@ describe("FilePane 键盘焦点与选择", () => {
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await waitFor(() => expect(selectionPaths()).toEqual([`${DIR}\\file-01.txt`]));
 
-    const activeRow = screen.getByText("file-01.txt").closest("[data-fw-path]")!;
+    // 底部摘要也显示名称，取真正的列表行。
+    const activeRow = screen
+      .getAllByText("file-01.txt")
+      .find((node) => node.closest("[data-fw-path]"))!
+      .closest("[data-fw-path]")!;
     fireEvent.keyDown(window, { key: "ArrowDown", ctrlKey: true });
     await waitFor(() => expect(selectionPaths()).toEqual([`${DIR}\\file-01.txt`]));
     const focusedRow = screen.getByText("file-02.txt").closest("[data-fw-path]")!;
@@ -160,22 +177,68 @@ describe("FilePane 键盘焦点与选择", () => {
     await waitFor(() => expect(bridgeMocks.fsOpen).toHaveBeenCalledWith(`${DIR}\\file-01.txt`));
   });
 
-  it("无选中不渲染操作条；选中后操作条出现（悬浮层，不挤压列表）", async () => {
+  it("无选中不渲染操作条；选中后操作条是 pane-body 与 footer 之间的真实布局行", async () => {
     await renderPane();
     expect(document.querySelector(".fw-selection-bar")).toBeNull();
 
-    fireEvent.pointerDown(screen.getByText("file-00.txt").closest("[data-fw-path]")!, {
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-      pointerId: 1,
-    });
-    fireEvent.pointerUp(window, { pointerId: 1 });
+    clickRow("file-00.txt");
     await waitFor(() => expect(selectionPaths()).toHaveLength(1));
 
     const bar = document.querySelector<HTMLElement>(".fw-selection-bar");
+    const body = document.querySelector<HTMLElement>(".fw-pane-body");
+    const footer = document.querySelector<HTMLElement>(".fw-pane-footer");
     expect(bar).toBeTruthy();
+    expect(body?.nextElementSibling).toBe(bar);
+    expect(bar?.nextElementSibling).toBe(footer);
     expect(bar!.querySelector("button")).toBeTruthy();
+  });
+
+  it("单选 + 检查器开启：操作条不重复检查器的打开/定位/复制路径", async () => {
+    await renderPane({ inspector: true });
+    clickRow("file-00.txt");
+    await waitFor(() => expect(selectionPaths()).toHaveLength(1));
+
+    const bar = document.querySelector<HTMLElement>(".fw-selection-bar")!;
+    expect(bar.querySelector(".fw-selection-count")?.textContent).toContain("fw.status.selected");
+    for (const action of ["open", "preview", "reveal", "copyPath", "toShelf"]) {
+      expect(bar.querySelector(`button[aria-label="fw.action.${action}"]`)).toBeNull();
+    }
+    expect(bar.querySelector('button[aria-label="fw.action.more"]')).toBeTruthy();
+    expect(bar.querySelector('button[aria-label="fw.action.clearSelection"]')).toBeTruthy();
+    // 检查器已由外层渲染，操作条不能把列表再挤出第二套同功能入口。
+    expect(bar.querySelector('[data-testid="stub-inspector"]')).toBeNull();
+    expect(screen.getByTestId("stub-inspector")).toBeTruthy();
+  });
+
+  it("单选 + 检查器关闭：操作条提供打开/预览/定位/复制路径/加入暂存架", async () => {
+    await renderPane();
+    clickRow("file-00.txt");
+    await waitFor(() => expect(selectionPaths()).toHaveLength(1));
+
+    const bar = document.querySelector<HTMLElement>(".fw-selection-bar")!;
+    for (const action of ["open", "preview", "reveal", "copyPath", "toShelf", "more"]) {
+      expect(bar.querySelector(`button[aria-label="fw.action.${action}"]`)).toBeTruthy();
+    }
+  });
+
+  it("多选：操作条展示已有实现的批量动作，不混入单文件打开类操作", async () => {
+    await renderPane();
+    clickRow("file-00.txt");
+    clickRow("file-01.txt", true);
+    await waitFor(() => expect(selectionPaths()).toHaveLength(2));
+
+    const bar = document.querySelector<HTMLElement>(".fw-selection-bar")!;
+    for (const action of ["copy", "cut", "delete", "batchRename", "toShelf", "more"]) {
+      expect(bar.querySelector(`button[aria-label="fw.action.${action}"]`)).toBeTruthy();
+    }
+    for (const action of ["open", "preview", "reveal"]) {
+      expect(bar.querySelector(`button[aria-label="fw.action.${action}"]`)).toBeNull();
+    }
+    // 单窗格没有可靠的跨窗格目标，不渲染“移动到”。
+    expect(bar.querySelector('button[aria-label="fw.action.moveTo"]')).toBeNull();
+    // 数量只在操作条出现一次；底部摘要保留文件/目录与大小，不重复“已选 N 项”。
+    expect(document.querySelector(".fw-details-summary .fw-details-name")).toBeNull();
+    expect(document.querySelector(".fw-details-summary")?.textContent).toContain("fw.details.breakdown");
   });
 
   it("输入框内方向键不被文件选择消费", async () => {
@@ -432,8 +495,8 @@ describe("剪切状态（FW-FILE-004）", () => {
     await waitFor(() =>
       expect(screen.getByText("file-01.txt").closest("[data-fw-path]")!.className).toContain("is-cut"),
     );
-    const gridBtn = screen.getByLabelText("fw.pane.gridView");
-    fireEvent.click(gridBtn);
+    const gridSwitch = screen.getByLabelText("fw.pane.gridView");
+    fireEvent.click(gridSwitch);
     // 网格卡片复用同一 data-fw-path 命中（fw-cell.is-cut）。
     await waitFor(() =>
       expect(screen.getByText("file-01.txt").closest("[data-fw-path]")!.className).toContain("is-cut"),
@@ -442,6 +505,52 @@ describe("剪切状态（FW-FILE-004）", () => {
     await waitFor(() =>
       expect(screen.getByText("file-01.txt").closest("[data-fw-path]")!.className).toContain("is-cut"),
     );
+  });
+
+  it("列表/网格直接切换；网格密度独立菜单提供小/中/大三档", async () => {
+    await renderPane();
+    const listSwitch = screen.getByLabelText("fw.pane.listView");
+    const gridSwitch = screen.getByLabelText("fw.pane.gridView");
+    expect(listSwitch.getAttribute("aria-pressed")).toBe("true");
+    expect(gridSwitch.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(gridSwitch);
+    await waitFor(() => {
+      const cell = document.querySelector<HTMLElement>(".fw-cell");
+      expect(cell?.style.width).toBe("144px");
+      expect(cell?.style.height).toBe("140px");
+    });
+    expect(gridSwitch.getAttribute("aria-pressed")).toBe("true");
+    expect(listSwitch.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(screen.getByLabelText("fw.pane.gridDensity"));
+    expect(await screen.findByText("fw.pane.viewGridSmall")).toBeTruthy();
+    expect(screen.getByText("fw.pane.viewGridMedium")).toBeTruthy();
+    expect(screen.getByText("fw.pane.viewGridLarge")).toBeTruthy();
+    fireEvent.click(screen.getByText("fw.pane.viewGridLarge"));
+    await waitFor(() => {
+      const cell = document.querySelector<HTMLElement>(".fw-cell");
+      expect(cell?.style.width).toBe("208px");
+      expect(cell?.style.height).toBe("196px");
+    });
+    const tab = useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0];
+    expect(tab.viewMode).toBe("grid");
+    expect(tab.gridSize).toBe("large");
+  });
+
+  it("列表表头一键排序：名称升序再次点击切换为降序", async () => {
+    await renderPane();
+    const firstRowName = () =>
+      document.querySelector(".fw-row .fw-row-name")?.textContent?.trim();
+    expect(firstRowName()).toBe("file-00.txt");
+
+    const nameHead = document.querySelector<HTMLElement>(".fw-list-head .fw-row-name")!;
+    expect(nameHead.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(nameHead);
+    await waitFor(() => expect(firstRowName()).toBe("file-09.txt"));
+    const tab = useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0];
+    expect(tab.sortField).toBe("name");
+    expect(tab.sortAsc).toBe(false);
   });
 
   it("空白菜单：无剪贴板时粘贴禁用；剪切后出现「取消剪切」入口并可一键清空", async () => {

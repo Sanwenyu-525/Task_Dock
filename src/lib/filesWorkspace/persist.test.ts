@@ -85,6 +85,40 @@ describe("normalizePersisted", () => {
     expect(out.states["project:p1"]?.colWidths).toBeUndefined();
   });
 
+  it("滚动锚点只保留合法视图/有限偏移；损坏字段丢弃", () => {
+    const tree = validTree();
+    const paneId = paneIdsOf(tree)[0];
+    const raw = {
+      version: FILE_WORKSPACE_VERSION,
+      states: {
+        global: {
+          tree,
+          panes: [{
+            paneId,
+            tabs: [{
+              tabId: "t1",
+              path: "D:\\work",
+              scroll: { anchorName: "a.txt", anchorOffset: 12.5, viewMode: "list" },
+            }, {
+              tabId: "t2",
+              path: "D:\\junk",
+              scroll: { anchorName: "b.txt", anchorOffset: "x", viewMode: "tiles" },
+            }],
+            activeTabId: "t1",
+          }],
+          activePaneId: paneId,
+        },
+      },
+    };
+    const out = normalizePersisted(raw);
+    expect(out.states.global?.panes[0].tabs[0].scroll).toEqual({
+      anchorName: "a.txt",
+      anchorOffset: 12.5,
+      viewMode: "list",
+    });
+    expect(out.states.global?.panes[0].tabs[1].scroll).toBeUndefined();
+  });
+
   it("窗格不在树中时丢弃该窗格数据（保留窗格空态由恢复侧补）", () => {
     const raw = {
       version: FILE_WORKSPACE_VERSION,
@@ -150,6 +184,7 @@ describe("normalizePersisted：会话字段与 tabId 唯一性", () => {
               history: ["D:\\work", "D:\\work\\sub"],
               historyIndex: 1,
               viewMode: "grid",
+              gridSize: "large",
               sortField: "modified",
               sortAsc: false,
               search: "报表",
@@ -170,6 +205,7 @@ describe("normalizePersisted：会话字段与 tabId 唯一性", () => {
       history: ["D:\\work", "D:\\work\\sub"],
       historyIndex: 1,
       viewMode: "grid",
+      gridSize: "large",
       sortField: "modified",
       sortAsc: false,
       search: "报表",
@@ -211,6 +247,7 @@ describe("normalizePersisted：会话字段与 tabId 唯一性", () => {
               history: ["D:\\x", "D:\\x\\y"],
               historyIndex: 99,
               viewMode: "bogus",
+              gridSize: "huge",
               sortField: "bogus",
               filter: "bogus",
               sortAsc: "yes",
@@ -224,6 +261,7 @@ describe("normalizePersisted：会话字段与 tabId 唯一性", () => {
     const tab = out.states.global?.panes[0].tabs[0]!;
     expect(tab.historyIndex).toBe(1);
     expect(tab.viewMode).toBeUndefined();
+    expect(tab.gridSize).toBeUndefined();
     expect(tab.sortField).toBeUndefined();
     expect(tab.filter).toBeUndefined();
     expect(tab.sortAsc).toBeUndefined();

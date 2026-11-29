@@ -38,9 +38,17 @@
 | `BLOCKED` | 环境/外部依赖阻塞，单列原因 |
 | `N/A` | 该层不适用（如纯元数据功能无需原生窗口） |
 
+### 1.2 与唯一台账的对齐（2026-11-27 Phase 0）
+
+- 本矩阵现在覆盖唯一台账 `docs/features/files-workspace.md` 的全部 **51 个 Feature ID**（补齐了
+  `FW-PREVIEW-002/003/004/005` 四行）。ID 集合对齐，不等于状态对齐：台账记实现阶段
+  （`TESTING/PARTIAL/PLANNED`），本矩阵记验收结论（`NOT EXECUTED/PARTIAL/PASS` 等）。
+- 状态**以台账为准**，本矩阵只记录证据与结论；两边不一致时先改台账，再改这里。
+- 历史轮次的 `PASS` 不继承：任何 `PASS` 必须绑定当时的 commit / buildId。
+
 ---
 
-## 2. 全量验收矩阵（47 项，一个都不能漏）
+## 2. 全量验收矩阵（51 项，一个都不能漏）
 
 > 「UI/API/自动化」列描述**当前代码是否存在入口/契约/测试文件**；
 > 「原生」列描述是否已有原生证据；「当前状态」是验收结论。
@@ -86,6 +94,10 @@
 | FW-FILTER-002 | 筛选预设 | 无 | 无 | 无 | 未实现 | NOT IMPLEMENTED |
 | FW-INFO-001 | 文件详细信息 | 部分（多选摘要已实现；侧边详情面板无） | 部分 | 有（r8 摘要走查通过；Rust 单测未执行） | 未验证 | PARTIAL（r8：访问时间/属性/多选摘要 mock 通过；属性对话框夹具崩溃已定位，R9 修复；原生对照未执行） |
 | FW-PREVIEW-001 | 文件预览 | 部分（无 PDF/Office） | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
+| FW-PREVIEW-002 | 目录内嵌文件检查器 | 有（始终内联，无浮层） | 有 | 有（`FilePane.inspector`、`FilesWorkspacePanel.inspectorPanes`、`FilesWorkspacePanel.previewPane`） | 有（R14.2.2 Dev 原生 19/19 含第 15–19 项；2026-11-28 移除浮层后新增响应式 Dev 取证） | PARTIAL（Dev 原生通过；无 Release buildId，见 §18） |
+| FW-PREVIEW-003 | Markdown 阅读/源码双模式 | 有 | 有 | 有（`markdownParse`、`FileTextPreview`） | 未验证 | PARTIAL（自动化存在；原生未逐项执行） |
+| FW-PREVIEW-004 | 文件内搜索 | 有 | 有 | 有（`textSearch`、`FileTextPreview`） | 未验证 | PARTIAL（自动化存在；原生未逐项执行） |
+| FW-PREVIEW-005 | CSV/TSV 表格与 JSON 树形视图 | 有 | 有 | 有（`csvParse`、`jsonTree`、`FileTextPreview`） | 未验证 | PARTIAL（自动化存在；原生未逐项执行） |
 
 ### 2.4 系统、压缩、工作区与项目
 
@@ -133,16 +145,18 @@
 |---|---|
 | `PASS` | **0** |
 | `FAIL` | **0** |
-| `PARTIAL`（r8 已部分验收） | **8** |
+| `PARTIAL` | **12** |
 | `NOT EXECUTED` | **28** |
 | `NOT IMPLEMENTED` | **11** |
 | `BLOCKED` | **0** |
-| 合计 | **47** |
+| 合计 | **51** |
 
-> 8 个 `PARTIAL`：FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
-> FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002（证据见 §3.2 r8 记录）。
+> 12 个 `PARTIAL`：r8 的 8 项（FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
+> FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002，证据见 §3.2），加上 Phase 0 补齐的 4 项预览
+> （FW-PREVIEW-002 有 R14.2.2 Dev 原生证据；FW-PREVIEW-003/004/005 只有自动化用例）。
 > `PARTIAL` ≠ 通过：上述各项的 Rust 单测、正式构建与原生验收均未闭环，不得标 PASS。
 > 28 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项；r6/r7 历史结论只用于风险提示。
+> 11 个 `NOT IMPLEMENTED` 对应台账的 `PLANNED`。
 > （Phase 1 基线统计为 0 PARTIAL / 36 NOT EXECUTED / 11 NOT IMPLEMENTED，见 §9 变更记录。）
 
 ### 3.0 PARTIAL 项明细（r8 证据映射）
@@ -196,7 +210,7 @@
   正式 `task verify → ready → snapshot` 链路需等下一次未混入的交付提交才能干净执行。
 
 本轮结论：**部分通过**（A 通道通过，B 通道 mock 范围内通过，C 通道部分执行，Rust 与正式构建阻塞）；
-47 项 Feature 仍为 **0 PASS**。
+当时登记的 47 项 Feature 全部 **0 PASS**（现矩阵已补齐到 51 项，见 §1.2）。
 
 ### 3.3 R9 缺陷修复验收记录（r9，2026-11-19）
 
@@ -281,7 +295,7 @@ r9 修复范围（对应 §3.2 的 r8 发现）：
 
 ---
 
-## 7. 最终报告必填项（所有 47 个 ID）
+## 7. 最终报告必填项（所有 51 个 ID）
 
 1. 任务范围、构建 ID、commit、快照、`dirty`、运行环境。
 2. 逐 Feature 结论：UI / API / 测试 / 原生 / 状态；未实现写 `NOT IMPLEMENTED`。
@@ -308,6 +322,7 @@ r9 修复范围（对应 §3.2 的 r8 发现）：
 | 2026-11-18（r8 更正） | 更正统计口径：已实现 36 项（非 35）、未实现 11 项（非 12）；全部已实现项在正式构建层面 NOT EXECUTED |
 | 2026-11-18（r9 校准） | 按 r8 证据把 8 项（FW-NAV-001/002、FW-FILE-004、FW-INFO-001、FW-SYS-001、FW-OPS-003、FW-SEARCH-001/002）从 NOT EXECUTED 更正为 PARTIAL；统计 0 PASS / 8 PARTIAL / 28 NOT EXECUTED / 11 NOT IMPLEMENTED；Phase 1 基线、Phase 2 批次 1 实现进度（§3.1）、r8 验收记录（§3.2）三个阶段明确区分 |
 | 2026-11-19（R10 方案） | 登记 §10 R10 验收方案（场景 A–E + 报告要求），FW-LAYOUT-001 扩展标签会话模型；本轮未执行任何测试/构建/原生验收，不产生 PASS |
+| 2026-11-27（Phase 0 对齐） | 矩阵从 47 行补齐到 **51 行**，新增 FW-PREVIEW-002（有 R14.2.2 Dev 原生证据）、FW-PREVIEW-003/004/005（仅自动化）；统计改为 0 PASS / 12 PARTIAL / 28 NOT EXECUTED / 11 NOT IMPLEMENTED / 合计 51；新增 §1.2 与台账的状态口径说明。本轮未执行任何测试，不产生 PASS，也不改写历史行 |
 
 ## 10. R10 验收方案（2026-11-19，未执行）
 
@@ -766,3 +781,401 @@ Windows 原生视觉/DPI 走查与一次干净的 `npm run build` 之前，不�
   150%/200% DPI、多显示器、滚动帧率、默认程序不可用 toast 未在原生复测；`FW-PREVIEW-001～005`
   保持 `TESTING`。快速预览采用「打开期间内容稳定 + 变化提示 + 显式刷新」，未实现目录事件自动换内容，
   避免播放器/PDF Worker 抖动；用户需接受该版本语义。
+
+## 17. R14.2.1 生命周期、请求身份与检查器多窗格（Dev 原生验收，2026-11-26）
+
+- 通道：**Dev 功能验收**，真实 debug `task-dock.exe` + 原生 WebView2；不推进 Release 状态机、不生成
+  `buildId`；本轮全部改动未提交、未推送（用户要求先完成独立验收）。
+- 脚本：`node scripts/acceptance-files-r14-1.mjs`（本轮扩展为 **19 项**：原 1~14 回归 + 15~19 新增）。
+- 环境：二进制 `src-tauri\target\debug\task-dock.exe`（mtime `2026-11-26T11:27:47Z`，
+  SHA256 `5234A2653A4002C52D1A64F9CA52FC71FF961033AD46906632B661737009A464`）；Vite 由脚本自启在
+  **1421**（该二进制的内嵌 devUrl 为 1421，与 `tauri.conf.json` 当前 1420 不一致，脚本按启动日志里的
+  实际端口回退，见 §17.3）；隔离 `TASK_DOCK_DATA_DIR` 与 `WEBVIEW2_USER_DATA_FOLDER`；CDP 18021。
+- 证据目录：`tmp/acceptance/files-workspace/round14-2-1/run-20261126-200554/`
+  （`summary.md`、`acceptance.log`、`gui.log`、`vite.log`、`screenshots/` 18 张）。
+
+### 17.1 新增用例（多窗格与尺寸）
+
+| # | 场景 | 结论 | 实测证据 |
+|---|---|---|---|
+| 15 | 单窗格内联 + 720px 硬上限 | 通过 | 窗口 1400×820 CSS px（dpr 1.25），窗格实测 **1173px**，检查器 **内联** `is-overlay=false`、宽 **720**（传入持久化 800 被上限钳制）、resizer=1、实例/标签/面板各 1 |
+| 16 | 双窗格：活动窗格切换 + 旧媒体释放 | 通过 | 1600×900，两窗格各 528px；左窗格音频检查器 `host=0`、`audio=1`；切到右窗格后 `active=1`、`host=1`、检查器 1、标签 1、面板 1、`audio=0`，右侧正文为 `VERSION=5`；**左窗格音频 token：切换前可加载，切换后 404（media-error-4）** |
+| 17 | 四宫格：依次激活 4 个窗格 | 通过 | 1600×960；逐步 `{i,a,h,n}` = `{0,0,0,1} {1,1,1,1} {2,2,2,1} {3,3,3,1}`——活动序号、检查器宿主序号、实例数三项同步，任意时刻只有一个检查器 |
+| 18 | 窄窗格退回浮层（380 上限） | 通过 | 1200×760、ratio 0.2 → 左窗格 214px；先选文件再 `Alt+P` 打开检查器：`is-overlay=true`、宽 **184**（=窗格宽，≤380）、resizer=0 |
+| 19 | 窗口尺寸变化（内联 ↔ 浮层） | 通过 | 单窗格 + `detailOpen=false`：1400 窗口 → 窗格 1173、内联、宽 360；缩到 820 → 窗格 593、**浮层 380**；恢复 1400 → 内联、宽仍 360（持久化值未被浮层改写） |
+
+回归 1~13 与 14 全部通过（`PASS 19 / FAIL 0`）：工作区列出夹具、V1/V2/V2b/V3 版本刷新、页面切走释放与
+切回重列、弹窗与检查器互斥、Tab 键盘导航、弹窗版本提示与显式刷新、音频/视频真实播放后切页暂停并释放
+token；运行期 `pageerror=0`、非预期 `console.error=0`（另有 4 条 token 探针**预期** 404）。
+
+### 17.2 脚本侧修正（不是产品缺陷，但影响可复现性）
+
+| 现象 | 根因 | 处理 |
+|---|---|---|
+| 首跑 `run-20261126-193126` 卡在「主窗口页面」 | 二进制的**编译期内嵌 devUrl** 是 `localhost:1421`，`tauri.conf.json` 现为 1420；1420 上有别的实例，1421 没人听 → Rust 预检失败弹窗退出 | 增加 `FW_VITE_PORT`；首启失败时从 `gui.log` 的「开发服务器预检失败: <url>」解析真实端口，按该端口重启一次 Vite 并重连 |
+| `waitFor 超时（Vite 1421）` | Vite 在 Windows 上只监听 `::1`，原探测固定 `127.0.0.1` | `portOpen` 双栈（先 IPv4 再 `::1`）；`isAppUrl` 由硬编码 `/1420/` 改为按已服务端口集合匹配 |
+| 逐用例 `seedTree` 写入后被上一用例的节流持久化盖掉（表现为「种子没生效、仍是上一用例的 1 个窗格」） | 页面卸载/挂载期间的 debounce 写回与脚本 `update_settings` 竞争 | `seedTree` 改成「先重载让旧页面停写 → 写种子 → 回读校验（窗格数与 `detailOpen`，不符重写一次）→ 再重载」 |
+| 双/四窗格点击行被浮层检查器拦截（`fw-preview-pane` 盖住列表） | 浮层在窄窗格里覆盖整块窗格，属产品既有交互（真实用户也点不到被覆盖的行） | 脚本改点行名左侧 `position:{x:24,y:9}`；窄窗格用例改「先选文件、再 `Alt+P` 开检查器」的真实顺序 |
+
+### 17.3 结论与仍未验证
+
+- 结论：**R14.2.1（P2-01 播放失败释放 token、P2-02 请求身份、P2-03 play Promise 竞态、P2-04 检查器多窗格、
+  `live` 目录身份）Dev 原生验收 19/19 通过**。
+- 仍未验证（保持 `TESTING`，不得据此标 `PASS`）：
+  - 浮层检查器在窄窗格里「点击外部/选中即关闭」的期望行为未定义（当前需 `Alt+P` 或工具栏切换），
+    属体验项（P3），本轮不改交互；
+  - 150%/200% DPI、多显示器、真实滚动帧率、系统媒体键/设备占用导致的播放中断；
+  - 本轮未构建候选包或正式 `buildId`（用户要求先独立验收，且未提交），现有候选包不含本节代码；
+  - `src-tauri\target\debug\task-dock.exe` 由并行 Agent 构建（本轮只做前端与测试改动，Rust 无修改），
+    二进制与 HEAD 的对应关系以 `git status` 为准：本轮未提交任何改动。
+
+## 18. R14.2.2 错误分类收尾与来源指纹（Dev 原生验收，2026-11-26）
+
+- 通道：**Dev 功能验收**；真实 debug `task-dock.exe` + 原生 WebView2；不推进 Release 状态机、不生成
+  `buildId`；本轮改动**未提交、未推送**。
+- 命令：`FW_ROUND=round14-2-2 FW_VITE_PORT=1420 node scripts/acceptance-files-r14-1.mjs`
+  （A 额外设 `FW_TYPECHECK=1`，用于产出独立 `typecheck.log`）。
+- 环境：二进制 `src-tauri\target\debug\task-dock.exe`（mtime `2026-11-26T13:30:44Z`，SHA256
+  `FAD9E88AB886D588407353940173EB0AE4743272DF5382351F6D821F77343E5B`，由并行 Agent 构建，本轮 Rust 无改动）；
+  该二进制内嵌 devUrl 已变为 **1420**，因此复用已在运行的 Vite 1420（脚本不启动、不关闭），
+  **Vite 实际地址由吸附页面 URL 记录为 `http://localhost:1420/`**；CDP 18021；隔离
+  `TASK_DOCK_DATA_DIR` 与 `WEBVIEW2_USER_DATA_FOLDER`。
+
+本轮共跑三次，全部保留、逐次说明（**不把成功那次当唯一结果，也不把环境失败记成代码通过**）：
+
+| 轮次 | 证据目录 | 退出码 | 结果 | 说明 |
+|---|---|---|---|---|
+| A | `run-20261126-213543/` | 0 | **PASS 19 / FAIL 0** | 带 `FW_TYPECHECK=1`，`typecheck exit=0`；18 张截图 |
+| B | `run-20261126-221035/` | 1 | 18/19：第 19 项「窗口尺寸变化」宽态窗格实测 865（期望 ≈1173），检查器仍是浮层 | 窗口未真正到 1400×820；同脚本随后复跑 C 即通过 → 判为窗口管理与并行实例抢占导致的**环境抖动**，不记作代码缺陷 |
+| C | `run-20261126-221313/` | 0 | **PASS 19 / FAIL 0** | 复跑；18 张截图；`typecheck` 未设变量，summary 明写「未执行」 |
+| D | `run-20261126-222938/` | 1 | 18/19：第 15 项「单窗格内联 + 720px 上限」窗格实测 **973**（期望 ≈1173）、检查器 633 | 窗口 `getWindowBounds` 已到 1400×820，但 WebView2 视口尚未重排就取了几何 → **脚本判定时机问题**，据此加固 |
+| E | `run-20261126-223246/` | 0 | **PASS 19 / FAIL 0** | 加固后复跑；第 15 项窗格 1173、检查器 720；第 19 项 `宽Win` 记录 1400×820；HEAD 起止均为 `6656f51` |
+
+A 之后脚本只改过两处纯文本（汇总标题字符串与文件头注释），随后均已回退；由于没有保留 A 时的脚本副本，
+无法用哈希证明两者等同，因此「脚本通过 19/19」以最新一轮 **E** 为依据，typecheck 证据取自 A。
+
+D 的失败暴露了 `resizeWindow` 的真实缺陷：`Browser.getWindowBounds` 只反映原生窗口，WebView2 的视口重排
+滞后于窗口尺寸变化，原实现一命中尺寸就立刻返回，几何探针读到的是上一轮布局（973 = 1200 宽时的窗格）。
+加固后 `resizeWindow` 追加「等视口重排」：记录调整前 `clientWidth/Height`，尺寸命中后轮询到该值发生变化
+且连续两次一致（最多 3s），再返回实测值；仍保留最多 3 次重设、超时返回 `ok:false` 而不伪造通过。
+B/D 两次失败均**不改判为代码缺陷**，但也不再归为「无法归因的环境抖动」——D 已定位到脚本时机并修复。
+
+条目与 R14.2.1 §17.1 相同（1~14 回归 + 15~19 多窗格/尺寸），本轮每次都是全量重跑，没有沿用上一轮结论。
+第 18 项窄窗格浮层实测 `is-overlay=true`、宽 **184**（窗格 214）、`resizer=0`。
+
+### 18.1 P3-02 来源指纹（本轮新增）
+
+以 **E（最后加固后的脚本）** 的 `provenance.json` 为准；C/A 单列对照，差异原因是并行 Agent 持续提交与写盘。
+
+| 字段 | E（`run-20261126-223246`） | C（`run-20261126-221313`） | A（`run-20261126-213543`） |
+|---|---|---|---|
+| Git HEAD | `6656f51f41c3aaec931df5d40bbc434b817ae2ba` | 同左 | `5bbab9bebeded02d946b93370cc34627cec8d9a5` |
+| HEAD 起止 | 起 = 止 = `6656f51`，`headChanged=false`（「运行期间 HEAD 未变化」） | 未记录（该能力在本轮风险处置阶段才加入） | 未记录 |
+| 工作区脏状态 | `dirty`，71 项（逐条 `git-status.txt`） | `dirty`，38 项 | `dirty`，61 项 |
+| HEAD↔工作区差异 SHA256 | `30079248A7FF012B6ABDF48538535F9B443A37CA97DCCDAFA2D827E789E88E6E`（未跟踪 46 个） | `E8049541DDBDF5AA775C3C3AA69B7E1F1FEB8DFD2DA7ACC4245489B38B88B77F`（未跟踪 42 个） | `510336038B66575E97BD511977A5FC5388C087528E188E4D090F01F9627D94A2`（未跟踪 66 个） |
+| 二进制 SHA256 | `FAD9E88A…343E5B` | 同左 | 同左 |
+| Vite 实际地址 | `http://localhost:1420/`（取自吸附页面 URL） | 同左 | 同左 |
+| 测试时间 | `2026-11-26T14:32:46Z` → `2026-11-26T14:34:43Z` | `2026-11-26T14:13:13Z` → `2026-11-26T14:15:35Z` | `2026-11-26T13:35:43Z` → `2026-11-26T13:38:45Z` |
+| 测试结果 | PASS 19 / FAIL 0 | PASS 19 / FAIL 0 | PASS 19 / FAIL 0 |
+| typecheck | 未执行（未设 `FW_TYPECHECK=1`） | 未执行（同左） | 独立 `typecheck.log`，`typecheck exit=0` |
+
+E 与 C 之间脚本已改动（`resizeWindow` 视口等待 + HEAD 起止监控），因此**不能拿 C 的指纹或结论冒充 E**；
+两轮 HEAD 相同但脏状态不同（71 vs 38），差异指纹也因此不同。E 使用的脚本 SHA256 为
+`D98B4CEF3ECB2349D81F80BB05F0BE25F149E80D218FDA683F126423DB1C0462`；本轮改动涉及的各文件最终指纹见
+`tmp/acceptance/files-workspace/round14-2-2/source-fingerprints-risk.txt`（源码与文档一并记录）。
+
+差异指纹算法固定为
+`sha256('HEAD-DIFF' + 'git diff HEAD --binary' + 每个未跟踪文件的 'UNTRACKED <path> <sha256>')`，
+所以 HEAD 不同、未跟踪文件不同时指纹必然不同——这正是「不许拿旧指纹冒充本轮」的原因。
+
+实现要点（`scripts/acceptance-files-r14-1.mjs`）：
+
+- 新增 `collectGitProvenance()`：`git rev-parse HEAD`、`git status --porcelain` → `git-status.txt`、
+  `git diff HEAD --binary` + 未跟踪文件逐个哈希 → 差异 SHA256；**git 不可用或命令失败时只写
+  「未记录（原因）」，不填推测值**。
+- 新增 `collectProvenance()`：二进制 SHA256/mtime（dev 与 release 都记录，不再只在 RELEASE 输出）、
+  Vite 实际地址（`startGuiOnce` 吸附到页面时记录 `page.url()`）、开始/结束时间、PASS/FAIL 计数；
+  `summary.md` 增「来源指纹」段，同时落机器可读 `provenance.json`。
+- 新增 `runTypecheckLog()`：`FW_TYPECHECK=1` 才执行，独立 `typecheck.log` 记录 started/exit/finished；
+  默认不跑，**保持脚本原有耗时与行为**（不设置该变量时 summary 明写「未执行」）。
+- 脚本命名：汇总标题仍是既有的「R14.2.1 文件预览缺陷收敛 · Dev 桌面验收」，本轮未改标题文案，
+  轮次只由 `FW_ROUND` 决定证据目录；本节内容以 `summary.md` 的实际字段为准，不看标题里的轮次号。
+
+### 18.2 P3-03 窄窗格浮层历史记录（2026-11-26；2026-11-28 已移除浮层）
+
+探测脚本：`tmp/acceptance/files-workspace/round14-2-2/probe/probe-overlay.mjs`，报告
+`overlay-report.json` + `screenshots/01~11*.png`（真实指针事件，1200×760 CSS px，dpr 1.25，ratio 0.2）。
+
+| 观察项 | 实测 |
+|---|---|
+| 浮层覆盖范围 | 左窗格 216×568；浮层 `position:absolute`、贴右、上下贴满，宽 `min(380, 86%)` = **184px（≈85% 窗格宽）**，高 **425px（≈75% 窗格高）**，`z-index:6`；左侧只剩 **31px** 未被覆盖 |
+| 关闭入口 | 头部关闭按钮（`fw.inspector.close`）、工具栏「文件检查器」（`.fw-preview-toggle`）、`Alt+P` 三者改同一状态；工具栏 `aria-pressed` 与开关同步（开=true / 关=false）。实测三种入口都生效 |
+| `Alt+P` 与工具栏一致性 | `Alt+P` 打开 → `aria-pressed=true`；工具栏再点 → 关闭、`aria-pressed=false`；头部关闭按钮 → 关闭。无第二个「只关不恢复焦点」的分支 |
+| 打开期间能否切换选择 | **可以，但仅限未覆盖区**：点行中心（覆盖区）命中浮层内容，选择不改变；点左侧 31px 窄条能选中下面一行，浮层内容随之更新为新文件；点另一个窗格会切换活动窗格，浮层跟到新活动窗格（仍是 1 个实例） |
+| 是否需要点击外部关闭 | **当前不实现**：点浮层外部（另一窗格正文/行）会照常作用于下面的列表并改变选择，浮层不关闭；`Escape` 也不关闭浮层，只清空选择（检查器退回「未选择文件」空态） |
+| 结论 | 本轮只记录，不改布局与交互。若要加「点击外部关闭」，必须先解决「外部点击是否仍改变选择」的冲突，属交互决策，需先确认方案 |
+
+### 18.3 `NotAllowedError` 分支的原生端到端取证（注入式）
+
+系统级 `NotAllowedError` 在本应用**无法稳定构造**：原生窗口创建后文档即 `hasBeenActive=true`（未发生任何
+用户交互），即使加 `--autoplay-policy=document-user-activation-required`，`play()` 也不会被策略拒绝。
+因此改为「原生页面 + 注入 rejection」：在真实 WebView2 页面里覆写 `HTMLMediaElement.prototype.play`，
+按 `window.__fwPlayMode` 分别 reject `NotAllowedError`/`EncodingError`/`Error`，验证组件真实的三档分支、
+真实 Alert 文案、真实 token 释放与重试。
+
+探测脚本 `tmp/.../round14-2-2/probe/probe-play-blocked3.mjs`，报告 `blocked-play3-report.json`，
+截图 `screenshots/25-blocked3-ready.png`、`26-blocked3-{NotAllowedError,EncodingError,generic}.png`。
+
+| 场景 | 渲染文案（实测） | 音频元素 | token 前 → 后 | 重试 |
+|---|---|---|---|---|
+| `NotAllowedError` | 预览失败：播放被系统或浏览器策略阻止；请再次点击播放，或检查系统声音输出与应用权限。 | 已卸载（`audioPresent=false`） | `ok=true` → `media-error-4` | 重新取得 token（`retryToken.ok=true`） |
+| `EncodingError` | 预览失败：媒体格式不受支持或解码失败；可用默认程序打开。 | 同上 | 同上 | 同上 |
+| 普通 `Error` | 预览失败：媒体播放失败，请重试；如仍失败可用默认程序打开。 | 同上 | 同上 | 同上 |
+
+`summary={"total":3,"passed":3,"retryReacquiredToken":true}`；三例均出现 `role=alert` 与重试按钮。
+**证据级别说明**：这是「真实组件 + 真实 WebView2 + 真实 DOM 事件」的端到端验证，但 rejection 由探针注入，
+不等于系统策略真实拒绝，故只证明「分类→文案→释放→重试」链路成立，不替系统级复现。
+
+前两条探针保留为反例：v1（真实点击后等 6.5s 再用程序化 click）失败——音频已播完自然 `paused`，`isActive` 仍为 true；
+v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——`FilePane` 的监听器要求目标已在
+`selectedPaths` 里（`FilePane.tsx:1184-1186`），事件被丢弃。两条都记录在 `probe/` 对应 report 里。
+
+### 18.4 结论与仍未验证
+
+- 结论：**R14.2.2（音频 `play()` 三档错误分类 + 证据指纹 + 文档口径统一）Dev 原生验收 19/19 通过
+  （以 E 为准）**；`typecheck` exit 0（A 的独立 `typecheck.log`）；前端单测 47 文件 / 521 通过
+  （见 `docs/testing/files-workspace.md §19`）。
+- 仍未验证（不得据此标 `PASS`）：
+  - **系统策略真实拒绝**未复现（见 §18.3 的环境事实）；现有证据是注入式端到端 + 单测构造 `DOMException`。
+  - 视频侧仍用单一「播放失败」文案（`fw.preview.playbackFailed`），本轮未做三档分类。
+  - 窄窗格浮层是否要「点击外部关闭」尚未决策（现状已取证，见 §18.2），本轮未改交互。
+  - 150%/200% DPI、多显示器跨屏、真实滚动帧率未走查。
+  - 未构建候选包或正式 `buildId`（用户明确本轮不提交、不推送、不出 Release）；现有候选包不含本节代码。
+
+### 18.5 移除检查器浮层（2026-11-28，Dev）
+
+- 范围：`FW-PREVIEW-002` 的检查器展示模式；用户要求「预览面板不要浮层」。
+- 修改：删除 `FilePreviewPane.overlay` / `.fw-preview-pane.is-overlay` / `previewPaneOverlay` 与
+  900px 阈值；始终渲染内联右列和 8px 拖拽条，`.fw-pane-body` 不再为浮层保留 `position:relative`。
+- 验证：`npm run typecheck` exit 0；预览相关 4 个测试文件 **40 passed**（删除旧「抽屉不渲染拖拽条」用例）；
+  原生 viewport 1222×827、双窗格 558px、检查器 280px 内联，工具栏同步修正，见
+  `docs/testing/files-workspace.md §21.5` 与 `tmp/acceptance/files-workspace/inline-preview-20261128/`。
+- 结论：Dev 功能证据；没有 Release `buildId`。§18.2 的窄窗浮层记录保留为历史，不再是当前行为。
+
+### 18.6 文件底栏计数与摘要合并（2026-11-28，Dev）
+
+- 范围：`FW-INFO-001` 常驻摘要的底栏布局；用户要求把摘要移到「107 项」右侧以节省纵向空间。
+- 修改：`FilePane` 新增 `.fw-pane-footer`，计数在左、`DetailsSummary` 紧随右侧；两条旧边框合并为一条，
+  底栏由约 46px 降到 **26px**。
+- 验证：CDP viewport 1018×827 / DPR 1.25；空态摘要起点 x=138（计数起点 x=96），选中态摘要区 806px，
+  5 文件 **44 passed**、`typecheck` exit 0。证据见 `docs/testing/files-workspace.md §21.6`。
+
+### 18.7 顶栏垃圾桶拖放回收站（2026-11-28，Dev）
+
+- 范围：文件工作区内部拖拽的新落点：把文件拖到顶栏垃圾桶，移入 Windows 回收站；不新增永久删除。
+- 修改：`FwDropZone` 增加 `trash`；`.fw-trash-drop` 作为顶栏 30×30 落点，拖拽时高亮，
+  ghost 文案「移入回收站 N 项」；松手走 `fsDeleteJobStart(paths,false,…)`，刷新父目录并显示
+  「已移入回收站」。同时移除固定工具栏的「保存为布局模板」与撤销/重做组，入口保留在更多菜单与布局抽屉；
+  「打开文件夹」「布局」在 `≤1240px` 只留图标，页名在 `≤760px` 视觉收起但保留读屏文本，工具栏压回单行。
+- 验证：最终版全量 `src/components/files` **52 文件 / 539 passed**（19:30，`vitest-files-all-final3.log`）；
+  本任务范围 `tsc -p tmp/tsconfig-trash.json` 最终 exit 0（`typecheck-trash-final3.log`）；全量 typecheck 被
+  并行 inbox 文件 `CaptureAttachmentStrip.tsx` 的 2 条错误阻断，本任务文件无报错。
+  原生 CDP 1200×760 / DPR 1.25：工具栏高 **48.8px**（原两行 84.8px，省 36px），动作组 **298.4px**，
+  垃圾桶 30×30 位于 `x=814.4,y=65.8`、未溢出；拖动 `drag-me-2.txt` 时 class `is-armed is-over`，
+  ghost「移入回收站 1 项」；松手后列表 2→1、Toast 成功。单行布局后再用 `drag-me-3.txt` 复测通过，
+  文件夹只剩 `keep-me.txt`。三份 fixture 均出现在 Windows 回收站（`permanent=false`）。
+- 结论：Dev 功能通过（垃圾桶拖放/回收站语义/工具栏单行压缩）；**不是 Release 验收**，
+  `FW-DRAG-001` 的正式状态仍受 Release `buildId` 约束。证据见 `docs/testing/files-workspace.md §21.7`。
+
+## 19. Phase 1A：12 个已实现 P0 的原生验收（Dev，2026-11-27）
+
+### 19.1 范围与依据
+
+- 范围：台账里 12 个 P0·`TESTING` 项——`FW-LAYOUT-001`、`FW-SELECT-001/002`、`FW-DRAG-001`、
+  `FW-FILE-001/002/003/004`、`FW-NAV-002`、`FW-OPS-003`、`FW-SEARCH-002`、`FW-PREVIEW-002`。
+- 方式：只做原生验收，**不改产品代码**；唯一代码改动是修正既有红测试
+  `src/lib/filesWorkspace/columnWidths.test.ts`（方向写反，见 §19.3）。
+- 脚本：`scripts/acceptance-files-phase1a.mjs`（新建，复用 R14.2.2 的 CDP/隔离/指纹基础设施，
+  增加 1k/5k/25k 数据集夹具与 11 个原生用例）。证据目录
+  `tmp/acceptance/files-workspace/phase1a/`，每轮 `run-<stamp>/` 含 `summary.md`、`provenance.json`、
+  `screenshots/`、`git-status.txt`、`acceptance.log`。
+- 结论口径：Dev 原生通过不等于 `PASS`——本轮无含当前代码的 Release `buildId`，矩阵状态不升 `PASS`。
+
+### 19.2 命令与真实结果（退出码取自进程）
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore*.ts --maxWorkers=2` | 0 | 73 文件 / 866 用例通过（首跑 865/1，修复方向写反的用例后转绿；日志 `phase1-baseline/vitest-files-baseline-2.log`） |
+| `npx vitest run src/lib/filesWorkspace/columnWidths.test.ts` | 0 | 11/11 通过（`vitest-columnWidths-fixed.log`） |
+| `$env:FW_ROUND="phase1a"; $env:FW_VITE_PORT="1420"; $env:FW_TYPECHECK="1"; node scripts/acceptance-files-phase1a.mjs` | 0（用例）/ typecheck 2 | **PASS 11 / FAIL 0**；原生 WebView2，视口 1200×760，DPR 1.25；证据 `phase1a/run-20261127-211803/` |
+| 同脚本第 10 轮（未开 typecheck） | 0 | PASS 11 / FAIL 0（`run-20261127-211617/`，用于比对稳定性） |
+
+来源指纹（`run-20261127-211803/provenance.json`）：
+
+- Git HEAD `2f2c36a7af86a5aa4ff30edc86879dbdfa906820`，运行期间 HEAD 未变化；工作区 dirty 65 项。
+- HEAD↔工作区差异 SHA256 `7DAEFD326D64D094C1EE426A61538E39373A6DC4A75A9324AB148ABFC062E2FC`，未跟踪 512。
+- 二进制 `src-tauri/target/debug/task-dock.exe`，SHA256 `D6DC540436CA85674F3643B872409078E69E6830E5842A996B0A87C4AD11AA6C`，
+  构建提交 `8ef9419`（应用页脚）；已用 `git diff 8ef9419 -- src-tauri/src/file_workspace commands/file_workspace.rs`
+  核对为**无差异**，本项后端行为与工作区一致。
+
+`typecheck` exit 2 的唯一报错来自并行任务的 `src/workbench/creative/game/GameContentDialog.test.tsx`
+（`GameBuild.itemExists` 可选性），不在文件工作区范围；本轮未改他人代码，故不计入 Phase 1A 结论，但作为
+仓库级红灯保留（`run-20261127-211803/typecheck.log`）。
+
+### 19.3 用例与 Feature 映射
+
+| 用例 | Feature | 关键断言（真实 DOM / 磁盘） |
+|---|---|---|
+| 20 两窗格布局 + 重启恢复 | `FW-LAYOUT-001` | 种子 2 窗格；reload 后两窗格仍在、活动窗格与 crumb 一致 |
+| 21 导航：进入/后退/前进/上一级 | `FW-NAV-002` | 进入 many-1000、后退回 fixtures、前进回 many-1000、上一级回 fixtures |
+| 22 选择：单选/Ctrl/Shift/全选 | `FW-SELECT-001` | 1 → 2 → 3 → 9，状态栏「已选 9 项」 |
+| 23 框选 | `FW-SELECT-002` | 拖拽中 `.fw-marquee` 存在，松开选中 9 项 |
+| 24 25k 目录首屏/虚拟化/分页提示 | 大数据基线（无 Feature ID） | 首屏 < 10s（实测 0.5s 级）、DOM 行 < 800（实测 24–27）、`.fw-status-loadMore` 存在、滚到底 `top>0` |
+| 25 复制/剪切粘贴 | `FW-FILE-001/002/003` | 复制后目标真实存在；Ctrl+X 行 `is-cut`；剪切粘贴后源消失、目标存在 |
+| 26 应用内拖拽跨窗格 | `FW-DRAG-001` | 拖拽中 `.fw-drop-center` 出现；松开后源消失、目标存在（同卷 move） |
+| 27 搜索条件 | `FW-SEARCH-002` | 文本搜索 10 行；类型筛选空态「没有匹配的文件」；恢复「全部」并清空后 ≥20 行 |
+| 28 内嵌检查器 | `FW-PREVIEW-002` | `#fw-preview-pane` 可见、正文含「第 1 行」、含「详细信息」；Alt+P 再按后不存在 |
+| 29 操作预演 | `FW-OPS-003` | 批量复制弹出预演（1000 项），取消后弹窗关闭且目标目录未新增 |
+| 30 剪贴板状态 | `FW-FILE-004` | `.fw-cut-banner` 文案含「已剪切」、行 `is-cut`；点「取消剪切」后横幅消失、剩余剪切行 0 |
+
+### 19.4 运行中发现的现状（只记录，未改码）
+
+1. **空目录左键不激活窗格**：空目录只渲染 `.fw-body-empty`（仅有 `onContextMenu`，`FilePane.tsx:2240`），
+   空白左键不会 `setActivePane`；用户点空目录再 `Ctrl+V` 会粘贴到上一个活动窗格（脚本第 6–9 轮实测）。
+   验收侧改用「空白右键 + Escape」激活，产品侧是否修需另立任务（P2 候选）。
+2. **纯文本没有筛选入口**：后端 `category_of` 把 `txt/md/log/rst` 归为 `text`，但筛选 chip 列表无 `text`
+   （`FilePane.tsx:2059`），选「文档」为 0 行；搜索条件无法只筛纯文本（P2 候选）。
+3. **`Ctrl+A` 全选整个目录缓存**：many-1000 里状态栏与操作预演都按 1000 项计，而当前页只渲染 24 行；
+   行为一致但与“全选可见项”的直觉不同，需产品确认口径（记录，不判缺陷）。
+4. **脚本侧修正（非产品缺陷）**：`fs_stat` 入参是 `paths: string[]` 且返回数组；Vite 首启需预热否则
+   reload 卡 30s；夹具会被拖拽/剪切真实搬走，条目数不足必须重建；空目录激活走右键。
+
+### 19.5 结论与仍未验证
+
+- 结论：**Phase 1A Dev 原生验收通过（11/11）**，12 个 P0·`TESTING` 均有可复核的原生证据；
+  矩阵状态保持 `TESTING`，不产生 `PASS`、不推进 Release 状态机。
+- 仍未验证：25k 未逐页点到 25000 项（手动「加载更多」，只验首屏/虚拟化/提示）；OLE 系统拖入与系统剪贴板
+  互通；DPI 150%/200%、多显示器、真实滚动帧率；Release `buildId`、安装包、升级/卸载、签名。
+- 未决：上述 §19.4 第 1/2/3 条是否立项；`workspace_folders` 与 `project_folders` 分表（Phase 1B 前置）。
+
+## 20. Phase 1B：W1 先行片段原生验收（Dev，2026-11-28）
+
+### 20.1 范围与命令
+
+脚本 `scripts/acceptance-files-phase1b.mjs`，真实 WebView2 + CDP，隔离数据目录与 WebView2 缓存；
+覆盖 W1 的 A（搜索输入即搜）、C（常驻摘要/属性）、D（目录注册表）以及项目目录最小 API 冒烟。
+
+| 命令 | 退出码 | 真实输出摘要 | 证据 |
+|---|---|---|---|
+| `node scripts/acceptance-files-phase1b.mjs`（首次） | 2 | `ENVIRONMENT BLOCKED：已有 task-dock 实例`，未进入用例 | `phase1b/run-20261127-233755/` |
+| 关闭实例后同命令 | 0 | **PASS 12 / FAIL 0**；HEAD `f2afe74`；二进制 SHA `D8404BD6…`；视口 1200×760，DPR 1.25；typecheck exit 0 | `phase1b/run-20261128-081907/` |
+
+### 20.2 用例与 Feature 映射
+
+| 用例 | Feature | 真实断言 |
+|---|---|---|
+| 1 工作区就绪 | 基础 | 等 `.fw-row` 渲染后目录行 9 条，含验收夹具 |
+| 2-3 单选摘要 + 属性 | `FW-INFO-001` | `.fw-details-summary` 含名称/类型/大小；属性对话框含完整路径与 Windows 属性 |
+| 4-5 多选摘要 | `FW-INFO-001` | Ctrl 点击两项后摘要「已选择 2 项 / 总计 25 B」；多选对话框 2 文件 / 0 文件夹 |
+| 6-7 目录预填/登记/打开 | `FW-WORKSPACE-001` | 预填路径完全相等；登记后原生命令列表 1 条、徽标「可用」；打开后弹窗关闭 |
+| 8 移除登记 | `FW-WORKSPACE-001` | 列表回到 0 条；夹具目录仍存在（不删磁盘） |
+| 9 项目目录命令 | `FW-PROJECT-001` 最小切片 | `project_folders_list` 返回 `[]`，命令已注册 |
+| 10 输入即搜 | `FW-SEARCH-003` | `alpha` → 80ms 后改 `gamma`，最终结果仅 `gamma-report.txt` |
+| 11-12 运行期/typecheck | 全局 | pageerror/console.error 0；`npx tsc --noEmit` exit 0 |
+
+### 20.3 脚本侧修正（非产品缺陷）
+
+- 用例 1 首跑在列表异步渲染前取行数为 0；改为先等 `.fw-row` 出现。
+- 用例 4 Shift+点击在真实 WebView2 未形成范围选择；改用 Ctrl+点击，成功得到 2 项。两者都是脚本交互方式问题，
+  不改业务代码。
+
+### 20.4 结论与仍未验证
+
+- 结论：**Phase 1B W1 先行片段 Dev 原生验收通过（12/12）**。`FW-INFO-001` 的常驻摘要/属性入口、
+  `FW-WORKSPACE-001` 的注册表首版、`FW-SEARCH-003` 的输入即搜已有原生证据。
+- 矩阵状态仍保持 `PARTIAL` / `TESTING` 现状，不升 `PASS`：无含当前代码的 Release `buildId`；
+  且 `FW-WORKSPACE-001` 的重命名/角色修改 UI、项目目录 UI，`FW-INFO-001` 的 Explorer 对照，
+  `FW-OPS-002` 的字节进度 UI 仍未覆盖。
+- 未覆盖：字节进度压力式复制、项目目录管理 UI、真实 Windows 属性页/系统打开弹窗、DPI 150%/200%、
+  多显示器；Dev 结论不推进 Release 状态机。
+
+### 20.5 W2 复跑（2026-11-28）
+
+- `run-20261128-101031`：并行 Agent 的 `target-w5b-isolated` 实例占用前台，脚本报告
+  `ENVIRONMENT BLOCKED：已有 task-dock 实例`，未进入用例。
+- `run-20261128-103006`：实例退出后复跑，业务用例 1–11 全部通过；第 11 项滚动持久化在
+  reload 前后均为 `scrollTop=420`、首行 `scroll-0003.txt`；运行期 `pageerror/console.error` 为 0。
+  全量 `tsc` 因并行任务的 `development.test.tsx`、`GitRiskPanel.tsx`、`ProjectWorkspacePanel.tsx`
+  报错，脚本整体 `PASS 12 / FAIL 1`。
+- `run-20261128-105953`：最终复跑 **PASS 15 / FAIL 0**，typecheck exit 0；HEAD `e7e9001`，
+  调试二进制 SHA256 `0735A0F972C49BC9AF5A105A2D81F34D893056165BE707420326D8C34F2CA631`，
+  视口 1200×760 DPR 1.25。500 个 1 MiB 文件复制任务暂停在 `done=1`，700ms 后仍 `paused/1`，
+  继续后 `completed`；含不存在路径的复制任务得到 `partial` 与失败项报告，重试生成新 `jobId`
+  的新任务，旧任务保持终态；滚动 reload 前后 `scrollTop=420` 且首行一致。
+- 此前 `run-20261128-104539` / `run-20261128-105053` 的业务 1–13 也全通过，但全量 `tsc` 在运行窗口
+  命中并行任务 `BuildTracePanel.tsx` / `AgentsPanel.tsx` 未使用变量，曾出现 `FAIL 1`；并行编辑停止后
+  单独 `npx tsc --noEmit` 与最终 105953 均 exit 0。
+- 本批调试二进制包含 `fs_job_retry`，但无 Release `buildId`；105953 当时不覆盖字节速度/ETA
+  视觉细节与 Windows 系统动作，系统动作由 120743 与 160742 单独取证。
+- `run-20261128-120743` 是系统动作首次原生取证：用例 14 属性页 `invoke ok`、
+  `hwnd=922542` 并完成截图/关闭；用例 16/17 资源管理器定位与 Windows Terminal
+  通过；用例 15 打开方式未取得窗口，另有全量 `tsc` 失败，整体 `PASS 16 / FAIL 3`。
+- `run-20261128-124259` 曾达到 **PASS 19 / FAIL 0**，但该结论早于打开方式最终改造；后续复跑出现
+  属性页截图与打开方式窗口交替失败，不能作为最新代码的稳定结论。
+- **证据更正（2026-11-28）**：`run-20261128-140252`、`run-20261128-140502` 的
+  `PASS 19 / FAIL 0` 对「打开方式」无效。其 `15-open-with-native.png` 只有 1447 字节、
+  159×27，是离屏 `Open With Dummy Window Class For Interim Dialog` 的「选取应用」标题条；
+  真实选择器当时并未显示。`win32-window-probe.ps1 list` 只收录标题非空或 class 恰为
+  `Open With` 的窗口，而真实对话框标题为空、且本机 `EnumWindows` 有时枚举不到它，导致
+  验收把 dummy 当成了通过证据。这两次的属性页/资源管理器/终端结论仍有效，打开方式条目作废。
+- 最终实现改为官方 `SHOpenWithDialog`：`OPENASINFO` 使用 UTF-16 路径，
+  flags `OAIF_ALLOW_REGISTRATION | OAIF_EXEC`；命令先返回 IPC，约 800ms 后投递主线程，
+  owner 优先取当前进程前台窗口，系统模态循环阻塞到对话框关闭。探针同步修正：显式补入
+  前台 `class="Open With"` 窗口，验收按 class + 尺寸（≥300×300）+ 截图判定。
+  在二进制 SHA256 `EA591D748116F8172894FCCDDC82A50EB9AB5ED7667F9439EC52EFFDED5ABC4E`
+  （HEAD `7b81e9a`）上，`run-20261128-160742` **PASS 19 / FAIL 0**，typecheck exit 0：
+  属性页 `#32770`、打开方式真实 `class="Open With"`、无标题、448×624（`hwnd=9111480`，
+  截图 149212 字节，非 dummy）、资源管理器 `CabinetWClass` 且选中目标项、
+  Windows Terminal `CASCADIA_HOSTING_WINDOW_CLASS`；四项均 `closeSent=true/gone=true`。
+  这是当前代码唯一有效的打开方式原生证据；仍无 Release `buildId`，不推进 Release 状态机。
+
+### 20.6 网格三档 / 视图下拉 / 表头排序 Dev 验收（2026-11-28）
+
+- 结论：**Dev 功能验收部分通过**；无 Release `buildId`，不调用 snapshot/build/accept，不推进正式状态机。
+- 范围：文件工作区列表/网格视图、视图模式下拉、列表表头点击排序；数据目录
+  `tmp/debug/viewgrid2`，Vite 1421，CDP 9334，debug 二进制构建于 `6ddb57d`（工作区未提交）。
+- 通过项：
+  - 视图下拉四项可见且带说明；选「网格·小/中/大」后卡片实测 104×116 / 144×160 / 208×232，
+    行槽同高；1200×760、DPR 1.25、检查器内联 280px 下，317px 网格列数为 2/2/1，无横向溢出。
+  - 列表表头 4 个排序按钮；名称列默认 `aria-pressed=true` 且高亮；点「修改日期」首行为最新
+    19:48 `viewgrid-list-default.png`，箭头向下；再点同列切升序，首行为 18:50 `trash-after-drop.png`。
+  - 列表模式不再显示工具栏独立排序 chevron；网格模式保留。表头已移出 `role=listbox`。
+  - 定向 6 文件 121 passed；文件工作区全集 81 文件 880 passed；`npx tsc --noEmit` exit 0。
+- 未验证/风险：只测一个 1200×760 窗口；320/400px 未跑；跨 `gridSize` 重启滚动锚点未做像素级验证；
+  三档缩略图内存峰值未测；无 Release 安装包/升级/签名验收。
+- 证据：`final-1200-view-menu.png`、`final-1200-grid-small.png`、`final-1200-grid-medium.png`、
+  `final-1200-grid-large.png`、`final-1200-sort-modified.png`、`final-1200-sort-modified-asc.png`、
+  `viewgrid-final-metrics.txt`、`vitest-viewgrid-targeted-final.log`、`vitest-files-viewgrid-full-final2.log`、
+  `typecheck-viewgrid-final2.log`，均在 `tmp/acceptance/files-workspace/inline-preview-20261128/`。
+
+## 21. 文件工作区 P0 功能正确性整改验收（Dev，2026-11-28）
+
+- 结论：**Dev 功能验收未执行，ENVIRONMENT BLOCKED**；无 Release `buildId`，未调用 snapshot/build/accept，
+  不推进正式状态机，也不以 jsdom/浏览器结果冒充 Win32 原生证据。
+- 阻塞事实：共享工作树已有一个其他 Agent 启动的 `task-dock.exe`（PID 101952，启动 20:28:33），
+  数据目录 `tmp/debug/novel-delete-safety`，WebView2 CDP 9241，Vite 1421。该进程属于其他任务；
+  `tauri-plugin-single-instance` 按应用 identifier 建立同名 mutex，本轮无法在不终止他人进程的前提下启动
+  独立的 Dev 实例。按项目规则不终止、不复用、不操作他人数据目录，因此原生真实文件系统用例未执行。
+- 已在组件/单元层取得证据（详见测试文档 §22）：
+  - 文件工作区前端全集 **82 文件 / 890 passed**；
+  - Panel 删除/Ctrl+A/预演门禁 **33 passed**；FilePane 删除 **3 passed**；
+  - Rust `fsops` **67 passed**、`file_workspace` **115 passed / 1 ignored**。
+- 未验证/不得宣称通过：
+  - Windows 原生真实文件系统的回收站删除、永久删除、拖入垃圾桶取消与部分完成；
+  - `C:\`、UNC 与大目录多页 Ctrl+A 的真实 IPC 路径；
+  - 320/400/527/620/900/1200 及左右双窗格的原生窗口布局、检查器底部高度与 DPI/多显示器；
+  - 原生任务暂停/继续/取消的真实后端竞争与 IPC 异常展示。
+- 解除阻塞条件：其他 Agent 的 Dev 实例退出后，使用独立数据目录
+  `tmp/debug/files-p0/` 与独立 CDP 端口启动本轮 debug 二进制，再按测试文档 §22.2 逐项补原生截图与日志。
+- 本轮证据目录：`tmp/acceptance/files-workspace/p0-fix-20261128/`；现场进程信息与工作树状态只记录元数据，
+  不复制他人数据或日志。

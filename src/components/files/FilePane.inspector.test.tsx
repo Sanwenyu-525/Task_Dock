@@ -131,6 +131,17 @@ describe("目录内嵌检查器", () => {
     expect(body.children[0].classList.contains("fw-pane-content")).toBe(true);
   });
 
+  it("底栏计数在左，文件摘要紧随右侧", () => {
+    hydrateSinglePane();
+    const { container } = renderPane();
+
+    const footer = container.querySelector(".fw-pane-footer") as HTMLElement;
+    expect(footer.children).toHaveLength(2);
+    expect(footer.children[0].classList.contains("fw-pane-status")).toBe(true);
+    expect(footer.children[0].querySelector(".fw-status-count")).toBeTruthy();
+    expect(footer.children[1].classList.contains("fw-details-summary")).toBe(true);
+  });
+
   it("主体宽度经 ResizeObserver 上报给插槽（内联钳制依据）", () => {
     hydrateSinglePane();
     const { container } = renderPane((width) => (
@@ -153,5 +164,33 @@ describe("目录内嵌检查器", () => {
 
     const slot = body.querySelector('[data-testid="inspector-slot"]') as HTMLElement;
     expect(slot.getAttribute("data-width")).toBe("1180");
+  });
+
+  it("320/400/527px 窄窗格切到 is-inspector-stacked，620px 保持并排", () => {
+    hydrateSinglePane();
+    const { container } = renderPane((width) => (
+      <aside data-testid="inspector-slot" data-width={width} />
+    ));
+    const body = container.querySelector(".fw-pane-body") as HTMLElement;
+    let width = 320;
+    Object.defineProperty(body, "getBoundingClientRect", {
+      value: () => ({ width, height: 640, top: 0, left: 0, right: width, bottom: 640, x: 0, y: 0 }),
+      configurable: true,
+    });
+    const measure = () => {
+      act(() => {
+        for (const callback of observerCallbacks) {
+          callback([{ target: body }] as unknown as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      });
+    };
+    for (const narrow of [320, 400, 527]) {
+      width = narrow;
+      measure();
+      expect(body.classList.contains("is-inspector-stacked")).toBe(true);
+    }
+    width = 620;
+    measure();
+    expect(body.classList.contains("is-inspector-stacked")).toBe(false);
   });
 });

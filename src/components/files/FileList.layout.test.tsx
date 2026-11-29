@@ -77,6 +77,81 @@ describe("FileList 列表表头", () => {
     expect(container.querySelector(".fw-list-head")).toBeNull();
   });
 
+  it("只有当前排序列显示真实方向箭头；其他列仅在悬停时出现低对比提示", () => {
+    const onSortChange = vi.fn();
+    const { container } = render(
+      <FileList
+        {...baseProps}
+        entries={many}
+        dirPath="D:\\a-list"
+        viewMode="list"
+        sortField="modified"
+        sortAsc={false}
+        onSortChange={onSortChange}
+      />,
+    );
+    const head = container.querySelector(".fw-list-head");
+    const nameHead = head?.querySelector<HTMLButtonElement>(".fw-row-name");
+    const timeHead = head?.querySelector<HTMLButtonElement>(".fw-row-time");
+    // 当前排序列：真实向下箭头容器 + is-sorted。
+    expect(timeHead?.getAttribute("aria-pressed")).toBe("true");
+    expect(timeHead?.querySelector(".fw-head-sort-direction")).toBeTruthy();
+    expect(timeHead?.className).toContain("is-sorted");
+    // 非当前列：只有带 hint 类的提示图标，没有方向容器，也不标记 aria-pressed。
+    expect(nameHead?.getAttribute("aria-pressed")).toBe("false");
+    expect(nameHead?.querySelector(".fw-head-sort-direction")).toBeNull();
+    expect(nameHead?.querySelector(".fw-head-sort-hint")).toBeTruthy();
+    fireEvent.click(nameHead!);
+    expect(onSortChange).toHaveBeenCalledWith("name");
+    fireEvent.click(timeHead!);
+    expect(onSortChange).toHaveBeenCalledWith("modified");
+  });
+
+  it("网格小/中/大三档使用不同卡片尺寸，普通文档只占小图标容器", () => {
+    const { container, rerender } = render(
+      <FileList {...baseProps} entries={many} dirPath="D:\\a-list" viewMode="grid" gridSize="small" />,
+    );
+    const cell = () => container.querySelector<HTMLElement>(".fw-cell")!;
+    expect(cell().style.width).toBe("104px");
+    expect(cell().style.height).toBe("110px");
+
+    rerender(
+      <FileList {...baseProps} entries={many} dirPath="D:\\a-list" viewMode="grid" gridSize="medium" />,
+    );
+    expect(cell().style.width).toBe("144px");
+    expect(cell().style.height).toBe("140px");
+
+    rerender(
+      <FileList {...baseProps} entries={many} dirPath="D:\\a-list" viewMode="grid" gridSize="large" />,
+    );
+    expect(cell().style.width).toBe("208px");
+    expect(cell().style.height).toBe("196px");
+  });
+
+  it("网格卡片按类型分型：文档/文件夹用 docThumb，图片/视频仍用缩略图主体", () => {
+    const mixed: FsEntry[] = [
+      entry("readme.md", 0),
+      { ...entry("folder", 1), kind: "dir", ext: "", category: "folder" },
+      { ...entry("photo.png", 2), ext: "png", category: "image" },
+      { ...entry("clip.mp4", 3), ext: "mp4", category: "video" },
+    ];
+    const { container } = render(
+      <FileList {...baseProps} entries={mixed} dirPath="D:\\a-mixed" viewMode="grid" gridSize="medium" />,
+    );
+    const cells = Array.from(container.querySelectorAll<HTMLElement>(".fw-cell"));
+    const art = (i: number) => cells[i].querySelector<HTMLElement>(".fw-cell-thumb")!;
+    expect(art(0).className).toContain("is-document");
+    expect(art(0).style.width).toBe("76px");
+    expect(art(1).className).toContain("is-folder");
+    expect(art(1).style.width).toBe("76px");
+    expect(art(2).className).toContain("is-media");
+    expect(art(2).style.width).toBe("88px");
+    expect(art(3).className).toContain("is-media");
+    expect(art(3).style.width).toBe("88px");
+    // 卡片名称走全局 data-tip（不是浏览器原生 title），悬停可看完整文件名。
+    expect(cells[0].querySelector(".fw-cell-name")?.getAttribute("data-tip")).toBe("readme.md");
+  });
+
   it("超长文件名不撑破行，title 属性保留完整文件名", () => {
     const longName = "a-very-long-contiguous-filename-without-spaces-" + "x".repeat(60) + ".txt";
     render(
@@ -171,9 +246,12 @@ describe("表头与文件行共用列定义", () => {
     );
     const body = container.querySelector<HTMLElement>(".fw-body")!;
     const head = body.querySelector<HTMLElement>(".fw-list-head")!;
-    // 表头是滚动容器第一个子元素；虚拟化内层紧随其后（无独立 class，用兄弟关系定位）。
-    const inner = head.nextElementSibling as HTMLElement | null;
+    // 表头含排序按钮，必须留在 listbox 之外；虚拟化内层包在 display:contents 的 listbox 中。
+    const listbox = head.nextElementSibling as HTMLElement | null;
+    const inner = listbox?.firstElementChild as HTMLElement | null;
     expect(head).toBeTruthy();
+    expect(listbox?.getAttribute("role")).toBe("listbox");
+    expect(listbox?.contains(head)).toBe(false);
     expect(inner).toBeTruthy();
     expect(head.compareDocumentPosition(inner!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(body.firstElementChild).toBe(head);
@@ -275,5 +353,41 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     // hi（日期列自身下限 72），分隔线停在钳制点（与 Windows 一致）。
     fireEvent.keyDown(container.querySelector<HTMLElement>(".fw-col-handle--time")!, { key: "ArrowRight" });
     expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ time: 72, size: 68 });
+  });
+});
+
+describe("网格名称换行与非活动列排序提示 CSS 契约", () => {
+  function ruleBlock(selector: string): string {
+    const start = css.indexOf(`\n${selector}`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const open = css.indexOf("{", start);
+    const end = css.indexOf("}", open);
+    return css.slice(open + 1, end);
+  }
+
+  it("网格名称最多两行，中文/英文正常换行，连续字符才任意断行", () => {
+    const nameRule = ruleBlock(".fw-cell-name {");
+    expect(nameRule).toContain("-webkit-line-clamp: 2");
+    expect(nameRule).toContain("word-break: normal");
+    expect(nameRule).toContain("overflow-wrap: anywhere");
+    expect(nameRule).not.toContain("break-all");
+    expect(nameRule).toContain("white-space: normal");
+    expect(nameRule).toContain("padding: 0 2px");
+  });
+
+  it("非当前排序列的箭头默认透明，仅悬停/聚焦出现低对比提示", () => {
+    expect(css).toMatch(/\.fw-head-sort \.fw-head-sort-hint\s*\{[^}]*opacity:\s*0;/);
+    expect(css).toMatch(/\.fw-head-sort:hover \.fw-head-sort-hint[^}]*\{[^}]*opacity:\s*0\.4;/);
+    expect(css).toMatch(/\.fw-head-sort-direction\s*\{[^}]*color:\s*var\(--accent\)/);
+  });
+
+  it("视图切换是直接分段控件；搜索框弹性宽度且窄窗格收纳低频设置", () => {
+    expect(css).toMatch(/\.fw-view-switch\s*\{[^}]*display:\s*inline-flex/);
+    expect(css).toMatch(/\.fw-view-switch-btn\.is-active\s*\{[^}]*color:\s*var\(--accent\)/);
+    expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*width:\s*clamp\(140px, 18cqw, 240px\)/);
+    expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*min-width:\s*120px/);
+    expect(css).toMatch(/\.fw-narrow-view-trigger\s*\{[^}]*display:\s*none/);
+    expect(css).toMatch(/@container fw-pane \(max-width: 620px\)\s*\{[\s\S]*?\.fw-narrow-view-trigger\s*\{[^}]*display:\s*inline-flex/);
+    expect(css).toMatch(/@container fw-pane \(max-width: 460px\)\s*\{[\s\S]*?\.fw-searchbox\s*\{[^}]*flex:\s*1 1 100%/);
   });
 });

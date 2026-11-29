@@ -43,6 +43,9 @@
 | `folderCompare.test.ts` | 双侧分页、`maxFiles` 预算、完整性 |
 | `folderPicker.test.ts` | 选择器结果、路径校验 |
 | `workspaceSearch.test.ts` | 递归搜索、上限、完整性、重复候选/哈希 |
+| `fileSearchSession.test.ts` | 会话代际、取消/完成/不完整、旧代丢弃 |
+| `searchSources.test.ts` | 搜索范围顺序、稳定 ID、大小写不敏感去重、空路径丢弃 |
+| `operationProgress.test.ts` | 字节/速度/ETA、无总量回退、格式化 |
 | `marqueeSelection.test.ts` | 矩形几何、命中、合并、自动滚动、键盘索引 |
 | `operationPreview.test.ts` | 预演阈值、参数透传（本批新增） |
 
@@ -59,7 +62,11 @@
 | `FilePane.cancel.test.tsx` | 取消路径 |
 | `FileList.marquee.test.tsx` | 框选状态机、自动滚动、视觉契约 |
 | `FileList.layout.test.tsx` | 列表/网格布局 |
-| `FileList.scroll.test.tsx` | 滚动锚点、LRU、标签隔离 |
+| `FileList.scroll.test.tsx` | 滚动锚点、LRU、标签隔离、重启锚点恢复、节流回调 |
+| `WorkspaceFoldersDialog.test.tsx` | 预填/登记/角色/可用性/移除 |
+| `DetailsSummary.test.tsx` | 单选/多选摘要、空态、缺字段 |
+| `OperationQueueBar.test.tsx` | 字节进度显示 |
+| `WorkspaceSearchDialog.test.tsx` | 输入防抖、只保留最后一代 |
 | `FilesWorkspacePanel.splitter.test.tsx` | 分割线/比例 |
 | `FilesWorkspacePanel.drawer.test.tsx` | 抽屉/模板/收纳 |
 | `FilesWorkspacePanel.dragLifecycle.test.tsx` | 外部拖入/取消/生命周期 |
@@ -94,10 +101,14 @@
 
 ```powershell
 npm run typecheck                # tsc --noEmit
-npm test                         # 调度器 + vitest run
-npm run test:raw                 # 仅供调度器排障，不作为正式通过证据
-npm run build                    # 调度器 + tsc + vite build
+npm test                         # vitest run（全量前端用例；调度器与 sched* 已移除）
+npm run test:raw                 # 兼容别名，等价 `npm test`，不再代表“绕过调度器”
+npm run build                    # tsc --noEmit && vite build
 ```
+
+> 2026-11-27 Phase 0 校准：以当前 `package.json` 为准——`test = vitest run`、`test:raw = vitest run`、
+> `test:watch = vitest`、`typecheck = tsc --noEmit`、`docs:check = node scripts/docs-check.mjs`。
+> 早期文档里的「调度器」描述已不成立，不得据此判断命令行为。
 
 在 `src-tauri/` 内执行：
 
@@ -677,3 +688,395 @@ B/C 通道真机验收。
 
 未覆盖：原生 WebView2 下 720px 上限时的实际观感（静态走查用的是同一份 CSS，但未在真机截图复核）、
 150%/200% DPI 下的折行位置、`data-tip` 提示在窄检查器里的定位（`Popover` 适配器未改，风险低）。
+
+## 18. R14.2.1 生命周期、请求身份与检查器多窗格测试记录（2026-11-26）
+
+基线 HEAD `ffdfba6`（本轮收尾时已前移到并行 Agent 的提交，本轮改动全部未提交、未推送）。
+
+### 18.1 命令与真实结果
+
+| 命令 | 工作目录 | 退出码 | 结果 |
+|---|---|---|---|
+| `npm run typecheck` | 仓库根 | 0 | 无输出（新增 `FilesWorkspacePanel.inspectorPanes.test.tsx` 的 `ReactNode` 返回类型与 `setState` 字段先被此命令拦下并修正） |
+| `npx vitest run src/components/files/preview/mediaLifecycle.test.tsx src/components/files/FilePreviewPane.test.tsx src/components/files/QuickPreviewDialog.requestIndex.test.tsx src/components/files/QuickPreviewDialog.revision.test.tsx` | 仓库根 | 0 | **4 文件 / 45 passed**（FilePreviewPane 23、mediaLifecycle 12、requestIndex 7、revision 3），Duration 31.23s |
+| `npx vitest run src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx` | 仓库根 | 0 | **1 文件 / 5 passed**（992ms） |
+| `npx vitest run src/components/files --maxWorkers=2` | 仓库根 | 0 | **47 文件 / 513 passed**（132.63s；上一轮同命令为 46/490，增量即本轮 1 个新文件 + 23 个用例） |
+
+原始输出：`tmp/acceptance/files-workspace/round14-2-1/run-20261126-192446/`（`vitest-targeted.log`、
+`vitest-files.log`）。默认全并发下 `FileTextPreview.test.tsx`「6000 行搜索范围」仍有 5s 超时的历史抖动，
+本轮结论只采用定向复跑与 `--maxWorkers=2` 全绿，不把默认并发结果改写为通过。
+
+### 18.2 新增/扩展用例
+
+| 文件 | 数量 | 覆盖 |
+|---|---|---|
+| `src/components/files/preview/mediaLifecycle.test.tsx` | 12（+6） | 卸载 `pause`+清 `src`+`load` 且 token 一次；NotSupportedError / `error` 事件均释放当前 token 且之后卸载不重复释放；失败后重试「旧释放一次、新登记一次」；失败后快速关闭恰好一次；**50 次失败/重试每 token 只释放一次**；play pending 时用户暂停（AbortError 不报错）与切换文件（旧 Promise 不污染新实例）；版本切换与 50 次切换的唯一释放；视频解码失败释放 |
+| `src/components/files/QuickPreviewDialog.requestIndex.test.tsx` | 7（重写，原 3） | A→C→关闭→重开 A 首帧即 A 指定文件；同文件连续打开两次各自从该文件开始且请求内左右切换可用；目录列表重排后仍落到目标；同名文件不同目录不串；目标版本变化按新 size/mtime 读取；快速切换请求首帧与终态只属 B；旧请求 IPC 晚到不覆盖 |
+| `src/components/files/QuickPreviewDialog.revision.test.tsx` | 3（+1） | 新增「切换目录后同名文件」：上一目录 listing 不参与新目录 stale 判定；刷新失败保留旧内容且不产生第二个播放器 |
+| `src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx`（新） | 5 | 真实 `FilesWorkspacePanel`+真实 `FilePreviewPane`+真实媒体组件（`./FilePane` 用桩件复刻「拿到 `renderInspector` 才渲染插槽 + 点击先 `setActivePane` 再上报选择」契约）：检查器只在活动窗格、切到右窗格后旧实例卸载且旧媒体 `pause`/token 释放、右侧显示自己的文件；切回左窗格播放器与检查器仍各 1；只切活动窗格不重选时插槽跟随并显示该窗格空选择；宽度仍来自 store 且切换后不变；拖拽中切换活动窗格不残留 `ui-resizer-dragging` |
+| `QuickPreviewDialog.test.tsx` / `.lifecycle.test.tsx` / `.preview.test.tsx` | 不变（仅 helper） | 事件 detail 增加自增 `requestId`，与新的必填字段契约对齐 |
+
+### 18.3 断言真实性
+
+- **token 恰好一次**：`createPreviewTokenTracker` 的 active/history 集合 + mock IPC 计数；「失败后关闭」
+  用例断言 release 调用 1 次（不是「元素消失即算释放」）。
+- **play Promise 分类**：用 `new DOMException("...", "AbortError")` 模拟用户暂停产生的中断，断言不出现
+  `PreviewError`；真实解码失败用 `NotSupportedError` 与 `error` 事件两条路径分别覆盖。
+- **请求身份**：断言「首帧就渲染目标文件」，即不依赖 `useEffect` 到达后的第二轮渲染；旧请求晚到用
+  受控 promise 延迟 resolve，断言不覆盖新内容。
+- **多窗格**：桩件 `FilePane` 只有在收到 `renderInspector` 时才渲染 `#fw-preview-pane`，因此「检查器
+  数量恒为 1」是插槽契约的真实结果，不是快照巧合；`getByRole("separator")` 会同时命中分栏分隔线，
+  该用例改用 `document.querySelector(".fw-preview-resizer")` 精确定位。
+
+### 18.4 未覆盖（不得据此标 PASS）
+
+- 原生浮层的「点击外部关闭」行为、200%/150% DPI、多显示器跨屏拖动。
+  （R14.2.2 已由 `round14-2-2/probe/probe-overlay.mjs` 取证：现状不实现「点击外部关闭」，
+  外部点击会照常作用于下面的列表；见 `docs/features/files-workspace.md §11.2`。）
+- 音频真实播放中断（设备被占用/系统媒体键）造成的 `AbortError`，单测用构造异常覆盖，未做真机拔设备。
+- 全量默认并发（不加 `--maxWorkers=2`）的既有 `FileTextPreview` 抖动未修。
+
+## 19. R14.2.2 音频错误分类与验收指纹测试记录（2026-11-26）
+
+取证时 HEAD 为 `c91d3d5`（用户给出的基线 `081f46e` 已被并行 Agent 的提交超越）；工作区含其他 Agent
+的 49 项在途改动，本轮所有改动**未提交、未推送**。源码快照指纹见
+`tmp/acceptance/files-workspace/round14-2-2/run-20261126-211454/source-fingerprints.txt`
+（例：`FileAudioPreview.tsx` SHA256 `8F261C53…8A1BE8`，`mediaLifecycle.test.tsx` `91AD3B8A…F2A6ED`）。
+
+### 19.1 命令与真实结果（本轮实际执行，退出码取自进程）
+
+| 命令 | 工作目录 | 退出码 | 结果 |
+|---|---|---|---|
+| `npm run typecheck` | 仓库根 | 0 | 无输出；日志 `run-20261126-211454/typecheck.log`（含 started/finished 与 exit=0） |
+| `npx vitest run src/components/files/preview/mediaLifecycle.test.tsx` | 仓库根 | 0 | **1 文件 / 20 passed**，Duration 31.63s |
+| `npx vitest run src/components/files/QuickPreviewDialog.requestIndex.test.tsx` | 仓库根 | 0 | **1 文件 / 7 passed**，Duration 5.85s |
+| `npx vitest run src/components/files/QuickPreviewDialog.revision.test.tsx` | 仓库根 | 0 | **1 文件 / 3 passed**，Duration 4.68s |
+| `npx vitest run src/components/files/FilesWorkspacePanel.inspectorPanes.test.tsx` | 仓库根 | 0 | **1 文件 / 5 passed**，Duration 8.71s |
+| `npx vitest run src/components/files --maxWorkers=2` | 仓库根 | 0 | **47 文件 / 521 passed**，Duration 88.08s（R14.2.1 同命令为 47/513） |
+
+原始输出：`tmp/acceptance/files-workspace/round14-2-2/run-20261126-211454/`（`vitest-*.log`、
+`typecheck.log`、`source-fingerprints.txt`、`git-head.txt`、`git-status.txt`）。
+
+**本轮修掉的两处「看起来是缺陷」的现象，都按实测归因，不改写结论**：
+
+- `FileAudioPreview.tsx` 首版把映射表写成 `Record<AudioPlayFailure, string>`，`t()` 的 key 是字面量联合，
+  `npm run typecheck` 报 `TS2345`（exit 2）。改为
+  `as const satisfies Record<AudioPlayFailure, string>` 收窄后 exit 0。
+- 该文件首次全量跑出 `2 failed | 18 passed`，失败两条均为 `Test timed out in 5000ms`；同机同时有
+  另一条 `tsc --noEmit` 在跑。单独复跑该用例 229ms 通过，`--maxWorkers=2` 全量 521 passed 亦通过，
+  因此判定为并发负载下的超时抖动，不是断言失败。两条 50 次串行循环用例现各自声明 `{ timeout: 20_000 }`
+  （只放宽该用例自身的时限，断言与步骤未改），避免后续在负载下误报。
+
+### 19.2 新增用例（`mediaLifecycle.test.tsx`，12 → 20）
+
+| 用例 | 覆盖 |
+|---|---|
+| `NotAllowedError：显示播放被策略阻止的提示，并释放当前 token` | `NotAllowedError` → `fw.preview.playbackBlocked`，token 释放一次，`audio` 元素被移除 |
+| `NotSupportedError：显示格式/解码错误提示（与权限阻止区分）` | 与 `blocked` 文案区分，走 `format` 档 |
+| `EncodingError：同样归为格式/解码错误` | `EncodingError` → `format` |
+| `普通 Error（无 name）：给通用播放失败反馈，不再静默吞掉` | 未识别异常 → `fw.preview.playbackError`（旧实现会静默） |
+| `AbortError（元素仍挂载且未暂停）：不显示错误、不动 token` | 正常中断 → `null`，不 alert、不释放 |
+| `已卸载元素的晚到 rejection：不报错、不重复释放` | 卸载后 reject → 无 alert，释放仍为 1 次 |
+| `新媒体实例存在时旧 rejection（普通 Error）到达：不污染新实例` | 旧 Promise 不清新媒体，`src` 保持新 URL，只释放旧 token |
+| `失败 → 重试 → 关闭：两个 token 各释放一次，无泄漏` | 失败/重试/关闭三段路径的释放集合精确等于两个 URL |
+
+既有 12 例（卸载释放、`error` 事件、失败后重试/关闭、50 次失败重试、暂停/切文件的旧 Promise、
+版本切换、视频解码失败）保持不变。
+
+### 19.3 断言真实性
+
+- 测试的 `useLocale` mock 让 `t(key)` 直接返回 key 字符串，所以断言是 `fw.preview.playbackBlocked`
+  这类稳定 key，而不是中文文案；文案改动不会让断言变成「假通过」。
+- 「释放恰好一次」用 bridge mock 的调用数组断言（`released` 精确等于 `["media://audio-t1","media://audio-t2"]`），
+  不是「元素消失即算释放」。
+- 「旧 Promise 不污染新实例」断言新 `src` 仍为 `media://audio-new2` 且只释放旧 token，不是只看有没有 alert。
+- 覆盖优先级：`el.error` 有码时按码判，元素无 `MediaError` 才看 rejection 的 `name`；`AbortError`
+  即使元素仍挂载也归 `null`。
+
+### 19.4 未覆盖（不得据此标 PASS）
+
+- **系统策略真实拒绝**未复现（系统音频输出被禁用/自动播放策略）；单测用构造 `DOMException` 覆盖分类，
+  原生侧用注入 rejection 做端到端（见 §19.5），两者都不等于系统级拒绝。
+- 视频侧仍用 `fw.preview.playbackFailed` 单一文案，本轮未做视频三档分类（保持既有行为）。
+- 200%/150% DPI、多显示器下的浮层几何未走查（仅 1200×760 CSS px 视口）。
+- 全量默认并发（不加 `--maxWorkers=2`）未作为通过依据。
+
+### 19.5 风险处置阶段的补充验证（2026-11-26 晚）
+
+三段风险处置都已跑出真实结果，不是「改完即认为成立」：
+
+| 处置项 | 验证方式 | 真实结果 |
+|---|---|---|
+| `resizeWindow` 加固 | 先跑 D（`run-20261126-222938`）暴露缺陷，再加固后跑 E（`run-20261126-223246`） | D：窗口已到 1400×820，但窗格实测 973（=1200 宽时的旧布局）→ 18/19；加固后 E：19/19，第 15 项窗格 1173、检查器 720 |
+| HEAD 起止监控 | E 的 `provenance.json` | `headAtStart=headAtEnd=6656f51`、`headChanged=false`、`headNote=运行期间 HEAD 未变化` |
+| `NotAllowedError` 原生端到端 | 注入式探针 v3（`probe-play-blocked3.mjs`） | 3/3 通过：三档文案分别渲染、音频元素卸载、token `ok→media-error-4`、重试重新取得 token |
+
+v3 之前的两条探针失败并保留为反例（v1 等音频播完后 `isActive` 仍为 true；v2 的事件被 `FilePane` 的
+「目标已在 `selectedPaths` 里」条件丢弃）。**这些反例说明：不能把「探针没跑出来」直接记成被测代码有问题，
+也不能反过来把注入式通过当成系统级通过。**
+
+## 20. Phase 1A：12 个 P0 原生验收脚本测试记录（2026-11-27）
+
+### 20.1 命令与真实结果
+
+| 命令 | 退出码 | 真实输出摘要 | 证据 |
+|---|---|---|---|
+| `npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore*.ts --maxWorkers=2` | 0 | `Test Files 73 passed (73)` / `Tests 866 passed (866)` / 79.40s | `tmp/acceptance/files-workspace/phase1-baseline/vitest-files-baseline-2.log` |
+| `npx vitest run src/lib/filesWorkspace/columnWidths.test.ts` | 0 | `Tests 11 passed (11)` | `phase1-baseline/vitest-columnWidths-fixed.log` |
+| `$env:FW_ROUND="phase1a"; $env:FW_VITE_PORT="1420"; $env:FW_TYPECHECK="1"; node scripts/acceptance-files-phase1a.mjs` | 0 | `PASS 11 / FAIL 0`；原生 WebView2；HEAD `2f2c36a`；二进制 SHA `D6DC5404…` | `tmp/acceptance/files-workspace/phase1a/run-20261127-211803/` |
+| 同脚本上一轮（未开 typecheck） | 0 | `PASS 11 / FAIL 0` | `phase1a/run-20261127-211617/` |
+
+`typecheck`（脚本内 `FW_TYPECHECK=1` 触发 `npm run typecheck`）exit 2，唯一报错是并行任务的
+`src/workbench/creative/game/GameContentDialog.test.tsx`（`itemExists` 可选性），与文件工作区无关；
+本轮不修他人代码，日志原样保留。
+
+### 20.2 新增脚本与用例
+
+`scripts/acceptance-files-phase1a.mjs`（新建，约 1.9k 行）：复用 R14.2.2 的 CDP 附着、Vite 启停、隔离
+`TASK_DOCK_DATA_DIR`、provenance（HEAD 起止 / 差异 SHA / 二进制 SHA / typecheck）；新增：
+
+- 夹具：`many-1000` / `many-5000` / `many-25000`（幂等 marker，条目被搬走后重建）、每次运行重建的
+  `paste-target` / `paste-target-2`、`07-tone.wav` / `08-long.txt` / `09-live.txt`。
+- 11 个用例：布局恢复、导航、选择、框选、25k 首屏/虚拟化/加载更多提示、复制/剪切/粘贴、跨窗格拖拽、
+  搜索条件、内嵌检查器、操作预演、剪切横幅与取消（映射见 `docs/acceptance/files-workspace.md §19.3`）。
+- 断言全部落在真实 DOM 类名/文本与磁盘 `fs_stat`/`fs_list_dir`，未使用 mock；`fs_stat` 按真实契约传
+  `paths: string[]` 并校验返回数组。
+
+### 20.3 断言真实性
+
+- 拖拽：拖拽中检查 `.fw-drop-center` 出现，松开后以磁盘状态判定“源消失 + 目标存在”，不只看 toast。
+- 粘贴：复制与剪切分别落到两个空目录，避免“复制产生的同名文件”把剪切冲突混进结论。
+- 检查器：必须等到正文出现「第 1 行」才算通过（444 KB 文本异步读取，面板先出现不算）。
+- 25k：只声明首屏时间、DOM 行上限与分页提示，不声称逐页加载到 25000 项。
+
+### 20.4 未覆盖（不得据此标 PASS）
+
+- 25k 逐页 `加载更多` 到末尾、5k 数据集未单独断言。
+- OLE 系统拖入、系统剪贴板互通、DPI 150%/200%、多显示器、真实滚动帧率。
+- Release `buildId`、安装包、升级/卸载、签名；本轮只有 Dev 结论。
+
+## 21. Phase 1B：原生验收脚本（2026-11-27）
+
+### 21.1 脚本与前置
+
+`scripts/acceptance-files-phase1b.mjs`（新建）：复用 Phase 1A 的 CDP、Vite 启停、隔离
+`TASK_DOCK_DATA_DIR` / `WEBVIEW2_USER_DATA_FOLDER`、provenance 与截图输出；新增
+`task-dock.exe` 进程守卫（已有实例直接 `ENVIRONMENT BLOCKED`，避免单实例转发到现有数据目录）。
+
+计划 12 项：工作区就绪、常驻摘要单选/多选、属性/多选摘要入口、目录注册表
+预填/登记/可用徽标/工作区打开/移除不删磁盘、`project_folders_list` 冒烟、输入即搜、运行期错误、全量 `tsc`。
+
+### 21.2 真实结果
+
+| 命令 | 退出码 | 真实输出摘要 | 证据 |
+|---|---|---|---|
+| `node --check scripts/acceptance-files-phase1b.mjs` | 0 | 语法检查通过 | — |
+| 首次 `node scripts/acceptance-files-phase1b.mjs` | 2 | `PASS 0 / FAIL 1`；`ENVIRONMENT BLOCKED：已有 task-dock 实例`；未进入原生用例 | `tmp/acceptance/files-workspace/phase1b/run-20261127-233755/` |
+| 关闭现有实例后 `node scripts/acceptance-files-phase1b.mjs` | 0 | **PASS 12 / FAIL 0**；原生 WebView2；视口 1200×760，DPR 1.25；HEAD `f2afe74`；二进制 SHA `D8404BD6…`；typecheck exit 0 | `tmp/acceptance/files-workspace/phase1b/run-20261128-081907/` |
+
+第二轮两处脚本修正后通过：用例 1 先等待 `.fw-row` 渲染再取目录名；用例 4 改用 Ctrl+点击第二行形成多选，
+避免 Shift+点击在真实 WebView2 中未形成范围选择。
+
+**仍未覆盖**：字节进度 UI 的压力式复制（由 `operationProgress` / `OperationQueueBar` 单测覆盖）、
+项目目录管理 UI、真实 Windows 属性页/系统打开弹窗、DPI/多显示器。`FW-INFO-001` / `FW-WORKSPACE-001` /
+`FW-SEARCH-003` 仍不得写成 `PASS`。
+
+### 21.3 Phase 1B W2 增量（2026-11-28）
+
+本轮新增/修改：
+
+| 类型 | 命令/文件 | 退出码 | 结果 |
+|---|---|---|---|
+| Rust 单测 | `target/debug/deps/task_dock_lib-bfcab5485cff9e31.exe fsops::tests`（11:02 构建） | 0 | 30/30；含新增暂停/恢复/取消唤醒/失败项提取用例 |
+| Rust 编译 | 同工作树调试二进制与 lib 测试二进制 | 0 | 均于 11:02 前后构建成功，原生验收执行了 `fs_job_retry`/暂停恢复；独立 `cargo check --lib` 因共享 `target` 被并行 Agent 占用（`Blocking waiting for file lock`）未取得结果 |
+| 前端单测 | `fileJobs.test.ts` | 0 | 11/11（暂停/继续/重试） |
+| 前端单测 | `searchSources.test.ts` | 0 | 3/3 |
+| 前端单测 | `persist.test.ts` / `useFilesWorkspaceStore.test.ts` / `FileList.scroll.test.tsx` | 0 | 20/46/11 |
+| 前端单测 | `WorkspaceSearchDialog.test.tsx` / `OperationQueueBar.test.tsx` | 0 | 2/2 / 2/2（含重试 UI 用例） |
+| 前端单测 | `FilePane.*.test.tsx` 6 文件 | 0 | 49/49 |
+| 前端单测 | `FilesWorkspacePanel.*.test.tsx` 8 文件 | 0 | 72/72 |
+| 类型检查 | `npx tsc -p tmp/tsconfig.files-workspace.json --noEmit` | 0 | 文件工作区定向检查通过 |
+| 类型检查 | `npx tsc --noEmit` 全量 | 0 | 最终单独复跑通过；验收运行期间命中并行 `workbench/creative/development` 未使用变量（并行编辑窗口） |
+| 脚本语法 | `node --check scripts/acceptance-files-phase1b.mjs` | 0 | 通过 |
+
+原生尝试：`run-20261128-101031` 记录 `ENVIRONMENT BLOCKED：已有 task-dock 实例`（并行 Agent 的
+`target-w5b-isolated` 实例正在运行），未进入新用例，不得据此标原生 PASS。
+
+`run-20261128-103006` 在实例退出后复跑：业务用例 1–11 全通过（含第 11 项滚动持久化，reload 前后
+`scrollTop=420`、首行 `scroll-0003.txt` 一致），运行期 `pageerror/console.error` 为 0；脚本整体
+`PASS 12 / FAIL 1`，唯一失败为全量 `tsc` 命中并行任务错误。
+
+`run-20261128-105953` 最终复跑 **PASS 15 / FAIL 0**（typecheck exit 0）：500 个 1 MiB 文件复制任务
+暂停在 `paused/1`，700ms 后状态与计数不变，继续后 `completed`；含不存在路径的复制任务得到
+`partial` 与失败项报告，`fs_job_retry` 生成新 `jobId` 的新任务。此前 `run-20261128-104539` /
+`run-20261128-105053` 业务 1–13 也全通过，但全量 `tsc` 曾在运行窗口命中并行任务
+`BuildTracePanel.tsx` / `AgentsPanel.tsx` 未使用变量；并行编辑停止后单独检查与最终运行均为 0。
+HEAD `e7e9001`，二进制 SHA256
+`0735A0F972C49BC9AF5A105A2D81F34D893056165BE707420326D8C34F2CA631`，视口 1200×760 DPR 1.25。
+
+脚本已增加第 11 项滚动持久化（60 个 `scroll-*.txt` 夹具、滚动 420px、等待防抖落库后 reload），
+第 12/13 项覆盖暂停门控与重试任务生成。
+
+### 21.4 系统动作收口（2026-11-28）
+
+- 开启 `FW_SYSTEM_ACTIONS=1` + `FW_ALLOW_PARALLEL_ISOLATED=1` 后，脚本第 14–17 项通过
+  `win32-window-probe.ps1` 枚举真实 HWND、截图并关闭：属性页（`#32770`）、
+  真实打开方式（`class="Open With"`、无标题、448×624）、资源管理器 `CabinetWClass`
+  且 `/select` 选中目标、Windows Terminal `CASCADIA_HOSTING_WINDOW_CLASS`。
+- 打开方式最终实现为官方 `SHOpenWithDialog`：`OPENASINFO` 使用 UTF-16 路径，
+  `OAIF_ALLOW_REGISTRATION | OAIF_EXEC`；命令先返回 IPC，约 800ms 后经
+  `run_on_main_thread` 进入系统模态循环，owner 优先取当前进程前台窗口。
+  验收脚本为属性页安全截图、用例 14/15 间隔 2500ms、打开方式等待 20s。
+- 探针修正：`list` 会显式补入前台 `class="Open With"` 窗口，验收仅在该 class 且尺寸
+  ≥300×300、截图存在时判定通过；`Open With Dummy Window Class For Interim Dialog`
+  （159×27、标题「选取应用」）不是通过证据。
+- **此前 `run-20261128-140252` / `140502` 的打开方式 PASS 是假阳性**：截图仅 1447 字节、
+  159×27 的 dummy 标题条，真实对话框未显示；这两次的系统动作结论除打开方式外仍有效，
+  打开方式条目已作废。
+- 当前有效证据：二进制 SHA256 `EA591D748116F8172894FCCDDC82A50EB9AB5ED7667F9439EC52EFFDED5ABC4E`
+  上 `run-20261128-160742` **PASS 19 / FAIL 0**，含全量 `tsc --noEmit` exit 0；打开方式
+  真实窗口 `hwnd=9111480`、448×624、截图 149212 字节，`closeSent=true/gone=true`。
+  证据见该运行目录 `screenshots\14-*.png`–`17-*.png` 与 `summary.md`。
+- 仍为 Dev 原生验收：没有 Release `buildId`，不证明安装包/升级/卸载，也不升 Registry `PASS`。
+
+### 21.5 移除预览检查器浮层并修正工具栏响应式（2026-11-28）
+
+- 反馈：13/24 寸常见窗口的双窗格各约 500–700px，检查器仍会变成浮层遮住文件列表；
+  同一窗口下工具栏仍显示全部文字按钮，最右侧「预览面板」被窗口裁切。
+- 修改一：彻底删除检查器 `overlay` / `is-overlay` / `previewPaneOverlay` 分支，
+  `FilePreviewPane` 始终渲染拖拽条与内联宽度；`.fw-pane-body` 不再为浮层保留 `position:relative`。
+- 修改二：工具栏容器查询 `fw-page` 的折叠阈值由 980px 提高到 1240px；`≤1240px` 隐藏按钮文字、
+  模板/保存为模板入口，预览开关保留眼睛图标，动作由 `data-tip` / 更多菜单补足。
+- 单测：`FilesWorkspacePanel.previewPane.test.tsx` 断言 320/400/527px 均返回内联列宽，
+  `FilePreviewPane.test.tsx` 删除「抽屉不渲染拖拽条」；与 `inspectorPanes`、`FilePane.inspector`
+  共 4 文件 **40 passed**（exit 0；原 41 例减去已删除的抽屉用例）。`npm run typecheck` exit 0。
+- 原生 Dev 证据（13 寸 150% DPI 等价宽度）：CDP viewport **1222×827**、物理截图
+  **1528×1034**、左右双窗格；活动窗格 **558px**、`fw-pane-body` **556px**、检查器 **280px**，
+  `class="fw-preview-pane"`（无 `is-overlay`），8px 拖拽条存在。
+- 工具栏实测：`fw-toolbar-actions` 的 `clientWidth=scrollWidth=419`，预览按钮右缘 **1174px**，
+  工具栏右缘 **1221px**；按钮文字 `display:none`，未再裁切。
+- 证据：`tmp/acceptance/files-workspace/inline-preview-20261128/after-1222.png`（1528×1034，
+  物理 DPI 截图）与同目录 `summary.md`；另保留 606px 窗格回归图 `after-606.png`。
+- 仍为 Dev 证据，无 Release `buildId`；极窄窗格（320/400px）没有独立原生回归，按内联最小 280px
+  继续压缩相邻列表，不再浮起。
+
+### 21.6 文件底栏合并计数与摘要（2026-11-28）
+
+- 反馈：窗格底部「选择一个文件查看摘要」单独占一行，下面才是「107 项」，白耗一行高度。
+- 修改：`FilePane` 把 `DetailsSummary` 与 `.fw-pane-status` 包进 `.fw-pane-footer`；计数在左、
+  摘要紧随右侧，共用一条上边框；摘要区域 `flex:1 1 auto` 并保留截断，详细信息按钮仍靠右。
+- 单测：`DetailsSummary.test.tsx` 3 例 + 预览/检查器相关 4 文件，共 **5 文件 / 44 passed**；
+  `npm run typecheck` exit 0。
+- 原生 Dev 测量（CDP viewport **1018×827**、DPR 1.25）：底栏高 **26px**（原两行约 46px），
+  `.fw-pane-status` 起点 **x=96**、`.fw-details-summary` 起点 **x=138**，摘要位于「107 项」右侧；
+  选中文件时计数区宽 82px、摘要区宽 806px，文件名/类型/大小/时间与「详细信息」按钮同一行。
+- 证据：`tmp/acceptance/files-workspace/inline-preview-20261128/footer-after.png`（空态）、
+  `footer-selected.png`（选中态）、`after-footer-1018.png`（整窗）。
+- 仍为 Dev 证据；未单独验证双窗格 558px 下长文件名的截断效果。
+
+### 21.7 顶栏垃圾桶拖放回收站与工具栏去重（2026-11-28）
+
+- 需求：在文件工作区页面内增加垃圾桶，文件拖到垃圾桶后移入 Windows 回收站，不做永久删除；
+  同时继续压缩工具栏占位。
+- 修改：新增 `.fw-trash-drop`（顶栏 30×30 虚线按钮，点击打开回收站，拖拽悬停高亮）；
+  `FwDropZone` 增加 `trash`，拖拽 ghost 显示「移入回收站 N 项」；落点由面板统一调用
+  `fsDeleteJobStart(paths, false, op.id)`，完成后刷新父目录并给出「已移入回收站」结果。
+  顶栏固定「保存为布局模板」按钮移除，保留「更多」菜单与布局抽屉入口；撤销/重做历史组也从固定
+  工具栏收进「更多」菜单，「打开文件夹」「布局」在 `≤1240px` 只留图标（`aria-label`/`data-tip` 保留），
+  页名在 `≤760px` 视觉隐藏但保留读屏文本。
+- 单测：`interactions.test.ts`、`TrashDropTarget.test.tsx`、`FilesWorkspacePanel.dragLifecycle.test.tsx`
+  与底栏/预览相关 5 文件，共 **8 文件 / 93 passed**；最终版全量 `src/components/files`
+  **52 文件 / 539 passed**（`--maxWorkers=2`，19:30，日志 `vitest-files-all-final3.log`）。按本任务
+  文件范围运行的 `tsc -p tmp/tsconfig-trash.json` 最终 exit 0（`typecheck-trash-final3.log`）。
+  全量 `npm run typecheck` 被并行任务 `CaptureAttachmentStrip.tsx` 的 2 条 inbox 类型错误阻断，
+  本任务文件无报错。
+- 原生 Dev（CDP viewport **1200×760**、DPR 1.25、数据目录 `tmp/debug/trash-drop`）：
+  工具栏动作组最终 **298.4px**，栏高 **48.8px**（原两行 84.8px，单行省 36px）；标题组 201.6px、
+  文件/回收站切换 126.6px，页面名视觉宽度 1px 但文本仍是「文件工作区」。垃圾桶 30×30，
+  位于 `x=814.4,y=65.8`，未越过动作组右缘 `879.2`，无裁切。
+  拖动 `drag-me-2.txt` 到垃圾桶上方时 class 为 `is-armed is-over`，ghost 文案「移入回收站 1 项」；
+  松手后列表从 2 项降为 1 项，Toast「已移入回收站 1 项」，文件夹内文件消失。单行布局后再次用
+  `drag-me-3.txt` 复测：悬停仍为 `is-armed is-over` + 「移入回收站 1 项」，松手后仅剩 `keep-me.txt`。
+- 回收站复核：`drag-me.txt`（20 B）、`drag-me-2.txt`（27 B）与 `drag-me-3.txt`（26 B）均出现在
+  `D:\$RECYCLE.BIN\S-1-5-21-...`（第三项 `$RBP76AN.txt`），证明是 `permanent=false` 的回收站语义，
+  而非永久删除。
+- 首轮原生发现：悬停垃圾桶时 ghost 仍走目录 `targetDir` 校验，错误显示「无法投递」；
+  已在 `FwDragGhost` 增加 `trash` 分支并补单测，第二轮截图与文案通过。
+- 回归修正：`FilesWorkspacePanel.quickTemplates.test.tsx` 的 CSS 断言仍写旧 980px 阈值，与当前
+  1240px 容器查询不一致；改为 1240px 后全量 files 测试转绿。
+- 证据：`trash-toolbar-one-row.png`（单行工具栏 48.8px）、`trash-drag-over-2.png`（悬停高亮 + ghost）、
+  `trash-empty.png`（空态顶栏）、`trash-after-drop.png`（投放后列表/Toast，拍摄于单行工具栏定稿前，
+  行为一致，最终布局以 `trash-toolbar-one-row.png` 为准）；仍为 Dev 功能证据，无 Release `buildId`。
+  最终全量日志 `vitest-files-all-final3.log`、`typecheck-trash-final3.log`。
+
+### 21.8 网格三档、视图下拉与表头排序（2026-11-28）
+
+- 范围：`FileList.tsx`、`FilePane.tsx`、`files.css`、`persist.ts`、`useFilesWorkspaceStore.ts`、
+  `FileList.layout.test.tsx`、`FileList.marquee.test.tsx`、`FileList.scroll.test.tsx`、
+  `FilePane.selection.test.tsx`、`persist.test.ts`、`useFilesWorkspaceStore.test.ts`。
+- 定向单测（`npx vitest run <6 文件> --maxWorkers=2`）：**6 文件 / 121 passed**，exit 0
+  （`vitest-viewgrid-targeted-final.log`）。覆盖：表头右侧箭头与回调、四档下拉、大网格 208×232、
+  小/中/大卡片尺寸、网格框选按档位几何、默认网格行高 168+10、`gridSize` 合法透传与非法丢弃、
+  新标签默认 medium、`large` 持久化/恢复 round-trip。
+- 文件工作区全集（`src/components/files` + `src/lib/filesWorkspace` +
+  `src/store/useFilesWorkspaceStore.test.ts`，`--maxWorkers=2`）：**81 文件 / 880 passed**，exit 0
+  （`vitest-files-viewgrid-full-final2.log`）。stderr 只有 jsdom 的 `HTMLMediaElement.pause/load`
+  “Not implemented”，与既有媒体用例一致，不是失败。
+- 类型检查：`npx tsc --noEmit` exit 0（`typecheck-viewgrid-final2.log`）。
+- 原生 Dev（`src-tauri/target/debug/task-dock.exe` + Vite 1421 + CDP 9334，数据目录
+  `tmp/debug/viewgrid2`，viewport **1200×760**、DPR 1.25，检查器内联 280px 打开、文件内容区约 330px）：
+  - 下拉菜单四项「列表 / 网格·小 / 网格·中 / 网格·大」；触发按钮 `.fw-view-trigger` 存在，
+    `aria-label=视图模式`；菜单项带尺寸说明。证据 `final-1200-view-menu.png`。
+  - 三档卡片实测 `104×116` / `144×160` / `208×232`，行槽同高；317px 网格 clientWidth 下列数分别为
+    2 / 2 / 1（小档 104×2+8=216，中档 144×2+10=298，大档 208×1=208；均未横向溢出）。
+    `gridStyle=null` 说明宽高由 `.fw-cell` 内联而不是整格硬编码。证据
+    `final-1200-grid-small|medium|large.png`、`viewgrid-final-metrics.txt`。
+  - 表头四列是 `.fw-head-sort` 按钮（DOM 4 个）；名称当前列 `aria-pressed=true` 且
+    `class=...is-sorted`，非当前列箭头低透明度。点击「修改日期」后首行为最新
+    `viewgrid-list-default.png / 2026-11-28 19:48`、箭头向下；再点同一列变升序，首行
+    `trash-after-drop.png / 2026-11-28 18:50`，`aria-pressed` 仍为 true。证据
+    `final-1200-sort-modified.png`、`final-1200-sort-modified-asc.png`。
+  - ARIA 复核：`.fw-list-head` 的父级是 `.fw-body`（无 `role`），表头不是 listbox 子项；
+    `[role=listbox]` 是 `display:contents` 的包装，位于表头之后。`viewgrid-list-aria.png`。
+- 未覆盖/仍为 Dev：
+  - 只测 1200×760 一个窗口宽度；320/400px 未单独跑（按本任务口径仅兜底）。
+  - 跨 `gridSize` 的重启滚动锚点未验证像素级精确；三档缩略图内存/并发峰值未单独测量。
+  - 未在双窗格 558px 下逐一截图三档；均为 Dev 证据，无 Release `buildId`。
+- 日志/证据目录：`tmp/acceptance/files-workspace/inline-preview-20261128/`。
+
+## 22. 文件工作区 P0 功能正确性整改测试（2026-11-28）
+
+### 22.1 执行记录
+
+- 工作目录：`D:\Develop\task_dock`；任务开始时 HEAD `ab923a5`，测试时 HEAD `5c53e81`，记录时 HEAD `e387f71`（共享工作树期间由其他任务连续提交推进），本任务改动仍未提交。
+- `npm run typecheck`：exit 0；日志 `tmp/acceptance/files-workspace/p0-fix-20261128/typecheck.log`。
+- 文件工作区前端全集
+  `npx vitest run src/components/files src/lib/filesWorkspace --maxWorkers=2`：
+  **82 文件 / 890 tests passed，0 failed**，exit 0；日志 `vitest-files-subset-final.log`。
+- `FilesWorkspacePanel.dragLifecycle.test.tsx`：**33 passed**，覆盖删除三入口、Ctrl+A 多页/Ctrl+C/Delete、
+  预演门禁、预演后源消失与目标新增冲突；日志 `vitest-panel-final.log`。
+- `FilePane.deleteConfirm.test.tsx`：**3 passed**；日志 `vitest-fp-delete-retry.log`。
+- Rust：`npm run cargo -- test --lib fsops` **67 passed / 0 failed / 3393 filtered**，exit 0；
+  `npm run cargo -- test --lib file_workspace` **115 passed / 1 ignored / 0 failed / 3344 filtered**，exit 0；
+  日志 `src-tauri/tmp/p0-fsops-lib-test.log`、`src-tauri/tmp/p0-file-workspace-test.log`。
+- 完整前端 `npm test -- --maxWorkers=4`：**505 文件 / 7022 tests，493 文件 / 6995 tests passed，12 文件 / 27 tests failed**，exit 1；
+  失败集中在导航显隐契约、通知 Token、帮助中心、PowerShell 脚本、全局样式/布局契约与小说发布面板，
+  没有 `src/components/files` / `src/lib/filesWorkspace` 用例失败；日志 `vitest-full-final.log`。
+  非本任务范围存在并行改动导致的失败，按实际日志单独登记，不计入本任务通过结论。
+
+### 22.2 覆盖矩阵
+
+| 缺陷 | 主要用例 |
+|---|---|
+| A 删除后选择 | 全部成功、部分失败、全部失败、报告缺失、报告条目为空、大小写/分隔符差异、Tap 取消、垃圾桶取消/部分完成 |
+| B Ctrl+A | `C:\` 根目录、普通目录、UNC、多页去重、超过页数/条目上限、读取失败、取消加载、Ctrl+A→Ctrl+C→Delete 真实路径 |
+| C 未知大小 | 全已知、单未知、多未知、文件/目录混合、空选择、1000 目录、底栏完整/不完整文案 |
+| D 预演门禁 | 小文件、多普通文件、单超大目录、多目录、递归条目/深度超限、权限拒绝、源消失、目标新增冲突 |
+| E 队列反馈 | 暂停/继续/取消成功、后端 false、IPC 异常、状态竞争、连点去重、超过 2 条展开 |
+| F 窄窗格 | 320/400/527/619 上下布局、620/900/1200 并排、宽度未知不误判、检查器 class 断言 |
+
+### 22.3 未覆盖
+
+- Windows Dev 原生真实文件系统与 320/400/527/620/900/1200、左右双窗格截图未执行，原因见验收文档
+  `ENVIRONMENT BLOCKED`；jsdom 的 class/几何断言不能证明 Win32/DWM 最终布局。
+- 完整前端套件中非文件工作区失败项属于其他并行任务，不修改其断言，也不把其失败算作本任务回归。

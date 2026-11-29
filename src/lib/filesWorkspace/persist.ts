@@ -21,17 +21,35 @@ export const FILE_WORKSPACE_VERSION = 1;
  * `tabId`/`path` 是最小集（旧数据只有这两项）；其余为会话恢复可选字段——
  * 新数据全部写入，缺失时由恢复侧用默认值兜底，因此版本仍为 1（向后兼容）。
  */
+export interface PersistedScrollAnchor {
+  /** 视口内首个可见条目的文件名；空目录为空串。 */
+  anchorName: string;
+  /** 锚点行相对视口顶部的像素偏移（不含吸顶表头）。 */
+  anchorOffset: number;
+  viewMode: "list" | "grid";
+}
+
+/** 网格卡片尺寸档位；卡片宽高与缩略图一并切换。 */
+export type GridSize = "small" | "medium" | "large";
+
 export interface PersistedTab {
   tabId: string;
   /** 当前目录（规范化绝对路径）。 */
   path: string;
   /** 用户最初添加的目录；旧数据缺失时用 path 兜底。 */
   openedPath?: string;
+  /** 滚动锚点（不存绝对 scrollTop：重启后条目变化仍能按文件定位）。 */
+  scroll?: PersistedScrollAnchor;
   /** 导航历史（含当前）；缺失时收敛为单条 path。 */
   history?: string[];
   /** 历史游标（校验在界内）。 */
   historyIndex?: number;
   viewMode?: "list" | "grid";
+  /**
+   * 网格卡片尺寸；只对 viewMode="grid" 生效。
+   * 旧数据没有该字段时恢复为 medium（保持向后兼容，同时避免沿用过去偏小的 104px 卡片）。
+   */
+  gridSize?: GridSize;
   sortField?: "name" | "modified" | "type" | "size";
   sortAsc?: boolean;
   search?: string;
@@ -145,6 +163,7 @@ function sanePath(value: unknown): string | null {
 
 /** 会话枚举白名单（与 store 的同名联合类型一致，但本模块不依赖 store）。 */
 const VIEW_MODES = ["list", "grid"] as const;
+const GRID_SIZES: readonly GridSize[] = ["small", "medium", "large"];
 const SORT_FIELDS = ["name", "modified", "type", "size"] as const;
 const FILE_FILTERS = [
   "all", "folder", "image", "video", "audio", "doc", "sheet",
@@ -159,6 +178,20 @@ function oneOf<T extends string>(raw: unknown, allowed: readonly T[]): T | null 
 
 /** 历史数组上限（与 store 内导航裁剪一致）。 */
 const MAX_PERSISTED_HISTORY = 64;
+
+/** 滚动锚点归一化：只接受有限偏移与合法视图；损坏字段丢弃，不影响整个标签。 */
+function normalizeScrollAnchor(raw: unknown): PersistedScrollAnchor | undefined {
+  if (!isRecord(raw)) return undefined;
+  const viewMode = oneOf(raw.viewMode, VIEW_MODES);
+  if (!viewMode) return undefined;
+  const anchorName =
+    typeof raw.anchorName === "string" && raw.anchorName.length <= 512 ? raw.anchorName : "";
+  const anchorOffset =
+    typeof raw.anchorOffset === "number" && Number.isFinite(raw.anchorOffset)
+      ? Math.min(Math.max(raw.anchorOffset, -10000), 10000)
+      : 0;
+  return { anchorName, anchorOffset, viewMode };
+}
 
 /**
  * 归一化单个持久化标签：透传并校验会话字段，旧数据缺 openedPath 时用 path 兜底。
@@ -192,6 +225,8 @@ function normalizePersistedTab(raw: Record<string, unknown>, seenTabIds: Set<str
   }
   const viewMode = oneOf(raw.viewMode, VIEW_MODES);
   if (viewMode) tab.viewMode = viewMode;
+  const gridSize = oneOf(raw.gridSize, GRID_SIZES);
+  if (gridSize) tab.gridSize = gridSize;
   const sortField = oneOf(raw.sortField, SORT_FIELDS);
   if (sortField) tab.sortField = sortField;
   const filter = oneOf(raw.filter, FILE_FILTERS);
@@ -199,6 +234,8 @@ function normalizePersistedTab(raw: Record<string, unknown>, seenTabIds: Set<str
   if (typeof raw.sortAsc === "boolean") tab.sortAsc = raw.sortAsc;
   if (typeof raw.showHidden === "boolean") tab.showHidden = raw.showHidden;
   if (typeof raw.search === "string") tab.search = raw.search;
+  const scroll = normalizeScrollAnchor(raw.scroll);
+  if (scroll) tab.scroll = scroll;
   return tab;
 }
 

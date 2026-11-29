@@ -27,6 +27,7 @@ import {
   getFwDragState,
   isFwDragging,
   sameZone,
+  TRASH_DROP_PANE_ID,
 } from "./interactions";
 
 const volume = vi.mocked(volumeDecision);
@@ -190,8 +191,27 @@ describe("fwDrag 会话", () => {
     }
   });
 
-  it("非目标窗格上报 null 不覆盖目标窗格落点（B→A 方向缺陷钉）", () => {
+  it("垃圾桶只把文件拖拽解析为 trash，标签拖拽保持原语义", () => {
     try {
+      const trash = { type: "trash" as const, paneId: TRASH_DROP_PANE_ID };
+      startFwDrag({ kind: "files", paths: ["C:\\a\\f.txt"], fromPaneId: "p" }, 10, 10);
+      expect(updateFwHover(trash, TRASH_DROP_PANE_ID)).toBe(true);
+      expect(getFwDragState().effect).toBe("trash");
+      expect(sameZone(trash, { type: "trash", paneId: TRASH_DROP_PANE_ID })).toBe(true);
+      expect(sameZone(trash, { type: "center", paneId: "p", dir: "C:\\b" })).toBe(false);
+    } finally {
+      finishFwDrag();
+    }
+    try {
+      startFwDrag({ kind: "tabs", tabIds: ["t1"], fromPaneId: "p", paths: ["C:\\a"] }, 10, 10);
+      expect(updateFwHover({ type: "trash", paneId: TRASH_DROP_PANE_ID }, TRASH_DROP_PANE_ID)).toBe(true);
+      expect(getFwDragState().effect).toBe("tab");
+    } finally {
+      finishFwDrag();
+    }
+  });
+
+  it("非目标窗格上报 null 不覆盖目标窗格落点（B→A 方向缺陷钉）", () => {    try {
       startFwDrag({ kind: "files", paths: ["C:\\b\\f.txt"], fromPaneId: "p2" }, 10, 10);
       expect(updateFwHover({ type: "center", paneId: "p1", dir: "C:\\a" }, "p1")).toBe(true);
       // 源窗格 p2 在目标 p1 内算出 null：必须被忽略，不能清空 p1 的 center。

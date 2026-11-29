@@ -11,7 +11,10 @@
 
 import {
   fsJobCancel,
+  fsJobPause,
   fsJobReport,
+  fsJobResume,
+  fsJobRetry,
   fsJobStatus,
   fsJobs,
   isFileJobTerminal,
@@ -20,6 +23,7 @@ import {
   type FsOpReport,
 } from "../bridge";
 import { normalizeError } from "../errors";
+import { normalizePath } from "./pathUtils";
 
 type Listener = (jobs: FileJobSnapshot[]) => void;
 type Waiter = (job: FileJobSnapshot | null) => void;
@@ -187,6 +191,31 @@ export async function cancelFileJob(id: string): Promise<boolean> {
   return effective;
 }
 
+/** 请求暂停运行中任务。返回是否生效（pending/终态/不可取消为 false）。 */
+export async function pauseFileJob(id: string): Promise<boolean> {
+  const effective = await fsJobPause(id);
+  if (effective) void refreshFileJobs();
+  return effective;
+}
+
+/** 请求恢复暂停任务。返回是否生效（取消已请求/非暂停态为 false）。 */
+export async function resumeFileJob(id: string): Promise<boolean> {
+  const effective = await fsJobResume(id);
+  if (effective) void refreshFileJobs();
+  return effective;
+}
+
+/** 重试失败/部分完成任务的失败项（复制/移动/删除）；返回新任务快照，旧任务保持原终态。 */
+export async function retryFileJob(
+  id: string,
+  operationId?: string,
+): Promise<FileJobSnapshot> {
+  const snapshot = await fsJobRetry(id, operationId);
+  registerFileJob(snapshot);
+  void refreshFileJobs();
+  return snapshot;
+}
+
 /**
  * 等待任务进入终态。
  *
@@ -270,6 +299,33 @@ export async function finishFileJob(
 /** 当前缓存（只读快照，供测试与诊断使用）。 */
 export function currentFileJobs(): FileJobSnapshot[] {
   return [...cache];
+}
+
+/**
+ * 从逐项报告里提取**明确确认成功**的请求路径。
+ *
+ * 删除操作只能按逐项结果清理选择：报告缺失（过期/读取失败）、任务丢失、
+ * 报告里没有 `ok` 条目、或报告只覆盖部分请求时，未列出的路径一律保留。
+ * 路径按 Windows 规则归一化（大小写与分隔符不敏感），但返回值保持调用方原字符串，
+ * 以便与 Store/FileList 的真实选择键完全一致。
+ */
+export function confirmedSucceededPaths(
+  report: FsOpReport | null,
+  requestedPaths: readonly string[],
+): string[] {
+  if (!report) return [];
+  const confirmed = new Set(
+    report.entries
+      .filter((entry) => entry.status === "ok")
+      .map((entry) => normalizePath(entry.source).toLowerCase()),
+  );
+  const seen = new Set<string>();
+  return requestedPaths.filter((path) => {
+    const key = normalizePath(path).toLowerCase();
+    if (!key || !confirmed.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

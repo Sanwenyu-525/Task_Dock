@@ -8,7 +8,7 @@
  * - LRU 有界且活跃标签受保护；关闭标签经 prune 释放缓存；网格模式按行/列恢复。
  */
 
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
@@ -35,7 +35,8 @@ import type { FsEntry } from "../../lib/bridge";
 
 const LIST_ROW_H = 26;
 const HEAD_H = 26;
-const GRID_ROW_H = 116 + 8;
+/** 默认网格档 medium：卡片高 140 + 行间 10；滚动锚点按该行高校验。 */
+const GRID_ROW_H = 140 + 10;
 
 const entry = (name: string, index: number): FsEntry => ({
   name,
@@ -199,6 +200,35 @@ describe("滚动锚点恢复", () => {
     );
     const second = mount({ entries: reordered, dirPath: dir, viewMode: "grid", sessionKey: "tab:grid" });
     expect(scrollOf(second.container)).toBe(1 * GRID_ROW_H);
+  });
+
+  it("无会话缓存时用持久化锚点恢复（模拟重启后首次挂载）", () => {
+    const dir = "D:\\restart";
+    const view = mount({
+      entries: many,
+      dirPath: dir,
+      viewMode: "list",
+      sessionKey: "tab:restart",
+      initialScroll: { anchorName: "file-012.txt", anchorOffset: 26, viewMode: "list" },
+    });
+    expect(scrollOf(view.container)).toBe(HEAD_H + 12 * LIST_ROW_H);
+    expect(firstVisibleListName(view.container, many)).toBe("file-012.txt");
+  });
+
+  it("滚动后节流回调持久化锚点；卸载前冲刷最后位置", async () => {
+    const dir = "D:\\persist-callback";
+    const onScrollAnchorChange = vi.fn();
+    const view = mount({
+      entries: many,
+      dirPath: dir,
+      viewMode: "list",
+      sessionKey: "tab:persist",
+      onScrollAnchorChange,
+    });
+    scrollAndRemember(view, 338);
+    await waitFor(() => expect(onScrollAnchorChange).toHaveBeenCalled());
+    const last = onScrollAnchorChange.mock.calls.at(-1)?.[0];
+    expect(last).toEqual({ anchorName: "file-012.txt", anchorOffset: 26, viewMode: "list" });
   });
 });
 

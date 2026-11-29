@@ -67,12 +67,29 @@ describe("summarizePreviewSelection", () => {
     expect(summary).toMatchObject({ count: 1, files: 0, dirs: 1, bytes: 0 });
   });
 
+  it("未知大小文件不计入 bytes，并单独计数", () => {
+    const withUnknown = [...ENTRIES, entry("unknown.bin", "file", null)];
+    const summary = summarizePreviewSelection(
+      ["D:\\proj\\a.ts", "D:\\proj\\unknown.bin"],
+      withUnknown,
+      DIR,
+    );
+    expect(summary).toMatchObject({
+      count: 2,
+      files: 2,
+      dirs: 0,
+      bytes: 10,
+      unknownSizeCount: 1,
+    });
+  });
+
   it("无选择返回空统计对象", () => {
     expect(summarizePreviewSelection([], ENTRIES, DIR)).toEqual({
       count: 0,
       files: 0,
       dirs: 0,
       bytes: 0,
+      unknownSizeCount: 0,
       folder: null,
     });
   });

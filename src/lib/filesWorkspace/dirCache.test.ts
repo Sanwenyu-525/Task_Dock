@@ -14,9 +14,12 @@ import {
   getDirState,
   loadDir,
   loadMore,
+  loadAllDir,
   reloadIfChanged,
   subscribeDir,
   invalidateDirs,
+  DirLoadAbortedError,
+  DirLoadLimitError,
   PAGING_STALLED,
 } from "./dirCache";
 
@@ -227,5 +230,80 @@ describe("loadMore 翻页契约（nextOffset + 停滞保护）", () => {
     loadMore(path, false);
     await Promise.resolve();
     expect(bridgeMocks.fsListDir.mock.calls.length).toBe(calls);
+  });
+});
+
+describe("loadAllDir（Ctrl+A 全目录）", () => {
+  it("根目录 C:\\ 的路径键由 joinPath 生成，不拼接双反斜杠", async () => {
+    bridgeMocks.fsListDir.mockResolvedValue(listing("C:\\", ["a.txt", "dir"], false, 2));
+    const result = await loadAllDir("C:\\", false);
+    expect(result.paths).toEqual(["C:\\a.txt", "C:\\dir"]);
+  });
+
+  it("UNC 目录保持共享根形式", async () => {
+    const path = "\\\\server\\share\\folder";
+    bridgeMocks.fsListDir.mockResolvedValue(listing(path, ["x.txt"], false, 1));
+    const result = await loadAllDir(path, false);
+    expect(result.paths).toEqual(["\\\\server\\share\\folder\\x.txt"]);
+  });
+
+  it("多页按 nextOffset 全部加载，去重且缓存收敛为完整列表", async () => {
+    const path = "D:\\multi-select";
+    const plan: Record<number, { names: string[]; nextOffset: number; hasMore: boolean }> = {
+      0: { names: ["a", "b"], nextOffset: 2, hasMore: true },
+      2: { names: ["c", "b"], nextOffset: 4, hasMore: true },
+      4: { names: ["d"], nextOffset: 5, hasMore: false },
+    };
+    bridgeMocks.fsListDir.mockImplementation(async (_p: string, _h: boolean, offset: number) => {
+      const page = plan[offset];
+      return listing(path, page.names, page.hasMore, page.nextOffset);
+    });
+    const progress: number[] = [];
+    const result = await loadAllDir(path, false, {
+      onProgress: (p) => progress.push(p.loaded),
+    });
+    expect(result.paths).toEqual(["D:\\multi-select\\a", "D:\\multi-select\\b", "D:\\multi-select\\c", "D:\\multi-select\\d"]);
+    expect(result.pages).toBe(3);
+    expect(progress).toEqual([2, 3, 4]);
+    const state = getDirState(path, false);
+    expect(state.hasMore).toBe(false);
+    expect(state.diskScanned).toBe(5);
+  });
+
+  it("取消后抛可识别错误，保留已加载分页且不伪造完整列表", async () => {
+    const path = "D:\\cancel-select";
+    const controller = new AbortController();
+    bridgeMocks.fsListDir.mockImplementation(async (_p: string, _h: boolean, offset: number) => {
+      if (offset === 0) {
+        // 第一页返回后立刻取消：下一轮页边界检查必须停止。
+        controller.abort();
+        return listing(path, ["a"], true, 1);
+      }
+      return listing(path, ["b"], false, 2);
+    });
+    await expect(loadAllDir(path, false, { signal: controller.signal })).rejects.toBeInstanceOf(
+      DirLoadAbortedError,
+    );
+    const state = getDirState(path, false);
+    expect(state.listing?.map((e) => e.name)).toEqual(["a"]);
+    expect(state.hasMore).toBe(true);
+    expect(state.loading).toBe(false);
+    expect(state.error).toBeNull();
+  });
+
+  it("超过上限时抛明确错误，不返回部分列表冒充全选", async () => {
+    const path = "D:\\too-many";
+    bridgeMocks.fsListDir.mockResolvedValue(listing(path, ["a", "b", "c", "d"], false, 4));
+    await expect(loadAllDir(path, false, { maxEntries: 3 })).rejects.toBeInstanceOf(
+      DirLoadLimitError,
+    );
+  });
+
+  it("目录读取失败向上抛错并保留错误态，不返回空全选", async () => {
+    const path = "D:\\read-fail";
+    bridgeMocks.fsListDir.mockRejectedValue(new Error("access denied"));
+    await expect(loadAllDir(path, false)).rejects.toThrow("access denied");
+    expect(getDirState(path, false).error).toBe("access denied");
+    expect(getDirState(path, false).listing).toBeNull();
   });
 });

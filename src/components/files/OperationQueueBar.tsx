@@ -7,8 +7,8 @@
 //!
 //! 两类条目共用同一组件与同一位置，不再为文件操作另建独立页面。
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ChevronDown, ChevronUp, Loader2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { useLocale } from "../../hooks/useLocale";
 import {
   QUEUE_CANCEL_SUPPORTED,
@@ -18,8 +18,18 @@ import {
 } from "../../lib/filesWorkspace/operationQueue";
 import {
   cancelFileJob,
+  currentFileJobs,
+  pauseFileJob,
+  resumeFileJob,
+  retryFileJob,
   subscribeFileJobs,
 } from "../../lib/filesWorkspace/fileJobs";
+import { errorMessage } from "../../lib/errors";
+import {
+  deriveByteProgress,
+  formatBytes,
+  formatEtaDuration,
+} from "../../lib/filesWorkspace/operationProgress";
 import { isFileJobTerminal, type FileJobSnapshot } from "../../lib/bridge";
 
 const EFFECT_KEY = {
@@ -49,36 +59,187 @@ function jobTone(job: FileJobSnapshot): string {
   return "";
 }
 
-export default function OperationQueueBar() {
+export interface OperationQueueBarProps {
+  /** 控制/重试等动作的反馈出口；缺省时保持静默（测试/嵌入场景不弹 toast）。 */
+  onNotice?: (message: string, kind: "success" | "warning" | "error") => void;
+}
+
+export default function OperationQueueBar({ onNotice }: OperationQueueBarProps = {}) {
   const { t } = useLocale();
   const [entries, setEntries] = useState<FileQueueEntry[]>([]);
   const [jobs, setJobs] = useState<FileJobSnapshot[]>([]);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  /** 正在等待 IPC 返回的控制动作；同一任务的所有控制按钮在此期间禁用。 */
+  const [actionBusy, setActionBusy] = useState(false);
+  /** state 更新前的同步闸门：同一事件循环内连点两次也只发一次 IPC。 */
+  const actionBusyRef = useRef(false);
+  /** IPC 已接受、但后端状态尚未回传的动作；防重复点击，状态变化后自动解除。 */
+  const [pendingAction, setPendingAction] = useState<{
+    id: string;
+    kind: "pause" | "resume" | "cancel";
+  } | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => subscribeQueue(setEntries), []);
   useEffect(() => subscribeFileJobs(setJobs), []);
 
-  // 同时执行的任务最多展示 2 个（与历史任务共享 2 行，优先活动任务）。
+  // 后端的暂停/继续/取消状态回传后解除 pending；任务结束也解除。
+  useEffect(() => {
+    if (!pendingAction) return;
+    const job = jobs.find((item) => item.id === pendingAction.id);
+    if (!job) {
+      setPendingAction(null);
+      return;
+    }
+    if (pendingAction.kind === "pause" && job.status === "paused") setPendingAction(null);
+    if (pendingAction.kind === "resume" && job.status !== "paused") setPendingAction(null);
+    if (pendingAction.kind === "cancel" && (job.cancelRequested || job.status === "cancelling" || isFileJobTerminal(job))) {
+      setPendingAction(null);
+    }
+  }, [jobs, pendingAction]);
+
+  // 字节任务的进度事件可能稀疏；有活动字节任务时每秒重算速度/剩余时间。
+  const hasActiveBytes = jobs.some(
+    (job) => !isFileJobTerminal(job) && (job.bytesTotal ?? 0) > 0,
+  );
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!hasActiveBytes) return;
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    return () => clearInterval(timer);
+  }, [hasActiveBytes]);
+
+  // 默认同时展示最多 2 个任务；超出的活动/历史任务给出数量与展开入口，
+  // 不让第三个及以后的任务完全不可见。
   const active = jobs.filter((job) => !isFileJobTerminal(job));
-  const recent = jobs.filter(isFileJobTerminal).slice(0, 2);
-  const visibleJobs = [...active, ...recent].slice(0, 2);
-  const visibleLocal = entries.slice(-1).reverse();
+  const recent = jobs.filter(isFileJobTerminal).slice(0, 20);
+  const allJobs = [...active, ...recent];
+  const visibleJobs = expanded ? allJobs : allJobs.slice(0, 2);
+  const visibleLocal = expanded ? [...entries].reverse() : entries.slice(-1).reverse();
+  const hiddenCount = Math.max(0, allJobs.length - visibleJobs.length) + (expanded ? 0 : Math.max(0, entries.length - visibleLocal.length));
   if (!visibleJobs.length && !visibleLocal.length) return null;
+
+  const handleRetry = async (job: FileJobSnapshot) => {
+    setRetryingId(job.id);
+    try {
+      await retryFileJob(job.id, `workspace_retry_${job.id}_${Date.now()}`);
+      onNotice?.(t("fw.queue.retryStarted"), "success");
+    } catch (error) {
+      onNotice?.(t("fw.queue.retryFailed", { error: errorMessage(error) }), "error");
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  /**
+   * 暂停/继续/取消统一出口：成功、拒绝、异常都有一次明确反馈，且永远 await，
+   * 不产生 unhandled rejection；动作进行中禁用同一任务的按钮，后端状态回传前不解除。
+   */
+  const handleControl = async (
+    job: FileJobSnapshot,
+    kind: "pause" | "resume" | "cancel",
+  ) => {
+    if (actionBusyRef.current || (pendingAction?.id === job.id && pendingAction.kind === kind)) return;
+    actionBusyRef.current = true;
+    setActionBusy(true);
+    const latest = currentFileJobs().find((item) => item.id === job.id) ?? job;
+    if (isFileJobTerminal(latest)) {
+      onNotice?.(t("fw.queue.actionEnded"), "warning");
+      actionBusyRef.current = false;
+      setActionBusy(false);
+      return;
+    }
+    if (kind === "cancel" && (latest.cancelRequested || latest.status === "cancelling")) {
+      onNotice?.(t("fw.queue.actionInProgress"), "warning");
+      actionBusyRef.current = false;
+      setActionBusy(false);
+      return;
+    }
+    try {
+      const accepted =
+        kind === "pause"
+          ? await pauseFileJob(job.id)
+          : kind === "resume"
+            ? await resumeFileJob(job.id)
+            : await cancelFileJob(job.id);
+      if (!accepted) {
+        const now = currentFileJobs().find((item) => item.id === job.id);
+        onNotice?.(
+          t(now && isFileJobTerminal(now) ? "fw.queue.actionEnded" : "fw.queue.actionRejected"),
+          "warning",
+        );
+        return;
+      }
+      setPendingAction({ id: job.id, kind });
+      onNotice?.(
+        t(
+          kind === "pause"
+            ? "fw.queue.actionPauseOk"
+            : kind === "resume"
+              ? "fw.queue.actionResumeOk"
+              : "fw.queue.actionCancelOk",
+        ),
+        "success",
+      );
+    } catch (error) {
+      onNotice?.(t("fw.queue.actionFailed", { error: errorMessage(error) }), "error");
+    } finally {
+      actionBusyRef.current = false;
+      setActionBusy(false);
+    }
+  };
 
   return (
     <div className="fw-op-queue" role="status" aria-label={t("fw.queue.title")}>
       {visibleJobs.map((job) => {
         const remaining = Math.max(0, job.total - job.done);
         const terminal = isFileJobTerminal(job);
+        const canRetry =
+          terminal &&
+          (job.kind === "copy" ||
+            job.kind === "move" ||
+            job.kind === "delete" ||
+            job.kind === "delete_permanent") &&
+          (job.failed > 0 || job.partial > 0);
         const firstFailure = job.failures.find((entry) => entry.status !== "skipped");
+        const byteProgress = deriveByteProgress(job, Date.now());
+        const byteDetail = byteProgress
+          ? [
+              t("fw.queue.bytes", {
+                done: formatBytes(byteProgress.doneBytes),
+                total: formatBytes(byteProgress.totalBytes),
+                percent: byteProgress.percent.toFixed(1),
+              }),
+              !terminal && job.status !== "paused" && byteProgress.speedBytesPerSecond !== null
+                ? t("fw.queue.speed", {
+                    speed: `${formatBytes(byteProgress.speedBytesPerSecond)}/s`,
+                  })
+                : null,
+              !terminal &&
+              job.status !== "paused" &&
+              byteProgress.estimatedRemainingMs !== null &&
+              byteProgress.estimatedRemainingMs > 0
+                ? t("fw.queue.eta", {
+                    duration: formatEtaDuration(byteProgress.estimatedRemainingMs),
+                  })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : null;
         const statusText =
           job.status === "cancelling"
             ? t("fw.queue.cancelling")
             : job.status === "pending"
               ? t("fw.queue.pending")
-              : null;
+              : job.status === "paused"
+                ? t("fw.queue.paused")
+                : null;
         return (
           <div key={job.id} className={`fw-op-queue-item${jobTone(job)}`}>
-            {!terminal && job.status !== "cancelling" ? (
+            {job.status === "paused" ? (
+              <Pause size={12} aria-hidden="true" />
+            ) : !terminal && job.status !== "cancelling" ? (
               <Loader2 size={12} className="fw-op-spinner" aria-hidden="true" />
             ) : job.status === "failed" || job.status === "partial" ? (
               <AlertTriangle
@@ -93,30 +254,68 @@ export default function OperationQueueBar() {
             <span className="fw-op-count">
               {t("fw.queue.progress", { completed: job.done, total: job.total })}
             </span>
-            <span className="fw-op-detail">
-              {job.partial > 0
-                ? t("fw.queue.detailPartial", {
-                    failed: job.failed,
-                    partial: job.partial,
-                    skipped: job.skipped,
-                    remaining,
-                  })
-                : t("fw.queue.detail", {
-                    failed: job.failed,
-                    skipped: job.skipped,
-                    remaining,
-                  })}
+            <span className="fw-op-detail" {...(byteDetail ? { "data-tip": byteDetail } : {})}>
+              {byteDetail ??
+                (job.partial > 0
+                  ? t("fw.queue.detailPartial", {
+                      failed: job.failed,
+                      partial: job.partial,
+                      skipped: job.skipped,
+                      remaining,
+                    })
+                  : t("fw.queue.detail", {
+                      failed: job.failed,
+                      skipped: job.skipped,
+                      remaining,
+                    }))}
             </span>
             {statusText && <span className="fw-op-state">{statusText}</span>}
+            {job.status === "running" && job.cancelable && !job.cancelRequested ? (
+              <button
+                type="button"
+                className="fw-op-cancel"
+                aria-label={t("fw.queue.pause")}
+                data-tip={t("fw.queue.pause")}
+                disabled={actionBusy || pendingAction?.id === job.id}
+                onClick={() => void handleControl(job, "pause")}
+              >
+                <Pause size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+            {job.status === "paused" ? (
+              <button
+                type="button"
+                className="fw-op-cancel"
+                aria-label={t("fw.queue.resume")}
+                data-tip={t("fw.queue.resume")}
+                disabled={actionBusy || pendingAction?.id === job.id}
+                onClick={() => void handleControl(job, "resume")}
+              >
+                <Play size={12} aria-hidden="true" />
+              </button>
+            ) : null}
             {!terminal && job.cancelable && !job.cancelRequested && job.status !== "cancelling" ? (
               <button
                 type="button"
                 className="fw-op-cancel"
                 aria-label={t("fw.queue.cancel")}
                 data-tip={t("fw.queue.cancel")}
-                onClick={() => void cancelFileJob(job.id)}
+                disabled={actionBusy || pendingAction?.id === job.id}
+                onClick={() => void handleControl(job, "cancel")}
               >
                 <X size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+            {canRetry ? (
+              <button
+                type="button"
+                className="fw-op-cancel"
+                aria-label={t("fw.queue.retry")}
+                data-tip={t("fw.queue.retry")}
+                disabled={retryingId === job.id}
+                onClick={() => void handleRetry(job)}
+              >
+                <RotateCcw size={12} aria-hidden="true" />
               </button>
             ) : null}
             {!terminal && (!job.cancelable || job.cancelRequested || job.status === "cancelling") ? (
@@ -162,6 +361,25 @@ export default function OperationQueueBar() {
           </div>
         );
       })}
+      {hiddenCount > 0 || expanded ? (
+        <button
+          type="button"
+          className="fw-op-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? (
+            <ChevronUp size={12} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={12} aria-hidden="true" />
+          )}
+          <span>
+            {expanded
+              ? t("fw.queue.collapse")
+              : t("fw.queue.more", { count: hiddenCount })}
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }

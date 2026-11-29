@@ -28,3 +28,17 @@ R13（`FileList.headerAlign.test.tsx`）曾约定「表头全部左对齐、数�
 列宽存入文件工作区既有设置键 `file_workspace_layouts` 的 `PersistedState.colWidths`
 （仅记录用户改过的列，`normalizeColWidths` 丢弃非法/越界值）。旧数据缺失该字段回默认，
 版本仍为 1，向后兼容；空列宽不写键（快照与归一形态一致，往返稳定）。全分栏共享一份列宽。
+
+## 4. 表头点击排序（2026-11-28）
+
+- 列名本身是 `<button class="fw-head-sort">`，覆盖整列宽度（`width:100%; align-self:stretch`），
+  点击文字或箭头都触发排序；右侧 `ArrowUp`/`ArrowDown` 只是方向指示，不是独立按钮。
+- 当前列 `.is-sorted` 用 `--text-primary` 高亮，箭头 opacity 1；非当前列箭头 opacity 0.45，
+  悬停到 1。降序显示向下箭头，升序显示向上箭头。
+- 同列再点切换方向；换列时名称/类型默认升序，修改日期/大小默认降序。排序状态仍写
+  `FolderTab.sortField/sortAsc`，与网格工具栏排序菜单共用，不新增第二套状态。
+- 与列宽拖拽共存：`.fw-col-handle` 仍以 `z-index:3` 覆盖列边界，拖拽优先；按钮不画背景/边框，
+  避免表头变成一排控件。键盘 Tab 可聚焦按钮，Enter/Space 触发。
+- 表头含按钮后不能留在 `role="listbox"` 内：`FileList` 用「表头 + `display:contents` listbox
+  包装行」保持滚动几何不变，详见架构文档 §20.4。
+

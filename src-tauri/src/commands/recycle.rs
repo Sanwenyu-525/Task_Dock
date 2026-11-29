@@ -208,6 +208,69 @@ pub fn fs_job_cancel(registry: State<'_, Arc<JobRegistry>>, job_id: String) -> A
     Ok(handle.cancel())
 }
 
+/// 重试失败/部分完成任务的失败项，返回新任务快照。
+///
+/// 复制/移动按原目标目录与原冲突策略重试，删除按原永久删除策略重试；只重跑 failed/partial，
+/// 跳过 skipped 与已成功项。旧任务保持原终态，两个任务在队列中独立可查。
+#[tauri::command]
+pub fn fs_job_retry(
+    app: AppHandle,
+    registry: State<'_, Arc<JobRegistry>>,
+    job_id: String,
+    operation_id: Option<String>,
+) -> AppResult<JobSnapshot> {
+    let handle = registry
+        .get(&job_id)
+        .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
+    let snapshot = handle.snapshot();
+    if snapshot.status != "failed" && snapshot.status != "partial" {
+        return Err(AppError::Validation(
+            "只有失败或部分完成的任务可以重试失败项".into(),
+        ));
+    }
+    let plan = handle
+        .retry_plan()
+        .ok_or_else(|| AppError::Validation("该任务类型不支持重试失败项".into()))?;
+    let report = handle
+        .report()
+        .ok_or_else(|| AppError::Validation("任务逐项结果不可读取，无法确定失败项".into()))?;
+    let paths = fsops::retry_paths_from_report(&report);
+    if paths.is_empty() {
+        return Err(AppError::Validation("没有失败项可重试".into()));
+    }
+    match plan {
+        fsops::RetryPlan::Copy {
+            target_dir,
+            conflict,
+        } => fsops::start_copy(&app, paths, target_dir, conflict, operation_id),
+        fsops::RetryPlan::Move {
+            target_dir,
+            conflict,
+        } => fsops::start_move(&app, paths, target_dir, conflict, operation_id),
+        fsops::RetryPlan::Delete { permanent } => {
+            fsops::start_delete(&app, paths, permanent, protected_dirs(&app), operation_id)
+        }
+    }
+}
+
+/// 暂停运行中的任务。pending/终态/不可取消时返回 false；暂停在条目边界生效。
+#[tauri::command]
+pub fn fs_job_pause(registry: State<'_, Arc<JobRegistry>>, job_id: String) -> AppResult<bool> {
+    let handle = registry
+        .get(&job_id)
+        .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
+    Ok(handle.pause())
+}
+
+/// 恢复暂停中的任务。取消已请求或非暂停态返回 false。
+#[tauri::command]
+pub fn fs_job_resume(registry: State<'_, Arc<JobRegistry>>, job_id: String) -> AppResult<bool> {
+    let handle = registry
+        .get(&job_id)
+        .ok_or_else(|| AppError::NotFound("任务不存在或已过期".into()))?;
+    Ok(handle.resume())
+}
+
 #[tauri::command]
 pub fn fs_jobs(registry: State<'_, Arc<JobRegistry>>) -> Vec<JobSnapshot> {
     registry.snapshots()

@@ -81,4 +81,29 @@ describe("WorkspaceSearchDialog 请求代际", () => {
     await waitFor(() => expect(screen.queryByText("old.txt")).toBeNull());
     expect(screen.getByText("new.txt")).toBeTruthy();
   });
+
+  it("连续输入只保留最后一代：防抖后只发一次，且用最新关键词", async () => {
+    runSearch.mockResolvedValue(result("hit.txt"));
+
+    render(
+      <WorkspaceSearchDialog
+        open
+        sources={[{ paneId: "p1", label: "A", path: "D:\\a" }]}
+        onClose={vi.fn()}
+        onReveal={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("fw.search.keywordPlaceholder");
+    fireEvent.change(input, { target: { value: "l" } });
+    fireEvent.change(input, { target: { value: "lo" } });
+    fireEvent.change(input, { target: { value: "log" } });
+
+    await waitFor(() => expect(runSearch).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    expect(runSearch.mock.calls[0][1].query).toBe("log");
+
+    fireEvent.change(input, { target: { value: "log2" } });
+    await waitFor(() => expect(runSearch).toHaveBeenCalledTimes(2), { timeout: 1500 });
+    expect(runSearch.mock.calls[1][1].query).toBe("log2");
+  });
 });

@@ -67,8 +67,8 @@
 
 | 状态 | 数量 | Feature |
 |---|---|---|
-| TESTING | 19 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-NAV-002、FW-OPS-003、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005 |
-| PARTIAL | 21 | FW-NAV-001、FW-OPS-001、FW-OPS-002、FW-OPS-004、FW-SEARCH-001、FW-SEARCH-003、FW-INFO-001、FW-SYS-001、FW-SYS-002、FW-WORKSPACE-001、FW-WORKSPACE-002、FW-WORKSPACE-003、FW-FAV-001、FW-FAV-002、FW-FILTER-001、FW-COLLECT-001、FW-COLLECT-002、FW-PROJECT-001、FW-DEVICE-001、FW-PREVIEW-001、FW-DRAG-002 |
+| TESTING | 23 | FW-LAYOUT-001、FW-SELECT-001、FW-SELECT-002、FW-DRAG-001、FW-FILE-001、FW-FILE-002、FW-FILE-003、FW-FILE-004、FW-NAV-002、FW-OPS-001、FW-OPS-002、FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002、FW-RENAME-001、FW-RECYCLE-001、FW-SMART-002、FW-COMPARE-001、FW-PREVIEW-002、FW-PREVIEW-003、FW-PREVIEW-004、FW-PREVIEW-005、FW-WORKSPACE-002 |
+| PARTIAL | 17 | FW-NAV-001、FW-OPS-004、FW-SEARCH-003、FW-INFO-001、FW-SYS-001、FW-SYS-002、FW-WORKSPACE-001、FW-WORKSPACE-003、FW-FAV-001、FW-FAV-002、FW-FILTER-001、FW-COLLECT-001、FW-COLLECT-002、FW-PROJECT-001、FW-DEVICE-001、FW-PREVIEW-001、FW-DRAG-002 |
 | PLANNED | 11 | FW-UNDO-001、FW-FILTER-002、FW-TAG-001、FW-HISTORY-001、FW-AUTO-001、FW-SMART-001、FW-SMART-003、FW-ARCHIVE-001、FW-PROJECT-002、FW-COLLECTION-001、FW-RELATION-001 |
 
 > 说明：`FW-LAYOUT-001`、`FW-SELECT-001/002`、`FW-DRAG-001/002`、`FW-RENAME-001`、
@@ -264,8 +264,12 @@
   validateFileDrop / resolveEffect`（已有）。
 - 数据模型：`FwDragPayload / FwDropZone / FwDragState`。
 - 依赖：FW-SELECT-001、FW-FILE-001/002、FW-OPS-004。
+  2026-11-28 增补顶栏垃圾桶：文件拖到 `.fw-trash-drop` 后释放，走 `fsDeleteJobStart(paths,false,…)`
+  移入 Windows 回收站（可恢复），不是永久删除；垃圾桶只在文件数据源显示，标签/外部载荷不命中。
+  同时把宽窗重复的「保存为布局模板」从固定工具栏移除（仍保留在「更多」菜单与布局抽屉）。
 - 测试/验收：`interactions.test.ts`、`FilePane.drag.test.tsx`、
-  `FilesWorkspacePanel.dragLifecycle.test.tsx`、`transfer.test.ts`；本轮未执行。
+  `FilesWorkspacePanel.dragLifecycle.test.tsx`、`TrashDropTarget.test.tsx`、`transfer.test.ts`；
+  2026-11-28 垃圾桶落点已做 8 文件 93 passed 与原生 Dev 拖放取证。
   验收：取消/失焦/卸载零 IPC；跨目录落盘真实成功；同卷移动跨卷复制。
 
 #### FW-DRAG-002 外部 OS 拖入 / 拖出 `P1` · `PARTIAL`
@@ -365,36 +369,51 @@
 - 测试/验收：`batchRename.test.ts`；缺口：`BatchRenameDialog` 组件测试、原生逐项失败验收。
   验收：非法名/冲突预检；部分成功如实显示。
 
-#### FW-OPS-001 文件操作任务队列 `P0` · `PARTIAL`
+#### FW-OPS-001 文件操作任务队列 `P0` · `TESTING`
 - 目的/场景：复制/移动/删除/重命名不再各写一套线程与进度，统一排队、可取消。
-- 现有：是（部分）。Rust `src-tauri/src/fsops/mod.rs:41-97`（事件
+- 现有：是（Phase 1B W2-B 已补齐）。Rust `src-tauri/src/fsops/mod.rs`（事件
   `recycle:job-progress`、固定 2 worker、排队上限 32、历史 24、失败明细 200）；
-  `commands/recycle.rs:63-180`（`fs_copy_job_start/fs_move_job_start/fs_delete_job_start/
-  fs_job_status/fs_job_cancel/fs_job_report`）；前端 `fileJobs.ts:156-282`；
-  `operationQueue.ts:42-127`（前端单并发槽、不可取消标记）。
-  缺口：无 `compress/extract`；无 `pause/resume/retry`；任务不持久化（重启不恢复，符合约束）。
+  `commands/recycle.rs`（`fs_copy_job_start/fs_move_job_start/fs_delete_job_start/
+  fs_job_status/fs_job_cancel/fs_job_pause/fs_job_resume/fs_job_retry/fs_job_report`）；
+  前端 `fileJobs.ts`；`operationQueue.ts`（前端单并发槽、不可取消标记）。
+  **暂停/继续**：`JobHandle` 协作式 pause gate，worker 在当前条目/批次边界等待；
+  `paused` 状态、取消会唤醒暂停等待；UI 队列条提供暂停/继续。`pending` 不提供暂停。
+  **重试**：复制/移动/删除终态任务的失败/部分完成项按原目标与冲突策略重建新任务；
+  不重跑已成功项，旧任务保持原终态；删除任务补全逐项 `FsOpReport` 以支持重建。
+  缺口：`compress/extract`；重命名/恢复/清空/重复删除不支持 retry（无法从报告可靠重建），
+  UI 不显示按钮；任务不持久化（重启不恢复，符合约束）。
 - 目标 UI：操作队列条（现有 `OperationQueueBar.tsx`），扩展暂停/继续/重试。
 - 目标 API/函数：`enqueueFileOperation / startFileOperation / pauseFileOperation /
   resumeFileOperation / cancelFileOperation / retryFileOperation / getFileOperation /
   getFileOperations`。
 - 数据模型：`JobSnapshot`（现有）+ 字节进度/速度/ETA/当前项。
 - 依赖：FW-FILE-001/002/003、FW-OPS-002。
-- 测试/验收：`fileJobs.test.ts`、`operationQueue.test.ts`；Rust `fsops` 单测。
-  验收：排队/运行/取消状态真实；不可取消时 UI 不显示假取消。
+- 测试/验收：`fileJobs.test.ts` 11/11、`operationQueue.test.ts`；Rust `fsops` 30/30（直接运行 11:02
+  构建的 lib 测试二进制，含四个新增暂停/重试用例）。
+  已验：Rust `pause_only_running_cancelable_jobs`、`should_stop_blocks_while_paused_and_wakes_on_resume`、
+  `cancelling_paused_job_wakes_worker_without_resume`、`retry_paths_only_include_failed_or_partial_and_dedupe`
+  均通过；前端 `OperationQueueBar.test.tsx` 2/2。
+  原生 `run-20261128-105953`：500 个 1 MiB 文件复制任务暂停后 `done` 保持不变、继续后 `completed`；
+  含不存在路径的复制任务失败项重试生成新任务；整轮 PASS 15/0。
+  未验：单文件大文件复制中的字节速度/ETA 视觉表现。
+  验收：排队/运行/取消状态真实；不可取消时 UI 不显示假取消；暂停只在安全边界生效。
 
-#### FW-OPS-002 文件操作进度 `P0` · `PARTIAL`
+#### FW-OPS-002 文件操作进度 `P0` · `TESTING`
 - 目的/场景：用户能看到当前任务、数量、字节、速度、剩余时间，并可暂停/继续/取消/重试。
-- 现有：是（部分）。`JobSnapshot`（`fsops/mod.rs:72-97`）提供
+- 现有：是（Phase 1B W2-B 已补齐）。`JobSnapshot` 提供
   `status/total/done/ok/failed/partial/skipped/phase/cancelable/cancelRequested/failures`；
-  进度事件 100ms 节流；`OperationQueueBar.tsx:51-160` 显示数量与取消。
-  缺口：无 `totalBytes/completedBytes/speedBytesPerSecond/estimatedRemainingMs/currentItem`；
-  无暂停/继续/重试。
+  进度事件 100ms 节流；`OperationQueueBar.tsx` 显示数量、字节/速度/ETA 与暂停/继续/取消/重试。
+  `paused` 状态；暂停期间速度/ETA 不显示（避免把暂停时间计入平均速度）。
+  重试按钮只对复制/移动/删除终态任务、且存在失败/部分项时出现；调用失败有 toast，不伪造新任务。
+  缺口：`retry` 不覆盖重命名/恢复/清空；无真实大文件复制暂停的原生压测。
 - 目标 UI：队列条展开详情；每任务进度条与速度/ETA。
 - 目标 API/函数：`getFileOperationProgress(operationId)`（事件 + 快照）。
 - 数据模型：`FileOperationProgress`（目标结构见架构文档）。
 - 依赖：FW-OPS-001。
-- 测试/验收：`fileJobs.test.ts`；缺口：字节统计与速度计算测试、暂停/恢复测试。
-  验收：事件不丢终态；完成后停止轮询；取消后状态正确。
+- 测试/验收：`operationProgress.test.ts` 7/7、`OperationQueueBar.test.tsx` 2/2；
+  暂停/恢复/重试由 `fileJobs.test.ts` 11/11、`fsops` 30/30 与原生 `run-20261128-105953` 覆盖。
+  未验：单文件大文件复制中的速度/ETA 稳定性；原生未覆盖 UI 按钮点击路径（脚本走 IPC）。
+  验收：事件不丢终态；完成后停止轮询；取消/暂停/重试后状态正确。
 
 #### FW-OPS-003 文件操作预演（Operation Preview） `P0` · `TESTING`
 - 目的/场景：移动/复制大量文件前先告诉用户：多少项、多少字节、多少冲突/无权限/重复，
@@ -531,20 +550,22 @@ fsops::start_delete（任务收尾，整批一次）
 
 ### 3.4 搜索、筛选、信息与预览
 
-#### FW-SEARCH-001 多目录搜索 `P0` · `PARTIAL`
+#### FW-SEARCH-001 多目录搜索 `P0` · `TESTING`
 - 目的/场景：同时搜索所有已打开目录，结果带所在窗格与完整路径，双击定位。
-- 现有：是（部分）。`workspaceSearch.ts:94-180`（递归、深度/结果/目录上限、分页、
-  `complete` 四态）；`WorkspaceSearchDialog.tsx`；`FilesWorkspacePanel.tsx`
-  `searchSources` = 各窗格活动目录；本批新增 `workspaceSearchSources`：项目根目录 +
-  固定目录作为可选来源（`revealSearchHit` 对非真实窗格来源回落到活动窗格）。
-  缺口：收藏分组/最近目录范围、当前目录即时搜索（现为 `tab.search` 名称过滤）。
+- 现有：是（Phase 1B W2-A 已补齐来源）。`workspaceSearch.ts` 提供递归、深度/结果/目录上限、
+  分页、`complete` 四态；`WorkspaceSearchDialog.tsx` 来源可勾选。
+  `searchSources.ts` 统一构造：已打开窗格 + 项目根 + `project_folders` 绑定目录 +
+  `file_workspace_folders` 注册目录 + 固定目录 + 最近目录；按路径大小写不敏感去重，
+  已打开窗格标签优先。搜索对话框打开时拉取注册表与项目绑定。
+  缺口：结果「匹配原因」；从结果直接拖到目标目录。
 - 目标 UI：搜索对话框范围选择（当前目录/当前窗格/所有打开目录/项目/收藏）。
 - 目标 API/函数：`searchFiles / searchPaneFiles / searchWorkspaceFiles /
   searchProjectFiles`（服务层封装 `searchWorkspace`）。
 - 数据模型：`SearchSource / SearchHit / SearchOptions / SearchResult`（已有）。
 - 依赖：FW-WORKSPACE-001、FW-PROJECT-001。
-- 测试/验收：`workspaceSearch.test.ts`、`WorkspaceSearchDialog.test.tsx`（已通过）；
-  缺口：新来源（项目/固定目录）的组件测试。
+- 测试/验收：`searchSources.test.ts` 3/3（顺序、稳定 ID、去重、空路径丢弃）、
+  `WorkspaceSearchDialog.test.tsx` 2/2；Phase 1B 原生 12/12 中用例 10 已验输入即搜。
+  未验：项目绑定目录/注册目录在真实原生搜索中的来源选择（需补脚本）。
   验收：重叠根去重；取消后不再调度；大目录有界。
 
 #### FW-SEARCH-002 搜索条件 `P0` · `TESTING`
@@ -563,16 +584,18 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-SEARCH-003 搜索生命周期 `P0` · `PARTIAL`
 - 目的/场景：连续输入不能启动多个完整磁盘扫描；可取消、可知道状态。
-- 现有：是（部分）。`WorkspaceSearchDialog.tsx:56-125` `AbortController` + 请求代际；
-  `searchWorkspace` 在目录/分页边界检查 `signal`。当前是手动「搜索」按钮，不是输入即搜。
-  缺口：`start/update/cancel/status/results` 统一会话 API；前端防抖策略未固化。
+- 现有：是（部分，Phase 1B W1-A 已扩展）。`fileSearchSession.ts` 提供
+  `start/cancel/status` 统一控制器：`generation` 单调递增、旧代结果/进度丢弃；
+  `WorkspaceSearchDialog` 关键词/筛选变化后 350ms 自动搜索，连续输入只保留最后一代，
+  手动停止仍可用。
+  缺口：当前目录即时搜索（不打开弹窗直接在 tab 过滤）。
 - 目标 UI：搜索中/停止/完成/不完整状态；停止按钮（已有）。
 - 目标 API/函数：`startFileSearch / updateFileSearch / cancelFileSearch /
   getFileSearchStatus / getFileSearchResults`。
 - 数据模型：`FileSearchSession { id, query, status, progress, result, startedAt }`。
 - 依赖：FW-SEARCH-001/002。
-- 测试/验收：`WorkspaceSearchDialog.test.tsx`、`workspaceSearch.test.ts`；
-  缺口：连续输入只保留最后一代的组件测试、取消后结果不回写。
+- 测试/验收：`fileSearchSession.test.ts` 3/3、`WorkspaceSearchDialog.test.tsx` 2/2（含连续输入只保留最后一代）；
+  Phase 1B 原生 12/12 中用例 10 已验输入即搜。
   验收：a→ab→abc 不产生并行扫描；取消不产生晚到写入。
 
 #### FW-FILTER-001 文件筛选 `P1` · `PARTIAL`
@@ -605,14 +628,18 @@ fsops::start_delete（任务收尾，整批一次）
 - 现有：是（部分，本批扩展）。Rust `fs_stat` 新增 `accessed_ms` 与 Windows `attributes`
   代码；`FsStat`（`bridge.ts`）同步类型；`FilePane.tsx` 属性对话框新增访问时间与属性；
   多选时选择条新增「选中项」摘要（数量/总大小/文件与文件夹数/类型分布）。
-  缺口：侧边常驻详细信息面板、扩展名独立字段、逐项属性读取的原生对照。
-- 目标 UI：侧边详细信息面板 + 多选摘要。
+  Phase 1B W1-C 新增窗格底部常驻 `DetailsSummary`：单选名称/类型/大小/修改时间，
+  多选数量/总大小，无选择空态；缺失字段显示「—」，不伪造。
+  2026-11-28 起摘要与条目计数合并到同一底栏：计数在左、摘要紧随右侧，共用一条上边框，
+  不再单独占一行；摘要区域按剩余宽度截断，详细信息按钮靠右。
+  缺口：扩展名独立字段、与资源管理器逐项属性对照。
+- 目标 UI：常驻详细信息 + 多选摘要（首版已落）。
 - 目标 API/函数：`getFileMetadata(path) / getSelectionMetadata(paths)`（当前为组件内聚合）。
 - 数据模型：`FileMetadata` / `SelectionMetadata`（目标；当前用 `FsStat` + 前端摘要）。
 - 依赖：FW-SELECT-001。
-- 测试/验收：Rust `stat_reports_kind_and_children` 与 `attribute_names_maps_bits_without_duplicates`
-  （已编写；因共享工作树其他模块编译错误尚未执行）；前端摘要无独立组件测试。
-  缺口：访问时间 Windows 延迟更新语义、原生属性值对比资源管理器。
+- 测试/验收：`DetailsSummary.test.tsx` 3/3；`FilePane` 组件测试 104/104；
+  Phase 1B 原生 12/12 中用例 2–5 已验摘要与属性对话框。
+  缺口：访问时间 Windows 延迟更新语义（对话框已标「仅供参考」）、原生属性值对比资源管理器。
 - 2026-11-19 r9 修复：属性对话框对 `attributes`/`accessedMs` 缺失字段按空值兜底
   （`propsData.attributes ?? []`），一个缺失字段不再把整个对话框崩进 error boundary；
   `make-preview.mjs` 的 `fs_stat` 夹具补齐 `accessedMs/attributes`（r8 P3 走查崩溃根因）。
@@ -679,8 +706,8 @@ fsops::start_delete（任务收尾，整批一次）
   （`fitPreviewPaneWidth`）、拖拽钳制和 `aria-valuemax`，所以不会出现「拖到 700 却只画出 520」的错位。
   R14.2 起宽度基准是**窗格主体实测宽度**
   （`FilePane` 内 ResizeObserver，4px 粒度、无检查器时不建观察者）：`fitPreviewPaneWidth`
-  先按「列表至少 340px」收敛，窄窗格（<900px）退回**窗格主体内**的浮层抽屉，不挤压列表；
-  `availableWidth = 0`（首帧 / jsdom）退回持久化宽度，不误判成窄窗格。
+  先按「列表至少 340px」收敛；检查器始终作为窗格右侧内嵌列，不再按窗格宽度切换浮层抽屉；
+  `availableWidth = 0`（首帧 / jsdom）退回持久化宽度。
 - 选中操作条（R14.2）：绝对定位基准从窗格改为 `.fw-pane-content`，只在列表底部悬浮，
   不再横跨检查器遮住它的底部操作。
 - 头部密度（R14.2）：检查器宽度回到 280-720px 后，`FileTextPreview` 工具栏（段按钮 + 查找 + 大小写/上下翻 + 换行/行号 + A-/A+ + 复制）原本会折成 3-4 行、`FileInfoHeader` 的 panel 元信息会因「大小 / · / 日期 / 路径」四项独立成行而撑到约 150px。现在：
@@ -791,23 +818,34 @@ fsops::start_delete（任务收尾，整批一次）
 #### FW-SYS-001 系统集成命令 `P0` · `PARTIAL`
 - 目的/场景：用默认应用打开、在资源管理器中定位、在终端打开、查看原生属性。
 - 现有：是（本批补齐主要入口）。`fs_open/fs_reveal` 保持；新增
-  `fs_open_with`（Shell `openas`）、`fs_show_properties`（Shell `properties`）、
+  `fs_open_with`（官方 `SHOpenWithDialog`，`OPENASINFO` 用 UTF-16 路径，
+  `OAIF_ALLOW_REGISTRATION | OAIF_EXEC`；命令先返回 IPC，约 800ms 后投递主线程，
+  优先用当前进程的前台窗口作 owner，否则还原发起窗口；系统模态循环期间主线程阻塞到关闭）、
+  `fs_show_properties`（常驻 STA 线程 `SHObjectProperties(SHOP_FILEPATH)` + 持续消息泵）、
   `fs_open_terminal`（优先 Windows Terminal，回退 cmd.exe，目录作为工作目录）；
   已注册到 `lib.rs` 并桥接 `fsOpenWith/fsShowProperties/fsOpenTerminal`；
   右键菜单新增「打开方式… / 在终端中打开 / Windows 属性…」。
-  缺口：`openWithApp(path, appId)` 指定应用直开；原生真实弹窗验证。
+  缺口：`openWithApp(path, appId)` 指定应用直开（`appId` 语义未定）。
 - 目标 UI：右键「打开方式 / 在资源管理器中显示 / 在终端中打开 / 属性」。
 - 目标 API/函数：`openWithDefaultApp / openWithApp / openInWindowsExplorer /
   openTerminalAtPath / showNativeFileProperties`。
 - 数据模型：无业务数据；应用标识为运行时参数。
-- 依赖：FW-SYS-002。
-- 测试/验收：原生（真实默认应用/资源管理器/终端/属性页）**未执行**；
+- 依赖：无（复用现有 `bridge.ts` 与 Rust 系统命令；底层命令不依赖右键菜单 UI）。
+- 测试/验收：原生 **Dev 已执行**——`run-20261128-160742` **PASS 19 / FAIL 0**
+  （二进制 SHA256 `EA591D74…5ABC4E`，typecheck exit 0）。用例 14–17 在真实 WebView2 + Windows
+  上分别拉起属性页（`#32770`）、打开方式（真实 `class="Open With"`、无标题、448×624 的
+  `OpenWith` 对话框，截图非 dummy 标题条）、资源管理器（`CabinetWClass` 且选中目标项）、
+  Windows Terminal，均完成截图与关闭；证据见
+  `docs/acceptance/files-workspace.md §20.5`。
+  **更正**：`run-20261128-140252/140502` 的「打开方式」PASS 是假阳性——截图只是离屏
+  `Open With Dummy Window Class For Interim Dialog`（159×27），不能作为通过证据；以
+  `run-20261128-160742` 为准。仍无 Release `buildId`，状态保持 `PARTIAL`；
   不得用内部属性对话框冒充 Windows 属性页。
 - 2026-11-19 r9 修复：FilePane 右键的打开/定位/打开方式/终端/Windows 属性五个入口不再
   `.catch(() => {})` 吞异常——统一走 `runFileSystemAction`：失败转可读 toast
   （`fw.error.systemAction`）并记一条诊断（`invokeCommand` 已归属的错误不重复记录）；
   不放宽 Rust 侧路径/保护目录校验。新增 `FilePane.systemActions.test.tsx` 5 例
-  （成功/失败/去重记录）。原生弹窗仍待验收。
+  （成功/失败/去重记录）。原生弹窗由 `run-20261128-160742` 补齐，见上条。
 
 #### FW-SYS-002 右键与系统操作菜单 `P1` · `PARTIAL`
 - 目的/场景：把打开、定位、复制路径/文件名/相对路径等常用动作集中到右键。
@@ -835,32 +873,37 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-WORKSPACE-001 多目录工作区 `P0` · `PARTIAL`
 - 目的/场景：把多个目录组织成一个命名工作区，而不只是当前打开的标签。
-- 现有：是（部分）。多窗格/多标签/固定目录/最近目录/项目根绑定
-  （`FilesWorkspacePanel.tsx:698-724,2168-2230`；`persist.ts:63-74` 上限）。
-  缺口：显式 `WorkspaceFolder` 注册表（id/label/role/状态）、增删改 API。
-- 目标 UI：工作区侧栏（目录列表、添加/移除、恢复现场）。
+- 现有：是（部分，Phase 1B W1-D 已扩展）。多窗格/多标签/固定目录/最近目录/项目根绑定
+  （`FilesWorkspacePanel.tsx:698-724,2168-2230`；`persist.ts:63-74` 上限）；新增迁移 111
+  `file_workspace_folders`/`project_folders`、7 个目录命令、`useFilesWorkspaceStore` 目录状态、
+  `WorkspaceFoldersDialog`（登记/角色/打开/移除/可用性徽标）。
+  缺口：重命名/角色修改 UI、项目目录管理 UI（`project_folders` 完整 CRUD 归项目模块）。
+- 目标 UI：工作区侧栏（目录列表、添加/移除、恢复现场）；首版为工具栏「工作区目录」弹窗。
 - 目标 API/函数：`addWorkspaceFolder / removeWorkspaceFolder / getWorkspaceFolders /
-  updateWorkspaceFolder`。
+  updateWorkspaceFolder`（Rust 命令已落，UI 未全部暴露）。
 - 数据模型：`WorkspaceFolderState { id, path, label, role, viewMode, sort, filter,
   scrollPosition, selectedItems }`。
-- 依赖：FW-LAYOUT-001、FW-WORKSPACE-002。
-- 测试/验收：Store/persist 单测；原生添加/移除/重启恢复。
+- 依赖：FW-LAYOUT-001。（**依赖方向已修正**：目录注册先于状态恢复，`FW-WORKSPACE-002` 才依赖本项，禁止反向）
+- 测试/验收：`WorkspaceFoldersDialog.test.tsx` 3/3；Rust `file_workspace_folders` 4/4；
+  Phase 1B 原生 12/12 中用例 6–8 已验预填/登记/打开/移除不删磁盘。
   注意：不得与 `workbench_layout`/`workspace_instances` 混写。
 
-#### FW-WORKSPACE-002 目录状态保持 `P0` · `PARTIAL`
+#### FW-WORKSPACE-002 目录状态保持 `P0` · `TESTING`
 - 目的/场景：换布局、切项目、重启后目录的视图/排序/筛选/滚动/选择不丢。
-- 现有：是（部分）。`FolderTab` 含 path/history/viewMode/sortField/sortAsc/search/filter/
-  showHidden（`useFilesWorkspaceStore.ts:73-88`），随 panes 持久化；布局转换保留标签
-  （`layoutTransfer.ts`）；滚动位置在 `FileList.tsx:99-172` 的会话 LRU（**不落库**）；
-  选择在 `selection`（会话态）。
-  缺口：`scrollPosition/selectedItems` 的持久化策略（是否落库需产品确认）。
+- 现有：是（Phase 1B W2-D 已补齐）。`FolderTab` 含 path/history/viewMode/sortField/sortAsc/
+  search/filter/showHidden/scroll（`useFilesWorkspaceStore.ts`），随 panes 持久化；
+  `PersistedTab.scroll` 只存 `{anchorName, anchorOffset, viewMode}`，不存绝对 scrollTop；
+  `FileList.tsx` 同会话缓存优先，其次持久化锚点；滚动 400ms 节流写 store，卸载前冲刷；
+  切目录清空锚点；列表/网格不跨模式恢复。布局转换保留标签（`layoutTransfer.ts`），
+  选择仍在 `selection`（会话态，按用户决策不落库）。
 - 目标 UI：无需新增入口；行为保证。
-- 目标 API/函数：`getWorkspaceFolderState / updateWorkspaceFolderState`（或沿用 Store）。
-- 数据模型：同上 `WorkspaceFolderState`。
+- 目标 API/函数：`getWorkspaceFolderState / updateWorkspaceFolderState`（沿用 Store）。
+- 数据模型：`WorkspaceFolderState`（见架构 §3.2）。
 - 依赖：FW-LAYOUT-001、FW-WORKSPACE-001。
-- 测试/验收：`useFilesWorkspaceStore.layout.test.ts`、`FileList.scroll.test.tsx`；
-  缺口：跨重启滚动/选择恢复（若产品要求）。
-  验收：布局变化不丢状态；关闭标签释放缓存。
+- 测试/验收：`useFilesWorkspaceStore.test.ts`（46，含导航清空锚点、round-trip）、
+  `persist.test.ts`（20，含锚点归一化）、`FileList.scroll.test.tsx`（11，含重启恢复与节流回调）。
+  未验：真实重启后滚动恢复的原生验收。
+  验收：布局变化不丢状态；关闭标签释放缓存；选择不写持久化。
 
 #### FW-WORKSPACE-003 多目录联合搜索 `P1` · `PARTIAL`
 - 目的/场景：在一个结果列表里看所有打开目录的命中，带窗格/目录/匹配原因。
@@ -933,10 +976,11 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-PROJECT-001 项目文件工作空间 `P1` · `PARTIAL`
 - 目的/场景：项目绑定多个目录（代码/素材/构建/文档），打开项目恢复文件工作区现场。
-- 现有：是（部分）。`workspace_projects.root_path` 单目录
-  （`db/mod.rs:1603-1620`）；`FilesWorkspacePanel.tsx:698-724` 按项目切换
-  `stateKey=project:<id>` 并打开根目录；README 提到五类项目容器。
-  缺口：一个项目绑定多目录、目录角色、按角色查询。
+- 现有：是（部分，Phase 1B 最小切片）。`workspace_projects.root_path` 单目录；
+  `project_folders` 表（迁移 111）+ bind/unbind/list API（`file_workspace_folders.rs`）；
+  `FilesWorkspacePanel.tsx` 按项目切换 `stateKey=project:<id>` 并打开根目录；
+  搜索范围已读取项目绑定目录（`searchSources.ts`）。
+  缺口：项目文件区 UI、目录角色分组/CRUD UI；完整项目目录管理归项目模块，Owner 尚未确认。
 - 目标 UI：项目文件区（目录角色分组）。
 - 目标 API/函数：`bindProjectFolder / unbindProjectFolder / getProjectFolders /
   getProjectFolderByRole`。
@@ -948,7 +992,8 @@ fsops::start_delete（任务收尾，整批一次）
 
 #### FW-PROJECT-002 项目目录角色 `P2` · `PLANNED`
 - 目的/场景：用 Source/Assets/Build/Docs 等角色标识目录，用户不必记完整路径。
-- 现有：否（`project_folders` 尚未建立）。
+- 现有：是（部分）。`project_folders.role` 已落库，bind API 可写角色；
+  缺口：角色徽标/按角色筛选/角色编辑 UI。
 - 目标 UI：角色徽标、按角色筛选/打开。
 - 目标 API/函数：`setProjectFolderRole / listProjectFolderRoles`（或并入
   `bindProjectFolder(projectId,path,role)`）。
@@ -1172,7 +1217,8 @@ P2：9
 | 2026-11-19 | R10 方案登记（未改代码）：FW-LAYOUT-001 扩展标签会话模型（openedPath/path 分离、tabTitle 取起始目录、duplicateTab 完整复制、空窗格关闭/批量清理、持久化兼容、三层职责边界）；三层数据模型与 UI 修复写入架构/测试/验收文档；本轮尚无实现或测试证据，不产生 PASS |
 | 2026-11-21 | P1/P2 治理（A/C/D）：删除后回收站索引统一失效（`note_deleted_paths`）；重复文件删除改为「身份快照 + 提交前复核 + 跳过并报告」，调度迁入 fsops（`delete_duplicates`，返回值改 `JobSnapshot`）；同步完成事件按结果分级。测试与原生验收证据见 `docs/acceptance/` 对应记录 |
 | 2026-11-21 | P1 治理（E/F）：目录变更监听（`ReadDirectoryChangesW`，TTL 续约 + 48 上限 + 事件合并），外部原地改写文件后界面秒级更新；复制暂存账本 + 启动崩溃恢复（标记+账本双证明，未知内容绝不删）；跨模块「在文件工作区打开」唯一入口（`filesWorkspace/reveal.ts`），资源磁盘分析接入 |
-| 2026-11-24 | R14.2 收尾：音视频元素在切页、关弹窗、切换文件/版本、卸载时真正 `pause()` + 清 `src` + `load()`，token 与元素职责分离；检查器 Tabs 补全 `tablist/tab/tabpanel`、`aria-controls`/`labelledby`、roving `tabIndex` 与方向键/Home/End/Enter/Space；快速预览用 requestKey 绑定索引，版本变化只提示并提供显式刷新。详见 §9 与 `docs/testing/files-workspace.md §16` |
+| 2026-11-24 | R14.2 收尾：音视频元素在切页、关弹窗、切换文件/版本、卸载时真正 `pause()` + 清 `src` + `load()`，token 与元素职责分离；检查器 Tabs 补全 `tablist/tab/tabpanel`、`aria-controls`/`labelledby`、roving `tabIndex` 与方向键/Home/End/Enter/Space；快速预览用 `requestKey` 绑定索引（**旧方案**，R14.2.1 已改为 `requestId`，见 §9.3 与 §10.2），版本变化只提示并提供显式刷新。详见 §9 与 `docs/testing/files-workspace.md §16` |
+| 2026-11-28 | Phase 1B W2：搜索来源汇总、滚动位置持久化、任务暂停/继续/失败项重试、Windows 系统动作（属性页/打开方式/资源管理器定位/终端）落地；Dev 原生最终 `run-20261128-160742` **PASS 19 / FAIL 0**（含四项真实系统窗口截图、typecheck exit 0）。`run-20261128-140252/140502` 的打开方式截图是离屏 dummy 标题条，结论已更正并作废；状态仍按 Registry：无 Release `buildId` 不升 `PASS`，`FW-SYS-001` 保持 `PARTIAL` |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 
@@ -1234,9 +1280,228 @@ P2：9
 
 ### 9.3 快速预览的请求身份与版本一致性
 
-- `requestKey = paneId + dir + path + entries.length + 目标 size/modifiedMs`；导航索引 `{key,index}` 与请求身份绑定，
-  request 变化时首次渲染直接使用新目录的 foundIndex，不再先挂旧文件再由 effect 修正。
+- **当前实现（R14.2.1 起）**：请求身份是 `requestId`——每次打开快速预览生成一个唯一值
+  （`fw-preview-<seq>-<timestamp>`），导航索引为 `{ requestId, index }`；只有 `nav.requestId === requestId`
+  才沿用 `index`，请求变化时首帧直接使用新请求的目标索引，不再先挂旧文件再由 effect 修正。
+- **历史旧方案（R14.2.1 之前，已废弃）**：`requestKey = paneId + dir + path + entries.length + 目标 size/modifiedMs`，
+  且导航索引 `{ key, index }` 与它绑定。该方案把「内容身份」当成「请求身份」，关闭后同版本重开会算出同一个 key，
+  因而错误沿用上次浏览位置；现已由 `requestId` 取代，此定义只保留用于解释该历史缺陷，不再作为现状描述。
 - 弹窗打开期间**内容稳定**：订阅目录事件只更新 `live` 条目并比较 `revisionKey`；发现同路径版本变化时显示
   「文件已修改」提示与「刷新预览」，不自动替换播放器/PDF Worker。
 - 用户显式刷新才 `fsStat` 取新 revision、释放旧 token、重建内容；刷新失败保留旧内容并提示，不静默展示旧版本。
 - 仍不提供弹窗打开期间的自动热更新；该语义已由 `docs/testing/files-workspace.md §16` 覆盖。
+
+## 10. R14.2.1 播放失败、快速预览身份与检查器多窗格（2026-11-26）
+
+本轮只收口四类已发现缺陷 + 一处一致性，不新增功能、不改交互布局。
+
+### 10.1 播放失败即释放凭证
+
+- 音视频解码失败、`error` 事件、`NotSupportedError` 都进入**同一条错误路径**：停止元素 → 清空当前
+  媒体 URL → 显示 `PreviewError` → **立即释放当前 token**。错误态不再「占着 token 不播」。
+- 同一 token 只释放一次：错误路径释放后把「当前活跃引用」清空，之后组件卸载/关闭弹窗不会二次释放，
+  React StrictMode 的 effect 重放也不会重复释放。
+- 「重试」是重新申请：点重试后释放的旧 token 不再复用，重新 `fsStat` + 重新取 URL；旧 token 已失效
+  （原生探针返回 404）。
+- 请求进行中卸载同样成立：晚到的 token 一到手就立刻释放，不留在后端。
+
+### 10.2 快速预览的请求身份
+
+- 每次用户发起快速预览（双击行、右键「快速预览」、`taskdock-fw-preview` 事件）都会带**唯一
+  `requestId`**；弹窗内「上次浏览到哪个文件」只在该 `requestId` 内有效。
+- 因此：A 浏览到 C → 关闭 → 重新打开 A，从**用户指定的 A** 开始，不回到 C；同一文件连续打开两次
+  各自独立；请求内部的左右切换仍保留当前 index（这是同一次请求内的浏览位置，不跨请求）。
+- 目标索引在**首帧**就按新请求派生，不再「先渲染旧文件、再 `useEffect` 修正」；旧请求晚到的 IPC
+  结果不覆盖新请求内容。
+- 目录列表重排、同名文件在不同目录、目标文件 size/mtime 变化都按新请求重新定位与重读。
+
+### 10.3 音频播放 Promise 不再「一律当解码失败」（R14.2.2 已细化为三档，见 §11.1）
+
+- `play()` 被拒绝时先判断归因：本次播放尝试是否已过期（用户又点了播放/换了文件）、元素是否已换成
+  另一个实例、URL 是否已不一致或元素已离开文档——以上命中即**静默**（用户主动暂停、切换文件、切页、
+  关闭弹窗产生的中断不该报错）。
+- 只有真正的解码失败（元素 `error` 非空，或 `NotSupportedError`/`EncodingError`）才显示可读错误并走
+  10.1 的释放路径。
+- 新媒体的播放不受旧 Promise 影响：旧 rejection 不会改新实例的 `playing`/`error` 状态。
+
+### 10.4 检查器多窗格语义
+
+- 内嵌检查器插槽**只交给活动窗格**：任意时刻全工作区只有一个 `#fw-preview-pane`、一个播放器、一组
+  Tab 面板；切换活动窗格时旧检查器卸载（旧音频 `pause` + token 释放），新活动窗格显示自己的选择。
+- 检查器宽度仍来自 store（`previewPane.width`），不随窗格切换重置；拖拽中切换活动窗格会结束拖拽会话，
+  不残留 `ui-resizer-dragging`。
+- 尺寸规则不变：检查器始终内联（上限 720，且至少给列表留 340px，下限仍 280）；不再有 `< X px`
+  浮层分支，窗口极窄时也不会覆盖文件列表。
+
+### 10.5 `live` 目录身份
+
+- 「文件已修改」提示的判定基准随目录走：`live` 快照带目录身份，只有同一目录的 listing 参与过期判断。
+- 因此切换目录后遇到同名文件不会误报「文件已修改」；跨目录一律替换为新目录的列表。
+
+## 11. R14.2.2 播放失败提示分档与历史浮层（2026-11-26）
+
+本轮是 R14.2.1 的收尾：只把音频失败的提示分档、补文档口径与证据指纹，**不改布局、不改交互**。
+
+### 11.1 三种播放失败提示（用户可见）
+
+| 触发 | 用户看到 |
+|---|---|
+| 播放被阻止（`NotAllowedError`） | 「播放被系统或浏览器策略阻止；请再次点击播放，或检查系统声音输出与应用权限。」 |
+| 格式/解码（`NotSupportedError`、`EncodingError`、元素 `MediaError` 3/4） | 「媒体格式不受支持或解码失败；可用默认程序打开。」 |
+| 其余未识别异常 | 「媒体播放失败，请重试；如仍失败可用默认程序打开。」 |
+
+- 用户主动暂停、切换文件、切页、关闭弹窗造成的中断（`AbortError`）仍然不报错；过期请求的 rejection
+  也不会把当前新媒体实例变成错误态。
+- 三档都走同一条错误路径：停止元素 → 显示错误 → **立即释放预览凭证**；「重试」重新申请，不复用旧凭证。
+- 视频预览的错误提示仍沿用原有的单一「播放失败」文案，本轮未分档。
+- 证据级别：三档分支在真实 WebView2 里各跑通一次（`NotAllowedError`/`EncodingError`/普通 `Error` 分别渲染
+  对应文案、音频元素卸载、凭证释放、重试重新取得凭证），但拒绝由探针注入 `play()` 制造——本应用的
+  WebView2 窗口创建即 `hasBeenActive=true`，系统级 `NotAllowedError` 无法稳定构造，故**不宣称系统级复现**。
+
+### 11.2 窄窗格浮层（R14.2.2 历史记录：900px 阈值）
+
+2026-11-28 已彻底移除检查器浮层，始终内联（见 §11.3）；以下保留 R14.2.2 当时的实测记录，
+其中「900px 触发 / 抽屉」不再是当前行为。
+
+- **触发**：窗格实测宽度 < 900（`PREVIEW_INLINE_MIN_WIDTH`）时，检查器从内联分栏改为浮层（`is-overlay`）。
+- **覆盖范围**（1200×760 视口、ratio 0.2、左窗格实测 216×568）：浮层 `position:absolute`、贴右、
+  上下贴满窗格，宽度 `min(380px, 86%)` 实测 184px（约窗格宽 85%），高度 425px（约窗格高 75%），
+  `z-index:6`；左侧只剩约 31px 未被覆盖。
+- **关闭入口**：浮层头部关闭按钮、工具栏「文件检查器」按钮、`Alt+P`——三者操作同一状态，
+  工具栏 `aria-pressed` 同步；无「点击外部关闭」。
+- **打开期间的操作**：浮层覆盖区吞掉点击（点行中心不改选择）；只有左侧未覆盖窄条能点中下方行并切换
+  选择，浮层内容随之更新；点另一个窗格可切换活动窗格，浮层跟随活动窗格（任一时刻只有 1 个检查器）。
+- **`Escape`**：不关闭浮层，只清空当前选择（检查器退回「未选择文件」空态）。
+- **结论**：本轮仅记录行为，不改布局与交互。若后续要加「点击外部关闭」，必须先决定「外部点击是否仍改变
+  选择」，两种语义会互相冲突（现状是「点外部 = 照常操作下面的列表」）。
+
+### 11.3 移除检查器浮层，始终内联（2026-11-28）
+
+- **用户反馈**：在 13/24 寸常见窗口宽度下，双窗格各约 500–700px，检查器却变成右侧浮层，遮住
+  文件列表；要求去掉浮层，预览面板不再浮层。
+- **现行规则**：`FilePreviewPane` 不再接收 `overlay`，组件内始终渲染 8px 纵向拖拽条与
+  `width: effectiveWidth` 的 `<aside class="fw-preview-pane">`；`FilesWorkspacePanel` 删除
+  `previewPaneOverlay` / `PREVIEW_INLINE_MIN_WIDTH`，不再按窗格宽度切换模式。
+- **宽度**：继续按 `fitPreviewPaneWidth` 收敛，280px 下限、720px 上限，并优先给列表留 340px；
+  窗格极窄时宁可压缩相邻列表，也不再浮起覆盖。`.fw-pane-body` 的 `position: relative`
+  与 `.fw-preview-pane.is-overlay` 样式已一并删除。
+- **验证**：`FilesWorkspacePanel.previewPane.test.tsx` 断言 320/400/527px 均返回内联列宽
+  （320/400 为 280），不再存在浮层状态；`FilePreviewPane.test.tsx` 删除「抽屉不渲染拖拽条」，
+  所有宽度都渲染拖拽条。原生 1222×827 窗口、558px 窗格下检查器 280px 内联，见测试文档 §21.5。
+
+### 11.4 工具栏窄内容区收纳阈值（2026-11-28）
+
+- **问题**：内容区约 1148px（viewport 1222×827，150% DPI 下常见 13 寸窗口）时，旧 `980px` 阈值仍显示
+  全部文字按钮，标题组 + 工具条总宽超过内容区，最右侧「预览面板」被窗口裁切。
+- **现行规则**：`@container fw-page (max-width: 1240px)` 隐藏按钮文字、模板/保存为模板按钮，把
+  「加入工作篮」等收成图标；预览开关仍保留为眼睛图标，完整说明由 `data-tip` / 更多菜单补足。
+  页面名 `.fw-toolbar-name` 在 `≤760px` 视觉收起（1px + `clip-path`，读屏文本保留），因为左侧导航
+  选中项和窗口标题已重复表达当前位置；标题图标、项目/全局与文件/回收站切换仍可见。761–1240px 仍
+  显示页名。1440px 以上再恢复完整文案。原生 1222px 窗口实测工具组 `scrollWidth=clientWidth=419`，
+  预览按钮右缘 1174px，未越过内容区 1221px。
+- **省空间结果**：在 1200×760 原生窗口、内容区 690px 下，工具栏由两行 **84.8px** 压到一行
+  **48.8px**，直接多出 **36px** 文件列表高度；标题组 201.6px、文件/回收站切换 126.6px、
+  动作组 298.4px。固定工具栏中的撤销/重做历史组已移除（保留在「更多」菜单，按 `undoCount/redoCount`
+  置灰），「打开文件夹」「布局」在窄区只留图标但有 `aria-label`/`data-tip`。
+- **验证**：原生 CDP 截图 `tmp/acceptance/files-workspace/inline-preview-20261128/trash-toolbar-one-row.png`；
+  纯样式容器查询无 jsdom 布局断言，采用真实窗口 DOM 尺寸 + 截图。
+
+### 11.5 网格三档尺寸、视图下拉与表头一键排序（2026-11-28）
+
+- **问题**：视图只有列表/网格两态，网格固定 104×116 卡片过小，图片/封面目录难以辨认；视图切换是
+  两个独立按钮，扩展第三态会继续撑宽工具栏；列表排序只能走工具栏的独立排序菜单。
+- **视图档位**：`viewMode` 仍为列表/网格两态，新增正交可选字段 `gridSize: "small"|"medium"|"large"`。
+  新标签默认 `medium`（144×160，缩略图 100/请求 136）；`large` 为 208×232（156/208）；
+  `small` 保留历史 104×116 作为「同屏最多」档。旧持久化没有 `gridSize` 时回落 medium，
+  不删除 small、不改 `viewMode` 枚举，旧布局模板与 `viewMode:"grid"` 数据继续可用。
+- **视图下拉**：原双按钮改为四项 `DropdownMenu`（列表 / 网格·小 / 网格·中 / 网格·大），
+  触发按钮是当前视图图标 + 小 `ChevronDown`，`aria-label=「视图模式」`；选网格项一次写
+  `{viewMode:"grid", gridSize}`。列表模式隐藏原独立排序 chevron，网格模式保留。
+- **表头排序**：列表四列表头整体是按钮，右侧固定 `ArrowUp`/`ArrowDown`；当前列高亮，
+  点击同列切换升降序，换列按字段默认方向（名称/类型升序，修改日期/大小降序）。
+  `aria-pressed` + `aria-label`/`data-tip` 给出「按某列排序，当前升/降序；再次点击切换」。
+  列宽拖拽手柄仍优先响应，表头按钮不画背景。
+- **ARIA**：表头按钮不能留在 `role="listbox"` 内；列表改为「表头 + `display:contents` listbox
+  包装行」，加载更多按钮也移到包装外，滚动几何和虚拟化不变。
+- **兼容边界**：滚动锚点仍不记录 `gridSize`，跨档位重启按文件名+像素偏移近似恢复；
+  三档缩略图请求可能并存，仍受有界缓存约束。未验证大网格下缩略图内存峰值的独立指标。
+- **验证**：`FileList.layout` / `FilePane.selection` / `FileList.marquee` / `FileList.scroll` /
+  `persist.test` / `useFilesWorkspaceStore.test` 6 文件 121 passed；文件工作区全集
+  81 文件 880 passed；`npx tsc --noEmit` exit 0。原生 1200×760、DPR 1.25 下三档卡片实测
+  104×116 / 144×160 / 208×232，视图菜单四项、表头修改日期降序/升序均可用（详见测试文档 §21.8）。
+
+---
+
+## 12. 待评审补充项（未分配 Feature ID，2026-11-27 Phase 0）
+
+以下能力在代码或专项规范里已经存在/有明确需求，但本台账的 51 项里没有独立条目。**本节不新增 ID、不改状态**，
+只登记缺口，等架构负责人决定「并入既有项」还是「新分配 ID」。与之对应的是
+[`docs/files-workspace/00-总览与开发路线图.md`](../files-workspace/00-总览与开发路线图.md) §9。
+
+| 候选能力 | 现有证据 | 建议 |
+|---|---|---|
+| 新建文件/文件夹 | Rust `fs_create_dir` / `fs_create_file` 已注册；`FilePane` 有空目录右键入口与相关用例 | 评估并入 `FW-SYS-002`（右键动作）或新分配 `FW-CREATE-001`；需补名称校验/冲突/取消/失败反馈的独立验收 |
+| 列表列配置与列宽持久化 | 专项规范 [`files-workspace-list-columns.md`](../files-workspace-list-columns.md)；`columnWidths.test.ts`、`FileList.headerAlign.test.tsx`；持久化走 `file_workspace_layouts` | 评估新分配 `FW-LIST-001`；补窄窗格、网格模式与跨重启持久化验收 |
+| 排序 | `FolderTab` 已有 `sortField/sortAsc`，随布局持久化；台账无独立条目 | 优先并入 `FW-FILTER-001`，不单列 ID |
+| 跨应用/外部内容来源矩阵 | `FW-DRAG-002` 覆盖本地路径、网页图片/文件等部分载荷；OLE 物理交互未原生验收 | 不新增 ID，补进 `FW-DRAG-002` 与 `FW-COLLECT-001/002` 的验收场景（资源管理器/浏览器/虚拟文件/混合载荷/手机） |
+| 右键完整动作矩阵 | `FW-SYS-001/002` 部分覆盖（打开方式/终端/Windows 属性已实现） | 不新增 ID，补进 `FW-SYS-002` 的菜单动作、禁用态与失败反馈验收 |
+| 文件工作区 ↔ 暂存架双向投递 | 已有 `taskdock-fw-deliver` 接收侧与 `shelf_*` 命令 | 并入 `FW-COLLECT-001/002`，补双向链路与失效引用反馈 |
+
+**登记纪律**：上表任一项只有在唯一台账（本文件）正式分配 ID 后，才能出现在路线图 §3 的总表与验收矩阵中；
+在此之前，路线图与验收矩阵不得引用这些候选名称作为 Feature ID。
+
+## 13. 文件工作区 P0 功能正确性整改（2026-11-28）
+
+- **删除后选择**：右键删除、Delete/Shift+Delete、垃圾桶拖放都只移除逐项报告中明确成功且属于原请求的路径。
+  失败、跳过、部分完成、取消、报告不可读或任务状态丢失时保留选择；永久删除与移入回收站语义保持独立。
+- **Ctrl+A**：按“整个目录”选择，不再只选当前已加载页。缓存不完整时先加载全部页并显示进度、可取消；
+  默认上限 20,000 项 / 64 页，超限明确提示且不改变选择。`C:\`、普通目录、UNC 目录都使用同一 `joinPath` 逻辑。
+- **多选大小**：文件与目录分别计数；未知大小文件显示“N 项大小未知”，不冒充 0；目录不递归计入大小，
+  底栏保持紧凑并明确说明总大小是否完整。
+- **大目录预演**：复制/移动遇到目录时强制使用后端递归预演，单个大目录不能因顶层数量为 1 绕过；
+  不完整预演须显式勾选确认；确认前重验源、目标与冲突，预演失败即中止。
+- **队列控制**：暂停、继续、取消都有成功/拒绝/结束/异常反馈，重复点击被同步闸门拦截；
+  超过 2 条任务可展开查看，任务不会永久不可见。
+- **窄窗格检查器**：列表优先保留至少 340px；可用宽度低于 620px 时自动改为“列表在上、检查器底部内嵌”，
+  隐藏横向 resizer，用户仍可在宽窗格恢复并排；不使用遮挡浮层。
+- **验证口径**：文件工作区前端全集 82 文件 890 passed；`fsops` 67 passed / `file_workspace` 115 passed（Rust lib）；
+  原生 Windows 验收因共享工作树已有其他 Agent 的单实例 Dev 进程未执行，明确记为 `ENVIRONMENT BLOCKED`，
+  不以 jsdom/浏览器结果替代 Win32 原生证据。
+
+## 14. 文件工作区 UI 精修（2026-11-29）
+
+产品行为仍以 §8 R10 规则和 §13 P0 语义为准；本节只调整界面层级、密度与响应式，不改变搜索、权限、
+文件操作、回收站或布局架构。
+
+### 14.1 用户可见变化
+
+| 场景 | 调整后行为 |
+|---|---|
+| 未选中 | 不显示选中操作条，底部只有目录计数与文件摘要 |
+| 单选 + 检查器开启 | 检查器承担打开/预览/定位/复制路径/暂存架/文件信息；操作条只留数量、“更多”、取消选择 |
+| 单选 + 检查器关闭 | 操作条直接提供打开、预览、定位、复制路径、暂存架与“更多” |
+| 多选 | 操作条提供数量、复制、剪切、删除、批量重命名、暂存架；多窗格时提供“移动到”；文件/目录数量、大小与未知项由底部摘要展示 |
+| 列表排序 | 只有当前排序列显示升/降箭头；其他列默认只有字段名，悬停才出现淡提示 |
+| 网格文档 | Markdown/TXT/JSON/CSV/XML/代码等只显示较小的类型图标，不再占一整块空缩略图 |
+| 网格媒体 | 图片/视频保留真实缩略图主体；视频有缩略图时显示播放标识，不新增时长扫描 |
+| 网格名称 | 最多两行，中文正常换行、英文优先按词换行，连续字符才断行；悬停 `data-tip` 显示全名 |
+| 视图切换 | 工具栏列表/网格分段按钮直接切换；网格密度（小/中/大）与排序在独立菜单中 |
+| 检查器空态 | 无选择时显示当前目录名、已加载数、可见文件/目录数、视图模式与加载/空目录/筛选无匹配状态 |
+| 检查器文件头 | 文件名独占第一层；类型/扩展名合并，大小/时间第二层；路径第三层省略显示 |
+| 状态栏 | 不再和操作条重叠；多选数量只出现一次，文件/目录拆分与大小继续保留；“系统属性”和“文件信息”分名 |
+
+### 14.2 交互与状态规则
+
+- 操作条是 pane 的真实布局行，不覆盖最后一行文件；窄窗格横向滚动，低频操作在“更多”菜单。
+- 双击/Enter 打开、方向键焦点、框选、拖拽、右键菜单、快捷键都不因操作条移位而改变。
+- 列表点击表头仍按整列切换排序；拖动列宽只调整列宽，不触发排序；排序仍跨刷新和重启保持。
+- 网格卡片、列表行统一使用全局 hover/selected/focus/cut/drop 语义色，不建立文件工作区独立色板。
+- 检查器宽度继续可拖拽；宽窗格上限为可用宽度 45%，列表至少 340px；低于 620px 改为底部内嵌。
+- 搜索框只在普通/宽窗格扩展，窄窗格保持最小可用宽度；地址栏优先占用剩余宽度。
+
+### 14.3 明确不做
+
+- 不为普通文档生成真实缩略图，不新增时长扫描或目录递归统计。
+- 不新增第二套 Store、文件操作服务或视图切换菜单状态；`gridSize/sortField/sortAsc` 仍按标签保存。
+- 不恢复遮挡式检查器或绝对定位操作条；不修改搜索匹配规则、权限规则和回收站业务。
+

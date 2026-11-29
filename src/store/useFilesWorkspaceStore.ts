@@ -56,13 +56,24 @@ import {
   persistFilesWorkspace,
   readFilesWorkspacePersisted,
   type FilesWorkspacePersisted,
+  type GridSize,
   type PersistedPane,
+  type PersistedScrollAnchor,
   type PersistedState,
   type PersistedTab,
 } from "../lib/filesWorkspace/persist";
 import type { ColWidths } from "../lib/filesWorkspace/columnWidths";
+import type { FolderRole, WorkspaceFolder } from "../lib/filesWorkspace/contracts";
+import {
+  fileWorkspaceFolderAdd,
+  fileWorkspaceFolderRemove,
+  fileWorkspaceFoldersList,
+} from "../lib/bridge";
+import { errorMessage } from "../lib/errors";
 import { invalidateDirs } from "../lib/filesWorkspace/dirCache";
 import { useSettingsStore } from "./useSettingsStore";
+
+export type { GridSize };
 
 export type ViewMode = "list" | "grid";
 export type SortField = "name" | "modified" | "type" | "size";
@@ -93,6 +104,11 @@ export interface FolderTab {
   history: string[];
   historyIndex: number;
   viewMode: ViewMode;
+  /**
+   * 网格卡片尺寸；viewMode="grid" 时生效。缺省按 medium 处理：
+   * 旧持久化数据没有该字段时不沿用过去的 104px 小卡片。
+   */
+  gridSize?: GridSize;
   sortField: SortField;
   sortAsc: boolean;
   /** 当前目录内筛选（空 = 不筛选）。 */
@@ -100,6 +116,8 @@ export interface FolderTab {
   /** 文件类型快速筛选；每个标签独立（持久化随 panes 一起保存）。 */
   filter?: FileFilter;
   showHidden: boolean;
+  /** 当前路径的滚动锚点；导航到新目录时清空，选择仍保持会话态。 */
+  scroll?: PersistedScrollAnchor;
 }
 
 export interface PaneState {
@@ -171,6 +189,7 @@ function makeTab(path: string, history: string[] = []): FolderTab {
     history: hist,
     historyIndex: hist.length - 1,
     viewMode: "list",
+    gridSize: "medium",
     sortField: "name",
     sortAsc: true,
     search: "",
@@ -215,11 +234,13 @@ function restoreTab(persisted: PersistedTab): FolderTab {
     ...base,
     openedPath: persisted.openedPath ? normalizePath(persisted.openedPath) : path,
     viewMode: isViewMode(persisted.viewMode) ? persisted.viewMode : base.viewMode,
+    gridSize: persisted.gridSize ?? base.gridSize,
     sortField: isSortField(persisted.sortField) ? persisted.sortField : base.sortField,
     sortAsc: typeof persisted.sortAsc === "boolean" ? persisted.sortAsc : base.sortAsc,
     search: typeof persisted.search === "string" ? persisted.search : base.search,
     filter: isFileFilter(persisted.filter) ? persisted.filter : base.filter,
     showHidden: typeof persisted.showHidden === "boolean" ? persisted.showHidden : base.showHidden,
+    scroll: persisted.scroll ? { ...persisted.scroll } : undefined,
   };
   const stored = Array.isArray(persisted.history)
     ? persisted.history.map(normalizePath).filter(Boolean).slice(0, MAX_TAB_HISTORY)
@@ -246,11 +267,13 @@ function toPersistedTab(tab: FolderTab): PersistedTab {
     history: [...tab.history],
     historyIndex: tab.historyIndex,
     viewMode: tab.viewMode,
+    gridSize: tab.gridSize,
     sortField: tab.sortField,
     sortAsc: tab.sortAsc,
     search: tab.search,
     filter: tab.filter,
     showHidden: tab.showHidden,
+    ...(tab.scroll ? { scroll: { ...tab.scroll } } : {}),
   };
 }
 
@@ -295,6 +318,10 @@ interface FilesWorkspaceState extends FilesWorkspaceData {
   hydrated: boolean;
   /** 最近一次持久化写入失败原因（null=无错误；面板显示可见反馈）。 */
   persistError: string | null;
+  /** 用户级目录注册表（SQLite `file_workspace_folders`；不等同于磁盘固定目录设置）。 */
+  workspaceFolders: WorkspaceFolder[];
+  workspaceFoldersLoading: boolean;
+  workspaceFoldersError: string | null;
 }
 
 /** 持久化快照（stateKey 单独承载，不进 store 公开字段）。 */
@@ -318,6 +345,16 @@ export interface FilesWorkspaceActions {
   persistNow: () => Promise<void>;
   /** 落盘待写防抖状态（项目切换/卸载前）。 */
   flushPending: () => Promise<void>;
+  /** 拉取用户级目录注册表（不阻塞布局 hydrate）。 */
+  loadWorkspaceFolders: () => Promise<void>;
+  /** 登记目录；失败返回 null 并写 workspaceFoldersError。 */
+  addWorkspaceFolder: (
+    path: string,
+    label?: string,
+    role?: FolderRole,
+  ) => Promise<WorkspaceFolder | null>;
+  /** 删除注册项（只删元数据，不删磁盘目录）；失败返回 false。 */
+  removeWorkspaceFolder: (id: string) => Promise<boolean>;
 
   openInPane: (paneId: string, path: string, mode: "newTab" | "replace") => boolean;
   openPathInActive: (path: string, mode?: "newTab" | "replace") => boolean;
@@ -532,7 +569,13 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     set((s) => {
       const pane = s.panes[paneId];
       if (!pane) return s;
-      const tabs = pane.tabs.map((t) => (t.tabId === tabId ? fn({ ...t }) : t));
+      const tabs = pane.tabs.map((t) => {
+        if (t.tabId !== tabId) return t;
+        const next = fn({ ...t });
+        // 滚动锚点只对当前目录有效：切到新目录必须丢弃，避免按旧文件锚到错误位置。
+        if (next.path !== t.path) delete next.scroll;
+        return next;
+      });
       return { panes: { ...s.panes, [paneId]: { ...pane, tabs } } };
     });
     schedulePersist(get);
@@ -764,6 +807,9 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     stateKey: "global",
     hydrated: false,
     persistError: null,
+    workspaceFolders: [],
+    workspaceFoldersLoading: false,
+    workspaceFoldersError: null,
 
     hydrate: (state, stateKey) => {
       // 项目切换前先落盘旧键的待写编辑（P0 竞态：否则旧定时器会把新状态写进新键）。
@@ -830,6 +876,49 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         stateKey,
         hydrated: true,
       });
+    },
+
+    loadWorkspaceFolders: async () => {
+      set({ workspaceFoldersLoading: true, workspaceFoldersError: null });
+      try {
+        const folders = await fileWorkspaceFoldersList();
+        set({
+          workspaceFolders: [...folders].sort(
+            (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+          ),
+          workspaceFoldersLoading: false,
+        });
+      } catch (e) {
+        set({ workspaceFoldersLoading: false, workspaceFoldersError: errorMessage(e) });
+      }
+    },
+
+    addWorkspaceFolder: async (path, label, role) => {
+      set({ workspaceFoldersError: null });
+      try {
+        const folder = await fileWorkspaceFolderAdd(path, label, role);
+        set((s) => ({
+          workspaceFolders: [...s.workspaceFolders, folder].sort(
+            (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+          ),
+        }));
+        return folder;
+      } catch (e) {
+        set({ workspaceFoldersError: errorMessage(e) });
+        return null;
+      }
+    },
+
+    removeWorkspaceFolder: async (id) => {
+      set({ workspaceFoldersError: null });
+      try {
+        await fileWorkspaceFolderRemove(id);
+        set((s) => ({ workspaceFolders: s.workspaceFolders.filter((f) => f.id !== id) }));
+        return true;
+      } catch (e) {
+        set({ workspaceFoldersError: errorMessage(e) });
+        return false;
+      }
     },
 
     setStateKey: (stateKey) => set({ stateKey }),
@@ -910,7 +999,13 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
                   if (t.tabId !== pane.activeTabId) return t;
                   if (samePath(t.path, path)) return t;
                   const history = [...t.history.slice(0, t.historyIndex + 1), path].slice(-64);
-                  return { ...t, path, history, historyIndex: history.length - 1 };
+                  return {
+                    ...t,
+                    path,
+                    history,
+                    historyIndex: history.length - 1,
+                    scroll: undefined,
+                  };
                 }),
               },
             },

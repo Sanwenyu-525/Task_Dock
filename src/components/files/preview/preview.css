@@ -217,13 +217,26 @@
 }
 
 .fw-file-head-name {
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text-primary);
+}
+
+/* 类型与扩展名合并成紧凑标识：有语义色但不做 pill，不抢文件名宽度。 */
+.fw-file-head-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .fw-file-chip {
@@ -274,6 +287,7 @@
 .fw-file-head-facts {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   min-width: 0;
 }
@@ -312,10 +326,10 @@
 
 /* 检查器（`aside.fw-preview-pane`，宽度 280-720px）专用的紧凑样式：
    工具栏只留图标 + 收缩搜索框，让「阅读/源码 + 查找 + 字号 + 复制」压到两行以内；
-   文件信息头的「大小 · 时间」与路径并排一行，不再各占一行。
-   这里按**宿主类**命中，而不是容器查询：检查器宽度是动态的（280-720，还要再被「列表至少 340px」收敛），
-   把阈值写成 `@container ... (max-width: 520px)` 会在边界附近时灵时不灵
-   （R14.2 实测：上限还是 520px 时，用户窗口下就没命中）；
+   文件信息头里类型/大小/时间占第二层，路径独占第三层，文件名始终拿最大宽度。
+   这里按**宿主类**命中，而不是容器查询：检查器宽度是动态的（280-720，还要再被 45%
+   比例与「列表至少 340px」收敛），把阈值写成 `@container ... (max-width: 520px)`
+   会在边界附近时灵时不灵（R14.2 实测：上限还是 520px 时，用户窗口下就没命中）；
    快速预览弹窗是 `.fw-preview-dialog`，不含 `.fw-preview-pane`，因此不受影响。 */
 .fw-preview-pane .fw-preview-toolbar {
   gap: var(--space-1);
@@ -354,17 +368,21 @@
 .fw-preview-pane .fw-file-head[data-variant="panel"] {
   padding: var(--space-1) var(--space-2);
 }
+/* 检查器文件头三层：文件名独占首行；类型/大小/时间一行；路径独立一行。
+   文件夹名再长也不会把路径挤成不可读的小碎片。 */
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-meta {
-  flex-direction: row;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: flex-start;
   flex-wrap: nowrap;
-  gap: var(--space-1-5);
+  gap: calc(var(--space-1) / 2);
 }
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-facts {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-path {
-  flex: 1 1 60px;
+  flex: 0 1 auto;
+  width: 100%;
   min-width: 0;
 }
 

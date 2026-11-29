@@ -7,6 +7,7 @@
 import type { FsEntry } from "../bridge";
 import { joinPath, samePath } from "./pathUtils";
 import { revisionOf, type PreviewRevision } from "./previewRevision";
+import { summarizeSelection } from "./selectionSummary";
 
 export interface FilePreviewTarget {
   paneId: string;
@@ -24,8 +25,10 @@ export interface PreviewSelectionSummary {
   count: number;
   files: number;
   dirs: number;
-  /** 可见选中项的大小合计（不可见项无法安全统计，不估算）。 */
+  /** 可见选中项中**已知**文件大小合计；未知大小不按 0 计入。 */
   bytes: number;
+  /** 可见选中项中大小未知的文件数；>0 时 `bytes` 不是完整合计。 */
+  unknownSizeCount: number;
   /** 单选文件夹时给出身份信息（不递归统计子目录内容）。 */
   folder: { path: string; name: string; entry: FsEntry } | null;
 }
@@ -37,7 +40,14 @@ export interface PreviewSelectionSnapshot {
   summary: PreviewSelectionSummary;
 }
 
-const EMPTY_SUMMARY: PreviewSelectionSummary = { count: 0, files: 0, dirs: 0, bytes: 0, folder: null };
+const EMPTY_SUMMARY: PreviewSelectionSummary = {
+  count: 0,
+  files: 0,
+  dirs: 0,
+  bytes: 0,
+  unknownSizeCount: 0,
+  folder: null,
+};
 
 /**
  * 单选文件 → 预览目标；多选、无选择、选中的是文件夹、或选中项已被筛选隐藏
@@ -74,24 +84,27 @@ export function summarizePreviewSelection(
   dirPath: string,
 ): PreviewSelectionSummary {
   if (selectedPaths.length === 0) return EMPTY_SUMMARY;
-  let files = 0;
-  let dirs = 0;
-  let bytes = 0;
   let folder: PreviewSelectionSummary["folder"] = null;
+  const matched: FsEntry[] = [];
 
   for (const path of selectedPaths) {
     const entry = visibleEntries.find((candidate) => samePath(joinPath(dirPath, candidate.name), path));
     if (!entry) continue;
-    if (entry.kind === "dir") {
-      dirs += 1;
-      if (selectedPaths.length === 1) folder = { path, name: entry.name, entry };
-    } else {
-      files += 1;
-      bytes += entry.size ?? 0;
+    matched.push(entry);
+    if (entry.kind === "dir" && selectedPaths.length === 1) {
+      folder = { path, name: entry.name, entry };
     }
   }
 
-  return { count: selectedPaths.length, files, dirs, bytes, folder };
+  const metadata = summarizeSelection(matched);
+  return {
+    count: selectedPaths.length,
+    files: metadata.files,
+    dirs: metadata.dirs,
+    bytes: metadata.totalBytes,
+    unknownSizeCount: metadata.unknownSizeCount,
+    folder,
+  };
 }
 
 /** 一次选择变化的完整快照（FilePane → FilesWorkspacePanel）。 */

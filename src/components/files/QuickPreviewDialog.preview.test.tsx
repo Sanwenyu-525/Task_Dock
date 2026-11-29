@@ -79,8 +79,10 @@ const audio = (name: string) => entry(name, "audio", "mp3");
 const pdf = (name: string, size = 2048) => entry(name, "doc", "pdf", size);
 const docx = (name: string) => entry(name, "doc", "docx");
 
+let requestSeq = 0;
 function requestFor(path: string, entries: FsEntry[]): PreviewRequest {
-  return { paneId: "p1", dir: "D:\\a", path, entries };
+  requestSeq += 1;
+  return { requestId: `req-${requestSeq}`, paneId: "p1", dir: "D:\\a", path, entries };
 }
 
 function deferred<T>() {

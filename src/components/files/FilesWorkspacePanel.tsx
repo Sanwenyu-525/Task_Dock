@@ -65,7 +65,7 @@ import "./files.css";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { isLogged, startOperation, startTracedOperation } from "../../lib/diagnostics";
-import { showFileJobOutcome, showFsOpOutcome } from "./fsOpFeedback";
+import { showDeleteJobOutcome, showFileJobOutcome, showFsOpOutcome } from "./fsOpFeedback";
 import {
   fsCopyJobStart,
   fsDragOut,
@@ -73,6 +73,7 @@ import {
   fsDeleteJobStart,
   fsDeleteVerifiedDuplicates,
   fsPlaces,
+  projectFoldersList,
   fsStat,
   shelfDownloadFileToFolder,
   dragPayloadCommitFolder,
@@ -85,10 +86,14 @@ import {
   finishFileJob,
   registerFileJob,
   reportFromJob,
-  waitForFileJob,
 } from "../../lib/filesWorkspace/fileJobs";
 import {
+  DirLoadAbortedError,
+  DirLoadLimitError,
+  SELECT_ALL_MAX_ENTRIES,
+  getDirState,
   invalidateDirs,
+  loadAllDir,
 } from "../../lib/filesWorkspace/dirCache";
 import {
   LAYOUT_PRESETS,
@@ -138,7 +143,7 @@ import { useSettingsStore } from "../../store/useSettingsStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useWorkbenchPageActive } from "../../lib/windowHost";
 import type { OperationPreview, WorkspaceProject } from "../../lib/bridge";
-import { parentOf, basename, normalizePath } from "../../lib/filesWorkspace/pathUtils";
+import { parentOf, basename, joinPath, normalizePath } from "../../lib/filesWorkspace/pathUtils";
 import { pickFolder, validateFolderPath, type PickFolderResult } from "../../lib/filesWorkspace/folderPicker";
 import { openDirInFilesWorkspace } from "../../lib/filesWorkspace/reveal";
 import {
@@ -162,22 +167,32 @@ import {
 import OperationQueueBar from "./OperationQueueBar";
 import BatchRenameDialog, { type BatchRenameRequest } from "./BatchRenameDialog";
 import FolderCompareDialog, { type CompareRequest } from "./FolderCompareDialog";
-import QuickPreviewDialog, { type PreviewRequest } from "./QuickPreviewDialog";
+import QuickPreviewDialog, { type PreviewRequest, type PreviewRequestDetail } from "./QuickPreviewDialog";
 import FilePreviewPane from "./FilePreviewPane";
+import TrashDropTarget from "./TrashDropTarget";
 import {
   emptyPreviewSelection,
   type PreviewSelectionSnapshot,
 } from "../../lib/filesWorkspace/previewSelection";
 import {
+  PREVIEW_LIST_MIN_WIDTH,
+  PREVIEW_PANE_MAX_RATIO,
+  type InspectorDirectoryOverview,
+} from "../../lib/filesWorkspace/previewLayout";
+import {
   PREVIEW_PANE_MAX_WIDTH,
   PREVIEW_PANE_MIN_WIDTH,
 } from "../../lib/filesWorkspace/persist";
 import WorkspaceSearchDialog from "./WorkspaceSearchDialog";
+import { buildWorkspaceSearchSources } from "../../lib/filesWorkspace/searchSources";
+import type { ProjectFolderBinding } from "../../lib/filesWorkspace/contracts";
+import WorkspaceFoldersDialog from "./WorkspaceFoldersDialog";
 import DuplicateFinderDialog, { type DuplicateDeleteOutcome } from "./DuplicateFinderDialog";
 import OperationPreviewDialog from "./OperationPreviewDialog";
 import {
+  needsRecursivePreview,
   previewFileOperation,
-  shouldPreviewTransfer,
+  previewRequiresConfirmation,
 } from "../../lib/filesWorkspace/operationPreview";
 const FilePane = lazy(() => import("./FilePane"));
 const RecycleWorkspaceView = lazy(() => import("./RecycleWorkspaceView"));
@@ -186,20 +201,23 @@ import { pruneScrollSessions } from "./FileList";
 /** 最小窗格尺寸（CSS px）：分割比例按容器实测换算钳制。 */
 const MIN_PANE_W = 220;
 const MIN_PANE_H = 140;
-/** 检查器内联布局的最小内容宽度；更窄时改为浮层抽屉，不挤压主列表。 */
-const PREVIEW_INLINE_MIN_WIDTH = 900;
-/** 内联时至少留给文件列表的宽度（宽度钳制的下限依据）。 */
-const PREVIEW_LIST_MIN_WIDTH = 340;
 
 /**
- * 检查器宽度的**硬上限**：受硬天花板（720）与「列表至少保留 340px」双重约束。
+ * 检查器宽度的**硬上限**：同时受硬天花板（720）、「列表至少保留 340px」和
+ * 「检查器最多占主体宽度 45%」三重约束。宽窗格不再允许检查器无限拉宽，
+ * 避免文件列表在 1200/1440 下被压成窄条。
  * 没有实测宽度（`availableWidth = 0`，首帧 / jsdom）时只返回硬天花板。
  */
 export function previewPaneMaxWidth(availableWidth: number): number {
   if (availableWidth <= 0) return PREVIEW_PANE_MAX_WIDTH;
+  const ratioLimit = Math.floor(availableWidth * PREVIEW_PANE_MAX_RATIO);
   return Math.max(
     PREVIEW_PANE_MIN_WIDTH,
-    Math.min(PREVIEW_PANE_MAX_WIDTH, availableWidth - PREVIEW_LIST_MIN_WIDTH),
+    Math.min(
+      PREVIEW_PANE_MAX_WIDTH,
+      availableWidth - PREVIEW_LIST_MIN_WIDTH,
+      ratioLimit,
+    ),
   );
 }
 
@@ -234,7 +252,10 @@ interface SplitRenderProps {
    * 目录内嵌检查器插槽：只透传给**活动窗格**，同一时刻仍然只有一个检查器实例。
    * 入参是该窗格主体的实测宽度，用于内联宽度钳制与窄窗格浮层判定。
    */
-  renderInspector?: (availableWidth: number) => ReactNode;
+  renderInspector?: (
+    availableWidth: number,
+    directory?: InspectorDirectoryOverview,
+  ) => ReactNode;
 }
 
 function SplitRender({
@@ -700,6 +721,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const stashed = useFilesWorkspaceStore((s) => s.stashed);
   const recentDirs = useFilesWorkspaceStore((s) => s.recentDirs);
   const pinnedDirs = useFilesWorkspaceStore((s) => s.pinnedDirs);
+  const workspaceFolders = useFilesWorkspaceStore((s) => s.workspaceFolders);
   const selectionMap = useFilesWorkspaceStore((s) => s.selection);
   const previewPaneOpen = useFilesWorkspaceStore((s) => s.previewPaneOpen);
   const previewPaneWidth = useFilesWorkspaceStore((s) => s.previewPaneWidth);
@@ -763,12 +785,51 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   const [compareRequest, setCompareRequest] = useState<CompareRequest | null>(null);
   /** 快速预览：同一目录的文件列表随请求携带，左右方向键切换。 */
   const [previewRequest, setPreviewRequest] = useState<PreviewRequest | null>(null);
+  /** 预览请求序号：每次用户发起预览都生成新的请求身份（关闭后重开不复用位置）。 */
+  const previewRequestSeq = useRef(0);
   /** 右侧检查器：活动窗格的选择快照（唯一来源仍是 store.selection）。 */
   const [previewSelection, setPreviewSelection] = useState<PreviewSelectionSnapshot | null>(null);
   /** 页面内容宽度：决定检查器是内联分栏还是窄窗抽屉。 */
   const [containerWidth, setContainerWidth] = useState(0);
+  /**
+   * Ctrl+A 全选整个目录（含未加载分页）的进度。`loaded` 是已并入目录缓存的
+   * 可见条目数；后端不提供总数，因此只展示真实已加载量，不伪造百分比。
+   */
+  const [selectAllProgress, setSelectAllProgress] = useState<{
+    path: string;
+    loaded: number;
+    pages: number;
+    cancelling: boolean;
+  } | null>(null);
+  const selectAllAbortRef = useRef<AbortController | null>(null);
   const [workspaceSearchOpen, setWorkspaceSearchOpen] = useState(false);
+  const [workspaceFoldersOpen, setWorkspaceFoldersOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [searchProjectFolders, setSearchProjectFolders] = useState<ProjectFolderBinding[]>([]);
+  // 搜索来源包含 SQLite 注册目录：打开搜索时拉一次，避免只显示上次弹窗留下的旧列表。
+  useEffect(() => {
+    if (workspaceSearchOpen) void useFilesWorkspaceStore.getState().loadWorkspaceFolders();
+  }, [workspaceSearchOpen]);
+  // 项目绑定目录走 `project_folders` 最小 API；失败如实提示，不静默把项目来源缩成根目录。
+  useEffect(() => {
+    if (!workspaceSearchOpen || !project?.id) {
+      setSearchProjectFolders([]);
+      return;
+    }
+    let alive = true;
+    projectFoldersList(project.id)
+      .then((list) => {
+        if (alive) setSearchProjectFolders(list);
+      })
+      .catch((error) => {
+        if (!alive) return;
+        setSearchProjectFolders([]);
+        showToast(errorMessage(error), { kind: "error" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceSearchOpen, project?.id, showToast]);
   /** 标题栏二级入口：files = 文件工作区；recycle = 文件回收站索引视图。
       两者共用同一外壳与虚拟列表语言，但操作权限完全隔离。 */
   const [source, setSource] = useState<"files" | "recycle">("files");
@@ -813,22 +874,21 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   );
 
   /**
-   * 搜索对话框的额外范围：项目根目录与固定目录（收藏范围的现有等价物）。
+   * 搜索对话框的额外范围：项目根、注册目录、固定目录与最近目录。
    * 只给搜索用；重复文件查找仍只扫描已打开窗格，避免默认扩大磁盘扫描。
    */
-  const workspaceSearchSources = useMemo(() => {
-    const list = [...searchSources];
-    const seen = new Set(list.map((source) => source.path.toLowerCase()));
-    const add = (paneId: string, label: string, path: string) => {
-      const key = path.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      list.push({ paneId, label, path });
-    };
-    if (project?.rootPath) add(`project:${project.id}`, project.name, project.rootPath);
-    for (const path of pinnedDirs) add(`favorite:${path}`, basename(path) || path, path);
-    return list;
-  }, [searchSources, project, pinnedDirs]);
+  const workspaceSearchSources = useMemo(
+    () =>
+      buildWorkspaceSearchSources({
+        paneSources: searchSources,
+        project: project ? { id: project.id, name: project.name, rootPath: project.rootPath } : null,
+        projectFolders: searchProjectFolders,
+        workspaceFolders,
+        pinnedDirs,
+        recentDirs,
+      }),
+    [searchSources, project, searchProjectFolders, workspaceFolders, pinnedDirs, recentDirs],
+  );
 
   /**
    * 项目已选中且处于项目现场时，才读写 `project:<id>`；否则统一落到跨项目共用的
@@ -1055,11 +1115,14 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   }, [paneTargets, showToast, store, t]);
 
   // 快速预览：FilePane 携带当前目录的可见文件列表，方向键可安全切换。
+  // 请求身份在这里生成（唯一容器）：每次用户发起预览都是新 identity，
+  // 关闭后重开同一文件不会复用上一次的浏览位置。
   useEffect(() => {
     const onPreview = (e: Event) => {
-      const detail = (e as CustomEvent<PreviewRequest>).detail;
+      const detail = (e as CustomEvent<PreviewRequestDetail>).detail;
       if (!detail?.path || !detail.entries?.length) return;
-      setPreviewRequest(detail);
+      previewRequestSeq.current += 1;
+      setPreviewRequest({ ...detail, requestId: `fw-preview-${previewRequestSeq.current}-${Date.now()}` });
     };
     window.addEventListener("taskdock-fw-preview", onPreview);
     return () => window.removeEventListener("taskdock-fw-preview", onPreview);
@@ -1104,20 +1167,22 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
   );
   /**
    * 内嵌检查器渲染器：只交给活动窗格（`SplitRender`/`FilePane` 负责二次判定）。
-   * 宽度按**窗格主体实测宽度**收敛，面板尚未实测时退回容器宽度，两者都没有时用持久化值；
-   * 窄窗格（< 900px）退回窗格内浮层抽屉，不把文件列表挤到不可用。
+   * 宽度按**窗格主体实测宽度**收敛，面板尚未实测时退回容器宽度，两者都没有时用持久化值。
+   * 检查器始终作为窗格主体的右列内嵌，不再有浮层模式；宽度按既有 280 下限 / 720 上限
+   * 与「列表优先 340px」收敛，窗格极窄时也不会浮起遮挡列表。
    */
   const renderInspector = useCallback(
-    (availableWidth: number) => {
+    (availableWidth: number, directory?: InspectorDirectoryOverview, stacked = false) => {
       const basis = availableWidth > 0 ? availableWidth : containerWidth;
       return (
         <FilePreviewPane
           target={activePreviewSelection.target}
           summary={activePreviewSelection.summary}
+          directory={directory}
           width={fitPreviewPaneWidth(previewPaneWidth, basis)}
           maxWidth={previewPaneMaxWidth(basis)}
+          stacked={stacked}
           suspended={previewRequest !== null}
-          overlay={basis > 0 && basis < PREVIEW_INLINE_MIN_WIDTH}
           pageActive={pageActive}
           onClose={() => store.getState().setPreviewPaneOpen(false)}
           onCommitWidth={(width) => store.getState().setPreviewPaneWidth(width)}
@@ -1236,11 +1301,14 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         return null;
       }
       try {
-        // 大量复制/移动先只读预演；小批量保持直接执行，避免日常操作变慢。
-        if (shouldPreviewTransfer(effective.length, effect)) {
+        // 顶层数量只用于快速放行；含目录时必须先让 Rust 递归预演，避免
+        // 「选择一个包含大量文件的目录」因 paths.length=1 绕过门禁。
+        if (await needsRecursivePreview(effective, effect)) {
           const preview = await previewFileOperation({ paths: effective, targetDir, effect });
-          setPreviewPending({ preview, paths: effective, targetDir, effect, after });
-          return null;
+          if (previewRequiresConfirmation(preview, effect)) {
+            setPreviewPending({ preview, paths: effective, targetDir, effect, after });
+            return null;
+          }
         }
         const conflicts = await detectTransferConflicts(effective, targetDir);
         if (conflicts.length > 0) {
@@ -1251,6 +1319,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         after?.(report);
         return report;
       } catch (e) {
+        // 预演/冲突检测失败一律中止，不静默降级为直接执行。
         showToast(errorMessage(e), { kind: "error" });
         return null;
       }
@@ -1512,6 +1581,51 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     [paneTargets, requestTransfer, showToast, store, t],
   );
 
+  /** 垃圾桶落点：与右键/工具栏删除同一任务服务，语义固定为「移入回收站」。 */
+  const recycleDroppedFiles = useCallback(
+    (paths: string[]) => {
+      const unique = [...new Set(paths.filter(Boolean))];
+      if (!unique.length) return;
+      void (async () => {
+        const op = startOperation("file", "workspace_delete", {
+          component: "文件工作区",
+          metadata: { count: unique.length, permanent: false, via: "trash-drop" },
+        });
+        try {
+          op.stage("job");
+          const job = await fsDeleteJobStart(unique, false, op.id);
+          registerFileJob(job);
+          const { job: final, report } = await finishFileJob(job.id);
+          invalidateDirs([...new Set(unique.map((path) => parentOf(path)).filter(Boolean))] as string[]);
+          const { outcome, succeeded } = showDeleteJobOutcome({
+            effect: "deleteRecycle",
+            job: final,
+            report,
+            requestedPaths: unique,
+            t,
+            showToast,
+          });
+          // 垃圾桶与右键/键盘同一收尾：取消、部分失败、报告缺失都保留失败项选择。
+          store.getState().removePathsFromSelections(succeeded);
+          if (outcome === "ok") op.success({ metadata: { total: job.total } });
+          else {
+            op.fail(
+              {
+                code: final?.failures[0]?.code ?? "FS_OP_CANCELLED",
+                message: t("fw.queue.unfinished"),
+              },
+              { stage: "job", severity: "WARN" },
+            );
+          }
+        } catch (e) {
+          showToast(errorMessage(e), { kind: "error" });
+          op.fail(e, { stage: "job", severity: "ERROR" });
+        }
+      })();
+    },
+    [showToast, store, t],
+  );
+
 
 
   useEffect(() => {
@@ -1571,6 +1685,11 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         }
         return;
       }
+      // files：垃圾桶只接受文件拖拽，直接走回收站删除任务，不进入目录复制/移动。
+      if (zone.type === "trash") {
+        recycleDroppedFiles(payload.paths);
+        return;
+      }
       // files：center 自带 dir（组件层已按最新坐标解析）。
       const targetDir =
         zone.type === "folder"
@@ -1592,6 +1711,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isFwDragging()) {
         e.preventDefault();
+        // 拖拽取消必须先消费 Escape：主键盘处理器还在同一 window 上监听，
+        // 否则会继续执行「Escape 清空选择」，把取消拖拽误当成取消选择。
+        e.stopImmediatePropagation();
         onCancel();
         return;
       }
@@ -1637,7 +1759,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       document.removeEventListener("pointerleave", onLeaveDoc);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestTransfer, store]);
+  }, [recycleDroppedFiles, requestTransfer, store]);
 
   // hover zone 上报（来自各 Pane）：仅变化时 setState（拖拽中每帧 emit 不再牵动整树）。
   const onHoverZone = useCallback((zone: FwDropZone | null) => {
@@ -1808,6 +1930,62 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     };
   }, [commitPayloadInto, requestTransfer, pageActive, saveWebRemoteInto, showToast, store, t]);
 
+  /**
+   * Ctrl+A：选择整个目录（Windows 资源管理器语义），不是“只选缓存已加载部分”。
+   * 已加载完整时同步完成；存在分页时显示真实已加载数量与取消入口，超过上限则中止
+   * 且不改变原选择。所有路径由 `joinPath` 生成，与 FileList 行键一致。
+   */
+  const selectAllInDir = useCallback(
+    async (paneId: string, dirPath: string, showHidden: boolean) => {
+      if (!dirPath || selectAllAbortRef.current) return;
+      const cached = getDirState(dirPath, showHidden);
+      if (cached.listing && !cached.hasMore && !cached.loading) {
+        const paths = cached.listing.map((entry) => joinPath(dirPath, entry.name));
+        store.getState().setSelection(paneId, paths, paths[0] ?? null);
+        showToast(t("fw.selectAll.done", { count: paths.length }), { kind: "success" });
+        return;
+      }
+
+      const controller = new AbortController();
+      selectAllAbortRef.current = controller;
+      setSelectAllProgress({
+        path: dirPath,
+        loaded: cached.listing?.length ?? 0,
+        pages: 0,
+        cancelling: false,
+      });
+      try {
+        const result = await loadAllDir(dirPath, showHidden, {
+          signal: controller.signal,
+          maxEntries: SELECT_ALL_MAX_ENTRIES,
+          onProgress: ({ loaded, pages }) =>
+            setSelectAllProgress((prev) =>
+              prev && !prev.cancelling
+                ? { ...prev, loaded, pages }
+                : prev,
+            ),
+        });
+        if (controller.signal.aborted) throw new DirLoadAbortedError();
+        store.getState().setSelection(paneId, result.paths, result.paths[0] ?? null);
+        showToast(t("fw.selectAll.done", { count: result.paths.length }), { kind: "success" });
+      } catch (error) {
+        if (error instanceof DirLoadAbortedError) {
+          showToast(t("fw.selectAll.cancelled"), { kind: "info" });
+        } else if (error instanceof DirLoadLimitError) {
+          showToast(t("fw.selectAll.limit", { max: error.maxEntries }), { kind: "warning" });
+        } else {
+          showToast(t("fw.selectAll.failed", { message: errorMessage(error) }), {
+            kind: "error",
+          });
+        }
+      } finally {
+        if (selectAllAbortRef.current === controller) selectAllAbortRef.current = null;
+        setSelectAllProgress(null);
+      }
+    },
+    [showToast, t],
+  );
+
   // ── 键盘快捷键（活动窗格）───────────────────────────────────────────
   useEffect(() => {
     if (!pageActive) return;
@@ -1926,12 +2104,8 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
       const selection = s.selection[paneId]?.paths ?? [];
       if (mod && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
-        // 全选：需要目录列表——由事件桥接给 Pane 太绕；直接用 dirCache 数据。
-        void (async () => {
-          const { getDirState } = await import("../../lib/filesWorkspace/dirCache");
-          const listing = getDirState(tab.path, tab.showHidden).listing ?? [];
-          s.setSelection(paneId, listing.map((entry) => `${tab.path}\\${entry.name}`), null);
-        })();
+        // Ctrl+A = 整个目录，不是当前缓存里的已加载分页；多页加载有进度/取消/上限。
+        void selectAllInDir(paneId, tab.path, tab.showHidden);
       } else if (mod && (e.key === "c" || e.key === "C") && selection.length) {
         e.preventDefault();
         setFwClipboard({ mode: "copy", paths: [...selection], sourcePaneId: paneId });
@@ -1983,7 +2157,7 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageActive, hydrated, activePaneId, requestTransfer, quickTransfer, previewRequest, togglePreviewPane]);
+  }, [pageActive, hydrated, activePaneId, requestTransfer, quickTransfer, previewRequest, togglePreviewPane, selectAllInDir]);
 
   // Delete 的确认语义（键盘触发时复用 ConfirmDialog）。
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -2483,7 +2657,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         <div className="fw-toolbar-actions">
           {/* 文件操作组：打开文件夹 / 加入工作篮 / 撤销 / 重做 */}
           <div className="fw-toolbar-group fw-toolbar-group--files">
-          {/* 主操作：系统文件夹选择器 → 当前窗格新标签 */}
           {/* 主操作：系统文件夹选择器 → 当前窗格新标签；右侧菜单切换打开方式。
               统一使用全局 SplitButton，与其它工具栏的主操作 + 更多菜单保持同构。 */}
           <SplitButton
@@ -2517,6 +2690,16 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             labelClassName="fw-btn-label"
           />
 
+          <button
+            type="button"
+            className="btn sm"
+            data-tip={t("fw.folders.subtitle")}
+            onClick={() => setWorkspaceFoldersOpen(true)}
+          >
+            <FolderTree size={13} aria-hidden="true" />
+            <span className="fw-btn-label">{t("fw.folders.title")}</span>
+          </button>
+
           {/* 跨模块入口：把当前选中项作为引用加入工作篮，不复制文件。 */}
           <button
             type="button"
@@ -2529,43 +2712,30 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             <span className="fw-btn-label">加入工作篮</span>
           </button>
 
-          <div className="fw-toolbar-group fw-toolbar-group--history" role="group" aria-label={t("fw.layout.history")}>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              aria-label={t("fw.layout.undo")}
-              data-tip={t("fw.layout.undo")}
-              disabled={undoCount === 0}
-              onClick={() => {
-                if (!store.getState().undoLayout()) showToast(t("fw.layout.nothingToUndo"), { kind: "info" });
-              }}
-            >
-              <Undo2 size={14} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="fw-icon-btn"
-              aria-label={t("fw.layout.redo")}
-              data-tip={t("fw.layout.redo")}
-              disabled={redoCount === 0}
-              onClick={() => {
-                if (!store.getState().redoLayout()) showToast(t("fw.layout.nothingToRedo"), { kind: "info" });
-              }}
-            >
-              <Redo2 size={14} aria-hidden="true" />
-            </button>
-          </div>
+          {/* 布局撤销/重做常驻约 60px，且无历史时两个按钮都 disabled；统一收进「更多」菜单
+              （菜单项保留 `undoCount/redoCount` 禁用态），工具栏不再保留空占位。 */}
           </div>
 
-          {/* 布局操作组：当前布局 / 布局模板 / 保存为布局模板；模板入口紧邻布局切换入口 */}
+          {/* 布局操作组：当前布局 / 布局模板；「保存为布局模板」只在更多菜单和抽屉内，
+              避免宽窗也重复占一条工具栏。 */}
           <div className="fw-toolbar-group fw-toolbar-group--layout" role="group" aria-label={t("fw.toolbar.layout")}>
           <DropdownMenu
             menuLabel={t("fw.layout.menu")}
             placement="bottom-start"
             trigger={({ ref, expanded, onClick, onKeyDown }) => (
-              <button ref={ref} type="button" className="btn sm" aria-haspopup="menu" aria-expanded={expanded} onClick={onClick} onKeyDown={onKeyDown}>
+              <button
+                ref={ref}
+                type="button"
+                className="btn sm"
+                aria-label={t("fw.toolbar.layout")}
+                data-tip={t("fw.toolbar.layout")}
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
                 <LayoutGrid size={13} aria-hidden="true" />
-                {t("fw.toolbar.layout")}
+                <span className="fw-btn-label">{t("fw.toolbar.layout")}</span>
               </button>
             )}
             items={[
@@ -2593,11 +2763,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             {t("fw.toolbar.templates")}
           </button>
 
-          <button type="button" className="btn sm fw-hide-narrow" onClick={() => setSaveTemplateOpen(true)}>
-            <Save size={13} aria-hidden="true" />
-            {t("fw.toolbar.saveLayout")}
-          </button>
-
           {/* 右侧文件检查器（预览 / 详细信息）：与 Alt+P 同一动作。 */}
           <button
             type="button"
@@ -2610,6 +2775,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             <Eye size={13} aria-hidden="true" />
             <span className="fw-btn-label">{t("fw.inspector.toggle")}</span>
           </button>
+          {source === "files" && (
+            <TrashDropTarget enabled onOpenRecycle={() => setSource("recycle")} />
+          )}
           </div>
 
           {/* 其他组：低频操作；窄窗被收纳的模板/存为模板/撤销重做在此兜底 */}
@@ -2982,6 +3150,47 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         <p className="fw-template-hint">{t("fw.template.saveHint")}</p>
       </Dialog>
 
+      {/* Ctrl+A 全目录加载：不伪造百分比，只显示真实已加载量，可在页边界取消 */}
+      <Dialog
+        open={selectAllProgress !== null}
+        onClose={() => {
+          selectAllAbortRef.current?.abort();
+          setSelectAllProgress((prev) => (prev ? { ...prev, cancelling: true } : prev));
+        }}
+        title={t("fw.selectAll.title")}
+        size="sm"
+        dismissOnScrim={false}
+        footer={
+          <button
+            type="button"
+            className="btn"
+            disabled={selectAllProgress?.cancelling}
+            onClick={() => {
+              selectAllAbortRef.current?.abort();
+              setSelectAllProgress((prev) => (prev ? { ...prev, cancelling: true } : prev));
+            }}
+          >
+            {selectAllProgress?.cancelling ? t("fw.selectAll.cancelling") : t("fw.selectAll.cancel")}
+          </button>
+        }
+      >
+        <div className="fw-select-all-progress" role="status" aria-live="polite">
+          <p className="fw-select-all-path" data-tip={selectAllProgress?.path ?? ""}>
+            {selectAllProgress?.path}
+          </p>
+          <p>
+            {t("fw.selectAll.loaded", {
+              count: selectAllProgress?.loaded ?? 0,
+              pages: selectAllProgress?.pages ?? 0,
+            })}
+          </p>
+          <div className="fw-select-all-spinner" aria-hidden="true">
+            <span />
+          </div>
+          <p className="fw-select-all-hint">{t("fw.selectAll.hint")}</p>
+        </div>
+      </Dialog>
+
       {/* 键盘 Delete 确认（回收站；Shift+Delete = 永久删除独立确认） */}
       <ConfirmDialog
         open={deleteOpen}
@@ -3008,17 +3217,21 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             });
             try {
               op.stage("job");
-              // 与 FilePane 同一路径：删除交给统一任务服务，进度与取消由队列条呈现。
+              // 与 FilePane / 垃圾桶同一路径：删除交给统一任务服务，进度与取消由队列条呈现。
               const job = await fsDeleteJobStart(paths, permanent, op.id);
-              const final = await waitForFileJob(job.id);
+              registerFileJob(job);
+              const { job: final, report } = await finishFileJob(job.id);
               invalidateDirs(paths.map((p) => parentOf(p) ?? "").filter(Boolean));
-              const result = showFileJobOutcome({
+              const { outcome, succeeded } = showDeleteJobOutcome({
                 effect: permanent ? "deletePermanent" : "deleteRecycle",
                 job: final,
+                report,
+                requestedPaths: paths,
                 t,
                 showToast,
               });
-              if (result === "ok") op.success({ metadata: { total: job.total } });
+              store.getState().removePathsFromSelections(succeeded);
+              if (outcome === "ok") op.success({ metadata: { total: job.total } });
               else {
                 op.fail(
                   {
@@ -3028,7 +3241,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
                   { stage: "job", severity: "WARN" },
                 );
               }
-              store.getState().clearSelection(store.getState().activePaneId);
             } catch (e) {
               showToast(errorMessage(e), { kind: "error" });
             }
@@ -3266,6 +3478,13 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         onClose={() => setWorkspaceSearchOpen(false)}
         onReveal={revealSearchHit}
       />
+      <WorkspaceFoldersDialog
+        open={workspaceFoldersOpen}
+        currentPath={activeDir}
+        onClose={() => setWorkspaceFoldersOpen(false)}
+        onOpenPath={(path) => openFolderAt(activePaneId, path, "newTab")}
+        onNotice={(message, kind) => showToast(message, { kind: kind ?? "info" })}
+      />
       <DuplicateFinderDialog
         open={duplicateOpen}
         sources={searchSources}
@@ -3273,7 +3492,9 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
         onReveal={revealSearchHit}
         onDelete={deleteDuplicatePaths}
       />
-      <OperationQueueBar />
+      <OperationQueueBar
+        onNotice={(message, kind) => showToast(message, { kind })}
+      />
       {source === "files" && <FwCutBanner />}
       <FwDragGhost />
     </div>
@@ -3328,30 +3549,36 @@ function FwDragGhost() {
     }
   } else {
     denied = !st.hover;
-    const targetDir =
-      st.hover?.type === "folder"
-        ? st.hover.path
-        : st.hover?.type === "center"
-          ? st.hover.dir
-          : null;
-    const targetPaneId =
-      st.hover?.type === "folder" || st.hover?.type === "center" ? st.hover.paneId : null;
-    if (!targetDir || !targetPaneId) {
-      text = t("fw.drag.fileDenied", { count: st.payload.paths.length });
-      denied = true;
+    if (st.hover?.type === "trash") {
+      // 垃圾桶不是目录：不能沿用 targetDir 校验，否则正确悬停也会显示「无法投递」。
+      denied = false;
+      text = t("fw.drag.trashCount", { count: st.payload.paths.length });
     } else {
-      text =
-        st.effect === "copy"
-          ? t("fw.drag.copyTo", {
-              count: st.payload.paths.length,
-              target: basename(targetDir),
-              pane: paneLabel(targetPaneId),
-            })
-          : t("fw.drag.moveTo", {
-              count: st.payload.paths.length,
-              target: basename(targetDir),
-              pane: paneLabel(targetPaneId),
-            });
+      const targetDir =
+        st.hover?.type === "folder"
+          ? st.hover.path
+          : st.hover?.type === "center"
+            ? st.hover.dir
+            : null;
+      const targetPaneId =
+        st.hover?.type === "folder" || st.hover?.type === "center" ? st.hover.paneId : null;
+      if (!targetDir || !targetPaneId) {
+        text = t("fw.drag.fileDenied", { count: st.payload.paths.length });
+        denied = true;
+      } else {
+        text =
+          st.effect === "copy"
+            ? t("fw.drag.copyTo", {
+                count: st.payload.paths.length,
+                target: basename(targetDir),
+                pane: paneLabel(targetPaneId),
+              })
+            : t("fw.drag.moveTo", {
+                count: st.payload.paths.length,
+                target: basename(targetDir),
+                pane: paneLabel(targetPaneId),
+              });
+      }
     }
   }
   return (

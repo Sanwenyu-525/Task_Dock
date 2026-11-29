@@ -20,9 +20,12 @@ const bridgeMocks = vi.hoisted(() => ({
   fsCopyJobStart: vi.fn(),
   fsDragOut: vi.fn(async (_paths: string[]) => {}),
   fsMoveJobStart: vi.fn(),
+  fsListDir: vi.fn(),
+  fsPreviewOperation: vi.fn(),
   fsCopyPaths: vi.fn(),
   fsMovePaths: vi.fn(),
   fsDeletePaths: vi.fn(),
+  fsDeleteJobStart: vi.fn(),
   fsDeleteVerifiedDuplicates: vi.fn(),
   fsPlaces: vi.fn(),
   fsStat: vi.fn(),
@@ -85,6 +88,8 @@ import {
   startFwDrag,
   updateFwHover,
 } from "../../lib/filesWorkspace/interactions";
+import { registerFileJob } from "../../lib/filesWorkspace/fileJobs";
+import type { FileJobSnapshot } from "../../lib/bridge";
 
 const SRC = "D:\\src";
 const DST = "D:\\dst";
@@ -133,6 +138,50 @@ function seedTwoPaneLayout(): void {
   });
 }
 
+function listing(path: string, names: string[], hasMore = false, nextOffset = names.length) {
+  return {
+    path,
+    truncated: hasMore,
+    hasMore,
+    nextOffset,
+    entries: names.map((name) => ({
+      name,
+      kind: "file" as const,
+      ext: "txt",
+      size: 10,
+      modifiedMs: 1,
+      hidden: false,
+      category: "text",
+    })),
+  };
+}
+
+function deleteSnapshot(total: number, ok: number, failed: number) {
+  return {
+    ...jobSnapshot("delete"),
+    total,
+    done: total,
+    ok,
+    failed,
+    status: failed > 0 ? ("partial" as const) : ("completed" as const),
+  } as FileJobSnapshot;
+}
+
+function operationPreview(items: number, complete = true) {
+  return {
+    effect: "copy" as const,
+    items,
+    files: Math.max(0, items - 1),
+    dirs: 1,
+    bytes: 1024 * 1024,
+    conflicts: [],
+    inaccessible: [],
+    duplicates: [],
+    warnings: [],
+    complete,
+  };
+}
+
 function persistedLayout() {
   return {
     version: 1,
@@ -174,6 +223,7 @@ function expectNoFileIpc(): void {
   expect(bridgeMocks.fsCopyPaths).not.toHaveBeenCalled();
   expect(bridgeMocks.fsMovePaths).not.toHaveBeenCalled();
   expect(bridgeMocks.fsDeletePaths).not.toHaveBeenCalled();
+  expect(bridgeMocks.fsDeleteJobStart).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -182,6 +232,8 @@ beforeEach(() => {
   bridgeMocks.fsCopyJobStart.mockResolvedValue(jobSnapshot("copy"));
   bridgeMocks.fsMoveJobStart.mockResolvedValue(jobSnapshot("move"));
   bridgeMocks.fsJobReport.mockResolvedValue(report);
+  bridgeMocks.fsListDir.mockResolvedValue(listing(SRC, []));
+  bridgeMocks.fsPreviewOperation.mockReset();
   bridgeMocks.fsPlaces.mockResolvedValue([]);
   bridgeMocks.fsStat.mockResolvedValue([
     { path: `${DST}\\a.txt`, exists: false, kind: "file", modifiedMs: 1, size: 1 },
@@ -345,6 +397,40 @@ describe("面板级正常释放：IPC 恰为预期", () => {
     fireEvent.pointerUp(window, { pointerId: 1 });
 
     expectNoFileIpc();
+  });
+
+  it("拖到顶栏垃圾桶：pointerup 后按「移入回收站」启动删除任务（permanent=false）", async () => {
+    const deleteJob: FileJobSnapshot = jobSnapshot("delete") as FileJobSnapshot;
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteJob);
+    registerFileJob(deleteJob);
+    render(<FilesWorkspacePanel project={null} />);
+    const target = document.querySelector<HTMLElement>("[data-fw-trash-drop]");
+    expect(target).not.toBeNull();
+    vi.spyOn(target as HTMLElement, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 30,
+      bottom: 30,
+      width: 30,
+      height: 30,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+
+    act(() => {
+      startFwDrag({ kind: "files", paths: [SOURCE_FILE], fromPaneId: "pane-1" }, 15, 15);
+    });
+    await waitFor(() => expect(getFwDragState().hover?.type).toBe("trash"));
+    expect(screen.getByText("fw.drag.trashCount")).toBeTruthy();
+    expect(screen.queryByText("fw.drag.fileDenied")).toBeNull();
+
+    fireEvent.pointerUp(window, { pointerId: 1 });
+
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([SOURCE_FILE], false, expect.any(String));
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+    expect(bridgeMocks.fsMoveJobStart).not.toHaveBeenCalled();
   });
 });
 
@@ -672,5 +758,323 @@ describe("外部拖入：鼠标下的子文件夹是独立落点", () => {
     } finally {
       hit.restore();
     }
+  });
+});
+
+// ── P0 修复：删除终态后的选择清理 / Ctrl+A 全目录 / 垃圾桶 ───────────────
+describe("P0：删除只清理明确成功的路径", () => {
+  const OK = `${SRC}\\ok.txt`;
+  const FAILED = `${SRC}\\failed.txt`;
+
+  it("键盘 Delete 部分失败：只移除成功项，失败项保留选择", async () => {
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(2, 1, 1));
+    bridgeMocks.fsJobReport.mockResolvedValue({
+      operationId: "delete-op",
+      attempted: 2,
+      ok: 1,
+      failed: 1,
+      skipped: 0,
+      partial: 0,
+      entries: [
+        { source: OK, target: null, status: "ok", reason: null },
+        { source: FAILED, target: null, status: "failed", reason: "locked" },
+      ],
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
+
+    fireEvent.keyDown(window, { key: "Delete" });
+    const confirm = await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([OK, FAILED], false, expect.any(String)));
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([FAILED]),
+    );
+  });
+
+  it("键盘 Delete 全部失败：不清空任何选择", async () => {
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(2, 0, 2));
+    bridgeMocks.fsJobReport.mockResolvedValue({
+      operationId: "delete-all-failed",
+      attempted: 2,
+      ok: 0,
+      failed: 2,
+      skipped: 0,
+      partial: 0,
+      entries: [
+        { source: OK, target: null, status: "failed", reason: "locked" },
+        { source: FAILED, target: null, status: "failed", reason: "locked" },
+      ],
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
+
+    fireEvent.keyDown(window, { key: "Delete" });
+    fireEvent.click(await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" }));
+
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([OK, FAILED]),
+    );
+  });
+
+  it("键盘 Delete 报告不可读或任务取消：保留未确认项目", async () => {
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue({
+      ...deleteSnapshot(2, 0, 0),
+      status: "cancelled" as const,
+      done: 0,
+      finishedMs: 2,
+    });
+    bridgeMocks.fsJobReport.mockRejectedValue(new Error("report expired"));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
+
+    fireEvent.keyDown(window, { key: "Delete" });
+    fireEvent.click(await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" }));
+
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([OK, FAILED]),
+    );
+  });
+
+  it("键盘 Shift+Delete 永久删除语义独立；全部成功后才清空选择", async () => {
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(1, 1, 0));
+    bridgeMocks.fsJobReport.mockResolvedValue({
+      operationId: "delete-perm-op",
+      attempted: 1,
+      ok: 1,
+      failed: 0,
+      skipped: 0,
+      partial: 0,
+      entries: [{ source: OK, target: null, status: "ok", reason: null }],
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK], OK));
+
+    fireEvent.keyDown(window, { key: "Delete", shiftKey: true });
+    const confirm = await screen.findByRole("button", { name: "fw.dialog.deletePermanentConfirm" });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([OK], true, expect.any(String)));
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([]));
+  });
+
+  it("垃圾桶拖放部分完成：失败项保留选择；取消则不发起删除", async () => {
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(2, 1, 1));
+    bridgeMocks.fsJobReport.mockResolvedValue({
+      operationId: "trash-partial",
+      attempted: 2,
+      ok: 1,
+      failed: 1,
+      skipped: 0,
+      partial: 0,
+      entries: [
+        { source: OK, target: null, status: "ok", reason: null },
+        { source: FAILED, target: null, status: "failed", reason: "locked" },
+      ],
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => useFilesWorkspaceStore.getState().setSelection("pane-1", [OK, FAILED], OK));
+    const target = document.querySelector<HTMLElement>("[data-fw-trash-drop]")!;
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, right: 30, bottom: 30, width: 30, height: 30, x: 0, y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+
+    act(() => {
+      startFwDrag({ kind: "files", paths: [OK, FAILED], fromPaneId: "pane-1" }, 15, 15);
+    });
+    await waitFor(() => expect(getFwDragState().hover?.type).toBe("trash"));
+    fireEvent.pointerUp(window, { pointerId: 1 });
+
+    await waitFor(() =>
+      expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith([OK, FAILED], false, expect.any(String)),
+    );
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([FAILED]),
+    );
+
+    // 取消通道：同一垃圾桶目标上按 Escape，不发起新删除且选择不变。
+    vi.mocked(bridgeMocks.fsDeleteJobStart).mockClear();
+    act(() => {
+      startFwDrag({ kind: "files", paths: [FAILED], fromPaneId: "pane-1" }, 15, 15);
+    });
+    await waitFor(() => expect(getFwDragState().hover?.type).toBe("trash"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(bridgeMocks.fsDeleteJobStart).not.toHaveBeenCalled();
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([FAILED]);
+  });
+});
+
+describe("P0：Ctrl+A 选择整个目录（含未加载分页）", () => {
+  const SELECT_DIR = "D:\\select-all-panel";
+  const NAMES = ["a.txt", "b.txt", "c.txt"];
+
+  it("多页全部加载后，Ctrl+A → Ctrl+C → Delete 都使用真实完整路径", async () => {
+    bridgeMocks.fsListDir.mockImplementation(async (_path: string, _hidden: boolean, offset: number) => {
+      if (offset === 0) return listing(SELECT_DIR, ["a.txt", "b.txt"], true, 2);
+      return listing(SELECT_DIR, ["c.txt"], false, 3);
+    });
+    bridgeMocks.fsDeleteJobStart.mockResolvedValue(deleteSnapshot(3, 3, 0));
+    bridgeMocks.fsJobReport.mockResolvedValue({
+      operationId: "delete-select-all",
+      attempted: 3,
+      ok: 3,
+      failed: 0,
+      skipped: 0,
+      partial: 0,
+      entries: NAMES.map((name) => ({
+        source: `${SELECT_DIR}\\${name}`,
+        target: null,
+        status: "ok" as const,
+        reason: null,
+      })),
+    });
+
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => {
+      useFilesWorkspaceStore.getState().openInPane("pane-1", SELECT_DIR, "replace");
+    });
+    await waitFor(() => expect(document.querySelector("[data-fw-trash-drop]")).toBeTruthy());
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual(
+        NAMES.map((name) => `${SELECT_DIR}\\${name}`),
+      ),
+    );
+
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    expect(getFwClipboard()?.paths).toEqual(NAMES.map((name) => `${SELECT_DIR}\\${name}`));
+
+    fireEvent.keyDown(window, { key: "Delete" });
+    const confirm = await screen.findByRole("button", { name: "fw.dialog.deleteConfirm" });
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledWith(
+        NAMES.map((name) => `${SELECT_DIR}\\${name}`),
+        false,
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("加载中取消：不把已加载分页冒充完整选择，原选择保持不变", async () => {
+    let resolveSecond!: () => void;
+    bridgeMocks.fsListDir.mockImplementation(async (_path: string, _hidden: boolean, offset: number) => {
+      if (offset === 0) return listing(SELECT_DIR, ["a.txt"], true, 1);
+      return new Promise((resolve) => {
+        resolveSecond = () => resolve(listing(SELECT_DIR, ["b.txt"], false, 2));
+      });
+    });
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    act(() => {
+      useFilesWorkspaceStore.getState().openInPane("pane-1", SELECT_DIR, "replace");
+      useFilesWorkspaceStore.getState().setSelection("pane-1", ["D:\\keep.txt"], "D:\\keep.txt");
+    });
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    const cancel = await screen.findByRole("button", { name: "fw.selectAll.cancel" });
+    fireEvent.click(cancel);
+
+    // IPC 无法真正中断已发出的分页；放行后页边界检查到 abort，不得改选择。
+    resolveSecond();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "fw.selectAll.cancel" })).toBeNull());
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual(["D:\\keep.txt"]);
+  });
+});
+
+describe("P0：目录递归规模进入预演门禁", () => {
+  const BIG_DIR = `${SRC}\\big-dir`;
+  const TARGET = `${DST}\\big-dir`;
+
+  function startDirectoryDrag() {
+    act(() => {
+      startFwDrag({ kind: "files", paths: [BIG_DIR], fromPaneId: "pane-1" }, 100, 100);
+    });
+    act(() => {
+      updateFwHover({ type: "center", paneId: "pane-2", dir: DST }, "pane-2");
+    });
+  }
+
+  it("单个包含大量文件的目录不能按 paths.length=1 绕过预演", async () => {
+    bridgeMocks.fsStat.mockResolvedValue([
+      { path: BIG_DIR, exists: true, kind: "dir", modifiedMs: 1, size: null },
+    ]);
+    bridgeMocks.fsPreviewOperation.mockResolvedValue(operationPreview(1000));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    startDirectoryDrag();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+
+    await waitFor(() =>
+      expect(bridgeMocks.fsPreviewOperation).toHaveBeenCalledWith([BIG_DIR], DST, "copy"),
+    );
+    expect(document.querySelector(".fw-preview-summary")).toBeTruthy();
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+  });
+
+  it("预演后源目录消失：确认时中止，不执行复制", async () => {
+    bridgeMocks.fsStat.mockResolvedValue([
+      { path: BIG_DIR, exists: true, kind: "dir", modifiedMs: 1, size: null },
+    ]);
+    bridgeMocks.fsPreviewOperation.mockResolvedValue(operationPreview(1000));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    startDirectoryDrag();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeTruthy());
+
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) => {
+      if (paths.includes(DST)) {
+        return [{ path: DST, exists: true, kind: "dir", modifiedMs: 1, size: null }];
+      }
+      return [{ path: BIG_DIR, exists: false, kind: "file", modifiedMs: 1, size: null }];
+    });
+    fireEvent.click(screen.getByRole("button", { name: "fw.opPreview.confirm" }));
+
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
+  });
+
+  it("预演后目标出现同名项：重新检测冲突，不静默覆盖", async () => {
+    bridgeMocks.fsStat.mockResolvedValue([
+      { path: BIG_DIR, exists: true, kind: "dir", modifiedMs: 1, size: null },
+    ]);
+    bridgeMocks.fsPreviewOperation.mockResolvedValue(operationPreview(1000));
+    render(<FilesWorkspacePanel project={null} />);
+    await waitFor(() => expect(useFilesWorkspaceStore.getState().hydrated).toBe(true));
+    startDirectoryDrag();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeTruthy());
+
+    bridgeMocks.fsStat.mockImplementation(async (paths: string[]) => {
+      if (paths.includes(DST)) {
+        return [{ path: DST, exists: true, kind: "dir", modifiedMs: 1, size: null }];
+      }
+      if (paths.includes(BIG_DIR)) {
+        return [{ path: BIG_DIR, exists: true, kind: "dir", modifiedMs: 1, size: null }];
+      }
+      return [{ path: TARGET, exists: true, kind: "dir", modifiedMs: 1, size: null }];
+    });
+    fireEvent.click(screen.getByRole("button", { name: "fw.opPreview.confirm" }));
+
+    await waitFor(() => expect(document.querySelector(".fw-preview-summary")).toBeNull());
+    // 冲突对话框仍需存在，且不得启动复制任务。
+    expect(screen.getByText("fw.conflict.title")).toBeTruthy();
+    expect(bridgeMocks.fsCopyJobStart).not.toHaveBeenCalled();
   });
 });

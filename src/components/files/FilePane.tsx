@@ -22,6 +22,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
   GripVertical,
@@ -46,16 +47,20 @@ import {
   Filter,
   History,
   Info,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 
 import DropdownMenu from "../ui/DropdownMenu";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import FileList from "./FileList";
+import DetailsSummary from "./DetailsSummary";
 import { useLocale } from "../../hooks/useLocale";
 import { errorMessage } from "../../lib/errors";
 import { copyText } from "../../lib/clipboard";
 import { isLogged, logEvent, startOperation } from "../../lib/diagnostics";
-import { showFileJobOutcome } from "./fsOpFeedback";
+import { showDeleteJobOutcome } from "./fsOpFeedback";
 import {
   loadDir,
   loadMore,
@@ -120,7 +125,12 @@ import {
   type FsEntry,
   type FsStat,
 } from "../../lib/bridge";
-import { waitForFileJob } from "../../lib/filesWorkspace/fileJobs";
+import { finishFileJob, registerFileJob } from "../../lib/filesWorkspace/fileJobs";
+import { summarizeSelection } from "../../lib/filesWorkspace/selectionSummary";
+import {
+  shouldStackPreviewPane,
+  type InspectorDirectoryOverview,
+} from "../../lib/filesWorkspace/previewLayout";
 import { useFilesWorkspaceStore, tabTitle, type FileFilter, type FolderTab } from "../../store/useFilesWorkspaceStore";
 import { useUiStore } from "../../store/useUiStore";
 
@@ -163,14 +173,21 @@ interface Props {
   /**
    * 目录内嵌检查器插槽：只有**活动窗格**会拿到渲染器（R14.2 起检查器嵌在目录窗格内，
    * 不再是工作区右侧的独立列）；同一时刻仍然只有这一个检查器实例。
-   * 入参是窗格主体的实测宽度（px），用于内联宽度钳制与窄窗格浮层判定。
+   * 入参是窗格主体的实测宽度（px），用于内联宽度钳制；`stacked` 表示窄窗格底部内嵌，
+   * 此时不消费持久化像素宽度，也不渲染横向 resizer。
    */
-  renderInspector?: (availableWidth: number) => ReactNode;
+  renderInspector?: (
+    availableWidth: number,
+    directory?: InspectorDirectoryOverview,
+    stacked?: boolean,
+  ) => ReactNode;
 }
 
 interface PendingOp {
   kind: "newDir" | "newFile" | "rename" | "delete";
   path?: string;
+  /** 删除确认的选区快照：菜单项执行后 menu 关闭、menuSelection 归零，必须在此固化目标。 */
+  paths?: string[];
 }
 
 /** 自由定位菜单：复用 DropdownMenu 基元，用零尺寸固定定位触发器自动展开。 */
@@ -430,6 +447,7 @@ export default function FilePane({
   /** 窗格主体（列表 + 内嵌检查器）容器：检查器宽度按这里的实测宽度收敛，不按整页宽度。 */
   const bodyRef = useRef<HTMLDivElement>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
+  const stackInspector = Boolean(renderInspector) && shouldStackPreviewPane(bodyWidth);
   const dragCandidate = useRef<{ x: number; y: number; entry: FsEntry | null; tabId: string | null; paneDrag: boolean } | null>(null);
   /** 文件拖拽手势（与 FileList 的 marquee-* 通过命中目标互斥，不另建协调器）。 */
   const gestureRef = useRef<FilePointerGesture>("idle");
@@ -640,26 +658,51 @@ export default function FilePane({
   }, [dirState?.listing, selectedSet, dirPath]);
 
   const selectionSummary = useMemo(() => {
-    let files = 0;
-    let dirs = 0;
-    let totalBytes = 0;
+    const summary = summarizeSelection(selectedEntries);
     const types = new Map<string, number>();
     for (const entry of selectedEntries) {
-      if (entry.kind === "dir") dirs += 1;
-      else {
-        files += 1;
-        totalBytes += entry.size ?? 0;
-      }
       types.set(entry.category, (types.get(entry.category) ?? 0) + 1);
     }
     return {
-      count: selectedEntries.length,
-      files,
-      dirs,
-      totalBytes,
+      ...summary,
       types: [...types.entries()].sort((a, b) => b[1] - a[1]),
     };
   }, [selectedEntries]);
+
+  /**
+   * 检查器空态用的目录上下文：只统计当前已加载/可见条目，不递归扫描。
+   * 计算量是已有数组上的一次 reduce，且只在目录、筛选或视图变化时重算。
+   */
+  const inspectorDirectory = useMemo<InspectorDirectoryOverview | undefined>(() => {
+    if (!renderInspector) return undefined;
+    let files = 0;
+    let dirs = 0;
+    for (const entry of visibleEntries) {
+      if (entry.kind === "dir") dirs += 1;
+      else files += 1;
+    }
+    return {
+      path: dirPath,
+      viewMode: tab?.viewMode ?? "list",
+      loadedCount: dirState?.listing?.length ?? visibleEntries.length,
+      files,
+      dirs,
+      hasMore: Boolean(dirState?.hasMore),
+      loading: Boolean(dirState?.loading),
+      search: tab?.search?.trim() ?? "",
+      filterActive: (tab?.filter ?? "all") !== "all",
+    };
+  }, [
+    renderInspector,
+    dirPath,
+    tab?.viewMode,
+    tab?.search,
+    tab?.filter,
+    dirState?.listing?.length,
+    dirState?.loading,
+    dirState?.hasMore,
+    visibleEntries,
+  ]);
 
   // 真实卷键预热：目录与选中项变化时批量取，拖拽默认效果只读缓存。
   useEffect(() => {
@@ -1052,15 +1095,22 @@ export default function FilePane({
         // 删除走统一任务服务：IPC 立即返回任务快照，进度/取消由
         // `OperationQueueBar` 展示；这里等待终态只为刷新缓存与给出一句结果。
         const job = await fsDeleteJobStart(paths, permanent, op.id);
-        const final = await waitForFileJob(job.id);
+        registerFileJob(job);
+        // 删除任务必须等终态并读取逐项报告：没有报告就无法确认哪些路径真的成功，
+        // 因而绝不按「任务结束」清空整个选择集合。
+        const { job: final, report } = await finishFileJob(job.id);
         refreshBoth(paths.map((p) => parentOf(p) ?? "").filter(Boolean));
-        const result = showFileJobOutcome({
+        const { outcome, succeeded } = showDeleteJobOutcome({
           effect: permanent ? "deletePermanent" : "deleteRecycle",
           job: final,
+          report,
+          requestedPaths: paths,
           t,
           showToast,
         });
-        if (result === "ok") {
+        // 三个删除入口共用同一规则：只移除报告明确成功、且仍属于原请求的路径。
+        store.getState().removePathsFromSelections(succeeded);
+        if (outcome === "ok") {
           op.success({ metadata: { total: job.total } });
         } else {
           op.fail(
@@ -1068,7 +1118,6 @@ export default function FilePane({
             { stage: "job", severity: "WARN" },
           );
         }
-        store.getState().clearSelection(paneId);
       } catch (e) {
         if (!isLogged(e as object)) op.fail(e, { stage: "ipc" });
         showToast(errorMessage(e), { kind: "error" });
@@ -1115,6 +1164,29 @@ export default function FilePane({
         showToast(errorMessage(e), { kind: "error" });
       }
     }
+  };
+
+  const openSelected = () => {
+    const entry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+    if (entry) onEntryActivate(entry);
+  };
+
+  const requestDeleteSelected = () => {
+    // 与右键删除共用确认对话框；先快照选区，避免对话框关闭后菜单归零影响确认。
+    if (!selectedPaths.length) return;
+    setDeletePermanent(false);
+    setDialog({ kind: "delete", paths: [...selectedPaths] });
+  };
+
+  const putSelectionOnClipboard = (mode: "copy" | "cut") => {
+    if (!selectedPaths.length) return;
+    setFwClipboard({ mode, paths: [...selectedPaths], sourcePaneId: paneId });
+    showToast(
+      t(mode === "copy" ? "fw.report.clipCopy" : "fw.report.clipCut", {
+        count: selectedPaths.length,
+      }),
+      { kind: "info" },
+    );
   };
 
   const openProps = async (path: string) => {
@@ -1454,8 +1526,11 @@ export default function FilePane({
         label: t("fw.menu.delete"),
         danger: true,
         onSelect: () => {
+          // 菜单项执行后菜单立即关闭，menuSelection 随之归零；先快照选区再打开确认框。
+          const selected = store.getState().selection[paneId]?.paths ?? [];
+          if (!selected.length) return;
           setDeletePermanent(false);
-          setDialog({ kind: "delete" });
+          setDialog({ kind: "delete", paths: [...selected] });
         },
       });
       items.push({
@@ -1464,8 +1539,10 @@ export default function FilePane({
         danger: true,
         onSelect: () => {
           // 永久删除独立入口 + 独立确认文案（不与回收站语义混用）。
+          const selected = store.getState().selection[paneId]?.paths ?? [];
+          if (!selected.length) return;
           setDeletePermanent(true);
-          setDialog({ kind: "delete" });
+          setDialog({ kind: "delete", paths: [...selected] });
         },
       });
       items.push({
@@ -1683,7 +1760,7 @@ export default function FilePane({
             </div>
           )}
         </div>
-        <div className="fw-pane-body" ref={bodyRef}>
+        <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
           <div className="fw-pane-content">
             <div className="fw-empty-pane" onContextMenu={onEmptyContextMenu}>
               <span className="fw-empty-icon" aria-hidden="true">
@@ -1725,7 +1802,7 @@ export default function FilePane({
               <p className="fw-empty-drop">{t("fw.pane.dropFolderHint")}</p>
             </div>
           </div>
-          {renderInspector ? renderInspector(bodyWidth) : null}
+          {renderInspector ? renderInspector(bodyWidth, undefined, stackInspector) : null}
         </div>
         <div className="fw-pane-status">
           <span className="fw-status-count">{t("fw.status.noDir")}</span>
@@ -1890,7 +1967,7 @@ export default function FilePane({
               <button
                 ref={ref}
                 type="button"
-                className="fw-icon-btn"
+                className="fw-icon-btn fw-history-trigger"
                 aria-haspopup="menu"
                 aria-expanded={expanded}
                 aria-label={t("fw.pane.recentDirs")}
@@ -1923,7 +2000,7 @@ export default function FilePane({
 
         <button
           type="button"
-          className={`fw-icon-btn${(tab.filter ?? "all") !== "all" ? " is-on" : ""}`}
+          className={`fw-icon-btn fw-filter-trigger${(tab.filter ?? "all") !== "all" ? " is-on" : ""}`}
           aria-label={t("fw.filter.toggle")}
           aria-expanded={filterOpen}
           data-tip={t("fw.filter.toggle")}
@@ -1958,45 +2035,159 @@ export default function FilePane({
           )}
         </div>
 
-        <div className="fw-navbtns">
+        <div className="fw-view-switch" role="group" aria-label={t("fw.pane.viewMenu")}>
           <button
             type="button"
-            className={`fw-icon-btn${tab.viewMode === "grid" ? " is-on" : ""}`}
-            aria-label={tab.viewMode === "list" ? t("fw.pane.gridView") : t("fw.pane.listView")}
-            data-tip={tab.viewMode === "list" ? t("fw.pane.gridView") : t("fw.pane.listView")}
-            onClick={() => store.getState().patchTab(paneId, tab.tabId, { viewMode: tab.viewMode === "list" ? "grid" : "list" })}
+            className={`fw-view-switch-btn${tab.viewMode === "list" ? " is-active" : ""}`}
+            aria-label={t("fw.pane.listView")}
+            aria-pressed={tab.viewMode === "list"}
+            data-tip={t("fw.pane.listView")}
+            onClick={() => store.getState().patchTab(paneId, tab.tabId, { viewMode: "list" })}
           >
-            {tab.viewMode === "list" ? <LayoutGrid size={14} aria-hidden="true" /> : <ListIcon size={14} aria-hidden="true" />}
+            <ListIcon size={14} aria-hidden="true" />
           </button>
-          <DropdownMenu
-            menuLabel={t("fw.sort.menu")}
-            placement="bottom-end"
-            trigger={({ ref, expanded, onClick, onKeyDown }) => (
-              <button
-                ref={ref}
-                type="button"
-                className="fw-icon-btn"
-                aria-haspopup="menu"
-                aria-expanded={expanded}
-                aria-label={t("fw.sort.menu")}
-                onClick={onClick}
-                onKeyDown={onKeyDown}
-              >
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            )}
-            items={[
-              { key: "name", label: t("fw.sort.name"), radio: true, checked: tab.sortField === "name", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "name" }) },
-              { key: "modified", label: t("fw.sort.modified"), radio: true, checked: tab.sortField === "modified", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "modified" }) },
-              { key: "type", label: t("fw.sort.type"), radio: true, checked: tab.sortField === "type", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "type" }) },
-              { key: "size", label: t("fw.sort.size"), radio: true, checked: tab.sortField === "size", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "size" }) },
-              { key: "asc", label: t("fw.sort.asc"), radio: true, checked: tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: true }) },
-              { key: "desc", label: t("fw.sort.desc"), radio: true, checked: !tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: false }) },
-            ]}
-          />
           <button
             type="button"
-            className={`fw-icon-btn${tab.showHidden ? " is-on" : ""}`}
+            className={`fw-view-switch-btn${tab.viewMode === "grid" ? " is-active" : ""}`}
+            aria-label={t("fw.pane.gridView")}
+            aria-pressed={tab.viewMode === "grid"}
+            data-tip={t("fw.pane.gridView")}
+            onClick={() => store.getState().patchTab(paneId, tab.tabId, { viewMode: "grid" })}
+          >
+            <LayoutGrid size={14} aria-hidden="true" />
+          </button>
+        </div>
+        {tab.viewMode === "grid" && (
+          <>
+            <DropdownMenu
+              menuLabel={t("fw.pane.gridDensity")}
+              placement="bottom-end"
+              trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  className="fw-icon-btn fw-view-options-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={expanded}
+                  aria-label={t("fw.pane.gridDensity")}
+                  data-tip={t("fw.pane.gridDensity")}
+                  onClick={onClick}
+                  onKeyDown={onKeyDown}
+                >
+                  <LayoutGrid size={13} aria-hidden="true" />
+                  <ChevronDown size={10} aria-hidden="true" />
+                </button>
+              )}
+              items={[
+                {
+                  key: "density-small",
+                  label: t("fw.pane.viewGridSmall"),
+                  description: t("fw.pane.viewGridSmallHint"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "small",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "small" }),
+                },
+                {
+                  key: "density-medium",
+                  label: t("fw.pane.viewGridMedium"),
+                  description: t("fw.pane.viewGridMediumHint"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "medium",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "medium" }),
+                },
+                {
+                  key: "density-large",
+                  label: t("fw.pane.viewGridLarge"),
+                  description: t("fw.pane.viewGridLargeHint"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "large",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "large" }),
+                },
+              ]}
+            />
+            <DropdownMenu
+              menuLabel={t("fw.sort.menu")}
+              placement="bottom-end"
+              trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  className="fw-icon-btn fw-sort-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={expanded}
+                  aria-label={t("fw.sort.menu")}
+                  data-tip={t("fw.sort.menu")}
+                  onClick={onClick}
+                  onKeyDown={onKeyDown}
+                >
+                  <ArrowUpDown size={13} aria-hidden="true" />
+                  <ChevronDown size={10} aria-hidden="true" />
+                </button>
+              )}
+              items={[
+                { key: "name", label: t("fw.sort.name"), radio: true, checked: tab.sortField === "name", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "name" }) },
+                { key: "modified", label: t("fw.sort.modified"), radio: true, checked: tab.sortField === "modified", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "modified" }) },
+                { key: "type", label: t("fw.sort.type"), radio: true, checked: tab.sortField === "type", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "type" }) },
+                { key: "size", label: t("fw.sort.size"), radio: true, checked: tab.sortField === "size", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "size" }) },
+                { key: "asc", label: t("fw.sort.asc"), radio: true, checked: tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: true }) },
+                { key: "desc", label: t("fw.sort.desc"), radio: true, checked: !tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: false }) },
+              ]}
+            />
+            {/* 窄窗格把两个低频菜单收进一个入口；宽窗格由 CSS 隐藏，不重复占据工具栏。 */}
+            <DropdownMenu
+              menuLabel={t("fw.pane.viewOptions")}
+              placement="bottom-end"
+              trigger={({ ref, expanded, onClick, onKeyDown }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  className="fw-icon-btn fw-narrow-view-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={expanded}
+                  aria-label={t("fw.pane.viewOptions")}
+                  data-tip={t("fw.pane.viewOptions")}
+                  onClick={onClick}
+                  onKeyDown={onKeyDown}
+                >
+                  <SlidersHorizontal size={13} aria-hidden="true" />
+                </button>
+              )}
+              items={[
+                {
+                  key: "narrow-density-small",
+                  label: t("fw.pane.viewGridSmall"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "small",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "small" }),
+                },
+                {
+                  key: "narrow-density-medium",
+                  label: t("fw.pane.viewGridMedium"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "medium",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "medium" }),
+                },
+                {
+                  key: "narrow-density-large",
+                  label: t("fw.pane.viewGridLarge"),
+                  radio: true,
+                  checked: (tab.gridSize ?? "medium") === "large",
+                  onSelect: () => store.getState().patchTab(paneId, tab.tabId, { gridSize: "large" }),
+                },
+                { key: "narrow-sep", separator: true },
+                { key: "narrow-sort-name", label: t("fw.sort.name"), radio: true, checked: tab.sortField === "name", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "name" }) },
+                { key: "narrow-sort-modified", label: t("fw.sort.modified"), radio: true, checked: tab.sortField === "modified", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "modified" }) },
+                { key: "narrow-sort-type", label: t("fw.sort.type"), radio: true, checked: tab.sortField === "type", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "type" }) },
+                { key: "narrow-sort-size", label: t("fw.sort.size"), radio: true, checked: tab.sortField === "size", onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortField: "size" }) },
+                { key: "narrow-sort-asc", label: t("fw.sort.asc"), radio: true, checked: tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: true }) },
+                { key: "narrow-sort-desc", label: t("fw.sort.desc"), radio: true, checked: !tab.sortAsc, onSelect: () => store.getState().patchTab(paneId, tab.tabId, { sortAsc: false }) },
+              ]}
+            />
+          </>
+        )}
+        <button
+          type="button"
+          className={`fw-icon-btn fw-hidden-toggle${tab.showHidden ? " is-on" : ""}`}
             aria-label={t("fw.pane.hiddenToggle")}
             aria-pressed={tab.showHidden}
             data-tip={t("fw.pane.hiddenToggle")}
@@ -2051,7 +2242,6 @@ export default function FilePane({
               { key: "closePane", label: t("fw.pane.closeRegion"), disabled: totalPanes <= 1, onSelect: requestClosePane },
             ]}
           />
-        </div>
       </div>
 
       {filterOpen && (
@@ -2073,119 +2263,8 @@ export default function FilePane({
 
       {/* 窗格主体：文件列表（左）+ 内嵌检查器（右）。检查器属于本目录窗格，
           不再作为工作区右侧的独立列；只有活动窗格拿到检查器实例。 */}
-      <div className="fw-pane-body" ref={bodyRef}>
+      <div className={`fw-pane-body${stackInspector ? " is-inspector-stacked" : ""}`} ref={bodyRef}>
         <div className="fw-pane-content">
-          {/* 选中上下文操作区：高频操作按选择出现，常驻工具栏保持收敛。
-              绝对定位悬浮在底部状态条上方（不参与布局流）：选中/清空不引起列表
-              位移，无需为首次选中预留占位行（那会在表头上方留出常驻空白）。 */}
-          {selectedPaths.length > 0 && (
-            <div className="fw-selection-bar" role="toolbar" aria-label={t("fw.selection.aria")}>
-              <span className="fw-selection-count">{t("fw.status.selected", { count: selectedPaths.length })}</span>
-              {totalPanes > 1 && (
-                <>
-                  <button
-                    type="button"
-                    className="fw-selection-btn"
-                    aria-label={t("fw.action.copyTo")}
-                    onClick={() => requestCrossPane("copy")}
-                    data-tip={t("fw.action.copyTo")}
-                  >
-                    <Copy size={13} aria-hidden="true" />
-                    <span>{t("fw.action.copyTo")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="fw-selection-btn"
-                    aria-label={t("fw.action.moveTo")}
-                    onClick={() => requestCrossPane("move")}
-                    data-tip={t("fw.action.moveTo")}
-                  >
-                    <Move size={13} aria-hidden="true" />
-                    <span>{t("fw.action.moveTo")}</span>
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.toShelf")}
-                onClick={() => void sendToShelf(selectedPaths)}
-                data-tip={t("fw.action.toShelf")}
-              >
-                <Send size={13} aria-hidden="true" />
-                <span>{t("fw.action.toShelf")}</span>
-              </button>
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.copyPath")}
-                onClick={() => void copySelectedPaths()}
-                data-tip={t("fw.action.copyPath")}
-              >
-                <ClipboardCopy size={13} aria-hidden="true" />
-                <span>{t("fw.action.copyPath")}</span>
-              </button>
-              {selectedPaths.length > 1 && (
-                <button
-                  type="button"
-                  className="fw-selection-btn"
-                  aria-label={t("fw.props.selectionCount")}
-                  onClick={() => setSelectionInfoOpen(true)}
-                  data-tip={t("fw.props.selectionCount")}
-                >
-                  <Info size={13} aria-hidden="true" />
-                  <span>{t("fw.props.selectionCount")}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="fw-selection-btn"
-                aria-label={t("fw.action.reveal")}
-                onClick={() => void revealSelected()}
-                data-tip={t("fw.action.reveal")}
-              >
-                <ExternalLink size={13} aria-hidden="true" />
-                <span>{t("fw.action.reveal")}</span>
-              </button>
-              {selectedPaths.length === 1 && (
-                <button
-                  type="button"
-                  className="fw-selection-btn"
-                  aria-label={t("fw.action.preview")}
-                  onClick={() => previewSelected()}
-                  data-tip={t("fw.action.preview")}
-                >
-                  <Eye size={13} aria-hidden="true" />
-                  <span>{t("fw.action.preview")}</span>
-                </button>
-              )}
-              {selectedPaths.length > 1 && (
-                <button
-                  type="button"
-                  className="fw-selection-btn"
-                  aria-label={t("fw.action.batchRename")}
-                  onClick={() => batchRenameSelected()}
-                  data-tip={t("fw.action.batchRename")}
-                >
-                  <ListChecks size={13} aria-hidden="true" />
-                  <span>{t("fw.action.batchRename")}</span>
-                </button>
-              )}
-              {totalPanes > 1 && (
-                <button
-                  type="button"
-                  className="fw-selection-btn"
-                  aria-label={t("fw.action.compare")}
-                  onClick={compareSelected}
-                  data-tip={t("fw.action.compare")}
-                >
-                  <GitCompare size={13} aria-hidden="true" />
-                  <span>{t("fw.action.compare")}</span>
-                </button>
-              )}
-            </div>
-          )}
-
           {/* 分页停滞警示：不阻断列表与已有操作，仅提示目录未读完、可刷新重试。 */}
           {pagingStalled && (
             <div className="fw-paging-stalled" role="status" aria-live="polite">
@@ -2245,6 +2324,27 @@ export default function FilePane({
               entries={visibleEntries}
               dirPath={dirPath}
               viewMode={tab.viewMode}
+              gridSize={tab.gridSize ?? "medium"}
+              sortField={tab.sortField}
+              sortAsc={tab.sortAsc}
+              onSortChange={(field) => {
+                // 表头一键排序：同列再次点击切换升降序；换列时名称/类型升序、日期/大小降序。
+                const nextAsc =
+                  tab.sortField === field
+                    ? !tab.sortAsc
+                    : field === "name" || field === "type";
+                store.getState().patchTab(paneId, tab.tabId, { sortField: field, sortAsc: nextAsc });
+              }}
+              sessionKey={tab.tabId}
+              initialScroll={tab.scroll}
+              onScrollAnchorChange={(anchor) => {
+                // 滚动回调可能晚于导航：只在标签仍停在同目录时写入，避免污染新目录。
+                const current = store
+                  .getState()
+                  .panes[paneId]?.tabs.find((item) => item.tabId === tab.tabId);
+                if (!current || !samePath(current.path, dirPath)) return;
+                store.getState().patchTab(paneId, tab.tabId, { scroll: anchor });
+              }}
               selectedPaths={selectedSet}
               activePath={focusedPath ?? (selectedPaths.length === 1 ? selectedPaths[0] : null)}
               dropTargetPath={dropHint?.type === "folder" ? dropHint.path : null}
@@ -2274,26 +2374,323 @@ export default function FilePane({
             </FileList>
           )}
         </div>
-        {renderInspector ? renderInspector(bodyWidth) : null}
+        {renderInspector ? renderInspector(bodyWidth, inspectorDirectory, stackInspector) : null}
       </div>
 
-      {/* 状态条 */}
-      <div className="fw-pane-status">
-        <span className="fw-status-count">
-          {t("fw.status.items", { count: visibleEntries.length })}
-          {selectedPaths.length > 0 ? ` · ${t("fw.status.selected", { count: selectedPaths.length })}` : ""}
-        </span>
-        {refreshing && (
-          <span className="fw-status-refresh" role="status">
-            {t("fw.refresh.refreshing")}
+      {/*
+        选中操作条是 pane-body 与底部状态条之间的真实布局行：不绝对定位、不覆盖
+        最后一行文件，也不与 footer 叠在一起。无选择时不渲染；选中改变时列表可用
+        高度真实收缩/恢复，而不是用 padding-bottom 掩盖遮挡。
+      */}
+      {selectedPaths.length > 0 && (
+        <div className="fw-selection-bar" role="toolbar" aria-label={t("fw.selection.aria")}>
+          <span className="fw-selection-count">
+            {t("fw.status.selected", { count: selectedPaths.length })}
           </span>
-        )}
-        {!refreshing && refreshNote?.kind === "updated" && (
-          <span className="fw-status-refresh is-ok" role="status">
-            {t("fw.refresh.updated")}
+          <span className="fw-selection-divider" aria-hidden="true" />
+
+          {selectedPaths.length === 1 && !renderInspector && (
+            <>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.open")}
+                onClick={openSelected}
+                data-tip={t("fw.action.open")}
+              >
+                <FolderOpen size={13} aria-hidden="true" />
+                <span>{t("fw.action.open")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.preview")}
+                disabled={selectedEntries[0]?.kind === "dir"}
+                onClick={() => previewSelected()}
+                data-tip={t("fw.action.preview")}
+              >
+                <Eye size={13} aria-hidden="true" />
+                <span>{t("fw.action.preview")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.reveal")}
+                onClick={() => void revealSelected()}
+                data-tip={t("fw.action.reveal")}
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                <span>{t("fw.action.reveal")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.copyPath")}
+                onClick={() => void copySelectedPaths()}
+                data-tip={t("fw.action.copyPath")}
+              >
+                <ClipboardCopy size={13} aria-hidden="true" />
+                <span>{t("fw.action.copyPath")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.toShelf")}
+                onClick={() => void sendToShelf(selectedPaths)}
+                data-tip={t("fw.action.toShelf")}
+              >
+                <Send size={13} aria-hidden="true" />
+                <span>{t("fw.action.toShelf")}</span>
+              </button>
+            </>
+          )}
+
+          {selectedPaths.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.copy")}
+                onClick={() => putSelectionOnClipboard("copy")}
+                data-tip={t("fw.action.copy")}
+              >
+                <Copy size={13} aria-hidden="true" />
+                <span>{t("fw.action.copy")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.cut")}
+                onClick={() => putSelectionOnClipboard("cut")}
+                data-tip={t("fw.action.cut")}
+              >
+                <Move size={13} aria-hidden="true" />
+                <span>{t("fw.action.cut")}</span>
+              </button>
+              {totalPanes > 1 && (
+                <button
+                  type="button"
+                  className="fw-selection-btn"
+                  aria-label={t("fw.action.moveTo")}
+                  onClick={() => requestCrossPane("move")}
+                  data-tip={t("fw.action.moveTo")}
+                >
+                  <ArrowLeftRight size={13} aria-hidden="true" />
+                  <span>{t("fw.action.moveTo")}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="fw-selection-btn is-danger"
+                aria-label={t("fw.action.delete")}
+                onClick={requestDeleteSelected}
+                data-tip={t("fw.action.delete")}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>{t("fw.action.delete")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.batchRename")}
+                onClick={() => batchRenameSelected()}
+                data-tip={t("fw.action.batchRename")}
+              >
+                <ListChecks size={13} aria-hidden="true" />
+                <span>{t("fw.action.batchRename")}</span>
+              </button>
+              <button
+                type="button"
+                className="fw-selection-btn"
+                aria-label={t("fw.action.toShelf")}
+                onClick={() => void sendToShelf(selectedPaths)}
+                data-tip={t("fw.action.toShelf")}
+              >
+                <Send size={13} aria-hidden="true" />
+                <span>{t("fw.action.toShelf")}</span>
+              </button>
+            </>
+          )}
+
+          <span className="fw-selection-spacer" aria-hidden="true" />
+
+          <DropdownMenu
+            menuLabel={t("fw.action.more")}
+            placement="bottom-end"
+            trigger={({ ref, expanded, onClick, onKeyDown }) => (
+              <button
+                ref={ref}
+                type="button"
+                className="fw-selection-btn"
+                aria-haspopup="menu"
+                aria-expanded={expanded}
+                aria-label={t("fw.action.more")}
+                data-tip={t("fw.action.more")}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
+                <MoreHorizontal size={13} aria-hidden="true" />
+                <span>{t("fw.action.more")}</span>
+              </button>
+            )}
+            items={[
+              // 多选的复制/剪切/删除已在主操作区；这里只补单文件才需要的低频动作，
+              // 以及跨窗格复制/比较等主区没有的操作。
+              ...(selectedPaths.length === 1
+                ? [
+                    {
+                      key: "clipboard-copy",
+                      label: t("fw.action.copy"),
+                      icon: <Copy size={13} />,
+                      onSelect: () => putSelectionOnClipboard("copy"),
+                    },
+                    {
+                      key: "clipboard-cut",
+                      label: t("fw.action.cut"),
+                      icon: <Move size={13} />,
+                      onSelect: () => putSelectionOnClipboard("cut"),
+                    },
+                  ]
+                : []),
+              {
+                key: "copy-to",
+                label: t("fw.action.copyTo"),
+                icon: <Copy size={13} />,
+                disabled: totalPanes <= 1,
+                onSelect: () => requestCrossPane("copy"),
+              },
+              ...(selectedPaths.length === 1 || totalPanes <= 1
+                ? [
+                    {
+                      key: "move-to",
+                      label: t("fw.action.moveTo"),
+                      icon: <ArrowLeftRight size={13} />,
+                      disabled: totalPanes <= 1,
+                      onSelect: () => requestCrossPane("move"),
+                    },
+                  ]
+                : []),
+              {
+                key: "compare",
+                label: t("fw.action.compare"),
+                icon: <GitCompare size={13} />,
+                disabled: totalPanes <= 1 || selectedPaths.length < 2,
+                onSelect: compareSelected,
+              },
+              // 单选时主操作区或检查器已经提供复制路径；只有多选才放进“更多”，
+              // 避免同一面板出现两套同功能入口。
+              ...(selectedPaths.length > 1
+                ? [
+                    {
+                      key: "copy-path",
+                      label: t("fw.action.copyPath"),
+                      icon: <ClipboardCopy size={13} />,
+                      onSelect: () => void copySelectedPaths(),
+                    },
+                  ]
+                : []),
+              ...(selectedPaths.length === 1
+                ? [
+                    {
+                      key: "rename",
+                      label: t("fw.menu.rename"),
+                      icon: <Pencil size={13} />,
+                      onSelect: () => {
+                        const entry = selectedEntries[0];
+                        if (!entry) return;
+                        setDialog({ kind: "rename", path: joinPath(dirPath, entry.name) });
+                        setDialogInput(entry.name);
+                      },
+                    },
+                    {
+                      key: "open-with",
+                      label: t("fw.menu.openWith"),
+                      icon: <ExternalLink size={13} />,
+                      onSelect: () =>
+                        runFileSystemAction(t("fw.menu.openWith"), () =>
+                          fsOpenWith(joinPath(dirPath, selectedEntries[0].name)),
+                        ),
+                    },
+                    {
+                      key: "open-terminal",
+                      label: t("fw.menu.openTerminal"),
+                      icon: <FolderOpen size={13} />,
+                      onSelect: () =>
+                        runFileSystemAction(t("fw.menu.openTerminal"), () =>
+                          fsOpenTerminal(joinPath(dirPath, selectedEntries[0].name)),
+                        ),
+                    },
+                    {
+                      key: "props",
+                      label: t("fw.menu.props"),
+                      icon: <Info size={13} />,
+                      onSelect: () => void openProps(selectedPaths[0]),
+                    },
+                    {
+                      key: "native-props",
+                      label: t("fw.menu.nativeProps"),
+                      icon: <Info size={13} />,
+                      onSelect: () =>
+                        runFileSystemAction(t("fw.menu.nativeProps"), () =>
+                          fsShowProperties(selectedPaths[0]),
+                        ),
+                    },
+                  ]
+                : []),
+              ...(selectedPaths.length === 1
+                ? [
+                    {
+                      key: "delete",
+                      label: t("fw.action.delete"),
+                      icon: <Trash2 size={13} />,
+                      danger: true,
+                      onSelect: requestDeleteSelected,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+
+          <button
+            type="button"
+            className="fw-selection-btn fw-selection-clear"
+            aria-label={t("fw.action.clearSelection")}
+            data-tip={t("fw.action.clearSelection")}
+            onClick={() => store.getState().clearSelection(paneId)}
+          >
+            <X size={13} aria-hidden="true" />
+            <span>{t("fw.action.clearSelection")}</span>
+          </button>
+        </div>
+      )}
+
+      {/* 底部常驻摘要：条目计数在左，选中摘要紧随其后，同处一行以节省纵向空间。 */}
+      <div className="fw-pane-footer">
+        <div className="fw-pane-status">
+          <span className="fw-status-count">
+            {t("fw.status.items", { count: visibleEntries.length })}
           </span>
-        )}
-        {dirState?.hasMore && <span className="fw-status-truncated">{t("fw.status.truncated")}</span>}
+          {refreshing && (
+            <span className="fw-status-refresh" role="status">
+              {t("fw.refresh.refreshing")}
+            </span>
+          )}
+          {!refreshing && refreshNote?.kind === "updated" && (
+            <span className="fw-status-refresh is-ok" role="status">
+              {t("fw.refresh.updated")}
+            </span>
+          )}
+          {dirState?.hasMore && <span className="fw-status-truncated">{t("fw.status.truncated")}</span>}
+        </div>
+        <DetailsSummary
+          entry={selectedEntries.length === 1 ? selectedEntries[0] : null}
+          summary={selectionSummary}
+          omitSelectedCount={selectedPaths.length > 0}
+          onOpenDetails={() => {
+            if (selectedPaths.length === 1) void openProps(selectedPaths[0]);
+            else if (selectedPaths.length > 1) setSelectionInfoOpen(true);
+          }}
+        />
       </div>
 
       {/* 应用内拖拽视觉提示层（细边框 + 半透明方向区 + 小标签） */}
@@ -2354,18 +2751,19 @@ export default function FilePane({
         open={dialog?.kind === "delete"}
         title={
           deletePermanent
-            ? t("fw.dialog.deletePermanentTitle", { count: menuSelection.length })
-            : t("fw.dialog.deleteTitle", { count: menuSelection.length })
+            ? t("fw.dialog.deletePermanentTitle", { count: dialog?.paths?.length ?? 0 })
+            : t("fw.dialog.deleteTitle", { count: dialog?.paths?.length ?? 0 })
         }
         detail={deletePermanent ? t("fw.dialog.deletePermanentBody") : t("fw.dialog.deleteBody")}
         confirmLabel={deletePermanent ? t("fw.dialog.deletePermanentConfirm") : t("fw.dialog.deleteConfirm")}
         danger
         onCancel={() => setDialog(null)}
         onConfirm={() => {
-          const paths = [...menuSelection];
+          const paths = [...(dialog?.paths ?? [])];
           const permanent = deletePermanent;
           setDialog(null);
           setDeletePermanent(false);
+          if (!paths.length) return;
           void doDelete(paths, permanent);
         }}
       />

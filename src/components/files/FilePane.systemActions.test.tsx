@@ -71,7 +71,11 @@ async function renderPane(): Promise<void> {
 
 /** 右键菜单触发一个系统动作菜单项。 */
 async function invokeMenuAction(entryLabel: string): Promise<void> {
-  const row = screen.getByText("doc.txt").closest("[data-fw-path]")!;
+  // 底部常驻摘要也会出现同名文件；必须取带 data-fw-path 的列表行。
+  const row = screen
+    .getAllByText("doc.txt")
+    .find((node) => node.closest("[data-fw-path]"))!
+    .closest("[data-fw-path]")!;
   fireEvent.contextMenu(row, { clientX: 100, clientY: 120 });
   await waitFor(() => expect(screen.getByText(entryLabel)).toBeTruthy());
   fireEvent.click(screen.getByText(entryLabel));

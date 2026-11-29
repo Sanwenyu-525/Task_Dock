@@ -1,7 +1,8 @@
-/** * 文件工作区 · R14.1 预览缺陷修复 Dev 桌面验收（真实 WebView2 + CDP）。 * * 用法：node scripts/acceptance-files-r14-1.mjs [--keep] *       FW_EXE=<release 或已安装的 task-dock.exe> node scripts/acceptance-files-r14-1.mjs * * 前置：dev 模式要求 `src-tauri/target/debug/task-dock.exe` 可用，Vite 1420 复用（未运行时由本脚本启动并只关闭自启进程）； *       设置 `FW_EXE` 后进入 release 模式：使用生产 `dist/`，不依赖 Vite，验收候选包/已安装副本。 * * 覆盖： *  1) 工作区就绪：夹具列全 *  2) 检查器读取文本（版本 V1） *  3) 外部改写同路径文件（size 变化）→ 工具栏刷新 → 预览显示 V2 *  4) 音频预览在页面切走后释放（元素消失 + 未激活占位），切回恢复 *  5) 页面切走期间外部改写 → 切回自动重列，预览显示 V3（无需手动刷新） *  6) 预览弹窗与检查器互斥：同一时刻只有一个音频实例 *  7) 检查器拖拽改变宽度并持久化 *  8) 运行期 pageerror / console.error 为空 * * 不做：系统 DPI/多显示器、真实滚动帧率、生产构建（保持 ENVIRONMENT BLOCKED 口径）。 */ import { spawn } from "node:child_process";
+/** * 文件工作区预览 Dev 桌面验收（真实 WebView2 + CDP；R14.2.1 收敛后含多窗格与窗口尺寸）。 * * 用法：node scripts/acceptance-files-r14-1.mjs [--keep] *       FW_ROUND=round14-2-1 node scripts/acceptance-files-r14-1.mjs（证据目录） *       FW_EXE=<release 或已安装的 task-dock.exe> node scripts/acceptance-files-r14-1.mjs * * 前置：dev 模式要求 `src-tauri/target/debug/task-dock.exe` 可用，Vite 1420 复用（未运行时由本脚本启动并只关闭自启进程）； *       设置 `FW_EXE` 后进入 release 模式：使用生产 `dist/`，不依赖 Vite，验收候选包/已安装副本。 * * 覆盖： *  1) 工作区就绪：夹具列全 *  2) 检查器读取文本（版本 V1） *  3) 外部改写同路径文件（size 变化）→ 工具栏刷新 → 预览显示 V2 *  4) 音频预览在页面切走后释放（元素消失 + 未激活占位），切回恢复 *  5) 页面切走期间外部改写 → 切回自动重列，预览显示 V3（无需手动刷新） *  6) 预览弹窗与检查器互斥：同一时刻只有一个音频实例 *  7) 检查器拖拽改变宽度并持久化 *  8) 运行期 pageerror / console.error 为空 *  9) R14.2.1：单窗格内联 / 720px 上限、双窗格活动切换、四宫格活动切换、窄窗格浮层、窗口尺寸变化 * * 不做：系统 DPI/多显示器、真实滚动帧率、生产构建（保持 ENVIRONMENT BLOCKED 口径）。 */ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 const KEEP = process.argv.includes("--keep");
 const REPO = path.resolve(".");
@@ -14,7 +15,7 @@ const ROUND = path.join(
   "tmp",
   "acceptance",
   "files-workspace",
-  "round14-1",
+  process.env.FW_ROUND || "round14-1",
 );
 const FIXTURES = path.join(ROUND, "fixtures");
 const stamp = (() => {
@@ -22,6 +23,7 @@ const stamp = (() => {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 })();
+const RUN_STARTED = new Date();
 const ROOT = path.join(ROUND, `run-${stamp}`);
 const DATA = path.join(ROOT, "data");
 const WEBVIEW = path.join(ROOT, "webview");
@@ -32,6 +34,11 @@ fs.mkdirSync(DATA, { recursive: true });
 fs.mkdirSync(WEBVIEW, { recursive: true });
 fs.mkdirSync(SHOTS, { recursive: true });
 fs.mkdirSync(FIXTURES, { recursive: true });
+/** 运行开始时的 HEAD；与结束时对比可发现「验收期间并行 Agent 又提交」。 */
+const HEAD_AT_START = (() => {
+  const res = gitRun(["rev-parse", "HEAD"]);
+  return res.ok ? res.buffer.toString("utf8").trim() : null;
+})();
 const results = [];
 let gui = null;
 let vite = null;
@@ -39,6 +46,11 @@ let viteOwned = false;
 let browser = null;
 let page = null;
 let CDP_PORT = 0;
+/** 实际吸附到的应用页面地址（Vite 的真实端口，而非配置臆测值）。 */
+let viteActualUrl = null;
+// Vite 在 Windows 上可能只监听 IPv6 localhost（::1），端口探测与页面 URL 判定都要覆盖双栈。
+const VITE_PORT = Number(process.env.FW_VITE_PORT || 1420);
+const APP_PORTS = new Set([1420, VITE_PORT]);
 let viewport = null;
 function log(...parts) {
   const line = `[${new Date().toISOString()}] ${parts.join(" ")}`;
@@ -56,7 +68,150 @@ async function shot(name) {
   return fs.existsSync(file) ? file : null;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** 应用页面 URL：dev 走 Vite 1420，release 走打包后的 tauri origin。 */ function isAppUrl(
+
+// ── P3-02：来源指纹（Git HEAD / 工作区脏状态 / 差异 SHA256 / 二进制 SHA256 / Vite 地址 / 时间 / 结果）
+// 原则：只记录真实取到的值；git 不可用时写明原因，绝不用推测值填空。
+function gitRun(args) {
+  const res = spawnSync("git", args, {
+    cwd: REPO,
+    encoding: "buffer",
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.error) {
+    return { ok: false, error: `spawn 失败：${res.error.message || res.error}` };
+  }
+  if (res.status !== 0) {
+    const stderr = String(res.stderr || "").trim().slice(0, 300);
+    return { ok: false, error: `git ${args.join(" ")} 退出码 ${res.status}${stderr ? `：${stderr}` : ""}` };
+  }
+  return { ok: true, buffer: res.stdout || Buffer.alloc(0) };
+}
+const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex").toUpperCase();
+function sha256File(file) {
+  try {
+    return sha256(fs.readFileSync(file));
+  } catch {
+    return null;
+  }
+}
+/**
+ * 工作区差异指纹：sha256(`HEAD-DIFF` + `git diff HEAD --binary` + 每个未跟踪文件的 `UNTRACKED <rel> <sha256>`）。
+ * 未跟踪文件逐个登记内容哈希，避免「只记文件名」让并行 Agent 的改动无法复核。
+ */
+function collectGitProvenance() {
+  const info = {
+    available: false,
+    head: null,
+    dirty: null,
+    statusEntries: [],
+    diffSha256: null,
+    diffAlgorithm: null,
+    note: null,
+  };
+  const head = gitRun(["rev-parse", "HEAD"]);
+  if (!head.ok) {
+    info.note = `git 不可用，未记录 HEAD/差异指纹（${head.error}）`;
+    return info;
+  }
+  info.available = true;
+  info.head = head.buffer.toString("utf8").trim();
+  info.headAtStart = HEAD_AT_START;
+  info.headAtEnd = info.head;
+  info.headChanged = info.headAtStart !== info.head;
+  info.headNote = info.headChanged
+    ? `运行期间 HEAD 从 ${info.headAtStart} 变为 ${info.headAtEnd}（并行 Agent 提交），本 run 的指纹对应结束时状态`
+    : "运行期间 HEAD 未变化";
+  const status = gitRun(["status", "--porcelain"]);
+  if (!status.ok) {
+    info.note = `git status 失败，脏状态未知（${status.error}）`;
+    return info;
+  }
+  const statusText = status.buffer.toString("utf8").replace(/\r\n/g, "\n");
+  info.statusEntries = statusText.split("\n").filter(Boolean);
+  info.dirty = info.statusEntries.length > 0;
+  fs.writeFileSync(path.join(ROOT, "git-status.txt"), `${statusText.trimEnd()}\n`);
+  const diff = gitRun(["diff", "HEAD", "--binary"]);
+  const untracked = gitRun(["ls-files", "--others", "--exclude-standard"]);
+  if (!diff.ok || !untracked.ok) {
+    info.note = `差异指纹未生成（${(diff.ok ? untracked : diff).error}）`;
+    return info;
+  }
+  const chunks = [Buffer.from("HEAD-DIFF\n"), diff.buffer];
+  const untrackedList = untracked.buffer
+    .toString("utf8")
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+  for (const rel of untrackedList) {
+    chunks.push(Buffer.from(`UNTRACKED ${rel} ${sha256File(path.join(REPO, rel)) ?? "UNREADABLE"}\n`));
+  }
+  info.diffSha256 = sha256(Buffer.concat(chunks));
+  info.diffAlgorithm = "sha256('HEAD-DIFF' + `git diff HEAD --binary` + 每个未跟踪文件的 'UNTRACKED <path> <sha256>')";
+  info.untrackedCount = untrackedList.length;
+  return info;
+}
+function collectProvenance() {
+  const git = collectGitProvenance();
+  const binary = {
+    path: path.relative(REPO, EXE),
+    exists: fs.existsSync(EXE),
+    sha256: null,
+    mtime: null,
+  };
+  try {
+    binary.sha256 = sha256File(EXE);
+    binary.mtime = fs.statSync(EXE).mtime.toISOString();
+  } catch {
+    /* 缺失时保持 null，由 summary 明示 */
+  }
+  return {
+    capturedAt: new Date().toISOString(),
+    mode: RELEASE ? "release(dist)" : "dev(vite)",
+    git,
+    binary,
+    vite: {
+      configuredPort: VITE_PORT,
+      actualUrl: viteActualUrl,
+      ownedByScript: viteOwned,
+    },
+    run: {
+      startedAt: RUN_STARTED.toISOString(),
+      finishedAt: null,
+      passed: null,
+      failed: null,
+    },
+  };
+}
+/** `FW_TYPECHECK=1` 时才跑，默认不改变脚本既有耗时与行为；结果独立落 `typecheck.log`。 */
+async function runTypecheckLog() {
+  const requested = process.env.FW_TYPECHECK === "1";
+  if (!requested) return { requested: false, exitCode: null, logFile: null };
+  const file = path.join(ROOT, "typecheck.log");
+  fs.writeFileSync(file, `started=${new Date().toISOString()}\n`);
+  const code = await new Promise((resolve) => {
+    const child = spawn("npm", ["run", "typecheck"], {
+      cwd: REPO,
+      shell: true,
+      windowsHide: true,
+    });
+    child.stdout.on("data", (d) => fs.appendFileSync(file, d));
+    child.stderr.on("data", (d) => fs.appendFileSync(file, d));
+    child.on("error", (err) => {
+      fs.appendFileSync(file, `spawn error：${err}\n`);
+      resolve(-1);
+    });
+    child.on("close", (c) => resolve(c ?? -1));
+  });
+  fs.appendFileSync(
+    file,
+    `typecheck exit=${code}\nfinished=${new Date().toISOString()}\n`,
+  );
+  log(`typecheck（FW_TYPECHECK=1）exit=${code} → ${path.relative(ROOT, file)}`);
+  return { requested, exitCode: code, logFile: path.relative(ROOT, file) };
+}
+
+/** 应用页面 URL：dev 走本机 Vite（1420 默认 / 二进制内嵌端口），release 走打包后的 tauri origin。 */ function isAppUrl(
   url,
 ) {
   if (url.startsWith("devtools://")) return false;
@@ -64,7 +219,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ? /^(http:\/\/tauri\.localhost|https:\/\/tauri\.localhost|tauri:\/\/localhost)/.test(
         url,
       )
-    : /1420/.test(url);
+    : Array.from(APP_PORTS).some((port) => url.includes(`:${port}`));
 }
 async function waitFor(
   fn,
@@ -86,17 +241,19 @@ async function waitFor(
   );
 }
 function portOpen(port) {
-  return new Promise((resolve) => {
-    const socket = net.connect({ host: "127.0.0.1", port }, () => {
-      socket.destroy();
-      resolve(true);
+  const probe = (host) =>
+    new Promise((resolve) => {
+      const socket = net.connect({ host, port }, () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.on("error", () => resolve(false));
+      socket.setTimeout(1500, () => {
+        socket.destroy();
+        resolve(false);
+      });
     });
-    socket.on("error", () => resolve(false));
-    socket.setTimeout(1500, () => {
-      socket.destroy();
-      resolve(false);
-    });
-  });
+  return probe("127.0.0.1").then((ok) => ok || probe("::1"));
 }
 async function freePort(start) {
   for (let port = start; port < start + 40; port += 1) {
@@ -183,19 +340,23 @@ function writeFixtures() {
   log(`夹具就绪：${FIXTURES}`);
 }
 // ── 启动 ────────────────────────────────────────────────────────────────────
-async function ensureVite() {
+// 注意：devUrl 在编译期被嵌进 Rust 二进制（`app.config().build.dev_url`），
+// 若二进制比 `tauri.conf.json` 旧（并行 Agent 改过端口），其预检端口可能不是 1420。
+// 因此端口可显式指定（FW_VITE_PORT），且首启预检失败时按日志里的实际端口再启一次。
+async function ensureVite(port = VITE_PORT) {
   if (RELEASE) {
-    log("release 模式：使用打包后的 dist，不启动、不依赖 Vite 1420");
+    log("release 模式：使用打包后的 dist，不启动、不依赖 Vite");
     return;
   }
-  if (await portOpen(1420)) {
-    log("复用已运行的 Vite 1420（不启动、不关闭）");
+  APP_PORTS.add(port);
+  if (await portOpen(port)) {
+    log(`复用已运行的 Vite ${port}（不启动、不关闭）`);
     return;
   }
   const out = fs.openSync(path.join(ROOT, "vite.log"), "a");
   vite = spawn(
     "node",
-    ["node_modules/vite/bin/vite.js", "--port", "1420", "--strictPort"],
+    ["node_modules/vite/bin/vite.js", "--port", String(port), "--strictPort"],
     {
       cwd: REPO,
       env: { ...process.env, BROWSER: "none" },
@@ -204,10 +365,54 @@ async function ensureVite() {
     },
   );
   viteOwned = true;
-  await waitFor(() => portOpen(1420), { timeout: 90000, label: "Vite 1420" });
-  log(`Vite 1420 由本脚本启动 pid=${vite.pid}`);
+  await waitFor(() => portOpen(port), { timeout: 90000, label: `Vite ${port}` });
+  log(`Vite ${port} 由本脚本启动 pid=${vite.pid}`);
+}
+/** 从 gui.log 抽取 Rust 预检失败时使用的 devUrl 端口（二进制内嵌的 devUrl）。 */
+function preflightFailurePort() {
+  try {
+    const text = fs.readFileSync(path.join(ROOT, "gui.log"), "utf8");
+    const matches = [...text.matchAll(/开发服务器预检失败: (http:\/\/[^\s]+)/g)];
+    const last = matches.at(-1);
+    if (!last) return 0;
+    return Number(new URL(last[1]).port || 0);
+  } catch {
+    return 0;
+  }
+}
+async function killGui() {
+  if (!gui || !gui.pid) return;
+  try {
+    process.kill(gui.pid);
+  } catch {}
+  await waitFor(
+    async () => {
+      try {
+        process.kill(gui.pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    },
+    { timeout: 15000, interval: 300, label: "GUI 退出" },
+  ).catch(() => null);
+  gui = null;
 }
 async function launchGui() {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await startGuiOnce();
+      return;
+    } catch (err) {
+      const requiredPort = preflightFailurePort();
+      if (attempt >= 2 || RELEASE || !requiredPort) throw err;
+      log(`首启未连上开发服务器（二进制要求 Vite ${requiredPort}），按该端口重启一次`);
+      await killGui();
+      await ensureVite(requiredPort);
+    }
+  }
+}
+async function startGuiOnce() {
   CDP_PORT = await freePort(18021);
   const out = fs.openSync(path.join(ROOT, "gui.log"), "a");
   gui = spawn(EXE, [], {
@@ -257,6 +462,7 @@ async function launchGui() {
     { timeout: 90000, interval: 500, label: "主窗口页面" },
   );
   log(`主窗口已附加：${page.url()}`);
+  viteActualUrl = page.url();
 }
 async function invoke(command, args) {
   return page.evaluate(
@@ -656,6 +862,258 @@ async function clickRefresh() {
   await sleep(900);
   return clicked;
 }
+
+// ── R14.2.1：多窗格内嵌检查器 / 窗口尺寸（P2-04 原生验收）────────────────────
+let cdpSession = null;
+/**
+ * 通过 CDP Browser 域调整原生窗口尺寸（DIP）。
+ * R14.2.2：窗口管理器可能延迟/忽略 setWindowBounds，只 sleep 后测量会读到旧尺寸（已复现为
+ * 「第 19 项宽态窗格 865 而非 1173」的假失败）。这里改为轮询 `Browser.getWindowBounds` 直到
+ * 实际 outer 尺寸与目标一致（±2 DIP），最多重设 3 次；始终不一致才返回 ok:false（不伪造通过）。
+ */
+async function resizeWindow(width, height) {
+  try {
+    if (!cdpSession) cdpSession = await page.context().newCDPSession(page);
+    const { windowId } = await cdpSession.send("Browser.getWindowForTarget");
+    // 记录调整前的视口：WebView2 的原生窗口与 Web 视口不是同步更新，只等 getWindowBounds 会读到旧布局。
+    const beforeClient = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight,
+    }));
+    let bounds = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await cdpSession.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+      await sleep(120);
+      await cdpSession.send("Browser.setWindowBounds", { windowId, bounds: { width, height } });
+      for (let tick = 0; tick < 16; tick += 1) {
+        await sleep(250);
+        bounds = (await cdpSession.send("Browser.getWindowBounds", { windowId })).bounds;
+        if (Math.abs(bounds.width - width) <= 2 && Math.abs(bounds.height - height) <= 2) {
+          // 等视口真正重排：clientWidth/Height 变化后连续两次一致才算稳定（最多再等 3s）。
+          let last = beforeClient;
+          for (let settle = 0; settle < 12; settle += 1) {
+            await sleep(250);
+            const cur = await page.evaluate(() => ({
+              width: document.documentElement.clientWidth,
+              height: document.documentElement.clientHeight,
+            }));
+            if (cur.width !== beforeClient.width && cur.width === last.width && cur.height === last.height) {
+              break;
+            }
+            last = cur;
+          }
+          const actual = await page.evaluate(() => ({
+            width: document.documentElement.clientWidth,
+            height: document.documentElement.clientHeight,
+            dpr: window.devicePixelRatio,
+          }));
+          return { ok: true, window: { width: bounds.width, height: bounds.height }, ...actual };
+        }
+      }
+      log(
+        `窗口尺寸未达预期（第 ${attempt} 次）：期望 ${width}×${height}，实际 ${bounds?.width}×${bounds?.height}`,
+      );
+    }
+    return {
+      ok: false,
+      requested: { width, height },
+      window: bounds ? { width: bounds.width, height: bounds.height } : null,
+      error: "窗口未达到目标尺寸",
+    };
+  } catch (err) {
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+}
+function paneSpec(paneId) {
+  return {
+    paneId,
+    tabs: [
+      {
+        tabId: `tab-${paneId}`,
+        path: FIXTURES,
+        openedPath: FIXTURES,
+        viewMode: "list",
+        sortField: "name",
+        sortAsc: true,
+      },
+    ],
+    activeTabId: `tab-${paneId}`,
+  };
+}
+/** 按给定树重新落库并重载：多窗格/四宫格/窄窗格场景的唯一入口。 */
+async function seedTree({
+  tree,
+  paneIds,
+  activePaneId,
+  previewWidth = 360,
+  previewOpen = true,
+  detailOpen = true,
+  view = { width: 1200, height: 760 },
+}) {
+  const patch = {
+    workbench_layout: {
+      version: 1,
+      route: "files",
+      projectId: null,
+      detailOpen,
+      navWidth: 200,
+      detailWidth: 304,
+    },
+    file_workspace_layouts: {
+      version: 1,
+      states: {
+        global: {
+          tree,
+          panes: paneIds.map(paneSpec),
+          activePaneId,
+          pinnedDirs: [FIXTURES],
+          previewPane: { open: previewOpen, width: previewWidth },
+        },
+      },
+      templates: [],
+      recentTemplates: [],
+    },
+  };
+  // 先重载一次让旧页面的待写持久化落盘/收敛，再干净写入种子；
+  // 否则「旧页面 debounce 写入」可能盖掉种子，下一轮重载又回到上一用例的布局。
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitFor(() => page.evaluate(() => !!document.querySelector("#root")?.childElementCount), {
+    timeout: 60000,
+    label: "React 重新挂载（写种子前）",
+  });
+  await sleep(500);
+  const write = await invoke("update_settings", { patch });
+  await sleep(600);
+  const expected = paneIds.length;
+  let persisted = await invoke("get_settings");
+  const countPanes = (value) => {
+    const tree = value?.file_workspace_layouts?.states?.global?.tree;
+    const walk = (node) =>
+      !node ? 0 : node.type === "pane" ? 1 : walk(node.first) + walk(node.second);
+    return walk(tree);
+  };
+  const detailMatches = (value) => value?.workbench_layout?.detailOpen === detailOpen;
+  if (countPanes(persisted.value) !== expected || !detailMatches(persisted.value)) {
+    log(
+      `种子未完全生效（panes=${countPanes(persisted.value)} 期望=${expected}，detailOpen=${JSON.stringify(persisted.value?.workbench_layout?.detailOpen)} 期望=${detailOpen}），重写一次`,
+    );
+    await invoke("update_settings", { patch });
+    await sleep(600);
+    persisted = await invoke("get_settings");
+  }
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitFor(() => page.evaluate(() => !!document.querySelector("#root")?.childElementCount), {
+    timeout: 60000,
+    label: "React 重新挂载（多窗格）",
+  });
+  const nav = await gotoFilesRoute();
+  const win = await resizeWindow(view.width, view.height);
+  await waitFor(
+    async () => {
+      const names = await rowNames();
+      return names.length >= 3 * expected ? names : null;
+    },
+    { timeout: 30000, label: "多窗格文件列表" },
+  ).catch(() => null);
+  return { nav, win, write, panes: countPanes(persisted.value) };
+}
+/** 在指定序号（DOM 顺序）的目录窗格里点选一行（真实指针点击）。 */
+async function clickRowInPane(index, name) {
+  const pane = page.locator(".fw-pane").nth(index);
+  const rows = pane.locator(".fw-row");
+  // 非活动/窄窗格可能延迟列目录：先点一次标签激活并等待列表出现，再点真实行。
+  if ((await rows.count()) < 3) {
+    await pane
+      .locator(".fw-tab")
+      .first()
+      .click({ timeout: 10000 })
+      .catch(() => null);
+    await sleep(600);
+  }
+  try {
+    await waitFor(async () => (await rows.count()) >= 3, {
+      timeout: 25000,
+      interval: 400,
+      label: `窗格 ${index} 文件列表`,
+    });
+  } catch (err) {
+    const snapshot = await page.evaluate(() => {
+      const panes = Array.from(document.querySelectorAll(".fw-pane"));
+      const aside = document.querySelector("#fw-preview-pane");
+      return {
+        panes: panes.length,
+        ids: panes.map((p) => p.getAttribute("data-fw-pane-id")),
+        rows: panes.map((p) => p.querySelectorAll(".fw-row").length),
+        widths: panes.map((p) => Math.round(p.getBoundingClientRect().width)),
+        active: panes.findIndex((p) => p.classList.contains("is-active")),
+        aside: aside ? { overlay: aside.classList.contains("is-overlay"), width: Math.round(aside.getBoundingClientRect().width) } : null,
+      };
+    });
+    throw new Error(`窗格 ${index} 文件列表超时：${JSON.stringify(snapshot)}（原始：${String(err.message ?? err)}）`);
+  }
+  // 点行名左侧（浮层检查器可能盖住窗格右侧，真实用户也是点列表左半边）
+  await rows
+    .filter({ hasText: name })
+    .first()
+    .locator(".fw-row-name")
+    .click({ timeout: 20000, position: { x: 24, y: 9 } });
+  await sleep(450);
+}
+/** 当前布局/检查器的实测状态：活动窗格、检查器宿主、实例数、宽度、浮层模式。 */
+async function paneProbe() {
+  return page.evaluate(() => {
+    const panes = Array.from(document.querySelectorAll(".fw-pane"));
+    const activeIndex = panes.findIndex((p) => p.classList.contains("is-active"));
+    const hostIndex = panes.findIndex((p) => p.querySelector("#fw-preview-pane"));
+    const aside = document.querySelector("#fw-preview-pane");
+    return {
+      panes: panes.length,
+      active: activeIndex,
+      host: hostIndex,
+      inspectorCount: document.querySelectorAll("#fw-preview-pane").length,
+      tabCount: document.querySelectorAll("#fw-preview-tab-preview").length,
+      panelCount: document.querySelectorAll("#fw-preview-pane-panel-preview").length,
+      audio: document.querySelectorAll(".fw-preview-audio").length,
+      video: document.querySelectorAll(".fw-preview-video").length,
+      overlay: aside?.classList.contains("is-overlay") ?? null,
+      width: aside ? Math.round(aside.getBoundingClientRect().width) || parseInt(aside.style.width || "0", 10) : 0,
+      basis: panes.map((p) => Math.round(p.querySelector(".fw-pane-body")?.getBoundingClientRect().width ?? 0)),
+      resizer: document.querySelectorAll(".fw-preview-resizer").length,
+      dragging: document.body.classList.contains("ui-resizer-dragging"),
+    };
+  });
+}
+const SPLIT_TWO = {
+  type: "split",
+  id: "split-two",
+  direction: "horizontal",
+  ratio: 0.5,
+  first: { type: "pane", paneId: "pane-l" },
+  second: { type: "pane", paneId: "pane-r" },
+};
+const SPLIT_QUAD = {
+  type: "split",
+  id: "split-quad",
+  direction: "vertical",
+  ratio: 0.5,
+  first: {
+    type: "split",
+    id: "split-quad-top",
+    direction: "horizontal",
+    ratio: 0.5,
+    first: { type: "pane", paneId: "pane-1" },
+    second: { type: "pane", paneId: "pane-2" },
+  },
+  second: {
+    type: "split",
+    id: "split-quad-bottom",
+    direction: "horizontal",
+    ratio: 0.5,
+    first: { type: "pane", paneId: "pane-3" },
+    second: { type: "pane", paneId: "pane-4" },
+  },
+};
+const singlePaneTree = { type: "pane", paneId: PANE_ID };
 // ── 主流程 ──────────────────────────────────────────────────────────────────
 const pageErrors = [];
 const consoleErrors = [];
@@ -1155,6 +1613,178 @@ try {
     `初始 V3=${dialogV3.includes("VERSION=3")}；提示=${staleUp}；刷新前仍 V3=${dialogBeforeRefresh.includes("VERSION=3")}；刷新按钮=${JSON.stringify(refreshClicked)}；刷新后 V5=${String(dialogV5).includes("VERSION=5")}；播放器/舞台数=${stageCount}`,
     await shot("13-dialog-refresh"),
   );
+  // ── R14.2.1：内嵌检查器多窗格与窗口尺寸（P2-04）─────────────────────────
+  // 15) 单窗格内联 + 1200px 宽窗格 + 720px 硬上限
+  {
+    const seeded = await seedTree({
+      tree: singlePaneTree,
+      paneIds: [PANE_ID],
+      activePaneId: PANE_ID,
+      previewWidth: 800,
+      detailOpen: false,
+      view: { width: 1400, height: 820 },
+    });
+    await clickRow("09-live.txt");
+    await waitFor(() => page.evaluate(() => !!document.querySelector("#fw-preview-pane")), {
+      timeout: 20000,
+      label: "单窗格检查器",
+    }).catch(() => false);
+    const probe = await paneProbe();
+    record(
+      "15 单窗格内联 + 720px 上限",
+      seeded.win.ok === true &&
+        probe.panes === 1 &&
+        probe.host === 0 &&
+        probe.active === 0 &&
+        probe.inspectorCount === 1 &&
+        probe.overlay === false &&
+        Math.abs(probe.width - 720) <= 2 &&
+        probe.basis[0] >= 1150 &&
+        Math.round(seeded.win.width) >= 1350,
+      `窗口=${JSON.stringify(seeded.win)}；检查器=${JSON.stringify(probe)}（期望内联、窗格≈1200px、宽度=720）`,
+      await shot("15-single-inline"),
+    );
+  }
+  // 16) 双窗格：活动窗格切换，检查器只跟随一个窗格，旧媒体释放
+  {
+    const seeded = await seedTree({
+      tree: SPLIT_TWO,
+      paneIds: ["pane-l", "pane-r"],
+      activePaneId: "pane-l",
+      previewWidth: 360,
+      view: { width: 1600, height: 900 },
+    });
+    await clickRowInPane(0, "07-tone.wav");
+    await waitFor(
+      () =>
+        page.evaluate(() => !!document.querySelector("#fw-preview-pane .fw-preview-audio")),
+      { timeout: 20000, label: "左窗格音频检查器" },
+    ).catch(() => false);
+    const left = await paneProbe();
+    const leftToken = await page.evaluate(
+      () => document.querySelector("#fw-preview-pane .fw-preview-audio-el")?.src ?? null,
+    );
+    const tokenBefore = await probeMediaToken(leftToken);
+
+    await clickRowInPane(1, "09-live.txt");
+    await sleep(700);
+    const right = await paneProbe();
+    const tokenAfter = await probeMediaToken(leftToken);
+    const rightText = await panelText();
+    record(
+      "16 双窗格活动切换",
+      seeded.win.ok === true &&
+        left.active === 0 &&
+        left.host === 0 &&
+        left.inspectorCount === 1 &&
+        right.active === 1 &&
+        right.host === 1 &&
+        right.inspectorCount === 1 &&
+        right.tabCount === 1 &&
+        right.panelCount === 1 &&
+        right.audio === 0 &&
+        tokenBefore.ok === true &&
+        tokenAfter.ok === false &&
+        String(rightText).includes("VERSION=5"),
+      `窗口=${JSON.stringify(seeded.win)}；左=${JSON.stringify(left)}；右=${JSON.stringify(right)}；token 前=${JSON.stringify(tokenBefore)} 后=${JSON.stringify(tokenAfter)}；右侧正文=${String(rightText).slice(0, 80)}`,
+      await shot("16-two-panes"),
+    );
+  }
+  // 17) 四宫格：依次激活四个窗格，检查器始终唯一且只在一个窗格
+  {
+    const seeded = await seedTree({
+      tree: SPLIT_QUAD,
+      paneIds: ["pane-1", "pane-2", "pane-3", "pane-4"],
+      activePaneId: "pane-1",
+      previewWidth: 360,
+      view: { width: 1600, height: 960 },
+    });
+    const names = ["07-tone.wav", "09-live.txt", "08-long.txt", "10-clip.mp4"];
+    const steps = [];
+    for (let index = 0; index < 4; index += 1) {
+      await clickRowInPane(index, names[index]);
+      await sleep(500);
+      const probe = await paneProbe();
+      steps.push({ index, probe });
+    }
+    const allOk = steps.every(
+      (step) =>
+        step.probe.active === step.index &&
+        step.probe.host === step.index &&
+        step.probe.inspectorCount === 1 &&
+        step.probe.tabCount === 1 &&
+        step.probe.panelCount === 1,
+    );
+    record(
+      "17 四宫格活动切换",
+      seeded.win.ok === true && steps[0].probe.panes === 4 && allOk,
+      `窗口=${JSON.stringify(seeded.win)}；逐步=${JSON.stringify(steps.map((s) => ({ i: s.index, a: s.probe.active, h: s.probe.host, n: s.probe.inspectorCount })))}`,
+      await shot("17-quad"),
+    );
+  }
+  // 18) 窄窗格（<900px）退回浮层：380px 上限、无拖拽条
+  {
+    const seeded = await seedTree({
+      tree: { ...SPLIT_TWO, ratio: 0.2 },
+      paneIds: ["pane-l", "pane-r"],
+      activePaneId: "pane-l",
+      previewWidth: 360,
+      previewOpen: false,
+      view: { width: 1200, height: 760 },
+    });
+    // 窄窗格里浮层会盖满整个窗格，真实用户也是先选文件再按 Alt+P 打开检查器。
+    await clickRowInPane(0, "09-live.txt");
+    await sleep(400);
+    await page.keyboard.press("Alt+p");
+    await sleep(900);
+    const probe = await paneProbe();
+    record(
+      "18 窄窗格浮层（380px 上限）",
+      seeded.win.ok === true &&
+        probe.host === 0 &&
+        probe.inspectorCount === 1 &&
+        probe.overlay === true &&
+        probe.width > 0 &&
+        probe.width <= 380 &&
+        probe.resizer === 0,
+      `窗口=${JSON.stringify(seeded.win)}；检查器=${JSON.stringify(probe)}（期望 is-overlay、≤380、无 resize 条）`,
+      await shot("18-overlay"),
+    );
+  }
+  // 19) 窗口尺寸变化：内联 ↔ 浮层实时切换，恢复后仍内联且宽度回到持久化值
+  {
+    const seeded = await seedTree({
+      tree: singlePaneTree,
+      paneIds: [PANE_ID],
+      activePaneId: PANE_ID,
+      previewWidth: 360,
+      detailOpen: false,
+      view: { width: 1400, height: 820 },
+    });
+    await clickRow("09-live.txt");
+    await sleep(500);
+    const wide = await paneProbe();
+    const narrowWin = await resizeWindow(820, 780);
+    await sleep(800);
+    const narrow = await paneProbe();
+    const wideWin = await resizeWindow(1400, 820);
+    await sleep(800);
+    const restored = await paneProbe();
+    record(
+      "19 窗口尺寸变化",
+      seeded.win.ok === true &&
+        narrowWin.ok === true &&
+        wideWin.ok === true &&
+        wide.overlay === false &&
+        narrow.overlay === true &&
+        narrow.width > 0 &&
+        narrow.width <= 380 &&
+        restored.overlay === false &&
+        Math.abs(restored.width - 360) <= 2,
+      `宽Win=${JSON.stringify(seeded.win)}；宽=${JSON.stringify(wide)}；窄(${JSON.stringify(narrowWin)})=${JSON.stringify(narrow)}；恢复(${JSON.stringify(wideWin)})=${JSON.stringify(restored)}`,
+      await shot("19-window-resize"),
+    );
+  }
   // 14) 运行期错误（全部操作后）
   // token 探针会故意请求已释放的 URL，WebView2 会打印 404 资源错误；只保留其余错误。
   const probe404 = consoleErrors.filter((message) =>
@@ -1179,11 +1809,21 @@ try {
 } finally {
   const passed = results.filter((r) => r.ok).length;
   const failed = results.length - passed;
+  const typecheck = await runTypecheckLog();
+  const provenance = collectProvenance();
+  provenance.run.finishedAt = new Date().toISOString();
+  provenance.run.passed = passed;
+  provenance.run.failed = failed;
+  provenance.typecheck = typecheck;
+  fs.writeFileSync(
+    path.join(ROOT, "provenance.json"),
+    `${JSON.stringify(provenance, null, 2)}\n`,
+  );
   const lines = [];
   lines.push(
     RELEASE
-      ? `# R14.1 预览缺陷修复 · 候选 Release 包桌面验收（${stamp}）`
-      : `# R14.1 预览缺陷修复 · Dev 桌面验收（${stamp}）`,
+      ? `# R14.2.1 文件预览缺陷收敛 · 候选 Release 包桌面验收（${stamp}）`
+      : `# R14.2.1 文件预览缺陷收敛 · Dev 桌面验收（${stamp}）`,
   );
   lines.push("");
   lines.push(
@@ -1194,7 +1834,7 @@ try {
   lines.push(
     RELEASE
       ? "- 前端来源：生产 `dist/`（release 包内置，无 Vite）"
-      : `- 前端来源：复用已运行 Vite 1420（本脚本${viteOwned ? "自行启动，结束关闭" : "未启动也未关闭"}）`,
+      : `- 前端来源：Vite ${VITE_PORT}（本脚本${viteOwned ? "自行启动，结束关闭" : "未启动也未关闭"}）`,
   );
   lines.push(
     `- 二进制：\`${path.relative(REPO, EXE)}\`（${fs.statSync(EXE).mtime.toISOString()}）`,
@@ -1215,6 +1855,50 @@ try {
     lines.push(
       `- 工作台视口：${viewport.width}×${viewport.height} CSS px，devicePixelRatio=${viewport.dpr}`,
     );
+  lines.push("");
+  lines.push("## 来源指纹（P3-02 可追溯性）");
+  lines.push(
+    provenance.git.available
+      ? `- Git HEAD：\`${provenance.git.head}\``
+      : `- Git HEAD：未记录（${provenance.git.note}）`,
+  );
+  if (provenance.git.available && provenance.git.headChanged) {
+    lines.push(
+      `- HEAD 变化：\`${provenance.git.headAtStart}\` → \`${provenance.git.headAtEnd}\`（并行 Agent 提交；本轮指纹以后者为准）`,
+    );
+  }
+  if (provenance.git.available) {
+    lines.push(
+      provenance.git.dirty
+        ? `- 工作区脏状态：dirty（${provenance.git.statusEntries.length} 项，逐条见 \`git-status.txt\`）`
+        : "- 工作区脏状态：clean",
+    );
+    lines.push(
+      provenance.git.diffSha256
+        ? `- HEAD↔工作区差异 SHA256：\`${provenance.git.diffSha256}\`（未跟踪文件 ${provenance.git.untrackedCount} 个）`
+        : `- HEAD↔工作区差异 SHA256：未生成（${provenance.git.note}）`,
+    );
+    if (provenance.git.diffAlgorithm)
+      lines.push(`- 差异指纹算法：${provenance.git.diffAlgorithm}`);
+  }
+  lines.push(
+    provenance.binary.exists
+      ? `- 二进制 SHA256：\`${provenance.binary.sha256}\`（\`${provenance.binary.path}\`）`
+      : `- 二进制 SHA256：未记录（\`${provenance.binary.path}\` 不存在，不做推测）`,
+  );
+  lines.push(
+    `- Vite 实际地址：${provenance.vite.actualUrl ? `\`${provenance.vite.actualUrl}\`` : "未记录（未吸附到应用页面）"}（配置端口 ${provenance.vite.configuredPort}，${provenance.vite.ownedByScript ? "本脚本启动" : "复用已有实例"}）`,
+  );
+  lines.push(
+    `- 测试时间：开始 ${provenance.run.startedAt} / 结束 ${provenance.run.finishedAt}`,
+  );
+  lines.push(`- 测试结果：PASS ${passed} / FAIL ${failed}（共 ${results.length} 项）`);
+  lines.push(
+    typecheck.requested
+      ? `- typecheck：独立 \`${typecheck.logFile}\`，exit=${typecheck.exitCode}`
+      : "- typecheck：未执行（本轮未设置 `FW_TYPECHECK=1`，不产出 typecheck.log）",
+  );
+  lines.push("- 机器可读副本：`provenance.json`");
   lines.push("");
   lines.push("| 检查项 | 结果 | 证据 |");
   lines.push("|---|---|---|");

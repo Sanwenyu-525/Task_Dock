@@ -23,6 +23,7 @@ import {
   ClipboardCopy,
   ExternalLink,
   Eye,
+  FolderOpen,
   FolderSearch,
   Info,
   Pin,
@@ -35,11 +36,13 @@ import { useLocale } from "../../hooks/useLocale";
 import { copyText } from "../../lib/clipboard";
 import { errorMessage } from "../../lib/errors";
 import { formatModified, formatSize } from "../../lib/filesWorkspace/fileMeta";
+import { basename } from "../../lib/filesWorkspace/pathUtils";
 import {
   PREVIEW_PANE_DEFAULT_WIDTH,
   PREVIEW_PANE_MAX_WIDTH,
   PREVIEW_PANE_MIN_WIDTH,
 } from "../../lib/filesWorkspace/persist";
+import type { InspectorDirectoryOverview } from "../../lib/filesWorkspace/previewLayout";
 import type {
   FilePreviewTarget,
   PreviewSelectionSummary,
@@ -55,12 +58,14 @@ export interface FilePreviewPaneProps {
   target: FilePreviewTarget | null;
   summary: PreviewSelectionSummary;
   width: number;
+  /** 无选择时的当前目录上下文；只读已加载缓存，不触发额外 IPC。 */
+  directory?: InspectorDirectoryOverview;
   /** 当前宿主能给的最大内联宽度（已扣掉列表最小宽度）；缺省时只按硬天花板钳制。 */
   maxWidth?: number;
+  /** 窄窗格的底部内嵌模式：宽度由布局列决定，不再消费持久化像素宽度。 */
+  stacked?: boolean;
   /** 弹窗打开期间挂起面板内容，避免同一文件出现两个播放器 / 两份 PDF 文档。 */
   suspended: boolean;
-  /** 窄窗抽屉模式：不显示拖拽条，改为浮层。 */
-  overlay?: boolean;
   pageActive: boolean;
   onClose: () => void;
   onCommitWidth: (width: number) => void;
@@ -135,9 +140,10 @@ export default function FilePreviewPane({
   target,
   summary,
   width,
+  directory,
   maxWidth,
+  stacked = false,
   suspended,
-  overlay = false,
   pageActive,
   onClose,
   onCommitWidth,
@@ -396,12 +402,26 @@ export default function FilePreviewPane({
             <Info size={20} aria-hidden="true" />
             <p className="fw-preview-pane-empty-title">{t("fw.inspector.multiTitle", { count: summary.count })}</p>
             <p>
-              {t("fw.inspector.multiBody", {
-                files: summary.files,
-                dirs: summary.dirs,
-                size: formatSize(summary.bytes),
-              })}
+              {summary.unknownSizeCount > 0 || summary.dirs > 0
+                ? t("fw.inspector.multiBodyPartial", {
+                    files: summary.files,
+                    dirs: summary.dirs,
+                    size: formatSize(summary.bytes),
+                  })
+                : t("fw.inspector.multiBody", {
+                    files: summary.files,
+                    dirs: summary.dirs,
+                    size: formatSize(summary.bytes),
+                  })}
             </p>
+            {summary.unknownSizeCount > 0 && (
+              <p className="fw-preview-pane-empty-hint">
+                {t("fw.inspector.multiUnknown", { count: summary.unknownSizeCount })}
+              </p>
+            )}
+            {summary.dirs > 0 && (
+              <p className="fw-preview-pane-empty-hint">{t("fw.inspector.multiDirs")}</p>
+            )}
             <p className="fw-preview-pane-empty-hint">{t("fw.inspector.multiHint")}</p>
           </div>
         );
@@ -411,6 +431,55 @@ export default function FilePreviewPane({
           <div className="fw-preview-pane-empty" role="status">
             <Info size={20} aria-hidden="true" />
             <p>{t("fw.inspector.filteredOut")}</p>
+          </div>
+        );
+      }
+      if (directory) {
+        const dirName = basename(directory.path) || directory.path;
+        const status =
+          directory.loading && directory.loadedCount === 0
+            ? t("fw.inspector.dirLoading")
+            : directory.loadedCount === 0
+              ? directory.search || directory.filterActive
+                ? t("fw.inspector.dirNoMatch")
+                : t("fw.inspector.dirEmpty")
+              : t("fw.inspector.dirHint");
+        return (
+          <div className="fw-preview-pane-empty fw-dir-overview" role="status">
+            <div className="fw-dir-overview-head">
+              <span className="fw-dir-overview-icon" aria-hidden="true">
+                <FolderOpen size={20} strokeWidth={1.6} />
+              </span>
+              <div className="fw-dir-overview-title-group">
+                <span className="fw-dir-overview-kicker">{t("fw.inspector.dirTitle")}</span>
+                <span className="fw-dir-overview-title" title={directory.path}>
+                  {dirName}
+                </span>
+                <span className="fw-dir-overview-path" title={directory.path}>
+                  {directory.path}
+                </span>
+              </div>
+            </div>
+            <div className="fw-dir-overview-stats">
+              <span>{t("fw.inspector.dirLoaded", { count: directory.loadedCount })}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t("fw.inspector.dirBreakdown", {
+                  files: directory.files,
+                  dirs: directory.dirs,
+                })}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {directory.viewMode === "grid"
+                  ? t("fw.inspector.dirViewGrid")
+                  : t("fw.inspector.dirViewList")}
+              </span>
+            </div>
+            {directory.hasMore ? (
+              <p className="fw-preview-pane-empty-hint">{t("fw.inspector.dirMore")}</p>
+            ) : null}
+            <p className="fw-dir-overview-hint">{status}</p>
           </div>
         );
       }
@@ -491,7 +560,7 @@ export default function FilePreviewPane({
 
   return (
     <>
-      {!overlay && (
+      {!stacked && (
         <div
           className="fw-preview-resizer ui-resizer ui-resizer--edge-end"
           role="separator"
@@ -530,8 +599,8 @@ export default function FilePreviewPane({
       )}
       <aside
         id={PANE_ID}
-        className={`fw-preview-pane${overlay ? " is-overlay" : ""}`}
-        style={{ width: overlay ? undefined : effectiveWidth }}
+        className="fw-preview-pane"
+        style={stacked ? undefined : { width: effectiveWidth }}
         aria-label={t("fw.inspector.aria")}
         data-open="true"
         data-active={contentSuspended ? "false" : "true"}

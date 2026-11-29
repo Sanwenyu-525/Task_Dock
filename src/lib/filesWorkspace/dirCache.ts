@@ -9,6 +9,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { fsDirSignature, fsListDir, type FsEntry } from "../bridge";
+import { joinPath } from "./pathUtils";
 
 export type { FsEntry as DirEntry };
 
@@ -297,6 +298,153 @@ export function refreshDir(path: string, showHidden: boolean, force = false): Pr
  * 此时停止翻页并如实报错，绝不重复请求同一页，也不静默当作完整。
  */
 export const PAGING_STALLED = "PAGING_STALLED";
+
+/** Ctrl+A 全目录的安全上限：超过时中止且不改变选择，绝不静默只选前 N 项。 */
+export const SELECT_ALL_MAX_ENTRIES = 20_000;
+/** 防御性页数上限：后端偏移已能收敛，这里防止异常响应造成无限循环。 */
+export const SELECT_ALL_MAX_PAGES = 64;
+
+export class DirLoadAbortedError extends Error {
+  readonly code = "SELECT_ALL_CANCELLED";
+  constructor(message = "全目录加载已取消") {
+    super(message);
+    this.name = "DirLoadAbortedError";
+  }
+}
+
+export class DirLoadLimitError extends Error {
+  readonly code = "SELECT_ALL_LIMIT";
+  constructor(
+    readonly loaded: number,
+    readonly maxEntries: number,
+  ) {
+    super(`目录条目超过全选上限 ${maxEntries} 项`);
+    this.name = "DirLoadLimitError";
+  }
+}
+
+export interface LoadAllDirProgress {
+  path: string;
+  /** 已并入缓存的可见条目总数。 */
+  loaded: number;
+  /** 已完成的分页数。 */
+  pages: number;
+}
+
+export interface LoadAllDirOptions {
+  signal?: AbortSignal;
+  maxEntries?: number;
+  maxPages?: number;
+  onProgress?: (progress: LoadAllDirProgress) => void;
+}
+
+export interface LoadAllDirResult {
+  paths: string[];
+  entries: FsEntry[];
+  loaded: number;
+  pages: number;
+}
+
+/**
+ * 加载整个目录（含未加载分页），用于 Ctrl+A「全选整个目录」。
+ *
+ * - 路径键统一走 `joinPath`，与 FileList 行数据键完全一致；
+ * - 每页落地后立即 notify，FileList 可渐进显示，不破坏虚拟列表；
+ * - 取消/超限在页边界停止；取消保留已加载缓存，但调用方不得改变选择；
+ * - 超限抛 `DirLoadLimitError`，绝不以「只选已加载部分」冒充全选。
+ */
+export async function loadAllDir(
+  path: string,
+  showHidden: boolean,
+  options: LoadAllDirOptions = {},
+): Promise<LoadAllDirResult> {
+  const key = `${showHidden ? "h1" : "h0"}:${path}`;
+  const state = getDirState(path, showHidden);
+  const initialEntries = [...(state.listing ?? [])];
+  const maxEntries = Math.max(1, options.maxEntries ?? SELECT_ALL_MAX_ENTRIES);
+  const pathsOf = (entries: FsEntry[]) => entries.map((entry) => joinPath(path, entry.name));
+
+  if (state.listing && !state.hasMore && !state.loading) {
+    if (state.listing.length > maxEntries) {
+      throw new DirLoadLimitError(state.listing.length, maxEntries);
+    }
+    return {
+      paths: pathsOf(state.listing),
+      entries: state.listing,
+      loaded: state.listing.length,
+      pages: 0,
+    };
+  }
+
+  touch(key);
+  const maxPages = Math.max(1, options.maxPages ?? SELECT_ALL_MAX_PAGES);
+  const seq = (reqSeq.get(key) ?? 0) + 1;
+  reqSeq.set(key, seq);
+  inflight.add(key);
+  state.loading = true;
+  state.error = null;
+  notify(path, showHidden);
+
+  let entries = initialEntries;
+  let offset = state.diskScanned ?? 0;
+  let pages = 0;
+
+  try {
+    while (true) {
+      if (options.signal?.aborted) throw new DirLoadAbortedError();
+      const listing = await fsListDir(path, showHidden, offset);
+      // 被更新请求取代：不落地、不改选择，静默结束（由调用方看 signal/序号）。
+      if ((reqSeq.get(key) ?? 0) !== seq) throw new DirLoadAbortedError("目录请求已被更新取代");
+      pages += 1;
+      if (listing.hasMore && listing.nextOffset <= offset) {
+        throw new Error(PAGING_STALLED);
+      }
+      const names = new Set(entries.map((entry) => entry.name));
+      const additions = listing.entries.filter((entry) => !names.has(entry.name));
+      if (entries.length + additions.length > maxEntries) {
+        throw new DirLoadLimitError(entries.length, maxEntries);
+      }
+      entries = [...entries, ...additions];
+      const current = getDirState(path, showHidden);
+      current.listing = entries;
+      current.diskScanned = listing.nextOffset;
+      current.hasMore = listing.hasMore;
+      current.truncated = listing.hasMore;
+      current.fetchedAt = Date.now();
+      notify(path, showHidden);
+      options.onProgress?.({ path, loaded: entries.length, pages });
+      if (!listing.hasMore) break;
+      offset = listing.nextOffset;
+      if (pages >= maxPages) {
+        throw new DirLoadLimitError(entries.length, maxEntries);
+      }
+    }
+    return {
+      paths: pathsOf(entries),
+      entries,
+      loaded: entries.length,
+      pages,
+    };
+  } catch (error) {
+    const current = getDirState(path, showHidden);
+    // 取消/上限是用户可理解的停止条件，不写入目录错误，避免列表切入错误态。
+    if (
+      !(error instanceof DirLoadAbortedError) &&
+      !(error instanceof DirLoadLimitError)
+    ) {
+      current.error = error instanceof Error ? error.message : String(error);
+    }
+    notify(path, showHidden);
+    throw error;
+  } finally {
+    if ((reqSeq.get(key) ?? 0) === seq) {
+      inflight.delete(key);
+      const current = getDirState(path, showHidden);
+      current.loading = false;
+      notify(path, showHidden);
+    }
+  }
+}
 
 /** 翻页续拉：把下一页条目追加到缓存列表（超限目录的剩余部分）。 */
 export function loadMore(path: string, showHidden: boolean): void {

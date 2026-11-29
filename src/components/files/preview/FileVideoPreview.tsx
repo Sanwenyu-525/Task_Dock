@@ -81,6 +81,8 @@ export default function FileVideoPreview({ path, name, revisionKey }: Props) {
           fallback={t("fw.preview.videoUnsupported")}
           onReady={media.markReady}
           onError={(el) => {
+            // 过期元素的错误事件不得把新实例（刷新后的版本）一起判死。
+            if (videoRef.current !== el) return;
             stopMediaElement(el);
             media.markError(t("fw.preview.playbackFailed"));
           }}

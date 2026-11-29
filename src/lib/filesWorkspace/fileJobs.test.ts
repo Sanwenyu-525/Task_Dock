@@ -9,6 +9,9 @@ import { AppError } from "../errors";
 
 const mocks = vi.hoisted(() => ({
   fsJobCancel: vi.fn(),
+  fsJobPause: vi.fn(),
+  fsJobResume: vi.fn(),
+  fsJobRetry: vi.fn(),
   fsJobStatus: vi.fn(),
   fsJobReport: vi.fn(),
   fsJobs: vi.fn(),
@@ -17,6 +20,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../bridge", () => ({
   fsJobCancel: mocks.fsJobCancel,
+  fsJobPause: mocks.fsJobPause,
+  fsJobResume: mocks.fsJobResume,
+  fsJobRetry: mocks.fsJobRetry,
   fsJobStatus: mocks.fsJobStatus,
   fsJobReport: mocks.fsJobReport,
   fsJobs: mocks.fsJobs,
@@ -27,7 +33,11 @@ vi.mock("../bridge", () => ({
 
 import {
   cancelFileJob,
+  confirmedSucceededPaths,
+  pauseFileJob,
   registerFileJob,
+  resumeFileJob,
+  retryFileJob,
   subscribeFileJobs,
   waitForFileJob,
 } from "./fileJobs";
@@ -57,6 +67,9 @@ function snapshot(status: string, overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.fsJobCancel.mockReset();
+  mocks.fsJobPause.mockReset();
+  mocks.fsJobResume.mockReset();
+  mocks.fsJobRetry.mockReset();
   mocks.fsJobStatus.mockReset();
   mocks.fsJobReport.mockReset();
   mocks.fsJobs.mockReset().mockResolvedValue([]);
@@ -138,5 +151,70 @@ describe("cancelFileJob", () => {
   it("真实生效时返回 true", async () => {
     mocks.fsJobCancel.mockResolvedValue(true);
     await expect(cancelFileJob("job-1")).resolves.toBe(true);
+  });
+});
+
+describe("pauseFileJob / resumeFileJob", () => {
+  it("暂停生效返回 true，后端拒绝返回 false（不伪造暂停态）", async () => {
+    mocks.fsJobPause.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await expect(pauseFileJob("job-1")).resolves.toBe(true);
+    await expect(pauseFileJob("job-1")).resolves.toBe(false);
+  });
+
+  it("继续生效返回 true，取消已请求时返回 false", async () => {
+    mocks.fsJobResume.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await expect(resumeFileJob("job-1")).resolves.toBe(true);
+    await expect(resumeFileJob("job-1")).resolves.toBe(false);
+  });
+});
+
+describe("retryFileJob", () => {
+  it("返回新任务快照并登记，不把旧任务伪造为成功", async () => {
+    const next = snapshot("pending", { id: "job-retry", status: "pending" });
+    mocks.fsJobRetry.mockResolvedValue(next);
+    await expect(retryFileJob("job-1", "retry-op")).resolves.toMatchObject({
+      id: "job-retry",
+      status: "pending",
+    });
+    expect(mocks.fsJobRetry).toHaveBeenCalledWith("job-1", "retry-op");
+  });
+});
+
+describe("confirmedSucceededPaths", () => {
+  const requested = ["D:\\a\\ok.txt", "D:\\a\\failed.txt", "D:\\a\\skipped.txt", "D:\\a\\partial.txt"];
+  const report = {
+    operationId: "delete-op",
+    attempted: requested.length,
+    ok: 1,
+    failed: 1,
+    skipped: 1,
+    partial: 1,
+    entries: [
+      { source: "D:\\a\\ok.txt", target: null, status: "ok" as const, reason: null },
+      { source: "D:\\a\\failed.txt", target: null, status: "failed" as const, reason: "denied" },
+      { source: "D:\\a\\skipped.txt", target: null, status: "skipped" as const, reason: "busy" },
+      { source: "D:\\a\\partial.txt", target: null, status: "partial" as const, reason: "locked" },
+    ],
+  };
+
+  it("只返回报告明确 ok 且属于原请求的路径", () => {
+    expect(confirmedSucceededPaths(report, requested)).toEqual(["D:\\a\\ok.txt"]);
+  });
+
+  it("报告读取失败时不返回任何路径（不得按任务结束推断成功）", () => {
+    expect(confirmedSucceededPaths(null, requested)).toEqual([]);
+  });
+
+  it("报告缺失请求路径时不会误删（只认逐项 source 命中）", () => {
+    expect(confirmedSucceededPaths(report, ["D:\\a\\other.txt"])).toEqual([]);
+  });
+
+  it("大小写/分隔符差异按 Windows 规则命中，但返回原选择字符串", () => {
+    const variants = [requested[0].toLowerCase().replace(/\\/g, "/")];
+    expect(confirmedSucceededPaths(report, variants)).toEqual(variants);
+  });
+
+  it("空报告条目（例如取消后尚未处理）不返回成功项", () => {
+    expect(confirmedSucceededPaths({ ...report, entries: [] }, requested)).toEqual([]);
   });
 });
