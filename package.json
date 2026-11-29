@@ -31,6 +31,7 @@
     "size:guard": "node scripts/architecture/size-guard.mjs",
     "size:guard:json": "node scripts/architecture/size-guard.mjs --json",
     "size:guard:staged": "node scripts/architecture/size-guard-staged.mjs",
+    "size:guard:ci": "node scripts/architecture/size-guard-ci.mjs",
     "docs:check": "node scripts/docs-check.mjs",
     "docs:check:strict": "node scripts/docs-check.mjs --strict",
     "styles:guard": "node scripts/styles-guard.mjs",

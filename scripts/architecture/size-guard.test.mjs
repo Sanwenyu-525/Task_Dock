@@ -295,3 +295,74 @@ test("--source index 必须配合 --changed-file", () => {
   assert.equal(r.status, 2);
   assert.match(JSON.parse(r.stdout).summary.errors[0], /--changed-file/);
 });
+
+test("CI 入口无改动时跳过，跨阈值提交按 merge-base 阻断", () => {
+  const dir = createRepoWithFile(450);
+  try {
+    const skipped = runScriptAt(dir, "scripts/architecture/size-guard-ci.mjs", [
+      "--json",
+      "--base", "HEAD",
+      "--head", "HEAD",
+    ]);
+    assert.equal(skipped.status, 0);
+    assert.equal(JSON.parse(skipped.stdout).summary.skipped, true);
+
+    writeFileSync(join(dir, "src", "big.ts"), textLines(501));
+    gitAt(dir, ["add", "src/big.ts"]);
+    gitAt(dir, ["commit", "-q", "-m", "grow"]);
+
+    const blocked = runScriptAt(dir, "scripts/architecture/size-guard-ci.mjs", [
+      "--json",
+      "--base", "HEAD~1",
+      "--head", "HEAD",
+    ]);
+    assert.equal(blocked.status, 1);
+    const data = JSON.parse(blocked.stdout);
+    assert.equal(data.summary.stage, "enforced");
+    assert.equal(data.summary.source, "worktree");
+    assert.match(data.summary.baselineRef, /^[0-9a-f]{40}$/);
+    assert.equal(data.targets[0].lines, 501);
+    assert.equal(data.targets[0].baselineLines, 450);
+    assert.equal(data.findings[0].kind, "crossed-max");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CI 入口阻断新增超限文件并接受零 SHA 的父提交回退", () => {
+  const dir = createRepoWithFile(450);
+  try {
+    writeFileSync(join(dir, "src", "new.ts"), textLines(501));
+    gitAt(dir, ["add", "src/new.ts"]);
+    gitAt(dir, ["commit", "-q", "-m", "new file"]);
+
+    const blocked = runScriptAt(dir, "scripts/architecture/size-guard-ci.mjs", [
+      "--json",
+      "--base", "0".repeat(40),
+      "--head", "HEAD",
+    ]);
+    assert.equal(blocked.status, 1);
+    const data = JSON.parse(blocked.stdout);
+    assert.equal(data.targets[0].file, "src/new.ts");
+    assert.equal(data.targets[0].baselineLines, null);
+    assert.equal(data.targets[0].kind, "new-over-max");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CI 入口对无效 base 明确阻塞", () => {
+  const dir = createRepoWithFile(450);
+  try {
+    const r = runScriptAt(dir, "scripts/architecture/size-guard-ci.mjs", [
+      "--json",
+      "--base", "deadbeef",
+      "--head", "HEAD",
+    ]);
+    assert.equal(r.status, 2);
+    assert.equal(JSON.parse(r.stdout).summary.blocked, true);
+    assert.match(JSON.parse(r.stdout).summary.errors[0], /base 不存在/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

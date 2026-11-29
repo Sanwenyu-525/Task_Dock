@@ -1,0 +1,33 @@
+name: 代码规模门禁
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  size-guard:
+    name: size-guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出完整历史
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 检查器自测
+        run: node --test --test-concurrency=1 scripts/architecture/size-guard.test.mjs
+
+      - name: 代码规模门禁
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/architecture/size-guard-ci.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --stage enforced
