@@ -3,7 +3,7 @@
  */
 //! 弧光面板人物候选回归：服务端搜索 + 单页上限 + 竞态代次 + 已选回显。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter } from "./types";
 import { CharacterArcPanel } from "./CharacterArcPanel";
+import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -195,5 +196,147 @@ describe("CharacterArcPanel · 人物候选服务端搜索", () => {
     render(<CharacterArcPanel {...props({ archived: true })} />);
     expect(await screen.findByText(/项目已归档，人物弧光与关系阶段只读/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /新建弧光/ }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+const arcNode = {
+  id: "node-1",
+  projectId: "p1",
+  arcId: "arc-1",
+  title: "城门下的抉择",
+  nodeKind: "crisis" as const,
+  description: "仇人与全城只能救一个。",
+  chapterId: "ch-1",
+  sceneId: null,
+  timelineEventId: null,
+  outlineNodeId: null,
+  chapterTitle: "第一章 夜雨",
+  sceneTitle: "",
+  timelineEventTitle: "",
+  outlineNodeTitle: "",
+  sortOrder: 0,
+  createdAt: "2026-11-27T09:00:00+00:00",
+  updatedAt: "2026-11-27T09:00:00+00:00",
+};
+
+describe("CharacterArcPanel · 成长轨迹与局部降级", () => {
+  it("轨迹为主体：成长阶段、关键事件、状态变化与关联章节都来自真实弧光数据", async () => {
+    api.novelCharacterArcSnapshot.mockResolvedValue({
+      arcs: [arc],
+      nodes: [arcNode],
+      relationStages: [],
+    });
+    render(<CharacterArcPanel {...props()} />);
+
+    expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "成长阶段" })).toBeTruthy();
+    expect(screen.getByText("血债必须血偿")).toBeTruthy();
+    expect(screen.getByText("放下私仇守城")).toBeTruthy();
+    expect(screen.getByText("状态变化：进行中")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "弧光关键事件时间线" })).toBeTruthy();
+    expect(screen.getByText("城门下的抉择")).toBeTruthy();
+    expect(screen.getByText("章节 · 第一章 夜雨")).toBeTruthy();
+    expect(screen.getByText("1 个节点 · 关联 1 章")).toBeTruthy();
+  });
+
+  it("辅助数据失败只降级对应选择器：章节读取失败时弧光轨迹照常展示", async () => {
+    api.novelChapterList.mockRejectedValue(new Error("章节 IPC 失败"));
+    api.novelCharacterArcSnapshot.mockResolvedValue({
+      arcs: [arc],
+      nodes: [arcNode],
+      relationStages: [],
+    });
+    render(<CharacterArcPanel {...props()} />);
+
+    expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+    // 轨迹节点自带后端标题，不依赖章节列表。
+    expect(screen.getByText("章节 · 第一章 夜雨")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /新增节点/ }));
+    const chapterSelect = await screen.findByRole("combobox", { name: "节点关联章节" });
+    expect(chapterSelect.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/章节 列表读取失败，对应选择器暂时只能回显已保存项。/)).toBeTruthy();
+    // 其他选择器不被章节失败拖累。
+    expect(
+      screen.getByRole("combobox", { name: "节点关联场景" }).hasAttribute("disabled"),
+    ).toBe(false);
+  });
+
+  it("核心弧光快照失败展示错误与重试，不渲染空态或创建引导", async () => {
+    api.novelCharacterArcSnapshot.mockRejectedValue(new Error("弧光快照 IPC 失败"));
+    render(<CharacterArcPanel {...props()} />);
+
+    expect(await screen.findByText("人物弧光读取失败")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("弧光快照 IPC 失败");
+    expect(screen.queryByText("还没有人物弧光")).toBeNull();
+    expect(screen.queryByRole("button", { name: /新建弧光/ })).toBeNull();
+
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [arc], nodes: [], relationStages: [] });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+  });
+
+  it("无任何弧光且未选人物：页面级空态给出人物模块入口，不假装可以新建", async () => {
+    const switchModule = vi.fn();
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [], nodes: [], relationStages: [] });
+    render(<CharacterArcPanel {...props({ switchModule })} />);
+
+    const title = await screen.findByText("还没有人物弧光");
+    expect(title.closest(".empty-state")?.className).toContain("is-lg");
+    expect(screen.queryByText("新建弧光", { selector: ".empty-action .novel-btn-primary" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "打开人物档案" }));
+    expect(switchModule).toHaveBeenCalledWith("characters");
+  });
+
+  it("选中人物没有弧光：给出该人物专属的新建弧光入口", async () => {
+    api.novelCharacterArcSnapshot.mockResolvedValue({ arcs: [], nodes: [], relationStages: [] });
+    render(<CharacterArcPanel {...props()} />);
+
+    fireEvent.change(await screen.findByLabelText("搜索人物"), {
+      target: { value: "人物1" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "选择人物「人物1」" }));
+
+    expect(await screen.findByText("「人物1」还没有人物弧光")).toBeTruthy();
+    const createButtons = screen.getAllByRole("button", { name: "新建弧光" });
+    expect(createButtons.some((button) => !button.hasAttribute("disabled"))).toBe(true);
+  });
+
+  it("关系数据失败时「关系阶段」页签局部降级为 stale-error，不冒充「还没有关系」", async () => {
+    api.novelCharacterRelationList.mockRejectedValue(new Error("关系 IPC 失败"));
+    render(<CharacterArcPanel {...props()} />);
+
+    expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
+
+    expect(await screen.findByText("人物关系读取失败")).toBeTruthy();
+    expect(screen.getByText(/关系 IPC 失败/)).toBeTruthy();
+    expect(screen.queryByText("还没有人物关系")).toBeNull();
+  });
+
+  it("编辑表单注册模块守卫：草稿变化即 dirty，discard 恢复基线", async () => {
+    render(<CharacterArcPanel {...props()} />);
+    await screen.findByRole("heading", { name: "从复仇到守城" });
+
+    expect(dirtyModuleGuard()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑设定" }));
+
+    const input = await screen.findByLabelText(/弧光名称/);
+    fireEvent.change(input, { target: { value: "修改后的标题" } });
+    expect(dirtyModuleGuard()).not.toBeNull();
+    expect(activeModuleGuard()?.label()).toBe("编辑人物弧光");
+
+    act(() => {
+      activeModuleGuard()?.discard();
+    });
+    expect(dirtyModuleGuard()).toBeNull();
+    expect(screen.getByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
+
+    // 重新进入编辑，草稿已回到基线而不是用户改到一半的标题。
+    fireEvent.click(screen.getByRole("button", { name: "编辑设定" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/弧光名称/)).toHaveProperty("value", "从复仇到守城");
+    });
   });
 });

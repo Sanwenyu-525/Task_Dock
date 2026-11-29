@@ -1,0 +1,273 @@
+/*! 小说工作空间 · 人物弧光 / 关系阶段（CharacterArcPanel）布局补充。
+ *
+ * 约束：
+ * - 只补本页新增的骨架与轨迹排版，不覆盖 novel.css 里既有的
+ *   .novel-arc-* 行/表单规则（那些类名同时被伏笔与线索页复用）；
+ * - 只用 Design System 语义 Token，不写颜色/字号/间距/圆角字面值；
+ * - 宽度判断只走祖先 `.ui-page-frame`（container-name: ui-page）；
+ * - 轨迹是主视觉：左侧列表定宽上限，右侧占满剩余宽度。
+ */
+
+/* ── 两栏工作区：左列表（人物 + 弧光）· 右成长轨迹 ─────────────────── */
+
+.novel-arc-workbench {
+  display: grid;
+  grid-template-columns: minmax(248px, 300px) minmax(0, 1fr);
+  gap: var(--space-3-5);
+  align-items: start;
+  min-width: 0;
+  margin-top: var(--space-3-5);
+}
+
+.novel-arc-list-panel {
+  min-width: 0;
+  max-height: 760px;
+}
+
+.novel-arc-list-panel .workspace-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+}
+
+.novel-arc-journey-panel {
+  min-width: 0;
+}
+
+.novel-arc-journey-panel > .workspace-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+}
+
+/* ── 成长轨迹 ──────────────────────────────────────────────────────── */
+
+.novel-arc-premise {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: var(--line-height-secondary, 1.6);
+  overflow-wrap: anywhere;
+}
+
+.novel-arc-rail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2-5);
+}
+
+.novel-arc-rail-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface-secondary);
+}
+
+.novel-arc-rail-step:first-child {
+  border-left: 3px solid var(--accent);
+}
+
+.novel-arc-rail-step:last-child {
+  border-left: 3px solid var(--color-success);
+}
+
+.novel-arc-rail-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.novel-arc-rail-step strong {
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium, 500);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.novel-arc-rail-step .novel-meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.novel-arc-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.novel-arc-timeline-head h4 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-arc-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-arc-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr);
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+/* 竖向轨迹线：从节点圆点向下连到下一项，最后一项不画。 */
+.novel-arc-timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: var(--space-6);
+  bottom: calc(var(--space-2-5) * -1);
+  left: calc(var(--space-3) - 1px);
+  width: 1px;
+  background: var(--color-border-subtle);
+}
+
+.novel-arc-timeline-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--color-border-subtle));
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-arc-timeline-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.novel-arc-timeline-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-arc-timeline-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium, 500);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.novel-arc-timeline-title:hover {
+  color: var(--accent);
+}
+
+.novel-arc-timeline-desc {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-12-5);
+  line-height: var(--line-height-secondary, 1.6);
+  overflow-wrap: anywhere;
+}
+
+.novel-arc-timeline-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.novel-arc-timeline-ref {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface-secondary);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  overflow-wrap: anywhere;
+}
+
+/* ── 节点编辑与辅助数据降级 ────────────────────────────────────────── */
+
+.novel-arc-node-editor {
+  margin-top: var(--space-2);
+}
+
+.novel-arc-node-editor h4 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.novel-arc-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.novel-arc-aux-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 32%, var(--color-border-subtle));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-warning) 7%, var(--color-bg-surface));
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+/* ── 窄容器降级：单列，轨迹仍在页面主滚动里 ────────────────────────── */
+
+@container ui-page (max-width: 900px) {
+  .novel-arc-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-arc-list-panel {
+    max-height: none;
+  }
+}
+
+@container ui-page (max-width: 760px) {
+  .novel-arc-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novel-arc-timeline-title {
+    transition: none;
+  }
+}

@@ -3,10 +3,25 @@
 //! 弧光是人物档案之上的变化轨迹，不复制人物身份；关系阶段是关系主表之上的历史
 //! 快照，方向由主表决定。两者都只读写 v106 领域命令，章节/场景/事件/大纲节点
 //! 只作弱引用，目标删除后节点文字仍保留。
+//!
+//! 2026-11-29 UI 治理：
+//! - 左栏人物/弧光选择，右栏成长轨迹为主体（成长阶段 → 关键事件时间线），
+//!   不再把编辑表单和节点列表塞进一张放大卡片；
+//! - 弧光快照（arc_snapshot）是核心读取，关系/章节/场景/时间线/故事企划各自
+//!   allSettled 结算，单组失败只降级对应选择器，不拖垮整页；
+//! - 空态按「未创建 / 未选人物 / 无结果 / 失败」区分，不用「暂无内容」兜底。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GitBranch, Plus, Search, Trash2 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
+import {
+  ConfirmDialog,
+  EmptyState,
+  Select,
+  WorkspacePanel,
+  WorkspaceState,
+  type SelectOption,
+} from "../../../components/ui";
+import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import {
   novelChapterList,
@@ -55,6 +70,7 @@ import {
   validateStageDraft,
 } from "./arcsThreads";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import "./arcThreads.css";
 
 const ARC_STATUS_OPTIONS: SelectOption<ArcStatus>[] = ARC_STATUSES.map((status) => ({
   value: status,
@@ -69,6 +85,23 @@ const STAGE_TYPE_OPTIONS: SelectOption<StageRelationType>[] = STAGE_RELATION_TYP
   value: type,
   label: STAGE_RELATION_TYPE_LABELS[type],
 }));
+
+/** 辅助数据组：只影响各自的选择器，不参与整页成败。 */
+type ArcAuxErrors = {
+  relations: string | null;
+  chapters: string | null;
+  scenes: string | null;
+  events: string | null;
+  planning: string | null;
+};
+
+const NO_AUX_ERRORS: ArcAuxErrors = {
+  relations: null,
+  chapters: null,
+  scenes: null,
+  events: null,
+  planning: null,
+};
 
 type ArcData = {
   arcs: NovelCharacterArc[];
@@ -87,9 +120,14 @@ type ArcData = {
 type ArcDataState = ArcData & {
   loading: boolean;
   loadError: string | null;
+  auxErrors: ArcAuxErrors;
   reload: () => Promise<void>;
 };
 
+/**
+ * 读取顺序：核心弧光快照先结算并解除整页 loading；五路辅助数据用 allSettled
+ * 逐组结算。失败组保留上一次成功数据并只记录该组错误，供对应选择器局部降级。
+ */
 function useArcData(projectId: string) {
   const [data, setData] = useState<ArcData>({
     arcs: [],
@@ -103,6 +141,7 @@ function useArcData(projectId: string) {
     plotlines: [],
     outlineNodes: [],
   });
+  const [auxErrors, setAuxErrors] = useState<ArcAuxErrors>(NO_AUX_ERRORS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const seqRef = useRef(0);
@@ -120,40 +159,57 @@ function useArcData(projectId: string) {
     const seq = ++seqRef.current;
     if (showSpinner) setLoading(true);
     setLoadError(null);
+
+    const corePromise = novelCharacterArcSnapshot(projectId);
+    const auxPromise = Promise.allSettled([
+      novelCharacterRelationList(projectId),
+      novelChapterList(projectId),
+      novelScenePlanningSnapshot(projectId),
+      novelTimelineSnapshot(projectId),
+      novelStoryPlanningSnapshot(projectId),
+    ] as const);
+
     try {
-      const [arcs, relations, chapters, scenes, timeline, planning] = await Promise.all([
-        novelCharacterArcSnapshot(projectId),
-        novelCharacterRelationList(projectId),
-        novelChapterList(projectId),
-        novelScenePlanningSnapshot(projectId),
-        novelTimelineSnapshot(projectId),
-        novelStoryPlanningSnapshot(projectId),
-      ]);
+      const snapshot = await corePromise;
       if (!mountedRef.current || seq !== seqRef.current) return;
       const characterNames: Record<string, string> = {};
-      for (const arc of arcs.arcs) {
+      for (const arc of snapshot.arcs) {
         if (arc.characterId) characterNames[arc.characterId] = arc.characterName;
       }
-      setData({
-        arcs: arcs.arcs,
-        nodes: arcs.nodes,
-        stages: arcs.relationStages,
+      setData((prev) => ({
+        ...prev,
+        arcs: snapshot.arcs,
+        nodes: snapshot.nodes,
+        stages: snapshot.relationStages,
         characterNames,
-        relations: relations.relations,
-        chapters: chapters.chapters,
-        scenes: scenes.scenes,
-        events: timeline.events,
-        plotlines: planning.plotlines,
-        outlineNodes: planning.nodes,
-      });
-      setLoadError(null);
+      }));
+      setLoading(false);
     } catch (error) {
-
       if (!mountedRef.current || seq !== seqRef.current) return;
       setLoadError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === seqRef.current) setLoading(false);
+      setLoading(false);
+      return;
     }
+
+    const [relations, chapters, scenes, timeline, planning] = await auxPromise;
+    if (!mountedRef.current || seq !== seqRef.current) return;
+    const nextErrors: ArcAuxErrors = {
+      relations: relations.status === "rejected" ? errorText(relations.reason) : null,
+      chapters: chapters.status === "rejected" ? errorText(chapters.reason) : null,
+      scenes: scenes.status === "rejected" ? errorText(scenes.reason) : null,
+      events: timeline.status === "rejected" ? errorText(timeline.reason) : null,
+      planning: planning.status === "rejected" ? errorText(planning.reason) : null,
+    };
+    setData((prev) => ({
+      ...prev,
+      relations: relations.status === "fulfilled" ? relations.value.relations : prev.relations,
+      chapters: chapters.status === "fulfilled" ? chapters.value.chapters : prev.chapters,
+      scenes: scenes.status === "fulfilled" ? scenes.value.scenes : prev.scenes,
+      events: timeline.status === "fulfilled" ? timeline.value.events : prev.events,
+      plotlines: planning.status === "fulfilled" ? planning.value.plotlines : prev.plotlines,
+      outlineNodes: planning.status === "fulfilled" ? planning.value.nodes : prev.outlineNodes,
+    }));
+    setAuxErrors(nextErrors);
   }
 
   useEffect(() => {
@@ -161,7 +217,7 @@ function useArcData(projectId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  return { ...data, loading, loadError, reload: () => load(false) };
+  return { ...data, auxErrors, loading, loadError, reload: () => load(false) };
 }
 
 /** 人物候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
@@ -251,6 +307,52 @@ function useCharacterSearch(projectId: string) {
     state,
     retry: () => setRetryTick((tick) => tick + 1),
   };
+}
+
+/** 同结构草稿是否一致：只用于未保存离开保护，不做字段级 diff 展示。 */
+function sameDraft(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** 当前值不在选项里时补一条只读回显，避免辅助数据失败后下拉显示空白。 */
+function withCurrentOption<T extends string>(
+  options: Array<SelectOption<T>>,
+  value: T | null,
+  label: string | undefined,
+): Array<SelectOption<T>> {
+  if (!value || !label || options.some((option) => option.value === value)) return options;
+  return [{ value, label }, ...options];
+}
+
+function RetryButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className="novel-btn novel-btn-ghost" disabled={disabled} onClick={onClick}>
+      重试
+    </button>
+  );
+}
+
+/** 辅助数据失败的行内说明：语义为 stale-error（保留已加载数据）。 */
+function AuxDegradedNote({
+  label,
+  message,
+  onRetry,
+  stale,
+}: {
+  label: string;
+  message: string;
+  onRetry: () => void;
+  stale: boolean;
+}) {
+  return (
+    <WorkspaceState
+      kind={stale ? "stale-error" : "error"}
+      density="inline"
+      title={`${label}读取失败`}
+      hint={stale ? `${message} 正在显示上次加载的数据。` : message}
+      action={<RetryButton onClick={onRetry} />}
+    />
+  );
 }
 
 function ArcFields({
@@ -382,212 +484,199 @@ function NodeEditor({
   setNodeTarget: (value: "new" | string | null) => void;
   draft: CharacterArcNodeDraft;
   setDraft: (draft: CharacterArcNodeDraft) => void;
-  data: ArcData;
+  data: ArcDataState;
   archived: boolean;
   saving: boolean;
   onSave: () => void;
   onDelete: (node: NovelCharacterArcNode) => void;
 }) {
+  const currentNode =
+    nodeTarget && nodeTarget !== "new" ? nodes.find((node) => node.id === nodeTarget) ?? null : null;
   const chapterOptions = useMemo(
-    () => data.chapters.map((item) => ({ value: item.id, label: item.title })),
-    [data.chapters],
+    () =>
+      withCurrentOption(
+        data.chapters.map((item) => ({ value: item.id, label: item.title })),
+        draft.chapterId,
+        currentNode?.chapterTitle,
+      ),
+    [data.chapters, draft.chapterId, currentNode?.chapterTitle],
   );
   const sceneOptions = useMemo(
     () =>
-      data.scenes.map((item) => ({
-        value: item.id,
-        label: `${item.title}（${
-          data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
-        }）`,
-      })),
-    [data.scenes, data.chapters],
+      withCurrentOption(
+        data.scenes.map((item) => ({
+          value: item.id,
+          label: `${item.title}（${
+            data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
+          }）`,
+        })),
+        draft.sceneId,
+        currentNode?.sceneTitle,
+      ),
+    [data.scenes, data.chapters, draft.sceneId, currentNode?.sceneTitle],
   );
   const eventOptions = useMemo(
-    () => data.events.map((item) => ({ value: item.id, label: item.title })),
-    [data.events],
+    () =>
+      withCurrentOption(
+        data.events.map((item) => ({ value: item.id, label: item.title })),
+        draft.timelineEventId,
+        currentNode?.timelineEventTitle,
+      ),
+    [data.events, draft.timelineEventId, currentNode?.timelineEventTitle],
   );
   const outlineOptions = useMemo(
-    () => data.outlineNodes.map((item) => ({ value: item.id, label: item.title })),
-    [data.outlineNodes],
+    () =>
+      withCurrentOption(
+        data.outlineNodes.map((item) => ({ value: item.id, label: item.title })),
+        draft.outlineNodeId,
+        currentNode?.outlineNodeTitle,
+      ),
+    [data.outlineNodes, draft.outlineNodeId, currentNode?.outlineNodeTitle],
   );
   const errors = validateArcNodeDraft(draft);
+  const chapterBroken = Boolean(data.auxErrors.chapters);
+  const sceneBroken = Boolean(data.auxErrors.scenes);
+  const eventBroken = Boolean(data.auxErrors.events);
+  const planningBroken = Boolean(data.auxErrors.planning);
+  const auxBroken = chapterBroken || sceneBroken || eventBroken || planningBroken;
+  const auxLabel = [
+    chapterBroken ? "章节" : null,
+    sceneBroken ? "场景" : null,
+    eventBroken ? "时间事件" : null,
+    planningBroken ? "大纲" : null,
+  ]
+    .filter(Boolean)
+    .join(" / ");
 
   return (
-    <section className="novel-arc-nodes" aria-label="弧光节点">
+    <section className="novel-arc-node-editor" aria-label="弧光节点">
       <header className="novel-arc-section-head">
         <div>
-          <h3>弧光节点</h3>
+          <h4>{nodeTarget === "new" ? "新增节点" : "编辑节点"}</h4>
           <p className="novel-meta">节点可关联章节/场景/事件/大纲 Beat；目标删除只保留文字。</p>
         </div>
-        <button
-          type="button"
-          className="novel-btn"
-          disabled={archived || saving}
-          onClick={() => {
-            setNodeTarget("new");
-            setDraft(emptyArcNodeDraft(nodes.length));
-          }}
-        >
-          <Plus size={12} /> 新增节点
-        </button>
+        <div className="novel-arc-section-actions">
+          <button
+            type="button"
+            className="novel-btn novel-btn-primary"
+            disabled={archived || saving}
+            onClick={onSave}
+          >
+            {saving ? "保存中…" : "保存节点"}
+          </button>
+          <button type="button" className="novel-btn" disabled={saving} onClick={() => setNodeTarget(null)}>
+            收起
+          </button>
+        </div>
       </header>
-      {nodes.length === 0 ? (
-        <p className="novel-muted">这条弧光还没有节点。先记录起点或第一个转折。</p>
-      ) : (
-        <ul className="novel-arc-node-rows">
-          {nodes.map((node) => (
-            <li key={node.id}>
-              <button
-                type="button"
-                className={`novel-arc-node-row${nodeTarget === node.id ? " is-selected" : ""}`}
-                aria-label={`弧光节点 ${node.title}`}
-                onClick={() => {
-                  setNodeTarget(node.id);
-                  setDraft(arcNodeDraftFrom(node));
-                }}
-              >
-                <span className="novel-arc-node-kind">{ARC_NODE_KIND_LABELS[node.nodeKind]}</span>
-                <span>
-                  <strong>{node.title}</strong>
-                  <span className="novel-meta">
-                    {[
-                      node.chapterTitle,
-                      node.sceneTitle,
-                      node.timelineEventTitle,
-                      node.outlineNodeTitle,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "未关联位置"}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                className="novel-icon-btn"
-                aria-label={`删除弧光节点 ${node.title}`}
-                data-tip="删除节点"
-                disabled={archived || saving}
-                onClick={() => onDelete(node)}
-              >
-                <Trash2 size={12} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {nodeTarget && (
-        <div className="novel-arc-node-editor">
-          <FormSection title={nodeTarget === "new" ? "新增节点" : "编辑节点"}>
-            <Field label="节点标题" htmlFor="arc-node-title">
-              <input
-                id="arc-node-title"
-                className="novel-input"
-                value={draft.title}
-                disabled={archived || saving}
-                aria-invalid={Boolean(errors.nodeTitle)}
-                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-              />
-              {errors.nodeTitle && <span className="novel-field-error">{errors.nodeTitle}</span>}
-            </Field>
-            <div className="novel-field-grid">
-              <Field label="节点类型">
-                <Select
-                  ariaLabel="节点类型"
-                  value={draft.nodeKind}
-                  options={NODE_KIND_OPTIONS}
-                  disabled={archived || saving}
-                  onChange={(nodeKind) => setDraft({ ...draft, nodeKind })}
-                />
-              </Field>
-              <Field label="节点顺序" htmlFor="arc-node-sort">
-                <input
-                  id="arc-node-sort"
-                  type="number"
-                  min={0}
-                  className="novel-input"
-                  value={draft.sortOrder}
-                  disabled={archived || saving}
-                  onChange={(event) => setDraft({ ...draft, sortOrder: Number(event.target.value) })}
-                />
-              </Field>
-              <Field label="章节">
-                <Select
-                  ariaLabel="节点关联章节"
-                  value={draft.chapterId}
-                  options={chapterOptions}
-                  placeholder="不关联章节"
-                  disabled={archived || saving}
-                  onChange={(chapterId) => setDraft({ ...draft, chapterId: chapterId || null })}
-                />
-              </Field>
-              <Field label="场景">
-                <Select
-                  ariaLabel="节点关联场景"
-                  value={draft.sceneId}
-                  options={sceneOptions}
-                  placeholder="不关联场景"
-                  disabled={archived || saving}
-                  onChange={(sceneId) => setDraft({ ...draft, sceneId: sceneId || null })}
-                />
-              </Field>
-              <Field label="时间事件">
-                <Select
-                  ariaLabel="节点关联时间事件"
-                  value={draft.timelineEventId}
-                  options={eventOptions}
-                  placeholder="不关联事件"
-                  disabled={archived || saving}
-                  onChange={(timelineEventId) =>
-                    setDraft({ ...draft, timelineEventId: timelineEventId || null })
-                  }
-                />
-              </Field>
-              <Field label="大纲节点">
-                <Select
-                  ariaLabel="节点关联大纲"
-                  value={draft.outlineNodeId}
-                  options={outlineOptions}
-                  placeholder="不关联大纲"
-                  disabled={archived || saving}
-                  onChange={(outlineNodeId) =>
-                    setDraft({ ...draft, outlineNodeId: outlineNodeId || null })
-                  }
-                />
-              </Field>
-            </div>
-            <Field label="节点说明" htmlFor="arc-node-desc">
-              <textarea
-                id="arc-node-desc"
-                className="novel-textarea"
-                rows={2}
-                value={draft.description}
-                disabled={archived || saving}
-                onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-              />
-            </Field>
-            <div className="novel-form-actions">
-              <button
-                type="button"
-                className="novel-btn novel-btn-primary"
-                disabled={archived || saving}
-                onClick={onSave}
-              >
-                {saving ? "保存中…" : "保存节点"}
-              </button>
-              <button
-                type="button"
-                className="novel-btn"
-                disabled={saving}
-                onClick={() => setNodeTarget(null)}
-              >
-                收起
-              </button>
-            </div>
-          </FormSection>
+      {auxBroken && (
+        <div className="novel-arc-aux-note" role="status">
+          <span>{`${auxLabel} 列表读取失败，对应选择器暂时只能回显已保存项。`}</span>
+          <RetryButton onClick={() => void data.reload()} />
         </div>
       )}
-      <p className="novel-meta">当前弧光：{selectedArc.title}</p>
+      <FormSection title="节点信息">
+        <Field label="节点标题" htmlFor="arc-node-title">
+          <input
+            id="arc-node-title"
+            className="novel-input"
+            value={draft.title}
+            disabled={archived || saving}
+            aria-invalid={Boolean(errors.nodeTitle)}
+            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+          />
+          {errors.nodeTitle && <span className="novel-field-error">{errors.nodeTitle}</span>}
+        </Field>
+        <div className="novel-field-grid">
+          <Field label="节点类型">
+            <Select
+              ariaLabel="节点类型"
+              value={draft.nodeKind}
+              options={NODE_KIND_OPTIONS}
+              disabled={archived || saving}
+              onChange={(nodeKind) => setDraft({ ...draft, nodeKind })}
+            />
+          </Field>
+          <Field label="节点顺序" htmlFor="arc-node-sort">
+            <input
+              id="arc-node-sort"
+              type="number"
+              min={0}
+              className="novel-input"
+              value={draft.sortOrder}
+              disabled={archived || saving}
+              onChange={(event) => setDraft({ ...draft, sortOrder: Number(event.target.value) })}
+            />
+          </Field>
+          <Field label="章节" hint={chapterBroken ? "章节列表读取失败，暂不能重新选择。" : undefined}>
+            <Select
+              ariaLabel="节点关联章节"
+              value={draft.chapterId}
+              options={chapterOptions}
+              placeholder="不关联章节"
+              disabled={archived || saving || chapterBroken}
+              onChange={(chapterId) => setDraft({ ...draft, chapterId: chapterId || null })}
+            />
+          </Field>
+          <Field label="场景" hint={sceneBroken ? "场景列表读取失败，暂不能重新选择。" : undefined}>
+            <Select
+              ariaLabel="节点关联场景"
+              value={draft.sceneId}
+              options={sceneOptions}
+              placeholder="不关联场景"
+              disabled={archived || saving || sceneBroken}
+              onChange={(sceneId) => setDraft({ ...draft, sceneId: sceneId || null })}
+            />
+          </Field>
+          <Field label="时间事件" hint={eventBroken ? "时间事件读取失败，暂不能重新选择。" : undefined}>
+            <Select
+              ariaLabel="节点关联时间事件"
+              value={draft.timelineEventId}
+              options={eventOptions}
+              placeholder="不关联事件"
+              disabled={archived || saving || eventBroken}
+              onChange={(timelineEventId) =>
+                setDraft({ ...draft, timelineEventId: timelineEventId || null })
+              }
+            />
+          </Field>
+          <Field label="大纲节点" hint={planningBroken ? "故事企划读取失败，暂不能重新选择。" : undefined}>
+            <Select
+              ariaLabel="节点关联大纲"
+              value={draft.outlineNodeId}
+              options={outlineOptions}
+              placeholder="不关联大纲"
+              disabled={archived || saving || planningBroken}
+              onChange={(outlineNodeId) =>
+                setDraft({ ...draft, outlineNodeId: outlineNodeId || null })
+              }
+            />
+          </Field>
+        </div>
+        <Field label="节点说明" htmlFor="arc-node-desc">
+          <textarea
+            id="arc-node-desc"
+            className="novel-textarea"
+            rows={2}
+            value={draft.description}
+            disabled={archived || saving}
+            onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+          />
+        </Field>
+        <div className="novel-form-actions">
+          <button
+            type="button"
+            className="novel-btn novel-btn-danger"
+            disabled={archived || saving || nodeTarget === "new"}
+            onClick={() => {
+              if (currentNode) onDelete(currentNode);
+            }}
+          >
+            删除节点
+          </button>
+          <span className="novel-meta">当前弧光：{selectedArc.title}</span>
+        </div>
+      </FormSection>
     </section>
   );
 }
@@ -631,25 +720,28 @@ function ArcList({
   const searching = search.keyword.trim().length > 0;
 
   return (
-    <section className="novel-arc-list" aria-label="人物弧光列表">
-      <header className="novel-arc-list-head">
-        <div>
-          <h2>人物弧光</h2>
-          <p className="novel-meta">一个人物可以有多条并行或互斥的成长轨迹。</p>
-        </div>
+    <WorkspacePanel
+      className="novel-arc-list-panel"
+      title="人物弧光"
+      subtitle="一个人物可以有多条并行或互斥的成长轨迹。"
+      actions={
         <button
           type="button"
           className="novel-btn novel-btn-primary"
           disabled={archived || busy || !characterId}
+          data-tip={!characterId ? "先在下方搜索并选择人物" : undefined}
           onClick={onCreate}
         >
           <Plus size={13} /> 新建弧光
         </button>
-      </header>
+      }
+      testId="arc-list-panel"
+    >
       <Field label="选择人物">
         <div className="novel-thread-search">
           <Search size={13} />
           <input
+            id="arc-character-search"
             type="search"
             className="novel-input"
             value={search.keyword}
@@ -659,7 +751,9 @@ function ArcList({
             onChange={(event) => search.onKeywordChange(event.target.value)}
           />
         </div>
-        {search.state.status === "loading" && <p className="novel-muted">正在搜索…</p>}
+        {search.state.status === "loading" && (
+          <WorkspaceState kind="loading" density="inline" title="正在搜索人物…" />
+        )}
         {search.state.status === "error" && (
           <LoadError message={`搜索失败：${search.state.error ?? "未知错误"}`} onRetry={search.onRetry} />
         )}
@@ -681,7 +775,27 @@ function ArcList({
           </ul>
         )}
         {search.state.status === "ready" && search.state.items.length === 0 && !search.state.error && (
-          <p className="novel-muted">{searching ? "没有匹配的人物。" : "暂无人物；先到「人物」模块创建。"}</p>
+          <WorkspaceState
+            kind="no-results"
+            density="inline"
+            title="没有匹配的人物。"
+            hint={
+              searching
+                ? `没有找到与「${search.keyword.trim()}」匹配的人物；可更换关键词，或到「人物」模块创建。`
+                : "先到「人物」模块创建人物。"
+            }
+            action={
+              searching ? (
+                <button
+                  type="button"
+                  className="novel-btn novel-btn-ghost"
+                  onClick={() => search.onKeywordChange("")}
+                >
+                  清除搜索
+                </button>
+              ) : undefined
+            }
+          />
         )}
         {search.state.status === "ready" && search.state.items.length > 0 && (
           <p className="novel-meta">
@@ -689,24 +803,26 @@ function ArcList({
           </p>
         )}
         {search.state.truncated && (
-          <p className="novel-meta">
-            仅显示匹配前 {CHARACTER_CANDIDATE_LIMIT} 条，请继续输入关键词。
-          </p>
+          <p className="novel-meta">仅显示匹配前 {CHARACTER_CANDIDATE_LIMIT} 条，请继续输入关键词。</p>
         )}
       </Field>
       {arcs.length === 0 ? (
         <EmptyState
-          title="该人物还没有弧光"
-          hint="弧光记录「从什么信念走到什么状态」，不是人物小传的复制。"
+          size="sm"
+          framed
+          title={characterId ? "该人物还没有弧光" : "还没有选中人物"}
+          hint={characterId ? "在右侧创建第一条，记录从初始信念到终局状态的变化。" : "先搜索并选择人物。"}
           action={
-            <button
-              type="button"
-              className="novel-btn novel-btn-primary"
-              disabled={archived || busy || !characterId}
-              onClick={onCreate}
-            >
-              创建第一条弧光
-            </button>
+            characterId ? (
+              <button
+                type="button"
+                className="novel-btn novel-btn-primary"
+                disabled={archived || busy}
+                onClick={onCreate}
+              >
+                为该人物创建弧光
+              </button>
+            ) : undefined
           }
         />
       ) : (
@@ -741,109 +857,151 @@ function ArcList({
           ))}
         </ul>
       )}
-    </section>
+    </WorkspacePanel>
   );
 }
 
-function ArcDetail({
-  selected,
-  creating,
-  character,
-  draft,
-  setDraft,
-  archived,
-  saving,
-  saveError,
-  onSave,
-  onDelete,
+/** 成长轨迹主体：成长阶段（起点 / 转折 / 终点）+ 关键事件时间线。 */
+function ArcJourneyBody({
+  arc,
   nodes,
-  nodeTarget,
-  setNodeTarget,
-  nodeDraft,
-  setNodeDraft,
-  data,
-  onSaveNode,
+  archived,
+  onAddNode,
+  onSelectNode,
   onDeleteNode,
 }: {
-  selected: NovelCharacterArc | null;
-  creating: boolean;
-  character: { id: string; name: string } | null;
-  draft: CharacterArcDraft;
-  setDraft: (draft: CharacterArcDraft) => void;
-  archived: boolean;
-  saving: boolean;
-  saveError: string | null;
-  onSave: () => void;
-  onDelete: () => void;
+  arc: NovelCharacterArc;
   nodes: NovelCharacterArcNode[];
-  nodeTarget: "new" | string | null;
-  setNodeTarget: (value: "new" | string | null) => void;
-  nodeDraft: CharacterArcNodeDraft;
-  setNodeDraft: (draft: CharacterArcNodeDraft) => void;
-  data: ArcData;
-  onSaveNode: () => void;
+  archived: boolean;
+  onAddNode: () => void;
+  onSelectNode: (node: NovelCharacterArcNode) => void;
   onDeleteNode: (node: NovelCharacterArcNode) => void;
 }) {
-  const errors = validateArcDraft(draft);
+  const linkedChapters = useMemo(
+    () => new Set(nodes.map((node) => node.chapterId).filter((id): id is string => Boolean(id))).size,
+    [nodes],
+  );
+
   return (
-    <aside className="novel-arc-detail" aria-label="人物弧光详情">
-      <header className="novel-arc-detail-head">
-        <div>
-          <p className="novel-meta">{creating ? "新建人物弧光" : "人物弧光详情"}</p>
-          <h2>{creating ? "未命名弧光" : selected?.title ?? "选择一条弧光"}</h2>
-          {character && <p className="novel-meta">人物：{character.name}</p>}
-        </div>
+    <>
+      <p className="novel-arc-premise">{arc.premise.trim() || "未填写弧光概述。"}</p>
+
+      <section className="novel-arc-rail" aria-label="成长阶段">
+        <article className="novel-arc-rail-step">
+          <span className="novel-arc-rail-label">起点 · 初始信念</span>
+          <strong>{arc.initialBelief.trim() || "未填写"}</strong>
+          <span className="novel-meta">初始目标：{arc.initialGoal.trim() || "未填写"}</span>
+        </article>
+        <article className="novel-arc-rail-step">
+          <span className="novel-arc-rail-label">转折 · 内在缺陷 / 关键挑战</span>
+          <strong>{arc.innerFlaw.trim() || "未填写内在缺陷"}</strong>
+          <span className="novel-meta">{arc.keyChallenge.trim() || "未填写关键挑战"}</span>
+        </article>
+        <article className="novel-arc-rail-step">
+          <span className="novel-arc-rail-label">终点 · 终局状态</span>
+          <strong>{arc.finalState.trim() || "未填写"}</strong>
+          <span className="novel-meta">状态变化：{ARC_STATUS_LABELS[arc.status]}</span>
+        </article>
+      </section>
+
+      <header className="novel-arc-timeline-head">
+        <h4>关键事件</h4>
+        <span className="novel-meta">
+          {nodes.length} 个节点 · 关联 {linkedChapters} 章
+        </span>
       </header>
-      {saveError && (
-        <div className="novel-banner novel-banner-error" role="alert">
-          {saveError}
-        </div>
-      )}
-      <FormSection title="变化轨迹">
-        <ArcFields
-          draft={draft}
-          setDraft={setDraft}
-          archived={archived}
-          saving={saving}
-          errors={errors}
-        />
-        <div className="novel-form-actions">
-          <button
-            type="button"
-            className="novel-btn novel-btn-primary"
-            disabled={archived || saving || !draft.characterId}
-            onClick={onSave}
-          >
-            {saving ? "保存中…" : creating ? "创建弧光" : "保存弧光"}
-          </button>
-          {!creating && selected && (
-            <button
-              type="button"
-              className="novel-btn novel-btn-danger"
-              disabled={archived || saving}
-              onClick={onDelete}
-            >
-              删除弧光
+
+      {nodes.length === 0 ? (
+        <WorkspaceState
+          kind="no-data"
+          title="这条弧光还没有节点"
+          hint="节点记录起点、转折、危机、抉择与收束，可关联章节、场景、时间事件与大纲 Beat。"
+          action={
+            <button type="button" className="novel-btn" disabled={archived} onClick={onAddNode}>
+              新增第一个节点
             </button>
-          )}
-        </div>
-      </FormSection>
-      {selected && (
-        <NodeEditor
-          selectedArc={selected}
-          nodes={nodes}
-          nodeTarget={nodeTarget}
-          setNodeTarget={setNodeTarget}
-          draft={nodeDraft}
-          setDraft={setNodeDraft}
-          data={data}
-          archived={archived}
-          saving={saving}
-          onSave={onSaveNode}
-          onDelete={onDeleteNode}
+          }
         />
+      ) : (
+        <ol className="novel-arc-timeline" aria-label="弧光关键事件时间线">
+          {nodes.map((node, index) => {
+            const refs = [
+              node.chapterTitle ? `章节 · ${node.chapterTitle}` : null,
+              node.sceneTitle ? `场景 · ${node.sceneTitle}` : null,
+              node.timelineEventTitle ? `事件 · ${node.timelineEventTitle}` : null,
+              node.outlineNodeTitle ? `大纲 · ${node.outlineNodeTitle}` : null,
+            ].filter((item): item is string => Boolean(item));
+            return (
+              <li className="novel-arc-timeline-item" key={node.id}>
+                <span className="novel-arc-timeline-marker" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <div className="novel-arc-timeline-card">
+                  <div className="novel-arc-timeline-top">
+                    <button
+                      type="button"
+                      className="novel-arc-timeline-title"
+                      aria-label={`编辑弧光节点 ${node.title}`}
+                      onClick={() => onSelectNode(node)}
+                    >
+                      {node.title}
+                    </button>
+                    <span className="novel-arc-node-kind">{ARC_NODE_KIND_LABELS[node.nodeKind]}</span>
+                    <button
+                      type="button"
+                      className="novel-icon-btn"
+                      aria-label={`删除弧光节点 ${node.title}`}
+                      data-tip="删除节点"
+                      disabled={archived}
+                      onClick={() => onDeleteNode(node)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                  {node.description.trim() && (
+                    <p className="novel-arc-timeline-desc">{node.description}</p>
+                  )}
+                  <div className="novel-arc-timeline-refs">
+                    {refs.length > 0 ? (
+                      refs.map((ref) => (
+                        <span className="novel-arc-timeline-ref" key={ref}>
+                          {ref}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="novel-meta">未关联位置</span>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       )}
-    </aside>
+    </>
+  );
+}
+
+/** 整页级空态：无人物弧光 / 未选人物 / 选中人物无弧光。 */
+function ArcMainEmpty({
+  title,
+  hint,
+  action,
+  secondaryAction,
+}: {
+  title: string;
+  hint: ReactNode;
+  action?: ReactNode;
+  secondaryAction?: ReactNode;
+}) {
+  return (
+    <WorkspacePanel
+      className="novel-arc-journey-panel"
+      title="成长轨迹"
+      subtitle="弧光按成长阶段与关键事件展开。"
+    >
+      <EmptyState size="lg" title={title} hint={hint} action={action} secondaryAction={secondaryAction} />
+    </WorkspacePanel>
   );
 }
 
@@ -912,25 +1070,60 @@ function RelationStagePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, stages, creating]);
 
+  const chapterBroken = Boolean(data.auxErrors.chapters);
+  const sceneBroken = Boolean(data.auxErrors.scenes);
+  const eventBroken = Boolean(data.auxErrors.events);
   const chapterOptions = useMemo(
-    () => data.chapters.map((item) => ({ value: item.id, label: item.title })),
-    [data.chapters],
+    () =>
+      withCurrentOption(
+        data.chapters.map((item) => ({ value: item.id, label: item.title })),
+        draft.chapterId,
+        selected?.chapterTitle,
+      ),
+    [data.chapters, draft.chapterId, selected?.chapterTitle],
   );
   const sceneOptions = useMemo(
     () =>
-      data.scenes.map((item) => ({
-        value: item.id,
-        label: `${item.title}（${
-          data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
-        }）`,
-      })),
-    [data.scenes, data.chapters],
+      withCurrentOption(
+        data.scenes.map((item) => ({
+          value: item.id,
+          label: `${item.title}（${
+            data.chapters.find((chapter) => chapter.id === item.chapterId)?.title ?? "未归章"
+          }）`,
+        })),
+        draft.sceneId,
+        selected?.sceneTitle,
+      ),
+    [data.scenes, data.chapters, draft.sceneId, selected?.sceneTitle],
   );
-  const eventOptions = useMemo(
-    () => data.events.map((item) => ({ value: item.id, label: item.title })),
-    [data.events],
+  const startEventOptions = useMemo(
+    () =>
+      withCurrentOption(
+        data.events.map((item) => ({ value: item.id, label: item.title })),
+        draft.startEventId,
+        selected?.startEventTitle,
+      ),
+    [data.events, draft.startEventId, selected?.startEventTitle],
+  );
+  const endEventOptions = useMemo(
+    () =>
+      withCurrentOption(
+        data.events.map((item) => ({ value: item.id, label: item.title })),
+        draft.endEventId,
+        selected?.endEventTitle,
+      ),
+    [data.events, draft.endEventId, selected?.endEventTitle],
   );
   const errors = validateStageDraft(draft);
+  const relationsBroken = Boolean(data.auxErrors.relations);
+  const auxBroken = chapterBroken || sceneBroken || eventBroken;
+  const auxLabel = [
+    chapterBroken ? "章节" : null,
+    sceneBroken ? "场景" : null,
+    eventBroken ? "时间事件" : null,
+  ]
+    .filter(Boolean)
+    .join(" / ");
 
   async function saveStage() {
     if (!relation) return;
@@ -978,11 +1171,21 @@ function RelationStagePanel({
           {saveError}
         </div>
       )}
-      {data.relations.length === 0 ? (
-        <EmptyState
-          title="还没有人物关系"
-          hint="关系阶段基于关系主表；先到「人物」模块建立至少一条人物关系。"
+      {relationsBroken && (
+        <AuxDegradedNote
+          label="人物关系"
+          message={data.auxErrors.relations ?? ""}
+          stale={data.relations.length > 0}
+          onRetry={() => void data.reload()}
         />
+      )}
+      {data.relations.length === 0 ? (
+        relationsBroken ? null : (
+          <EmptyState
+            title="还没有人物关系"
+            hint="关系阶段基于关系主表；先到「人物」模块建立至少一条人物关系。"
+          />
+        )
       ) : (
         <div className="novel-stage-layout">
           <section className="novel-stage-list" aria-label="关系阶段列表">
@@ -1071,6 +1274,12 @@ function RelationStagePanel({
                 </div>
               </header>
               <FormSection title="阶段定义">
+                {auxBroken && (
+                  <div className="novel-arc-aux-note" role="status">
+                    <span>{`${auxLabel} 列表读取失败，对应选择器暂时只能回显已保存项。`}</span>
+                    <RetryButton onClick={() => void data.reload()} />
+                  </div>
+                )}
                 <Field label="阶段名称" htmlFor="stage-label">
                   <input
                     id="stage-label"
@@ -1122,9 +1331,7 @@ function RelationStagePanel({
                       className="novel-input"
                       value={draft.effectiveTo}
                       disabled={archived || saving}
-                      onChange={(event) =>
-                        setDraft({ ...draft, effectiveTo: event.target.value })
-                      }
+                      onChange={(event) => setDraft({ ...draft, effectiveTo: event.target.value })}
                     />
                   </Field>
                 </div>
@@ -1138,9 +1345,7 @@ function RelationStagePanel({
                     rows={2}
                     value={draft.changeReason}
                     disabled={archived || saving}
-                    onChange={(event) =>
-                      setDraft({ ...draft, changeReason: event.target.value })
-                    }
+                    onChange={(event) => setDraft({ ...draft, changeReason: event.target.value })}
                   />
                 </Field>
                 <label className="novel-check">
@@ -1148,52 +1353,50 @@ function RelationStagePanel({
                     type="checkbox"
                     checked={draft.isCurrent}
                     disabled={archived || saving}
-                    onChange={(event) =>
-                      setDraft({ ...draft, isCurrent: event.target.checked })
-                    }
+                    onChange={(event) => setDraft({ ...draft, isCurrent: event.target.checked })}
                   />
                   设为当前阶段（同一关系只保留一个当前阶段）
                 </label>
                 <div className="novel-field-grid">
-                  <Field label="关联章节">
+                  <Field label="关联章节" hint={chapterBroken ? "章节列表读取失败，暂不能重新选择。" : undefined}>
                     <Select
                       ariaLabel="阶段关联章节"
                       value={draft.chapterId}
                       options={chapterOptions}
                       placeholder="不关联章节"
-                      disabled={archived || saving}
+                      disabled={archived || saving || chapterBroken}
                       onChange={(chapterId) => setDraft({ ...draft, chapterId: chapterId || null })}
                     />
                   </Field>
-                  <Field label="关联场景">
+                  <Field label="关联场景" hint={sceneBroken ? "场景列表读取失败，暂不能重新选择。" : undefined}>
                     <Select
                       ariaLabel="阶段关联场景"
                       value={draft.sceneId}
                       options={sceneOptions}
                       placeholder="不关联场景"
-                      disabled={archived || saving}
+                      disabled={archived || saving || sceneBroken}
                       onChange={(sceneId) => setDraft({ ...draft, sceneId: sceneId || null })}
                     />
                   </Field>
-                  <Field label="起始事件">
+                  <Field label="起始事件" hint={eventBroken ? "时间事件读取失败，暂不能重新选择。" : undefined}>
                     <Select
                       ariaLabel="阶段起始事件"
                       value={draft.startEventId}
-                      options={eventOptions}
+                      options={startEventOptions}
                       placeholder="不关联起始事件"
-                      disabled={archived || saving}
+                      disabled={archived || saving || eventBroken}
                       onChange={(startEventId) =>
                         setDraft({ ...draft, startEventId: startEventId || null })
                       }
                     />
                   </Field>
-                  <Field label="结束事件">
+                  <Field label="结束事件" hint={eventBroken ? "时间事件读取失败，暂不能重新选择。" : undefined}>
                     <Select
                       ariaLabel="阶段结束事件"
                       value={draft.endEventId}
-                      options={eventOptions}
+                      options={endEventOptions}
                       placeholder="不关联结束事件"
-                      disabled={archived || saving}
+                      disabled={archived || saving || eventBroken}
                       onChange={(endEventId) =>
                         setDraft({ ...draft, endEventId: endEventId || null })
                       }
@@ -1242,16 +1445,19 @@ function RelationStagePanel({
   );
 }
 
-export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+export function CharacterArcPanel({ projectId, archived, onNotice, switchModule }: CreativeModuleProps) {
   const data = useArcData(projectId);
   const characterSearch = useCharacterSearch(projectId);
   const [tab, setTab] = useState<"arcs" | "stages">("arcs");
   const [characterId, setCharacterId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<CharacterArcDraft>(() => emptyArcDraft(""));
+  const [baseline, setBaseline] = useState<CharacterArcDraft>(() => emptyArcDraft(""));
   const [nodeTarget, setNodeTarget] = useState<"new" | string | null>(null);
   const [nodeDraft, setNodeDraft] = useState<CharacterArcNodeDraft>(() => emptyArcNodeDraft());
+  const [nodeBaseline, setNodeBaseline] = useState<CharacterArcNodeDraft>(() => emptyArcNodeDraft());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArcTarget, setDeleteArcTarget] = useState<NovelCharacterArc | null>(null);
@@ -1298,37 +1504,115 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
   );
 
   useEffect(() => {
-    if (creating) return;
+    if (creating || editing) return;
     // 新建/保存后 selectedId 已指向后端返回的新对象，但 reload 尚未完成；
     // 此时旧数组里找不到它，不能立刻回退到第一条，否则新对象永远选不中。
     if (selectedId && !selected) return;
     const first = characterArcs[0] ?? null;
-    if (selected) {
-      setDraft(arcDraftFrom(selected));
-      return;
-    }
-    if (first) {
-      setSelectedId(first.id);
-      setDraft(arcDraftFrom(first));
-      return;
-    }
-    setDraft(emptyArcDraft(characterId));
+    const next = selected
+      ? arcDraftFrom(selected)
+      : first
+        ? arcDraftFrom(first)
+        : emptyArcDraft(characterId);
+    if (!selected && first) setSelectedId(first.id);
+    setDraft(next);
+    setBaseline(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, characterArcs, characterId, creating]);
+  }, [selectedId, characterArcs, characterId, creating, editing]);
+
+  // 节点编辑只跟随「当前弧光」变化：辅助数据刷新、人物状态同步等重渲染
+  // 不得关闭正在填写的节点表单。
+  useEffect(() => {
+    setNodeTarget(null);
+    setNodeDraft(emptyArcNodeDraft());
+    setNodeBaseline(emptyArcNodeDraft());
+  }, [resolvedSelectedId]);
 
   function startCreate() {
+    const targetCharacterId = resolvedCharacterId;
+    if (!targetCharacterId) return;
+    const next = emptyArcDraft(targetCharacterId, characterArcs.length);
     setCreating(true);
+    setEditing(true);
     setSelectedId(null);
     setNodeTarget(null);
-    setDraft(emptyArcDraft(characterId, characterArcs.length));
+    setDraft(next);
+    setBaseline(next);
+    setSaveError(null);
   }
 
   function selectArc(arc: NovelCharacterArc) {
+    const next = arcDraftFrom(arc);
     setCreating(false);
+    setEditing(false);
     setSelectedId(arc.id);
-    setDraft(arcDraftFrom(arc));
+    setDraft(next);
+    setBaseline(next);
     setNodeTarget(null);
+    setNodeDraft(emptyArcNodeDraft());
+    setNodeBaseline(emptyArcNodeDraft());
+    setSaveError(null);
   }
+
+  function startEdit() {
+    if (!resolvedSelected) return;
+    const next = arcDraftFrom(resolvedSelected);
+    setCreating(false);
+    setEditing(true);
+    setDraft(next);
+    setBaseline(next);
+    setSaveError(null);
+  }
+
+  function cancelEdit() {
+    setDraft(baseline);
+    setSaveError(null);
+    setEditing(false);
+    if (creating) {
+      setCreating(false);
+      setSelectedId(null);
+    }
+  }
+
+  function startAddNode() {
+    if (!resolvedSelected) return;
+    const next = emptyArcNodeDraft(nodes.length);
+    setNodeTarget("new");
+    setNodeDraft(next);
+    setNodeBaseline(next);
+  }
+
+  function openNode(node: NovelCharacterArcNode) {
+    const next = arcNodeDraftFrom(node);
+    setNodeTarget(node.id);
+    setNodeDraft(next);
+    setNodeBaseline(next);
+  }
+
+  /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
+  const arcDirty = editing && !sameDraft(draft, baseline);
+  const nodeDirty = nodeTarget !== null && !sameDraft(nodeDraft, nodeBaseline);
+
+  /**
+   * 用户明确放弃未保存修改：恢复基线草稿并退出编辑/节点编辑；
+   * 新建态直接丢弃，由自动选中逻辑回到首条弧光或空态。
+   * 由 `useModuleGuard` 在模块/项目切换确认后调用。
+   */
+  function discardEdits() {
+    setDraft(baseline);
+    setNodeDraft(nodeBaseline);
+    setNodeTarget(null);
+    setEditing(false);
+    setCreating(false);
+    setSaveError(null);
+  }
+
+  useModuleGuard({
+    id: `novel-character-arcs:${projectId}`,
+    label: creating ? "新建人物弧光" : nodeTarget ? "编辑弧光节点" : "编辑人物弧光",
+    dirty: arcDirty || nodeDirty,
+    discard: discardEdits,
+  });
 
   async function saveArc() {
     setSaving(true);
@@ -1339,9 +1623,13 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
         draft,
         creating ? null : selectedId,
       );
+      const next = arcDraftFrom(saved);
       onNotice("ok", creating ? `已创建弧光「${saved.title}」` : `已保存弧光「${saved.title}」`);
       setCreating(false);
+      setEditing(false);
       setSelectedId(saved.id);
+      setDraft(next);
+      setBaseline(next);
       await data.reload();
     } catch (error) {
       setSaveError(errorText(error));
@@ -1362,6 +1650,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
       if (selectedId === target.id) {
         setSelectedId(null);
         setCreating(false);
+        setEditing(false);
       }
       await data.reload();
     } catch (error) {
@@ -1372,18 +1661,20 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
   }
 
   async function saveNode() {
-    if (!selected) return;
+    if (!resolvedSelected) return;
     setSaving(true);
     setSaveError(null);
     try {
       await novelCharacterArcNodeSave(
         projectId,
-        selected.id,
+        resolvedSelected.id,
         nodeDraft,
         nodeTarget === "new" ? null : nodeTarget,
       );
       onNotice("ok", nodeTarget === "new" ? "已新增弧光节点" : "已保存弧光节点");
       setNodeTarget(null);
+      setNodeDraft(emptyArcNodeDraft());
+      setNodeBaseline(emptyArcNodeDraft());
       await data.reload();
     } catch (error) {
       setSaveError(errorText(error));
@@ -1410,6 +1701,8 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
     }
   }
 
+  const characterSelected = Boolean(resolvedCharacterId);
+
   return (
     <div className="novel-planning-root novel-arc-root">
       {archived && (
@@ -1417,9 +1710,20 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
           项目已归档，人物弧光与关系阶段只读；恢复为进行中后才能新增、编辑或删除。
         </div>
       )}
-      {data.loadError && <LoadError message={data.loadError} onRetry={() => void data.reload()} />}
-      {data.loading && <p className="novel-muted">加载人物弧光与关系阶段…</p>}
-      {!data.loading && !data.loadError && (
+      {data.loading ? (
+        <WorkspaceState
+          kind="loading"
+          title="正在加载人物弧光…"
+          hint="读取弧光快照，并并行加载人物关系、章节、场景、时间线与故事企划。"
+        />
+      ) : data.loadError ? (
+        <WorkspaceState
+          kind="error"
+          title="人物弧光读取失败"
+          hint={`${data.loadError} 弧光快照是页面核心数据；失败时不展示空态或创建入口。`}
+          action={<RetryButton onClick={() => void data.reload()} />}
+        />
+      ) : (
         <>
           <div className="novel-planning-tabs" role="tablist" aria-label="弧光与关系阶段">
             {[
@@ -1439,12 +1743,13 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
             ))}
           </div>
           {tab === "arcs" ? (
-            <div className="novel-arc-layout">
+            <div className="novel-arc-workbench">
               <ArcList
                 characterId={resolvedCharacterId}
                 onCharacterChange={(id) => {
                   setCharacterId(id);
                   setCreating(false);
+                  setEditing(false);
                   setSelectedId(null);
                   setNodeTarget(null);
                 }}
@@ -1456,41 +1761,154 @@ export function CharacterArcPanel({ projectId, archived, onNotice }: CreativeMod
                   onRetry: characterSearch.retry,
                 }}
                 arcs={characterArcs}
-                selectedId={selectedId}
+                selectedId={resolvedSelectedId}
                 onSelect={selectArc}
                 onCreate={startCreate}
                 onDelete={setDeleteArcTarget}
                 archived={archived}
                 busy={saving}
               />
-              {(resolvedSelected || creating) && (
-                <ArcDetail
-                  selected={resolvedSelected}
-                  creating={creating}
-                  character={character}
-                  draft={draft}
-                  setDraft={setDraft}
-                  archived={archived}
-                  saving={saving}
-                  saveError={saveError}
-                  onSave={() => void saveArc()}
-                  onDelete={() => {
-                    if (resolvedSelected) setDeleteArcTarget(resolvedSelected);
-                  }}
-                  nodes={nodes}
-                  nodeTarget={nodeTarget}
-                  setNodeTarget={setNodeTarget}
-                  nodeDraft={nodeDraft}
-                  setNodeDraft={setNodeDraft}
-                  data={data}
-                  onSaveNode={() => void saveNode()}
-                  onDeleteNode={setDeleteNodeTarget}
+              {creating || editing ? (
+                <WorkspacePanel
+                  className="novel-arc-journey-panel"
+                  title={creating ? "新建人物弧光" : "编辑弧光设定"}
+                  subtitle={character ? `人物：${character.name}` : "先在左侧选择人物"}
+                  actions={
+                    <button type="button" className="novel-btn novel-btn-ghost" onClick={cancelEdit}>
+                      取消
+                    </button>
+                  }
+                  testId="arc-editor-panel"
+                >
+                  {saveError && (
+                    <div className="novel-banner novel-banner-error" role="alert">
+                      {saveError}
+                    </div>
+                  )}
+                  <FormSection title="变化轨迹">
+                    <ArcFields
+                      draft={draft}
+                      setDraft={setDraft}
+                      archived={archived}
+                      saving={saving}
+                      errors={validateArcDraft(draft)}
+                    />
+                    <div className="novel-form-actions">
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-primary"
+                        disabled={archived || saving || !draft.characterId}
+                        onClick={() => void saveArc()}
+                      >
+                        {saving ? "保存中…" : creating ? "创建弧光" : "保存弧光"}
+                      </button>
+                      {!creating && resolvedSelected && (
+                        <button
+                          type="button"
+                          className="novel-btn novel-btn-danger"
+                          disabled={archived || saving}
+                          onClick={() => setDeleteArcTarget(resolvedSelected)}
+                        >
+                          删除弧光
+                        </button>
+                      )}
+                    </div>
+                  </FormSection>
+                </WorkspacePanel>
+              ) : !characterSelected ? (
+                <ArcMainEmpty
+                  title="还没有人物弧光"
+                  hint="先在左侧搜索并选择人物，或到「人物」模块创建人物后再记录弧光。"
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn novel-btn-primary"
+                      onClick={() => void switchModule("characters")}
+                    >
+                      打开人物档案
+                    </button>
+                  }
+                  secondaryAction={
+                    <button
+                      type="button"
+                      className="novel-btn novel-btn-ghost"
+                      onClick={() => document.getElementById("arc-character-search")?.focus()}
+                    >
+                      去左侧搜索人物
+                    </button>
+                  }
                 />
-              )}
-              {!resolvedSelected && !creating && characterArcs.length > 0 && (
-                <aside className="novel-arc-detail novel-timeline-placeholder">
-                  <p className="novel-muted">从左侧选择一条弧光查看轨迹与节点。</p>
-                </aside>
+              ) : !resolvedSelected ? (
+                <ArcMainEmpty
+                  title={`「${character?.name ?? "该人物"}」还没有人物弧光`}
+                  hint="弧光记录人物从初始信念到终局状态的变化；一个人物可以有多条并行或互斥的轨迹。"
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn novel-btn-primary"
+                      disabled={archived || saving}
+                      onClick={startCreate}
+                    >
+                      新建弧光
+                    </button>
+                  }
+                />
+              ) : (
+                <WorkspacePanel
+                  className="novel-arc-journey-panel"
+                  title={resolvedSelected.title}
+                  subtitle={`人物：${resolvedSelected.characterName} · ${ARC_STATUS_LABELS[resolvedSelected.status]}`}
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-ghost"
+                        disabled={archived}
+                        onClick={startEdit}
+                      >
+                        编辑设定
+                      </button>
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-primary"
+                        disabled={archived}
+                        onClick={startAddNode}
+                      >
+                        <Plus size={13} /> 新增节点
+                      </button>
+                    </>
+                  }
+                  testId="arc-journey-panel"
+                >
+                  {saveError && (
+                    <div className="novel-banner novel-banner-error" role="alert">
+                      {saveError}
+                    </div>
+                  )}
+                  <ArcJourneyBody
+                    arc={resolvedSelected}
+                    nodes={nodes}
+                    archived={archived}
+                    onAddNode={startAddNode}
+                    onSelectNode={openNode}
+                    onDeleteNode={setDeleteNodeTarget}
+                  />
+                  {nodeTarget && (
+                    <NodeEditor
+                      selectedArc={resolvedSelected}
+                      nodes={nodes}
+                      nodeTarget={nodeTarget}
+                      setNodeTarget={setNodeTarget}
+                      draft={nodeDraft}
+                      setDraft={setNodeDraft}
+                      data={data}
+                      archived={archived}
+                      saving={saving}
+                      onSave={() => void saveNode()}
+                      onDelete={setDeleteNodeTarget}
+                    />
+                  )}
+                </WorkspacePanel>
               )}
             </div>
           ) : (
