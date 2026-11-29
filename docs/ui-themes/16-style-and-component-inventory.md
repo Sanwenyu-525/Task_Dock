@@ -74,11 +74,11 @@ base → theme → ui → menu → flat → tokens → components →（未分�
 
 ## 4. 组件库层次（按公开出口统计）
 
-`src/components/ui/` 共 **30 个源码模块**（含 `index.ts`），其中 **24 个组件模块、26 个组件名**；`ui/index.ts` 公开 **22 个组件 + 5 个 Hook + 1 个纯函数**，另有 37 个类型导出。**[源码]**
+`src/components/ui/` 共 **33 个源码模块**（含 `index.ts`；27 个 `.tsx` + 6 个 `.ts`），共 **29 个组件名**（25 个公开 + 4 个内部）；`ui/index.ts` 公开 **25 个组件 + 5 个 Hook + 1 个纯函数**（31 个值导出），另有 **43 个类型导出**。**[源码]**
 
 | 层次 | 内容 | 是否经 `ui/index.ts` |
 |---|---|---|
-| 基元（公开） | Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch / Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / CollapsibleSection / AgentIcon / PointerClickIcon | ✓ |
+| 基元（公开） | Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch / Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / WorkspacePanel / CollapsibleSection / PageHeader / DataCard / AgentIcon / PointerClickIcon | ✓ |
 | 基元（内部/历史） | AppIcon、CalendarGrid、PointerMenu、TooltipLayer | ✗，按路径引入 |
 | Hook / 纯函数 | `useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup`；`radioTabIndex` | ✓ |
 | 未进 barrel 的模块级导出 | `positioning.ts` 全部类型与函数、`overlay.ts` 的 `scrollIntoViewIfNeeded` / `focusableWithin` / `findOverlayPortal`、`sectionNavKeyboard.ts` | ✗，模块内部契约 |
@@ -161,3 +161,4 @@ flowchart LR
 ## 10. 变更记录
 
 - 2026-11-29：建立本文；按当前源码重新统计 30 个 ui 模块 / 26 个组件名 / 22 个公开组件 + 5 Hook + 1 纯函数，六入口矩阵与 17–21 阅读顺序；登记 context-menu / tab-hint 两入口未加载 tokens/ui 的现状。
+- 2026-11-29（统计复核）：以 `ui/index.ts` 的 AST 重新统计为 33 个模块 / 29 个组件名 / 25 个公开组件 + 5 Hook + 1 纯函数 / 43 个类型导出；公开基元表补 `WorkspacePanel`、`PageHeader`、`DataCard`。上一版把 `SectionTabs`/`SectionNavigation` 等已导出组件漏计，旧数 22 作废。**[源码]**

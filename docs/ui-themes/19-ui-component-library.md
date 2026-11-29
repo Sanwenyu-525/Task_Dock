@@ -66,6 +66,9 @@ flowchart TD
 | | `EmptyState` | ✓ | `EmptyStateProps` | 页面级空态，见 §3.D |
 | | `WorkspaceState` | ✓ | `WorkspaceStateProps` + `WorkspaceStateKind` | 状态分类 + 行内密度，见 §3.D |
 | | `CollapsibleSection` | ✓ | `CollapsibleSectionProps` | — |
+| 页面结构 | `PageHeader` | ✓ | `PageHeaderProps` | 页面唯一主标题 + 主/次操作 |
+| | `WorkspacePanel` | ✓ | `WorkspacePanelProps` + `WorkspacePanelState` | 业务页面面板壳：标题/工具栏/三态 |
+| | `DataCard` | ✓ | `DataCardProps` + `DataCardTone` | 指标卡，见 §3.D |
 | 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | — |
 | | `PointerClickIcon` | ✓ | `PointerClickIconProps` | 仅导航注册表使用 |
 | | `AppIcon` | ✗ | `AppIconProps` | 按路径引入 |
@@ -77,10 +80,10 @@ flowchart TD
 
 | 口径 | 数量 | 明细 |
 |---|---|---|
-| 值导出（可运行时引用） | **28** | 22 个 React 组件 + 5 个 Hook + 1 个纯函数 |
-| 类型导出 | **37** | 各组件 `XxxProps`、枚举/联合类型与 Hook 类型 |
-| 源码模块 | **30** | 含 `index.ts`；其中 24 个组件模块（`Dialog.tsx` 含 2 个、`Toggle.tsx` 含 2 个） |
-| React 组件名 | **26** | 公开 22 + 内部 4（`AppIcon` / `CalendarGrid` / `PointerMenu` / `TooltipLayer`） |
+| 值导出（可运行时引用） | **31** | 25 个 React 组件 + 5 个 Hook + 1 个纯函数 |
+| 类型导出 | **43** | 各组件 `XxxProps`、枚举/联合类型与 Hook 类型 |
+| 源码模块 | **33** | 含 `index.ts`；27 个 `.tsx`，其中 23 个公开组件模块（`Dialog.tsx` 含 2 个、`Toggle.tsx` 含 2 个）、4 个未进统一出口 |
+| React 组件名 | **29** | 公开 25 + 内部 4（`AppIcon` / `CalendarGrid` / `PointerMenu` / `TooltipLayer`） |
 | Hook | **5** | `useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup` |
 | 纯函数 | **1（公开）** | `radioTabIndex`；`positioning.ts`、`sectionNavKeyboard.ts` 的函数只在模块内导出，属内部契约 |
 | 历史实现未进统一出口 | **4 个组件 + 3 个模块级工具** | 组件见上行；`positioning.ts`、`overlay.ts` 的 `scrollIntoViewIfNeeded` / `focusableWithin` / `findOverlayPortal`、`sectionNavKeyboard.ts` 按路径引入 |
@@ -263,6 +266,13 @@ flowchart TD
 - 持久化约定：组件不写 localStorage；跨会话记忆由调用方用 `src/lib/collapsibleState.ts`，键用稳定英文 ID。
 - 适用：设置分组、低频大区块渐进披露。不适用：单条列表项内联展开。
 
+#### PageHeader / WorkspacePanel / DataCard
+- 路径/导出：`src/components/ui/PageHeader.tsx`、`WorkspacePanel.tsx`、`DataCard.tsx` · 均 index ✓
+- `PageHeader`：页面唯一主标题区。Props：`title`、`subtitle`、`context`（面包屑/计数）、`primary`（最多一个主操作）、`secondary`、`titleAs`（默认 `h2`）、`className`、`testId`。使用：2 个业务文件（不含测试）。页面不得再自绘标题层级。
+- `WorkspacePanel`：业务页面面板壳（标题栏 + 工具栏 + 可滚动内容区 + `loading|error|empty` 三态）。Props：`title`、`subtitle`、`actions`、`toolbar`、`children`、`state`、`stateContent`、`titleAs`（默认 `h3`）、`className`、`bodyClassName`、`testId`。不持有业务状态、不调 IPC；三态文案由调用方经 `stateContent` 传入（推荐 `WorkspaceState`/`EmptyState`）。使用：8 个业务文件。与 `PanelKit`（胶囊窗口专用）分工，不复用其 `cap-*` 结构。
+- `DataCard`：单个指标卡（标题 + 数值 + 口径说明 + 可选下钻）。Props：`label`、`value`（缺省渲染 `—`）、`description`、`tone`、`action`、`loading`、`loadingLabel`、`className`、`testId`。使用：4 个业务文件。指标卡只表达单值，不要塞多列明细。
+- 测试：`PageHeader.test.tsx` / `WorkspacePanel.test.tsx` / `DataCard.test.tsx`。**[源码][测试]**
+
 ### E. 图标
 
 | 组件 | 路径/导出 | Props | 约束 |
@@ -337,7 +347,7 @@ flowchart TD
 
 ### 5.2 Props 类型
 
-1. 公共组件必须导出 `XxxProps`（22 个公开组件的 Props 类型均已从 `ui/index.ts` 导出，`EmptyStateProps` 亦在其中）；调用方只依赖统一出口。
+1. 公共组件必须导出 `XxxProps`（25 个公开组件的 Props 类型均已从 `ui/index.ts` 导出，`EmptyStateProps` 亦在其中）；调用方只依赖统一出口。
 2. 泛型组件（`Select<T>` / `Combobox<T>` / `SectionTabs<T>`）必须把 `T extends string` 传给 item 类型与回调。
 3. 新增 prop 必须有默认值并保持旧调用行为；破坏性改名走「旧 prop 标记 `@deprecated` + 新 prop 双写一个版本」再删除（示例：`matchWidth` → `widthMode`）。
 4. 不允许把业务状态枚举塞进基元 Props（如 `tone` 只能取五种语义 tone，业务状态映射在业务层）。
@@ -401,3 +411,4 @@ flowchart TD
 - 2026-11-28：建立本文；核实 22 个组件文件 / 20 个统一导出 + 5 个 Hook、Props 实际字段、使用热度、4 类重复/遗留实现与 6 个测试缺口；登记 4 处旧文档与源码差异。
 - 2026-11-28（后续）：补导出 `EmptyStateProps`，§2 矩阵与 §5.2 同步。
 - 2026-11-29（第二轮复核）：按当前源码新增 `WorkspaceState`（11 状态、真实 Props、ARIA、共置 CSS、6 个业务文件）与 `SplitButton`（真实 Props、变体/尺寸、`DropdownMenu` 依赖、2 个业务文件）条目；修正 `EmptyState` 真实 Props 并删除「`EmptyStateProps` 未导出」；以 `ui/index.ts` 为唯一出口重统计为 28 个值导出（22 组件 + 5 Hook + 1 纯函数）/ 37 个类型 / 30 个模块 / 26 个组件名；测试清单更新为 23 个文件并移除 EmptyState 缺口；使用热度与重复实现按当日源码重算（原生 `<select>` 1 处、自建 `role=menu` 3 处/3 文件）。
+- 2026-11-29（统计复核 + 补漏）：AST 复核为 31 个值导出（25 组件 + 5 Hook + 1 纯函数）/ 43 个类型 / 33 个模块 / 29 个组件名；补 `PageHeader`、`WorkspacePanel`、`DataCard` 的矩阵行与明细（旧版矩阵漏记，导致 22/37 的旧计数偏低）。上一轮数字作废。

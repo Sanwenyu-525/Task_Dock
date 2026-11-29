@@ -1,6 +1,6 @@
 # Task Dock 组件库可视化与管理系统
 
-> 文档状态：Proposed
+> 文档状态：Proposed（产品边界仍待确认；已按下方实施进展落地 P1）
 > 文档类型：Feature Dossier
 > 责任模块：Component Library
 > 维护角色：UI Platform / Component Library Maintainer
@@ -8,8 +8,8 @@
 > 最后源码核对：2026-11-29
 > 核对基准：`main` / HEAD `87d70fe` + 当前工作树（工作树存在其他未提交改动）
 > 适用范围：Desktop / Shared / Agent（Agent 接入属于后续阶段）
-> 实现状态：planned
-> 验收结论：NOT_ASSESSED
+> 实现状态：partial（P1 完整、P2 部分、P3 只读 Token、P4/P5 未开始）
+> 验收结论：CONDITIONAL PASS（定向自动化通过；未做 Release 与全量视觉走查）
 
 ## 1. 文档定位
 
@@ -75,7 +75,21 @@
 
 实现状态、测试覆盖、实际执行和验收结论必须分别记录。仅有源码或文档不等于测试通过。
 
-## 6. 文档索引登记
+## 6. 实施进展（2026-11-29）
+
+| 阶段 | 状态 | 已落地内容 | 证据 |
+|---|---|---|---|
+| P0 技术验证 | 完成 | 解析器选型：TypeScript Compiler API（仅扫描时动态加载），Rust 不引入 swc/oxc；Manifest 构建期生成 | `scripts/component-manifest.mjs`、`src/lib/componentLibrary/componentManifest.test.ts` |
+| P1 内置目录 | 完成 | 独立工作台页、25 个组件真实预览白名单、Props/源码/分类/搜索、设计规范 Token 浏览 | `src/components/component-library/`、`src/lib/componentLibrary/builtinManifest.generated.ts` |
+| P2 项目接入 | 部分 | 目录选择、受限只读扫描、React/TS AST 解析 Props、SQLite 索引与事务提交、全局作用域；项目作用域 UI 未接 | `src-tauri/src/component_library/`、`src/lib/componentLibrary/scanner.ts` |
+| P3 预览与设计系统 | 部分 | 内置组件预览 + Props Playground；Token 只做静态值展示，主题覆盖只标数量 | `ComponentPreview.tsx`、`PropsPlayground.tsx` |
+| P4 使用/依赖分析 | 未开始 | 表结构已建，未写入扫描结果 | 迁移 v117 |
+| P5 Agent 检索 | 未开始 | 无 CLI/MCP 命令 | — |
+
+**未验证项**：Release 构建、全量 `cargo test`、视觉走查（多窗口宽度截图）、真实第三方项目的扫描耗时与内存基线。
+P2 的扫描上限（1200 文件 / 256 KiB 单文件 / 8 MiB 总量 / 深度 12）是先验保护值，尚未用真实项目冻结。
+
+## 7. 文档索引登记
 
 本专题已在仓库 `docs/README.md` 的「模块入口」登记，入口指向本 README。
 
