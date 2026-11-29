@@ -9,6 +9,7 @@ import type { CreativeModuleId, CreativeModuleProps } from "./types";
 import { CREATIVE_MODULE_PENDING_TEXT } from "./types";
 import { resolveCreativeModule } from "./moduleRegistry";
 import { WorkspaceState } from "../../components/ui";
+import ModuleBoundary from "./ModuleBoundary";
 
 export interface CreativeModuleHostProps extends CreativeModuleProps {
   moduleId: CreativeModuleId;
@@ -27,5 +28,9 @@ export default function CreativeModuleHost({ moduleId, kind, ...rest }: Creative
       />
     );
   }
-  return <Component {...rest} kind={kind} />;
+  return (
+    <ModuleBoundary moduleId={moduleId}>
+      <Component {...rest} kind={kind} />
+    </ModuleBoundary>
+  );
 }

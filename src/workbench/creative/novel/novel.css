@@ -1473,7 +1473,9 @@
   gap: 2px;
 }
 
-@media (max-width: 900px) {
+/* 两栏在「内容列」不够宽时回落单列：1920 窗口也可能只有 700px 内容区，
+   视口断点会让两栏硬挤在一起（2026-11-28 UI 治理：统一按容器宽度判断）。 */
+@container ui-page (max-width: 900px) {
   .novel-planning-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1970,7 +1972,7 @@
   font-weight: var(--font-weight-medium, 500);
 }
 
-@media (max-width: 900px) {
+@container ui-page (max-width: 900px) {
   .novel-timeline-layout,
   .novel-scene-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -2489,7 +2491,7 @@
   background: color-mix(in srgb, var(--status-error) 9%, transparent);
 }
 
-@media (max-width: 900px) {
+@container ui-page (max-width: 900px) {
   .novel-arc-layout,
   .novel-stage-layout,
   .novel-thread-layout {
@@ -2962,7 +2964,7 @@
   gap: var(--space-1-5);
 }
 
-@media (max-width: 980px) {
+@container ui-page (max-width: 980px) {
   .novel-revision-grid,
   .novel-review-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -3229,19 +3231,19 @@
   color: var(--danger, #d9480f);
 }
 
-@media (max-width: 980px) {
+@container ui-page (max-width: 980px) {
   .novel-continuity-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 640px) {
+@container ui-page (max-width: 640px) {
   .novel-continuity-run-row .novel-field {
     flex: 1 1 100%;
   }
 }
 
-@media (max-width: 420px) {
+@container ui-page (max-width: 420px) {
   .novel-continuity,
   .novel-continuity-run {
     min-width: 0;

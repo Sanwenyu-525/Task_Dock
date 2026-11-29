@@ -46,6 +46,12 @@
   border-radius: var(--radius-card);
   background: var(--color-bg-surface);
   min-width: 0;
+  /* 2026-11-29：表格列宽与卡片自身宽度相关，不跟页面走。
+     1280 沉浸态内容列 733px、双卡各约 350px，旧规则仍按页面 >900 套五列，
+     表头「任务名称」被挤成竖排、行内容溢出卡片边框（实测 scrollW 358 / clientW 322）。
+     把卡片声明为容器，表格在窄卡里改用两行式布局。 */
+  container-type: inline-size;
+  container-name: ws-task-card;
 }
 
 .ws-task-card-head {
@@ -235,7 +241,7 @@
   margin-top: var(--space-2-5);
 }
 
-@container ui-page (max-width: 900px) {
+@container ws-task-card (max-width: 900px) {
   .ws-task-table-head,
   .ws-task-table-row {
     grid-template-columns: minmax(0, 1fr) 84px 150px 92px;
@@ -246,7 +252,7 @@
   }
 }
 
-@container ui-page (max-width: 700px) {
+@container ws-task-card (max-width: 700px) {
   .ws-task-table-head {
     display: none;
   }
@@ -335,6 +341,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
   align-items: start;
+}
+
+/* 双表并排需要每张卡 ≥ 约 520px 才放得下 4 列表头；
+   内容列不足 980 时改为上下排列，表格回到全宽，避免逐字竖排。 */
+@container ui-page (max-width: 980px) {
+  .ws-links-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ws-task-priority {
