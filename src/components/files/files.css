@@ -1270,6 +1270,11 @@ html[data-theme="light"] .fw-root {
      按钮右侧 16px 纯空白仍是「等同目录空白」的可右键区（用户 2026-11-29 反馈）。
      卡片按钮不受影响，仍贴卡片右上角（right: var(--space-1)）。 */
   right: var(--fw-trail-ghost);
+  /* 列表行内不要白色圆底（2026-11-29 用户反馈）：底色与描边默认透明，图标直接
+     压在行悬停背景上；hover 的红图标/红描边由 `.fw-entry-delete:hover` 保持不变。
+     卡片视图保留浅底（缩略图上无底会看不清）。 */
+  background: transparent;
+  border-color: transparent;
 }
 
 .fw-cell .fw-entry-delete {

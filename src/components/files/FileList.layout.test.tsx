@@ -616,6 +616,14 @@ describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
     // 列表行按钮不贴行右缘：左侧 ~10px 缝隙，右侧 16px 纯空白（卡片仍贴右上角）。
     const rowBtn = ruleBlock(".fw-row .fw-entry-delete {");
     expect(rowBtn).toContain("right: var(--fw-trail-ghost)");
+    // 行内按钮不要白色圆底：默认透明底 + 透明描边，图标直接压在行悬停背景上。
+    expect(rowBtn).toContain("background: transparent");
+    expect(rowBtn).toContain("border-color: transparent");
+    // 悬停在按钮上的红色样式保持不变（图标 + 描边转 error 色，不加底色）。
+    const hoverRule = ruleBlock(".fw-entry-delete:hover {");
+    expect(hoverRule).toContain("color: var(--color-error)");
+    expect(hoverRule).toContain("border-color: var(--color-error)");
+    expect(hoverRule).not.toContain("background");
     expect(ruleBlock(".fw-cell .fw-entry-delete {")).not.toContain("right:");
   });
 });
