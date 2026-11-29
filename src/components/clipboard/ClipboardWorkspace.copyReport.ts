@@ -14,8 +14,14 @@ export type CopyReportToast = (
 /** 复制成功后的 toast：统计/降级项未完成时显示「部分成功」，不冒充完全成功。 */
 export function reportCopy(r: CopyReport, showToast: CopyReportToast) {
   const warn = r.warnings.length > 0 ? `；${r.warnings.join("；")}` : "";
-  // 剪贴板写入成功但统计/降级项未完成时显示「部分成功」，不冒充完全成功
-  const partial = r.warnings.length > 0 || r.stats_recorded === false;
+  // 剪贴板写入成功但统计/降级项/图片未全部复制时显示「部分成功」，不冒充完全成功；
+  // outcome 是后端最终判定，缺省时按 warnings 兼容推断（旧后端无该字段）。
+  const partial =
+    r.outcome === "partial" ||
+    r.warnings.length > 0 ||
+    r.stats_recorded === false ||
+    (r.image_failed ?? 0) > 0 ||
+    (r.degraded_formats?.length ?? 0) > 0;
   showToast(
     `${partial ? "已复制（部分成功）" : "已复制"} ${r.item_count} 项（${r.mode.toUpperCase()}，${formatBytes(r.bytes)}）${warn}`,
     { kind: partial ? "info" : "success" },

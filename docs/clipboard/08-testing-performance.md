@@ -213,6 +213,48 @@ Alpha 一行的含义：单元测试只证明“全透明 PNG 会被改写为不
 **不得**将上述“未验证”改写为“支持”或“部分支持”；粘贴任务的最终文案固定为
 “已发送 N/M 项粘贴动作；目标应用是否接收无法自动验证”。
 
+### 4.1 分组复制专项（2026-11-29 设计阶段）
+
+本轮已执行（不是历史结论）：
+
+- 真实 dev 分组（2 张 `1743×1020` 图片，资产 206,798 / 174,958 字节，明文 PNG）：
+  `cargo test --test probe_group_copy -- --nocapture` 输出
+  `png=Some(206798)`、`png=Some(174958)`、`html imgs=2`、`warnings=[]`、
+  `degraded=[]`，剪贴板读回 `imgs=2`；
+- Word COM 粘贴当前产品载荷：`InlineShapes.Count=3`（2 图 + `<hr/>`），
+  `word/document.xml` 含 2 个 `<w:drawing>` + 1 个 `<w:pict>`，文字顺序正确；
+- 结论：**重构前代码对该组图片本身可写出并粘贴**；“占位符”根因已由实施阶段的
+  合成用例覆盖（见下），不能仅凭 6MB 推断。
+
+实施阶段新增测试（2026-11-29 下午，已执行，命令与退出码见
+`tmp/acceptance/group-copy-paste/implementation.log`）：
+
+- resolver 合成单测（`cargo test --lib clipboard::`，337 passed / 0 failed）：
+  缺资产记录 / 缺资产文件 / PNG 损坏 / 非 PNG 签名 / 伪密文 fail-closed（KEY_UNAVAILABLE
+  或 DECRYPT_FAILED，均不内嵌）/ 单张超预算不读取 / 整组预算超限按顺序标记 /
+  空组 / 超条目上限 / HTML 超限降级带标记 / 混合顺序保持 / 预算常量与设计一致；
+- manual adapter 单测：真实内嵌才计 `image_copied`、占位符不计成功、
+  HTML 写入降级 `degraded=["HTML"]` 且 `outcome=partial`、平台 degraded 标志、
+  全部失败在写剪贴板之前返回 `Err`；
+- `engine::cf_html` 字节切片专项：空 fragment、中文、Emoji、10 万级多字节、
+  双 data URI 大片段，`bytes[start_fragment..end_fragment]` 逐字节断言、
+  头部字段 10 位十进制；
+- 重构后真实分组回归：`cargo test --test probe_group_copy` 通过，
+  `Written{html:Some}`，读回 `imgs=2`；
+- 前端：`npx vitest run src/lib/clipboardUi.test.ts src/lib/clipboardCopySwitch.test.ts`
+  52 passed；`npm run typecheck` 退出码 0。
+
+仍未验证（NOT VERIFIED，不得虚标）：
+
+- Windows 真机矩阵：浏览器富文本、聊天软件、记事本、文件管理器；Word 仅为
+  设计阶段重构前载荷验证，重构后未重测；
+- 自动粘贴真机回归（文字/单图/多图/混合/文件/顺序/取消/续跑/窗口变化/占用/恢复
+  的真机项）；
+- 专项分组「文字 A → 图片 A → 文字 B → 图片 B → URL → 文字 C」的真机双操作验证。
+
+命令与报告格式见
+[group-copy-paste-architecture.md](group-copy-paste-architecture.md) 第十一节。
+
 ## 五、性能实测（release）
 
 环境（结果 JSON 自动记录）：Windows x86_64 · LAPTOP-RTUVXZ-G · 20 逻辑 CPU ·

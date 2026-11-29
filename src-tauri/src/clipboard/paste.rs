@@ -1350,51 +1350,65 @@ impl PasteManager {
 }
 
 pub fn payload_for_item(db: &Db, root: &Path, item: &ClipboardItem) -> AppResult<ClipboardPayload> {
-    match item.kind.as_str() {
-        KIND_IMAGE => {
-            let png = store::image_png(db, root, &item.id)
-                .ok_or_else(|| AppError::NotFound("图片文件缺失".into()))?;
-            Ok(ClipboardPayload::Image {
-                png,
-                rgba: None,
-                width: item.image_width.unwrap_or(0),
-                height: item.image_height.unwrap_or(0),
-            })
-        }
-        KIND_FILES => {
-            let paths: Vec<String> = item
-                .file_paths
-                .iter()
-                .filter(|p| Path::new(p).is_file())
-                .cloned()
+    use super::resolve::{self, ResolvedContent, ResolvePolicy};
+
+    let resolved = resolve::resolve_item(db, root, item, ResolvePolicy::PASTE_ITEM)
+        .map_err(|issue| issue.to_app_error())?;
+    let content = resolved
+        .content
+        .ok_or_else(|| AppError::NotFound("内容为空，无法粘贴".into()))?;
+
+    match content {
+        ResolvedContent::Image {
+            bytes,
+            width,
+            height,
+            ..
+        } => Ok(ClipboardPayload::Image {
+            png: bytes.to_vec(),
+            rgba: None,
+            width,
+            height,
+        }),
+        ResolvedContent::Files { paths, .. } => {
+            let paths: Vec<String> = paths
+                .into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
                 .collect();
             if paths.is_empty() {
                 return Err(AppError::NotFound("原文件已不存在".into()));
             }
             Ok(ClipboardPayload::Files { paths })
         }
-        KIND_HTML => {
-            if item.html.trim().is_empty() {
-                return Err(AppError::NotFound("富文本内容为空".into()));
+        ResolvedContent::Html {
+            html, text, ..
+        } => {
+            if html.trim().is_empty() {
+                // 富文本因单条/整组预算被解析层降级为空 HTML 时，
+                // 自动粘贴仍应按文本兜底，而不是让整项失败。
+                if text.trim().is_empty() {
+                    return Err(AppError::NotFound("富文本内容为空".into()));
+                }
+                return Ok(ClipboardPayload::Text {
+                    text,
+                    html: None,
+                });
             }
-            let text = if item.text.trim().is_empty() {
-                engine::html_to_text(&item.html)
+            let text = if text.trim().is_empty() {
+                engine::html_to_text(&html)
             } else {
-                item.text.clone()
+                text
             };
             Ok(ClipboardPayload::Text {
                 text,
-                html: Some(item.html.clone()),
+                html: Some(html),
             })
         }
-        _ => {
-            if item.text.trim().is_empty() {
+        ResolvedContent::Url { text, .. } | ResolvedContent::Text { text } => {
+            if text.trim().is_empty() {
                 return Err(AppError::NotFound("文本内容为空".into()));
             }
-            Ok(ClipboardPayload::Text {
-                text: item.text.clone(),
-                html: None,
-            })
+            Ok(ClipboardPayload::Text { text, html: None })
         }
     }
 }

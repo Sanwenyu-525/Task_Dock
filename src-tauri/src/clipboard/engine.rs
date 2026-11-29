@@ -401,7 +401,7 @@ pub fn cf_html(fragment: &str) -> String {
     )
 }
 
-fn escape_html(s: &str) -> String {
+pub(crate) fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -600,7 +600,7 @@ fn html_heading_title(html: &str) -> Option<String> {
     None
 }
 
-fn text_to_html(text: &str) -> String {
+pub(crate) fn text_to_html(text: &str) -> String {
     escape_html(text)
         .replace("\r\n", "\n")
         .replace('\n', "<br/>")
@@ -1082,6 +1082,47 @@ mod tests {
         assert_eq!(&doc[sf..ef], frag, "字节偏移必须精确指向片段");
         assert!(get("StartHTML") < sf);
         assert!(get("EndHTML") > ef);
+    }
+
+    /// 设计 11.2：CF_HTML 偏移必须按 UTF-8 字节切片验证，中文/Emoji/多字节/
+    /// 大片段下不能按字符数计算；头部字段固定 10 位十进制。
+    #[test]
+    fn cf_html_offsets_are_byte_exact_for_multibyte_and_edge_fragments() {
+        let cases: Vec<String> = vec![
+            String::new(),
+            "<p>中文</p>".into(),
+            format!("<p>🦀😀 emoji 与 中文混排</p>"),
+            format!("<p>{}</p>", "截".repeat(100_000)),
+            format!(
+                "<img src=\"data:image/png;base64,{}\"><img src=\"data:image/png;base64,{}\">",
+                "A".repeat(1024 * 1024),
+                "B".repeat(1024 * 1024)
+            ),
+        ];
+        for frag in &cases {
+            let doc = cf_html(frag);
+            let bytes = doc.as_bytes();
+            let get = |key: &str| -> usize {
+                let line = doc
+                    .lines()
+                    .find(|l| l.starts_with(key))
+                    .unwrap_or_else(|| panic!("缺少 {key}"));
+                let value = &line[key.len() + 1..];
+                assert_eq!(value.len(), 10, "{key} 必须是 10 位十进制占位");
+                value.parse().unwrap()
+            };
+            let (sh, eh) = (get("StartHTML"), get("EndHTML"));
+            let (sf, ef) = (get("StartFragment"), get("EndFragment"));
+            // 实际字节切片断言（设计 5.4）
+            assert_eq!(&bytes[sf..ef], frag.as_bytes(), "fragment 切片必须逐字节相等");
+            assert!(bytes[sh..].starts_with(b"<html>"), "StartHTML 指向 <html> 首字节");
+            assert!(bytes[..eh].ends_with(b"</html>"), "EndHTML 指向文档末尾之后");
+            assert_eq!(eh, bytes.len(), "EndHTML 之后不应有其他字节");
+            assert_eq!(ef, eh - "<!--EndFragment--></body></html>".len());
+            assert_eq!(sf, sh + "<html><body><!--StartFragment-->".len());
+            // 字符数偏移在这里会切片 panic 或错位：多字节场景必须成立
+            assert!(doc.chars().count() < bytes.len() || frag.is_ascii());
+        }
     }
 
     fn session<'a>(

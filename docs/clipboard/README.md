@@ -72,6 +72,8 @@ Task Dock 的智能剪贴板是**本地优先的历史与复用中枢**：把用
 │  backup_crypto.rs  备份口令 + 一次性恢复密钥（Argon2id + 信封），仅备份流程使用          │
 │  consent.rs        版本化授权记录（状态/范围/来源/升级前偏好），fail-closed             │
 │  acl.rs            剪贴板目录 ACL 收紧（仅当前用户）                                    │
+│  resolve.rs        分组内容统一解析（读取/解密/校验/预算/诊断，复制与自动粘贴共用）        │
+│  manual_copy.rs    复制整组输出适配器（HTML/CF_HTML/CF_UNICODETEXT/报告）                │
 │  agent_bridge.rs   Agent 导出打包与审计                                                 │
 └───────────────────────────────────┬──────────────────────────────────────────────────┘
                                     │ SQLite（WAL / 外键 / busy_timeout）
@@ -290,6 +292,7 @@ delete_items / delete_group / cleanup / clear_history
 | [06-copy-paste-protection.md](06-copy-paste-protection.md) | 现行 | 复制/粘贴/恢复/序列号 |
 | [07-ui-and-integrations.md](07-ui-and-integrations.md) | 现行（2026-11-28 修订） | 三入口、状态、关联、设置页 |
 | [08-testing-performance.md](08-testing-performance.md) | 现行（2026-11-28 修订） | 测试矩阵、命令、证据、性能 |
+| [group-copy-paste-architecture.md](group-copy-paste-architecture.md) | 现行（2026-11-29 设计并同日实施；进度事件与真机矩阵未实施） | 分组复制与整组粘贴的统一解析核心、两个输出适配器、CF_HTML/预算/错误/测试 |
 | [09-implementation-report.md](09-implementation-report.md) | 现行（2026-11-28 修订） | 当前实现与遗留 |
 | [10-remediation-acceptance.md](10-remediation-acceptance.md) | 历史 | P0/P1 整改验收（2026-11 上旬） |
 | [11-final-release-acceptance.md](11-final-release-acceptance.md) | 历史 | 首轮发布验收 |

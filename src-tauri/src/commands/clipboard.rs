@@ -219,12 +219,26 @@ pub fn clipboard_copy_item(
     let payload = crate::clipboard::paste::payload_for_item(&rt.db, &rt.root, &item)?;
     let mode = variant_mode(&payload);
     let bytes = payload_bytes(&payload);
-    let seq = platform::write_payload_notifying(&payload, &rt.self_write)?;
+    let outcome = platform::write_payload_notifying_detailed(&payload, &rt.self_write)?;
+    let (seq, degraded) = match outcome {
+        platform::WriteOutcome::Written { seq, degraded, .. } => (seq, degraded),
+        platform::WriteOutcome::SequenceChanged => {
+            return Err(AppError::Validation("剪贴板状态已变化，写入已取消".into()));
+        }
+        platform::WriteOutcome::Unverifiable => {
+            return Err(AppError::Validation(
+                "无法验证剪贴板当前内容，写入已取消".into(),
+            ));
+        }
+    };
     // 剪贴板写入成功即复制成功。使用次数只是附带统计：统计持久化失败不能把一次
     // 真实成功的复制改判为失败（用户会看到「复制失败」并重复复制）。失败时通过
     // warnings 让前端显示「部分成功」，且不本地累加次数（没落库的次数不能显示）；
     // 绝不为了补偿统计而重复写剪贴板，也不改变列表排序语义。
     let mut warnings = item_copy_warnings(&item);
+    for fmt in &degraded {
+        warnings.push(format!("{fmt} 格式未能写入系统剪贴板"));
+    }
     let stats_recorded = match store::bump_copy(&rt.db, &item_id) {
         Ok(()) => true,
         Err(e) => {
@@ -233,6 +247,10 @@ pub fn clipboard_copy_item(
             false
         }
     };
+    let mut kind_counts = crate::clipboard::GroupKindCounts::default();
+    kind_counts.add(&item.kind);
+    let is_image = item.kind == KIND_IMAGE;
+    let partial = !degraded.is_empty() || !stats_recorded || !warnings.is_empty();
     Ok(CopyReport {
         mode: mode.into(),
         bytes,
@@ -240,6 +258,13 @@ pub fn clipboard_copy_item(
         sequence: seq,
         item_count: 1,
         stats_recorded,
+        outcome: if partial { "partial" } else { "complete" }.into(),
+        kind_counts,
+        image_total: i64::from(is_image),
+        image_copied: i64::from(is_image),
+        image_failed: 0,
+        degraded_formats: degraded,
+        order_preserved: true,
     })
 }
 
@@ -536,47 +561,55 @@ fn load_group_items(rt: &ClipboardRuntime, group_id: &str) -> AppResult<Clipboar
 }
 
 /// 富文本批量复制共享实现（整组与任意多选共用）：
-/// 文字/HTML/链接按传入顺序拼接，图片以 data URI 内嵌（≤6MB）。
-fn copy_rich_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<CopyReport> {
-    let (html, plain, mut warnings) =
-        engine::group_rich_html(items, &|id| store::image_png(&rt.db, &rt.root, id));
-    let payload = ClipboardPayload::Text {
-        text: plain,
-        html: Some(html),
-    };
-    let bytes = payload_bytes(&payload);
-    let seq = platform::write_payload_notifying(&payload, &rt.self_write)?;
-    warnings.push("已写入富文本；目标应用若不支持 HTML 将退回纯文本".into());
-    Ok(CopyReport {
-        mode: "html".into(),
-        bytes,
-        warnings,
-        sequence: seq,
-        item_count: items.len() as i64,
-        // 批量复制不累加单条使用次数，不存在统计失败。
-        stats_recorded: true,
-    })
+/// 统一 resolver 读取/校验/预算，manual_copy 负责 HTML/CF_HTML 输出与报告。
+fn copy_rich_impl(
+    rt: &ClipboardRuntime,
+    group_id: &str,
+    items: &[ClipboardItem],
+) -> AppResult<CopyReport> {
+    crate::clipboard::manual_copy::copy_rich(
+        &rt.db,
+        &rt.root,
+        group_id,
+        items,
+        &rt.self_write,
+    )
 }
 
 /// 文件列表批量复制共享实现：文件条目取原始路径、图片条目取本地缓存原图。
 fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<CopyReport> {
     let mut paths: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
+    let mut kind_counts = crate::clipboard::GroupKindCounts::default();
+    let mut image_total = 0i64;
+    let mut image_copied = 0i64;
+    let mut skipped = false;
     for (idx, item) in items.iter().enumerate() {
+        kind_counts.add(&item.kind);
         match item.kind.as_str() {
             KIND_FILES => {
                 for p in &item.file_paths {
                     if std::path::Path::new(p).is_file() {
                         paths.push(p.clone());
                     } else {
+                        skipped = true;
                         warnings.push(format!("第 {} 项的文件已不存在：{}", idx + 1, p));
                     }
                 }
             }
-            KIND_IMAGE => match store::image_abs_path(&rt.db, &rt.root, &item.id) {
-                Some(p) => paths.push(p.to_string_lossy().into_owned()),
-                None => warnings.push(format!("第 {} 项图片文件缺失，已跳过", idx + 1)),
-            },
+            KIND_IMAGE => {
+                image_total += 1;
+                match store::image_abs_path(&rt.db, &rt.root, &item.id) {
+                    Some(p) => {
+                        paths.push(p.to_string_lossy().into_owned());
+                        image_copied += 1;
+                    }
+                    None => {
+                        skipped = true;
+                        warnings.push(format!("第 {} 项图片文件缺失，已跳过", idx + 1));
+                    }
+                }
+            }
             _ => warnings.push(format!(
                 "第 {} 项不是文件/图片，未包含在文件复制中",
                 idx + 1
@@ -601,6 +634,13 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
         item_count: paths.len() as i64,
         // 批量复制不累加单条使用次数，不存在统计失败。
         stats_recorded: true,
+        outcome: if skipped { "partial" } else { "complete" }.into(),
+        kind_counts,
+        image_total,
+        image_copied,
+        image_failed: image_total - image_copied,
+        degraded_formats: Vec::new(),
+        order_preserved: true,
     })
 }
 
@@ -615,7 +655,7 @@ pub fn clipboard_copy_group_rich(
     if group.items.is_empty() {
         return Err(AppError::Validation("分组为空，无可复制内容".into()));
     }
-    copy_rich_impl(rt, &group.items)
+    copy_rich_impl(rt, &group.id, &group.items)
 }
 
 /// 任意多选批量富文本复制：按选择顺序整合，不创建永久分组。
@@ -629,7 +669,7 @@ pub fn clipboard_copy_items_rich(
     if items.is_empty() {
         return Err(AppError::Validation("所选条目不存在或已删除".into()));
     }
-    copy_rich_impl(rt, &items)
+    copy_rich_impl(rt, "", &items)
 }
 
 /// 整组文件复制：把分组内的文件与图片原图作为文件列表写入剪贴板。

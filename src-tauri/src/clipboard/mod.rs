@@ -19,9 +19,11 @@ pub mod engine;
 pub mod export;
 pub mod export_gate;
 pub mod image;
+pub mod manual_copy;
 pub mod ocr;
 pub mod paste;
 pub mod platform;
+pub mod resolve;
 pub mod secure;
 pub mod secure_migration;
 pub mod store;
@@ -375,6 +377,27 @@ pub struct CopyReport {
     /// 「部分成功」并跳过本地次数累加（没落库的次数不能显示）。批量复制不累加
     /// 单条使用次数，此字段恒为 `true`，仅表示没有统计失败需要报告。
     pub stats_recorded: bool,
+    /// complete | partial；完全失败通过 Err 返回，不出现在 CopyReport。
+    #[serde(default)]
+    pub outcome: String,
+    /// 本次内容类型计数（图片按条目数，不按内嵌成功数）。
+    #[serde(default)]
+    pub kind_counts: GroupKindCounts,
+    /// 图片条目总数。
+    #[serde(default)]
+    pub image_total: i64,
+    /// 真正写入 effective HTML 的图片数；纯文本占位符不计入。
+    #[serde(default)]
+    pub image_copied: i64,
+    /// 未能真实复制的图片数。
+    #[serde(default)]
+    pub image_failed: i64,
+    /// 平台层未能写入的辅助格式名（如 HTML）。
+    #[serde(default)]
+    pub degraded_formats: Vec<String>,
+    /// 组内顺序是否按原始 position 保持。
+    #[serde(default)]
+    pub order_preserved: bool,
 }
 
 /// 剪贴板运行时：持有监听、粘贴管理与共享的自我写入序列号。

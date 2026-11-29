@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RICH_EMBED_BUDGET,
+  RICH_EMBED_SINGLE_IMAGE_BUDGET,
   RICH_HTML_ITEM_LIMIT,
   clipSource,
   copyPreflight,
@@ -147,7 +148,7 @@ describe("copyPreflight", () => {
     expect(p.totalBytes).toBe(12);
   });
 
-  it("图片在 6 MB 内嵌预算内时说明 Base64 体积", () => {
+  it("图片在 12 MB 内嵌预算内时说明 Base64 体积", () => {
     const p = copyPreflight([{ kind: "image", byte_size: 1 * MB }]);
     expect(p.willEmbedAllImages).toBe(true);
     expect(p.estimatedEmbedBytes).toBe(Math.ceil((1 * MB * 4) / 3));
@@ -156,10 +157,20 @@ describe("copyPreflight", () => {
   });
 
   it("图片超过预算时明确降级为占位符并给出替代方案", () => {
-    const p = copyPreflight([{ kind: "image", byte_size: RICH_EMBED_BUDGET }]);
+    const p = copyPreflight([{ kind: "image", byte_size: RICH_EMBED_BUDGET + 1 }]);
     expect(p.willEmbedAllImages).toBe(false);
     expect(p.warnings.join("；")).toContain("占位符");
     expect(p.warnings.join("；")).toContain("逐项粘贴");
+  });
+
+  it("单张图片超过 8 MB 预算时同样提示降级", () => {
+    const p = copyPreflight([
+      { kind: "image", byte_size: RICH_EMBED_SINGLE_IMAGE_BUDGET + 1 },
+      { kind: "image", byte_size: 1 * MB },
+    ]);
+    expect(p.images).toBe(2);
+    expect(p.willEmbedAllImages).toBe(false);
+    expect(p.warnings.join("；")).toContain("单张 8 MB");
   });
 
   it("文件条目区分文件本体与富文本名称清单", () => {

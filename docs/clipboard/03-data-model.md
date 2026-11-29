@@ -48,6 +48,13 @@
 不把二进制写入数据库；根目录位于应用数据目录 `clipboard/` 下，随应用数据迁移。
 路径读取前经过 `safe_rel` 校验（拒绝绝对路径、`..`、非普通组件）。
 
+**分组复制/整组粘贴改造（2026-11-29 设计）不新增表或列。** 统一解析结果
+`ResolvedGroup/ResolvedContent` 是单次调用的运行时结构，图片明文字节只在内存；
+不把临时解密文件路径、Base64 或图片正文写入数据库。`CopyReport` 新增字段属于
+IPC DTO 的 additive 变更，不改变 `clipboard_items`、`clipboard_assets`、
+`clipboard_group_items` 的持久化契约；详见
+[group-copy-paste-architecture.md](group-copy-paste-architecture.md) 第三、十二节。
+
 ### clipboard_groups（分组）
 
 | 列 | 说明 |

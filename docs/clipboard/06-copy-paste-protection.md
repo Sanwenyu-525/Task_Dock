@@ -107,13 +107,31 @@ ACCESS_LOCK
 
 ### 富文本模式 `clipboard_copy_group_rich`
 
+**实施前旧路径（2026-11-29 前，保留作对照）**
+
 - 按组内 `position` 顺序拼接，条目之间 `<hr/>`（纯文本 `---`）。
 - text：转义并保留换行（`<br/>`）；url：`<a href>`；html：使用已清洗片段；
   image：PNG → base64 data URI，总内嵌预算 6 MB。
-- 超出预算或图片文件缺失：写入占位符 `[图片：预览]` 并返回警告，不静默丢失。
-- 同时写 CF_UNICODETEXT + CF_HTML；目标不支持 HTML 时系统/应用会退回纯文本，
-  报告固定提示“已写入富文本；目标应用若不支持 HTML 将退回纯文本”。
-- 明确不声称“目标应用显示为富文本”——这无法自动验证。
+- 超出预算或图片文件缺失：写入占位符 `[图片：预览]` 并返回警告；但命令层
+  仍返回 `mode:"html"`，未消费平台层的 `degraded`，因此可能把部分失败显示为成功。
+- 同时写 CF_UNICODETEXT + CF_HTML；HTML 写失败时只记 `degraded`，命令层此前未上送。
+
+**现行（2026-11-29 实施统一 resolver + manual_copy，设计见 group-copy-paste-architecture.md）**
+
+- 统一 resolver 读取每项；只有真实内嵌的图片计入 `image_copied`，纯文本占位符
+  不计入图片成功。
+- 平台层返回 `effective/degraded`（`write_payload_notifying_detailed`）；`HTML Format`
+  写失败时 `degraded=["HTML"]`，`CopyReport.outcome=partial`，并明确提示“图片未随复制成功”。
+- 图片读取/解密/损坏/超预算产生具体错误码（`IMAGE_ASSET_MISSING` / `IMAGE_KEY_UNAVAILABLE` /
+  `IMAGE_DECRYPT_FAILED` / `IMAGE_CORRUPT` / `IMAGE_TOO_LARGE` / `IMAGE_GROUP_BUDGET_EXCEEDED` 等）
+  与失败数量，不再用一条“超过 6MB 或原文件不可读”的模糊 warning 掩盖。
+- 预算改为 `EMBED_MAX_*` 常量（单张 8 MB / 整组 12 MB 原始字节 / 条目上限 300 /
+  文本 4 MB / HTML 8 MB / CF_HTML 24 MB）；单条 HTML 超限降级为文本并在报告中留痕。
+- 明确不声称“目标应用显示为富文本”——这无法自动验证；只报告系统剪贴板中实际
+  写入的格式和内容。
+- 上述失败路径由合成单测证明（`resolve.rs` / `manual_copy.rs` `#[cfg(test)]`），
+  真机矩阵仍 NOT VERIFIED。
+
 
 ### 文件模式 `clipboard_copy_group_files`
 
@@ -131,8 +149,9 @@ ACCESS_LOCK
 “`store::get_items_by_ids` 按传入 id 顺序”：
 
 - 不创建临时分组，不写入 `clipboard_groups` / `clipboard_group_items`；
-- 富文本：按选择顺序拼接文字与图片，同样受 6 MB 内嵌预算、占位符与固定警告
-  约束；目标不支持 HTML 时回退纯文本的语义与整组一致；
+- 富文本：按选择顺序拼接文字与图片，统一走 resolver 的图片预算与失败分类
+  （现行：`EMBED_MAX_*` 单张 8 MB / 整组 12 MB 原始字节预算，明确报告部分成功）；
+  目标不支持 HTML 时回退纯文本的语义与整组一致；
 - 文件模式：多文件条目现存路径 + 图片缓存路径；文件不存在跳过并警告，
   不把普通文字变成文件；
 - 写入同样走 `write_payload_notifying`（用户主动复制，`Unconditional` + 自写登记），

@@ -193,6 +193,23 @@ export interface CopyReport {
    * 后端旧版本/预览夹具可能缺省该字段，按 `true` 兼容。
    */
   stats_recorded?: boolean;
+  /**
+   * 分组复制补充字段（2026-11-29 additive）：complete | partial。
+   * 旧后端不返回，前端按 warnings/stats_recorded 兼容判定。
+   */
+  outcome?: "complete" | "partial";
+  /** 本次内容类型计数（图片按条目数，不按内嵌成功数）。 */
+  kind_counts?: ClipboardGroupKindCounts;
+  /** 图片条目总数。 */
+  image_total?: number;
+  /** 真实写入富文本 HTML 的图片数；纯文本占位符不计入。 */
+  image_copied?: number;
+  /** 未能真实复制的图片数。 */
+  image_failed?: number;
+  /** 平台层未能写入的辅助格式名（如 HTML）。 */
+  degraded_formats?: string[];
+  /** 组内顺序是否按原始 position 保持。 */
+  order_preserved?: boolean;
 }
 
 export interface DeleteReport {

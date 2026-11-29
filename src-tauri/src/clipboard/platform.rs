@@ -1015,7 +1015,7 @@ pub fn write_payload_notifying(
     payload: &ClipboardPayload,
     self_write: &AtomicU32,
 ) -> AppResult<u32> {
-    match write_guarded_notifying(payload, WriteGuard::Unconditional, self_write)? {
+    match write_payload_notifying_detailed(payload, self_write)? {
         WriteOutcome::Written { seq, .. } => Ok(seq),
         WriteOutcome::SequenceChanged => {
             Err(AppError::Validation("剪贴板状态已变化，写入已取消".into()))
@@ -1024,6 +1024,15 @@ pub fn write_payload_notifying(
             "无法验证剪贴板当前内容，写入已取消".into(),
         )),
     }
+}
+
+/// 复制整组需要读取 `effective/degraded`：HTML 辅助格式失败时不能报告成完整成功。
+/// 旧的 `write_payload_notifying` 保持只返回序列号的签名，避免影响现有调用方。
+pub fn write_payload_notifying_detailed(
+    payload: &ClipboardPayload,
+    self_write: &AtomicU32,
+) -> AppResult<WriteOutcome> {
+    write_guarded_notifying(payload, WriteGuard::Unconditional, self_write)
 }
 
 /// 带守卫写入：守卫判定与写入都在持有进程写锁 + 剪贴板锁期间完成。

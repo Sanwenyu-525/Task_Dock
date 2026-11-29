@@ -320,12 +320,23 @@ portal 到 body，注册弹层栈 modal 层：Escape 只关灯箱，z 序在抽�
 - **减少动态**：`prefers-reduced-motion` 下不播离场、不等时长，业务立即提交并刷新，
   删除结果、筛选与焦点转移保持准确。
 
-### 复制反馈、滚动位置与清空一致性（2026-11-04）
+### 复制反馈、滚动位置与清空一致性（2026-11-04，2026-11-29 补充）
 
-**复制反馈三态**：写入成功才算成功；`CopyReport.warnings` 非空或
-`stats_recorded=false` 时统一显示「已复制（部分成功）」（`info`），只有命令真正
-失败才显示「复制失败」。列表卡片、条目详情、胶囊轻量视图共用同一判定；
-`stats_recorded=false` 不本地累加使用次数。
+**复制反馈三态**：写入成功才算成功；`CopyReport.warnings` 非空、
+`stats_recorded=false`、`degraded_formats` 非空或 `image_failed>0` 时统一显示
+「已复制（部分成功）」（`info`），只有命令真正失败才显示「复制失败」。列表卡片、
+条目详情、胶囊轻量视图共用同一判定；`stats_recorded=false` 不本地累加使用次数。
+
+**分组复制（2026-11-29 设计；后端字段与前端部分成功判定已实施，见下）**：
+结果必须展示总条目、文字/图片/文件数量、图片成功/失败数量、失败原因与降级格式。
+纯文本里的 `[图片：...]` 占位符不得计入图片成功；`HTML Format` 写失败时显示
+「图片未随复制成功」，不得只报「复制成功」。现行 `reportCopy` / `isPartialCopy`
+以 `outcome === "partial"`、`image_failed > 0`、`degraded_formats` 非空作为部分成功
+判定（旧后端缺省字段时回退 warnings 口径）；后端 `CopyReport` 返回的
+`kind_counts/image_copied/image_failed/degraded_formats` 为最终事实源。
+**未实施**：长操作的 preparing/reading_images/building_html/writing_clipboard
+阶段展示与 `clipboard-copy-progress` 事件（设计保留，见
+[group-copy-paste-architecture.md](group-copy-paste-architecture.md) 第九节标注）。
 
 **滚动容器与锚点**：
 

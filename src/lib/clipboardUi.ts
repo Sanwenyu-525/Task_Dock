@@ -431,7 +431,10 @@ export function objectHint(item: {
   return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat;
 }
 
-export const RICH_EMBED_BUDGET = 6 * 1024 * 1024;
+// 与后端 resolve.rs 预算常量对齐（原始 PNG 字节，不含 Base64 膨胀）；
+// 预检只是提示，最终以命令返回的 CopyReport.image_copied/image_failed 为准。
+export const RICH_EMBED_BUDGET = 12 * 1024 * 1024;
+export const RICH_EMBED_SINGLE_IMAGE_BUDGET = 8 * 1024 * 1024;
 export const RICH_HTML_ITEM_LIMIT = 512 * 1024;
 
 export interface CopyPreflight {
@@ -456,6 +459,7 @@ export function copyPreflight(
   let imageBytes = 0;
   let files = 0;
   let oversizedHtml = 0;
+  let oversizedImageItems = 0;
   let totalBytes = 0;
   for (const item of items) {
     const size = Number.isFinite(item.byte_size) ? item.byte_size : 0;
@@ -463,6 +467,7 @@ export function copyPreflight(
     if (item.kind === "image") {
       images += 1;
       imageBytes += size;
+      if (size > RICH_EMBED_SINGLE_IMAGE_BUDGET) oversizedImageItems += 1;
     } else if (item.kind === "files") {
       files += 1;
     } else if (item.kind === "html" && size > RICH_HTML_ITEM_LIMIT) {
@@ -470,16 +475,19 @@ export function copyPreflight(
     }
   }
   const estimatedEmbedBytes = Math.ceil((imageBytes * 4) / 3);
-  const willEmbedAllImages = images === 0 || estimatedEmbedBytes <= RICH_EMBED_BUDGET;
+  // 后端按「单张 8 MB / 整组 12 MB 原始字节」判定，这里只做同口径提示；
+  // 预检猜测不作为最终结论，最终以 CopyReport 为准。
+  const overBudget = imageBytes > RICH_EMBED_BUDGET || oversizedImageItems > 0;
+  const willEmbedAllImages = images === 0 || !overBudget;
   const warnings: string[] = [];
   if (images > 0) {
     if (willEmbedAllImages) {
       warnings.push(
-        `富文本会内嵌 ${images} 张图片，约 ${formatBytes(estimatedEmbedBytes)}（上限 6 MB，含 Base64 膨胀）`,
+        `富文本会内嵌 ${images} 张图片，约 ${formatBytes(estimatedEmbedBytes)}（上限 12 MB，按原始图片字节计）`,
       );
     } else {
       warnings.push(
-        `图片总计 ${formatBytes(imageBytes)}，超过富文本 6 MB 内嵌上限，超出部分会降级为占位符；建议改用逐项粘贴或复制文件`,
+        `图片总计 ${formatBytes(imageBytes)}，超过富文本 12 MB 内嵌上限（单张 8 MB），超出部分会降级为占位符；建议改用逐项粘贴或复制文件`,
       );
     }
     warnings.push("部分编辑器不支持富文本图片，必要时请使用逐项粘贴保留原顺序");

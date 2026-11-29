@@ -368,7 +368,7 @@ worker 线程
 | 摘要/标题 | 只要可读文本：对原文取**净化副本**再提取，script/style 正文不参与命名 | `engine::sanitize_html` → `make_preview` / `make_title` |
 | 去重键 | 对 HTML 取净化视图后哈希，保证升级前后同一条内容仍是同一个键 | `engine::hash_of` |
 | 预览渲染 | **真正的安全边界**：白名单 React 渲染器，不渲染主动内容、不发起任何资源请求 | `HtmlReader.tsx` |
-| 复制 | 单条复制原样还原用户当时复制到的 HTML；多选/整组拼接属于新建文档，仍走净化 | `paste::payload_for_item` / `group_rich_html` |
+| 复制 | 单条复制原样还原用户当时复制到的 HTML；多选/整组拼接属于新建文档，仍走净化 | `paste::payload_for_item` / `manual_copy::copy_rich`（2026-11-29 起现行） |
 
 正则清洗**不再**被当作 HTML 安全边界（它挡不住变形标签，且会删掉 Word/浏览器富文本
 的 `<style>` 块，破坏「复制富文本」的保真度）。预览安全由渲染层白名单保证：
@@ -388,6 +388,27 @@ React 元素，`<a>` 降级为带 `title` 的文本，因此剪贴板 HTML 中�
   恢复、Unverified）完全一致。
 - `clipboard_rename_item`：手动编辑标题；非空 → `title_source='manual'`（≤80 字符），
   空串 → 按现有内容重新生成 `auto`；自动规则与去重不覆盖 manual 标题。
+
+### 分组复制与整组粘贴统一解析（2026-11-29 设计并同日实施，现行）
+
+复制整组与整组自动粘贴的输入相同，但输出流程不同。实施前的旧实现
+（`engine::group_rich_html` 6MB 预算、`payload_for_item` 两套逻辑、
+`write_payload_notifying` 丢弃 `degraded`）已由以下现行架构替换：
+
+**一个统一内容解析核心 + 两个输出适配器（现行）**：
+
+```
+resolve.rs（读取/解密/校验/预算/诊断；EMBED_MAX_* 预算与结构化 ResolveIssue）
+  ├─ manual_copy.rs（HTML/CF_HTML/CF_UNICODETEXT；用户手动 Ctrl+V；消费 effective/degraded）
+  └─ paste.rs（逐项 payload + 目标窗口/队列/Ctrl+V；保留 PasteManager）
+```
+
+`resolve.rs` 不激活窗口、不发按键、不决定最终剪贴板格式；自动粘贴的
+`payload_for_item` 调用 resolver（`ResolvePolicy::PASTE_ITEM`），保留原有状态机、
+取消、续跑、恢复；复制整组经 `manual_copy::copy_rich` 输出并生成含
+`outcome/image_copied/image_failed/degraded_formats` 的 `CopyReport`。
+完整设计、CF_HTML 偏移、预算、错误分类与测试矩阵见
+[group-copy-paste-architecture.md](group-copy-paste-architecture.md)。
 
 ### 逐项粘贴
 
