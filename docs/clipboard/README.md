@@ -29,7 +29,7 @@ Task Dock 的智能剪贴板是**本地优先的历史与复用中枢**：把用
 |---|---|---|
 | 自动采集（文本/链接/HTML/图片/文件） | ✅ 已实现 | Win32 格式监听，`clipboard/platform.rs`；受授权、总开关、暂停、排除名单、敏感过滤约束 |
 | 首次隐私授权（版本化 consent） | ✅ 本轮实现 | `clipboard/consent.rs` + `clipboard_consent_decide`；全新安装默认不采集；旧版本升级需一次确认；图片单独授权 |
-| 去重 / 使用次数 / 收藏 / 置顶 | ✅ | `content_hash` 唯一索引；显式复制不推进 `last_seen_at` |
+| 去重 / 使用次数 / 收藏 / 置顶 | ✅ | `content_hash` 唯一索引；显式复制不推进 `last_seen_at`；收藏/置顶豁免自动清理与主动清空（显式删除不受限） |
 | 智能连续收集（自动分组） | ✅ | 纯函数引擎 `clipboard/engine.rs`，默认 45s 窗口（5–600s 可配） |
 | 手动分组整理（改名/排序/拆分/合并/删除） | ✅ | 删除分组默认保留条目；共享条目按引用保护 |
 | 单项/整组复制、逐项粘贴 | ✅ | 粘贴状态机 `PasteManager`；只对「按键已发送」负责 |
@@ -146,7 +146,8 @@ delete_items / delete_group / cleanup / clear_history
   → remove_files_unreferenced（原图/缩略图）
   → remove_preview_caches（thumbs/<id>-preview-640.png，立即删除并计数）
   → remove_transient_for（OCR/另存留下的明文派生文件）
-  → clear_history 额外 purge_orphan_files + purge_transient_assets
+  → clear_history 只删普通条目（收藏/置顶豁免，报告含 items_retained），
+    额外 purge_orphan_files + purge_transient_assets
   → cleanup_orphan_files 仍作为崩溃兜底（不再依赖 5 分钟定时任务完成正常删除）
 ```
 
@@ -245,7 +246,7 @@ delete_items / delete_group / cleanup / clear_history
 | 分组 | 代表命令 | 说明 |
 |---|---|---|
 | 采集/状态 | `clipboard_status`、`clipboard_consent_decide`、`clipboard_probe`、`clipboard_repair_config` | 状态含 `consent`、`unauthorized`、`captureState` |
-| 历史/分组 | `clipboard_list`、`clipboard_groups`、`clipboard_group_*`、`clipboard_delete_*`、`clipboard_clear_history` | DTO 为 snake_case；删除报告含 `cache_removed/cache_failed` |
+| 历史/分组 | `clipboard_list`、`clipboard_groups`、`clipboard_group_*`、`clipboard_delete_*`、`clipboard_clear_history` | DTO 为 snake_case；删除报告含 `cache_removed/cache_failed`；清空报告含 `items_retained`（additive） |
 | 复制/粘贴 | `clipboard_copy_*`、`clipboard_paste_*` | 粘贴只报告发送事实 |
 | 图片/OCR | `clipboard_preview`、`clipboard_image`、`clipboard_ocr` | `preview` 自动按加密状态决定缓存 |
 | 加密/迁移 | `clipboard_encrypt_history_migrate`、`clipboard_crypto_status`、`clipboard_crypto_self_check`、`clipboard_crypto_ack_no_recovery` | 自检失败拒绝开启 |
@@ -319,5 +320,6 @@ delete_items / delete_group / cleanup / clear_history
 | 2026-11-23 | 项目关联（v17）；Agent 导出确认与审计；标题/来源字段 |
 | 2026-11-26 | 640 预览缓存、OCR 并发配额、粘贴状态机补强、加密历史迁移 |
 | **2026-11-28** | **首次隐私授权（版本化 consent）、加密自检与恢复材料状态、预览缓存加密失败不降级明文、删除立即清理预览缓存、本 README 与全套文档状态统一** |
+| 2026-11-29 | 清空历史豁免收藏/置顶条目（只删普通条目，分组随内容保留，`ClearReport.items_retained` additive；统计新增 `protected_items`）；确认对话框明示保留数；显式删除不受固定限制 |
 
 变更记录只写事实与锚点；验收结论与证据放各轮验收报告，不写入本索引。

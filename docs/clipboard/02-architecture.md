@@ -627,14 +627,16 @@ failed/cancelled/confirmed`，其中 `confirmed` 仅在存在独立接收信号�
 - 保留 `item_id + content_hash` 键与 16 条 LRU 上限；控制面拆成「缓存校正」与「失效代数推进」
   两件事，避免互相绑定：
   - `invalidate_items(&[String])`：移除指定条目并推进 `epoch`（单条删除）；
-  - `clear_cache()` / `Cache::clear()`：清空全部条目并推进 `epoch`（清空历史）；
+  - `clear_cache()` / `Cache::clear()`：清空全部条目并推进 `epoch`（保留的兜底入口；
+    清空历史自 2026-11-29 起改走 `retain_existing`，保留条目识别结果可复用）；
   - `retain_existing(&Db, deleted)`：整组删除 / 过期清理后的校正。`deleted` 为真时**先**推进
     `epoch`，再按「条目仍存在且内容哈希未变」淘汰快照内条目（≤16 条）；`deleted` 为假（没有
     实际删除）不推进代数，避免无谓失效。
 - 接入真实删除路径：
   - `clipboard_delete_items` → 仅 `report.deleted > 0` 时 `invalidate_items(ids)`；
   - `clipboard_delete_group` → `retain_existing(&Db, report.deleted > 0)`；
-  - `clipboard_clear_history` → `clear_cache()`；
+  - `clipboard_clear_history` → `retain_existing(&Db, report.items > 0)`（2026-11-29 起
+    清空豁免收藏/置顶条目，保留条目的识别结果可复用；实际删除时仍先推进代数）；
   - `clipboard_cleanup` 与维护线程 300s 自动过期清理 →
     `retain_existing(&Db, report.items_deleted > 0)`。
 - 迟到任务不回写：识别**开始时（查条目之前）**记录 `epoch`，写回时 `put_if_epoch` 校验；期间
