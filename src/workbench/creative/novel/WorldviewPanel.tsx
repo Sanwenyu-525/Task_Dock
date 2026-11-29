@@ -857,9 +857,15 @@ export function WorldviewPanel({
         })}
       </div>
       )}
+      {/* 统计是局部数据（06.1）：失败用 status 级提示，不升 alert、不影响列表与编辑；
+          首次失败与刷新失败区分（有旧统计 = 更新失败并保留）。 */}
       {!inKindContext && countsError && (
-        <div className="novel-world-counts-error" role="alert">
-          <span>类型统计读取失败：{countsError}</span>
+        <div className="novel-world-counts-error" role="status" aria-live="polite">
+          <span>
+            {kindCounts
+              ? "类型统计更新失败，正在显示上次统计"
+              : "类型统计读取失败，暂未提供"}：{countsError}
+          </span>
           <button type="button" className="novel-btn-ghost" onClick={() => void loadCounts()}>
             重试
           </button>
@@ -918,7 +924,36 @@ export function WorldviewPanel({
             </div>
             )}
 
-            {loadError && <LoadError message={loadError} onRetry={() => void loadEntries()} />}
+            {/* 06.1 状态表：无旧数据的首载失败 = alert + 重试；已有数据的后台刷新
+                = 轻提示（status），旧列表保留、主功能不禁用。 */}
+            {loadError && entries.length === 0 && (
+              <LoadError message={loadError} onRetry={() => void loadEntries()} />
+            )}
+            {loading && entries.length > 0 && (
+              <WorkspaceState
+                kind="refreshing"
+                density="inline"
+                title={`正在更新${ctxNoun}列表…`}
+                hint="已加载的条目保留；更新完成后自动替换。"
+              />
+            )}
+            {loadError !== null && entries.length > 0 && (
+              <WorkspaceState
+                kind="stale-error"
+                density="inline"
+                title={`${ctxNoun}列表更新失败，正在显示上次读取的列表`}
+                hint={loadError}
+                action={
+                  <button
+                    type="button"
+                    className="novel-btn-ghost"
+                    onClick={() => void loadEntries()}
+                  >
+                    重试
+                  </button>
+                }
+              />
+            )}
             {listState === "loading" && <p className="novel-muted">加载中…</p>}
 
             {listState === "ready" && (

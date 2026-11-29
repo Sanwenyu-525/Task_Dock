@@ -431,7 +431,36 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               </button>
             </div>
 
-            {loadError && <LoadError message={loadError} onRetry={() => void loadCurrentCharacters()} />}
+            {/* 06.1 状态表：无旧数据的首载失败 = alert + 重试；已有数据的后台刷新
+                = 轻提示（status），旧列表保留、主功能不禁用。 */}
+            {loadError && characters.length === 0 && (
+              <LoadError message={loadError} onRetry={() => void loadCurrentCharacters()} />
+            )}
+            {loading && characters.length > 0 && (
+              <WorkspaceState
+                kind="refreshing"
+                density="inline"
+                title="正在更新人物列表…"
+                hint="已加载的人物保留；更新完成后自动替换。"
+              />
+            )}
+            {loadError !== null && characters.length > 0 && (
+              <WorkspaceState
+                kind="stale-error"
+                density="inline"
+                title="人物列表更新失败，正在显示上次读取的列表"
+                hint={loadError}
+                action={
+                  <button
+                    type="button"
+                    className="novel-btn-ghost"
+                    onClick={() => void loadCurrentCharacters()}
+                  >
+                    重试
+                  </button>
+                }
+              />
+            )}
             {listState === "loading" && <p className="novel-muted">加载中…</p>}
 
             {listState === "ready" && (

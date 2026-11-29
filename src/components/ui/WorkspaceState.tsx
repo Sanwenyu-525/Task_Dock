@@ -79,6 +79,9 @@ export default function WorkspaceState({
       data-state={kind}
       data-tone={meta.tone}
       role={meta.role}
+      // status 语义显式声明 polite live region（05 §6.1）：刷新/过期提示出现时
+      // 由读屏软件播报，不打断用户；alert 语义自带 assertive，不重复声明。
+      aria-live={meta.role === "status" ? "polite" : undefined}
       aria-busy={meta.busy || undefined}
       data-testid={testId}
     >

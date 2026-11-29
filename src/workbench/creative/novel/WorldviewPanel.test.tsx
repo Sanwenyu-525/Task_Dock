@@ -924,12 +924,30 @@ describe("WorldviewPanel · 类别统计专用请求（P1-4）", () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findByText("艾尔王国");
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("统计失败"));
+    // 统计是局部数据：失败用 status 级提示（05 §6.1），不占用 alert
+    await waitFor(() =>
+      expect(screen.getByText(/类型统计读取失败/).textContent).toContain("统计失败"),
+    );
     expect(screen.queryByText(/共 0 条/)).toBeNull();
 
     const stats = screen.getByRole("group", { name: "世界观类型统计" });
     expect(stats.textContent).not.toMatch(/\b0\b/);
     expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("后台刷新中：旧列表保留并显示轻提示，不闪空态（05 §6.1 #3）", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("艾尔王国");
+
+    // 搜索刷新挂起：旧列表保持可见，侧栏出现 status 级轻提示
+    api.novelWorldviewList.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.change(screen.getByLabelText("搜索设定"), { target: { value: "王国" } });
+    await waitFor(() => {
+      expect(screen.getByText("正在更新设定列表…")).toBeTruthy();
+    });
+    expect(screen.getAllByText("艾尔王国").length).toBeGreaterThan(0);
+    // 刷新中不是失败：不出现 alert
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 });
 

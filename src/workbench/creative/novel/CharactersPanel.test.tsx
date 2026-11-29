@@ -421,15 +421,19 @@ describe("CharactersPanel", () => {
     });
 
     // 搜索让列表失败；关系请求已在途，不应被列表失败取消。
+    // 已有数据时的列表失败 = status 级轻提示（05 §6.1），旧列表保留、不是 alert。
     api.novelCharacterList.mockRejectedValueOnce(new Error("列表异常"));
     fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("列表异常");
+      expect(screen.getByText("人物列表更新失败，正在显示上次读取的列表")).toBeTruthy();
     });
+    expect(screen.getByText("列表异常")).toBeTruthy();
 
     rel.resolve({ relations: [relation] });
     expect(await screen.findByText(/挚友/)).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("列表异常");
+    expect(screen.getByText("人物列表更新失败，正在显示上次读取的列表")).toBeTruthy();
+    // 局部故障不占用 alert（alert 留给无旧数据的首载失败与操作失败）
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 
   it("切换项目后旧请求返回不能污染新项目", async () => {
@@ -465,15 +469,32 @@ describe("CharactersPanel", () => {
       .mockRejectedValueOnce(new Error("搜索失败"))
       .mockResolvedValue({ characters: [charA] });
     fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
+    // 已有数据时搜索失败 = status 级轻提示 + 重试（05 §6.1 #5/#6）
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("搜索失败");
+      expect(screen.getByText("人物列表更新失败，正在显示上次读取的列表")).toBeTruthy();
     });
+    expect(screen.getByText("搜索失败")).toBeTruthy();
 
     screen.getByRole("button", { name: "重试" }).click();
     await waitFor(() => {
       expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
     });
     expect(await screen.findByText("林雷")).toBeTruthy();
+  });
+
+  it("后台刷新中：旧列表保留并显示轻提示，不闪空态（05 §6.1 #3）", async () => {
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    await screen.findByText("林雷");
+
+    // 搜索刷新挂起：旧列表保持可见，工具栏下方出现 status 级轻提示
+    api.novelCharacterList.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.change(screen.getByLabelText("搜索人物"), { target: { value: "林" } });
+    await waitFor(() => {
+      expect(screen.getByText("正在更新人物列表…")).toBeTruthy();
+    });
+    expect(screen.getAllByText("林雷").length).toBeGreaterThan(0);
+    // 刷新中不是失败：不出现 alert
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
   });
 
   it("搜索状态下编辑人物，刷新后仍保留筛选", async () => {
