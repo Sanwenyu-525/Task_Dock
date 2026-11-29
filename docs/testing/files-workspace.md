@@ -1278,3 +1278,19 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   行尾空白带右键仍弹目录空白菜单（新建文件夹/新建文件/粘贴/刷新/显示隐藏文件）。
   截图：`tmp/fw-trail-check/shots/{list-trail,trail-context-menu}.png`（本地临时证据，未入库）。
 - 未覆盖：窄分栏（<560px，类型列隐藏）与暗色主题的实机观感；网格卡片删除按钮未改动。
+
+#### 行尾操作区第二轮修正（2026-11-29，用户反馈：阴影随内容收缩 + 按钮距类型 10px）
+
+- 变更：`.fw-row::before` 右缘改 `var(--fw-trail-ghost)`（16px）——hover/选中/焦点/落点
+  背景只覆盖内容区与删除按钮，行右缘 16px 纯空白不染色；`.fw-row .fw-entry-delete`
+  改 `right: var(--fw-trail-ghost)`（距类型列右缘 10px，右带 44 = 10 + 18 + 16）；
+  新增 `--fw-trail-ghost: var(--space-4)` 作为该纯空白的单一来源。
+- 用例更新：`FileList.layout.test.tsx`（新增 `--fw-trail-ghost`、`::before` inset、
+  行按钮 `right` 断言）；`FileList.marquee.test.tsx`（行背景 inset 契约同步）。
+- 复跑：`npx vitest run src/components/files src/lib/filesWorkspace --maxWorkers=2`
+  → **83 文件 / 962 用例全部通过**（2026-11-29 23:21）。
+- Dev 视检（同 §24 隔离方式，视口 1200×760，合成 hover）实测：
+  `gapTrackToButton` = **10px**（按钮左缘 − 类型轨道右缘）、`gapButtonToRowRight` = **16px**、
+  `::before` 右缩进 = **16px**（与按钮右缘重合，背景不越过该线）、`--fw-trail-ghost` = 16px、
+  表头「类型」未截断。放大截图：`tmp/fw-trail-check/shots/list-trail-zoom.png`。
+- 未覆盖：暗色主题下高亮与纯空白的对比、选中态与 hover 态同屏观感；网格卡片不受影响。
