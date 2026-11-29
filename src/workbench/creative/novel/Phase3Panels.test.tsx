@@ -216,7 +216,9 @@ describe("CharacterArcPanel", () => {
     render(<CharacterArcPanel {...props()} />);
     expect(await screen.findByRole("heading", { name: "从复仇到守城" })).toBeTruthy();
     expect(screen.getByText("第一次放走仇人")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "变化轨迹" })).toBeTruthy();
+    // 2026-11-29 改版：默认是只读「成长轨迹」视图，变化轨迹表单只在「编辑设定」后出现。
+    expect(screen.getByText("起点 · 初始信念")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "关键事件" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "关系阶段" }));
     expect(await screen.findByText("死敌")).toBeTruthy();
@@ -232,7 +234,9 @@ describe("CharacterArcPanel", () => {
     expect(screen.getByRole("button", { name: /删除弧光 从复仇到守城/ }).hasAttribute("disabled")).toBe(
       true,
     );
-    expect(screen.getByRole("button", { name: "保存弧光" }).hasAttribute("disabled")).toBe(true);
+    // 只读视图没有「保存弧光」；归档态连进入编辑/新增节点也必须禁用。
+    expect(screen.getByRole("button", { name: "编辑设定" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: /新增节点/ }).hasAttribute("disabled")).toBe(true);
   });
 });
 
