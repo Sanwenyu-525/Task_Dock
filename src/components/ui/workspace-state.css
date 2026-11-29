@@ -72,7 +72,7 @@
 }
 
 .ws-state[data-tone="error"] .ws-state__title {
-  color: var(--color-danger);
+  color: var(--color-error);
 }
 
 .ws-state[data-tone="warn"] .ws-state__title {

@@ -78,7 +78,7 @@
 }
 
 .section-nav-item:disabled {
-  color: var(--text-disabled);
+  color: var(--color-text-disabled);
   background: transparent;
   cursor: not-allowed;
 }

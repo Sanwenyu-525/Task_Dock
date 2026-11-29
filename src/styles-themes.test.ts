@@ -1211,7 +1211,7 @@ describe("胶囊面板共享输入与添加入口", () => {
     const compactBox = /\.ui-search--compact\s*\{([\s\S]*?)\}/.exec(uiCss);
     expect(compactBox?.[1], "缺少 compact 搜索容器规则").toBeTruthy();
     expect(compactBox![1]).toMatch(/min-height:\s*26px/);
-    expect(compactBox![1]).toMatch(/padding:\s*2px 4px 2px 7px/);
+    expect(compactBox![1]).toMatch(/padding:\s*2px var\(--space-1\) 2px 7px/);
 
     const compactInput = /\.ui-search--compact \.ui-search-input\s*\{([\s\S]*?)\}/.exec(uiCss);
     expect(compactInput?.[1], "缺少 compact 搜索输入字号规则").toBeTruthy();

@@ -143,12 +143,12 @@ describe("任务页卡面归位", () => {
 describe("设置页卡面归位（settings-page.css）", () => {
   it("导航栏与页面卡片面在同文件维护，取值 v1.0 语义", () => {
     const nav = ruleBody(settingsPageCss, ".settings-panel .settings-nav");
-    expect(nav).toContain("padding: 10px");
+    expect(nav).toContain("padding: var(--space-2-5)");
     expect(nav).toContain("border: 1px solid var(--color-border-default)");
     expect(nav).toContain("background: var(--color-bg-surface)");
 
     const body = ruleBody(settingsPageCss, ".settings-panel .settings-page-body");
-    expect(body).toContain("padding: 16px 18px");
+    expect(body).toContain("padding: var(--space-4) 18px");
     expect(body).toContain("background: var(--color-bg-surface)");
   });
 
