@@ -2882,6 +2882,20 @@ mod tests {
     #[test]
     fn bundle_with_stale_clipboard_switches_keeps_local_preference() {
         let (_, source) = make_source_bundle("stale-settings", false);
+        // 全新库默认不采集（clipboard_enabled=false），不能依赖源库默认值伪造「旧备份」；
+        // 显式把设置段改回备份时的开启/未暂停状态并重算完整性。
+        rewrite_bundle(&source.bundle, |values| {
+            for value in values.iter_mut() {
+                if value.get("record").and_then(|r| r.as_str()) == Some("section")
+                    && value.get("table").and_then(|t| t.as_str()) == Some("settings")
+                {
+                    if let Some(settings) = value.get_mut("value").and_then(|v| v.as_object_mut()) {
+                        settings.insert("clipboard_enabled".into(), json!(true));
+                        settings.insert("clipboard_paused".into(), json!(false));
+                    }
+                }
+            }
+        });
         // 先确认这份备份确实带着会「打开记录」的旧开关值，否则本用例是空转。
         let bundle_settings = bundle_lines(&source.bundle)
             .iter()
