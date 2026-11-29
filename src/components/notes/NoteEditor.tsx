@@ -4,13 +4,16 @@
 //! 本组件只负责展示与触发，不直接调用 IPC。
 //! 所有可见文案走 `notes.*` 词条，数字与时间用本地化格式化，不硬编码中文。
 
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   AlertCircle,
   Check,
+  Eye,
+  FileText,
   Link2,
   Loader2,
   Monitor,
+  Pencil,
   Pin,
   RefreshCw,
   Save,
@@ -23,7 +26,12 @@ import { useLocale } from "../../hooks/useLocale";
 import { formatLocalizedNumber, formatLocalizedRelative } from "../../i18n/format";
 import { Select, type SelectOption } from "../ui";
 import { useUiStore } from "../../store/useUiStore";
+import { useCaptureStore } from "../../store/useCaptureStore";
 import { errorMessage } from "../../lib/errors";
+import { openExternalUrl } from "../../lib/externalLinks";
+import MarkdownView from "../files/preview/FileMarkdownView";
+import { parseMarkdown } from "../files/preview/markdownParse";
+import "../files/preview/preview.css";
 import {
   useNotesStore,
   type SaveState,
@@ -31,6 +39,11 @@ import {
 
 const MAX_TITLE = 200;
 const MAX_CONTENT = 200_000;
+/** 阅读态搜索定位：笔记编辑器不使用文件预览的命中渲染，传稳定空数组。 */
+const NO_MATCHES: [] = [];
+const NO_ACTIVE_MATCH = -1;
+
+type BodyMode = "edit" | "preview";
 
 function SaveIndicator({ state, text }: { state: SaveState; text: string }) {
   const icon =
@@ -60,6 +73,7 @@ export default function NoteEditor() {
   const savedAt = useNotesStore((s) => s.savedAt);
   const conflict = useNotesStore((s) => s.conflict);
   const restored = useNotesStore((s) => s.restored);
+  const localDraftOffer = useNotesStore((s) => s.localDraftOffer);
   const templates = useNotesStore((s) => s.templates);
   const linkOptions = useNotesStore((s) => s.linkOptions);
   const linkOptionsLoading = useNotesStore((s) => s.linkOptionsLoading);
@@ -73,10 +87,13 @@ export default function NoteEditor() {
   const linkTask = useNotesStore((s) => s.linkTask);
   const linkWorkspace = useNotesStore((s) => s.linkWorkspace);
   const applyTemplate = useNotesStore((s) => s.applyTemplate);
+  const restoreOfferedDraft = useNotesStore((s) => s.restoreOfferedDraft);
+  const discardOfferedDraft = useNotesStore((s) => s.discardOfferedDraft);
   const remove = useNotesStore((s) => s.remove);
   const showToast = useUiStore((s) => s.showToast);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [bodyMode, setBodyMode] = useState<BodyMode>("edit");
 
   /** 标记/关联类写入失败必须反馈，不能被空 catch 吞掉。 */
   const reportActionFailure = (label: string) => (e: unknown) =>
@@ -84,6 +101,7 @@ export default function NoteEditor() {
 
   useEffect(() => {
     setConfirmDelete(false);
+    setBodyMode("edit");
   }, [active?.id]);
 
   useEffect(() => {
@@ -91,6 +109,33 @@ export default function NoteEditor() {
     const timer = setTimeout(() => setConfirmDelete(false), 3000);
     return () => clearTimeout(timer);
   }, [confirmDelete]);
+
+  const markdownDoc = useMemo(
+    () => (bodyMode === "preview" ? parseMarkdown(draft?.content ?? "") : null),
+    [bodyMode, draft?.content],
+  );
+
+  // 安全渲染：解析器已把非 http/https/mailto 链接降级为不可点文本；
+  // 这里再只放行 http/https，绝不让 WebView 自身导航。
+  const openLink = useCallback(
+    (href: string) => {
+      if (!/^https?:\/\//i.test(href)) {
+        showToast(t("fw.preview.md.linkBlocked"), { kind: "error" });
+        return;
+      }
+      void openExternalUrl(href).catch((cause) =>
+        showToast(errorMessage(cause), { kind: "error" }),
+      );
+    },
+    [showToast, t],
+  );
+
+  const openSourceCapture = () => {
+    const captureId = active?.source_capture_id;
+    if (!captureId) return;
+    void useCaptureStore.getState().ensureItem(captureId);
+    useUiStore.getState().setTab("inbox");
+  };
 
   if (!active || !draft) return null;
 
@@ -222,6 +267,17 @@ export default function NoteEditor() {
 
       <div className="notes-meta-row">
         <SaveIndicator state={saveState} text={statusText} />
+        {active.source_capture_id && (
+          <button
+            type="button"
+            className="btn sm notes-source-link"
+            data-tip={t("cap.doc.source.capture")}
+            onClick={openSourceCapture}
+          >
+            <FileText size={12} aria-hidden="true" />
+            {t("cap.doc.source.capture")}
+          </button>
+        )}
         {saveState === "failed" &&
           (conflict ? (
             <>
@@ -262,6 +318,23 @@ export default function NoteEditor() {
       {restored && (
         <div className="notes-restored" role="status">
           {t("notes.restored")}
+        </div>
+      )}
+
+      {localDraftOffer && (
+        <div className="notes-restored notes-draft-offer" role="status">
+          <span>{t("notes.restored")}</span>
+          <button type="button" className="btn sm" onClick={restoreOfferedDraft}>
+            <Undo2 size={12} aria-hidden="true" />
+            {t("notes.save.overwrite")}
+          </button>
+          <button
+            type="button"
+            className="btn sm notes-danger"
+            onClick={discardOfferedDraft}
+          >
+            {t("notes.save.discardLocal")}
+          </button>
         </div>
       )}
 
@@ -314,14 +387,59 @@ export default function NoteEditor() {
         </label>
       </div>
 
-      <textarea
-        className="notes-content-input"
-        value={draft.content}
-        placeholder={t("notes.contentPlaceholder")}
-        aria-label={t("notes.contentAria")}
-        spellCheck={false}
-        onChange={(e) => updateDraft({ content: e.target.value })}
-      />
+      <div className="notes-body-toolbar">
+        <div
+          className="seg-group subtle notes-body-mode"
+          role="tablist"
+          aria-label={t("fw.preview.md.modeAria")}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={bodyMode === "edit"}
+            className={`seg-btn ${bodyMode === "edit" ? "active" : ""}`}
+            onClick={() => setBodyMode("edit")}
+          >
+            <Pencil size={12} aria-hidden="true" /> {t("fw.preview.md.source")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={bodyMode === "preview"}
+            className={`seg-btn ${bodyMode === "preview" ? "active" : ""}`}
+            onClick={() => setBodyMode("preview")}
+          >
+            <Eye size={12} aria-hidden="true" /> {t("fw.preview.md.reading")}
+          </button>
+        </div>
+      </div>
+
+      <div className="notes-body">
+        {bodyMode === "edit" ? (
+          <textarea
+            className="notes-content-input"
+            value={draft.content}
+            placeholder={t("notes.contentPlaceholder")}
+            aria-label={t("notes.contentAria")}
+            spellCheck={false}
+            onChange={(e) => updateDraft({ content: e.target.value })}
+          />
+        ) : (
+          <div className="notes-markdown" aria-live="polite">
+            {markdownDoc && (
+              <MarkdownView
+                blocks={markdownDoc.blocks}
+                matches={NO_MATCHES}
+                activeMatch={NO_ACTIVE_MATCH}
+                onOpenLink={openLink}
+              />
+            )}
+            {markdownDoc?.truncated && (
+              <p className="notes-markdown-hint">{t("fw.preview.md.truncated")}</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

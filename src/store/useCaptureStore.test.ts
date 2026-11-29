@@ -1,7 +1,7 @@
 //! 收集箱分页与计数口径（不使用真实 Tauri）。
 //!
-//! 钉住三件事：首屏 50 条、`hasMore` 只在取满一页时为真、续拉按 id 去重且不覆盖已有；
-//! 计数只取后端快照（`inbox_count` / `total_count`），不从已加载条数推算。
+//! 钉住三件事：首屏展示 50 条（后端多取 1 条探测 hasMore）、`hasMore` 只在确有下一页时为真、
+//! 续拉按 id 去重且不覆盖已有；计数只取后端快照（`inbox_count` / `total_count`），不从已加载条数推算。
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CaptureItem } from "../lib/contracts/models";
@@ -9,6 +9,7 @@ import { CAPTURE_PAGE_SIZE, useCaptureStore } from "./useCaptureStore";
 
 vi.mock("../lib/bridge", () => ({
   quickCaptureList: vi.fn(),
+  quickCaptureGet: vi.fn(),
   quickCaptureState: vi.fn(),
   quickCaptureMarkHandled: vi.fn(),
   quickCaptureConvertToTask: vi.fn(),
@@ -17,11 +18,13 @@ vi.mock("../lib/bridge", () => ({
 
 import {
   quickCaptureDelete,
+  quickCaptureGet,
   quickCaptureList,
   quickCaptureState,
 } from "../lib/bridge";
 
 const listMock = vi.mocked(quickCaptureList);
+const getMock = vi.mocked(quickCaptureGet);
 const stateMock = vi.mocked(quickCaptureState);
 const deleteMock = vi.mocked(quickCaptureDelete);
 
@@ -46,6 +49,9 @@ function reset() {
   useCaptureStore.setState({
     items: [],
     filter: "inbox",
+    kindFilter: "all",
+    query: "",
+    locateItem: null,
     loading: false,
     error: null,
     hasMore: false,
@@ -72,8 +78,8 @@ beforeEach(() => {
 });
 
 describe("收集箱分页", () => {
-  it("首屏取一页：取满 50 条才有更多，计数来自后端快照", async () => {
-    const page = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`a${i}`));
+  it("首屏展示 50 条并用第 51 条探测 hasMore，计数来自后端快照", async () => {
+    const page = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`a${i}`));
     listMock.mockResolvedValueOnce(page);
     await useCaptureStore.getState().load();
     const s = useCaptureStore.getState();
@@ -82,7 +88,7 @@ describe("收集箱分页", () => {
     expect(s.inboxCount).toBe(120);
     expect(s.totalCount).toBe(300);
     expect(s.totalCountLoaded).toBe(true);
-    expect(listMock).toHaveBeenCalledWith("inbox", CAPTURE_PAGE_SIZE, 0);
+    expect(listMock).toHaveBeenCalledWith("inbox", null, null, CAPTURE_PAGE_SIZE + 1, 0);
   });
 
   it("不足一页即到底；续拉不改变「未处理」与「全部」计数", async () => {
@@ -97,7 +103,7 @@ describe("收集箱分页", () => {
   });
 
   it("续拉按 offset 追加，并按 id 去重（两次请求之间新增记录不产生重复行）", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`p${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`p${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -107,7 +113,13 @@ describe("收集箱分页", () => {
     await useCaptureStore.getState().loadMore();
 
     const s = useCaptureStore.getState();
-    expect(listMock).toHaveBeenLastCalledWith("inbox", CAPTURE_PAGE_SIZE, CAPTURE_PAGE_SIZE);
+    expect(listMock).toHaveBeenLastCalledWith(
+      "inbox",
+      null,
+      null,
+      CAPTURE_PAGE_SIZE + 1,
+      CAPTURE_PAGE_SIZE,
+    );
     expect(s.items).toHaveLength(CAPTURE_PAGE_SIZE + 2);
     expect(s.items.filter((it) => it.id === "p0")).toHaveLength(1);
     expect(s.hasMore).toBe(false);
@@ -130,7 +142,7 @@ describe("收集箱分页", () => {
   });
 
   it("续拉期间切换筛选：旧响应不污染新列表，loadingMore 复位", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`f${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`f${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -159,7 +171,7 @@ describe("收集箱分页", () => {
   });
 
   it("续拉期间手动刷新：旧响应不覆盖刷新结果", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`r${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`r${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -182,7 +194,7 @@ describe("收集箱分页", () => {
   });
 
   it("续拉期间删除条目：分页状态复位，迟到页不再追加", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`d${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`d${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -205,7 +217,7 @@ describe("收集箱分页", () => {
   });
 
   it("续拉失败后恢复 loadingMore，可再次重试", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`e${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`e${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -222,7 +234,7 @@ describe("收集箱分页", () => {
   });
 
   it("连续点击只产生一个有效续页请求", async () => {
-    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`c${i}`));
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE + 1 }, (_, i) => item(`c${i}`));
     listMock.mockResolvedValueOnce(first);
     await useCaptureStore.getState().load();
 
@@ -243,3 +255,66 @@ describe("收集箱分页", () => {
     expect(useCaptureStore.getState().loadingMore).toBe(false);
   });
 });
+
+describe("捕获事件刷新策略", () => {
+  it("收集箱不可见、Lite 未打开：只刷计数，不拉完整列表", async () => {
+    await useCaptureStore.getState().refreshAfterCreated(false);
+    expect(listMock).not.toHaveBeenCalled();
+    expect(stateMock).toHaveBeenCalledTimes(1);
+    expect(useCaptureStore.getState().inboxCount).toBe(120);
+  });
+
+  it("收集箱可见：刷新完整列表与计数，只发一次首屏请求", async () => {
+    listMock.mockResolvedValueOnce([item("visible")]);
+    await useCaptureStore.getState().refreshAfterCreated(true);
+    expect(listMock).toHaveBeenCalledTimes(1);
+    expect(listMock).toHaveBeenCalledWith("inbox", null, null, CAPTURE_PAGE_SIZE + 1, 0);
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["visible"]);
+  });
+
+  it("Lite 已打开但收集箱不可见：只刷 8 条切片，不拉完整首屏", async () => {
+    useCaptureStore.setState({ lite: [] });
+    listMock.mockResolvedValueOnce([item("lite")]);
+    await useCaptureStore.getState().refreshAfterCreated(false);
+    expect(listMock).toHaveBeenCalledTimes(1);
+    expect(listMock).toHaveBeenCalledWith("inbox", null, null, 8, 0);
+    expect(useCaptureStore.getState().lite?.map((i) => i.id)).toEqual(["lite"]);
+    expect(useCaptureStore.getState().items).toEqual([]);
+  });
+});
+
+describe("收集箱搜索/类型与定位", () => {
+  it("类型筛选与搜索词进入后端请求参数", async () => {
+    listMock.mockResolvedValueOnce([item("t1", "text"), item("t2", "text")]);
+    await useCaptureStore.getState().setKindFilter("text");
+    expect(listMock).toHaveBeenLastCalledWith(
+      "inbox",
+      "text",
+      null,
+      CAPTURE_PAGE_SIZE + 1,
+      0,
+    );
+    listMock.mockResolvedValueOnce([item("t1", "text")]);
+    await useCaptureStore.getState().setQuery("关键词");
+    expect(listMock).toHaveBeenLastCalledWith(
+      "inbox",
+      "text",
+      "关键词",
+      CAPTURE_PAGE_SIZE + 1,
+      0,
+    );
+  });
+
+  it("定位越页补一条不进分页 offset/计数，重复 ID 不重复", async () => {
+    listMock.mockResolvedValueOnce([]);
+    await useCaptureStore.getState().load();
+    getMock.mockResolvedValueOnce(item("far"));
+    await useCaptureStore.getState().ensureItem("far");
+    expect(useCaptureStore.getState().locateItem?.id).toBe("far");
+    expect(useCaptureStore.getState().items).toHaveLength(0);
+    await useCaptureStore.getState().ensureItem("far");
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+

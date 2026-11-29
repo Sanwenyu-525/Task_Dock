@@ -25,6 +25,22 @@
     text-overflow: ellipsis;
   }
 
+  /* 顶栏搜索：宽屏固定上限，窄窗允许换行；不挤压快速记录/刷新按钮。 */
+  .inbox-search {
+    flex: 1 1 220px;
+    width: min(260px, 100%);
+    max-width: 260px;
+    min-width: 180px;
+  }
+
+  .inbox-empty-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
   /* 宽内容区：条目卡片自适应多列；窄内容区回到单列。
      选择器加 `.inbox-body` 前缀以压过 styles.css 中同名的单列 flex 规则。 */
   .inbox-body .inbox-list {

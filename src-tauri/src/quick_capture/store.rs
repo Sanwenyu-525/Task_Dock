@@ -43,6 +43,8 @@ pub const MAX_DESCRIPTION: usize = 1000;
 /// 列表默认条数与上限。
 pub const DEFAULT_LIST_LIMIT: u32 = 50;
 pub const MAX_LIST_LIMIT: u32 = 200;
+/// 收集箱搜索词上限；与全局搜索输入约束保持一致。
+pub const MAX_SEARCH_CHARS: usize = 200;
 /// 入口来源标记。
 const SOURCE_CAPTURE: &str = "capture";
 
@@ -133,6 +135,15 @@ fn is_kind(kind: &str) -> bool {
 
 fn is_status(status: &str) -> bool {
     STATUSES.contains(&status)
+}
+
+/// 把搜索词转成 LIKE 字面量模式：`%` `_` `\` 不再有通配语义。
+fn like_pattern(query: &str) -> String {
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{}%", escaped)
 }
 
 /// 可选字段归一化：空白 → None；超长 → Validation（不回显正文）。
@@ -575,10 +586,13 @@ pub fn submit(db: &Db, input: SubmitCaptureInput) -> AppResult<SubmitCaptureResu
     })
 }
 
-/// 列出收集箱：status 为 None/"all" 时返回全部，否则按状态过滤。
+/// 列出收集箱：status 为 None/"all" 时返回全部，否则按状态过滤；
+/// kind 为 None/"all" 时不限类型；query 对正文/URL/备注做字面量 LIKE。
 pub fn list(
     db: &Db,
     status: Option<&str>,
+    kind: Option<&str>,
+    query: Option<&str>,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> AppResult<Vec<CaptureItem>> {
@@ -587,17 +601,46 @@ pub fn list(
         Some(s) if is_status(s) => Some(s.to_string()),
         Some(_) => return Err(AppError::Validation("未知的收集箱状态".into())),
     };
+    let kind = match kind.map(str::trim) {
+        None | Some("") | Some("all") => None,
+        Some(k) if is_kind(k) => Some(k.to_string()),
+        Some(_) => return Err(AppError::Validation("未知的捕获类型".into())),
+    };
+    let query = query
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| {
+            if q.chars().count() > MAX_SEARCH_CHARS {
+                Err(AppError::Validation(format!(
+                    "搜索词超过 {} 字符",
+                    MAX_SEARCH_CHARS
+                )))
+            } else {
+                Ok(like_pattern(q))
+            }
+        })
+        .transpose()?;
     let limit = limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT) as i64;
     let offset = offset.unwrap_or(0) as i64;
     db.with_read(|conn| {
-        let sql = format!(
+        let mut sql = format!(
             "SELECT {ITEM_COLUMNS} FROM quick_capture_items
              WHERE (?1 IS NULL OR status = ?1)
+               AND (?2 IS NULL OR kind = ?2)
+               AND (?3 IS NULL OR (
+                    content LIKE ?3 ESCAPE '\\' OR
+                    url LIKE ?3 ESCAPE '\\' OR
+                    note LIKE ?3 ESCAPE '\\'
+               ))
              ORDER BY created_at DESC, id DESC
-             LIMIT ?2 OFFSET ?3"
+             LIMIT ?4 OFFSET ?5"
         );
+        // SQL 固定，参数按位置传入；搜索词已在上面转义为字面量模式。
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params![status, limit, offset], row_to_item)?;
+        let rows = stmt.query_map(
+            rusqlite::params![status, kind, query, limit, offset],
+            row_to_item,
+        )?;
         let mut items = Vec::new();
         for row in rows {
             items.push(row?);
@@ -611,6 +654,14 @@ pub fn list(
             }
         }
         Ok(items)
+    })
+}
+
+/// 按 ID 读单条捕获（全局搜索越页定位用；不伪造列表上下文）。
+pub fn get(db: &Db, id: &str) -> AppResult<CaptureItem> {
+    db.with_read(|conn| {
+        find_by_id(conn, id)?
+            .ok_or_else(|| AppError::NotFound(format!("捕获记录不存在: {}", id)))
     })
 }
 
@@ -799,7 +850,7 @@ mod tests {
             assert_eq!(task.title, "写周报");
         }
         // link 的 url/note 落库
-        let items = list(&db, Some("inbox"), None, None).expect("列表应成功");
+        let items = list(&db, Some("inbox"), None, None, None, None).expect("列表应成功");
         let link = items
             .iter()
             .find(|i| i.kind == "link")
@@ -988,23 +1039,36 @@ mod tests {
         let r = submit(&db, input("c-task", "task", "任务")).expect("提交");
         assert_eq!(r.status, "converted");
 
-        let inbox = list(&db, Some("inbox"), None, None).expect("列表");
+        let inbox = list(&db, Some("inbox"), None, None, None, None).expect("列表");
         assert_eq!(inbox.len(), 3);
         assert!(inbox.iter().all(|i| i.status == "inbox"));
-        let all = list(&db, None, None, None).expect("列表");
+        let all = list(&db, None, None, None, None, None).expect("列表");
         assert_eq!(all.len(), 4);
-        let all_explicit = list(&db, Some("all"), None, None).expect("列表");
+        let all_explicit = list(&db, Some("all"), None, None, None, None).expect("列表");
         assert_eq!(all_explicit.len(), 4);
-        let page = list(&db, None, Some(2), Some(1)).expect("分页");
+        let page = list(&db, None, None, None, Some(2), Some(1)).expect("分页");
         assert_eq!(page.len(), 2);
         // 非法状态拒绝
         assert!(matches!(
-            list(&db, Some("bogus"), None, None),
+            list(&db, Some("bogus"), None, None, None, None),
             Err(AppError::Validation(_))
         ));
         // 上限夹取：请求超大 limit 不应报错
-        let capped = list(&db, None, Some(9999), None).expect("夹取上限");
+        let capped = list(&db, None, None, None, Some(9999), None).expect("夹取上限");
         assert_eq!(capped.len(), 4);
+        // 类型 + 搜索 + 状态组合；% 按字面量
+        let ideas = list(&db, None, Some("idea"), None, None, None).expect("按类型");
+        assert_eq!(ideas.len(), 3);
+        let hit = list(&db, None, None, Some("想法"), None, None).expect("搜索正文");
+        assert_eq!(hit.len(), 3);
+        let miss = list(&db, None, None, Some("%"), None, None).expect("字面量搜索");
+        assert_eq!(miss.len(), 0);
+        assert!(matches!(
+            list(&db, None, Some("bogus"), None, None, None),
+            Err(AppError::Validation(_))
+        ));
+        assert_eq!(get(&db, &all[0].id).expect("按 ID 读取").id, all[0].id);
+        assert!(matches!(get(&db, "missing"), Err(AppError::NotFound(_))));
         drop(db);
         cleanup(&dir);
     }
@@ -1065,14 +1129,14 @@ mod tests {
         inp.attachment_ids = vec![a.id.clone()];
         let r = submit(&db, inp).expect("提交");
         assert_eq!(r.status, "inbox");
-        let items = list(&db, None, None, None).expect("列表");
+        let items = list(&db, None, None, None, None, None).expect("列表");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].attachments.len(), 1);
         assert_eq!(items[0].attachments[0].id, a.id);
         assert!(files.image_abs(&a.id).is_file(), "转正后原图仍在");
         assert!(state(&db).expect("状态").draft.is_none(), "提交后草稿清空");
         // 再读一次：附件归属已从草稿转到条目
-        let item = list(&db, None, None, None).expect("列表")[0].clone();
+        let item = list(&db, None, None, None, None, None).expect("列表")[0].clone();
         assert_eq!(item.attachments.len(), 1);
         drop(db);
         cleanup(&dir);
@@ -1089,7 +1153,7 @@ mod tests {
         let again = submit(&db, inp).expect("重复提交");
         assert!(again.duplicate);
         assert_eq!(again.id, first.id);
-        let items = list(&db, None, None, None).expect("列表");
+        let items = list(&db, None, None, None, None, None).expect("列表");
         assert_eq!(items.len(), 1, "不得新增条目");
         assert_eq!(items[0].attachments.len(), 1, "不得重复挂附件");
         // 文件只有一个

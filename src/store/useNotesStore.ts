@@ -22,7 +22,10 @@ import { errorMessage, invokeCommand, normalizeError } from "../lib/errors";
 export const AUTOSAVE_DELAY_MS = 700;
 export const DRAFT_PERSIST_DELAY_MS = 300;
 export const SEARCH_DELAY_MS = 250;
-export const LIST_LIMIT = 100;
+/** 笔记列表分页：50/页；不再用固定 100 条冒充「全部」。 */
+export const NOTES_PAGE_SIZE = 50;
+/** @deprecated 兼容既有导入；新代码用 NOTES_PAGE_SIZE。 */
+export const LIST_LIMIT = NOTES_PAGE_SIZE;
 
 export interface NoteSummary {
   id: string;
@@ -78,6 +81,12 @@ export interface NoteLinkOptions {
 }
 
 interface StoredDraft extends NoteDraft {
+  at: string;
+  /** 写下本地草稿时的库内基线；旧版本草稿没有该字段 → null */
+  revision: number | null;
+}
+
+export interface LocalDraftOffer extends NoteDraft {
   at: string;
 }
 
@@ -135,17 +144,29 @@ function readLocalDraft(id: string): StoredDraft | null {
   try {
     const parsed = JSON.parse(raw) as Partial<StoredDraft>;
     if (typeof parsed.title !== "string" || typeof parsed.content !== "string") return null;
-    return { title: parsed.title, content: parsed.content, at: String(parsed.at ?? "") };
+    return {
+      title: parsed.title,
+      content: parsed.content,
+      at: String(parsed.at ?? ""),
+      revision: typeof parsed.revision === "number" ? parsed.revision : null,
+    };
   } catch {
     return null;
   }
 }
 
-function writeLocalDraft(id: string, draft: NoteDraft) {
+function writeLocalDraft(id: string, draft: NoteDraft, revision: number | null) {
   const store = storage();
   if (!store) return;
   try {
-    store.setItem(draftKey(id), JSON.stringify({ ...draft, at: new Date().toISOString() }));
+    store.setItem(
+      draftKey(id),
+      JSON.stringify({
+        ...draft,
+        revision,
+        at: new Date().toISOString(),
+      }),
+    );
   } catch {
     // 存储配额不足时静默降级：库内保存仍是权威，不能阻断编辑。
   }
@@ -197,10 +218,17 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 
 export type NotesState = {
   items: NoteSummary[];
+  /** 真实总数；null = 计数接口失败，不用 items.length 伪造 */
+  total: number | null;
+  /** 定位越页补齐的摘要；只用于渲染，不进入分页 offset/总数 */
+  locateItem: NoteSummary | null;
   query: string;
   filter: NotesFilter;
   loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
   listError: string | null;
+  loadMoreError: string | null;
 
   activeId: string | null;
   active: Note | null;
@@ -211,6 +239,8 @@ export type NotesState = {
   savedAt: string | null;
   conflict: boolean;
   restored: boolean;
+  /** 旧基线/无 revision 的本地草稿：不自动覆盖库内内容，交用户选择 */
+  localDraftOffer: LocalDraftOffer | null;
   loadingNote: boolean;
   /** 按笔记 id 记录最近一次自动保存失败/冲突原因；列表据此显示未保存徽标。 */
   saveFailures: Record<string, string>;
@@ -223,8 +253,11 @@ export type NotesState = {
 
 export type NotesActions = {
   load: (opts?: { silent?: boolean }) => Promise<void>;
+  loadMore: () => Promise<void>;
   setQuery: (query: string) => void;
   setFilter: (filter: NotesFilter) => void;
+  /** 全局搜索定位越页：目标不在首屏时补一条摘要，不伪造总数 */
+  ensureNote: (id: string) => Promise<NoteSummary | null>;
   create: () => Promise<Note>;
   select: (id: string | null) => Promise<void>;
   updateDraft: (patch: Partial<NoteDraft>) => void;
@@ -238,6 +271,10 @@ export type NotesActions = {
   linkWorkspace: (workspaceId: string | null) => Promise<void>;
   remove: (id?: string) => Promise<boolean>;
   applyTemplate: (templateId: string) => void;
+  /** 用户确认：用旧本地草稿覆盖当前编辑区（仍需手动/自动保存落库） */
+  restoreOfferedDraft: () => void;
+  /** 用户确认：丢弃旧本地草稿 */
+  discardOfferedDraft: () => void;
   loadTemplates: () => Promise<void>;
   loadLinkOptions: () => Promise<void>;
   convertCapture: (captureId: string) => Promise<ConvertResult>;
@@ -247,10 +284,15 @@ export type NotesActions = {
 
 const initialState: NotesState = {
   items: [],
+  total: null,
+  locateItem: null,
   query: "",
   filter: "all",
   loading: false,
+  loadingMore: false,
+  hasMore: false,
   listError: null,
+  loadMoreError: null,
   activeId: null,
   active: null,
   draft: null,
@@ -260,6 +302,7 @@ const initialState: NotesState = {
   savedAt: null,
   conflict: false,
   restored: false,
+  localDraftOffer: null,
   loadingNote: false,
   saveFailures: {},
   templates: [],
@@ -289,7 +332,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
       setTimeout(() => {
         draftTimers.delete(id);
         const snapshot = captureSnapshot(id);
-        if (snapshot) writeLocalDraft(id, snapshot);
+        if (snapshot) writeLocalDraft(id, snapshot, snapshot.revision);
       }, DRAFT_PERSIST_DELAY_MS),
     );
   };
@@ -339,7 +382,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     forced.delete(id);
     pendingSnapshots.delete(id);
     const snapshot = captureSnapshot(id);
-    if (snapshot) writeLocalDraft(id, snapshot);
+    if (snapshot) writeLocalDraft(id, snapshot, snapshot.revision);
     // 冲突要跟随笔记本身，而不是只存在于「当前选中」的临时状态：
     // 切走再切回时若丢掉冲突标记，恢复出的草稿会被自动保存，静默覆盖他人修改。
     if (normalized.code === "CONFLICT") conflictNotes.set(id, normalized.message);
@@ -450,7 +493,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     clearTimer(saveTimers, state.activeId);
     clearTimer(draftTimers, state.activeId);
     if (!state.dirty) return;
-    writeLocalDraft(state.activeId, state.draft);
+    writeLocalDraft(state.activeId, state.draft, state.active?.revision ?? null);
     if (state.conflict) return;
     const snapshot = captureSnapshot(state.activeId);
     if (snapshot) void enqueueSnapshot(snapshot, false);
@@ -470,23 +513,55 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     );
   };
 
-  const fetchList = async () => {
+  const listFilterArgs = () => {
+    const state = get();
+    return {
+      query: state.query.trim() || null,
+      pinnedOnly: state.filter === "pinned",
+      favoriteOnly: state.filter === "favorite",
+    };
+  };
+
+  const fetchList = async (opts?: { silent?: boolean }) => {
     const token = ++listSeq;
     const state = get();
-    if (!state.loading) set({ loading: true, listError: null });
+    if (!opts?.silent && !state.loading) {
+      set({ loading: true, listError: null, loadMoreError: null });
+    }
     try {
-      const items = await invokeCommand<NoteSummary[]>("notes_list", {
+      const args = {
         query: state.query.trim() || null,
         pinnedOnly: state.filter === "pinned",
         favoriteOnly: state.filter === "favorite",
-        limit: LIST_LIMIT,
-        offset: 0,
-      });
+      };
+      // 总数独立只读命令；失败时 total=null，界面显示已加载数量，不用 items.length 冒充总数。
+      const [items, total] = await Promise.all([
+        invokeCommand<NoteSummary[]>("notes_list", {
+          ...args,
+          limit: NOTES_PAGE_SIZE,
+          offset: 0,
+        }),
+        invokeCommand<number>("notes_count", args).catch(() => null),
+      ]);
       if (token !== listSeq) return;
-      set({ items, loading: false, listError: null });
+      set({
+        items,
+        total,
+        loading: false,
+        loadingMore: false,
+        hasMore:
+          total !== null ? items.length < total : items.length >= NOTES_PAGE_SIZE,
+        listError: null,
+        loadMoreError: null,
+        locateItem: null,
+      });
     } catch (error) {
       if (token !== listSeq) return;
-      set({ loading: false, listError: errorMessage(error) });
+      set({
+        loading: false,
+        loadingMore: false,
+        listError: errorMessage(error),
+      });
     }
   };
 
@@ -495,11 +570,50 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
 
     load: async (opts) => {
       if (!opts?.silent) set({ loading: true, listError: null });
-      await fetchList();
+      await fetchList({ silent: opts?.silent });
+    },
+
+    loadMore: async () => {
+      const state = get();
+      if (state.loading || state.loadingMore || !state.hasMore) return;
+      const token = listSeq;
+      const offset = state.items.length;
+      set({ loadingMore: true, loadMoreError: null });
+      try {
+        const args = listFilterArgs();
+        const page = await invokeCommand<NoteSummary[]>("notes_list", {
+          ...args,
+          limit: NOTES_PAGE_SIZE,
+          offset,
+        });
+        if (token !== listSeq) return;
+        set((s) => {
+          const seen = new Set(s.items.map((item) => item.id));
+          const merged = [...s.items];
+          for (const item of page) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          }
+          return {
+            items: merged,
+            loadingMore: false,
+            hasMore:
+              s.total !== null
+                ? merged.length < s.total
+                : page.length >= NOTES_PAGE_SIZE,
+            loadMoreError: null,
+          };
+        });
+      } catch (error) {
+        if (token !== listSeq) return;
+        set({ loadingMore: false, loadMoreError: errorMessage(error) });
+      }
     },
 
     setQuery: (query) => {
-      set({ query });
+      set({ query, locateItem: null });
       if (queryTimer) clearTimeout(queryTimer);
       queryTimer = setTimeout(() => {
         queryTimer = null;
@@ -508,19 +622,40 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     },
 
     setFilter: (filter) => {
-      set({ filter });
+      set({ filter, locateItem: null });
       void fetchList();
+    },
+
+    ensureNote: async (id) => {
+      const existing =
+        get().items.find((item) => item.id === id) ??
+        (get().locateItem?.id === id ? get().locateItem : null);
+      if (existing) return existing;
+      try {
+        const note = await invokeCommand<Note>("notes_get", { id });
+        const summary = summaryFromNote(note);
+        set({ locateItem: summary });
+        return summary;
+      } catch {
+        return null;
+      }
     },
 
     create: async () => {
       const note = await invokeCommand<Note>("notes_create", { input: {} });
-      set((state) => {
-        const exists = state.items.some((item) => item.id === note.id);
-        // 新笔记必然不匹配「置顶/收藏」筛选或非空搜索词：不要塞进当前筛选结果，
-        // 否则列表会出现一条本不该匹配的条目（清空筛选后由列表查询自然出现）。
-        const visible = state.filter === "all" && !state.query.trim();
+      const state = get();
+      // 搜索/置顶/收藏筛选下新建：统一复位条件再刷首屏，避免「编辑器有内容、列表找不到」。
+      const needsReset = state.filter !== "all" || Boolean(state.query.trim());
+      if (needsReset) {
+        set({ query: "", filter: "all", locateItem: null });
+        await fetchList();
+      }
+      set((s) => {
+        if (s.items.some((item) => item.id === note.id)) return {};
+        const summary = summaryFromNote(note);
         return {
-          items: exists || !visible ? state.items : [summaryFromNote(note), ...state.items],
+          items: [summary, ...s.items],
+          total: s.total === null ? null : s.total + 1,
         };
       });
       await get().select(note.id);
@@ -542,6 +677,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
           savedAt: null,
           conflict: false,
           restored: false,
+          localDraftOffer: null,
           loadingNote: false,
         });
         return;
@@ -562,6 +698,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
         savedAt: null,
         conflict: false,
         restored: false,
+        localDraftOffer: null,
         loadingNote: true,
       });
 
@@ -579,28 +716,36 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
         // 该笔记仍有未解决的冲突：恢复出的本地草稿不得自动保存，
         // 必须重新进入「保存失败 + 冲突」态，让用户显式覆盖或放弃。
         const conflictMessage = conflictNotes.get(id) ?? null;
+        // 只有草稿基线 revision 与库内一致才允许自动恢复；旧版本/无 revision 的草稿
+        // 可能基于已被覆盖的内容，自动套用会静默覆盖他人修改 → 交用户选择。
+        const sameBaseline = !!local && local.revision === note.revision;
+        const autoRestore = differs && (!!conflictMessage || sameBaseline);
+        const offer = differs && !conflictMessage && !sameBaseline && local
+          ? { title: local.title, content: local.content, at: local.at }
+          : null;
         set({
           active: note,
-          draft: differs
+          draft: autoRestore
             ? { title: local!.title, content: local!.content }
             : { title: note.title, content: note.content },
-          dirty: differs,
-          saveState: differs
+          dirty: autoRestore,
+          saveState: autoRestore
             ? conflictMessage
               ? "failed"
               : "editing"
             : "saved",
           saveError: conflictMessage,
-          savedAt: differs ? null : note.updated_at,
+          savedAt: autoRestore ? null : note.updated_at,
           conflict: !!conflictMessage,
-          restored: differs,
+          restored: autoRestore,
+          localDraftOffer: offer,
           loadingNote: false,
         });
-        if (differs) {
+        if (autoRestore) {
           scheduleDraftPersist(id);
           // 无冲突的草稿恢复后自动排一次保存；冲突则等待用户选择。
           if (!conflictMessage) scheduleSave(id);
-        } else {
+        } else if (!offer) {
           clearLocalDraft(id);
           conflictNotes.delete(id);
           set((state) => ({
@@ -783,7 +928,12 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
       set((s) => ({ saveFailures: withoutKey(s.saveFailures, target) }));
       const state = get();
       const remaining = state.items.filter((item) => item.id !== target);
-      set({ items: remaining });
+      set({
+        items: remaining,
+        total: state.total === null ? null : Math.max(0, state.total - 1),
+        locateItem: state.locateItem?.id === target ? null : state.locateItem,
+        hasMore: state.total === null ? state.hasMore : remaining.length < state.total - 1,
+      });
       if (state.activeId === target) {
         set({
           activeId: null,
@@ -799,6 +949,30 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
         if (remaining.length > 0) await get().select(remaining[0].id);
       }
       return deleted;
+    },
+
+    restoreOfferedDraft: () => {
+      const state = get();
+      const offer = state.localDraftOffer;
+      if (!state.activeId || !offer) return;
+      set({
+        draft: { title: offer.title, content: offer.content },
+        dirty: true,
+        saveState: "editing",
+        saveError: null,
+        savedAt: null,
+        restored: true,
+        localDraftOffer: null,
+      });
+      scheduleDraftPersist(state.activeId);
+      scheduleSave(state.activeId);
+    },
+
+    discardOfferedDraft: () => {
+      const state = get();
+      if (!state.activeId) return;
+      clearLocalDraft(state.activeId);
+      set({ localDraftOffer: null, restored: false });
     },
 
     applyTemplate: (templateId) => {
@@ -856,7 +1030,7 @@ export const useNotesStore = create<NotesState & NotesActions>((set, get) => {  
     persistLocalDraft: () => {
       const state = get();
       if (!state.activeId || !state.draft) return;
-      writeLocalDraft(state.activeId, state.draft);
+      writeLocalDraft(state.activeId, state.draft, state.active?.revision ?? null);
     },
   };
 });

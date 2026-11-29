@@ -568,10 +568,26 @@ pub fn quick_capture_submit(
 pub fn quick_capture_list(
     db: State<'_, Arc<Db>>,
     status: Option<String>,
+    kind: Option<String>,
+    query: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> AppResult<Vec<store::CaptureItem>> {
-    store::list(&db, status.as_deref(), limit, offset)
+    store::list(
+        &db,
+        status.as_deref(),
+        kind.as_deref(),
+        query.as_deref(),
+        limit,
+        offset,
+    )
+}
+
+/// 按 ID 读单条捕获：全局搜索定位时若目标不在当前页，前端用它补齐，
+/// 不伪造列表/总数。
+#[tauri::command]
+pub fn quick_capture_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<store::CaptureItem> {
+    store::get(&db, id.trim())
 }
 
 #[tauri::command]

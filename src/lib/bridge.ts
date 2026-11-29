@@ -1135,12 +1135,24 @@ export const quickCaptureSetLastType = (kind: string) =>
   invoke<void>("quick_capture_set_last_type", { kind });
 export const quickCaptureSubmit = (input: SubmitCaptureInput) =>
   invoke<SubmitCaptureResult>("quick_capture_submit", { input });
-/** status：null/"all" = 全部；"inbox" = 未处理；limit 默认 50、上限 200。 */
+/** status：null/"all" = 全部；"inbox" = 未处理；kind/query 可选；limit 默认 50、上限 200。 */
 export const quickCaptureList = (
   status?: string | null,
+  kind?: string | null,
+  query?: string | null,
   limit?: number,
   offset?: number,
-) => invoke<CaptureItem[]>("quick_capture_list", { status: status ?? null, limit, offset });
+) =>
+  invoke<CaptureItem[]>("quick_capture_list", {
+    status: status ?? null,
+    kind: kind ?? null,
+    query: query ?? null,
+    limit,
+    offset,
+  });
+/** 按 ID 读单条：全局搜索定位越页时补齐列表项，不伪造总数。 */
+export const quickCaptureGet = (id: string) =>
+  invoke<CaptureItem>("quick_capture_get", { id });
 export const quickCaptureMarkHandled = (id: string) =>
   invoke<CaptureItem>("quick_capture_mark_handled", { id });
 export const quickCaptureDelete = (id: string) => invoke<void>("quick_capture_delete", { id });

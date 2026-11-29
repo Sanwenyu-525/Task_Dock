@@ -39,16 +39,22 @@ function displayTitle(item: NoteSummary, untitled: string): string {
 export default function NotesPanel() {
   const { t } = useLocale();
   const items = useNotesStore((s) => s.items);
+  const total = useNotesStore((s) => s.total);
+  const locateItem = useNotesStore((s) => s.locateItem);
   const query = useNotesStore((s) => s.query);
   const filter = useNotesStore((s) => s.filter);
   const loading = useNotesStore((s) => s.loading);
+  const loadingMore = useNotesStore((s) => s.loadingMore);
+  const hasMore = useNotesStore((s) => s.hasMore);
   const listError = useNotesStore((s) => s.listError);
+  const loadMoreError = useNotesStore((s) => s.loadMoreError);
   const activeId = useNotesStore((s) => s.activeId);
   const active = useNotesStore((s) => s.active);
   const loadingNote = useNotesStore((s) => s.loadingNote);
   const saveFailures = useNotesStore((s) => s.saveFailures);
 
   const load = useNotesStore((s) => s.load);
+  const loadMore = useNotesStore((s) => s.loadMore);
   const loadTemplates = useNotesStore((s) => s.loadTemplates);
   const loadLinkOptions = useNotesStore((s) => s.loadLinkOptions);
   const setQuery = useNotesStore((s) => s.setQuery);
@@ -79,6 +85,8 @@ export default function NotesPanel() {
     useNotesStore.setState({ query: "", filter: "all" });
     void (async () => {
       await useNotesStore.getState().load();
+      // 目标可能不在首屏：补一条摘要用于定位，不改变总数与分页窗口。
+      await useNotesStore.getState().ensureNote(intent.id);
       await useNotesStore.getState().select(intent.id);
       locateElement({
         find: () =>
@@ -120,8 +128,16 @@ export default function NotesPanel() {
     ["favorite", t("notes.filter.favorite")],
   ];
   const untitled = t("notes.untitled");
+  const displayItems =
+    locateItem && !items.some((item) => item.id === locateItem.id)
+      ? [locateItem, ...items]
+      : items;
   const pureEmpty =
-    !loading && !listError && items.length === 0 && !query.trim() && filter === "all";
+    !loading &&
+    !listError &&
+    items.length === 0 &&
+    !query.trim() &&
+    filter === "all";
 
   // 一条笔记都没有时只呈现一个跨栏空态：不再让左侧列表空态与右侧编辑区空态
   // 同时出现，也避免右栏留下整块无意义空白。
@@ -140,7 +156,7 @@ export default function NotesPanel() {
     );
   }
 
-  const singlePane = items.length === 0 && !active;
+  const singlePane = displayItems.length === 0 && !active;
 
   return (
     <div className={`notes-panel${singlePane ? " notes-panel--single" : ""}`}>
@@ -148,8 +164,8 @@ export default function NotesPanel() {
         <div className="notes-sidebar-head">
           <span className="notes-sidebar-title">
             {t("notes.title")}
-            <em className="notes-sidebar-count" aria-label={`${items.length}`}>
-              {items.length}
+            <em className="notes-sidebar-count" aria-label={`${total ?? items.length}`}>
+              {total ?? items.length}
             </em>
           </span>
           <button
@@ -207,7 +223,7 @@ export default function NotesPanel() {
             <Loader2 size={13} className="notes-spin" aria-hidden="true" />
             {t("notes.loading")}
           </div>
-        ) : listError ? null : items.length === 0 ? (
+        ) : listError ? null : displayItems.length === 0 ? (
           <div className="notes-list-empty">
             <FileText size={20} aria-hidden="true" />
             <p>{query.trim() ? t("notes.noMatch") : t("notes.empty")}</p>
@@ -218,8 +234,9 @@ export default function NotesPanel() {
             )}
           </div>
         ) : (
+          <>
           <ul className="notes-list" aria-label={t("notes.listAria")} aria-busy={loading}>
-            {items.map((item) => {
+            {displayItems.map((item) => {
               const failure = saveFailures[item.id];
               return (
               <li key={item.id}>
@@ -267,6 +284,25 @@ export default function NotesPanel() {
               );
             })}
           </ul>
+          {(hasMore || loadMoreError) && (
+            <div className="notes-list-more">
+              {loadMoreError && (
+                <span className="notes-more-error" role="alert">
+                  {loadMoreError}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn sm"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+              >
+                {loadingMore && <Loader2 size={12} className="notes-spin" aria-hidden="true" />}
+                {loadingMore ? t("notes.loading") : t("transfer.loadMore")}
+              </button>
+            </div>
+          )}
+          </>
         )}
       </aside>
 

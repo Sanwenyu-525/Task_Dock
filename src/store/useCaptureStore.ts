@@ -6,14 +6,17 @@ import { create } from "zustand";
 import {
   quickCaptureConvertToTask,
   quickCaptureDelete,
+  quickCaptureGet,
   quickCaptureList,
   quickCaptureMarkHandled,
   quickCaptureState,
   type CaptureItem,
+  type CaptureKind,
 } from "../lib/bridge";
 import { formatError } from "../capture/captureUtils";
 
 export type CaptureFilter = "inbox" | "all";
+export type CaptureKindFilter = CaptureKind | "all";
 
 /** 一次拉取的条数：收集箱首屏 50 条，需要更多时由「加载更多」按 offset 续拉。 */
 export const CAPTURE_PAGE_SIZE = 50;
@@ -21,6 +24,10 @@ export const CAPTURE_PAGE_SIZE = 50;
 interface CaptureStore {
   items: CaptureItem[];
   filter: CaptureFilter;
+  /** 后端过滤的类型；all = 全部类型 */
+  kindFilter: CaptureKindFilter;
+  /** 后端过滤的搜索词（trim 后；空 = 不搜索） */
+  query: string;
   loading: boolean;
   error: string | null;
   /** 后端还有没有下一页（按「是否取满一页」估计，下一次加载会校正） */
@@ -41,8 +48,12 @@ interface CaptureStore {
   liteLoading: boolean;
   /** 轻量切片最近一次查询的错误；失败时旧 lite 原样保留 */
   liteError: string | null;
+  /** 定位越页补齐的单条；只用于渲染，不进入分页 offset/总数 */
+  locateItem: CaptureItem | null;
   setFilter: (filter: CaptureFilter) => void;
-  /** 按当前筛选拉取列表 + 刷新计数 */
+  setKindFilter: (kind: CaptureKindFilter) => Promise<void>;
+  setQuery: (query: string) => Promise<void>;
+  /** 按当前筛选/类型/搜索拉取列表 + 刷新计数 */
   load: () => Promise<void>;
   /** 续拉下一页（同一筛选；已加载条数作为 offset） */
   loadMore: () => Promise<void>;
@@ -54,6 +65,12 @@ interface CaptureStore {
   loadInboxLite: () => Promise<void>;
   /** 面板卸载：作废在途请求并释放轻量切片 */
   releaseLite: () => void;
+  /** 收到 quick-capture-created 后按可见性刷新（不新增第二套事件机制） */
+  refreshAfterCreated: (inboxVisible: boolean) => Promise<void>;
+  /** 全局搜索定位：复位到全部状态/全部类型/无搜索后只加载一次 */
+  resetFiltersAndLoad: () => Promise<void>;
+  /** 定位越页：按 ID 取单条并插入列表；已存在则只返回已有项 */
+  ensureItem: (id: string) => Promise<CaptureItem | null>;
   markHandled: (id: string) => Promise<CaptureItem>;
   convertToTask: (id: string) => Promise<CaptureItem>;
   remove: (id: string) => Promise<void>;
@@ -71,6 +88,9 @@ function isInbox(item: CaptureItem): boolean {
 export const useCaptureStore = create<CaptureStore>((set, get) => ({
   items: [],
   filter: "inbox",
+  kindFilter: "all",
+  query: "",
+  locateItem: null,
   loading: false,
   error: null,
   hasMore: false,
@@ -85,27 +105,55 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
 
   setFilter: (filter) => {
     if (get().filter === filter) return;
-    set({ filter, hasMore: false });
+    set({ filter, hasMore: false, locateItem: null });
     void get().load();
+  },
+
+  setKindFilter: async (kind) => {
+    if (get().kindFilter === kind) return;
+    set({ kindFilter: kind, hasMore: false, locateItem: null });
+    await get().load();
+  },
+
+  setQuery: async (query) => {
+    const next = query.trim();
+    if (get().query === next) return;
+    set({ query: next, hasMore: false, locateItem: null });
+    await get().load();
   },
 
   load: async () => {
     const seq = ++loadSeq;
     // 新的首屏/刷新开始：作废旧续页。旧续页若迟到会在 seq 检查处丢弃，
     // 不能让它永久占着 loadingMore，也不能把旧筛选的下一页拼到新列表上。
-    set({ loading: true, loadingMore: false, hasMore: false, error: null });
-    const status = get().filter === "inbox" ? "inbox" : "all";
+    set({
+      loading: true,
+      loadingMore: false,
+      hasMore: false,
+      error: null,
+      locateItem: null,
+    });
+    const { filter: currentFilter, kindFilter, query } = get();
+    const status = currentFilter === "inbox" ? "inbox" : "all";
     try {
-      // 计数直接取后端快照；列表与计数并行，避免串行等待
-      const [items, state] = await Promise.all([
-        quickCaptureList(status, CAPTURE_PAGE_SIZE, 0),
+      // 计数直接取后端快照；列表与计数并行，避免串行等待。
+      // 多取 1 条只用于判断是否还有下一页，展示与 offset 仍以 50 为准；
+      // 不靠「本页刚好 50 条」猜 hasMore，避免末尾多发一次空请求。
+      const [page, state] = await Promise.all([
+        quickCaptureList(
+          status,
+          kindFilter === "all" ? null : kindFilter,
+          query || null,
+          CAPTURE_PAGE_SIZE + 1,
+          0,
+        ),
         quickCaptureState().catch(() => null),
       ]);
       if (seq !== loadSeq) return;
       set({
-        items,
+        items: page.slice(0, CAPTURE_PAGE_SIZE),
         loading: false,
-        hasMore: items.length >= CAPTURE_PAGE_SIZE,
+        hasMore: page.length > CAPTURE_PAGE_SIZE,
         ...(state && {
           inboxCount: state.inbox_count,
           inboxCountLoaded: true,
@@ -125,7 +173,7 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   },
 
   loadMore: async () => {
-    const { loading, loadingMore, hasMore, filter } = get();
+    const { loading, loadingMore, hasMore, filter, kindFilter, query } = get();
     if (loading || loadingMore || !hasMore) return;
     const seq = loadSeq; // 只接受「仍属于当前列表」的续拉
     const offset = get().items.length;
@@ -133,17 +181,21 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     try {
       const page = await quickCaptureList(
         filter === "inbox" ? "inbox" : "all",
-        CAPTURE_PAGE_SIZE,
+        kindFilter === "all" ? null : kindFilter,
+        query || null,
+        CAPTURE_PAGE_SIZE + 1,
         offset,
       );
       if (seq !== loadSeq) return;
       set((state) => {
         const known = new Set(state.items.map((item) => item.id));
-        const fresh = page.filter((item) => !known.has(item.id));
+        const fresh = page
+          .slice(0, CAPTURE_PAGE_SIZE)
+          .filter((item) => !known.has(item.id));
         return {
           items: [...state.items, ...fresh],
           loadingMore: false,
-          hasMore: page.length >= CAPTURE_PAGE_SIZE,
+          hasMore: page.length > CAPTURE_PAGE_SIZE,
         };
       });
     } catch (error) {
@@ -173,7 +225,7 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
     set({ liteLoading: true });
     try {
       const [items, state] = await Promise.all([
-        quickCaptureList("inbox", 8, 0),
+        quickCaptureList("inbox", null, null, 8, 0),
         quickCaptureState().catch(() => null),
       ]);
       if (seq !== liteSeq) return; // 已有更新的请求，丢弃这次响应
@@ -195,6 +247,40 @@ export const useCaptureStore = create<CaptureStore>((set, get) => ({
   releaseLite: () => {
     liteSeq += 1; // 卸载后回来的响应一律作废
     set({ lite: null, liteLoading: false, liteError: null });
+  },
+
+  refreshAfterCreated: async (inboxVisible) => {
+    if (inboxVisible) {
+      await get().load();
+      return;
+    }
+    if (get().lite !== null) {
+      await get().loadInboxLite();
+      return;
+    }
+    await get().refreshInboxCount();
+  },
+
+  resetFiltersAndLoad: async () => {
+    // 定位意图要看见目标：状态回「全部」、类型回全部、清搜索；只发一次列表请求。
+    set({
+      filter: "all",
+      kindFilter: "all",
+      query: "",
+      hasMore: false,
+      locateItem: null,
+    });
+    await get().load();
+  },
+
+  ensureItem: async (id) => {
+    const existing =
+      get().items.find((item) => item.id === id) ??
+      (get().locateItem?.id === id ? get().locateItem : null);
+    if (existing) return existing;
+    const item = await quickCaptureGet(id);
+    set({ locateItem: item });
+    return item;
   },
 
   markHandled: async (id) => {

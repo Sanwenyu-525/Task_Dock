@@ -83,6 +83,9 @@ beforeEach(() => {
   useCaptureStore.setState({
     items: [],
     filter: "inbox",
+    kindFilter: "all",
+    query: "",
+    locateItem: null,
     loading: false,
     error: null,
     inboxCount: 0,
@@ -148,7 +151,7 @@ describe("CaptureInboxPanel", () => {
     render(<CaptureInboxPanel />);
 
     expect(await screen.findByText("明天 10 点交周报")).toBeTruthy();
-    expect(bridge.quickCaptureList).toHaveBeenCalledWith("inbox", 50, 0);
+    expect(bridge.quickCaptureList).toHaveBeenCalledWith("inbox", null, null, 51, 0);
     const list = screen.getByRole("list", { name: "捕获记录" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(within(list).getByText("任务")).toBeTruthy();
@@ -163,7 +166,7 @@ describe("CaptureInboxPanel", () => {
     await user.click(screen.getByRole("button", { name: "全部" }));
 
     await waitFor(() => {
-      expect(bridge.quickCaptureList).toHaveBeenLastCalledWith("all", 50, 0);
+      expect(bridge.quickCaptureList).toHaveBeenLastCalledWith("all", null, null, 51, 0);
     });
     expect(await screen.findByText("给收集箱加一个导出按钮")).toBeTruthy();
     expect(screen.getByText("已转任务")).toBeTruthy();
@@ -208,6 +211,10 @@ describe("CaptureInboxPanel", () => {
       expect(screen.queryByText("明天 10 点交周报")).toBeNull();
     });
     expect(useCaptureStore.getState().inboxCount).toBe(0);
+    const toast = useUiStore
+      .getState()
+      .toasts.find((t) => t.message.startsWith("已转为任务"));
+    expect(toast?.action?.label).toBe("查看任务");
   });
 
   it("标记已处理：未处理列表移除条目", async () => {
@@ -224,6 +231,10 @@ describe("CaptureInboxPanel", () => {
     await waitFor(() => {
       expect(screen.queryByText("明天 10 点交周报")).toBeNull();
     });
+    const toast = useUiStore
+      .getState()
+      .toasts.find((t) => t.message === "已标记为已处理");
+    expect(toast?.action?.label).toBe("查看全部");
   });
 
   it("全部筛选下已处理条目的处理操作禁用", async () => {
@@ -264,14 +275,60 @@ describe("CaptureInboxPanel", () => {
     });
   });
 
-  it("空态：未处理为空与全部为空使用不同文案", async () => {
+  it("空态区分历史仍在与真正为空：未处理为空给出查看全部入口", async () => {
+    bridge.quickCaptureState
+      .mockResolvedValueOnce({
+        draft: null,
+        last_type: "task",
+        inbox_count: 0,
+        total_count: 3,
+      })
+      .mockResolvedValue({
+        draft: null,
+        last_type: "task",
+        inbox_count: 0,
+        total_count: 0,
+      });
     bridge.quickCaptureList.mockResolvedValue([]);
     const user = userEvent.setup();
     render(<CaptureInboxPanel />);
 
-    expect(await screen.findByText("收集箱是空的")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "全部" }));
+    expect(await screen.findByText("没有未处理记录")).toBeTruthy();
+    expect(screen.getByText(/历史记录还在「全部」里（共 3 条）/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "查看全部" }));
     expect(await screen.findByText("还没有捕获记录")).toBeTruthy();
+  });
+
+  it("搜索输入防抖后把关键词交给后端并显示搜索空态", async () => {
+    bridge.quickCaptureState.mockResolvedValue({
+      draft: null,
+      last_type: "task",
+      inbox_count: 3,
+      total_count: 3,
+    });
+    bridge.quickCaptureList.mockImplementation(
+      async (_status: string, _kind: string | null, query: string | null) =>
+        query ? [] : [INBOX_ITEM, DONE_ITEM],
+    );
+    const user = userEvent.setup();
+    render(<CaptureInboxPanel />);
+    await screen.findByText("明天 10 点交周报");
+
+    await user.type(screen.getByLabelText("搜索捕获内容"), "不存在");
+    await waitFor(() => {
+      expect(bridge.quickCaptureList).toHaveBeenCalledWith(
+        "inbox",
+        null,
+        "不存在",
+        51,
+        0,
+      );
+    });
+    expect(await screen.findByText("没有匹配的捕获记录")).toBeTruthy();
+    expect(screen.getByText(/没有找到包含「不存在」/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(await screen.findByText("明天 10 点交周报")).toBeTruthy();
   });
 
   it("加载失败显示错误与重试，重试成功后渲染列表", async () => {
@@ -301,8 +358,8 @@ describe("CaptureInboxPanel", () => {
     });
   });
 
-  it("当前页没有该类型时仍可加载更多，下一页结果正确展示", async () => {
-    const first = Array.from({ length: 50 }, (_, i) =>
+  it("类型筛选交给后端并只渲染该类型结果", async () => {
+    const first = Array.from({ length: 51 }, (_, i) =>
       makeItem({
         id: `page1-${i}`,
         client_id: `page1-c-${i}`,
@@ -310,34 +367,37 @@ describe("CaptureInboxPanel", () => {
         content: `第一页任务 ${i}`,
       }),
     );
+    const linkItem = makeItem({
+      id: "page2-link",
+      client_id: "page2-c-link",
+      kind: "link",
+      content: "第二页链接",
+      url: "https://example.com/late",
+    });
     bridge.quickCaptureList.mockReset();
-    bridge.quickCaptureList
-      .mockResolvedValueOnce(first)
-      .mockResolvedValueOnce([
-        makeItem({
-          id: "page2-link",
-          client_id: "page2-c-link",
-          kind: "link",
-          content: "第二页链接",
-          url: "https://example.com/late",
-        }),
-      ]);
+    bridge.quickCaptureList.mockImplementation(
+      async (_status: string, kind: string | null) => (kind === "link" ? [linkItem] : first),
+    );
     const user = userEvent.setup();
     render(<CaptureInboxPanel />);
     await screen.findByText("第一页任务 0");
 
-    // 当前页 50 条全是任务：链接类型为空，但后端还有下一页。
     await user.click(screen.getByRole("button", { name: "链接" }));
-    expect(screen.getByText("当前类型没有记录")).toBeTruthy();
-    const more = screen.getByRole("button", { name: "加载更多捕获记录" });
-    expect(more).toBeTruthy();
-
-    await user.click(more);
+    await waitFor(() => {
+      expect(bridge.quickCaptureList).toHaveBeenCalledWith(
+        "inbox",
+        "link",
+        null,
+        51,
+        0,
+      );
+    });
     expect(await screen.findByText("第二页链接")).toBeTruthy();
+    expect(screen.queryByText("第一页任务 0")).toBeNull();
   });
 
   it("第一页没有图片附件，加载更多后出现的附件仍能展示缩略图", async () => {
-    const first = Array.from({ length: 50 }, (_, i) =>
+    const first = Array.from({ length: 51 }, (_, i) =>
       makeItem({
         id: `noatt-${i}`,
         client_id: `noatt-c-${i}`,
@@ -439,3 +499,4 @@ it("计数查询失败时保留上次服务端总数", async () => {
   expect(useCaptureStore.getState().items).toHaveLength(1);
   expect(useCaptureStore.getState().inboxCount).toBe(87);
 });
+

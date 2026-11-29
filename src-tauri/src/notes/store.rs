@@ -247,7 +247,23 @@ pub fn list(db: &Db, filter: &ListFilter) -> AppResult<Vec<NoteSummary>> {
 pub(crate) fn list_in_conn(conn: &Connection, filter: &ListFilter) -> AppResult<Vec<NoteSummary>> {
     let mut sql = format!("SELECT {} FROM notes WHERE 1 = 1", SUMMARY_COLUMNS);
     let mut values: Vec<Value> = Vec::new();
+    push_filters(&mut sql, &mut values, filter);
 
+    sql.push_str(" ORDER BY pinned DESC, updated_at DESC, id DESC LIMIT ? OFFSET ?");
+    values.push(Value::Integer(clamp_limit(filter.limit)));
+    values.push(Value::Integer(offset_of(filter.offset)));
+
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(values), row_to_summary)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+/// 与 `list_in_conn` 共用同一套过滤条件，供分页总数使用，避免两套 SQL 漂移。
+fn push_filters(sql: &mut String, values: &mut Vec<Value>, filter: &ListFilter) {
     if let Some(query) = filter
         .query
         .as_deref()
@@ -283,18 +299,17 @@ pub(crate) fn list_in_conn(conn: &Connection, filter: &ListFilter) -> AppResult<
         sql.push_str(" AND workspace_id = ?");
         values.push(Value::Text(workspace_id.to_string()));
     }
+}
 
-    sql.push_str(" ORDER BY pinned DESC, updated_at DESC, id DESC LIMIT ? OFFSET ?");
-    values.push(Value::Integer(clamp_limit(filter.limit)));
-    values.push(Value::Integer(offset_of(filter.offset)));
-
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params_from_iter(values), row_to_summary)?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row?);
-    }
-    Ok(out)
+/// 当前过滤条件下的真实总数；只读，不改变列表返回结构。
+pub fn count(db: &Db, filter: &ListFilter) -> AppResult<u32> {
+    db.with_read(|conn| {
+        let mut sql = String::from("SELECT COUNT(*) FROM notes WHERE 1 = 1");
+        let mut values: Vec<Value> = Vec::new();
+        push_filters(&mut sql, &mut values, filter);
+        let n: i64 = conn.query_row(&sql, params_from_iter(values), |r| r.get(0))?;
+        Ok(n.max(0) as u32)
+    })
 }
 
 /// 全局搜索的稳定查询接口：只读连接可用，字段见 [`NoteSummary`]。
@@ -852,6 +867,7 @@ mod tests {
         let (dir, db) = temp_db("search");
         let a = new_note(&db, "会议纪要", "讨论了发布计划");
         let _b = new_note(&db, "读书", "100% 完成");
+        let _c = new_note(&db, "备忘", "周末采购清单");
         let hits = search(&db, "发布", None).expect("搜索失败");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, a.id);
@@ -862,6 +878,32 @@ mod tests {
 
         let none = search(&db, "不存在的关键词", None).expect("搜索失败");
         assert!(none.is_empty());
+
+        // 总数与列表共用过滤条件：分页窗口不改变 count
+        assert_eq!(count(&db, &ListFilter::default()).expect("总数失败"), 3);
+        assert_eq!(
+            count(
+                &db,
+                &ListFilter {
+                    query: Some("发布".into()),
+                    ..Default::default()
+                },
+            )
+            .expect("搜索总数失败"),
+            1
+        );
+        assert_eq!(
+            count(
+                &db,
+                &ListFilter {
+                    limit: Some(1),
+                    offset: Some(2),
+                    ..Default::default()
+                },
+            )
+            .expect("分页总数失败"),
+            3
+        );
         cleanup(&dir);
     }
 

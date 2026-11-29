@@ -38,6 +38,27 @@ pub fn notes_list(
 }
 
 #[tauri::command]
+pub fn notes_count(
+    db: State<'_, Arc<Db>>,
+    query: Option<String>,
+    pinned_only: Option<bool>,
+    favorite_only: Option<bool>,
+    task_id: Option<String>,
+    workspace_id: Option<String>,
+) -> AppResult<u32> {
+    let filter = ListFilter {
+        query,
+        pinned_only: pinned_only.unwrap_or(false),
+        favorite_only: favorite_only.unwrap_or(false),
+        task_id,
+        workspace_id,
+        limit: None,
+        offset: None,
+    };
+    store::count(&db, &filter)
+}
+
+#[tauri::command]
 pub fn notes_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<Note> {
     store::get(&db, &id)
 }

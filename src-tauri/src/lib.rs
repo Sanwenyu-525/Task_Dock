@@ -1477,6 +1477,7 @@ pub fn run() {
             commands::focus::focus_snooze_sedentary,
             // 快速笔记（core.quick-notes）
             commands::notes::notes_list,
+            commands::notes::notes_count,
             commands::notes::notes_get,
             commands::notes::notes_create,
             commands::notes::notes_update,
@@ -1910,6 +1911,7 @@ pub fn run() {
             quick_capture::quick_capture_set_last_type,
             quick_capture::quick_capture_submit,
             quick_capture::quick_capture_list,
+            quick_capture::quick_capture_get,
             quick_capture::quick_capture_mark_handled,
             quick_capture::quick_capture_delete,
             quick_capture::quick_capture_convert_to_task,

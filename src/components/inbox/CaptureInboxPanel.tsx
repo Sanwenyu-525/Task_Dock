@@ -33,7 +33,7 @@ import { copyText } from "../../lib/clipboard";
 import { formatRelative } from "../../lib/format";
 import type { CaptureItem, CaptureKind } from "../../lib/bridge";
 import { quickCaptureShow } from "../../lib/bridge";
-import { EmptyState, StatusBadge } from "../ui";
+import { EmptyState, SearchField, StatusBadge } from "../ui";
 import type { IconComponent } from "../ui/AgentIcon";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import {
@@ -85,7 +85,10 @@ function itemLabel(item: CaptureItem): string {
 
 export default function CaptureInboxPanel() {
   const items = useCaptureStore((s) => s.items);
+  const locateItem = useCaptureStore((s) => s.locateItem);
   const filter = useCaptureStore((s) => s.filter);
+  const kindFilter = useCaptureStore((s) => s.kindFilter);
+  const query = useCaptureStore((s) => s.query);
   const loading = useCaptureStore((s) => s.loading);
   const error = useCaptureStore((s) => s.error);
   const hasMore = useCaptureStore((s) => s.hasMore);
@@ -96,6 +99,10 @@ export default function CaptureInboxPanel() {
   const totalCount = useCaptureStore((s) => s.totalCount);
   const totalCountLoaded = useCaptureStore((s) => s.totalCountLoaded);
   const setFilter = useCaptureStore((s) => s.setFilter);
+  const setKindFilter = useCaptureStore((s) => s.setKindFilter);
+  const setQuery = useCaptureStore((s) => s.setQuery);
+  const resetFiltersAndLoad = useCaptureStore((s) => s.resetFiltersAndLoad);
+  const ensureItem = useCaptureStore((s) => s.ensureItem);
   const load = useCaptureStore((s) => s.load);
   const markHandled = useCaptureStore((s) => s.markHandled);
   const convertToTask = useCaptureStore((s) => s.convertToTask);
@@ -131,7 +138,7 @@ export default function CaptureInboxPanel() {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [kindFilter, setKindFilter] = useState<CaptureKind | "all">("all");
+  const [searchInput, setSearchInput] = useState(query);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const detailHost = useWorkbenchDetailHost();
   const detailInRail = detailHost !== null;
@@ -141,6 +148,15 @@ export default function CaptureInboxPanel() {
     void load();
   }, [load]);
 
+  // 搜索输入：250ms 防抖后才请求；输入法组合由 SearchField 自身拦截 Enter/Escape。
+  useEffect(() => setSearchInput(query), [query]);
+  useEffect(() => {
+    const next = searchInput.trim();
+    if (next === query) return;
+    const timer = window.setTimeout(() => setQuery(next), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, query, setQuery]);
+
   // 全局搜索定位：切到「全部」确保已处理/已转任务条目可见，数据渲染后滚动高亮。
   const pendingLocate = useGlobalSearchStore((s) => s.pendingLocate);
   const consumeLocate = useGlobalSearchStore((s) => s.consumeLocate);
@@ -149,15 +165,32 @@ export default function CaptureInboxPanel() {
     if (!pendingLocate || pendingLocate.category !== "capture") return;
     const intent = pendingLocate;
     consumeLocate();
-    if (filter !== "all") setFilter("all");
     setLocateId(intent.id);
-    void load();
-    locateElement({
-      find: () => document.querySelector<HTMLElement>(`[data-capture-id="${CSS.escape(intent.id)}"]`),
-    });
+    setSelectedId(intent.id);
+    void (async () => {
+      await resetFiltersAndLoad();
+      try {
+        // 目标可能在第 51 条之后：按 ID 补一条仅用于定位，不伪造 total/offset。
+        await ensureItem(intent.id);
+      } catch (e) {
+        showToast(`定位捕获记录失败：${errorMessage(e)}`, { kind: "error" });
+      }
+      locateElement({
+        find: () =>
+          document.querySelector<HTMLElement>(
+            `[data-capture-id="${CSS.escape(intent.id)}"]`,
+          ),
+      });
+    })();
     // 仅响应定位意图变化。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingLocate]);
+
+  useEffect(() => {
+    if (!locateId) return;
+    const timer = window.setTimeout(() => setLocateId(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [locateId]);
 
   // 二次确认超时自动收起，避免一直停留在危险态
   useEffect(() => {
@@ -179,15 +212,21 @@ export default function CaptureInboxPanel() {
     async (item: CaptureItem) => {
       setBusyId(item.id);
       try {
-        await convertToTask(item.id);
-        showToast(`已转为任务${attachmentNote(item.attachments.length)}`, { kind: "success" });
+        const updated = await convertToTask(item.id);
+        showToast(`已转为任务${attachmentNote(item.attachments.length)}`, {
+          kind: "success",
+          action:
+            updated.task_id != null
+              ? { label: "查看任务", run: () => setTab("tasks") }
+              : undefined,
+        });
       } catch (e) {
         showToast(`转为任务失败：${errorMessage(e)}`, { kind: "error" });
       } finally {
         setBusyId(null);
       }
     },
-    [convertToTask, showToast],
+    [convertToTask, setTab, showToast],
   );
 
   const onMarkHandled = useCallback(
@@ -195,14 +234,17 @@ export default function CaptureInboxPanel() {
       setBusyId(item.id);
       try {
         await markHandled(item.id);
-        showToast("已标记为已处理", { kind: "success" });
+        showToast("已标记为已处理", {
+          kind: "success",
+          action: { label: "查看全部", run: () => setFilter("all") },
+        });
       } catch (e) {
         showToast(`标记已处理失败：${errorMessage(e)}`, { kind: "error" });
       } finally {
         setBusyId(null);
       }
     },
-    [markHandled, showToast],
+    [markHandled, setFilter, showToast],
   );
 
   /**
@@ -281,39 +323,123 @@ export default function CaptureInboxPanel() {
     [remove, showToast],
   );
 
-  const emptyCopy = useMemo(() => {
-    if (filter === "inbox") {
-      return {
-        title: "收集箱是空的",
-        hint: "打开快速捕获窗口，随手记下想法、待办与链接；提交后会留在这里等待处理。",
-      };
+  const emptyMode = useMemo(() => {
+    if (query.trim()) return "search" as const;
+    if (kindFilter !== "all") return "kind" as const;
+    if (
+      filter === "inbox" &&
+      inboxCountLoaded &&
+      inboxCount === 0 &&
+      totalCountLoaded &&
+      totalCount > 0
+    ) {
+      return "no-inbox" as const;
     }
-    return {
-      title: "还没有捕获记录",
-      hint: "快速捕获的内容都会留在这里，处理后可转为任务或删除。",
-    };
-  }, [filter]);
+    if (totalCountLoaded && totalCount === 0) return "true-empty" as const;
+    return "unknown-empty" as const;
+  }, [
+    query,
+    kindFilter,
+    filter,
+    inboxCount,
+    inboxCountLoaded,
+    totalCount,
+    totalCountLoaded,
+  ]);
 
-  const showLoading = loading && items.length === 0;
-  const showEmpty = !showLoading && !error && items.length === 0;
+  const emptyCopy = useMemo(() => {
+    switch (emptyMode) {
+      case "search":
+        return {
+          title: "没有匹配的捕获记录",
+          hint: `没有找到包含「${query.trim()}」的正文、链接或备注。`,
+        };
+      case "kind":
+        return {
+          title: `没有${KIND_LABELS[kindFilter as CaptureKind]}记录`,
+          hint: "当前类型没有记录；切换类型或继续快速记录。",
+        };
+      case "no-inbox":
+        return {
+          title: "没有未处理记录",
+          hint: `历史记录还在「全部」里（共 ${totalCount} 条），不会被自动删除。`,
+        };
+      case "true-empty":
+        return {
+          title: "还没有捕获记录",
+          hint: "快速捕获的内容都会留在这里，处理后可转为任务、笔记或暂存。",
+        };
+      default:
+        return {
+          title: "当前没有可显示的捕获记录",
+          hint: "计数尚未读取或加载失败；刷新后再试。",
+        };
+    }
+  }, [emptyMode, kindFilter, query, totalCount]);
+
+  const emptyAction = (
+    <div className="inbox-empty-actions">
+      {emptyMode === "search" && (
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            setSearchInput("");
+            setQuery("");
+          }}
+        >
+          清除搜索
+        </button>
+      )}
+      {emptyMode === "kind" && (
+        <button type="button" className="btn primary" onClick={() => setKindFilter("all")}>
+          查看全部类型
+        </button>
+      )}
+      {emptyMode === "no-inbox" && (
+        <button type="button" className="btn primary" onClick={() => setFilter("all")}>
+          查看全部
+        </button>
+      )}
+      {emptyMode === "unknown-empty" && (
+        <button type="button" className="btn primary" onClick={() => void load()}>
+          刷新
+        </button>
+      )}
+      {(emptyMode === "true-empty" || emptyMode === "no-inbox") && (
+        <button
+          type="button"
+          className={emptyMode === "true-empty" ? "btn primary" : "btn"}
+          onClick={() => void openQuickRecord()}
+        >
+          <Plus size={13} aria-hidden="true" /> 快速记录
+        </button>
+      )}
+    </div>
+  );
+
+  const displayItems = useMemo(() => {
+    if (!locateItem) return items;
+    if (items.some((item) => item.id === locateItem.id)) return items;
+    return [locateItem, ...items];
+  }, [items, locateItem]);
+
+  const showLoading = loading && displayItems.length === 0;
+  const showEmpty = !showLoading && !error && displayItems.length === 0;
 
   const kindCounts = useMemo(() => {
-    const counts: Record<CaptureKind | "all", number> = {
-      all: items.length,
+    const counts: Record<CaptureKind, number> = {
       task: 0,
       idea: 0,
       text: 0,
       todo: 0,
       link: 0,
     };
-    for (const item of items) counts[item.kind] += 1;
+    for (const item of displayItems) counts[item.kind] += 1;
     return counts;
-  }, [items]);
+  }, [displayItems]);
 
-  const visibleItems = useMemo(
-    () => (kindFilter === "all" ? items : items.filter((item) => item.kind === kindFilter)),
-    [items, kindFilter],
-  );
+  const visibleItems = displayItems;
   const selectedItem =
     visibleItems.find((item) => item.id === selectedId) ??
     (selectedId ? items.find((item) => item.id === selectedId) ?? null : null);
@@ -331,9 +457,26 @@ export default function CaptureInboxPanel() {
         <span className="inbox-count-hint">
           已加载 {visibleItems.length} 条{filter === "inbox" ? "未处理" : ""}
           {kindFilter !== "all" ? ` · ${KIND_LABELS[kindFilter]}` : ""}
+          {query ? ` · 搜索“${query}”` : ""}
           {hasMore ? " · 还有更多" : ""}
         </span>
         <span className="flex-spacer" />
+        <SearchField
+          value={searchInput}
+          onChange={setSearchInput}
+          ariaLabel="搜索捕获内容"
+          placeholder="搜索正文 / 链接 / 备注"
+          clearLabel="清除捕获搜索"
+          size="compact"
+          className="inbox-search"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setSearchInput("");
+              setQuery("");
+            }
+          }}
+          onClear={() => setQuery("")}
+        />
         <button
           type="button"
           className="btn primary sm"
@@ -435,11 +578,13 @@ export default function CaptureInboxPanel() {
                           ? filter === "inbox"
                             ? inboxCountLoaded
                               ? inboxCount
-                              : kindCounts.all
+                              : displayItems.length
                             : totalCountLoaded
                               ? totalCount
-                              : kindCounts.all
-                          : kindCounts[kind]}
+                              : displayItems.length
+                          : kindFilter !== "all" && kind !== kindFilter
+                            ? "—"
+                            : kindCounts[kind]}
                       </em>
                     </button>
                   );
@@ -482,15 +627,7 @@ export default function CaptureInboxPanel() {
                     </span>
                   </span>
                 }
-                action={
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => void openQuickRecord()}
-                  >
-                    <Plus size={13} aria-hidden="true" /> 快速记录
-                  </button>
-                }
+                action={emptyAction}
               />
               <ul className="inbox-empty-kinds" aria-label="可收集的内容类型">
                 {(["idea", "todo", "text", "link", "task"] as const).map((kind) => {
@@ -509,8 +646,9 @@ export default function CaptureInboxPanel() {
           {!showLoading && !showEmpty && visibleItems.length === 0 && (
             <EmptyState
               icon={<Inbox size={22} aria-hidden="true" />}
-              title="当前类型没有记录"
-              hint="切换左侧内容类型，或使用「快速记录」新增一条。"
+              title="当前筛选没有记录"
+              hint="清除搜索或切换筛选后再试。"
+              action={emptyAction}
             />
           )}
 

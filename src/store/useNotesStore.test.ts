@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 import {
   AUTOSAVE_DELAY_MS,
+  SEARCH_DELAY_MS,
   __resetNotesRuntimeForTests,
   initialNotesState,
   useNotesStore,
@@ -51,6 +52,19 @@ function note(overrides: Partial<Note> = {}): Note {
   };
 }
 
+function filteredNotes(db: Map<string, Note>, args: InvokeArgs): Note[] {
+  const query = String(args.query ?? "").trim().toLowerCase();
+  return Array.from(db.values()).filter((item) => {
+    if (args.pinnedOnly && !item.pinned) return false;
+    if (args.favoriteOnly && !item.favorite) return false;
+    if (!query) return true;
+    return (
+      item.title.toLowerCase().includes(query) ||
+      item.content.toLowerCase().includes(query)
+    );
+  });
+}
+
 function installFakeBackend(initial: Note[]) {
   const db = new Map(initial.map((item) => [item.id, item]));
   let seq = 0;
@@ -58,12 +72,19 @@ function installFakeBackend(initial: Note[]) {
   invoke.mockImplementation(async (command: string, rawArgs?: InvokeArgs) => {
     const args = rawArgs ?? {};
     switch (command) {
-      case "notes_list":
-        return Array.from(db.values()).map((item) => ({
-          ...item,
-          excerpt: item.content.slice(0, 120),
-          content_chars: item.content.length,
-        }));
+      case "notes_list": {
+        const limit = Number(args.limit ?? 50);
+        const offset = Number(args.offset ?? 0);
+        return filteredNotes(db, args)
+          .slice(offset, offset + limit)
+          .map((item) => ({
+            ...item,
+            excerpt: item.content.slice(0, 120),
+            content_chars: item.content.length,
+          }));
+      }
+      case "notes_count":
+        return filteredNotes(db, args).length;
       case "notes_get": {
         const found = db.get(String(args.id));
         if (!found) throw { code: "NOT_FOUND", message: "笔记不存在" };
@@ -429,12 +450,17 @@ describe("notes store 切换与恢复", () => {
     expect(localStorage.getItem("taskdock.notes.draft.n1")).toBeNull();
   });
 
-  it("本地残留草稿与库内不同时恢复为未保存状态", async () => {
-    installFakeBackend([note({ id: "n1", content: "库内正文" })]);
+  it("同一基线 revision 的本地草稿自动恢复为未保存状态并自动保存", async () => {
+    installFakeBackend([note({ id: "n1", content: "库内正文", revision: 1 })]);
     await useNotesStore.getState().load();
     localStorage.setItem(
       "taskdock.notes.draft.n1",
-      JSON.stringify({ title: "本地标题", content: "本地未保存内容", at: "2026-01-02T00:00:00Z" }),
+      JSON.stringify({
+        title: "本地标题",
+        content: "本地未保存内容",
+        revision: 1,
+        at: "2026-01-02T00:00:00Z",
+      }),
     );
 
     await useNotesStore.getState().select("n1");
@@ -442,10 +468,43 @@ describe("notes store 切换与恢复", () => {
     expect(state.restored).toBe(true);
     expect(state.dirty).toBe(true);
     expect(state.saveState).toBe("editing");
+    expect(state.localDraftOffer).toBeNull();
     expect(state.draft?.title).toBe("本地标题");
     expect(state.draft?.content).toBe("本地未保存内容");
 
     // 恢复的草稿仍是未保存内容，恢复后自动排一次保存，成功后清除草稿标记
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 50);
+    expect(useNotesStore.getState().saveState).toBe("saved");
+    expect(localStorage.getItem("taskdock.notes.draft.n1")).toBeNull();
+  });
+
+  it("旧基线/无 revision 的本地草稿不自动覆盖，交用户选择后再保存", async () => {
+    installFakeBackend([note({ id: "n1", content: "库内正文", revision: 5 })]);
+    await useNotesStore.getState().load();
+    localStorage.setItem(
+      "taskdock.notes.draft.n1",
+      JSON.stringify({
+        title: "旧本地标题",
+        content: "旧本地草稿",
+        revision: 3,
+        at: "2026-01-02T00:00:00Z",
+      }),
+    );
+
+    await useNotesStore.getState().select("n1");
+    let state = useNotesStore.getState();
+    // 基线不一致：不自动套用，先显示库内内容，保留草稿供用户选择
+    expect(state.restored).toBe(false);
+    expect(state.dirty).toBe(false);
+    expect(state.draft?.content).toBe("库内正文");
+    expect(state.localDraftOffer?.content).toBe("旧本地草稿");
+
+    useNotesStore.getState().restoreOfferedDraft();
+    state = useNotesStore.getState();
+    expect(state.localDraftOffer).toBeNull();
+    expect(state.draft?.content).toBe("旧本地草稿");
+    expect(state.dirty).toBe(true);
+
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 50);
     expect(useNotesStore.getState().saveState).toBe("saved");
     expect(localStorage.getItem("taskdock.notes.draft.n1")).toBeNull();
@@ -462,19 +521,94 @@ describe("notes store 其他操作", () => {
     expect(state.items[0].id).toBe(created.id);
   });
 
-  it("筛选或搜索生效时新建笔记不塞进当前列表结果", async () => {
+  it("筛选或搜索生效时新建笔记复位条件后再定位新笔记", async () => {
     installFakeBackend([note({ id: "n1", favorite: true })]);
     await useNotesStore.getState().load();
     useNotesStore.getState().setFilter("favorite");
     await vi.advanceTimersByTimeAsync(0);
-    const before = useNotesStore.getState().items.length;
-    expect(before).toBe(1);
+    expect(useNotesStore.getState().items.length).toBe(1);
 
     const created = await useNotesStore.getState().create();
     const state = useNotesStore.getState();
+    // 复位搜索/筛选后重新拉首屏，新笔记既在列表里也被选中，不再出现「有正文但列表找不到」
+    expect(state.query).toBe("");
+    expect(state.filter).toBe("all");
     expect(state.activeId).toBe(created.id);
-    expect(state.items.some((item) => item.id === created.id)).toBe(false);
-    expect(state.items.length).toBe(before);
+    expect(state.items.some((item) => item.id === created.id)).toBe(true);
+    expect(invoke).toHaveBeenCalledWith(
+      "notes_list",
+      expect.objectContaining({ query: null, pinnedOnly: false, favoriteOnly: false }),
+    );
+  });
+
+  it("列表按 50/页加载，总数来自 notes_count，loadMore 追加且不重复", async () => {
+    const many = Array.from({ length: 120 }, (_, i) =>
+      note({
+        id: `bulk-${String(i).padStart(3, "0")}`,
+        title: `批量笔记 ${i}`,
+        content: i % 2 === 0 ? `目标内容 ${i}` : `普通内容 ${i}`,
+      }),
+    );
+    installFakeBackend(many);
+    await useNotesStore.getState().load();
+
+    let state = useNotesStore.getState();
+    expect(state.items.length).toBe(50);
+    expect(state.total).toBe(120);
+    expect(state.hasMore).toBe(true);
+
+    await useNotesStore.getState().loadMore();
+    state = useNotesStore.getState();
+    expect(state.items.length).toBe(100);
+    expect(new Set(state.items.map((item) => item.id)).size).toBe(100);
+    expect(invoke).toHaveBeenCalledWith(
+      "notes_list",
+      expect.objectContaining({ limit: 50, offset: 50 }),
+    );
+
+    await useNotesStore.getState().loadMore();
+    state = useNotesStore.getState();
+    expect(state.items.length).toBe(120);
+    expect(state.hasMore).toBe(false);
+  });
+
+  it("搜索分页使用同一过滤条件并给出真实命中总数", async () => {
+    const many = Array.from({ length: 80 }, (_, i) =>
+      note({
+        id: `search-${String(i).padStart(3, "0")}`,
+        title: `搜索笔记 ${i}`,
+        content: i % 2 === 0 ? `目标关键词 ${i}` : `其他内容 ${i}`,
+      }),
+    );
+    installFakeBackend(many);
+    useNotesStore.getState().setQuery("目标关键词");
+    await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS + 50);
+
+    let state = useNotesStore.getState();
+    expect(state.items.length).toBe(40);
+    expect(state.total).toBe(40);
+    expect(state.hasMore).toBe(false);
+    expect(invoke).toHaveBeenCalledWith(
+      "notes_count",
+      expect.objectContaining({ query: "目标关键词" }),
+    );
+  });
+
+  it("全局搜索定位越页笔记：补一条摘要但不改总数与分页窗口", async () => {
+    const many = Array.from({ length: 120 }, (_, i) =>
+      note({ id: `loc-${String(i).padStart(3, "0")}`, title: `定位 ${i}` }),
+    );
+    installFakeBackend(many);
+    await useNotesStore.getState().load();
+    expect(useNotesStore.getState().items.some((item) => item.id === "loc-119")).toBe(false);
+
+    const summary = await useNotesStore.getState().ensureNote("loc-119");
+    const state = useNotesStore.getState();
+    expect(summary?.id).toBe("loc-119");
+    expect(state.locateItem?.id).toBe("loc-119");
+    expect(state.items.length).toBe(50);
+    expect(state.total).toBe(120);
+    expect(state.hasMore).toBe(true);
   });
 
   it("删除当前笔记后选中下一条并清理本地草稿", async () => {

@@ -18,16 +18,22 @@ import type { Note, NoteDraft, NoteSummary, NotesFilter } from "../../store/useN
 
 const store = vi.hoisted(() => ({
   items: [] as NoteSummary[],
+  total: null as number | null,
+  locateItem: null as NoteSummary | null,
   query: "",
   filter: "all" as NotesFilter,
   loading: false,
+  loadingMore: false,
+  hasMore: false,
   listError: null as string | null,
+  loadMoreError: null as string | null,
   activeId: null as string | null,
   active: null as Note | null,
   loadingNote: false,
   saveFailures: {} as Record<string, string>,
   draft: { title: "", content: "" } as NoteDraft,
   load: vi.fn(async () => undefined),
+  loadMore: vi.fn(async () => undefined),
   loadTemplates: vi.fn(async () => undefined),
   loadLinkOptions: vi.fn(async () => undefined),
   setQuery: vi.fn(),
@@ -105,10 +111,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(store, {
     items: [],
+    total: null,
+    locateItem: null,
     query: "",
     filter: "all" as NotesFilter,
     loading: false,
+    loadingMore: false,
+    hasMore: false,
     listError: null,
+    loadMoreError: null,
     activeId: null,
     active: null,
     loadingNote: false,
@@ -135,6 +146,19 @@ describe("NotesPanel", () => {
     expect(screen.queryByRole("list")).toBeNull();
     const newButtons = screen.getAllByRole("button");
     expect(newButtons.length).toBeGreaterThan(0);
+  });
+
+  it("有更多页时显示加载更多并调用 loadMore，总数用真实 count 展示", async () => {
+    const user = userEvent.setup();
+    store.items = [summary({ id: "n1" })];
+    store.total = 120;
+    store.hasMore = true;
+    render(<NotesPanel />);
+
+    expect(screen.getByText("120")).toBeTruthy();
+    const more = screen.getByRole("button", { name: "加载更多" });
+    await user.click(more);
+    expect(store.loadMore).toHaveBeenCalledTimes(1);
   });
 
   it("点击列表条目调用 select，进入选中态后挂载编辑器区", async () => {
