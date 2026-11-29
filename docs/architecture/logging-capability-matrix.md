@@ -197,7 +197,7 @@
 | I-09 | 操作链视图（同 operationId 全链路） | **已实现且验证通过** | `openChain`（`DiagnosticsCenterPanel.tsx:373`），只按 operationId 查询 | 同上测试文件 | 低 | 保留；是当前最接近「Trace」的能力 |
 | I-10 | 错误详情展示 | **已实现且验证通过** | 同上文件 | 同上 | 低 | 保留 |
 | I-11 | 一键复制错误信息 | **已实现且验证通过** | `onCopyOperation`（`DiagnosticsCenterPanel.tsx:506`）；链复制 `:514` | 同上 | 低 | 保留 |
-| I-12 | 导出诊断包 | **已实现但存在缺陷** | `diagnostics_export`（`commands/diagnostics.rs:198`）导出**脱敏报告 JSON**；UI `onExport`（`DiagnosticsCenterPanel.tsx:564`）。**但无「导出前预览内容范围 + 用户确认」步骤** | 同上 | 中 | 需补 `previewDiagnosticBundle` + 确认环节 |
+| I-12 | 导出诊断包 | **已实现且验证通过（2026-11-29 更正：此前本行误标「无导出前预览确认步骤」，与本表「本轮复核」及 `logging-current-state.md` 矛盾，统一为当前真实实现状态）** | `diagnostics_export`（`commands/diagnostics.rs`）导出**脱敏报告 JSON**；导出前有只读预览 + 显式确认：`diagnostics_export_preview`（`query.rs::export_preview`，不落盘、不连库）+ `ExportPreviewDialog`（安全审计默认不含、须显式勾选；取消/关闭不产生文件）；UI `onExport`（`DiagnosticsCenterPanel.tsx`） | `DiagnosticsCenterPanel.test.tsx`（预览取消/勾选/空结果用例） | 低 | 保留；无需再补 `previewDiagnosticBundle` |
 | I-13 | 诊断包不含敏感内容 | **已实现且验证通过** | 导出走 `query::export`（`query.rs:694`），只输出已脱敏字段 + 白名单 metadata | `privacy.rs` 测试 | 低 | 保留 |
 | I-14 | 不自动上传日志 | **已实现且验证通过** | 导出为**本机文件**（`query.rs:700-701`，`dir.join("exports")`），无任何网络上传代码 | — | 低 | 保留；明确禁止引入上传 |
 | I-15 | 默认展示最新日志 | **已实现且验证通过** | 查询排序新→旧（`commands/diagnostics.rs:166` 注释） | — | 低 | 保留 |

@@ -715,11 +715,21 @@ apps/mobile/modules/logger/android/.../FileLogSink.kt ← 新增
 | `personalHub` | **notWired（延期）** | Hub 在独立进程 `taskdock-personal-hub`；主进程未托管 Hub State，Named Pipe 无审计读取方法；`ph_audit_log` 仅在独立进程 `hub.db` 内可写。`HubAuditReader` trait 预留，待管道协议/State 增加只读方法后接入 |
 | 远控（remote control） | **不适用** | 仓库不存在远控功能模块；未新增来源、未伪造事件 |
 
-- **不把不同库伪装成同一物理表**：统一条目 `id = <source>:<原始 id>`；`total` 为各源 COUNT 之和，
-  合并后切片；来源不可读时 `sources[].status` 显式说明。
-- 已知口径偏差（见 `security-audit/report.md` §8）：vault 解锁态 `total` 受 `AUDIT_MAX_ROWS=1000`
-  上限约束；mcp 源 COUNT 仅纳入时间边界，`result`/`eventType`/`device` 过滤在内存层应用；
-  各源 fetch 内部兜底上限 200，`limit` 钳制 1..=100（默认 50）。
+- **不把不同库伪装成同一物理表**：统一条目 `id = <source>:<原始 id>`；来源不可读时
+  `sources[].status` 显式说明。
+- **过滤与 total 一致（2026-11-29 修复，详见 `docs/DIAGNOSTICS.md` §26.2）**：
+  `source`/`category`/`eventType`/`result`/`device`/`from`/`to` 在每个来源的 COUNT 与
+  列表查询中**完全同条件**（security/mcp 以等价 SQL 谓词下沉，含 `device` 主体精确/前缀
+  匹配与映射类别的 CASE 表达式；vault/hub 以同一过滤函数在取数窗口内计数）；
+  `total` 为**当前过滤条件下**各源真实计数之和，`source` 过滤参与收窄，来源覆盖状态仍
+  完整返回四源。
+- **分页收口（2026-11-29 新增契约）**：`UnifiedAuditPage` 增加 `hasMore`（`offset+limit < total`）
+  与 `truncated`（任一来源取数触达单次 fetch 钳制 ≤200，以 `LIMIT fetch+1` 探测）；
+  前端「下一页」以 `hasMore` 为准，`truncated` 时明确提示已达查询上限；深分页不再出现
+  「可点下一页却返回空」。vault 解锁态 `total` 仍受 `AUDIT_MAX_ROWS=1000` 存储上限约束。
+- 修复前的口径偏差记录（2026-11-20，已被上行规则取代）：mcp 源 COUNT 仅纳入时间边界、
+  `result`/`eventType`/`device` 过滤在内存层应用；`unified_query` 的 `total` 未按
+  `filter.source` 收窄；见 `security-audit/report.md` §8。
 
 ### 11.3 Trace 契约落地与 span 延期（对应 §4.4）
 
@@ -749,6 +759,16 @@ apps/mobile/modules/logger/android/.../FileLogSink.kt ← 新增
   显式 `finish()` 消费，未 finish 即 Drop（早退/取消/panic 展开）由 Drop 兜底记录一次，
   `finished` 标志防重复入账，`Send` 可跨 await 持有；失败计数由调用方在错误路径显式记录，
   计时器不推断失败。
+- **失败路径计次（2026-11-29 修正，详见 `docs/DIAGNOSTICS.md` §26.3）**：一次业务调用
+  无论成败记一次耗时（`count`），失败额外记一次失败（`failures`）；错误分支不得只记
+  失败不记耗时（否则 `count` 不含失败调用、失败率失真）。MCP `tool_call` 由
+  `OperationTimer` 完整记账，错误分支只补 `record_failure`，不重复入账。
+  **失败率 = `failures / max(count, failures)`，封顶 100%**：纯失败显示 100%、混合显示
+  真实比例（防御历史 only-failure 数据把失败率算成 0% 或 >100%）。
+- **样本范围差异（如实展示）**：`avgMs` 覆盖该指纹全部 `count` 次（进程生命周期累计），
+  `p95Ms` 只基于每指纹最近 64 个样本的环形窗口；两者窗口不同，UI 必须说明。
+- **`startedAt` 语义（2026-11-29 修正）**：在诊断初始化（进程启动路径）时固定为聚合起点
+  （此前为注册表首次观测时刻的懒初始化，晚于进程启动）；表述保持「进程启动以来」。
 - **阈值表（ms，当前候选值，待 Release 基线校准）**：
 
   | module | action | 阈值 |

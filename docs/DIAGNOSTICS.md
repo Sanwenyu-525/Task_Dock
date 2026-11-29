@@ -761,17 +761,19 @@ ErrorBoundary）在 250ms 指纹窗口内只抑制事件本身，被抑制次数
   剪贴板按一次入库捕获聚合，同步按一次 pull / 一批 push 聚合，Agent 管线按一次 submit 聚合。
 - 异步计时：`record_duration_async(module, action, started: Instant)`；`OperationTimer`
   显式 `finish()` 消费，未 finish 即 Drop 由兜底记录一次，防重复入账；失败计数由调用方在
-  错误路径显式记录，计时器不推断失败。
+  错误路径显式记录，计时器不推断失败。**失败路径同时记一次耗时**（一次调用一次耗时 +
+  失败额外一次失败），口径见 §26.3。
 - 阈值表为候选值，待 Release 正式基线校准；当前取值见
   `docs/architecture/unified-observability-design.md` §11.4。
 
 ### 25.3 安全审计统一视图（独立于诊断 JSONL）
 
 - 审计事件**不写入**诊断 JSONL；统一视图是查询层适配，不搬迁既有审计表。
-- 来源标识：条目 `id = <source>:<原始 id>`，**不把不同库伪装成同一物理表**；`total` 为各源
-  COUNT 之和，合并后切片。
+- 来源标识：条目 `id = <source>:<原始 id>`，**不把不同库伪装成同一物理表**；`total` 为
+  当前过滤条件下各源真实计数之和（source 过滤参与收窄），合并后切片；分页以
+  `hasMore`/`truncated` 收口（口径见 §26.2）。
 - 来源覆盖状态：`available` / `empty` / `locked` / `notWired` / `error`；不可读来源在
-  `sources[]` 显式标注并附 `note`，不返回空列表冒充无事件。
+  `sources[]` 显式标注并附 `note`，不返回空列表冒充无事件（source 过滤不改变状态列表完整性）。
 - 当前接入：`securityAuditLog`（主库 v82）、`mcpAuditLog`（主库 v37）真接入；`vault` 条件
   接入（未解锁 → `locked`）；`personalHub` **notWired**（独立进程无只读管道，trait 预留）；
   远控功能不存在，**不适用**。
@@ -785,7 +787,8 @@ ErrorBoundary）在 250ms 指纹窗口内只抑制事件本身，被抑制次数
 - 导出命中事件受 5000 条上限；`BufWriter` + `serde_json::to_writer_pretty` 流式落盘，
   临时文件 rename 原子替换。
 - 审计段请求上限 100 条；查询失败标记 `error` 并降级保留其它报告内容，不使整份导出失败。
-- 预览估算不含审计单条体积（保守下限）；`redaction` 恒为 `applied`。
+- 预览估算不含审计单条体积（保守下限）；前端在勾选审计时明示这一口径（§26.4）；
+  `redaction` 恒为 `applied`。
 
 ### 25.5 Android 日志边界（第二阶段新增）
 
@@ -819,4 +822,94 @@ ErrorBoundary）在 250ms 指纹窗口内只抑制事件本身，被抑制次数
   `tmp/acceptance/logging-phase2/final/`）。正式 Release 安装包/升级/卸载/签名/生产资源加载/
   正式性能基线未按集成流程执行；320/400 窄窗与主题视觉走查未完成；诊断中心三视图、
   安全审计来源状态、导出预览/取消已 Dev 实测（`final/dev-ui.md`）。
+
+## 26. 诊断中心 P1/P2 缺陷修复（2026-11-29，文档先行）
+
+本章为本轮修复的目标契约与验收口径；代码按 A（安全审计查询）/ B（性能指标）/ C（UI）/
+D（加载复用）分批落地。§25.3 的 `total` 口径与 §25.2 的失败计数说明自本章起按此更新。
+
+### 26.1 缺陷与根因（逐条核实，2026-11-29 基线 ed82b55）
+
+| # | 现象 | 根因（代码位置） | 修复 |
+|---|---|---|---|
+| A1 | 审计过滤下 `total` 与列表不一致 | `security_audit/adapter.rs`：`query_security` COUNT/列表 SQL 均无 `device`（subject）条件，设备过滤只在内存后置；`query_mcp` COUNT 只有时间边界，`result`/`eventType`/`category`/`device` 全部内存后置 → COUNT 与列表口径不同 | 过滤条件全部下沉为与内存过滤等价的 SQL 谓词（含 CASE 映射），COUNT 与列表完全同条件；vault/hub 以「同源取数 + 同一过滤函数」计 total |
+| A2 | `source` 筛选时 total 虚高 | `unified_query` 的 `total` 无条件累加四源，未按 `filter.source` 收窄 | 仅累计通过 source 过滤的来源；来源覆盖状态仍完整返回四源 |
+| A3 | 深分页可点下一页却返回空 | 每源取数 `fetch` 钳制 ≤200，超过后合并切片为空；契约无 `hasMore`/`truncated`，前端仅凭 `total` 判断可翻页 | 契约新增 `hasMore`/`truncated`（§26.2）；前端「下一页」以 `hasMore` 为准并提示已达查询上限 |
+| B1 | 失败调用不计耗时 | 7 处埋点（global_search / file_workspace / resource_cleanup / recycle / agents::pipeline submit / mobile_sync pull+apply_push）`Err` 分支只 `record_failure`，不记耗时 → `count` 不含失败调用；MCP 走 `OperationTimer` 已完整，不重复记账 | 失败分支补一次 `record_duration_async`：一次调用无论成败记一次耗时，失败额外记一次失败。`clipboard/platform.rs`（capture）同样存在此缺口，因剪贴板域冻结本轮只登记不改动 |
+| B2 | 失败率可超 100% / 纯失败显示 0% | 前端 `failureRate = failures/count`，`count<=0` 返回 0；历史数据可能 failures>count | 失败率 = `failures / max(count, failures)`，封顶 100%：纯失败 100%、混合显示真实比例。`startedAt` 实为注册表首次观测时刻（懒初始化），修为诊断初始化时固定，与「进程启动以来」文案一致 |
+| C-1 | 详情检查器空态借用了列表文案 | 空态标题/提示复用 `diagnosticsCenter.list.title`/`list.emptyHint`（异常列表语义） | 检查器独立键：标题「事件详情」、空态「选择一条异常事件查看详细信息」；列表自身空态不动 |
+| C-2 | 按需加载区占据列表前位置 | `FeatureLoadSection` 渲染在概览之后、筛选/列表之前 | 移到检查器之后；默认折叠只显短统计，展开显示加载表格与最近事件；不加 IPC/存储/轮询 |
+| C-3 | 普通模式复制摘要泄漏隐藏字段 | `eventSummary()` 无条件拼入 `reasonCode`/`traceId`，而 UI 在普通模式隐藏二者 | 显示与复制同一套字段权限规则：普通模式两者均不展示不复制，详细模式完整展示与复制 |
+| C-4 | 窄窗（≤620px）表格只定义 5 列却渲染 6 格 | `diagnostics-workspace.css` 窄窗 grid-template 5 列 | 窄窗改指标卡片：模块/动作为标题，平均耗时/P95/慢操作/失败率/调用次数为带标签行（`data-label` + CSS `attr()`），无横向溢出、展开详情可用 |
+| C-5 | 导出预览审计段大小易误读；审计清理确认未写保留天数 | 预估只加固定外壳字节（保守下限）但 UI 未说明；`prune.detail` 未写 30/90 天 | 勾选审计时明示「不含每条审计明细的真实字节」；清理确认框明示原因码明细默认 30 天、元数据默认 90 天（不改保留策略） |
+
+### 26.2 安全审计分页与 total 契约（含 hasMore / truncated 语义）
+
+- `UnifiedAuditPage` 新增：
+  - `hasMore: boolean` —— 当前过滤条件下合并视图在 `offset+limit` 之后仍有条目
+    （等价 `offset + limit < total`，由后端给出）；前端「下一页」可用性以它为准，
+    旧后端无此字段时前端回退 `total <= offset + items.length` 判断；
+  - `truncated: boolean` —— 至少一个来源的取数触达单次 fetch 上限（各源按
+    `offset+limit` 取数、内部钳制 ≤200，以 `LIMIT fetch+1` 探测截断），此时合并结果
+    可能不完整，前端明确提示「已达单次查询上限，可缩小筛选范围」。
+- `total`：**当前过滤条件下**合并视图的真实总条数。`source` 参与收窄；各源 total =
+  该源同一过滤条件下的真实计数（security/mcp 为等价 SQL COUNT；vault/hub 为可读窗口内
+  同一过滤后的计数，受存储自身上限约束——vault 解锁态仍受 `AUDIT_MAX_ROWS` 约束）。
+- 深分页收口：`offset+limit` 超过单源可返回量时不再渲染可点击却返回空的下一页；
+  `truncated=true` 时列表附上限说明。`offset/limit/total/hasMore` 四者恒一致。
+
+### 26.3 性能指标统计口径
+
+- **计次**：一次业务调用无论成败记一次耗时（`count`）；失败额外记一次失败（`failures`）。
+  失败路径同时记耗时与失败，绝不允许同一调用入账两次耗时。MCP `tool_call` 已由
+  `OperationTimer`（finish/Drop 兜底，防重复）完整记账，错误分支只补 `record_failure`。
+- **失败率** = `failures / max(count, failures)`，展示为百分比并封顶 100%
+  （防御历史 only-failure 数据：`count=0 && failures>0` 显示 100% 而非 0%）。
+- **样本范围差异（必须如实展示）**：`avgMs` 覆盖该指纹全部 `count` 次调用（进程生命周期
+  累计均值）；`p95Ms` 只基于每指纹最近 **64** 个样本的环形窗口（`SAMPLE_WINDOW=64`）。
+  界面须说明两者窗口不同，不得暗示同一窗口。
+- **窗口与起点**：`window="process"`；`startedAt` 在诊断初始化（进程启动路径）时固定，
+  语义为「本进程聚合起点」，重启即重置；不得表述成滚动 24 小时。
+- 指纹容量 256（超限淘汰最久未活跃并计 `evicted`）、阈值表、慢操作事件契约沿用 §25.2。
+
+### 26.4 UI 调整（运行诊断视图层级与字段权限）
+
+- **内容层级**：健康概览 → 异常筛选与列表 → 事件详情检查器 → 按需加载（折叠次要区）。
+  按需加载默认只显示短统计（已加载/活动/失败/去重），展开后显示加载表格与最近事件；
+  仍只读内存记录，不加 IPC、不落库、不轮询。
+- **检查器文案独立**：标题「事件详情」；空态「选择一条异常事件查看详细信息」。
+  异常列表自身空态文案不动；不通过改全局翻译键的方式实现。
+- **字段权限规则（显示=复制）**：`reasonCode`/`traceId` 属技术字段：普通模式隐藏且复制
+  摘要同样排除；详细（verbose）模式完整展示与复制。规则在组件内集中一处。
+- **性能视图**：慢操作次数 > 0 有警示视觉；失败率非 0 明确提示；表格附 P95 64 样本
+  窗口说明；不添加无数据依据的图表。
+- **窄窗（≤620px 容器宽）**：性能表格改为指标卡片（模块/动作为标题 + 五项带标签指标行），
+  六项数据全部保留，不静默丢弃、无横向溢出、展开详情可用。
+- **导出预览**：勾选「包含安全审计」时明示估算不含每条审计明细的真实字节（固定外壳
+  下限）；审计「保留策略清理」确认框明示原因码明细默认保留 30 天、元数据默认 90 天
+  （保留策略本身不变）。
+
+### 26.5 测试与验收标准
+
+- Rust 定向：`security_audit`（过滤一致性、source 参与 total、hasMore/truncated、
+  device 下沉 SQL 后行为不变、vault/hub total 契约）、`diagnostics::metrics`
+  （全成功/全失败/混合计次、失败路径耗时一次、P95 滚动窗口、256 指纹淘汰、
+  OperationTimer finish/Drop 不重复）、`cargo check --lib`。
+- 前端定向：`DiagnosticsCenterPanel.test.tsx` 新增——检查器空态文案、普通模式复制
+  摘要不含 reasonCode/traceId（verbose 模式含）、失败率纯失败 100%/混合真实比例/
+  封顶 100%、默认筛选下健康与分面摘要复用同一请求、审计下一页以 hasMore 收口、
+  truncated 提示、窄窗卡片 `data-label` 存在、导出预览审计字节说明。
+- `npm run typecheck`、`npm run styles:guard`、`npm run docs:check` 通过。
+- 视觉走查（serve-preview + CDP，仅 127.0.0.1）：320/400/620/1024/1743px、浅/深主题、
+  异常列表主视野、检查器空态、按需加载折叠、性能表格列对齐与窄窗卡片、审计展开复制、
+  导出预览取消、滚动截断；截图存 `tmp/acceptance/diagnostics-p1p2-20261129/`。
+
+### 26.6 兼容性与回滚
+
+- `hasMore`/`truncated` 为新增字段：TS 侧可选，旧后端缺省时前端回退既有 total 判断，
+  新后端 + 旧前端只是忽略新字段；`UnifiedAuditPage` 的既有字段语义不变。
+- 失败路径补记耗时只影响内存聚合（不落库、无迁移）；重启即按新口径统计。
+- UI 变更不改任何 IPC 签名与既有 locale 键含义（只新增键）；窄窗卡片是 CSS + `data-label`
+  增强，宽窗渲染不变。
+- 回滚：按提交 revert 即可；无数据迁移、无持久化格式变化，回滚后旧代码照常工作。
 
