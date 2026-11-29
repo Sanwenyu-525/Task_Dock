@@ -1580,6 +1580,38 @@ code {
   padding: 22px var(--space-3-5);
 }
 
+/* 尺寸档位（2026-11-29）：md 是默认值，不生成类名；以下只服务显式传入
+   size 的调用方，既有空态视觉不变。sm 用于侧栏 / 卡片内；lg 用于页面级；
+   fill 撑满父容器并在父容器内垂直居中（正文、图谱等大画布空态）。 */
+.empty-state.is-sm {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+}
+
+.empty-state.is-lg {
+  gap: var(--space-1-5);
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.empty-state.is-lg .empty-title {
+  font-size: var(--font-size-card-title);
+}
+
+.empty-state.is-fill {
+  flex: 1 1 auto;
+  align-self: stretch;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* 次操作与主操作各自占一行：次操作不再重复顶部外边距，避免两行按钮
+   之间出现双倍间距；视觉降级由调用方传入的按钮样式决定。 */
+.empty-action.empty-action--secondary {
+  margin-top: 0;
+}
+
 /* 主窗迁移说明卡在页面里垂直居中：此前贴顶、下方留 290px 空区，
    看起来像内容没加载完。说明卡不是列表，居中后页面重心才稳定。 */
 .handoff-scroll {

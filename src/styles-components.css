@@ -425,4 +425,242 @@
       transition: none;
     }
   }
+
+  /* ── 页面内容区标题区（PageHeader，2026-11-29）────────────────────
+     上下文 → 标题 → 副标题；右侧次操作 + 主操作。宽度只走容器查询，
+     窄内容区（<720px）动作区换到标题下方，不允许横向挤出。 */
+  .ui-page-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-width: 0;
+    padding-bottom: var(--space-3-5);
+  }
+
+  .ui-page-header__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ui-page-header__context {
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-page-header__title {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--font-size-page-title);
+    line-height: var(--line-height-page-title);
+    font-weight: var(--font-weight-page-title);
+    letter-spacing: -0.01em;
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-page-header__subtitle {
+    margin: 0;
+    max-width: var(--ui-page-header-measure, 72ch);
+    font-size: var(--font-size-secondary);
+    line-height: var(--line-height-secondary);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-page-header__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .ui-page-header__secondary,
+  .ui-page-header__primary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  @container ui-page (max-width: 720px) {
+    .ui-page-header {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .ui-page-header__actions {
+      justify-content: flex-start;
+    }
+  }
+
+  /* ── 面板外壳（WorkspacePanel，2026-11-29）─────────────────────────
+     标题栏 / 工具栏固定，内容区独立滚动；三态不参与滚动布局。 */
+  .workspace-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-surface);
+  }
+
+  .workspace-panel__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3) var(--space-3-5);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .workspace-panel__heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .workspace-panel__title {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--font-size-card-title);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+    color: var(--color-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-panel__subtitle {
+    margin: 0;
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-secondary);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-panel__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .workspace-panel__toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-2) var(--space-3-5);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-surface-secondary);
+  }
+
+  .workspace-panel__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-3-5);
+  }
+
+  /* ── 指标 / 数据卡（DataCard，2026-11-29）──────────────────────── */
+  .ui-data-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-3) var(--space-3-5);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-card);
+    background: var(--color-bg-surface);
+  }
+
+  .ui-data-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .ui-data-card__label {
+    min-width: 0;
+    font-size: var(--font-size-caption);
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-data-card__action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: 0 0 auto;
+  }
+
+  .ui-data-card__value {
+    font-size: var(--font-size-section-title);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.25;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-data-card__description {
+    font-size: var(--font-size-caption);
+    line-height: var(--line-height-secondary);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-data-card__skeleton {
+    display: block;
+    width: 40%;
+    height: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-hover);
+  }
+
+  .ui-data-card[data-tone="accent"] {
+    border-color: color-mix(in srgb, var(--color-brand) 32%, var(--color-border-default));
+  }
+
+  .ui-data-card[data-tone="accent"] .ui-data-card__value {
+    color: var(--color-brand-text);
+  }
+
+  .ui-data-card[data-tone="success"] .ui-data-card__value {
+    color: var(--color-success);
+  }
+
+  .ui-data-card[data-tone="warning"] .ui-data-card__value {
+    color: var(--color-warning);
+  }
+
+  .ui-data-card[data-tone="danger"] .ui-data-card__value {
+    color: var(--color-error);
+  }
+
+  .ui-data-card[data-tone="muted"] .ui-data-card__value {
+    color: var(--color-text-muted);
+  }
 }

@@ -54,4 +54,38 @@ describe("EmptyState", () => {
     expect(root.classList.contains("empty-state")).toBe(true);
     expect(root.getAttribute("role")).toBe("alert");
   });
+
+  it("默认 md 不追加尺寸类名，显式档位才生成修饰类", () => {
+    const { container, rerender } = render(<EmptyState title="还没有内容" />);
+    const root = container.querySelector(".empty-state") as HTMLElement;
+    expect(root.className).toBe("empty-state");
+
+    rerender(<EmptyState title="还没有内容" size="fill" />);
+    expect(root.classList.contains("is-fill")).toBe(true);
+
+    rerender(<EmptyState title="还没有内容" size="lg" />);
+    expect(root.classList.contains("is-lg")).toBe(true);
+    expect(root.classList.contains("is-fill")).toBe(false);
+
+    rerender(<EmptyState title="还没有内容" size="sm" />);
+    expect(root.classList.contains("is-sm")).toBe(true);
+  });
+
+  it("secondaryAction 渲染在主操作之后，与主操作各占一行", () => {
+    const { container } = render(
+      <EmptyState
+        title="首次使用"
+        action={<button type="button">创建项目</button>}
+        secondaryAction={<button type="button">查看帮助</button>}
+      />,
+    );
+    const root = container.querySelector(".empty-state") as HTMLElement;
+    expect(Array.from(root.children).map((node) => node.className)).toEqual([
+      "empty-title",
+      "empty-action",
+      "empty-action empty-action--secondary",
+    ]);
+    expect(screen.getByRole("button", { name: "创建项目" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "查看帮助" })).toBeTruthy();
+  });
 });
