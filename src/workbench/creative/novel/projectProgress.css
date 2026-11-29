@@ -47,7 +47,11 @@
 }
 
 .novel-prog-btn:disabled {
-  opacity: 0.6;
+  /* 未接入/只读入口不再用高饱和主色：降到中性面，避免误读为可点击主操作。 */
+  opacity: 1;
+  border-color: var(--border-subtle);
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
 }
 
 .novel-prog-link {

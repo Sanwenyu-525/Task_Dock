@@ -21,6 +21,10 @@
   min-width: 0;
   min-height: 0;
   align-items: start;
+  /* 页面内容列是 flex column：分栏必须按内容高度展开，不能被压缩。
+     否则窄容器单列时 auto 行被拉伸/压缩，三个面板会纵向互相叠压。 */
+  flex: 0 0 auto;
+  align-content: start;
 }
 
 .novel-graph-archive,
@@ -693,6 +697,14 @@
 @container ui-page (max-width: 860px) {
   .novel-graph-shell {
     grid-template-columns: minmax(0, 1fr);
+    /* 单列时每个面板独占一行，行高按内容：三个面板纵向堆叠而不是互相叠压。 */
+    grid-auto-rows: max-content;
+  }
+
+  .novel-graph-side,
+  .novel-graph-main,
+  .novel-graph-detail {
+    grid-column: 1 / -1;
   }
 
   .novel-graph-main {

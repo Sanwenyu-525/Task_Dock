@@ -492,7 +492,9 @@
     gap: var(--space-2);
   }
 
-  @container ui-page (max-width: 720px) {
+  /* 760 = ui-page 的常用档位：内容区在 720–760 之间时标题与动作横排会把
+     主操作挤到滚动条下（1280 窗口实测）。提前纵向化，动作区左对齐换行。 */
+  @container ui-page (max-width: 760px) {
     .ui-page-header {
       flex-direction: column;
       align-items: stretch;
