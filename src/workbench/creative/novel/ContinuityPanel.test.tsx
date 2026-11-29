@@ -3,11 +3,12 @@
  */
 //! Phase 5 连续性面板：空态运行、证据展示、状态动作必填原因。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
+  novelContinuityFindingDelete: vi.fn(),
   novelContinuityFindingUpdate: vi.fn(),
   novelContinuityRun: vi.fn(),
   novelContinuitySnapshot: vi.fn(),
@@ -170,6 +171,7 @@ beforeEach(() => {
     staleCount: 0,
   });
   api.novelContinuityFindingUpdate.mockResolvedValue({ ok: true });
+  api.novelContinuityFindingDelete.mockResolvedValue({ ok: true });
 });
 
 afterEach(cleanup);
@@ -234,7 +236,7 @@ describe("ContinuityPanel", () => {
     expect(screen.queryByRole("button", { name: "接受" })).toBeNull();
   });
 
-  it("总览瓦片映射真实严重度计数，未接入项标注暂未提供", async () => {
+  it("结果统计映射真实严重度计数，不为未接入项造数", async () => {
     api.novelContinuitySnapshot.mockResolvedValue(
       snapshot([
         finding({ id: "f-high", severity: "high" }),
@@ -244,8 +246,10 @@ describe("ContinuityPanel", () => {
     render(<ContinuityPanel {...props()} />);
     expect(await screen.findByText("严重问题")).toBeTruthy();
     expect(screen.getByText("一般问题")).toBeTruthy();
-    expect(screen.getByText("通过项（暂未提供）")).toBeTruthy();
+    expect(screen.getByText("建议优化")).toBeTruthy();
     expect(screen.getByText("总计 2")).toBeTruthy();
+    // 通过项没有真实数据源：不渲染 0，也不放占位瓦片。
+    expect(screen.queryByText(/通过项/)).toBeNull();
   });
 
   it("筛选已修复状态，列表只保留终态 Finding 与状态徽标", async () => {
@@ -317,10 +321,77 @@ describe("ContinuityPanel", () => {
     });
     expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
     expect(
-      screen.getByText("暂未提供一键修复建议；请在右侧「处理与记录」中确认接受或驳回。"),
+      screen.getByText(
+        "暂未提供独立的原因分析与一键修复建议；请在「处理与记录」中确认接受、驳回或标记已修复。",
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/通过率/)).toBeNull();
     expect(screen.queryByRole("button", { name: /一键应用/ })).toBeNull();
+  });
+
+  it("运行过且 0 问题：明确显示本次检查通过与运行范围", async () => {
+    const clean = snapshot();
+    clean.summary.lastRunAt = "2026-11-27T12:00:00+08:00";
+    clean.summary.lastRunScope = "全书";
+    api.novelContinuitySnapshot.mockResolvedValue(clean);
+    render(<ContinuityPanel {...props()} />);
+
+    expect(await screen.findByText("本次检查通过")).toBeTruthy();
+    expect(screen.getByText(/2 条规则均未发现新问题/)).toBeTruthy();
+    // 通过态不是空数据态：不显示「还没有检查结果」，也不给运行按钮的假主操作。
+    expect(screen.queryByText("还没有检查结果")).toBeNull();
+  });
+
+  it("按状态分组，低风险建议与严重问题分开列出", async () => {
+    api.novelContinuitySnapshot.mockResolvedValue(
+      snapshot([
+        finding({ id: "f-high", severity: "high", title: "严重：线索缺回收位置" }),
+        finding({ id: "f-low", severity: "low", title: "建议：线索缺少设置位置" }),
+      ]),
+    );
+    render(<ContinuityPanel {...props()} />);
+
+    const group = await screen.findByRole("region", { name: "待处理问题" });
+    expect(within(group).getByText("严重：线索缺回收位置")).toBeTruthy();
+    expect(within(group).getByText("建议优化（低风险，不阻断）")).toBeTruthy();
+    expect(within(group).getByText("建议：线索缺少设置位置")).toBeTruthy();
+  });
+
+  it("只有已驳回 / 已修复 / 需复核显示删除，并二次确认后调用删除命令", async () => {
+    const accepted = finding({ id: "f-accepted", status: "accepted", title: "已接受的问题" });
+    const dismissed = finding({ id: "f-dismissed", status: "dismissed", title: "已驳回的问题" });
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([accepted, dismissed]));
+    render(<ContinuityPanel {...props()} />);
+
+    // 默认「待处理」筛选只含已接受；处理中的问题没有删除入口。
+    await screen.findByRole("heading", { name: "已接受的问题" });
+    expect(screen.queryByRole("button", { name: /删除这条已处理问题/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    fireEvent.click(await screen.findByRole("button", { name: "连续性问题 已驳回的问题" }));
+
+    const deleteButton = await screen.findByRole("button", { name: /删除这条已处理问题/ });
+    fireEvent.click(deleteButton);
+    expect(await screen.findByText("删除这条连续性问题？")).toBeTruthy();
+
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([accepted]));
+    fireEvent.click(screen.getByRole("button", { name: "删除问题" }));
+
+    await waitFor(() =>
+      expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f-dismissed"),
+    );
+  });
+
+  it("辅助章节读取失败只降级范围选择器，Finding 与证据仍可用", async () => {
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节表读取失败"));
+    api.novelContinuitySnapshot.mockResolvedValue(snapshot([finding()]));
+    render(<ContinuityPanel {...props()} />);
+
+    expect(await screen.findByText("范围选择器已降级")).toBeTruthy();
+    expect(await screen.findByRole("heading", {
+      name: "线索「铜钥匙」已标记回收但没有实际位置",
+    })).toBeTruthy();
+    expect(screen.getByText("证据（1）")).toBeTruthy();
   });
 
   it("首屏加载失败后重试重新拉取快照与章节，不整窗 reload", async () => {
