@@ -103,3 +103,58 @@
 - `frontend-full-final.log`
 - `cargo-dragdrop-text.log`、`cargo-dragdrop-classify.log`、`rust-dragdrop-observe.log`、`rust-dragdrop.log`
 - `rust-shelf-url.log`、`rust-quick-capture.log`
+
+## 8. 2026-11-29 收集与笔记专项矩阵
+
+> 本节不修改 2026-11-28 的历史结论。状态口径：已实现／已测试／已验证／未验证／BLOCKED。
+
+### 8.1 收集箱
+
+| # | 验收项 | 实现 | 自动化 | 运行态 | 证据/备注 |
+|---|---|---|---|---|---|
+| CI-01 | 未打开收集箱时捕获只刷新计数 | 已实现 | 已测试 | 未验证 | store `refreshAfterCreated(false)` |
+| CI-02 | 收集箱可见时刷新列表 | 已实现 | 已测试 | 未验证 | store `refreshAfterCreated(true)` |
+| CI-03 | Lite 可见时只刷切片 | 已实现 | 已测试 | 未验证 | store：lite 非空走 `loadInboxLite` |
+| CI-04 | 工作台内捕获计数刷新 | 已实现 | 未测试 | 未验证 | `WorkbenchShell` 独立监听同事件 |
+| CI-05 | 真空库空态 | 已实现 | 已测试 | 未验证 | 现有组件测试 |
+| CI-06 | 无未处理但有历史 | 已实现 | 已测试 | 未验证 | `inbox_count=0 & total>0` 用例 |
+| CI-07 | 类型无结果 + 查看全部 | 已实现 | 未测试 | 未验证 | 类型空态与入口存在 |
+| CI-08 | 搜索无结果空态 | 已实现 | 已测试 | 未验证 | 搜索防抖 + 空态用例 |
+| CI-09 | 转任务后「查看任务」 | 已实现 | 未测试 | 未验证 | Toast action |
+| CI-10 | 转笔记后「查看」 | 已实现 | 未测试 | 未验证 | 切 notes |
+| CI-11 | 转暂存后「查看」 | 已实现 | 未测试 | 未验证 | 切 shelf |
+| CI-12 | 标记已处理「查看全部」 | 已实现 | 未测试 | 未验证 | Toast action |
+| CI-13 | 重复提交幂等 | 已实现 | 已测试 | 未验证 | Rust（历史证据） |
+| CI-14 | 重复转任务幂等 | 已实现 | 已测试 | 未验证 | Rust（历史证据） |
+| CI-15 | 重复转笔记幂等 | 已实现 | 已测试 | 未验证 | Rust（历史证据） |
+| CI-16 | 重复转暂存不幂等（有文档） | 已实现 | 未测试 | 未验证 | 设计事实 |
+| CI-17 | 分页 hasMore/offset（51 探测） | 已实现 | 已测试 | 未验证 | store/组件 |
+| CI-18 | 类型后端筛选 | 已实现 | 已测试 | 未验证 | 组件参数断言 |
+| CI-19 | 搜索 content/url/note | 已实现 | 已测试 | 未验证 | Rust + 组件 |
+| CI-20 | 全局搜索越页定位 | 已实现 | 已测试 | 未验证 | `quick_capture_get` + `ensureItem` |
+| CI-21 | 附件不随转换 | 已实现 | 已测试 | 未验证 | 组件/文案 |
+| CI-22 | 删除后附件文件回收 | 已实现 | 已测试 | 未验证 | Rust（历史证据） |
+
+### 8.2 笔记
+
+见 [docs/notes/ACCEPTANCE_MATRIX](../notes/ACCEPTANCE_MATRIX.md)。摘要：
+
+| # | 验收项 | 状态 |
+|---|---|---|
+| NB-01 | 自动保存/失败重试/冲突 | 已实现、已测试、未验证 |
+| NB-02 | 草稿恢复（同版本） | 已实现、已测试、未验证 |
+| NB-03 | 草稿旧版本不覆盖 | 已实现、已测试、未验证 |
+| NB-04 | 新建于搜索/筛选一致 | 已实现、已测试、未验证 |
+| NB-05 | 分页/总数/搜索分页 | 已实现、已测试、未验证（Rust count 断言 BLOCKED） |
+| NB-06 | Markdown 预览/字体/阅读宽度 | 已实现、已测试（组件）、未验证（DPI） |
+| NB-07 | 来源捕获展示 | 已实现、已测试、未验证 |
+| NB-08 | 转笔记幂等 | 已实现、已测试（历史）、本轮前端已测、Rust 未重跑 |
+
+### 8.3 2026-11-29 基线证据
+
+| 项 | 结果 | 路径 |
+|---|---|---|
+| 前端 5 文件/57 例 | 通过（40.30s） | `tmp/acceptance/collection-notes-docs-2026-11-29/baseline-tests.log` |
+| Rust 笔记测试 | 编译超时，未取得结果 | `.../baseline-rust-notes.log` |
+| Rust 双过滤参数 | 命令参数错误 | `.../baseline-rust.log` |
+| 运行态 | 未执行 | — |

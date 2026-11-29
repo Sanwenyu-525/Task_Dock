@@ -1383,11 +1383,17 @@ window API；唯一的窗口 API 是 drag-region 触发的原生拖动（2026-11
 `task_id`/`status='converted'` → 删除 active 草稿 → 提交」；唯一索引冲突时回查并返回
 `duplicate=true`。任务/待办复用现有任务创建链路与中文 NLP 解析，不建第二套任务系统。
 `quick-capture-created` 事件只带 `kind/id/task_id/status`，不含正文。收集箱是完整模式新增的
-第 5 个 tab（导航共 8 个，Ctrl+5），主窗口订阅该事件后合并刷新任务列表与未处理计数。
+第 5 个 tab（导航共 8 个，Ctrl+5）。当前主窗订阅该事件后直接 `useCaptureStore.load()`（完整
+列表 + 计数），且工作台未订阅；目标改为按可见性分级刷新（收集箱可见才拉列表，否则只刷计数）。
+详见 [collection/ARCHITECTURE](collection/ARCHITECTURE.md) 与
+[collection/CAPTURE_INTERACTIONS](collection/CAPTURE_INTERACTIONS.md)。
 
 **数据表**：SQLite v17 追加 `quick_capture_items`（kind 五值、status
 inbox/handled/converted、可选 url/note/task_id、`client_id` 唯一索引）与
-`quick_capture_draft`（单行 `id='active'` 草稿），两表均登记 `BACKUP_TABLES`（core 组）。
+`quick_capture_draft`（单行 `id='active'` 草稿），两表均登记 `BACKUP_TABLES`（core 组）；
+v80 追加 `quick_capture_attachments`（草稿/条目图片元数据，文件不随备份打包）。
+字段、索引、备份与兼容边界见 [collection/CAPTURE_DATA_MODEL](collection/CAPTURE_DATA_MODEL.md)，
+附件生命周期见 [collection/DATA_LIFECYCLE](collection/DATA_LIFECYCLE.md)。
 
 **隐私**：捕获内容只来自用户显式输入，不读剪贴板、不采集密码/凭据；日志与错误信息不记录
 正文，错误不拼接内容；无任何外网请求。语音输入仅在用户点击麦克风后录音，音频交给 Windows
@@ -1414,8 +1420,12 @@ inbox/handled/converted、可选 url/note/task_id、`client_id` 唯一索引）�
 - **快速笔记（`notes/`）**：迁移 v25 建 `notes` 表（`NOTES_SCHEMA` 常量，正文仅本地存储），
   与任务 / 工作现场为弱关联（`ON DELETE SET NULL`）；`notes_convert_capture` 只把捕获箱
   条目复制为笔记（原条目不改、不删除；同一 `capture_id` 重试幂等返回已有笔记）。搜索为本地
-  `LIKE` 截断（limit 1~200，默认 50），无外网、无向量索引。全局搜索以 `notes` 分类接入，
+  `LIKE`（limit 1~200，默认 50），无外网、无向量索引。全局搜索以 `notes` 分类接入，
   复用 `notes::store::search_in_conn`；定位走「收集与暂存 → 笔记」子页。
+  **当前边界**：前端 `LIST_LIMIT=100` 只加载第一页、无真实总数/loadMore；编辑器只有
+  textarea，正文用等宽字体，无 Markdown 预览；`workspace_id` 是工作现场快照 ID，不是
+  `project_id`。完整架构、数据模型、自动保存、搜索分页与验收见
+  [notes/README](notes/README.md)。
 - **自定义快捷键（`hotkeys/`）**：不新增迁移，注册状态存本机 `hotkeys.json`（应用数据目录），
   旧设置 `hotkey_enabled` 仅作为「系统级默认启用」种子。管理器在启动时按动作注册，
   **只记录实际注册成功的组合**；失败原因写入快照供 UI 展示，不静默失败。按键分发统一走
