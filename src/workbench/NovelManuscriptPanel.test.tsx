@@ -207,7 +207,7 @@ function renderPanel(options?: {
 }
 
 async function getPanel(flushRef: { current: (() => Promise<boolean>) | null }) {
-  await screen.findByText("第一卷");
+  await screen.findAllByText("第一卷");
   const textarea = (await screen.findByLabelText("第一章正文")) as HTMLTextAreaElement;
   await waitFor(() => expect(flushRef.current).not.toBeNull());
   return textarea;
@@ -963,7 +963,7 @@ describe("NovelManuscriptPanel · 归档只读", () => {
         }}
       />,
     );
-    await screen.findByText("第一卷");
+    await screen.findAllByText("第一卷");
     const textarea = (await screen.findByLabelText("第一章正文")) as HTMLTextAreaElement;
     await waitFor(() => expect(flushRef.current).not.toBeNull());
     fireEvent.change(textarea, { target: { value: "归档瞬间的草稿" } });

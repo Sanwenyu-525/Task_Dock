@@ -112,14 +112,20 @@
   font-size: var(--msx-row-font);
 }
 
-/* 面包屑 12.5/500 次级层级；正文上方大标题走 20/650，二者不重复抢视觉。 */
-.novel-msx-breadcrumb-title {
-  font-size: 12.5px;
+/* 面包屑只表达「卷 / 第 N 章」位置（12.5/500 次级层级）；章名只在正文大标题出现一次。 */
+.novel-msx-breadcrumb-path {
+  font-size: var(--font-size-12-5);
   font-weight: 500;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.novel-msx-breadcrumb-sep {
+  flex: 0 0 auto;
+  font-size: var(--font-size-12-5);
+  color: var(--text-tertiary);
 }
 
 /* 紧凑状态胶囊：仅由真实保存状态 / 归档 / 读取中派生，不展示未接入指标。 */
@@ -172,11 +178,21 @@
 
 /* 章标题（正文上方的大标题）：20/650，左右留白与正文列对齐（≈34px）。 */
 .novel-msx-root .manuscript-editor-title {
+  margin: 0;
   padding-inline: var(--msx-body-pad-x);
   font-size: var(--msx-title-font);
   font-weight: 650;
   letter-spacing: -0.015em;
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 阅读宽度档位：舒适（默认 700px 正文列）/ 宽屏（900px 上限）。
+   两档都仍是「字符行长优先」的有界宽度，窗口变宽不会无限扩张。 */
+.novel-msx-root[data-reading-width="wide"] {
+  --msx-body-max: 900px;
 }
 
 /* 正文稿纸列：宽 / 字号 / 行高 / 留白按原型校准；顶部留白收紧，首段不悬空。 */
@@ -227,6 +243,41 @@
   align-items: center;
   gap: 5px;
   white-space: nowrap;
+}
+
+/* 阅读宽度档位切换：两枚紧凑分段按钮，只切换正文列上限，不改编辑器结构。 */
+.novel-msx-width-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.novel-msx-width-btn {
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  line-height: 1.8;
+  cursor: pointer;
+}
+
+.novel-msx-width-btn:hover {
+  color: var(--text-secondary);
+}
+
+.novel-msx-width-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.novel-msx-width-btn:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -1px;
 }
 
 .novel-msx-footer-item.is-strong {

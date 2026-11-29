@@ -14,7 +14,7 @@ import {
   Shield,
   Sparkles,
 } from "lucide-react";
-import { EmptyState, Select, type SelectOption } from "../../../components/ui";
+import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -553,6 +553,7 @@ export function WorldviewPanel({
             </div>
           </section>
 
+          {/* 基础信息只列数据模型真实存在的字段：kind / name / tags + 真实章节引用。 */}
           <section className="novel-loc-card" aria-label="基础信息">
             <header className="novel-loc-card-head">
               <h3 className="novel-loc-card-title">基础信息</h3>
@@ -567,55 +568,54 @@ export function WorldviewPanel({
                 <dd>{WORLDVIEW_KIND_LABELS[detailEntry.kind]}</dd>
               </div>
               <div className="novel-loc-field">
-                <dt>别名</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
+                <dt>标签</dt>
+                <dd>{detailEntry.tags.length > 0 ? `${detailEntry.tags.length} 个` : "未设置"}</dd>
               </div>
               <div className="novel-loc-field">
-                <dt>所属地区</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-              <div className="novel-loc-field">
-                <dt>重要性</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-              <div className="novel-loc-field">
-                <dt>首次出现</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
+                <dt>关联章节</dt>
+                <dd>{entryRefs.length} 章</dd>
               </div>
             </dl>
           </section>
         </div>
 
         <aside className="novel-loc-rail">
-          <section className="novel-loc-card" aria-label="关联信息">
+          {/* 同类地点：来自已加载的同类条目窗口，按真实条目名切换，不编造关系节点。 */}
+          <section className="novel-loc-card" aria-label="同类地点">
             <header className="novel-loc-card-head">
-              <h3 className="novel-loc-card-title">关联信息</h3>
+              <h3 className="novel-loc-card-title">同类地点</h3>
+              <span className="novel-loc-hint">
+                {detailEntries.length > 0
+                  ? `已加载 ${detailEntries.length}${
+                      typeof detailEntriesTotal === "number" ? ` / 共 ${detailEntriesTotal}` : ""
+                    } 条`
+                  : "暂未提供"}
+              </span>
             </header>
-            <dl className="novel-loc-fields">
-              <div className="novel-loc-field">
-                <dt>所属势力</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-              <div className="novel-loc-field">
-                <dt>相关人物</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-              <div className="novel-loc-field">
-                <dt>相关事件</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-              <div className="novel-loc-field">
-                <dt>相关规则</dt>
-                <dd className="novel-loc-placeholder">暂未提供</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="novel-loc-card" aria-label="空间关系">
-            <header className="novel-loc-card-head">
-              <h3 className="novel-loc-card-title">空间关系</h3>
-            </header>
-            <p className="novel-loc-placeholder">暂未提供空间关系数据</p>
+            {detailEntries.filter((item) => item.id !== detailEntry.id).length > 0 ? (
+              <ul className="novel-loc-siblings">
+                {detailEntries
+                  .filter((item) => item.id !== detailEntry.id)
+                  .slice(0, 6)
+                  .map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className="novel-loc-sibling"
+                        onClick={() => selectEntry(item)}
+                      >
+                        {item.name}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="novel-loc-placeholder">
+                {detailEntriesTruncated === true
+                  ? "同类条目仍有未加载部分，可先在左侧搜索地点名称。"
+                  : "暂无其它同类地点。"}
+              </p>
+            )}
           </section>
 
           <RefSection
@@ -822,15 +822,13 @@ export function WorldviewPanel({
           className="novel-wvo-stat"
           data-active={kindFilter === "all" ? "true" : "false"}
           aria-pressed={kindFilter === "all"}
+          aria-label="全部类型"
           onClick={() => setKindFilter("all")}
         >
           <span className="novel-wvo-stat-icon novel-row-kind-icon" data-kind="all" aria-hidden="true">
             <Globe2 size={16} />
           </span>
-          <span className="novel-wvo-stat-label">
-            <span className="novel-wvo-stat-name">全部类型</span>
-            <span className="novel-wvo-stat-sub">世界观条目总数</span>
-          </span>
+          <span className="novel-wvo-stat-name">全部类型</span>
           <span className="novel-wvo-stat-count">
             {totalAll ?? (countsError ? "暂未提供" : "…")}
           </span>
@@ -844,17 +842,13 @@ export function WorldviewPanel({
               className="novel-wvo-stat"
               data-active={kindFilter === kind ? "true" : "false"}
               aria-pressed={kindFilter === kind}
+              aria-label={WORLDVIEW_KIND_LABELS[kind]}
               onClick={() => setKindFilter(kind)}
             >
               <span className="novel-wvo-stat-icon novel-row-kind-icon" data-kind={kind} aria-hidden="true">
                 <Icon size={16} />
               </span>
-              <span className="novel-wvo-stat-label">
-                <span className="novel-wvo-stat-name">{WORLDVIEW_KIND_LABELS[kind]}</span>
-                <span className="novel-wvo-stat-sub">
-                  {kindFilter === kind ? "当前筛选" : "点击筛选"}
-                </span>
-              </span>
+              <span className="novel-wvo-stat-name">{WORLDVIEW_KIND_LABELS[kind]}</span>
               <span className="novel-wvo-stat-count">
                 {kindCounts?.[kind] ?? (countsError ? "暂未提供" : "…")}
               </span>
@@ -1026,37 +1020,27 @@ export function WorldviewPanel({
         <div className="novel-detail novel-wvo-detail" ref={detailRef}>
         {archived && <ArchivedBanner />}
 
-        {!editorOpen && !detailOpen && listState === "error" && (
-          <p className="novel-empty-note is-error">
-            {inKindContext ? `${ctxNoun}列表读取失败，请在左侧重试。` : "设定列表读取失败，请在左侧重试。"}
-          </p>
-        )}
-
-        {!editorOpen && !detailOpen && listState === "empty" && (
-          <p className="novel-empty-note">
-            {inKindContext
-              ? `还没有${ctxNoun}。创建后会在这里显示${ctxNoun}简介与关联章节。`
-              : "还没有世界观设定。创建后会在这里显示完整描述与关联章节。"}
-          </p>
-        )}
-
-        {!editorOpen && !detailOpen && listState === "filtered" && (
-          <p className="novel-empty-note">
-            {inKindContext
-              ? `当前筛选没有匹配的${ctxNoun}，清空搜索后可从左侧选择查看。`
-              : "当前筛选没有匹配的设定，清空筛选后可从左侧选择查看。"}
-          </p>
-        )}
-
-        {!editorOpen && !detailOpen && listState === "ready" && (
-          <EmptyState
-            className="novel-empty-detail"
+        {/*
+          右侧只负责「当前条目详情」状态：集合为空 / 筛选无结果 / 列表失败
+          统一由左侧表达；这里给出详情区用途与降级原因，不复制空态卡片、
+          不提供创建入口、不新增第二个 alert。
+        */}
+        {!editorOpen && !detailOpen && (
+          <WorkspaceState
+            kind="no-selection"
+            className="novel-wvo-detail-placeholder"
             icon={<Compass size={18} />}
-            title={inKindContext ? `选择一条${ctxNoun}` : "选择一条设定"}
+            title={inKindContext ? `${ctxNoun}详情` : "设定详情"}
             hint={
-              inKindContext
-                ? `从左侧选择${ctxNoun}条目查看简介、标签与关联章节。`
-                : "从左侧选择地点、势力或规则条目查看详情。"
+              listState === "error"
+                ? `列表读取失败，${ctxNoun}详情暂时无法打开；在左侧重试后可在此查看。`
+                : listState === "empty"
+                  ? `左侧还没有${ctxNoun}；创建后会在这里显示简介、标签与关联章节。`
+                  : listState === "filtered"
+                    ? `当前筛选没有匹配条目；清空筛选后可从左侧选择查看${ctxNoun}。`
+                    : inKindContext
+                      ? `从左侧选择${ctxNoun}条目查看简介、标签与关联章节。`
+                      : "从左侧选择地点、势力或规则条目查看详情。"
             }
           />
         )}

@@ -1,0 +1,227 @@
+/*! 故事时间线 · 轨道与事件卡片（2026-11-29 从 timelineAxis.css 按功能域拆出）。
+ *
+ * 范围：竖向主轴、事件节点、卡片内容层级（标题 / 摘要 / 时间 / 状态 / 参与方）。
+ * 加载顺序：本文件在 timelineAxis.css 之后导入，卡片规则覆盖基类而不反向依赖。
+ * 约束：只用语义 Token；轨道表达「记录顺序」，不做时间坐标刻度。
+ */
+
+/* 竖向主轴：每条轨道一条主线，事件节点按记录顺序自上而下排列。
+   主线不携带时间坐标，只表达「先后记录」；真实故事时间由卡片上的时间标签给出。 */
+.novel-tlx-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tlx-card-gap);
+  align-items: stretch;
+  min-width: 0;
+  padding-left: var(--tlx-rail-w);
+}
+
+.novel-tlx-track::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--tlx-rail-w) / 2 - 1px);
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+/* ── 事件卡片 ────────────────────────────────────────────────────────── */
+
+.novel-tlx-card {
+  position: relative;
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  width: 100%;
+  min-width: var(--tlx-card-min-w);
+  max-width: var(--tlx-card-max-w);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 事件节点：圆点落在主线上；选中态用强调色，形状不变以免改变「节点」语义。 */
+.novel-tlx-card::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: calc(var(--tlx-rail-w) * -0.5 - 4px);
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-base);
+  pointer-events: none;
+}
+
+.novel-tlx-card.is-selected::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.novel-tlx-card:hover {
+  background: var(--surface-hover);
+}
+
+.novel-tlx-card:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.novel-tlx-card > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.novel-tlx-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-tlx-card-main strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-word;
+  font-size: var(--font-size-secondary);
+  line-height: 20px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-primary);
+}
+
+.novel-tlx-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-tlx-card-time {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* 摘要：次级信息，最多两行，不与标题争夺字重。 */
+.novel-tlx-card-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-word;
+  font-size: var(--font-size-micro);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* 参与方：第三级辅助信息，胶囊只读，不抢事件标题与时间。 */
+.novel-tlx-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-tlx-card-link {
+  max-width: 100%;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-bg);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 时间类型软底色：只染浅底与图标，文字仍走前景 Token。 */
+.novel-tlx-is-absolute {
+  background: var(--color-info-bg);
+}
+
+.novel-tlx-is-absolute > svg {
+  color: var(--color-info);
+}
+
+.novel-tlx-is-interval {
+  background: var(--color-warning-bg);
+}
+
+.novel-tlx-is-interval > svg {
+  color: var(--color-warning);
+}
+
+.novel-tlx-is-relative {
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-is-relative > svg {
+  color: var(--color-neutral);
+}
+
+.novel-tlx-is-unknown {
+  border-style: dashed;
+  background: var(--surface-base);
+}
+
+.novel-tlx-is-unknown > svg {
+  color: var(--text-tertiary);
+}
+
+.novel-tlx-card.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-tlx-card.is-selected > svg {
+  color: var(--accent);
+}
+
+.novel-tlx-card-status {
+  flex: none;
+  align-self: center;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--text-secondary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-card-status.is-ok {
+  color: var(--status-success);
+  background: var(--status-success-soft);
+}
+
+.novel-tlx-card-status.is-warn {
+  color: var(--status-warning);
+  background: var(--status-warning-soft);
+}
+
+.novel-tlx-card-status.is-muted {
+  color: var(--text-tertiary);
+  background: var(--color-neutral-bg);
+}
+
+.novel-tlx-track-empty {
+  padding-left: 0;
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}

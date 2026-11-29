@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
-import { EmptyState, Select, type SelectOption } from "../../../components/ui";
+import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -513,26 +513,26 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         <div className="novel-detail" ref={detailRef}>
         {archived && <ArchivedBanner />}
 
-        {!editorOpen && listState === "error" && (
-          <p className="novel-empty-note is-error">人物列表读取失败，请在左侧重试。</p>
-        )}
-
-        {!editorOpen && listState === "empty" && (
-          <p className="novel-empty-note">
-            还没有人物档案。创建后会在这里显示完整资料、人物关系与出场章节。
-          </p>
-        )}
-
-        {!editorOpen && listState === "filtered" && (
-          <p className="novel-empty-note">当前搜索没有匹配的人物，清空搜索后可从左侧选择查看。</p>
-        )}
-
-        {!editorOpen && listState === "ready" && (
-          <EmptyState
-            className="novel-empty-detail"
+        {/*
+          右侧只负责「当前人物详情」状态。集合为空 / 搜索无结果 / 列表失败
+          一律由左侧表达；这里用紧凑占位说明详情区用途，不复制空态卡片、
+          不提供创建按钮、不新增第二个 alert。
+        */}
+        {!editorOpen && (
+          <WorkspaceState
+            kind="no-selection"
+            className="cp-detail-placeholder"
             icon={<Users size={18} />}
-            title="选择一个人物"
-            hint="从左侧选择人物查看档案、关系与出场章节。"
+            title="人物档案"
+            hint={
+              listState === "error"
+                ? "列表读取失败，档案暂时无法打开；在左侧重试后可在此查看。"
+                : listState === "empty"
+                  ? "左侧还没有人物；新建后会在这里显示完整资料、关系与出场章节。"
+                  : listState === "filtered"
+                    ? "当前搜索没有匹配人物；清空搜索后可从左侧选择查看档案。"
+                    : "从左侧选择人物，查看资料、关系与出场章节。"
+            }
           />
         )}
 
@@ -655,58 +655,51 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 </div>
 
                 <FormSection
-                  title="人物简介"
-                  description="一句话说明这个人是谁、在故事里做什么。"
+                  title="人物设定"
+                  description="简介、成长背景、外貌性格与动机；同一张设定卡内的连续叙述资料。"
                 >
-                  <Field label="简介" htmlFor="novel-char-intro">
-                    <textarea
-                      id="novel-char-intro"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={4}
-                      value={draft.intro}
-                      onChange={(event) => setDraft({ ...draft, intro: event.target.value })}
-                    />
-                  </Field>
-                </FormSection>
-
-                <FormSection title="成长背景" description="出身、经历与关键转折；纯文本保存。">
-                  <Field label="背景经历" htmlFor="novel-char-background">
-                    <textarea
-                      id="novel-char-background"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={5}
-                      value={draft.background}
-                      onChange={(event) => setDraft({ ...draft, background: event.target.value })}
-                    />
-                  </Field>
-                </FormSection>
-
-                <FormSection title="外貌与性格" description="可被正文直接引用的外部特征与行为倾向。">
-                  <Field label="外貌与性格" htmlFor="novel-char-appearance">
-                    <textarea
-                      id="novel-char-appearance"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={4}
-                      value={draft.appearance}
-                      onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
-                    />
-                  </Field>
-                </FormSection>
-
-                <FormSection title="主要动机" description="目标、顾虑与不愿说出口的欲望。">
-                  <Field label="目标与动机" htmlFor="novel-char-motivation">
-                    <textarea
-                      id="novel-char-motivation"
-                      className="novel-textarea"
-                      disabled={archived || saving}
-                      rows={4}
-                      value={draft.motivation}
-                      onChange={(event) => setDraft({ ...draft, motivation: event.target.value })}
-                    />
-                  </Field>
+                  <div className="cp-field-stack">
+                    <Field label="简介" htmlFor="novel-char-intro">
+                      <textarea
+                        id="novel-char-intro"
+                        className="novel-textarea"
+                        disabled={archived || saving}
+                        rows={3}
+                        value={draft.intro}
+                        onChange={(event) => setDraft({ ...draft, intro: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="背景经历" htmlFor="novel-char-background">
+                      <textarea
+                        id="novel-char-background"
+                        className="novel-textarea"
+                        disabled={archived || saving}
+                        rows={4}
+                        value={draft.background}
+                        onChange={(event) => setDraft({ ...draft, background: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="外貌与性格" htmlFor="novel-char-appearance">
+                      <textarea
+                        id="novel-char-appearance"
+                        className="novel-textarea"
+                        disabled={archived || saving}
+                        rows={3}
+                        value={draft.appearance}
+                        onChange={(event) => setDraft({ ...draft, appearance: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="目标与动机" htmlFor="novel-char-motivation">
+                      <textarea
+                        id="novel-char-motivation"
+                        className="novel-textarea"
+                        disabled={archived || saving}
+                        rows={3}
+                        value={draft.motivation}
+                        onChange={(event) => setDraft({ ...draft, motivation: event.target.value })}
+                      />
+                    </Field>
+                  </div>
                 </FormSection>
 
                 <div className="novel-profile-wide">

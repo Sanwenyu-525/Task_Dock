@@ -7,7 +7,7 @@
 //! 3) 归档态新建入口禁用。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -196,6 +196,21 @@ describe("故事时间线 · 时间轴视图", () => {
     // 原型里的虚构阶段/赛季名本地无数据源，不允许出现在界面
     expect(screen.queryByText("高中入学前")).toBeNull();
     expect(screen.queryByText("决赛阶段")).toBeNull();
+  });
+
+  it("事件卡片分层：时间与标题为主，摘要与参与方为辅助", async () => {
+    render(<TimelinePanel {...baseProps()} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findAllByText("入学与相识");
+    const card = screen.getAllByRole("button", { name: /入学与相识/ })[0];
+    // 标题 + 时间必在卡内；摘要为次级文本，不被折叠掉。
+    expect(within(card).getByText("入学与相识")).toBeTruthy();
+    expect(within(card).getByText("结识队友")).toBeTruthy();
+    // 参与方名字来自真实 eventLinks → characters / plotlines / worldviews，不猜大纲节点。
+    const linked = screen.getAllByRole("button", { name: /球队重组/ })[0];
+    expect(within(linked).getByText("球队成长")).toBeTruthy();
+    expect(within(linked).getByText("球队")).toBeTruthy();
+    expect(within(linked).getByText("江城一中")).toBeTruthy();
   });
 
   it("搜索只匹配标题 / 摘要 / 时间标签，命中卡片外的其余卡片隐藏", async () => {

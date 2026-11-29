@@ -326,43 +326,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.manuscript-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  min-height: 24px;
-  padding: 2px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
-  font-size: var(--font-size-micro);
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.manuscript-save[data-tone="saved"] {
-  color: var(--status-success);
-  border-color: color-mix(in srgb, var(--status-success) 34%, var(--border-subtle));
-  background: color-mix(in srgb, var(--status-success) 8%, var(--surface-raised));
-}
-
-.manuscript-save[data-tone="saving"] {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
-  background: var(--accent-soft);
-}
-
-.manuscript-save[data-tone="pending"] {
-  color: var(--status-warning);
-  border-color: color-mix(in srgb, var(--status-warning) 32%, var(--border-subtle));
-}
-
-.manuscript-save[data-tone="error"] {
-  color: var(--status-error);
-  border-color: color-mix(in srgb, var(--status-error) 36%, var(--border-subtle));
-}
-
 .manuscript-save-dot {
   width: 6px;
   height: 6px;
@@ -1175,8 +1138,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .manuscript-chapter,
-  .manuscript-chapter-title,
-  .manuscript-save {
+  .manuscript-chapter-title {
     transition: none;
   }
 }

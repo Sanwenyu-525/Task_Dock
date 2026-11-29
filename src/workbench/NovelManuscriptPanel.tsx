@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import WorkspaceSplit from "./WorkspaceSplit";
+import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import "./creative/novel/manuscript.css";
 import "./manuscriptEditor.css";
 import {
@@ -48,7 +49,6 @@ import {
   EMPTY_CHAPTER_REF_COUNTS,
   type ChapterRefCounts,
 } from "./creative/novel/types";
-import { Dialog } from "../components/ui";
 import { errorMessage } from "../lib/errors";
 import { logEvent } from "../lib/diagnostics";
 import { traceWorkbenchClose } from "../lib/closeTrace";
@@ -213,6 +213,12 @@ export default function NovelManuscriptPanel({
    * 避免 800px 窗口里资料栏把正文压到约 107px。用户手动开关后不再自动改回。
    */
   const [narrowLayout, setNarrowLayout] = useState(false);
+  /**
+   * 正文列阅读宽度档位：comfort = 舒适（约 46 汉字/行），wide = 宽屏（约 58 汉字/行）。
+   * 只影响正文列最大宽度，不改变编辑器结构与保存状态机；上限由 CSS 变量控制，
+   * 宽屏也不会随窗口无限扩张。
+   */
+  const [readingWidth, setReadingWidth] = useState<"comfort" | "wide">("comfort");
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const inspectorUserToggledRef = useRef(false);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
@@ -639,6 +645,19 @@ export default function NovelManuscriptPanel({
   const visibleChapters = chapters.filter((c) => c.volumeId === null || volumes.some((v) => v.id === c.volumeId));
   const currentWordCount = chapterLoading ? (chapter?.wordCount ?? 0) : countWords(draft);
 
+  // 章节位置（卷 / 第 N 章）：页头只表达所在位置，章名只在正文大标题出现一次。
+  const chapterPath = useMemo(() => {
+    if (!selectedId) return null;
+    const item = chapters.find((c) => c.id === selectedId);
+    if (!item) return null;
+    const volumeTitle = item.volumeId
+      ? (volumes.find((v) => v.id === item.volumeId)?.title ?? "")
+      : "未分卷";
+    const bucket = item.volumeId ? chaptersOf(item.volumeId) : unfiledChapters;
+    const index = bucket.findIndex((c) => c.id === item.id);
+    return { volumeTitle, ordinal: index >= 0 ? index + 1 : null };
+  }, [selectedId, chapters, volumes, chaptersOf, unfiledChapters]);
+
   // 章节显示名：与章节选择器同一口径（卷名 / 章名），未分卷显式标注。
   const inspectorChapterLabel = useMemo(() => {
     if (!selectedId) return "";
@@ -650,21 +669,8 @@ export default function NovelManuscriptPanel({
     return refChapterLabel({ volumeTitle, chapterTitle: item.title });
   }, [selectedId, chapters, volumes, chapter]);
 
-  // 紧凑状态胶囊：只由真实保存状态 / 归档 / 读取中派生；不展示未接入的目标、进度环。
-  const msxStatus: { tone: "muted" | "active" | "saved" | "saving" | "pending" | "error"; label: string } =
-    archived
-      ? { tone: "muted", label: "已归档 · 只读" }
-      : chapterLoading
-        ? { tone: "pending", label: "读取中" }
-        : saveState === "saving"
-          ? { tone: "saving", label: "保存中" }
-          : saveState === "error"
-            ? { tone: "error", label: "保存失败" }
-            : saveState === "saved"
-              ? { tone: "saved", label: "已保存" }
-              : saveState === "pending" || draft !== savedRef.current
-                ? { tone: "active", label: "编辑中" }
-                : { tone: "muted", label: "已保存" };
+  // 保存状态只保留一个紧凑胶囊（页头），不再同时渲染第二份「保存状态文字」；
+  // 胶囊文案由真实保存状态 / 归档 / 读取中派生，不展示未接入的目标或进度环。
 
   const savedAt = formatSavedAt(chapter?.updatedAt);
   // 仅在草稿已落库（已保存 / 干净空闲）时展示保存时间；待保存 / 保存中 / 失败时
@@ -1210,19 +1216,39 @@ export default function NovelManuscriptPanel({
     return { kind: "volume" as const, title: volume.title, dirty };
   }, [deleteTarget, chapters, volumes, draft, selectedId, chapterLoading, saveState]);
 
-  const saveLabel = (() => {
-    if (archived) {
-      return draft !== savedRef.current ? "项目已归档，正文未保存" : "项目已归档，只读";
-    }
-    if (chapterLoading) return "读取正文…";
-    if (saveState === "saving") return "保存中…";
-    if (saveState === "saved") return "已自动保存";
-    if (saveState === "error") return "保存失败，可重试";
-    if (saveState === "pending") return "待保存";
-    if (selectedId && draft !== savedRef.current) return "待保存";
-    return "自动保存已开启";
+  /**
+   * 唯一的保存状态展示：文案 + 胶囊色调。页头不再渲染第二份重复文字，
+   * 「保存失败」时另配一个重试按钮（唯一可执行入口）。
+   */
+  const savePill = (() => {
+    const label = (() => {
+      if (archived) {
+        return draft !== savedRef.current ? "项目已归档，正文未保存" : "项目已归档，只读";
+      }
+      if (chapterLoading) return "读取正文…";
+      if (saveState === "saving") return "保存中…";
+      if (saveState === "saved") return "已自动保存";
+      if (saveState === "error") return "保存失败，可重试";
+      if (saveState === "pending" || (selectedId && draft !== savedRef.current)) return "待保存";
+      return "自动保存";
+    })();
+    const tone: "muted" | "saved" | "saving" | "pending" | "error" = archived
+      ? draft !== savedRef.current
+        ? "error"
+        : "muted"
+      : chapterLoading
+        ? "pending"
+        : saveState === "error"
+          ? "error"
+          : saveState === "saving"
+            ? "saving"
+            : saveState === "saved"
+              ? "saved"
+              : saveState === "pending" || draft !== savedRef.current
+                ? "pending"
+                : "muted";
+    return { label, tone };
   })();
-  const saveTone = archived && draft !== savedRef.current ? "error" : saveState;
 
   // 所有删除按钮（含「保存后删除」「丢弃草稿并删除」）统一禁用条件：
   // 归档只读 / 删除在途 / 正文读取中 / 影响加载中 / 影响查询失败。
@@ -1235,7 +1261,7 @@ export default function NovelManuscriptPanel({
     deleteImpactState === "error";
 
   return (
-    <div className="manuscript-root novel-msx-root">
+    <div className="manuscript-root novel-msx-root" data-reading-width={readingWidth}>
       <WorkspaceSplit
         id="novel-manuscript"
         sidebarLabel="卷与章节"
@@ -1341,16 +1367,24 @@ export default function NovelManuscriptPanel({
           {selectedId && !chapterLoading && (
             <>
               <header className="manuscript-editor-head">
-                <nav
-                  className="novel-msx-breadcrumb"
-                  aria-label={chapter?.title ?? "章节路径"}
-                >
-                  <span className="novel-msx-breadcrumb-title">
-                    {chapter?.title ?? "（章节已删除）"}
-                  </span>
-                  <span className="novel-msx-pill" data-tone={msxStatus.tone}>
-                    {msxStatus.label}
-                  </span>
+                <nav className="novel-msx-breadcrumb" aria-label="章节位置">
+                  {chapterPath ? (
+                    <>
+                      <span className="novel-msx-breadcrumb-path">{chapterPath.volumeTitle}</span>
+                      {chapterPath.ordinal !== null && (
+                        <>
+                          <span className="novel-msx-breadcrumb-sep" aria-hidden="true">
+                            /
+                          </span>
+                          <span className="novel-msx-breadcrumb-path">
+                            第 {chapterPath.ordinal} 章
+                          </span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span className="novel-msx-breadcrumb-path">章节已删除</span>
+                  )}
                 </nav>
                 <div className="novel-msx-head-right">
                   <div className="manuscript-editor-stats">
@@ -1358,13 +1392,13 @@ export default function NovelManuscriptPanel({
                     <span aria-hidden="true">·</span>
                     <span>全书 {totalWords} 字</span>
                   </div>
-                  <span className="manuscript-save" data-tone={saveTone}>
+                  <span className="novel-msx-pill" data-tone={savePill.tone}>
                     {saveState === "saved" && <CheckCircle2 size={12} />}
-                    {(saveState === "error" || saveTone === "error") && <AlertCircle size={12} />}
+                    {savePill.tone === "error" && <AlertCircle size={12} />}
                     {(saveState === "pending" || saveState === "saving") && (
                       <span className="manuscript-save-dot" aria-hidden="true" />
                     )}
-                    {saveLabel}
+                    {savePill.label}
                   </span>
                   {saveState === "error" && !archived && (
                     <button
@@ -1402,9 +1436,9 @@ export default function NovelManuscriptPanel({
                   </button>
                 </div>
               </header>
-              <strong className="manuscript-editor-title">
+              <h2 className="manuscript-editor-title">
                 {chapter?.title ?? "（章节已删除）"}
-              </strong>
+              </h2>
               {archived && (
                 <div className="ws-notice" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
@@ -1432,6 +1466,29 @@ export default function NovelManuscriptPanel({
                   <span className="novel-msx-footer-item is-strong">共 {currentWordCount} 字</span>
                 </div>
                 <div className="novel-msx-footer-group">
+                  <div className="novel-msx-width-switch" role="group" aria-label="正文阅读宽度">
+                    {(
+                      [
+                        { id: "comfort" as const, label: "舒适" },
+                        { id: "wide" as const, label: "宽屏" },
+                      ]
+                    ).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className="novel-msx-width-btn"
+                        aria-pressed={readingWidth === option.id}
+                        data-tip={
+                          option.id === "comfort"
+                            ? "约 46 汉字/行，适合沉浸阅读"
+                            : "约 58 汉字/行，宽窗口下一次看更多"
+                        }
+                        onClick={() => setReadingWidth(option.id)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
                   <span
                     className="novel-msx-footer-item novel-msx-hint"
                     data-tip={EDITOR_HINT}
@@ -1488,152 +1545,17 @@ export default function NovelManuscriptPanel({
       </WorkspaceSplit>
 
       {deleteTarget && deleteInfo && (
-        <Dialog
-          open
-          title={deleteInfo.kind === "chapter" ? "删除章节" : "删除卷"}
+        <ManuscriptDeleteDialog
+          info={deleteInfo}
+          impact={deleteImpact}
+          impactState={deleteImpactState}
+          error={deleteError}
+          busy={busy}
+          blocked={deleteBlocked}
           onClose={closeDeleteDialog}
-          dismissOnScrim={false}
-          size="sm"
-          ariaLabel={deleteInfo.kind === "chapter" ? "确认删除章节" : "确认删除卷"}
-          footer={
-            <>
-              <button type="button" className="ws-btn" disabled={busy} onClick={closeDeleteDialog}>
-                取消
-              </button>
-              {deleteInfo.dirty && (
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-danger"
-                  disabled={deleteBlocked}
-                  onClick={() => void confirmDelete(true)}
-                >
-                  丢弃草稿并删除
-                </button>
-              )}
-              <button
-                type="button"
-                className="ws-btn ws-btn-danger"
-                disabled={deleteBlocked}
-                onClick={() => void confirmDelete(false)}
-              >
-                {busy ? (
-                  <>
-                    <Loader2 size={11} className="ws-spin" /> 删除中…
-                  </>
-                ) : deleteInfo.dirty ? (
-                  "保存后删除"
-                ) : (
-                  "删除"
-                )}
-              </button>
-            </>
-          }
-        >
-          <p>
-            确定删除{deleteInfo.kind === "chapter" ? "章节" : "卷"}「{deleteInfo.title}」？
-          </p>
-
-          {deleteImpactState === "loading" && (
-            <div className="ws-state" data-tone="muted">
-              <Loader2 size={12} className="ws-spin" /> 正在查询删除影响…
-            </div>
-          )}
-
-          {deleteImpactState === "error" && (
-            <div className="ws-notice" data-tone="error" role="alert">
-              <AlertCircle size={13} />
-              <span>删除影响查询失败；请重新查询后再决定是否删除。</span>
-              <button
-                type="button"
-                className="ws-btn"
-                onClick={() => void loadDeleteImpact()}
-              >
-                重新查询影响
-              </button>
-            </div>
-          )}
-
-          {deleteImpactState === "ready" && deleteImpact && (
-            <div className="msx-delete-impact">
-              <ul className="msx-delete-impact-facts">
-                {deleteInfo.kind === "volume" ? (
-                  <>
-                    <li>卷内章节：{deleteImpact.chapterCount} 章</li>
-                    <li>已保存正文总字数：{deleteImpact.wordCount} 字</li>
-                  </>
-                ) : (
-                  <li>本章正文：{deleteImpact.wordCount} 字</li>
-                )}
-                <li>未保存草稿：{deleteInfo.dirty ? "有" : "无"}</li>
-              </ul>
-
-              <section className="msx-delete-impact-group" aria-label="永久删除">
-                <h4 className="msx-delete-impact-title">永久删除</h4>
-                <ul className="msx-delete-impact-list">
-                  <li>
-                    版本快照：{deleteImpact.cascade.revisions} 个（
-                    {deleteImpact.cascade.revisionWordCount} 字）
-                  </li>
-                  <li>场景：{deleteImpact.cascade.scenes} 个</li>
-                  <li>场景关联：{deleteImpact.cascade.sceneLinks} 条</li>
-                  <li>叙事呈现：{deleteImpact.cascade.presentations} 条</li>
-                  <li>人物引用：{deleteImpact.cascade.entityRefsCharacter} 条</li>
-                  <li>世界观引用：{deleteImpact.cascade.entityRefsWorldview} 条</li>
-                  <li>实体引用合计：{deleteImpact.cascade.entityRefs} 条</li>
-                  <li>审校问题：{deleteImpact.nulled.reviewIssues} 条</li>
-                  <li>审校轮次：{deleteImpact.nulled.reviewRounds} 轮</li>
-                  <li>弧光节点：{deleteImpact.nulled.arcNodes} 个</li>
-                  <li>关系阶段：{deleteImpact.nulled.relationStages} 个</li>
-                  <li>大纲节点：{deleteImpact.nulled.outlineNodes} 个</li>
-                  <li>主线状态历史：{deleteImpact.nulled.threadStatusHistory} 条</li>
-                  <li>
-                    连续性 Finding 作用域：{deleteImpact.nulled.continuityFindingScopes} 个
-                  </li>
-                </ul>
-              </section>
-
-              <section className="msx-delete-impact-group" aria-label="保留但引用失效">
-                <h4 className="msx-delete-impact-title">保留但引用失效</h4>
-                <ul className="msx-delete-impact-list">
-                  <li>
-                    StoryThread 弱引用：{deleteImpact.weakInvalid.storyThreadLinks} 条（章节关联{" "}
-                    {deleteImpact.weakInvalid.storyThreadLinkChapters} / 场景关联{" "}
-                    {deleteImpact.weakInvalid.storyThreadLinkScenes}）
-                  </li>
-                  <li>
-                    连续性 Finding 目标：{deleteImpact.weakInvalid.continuityFindingTargets} 个
-                  </li>
-                  <li>连续性证据：{deleteImpact.weakInvalid.continuityEvidence} 条</li>
-                  <li>连续性运行记录：{deleteImpact.weakInvalid.continuityRuns} 次</li>
-                  <li>
-                    时间线事件：{deleteImpact.preserved.timelineEvents} 个（关联{" "}
-                    {deleteImpact.preserved.timelineEventLinks} 条）；事件本体与关联保留，只是
-                    失去本章呈现
-                  </li>
-                </ul>
-              </section>
-            </div>
-          )}
-
-          {deleteInfo.kind === "volume" ? (
-            <p className="ws-novel-delete-warning">
-              删除卷会级联删除该卷全部章节和正文，删除后不可通过普通撤销恢复。
-            </p>
-          ) : (
-            <p className="ws-novel-delete-warning">删除后正文不可恢复。</p>
-          )}
-          {deleteInfo.dirty && (
-            <p className="ws-novel-delete-warning">
-              「保存后删除」会先落盘最新草稿；「丢弃草稿并删除」会明确放弃未保存修改。
-            </p>
-          )}
-          {deleteError && (
-            <div className="ws-notice" data-tone="error" role="alert">
-              <AlertCircle size={13} />
-              <span>{deleteError}</span>
-            </div>
-          )}
-        </Dialog>
+          onConfirm={(discardDraft) => void confirmDelete(discardDraft)}
+          onReloadImpact={() => void loadDeleteImpact()}
+        />
       )}
     </div>
   );

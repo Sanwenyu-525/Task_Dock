@@ -215,11 +215,12 @@ describe("CharactersPanel", () => {
     });
   });
 
-  it("有数据但未选择时右侧展示选择提示且不带创建按钮", async () => {
+  it("有数据但未选择时右侧展示详情区占位且不带创建按钮", async () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findByText("林雷");
-    expect(screen.getByText("选择一个人物")).toBeTruthy();
+    // 右侧只说明详情区用途（人物档案），不复制左侧集合状态，也不提供创建入口。
+    expect(screen.getByText("人物档案")).toBeTruthy();
     expect(createEntries()).toHaveLength(1);
   });
 
@@ -255,14 +256,13 @@ describe("CharactersPanel", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("读取失败");
     });
-    // 右栏只给紧凑提示，不出现第二个 alert/重试按钮，也不出现「选择一个人物」。
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByText("人物列表读取失败，请在左侧重试。")).toBeTruthy();
-    expect(screen.queryByText("选择一个人物")).toBeNull();
+    expect(screen.getByText(/档案暂时无法打开/)).toBeTruthy();
+    expect(screen.queryByText(/还没有人物|选择一个人物/)).toBeNull();
 
     screen.getByRole("button", { name: "重试" }).click();
     expect(await screen.findByText("林雷")).toBeTruthy();
-    expect(screen.getByText("选择一个人物")).toBeTruthy();
+    expect(screen.getByText("从左侧选择人物，查看资料、关系与出场章节。")).toBeTruthy();
   });
 
   it("归档项目：新建/保存/删除入口全部置灰并展示只读原因", async () => {

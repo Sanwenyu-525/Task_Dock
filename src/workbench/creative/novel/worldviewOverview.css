@@ -12,23 +12,27 @@
  * - 动效只做 120ms 颜色/边框过渡，并尊重 prefers-reduced-motion。
  */
 
-/* ── 类型统计 / 筛选卡 ─────────────────────────────────────────────── */
+/* ── 类型概况（整体概况 + 快捷筛选） ────────────────────────────────
+ *
+ * 职责：只承担「整体概况」，点击即真实切换筛选；当前筛选值由左侧下拉回显。
+ * 因此这里是一行紧凑指标，不是七张等重大卡：窄容器只换行，不纵向堆叠占高。
+ */
 
 .novel-wvo-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
-  gap: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .novel-wvo-stat {
   display: flex;
   align-items: center;
-  gap: var(--space-2-5);
+  gap: var(--space-1-5);
   min-width: 0;
-  padding: var(--space-2-5) var(--space-3);
+  padding: var(--space-1) var(--space-2-5);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--text-primary);
   font: inherit;
@@ -54,20 +58,14 @@
 
 /* 复用 novel.css 按 data-kind 下发的类型色板；这里只覆盖尺寸与圆角。 */
 .novel-wvo-stat-icon.novel-row-kind-icon {
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-sm);
 }
 
-.novel-wvo-stat-label {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.novel-wvo-stat-name {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.novel-wvo-stat-name {
   font-size: var(--font-size-12-5);
   font-weight: 600;
   line-height: 1.3;
@@ -77,23 +75,15 @@
   white-space: nowrap;
 }
 
-.novel-wvo-stat-sub {
-  font-size: var(--font-size-10);
-  line-height: 1.3;
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .novel-wvo-stat-count {
   flex: 0 0 auto;
-  padding: 2px 9px;
+  padding: 0 var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--text-secondary);
   font-size: var(--font-size-11-5);
   font-weight: 600;
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -120,17 +110,32 @@
   gap: var(--space-4);
 }
 
-/* ── 窄容器降级 ──────────────────────────────────────────────────── */
+/* 未选中详情占位：说明详情区用途，视觉权重低于左侧集合空态（无填充、虚线、无 CTA）。 */
+.novel-wvo-detail-placeholder {
+  margin: var(--space-4) 0;
+  border: 1px dashed var(--border-subtle);
+  background: transparent;
+}
+
+/* ── 窄容器降级 ────────────────────────────────────────────────────
+ *
+ * 概况条始终是一行指标：窄容器只换行，不改成单列卡片堆叠，
+ * 保证左侧资料列表与右侧详情拿到主要高度。
+ */
 
 @container ui-page (max-width: 980px) {
   .novel-wvo-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
   }
 }
 
 @container ui-page (max-width: 559px) {
-  .novel-wvo-stats {
-    grid-template-columns: minmax(0, 1fr);
+  .novel-wvo-stat {
+    padding-inline: var(--space-2);
+  }
+
+  .novel-wvo-stat-icon.novel-row-kind-icon {
+    display: none;
   }
 }
 

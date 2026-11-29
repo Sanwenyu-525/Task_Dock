@@ -150,6 +150,43 @@
   color: var(--text-tertiary);
 }
 
+/* 卡头右侧口径说明（同类条目已加载窗口 / 共 N 条）。 */
+.novel-loc-hint {
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* 同类条目列表：只列真实已加载条目，点击切换详情。 */
+.novel-loc-siblings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-loc-sibling {
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12-5);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.novel-loc-sibling:hover {
+  color: var(--accent);
+}
+
 /* ── 字段表：字段名 + 取值 ─────────────────────────────────────────── */
 
 .novel-loc-fields {

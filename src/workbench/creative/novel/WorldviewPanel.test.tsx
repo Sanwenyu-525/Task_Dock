@@ -257,7 +257,8 @@ describe("WorldviewPanel", () => {
     await screen.findByText("艾尔王国");
 
     const stats = screen.getByRole("group", { name: "世界观类型统计" });
-    const totalButton = within(stats).getByRole("button", { name: /世界观条目总数/ });
+    expect(document.querySelector(".novel-wvo-stat-sub")).toBeNull();
+    const totalButton = within(stats).getByRole("button", { name: "全部类型" });
     await waitFor(() => expect(totalButton.textContent).toContain("2"));
     const factionButton = within(stats).getByRole("button", { name: /国家\/组织\/势力/ });
     expect(factionButton.textContent).toContain("1");
@@ -313,7 +314,7 @@ describe("WorldviewPanel", () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findByText("艾尔王国");
-    expect(screen.getByText("选择一条设定")).toBeTruthy();
+    expect(screen.getByText("设定详情")).toBeTruthy();
     expect(createEntries()).toHaveLength(1);
   });
 
@@ -375,12 +376,13 @@ describe("WorldviewPanel", () => {
       expect(screen.getByRole("alert").textContent).toContain("读取失败");
     });
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByText("设定列表读取失败，请在左侧重试。")).toBeTruthy();
+    expect(screen.getByText(/设定详情暂时无法打开/)).toBeTruthy();
     expect(screen.queryByText("选择一条设定")).toBeNull();
+    expect(screen.queryByText("还没有世界观设定")).toBeNull();
 
     screen.getByRole("button", { name: "重试" }).click();
     expect(await screen.findByText("艾尔王国")).toBeTruthy();
-    expect(screen.getByText("选择一条设定")).toBeTruthy();
+    expect(screen.getByText("从左侧选择地点、势力或规则条目查看详情。")).toBeTruthy();
   });
 
   it("归档项目：新建/保存/删除入口置灰并展示只读原因", async () => {
@@ -439,15 +441,15 @@ describe("WorldviewPanel · 地点语境（locationContext）", () => {
     expect(screen.getByText("校园")).toBeTruthy();
     expect(screen.getByText("体育")).toBeTruthy();
 
-    // 基础信息：正式名称 / 类型回显；别名、地区、重要性、首次出现无字段，占位说明。
+    // 基础信息只回显真实字段；数据模型没有的字段不以占位伪装成已实现能力。
     expect(screen.getByText("正式名称")).toBeTruthy();
     expect(screen.getByText("类型")).toBeTruthy();
-    expect(screen.getAllByText("暂未提供").length).toBeGreaterThan(0);
+    expect(screen.getByText("标签")).toBeTruthy();
+    expect(screen.queryByText(/别名|所属地区|空间关系/)).toBeNull();
 
-    // 右栏：关联信息 / 空间关系占位；关联章节为真实引用。
-    expect(screen.getByText("关联信息")).toBeTruthy();
-    expect(screen.getByText("空间关系")).toBeTruthy();
-    expect(screen.getByText("暂未提供空间关系数据")).toBeTruthy();
+    // 右栏：同类地点来自真实已加载条目窗口；关联章节为真实引用。
+    expect(screen.getByText("同类地点")).toBeTruthy();
+    expect(await screen.findByText(/已加载 1.*条/)).toBeTruthy();
     expect(await screen.findByText("未分卷 / 第一章")).toBeTruthy();
 
     // 不渲染假图集、假封面、假空间关系节点，也不直接进入编辑表单。
@@ -601,9 +603,7 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
 
     const stats = screen.getByRole("group", { name: "世界观类型统计" });
     await waitFor(() => {
-      expect(
-        within(stats).getByRole("button", { name: /世界观条目总数/ }).textContent,
-      ).toContain("42");
+      expect(within(stats).getByRole("button", { name: "全部类型" }).textContent).toContain("42");
     });
     const factionButton = within(stats).getByRole("button", { name: /国家\/组织\/势力/ });
     expect(factionButton.textContent).toContain("12");
@@ -642,7 +642,7 @@ describe("WorldviewPanel · 统一页分派与分页（2026-11-28 修复）", ()
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(screen.queryByText(/共 0 条/)).toBeNull();
-    expect(screen.getByText("设定列表读取失败，请在左侧重试。")).toBeTruthy();
+    expect(screen.getByText(/设定详情暂时无法打开/)).toBeTruthy();
   });
 });
 

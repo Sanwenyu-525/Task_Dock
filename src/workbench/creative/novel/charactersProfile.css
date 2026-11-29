@@ -51,7 +51,7 @@
 
 .characters-profile .cp-load-more-error {
   font-size: var(--font-size-caption);
-  color: var(--danger, #dc2626);
+  color: var(--color-danger);
 }
 
 .characters-profile .cp-load-more .novel-btn,
@@ -60,6 +60,21 @@
 }
 
 /* ── 详情头卡 ─────────────────────────────────────────────────────── */
+
+/* 未选中占位：只说明详情区用途，视觉权重低于左侧集合空态（无填充、虚线、无 CTA）。 */
+.characters-profile .cp-detail-placeholder {
+  margin: var(--space-4) 0;
+  border: 1px dashed var(--border-subtle);
+  background: transparent;
+}
+
+/* 「人物设定」卡内的连续字段：同卡分组、间距统一，避免四个同等卡片重复堆叠。 */
+.characters-profile .cp-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
 
 .characters-profile .cp-detail-card {
   display: flex;

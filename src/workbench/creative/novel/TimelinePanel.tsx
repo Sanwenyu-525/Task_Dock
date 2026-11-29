@@ -31,9 +31,10 @@ import {
   EmptyState,
   SearchField,
   Select,
+  WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
-import { novelChapterList, novelCharacterList, novelScenePlanningSnapshot, novelStoryPlanningSnapshot, novelTimelineEventDelete, novelTimelineEventLinksSet, novelTimelineEventSave, novelTimelineRelationDelete, novelTimelineRelationSave, novelTimelineSnapshot, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
+import { novelCharacterList, novelTimelineEventDelete, novelTimelineEventLinksSet, novelTimelineEventSave, novelTimelineRelationDelete, novelTimelineRelationSave, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
 import type { CreativeModuleProps } from "../types";
 import type {
   EventLinkDraft,
@@ -83,7 +84,14 @@ import {
 } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import {
+  buildEventLinkNames,
+  resolveTimelinePhase,
+  useTimelineData,
+  type TimelineSnapshot,
+} from "./timelineData";
 import "./timelineAxis.css";
+import "./timelineCards.css";
 
 type ViewMode = "timeline" | "lanes" | "list";
 type DetailTab = "fields" | "relations" | "links" | "presentations";
@@ -491,7 +499,7 @@ function TimelineBoard({
   worldviewTruncated,
   archived,
 }: {
-  snapshot: ReturnType<typeof useTimelineData>["snapshot"];
+  snapshot: TimelineSnapshot;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void;
@@ -645,6 +653,15 @@ function TimelineBoard({
     label: TIME_PRECISION_LABELS[precision],
   }));
 
+  /**
+   * 事件参与方名字（只取已加载的真实实体）：派生逻辑见 `buildEventLinkNames`，
+   * 面板只负责按当前快照缓存结果，不在这里重复实体解析口径。
+   */
+  const linkNamesByEvent = useMemo(
+    () => buildEventLinkNames(snapshot, characters, worldviews, plotlines),
+    [snapshot, characters, worldviews, plotlines],
+  );
+
   return (
     <section className="novel-timeline-board novel-tlx-board" aria-label="时间线事件列表">
       <header className="novel-tlx-board-head">
@@ -754,7 +771,7 @@ function TimelineBoard({
                 <div className="novel-tlx-row-label novel-tlx-axis-caption">
                   <div className="novel-tlx-row-label-text">
                     <strong>故事内时间轴</strong>
-                    <span>按关联分组排列</span>
+                    <span>按记录顺序排列 · 时间位置以标签为准</span>
                   </div>
                 </div>
                 <div className="novel-tlx-axis-head-track" />
@@ -774,6 +791,7 @@ function TimelineBoard({
                     <div className="novel-tlx-track">
                       {lane.events.map((event) => {
                         const KindIcon = TIME_KIND_META[event.timeKind].icon;
+                        const linkNames = linkNamesByEvent.get(event.id) ?? [];
                         return (
                           <button
                             key={event.id}
@@ -787,6 +805,9 @@ function TimelineBoard({
                             <KindIcon size={16} aria-hidden />
                             <span className="novel-tlx-card-main">
                               <strong>{event.title}</strong>
+                              {event.summary.trim() !== "" && (
+                                <span className="novel-tlx-card-summary">{event.summary}</span>
+                              )}
                               <span className="novel-tlx-card-meta">
                                 <span className="novel-tlx-card-time">
                                   {eventTimeLabel(event, anchorTitle(event))}
@@ -795,6 +816,20 @@ function TimelineBoard({
                                   {EVENT_STATUS_LABELS[event.status]}
                                 </span>
                               </span>
+                              {linkNames.length > 0 && (
+                                <span className="novel-tlx-card-links">
+                                  {linkNames.slice(0, 3).map((name) => (
+                                    <span key={name} className="novel-tlx-card-link">
+                                      {name}
+                                    </span>
+                                  ))}
+                                  {linkNames.length > 3 && (
+                                    <span className="novel-tlx-card-link">
+                                      +{linkNames.length - 3}
+                                    </span>
+                                  )}
+                                </span>
+                              )}
                             </span>
                           </button>
                         );
@@ -1857,7 +1892,7 @@ function TimelineDetail({
   worldviews: NovelWorldviewEntry[];
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
-  snapshot: ReturnType<typeof useTimelineData>["snapshot"];
+  snapshot: TimelineSnapshot;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
 }) {
@@ -2089,116 +2124,8 @@ function TimelineDetail({
   );
 }
 
-type TimelineData = {
-  snapshot: ReturnType<typeof buildEmptyTimelineSnapshot>;
-};
-
-function buildEmptyTimelineSnapshot() {
-  return {
-    events: [] as NovelTimelineEvent[],
-    relations: [] as NovelTimelineRelation[],
-    presentations: [] as NovelEventPresentation[],
-    eventLinks: [] as NovelEventLink[],
-  };
-}
-
-/** 数据加载 hook：切项目重挂；所有请求带序号，过期结果不写入。 */
-function useTimelineData(projectId: string) {
-  const [snapshot, setSnapshot] = useState<TimelineData["snapshot"]>(() =>
-    buildEmptyTimelineSnapshot(),
-  );
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [characters, setCharacters] = useState<NovelCharacter[]>([]);
-  const [worldviews, setWorldviews] = useState<NovelWorldviewEntry[]>([]);
-  // 首屏只是部分缓存：total 用于「已加载 N / 共 M」口径，truncated 表示仍有未加载条目。
-  const [characterTotal, setCharacterTotal] = useState<number | null>(null);
-  const [characterTruncated, setCharacterTruncated] = useState(false);
-  const [worldviewTotal, setWorldviewTotal] = useState<number | null>(null);
-  const [worldviewTruncated, setWorldviewTruncated] = useState(false);
-  const [sceneSnapshot, setSceneSnapshot] = useState<{ scenes: NovelScenePlan[]; links: [] }>({
-    scenes: [],
-    links: [],
-  });
-  const [plotlines, setPlotlines] = useState<NovelPlotline[]>([]);
-  const [nodes, setNodes] = useState<NovelOutlineNode[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-    };
-  }, []);
-
-  async function load(showSpinner = false) {
-    const seq = ++seqRef.current;
-    if (showSpinner) setLoading(true);
-    setLoadError(null);
-    try {
-      const [timeline, chapterResult, characterResult, worldviewResult, planning, sceneResult] =
-        await Promise.all([
-          novelTimelineSnapshot(projectId),
-          novelChapterList(projectId),
-          novelCharacterList(projectId),
-          novelWorldviewList(projectId, null, null, { includeKindCounts: false }),
-          novelStoryPlanningSnapshot(projectId),
-          novelScenePlanningSnapshot(projectId),
-        ]);
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setSnapshot({
-        events: timeline.events,
-        relations: timeline.relations,
-        presentations: timeline.presentations,
-        eventLinks: timeline.eventLinks,
-      });
-      setChapters(chapterResult.chapters);
-      setCharacters(characterResult.characters);
-      setCharacterTotal(typeof characterResult.total === "number" ? characterResult.total : null);
-      setCharacterTruncated(Boolean(characterResult.truncated));
-      setWorldviews(worldviewResult.entries);
-      setWorldviewTotal(typeof worldviewResult.total === "number" ? worldviewResult.total : null);
-      setWorldviewTruncated(Boolean(worldviewResult.truncated));
-      setPlotlines(planning.plotlines);
-      setNodes(planning.nodes);
-      setSceneSnapshot({ scenes: sceneResult.scenes, links: [] });
-      setLoadError(null);
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setLoadError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === seqRef.current) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void load(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  return {
-    snapshot,
-    chapters,
-    characters,
-    worldviews,
-    characterTotal,
-    characterTruncated,
-    worldviewTotal,
-    worldviewTruncated,
-    scenes: sceneSnapshot.scenes,
-    plotlines,
-    nodes,
-    loading,
-    loadError,
-    reload: () => load(false),
-  };
-}
-
 function countPresentationsForEvent(
-  snapshot: TimelineData["snapshot"],
+  snapshot: TimelineSnapshot,
   eventId: string,
 ): number {
   return snapshot.presentations.filter((item) => item.eventId === eventId).length;
@@ -2301,57 +2228,111 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
   const selected =
     snapshot.events.find((event) => event.id === selectedId) ?? null;
 
+  /**
+   * P1 状态分支：首次加载中 / 首次失败 / 已就绪（空或内容）。
+   * 关键约束：从未成功加载过时，`snapshot.events` 是空数组，但绝不能因此渲染
+   * 「还没有时间线事件」——那会把读取失败误报成「数据库里没有事件」。
+   */
+  const phase = resolveTimelinePhase({
+    loading: data.loading,
+    loadError: data.loadError,
+    loaded: data.loaded,
+  });
+  // 成功过之后的失败 = 刷新失败：保留旧快照，用过期提示而非清空。
+  const staleError = phase === "ready" ? data.loadError : null;
+
   return (
     <div className="novel-planning-root novel-timeline-root novel-tlx-root">
       {archived && <ArchivedTimelineBanner />}
-      {data.loadError && <LoadError message={data.loadError} onRetry={() => void data.reload()} />}
-      {data.loading && <p className="novel-muted">加载时间线…</p>}
-      {!data.loading && (
-        <div className="novel-timeline-layout novel-tlx-layout">
-          <TimelineBoard
-            snapshot={snapshot}
-            selectedId={selectedId}
-            onSelect={selectEvent}
-            onCreate={startCreate}
-            chapters={chapters}
-            characters={characters}
-            plotlines={plotlines}
-            worldviews={worldviews}
-            characterTruncated={characterTruncated}
-            worldviewTruncated={worldviewTruncated}
-            archived={archived}
-          />
-          {(selected || creating) && (
-            <TimelineDetail
-              projectId={projectId}
-              selected={selected}
-              creating={creating}
-              draft={draft}
-              setDraft={setDraft}
-              archived={archived}
-              saving={saving}
-              saveError={saveError}
-              onSave={() => void saveEvent()}
-              onDelete={() => setDeleteTarget(selected)}
-              events={snapshot.events}
-              locations={locations}
-              chapters={chapters}
-              scenes={scenes}
-              characters={characters}
-              worldviews={worldviews}
-              plotlines={plotlines}
-              nodes={nodes}
-              snapshot={snapshot}
-              refresh={data.reload}
-              onNotice={onNotice}
+      {phase === "loading" && (
+        <WorkspaceState
+          kind="loading"
+          title="正在读取时间线"
+          hint="事件、时间关系、参与方与叙事呈现加载完成后显示。"
+        />
+      )}
+      {phase === "error" && (
+        <WorkspaceState
+          kind="error"
+          title="时间线读取失败"
+          hint={`${data.loadError ?? "读取未返回可用数据"}。重试只重新读取，不会清空或改写任何事件。`}
+          action={
+            <button
+              type="button"
+              className="novel-btn"
+              onClick={() => void data.reload()}
+            >
+              重试加载
+            </button>
+          }
+        />
+      )}
+      {phase === "ready" && (
+        <>
+          {staleError && (
+            <WorkspaceState
+              kind="stale-error"
+              density="inline"
+              className="novel-tlx-stale"
+              title="刷新失败，正在显示上次读取的时间线"
+              hint="已有事件未被清空；重新加载成功后才会替换。"
+              action={
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => void data.reload()}
+                >
+                  重新加载
+                </button>
+              }
             />
           )}
-          {!selected && !creating && snapshot.events.length > 0 && (
-            <aside className="novel-timeline-detail novel-timeline-placeholder">
-              <p className="novel-muted">从左侧选择一个事件查看详情。</p>
-            </aside>
-          )}
-        </div>
+          <div className="novel-timeline-layout novel-tlx-layout">
+            <TimelineBoard
+              snapshot={snapshot}
+              selectedId={selectedId}
+              onSelect={selectEvent}
+              onCreate={startCreate}
+              chapters={chapters}
+              characters={characters}
+              plotlines={plotlines}
+              worldviews={worldviews}
+              characterTruncated={characterTruncated}
+              worldviewTruncated={worldviewTruncated}
+              archived={archived}
+            />
+            {(selected || creating) && (
+              <TimelineDetail
+                projectId={projectId}
+                selected={selected}
+                creating={creating}
+                draft={draft}
+                setDraft={setDraft}
+                archived={archived}
+                saving={saving}
+                saveError={saveError}
+                onSave={() => void saveEvent()}
+                onDelete={() => setDeleteTarget(selected)}
+                events={snapshot.events}
+                locations={locations}
+                chapters={chapters}
+                scenes={scenes}
+                characters={characters}
+                worldviews={worldviews}
+                plotlines={plotlines}
+                nodes={nodes}
+                snapshot={snapshot}
+                refresh={data.reload}
+                onNotice={onNotice}
+              />
+            )}
+            {!selected && !creating && snapshot.events.length > 0 && (
+              <aside className="novel-timeline-detail novel-timeline-placeholder">
+                <p className="novel-muted">从左侧选择一个事件查看详情。</p>
+              </aside>
+            )}
+          </div>
+        </>
       )}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
