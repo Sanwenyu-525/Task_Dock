@@ -4371,7 +4371,7 @@ export const zhCN = {
   "fw.selection.aria": "选中文件操作",
   "fw.action.copyTo": "复制到",
   "fw.action.moveTo": "移动到",
-  "fw.action.toShelf": "存暂存架",
+  "fw.action.toShelf": "加入暂存架",
   "fw.action.open": "打开",
   "fw.action.copy": "复制",
   "fw.action.cut": "剪切",

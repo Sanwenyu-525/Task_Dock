@@ -4397,7 +4397,7 @@ export const enUS: Record<MessageKey, string> = {
   "fw.selection.aria": "Selected file actions",
   "fw.action.copyTo": "Copy to",
   "fw.action.moveTo": "Move to",
-  "fw.action.toShelf": "To Shelf",
+  "fw.action.toShelf": "Add to Shelf",
   "fw.action.open": "Open",
   "fw.action.copy": "Copy",
   "fw.action.cut": "Cut",
