@@ -11,6 +11,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;
 use tauri::State;
@@ -144,6 +145,8 @@ pub struct NovelChapterSummary {
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+    /// 正文 SHA-256（小写十六进制）。读取正文时返回；旧行在首次正文保存前可能为 null。
+    pub content_sha256: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -201,6 +204,8 @@ pub struct WorkspaceActiveProject {
 #[derive(Serialize)]
 pub struct NovelVolumeList {
     pub volumes: Vec<NovelVolume>,
+    /// 是否因防御性上限截断（当前卷列表无上限，恒为 false；字段 additive）。
+    pub truncated: bool,
 }
 
 #[derive(Serialize)]
@@ -211,6 +216,8 @@ pub struct NovelVolumeSaved {
 #[derive(Serialize)]
 pub struct NovelChapterList {
     pub chapters: Vec<NovelChapterSummary>,
+    /// 章节总数超过 `MAX_NOVEL_CHAPTER_ROWS` 时为 true（列表被静默截断）。
+    pub truncated: bool,
 }
 
 #[derive(Serialize)]
@@ -1182,6 +1189,28 @@ const MAX_NOVEL_TITLE_CHARS: usize = 240;
 /// 单章正文上限：8 MiB。纯文本按字节计，避免 `String` 复制导致的内存放大。
 const MAX_CHAPTER_CONTENT_BYTES: usize = 8 * 1024 * 1024;
 
+/// 章节正文哈希列（v116，2026-11-29）：自动保存冲突检测。
+///
+/// 只追加可空列：旧行保持 NULL，读侧按当前正文惰性计算，下次正文保存时写回，
+/// 因此不需要在迁移里回填（SQLite 无内置 SHA-256）。
+pub const MIGRATION_116: (i64, &'static str) = (
+    116,
+    r#"
+ALTER TABLE novel_chapters ADD COLUMN content_sha256 TEXT;
+"#,
+);
+
+/// 正文 SHA-256（小写十六进制），与 `novel_revisions::content_hash` 同口径。
+fn content_sha256(content: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(content.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 fn row_to_volume(row: &rusqlite::Row<'_>) -> rusqlite::Result<NovelVolume> {
     Ok(NovelVolume {
         id: row.get("id")?,
@@ -1203,6 +1232,7 @@ fn row_to_chapter_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<NovelChap
         sort_order: row.get("sort_order")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
+        content_sha256: row.get("content_sha256")?,
     })
 }
 
@@ -1219,7 +1249,8 @@ fn read_volume(conn: &Connection, id: &str) -> AppResult<NovelVolume> {
 
 pub(crate) fn read_chapter_summary(conn: &Connection, id: &str) -> AppResult<NovelChapterSummary> {
     conn.query_row(
-        "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at
+        "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at,
+                content_sha256
          FROM novel_chapters WHERE id = ?1",
         params![id],
         row_to_chapter_summary,
@@ -1238,7 +1269,8 @@ pub(crate) fn read_chapter_summary_in_project(
     id: &str,
 ) -> AppResult<NovelChapterSummary> {
     conn.query_row(
-        "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at
+        "SELECT id, project_id, volume_id, title, word_count, sort_order, created_at, updated_at,
+                content_sha256
          FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
         params![id, project_id],
         row_to_chapter_summary,
@@ -1250,15 +1282,17 @@ pub(crate) fn read_chapter_summary_in_project(
 pub(crate) fn read_chapter(conn: &Connection, id: &str) -> AppResult<NovelChapter> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
-                created_at, updated_at
+                created_at, updated_at, content_sha256
          FROM novel_chapters WHERE id = ?1",
         params![id],
         |row| {
-            let summary = row_to_chapter_summary(row)?;
-            Ok(NovelChapter {
-                summary,
-                content: row.get("content")?,
-            })
+            let mut summary = row_to_chapter_summary(row)?;
+            let content: String = row.get("content")?;
+            // 旧行没有哈希：读正文时即时计算，保证调用方拿到的校验值可用。
+            if summary.content_sha256.is_none() {
+                summary.content_sha256 = Some(content_sha256(&content));
+            }
+            Ok(NovelChapter { summary, content })
         },
     )
     .optional()?
@@ -1276,15 +1310,16 @@ pub(crate) fn read_chapter_in_project(
 ) -> AppResult<NovelChapter> {
     conn.query_row(
         "SELECT id, project_id, volume_id, title, content, word_count, sort_order,
-                created_at, updated_at
+                created_at, updated_at, content_sha256
          FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
         params![id, project_id],
         |row| {
-            let summary = row_to_chapter_summary(row)?;
-            Ok(NovelChapter {
-                summary,
-                content: row.get("content")?,
-            })
+            let mut summary = row_to_chapter_summary(row)?;
+            let content: String = row.get("content")?;
+            if summary.content_sha256.is_none() {
+                summary.content_sha256 = Some(content_sha256(&content));
+            }
+            Ok(NovelChapter { summary, content })
         },
     )
     .optional()?
@@ -1398,10 +1433,11 @@ pub fn novel_volume_save_impl(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let saved_id = db.with_conn(|conn| {
+    // 写入与回读同一事务：回读失败整体回滚，避免「已建卷却报错」导致调用方重试重复建卷。
+    db.with_transaction(|conn| {
         ensure_novel_project(conn, &project_id, true)?;
         let now = now_iso();
-        match id {
+        let saved_id = match id {
             None => {
                 let order = match sort_order {
                     Some(value) => validate_sort_order(value)?,
@@ -1414,7 +1450,7 @@ pub fn novel_volume_save_impl(
                      VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
                     params![id, project_id, title, order, now],
                 )?;
-                Ok::<String, AppError>(id)
+                id
             }
             Some(id) => {
                 let existing: Option<(String, i64)> = conn
@@ -1440,11 +1476,11 @@ pub fn novel_volume_save_impl(
                      WHERE id = ?1 AND project_id = ?5",
                     params![id, title, order, now, project_id],
                 )?;
-                Ok::<String, AppError>(id)
+                id
             }
-        }
-    })?;
-    db.with_read(|conn| read_volume(conn, &saved_id))
+        };
+        read_volume(conn, &saved_id)
+    })
 }
 
 pub fn novel_volume_delete_impl(db: &Db, id: &str) -> AppResult<()> {
@@ -1471,14 +1507,24 @@ pub fn novel_volume_delete_impl(db: &Db, id: &str) -> AppResult<()> {
 const MAX_NOVEL_CHAPTER_ROWS: i64 = 5000;
 
 pub fn novel_chapter_list_impl(db: &Db, project_id: &str) -> AppResult<Vec<NovelChapterSummary>> {
+    Ok(novel_chapter_list_checked_impl(db, project_id)?.0)
+}
+
+/// 章节列表 + 是否截断：总数超过防御性上限时 `truncated = true`，
+/// 不再静默丢弃超出部分。旧调用方继续使用 [`novel_chapter_list_impl`]。
+pub fn novel_chapter_list_checked_impl(
+    db: &Db,
+    project_id: &str,
+) -> AppResult<(Vec<NovelChapterSummary>, bool)> {
     db.with_read(|conn| {
-        let (rows, _total) = novel_chapter_list_page_in_conn(
+        let (rows, total) = novel_chapter_list_page_in_conn(
             conn,
             project_id,
             MAX_NOVEL_CHAPTER_ROWS as u32,
             0,
         )?;
-        Ok(rows)
+        let truncated = i64::from(total) > MAX_NOVEL_CHAPTER_ROWS;
+        Ok((rows, truncated))
     })
 }
 
@@ -1499,7 +1545,7 @@ pub(crate) fn novel_chapter_list_page_in_conn(
     )?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, volume_id, title, word_count, sort_order,
-                created_at, updated_at
+                created_at, updated_at, content_sha256
          FROM novel_chapters WHERE project_id = ?1
          ORDER BY sort_order, created_at, id
          LIMIT ?2 OFFSET ?3",
@@ -1555,10 +1601,10 @@ pub fn novel_chapter_save_impl(
                 let id = uuid::Uuid::new_v4().to_string();
                 conn.execute(
                     "INSERT INTO novel_chapters
-                     (id, project_id, volume_id, title, content, word_count, sort_order,
-                      created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?6)",
-                    params![id, project_id, volume_id, title, order, now],
+                     (id, project_id, volume_id, title, content, word_count, content_sha256,
+                      sort_order, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?7, ?7)",
+                    params![id, project_id, volume_id, title, content_sha256(""), order, now],
                 )?;
                 Ok::<String, AppError>(id)
             }
@@ -1602,18 +1648,58 @@ pub fn novel_chapter_save_impl(
     db.with_read(|conn| read_chapter_summary(conn, &saved_id))
 }
 
-/// 正文自动保存：只更新 content / word_count / updated_at。
+/// 正文自动保存：只更新 content / word_count / content_sha256 / updated_at。
+///
+/// 兼容入口：不传期望哈希 = 无条件保存（旧前端行为）。桌面端新调用应使用
+/// [`novel_chapter_save_content_checked_impl`] 传入读取正文时拿到的哈希。
 pub fn novel_chapter_save_content_impl(
     db: &Db,
     id: &str,
     content: String,
 ) -> AppResult<NovelChapterSummary> {
+    novel_chapter_save_content_checked_impl(db, id, content, None)
+}
+
+/// 正文自动保存（可选冲突检测）。
+///
+/// `expected_sha256` 非空且与库中当前正文哈希不一致时返回
+/// `AppError::Conflict`，消息以 `content_conflict` 开头，前端据此提示刷新；
+/// 不写库、不推进版本。未传时保持旧行为（向后兼容）。
+pub fn novel_chapter_save_content_checked_impl(
+    db: &Db,
+    id: &str,
+    content: String,
+    expected_sha256: Option<String>,
+) -> AppResult<NovelChapterSummary> {
+    let expected = normalize_expected_sha256(expected_sha256);
     db.with_transaction(|conn| {
-        let previous_at: String = conn.query_row(
-            "SELECT updated_at FROM novel_chapters WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
+        let (previous_at, stored_hash): (String, Option<String>) = conn
+            .query_row(
+                "SELECT updated_at, content_sha256 FROM novel_chapters WHERE id = ?1",
+                params![id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))?;
+        if let Some(expected) = expected.as_deref() {
+            // 旧行未回填：按当前正文即时计算（只在没有哈希时多读一次正文）。
+            let current_hash = match stored_hash.filter(|hash| !hash.trim().is_empty()) {
+                Some(hash) => hash,
+                None => {
+                    let current: String = conn.query_row(
+                        "SELECT content FROM novel_chapters WHERE id = ?1",
+                        params![id],
+                        |row| row.get(0),
+                    )?;
+                    content_sha256(&current)
+                }
+            };
+            if current_hash != expected {
+                return Err(AppError::Conflict(format!(
+                    "content_conflict: 正文已被其他保存更新（当前 {current_hash}，期望 {expected}），请刷新后重试"
+                )));
+            }
+        }
         let (_project_id, saved_at) =
             novel_chapter_save_content_in_conn(conn, id, content)?;
         // UI 自动保存正文同样推进版本；Agent 领域核心走 `_in_conn`，不会重复推进。
@@ -1629,6 +1715,12 @@ pub fn novel_chapter_save_content_impl(
     db.with_read(|conn| read_chapter_summary(conn, id))
 }
 
+/// 规范化期望哈希：去空白、转小写、空串视为未传（旧前端可能传 null/空）。
+fn normalize_expected_sha256(raw: Option<String>) -> Option<String> {
+    raw.map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
+}
+
 /// 正文写入的事务内实现（Agent 领域层复用）：调用方必须已处于事务中，
 /// 这样领域层的版本校验、业务写入与 revision 推进才能原子提交。
 ///
@@ -1640,14 +1732,15 @@ pub(crate) fn novel_chapter_save_content_in_conn(
 ) -> AppResult<(String, String)> {
     let content = validate_chapter_body(&content)?;
     let word_count = count_chapter_words(&content);
+    let hash = content_sha256(&content);
     let project_id = chapter_project_id(conn, id)?;
     ensure_novel_project(conn, &project_id, true)?;
     let saved_at = now_iso();
     conn.execute(
         "UPDATE novel_chapters
-         SET content = ?2, word_count = ?3, updated_at = ?4
+         SET content = ?2, word_count = ?3, content_sha256 = ?4, updated_at = ?5
          WHERE id = ?1",
-        params![id, content, word_count, saved_at],
+        params![id, content, word_count, hash, saved_at],
     )?;
     Ok((project_id, saved_at))
 }
@@ -1853,6 +1946,7 @@ pub fn novel_volume_list(
 ) -> AppResult<NovelVolumeList> {
     Ok(NovelVolumeList {
         volumes: novel_volume_list_impl(&db, &project_id)?,
+        truncated: false,
     })
 }
 
@@ -1880,8 +1974,10 @@ pub fn novel_chapter_list(
     db: State<'_, Arc<Db>>,
     project_id: String,
 ) -> AppResult<NovelChapterList> {
+    let (chapters, truncated) = novel_chapter_list_checked_impl(&db, &project_id)?;
     Ok(NovelChapterList {
-        chapters: novel_chapter_list_impl(&db, &project_id)?,
+        chapters,
+        truncated,
     })
 }
 
@@ -1921,9 +2017,15 @@ pub fn novel_chapter_save_content(
     db: State<'_, Arc<Db>>,
     id: String,
     content: String,
+    expected_sha256: Option<String>,
 ) -> AppResult<NovelChapterSaved> {
     Ok(NovelChapterSaved {
-        chapter: novel_chapter_save_content_impl(&db, &id, content)?,
+        chapter: novel_chapter_save_content_checked_impl(
+            &db,
+            &id,
+            content,
+            expected_sha256,
+        )?,
     })
 }
 
@@ -2512,6 +2614,151 @@ mod tests {
             })
             .unwrap();
         assert_eq!(violations, 0);
+    }
+
+    /// v116：正文自动保存冲突检测。
+    #[test]
+    fn chapter_content_save_detects_conflict_and_backfills_legacy_hash() {
+        let db = Db::open_in_memory().unwrap();
+        let project = create_project(&db, "冲突检测", "novel");
+        let chapter = novel_chapter_save_impl(
+            &db,
+            None,
+            project.id.clone(),
+            None,
+            "第一章".into(),
+            None,
+        )
+        .unwrap();
+        // 新建章节的摘要即带空正文哈希。
+        assert_eq!(
+            chapter.content_sha256.as_deref(),
+            Some(content_sha256("").as_str())
+        );
+
+        // 正常保存：传入读取到的哈希，写入成功并更新哈希。
+        let first = novel_chapter_save_content_checked_impl(
+            &db,
+            &chapter.id,
+            "第一版".into(),
+            Some(content_sha256("")),
+        )
+        .unwrap();
+        let first_hash = first.content_sha256.clone().unwrap();
+        assert_eq!(first_hash, content_sha256("第一版"));
+        assert_eq!(first.word_count, 3);
+
+        // 未传 expectedSha256：旧前端行为不变，无条件保存。
+        let second = novel_chapter_save_content_impl(&db, &chapter.id, "第二版".into()).unwrap();
+        let second_hash = second.content_sha256.clone().unwrap();
+
+        // 用过期哈希保存：返回 content_conflict，正文不被覆盖。
+        let err = novel_chapter_save_content_checked_impl(
+            &db,
+            &chapter.id,
+            "被覆盖的正文".into(),
+            Some(first_hash),
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)), "{err:?}");
+        assert!(err.to_string().contains("content_conflict"));
+        assert_eq!(
+            novel_chapter_get_impl(&db, &chapter.id).unwrap().content,
+            "第二版"
+        );
+
+        // 使用最新哈希：保存成功；读取正文返回新哈希。
+        let third = novel_chapter_save_content_checked_impl(
+            &db,
+            &chapter.id,
+            "第三版".into(),
+            Some(second_hash.to_uppercase()),
+        )
+        .unwrap();
+        assert_eq!(
+            third.content_sha256.as_deref(),
+            Some(content_sha256("第三版").as_str())
+        );
+        let got = novel_chapter_get_impl(&db, &chapter.id).unwrap();
+        assert_eq!(
+            got.summary.content_sha256.as_deref(),
+            Some(content_sha256("第三版").as_str())
+        );
+
+        // 空正文：哈希为 SHA-256("")，字数 0。
+        let empty = novel_chapter_save_content_checked_impl(
+            &db,
+            &chapter.id,
+            String::new(),
+            Some(content_sha256("第三版")),
+        )
+        .unwrap();
+        assert_eq!(empty.word_count, 0);
+        assert_eq!(
+            empty.content_sha256.as_deref(),
+            Some(content_sha256("").as_str())
+        );
+
+        // 旧行（无哈希列值）：读取时即时计算，可直接用于冲突检测。
+        let now = now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO novel_chapters
+                 (id, project_id, volume_id, title, content, word_count, sort_order,
+                  created_at, updated_at)
+                 VALUES ('legacy-hash-row', ?1, NULL, '旧章', '旧正文', 3, 0, ?2, ?2)",
+                params![project.id, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        let legacy = novel_chapter_get_impl(&db, "legacy-hash-row").unwrap();
+        assert_eq!(
+            legacy.summary.content_sha256.as_deref(),
+            Some(content_sha256("旧正文").as_str())
+        );
+        novel_chapter_save_content_checked_impl(
+            &db,
+            "legacy-hash-row",
+            "改后正文".into(),
+            legacy.summary.content_sha256.clone(),
+        )
+        .unwrap();
+        let stored: Option<String> = db
+            .with_read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT content_sha256 FROM novel_chapters WHERE id = 'legacy-hash-row'",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(stored.as_deref(), Some(content_sha256("改后正文").as_str()));
+    }
+
+    /// v116：章节列表超过防御性上限时返回 truncated，卷列表恒为 false。
+    #[test]
+    fn chapter_list_reports_truncation_instead_of_silent_drop() {
+        let db = Db::open_in_memory().unwrap();
+        let project = create_project(&db, "超长列表", "novel");
+        db.with_conn(|conn| {
+            conn.execute(
+                "WITH RECURSIVE seq(n) AS (
+                   SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5001
+                 )
+                 INSERT INTO novel_chapters
+                   (id, project_id, volume_id, title, content, word_count, sort_order,
+                    created_at, updated_at)
+                 SELECT 'bulk-' || n, ?1, NULL, '章' || n, '', 0, n, 'now', 'now' FROM seq",
+                params![project.id],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        let (rows, truncated) = novel_chapter_list_checked_impl(&db, &project.id).unwrap();
+        assert_eq!(rows.len(), MAX_NOVEL_CHAPTER_ROWS as usize);
+        assert!(truncated, "超过上限必须显式标记 truncated");
+        assert_eq!(novel_volume_list_impl(&db, &project.id).unwrap().len(), 0);
     }
 
     /// B1 第二轮：小说专用命令必须校验项目类型与状态；归档只读但可读。

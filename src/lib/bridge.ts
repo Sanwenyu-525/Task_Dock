@@ -2541,7 +2541,7 @@ export const workspaceTaskUnlink = (projectId: string, taskId: string) =>
 
 
 export const novelVolumeList = (projectId: string) =>
-  invoke<{ volumes: NovelVolume[] }>("novel_volume_list", { projectId });
+  invoke<{ volumes: NovelVolume[]; truncated: boolean }>("novel_volume_list", { projectId });
 
 export const novelVolumeSave = (input: {
   id?: string | null;
@@ -2560,7 +2560,9 @@ export const novelVolumeDelete = (id: string) =>
   invoke<{ ok: true }>("novel_volume_delete", { id });
 
 export const novelChapterList = (projectId: string) =>
-  invoke<{ chapters: NovelChapterSummary[] }>("novel_chapter_list", { projectId });
+  invoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>("novel_chapter_list", {
+    projectId,
+  });
 
 export const novelChapterGet = (id: string) =>
   invoke<{ chapter: NovelChapter }>("novel_chapter_get", { id });
@@ -2580,8 +2582,20 @@ export const novelChapterSave = (input: {
     sortOrder: input.sortOrder ?? null,
   });
 
-export const novelChapterSaveContent = (id: string, content: string) =>
-  invoke<{ chapter: NovelChapterSummary }>("novel_chapter_save_content", { id, content });
+/**
+ * 保存正文。`expectedSha256` 可选：传入读取正文时得到的哈希时，库内正文已被
+ * 其他保存改写会返回 `content_conflict` 冲突错误且不写库；省略保持旧行为。
+ */
+export const novelChapterSaveContent = (
+  id: string,
+  content: string,
+  expectedSha256?: string | null,
+) =>
+  invoke<{ chapter: NovelChapterSummary }>("novel_chapter_save_content", {
+    id,
+    content,
+    expectedSha256: expectedSha256 ?? null,
+  });
 
 export const novelChapterDelete = (id: string) =>
   invoke<{ ok: true }>("novel_chapter_delete", { id });

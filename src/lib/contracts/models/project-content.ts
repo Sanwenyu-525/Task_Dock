@@ -129,6 +129,11 @@ export interface NovelChapterSummary {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * 正文 SHA-256（小写十六进制）。`novel_chapter_get` 必定返回；列表/摘要对
+   * v116 之前的旧行可能为 null（后端在下次正文保存时回填）。
+   */
+  contentSha256?: string | null;
 }
 
 export interface NovelChapter extends NovelChapterSummary {

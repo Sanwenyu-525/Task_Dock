@@ -2275,6 +2275,9 @@ CREATE INDEX idx_project_folders_project
     // 游戏内容 W6（v115，2026-11-28）：对象 Agent 交接、成果回执与独立核验。
     // 纯新增三表；交接固化对象 revision/设计版本/授权引用/上下文快照，回执与核验只追加。
     crate::commands::game_handoff::MIGRATION_115,
+    // 章节正文哈希（v116，2026-11-29）：正文自动保存冲突检测。
+    // 只追加可空列，旧行保持 NULL（SQLite 无 SHA-256，读侧惰性计算）；不改 v58 既有列。
+    crate::commands::project_workspace::MIGRATION_116,
 ];
 
 /// 历史测试数据的保守回填（幂等）。
