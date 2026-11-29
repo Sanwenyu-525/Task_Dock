@@ -358,15 +358,19 @@ export function novelEntityRefReorder(input: {
 
 /** 复用 v58 既有命令：章节摘要列表（引用选择器；不含正文）。 */
 export function novelChapterList(projectId: string) {
-  return creativeInvoke<{ chapters: NovelChapterSummary[] }>("novel_chapter_list", {
-    projectId,
-  });
+  return creativeInvoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>(
+    "novel_chapter_list",
+    {
+      projectId,
+    },
+  );
 }
 
 /** 复用 v58 既有命令：卷列表（只用于拼 `卷名 / 章名` 标签）。 */
 export function novelVolumeList(projectId: string) {
   return creativeInvoke<{
     volumes: Array<{ id: string; projectId: string; title: string; sortOrder: number }>;
+    truncated: boolean;
   }>("novel_volume_list", { projectId });
 }
 
@@ -765,6 +769,14 @@ export function novelManuscriptRevisionRestore(
   });
 }
 
+/** 删除非最新的历史快照，释放「每章 500 个快照」上限；最新快照不可删。 */
+export function novelManuscriptRevisionDelete(projectId: string, revisionId: string) {
+  return creativeInvoke<{ ok: true }>("novel_manuscript_revision_delete", {
+    projectId,
+    revisionId,
+  });
+}
+
 export function novelReviewSnapshot(projectId: string) {
   return creativeInvoke<NovelReviewSnapshot>("novel_review_snapshot", { projectId });
 }
@@ -837,5 +849,13 @@ export function novelContinuityFindingUpdate(
     findingId,
     status,
     reason,
+  });
+}
+
+/** 删除已驳回/已修复/已失效的 Finding，释放「最多 500 条」上限；处理中不可删。 */
+export function novelContinuityFindingDelete(projectId: string, findingId: string) {
+  return creativeInvoke<{ ok: true }>("novel_continuity_finding_delete", {
+    projectId,
+    findingId,
   });
 }

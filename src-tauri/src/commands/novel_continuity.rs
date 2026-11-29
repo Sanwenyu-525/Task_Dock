@@ -2102,6 +2102,37 @@ pub fn finding_update_impl(
     })
 }
 
+/// 删除已归档的 Finding，释放「最多 500 条」上限。
+///
+/// 只允许 dismissed / fixed / stale 三种终态：new / accepted 仍在处理中，
+/// 删除会丢失待办与证据，必须由作者先改状态。证据与状态历史由外键级联删除。
+pub fn finding_delete_impl(db: &Db, project_id: &str, finding_id: &str) -> AppResult<()> {
+    db.with_transaction(|conn| {
+        ensure_project(conn, project_id, true)?;
+        let status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM novel_continuity_findings
+                 WHERE id = ?1 AND project_id = ?2",
+                params![finding_id, project_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(status) = status else {
+            return Err(AppError::NotFound("连续性 Finding 不存在".into()));
+        };
+        if !matches!(status.as_str(), "dismissed" | "fixed" | "stale") {
+            return Err(AppError::Validation(format!(
+                "只能删除已驳回、已修复或已失效的连续性 Finding（当前 {status}）；请先处理该 Finding"
+            )));
+        }
+        conn.execute(
+            "DELETE FROM novel_continuity_findings WHERE id = ?1 AND project_id = ?2",
+            params![finding_id, project_id],
+        )?;
+        Ok(())
+    })
+}
+
 fn ai_candidate_to_candidate(
     data: &ContinuityData,
     candidate: &NovelContinuityAiCandidate,
@@ -2331,6 +2362,16 @@ pub fn novel_continuity_finding_update(
     reason: String,
 ) -> AppResult<NovelContinuityOk> {
     finding_update_impl(&db, &project_id, &finding_id, &status, &reason)?;
+    Ok(NovelContinuityOk { ok: true })
+}
+
+#[tauri::command]
+pub fn novel_continuity_finding_delete(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    finding_id: String,
+) -> AppResult<NovelContinuityOk> {
+    finding_delete_impl(&db, &project_id, &finding_id)?;
     Ok(NovelContinuityOk { ok: true })
 }
 
@@ -3006,6 +3047,125 @@ mod tests {
         assert!(err.to_string().contains("项目已归档"));
         let err =
             finding_update_impl(&db, &project.id, &finding_id, "new", "归档后重开").unwrap_err();
+        assert!(err.to_string().contains("项目已归档"));
+    }
+
+    /// v112 清理：Finding 只能删终态（dismissed/fixed/stale），证据与历史级联。
+    #[test]
+    fn finding_delete_only_allows_terminal_statuses_and_cascades() {
+        let db = memdb();
+        let project = novel_project(&db, "连续性清理");
+        insert_thread(&db, &project.id, "油灯", "planned");
+        continuity_run_impl(
+            &db,
+            &project.id,
+            "book",
+            None,
+            vec!["thread.no_setup_position".to_string()],
+        )
+        .unwrap();
+        let finding_id = continuity_snapshot_impl(&db, &project.id)
+            .unwrap()
+            .findings
+            .first()
+            .unwrap()
+            .id
+            .clone();
+
+        // 进行中（new）不能删，避免丢失待办与证据。
+        let err = finding_delete_impl(&db, &project.id, &finding_id).unwrap_err();
+        assert!(err.to_string().contains("只能删除"), "{err}");
+        // 跨项目 / 不存在统一 NotFound，且不删除原行。
+        let other = novel_project(&db, "另一本");
+        assert!(matches!(
+            finding_delete_impl(&db, &other.id, &finding_id).unwrap_err(),
+            AppError::NotFound(_)
+        ));
+        assert!(matches!(
+            finding_delete_impl(&db, &project.id, "missing-finding").unwrap_err(),
+            AppError::NotFound(_)
+        ));
+
+        // 驳回后允许删除；手工补一条证据，验证外键级联。
+        finding_update_impl(&db, &project.id, &finding_id, "dismissed", "误报").unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO novel_continuity_finding_evidence
+                 (id, project_id, finding_id, ref_type, ref_id, role, label, excerpt, created_at)
+                 VALUES ('ev-1', ?1, ?2, 'chapter', 'ref-x', '', '', '', 'now')",
+                params![project.id, finding_id],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        finding_delete_impl(&db, &project.id, &finding_id).unwrap();
+        for table in [
+            "novel_continuity_findings",
+            "novel_continuity_finding_evidence",
+            "novel_continuity_finding_history",
+        ] {
+            let count: i64 = db
+                .with_read(|conn| {
+                    Ok(conn.query_row(
+                        &format!("SELECT COUNT(*) FROM {table} WHERE project_id = ?1"),
+                        params![project.id],
+                        |row| row.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(count, 0, "{table} 未级联清理");
+        }
+
+        // fixed 同样是终态：重新检出 → 确认 → 修复 → 允许删除。
+        continuity_run_impl(
+            &db,
+            &project.id,
+            "book",
+            None,
+            vec!["thread.no_setup_position".to_string()],
+        )
+        .unwrap();
+        let fixed_id = continuity_snapshot_impl(&db, &project.id)
+            .unwrap()
+            .findings
+            .first()
+            .unwrap()
+            .id
+            .clone();
+        finding_update_impl(&db, &project.id, &fixed_id, "accepted", "确认问题").unwrap();
+        finding_update_impl(&db, &project.id, &fixed_id, "fixed", "已修复").unwrap();
+        finding_delete_impl(&db, &project.id, &fixed_id).unwrap();
+        assert!(continuity_snapshot_impl(&db, &project.id)
+            .unwrap()
+            .findings
+            .is_empty());
+
+        // 归档项目禁止删除（写入类命令统一要求 active）。
+        continuity_run_impl(
+            &db,
+            &project.id,
+            "book",
+            None,
+            vec!["thread.no_setup_position".to_string()],
+        )
+        .unwrap();
+        let archived_id = continuity_snapshot_impl(&db, &project.id)
+            .unwrap()
+            .findings
+            .first()
+            .unwrap()
+            .id
+            .clone();
+        finding_update_impl(&db, &project.id, &archived_id, "dismissed", "误报").unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "UPDATE workspace_projects SET status = 'archived', updated_at = ?1 WHERE id = ?2",
+                params![now_iso(), project.id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let err = finding_delete_impl(&db, &project.id, &archived_id).unwrap_err();
         assert!(err.to_string().contains("项目已归档"));
     }
 

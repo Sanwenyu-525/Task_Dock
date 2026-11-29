@@ -2215,6 +2215,7 @@ pub fn run() {
             commands::novel_revisions::novel_manuscript_revision_create,
             commands::novel_revisions::novel_manuscript_revision_diff,
             commands::novel_revisions::novel_manuscript_revision_restore,
+            commands::novel_revisions::novel_manuscript_revision_delete,
             commands::novel_revisions::novel_review_snapshot,
             commands::novel_revisions::novel_review_round_save,
             commands::novel_revisions::novel_review_round_delete,
@@ -2224,6 +2225,7 @@ pub fn run() {
             commands::novel_continuity::novel_continuity_snapshot,
             commands::novel_continuity::novel_continuity_run,
             commands::novel_continuity::novel_continuity_finding_update,
+            commands::novel_continuity::novel_continuity_finding_delete,
             commands::novel_continuity::novel_continuity_ai_import,
             // ── 创作工作台五线（B2/G1/C1/U1/D1，v59–v63，2026-11-16）──────────
             // 五条线只写自己的领域文件（commands/*_workspace.rs）；命令注册点统一在这里，

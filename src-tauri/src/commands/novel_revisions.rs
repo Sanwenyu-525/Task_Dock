@@ -749,6 +749,16 @@ fn insert_revision_record(
             note, now
         ],
     )?;
+    // 快照创建时与当前正文一致是常态（手动/里程碑快照）；恢复前的 pre_restore
+    // 在被恢复内容写回前也与当前正文一致。必须如实返回，不能固定为 false。
+    let matches_current = conn
+        .query_row(
+            "SELECT content FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
+            params![chapter_id, project_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .is_some_and(|current| content_hash(&current) == hash);
     Ok(NovelManuscriptRevision {
         id,
         project_id: project_id.to_string(),
@@ -761,7 +771,7 @@ fn insert_revision_record(
         note,
         created_by: "author".into(),
         created_at: now,
-        matches_current: false,
+        matches_current,
     })
 }
 
@@ -1203,6 +1213,45 @@ pub fn revision_restore_impl(
         restored_from_revision_id: revision_id.to_string(),
         restored_from_revision_no: restored_no,
         chapter: chapter.summary,
+    })
+}
+
+/// 删除手工整理历史版本：只为释放「每章最多 500 个快照」的空间。
+///
+/// - 只能删除非当前最新的快照（最高 `revision_no` 必须保留，作为「最近正文」基线）；
+/// - 归属与项目双重校验；删除后引用该快照的审校问题 `revision_id` 由外键置空，
+///   问题本身与证据保留；
+/// - 快照表本身仍禁止 UPDATE（触发器不变），删除是唯一清理方式。
+pub fn revision_delete_impl(db: &Db, project_id: &str, revision_id: &str) -> AppResult<()> {
+    db.with_transaction(|conn| {
+        ensure_novel_project(conn, project_id, true)?;
+        let row: Option<(String, i64)> = conn
+            .query_row(
+                "SELECT chapter_id, revision_no FROM novel_manuscript_revisions
+                 WHERE id = ?1 AND project_id = ?2",
+                params![revision_id, project_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((chapter_id, revision_no)) = row else {
+            return Err(AppError::NotFound("正文快照不存在或已被删除".into()));
+        };
+        let latest: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(revision_no), 0)
+             FROM novel_manuscript_revisions WHERE project_id = ?1 AND chapter_id = ?2",
+            params![project_id, chapter_id],
+            |row| row.get(0),
+        )?;
+        if revision_no >= latest {
+            return Err(AppError::Validation(
+                "不能删除当前最新的正文快照：它是对照当前正文的基线，请保留".into(),
+            ));
+        }
+        conn.execute(
+            "DELETE FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
+            params![revision_id, project_id],
+        )?;
+        Ok(())
     })
 }
 
@@ -2123,6 +2172,16 @@ pub fn novel_manuscript_revision_restore(
 }
 
 #[tauri::command]
+pub fn novel_manuscript_revision_delete(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    revision_id: String,
+) -> AppResult<NovelRevisionReviewOk> {
+    revision_delete_impl(&db, &project_id, &revision_id)?;
+    Ok(NovelRevisionReviewOk { ok: true })
+}
+
+#[tauri::command]
 pub fn novel_review_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
@@ -2322,6 +2381,7 @@ mod tests {
         let first = manual_snapshot(&db, &project.id, &chapter, "初稿");
         assert_eq!(first.revision_no, 1);
         assert_eq!(first.word_count, 4);
+        assert!(first.matches_current, "创建时与当前正文一致必须返回 true");
         let list = revision_list_impl(&db, &project.id, &chapter).unwrap();
         assert_eq!(list.revisions.len(), 1);
         assert!(list.revisions[0].matches_current);
@@ -2342,6 +2402,7 @@ mod tests {
         save_content(&db, &chapter, "城门\n新灯");
         let second = manual_snapshot(&db, &project.id, &chapter, "二稿");
         assert_eq!(second.revision_no, 2);
+        assert!(second.matches_current);
         let list = revision_list_impl(&db, &project.id, &chapter).unwrap();
         assert_eq!(list.revisions.len(), 2);
         assert_eq!(list.revisions[0].revision_no, 2);
@@ -2440,6 +2501,67 @@ mod tests {
             .find(|item| item.id == revision.id)
             .unwrap();
         assert!(restored_meta.matches_current);
+    }
+
+    #[test]
+    fn revision_delete_keeps_latest_and_checks_ownership() {
+        let db = memdb();
+        let project = novel_project(&db, "快照清理");
+        let chapter = make_chapter(&db, &project.id, "第一章", "初稿");
+        let first = manual_snapshot(&db, &project.id, &chapter, "初稿快照");
+        save_content(&db, &chapter, "二稿");
+        let second = manual_snapshot(&db, &project.id, &chapter, "二稿快照");
+        assert_eq!(second.revision_no, 2);
+
+        // 最新快照是对照基线，不允许删除。
+        let err = revision_delete_impl(&db, &project.id, &second.id).unwrap_err();
+        assert!(err.to_string().contains("不能删除当前最新的正文快照"));
+        assert_eq!(
+            revision_list_impl(&db, &project.id, &chapter)
+                .unwrap()
+                .revisions
+                .len(),
+            2
+        );
+
+        // 非最新快照可删除。
+        revision_delete_impl(&db, &project.id, &first.id).unwrap();
+        let list = revision_list_impl(&db, &project.id, &chapter).unwrap();
+        assert_eq!(list.revisions.len(), 1);
+        assert_eq!(list.revisions[0].id, second.id);
+
+        // 跨项目、归档项目都不得删除。
+        let other = novel_project(&db, "另一本");
+        assert!(matches!(
+            revision_delete_impl(&db, &other.id, &second.id).unwrap_err(),
+            AppError::NotFound(_)
+        ));
+        save_content(&db, &chapter, "三稿");
+        let third = manual_snapshot(&db, &project.id, &chapter, "三稿快照");
+        crate::commands::project_workspace::workspace_project_set_status_impl(
+            &db,
+            &project.id,
+            "archived".into(),
+        )
+        .unwrap();
+        assert!(revision_delete_impl(&db, &project.id, &second.id).is_err());
+        // 恢复 active 后可删；最新（third）仍保留。
+        crate::commands::project_workspace::workspace_project_set_status_impl(
+            &db,
+            &project.id,
+            "active".into(),
+        )
+        .unwrap();
+        revision_delete_impl(&db, &project.id, &second.id).unwrap();
+        assert_eq!(
+            revision_list_impl(&db, &project.id, &chapter)
+                .unwrap()
+                .revisions
+                .first()
+                .unwrap()
+                .id,
+            third.id
+        );
     }
 
     #[test]
