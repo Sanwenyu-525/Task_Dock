@@ -1311,3 +1311,23 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   `position: absolute`、距面板底 12px、圆角 10px、有阴影，**出现前后 `.fw-body` 高度均为 511**（不占位），
   5.6s 后节点消失。截图：`tmp/fw-trail-check/shots/{queue-toast,queue-gone,list-trail-zoom}.png`。
 - 未覆盖：暗色主题下 toast 阴影/边框对比、多任务展开后的浮层高度与滚动、窄窗格下 toast 覆盖范围。
+
+#### 结果提示统一到全局 toast（2026-11-29 修正上节方案）
+
+- 背景：项目已有全局 toast 体系（`src/components/Toast.tsx` + `styles.css` 的
+  `.toast`/`.toast-stack`，`useUiStore.showToast`：底部居中胶囊、info 4s / 交互 6s /
+  错误警告 8s、悬停与聚焦暂停、可关闭）。上节自建的「5s 自动收起」属于重复实现，已删除。
+- 变更：`OperationQueueBar` 在任务终态通过 `onNotice` → `showToast` 播报一次
+  （`fw.queue.toastDone` / `fw.queue.toastCancelled`；`announcedRef` 按 id 去重，
+  单次变更最多 3 条）；面板只保留进行中与失败/跳过/部分完成条目，全部成功时不渲染。
+- 用例调整：`OperationQueueBar.test.tsx` 19 条（含「成功不渲染面板 + 播报一次」、
+  「失败保留面板且不抢发成功播报」、「取消→warning 播报」、「同任务重复回传不重复播报」、
+  「无 onNotice 时静默」、浮层 CSS 契约）；原「成功/取消仍列在面板」的两条断言按新契约改写。
+- 复跑：`npx vitest run src/components/files src/lib/filesWorkspace --maxWorkers=2`
+  → **83 文件 / 969 用例通过**；`src/locales/catalogs.test.ts` → 2 用例通过；`tsc --noEmit` exit 0。
+- Dev 视检（1200×760）：注入进行中批次 → `.fw-op-queue` 显示「复制 0/3…」且无 `.toast`；
+  `finishQueueOperation` 后 `.fw-op-queue` 消失、全局 `.toast` 文案「复制完成：3/3」、
+  距视口底 18px、水平居中、4.6s 后自动消失；`.fw-body` 高度全程 511（不占位）。
+  截图：`tmp/fw-trail-check/shots/{queue-running,queue-toast,queue-gone}.png`。
+- 未覆盖：切页（文件工作区卸载）期间的任务结果播报——当前订阅挂在面板组件上；
+  若需要全局可达，应把终态订阅提升到 App 层（本次未改 `App.tsx`）。
