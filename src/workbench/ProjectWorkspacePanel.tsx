@@ -37,7 +37,8 @@ import type {
   CreativeNavigationTarget,
 } from "./creative/types";
 import SectionNavigation from "../components/ui/SectionNavigation";
-import { WorkspaceState } from "../components/ui";
+import { ConfirmDialog, WorkspaceState } from "../components/ui";
+import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
 import {
@@ -122,6 +123,13 @@ const ITEMS_EMPTY_HINT: Record<WorkspaceKind, string> = {
 export type ProjectPanelNoticeKind = "ok" | "error" | "info";
 export type ProjectPanelNavResult = "switched" | "pending" | "blocked";
 
+/** 一次进行中的「放弃模块内未保存修改？」确认。 */
+interface PendingModuleLeave {
+  guard: ModuleGuardEntry;
+  promise: Promise<boolean>;
+  settle: (ok: boolean) => void;
+}
+
 /** 导航键盘契约已收编进公共 SectionNavigation（<nav> + aria-current，
  *  方向键只移焦点、Enter/Space 原生激活），见 docs/ui-themes/15-section-navigation.md。 */
 
@@ -195,6 +203,8 @@ export default function ProjectWorkspacePanel({
     null,
   );
   const [moduleSaveFailed, setModuleSaveFailed] = useState(false);
+  /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
+  const [moduleLeaveLabel, setModuleLeaveLabel] = useState<string | null>(null);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   /** 事项页右栏「写作节奏与全书目标」只读概览统计；失败不清零，保留重试入口。 */
   const [novelStats, setNovelStats] = useState<NovelOverviewStats | null>(null);
@@ -210,6 +220,8 @@ export default function ProjectWorkspacePanel({
   selectedIdRef.current = selectedId;
   /** 模块点击序号：异步保存完成后只让最后一次点击更新本地状态。 */
   const moduleClickSeqRef = useRef(0);
+  /** 进行中的模块离开确认：并发切换复用同一次询问，避免叠加多个对话框。 */
+  const moduleLeaveRef = useRef<PendingModuleLeave | null>(null);
   /** 导航请求序号：同一毫秒内多次请求也必须得到不同 id。 */
   const creativeNavigationSeqRef = useRef(0);
   /** 正文模块注册的落盘回调；null 表示当前未挂载正文编辑器。 */
@@ -220,6 +232,10 @@ export default function ProjectWorkspacePanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      // 卸载时释放仍在等待离开确认的调用方（模块切换 / 项目切换），不让 Promise 悬空。
+      const pending = moduleLeaveRef.current;
+      moduleLeaveRef.current = null;
+      pending?.settle(false);
     };
   }, []);
 
@@ -301,8 +317,37 @@ export default function ProjectWorkspacePanel({
     },
     [],
   );
+  /**
+   * 询问活动模块守卫是否放弃未保存修改。返回 true = 可以离开（无脏数据或用户确认）；
+   * false = 用户取消。并发离开请求复用同一个 Promise，只弹一次确认框。
+   */
+  const confirmModuleLeave = useCallback((): Promise<boolean> => {
+    const guard = activeModuleGuard();
+    if (!guard || !guard.isDirty()) return Promise.resolve(true);
+    if (moduleLeaveRef.current) return moduleLeaveRef.current.promise;
+    let settle!: (ok: boolean) => void;
+    const promise = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    moduleLeaveRef.current = { guard, promise, settle };
+    setModuleLeaveLabel(guard.label());
+    return promise;
+  }, []);
+
+  /** 结束这次确认：ok=true 时执行守卫的 discard（明确放弃），随后放行等待方。 */
+  const settleModuleLeave = useCallback((ok: boolean) => {
+    const pending = moduleLeaveRef.current;
+    moduleLeaveRef.current = null;
+    setModuleLeaveLabel(null);
+    if (!pending) return;
+    if (ok) pending.guard.discard();
+    pending.settle(ok);
+  }, []);
+
   const projectLeaveGuardRef = useRef<() => Promise<boolean>>(async () => true);
   projectLeaveGuardRef.current = async () => {
+    // 非正文模块的显式保存表单同样不能随项目切换静默丢弃。
+    if (!(await confirmModuleLeave())) return false;
     if (activeModuleRef.current !== "manuscript") return true;
     const flush = manuscriptFlushRef.current;
     return flush ? flush() : true;
@@ -362,10 +407,14 @@ export default function ProjectWorkspacePanel({
 
   const switchModule = useCallback(
     async (m: WorkspaceModuleId): Promise<boolean> => {
-      // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
-      if (m !== activeModule && activeModule === "manuscript") {
-        const flush = manuscriptFlushRef.current;
-        if (flush && !(await flush())) return false;
+      if (m !== activeModule) {
+        // 非正文模块的显式保存表单：切走会卸载内容区，脏数据必须先确认放弃。
+        if (!(await confirmModuleLeave())) return false;
+        // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
+        if (activeModule === "manuscript") {
+          const flush = manuscriptFlushRef.current;
+          if (flush && !(await flush())) return false;
+        }
       }
       const seq = moduleClickSeqRef.current + 1;
       moduleClickSeqRef.current = seq;
@@ -383,11 +432,28 @@ export default function ProjectWorkspacePanel({
       }
       return true;
     },
-    [activeModule, context, onNotice],
+    [activeModule, confirmModuleLeave, context, onNotice],
   );
 
   const switchModuleRef = useRef(switchModule);
   switchModuleRef.current = switchModule;
+
+  /**
+   * 专业模块请求「跳到正文并定位章节」（如出版页正文预览）。
+   *
+   * 复用概览页的待跳章节机制：先暂存 ID，再走统一模块切换（含草稿守卫与布局保存），
+   * 切换被取消时撤回暂存，避免下次普通进入正文突然跳章。
+   */
+  const openManuscriptChapter = useCallback(
+    (chapterId: string | null) => {
+      setPendingManuscriptChapterId(chapterId);
+      void switchModule("manuscript").then((switched) => {
+        if (switched) return;
+        setPendingManuscriptChapterId((current) => (current === chapterId ? null : current));
+      });
+    },
+    [switchModule],
+  );
 
   /** 目标模块消费后清除；只接受当前请求 id，避免迟到的消费清掉后续请求。 */
   const consumeCreativeNavigation = useCallback((requestId: string) => {
@@ -886,6 +952,7 @@ export default function ProjectWorkspacePanel({
           <GenericItemsPanel
             items={ctx.items}
             status={ctx.status}
+            error={ctx.error}
             archived={archived}
             kind={profile.kind}
             itemsNoun={ITEMS_NOUN[profile.kind]}
@@ -895,6 +962,7 @@ export default function ProjectWorkspacePanel({
             onCycleItemStatus={cycleItemStatus}
             onRemoveItem={removeItem}
             onOpenOverview={() => void switchModule("overview")}
+            onRetry={() => void context.reload()}
             novelStats={novelStats}
             novelStatsLoading={novelStatsLoading}
             novelStatsError={novelStatsError}
@@ -932,6 +1000,9 @@ export default function ProjectWorkspacePanel({
           // 开发工作台导航统一交给壳层事务（不在专业模块里另写一套跳转）。
           onOpenDevWorkbench={onOpenDevWorkbench}
           switchModule={(id) => switchModule(id as WorkspaceModuleId)}
+          // 仅运行时透传的专业模块扩展（不进入 CreativeModuleProps 公共契约）：
+          // 出版页「正文预览 / 新建」需要跳正文并定位章节。
+          {...{ openManuscriptChapter }}
           navigationRequest={creativeNavigation}
           onNavigationConsumed={consumeCreativeNavigation}
           navigateTo={navigateToCreative}
@@ -942,10 +1013,13 @@ export default function ProjectWorkspacePanel({
         <ProjectTaskLinksPanel
           links={ctx.links}
           picker={picker}
+          status={ctx.status}
+          error={ctx.error}
           archived={archived}
           subjectLabel={TASK_LINK_SUBJECT[profile.kind]}
           onAddLink={addTaskLink}
           onRemoveLink={removeTaskLink}
+          onRetry={() => void context.reload()}
         />
       )}
       {activeModule === "settings" && project && (
@@ -1015,6 +1089,20 @@ export default function ProjectWorkspacePanel({
         </WorkbenchPageDetail>
       )}
       </div>
+      <ConfirmDialog
+        open={moduleLeaveLabel !== null}
+        title="放弃未保存的修改？"
+        confirmLabel="放弃并离开"
+        cancelLabel="继续编辑"
+        danger
+        detail={
+          moduleLeaveLabel
+            ? `「${moduleLeaveLabel}」还有未保存的修改；离开后这些修改会丢失。`
+            : undefined
+        }
+        onCancel={() => settleModuleLeave(false)}
+        onConfirm={() => settleModuleLeave(true)}
+      />
     </section>
   );
 }
