@@ -46,6 +46,9 @@ pub const EVENT_MCP_HIGH_RISK_CALL: &str = "MCP_HIGH_RISK_CALL";
 pub const EVENT_CLIPBOARD_EXPORT_SUCCEEDED: &str = "CLIPBOARD_EXPORT_SUCCEEDED";
 pub const EVENT_CLIPBOARD_EXPORT_FAILED: &str = "CLIPBOARD_EXPORT_FAILED";
 pub const EVENT_CLIPBOARD_EXPORT_PURGED: &str = "CLIPBOARD_EXPORT_PURGED";
+/// 采集授权决策（首次授权 / 升级确认 / 拒绝 / 撤回）。只记录动作与范围开关，
+/// 绝不记录历史内容或路径。
+pub const EVENT_CLIPBOARD_CONSENT_UPDATED: &str = "CLIPBOARD_CONSENT_UPDATED";
 
 pub const RESULT_OK: &str = "ok";
 pub const RESULT_DENIED: &str = "denied";

@@ -30,6 +30,7 @@ import { ConfirmDialog } from "../ui/Dialog";
 import { useTabStrip } from "../ui/useTabStrip";
 import { useWorkbenchDetailHost } from "../../workbench/pageDetail";
 import ImageLightbox from "./ImageLightbox";
+import { ClipboardConsentDialog } from "./ClipboardConsentDialog";
 import type { ClipboardDetail } from "./types";
 // 页面态专属布局（网格密度 / 详情两栏）；所有规则带 .clipboard-page 前缀，抽屉态不受影响。
 import "./clipboard-page.css";
@@ -149,6 +150,8 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
   const [status, setStatus] = useState<ClipboardStatus | null>(null);
   /** 状态读取失败：保留旧状态并标记过期，避免把「监听异常」显示成未知/正常 */
   const [statusError, setStatusError] = useState<string | null>(null);
+  /** 授权对话框：未授权时由页头/横幅入口打开；授权状态本身只由后端持久化。 */
+  const [consentOpen, setConsentOpen] = useState(false);
   /** 批量管理：显式模式，即使 0 选中也保留「全选当前页 / 退出」入口。 */
   const [batchMode, setBatchMode] = useState(false);
   /**
@@ -322,11 +325,14 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
       statusLabel={monitor.statusLabel}
       statusError={statusError}
       configError={monitor.configError}
+      unauthorized={monitor.unauthorized}
+      consentBanner={monitor.consentBanner}
       legacyPaused={monitor.legacyPaused}
       paused={monitor.paused}
       enabled={monitor.enabled}
       pauseBusy={actions.pauseBusy}
       onTogglePause={actions.togglePause}
+      onOpenConsent={() => setConsentOpen(true)}
       onGoSettings={actions.goSettings}
       onRetryStatus={actions.retryStatus}
       searchText={searchText}
@@ -479,6 +485,21 @@ export default function ClipboardWorkspace({ variant, active, onClose }: Clipboa
           setConfirm(null);
           if (run) Promise.resolve(run()).catch((e) => showToast(`操作失败：${errorMessage(e)}`, { kind: "error" }));
         }}
+      />
+
+      <ClipboardConsentDialog
+        open={consentOpen}
+        consent={monitor.consent}
+        onClose={() => setConsentOpen(false)}
+        onDecided={(next) => {
+          // 授权写入后以后端返回的状态为准：页头/暂停按钮/横幅同时收敛，
+          // 设置 store 重读让「启用/图片」等开关与授权范围保持一致。
+          setStatus(next);
+          setStatusError(null);
+          void useSettingsStore.getState().load();
+          void load({ silent: true });
+        }}
+        onError={(message) => showToast(message, { kind: "error" })}
       />
 
       {preview && previewItem && (

@@ -433,3 +433,19 @@
 - Dev 真机验收（旧包导入提示、启动 ACL/自动清理、设置页交互）与性能基准。
 - Agent 能力白名单：导出未暴露给 Agent API/MCP，当前无接入点。
 - 残余风险按 ADR §14「实施偏差与影响」如实登记，不得对外宣称剪贴板历史已全面加密。
+
+### 6.19 批次 12（2026-11-28，隐私授权闭环 / 缓存生命周期 / 文档统一）
+
+| 项 | 落地 |
+|---|---|
+| 版本化授权 | 新增 `clipboard/consent.rs`（`clipboard_consent`，version=1，5 态）；`db::seed` 幂等补写 pending（不覆盖已存在记录）；fresh 默认 `enabled=false` |
+| 后端闸门 | `capture_allowed()` 要求 consent=granted；`kind_allowed()` 按范围二次判定；`clipboard_probe` 未授权不读剪贴板；设置写侧拒绝越权开启图片/文件/HTML |
+| 旧库兼容 | `pending_upgrade` + `prior` 保存原 enabled/paused/scopes；确认前不采集；不删历史、不静默改偏好；`repair_clipboard_tx` 遇 `Consent` 错误只返回 Ok 不写设置 |
+| 运行时 | `apply_config(capture_allowed, enabled, paused)` 四维收敛；未授权只回收采集，不取消粘贴 |
+| 状态 | `clipboard_status` 新增 `unauthorized` / `captureState` / `consent`；前端未授权优先级最高，不再折叠为暂停 |
+| 加密恢复材料 | `secure::self_check` / `crypto_status` / `mark_recovery_issued` / `mark_recovery_risk_ack`；首次开启加密要求自检 + 恢复材料或风险确认；删除 `maybe_encrypt_blob` 明文降级 |
+| 预览缓存 | `preview_data_url` 加密开启时走 `require_encrypted_blob`，失败只返回内存预览；删除条目/分组/清理/清空立即 `remove_preview_caches` |
+| 测试 | consent 7 项；db 5 项新增/改写；store 4 项新增 + 2 项改写；前端授权/状态 12 项 + 组件 342 项 |
+| 未验证 | Rust 全量编译/测试被共享工作树他人重构阻塞；真实 Windows DPAPI/DACL/监听/粘贴/跨环境恢复未执行 |
+
+本批不改变：CEK/DPAPI/BEK 架构；备份 bundle 格式；数据库表结构；不新增云同步/自动 OCR。

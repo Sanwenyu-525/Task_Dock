@@ -5,12 +5,24 @@
 //! 迁移为卸载守卫，语义等价且覆盖更多切换路径）。
 
 import { useEffect, useRef, useState } from "react";
-import { Clipboard, RefreshCw, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Clipboard,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { NumberInput, Switch } from "../../ui";
-import { ConfirmDialog } from "../../ui/Dialog";
+import { ConfirmDialog, Dialog } from "../../ui/Dialog";
 import SettingsPageLayout from "../SettingsPageLayout";
 import {
   clipboardCleanup,
+  clipboardConsentDecide,
+  clipboardCryptoAckNoRecovery,
+  clipboardCryptoStatus,
+  clipboardCryptoSelfCheck,
   clipboardEncryptHistoryMigrate,
   clipboardProbe,
   clipboardPurgeAgentExports,
@@ -18,14 +30,18 @@ import {
   clipboardStats,
   clipboardStatus,
   type ClipboardConfigError,
+  type ClipboardConsentSnapshot,
+  type ClipboardCryptoStatus,
   type ClipboardStats,
 } from "../../../lib/bridge";
 import { formatBytes, kindLabel } from "../../../lib/clipboardUi";
 import { errorMessage } from "../../../lib/errors";
 import { reportError } from "../../../lib/errorReport";
+import { requestSettingsSectionReveal } from "../../../lib/settingsSections";
 import { useSettingsStore } from "../../../store/useSettingsStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { useLocale } from "../../../hooks/useLocale";
+import { ClipboardConsentDialog } from "../../clipboard/ClipboardConsentDialog";
 
 export default function ClipboardSettingsPage() {
   const { t } = useLocale();
@@ -35,6 +51,15 @@ export default function ClipboardSettingsPage() {
   const [clipStats, setClipStats] = useState<ClipboardStats | null>(null);
   const [clipConfigError, setClipConfigError] = useState<ClipboardConfigError | null>(null);
   const [clipConfigOrigin, setClipConfigOrigin] = useState<string | null>(null);
+  /** 版本化采集授权快照；null 表示尚未读取到（不推断为已授权）。 */
+  const [consent, setConsent] = useState<ClipboardConsentSnapshot | null>(null);
+  /** 加密信封/恢复材料状态（只含元数据）。 */
+  const [crypto, setCrypto] = useState<ClipboardCryptoStatus | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
+  /** 首次开启加密前：DPAPI 范围与「无恢复材料」风险确认。 */
+  const [cryptoRiskOpen, setCryptoRiskOpen] = useState(false);
+  /** 撤回授权确认（历史不删除，只停止采集）。 */
+  const [revokeOpen, setRevokeOpen] = useState(false);
   const [excludeApps, setExcludeApps] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   /** Agent 导出目录清理确认框；保留天数与自动开关来自持久化设置。 */
@@ -51,19 +76,24 @@ export default function ClipboardSettingsPage() {
   const loadData = async (): Promise<boolean> => {
     setDataLoadError(null);
     const failures: unknown[] = [];
-    // 统计与状态各自落地：一项失败不覆盖另一项，也不把失败清成空数据。
-    const [statsResult, statusResult] = await Promise.allSettled([
+    // 统计、状态与加密状态各自落地：一项失败不覆盖另一项，也不把失败清成空数据。
+    const [statsResult, statusResult, cryptoResult] = await Promise.allSettled([
       clipboardStats(),
       clipboardStatus(),
+      clipboardCryptoStatus(),
     ]);
     if (statsResult.status === "fulfilled") setClipStats(statsResult.value);
     else failures.push(statsResult.reason);
     if (statusResult.status === "fulfilled") {
-      setClipConfigError(statusResult.value.configError ?? null);
-      setClipConfigOrigin(statusResult.value.configOrigin ?? null);
+      const status = statusResult.value;
+      // 授权记录缺失/损坏走「未授权」通道呈现，不混入设置损坏的修复入口。
+      setClipConfigError(status.configError?.kind === "consent" ? null : status.configError ?? null);
+      setClipConfigOrigin(status.configOrigin ?? null);
+      setConsent(status.consent ?? null);
     } else {
       failures.push(statusResult.reason);
     }
+    if (cryptoResult.status === "fulfilled") setCrypto(cryptoResult.value);
     if (failures.length > 0) {
       setDataLoadError(errorMessage(failures[0]));
       return false;
@@ -109,8 +139,9 @@ export default function ClipboardSettingsPage() {
       await clipboardRepairConfig(resume);
       await useSettingsStore.getState().load();
       const status = await clipboardStatus();
-      setClipConfigError(status.configError ?? null);
+      setClipConfigError(status.configError?.kind === "consent" ? null : status.configError ?? null);
       setClipConfigOrigin(status.configOrigin ?? null);
+      setConsent(status.consent ?? null);
       setClipStats(await clipboardStats());
       showToast(
         resume
@@ -214,6 +245,128 @@ export default function ClipboardSettingsPage() {
     }
   }
 
+  /** 授权是否已生效（只认后端记录，不认本地开关）。 */
+  const consentGranted = consent?.state === "granted";
+
+  /**
+   * 采集开关统一入口：未授权时不得靠写开关绕过授权。
+   * 后端还会再校验一次（`update_settings` 拒绝超出授权范围的范围开关），
+   * 这里提前引导用户去授权，避免先报错再解释。
+   */
+  function onToggleCapture(
+    key: "clipboard_enabled" | "clipboard_capture_images" | "clipboard_capture_files" | "clipboard_capture_html",
+    value: boolean,
+  ) {
+    if (value && !consentGranted) {
+      setConsentOpen(true);
+      return;
+    }
+    if (value) {
+      const scopeOk =
+        key === "clipboard_enabled"
+          ? true
+          : key === "clipboard_capture_images"
+            ? Boolean(consent?.scopes.images)
+            : key === "clipboard_capture_files"
+              ? Boolean(consent?.scopes.files)
+              : Boolean(consent?.scopes.html);
+      if (!scopeOk) {
+        setConsentOpen(true);
+        return;
+      }
+    }
+    update({ [key]: value }).catch((e) =>
+      showToast(t("settings.clipboard.consentFailed", { error: errorMessage(e) }), {
+        kind: "error",
+      }),
+    );
+  }
+
+  /** 首次开启加密：先自检，再要求「已生成恢复材料」或「明确确认不可恢复风险」。 */
+  async function applyEncryptionOn() {
+    setBusyKey("clip-encrypt-toggle");
+    try {
+      const report = await clipboardCryptoSelfCheck();
+      setCrypto(report);
+      await update({ clipboard_encrypt_history: true });
+      await refreshClipStats();
+      showToast(t("settings.clipboard.cryptoCheckOk"), { kind: "success" });
+    } catch (e) {
+      showToast(t("settings.clipboard.cryptoCheckFailed", { error: errorMessage(e) }), {
+        kind: "error",
+      });
+    } finally {
+      setBusyKey(null);
+      setCryptoRiskOpen(false);
+    }
+  }
+
+  function onToggleEncrypt(value: boolean) {
+    if (!value) {
+      update({ clipboard_encrypt_history: false }).catch((e) =>
+        showToast(t("settings.clipboard.cryptoCheckFailed", { error: errorMessage(e) }), {
+          kind: "error",
+        }),
+      );
+      return;
+    }
+    const hasRecoveryMaterial = Boolean(crypto?.recoveryIssuedAt || crypto?.recoveryRiskAckedAt);
+    if (!hasRecoveryMaterial) {
+      setCryptoRiskOpen(true);
+      return;
+    }
+    void applyEncryptionOn();
+  }
+
+  async function onAckRiskAndEnable() {
+    setBusyKey("clip-risk-ack");
+    try {
+      setCrypto(await clipboardCryptoAckNoRecovery());
+    } catch (e) {
+      showToast(t("settings.clipboard.cryptoCheckFailed", { error: errorMessage(e) }), {
+        kind: "error",
+      });
+      setBusyKey(null);
+      return;
+    }
+    setBusyKey(null);
+    await applyEncryptionOn();
+  }
+
+  async function onRunCryptoSelfCheck() {
+    setBusyKey("clip-crypto-check");
+    try {
+      const report = await clipboardCryptoSelfCheck();
+      setCrypto(report);
+      showToast(t("settings.clipboard.cryptoCheckOk"), { kind: "success" });
+    } catch (e) {
+      showToast(t("settings.clipboard.cryptoCheckFailed", { error: errorMessage(e) }), {
+        kind: "error",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function onRevokeConsent() {
+    setBusyKey("clip-revoke");
+    try {
+      const status = await clipboardConsentDecide("revoke");
+      setConsent(status.consent ?? null);
+      setClipConfigOrigin(status.configOrigin ?? null);
+      await useSettingsStore.getState().load();
+      await refreshClipStats();
+      showToast(t("settings.clipboard.consentRevokedDone"), { kind: "success" });
+    } catch (e) {
+      showToast(t("settings.clipboard.consentFailed", { error: errorMessage(e) }), {
+        kind: "error",
+      });
+    } finally {
+      setBusyKey(null);
+      setRevokeOpen(false);
+    }
+  }
+
   async function onClipProbe() {
     setBusyKey("clip-probe");
     try {
@@ -257,6 +410,59 @@ export default function ClipboardSettingsPage() {
           </button>
         </div>
       )}
+      {!consentGranted && (
+        <div className="setting-row setting-row-block clip-config-error" role="alert">
+          <strong>
+            <ShieldCheck size={13} aria-hidden="true" /> {t("settings.clipboard.consentTitle")}
+          </strong>
+          <span>
+            {consent?.state === "pending_upgrade"
+              ? t("settings.clipboard.consentUpgradeNote", {
+                  prior: [
+                    consent.prior?.enabled
+                      ? t("settings.clipboard.consentPriorEnabled")
+                      : t("settings.clipboard.consentPriorDisabled"),
+                    consent.prior?.paused
+                      ? t("settings.clipboard.consentPriorPaused")
+                      : t("settings.clipboard.consentPriorRunning"),
+                  ].join("，"),
+                })
+              : t("settings.clipboard.consentNote")}
+          </span>
+          <div className="clip-config-actions">
+            <button className="btn sm primary" onClick={() => setConsentOpen(true)} disabled={busyKey !== null}>
+              {t("settings.clipboard.consentGrant")}
+            </button>
+          </div>
+        </div>
+      )}
+      {consentGranted && consent && (
+        <div className="setting-row setting-row-block">
+          <strong>
+            <ShieldCheck size={13} aria-hidden="true" /> {t("settings.clipboard.consentGrantedTitle")}
+          </strong>
+          <span>
+            {t("settings.clipboard.consentScopesSummary", {
+              scopes: [
+                t("settings.clipboard.consentScopeText"),
+                consent.scopes.images ? t("settings.clipboard.consentScopeImages") : null,
+                consent.scopes.html ? t("settings.clipboard.consentScopeHtml") : null,
+                consent.scopes.files ? t("settings.clipboard.consentScopeFiles") : null,
+              ]
+                .filter(Boolean)
+                .join("、"),
+            })}
+          </span>
+          <div className="clip-config-actions">
+            <button className="btn sm" onClick={() => setConsentOpen(true)} disabled={busyKey !== null}>
+              {t("settings.clipboard.consentModify")}
+            </button>
+            <button className="btn sm" onClick={() => setRevokeOpen(true)} disabled={busyKey !== null}>
+              {t("settings.clipboard.consentRevoke")}
+            </button>
+          </div>
+        </div>
+      )}
       {clipConfigError && (
         <div className="setting-row setting-row-block clip-config-error" role="alert">
           <strong>{t("settings.clipboard.configErrorTitle")}</strong>
@@ -291,7 +497,7 @@ export default function ClipboardSettingsPage() {
         <Switch
           checked={settings.clipboard_enabled}
           ariaLabel={t("settings.clipboard.enabled")}
-          onChange={(v) => update({ clipboard_enabled: v })}
+          onChange={(v) => onToggleCapture("clipboard_enabled", v)}
         />
       </div>
       <div className="setting-row">
@@ -307,7 +513,7 @@ export default function ClipboardSettingsPage() {
         <Switch
           checked={settings.clipboard_capture_images}
           ariaLabel={t("settings.clipboard.images")}
-          onChange={(v) => update({ clipboard_capture_images: v })}
+          onChange={(v) => onToggleCapture("clipboard_capture_images", v)}
         />
       </div>
       <div className="setting-row">
@@ -327,7 +533,7 @@ export default function ClipboardSettingsPage() {
         <Switch
           checked={settings.clipboard_capture_files}
           ariaLabel={t("settings.clipboard.files")}
-          onChange={(v) => update({ clipboard_capture_files: v })}
+          onChange={(v) => onToggleCapture("clipboard_capture_files", v)}
         />
       </div>
       <div className="setting-row">
@@ -335,7 +541,7 @@ export default function ClipboardSettingsPage() {
         <Switch
           checked={settings.clipboard_capture_html}
           ariaLabel={t("settings.clipboard.html")}
-          onChange={(v) => update({ clipboard_capture_html: v })}
+          onChange={(v) => onToggleCapture("clipboard_capture_html", v)}
         />
       </div>
       <div className="setting-row">
@@ -445,10 +651,53 @@ export default function ClipboardSettingsPage() {
         <Switch
           checked={Boolean(settings.clipboard_encrypt_history)}
           ariaLabel={t("settings.clipboard.encryptHistory")}
-          onChange={(v) => update({ clipboard_encrypt_history: v })}
+          onChange={(v) => onToggleEncrypt(v)}
         />
       </div>
       <div className="setting-note">{t("settings.clipboard.encryptNote")}</div>
+      <div className="setting-row setting-row-block clip-crypto-panel">
+        <strong>
+          <Lock size={12} aria-hidden="true" /> {t("settings.clipboard.cryptoTitle")}
+        </strong>
+        <span>{t("settings.clipboard.cryptoScope")}</span>
+        <span>{t("settings.clipboard.cryptoDpapi")}</span>
+        <span>
+          {t("settings.clipboard.cryptoEnvelope", {
+            state: !crypto?.envelopeExists
+              ? t("settings.clipboard.cryptoEnvelopeMissing")
+              : crypto.envelopeUsable
+                ? t("settings.clipboard.cryptoEnvelopeReady")
+                : t("settings.clipboard.cryptoEnvelopeUnusable"),
+          })}
+        </span>
+        <span>
+          {t("settings.clipboard.cryptoRecovery", {
+            state: crypto?.recoveryIssuedAt
+              ? t("settings.clipboard.cryptoRecoveryGenerated", { time: crypto.recoveryIssuedAt })
+              : t("settings.clipboard.cryptoRecoveryMissing"),
+          })}
+        </span>
+        {!crypto?.recoveryIssuedAt && (
+          <span className="error-text">
+            <AlertTriangle size={11} aria-hidden="true" />{" "}
+            {t("settings.clipboard.cryptoRecoveryRiskNote")}
+          </span>
+        )}
+        <span>{t("settings.clipboard.cryptoFirstEnableNote")}</span>
+        <div className="clip-config-actions">
+          <button className="btn sm" onClick={() => void onRunCryptoSelfCheck()} disabled={busyKey !== null}>
+            {busyKey === "clip-crypto-check" ? <RefreshCw size={11} className="spin" /> : <KeyRound size={11} />}{" "}
+            {t("settings.clipboard.cryptoCheck")}
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => requestSettingsSectionReveal("data")}
+            disabled={busyKey !== null}
+          >
+            {t("settings.clipboard.cryptoGoBackup")}
+          </button>
+        </div>
+      </div>
       <div className="setting-row setting-row-block">
         <span>{t("settings.clipboard.exclude")}</span>
         <textarea
@@ -557,6 +806,74 @@ export default function ClipboardSettingsPage() {
           if (busyKey === null) setPendingExportPurge(false);
         }}
       />
+      <ClipboardConsentDialog
+        open={consentOpen}
+        consent={consent}
+        onClose={() => setConsentOpen(false)}
+        onDecided={(status) => {
+          setConsent(status.consent ?? null);
+          setClipConfigError(status.configError?.kind === "consent" ? null : status.configError ?? null);
+          setClipConfigOrigin(status.configOrigin ?? null);
+          void useSettingsStore.getState().load();
+          void refreshClipStats();
+        }}
+        onError={(message) => showToast(message, { kind: "error" })}
+      />
+
+      <ConfirmDialog
+        open={revokeOpen}
+        danger
+        title={t("settings.clipboard.consentRevokeConfirmTitle")}
+        detail={t("settings.clipboard.consentRevokeConfirmDetail")}
+        confirmLabel={t("settings.clipboard.consentRevoke")}
+        busy={busyKey === "clip-revoke"}
+        onConfirm={() => void onRevokeConsent()}
+        onCancel={() => {
+          if (busyKey === null) setRevokeOpen(false);
+        }}
+      />
+
+      <Dialog
+        open={cryptoRiskOpen}
+        onClose={() => {
+          if (busyKey === null) setCryptoRiskOpen(false);
+        }}
+        size="md"
+        ariaLabel={t("settings.clipboard.cryptoRiskTitle")}
+        title={
+          <span className="ui-confirm-title">
+            <AlertTriangle size={14} aria-hidden="true" />
+            {t("settings.clipboard.cryptoRiskTitle")}
+          </span>
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busyKey !== null}
+              onClick={() => {
+                setCryptoRiskOpen(false);
+                requestSettingsSectionReveal("data");
+              }}
+            >
+              {t("settings.clipboard.cryptoGoBackup")}
+            </button>
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={busyKey !== null}
+              onClick={() => void onAckRiskAndEnable()}
+            >
+              {t("settings.clipboard.cryptoAckRisk")}
+            </button>
+          </>
+        }
+      >
+        <p className="setting-note">{t("settings.clipboard.cryptoDpapi")}</p>
+        <p className="setting-note error-text">{t("settings.clipboard.cryptoRecoveryRiskNote")}</p>
+        <p className="setting-note">{t("settings.clipboard.cryptoFirstEnableNote")}</p>
+      </Dialog>
     </SettingsPageLayout>
   );
 }

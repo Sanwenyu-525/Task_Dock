@@ -14,6 +14,7 @@
 pub mod agent_bridge;
 pub mod acl;
 pub mod backup_crypto;
+pub mod consent;
 pub mod engine;
 pub mod export;
 pub mod export_gate;
@@ -335,6 +336,11 @@ pub struct DeleteReport {
     /// 实际删除的分组数：`delete_group` 用它区分「分组不存在」与「删除成功」，
     /// 前端据此避免把不存在的分组当成成功删除来播放离场动画。
     pub groups_deleted: i64,
+    /// 本次立即删掉的 640 预览缓存文件数（派生数据，可重建）。
+    pub cache_removed: i64,
+    /// 预览缓存删除失败数：文件被占用/权限不足时如实计数，
+    /// 孤儿扫描会在下一轮维护中重试，不能谎报为已清理。
+    pub cache_failed: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -691,20 +697,28 @@ impl ClipboardRuntime {
 
     /// 让运行时与已持久化的配置收敛（幂等）。
     ///
-    /// 三个维度必须分开：
+    /// 四个维度必须分开：
     /// - `enabled=false`：长期停用 —— 停止采集并取消进行中的逐项粘贴（既有语义）；
     /// - `enabled=true && paused=true`：暂时暂停 —— 只回收采集侧线程，**不打断**
     ///   用户已经发起的复制/粘贴；
-    /// - `enabled=true && paused=false`：恢复采集（重复调用不会留下第二套线程）。
+    /// - `enabled=true && paused=false && capture_allowed=false`：**未授权/配置异常** ——
+    ///   同样只回收采集侧线程。未授权不是「关闭」也不是「暂停」，粘贴与历史读取
+    ///   仍然可用；授权由 `consent` 记录单独决定，不能靠前端把开关写成 true 绕过；
+    /// - `capture_allowed=true`：恢复采集（重复调用不会留下第二套线程）。
     ///
     /// 停用也走异步采集回收：设置命令是同步 IPC，不能因为采集线程正在解码大图
     /// 而 join 阻塞 UI；粘贴取消本身只置取消位，不等待线程结束。真正需要等待
     /// 线程收尾的只有应用退出（`shutdown`），那里仍走同步 `stop()`。
-    pub fn apply_config(self: &Arc<Self>, enabled: bool, paused: bool) {
+    pub fn apply_config(
+        self: &Arc<Self>,
+        capture_allowed: bool,
+        enabled: bool,
+        paused: bool,
+    ) {
         if !enabled {
             self.stop_capture();
             self.paste.cancel_all();
-        } else if paused {
+        } else if paused || !capture_allowed {
             self.stop_capture();
         } else {
             self.start_monitor();

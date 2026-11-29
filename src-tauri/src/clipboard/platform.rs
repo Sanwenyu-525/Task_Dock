@@ -455,6 +455,16 @@ impl CaptureSink {
             }
             return ProcessOutcome::Skipped;
         }
+        // 授权范围二次校验（纵深防御）：设置开关已与 consent 范围同步，但即便
+        // 有人绕过设置页把 `clipboard_capture_images` 写回 true，未获图片授权时
+        // 也不得把图片入库。日志只记录类型，不记录内容。
+        if !config.kind_allowed(&content.kind) {
+            tracing::debug!(
+                "剪贴板跳过：{} 不在已授权采集范围内",
+                content.kind
+            );
+            return ProcessOutcome::Skipped;
+        }
         if let CaptureDecision::Skip(reason) = filter_capture(&mut content, &config.settings) {
             tracing::debug!("剪贴板跳过：{}", reason);
             return ProcessOutcome::Skipped;
@@ -3047,9 +3057,10 @@ mod imp {
                         }
                         EventDisposition::Read => {}
                     }
-                    // fail-closed：缺失键只在初始化阶段处理（全新库写默认值、
-                    // 旧库升级写默认但强制暂停），已初始化库的缺失键视为异常；
-                    // 任一剪贴板键损坏/类型错误/越界或数据库读取失败都停止本次采集。
+                    // fail-closed：授权记录缺失/损坏（未授权）与设置键损坏/类型错误/
+                    // 越界、数据库读取失败都停止本次采集——在读取剪贴板正文之前判断，
+                    // 未授权时不会把任何正文读进内存。授权状态由后端强制执行，
+                    // 前端开关不能作为安全边界。
                     let config = Settings::load_clipboard(&sink.db);
                     if !config.capture_allowed() {
                         if let Some(error) = config.error.as_ref() {

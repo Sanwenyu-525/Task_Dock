@@ -1377,3 +1377,34 @@
   white-space: nowrap;
 }
 
+
+/* 采集授权对话框的范围列表（2026-11-28 隐私授权）。
+   对话框 Portal 到 body，因此不以 .clipboard-page 作用域；只作用于
+   .ui-dialog 内部，复用语义 Token，不引入第二套皮肤。 */
+.ui-dialog .clip-consent-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+}
+.ui-dialog .clip-consent-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.ui-dialog .clip-consent-scope span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ui-dialog .clip-consent-scope.is-locked {
+  color: var(--text-tertiary);
+}

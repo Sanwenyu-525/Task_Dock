@@ -2626,6 +2626,7 @@ impl Db {
             )?;
         }
         seed_clipboard_config(&conn, prior_version)?;
+        seed_clipboard_consent(&conn)?;
         Ok(())
     }
 
@@ -2756,7 +2757,8 @@ fn insert_setting_if_absent(
 /// 剪贴板配置的初始化策略。
 ///
 /// - 已有来源标记：配置已初始化，绝不补齐缺失键；
-/// - 全新库（user_version=0）：写入产品默认值，来源 `fresh_default`；
+/// - 全新库（user_version=0）：写入产品默认值但**默认不采集**（`clipboard_enabled=false`），
+///   来源 `fresh_default`，等待首次隐私授权；
 /// - 无剪贴板模块的旧库（0<version<7）：写入默认值但强制暂停，来源
 ///   `legacy_upgrade_paused`，等待用户确认后显式恢复；
 /// - v7+ 已初始化库却没有任何剪贴板键：只记录 `missing`，保持缺失并
@@ -2789,10 +2791,10 @@ fn seed_clipboard_config(conn: &Connection, prior_version: i64) -> AppResult<()>
     let origin = if present > 0 {
         CLIPBOARD_ORIGIN_EXISTING
     } else if prior_version == 0 {
-        write_clipboard_defaults(&tx, false, &now)?;
+        write_clipboard_defaults(&tx, false, false, &now)?;
         CLIPBOARD_ORIGIN_FRESH
     } else if prior_version < 7 {
-        write_clipboard_defaults(&tx, true, &now)?;
+        write_clipboard_defaults(&tx, true, true, &now)?;
         CLIPBOARD_ORIGIN_LEGACY_PAUSED
     } else {
         CLIPBOARD_ORIGIN_MISSING
@@ -2802,13 +2804,55 @@ fn seed_clipboard_config(conn: &Connection, prior_version: i64) -> AppResult<()>
     Ok(())
 }
 
-fn write_clipboard_defaults(conn: &Connection, paused: bool, now: &str) -> AppResult<()> {
+/// 授权记录的初始化：只写一次，缺失键按来源推导「待确认」状态。
+///
+/// 与设置初始化分开：`clipboard_config_origin` 只说明配置来源，
+/// 授权记录说明「用户是否被告知并同意」。升级用户即使已经有关闭/开启偏好，
+/// 也必须先经过一次确认；确认前不改写任何既有设置（不删历史、不改采集偏好）。
+fn seed_clipboard_consent(conn: &Connection) -> AppResult<()> {
+    let exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM application_settings WHERE key = ?1",
+        rusqlite::params![crate::clipboard::consent::CONSENT_KEY],
+        |r| r.get(0),
+    )?;
+    if exists > 0 {
+        // 已存在（含损坏记录）：不覆盖，由读取路径 fail-closed 等用户重新决定。
+        return Ok(());
+    }
+    let raw = read_all_settings_raw(conn)?;
+    let origin = raw
+        .get(CLIPBOARD_ORIGIN_KEY)
+        .and_then(|s| serde_json::from_str::<String>(s).ok());
+    let mut settings = Settings::default();
+    if settings.reload_clipboard_raw(&raw).is_some() {
+        // 配置本身不可靠时也仍要写入待确认记录，让界面能展示「未授权」而不是空白。
+        tracing::warn!("剪贴板配置不可靠，授权记录按待确认写入");
+    }
+    let record = crate::clipboard::consent::pending_record(&settings, origin.as_deref(), None);
+    insert_setting_if_absent(
+        conn,
+        crate::clipboard::consent::CONSENT_KEY,
+        &serde_json::to_value(&record)?,
+        &crate::agents::now_iso(),
+    )?;
+    Ok(())
+}
+
+fn write_clipboard_defaults(
+    conn: &Connection,
+    enabled: bool,
+    paused: bool,
+    now: &str,
+) -> AppResult<()> {
     for key in CLIPBOARD_SETTING_KEYS {
         let Some(mut value) = Settings::clipboard_setting_default(key) else {
             continue;
         };
         if *key == "clipboard_paused" {
             value = serde_json::json!(paused);
+        }
+        if *key == "clipboard_enabled" {
+            value = serde_json::json!(enabled);
         }
         insert_setting_if_absent(conn, key, &value, now)?;
     }
@@ -3440,6 +3484,8 @@ pub enum ClipboardConfigErrorKind {
     Json,
     Type,
     Range,
+    /// 授权记录缺失/损坏/版本不认识：按未授权处理，需用户重新确认。
+    Consent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -3472,22 +3518,53 @@ impl ClipboardConfigError {
                 "剪贴板设置超出安全范围（{}），已停止自动记录",
                 self.keys.join("、")
             ),
+            ClipboardConfigErrorKind::Consent => {
+                "剪贴板采集授权缺失或已损坏，已停止自动记录；请重新确认采集范围".into()
+            }
         }
     }
 }
 
 /// 剪贴板配置的安全视图：任一相关键不可靠时 `capture_allowed=false`。
+///
+/// 授权记录（`consent`）是独立前置条件：只有 `Granted` 才允许采集，
+/// 未授权/待确认/已撤回/记录损坏一律停止采集，但不删除历史、不影响粘贴。
 #[derive(Debug, Clone)]
 pub struct ClipboardConfig {
     pub settings: Settings,
     pub error: Option<ClipboardConfigError>,
     /// 初始化来源；缺失键被判定为异常时也保留来源用于诊断。
     pub origin: Option<String>,
+    /// 版本化授权记录；缺失时读取路径按 `Consent` 异常 fail-closed。
+    pub consent: Option<crate::clipboard::consent::ConsentRecord>,
 }
 
 impl ClipboardConfig {
     pub fn capture_allowed(&self) -> bool {
-        self.error.is_none() && self.settings.clipboard_enabled && !self.settings.clipboard_paused
+        self.error.is_none()
+            && self
+                .consent
+                .as_ref()
+                .is_some_and(|c| c.permits_capture())
+            && self.settings.clipboard_enabled
+            && !self.settings.clipboard_paused
+    }
+
+    /// 用户是否已完成授权（只看授权记录，不含临时暂停、模块开关与设置损坏）。
+    ///
+    /// 这样界面才能把「未授权」与「设置异常」分开显示：设置损坏时授权可能仍然
+    /// 有效，此时应显示配置异常，而不是要求用户重新同意采集。
+    pub fn consent_granted(&self) -> bool {
+        self.consent.as_ref().is_some_and(|c| c.permits_capture())
+    }
+
+    /// 某一条目类型是否在已授权范围内。未授权一律 false。
+    pub fn kind_allowed(&self, kind: &str) -> bool {
+        self.consent_granted()
+            && self
+                .consent
+                .as_ref()
+                .is_some_and(|c| c.scopes.allows(kind))
     }
 }
 
@@ -3867,20 +3944,43 @@ impl Settings {
                         .collect(),
                 }),
                 origin: None,
+                // 数据库不可读时授权状态同样未知：按未授权 fail-closed。
+                consent: None,
             },
         }
     }
 
     fn clipboard_config_from_raw(raw: &HashMap<String, String>) -> ClipboardConfig {
         let mut settings = Settings::default();
-        let error = settings.reload_clipboard_raw(raw);
+        let settings_error = settings.reload_clipboard_raw(raw);
         let origin = raw
             .get(CLIPBOARD_ORIGIN_KEY)
             .and_then(|s| serde_json::from_str::<String>(s).ok());
+        // 授权记录独立解析：缺失/损坏/版本不认识都按未授权处理（fail-closed）。
+        let consent = match crate::clipboard::consent::parse_record(
+            raw.get(crate::clipboard::consent::CONSENT_KEY)
+                .map(|s| s.as_str()),
+        ) {
+            Ok(record) => record,
+            Err(e) => {
+                tracing::warn!("剪贴板授权记录不可用，按未授权处理：{e}");
+                None
+            }
+        };
+        let consent_error = if consent.is_none() {
+            Some(ClipboardConfigError {
+                kind: ClipboardConfigErrorKind::Consent,
+                keys: vec![crate::clipboard::consent::CONSENT_KEY.to_string()],
+            })
+        } else {
+            None
+        };
         ClipboardConfig {
             settings,
-            error,
+            // 设置结构错误优先报告（更具体）；授权异常在其后补齐。
+            error: settings_error.or(consent_error),
             origin,
+            consent,
         }
     }
 
@@ -3969,6 +4069,12 @@ impl Settings {
             tx.commit()?;
             return Ok(());
         };
+        if error.kind == ClipboardConfigErrorKind::Consent {
+            // 授权缺失/损坏不是「设置损坏」：修复命令不得代替用户的知情同意。
+            // 保留原记录（供审计），由授权流程重新写入 Granted/Declined。
+            tracing::warn!("剪贴板授权记录需用户重新确认，配置修复不做替代授权");
+            return Ok(());
+        }
 
         // 原始值备份（缺失键记 null），保留损坏原因与来源，绝不静默删除。
         let mut backup = match raw
@@ -4044,11 +4150,22 @@ impl Settings {
     }
 }
 
-/// 修复事务内的校验：所有键可解析，且采集状态恰好等于用户选择。
+/// 修复事务内的校验：所有设置键可解析，且采集状态恰好等于用户选择。
+///
+/// 只校验设置层：授权记录由 `consent` 流程单独维护，修复不能授权，
+/// 也不能把「未授权」当成修复失败。
 fn verify_clipboard_repair(conn: &Connection, resume: bool) -> AppResult<()> {
     let raw = read_all_settings_raw(conn)?;
-    let config = Settings::clipboard_config_from_raw(&raw);
-    if config.error.is_some() || config.capture_allowed() != resume {
+    let mut settings = Settings::default();
+    if settings.reload_clipboard_raw(&raw).is_some() {
+        return Err(AppError::Validation("剪贴板配置修复校验失败".into()));
+    }
+    let state_ok = if resume {
+        settings.clipboard_enabled && !settings.clipboard_paused
+    } else {
+        settings.clipboard_paused
+    };
+    if !state_ok {
         return Err(AppError::Validation("剪贴板配置修复校验失败".into()));
     }
     Ok(())
@@ -5631,6 +5748,24 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
         .unwrap();
     }
 
+    /// 已授权（含全部范围）的测试前置：验证「配置健康时才可能采集」。
+    /// 只影响本用例库，不触碰生产默认值（生产默认是待确认且不采集）。
+    fn grant_full_consent(db: &Db) {
+        let record = crate::clipboard::consent::ConsentRecord {
+            version: crate::clipboard::consent::CONSENT_VERSION,
+            state: crate::clipboard::consent::ConsentState::Granted,
+            scopes: crate::clipboard::consent::ConsentScopes::full(),
+            decided_at: Some("2026-11-28T00:00:00Z".into()),
+            source: "test".into(),
+            prior: None,
+        };
+        db.set_setting(
+            crate::clipboard::consent::CONSENT_KEY,
+            serde_json::to_value(record).unwrap(),
+        )
+        .unwrap();
+    }
+
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("td-{}-{}", tag, uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -5873,21 +6008,143 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
     }
 
     /// 全新安装：seed 一次性写入默认值并标记来源，读取本身绝不自愈写入。
+    /// 2026-11-28 起：模块默认关闭 + 授权待确认，双重保证「默认不采集」。
     #[test]
     fn clipboard_fresh_install_seeds_defaults_and_marks_origin() {
         let db = Db::open_in_memory().unwrap();
         let before = sorted_raw(&db);
         let config = Settings::load_clipboard(&db);
         assert!(config.error.is_none());
-        assert!(config.settings.clipboard_enabled);
+        assert!(!config.settings.clipboard_enabled, "全新安装默认不采集");
         assert!(!config.settings.clipboard_paused);
-        assert!(config.capture_allowed());
+        assert!(!config.capture_allowed());
         assert_eq!(
             config.origin.as_deref(),
             Some(CLIPBOARD_ORIGIN_FRESH),
             "全新安装来源必须可追溯"
         );
+        let consent = config.consent.expect("全新安装必须写入待确认授权记录");
+        assert_eq!(
+            consent.state,
+            crate::clipboard::consent::ConsentState::PendingNew
+        );
+        assert_eq!(consent.version, crate::clipboard::consent::CONSENT_VERSION);
+        assert!(!consent.scopes.any(), "未授权状态不得残留可用范围");
         assert_eq!(before, sorted_raw(&db), "读取不得自愈写入");
+    }
+
+    /// 未授权时即使开关被直接写成 true，后端仍然拒绝采集；授权后才放行。
+    #[test]
+    fn consent_is_the_backend_gate_not_the_settings_toggle() {
+        let db = Db::open_in_memory().unwrap();
+        raw_setting(&db, "clipboard_enabled", "true");
+        raw_setting(&db, "clipboard_paused", "false");
+        let config = Settings::load_clipboard(&db);
+        assert!(
+            !config.capture_allowed(),
+            "前端/旧代码写开关不能绕过授权"
+        );
+        assert!(!config.consent_granted());
+
+        grant_full_consent(&db);
+        let granted = Settings::load_clipboard(&db);
+        assert!(granted.consent_granted());
+        assert!(granted.capture_allowed());
+        assert!(granted.kind_allowed("image"));
+    }
+
+    /// 授权记录损坏：按未授权处理并给出独立的错误类别，修复命令不得代替同意。
+    #[test]
+    fn corrupt_consent_fails_closed_and_repair_does_not_grant() {
+        let db = Db::open_in_memory().unwrap();
+        raw_setting(&db, "clipboard_consent", "{\"version\":1,\"state\":\"granted\"}");
+        let config = Settings::load_clipboard(&db);
+        assert_eq!(
+            config.error.as_ref().map(|e| e.kind),
+            Some(ClipboardConfigErrorKind::Consent)
+        );
+        assert!(config.consent.is_none());
+        assert!(!config.capture_allowed());
+        assert!(!config.consent_granted());
+
+        let repaired = Settings::repair_clipboard(&db, true).unwrap();
+        assert!(
+            !repaired.consent_granted(),
+            "配置修复不得把「未同意」变成「已同意」"
+        );
+        assert!(!repaired.capture_allowed());
+        // 原始损坏记录保留，用户重新决定时才会覆盖。
+        assert!(db.get_setting("clipboard_consent").unwrap().is_some());
+    }
+
+    /// 旧用户升级：只新增待确认记录，历史与采集偏好保持原样，确认前不采集。
+    #[test]
+    fn legacy_install_gets_pending_upgrade_without_touching_preferences() {
+        let db = Db::open_in_memory().unwrap();
+        let before_items: i64 = db
+            .with_conn(|c| {
+                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| {
+                    r.get::<_, i64>(0)
+                })?)
+            })
+            .unwrap();
+        // 模拟「已有配置的旧库」：删掉授权记录、改写来源与用户偏好，再走一次 seed。
+        db.with_conn(|c| {
+            c.execute(
+                "DELETE FROM application_settings WHERE key = 'clipboard_consent'",
+                [],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        raw_setting(&db, CLIPBOARD_ORIGIN_KEY, "\"existing\"");
+        raw_setting(&db, "clipboard_enabled", "true");
+        raw_setting(&db, "clipboard_paused", "false");
+        raw_setting(&db, "clipboard_capture_images", "false");
+        db.with_conn(|c| seed_clipboard_consent(c)).unwrap();
+
+        let config = Settings::load_clipboard(&db);
+        let consent = config
+            .consent
+            .clone()
+            .expect("升级后必须有待确认记录");
+        assert_eq!(
+            consent.state,
+            crate::clipboard::consent::ConsentState::PendingUpgrade
+        );
+        let prior = consent.prior.expect("必须保留升级前偏好");
+        assert!(prior.enabled);
+        assert!(!prior.paused);
+        assert!(!prior.scopes.images, "原始图片偏好必须被保留");
+        assert!(!config.capture_allowed(), "确认前停止新采集");
+        assert!(config.settings.clipboard_enabled, "不得静默改变用户设置");
+        assert_eq!(
+            before_items,
+            db.with_conn(|c| {
+                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| {
+                    r.get::<_, i64>(0)
+                })?)
+            })
+            .unwrap(),
+            "升级流程不得删除历史"
+        );
+    }
+
+    /// 授权状态跨重启保持：重新打开同一数据库仍是已授权。
+    #[test]
+    fn consent_survives_restart() {
+        let dir = temp_dir("clip-consent-restart");
+        let path = dir.join("app.db");
+        {
+            let db = Db::open(&path).unwrap();
+            grant_full_consent(&db);
+            assert!(Settings::load_clipboard(&db).capture_allowed());
+        }
+        let reopened = Db::open(&path).unwrap();
+        let config = Settings::load_clipboard(&reopened);
+        assert!(config.consent_granted(), "授权必须跨重启保持");
+        assert!(config.capture_allowed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 单个剪贴板键 JSON 损坏：停止采集，但不得把整套设置回退默认。
@@ -5986,6 +6243,7 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
     #[test]
     fn clipboard_repair_backs_up_raw_values_and_requires_explicit_resume() {
         let db = Db::open_in_memory().unwrap();
+        grant_full_consent(&db);
         raw_setting(&db, "clipboard_enabled", "true");
         raw_setting(&db, "clipboard_paused", "false");
         raw_setting(&db, "clipboard_max_items", "oops");
@@ -6219,6 +6477,7 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
     #[test]
     fn clipboard_repair_missing_switch_is_conservative() {
         let db = Db::open_in_memory().unwrap();
+        grant_full_consent(&db);
         db.with_conn(|c| {
             c.execute(
                 "DELETE FROM application_settings WHERE key IN
@@ -6273,6 +6532,7 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
         use std::time::{Duration, Instant};
 
         let db = Arc::new(Db::open_in_memory().unwrap());
+        grant_full_consent(&db);
         raw_setting(&db, "clipboard_max_items", "oops");
         let before = Settings::load_clipboard(&db);
         assert!(before.error.is_some());
@@ -6280,7 +6540,9 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
 
         let history_before: i64 = db
             .with_conn(|c| {
-                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| r.get(0))?)
+                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| {
+                    r.get::<_, i64>(0)
+                })?)
             })
             .unwrap();
 
@@ -6382,7 +6644,9 @@ CREATE INDEX idx_shelf_file_ops_created ON shelf_file_ops(created_at);
         );
         let history_after: i64 = db
             .with_conn(|c| {
-                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| r.get(0))?)
+                Ok(c.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| {
+                    r.get::<_, i64>(0)
+                })?)
             })
             .unwrap();
         assert_eq!(history_before, history_after, "修复过程不得新增剪贴板历史");

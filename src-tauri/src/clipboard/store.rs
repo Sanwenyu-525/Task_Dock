@@ -2079,6 +2079,8 @@ pub fn delete_items(db: &Db, root: &Path, ids: &[String]) -> AppResult<DeleteRep
             freed_bytes: 0,
             retained_shared: 0,
             groups_deleted: 0,
+            cache_removed: 0,
+            cache_failed: 0,
         });
     }
     let (deleted, paths) = db.with_conn(|conn| {
@@ -2089,11 +2091,16 @@ pub fn delete_items(db: &Db, root: &Path, ids: &[String]) -> AppResult<DeleteRep
     })?;
     let freed = remove_files_unreferenced(db, root, paths);
     remove_transient_for(root, ids);
+    // 预览缓存不在 clipboard_assets 引用集合内：必须在删除路径同步清掉，
+    // 否则删除图片条目后 thumbs/<id>-preview-640.png 仍作为有效文件留在盘上。
+    let (cache_removed, cache_failed) = remove_preview_caches(root, ids);
     Ok(DeleteReport {
         deleted,
         freed_bytes: freed,
         retained_shared: 0,
         groups_deleted: 0,
+        cache_removed,
+        cache_failed,
     })
 }
 
@@ -2105,7 +2112,7 @@ pub fn delete_group(
     group_id: &str,
     also_delete_items: bool,
 ) -> AppResult<DeleteReport> {
-    let (report, paths) = db.with_conn(|conn| {
+    let (report, paths, candidates) = db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
         let total: i64 = tx
             .query_row(
@@ -2162,12 +2169,21 @@ pub fn delete_group(
                 freed_bytes: 0,
                 retained_shared: retained,
                 groups_deleted,
+                cache_removed: 0,
+                cache_failed: 0,
             },
             paths,
+            candidates,
         ))
     })?;
     let mut report = report;
     report.freed_bytes = remove_files_unreferenced(db, root, paths);
+    // 分组连带删除的条目同样要立即清掉派生预览缓存（共享条目不会被删，
+    // 因此这里的 candidates 只包含真正被删除的条目）。
+    let (removed, failed) = remove_preview_caches(root, &candidates);
+    report.cache_removed = removed;
+    report.cache_failed = failed;
+    remove_transient_for(root, &candidates);
     Ok(report)
 }
 
@@ -3568,7 +3584,7 @@ pub fn cleanup(db: &Db, root: &Path, settings: &Settings) -> AppResult<CleanupRe
     })?;
 
     // 2) 保留期 + 条数上限 + 资产容量（收藏/置顶不参与）
-    let (ids, freed, asset_paths) = db.with_conn(|conn| {
+    let (ids, freed, asset_paths, deleted_ids) = db.with_conn(|conn| {
         let mut stmt = conn.prepare(
             "SELECT i.id, i.last_seen_at, i.kind, i.byte_size,
                 COALESCE((SELECT SUM(a.byte_size) FROM clipboard_assets a WHERE a.item_id = i.id), 0) AS asset_bytes
@@ -3634,13 +3650,22 @@ pub fn cleanup(db: &Db, root: &Path, settings: &Settings) -> AppResult<CleanupRe
         }
         let ids: Vec<String> = to_delete.into_iter().collect();
         let (deleted, paths) = delete_items_conn(conn, &ids)?;
-        Ok((deleted, freed, paths))
+        Ok((deleted, freed, paths, ids))
     })?;
     report.items_deleted = ids;
     report.bytes_freed = freed + remove_files_unreferenced(db, root, asset_paths);
+    // 保留期/条数/容量淘汰的条目：先按 id 立即删掉派生预览缓存，再做孤儿扫描兜底。
+    let (preview_removed, preview_failed) = remove_preview_caches(root, &deleted_ids);
+    report.orphan_files_removed += preview_removed;
+    if preview_failed > 0 {
+        tracing::warn!(
+            "清理时有 {} 个预览缓存删除失败，孤儿扫描将重试",
+            preview_failed
+        );
+    }
 
     // 3) 孤儿文件（应用崩溃/手工改库留下的无引用资产）
-    report.orphan_files_removed = cleanup_orphan_files(db, root)?;
+    report.orphan_files_removed += cleanup_orphan_files(db, root)?;
     Ok(report)
 }
 
@@ -3659,6 +3684,17 @@ struct FilePurge {
 fn purge_orphan_files(db: &Db, root: &Path) -> AppResult<FilePurge> {
     let referenced: HashSet<String> = db.with_conn(|conn| {
         let mut stmt = conn.prepare("SELECT path FROM clipboard_assets")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut set = HashSet::new();
+        for r in rows {
+            set.insert(r?);
+        }
+        Ok(set)
+    })?;
+    // 640 预览缓存不登记在 clipboard_assets，但「条目仍存在」时它是有效派生数据，
+    // 孤儿扫描不能把它当无引用文件删掉（否则每次 5 分钟清理都会清空预览缓存）。
+    let live_items: HashSet<String> = db.with_conn(|conn| {
+        let mut stmt = conn.prepare("SELECT id FROM clipboard_items")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         let mut set = HashSet::new();
         for r in rows {
@@ -3707,6 +3743,18 @@ fn purge_orphan_files(db: &Db, root: &Path) -> AppResult<FilePurge> {
             let rel = format!("{sub}/{}", entry.file_name().to_string_lossy());
             if referenced.contains(&rel) {
                 continue;
+            }
+            // 条目仍在时保留其派生预览缓存；条目删除/不存在才按孤儿清理。
+            if sub == "thumbs" {
+                if let Some(id) = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .strip_suffix(&format!("-preview-{PREVIEW_MAX_EDGE}.png"))
+                {
+                    if live_items.contains(id) {
+                        continue;
+                    }
+                }
             }
             match std::fs::remove_file(&path) {
                 Ok(()) => {
@@ -3837,11 +3885,19 @@ pub fn thumb_data_url(db: &Db, root: &Path, item_id: &str) -> AppResult<Option<S
 ///
 /// - 缓存文件放 `thumbs/<id>-preview-640.png`，**不写 `clipboard_assets`**：
 ///   预览是纯派生缓存，缺失可重建，不参与引用计数，也不会让数据库迁移发生变化；
-///   资源清理把它当孤立缩略图清掉是预期行为（下次访问自动重建）。
+///   条目删除时由 `remove_preview_caches` 立即清理，孤儿扫描只作为崩溃兜底。
 /// - 源图缺失、解码失败或超过 1600 万像素时回退缩略图，保证 UI 永远有可用图像，
 ///   不因预览失败把卡片变成空白。
 /// - 写盘用唯一临时名 + rename，并发请求最多重复计算一次，不会读到半截文件。
-pub fn preview_data_url(db: &Db, root: &Path, item_id: &str) -> AppResult<Option<String>> {
+/// - **加密开启（`require_encryption=true`）时缓存必须加密**：密钥不可用或加密失败
+///   只返回内存预览、不写盘（并删除可能存在的旧明文缓存），绝不降级为明文缓存。
+///   失败以稳定诊断码 `CLIPBOARD_PREVIEW_CACHE_PLAINTEXT_BLOCKED` 上报，便于排查。
+pub fn preview_data_url(
+    db: &Db,
+    root: &Path,
+    item_id: &str,
+    require_encryption: bool,
+) -> AppResult<Option<String>> {
     let Some(rel) = asset_rel(db, item_id, "image")? else {
         return thumb_data_url(db, root, item_id);
     };
@@ -3859,7 +3915,11 @@ pub fn preview_data_url(db: &Db, root: &Path, item_id: &str) -> AppResult<Option
         // 密文缓存比明文多 28 字节头，上限留出余量后按解密结果再校验。
         if len > 0 && len <= PREVIEW_MAX_BYTES + 64 {
             if let Ok(stored) = std::fs::read(&cache_abs) {
-                if let Ok(plain) = secure::decrypt_blob_if_encrypted(
+                // 加密开启后仍存在的明文缓存视为过期派生数据：立即删除并重建，
+                // 不能把明文图继续当作有效缓存服务。
+                if require_encryption && !secure::is_encrypted_blob(&stored) {
+                    let _ = std::fs::remove_file(&cache_abs);
+                } else if let Ok(plain) = secure::decrypt_blob_if_encrypted(
                     &secure::item_asset_aad(item_id, PREVIEW_CACHE_ROLE),
                     &stored,
                 ) {
@@ -3884,26 +3944,86 @@ pub fn preview_data_url(db: &Db, root: &Path, item_id: &str) -> AppResult<Option
     let (preview_rgba, pw, ph) = image::resize_to_max_edge(&rgba, width, height, PREVIEW_MAX_EDGE);
     let png = image::encode_png(&preview_rgba, pw, ph)?;
     if png.len() <= PREVIEW_MAX_BYTES {
-        if let Some(parent) = cache_abs.parent() {
-            let _ = std::fs::create_dir_all(parent);
-            let tmp = parent.join(format!(
-                "{item_id}-preview-{PREVIEW_MAX_EDGE}.{}.tmp",
-                uuid::Uuid::new_v4()
-            ));
-            // 派生缓存与历史数据同等级加密；密钥不可用时退回明文缓存（迁移前行为）。
-            let cache_bytes = secure::maybe_encrypt_blob(
-                &secure::item_asset_aad(item_id, PREVIEW_CACHE_ROLE),
-                &png,
-            )
-            .unwrap_or_else(|_| png.clone());
-            let ok = std::fs::write(&tmp, &cache_bytes).is_ok()
-                && std::fs::rename(&tmp, &cache_abs).is_ok();
-            if !ok {
-                let _ = std::fs::remove_file(&tmp);
+        let aad = secure::item_asset_aad(item_id, PREVIEW_CACHE_ROLE);
+        let cache_bytes = if require_encryption {
+            match secure::require_encrypted_blob(&aad, &png) {
+                Ok(bytes) => Some(bytes),
+                Err(e) => {
+                    // 加密开启时绝不写明文：只返回内存预览，交给孤儿扫描/下次访问重试。
+                    tracing::warn!(
+                        code = "CLIPBOARD_PREVIEW_CACHE_PLAINTEXT_BLOCKED",
+                        item = %item_id,
+                        "预览缓存加密失败，已跳过磁盘缓存: {e}"
+                    );
+                    crate::diagnostics::event(
+                        crate::diagnostics::DiagLevel::Warn,
+                        "clipboard",
+                        "preview_cache",
+                        "encrypt_skipped",
+                    )
+                    .error_code("CLIPBOARD_PREVIEW_CACHE_PLAINTEXT_BLOCKED")
+                    .message("预览缓存加密失败，已跳过磁盘缓存（未写入明文）")
+                    .emit();
+                    let _ = std::fs::remove_file(&cache_abs);
+                    None
+                }
+            }
+        } else {
+            Some(png.clone())
+        };
+        if let Some(cache_bytes) = cache_bytes {
+            if let Some(parent) = cache_abs.parent() {
+                let _ = std::fs::create_dir_all(parent);
+                let tmp = parent.join(format!(
+                    "{item_id}-preview-{PREVIEW_MAX_EDGE}.{}.tmp",
+                    uuid::Uuid::new_v4()
+                ));
+                let ok = std::fs::write(&tmp, &cache_bytes).is_ok()
+                    && std::fs::rename(&tmp, &cache_abs).is_ok();
+                if !ok {
+                    let _ = std::fs::remove_file(&tmp);
+                }
             }
         }
     }
     Ok(Some(png_data_url(&png)))
+}
+
+/// 640 预览缓存路径（与 `preview_data_url` 同一命名，避免两处漂移）。
+fn preview_cache_path(root: &Path, item_id: &str) -> Option<PathBuf> {
+    asset_abs(root, &format!("thumbs/{item_id}-preview-{PREVIEW_MAX_EDGE}.png")).ok()
+}
+
+/// 立即删除条目的 640 预览缓存，返回 `(删除成功数, 删除失败数)`。
+///
+/// 正常删除路径必须调用本函数：不能依赖 5 分钟维护任务里的孤儿扫描，
+/// 否则删除后的缩略图仍会作为有效文件留在盘上。删除失败（占用/权限）如实
+/// 计数，孤儿扫描在下一轮会再次尝试。
+fn remove_preview_caches(root: &Path, ids: &[String]) -> (i64, i64) {
+    let mut removed = 0i64;
+    let mut failed = 0i64;
+    let mut seen = HashSet::new();
+    for id in ids {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(path) = preview_cache_path(root, id) else {
+            continue;
+        };
+        match std::fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                failed += 1;
+                tracing::warn!(
+                    item = %id,
+                    "预览缓存删除失败（孤儿扫描将在下一轮重试）: {}",
+                    e.kind()
+                );
+            }
+        }
+    }
+    (removed, failed)
 }
 
 pub fn image_data_url(db: &Db, root: &Path, item_id: &str) -> AppResult<Option<String>> {
@@ -4401,15 +4521,182 @@ mod tests {
         let out = record_capture(&db, &root, &solid_image([90, 120, 150, 255], 40, 30), &s).unwrap();
         let id = out.item.id.clone();
 
-        let first = preview_data_url(&db, &root, &id).unwrap().expect("应有预览");
+        let first = preview_data_url(&db, &root, &id, true).unwrap().expect("应有预览");
         let cache = root
             .join("thumbs")
             .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
         assert!(cache.exists(), "预览缓存应已落盘");
         let stored = std::fs::read(&cache).unwrap();
         assert!(secure::is_encrypted_blob(&stored), "派生缓存必须加密");
-        let second = preview_data_url(&db, &root, &id).unwrap().expect("缓存应可读");
+        assert_ne!(
+            &stored[..4.min(stored.len())],
+            b"\x89PNG",
+            "加密缓存不能被识别成普通 PNG"
+        );
+        let second = preview_data_url(&db, &root, &id, true).unwrap().expect("缓存应可读");
         assert_eq!(first, second, "密文缓存解密后必须与首次结果一致");
+    }
+
+    /// 加密开启但密钥不可用：只返回内存预览，绝不写明文缓存。
+    #[cfg(windows)]
+    #[test]
+    fn preview_cache_never_falls_back_to_plaintext_when_encryption_required() {
+        let _guard = secure::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        secure::reset_cache();
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        // 加密关闭时采集 → 原图为明文，保证无密钥也能读出源图并生成预览。
+        let s = settings();
+        let out = record_capture(&db, &root, &solid_image([10, 20, 30, 255], 40, 30), &s).unwrap();
+        let id = out.item.id.clone();
+        let preview = preview_data_url(&db, &root, &id, true).unwrap();
+        assert!(preview.is_some(), "必须仍返回内存预览");
+        let cache = root
+            .join("thumbs")
+            .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
+        assert!(
+            !cache.exists(),
+            "密钥不可用时不得把明文派生缓存写入磁盘"
+        );
+    }
+
+    /// 加密开启后，历史遗留的明文预览缓存必须被视为过期并删除。
+    #[cfg(windows)]
+    #[test]
+    fn stale_plaintext_preview_cache_is_dropped_once_encryption_is_required() {
+        let _guard = secure::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        secure::reset_cache();
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        let s = settings();
+        let out = record_capture(&db, &root, &solid_image([40, 60, 80, 255], 36, 24), &s).unwrap();
+        let id = out.item.id.clone();
+        preview_data_url(&db, &root, &id, false).unwrap().expect("明文缓存应生成");
+        let cache = root
+            .join("thumbs")
+            .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
+        assert!(cache.exists());
+        assert!(!secure::is_encrypted_blob(&std::fs::read(&cache).unwrap()));
+
+        // 升到“加密开启”后访问：旧明文缓存必须消失，不得继续作为有效缓存。
+        secure::reset_cache();
+        let again = preview_data_url(&db, &root, &id, true).unwrap();
+        assert!(again.is_some(), "仍应返回内存预览");
+        assert!(!cache.exists(), "明文派生缓存必须被删除");
+    }
+
+    /// 单条删除后预览缓存立即消失（不依赖 5 分钟孤儿扫描）。
+    #[test]
+    fn deleting_an_item_removes_its_preview_cache_immediately() {
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        let s = settings();
+        let out = record_capture(&db, &root, &solid_image([1, 2, 3, 255], 20, 20), &s).unwrap();
+        let id = out.item.id.clone();
+        preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+        let cache = root
+            .join("thumbs")
+            .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
+        assert!(cache.exists());
+
+        let report = delete_items(&db, &root, &[id.clone()]).unwrap();
+        assert_eq!(report.deleted, 1);
+        assert!(report.cache_removed >= 1);
+        assert!(!cache.exists(), "删除条目后预览缓存必须立即消失");
+        assert!(!root.join("images").join(format!("{id}.png")).exists());
+    }
+
+    /// 分组连带删除：只清理真正被删条目的缓存，共享条目保留。
+    #[test]
+    fn deleting_a_group_clears_only_its_deleted_previews() {
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        let mut s = settings();
+        // 关闭自动分组：本用例要验证的是「手动分组之间共享条目」，自动分组会再引用一次 a/b。
+        s.clipboard_auto_group = false;
+        let a = record_capture(&db, &root, &solid_image([200, 10, 10, 255], 20, 20), &s)
+            .unwrap()
+            .item
+            .id;
+        let b = record_capture(&db, &root, &solid_image([10, 200, 10, 255], 24, 24), &s)
+            .unwrap()
+            .item
+            .id;
+        for id in [&a, &b] {
+            preview_data_url(&db, &root, id, false).unwrap().expect("预览");
+        }
+        let cache_a = root
+            .join("thumbs")
+            .join(format!("{a}-preview-{PREVIEW_MAX_EDGE}.png"));
+        let cache_b = root
+            .join("thumbs")
+            .join(format!("{b}-preview-{PREVIEW_MAX_EDGE}.png"));
+        assert!(cache_a.exists() && cache_b.exists());
+
+        // b 仍被另一个分组引用：分组连带删除不得删除共享条目及其缓存。
+        let g1 = create_manual_group(&db, "组A", &[a.clone(), b.clone()]).unwrap();
+        create_manual_group(&db, "组B", &[b.clone()]).unwrap();
+        let report = delete_group(&db, &root, &g1.id, true).unwrap();
+        assert_eq!(report.deleted, 1, "只删除不再被其他分组引用的条目");
+        assert_eq!(report.retained_shared, 1);
+        assert!(!cache_a.exists(), "被删条目的预览缓存必须清理");
+        assert!(cache_b.exists(), "共享条目的缓存不得被错误删除");
+    }
+
+    /// 清空历史：图片、缩略图、预览缓存与 transient 明文缓存都必须处理。
+    #[test]
+    fn clear_history_removes_images_thumbs_previews_and_transient() {
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        let s = settings();
+        let out = record_capture(&db, &root, &solid_image([9, 9, 9, 255], 32, 18), &s).unwrap();
+        let id = out.item.id.clone();
+        preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+        // 模拟 OCR/另存留下的明文派生文件。
+        let transient = root.join("transient");
+        std::fs::create_dir_all(&transient).unwrap();
+        std::fs::write(transient.join(format!("{id}-image.png")), b"plain").unwrap();
+
+        let report = clear_history(&db, &root).unwrap();
+        assert_eq!(report.items, 1);
+        assert_eq!(report.failed_files, 0, "正常路径不得有未能清理的缓存");
+        assert!(!root.join("images").join(format!("{id}.png")).exists());
+        assert!(!root.join("thumbs").join(format!("{id}.png")).exists());
+        assert!(!root
+            .join("thumbs")
+            .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"))
+            .exists());
+        assert!(!transient.join(format!("{id}-image.png")).exists());
+    }
+
+    /// 孤儿扫描必须保留「条目仍存在」的 640 预览缓存，不能每次清理都删光有效缓存。
+    #[test]
+    fn orphan_scan_keeps_preview_cache_of_live_items() {
+        let tmp = TempRoot::new();
+        let db = Db::open(&tmp.0.join("app.db")).unwrap();
+        let root = tmp.0.join("clipboard");
+        let s = settings();
+        let out = record_capture(&db, &root, &solid_image([3, 3, 3, 255], 24, 16), &s).unwrap();
+        let id = out.item.id.clone();
+        let cache = root
+            .join("thumbs")
+            .join(format!("{id}-preview-{PREVIEW_MAX_EDGE}.png"));
+        preview_data_url(&db, &root, &id, false).unwrap().expect("预览");
+        assert!(cache.exists(), "前置：预览缓存应已写入");
+
+        cleanup_orphan_files(&db, &root).unwrap();
+        assert!(cache.exists(), "条目仍在时孤儿扫描不得删除有效预览缓存");
+
+        // 条目被删后，即使预览文件以孤儿形态残留，扫描也必须清掉。
+        delete_items(&db, &root, &[id.clone()]).unwrap();
+        std::fs::write(&cache, b"stale-preview").unwrap();
+        cleanup_orphan_files(&db, &root).unwrap();
+        assert!(!cache.exists(), "条目删除后孤儿扫描应清理残留预览缓存");
     }
 
     fn url_payload(url: &str) -> CapturedContent {
@@ -4774,6 +5061,7 @@ mod tests {
         let root = TempRoot::new();
         let mut s = settings();
         s.clipboard_auto_group = false;
+        let settings_before = Settings::load_clipboard(&db).settings;
 
         // 外部原始文件：清空历史绝不能删除它（不在剪贴板缓存目录内）
         let external =
@@ -4844,8 +5132,9 @@ mod tests {
             })
             .unwrap();
         assert_eq!(snapshots, 1, "工作现场本身不得被删除");
-        assert!(
-            Settings::load_clipboard(&db).settings.clipboard_enabled,
+        assert_eq!(
+            Settings::load_clipboard(&db).settings.clipboard_auto_group,
+            settings_before.clipboard_auto_group,
             "应用设置不属于剪贴板历史，必须保留"
         );
         let _ = std::fs::remove_file(&external);

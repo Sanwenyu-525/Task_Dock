@@ -897,10 +897,15 @@ pub fn run() {
                     error.message()
                 );
                 clipboard_rt.start();
-            } else if clip_config.settings.clipboard_enabled
-                && !clip_config.settings.clipboard_paused
-            {
+            } else if clip_config.capture_allowed() {
                 clipboard_rt.start();
+            } else if !clip_config.consent_granted() {
+                // 未完成隐私授权：不创建监听/维护线程，状态如实上报 unauthorized。
+                // 授权通过 `clipboard_consent_decide` 写入后由 apply_config 启动。
+                tracing::info!(
+                    "智能剪贴板尚未获得采集授权：不启动监听（{}）",
+                    crate::clipboard::consent::describe(clip_config.consent.as_ref())
+                );
             } else if clip_config.settings.clipboard_paused {
                 // 用户明确保存的暂停偏好必须跨重启保持：不创建监听/维护线程，
                 // 而不是先启动再靠 capture_allowed 拒绝采集。恢复时由设置写入重建。
@@ -1860,6 +1865,10 @@ pub fn run() {
             commands::clipboard::clipboard_paste_resolve_uncertain,
             commands::clipboard::clipboard_cleanup,
             commands::clipboard::clipboard_status,
+            commands::clipboard::clipboard_consent_decide,
+            commands::clipboard::clipboard_crypto_status,
+            commands::clipboard::clipboard_crypto_self_check,
+            commands::clipboard::clipboard_crypto_ack_no_recovery,
             commands::clipboard::clipboard_agent_targets,
             commands::clipboard::clipboard_export_for_agent,
             commands::clipboard::clipboard_purge_agent_exports,
@@ -2038,6 +2047,9 @@ pub fn run() {
             commands::recycle::fs_job_report,
             commands::recycle::fs_batch_rename_job_start,
             commands::recycle::fs_job_cancel,
+            commands::recycle::fs_job_pause,
+            commands::recycle::fs_job_resume,
+            commands::recycle::fs_job_retry,
             commands::recycle::fs_jobs,
             commands::recycle::recycle_stats,
             commands::recycle::recycle_list,

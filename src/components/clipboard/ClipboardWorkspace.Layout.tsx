@@ -42,11 +42,14 @@ export interface ClipboardWorkspaceLayoutProps {
   statusLabel: string;
   statusError: string | null;
   configError: ClipboardStatus["configError"];
+  unauthorized: boolean;
+  consentBanner: string | null;
   legacyPaused: boolean;
   paused: boolean;
   enabled: boolean;
   pauseBusy: boolean;
   onTogglePause: () => void;
+  onOpenConsent: () => void;
   onGoSettings: () => void;
   onRetryStatus: () => void;
   // 工具条 / 筛选
@@ -167,11 +170,14 @@ export default function ClipboardWorkspaceLayout(props: ClipboardWorkspaceLayout
     statusLabel,
     statusError,
     configError,
+    unauthorized,
+    consentBanner,
     legacyPaused,
     paused,
     enabled,
     pauseBusy,
     onTogglePause,
+    onOpenConsent,
     onGoSettings,
     onRetryStatus,
     searchText,
@@ -284,12 +290,15 @@ export default function ClipboardWorkspaceLayout(props: ClipboardWorkspaceLayout
         statusLabel={statusLabel}
         statusError={statusError}
         configError={configError}
+        unauthorized={unauthorized}
+        consentBanner={consentBanner}
         legacyPaused={legacyPaused}
         linkTask={linkTask}
         paused={paused}
         enabled={enabled}
         pauseBusy={pauseBusy}
         onTogglePause={onTogglePause}
+        onOpenConsent={onOpenConsent}
         onGoSettings={onGoSettings}
         onClose={onClose}
         onRetryStatus={onRetryStatus}

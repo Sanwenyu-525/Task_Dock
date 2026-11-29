@@ -1,5 +1,9 @@
 # 08 · 测试、兼容性与性能
 
+> **文档状态：现行（2026-11-28 修订）** · 入口：[README.md](README.md)
+> 本文 §一–§十五 保留历史轮次的原始记录（不改写历史结论）；本轮新增内容统一写在
+> §十六，并区分「普通自动化 / ignored / 真实 Windows」三类证据。
+
 > 测试日期：2026-10-29（基线）· 2026-10-30（最终复核）· 2026-10-30 18:18（第二轮复核重跑）· 应用版本 0.5.0
 > 本文 §一–§四、§五.1–§五.5 为 2026-10-29 的记录；§五.6 起与 §六–§九
 > 为 2026-10-30 最终复核结果；§五.11 与 §八 的第二轮条目为 2026-10-30 18:18 之后的复核。
@@ -1252,3 +1256,74 @@ Rust 测试进程，不是完整 task_dock 应用**（完整应用本轮未测�
 3. **长期稳定性 / 泄漏**：仅单轮样本与连续 10 张，不构成长期无泄漏结论。
 4. **双语言识别峰值**：本机仅 zh/en 引擎；二次识别路径有单测覆盖，未构造双语言实际样本。
 5. **原生系统剪贴板恢复**：本轮未改写系统剪贴板，也未执行原生复制核对。
+
+## 十六、2026-11-28 隐私授权 / 加密恢复 / 缓存生命周期专项
+
+### 16.1 测试矩阵与执行口径
+
+三类证据严格分开，**不得用上一类冒充下一类**：
+
+| 类型 | 判定口径 |
+|---|---|
+| A. 普通自动化 | `cargo test --lib` / `npx vitest run`，必须是真实退出码 0，忽略项不计入通过 |
+| B. ignored / 性能 | 需显式 `--ignored` 或 release 构建，单独列数 |
+| C. 真实 Windows | 真实剪贴板、真实 DPAPI、真实 DACL、真实窗口；缺一即「未执行」 |
+
+### 16.2 必测项与结果
+
+| # | 用例 | 层级 | 位置 | 结果 |
+|---|---|---|---|---|
+| 1 | 全新安装未授权（pending_new，enabled=false，不采集） | A | `db::tests::clipboard_fresh_install_seeds_defaults_and_marks_origin` | 见 16.3 |
+| 2 | consent 是后端闸门而不是设置开关 | A | `db::tests::consent_is_the_backend_gate_not_the_settings_toggle` | 见 16.3 |
+| 3 | 授权记录损坏 fail-closed，修复配置不代替授权 | A | `db::tests::corrupt_consent_fails_closed_and_repair_does_not_grant` | 见 16.3 |
+| 4 | 旧库升级：pending_upgrade 且不改用户偏好 | A | `db::tests::legacy_install_gets_pending_upgrade_without_touching_preferences` | 见 16.3 |
+| 5 | 授权跨重启保持 | A | `db::tests::consent_survives_restart` | 见 16.3 |
+| 6 | 仅文本 / 关闭图片：`kind_allowed` 与写入侧拒绝 | A | `consent.rs` 单测 + `settings` 写前校验 | 见 16.3 |
+| 7 | 暂停期间不补录 | A/C | 队列语义单测（A）；真实监听恢复不补录（C） | A 见 16.3；C 未执行 |
+| 8 | 加密开启时预览缓存必须加密，失败不落明文 | A | `store::tests::preview_cache_never_falls_back_to_plaintext_when_encryption_required` | 见 16.3 |
+| 9 | 旧明文预览缓存在加密开启后被丢弃重建 | A | `store::tests::stale_plaintext_preview_cache_is_dropped_once_encryption_is_required` | 见 16.3 |
+| 10 | 删除条目立即删预览缓存 | A | `store::tests::deleting_an_item_removes_its_preview_cache_immediately` | 见 16.3 |
+| 11 | 删除分组只删自身预览，共享条目保留 | A | `store::tests::deleting_a_group_clears_only_its_deleted_previews` | 见 16.3 |
+| 12 | 清空历史清理图片/缩略图/预览/transient | A | `store::tests::clear_history_removes_images_thumbs_previews_and_transient` | 见 16.3 |
+| 13 | 加密缓存不被识别成普通 PNG | A | `preview_cache_is_encrypted_and_reused` 的容器前缀断言 | 见 16.3 |
+| 14 | 历史迁移：备份、计数、往返、续跑、失败不切换 | A | `clipboard::secure_migration` 单测 | 见 16.3 |
+| 15 | 备份恢复密钥信封可用恢复密钥解锁（不依赖口令） | A | `commands::backup::tests::sealed_clipboard_bundle_recovery_slot_unlocks_without_passphrase` | 见 16.3 |
+| 16 | 首次开启加密要求自检 + 恢复材料/风险确认 | 代码校验 | `commands/settings.rs` 写前条件（**无独立单测**，仅代码审查） | 见 16.4 |
+| 17 | 授权对话框范围预填/拒绝/暂不开启 | A（前端） | `ClipboardConsentDialog.test.ts` | 12 passed（2 文件） |
+| 18 | 状态派生：未授权优先于暂停/监听 | A（前端） | `ClipboardWorkspace.status.test.ts` | 12 passed（2 文件） |
+| 19 | 剪贴板组件回归（工作区/抽屉/面板/灯箱） | A（前端） | `npx vitest run src/components/clipboard` | 22 files / 342 passed |
+| 20 | DPAPI 实际加解密 | C | 真机 | 未执行 |
+| 21 | 不同 Windows 用户隔离 | C | 真机双用户 | 未执行 |
+| 22 | DACL 实际访问控制 | C | 真机 `icacls` + 第二用户 | 未执行 |
+| 23 | 真实监听 / 图片采集 / 粘贴 / 关闭暂停 | C | 隔离 `tauri dev` | 未执行 |
+| 24 | 加密历史重启读取 | C | 隔离数据目录重启 | 未执行 |
+| 25 | 加密备份跨环境恢复 | C | 第二用户/第二机 | 未执行 |
+
+### 16.3 实际执行记录
+
+（本节只写真实命令与真实退出码；未执行项保持「未执行」。）
+
+- 前端（已执行）：
+  - `npx vitest run src/components/clipboard/ClipboardWorkspace.status.test.ts src/components/clipboard/ClipboardConsentDialog.test.ts`
+    → **2 files / 12 tests passed**（退出码 0）
+  - `npx vitest run src/components/clipboard` → **22 files / 342 tests passed**（退出码 0）
+  - `npm run typecheck` → **退出码 0**（2026-11-28 复跑）。此前一次退出码 2 的失败点位于他人在途
+    `src/components/files/FileList.tsx`，该文件修复后已恢复；旧结论不再作为当前门禁状态。
+- Rust（已执行）：
+  - `npm run cargo -- check --lib` → **退出码 0**（2026-11-28 20:02，日志
+    `tmp/acceptance/clipboard-consent/cargo-check-20261128-200231.log`）；54 条 warning，
+    无 error；唯一落在剪贴板文件的是 `secure_migration.rs` 既有的 `leftovers` 赋值告警，
+    非本轮新增。
+  - `npm run cargo -- test --lib clipboard::` → **318 passed / 0 failed / 1 ignored，退出码 0**，
+    耗时 158.90s（2026-11-28 20:46，日志
+    `tmp/acceptance/clipboard-consent/cargo-test-clipboard-20261128-204300.log`）。
+    1 例 ignored 为既有 `agent_bridge::measure_targets_cost`。此前编译错误（`E0277`/`E0382`）与
+    5 例测试失败均已修复，旧日志保留在 `cargo-test-clipboard-20261128-2007/2017/2033*.log`，
+    不作为通过证据。
+- `npx vitest run`（全量）→ 504 文件 / 7014 用例：6986 passed、28 failed；失败文件均非剪贴板
+  （files 工作区、导航契约/显隐、帮助中心、样式 Token、PowerShell 脚本、WorkbenchShell）。
+  剪贴板范围 22 文件 / 342 用例全通过，因此本专项不把全量 28 例计入自身失败，但也不宣称全仓绿。
+- `npm run docs:check` → **退出码 0**：429 个 Markdown、1191 个本地链接、当前断链 0；
+  34 条历史归档告警不阻断。
+- 真实 Windows（未执行）：本轮未启动隔离实例，DPAPI/DACL/监听/粘贴/重启/跨环境恢复
+  均记「未执行」，不得写成通过。

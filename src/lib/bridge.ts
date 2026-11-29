@@ -11,6 +11,12 @@ import type {
 
 export * from "./contracts/models";
 import type {
+  FolderRole,
+  ProjectFolderBinding,
+  WorkspaceFolder,
+  WorkspaceFolderPatch,
+} from "./filesWorkspace/contracts";
+import type {
   Task,
   TaskInput,
   RecurrenceRuleInput,
@@ -49,6 +55,8 @@ import type {
   PasteStartReport,
   PasteJob,
   ClipboardStatus,
+  ClipboardConsentScopes,
+  ClipboardCryptoStatus,
   ClipboardPasteEvent,
   PasteItemState,
   ClipboardProbe,
@@ -1010,6 +1018,21 @@ export const clipboardPasteResolveUncertain = (
 ) => invoke<void>("clipboard_paste_resolve_uncertain", { jobId, itemId, action });
 export const clipboardCleanup = () => invoke<CleanupReport>("clipboard_cleanup");
 export const clipboardStatus = () => invoke<ClipboardStatus>("clipboard_status");
+/** 隐私授权决策：grant / decline / revoke / defer；返回最新后端状态（含 consent）。 */
+export const clipboardConsentDecide = (
+  action: "grant" | "decline" | "revoke" | "defer",
+  scopes?: ClipboardConsentScopes,
+  enable?: boolean,
+) => invoke<ClipboardStatus>("clipboard_consent_decide", { action, scopes, enable });
+/** 加密状态（只读）：信封是否存在/可用、恢复材料是否已生成。 */
+export const clipboardCryptoStatus = () =>
+  invoke<ClipboardCryptoStatus>("clipboard_crypto_status");
+/** 首次开启加密前的显式自检（创建信封 + 往返校验）；失败不得开启加密。 */
+export const clipboardCryptoSelfCheck = () =>
+  invoke<ClipboardCryptoStatus>("clipboard_crypto_self_check");
+/** 确认「仅本机 DPAPI 保护、换机不可恢复」的风险（只记录确认时间）。 */
+export const clipboardCryptoAckNoRecovery = () =>
+  invoke<ClipboardCryptoStatus>("clipboard_crypto_ack_no_recovery");
 /** 用户显式修复损坏的剪贴板配置；resume=true 时同时恢复自动记录。 */
 export const clipboardRepairConfig = (resume: boolean) =>
   invoke<Settings>("clipboard_repair_config", { resume });
@@ -2896,6 +2919,38 @@ export const fsOpenTerminal = (path: string) => invoke<void>("fs_open_terminal",
 export const fsThumbnail = (path: string, maxPx: number) =>
   invoke<string | null>("fs_thumbnail", { path, maxPx });
 
+// 目录注册表（v111）：用户级目录与项目级绑定分表。参数 camelCase 对齐 Rust。
+export const fileWorkspaceFoldersList = () =>
+  invoke<WorkspaceFolder[]>("file_workspace_folders_list");
+
+export const fileWorkspaceFolderAdd = (path: string, label?: string, role?: FolderRole) =>
+  invoke<WorkspaceFolder>("file_workspace_folder_add", { path, label, role });
+
+export const fileWorkspaceFolderUpdate = (id: string, patch: WorkspaceFolderPatch) =>
+  invoke<WorkspaceFolder>("file_workspace_folder_update", { id, patch });
+
+export const fileWorkspaceFolderRemove = (id: string) =>
+  invoke<void>("file_workspace_folder_remove", { id });
+
+export const projectFoldersList = (projectId: string) =>
+  invoke<ProjectFolderBinding[]>("project_folders_list", { projectId });
+
+export const projectFolderBind = (
+  projectId: string,
+  path: string,
+  role?: FolderRole,
+  folderId?: string,
+) =>
+  invoke<ProjectFolderBinding>("project_folder_bind", {
+    projectId,
+    path,
+    role,
+    folderId,
+  });
+
+export const projectFolderUnbind = (projectId: string, path: string) =>
+  invoke<void>("project_folder_unbind", { projectId, path });
+
 
 /** 任务是否已结束（前端不得把末态任务继续当运行中轮询）。 */
 export const isFileJobTerminal = (job: FileJobSnapshot): boolean =>
@@ -2971,6 +3026,10 @@ export const fsBatchRenameJobStart = (items: FsBatchRenameItem[], operationId?: 
   invoke<FileJobSnapshot>("fs_batch_rename_job_start", { items, operationId });
 
 export const fsJobCancel = (jobId: string) => invoke<boolean>("fs_job_cancel", { jobId });
+export const fsJobPause = (jobId: string) => invoke<boolean>("fs_job_pause", { jobId });
+export const fsJobResume = (jobId: string) => invoke<boolean>("fs_job_resume", { jobId });
+export const fsJobRetry = (jobId: string, operationId?: string) =>
+  invoke<FileJobSnapshot>("fs_job_retry", { jobId, operationId });
 
 export const fsJobs = () => invoke<FileJobSnapshot[]>("fs_jobs");
 

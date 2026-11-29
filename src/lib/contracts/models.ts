@@ -728,6 +728,10 @@ export interface DeleteReport {
   retained_shared: number;
   /** 实际删除的分组数；0 表示分组不存在（delete_items 恒为 0） */
   groups_deleted: number;
+  /** 本次立即删除的 640 派生预览缓存数（可重建的缓存，不是历史内容）。 */
+  cache_removed?: number;
+  /** 预览缓存删除失败数；孤儿扫描会在下一轮维护重试，不能当作已清理。 */
+  cache_failed?: number;
 }
 
 export interface CleanupReport {
@@ -857,6 +861,62 @@ export interface ClipboardStatus {
   configOrigin?: string | null;
   captureAllowed?: boolean;
   monitor?: ClipboardMonitorStats;
+  /** 未完成隐私授权（含授权记录缺失/损坏）：采集被后端强制停止，粘贴与历史仍可用。 */
+  unauthorized?: boolean;
+  /** 采集状态机（后端权威）：unauthorized / config_error / disabled / paused / active / not_running */
+  captureState?: string;
+  /** 版本化授权快照；缺失时后端返回 state="invalid"。 */
+  consent?: ClipboardConsentSnapshot;
+}
+
+export type ClipboardConsentState =
+  | "pending_new"
+  | "pending_upgrade"
+  | "granted"
+  | "declined"
+  | "revoked"
+  | "invalid";
+
+export interface ClipboardConsentScopes {
+  text: boolean;
+  images: boolean;
+  html: boolean;
+  files: boolean;
+}
+
+export interface ClipboardConsentPrior {
+  enabled: boolean;
+  paused: boolean;
+  scopes: ClipboardConsentScopes;
+}
+
+export interface ClipboardConsentSnapshot {
+  state: ClipboardConsentState;
+  version: number;
+  requiredVersion: number;
+  scopes: ClipboardConsentScopes;
+  decidedAt?: string | null;
+  source?: string | null;
+  needsDecision: boolean;
+  upgradeReview: boolean;
+  /** 升级前采集偏好（只含开关），用于确认界面预填「恢复原有偏好」。 */
+  prior?: ClipboardConsentPrior | null;
+}
+
+/** 剪贴板静态加密状态（只含信封元数据，不含密钥材料）。 */
+export interface ClipboardCryptoStatus {
+  envelopeExists: boolean;
+  envelopeUsable: boolean;
+  roundtripOk: boolean;
+  kek: string;
+  version: number;
+  createdAt?: string | null;
+  /** 最近一次生成可迁移恢复材料的时间；只记时间戳，密钥文本从不持久化。 */
+  recoveryIssuedAt?: string | null;
+  /** 用户已确认「仅本机 DPAPI 保护、换机不可恢复」风险的时间。 */
+  recoveryRiskAckedAt?: string | null;
+  /** dpapi-current-windows-user：与当前 Windows 用户绑定。 */
+  scope: string;
 }
 
 export interface ClipboardPasteEvent {
@@ -4493,13 +4553,14 @@ export interface FileJobSnapshot {
     | "purge"
     | "empty";
   /**
-   * pending | running | cancelling | completed | partial | failed | cancelled
-   * `pending` 表示已入队未开始（可安全取消）；`cancelling` 表示取消已受理，
-   * 任务会在批次边界停止，已执行的不可逆操作不回滚。
+   * pending | running | paused | cancelling | completed | partial | failed | cancelled
+   * `pending` 表示已入队未开始（可安全取消）；`paused` 表示运行中任务已暂停，
+   * worker 会在当前条目/批次边界等待继续；`cancelling` 表示取消已受理。
    */
   status:
     | "pending"
     | "running"
+    | "paused"
     | "cancelling"
     | "completed"
     | "partial"

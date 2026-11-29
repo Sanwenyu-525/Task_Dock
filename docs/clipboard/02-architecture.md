@@ -3,6 +3,10 @@
 > 代码位置：`src-tauri/src/clipboard/`、`src-tauri/src/commands/clipboard.rs`、
 > `src/components/clipboard/`、`src/store/useClipboardStore.ts`
 > 集成点：`src-tauri/src/lib.rs`（运行时装配）、`src/App.tsx`、`src/components/TitleBar.tsx`
+>
+> **文档状态：现行（2026-11-28 修订）** · 入口：[README.md](README.md)
+> 本轮修订：加入版本化隐私授权（consent）与 4 维配置收敛；更正入口为
+> 侧边栏页面 / 抽屉 / 胶囊三形态；补充预览缓存加密与删除生命周期；命令数更新为 73。
 
 ## 一、源码审计与技术选型
 
@@ -30,12 +34,16 @@
 
 ```
 ┌──────────────────────────── React 前端 ────────────────────────────┐
-│ TitleBar（唯一入口） → ClipboardDrawer（次级抽屉）                  │
+│ 主工作台侧边栏页面 ClipboardWorkspace（page）                       │
+│ TitleBar → ClipboardDrawer（drawer，同一 Workspace 复用）           │
+│ 胶囊 ClipboardLite（轻量入口：最近条目/暂停/未授权）                 │
 │   ├─ 历史 / 分组 列表（分页 80）                                    │
 │   ├─ 条目详情 / 分组详情（大图、HTML 源码、排序、拆分、合并）        │
 │   ├─ PastePanel（目标窗口、进度、取消、继续）                       │
-│   ├─ AgentExportPanel（本地导出） / TaskLinkBar（任务关联）          │
-│   └─ useClipboardStore（筛选/分页/多选） + bridge.ts（47 个命令）    │
+│   ├─ AgentExportPanel（本地导出） / TaskLinkBar / ProjectLinkBar /  │
+│   │   WorkspaceLinkBar（快照关联）                                  │
+│   ├─ ClipboardConsentDialog（首次/升级授权，范围分项勾选）           │
+│   └─ useClipboardStore（筛选/分页/多选） + bridge.ts（73 个命令）    │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │ invoke / emit（camelCase 参数、snake_case DTO）
 ┌───────────────────────────────▼────────────────────────────────────┐
@@ -50,6 +58,11 @@
 │                  目标窗口/权限检查；非 Windows 编译桩                  │
 │  paste.rs       逐项粘贴队列、焦点恢复、取消/继续、剪贴板保护           │
 │  agent_bridge.rs 本地导出包（Markdown + 图片 + manifest），不上传      │
+│  consent.rs     版本化授权记录（状态/范围/升级前偏好），fail-closed    │
+│  secure.rs      CEK 信封（DPAPI）、字段/资产加解密、自检与恢复材料元数据│
+│  secure_migration.rs 明文→密文迁移（备份/计数/往返/续跑/回滚）         │
+│  backup_crypto.rs 备份口令 + 一次性恢复密钥（仅备份流程）              │
+│  acl.rs         剪贴板目录 ACL 收紧                                    │
 │  mod.rs         常量、DTO、ClipboardRuntime（监听/粘贴/维护的生命周期） │
 └───────────────────────────────┬────────────────────────────────────┘
                                 │
@@ -84,12 +97,14 @@
 
 | 操作 | 监听线程 | 维护线程 | 进行中的粘贴 | 历史读写 |
 |---|---|---|---|---|
+| 未授权（consent 非 granted / 记录损坏） | 不启动；已启动则停止并回收 | 不启动/停止 | 保留，不打断 | 可用 |
 | `clipboard_paused=true`（暂停） | 停止并回收 | 停止并回收 | 保留，不打断 | 可用 |
 | `clipboard_enabled=false`（停用） | 停止并回收 | 停止并回收 | `paste.cancel_all()` | 可用 |
 
 - 运行时实现：`stop_capture()` 只做「监听 + 维护」回收；`stop()` = 同步
   `stop_capture_sync()` + `paste.cancel_all()`，仅用于应用退出等必须等待收尾的路径；
-  `apply_config(enabled, paused)` 统一收敛，重复调用幂等。
+  `apply_config(capture_allowed, enabled, paused)` 统一收敛（2026-11-28 起为 4 维），
+  重复调用幂等。未授权只回收采集，不打断进行中的粘贴；停用才 `paste.cancel_all()`。
 - 暂停**与停用**的采集回收都是异步两级：先 `begin_stop()` 同步关闭事件队列、摘除
   `EVENT_QUEUE` 并 `WM_CLOSE`（不 join，恢复可立即创建新实例），再由 `clipboard-stop`
   线程 `finish_stop()` join 三个线程并释放句柄。停用路径只调用 `paste.cancel_all()`
@@ -230,7 +245,7 @@ ACCESS_LOCK
   `SendInput` 均在锁外，目标应用无响应不会阻塞用户复制，也不会持锁等待目标。
 - 无法打开剪贴板时返回“剪贴板被其他程序占用，请稍后重试”，不进入半写入状态。
 
-## 四、IPC 命令（52 个）
+## 四、IPC 命令（73 个，2026-11-28 计数；含授权与加密状态 4 个）
 
 注册位置：`src-tauri/src/lib.rs` 的 `invoke_handler`；前端封装：`src/lib/bridge.ts`。
 
@@ -631,4 +646,87 @@ failed/cancelled/confirmed`，其中 `confirmed` 仅在存在独立接收信号�
 - 采集热路径**没有**自动识别调用：即使历史库里该键为 `true`，复制图片也只入库、不触发 OCR；
   识别只由用户在图片详情中手动触发。设置页开关本轮置为不可操作并显示
   「待开发，目前仅支持手动提取文字。」
+
+## 十一、2026-11-28 隐私授权与缓存生命周期（专项治理）
+
+### 授权与配置收敛
+
+`clipboard/consent.rs` 定义 `ConsentRecord { version, state, scopes, decidedAt, source, prior }`，
+持久化在 `application_settings["clipboard_consent"]`，当前 `version=1`。
+
+| consent state | 含义 | 采集 |
+|---|---|---|
+| `pending_new` | 全新安装，尚未决定 | 否 |
+| `pending_upgrade` | 旧版本升级，等待一次确认 | 否 |
+| `granted` | 已授权（范围见 `scopes`） | 由 enabled/paused 再决定 |
+| `declined` | 用户拒绝 | 否（历史保留） |
+| `revoked` | 授权后撤回 | 否（历史保留） |
+
+解析规则全部 fail-closed：缺失、非法 JSON、未知版本、`version>1`、`granted` 但 `text=false`
+均视为不可采集；非 `granted` 记录若残留 scopes 会被清空后才使用。
+`ClipboardConfig` 把 consent 与普通设置一起解析：
+
+```
+capture_allowed = config.error.is_none() && consent.state == granted && enabled && !paused
+kind_allowed(kind) = capture_allowed && scopes 中对应种类允许（image→images, files→files,
+                     html/rich_text→html, 其他→text）
+```
+
+- `db::seed()` 每次打开库都幂等补写 `pending_new`/`pending_upgrade`，**不覆盖已有记录**
+  （含损坏记录），不改用户开关、不删历史。
+- 全新安装写 `enabled=false, paused=false`；旧库（< v7 基线）仍写 `true,true` 并标
+  `legacy_upgrade_paused`，由升级确认恢复原偏好。
+- 修复配置（`repair_clipboard_tx`）遇到 `error.kind == Consent` 只返回 Ok、不写设置：
+  修复不能代替知情同意。
+- `apply_config(capture_allowed, enabled, paused)` 四维收敛：未授权只回收采集线程；
+  暂停回收监听/维护但保留粘贴；停用才取消粘贴。
+- `clipboard_status` 输出 `unauthorized`、`captureState`
+  （`unauthorized|config_error|disabled|paused|active|not_running`）、
+  `consent{state,version,requiredVersion,scopes,decidedAt,source,needsDecision,upgradeReview,prior}`。
+  前端 `deriveMonitorStatus` 以未授权为最高优先级，不再把它折叠成「已暂停」。
+
+### 授权写入边界
+
+`clipboard_consent_decide(state, action, scopes?, enable?)` 在单个事务内写 consent 记录 +
+`clipboard_capture_images/files/html` + `enabled/paused`，然后：
+`apply_config` → `tracing::info`（只含状态/布尔）→ `security_audit::record` →
+`emit_changed("consent")` → 返回最新 status。`grant` 必须含文本；`pending_upgrade`
+沿用 `prior.enabled/prior.paused`；`decline/revoke` 关闭采集但**不删历史**。
+设置命令侧再次校验：未授权时拒绝把图片/文件/HTML 范围置 true；首次开启加密要求自检通过
+且已有恢复材料标记或风险确认。
+
+### 预览缓存加密与删除
+
+`store::preview_data_url(db, root, item_id, require_encryption)`：
+
+- `require_encryption` 由当前 `clipboard_encrypt_history` 决定，命令层读取后传入；
+- 命中缓存但要求加密而缓存不是 `TDCLv1` 容器 → 删除后重建；
+- 写缓存加密失败/缺 CEK → **不落盘**，只返回内存预览，记
+  `CLIPBOARD_PREVIEW_CACHE_PLAINTEXT_BLOCKED` 诊断事件；
+- 加密关闭时仍允许明文缓存（与迁移前行为一致）。
+
+删除路径不再依赖 5 分钟孤儿扫描：
+
+| 路径 | 立即动作 |
+|---|---|
+| `delete_items` | 引用安全删文件 + `remove_preview_caches`（`cache_removed/cache_failed` 计数） |
+| `delete_group` | 事务返回候选 id 与保留的共享条目；删自身预览，保留共享条目的缓存 |
+| `cleanup`（保留期/配额） | 先删被删条目的预览，再跑孤儿扫描兜底 |
+| `clear_history` | 清条目/资产 + 预览 + transient + 孤儿文件 |
+| 删除 IO 失败 | 计入 `cache_failed` 并 `warn!`，前端可重试；不伪造成功 |
+
+### 加密自检与恢复材料
+
+`secure.rs` 新增：
+
+- `self_check(db)`：确保信封存在 → 校验可用 → 字段加密/解密往返；任一步失败返回失败原因；
+- `crypto_status(db)`：只读返回 `envelopeExists/envelopeUsable/roundtripOk/kek/version/createdAt/
+  recoveryIssuedAt/recoveryRiskAckedAt/scope`，不创建信封；
+- `mark_recovery_issued(db)`：备份成功写出且返回一次性恢复密钥后写时间戳（失败只 warn）；
+- `mark_recovery_risk_ack(db)`：用户明确接受「无恢复材料、丢失不可恢复」；
+- `require_encrypted_blob` 取代原 `maybe_encrypt_blob`，**删除明文降级入口**。
+
+首次开启 `clipboard_encrypt_history` 的写前条件：自检通过 **且**
+（`recoveryIssuedAt` 或 `recoveryRiskAckedAt` 至少一个）。加密写入失败一律返回错误，
+绝不改写为明文。
 

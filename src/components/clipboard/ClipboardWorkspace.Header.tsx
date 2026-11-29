@@ -13,6 +13,7 @@ import {
   Pause,
   Play,
   Settings as SettingsIcon,
+  ShieldAlert,
   X,
 } from "lucide-react";
 import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
@@ -28,12 +29,17 @@ export interface ClipboardWorkspaceHeaderProps {
   statusLabel: string;
   statusError: string | null;
   configError: ClipboardStatus["configError"];
+  /** 未完成隐私授权：暂停按钮替换为「授权采集」入口，不把未授权伪装成暂停。 */
+  unauthorized: boolean;
+  /** 授权引导文案（已授权为 null）。 */
+  consentBanner: string | null;
   legacyPaused: boolean;
   linkTask: LinkTask;
   paused: boolean;
   enabled: boolean;
   pauseBusy: boolean;
   onTogglePause: () => void;
+  onOpenConsent: () => void;
   onGoSettings: () => void;
   onClose: () => void;
   onRetryStatus: () => void;
@@ -46,12 +52,15 @@ export default function ClipboardWorkspaceHeader({
   statusLabel,
   statusError,
   configError,
+  unauthorized,
+  consentBanner,
   legacyPaused,
   linkTask,
   paused,
   enabled,
   pauseBusy,
   onTogglePause,
+  onOpenConsent,
   onGoSettings,
   onClose,
   onRetryStatus,
@@ -60,29 +69,40 @@ export default function ClipboardWorkspaceHeader({
   const headActions = (
     <>
       {!isDrawer && <ContextHelpButton articleId="help.clipboard.history" />}
-      <button
-        className={`icon-btn sm ${paused ? "active" : ""}`}
-        data-tip={
-          !enabled
-            ? "剪贴板记录已停用，请在设置中开启"
-            : paused
-              ? "恢复监听"
-              : "暂停记录新的剪贴板内容（停止监听与维护线程，仍可查看历史与粘贴）"
-        }
-        aria-label={paused ? "恢复监听" : "暂停监听"}
-        aria-pressed={paused}
-        aria-busy={pauseBusy}
-        disabled={!enabled || pauseBusy}
-        onClick={onTogglePause}
-      >
-        {pauseBusy ? (
-          <Loader2 size={13} className="spin" aria-hidden="true" />
-        ) : paused ? (
-          <Play size={13} aria-hidden="true" />
-        ) : (
-          <Pause size={13} aria-hidden="true" />
-        )}
-      </button>
+      {unauthorized ? (
+        <button
+          className="icon-btn sm"
+          data-tip="未授权采集：查看采集范围并授权后才会记录新内容"
+          aria-label="查看采集范围并授权"
+          onClick={onOpenConsent}
+        >
+          <ShieldAlert size={13} aria-hidden="true" />
+        </button>
+      ) : (
+        <button
+          className={`icon-btn sm ${paused ? "active" : ""}`}
+          data-tip={
+            !enabled
+              ? "剪贴板记录已停用，请在设置中开启"
+              : paused
+                ? "恢复监听"
+                : "暂停记录新的剪贴板内容（停止监听与维护线程，仍可查看历史与粘贴）"
+          }
+          aria-label={paused ? "恢复监听" : "暂停监听"}
+          aria-pressed={paused}
+          aria-busy={pauseBusy}
+          disabled={!enabled || pauseBusy}
+          onClick={onTogglePause}
+        >
+          {pauseBusy ? (
+            <Loader2 size={13} className="spin" aria-hidden="true" />
+          ) : paused ? (
+            <Play size={13} aria-hidden="true" />
+          ) : (
+            <Pause size={13} aria-hidden="true" />
+          )}
+        </button>
+      )}
       <button className="icon-btn sm" data-tip="剪贴板设置" aria-label="剪贴板设置" onClick={onGoSettings}>
         <SettingsIcon size={13} />
       </button>
@@ -144,7 +164,17 @@ export default function ClipboardWorkspaceHeader({
         </div>
       )}
 
-      {legacyPaused && (
+      {consentBanner && (
+        <div className="clip-link-banner clip-consent-banner" role="status">
+          <ShieldAlert size={12} aria-hidden="true" />
+          <span>{consentBanner}</span>
+          <button className="link-btn" onClick={onOpenConsent}>
+            {unauthorized ? "查看采集范围并授权" : "查看授权"}
+          </button>
+        </div>
+      )}
+
+      {!consentBanner && legacyPaused && (
         <div className="clip-link-banner" role="status">
           <Info size={12} />
           <span>从旧版本升级：为避免未经确认的记录，剪贴板自动采集默认保持暂停，Task Dock 不会自行开始记录。</span>

@@ -2,6 +2,10 @@
 
 > 代码位置：`src-tauri/src/db/mod.rs`（迁移 v7 / v9）、`src-tauri/src/clipboard/store.rs`
 > 数据库：现有 SQLite（WAL + 外键 + `busy_timeout`），无第二套存储。
+>
+> **文档状态：现行（2026-11-28 修订）** · 入口：[README.md](README.md)
+> 本轮修订：新增 `clipboard_consent` 授权键与两个加密元数据键；补充 640 预览缓存
+> 「不属于 `clipboard_assets`」的派生数据定位与删除语义；更正工作现场快照 UI 状态。
 
 ## 一、表结构
 
@@ -208,7 +212,7 @@ URL 取域名 + 首段路径；HTML 优先 `<h1>`/`<title>`；图片为尺寸描
 | 项目删除 | 仅级联删除 `clipboard_item_project_links` / `clipboard_group_project_links`，剪贴板内容与分组不变 |
 | 取消项目关联 | 只删对应关联行；条目仍留在历史与其他项目的关联中 |
 | 资产文件 | 删除后检查 `clipboard_assets` 是否仍引用同一路径；无引用才删文件 |
-| 清空全部历史（`clipboard_clear_history`） | 删除**全部**条目与分组（含收藏/置顶），解除全部任务/工作现场关联；提交成功后清理 `images/`、`thumbs/` 中失去引用的缓存文件；系统剪贴板、外部原始文件、任务与现场记录均保留；粘贴进行中拒绝执行 |
+| 清理全部历史（`clipboard_clear_history`） | 删除**全部**条目与分组（含收藏/置顶），解除全部任务/工作现场/项目关联；提交成功后清理 `images/`、`thumbs/` 中失去引用的缓存文件，并同步删除 640 预览缓存与 transient 派生文件；系统剪贴板、外部原始文件、任务与现场记录均保留；粘贴进行中拒绝执行 |
 | 清空时的采集竞态 | 清空前推进 `capture_epoch`；事件在产生时携带代数，旧代数的事件与排队内容在清空后直接丢弃，不会把清空前的复制重新写回；清空后才产生的复制使用新代数，正常记录。若清空因数据库错误回滚，此前排队未入库的采集会被丢弃（历史本身保持原样），这是“旧内容不得回写”的保守取舍 |
 
 空分组在条目删除后自动清理（含分组任务/工作现场关联），避免留下空壳。
@@ -279,6 +283,32 @@ URL 取域名 + 首段路径；HTML 优先 `<h1>`/`<title>`；图片为尺寸描
 | `clipboard_exclude_apps` | 空 | ≤4096 字符、无控制字符 |
 | `clipboard_paste_interval_ms` | 350 | 100–5000 |
 | `clipboard_sensitive_filter` | true | bool |
+| `clipboard_encrypt_history` | false（新库与旧库一致） | bool；升级用户保持现状，首次开启需自检 + 恢复材料或风险确认 |
+| `clipboard_consent` | 见下 | 版本化 JSON，解析失败 fail-closed |
+| `clipboard_backup_recovery_issued_at` | 空 | RFC3339；仅表示「曾生成含一次性恢复密钥的加密备份」，不含密钥 |
+| `clipboard_crypto_recovery_risk_ack_at` | 空 | RFC3339；用户明确接受无恢复材料风险的时间 |
 | `clipboard_group_seq`（内部） | 0 | 自动分组命名序号 |
+
+`clipboard_consent`（`consent.rs`，version=1）：
+
+```json
+{
+  "version": 1,
+  "state": "pending_new | pending_upgrade | granted | declined | revoked",
+  "scopes": { "text": true, "images": false, "html": false, "files": false },
+  "decidedAt": "2026-11-28T10:00:00Z",
+  "source": "fresh_default | existing | legacy_upgrade_paused | missing | user",
+  "prior": { "enabled": true, "paused": false, "scopes": { "text": true, "images": true, "html": true, "files": true } }
+}
+```
+
+- `prior` 只保存升级前的采集开关与范围，用于确认界面预填/恢复，**不含历史内容**；
+- 非 `granted` 状态记录中的 `scopes` 在解析时被清空（防止「拒绝后仍保留图片授权」）；
+- `granted` 必须 `text=true`，否则解析失败按不可采集处理；
+- 该键不是普通开关：`capture_allowed` 同时要求 `consent=granted && enabled && !paused`。
+
+派生预览缓存 `thumbs/<id>-preview-640.png` **不登记** `clipboard_assets`，不参与引用计数；
+其生命周期由 `store::remove_preview_caches` 跟随条目删除、分组删除、保留期清理与清空历史，
+孤儿扫描只作崩溃兜底。
 
 设置写入沿用现有 `settings` 命令的校验与广播；旧库缺少这些键时按默认值工作。

@@ -1,13 +1,33 @@
 # 09 · 实施与验收报告（v0.5 智能剪贴板）
 
+> **文档状态：历史结论保留 + 2026-11-28 现状补充** · 入口：[README.md](README.md)
+> 本文 A–H 为 2026-10-29/30 首轮实施记录（原结论 CONDITIONAL PASS，属历史）。
+> 2026-11-28 的专项治理现状见「0. 现状补充」，不改写历史结论。
 > 日期：2026-10-29（初稿）· 2026-10-30（最终复核）· 版本：0.5.0 · 平台：Windows 11 x64
-> 最终结论：**CONDITIONAL PASS**。核心 P0 与已发现 P1 缺陷均有修复和测试，
+> 历史最终结论：**CONDITIONAL PASS**。核心 P0 与已发现 P1 缺陷均有修复和测试，
 > 工程门禁与 release 性能预算通过；但修复后的真实图文混合粘贴与场景 B
 > 因工作站锁屏未能在真实目标复验，微信与 Agent 类应用仍为
-> `ENVIRONMENT BLOCKED / NOT VERIFIED`。
-> 分类证据与未解决项见 [10-remediation-acceptance.md](10-remediation-acceptance.md)
-> 与 [11-final-release-acceptance.md](11-final-release-acceptance.md)；
-> 未执行项不得写成“通过”。
+> `ENVIRONMENT BLOCKED / NOT VERIFIED`。分类证据与未解决项见
+> [10-remediation-acceptance.md](10-remediation-acceptance.md) 与
+> [11-final-release-acceptance.md](11-final-release-acceptance.md)；未执行项不得写成“通过”。
+
+## 0. 现状补充（2026-11-28）
+
+- **P1 首次隐私授权**：已实现版本化 `clipboard_consent`（v1），全新安装 `pending_new` +
+  `enabled=false`，未授权后端不读正文；旧库 `pending_upgrade` 一次确认、保留历史与原偏好；
+  图片单独授权；撤回/拒绝/暂不开启均可；状态独立显示「未授权采集」。
+- **P1 加密与恢复材料**：保留 CEK/DPAPI/BEK 架构；开启前自检 + 恢复材料标记/风险确认；
+  恢复密钥只展示不落库；删除 `maybe_encrypt_blob` 明文降级入口。
+- **P2 预览缓存**：加密开启时失败不落明文；删除条目/分组/清理/清空立即清理 640 缓存；
+  孤儿扫描降为兜底。
+- **P2 文档**：新增 [README.md](README.md) 唯一入口；01/02/03/07/08/09/14 与
+  security-governance 04/06/07/08、ADR-0012 已同步状态与过时描述。
+- **验证现状**：前端授权/状态测试 12 项、剪贴板组件 342 项通过；Rust 编译被共享工作树
+  他人 `commands/data*` 重构阻塞，`cargo check/test` 尚未取得通过结果；真实 Windows
+  验收未执行。**因此本专项不构成 PASS**，专项结论见
+  [10-remediation-acceptance.md](10-remediation-acceptance.md) 末尾的 2026-11-28 记录。
+
+## A. 源码审计与技术选型
 
 ## A. 源码审计与技术选型
 
@@ -261,7 +281,7 @@
 10. 写入中途某个格式失败的极端情况未构造故障注入；任务会停止，但原快照不保证恢复。
 11. 截图 PNG 编码约 95–191 ms/张；默认 512 MB 配额仅约容纳 220 张 1080p 截图。
 12. 富文本/图片/文件恢复均为有损；私有格式不支持；`clipboard_link_snapshot`
-    等快照关联命令已实现但未接入 UI。
+    等快照关联 2026-11-17 起已接入 UI（本条为历史记录）。
 
 **P2（工程/体验）**
 

@@ -480,19 +480,21 @@ pub fn encrypt_for_write(
 }
 
 /// 是否已有可用的进程内 CEK（决定派生缓存是否加密写入）。
+#[allow(dead_code)]
 pub fn has_cached_key() -> bool {
     cached_cek().is_some()
 }
 
-/// 派生缓存写入：有可用 CEK 时加密，否则保持明文（迁移前行为）。
+/// 加密开启时的派生缓存写入：缺密钥直接失败，绝不返回明文。
 ///
-/// 与历史数据不同，预览缓存属可重建派生数据：缺密钥时不阻塞读取路径，
-/// 但一旦密钥可用，后续缓存写入即为密文。
-pub fn maybe_encrypt_blob(aad: &str, bytes: &[u8]) -> AppResult<Vec<u8>> {
-    match cached_cek() {
-        Some(key) => encrypt_bytes(&key, aad, bytes),
-        None => Ok(bytes.to_vec()),
-    }
+/// 派生缓存（640 预览）与历史数据同等级保护：加密开启时必须加密，密钥不可用
+/// 或加密失败时调用方应**跳过磁盘缓存**（只返回内存预览），不得降级为明文。
+/// 迁移前的 `maybe_encrypt_blob`（缺密钥返回明文）已删除，避免再次被误用。
+pub fn require_encrypted_blob(aad: &str, bytes: &[u8]) -> AppResult<Vec<u8>> {
+    let key = cached_cek().ok_or_else(|| {
+        AppError::Unavailable("剪贴板加密密钥未加载，已拒绝写入明文派生缓存".into())
+    })?;
+    encrypt_bytes(&key, aad, bytes)
 }
 
 /// 二进制读取兼容解密：旧明文资产原样返回；密文缺密钥时 fail-closed。
@@ -515,6 +517,112 @@ pub fn envelope_is_usable(db: &Db) -> AppResult<bool> {
             Ok(dpapi_unprotect(&ciphertext).is_ok())
         }
     }
+}
+
+/// 「已生成恢复材料」标记（只记时间戳，绝不持久化恢复密钥本身）。
+pub const RECOVERY_ISSUED_KEY: &str = "clipboard_backup_recovery_issued_at";
+/// 用户「已知悉不做恢复材料的风险」确认时间（仅本机，避免反复打扰）。
+pub const RECOVERY_RISK_ACK_KEY: &str = "clipboard_crypto_recovery_risk_ack_at";
+
+/// 密钥状态快照（只含信封元数据，不含任何密钥材料）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CryptoSelfCheckReport {
+    /// 信封是否存在（首次开启加密前为 false）。
+    pub envelope_exists: bool,
+    /// 信封能否被当前用户解封装。
+    pub envelope_usable: bool,
+    /// 完成一次加密→解密往返校验。
+    pub roundtrip_ok: bool,
+    pub kek: String,
+    pub version: u32,
+    pub created_at: Option<String>,
+    /// 最近一次生成恢复材料的时间（只有时间戳）。
+    pub recovery_issued_at: Option<String>,
+    /// 用户是否已确认「仅本机 DPAPI 保护、不做可迁移备份」的风险。
+    pub recovery_risk_acked_at: Option<String>,
+    /// DPAPI 作用域说明：换 Windows 用户或换机器后该信封不可解。
+    pub scope: String,
+}
+
+fn iso_setting(db: &Db, key: &str) -> AppResult<Option<String>> {
+    Ok(db
+        .get_setting(key)?
+        .and_then(|v| v.as_str().map(|s| s.to_string())))
+}
+
+/// 记录「已生成恢复材料」。备份流程在成功写出带恢复密钥的包后调用。
+pub fn mark_recovery_issued(db: &Db) -> AppResult<()> {
+    db.set_setting(
+        RECOVERY_ISSUED_KEY,
+        serde_json::json!(crate::agents::now_iso()),
+    )
+}
+
+/// 记录用户已知悉「不生成恢复材料 = 换用户/换机不可恢复」。
+pub fn mark_recovery_risk_ack(db: &Db) -> AppResult<()> {
+    db.set_setting(
+        RECOVERY_RISK_ACK_KEY,
+        serde_json::json!(crate::agents::now_iso()),
+    )
+}
+
+/// 首次开启加密前的自检：确保信封可创建、可解封装，并完成一次字段往返。
+///
+/// 任何一步失败都返回错误，调用方**不得**把 `clipboard_encrypt_history` 写为 true；
+/// 本函数可能创建信封（首次开启即建立），但绝不落任何明文测试串。
+pub fn self_check(db: &Db) -> AppResult<CryptoSelfCheckReport> {
+    let envelope = ensure_envelope(db)?;
+    let usable = envelope_is_usable(db)?;
+    if !usable {
+        return Err(AppError::Unavailable(
+            "剪贴板加密密钥无法用当前 Windows 用户解封装，已拒绝开启加密".into(),
+        ));
+    }
+    let key = cek(db)?;
+    let aad = item_field_aad("__self_check__", "text");
+    const PROBE: &str = "TDCLIP-SELFCHECK-1f6b";
+    let sealed = encrypt_field(&key, &aad, PROBE)?;
+    let back = decrypt_field(&key, &aad, &sealed)?;
+    if back != PROBE {
+        return Err(AppError::Validation(
+            "剪贴板加密自检往返校验失败，已拒绝开启加密".into(),
+        ));
+    }
+    Ok(CryptoSelfCheckReport {
+        envelope_exists: true,
+        envelope_usable: usable,
+        roundtrip_ok: true,
+        kek: envelope.kek,
+        version: envelope.version,
+        created_at: Some(envelope.created_at),
+        recovery_issued_at: iso_setting(db, RECOVERY_ISSUED_KEY)?,
+        recovery_risk_acked_at: iso_setting(db, RECOVERY_RISK_ACK_KEY)?,
+        scope: "dpapi-current-windows-user".into(),
+    })
+}
+
+/// 只读状态（不创建信封、不解密）：设置页在用户尚未开启加密时也能如实展示。
+pub fn crypto_status(db: &Db) -> AppResult<CryptoSelfCheckReport> {
+    let envelope = load_envelope(db)?;
+    let usable = match envelope.as_ref() {
+        Some(_) => envelope_is_usable(db).unwrap_or(false),
+        None => false,
+    };
+    Ok(CryptoSelfCheckReport {
+        envelope_exists: envelope.is_some(),
+        envelope_usable: usable,
+        roundtrip_ok: false,
+        kek: envelope
+            .as_ref()
+            .map(|e| e.kek.clone())
+            .unwrap_or_else(|| KEK_KIND_DPAPI_USER.to_string()),
+        version: envelope.as_ref().map(|e| e.version).unwrap_or(ENVELOPE_VERSION),
+        created_at: envelope.as_ref().map(|e| e.created_at.clone()),
+        recovery_issued_at: iso_setting(db, RECOVERY_ISSUED_KEY)?,
+        recovery_risk_acked_at: iso_setting(db, RECOVERY_RISK_ACK_KEY)?,
+        scope: "dpapi-current-windows-user".into(),
+    })
 }
 
 #[cfg(test)]

@@ -16,12 +16,14 @@ vi.mock("../lib/bridge", () => ({
 }));
 
 import {
+  quickCaptureDelete,
   quickCaptureList,
   quickCaptureState,
 } from "../lib/bridge";
 
 const listMock = vi.mocked(quickCaptureList);
 const stateMock = vi.mocked(quickCaptureState);
+const deleteMock = vi.mocked(quickCaptureDelete);
 
 function item(id: string, kind: CaptureItem["kind"] = "text"): CaptureItem {
   return {
@@ -125,5 +127,119 @@ describe("收集箱分页", () => {
     const s = useCaptureStore.getState();
     expect(s.totalCountLoaded).toBe(false);
     expect(s.totalCount).toBe(0);
+  });
+
+  it("续拉期间切换筛选：旧响应不污染新列表，loadingMore 复位", async () => {
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`f${i}`));
+    listMock.mockResolvedValueOnce(first);
+    await useCaptureStore.getState().load();
+
+    let resolveMore!: (value: CaptureItem[]) => void;
+    listMock.mockReturnValueOnce(
+      new Promise<CaptureItem[]>((resolve) => {
+        resolveMore = resolve;
+      }),
+    );
+    const more = useCaptureStore.getState().loadMore();
+    expect(useCaptureStore.getState().loadingMore).toBe(true);
+
+    // 切换筛选触发新的 load；此时旧续页仍在途。
+    listMock.mockResolvedValueOnce([item("all-1")]);
+    useCaptureStore.getState().setFilter("all");
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["all-1"]);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+
+    resolveMore(first);
+    await more;
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["all-1"]);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+    expect(useCaptureStore.getState().loading).toBe(false);
+  });
+
+  it("续拉期间手动刷新：旧响应不覆盖刷新结果", async () => {
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`r${i}`));
+    listMock.mockResolvedValueOnce(first);
+    await useCaptureStore.getState().load();
+
+    let resolveMore!: (value: CaptureItem[]) => void;
+    listMock.mockReturnValueOnce(
+      new Promise<CaptureItem[]>((resolve) => {
+        resolveMore = resolve;
+      }),
+    );
+    const more = useCaptureStore.getState().loadMore();
+
+    listMock.mockResolvedValueOnce([item("fresh")]);
+    await useCaptureStore.getState().refresh();
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["fresh"]);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+
+    resolveMore(first);
+    await more;
+    expect(useCaptureStore.getState().items.map((i) => i.id)).toEqual(["fresh"]);
+  });
+
+  it("续拉期间删除条目：分页状态复位，迟到页不再追加", async () => {
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`d${i}`));
+    listMock.mockResolvedValueOnce(first);
+    await useCaptureStore.getState().load();
+
+    let resolveMore!: (value: CaptureItem[]) => void;
+    listMock.mockReturnValueOnce(
+      new Promise<CaptureItem[]>((resolve) => {
+        resolveMore = resolve;
+      }),
+    );
+    const more = useCaptureStore.getState().loadMore();
+    deleteMock.mockResolvedValueOnce(undefined);
+    await useCaptureStore.getState().remove("d0");
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+    expect(useCaptureStore.getState().items.some((i) => i.id === "d0")).toBe(false);
+
+    resolveMore([item("late")]);
+    await more;
+    expect(useCaptureStore.getState().items.some((i) => i.id === "late")).toBe(false);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+  });
+
+  it("续拉失败后恢复 loadingMore，可再次重试", async () => {
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`e${i}`));
+    listMock.mockResolvedValueOnce(first);
+    await useCaptureStore.getState().load();
+
+    listMock.mockRejectedValueOnce(new Error("网络中断"));
+    await useCaptureStore.getState().loadMore();
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+    expect(useCaptureStore.getState().error).toContain("网络中断");
+    expect(useCaptureStore.getState().hasMore).toBe(true);
+
+    listMock.mockResolvedValueOnce([item("retry")]);
+    await useCaptureStore.getState().loadMore();
+    expect(useCaptureStore.getState().items.some((i) => i.id === "retry")).toBe(true);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
+  });
+
+  it("连续点击只产生一个有效续页请求", async () => {
+    const first = Array.from({ length: CAPTURE_PAGE_SIZE }, (_, i) => item(`c${i}`));
+    listMock.mockResolvedValueOnce(first);
+    await useCaptureStore.getState().load();
+
+    let resolveMore!: (value: CaptureItem[]) => void;
+    listMock.mockReturnValueOnce(
+      new Promise<CaptureItem[]>((resolve) => {
+        resolveMore = resolve;
+      }),
+    );
+    const one = useCaptureStore.getState().loadMore();
+    const two = useCaptureStore.getState().loadMore();
+    const three = useCaptureStore.getState().loadMore();
+    expect(listMock).toHaveBeenCalledTimes(2); // 首屏 1 次 + 续页 1 次
+
+    resolveMore([item("once")]);
+    await Promise.all([one, two, three]);
+    expect(useCaptureStore.getState().items.filter((i) => i.id === "once")).toHaveLength(1);
+    expect(useCaptureStore.getState().loadingMore).toBe(false);
   });
 });

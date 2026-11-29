@@ -1,19 +1,27 @@
 # 04 · 隐私授权设计
 
+> **文档状态：现行（2026-11-28 已落地）** · 总入口：[../README.md](../README.md)
+> 本文前半保留 2026-11-23 的设计推导；实现结果见 §9，代码锚点
+> `src-tauri/src/clipboard/consent.rs`、`commands/clipboard.rs`、`db/mod.rs`。
+
 | 项目 | 内容 |
 |---|---|
-| 状态 | 方案设计（待审核授权后落地 UI/命令） |
-| 日期 | 2026-11-23 |
+| 状态 | **已实施（批次 12，2026-11-28）** |
+| 日期 | 2026-11-23 设计 · 2026-11-28 落地 |
 | 范围 | 采集授权、图片授权、监听控制、保留期、来源排除、过滤局限口径、Agent 导出授权 |
 | 原则 | 默认最小采集；授权可撤回；所有限制如实说明，不宣传绝对安全 |
 
 ## 1. 授权模型现状与目标
 
-### 1.1 现状
+### 1.1 现状（2026-11-23 设计时）
 
 - 设置项已有：`clipboard_enabled`（总开关）、`clipboard_paused`（临时暂停）、`clipboard_capture_images`、`clipboard_capture_files`、`clipboard_capture_html`、`clipboard_retention_days`、`clipboard_max_items`、`clipboard_max_storage_mb`、`clipboard_exclude_apps`、`clipboard_sensitive_filter`、`clipboard_ocr_auto`。
 - 首次启动**尚无独立的采集授权引导**；开关存在于设置页，但新用户在未明确知情的情况下可能已被默认采集。
 - 备份恢复时 `clipboard_enabled` / `clipboard_paused` 不写回本机（`LOCAL_PRIVACY_SETTINGS`），避免旧备份重新打开采集。
+
+> **2026-11-28 更新**：上述缺口已补齐——`clipboard_consent` 版本化记录 + 首次授权对话框；
+> 全新安装 `pending_new` 且 `enabled=false`；旧库 `pending_upgrade`；后端 `capture_allowed`
+> 强制授权。详见 §9。
 
 ### 1.2 目标
 
@@ -37,7 +45,7 @@
 | 敏感过滤 | `clipboard_sensitive_filter` | 高置信模式始终过滤；保守模式仅来源未知时启用；可关闭但需明示风险 | 已有，文案补局限 |
 | OCR 自动识别 | `clipboard_ocr_auto` | 现状第一阶段仅存设置值，不接采集热路径；不上传 | 已有，保持 |
 
-## 3. 首次授权流程（草案）
+## 3. 首次授权流程（已落地，见 §9）
 
 1. 检测到剪贴板模块首次启用（无授权记录键）→ 不启动采集读取。
 2. 展示授权说明（本地文案，要点）：
@@ -45,8 +53,8 @@
    - 历史只保存在本机应用数据目录；可在设置中暂停、关闭或清空。
    - 应用会尝试识别并跳过部分私钥/令牌，但**不能保证识别全部敏感内容**；涉及高度敏感内容时建议暂停监听或排除对应应用。
    - 图片不做内容识别；截图中的文字/画面是否敏感由用户判断。
-3. 选项：「仅文本」「文本 + 图片」「暂不开启」。选择前两者写对应授权键；选择暂不开启保持关闭，下次进入可再引导。
-4. 授权键纳入 `application_settings` 白名单与默认值；旧库升级时不替用户默认同意——沿用既有采集状态但在设置页提示补确认（具体策略实施评审定，避免静默改变现有用户行为）。
+3. 选项：「仅文本」「自定义范围（文本 + 图片/HTML/文件路径）」「暂不开启」。选择前两者写对应授权键；选择暂不开启保持关闭，下次进入可再引导。
+4. 授权键纳入 `application_settings` 白名单与默认值；旧库升级不替用户默认同意：暂停新采集并预填原偏好，待一次明确确认后恢复（已实现，见 §9.4）。
 
 ## 4. 敏感内容过滤的文案口径（强制）
 
@@ -95,6 +103,67 @@
 ## 8. 未决项
 
 1. 首次授权的触发时机（首启 vs 首次打开剪贴板抽屉）与旧库升级用户的补确认策略。
+   **2026-11-28 已定**：首启即写 pending，入口为工作区横幅/页头按钮/设置页/胶囊；
+   升级用户一次性 `pending_upgrade` 确认，确认前不采集。
 2. 导出目录保留期与自动清理默认值：**已定（批次 8）** 保留天数默认 7、范围 1–365；自动清理默认关闭，用户显式开启。
 3. 密文形态下搜索的可见范围（见 ADR §13 未决项）：**已定（批次 6）** 不建明文索引，解密后过滤，最多 5000 条。
 4. 排除名单是否支持窗口标题/来源类型规则（本期建议不扩展，保持 exe 名匹配）。
+
+## 9. 落地实现（2026-11-28）
+
+### 9.1 状态与持久化
+
+- 键 `application_settings["clipboard_consent"]`，`version=1`；
+- `state`：`pending_new` / `pending_upgrade` / `granted` / `declined` / `revoked`；
+- `scopes`：`text` / `images` / `html` / `files` 四个布尔；
+- `source`：`fresh_default` / `existing` / `legacy_upgrade_paused` / `missing` / `user`；
+- `prior`：升级前 `enabled/paused/scopes`，只用于预填/恢复，不含内容。
+
+解析 fail-closed：缺失、坏 JSON、未知 version、`version>1`、`granted` 但 `text=false`
+一律不可采集；非 `granted` 记录的 `scopes` 被清空。
+
+### 9.2 后端执行点
+
+| 位置 | 行为 |
+|---|---|
+| `db::Settings::load_clipboard` | 与普通设置一起解析 consent，损坏 → `ClipboardConfigErrorKind::Consent` |
+| `ClipboardConfig::capture_allowed` | `无错 && granted && enabled && !paused` |
+| `ClipboardConfig::kind_allowed` | 按内容种类二次判定（image/files/html 各自映射） |
+| `platform::CaptureSink::process` | `capture_allowed` + `kind_allowed` 双前置后才读取正文 |
+| `clipboard_probe` | 未授权直接返回 `unauthorized:true`，不读剪贴板 |
+| `update_settings` | 未授权时拒绝把图片/文件/HTML 置 true；越权写开关不可绕过授权 |
+| `apply_config` | 未授权只回收采集线程，不打断粘贴 |
+| `repair_clipboard_tx` | 遇 `Consent` 错误只返回 Ok，不写设置（修复 ≠ 同意） |
+
+### 9.3 决策命令
+
+`clipboard_consent_decide(action, scopes?, enable?)`，单事务写 consent +
+采集范围三开关 + 启停，提交后 `apply_config` / 审计 / 事件 / 返回最新状态。
+
+- `grant`：`text` 必选且至少一项；`pending_upgrade` 沿用 `prior.enabled/paused`；
+- `decline` / `revoke`：关闭采集，**不删历史**；
+- `defer`：保留 pending，只关采集开关。
+
+### 9.4 旧库兼容
+
+- `db::seed()` 每次打开库幂等补写：fresh → `pending_new`；其他 → `pending_upgrade`；
+  **不覆盖已存在记录**（含损坏记录），不改开关、不删历史；
+- 旧库（< v7 基线）仍按 `legacy_upgrade_paused`（enabled=true, paused=true）写入，
+  由确认界面预填 `prior` 后恢复；
+- 未确认前 `capture_allowed=false`，不会产生新记录。
+
+### 9.5 前端可见性
+
+- `ClipboardStatus` 新增 `unauthorized` / `captureState` / `consent`；
+- `deriveMonitorStatus` 优先级：未授权 > 配置异常 > 未知 > 停用 > 暂停 > 监听中；
+- 未授权不显示为「已暂停」；历史浏览、手动复制/粘贴、清空历史不受影响；
+- 授权横幅、页头 ShieldAlert 按钮、设置页授权区、胶囊提示四个入口一致。
+
+### 9.6 测试与证据
+
+- `consent.rs` 7 项单测：非法状态/版本、granted 缺 text、非 granted 清空范围、
+  种类映射、fresh 最小范围、legacy prior 保真、JSON 往返与 camelCase 契约；
+- `db/mod.rs` 5 项：fresh 未授权、consent 是后端闸门、损坏 fail-closed 且 repair 不授权、
+  legacy pending_upgrade 不改偏好、跨重启保持；
+- 前端 12 项：状态派生 + 对话框范围预填/拒绝/暂不开启；
+- 未执行：真实 Windows 重启/监听/粘贴；Rust 全量编译被共享工作树阻塞（见 07-test-matrix）。

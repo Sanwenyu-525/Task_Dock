@@ -76,9 +76,19 @@ pub const EXCLUDED_SETTINGS: &[&str] = &[
 pub const LOCAL_PRIVACY_SETTINGS: &[&str] = &[
     "clipboard_enabled",
     "clipboard_paused",
+    // 授权记录是「本机当前用户被告知并同意」的证明，绝不能被另一台机器/另一个用户的
+    // 备份静默带入；恢复后必须仍由本机用户自己确认。备份可以包含它，但不写回。
+    "clipboard_consent",
+    // 采集范围与授权记录绑定：恢复备份不得把图片/文件/HTML 范围打开到本机未授权的程度。
+    "clipboard_capture_images",
+    "clipboard_capture_files",
+    "clipboard_capture_html",
     // 历史加密开关同样是本机隐私选择：恢复旧备份不能悄悄关掉（或打开）静态加密，
     // 否则新采集数据的落盘形态会与用户当前预期不符。
     "clipboard_encrypt_history",
+    // 恢复材料标记只对生成它的本机/本用户有意义：别的机器的「已生成」不能替代本机确认。
+    "clipboard_backup_recovery_issued_at",
+    "clipboard_crypto_recovery_risk_ack_at",
     // 导出清理策略属于本机文件删除偏好：恢复旧备份不得开启自动清理，
     // 也不得把保留天数改短后在下一次启动删除本机仍需保留的导出包。
     "clipboard_export_retention_days",
@@ -3621,6 +3631,14 @@ fn write_bundle_inner(
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
+    // 恢复密钥只在本次响应里展示一次：这里只记录「已生成」时间戳，
+    // 绝不持久化密钥文本。写入失败不影响备份本身的有效性（只影响状态展示）。
+    let recovery_code = sealed_clipboard.and_then(|created| created.recovery_code);
+    if recovery_code.is_some() {
+        if let Err(e) = crate::clipboard::secure::mark_recovery_issued(db) {
+            tracing::warn!("记录恢复材料生成状态失败（不影响备份结果）: {e}");
+        }
+    }
     Ok((
         BackupWriteResult {
             path: target.to_path_buf(),
@@ -3632,7 +3650,7 @@ fn write_bundle_inner(
             config_included,
             warnings: config_warnings,
         },
-        sealed_clipboard.and_then(|created| created.recovery_code),
+        recovery_code,
     ))
 }
 
@@ -5108,6 +5126,25 @@ mod tests {
         for key in [
             "clipboard_export_retention_days",
             "clipboard_export_auto_purge",
+        ] {
+            assert!(
+                LOCAL_PRIVACY_SETTINGS.contains(&key),
+                "{key} 必须保留本机当前值，不得随备份恢复写回"
+            );
+        }
+    }
+
+    /// 授权记录与恢复材料标记必须留在本机：别的机器/用户的「已同意」「已生成备份」
+    /// 不能在本机静默生效，否则恢复旧备份会绕过知情同意。
+    #[test]
+    fn consent_and_recovery_markers_are_local_privacy() {
+        for key in [
+            "clipboard_consent",
+            "clipboard_capture_images",
+            "clipboard_capture_files",
+            "clipboard_capture_html",
+            "clipboard_backup_recovery_issued_at",
+            "clipboard_crypto_recovery_risk_ack_at",
         ] {
             assert!(
                 LOCAL_PRIVACY_SETTINGS.contains(&key),

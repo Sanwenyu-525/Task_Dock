@@ -43,6 +43,7 @@ vi.mock("../../lib/bridge", () => ({
   clipboardVisibleTargets: (...a: unknown[]) => clipboardVisibleTargets(...a),
   clipboardPasteActive: (...a: unknown[]) => clipboardPasteActive(...a),
   clipboardGroup: (...a: unknown[]) => clipboardGroup(...a),
+  clipboardSources: async () => [],
   onClipboardPaste: async () => () => {},
   applyMode: async () => undefined,
 }));

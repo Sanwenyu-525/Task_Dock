@@ -733,6 +733,54 @@ pub fn update_settings(
     for (k, v) in obj {
         validate_setting(k, v)?;
     }
+    // 隐私前置条件由后端强制（前端开关不是安全边界）：
+    // 1) 采集范围不得超过授权记录；图片必须单独授权；
+    // 2) 首次开启历史加密前必须完成密钥自检，且已生成恢复材料或明确确认风险。
+    {
+        let config = Settings::load_clipboard(&db);
+        let consent_scopes = config.consent.as_ref().map(|c| c.scopes);
+        let granted = config.consent_granted();
+        for (key, label) in [
+            ("clipboard_capture_images", "图片"),
+            ("clipboard_capture_files", "文件路径"),
+            ("clipboard_capture_html", "网页富文本"),
+        ] {
+            if obj.get(key).and_then(serde_json::Value::as_bool) != Some(true) {
+                continue;
+            }
+            if !granted {
+                return Err(AppError::Validation(format!(
+                    "{label}采集需要先完成隐私授权"
+                )));
+            }
+            let allowed = consent_scopes
+                .map(|s| match key {
+                    "clipboard_capture_images" => s.images,
+                    "clipboard_capture_files" => s.files,
+                    _ => s.html,
+                })
+                .unwrap_or(false);
+            if !allowed {
+                return Err(AppError::Validation(format!(
+                    "{label}采集需要单独授权：请先在隐私授权中勾选该范围"
+                )));
+            }
+        }
+        if obj
+            .get("clipboard_encrypt_history")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+            && !config.settings.clipboard_encrypt_history
+        {
+            let report = crate::clipboard::secure::self_check(&db)?;
+            if report.recovery_issued_at.is_none() && report.recovery_risk_acked_at.is_none() {
+                return Err(AppError::Validation(
+                    "首次开启历史加密前，请先生成可迁移恢复材料，或明确确认「仅本机 DPAPI 保护、换 Windows 用户或换机不可恢复」的风险"
+                        .into(),
+                ));
+            }
+        }
+    }
     // 当前包 ID 与包删除串行化，并先拒绝不存在的 ID，避免保存悬挂引用。
     let _voice_gate = if let Some(pack_id) = obj
         .get("tts_voice_pack_id")
@@ -839,6 +887,7 @@ pub fn update_settings(
         if config.error.is_none() {
             if let Some(rt) = app.try_state::<Arc<crate::clipboard::ClipboardRuntime>>() {
                 rt.inner().apply_config(
+                    config.capture_allowed(),
                     config.settings.clipboard_enabled,
                     config.settings.clipboard_paused,
                 );
@@ -891,6 +940,7 @@ pub fn clipboard_repair_config(
         None => {
             if let Some(rt) = app.try_state::<Arc<crate::clipboard::ClipboardRuntime>>() {
                 rt.inner().apply_config(
+                    config.capture_allowed(),
                     config.settings.clipboard_enabled,
                     config.settings.clipboard_paused,
                 );

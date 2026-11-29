@@ -1,5 +1,9 @@
 # 14 · 2026-11-19 智能剪贴板第三轮 UI/UX 精修验收
 
+> **文档状态：历史（不得作为当前规范）** · 入口：[README.md](README.md)
+> 本报告记录 2026-11-19 当轮 UI 精修与部分通过结论；2026-11-28 的授权/加密/缓存专项
+> 验收另见 [10-remediation-acceptance.md](10-remediation-acceptance.md) 末尾并列记录。
+
 > 日期：2026-11-19 · 基线：`main` / `27f7e11`（任务开始时为 `f832de4`；任务期间外部提交先把 HEAD
 > 推到 `5fd8751`，再于 17:59 推到 `27f7e11`；本轮剪贴板文件仍未提交，验收产物来自当前工作树）
 > 平台：Windows 11 x64 · 前端：React + TypeScript + Vite · 样式：`clipboard-page.css` + `styles.css`
