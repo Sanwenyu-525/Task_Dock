@@ -1,9 +1,13 @@
 # 剪贴板分组复制与整组粘贴统一架构
 
-> **文档状态**：现行（2026-11-29 文档先行并独立审查，同日实施）
+> **文档状态**：现行（2026-11-29 文档先行并独立审查，同日实施；同日第二轮整改，
+> 见 [group-copy-paste-remediation.md](group-copy-paste-remediation.md)）
 > **实现状态**：IMPLEMENTED（2026-11-29，Rust 侧 resolver/manual_copy/paste/platform 与
 > 前端预算对齐、CopyReport additive 字段已落地；`clipboard-copy-progress` 进度事件与
 > Windows 真机矩阵未实施，见 11.5 与第 9.1 节标注）
+> **测试记录更正（2026-11-29 第二轮）**：`probe_group_copy.rs` 当时调用的是
+> `engine::group_rich_html` 旧路径，不是 `manual_copy` 端到端；11.7 中「重构后真实分组回归」
+> 的旧表述已更正，第二轮改由注入写入的 13 类端到端用例验证新链路。
 > **适用范围**：Task Dock 智能剪贴板的「复制整组（手动粘贴）」与「整组粘贴（自动 Ctrl+V）」
 > **代码锚点**：`src-tauri/src/clipboard/resolve.rs`、`src-tauri/src/clipboard/manual_copy.rs`、
 > `src-tauri/src/clipboard/paste.rs`、`src-tauri/src/commands/clipboard.rs`、
@@ -228,7 +232,11 @@ clipboard_assets.path (相对路径)
 - 资产字节：`206,798` 与 `174,958`；文件头均为 PNG 签名；`clipboard_encrypt_history=false`，资产为明文 PNG。
 - 该组 base64 估算约 `0.49 MB`，远低于 6MB。
 
-**当前代码实测（`cargo test --test probe_group_copy -- --nocapture`，临时诊断测试）**
+**当前代码实测（重构前旧路径；`cargo test --test probe_group_copy -- --nocapture`，临时诊断测试）**
+
+> **更正（2026-11-29 第二轮）**：该探针调用 `engine::group_rich_html`，不经过
+> `resolve`/`manual_copy`，只能证明旧路径在真实数据上可写出；不能作为新实现端到端证据。
+> 第二轮已重写探针，见 [group-copy-paste-remediation.md](group-copy-paste-remediation.md)。
 
 ```
 group=截图 · Snipaste items=2
@@ -891,8 +899,10 @@ CF_UNICODETEXT UTF-16      约 8 MiB（4 MiB 文本 ×2）
   且 `outcome=partial`、平台 degraded 标志、全部失败在写剪贴板之前返回 `Err`；
 - `engine::cf_html` 字节切片专项：空 fragment / 中文 / Emoji / 10 万级多字节 / 双 data URI
   大片段，断言 `bytes[start_fragment..end_fragment]` 与片段逐字节相等、头部字段 10 位十进制；
-- `cargo test --test probe_group_copy`：真实 dev 分组经重构后代码路径仍 `Written{html:Some,imgs=2}`、
-  读回 `imgs=2`；
+- **更正（2026-11-29 第二轮）**：当时记录的 `cargo test --test probe_group_copy`「重构后
+  真实分组回归」不成立——该探针实际调用 `engine::group_rich_html` 旧路径，未经过
+  `resolve`/`manual_copy`，也未断言 `CopyReport`。第二轮改由
+  `manual_copy` 注入写入的 13 类端到端用例验证新链路（探针仅保留为 opt-in 真机诊断）；
 - 前端 `npx vitest run src/lib/clipboardUi.test.ts src/lib/clipboardCopySwitch.test.ts`
   （52 passed）+ `npm run typecheck`（exit 0）。
 
@@ -917,14 +927,18 @@ CF_UNICODETEXT UTF-16      约 8 MiB（4 MiB 文本 ×2）
 
 - **数据库**：原则上不新增表/列。`ResolvedGroup/ResolvedContent` 是运行时结构；`CopyReport` 新增字段是 IPC DTO additive 变更。
 - `CopyReport` 建议新增：
-  - `outcome: String`（`complete | partial`）；
+  - `outcome: String`（`complete | partial`；完全失败返回 `Err`，不产生 Report）；
   - `kind_counts: GroupKindCounts`（文字/HTML/URL/图片/文件数量）；
   - `image_total: i64`；
   - `image_copied: i64`；
   - `image_failed: i64`；
   - `degraded_formats: Vec<String>`；
-  - `order_preserved: bool`。
-- 前端 `CopyReport` 类型对新增字段使用可选/默认值，旧后端返回时兼容；
+  - `order_preserved: bool`；
+  - `notices: Vec<String>`（`#[serde(default)]`，第二轮追加）：只放兼容性提醒/操作建议，
+    不参与 `outcome` 判定；`warnings` 只保留真失败、格式降级、内容缺失与统计失败。
+- 前端 `CopyReport` 类型对新增字段使用可选/默认值，旧后端返回时兼容；前端统一由
+  `copyReportStatus` 判定成功/部分成功（`outcome` 优先，旧后端按 warnings/stats/image_failed/
+  degraded 兼容推断），分组详情与完整工作区共用同一文案；
 - 新增 `clipboard-copy-progress` 事件是 additive；旧前端不监听不受影响；
 - 新增 `platform::write_payload_notifying_detailed` 是 additive；旧 `write_payload_notifying` 保留。
 
