@@ -1294,3 +1294,20 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   `::before` 右缩进 = **16px**（与按钮右缘重合，背景不越过该线）、`--fw-trail-ghost` = 16px、
   表头「类型」未截断。放大截图：`tmp/fw-trail-check/shots/list-trail-zoom.png`。
 - 未覆盖：暗色主题下高亮与纯空白的对比、选中态与 hover 态同屏观感；网格卡片不受影响。
+
+#### 表头空白区分隔线 + 操作队列 toast（2026-11-29，用户截图反馈）
+
+- 变更：`.fw-list-head::after` 在类型列右缘画 1px 竖线（`right: var(--fw-trail-pad)`，
+  上下内缩 4px、`--border-strong`、不可点击）；操作队列 `.fw-op-queue` 由 flex 布局行改为
+  绝对定位 toast（`.fw-root` 为参照，右下 12px、圆角 + `--shadow-overlay` + 160ms 动画、
+  `max-height: 45%` 内滚）；组件全部成功结束 **5s 自动收起**，悬停暂停计时，失败/跳过/部分
+  完成常驻（保留重试与明细）。
+- 用例：`OperationQueueBar.test.tsx` +4（5s 自动收起与失败常驻、收起后新任务重新展开、
+  悬停暂停计时、浮层 CSS 契约）；`FileList.headerAlign.test.tsx` +1（表头结束线契约）。
+- 复跑：`npx vitest run src/components/files src/lib/filesWorkspace --maxWorkers=2`
+  → **83 文件 / 967 用例全部通过**（2026-11-29 23:32）；`npx tsc --noEmit` exit 0。
+- Dev 视检（同 §24 隔离方式，视口 1200×760）：表头 `::after` 计算值 right=44px/width=1px，
+  线 x=1136 与类型列右缘 1136 重合；注入一条已完成复制结果后 `.fw-op-queue` 为
+  `position: absolute`、距面板底 12px、圆角 10px、有阴影，**出现前后 `.fw-body` 高度均为 511**（不占位），
+  5.6s 后节点消失。截图：`tmp/fw-trail-check/shots/{queue-toast,queue-gone,list-trail-zoom}.png`。
+- 未覆盖：暗色主题下 toast 阴影/边框对比、多任务展开后的浮层高度与滚动、窄窗格下 toast 覆盖范围。
