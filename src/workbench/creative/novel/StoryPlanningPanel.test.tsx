@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { StoryPlanningPanel } from "./StoryPlanningPanel";
+import { activeModuleGuard } from "../../../lib/moduleGuard";
 import type {
   NovelOutlineNode,
   NovelPlotline,
@@ -148,20 +149,26 @@ function renderPanel(archived = false) {
 }
 
 describe("StoryPlanningPanel", () => {
-  it("加载快照后显示三个页签、企划表单与计数", async () => {
+  it("加载快照后显示三个页签、企划内容与计数", async () => {
     renderPanel();
 
     expect(await screen.findByText("故事企划")).toBeTruthy();
-    expect(screen.getByDisplayValue("长夜之后")).toBeTruthy();
+    // 默认查看态：已保存企划以只读值呈现，不直接铺开输入框。
+    expect(screen.getByText("长夜之后")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /编辑企划/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /企划/ }).textContent).toContain("已建立");
     expect(screen.getByRole("tab", { name: /大纲/ }).textContent).toContain("2");
     expect(screen.getByRole("tab", { name: /剧情线/ }).textContent).toContain("1");
   });
 
-  it("保存企划：把草稿交给类型化 IPC，并刷新快照", async () => {
+  it("保存企划：查看态进入编辑、修改草稿后交给类型化 IPC，并刷新快照", async () => {
     renderPanel();
+    expect(await screen.findByText("故事企划")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
+
     const title = await screen.findByDisplayValue("长夜之后");
     fireEvent.change(title, { target: { value: "长夜之后 2" } });
+    expect(screen.getByText("有未保存修改")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "保存企划" }));
 
     await waitFor(() =>
@@ -173,24 +180,66 @@ describe("StoryPlanningPanel", () => {
     await waitFor(() => expect(api.novelStoryPlanningSnapshot).toHaveBeenCalledTimes(2));
   });
 
-  it("企划页：左栏卡片与右栏概览均来自现有字段，无字段区块给空态引导", async () => {
+  it("企划分组：基础信息 / 核心定位 / 故事梗概 / 计划与约束，右栏只解释现有字段", async () => {
     renderPanel();
     await screen.findByText("故事企划");
 
     expect(screen.getByRole("heading", { name: "基础信息" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "定位与表达" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "核心定位" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "故事梗概" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "计划与约束" })).toBeTruthy();
 
-    // 右栏只读概览值来自 NovelStoryBrief 现有字段：audience / tone / premise
-    const aside = screen.getByLabelText("企划概览");
-    expect(within(aside).getByText("青少年")).toBeTruthy();
-    expect(within(aside).getByText("克制")).toBeTruthy();
-    expect(within(aside).getByText("失忆少年寻找名字")).toBeTruthy();
+    // 查看态数值来自已保存企划：audience / tone / premise
+    const basics = screen.getByRole("region", { name: "基础信息" });
+    expect(within(basics).getByText("青少年")).toBeTruthy();
+    const positioning = screen.getByRole("region", { name: "核心定位" });
+    expect(within(positioning).getByText("克制")).toBeTruthy();
+    expect(within(positioning).getByText("失忆少年寻找名字")).toBeTruthy();
 
-    // 无对应字段的区块只给空态引导，不编造参考作品 / 标签云 / 里程碑进度
-    expect(screen.getByText(/里程碑阶段与对应日期暂无保存字段/)).toBeTruthy();
-    expect(screen.getByText(/暂无独立标签字段/)).toBeTruthy();
-    expect(screen.getByText(/暂无参考作品/)).toBeTruthy();
+    // 右栏字段说明只列字段用途与校验上限，不编造参考作品 / 标签 / 推荐
+    const help = screen.getByRole("region", { name: "字段说明" });
+    expect(within(help).getByText(/必填，最多 200 字/)).toBeTruthy();
+    expect(within(help).getByText(/最多 100000 字/)).toBeTruthy();
+    expect(screen.queryByText(/参考作品/)).toBeNull();
+    expect(screen.queryByText(/推荐题材/)).toBeNull();
+  });
+
+  it("取消编辑：恢复已保存基线并回到查看态，不调用保存 IPC", async () => {
+    renderPanel();
+    await screen.findByText("故事企划");
+    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
+    const title = await screen.findByDisplayValue("长夜之后");
+    fireEvent.change(title, { target: { value: "被丢弃的标题" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    expect(screen.getByText("长夜之后")).toBeTruthy();
+    expect(screen.queryByDisplayValue("被丢弃的标题")).toBeNull();
+    expect(screen.queryByRole("button", { name: "保存企划" })).toBeNull();
+    expect(api.novelStoryBriefSave).not.toHaveBeenCalled();
+  });
+
+  it("未保存修改注册模块守卫，取消后恢复为非脏", async () => {
+    renderPanel();
+    await screen.findByText("故事企划");
+    fireEvent.click(screen.getByRole("button", { name: /编辑企划/ }));
+    const title = await screen.findByDisplayValue("长夜之后");
+    fireEvent.change(title, { target: { value: "草稿标题" } });
+
+    const dirtyGuard = activeModuleGuard();
+    expect(dirtyGuard?.isDirty()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(activeModuleGuard()?.isDirty()).toBe(false);
+  });
+
+  it("没有企划时显示创建引导，创建后进入编辑态", async () => {
+    api.novelStoryPlanningSnapshot.mockResolvedValueOnce(
+      snapshot({ brief: null, nodes: [], plotlines: [], nodePlotlines: [] }),
+    );
+    renderPanel();
+    expect(await screen.findByText("还没有故事企划")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /创建企划/ }));
+    expect(await screen.findByDisplayValue("小说 A")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存企划" })).toBeTruthy();
   });
 
   it("大纲页：选中子节点保存时同步节点与剧情线关联", async () => {
@@ -267,30 +316,14 @@ describe("StoryPlanningPanel", () => {
     fireEvent.click(await screen.findByRole("tab", { name: /大纲/ }));
 
     expect(await screen.findByText("还没有建立结构化大纲")).toBeTruthy();
-    // 章节数与总字数由 novel_chapter_list 真实求和：2 章 / 2000 字
+    // 章节数与总字数由 novel_chapter_list 真实求和：2 章 / 2000 字；未归入章节等于全部章节
     expect(screen.getByText(/2 章正文（共 2,000 字）/)).toBeTruthy();
-
-    // 未归入大纲章节 = 未被任何节点 targetChapterId 引用的章节；空态下等于全部章节
-    const footRow = screen
-      .getByText("未归入大纲的章节")
-      .closest<HTMLElement>(".novel-spo-foot-row")!;
-    expect(within(footRow).getByText("2")).toBeTruthy();
-
-    // 能力 chip 只列现有节点字段与剧情线关联；不出现伪「关联人物」
-    expect(screen.getByText("标题与摘要")).toBeTruthy();
-    expect(screen.getByText("节点类型")).toBeTruthy();
-    expect(screen.getByText("目标章节")).toBeTruthy();
-    expect(screen.getByText("父级归属")).toBeTruthy();
-    expect(screen.getByText("关联剧情线")).toBeTruthy();
+    expect(screen.getByText(/其中未归入大纲 2 章/)).toBeTruthy();
+    // 空态用统一 EmptyState 大空态：标题 + 说明 + 主/次操作，不铺伪能力 chip
     expect(screen.queryByText("关联人物")).toBeNull();
+    expect(screen.getByRole("button", { name: /创建第一个大纲节点/ })).toBeTruthy();
 
-    // 剧情线类型标签来自 PLOTLINE_KINDS 枚举
-    expect(screen.getByText("主线")).toBeTruthy();
-    expect(screen.getByText("支线")).toBeTruthy();
-    expect(screen.getByText("人物线")).toBeTruthy();
-    expect(screen.getByText("悬念线")).toBeTruthy();
-
-    // 底部只读提示条
+    // 大纲是创作计划，不是正文：说明里明确边界
     expect(screen.getByText(/大纲是创作计划，不是正文/)).toBeTruthy();
 
     // 「新建剧情线」跳转剧情线页签，不在大纲空态内伪造剧情线创建表单
@@ -322,13 +355,14 @@ describe("StoryPlanningPanel", () => {
     );
   });
 
-  it("归档只读：企划字段与保存按钮全部禁用并显示原因", async () => {
+  it("归档只读：企划以只读态展示，编辑入口禁用并显示原因", async () => {
     renderPanel(true);
 
     expect(await screen.findByText(/项目已归档，故事规划只读/)).toBeTruthy();
-    const title = await screen.findByDisplayValue("长夜之后");
-    expect((title as HTMLInputElement).disabled).toBe(true);
-    const save = screen.getByRole("button", { name: "保存企划" });
-    expect((save as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("长夜之后")).toBeTruthy();
+    expect(screen.queryByDisplayValue("长夜之后")).toBeNull();
+    const edit = screen.getByRole("button", { name: /编辑企划/ });
+    expect((edit as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "保存企划" })).toBeNull();
   });
 });

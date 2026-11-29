@@ -1,0 +1,43 @@
+/*! 故事规划页面级布局（2026-11-29，09 §7 / 05 §5.4）。
+ *
+ * 背景：`novel.css` 把 `.novel-planning-body` 固定为 `width: min(1120px, 100%)`，
+ * 1920 窗口下内容贴左、右侧留出约 240px 空白；本文件按页面职责重新分配宽度：
+ * - 企划是表单页：给可读上限但**居中**，不贴左留白；
+ * - 大纲 / 剧情线是工作区：内容占满可用宽度，列表用窄轨、编辑区吃掉剩余宽度。
+ *
+ * 约束：
+ * - 只在 `.novel-sp-root` 下生效，不影响时间线 / 伏笔等复用 `.novel-planning-body` 的页面；
+ * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
+ */
+
+/* 内容区占满可用宽度（覆盖 novel.css 的 1120px 上限）。 */
+.novel-sp-root .novel-planning-body {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 企划：可读上限 + 居中。宽窗口两侧留白对称，不靠贴左制造空白。 */
+.novel-sp-root .novel-spb-body {
+  width: min(1280px, 100%);
+  margin-inline: auto;
+}
+
+/* 大纲 / 剧情线：列表窄轨固定上限，编辑区占满剩余宽度。 */
+.novel-sp-root .novel-planning-grid {
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+}
+
+/* 子级树：虚线描边表达层级；缩进仍由节点内联 padding 控制。 */
+.novel-sp-root .novel-planning-tree .novel-planning-tree {
+  margin-left: var(--space-2);
+  border-left: 1px dashed var(--border-subtle);
+}
+
+/* ── 窄内容区降级：列表与编辑区上下排列 ─────────────────────────────── */
+
+@container ui-page (max-width: 900px) {
+  .novel-sp-root .novel-planning-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
