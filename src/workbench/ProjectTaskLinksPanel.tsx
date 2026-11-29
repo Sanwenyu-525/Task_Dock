@@ -3,9 +3,11 @@
 //! 从 ProjectWorkspacePanel 拆出：筛选与搜索状态由本组件自持有，关联数据的读写
 //! 仍由父级注入（父级负责 IPC、错误提示与项目切换守卫）。颜色只用语义 Token。
 
-import { useMemo, useState } from "react";
-import { Info, Layers, Link2, Loader2, Plus } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Info, Link2, Loader2, Plus, RefreshCw } from "lucide-react";
 
+import DataCard from "../components/ui/DataCard";
+import EmptyState from "../components/ui/EmptyState";
 import type { WorkspaceTaskLink } from "../lib/contracts/models";
 import type {
   TaskPickerState,
@@ -15,6 +17,8 @@ import type {
 import { WorkspaceState } from "../components/ui";
 import { formatTaskDay, taskPriorityLabel } from "./projectPanelText";
 import "./ProjectTaskLinksPanel.css";
+
+type LinkAction = "add" | "remove";
 
 export interface ProjectTaskLinksPanelProps {
   links: WorkspaceTaskLink[];
@@ -45,9 +49,44 @@ export default function ProjectTaskLinksPanel({
 }: ProjectTaskLinksPanelProps) {
   const [linkQuery, setLinkQuery] = useState("");
   const [linkStatusFilter, setLinkStatusFilter] = useState<TaskPickerStatus>("all");
+  /** 关联 / 解除关联的在途任务：按钮显示进行中，并在页面上给出可播报状态。 */
+  const [pendingLink, setPendingLink] = useState<{
+    taskId: string;
+    action: LinkAction;
+    title: string;
+  } | null>(null);
+  const pickerSearchRef = useRef<HTMLInputElement>(null);
 
   /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
   const linkLoadFailed = status === "error" && links.length === 0;
+
+  /** 首次读取 / 刷新且没有缓存时，计数未知，不能显示 0。 */
+  const linkCountPending = linkLoadFailed || (status === "loading" && links.length === 0);
+
+  async function runLinkAction(
+    taskId: string,
+    action: LinkAction,
+    title: string,
+    run: () => Promise<void> | void,
+  ) {
+    if (pendingLink) return;
+    setPendingLink({ taskId, action, title });
+    try {
+      await run();
+    } finally {
+      setPendingLink(null);
+    }
+  }
+
+  function clearLinkedFilters() {
+    setLinkQuery("");
+    setLinkStatusFilter("all");
+  }
+
+  function clearPickerFilters() {
+    picker.setQuery("");
+    picker.setStatus("all");
+  }
 
   const filteredLinkedTasks = useMemo(() => {
     const query = linkQuery.trim().toLowerCase();
@@ -75,25 +114,45 @@ export default function ProjectTaskLinksPanel({
           </div>
 
           <div className="ws-links-stats">
-            <div className="ws-links-stat">
-              <span className="ws-links-stat-icon" aria-hidden="true"><Link2 size={16} /></span>
-              <div className="ws-links-stat-copy">
-                <span>已关联任务</span>
-                <strong>{linkLoadFailed ? "—" : links.length}</strong>
-              </div>
-              <div className="ws-links-stat-split">
-                <span>待办 {linkLoadFailed ? "—" : linkedStatusCounts.pending}</span>
-                <span>已完成 {linkLoadFailed ? "—" : linkedStatusCounts.completed}</span>
-              </div>
-            </div>
-            <div className="ws-links-stat">
-              <span className="ws-links-stat-icon" aria-hidden="true"><Layers size={16} /></span>
-              <div className="ws-links-stat-copy">
-                <span>可关联任务（当前查询结果）</span>
-                <strong>{picker.tasks.length}</strong>
-              </div>
-            </div>
+            <DataCard
+              label="已关联任务"
+              tone={linkLoadFailed ? "warning" : "accent"}
+              loading={status === "loading" && links.length === 0}
+              value={linkCountPending ? undefined : linkedStatusCounts.all}
+              description={
+                linkLoadFailed
+                  ? "读取失败：数量未知，请先重试"
+                  : status === "loading" && links.length === 0
+                    ? "正在读取已关联任务…"
+                    : `待办 ${linkedStatusCounts.pending} · 已完成 ${linkedStatusCounts.completed}（状态由任务系统维护）`
+              }
+              testId="links-stat-linked"
+            />
+            <DataCard
+              label="可关联任务"
+              value={picker.error ? undefined : picker.tasks.length}
+              loading={picker.loading && picker.tasks.length === 0}
+              description={
+                picker.error
+                  ? "查询失败：数量未知"
+                  : picker.loading
+                    ? picker.tasks.length > 0
+                      ? "正在更新，显示上次查询结果"
+                      : "正在查询当前筛选结果…"
+                    : "当前搜索 / 状态筛选结果，已排除已关联任务"
+              }
+              testId="links-stat-available"
+            />
           </div>
+
+          {pendingLink && (
+            <p className="ws-links-feedback" role="status" aria-live="polite">
+              <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+              {pendingLink.action === "add"
+                ? `正在关联「${pendingLink.title}」…`
+                : `正在解除关联「${pendingLink.title}」…`}
+            </p>
+          )}
 
           <div className="ws-links-grid">
           <section className="ws-card ws-task-card" aria-label="已关联任务">
@@ -103,7 +162,9 @@ export default function ProjectTaskLinksPanel({
                 <span className="ws-meta">
                   {linkLoadFailed
                     ? "已关联任务读取失败"
-                    : `已关联 ${links.length} 项：待办 ${linkedStatusCounts.pending} / 已完成 ${linkedStatusCounts.completed}`}
+                    : status === "loading" && links.length === 0
+                      ? "正在读取已关联任务…"
+                      : `已关联 ${links.length} 项：待办 ${linkedStatusCounts.pending} / 已完成 ${linkedStatusCounts.completed}`}
                 </span>
               </div>
               <div className="ws-task-toolbar">
@@ -119,7 +180,7 @@ export default function ProjectTaskLinksPanel({
                     >
                       {status === "all" ? "全部" : status === "pending" ? "待办" : "已完成"}
                       <span>
-                        {linkLoadFailed
+                        {linkCountPending
                           ? "—"
                           : status === "all"
                             ? linkedStatusCounts.all
@@ -138,54 +199,58 @@ export default function ProjectTaskLinksPanel({
               </div>
             </header>
             <div className="ws-task-table" role="list">
-              <div className="ws-task-table-head" aria-hidden="true">
-                <span>任务名称</span>
-                <span>优先级</span>
-                <span>状态</span>
-                <span>截止 / 更新</span>
-                <span>操作</span>
-              </div>
-              {filteredLinkedTasks.map((link: WorkspaceTaskLink) => (
-                <div key={link.taskId} className="ws-task-table-row" role="listitem">
-                  <span className="ws-task-name" title={link.title}>
-                    <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
-                    <span>{link.title}</span>
-                  </span>
-                  <span>
-                    <span className="ws-task-priority" data-level={link.priority}>
-                      {taskPriorityLabel(link.priority)}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="ws-task-status" data-status={link.status}>
-                      {link.status === "completed" ? "已完成" : link.status === "pending" ? "待办" : link.status}
-                    </span>
-                  </span>
-                  <span className="ws-task-date">
-                    {link.dueAt ? `截止 ${formatTaskDay(link.dueAt)}` : `更新 ${formatTaskDay(link.createdAt)}`}
-                  </span>
-                  <span>
-                    <button
-                      type="button"
-                      className="ws-btn ws-task-action"
-                      onClick={() => void onRemoveLink(link.taskId)}
-                      disabled={archived}
-                      data-tip={archived ? "项目已归档，恢复后可解除关联" : undefined}
-                    >
-                      <Link2 size={12} /> 解除关联
-                    </button>
-                  </span>
+              {filteredLinkedTasks.length > 0 && (
+                <div className="ws-task-table-head" aria-hidden="true">
+                  <span>任务名称</span>
+                  <span>优先级</span>
+                  <span>状态</span>
+                  <span>截止 / 更新</span>
+                  <span>操作</span>
                 </div>
-              ))}
+              )}
+              {filteredLinkedTasks.map((link: WorkspaceTaskLink) => {
+                const removing = pendingLink?.taskId === link.taskId && pendingLink.action === "remove";
+                return (
+                  <div key={link.taskId} className="ws-task-table-row" role="listitem" aria-busy={removing || undefined}>
+                    <span className="ws-task-name" title={link.title}>
+                      <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
+                      <span>{link.title}</span>
+                    </span>
+                    <span>
+                      <span className="ws-task-priority" data-level={link.priority}>
+                        {taskPriorityLabel(link.priority)}
+                      </span>
+                    </span>
+                    <span>
+                      <span className="ws-task-status" data-status={link.status}>
+                        {link.status === "completed" ? "已完成" : link.status === "pending" ? "待办" : link.status}
+                      </span>
+                    </span>
+                    <span className="ws-task-date">
+                      {link.dueAt ? `截止 ${formatTaskDay(link.dueAt)}` : `更新 ${formatTaskDay(link.createdAt)}`}
+                    </span>
+                    <span>
+                      <button
+                        type="button"
+                        className="ws-btn ws-task-action"
+                        onClick={() =>
+                          void runLinkAction(link.taskId, "remove", link.title, () => onRemoveLink(link.taskId))
+                        }
+                        disabled={archived || removing || (pendingLink !== null && !removing)}
+                        data-tip={archived ? "项目已归档，恢复后可解除关联" : "只解除关联，不会删除原任务"}
+                      >
+                        <Link2 size={12} /> {removing ? "解除中…" : "解除关联"}
+                      </button>
+                    </span>
+                  </div>
+                );
+              })}
               {status === "loading" && links.length === 0 && (
-                <div className="ws-empty">
-                  <Loader2 size={12} className="ws-spin" /> 正在加载已关联任务…
-                </div>
+                <WorkspaceState kind="loading" density="inline" title="正在加载已关联任务…" />
               )}
               {linkLoadFailed && (
                 <WorkspaceState
                   kind="error"
-                  density="inline"
                   title="已关联任务读取失败"
                   hint={error ?? "未能读取任务关联数据，请重试。"}
                   action={
@@ -199,12 +264,35 @@ export default function ProjectTaskLinksPanel({
                 />
               )}
               {!linkLoadFailed && status !== "loading" && links.length === 0 && (
-                <div className="ws-empty">
-                  还没有关联任务。可在下方「可关联任务」中搜索并建立关联；原任务不会被复制或移动。
-                </div>
+                <EmptyState
+                  size="sm"
+                  framed
+                  title="还没有关联任务"
+                  hint="关联后可以在这里统一查看任务状态；关联不会复制或移动原任务，任务仍由任务系统统一管理。"
+                  action={
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      onClick={() => pickerSearchRef.current?.focus()}
+                    >
+                      去选择任务
+                    </button>
+                  }
+                  testId="workspace-links-empty"
+                />
               )}
               {!linkLoadFailed && links.length > 0 && filteredLinkedTasks.length === 0 && (
-                <div className="ws-empty">没有符合当前搜索 / 状态筛选的已关联任务。</div>
+                <WorkspaceState
+                  kind="no-results"
+                  title="没有符合当前筛选的已关联任务"
+                  hint="调整搜索关键词或状态筛选后再试。"
+                  action={
+                    <button type="button" className="ws-btn" onClick={clearLinkedFilters}>
+                      清除筛选
+                    </button>
+                  }
+                  testId="workspace-links-no-results"
+                />
               )}
             </div>
           </section>
@@ -236,6 +324,7 @@ export default function ProjectTaskLinksPanel({
                   ))}
                 </div>
                 <input
+                  ref={pickerSearchRef}
                   className="ws-input ws-task-search"
                   placeholder="搜索可关联任务（标题）"
                   aria-label="搜索可关联任务"
@@ -245,20 +334,51 @@ export default function ProjectTaskLinksPanel({
               </div>
             </header>
             <div className="ws-task-table" role="list">
-              <div className="ws-task-table-head" aria-hidden="true">
-                <span>任务名称</span>
-                <span>优先级</span>
-                <span>状态</span>
-                <span>截止 / 更新</span>
-                <span>操作</span>
-              </div>
-              {picker.loading && (
-                <div className="ws-empty"><Loader2 size={12} className="ws-spin" /> 正在查询任务…</div>
+              {picker.tasks.length > 0 && (
+                <div className="ws-task-table-head" aria-hidden="true">
+                  <span>任务名称</span>
+                  <span>优先级</span>
+                  <span>状态</span>
+                  <span>截止 / 更新</span>
+                  <span>操作</span>
+                </div>
               )}
-              {picker.error && <div className="ws-notice" data-tone="error">查询任务失败：{picker.error}</div>}
-              {!picker.loading &&
-                picker.tasks.map((t) => (
-                  <div key={t.id} className="ws-task-table-row" role="listitem">
+              {picker.loading && picker.tasks.length === 0 && (
+                <WorkspaceState kind="loading" density="inline" title="正在查询任务…" />
+              )}
+              {picker.loading && picker.tasks.length > 0 && (
+                <WorkspaceState kind="refreshing" density="inline" title="正在更新查询结果…" />
+              )}
+              {picker.error && picker.tasks.length === 0 && (
+                <WorkspaceState
+                  kind="error"
+                  title="查询任务失败"
+                  hint={picker.error}
+                  action={
+                    <button type="button" className="ws-btn" onClick={picker.reload}>
+                      重新查询
+                    </button>
+                  }
+                  testId="workspace-picker-error"
+                />
+              )}
+              {picker.error && picker.tasks.length > 0 && (
+                <WorkspaceState
+                  kind="stale-error"
+                  density="inline"
+                  title="更新失败，正在显示上次查询结果"
+                  hint={picker.error}
+                  action={
+                    <button type="button" className="ws-btn" onClick={picker.reload}>
+                      重新查询
+                    </button>
+                  }
+                />
+              )}
+              {picker.tasks.map((t) => {
+                const adding = pendingLink?.taskId === t.id && pendingLink.action === "add";
+                return (
+                  <div key={t.id} className="ws-task-table-row" role="listitem" aria-busy={adding || undefined}>
                     <span className="ws-task-name" title={t.title}>
                       <span className="ws-task-name-icon" aria-hidden="true"><Link2 size={13} /></span>
                       <span>{t.title}</span>
@@ -277,17 +397,46 @@ export default function ProjectTaskLinksPanel({
                       {t.due_at ? `截止 ${formatTaskDay(t.due_at)}` : `更新 ${formatTaskDay(t.updated_at)}`}
                     </span>
                     <span>
-                      <button type="button" className="ws-btn ws-task-action" onClick={() => void onAddLink(t.id)}
-                        disabled={archived}
-                        data-tip={archived ? "项目已归档，恢复后可关联任务" : undefined}
+                      <button
+                        type="button"
+                        className="ws-btn ws-task-action"
+                        onClick={() => void runLinkAction(t.id, "add", t.title, () => onAddLink(t.id))}
+                        disabled={archived || adding || (pendingLink !== null && !adding)}
+                        data-tip={archived ? "项目已归档，恢复后可关联任务" : "只建立关联，不复制原任务"}
                       >
-                        <Plus size={12} /> 关联
+                        <Plus size={12} /> {adding ? "关联中…" : "关联"}
                       </button>
                     </span>
                   </div>
-                ))}
+                );
+              })}
               {!picker.loading && !picker.error && picker.tasks.length === 0 && (
-                <div className="ws-empty">没有匹配的可关联任务（已排除已关联项）。</div>
+                picker.query.trim() || picker.status !== "all" ? (
+                  <WorkspaceState
+                    kind="no-results"
+                    title="没有符合当前搜索 / 筛选的可关联任务"
+                    hint="调整关键词或状态筛选后再试；已关联的任务不会重复出现。"
+                    action={
+                      <button type="button" className="ws-btn" onClick={clearPickerFilters}>
+                        清除筛选
+                      </button>
+                    }
+                    testId="workspace-picker-no-results"
+                  />
+                ) : (
+                  <EmptyState
+                    size="sm"
+                    framed
+                    title="没有可关联的任务"
+                    hint="当前任务系统里还没有可关联的任务。请先到任务页创建任务；已关联的任务不会重复出现在这里。"
+                    action={
+                      <button type="button" className="ws-btn" onClick={picker.reload}>
+                        <RefreshCw size={11} aria-hidden="true" /> 重新查询
+                      </button>
+                    }
+                    testId="workspace-picker-empty"
+                  />
+                )
               )}
             </div>
             <div className="ws-task-footer">

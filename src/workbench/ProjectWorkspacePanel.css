@@ -322,54 +322,6 @@
   white-space: nowrap;
 }
 
-.ws-links-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.ws-links-section + .ws-links-section {
-  padding-top: var(--space-2-5);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.ws-link-row {
-  min-width: 0;
-}
-
-/* 任务关联：已关联 / 可关联并排，避免一长条卡片把可关联列表推到首屏之外。 */
-.ws-links-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--space-3);
-  align-items: start;
-}
-
-.ws-links-grid .ws-links-section {
-  min-height: 180px;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface-secondary);
-}
-
-.ws-links-grid .ws-links-section .ws-list {
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.ws-links-grid .ws-links-section + .ws-links-section {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border-default);
-}
-
-@media (max-width: 1100px) {
-  .ws-links-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* 该段已迁出：见 ProjectSettingsPanel.css */
 /* ── 事项 / 任务关联：与开发概览共用卡片语言（2026-11-24）──────────── */
 .ws-items-card,
