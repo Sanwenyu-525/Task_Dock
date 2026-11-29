@@ -59,6 +59,8 @@ export const messages = {
   "fw.queue.purge": "永久删除回收站文件",
   "fw.queue.empty": "清空回收站",
   "fw.queue.progress": "{completed}/{total}",
+  "fw.queue.toastDone": "{name}完成：{completed}/{total}",
+  "fw.queue.toastCancelled": "{name}已取消",
   "fw.queue.bytes": "{done} / {total}（{percent}%）",
   "fw.queue.speed": "速度 {speed}",
   "fw.queue.eta": "约剩 {duration}",

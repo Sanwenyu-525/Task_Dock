@@ -57,6 +57,8 @@ export const messages = {
   "fw.queue.purge": "Delete Recycle Bin items permanently",
   "fw.queue.empty": "Empty Recycle Bin",
   "fw.queue.progress": "{completed}/{total}",
+  "fw.queue.toastDone": "{name} finished: {completed}/{total}",
+  "fw.queue.toastCancelled": "{name} cancelled",
   "fw.queue.bytes": "{done} / {total} ({percent}%)",
   "fw.queue.speed": "Speed {speed}",
   "fw.queue.eta": "~{duration} left",
