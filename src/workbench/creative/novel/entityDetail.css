@@ -1,0 +1,291 @@
+/*! 小说工作空间 · 世界观条目详情共享骨架（2026-11-29）。
+ *
+ * 范围：地点 / 势力 / 物品 / 能力 / 历史事件五类只读详情共用的两栏骨架、
+ * 头部、卡片、字段表与章节行。类型专属区块仍由各 *DetailView 自带 CSS。
+ *
+ * 约束：
+ * - 只用 Design System v1.0 语义 Token，不硬编码颜色 / 圆角 / 阴影；
+ * - 间距 / 字号 / 圆角只用 Token，固定几何量写成局部自定义属性（styles:guard 口径）；
+ * - 响应式只查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点；
+ * - 不引入新的全局组件类，前缀 novel-entity-* 仅供 novel 目录内部复用。
+ */
+
+/* ── 两栏骨架：主栏详情 + 右栏附属（窄容器右栏落到主栏下方） ─────────── */
+
+.novel-entity-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-entity-main,
+.novel-entity-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* ── 卡片 ─────────────────────────────────────────────────────────── */
+
+.novel-entity-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
+}
+
+.novel-entity-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.novel-entity-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+/* 卡头右侧口径说明（同类范围 / 章数 / 匹配规则）。 */
+.novel-entity-hint {
+  flex: 0 0 auto;
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* ── 头部：类型图标 + 名称/类型 + 元信息 + 编辑 ────────────────────── */
+
+.novel-entity-head {
+  flex-direction: row;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 复用 novel.css 的按 kind 色板；这里只覆盖尺寸与描边，不另建色板。 */
+.novel-entity-head .novel-entity-cover.novel-row-kind-icon {
+  --entity-cover: calc(var(--space-6) * 3);
+  width: var(--entity-cover);
+  height: var(--entity-cover);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.novel-entity-head-id {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.novel-entity-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-entity-title {
+  min-width: 0;
+  font-size: var(--font-size-section-title);
+  font-weight: 650;
+  line-height: var(--line-height-section-title);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.novel-entity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5) var(--space-3-5);
+  min-width: 0;
+}
+
+.novel-entity-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-11-5);
+  line-height: var(--line-height-caption);
+  color: var(--text-tertiary);
+}
+
+.novel-entity-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.novel-entity-actions .novel-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ── 简介 / 标签 ──────────────────────────────────────────────────── */
+
+.novel-entity-desc {
+  margin: 0;
+  font-size: var(--font-size-12-5);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.novel-entity-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+/* 本地无字段的占位：明确标注「暂未提供」，不渲染假数据。 */
+.novel-entity-placeholder {
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* 无字段区块的虚线占位盒：不放假图、假时间线或假关系图。 */
+.novel-entity-placeholder-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--space-6) * 4);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+/* ── 字段表：字段名 + 取值 ────────────────────────────────────────── */
+
+.novel-entity-fields {
+  display: grid;
+  grid-template-columns: minmax(6em, 0.36fr) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  min-width: 0;
+}
+
+.novel-entity-field {
+  display: contents;
+  min-width: 0;
+}
+
+.novel-entity-field dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-11-5);
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.novel-entity-field dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-12-5);
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* ── 关联关系 / 关联设定计数格（能力、物品共用） ───────────────────── */
+
+.novel-entity-relation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.novel-entity-relation-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.novel-entity-relation-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ── 出场 / 关联章节行 ────────────────────────────────────────────── */
+
+.novel-entity-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-entity-chapter-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.novel-entity-chapter-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-12-5);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.novel-entity-chapter-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ── 窄容器降级：右栏落到主栏下方，关联格单列 ──────────────────────── */
+
+@container ui-page (max-width: 1100px) {
+  .novel-entity-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .novel-entity-relation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

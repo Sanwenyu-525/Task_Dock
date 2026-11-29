@@ -1,4 +1,4 @@
-//! 势力/组织详情只读视图（kind=faction）。
+//! 势力/组织详情只读视图（kind=faction；2026-11-29 复用共享骨架）。
 //!
 //! 由 WorldviewPanel 在「世界观条目 kind=faction 且未进入编辑表单」时分派；
 //! 点编辑交回 WorldviewPanel 切表单，本视图不写表单、不二次反查同一份数据。
@@ -9,43 +9,35 @@
 //!   本视图不消费；人物关系本轮不加载，视图不得据此显示「0 条关系」。
 //! - 可核对派生：成员 = characters[].faction 与条目名 trim 后精确相等（deriveFactionMembers）；
 //!   关联章节数 = countRefChapters(refs)。
-//! - 本地无字段（简称、所属机构、成立时间、重要性、当前状态、核心特征、近期动态、
-//!   势力间关系图、相关地点/事件/规则/物品、组织架构、头像图片）一律「暂未提供」，
-//!   不编造计数、星级、日期、关系节点、图集或跳转链接。
+//! - 本地无字段（简称、所属机构、成立时间、重要性、当前状态、组织目标、核心特征、
+//!   近期动态、势力间关系图、相关地点/事件/规则/物品、组织架构、头像图片）一律
+//!   「暂未提供」，不编造计数、星级、日期、关系节点、图集或跳转链接。
 
 import {
   BookOpen,
   CalendarDays,
   MapPin,
   Package,
-  Pencil,
   Shield,
   Sparkles,
   Users,
 } from "lucide-react";
 import { RefSection } from "./RefSection";
-import { ArchivedBanner } from "./shared";
 import { WORLDVIEW_KIND_LABELS, type NovelCharacter } from "./types";
 import {
   countRefChapters,
   deriveFactionMembers,
   type SettingDetailProps,
 } from "./settingDetailProps";
+import {
+  EntityDetailCard,
+  EntityDetailHeader,
+  EntityDetailLayout,
+  EntityField,
+  EntityFieldList,
+  EntityMetaItem,
+} from "./EntityDetailLayout";
 import "./factionDetail.css";
-
-/** 字段表行：取值无字段时统一占位，不渲染假数据。 */
-function FactionField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="novel-faction-field">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-function FactionPlaceholder({ text }: { text: string }) {
-  return <span className="novel-faction-placeholder">{text}</span>;
-}
 
 export function FactionDetailView(props: SettingDetailProps) {
   const {
@@ -66,6 +58,7 @@ export function FactionDetailView(props: SettingDetailProps) {
   const { members, derived } = deriveFactionMembers(entry.name, characters, charactersLoaded);
   const chapterCount = countRefChapters(refs);
   const description = entry.description.trim();
+  const tags = entry.tags.filter((tag) => tag.trim() !== "");
   const kindLabel = WORLDVIEW_KIND_LABELS[entry.kind];
   const displayName = entry.name.trim() || "未命名势力";
 
@@ -90,218 +83,182 @@ export function FactionDetailView(props: SettingDetailProps) {
   }
 
   return (
-    <div className="novel-faction-layout">
-      <div className="novel-faction-main">
-        {archived && <ArchivedBanner />}
+    <EntityDetailLayout
+      main={
+        <>
+          <EntityDetailHeader
+            kind={entry.kind}
+            icon={<Shield size={30} />}
+            name={displayName}
+            kindLabel={kindLabel}
+            archived={archived}
+            editLabel="编辑势力/组织条目"
+            onEdit={onEdit}
+            meta={
+              <>
+                <EntityMetaItem icon={<Shield size={12} aria-hidden="true" />}>
+                  类型：{kindLabel}
+                </EntityMetaItem>
+                <EntityMetaItem icon={<Users size={12} aria-hidden="true" />}>
+                  核心成员：{memberCountText() ?? "暂未提供"}
+                </EntityMetaItem>
+                <EntityMetaItem icon={<BookOpen size={12} aria-hidden="true" />}>
+                  所属机构：<span className="novel-entity-placeholder">暂未提供</span>
+                </EntityMetaItem>
+              </>
+            }
+          />
 
-        {/* ── 详情头部：封面占位 + 名称/类型 + 元信息 + 简介 + 标签 ── */}
-        <header className="novel-faction-card novel-faction-head">
-          <span className="novel-faction-cover" aria-hidden="true">
-            <Shield size={30} />
-          </span>
-          <div className="novel-faction-head-id">
-            <div className="novel-faction-title-row">
-              <strong className="novel-faction-title">{displayName}</strong>
-              <span className="novel-chip">{kindLabel}</span>
-            </div>
-            <div className="novel-faction-meta">
-              <span className="novel-faction-meta-item">
-                <Shield size={12} aria-hidden="true" />
-                类型：{kindLabel}
-              </span>
-              <span className="novel-faction-meta-item">
-                <Users size={12} aria-hidden="true" />
-                核心成员：{memberCountText() ?? "暂未提供"}
-              </span>
-              <span className="novel-faction-meta-item">
-                <BookOpen size={12} aria-hidden="true" />
-                所属机构：<FactionPlaceholder text="暂未提供" />
-              </span>
-            </div>
+          {/* ── 简介 + 标签：描述只在这里出现一次 ── */}
+          <EntityDetailCard title="组织简介" ariaLabel="组织简介">
             {description ? (
-              <p className="novel-faction-desc">{description}</p>
+              <p className="novel-entity-desc">{description}</p>
             ) : (
-              <p className="novel-faction-placeholder">暂未提供简介</p>
+              <p className="novel-entity-placeholder">暂未提供简介</p>
             )}
-            <div className="novel-faction-tags">
-              {entry.tags.length > 0 ? (
-                entry.tags.map((tag) => (
+            <div className="novel-entity-tags">
+              {tags.length > 0 ? (
+                tags.map((tag) => (
                   <span key={tag} className="novel-chip novel-chip-sm">
                     {tag}
                   </span>
                 ))
               ) : (
-                <span className="novel-faction-placeholder">暂未设置标签</span>
+                <span className="novel-entity-placeholder">暂未设置标签</span>
               )}
             </div>
-          </div>
-          <div className="novel-faction-actions">
-            <button
-              type="button"
-              className="novel-btn-ghost"
-              disabled={archived}
-              aria-label="编辑势力/组织条目"
-              aria-disabled={archived}
-              onClick={onEdit}
-            >
-              <Pencil size={13} aria-hidden="true" />
-              编辑
-            </button>
-          </div>
-        </header>
+          </EntityDetailCard>
 
-        {/* ── 基础信息 dl：本地无字段的行统一占位 ── */}
-        <section className="novel-faction-card" aria-label="基础信息">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">基础信息</h3>
-          </header>
-          <dl className="novel-faction-fields">
-            <FactionField label="正式名称">{displayName}</FactionField>
-            <FactionField label="简称">
-              <FactionPlaceholder text="暂未提供" />
-            </FactionField>
-            <FactionField label="类型">{kindLabel}</FactionField>
-            <FactionField label="所属机构">
-              <FactionPlaceholder text="暂未提供" />
-            </FactionField>
-            <FactionField label="成立时间">
-              <FactionPlaceholder text="暂未提供" />
-            </FactionField>
-            <FactionField label="重要性">
-              <FactionPlaceholder text="暂未提供" />
-            </FactionField>
-            <FactionField label="当前状态">
-              <FactionPlaceholder text="暂未提供" />
-            </FactionField>
-          </dl>
-        </section>
+          {/* ── 基础信息：真实字段 + 类型专属的组织目标占位 ── */}
+          <EntityDetailCard title="基础信息" ariaLabel="基础信息">
+            <EntityFieldList>
+              <EntityField label="正式名称">{displayName}</EntityField>
+              <EntityField label="简称" placeholder />
+              <EntityField label="类型">{kindLabel}</EntityField>
+              <EntityField label="所属机构" placeholder />
+              <EntityField label="成立时间" placeholder />
+              <EntityField label="重要性" placeholder />
+              <EntityField label="当前状态" placeholder />
+              <EntityField label="组织目标" placeholder />
+            </EntityFieldList>
+          </EntityDetailCard>
 
-        {/* ── 组织简介 + 核心特征 ── */}
-        <section className="novel-faction-card" aria-label="组织简介">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">组织简介</h3>
-          </header>
-          {description ? (
-            <p className="novel-faction-desc">{description}</p>
-          ) : (
-            <p className="novel-faction-placeholder">暂未提供简介</p>
-          )}
-          <div className="novel-faction-sub">
-            <h4 className="novel-faction-sub-title">核心特征</h4>
-            <p className="novel-faction-placeholder">暂未提供核心特征</p>
-          </div>
-        </section>
+          {/* ── 核心特征：无字段 ── */}
+          <EntityDetailCard title="核心特征" ariaLabel="核心特征">
+            <p className="novel-entity-placeholder">暂未提供核心特征</p>
+          </EntityDetailCard>
 
-        {/* ── 成员（主要角色）：按人物档案『所属组织』精确匹配派生 ── */}
-        <section className="novel-faction-card" aria-label="成员（主要角色）">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">成员（主要角色）</h3>
-            <span className="novel-faction-hint">按人物档案「所属组织」精确匹配</span>
-          </header>
-          {!derived ? (
-            <p className="novel-faction-placeholder">人物档案未加载/读取失败，成员暂未提供</p>
-          ) : members.length === 0 ? (
-            <p className="novel-faction-placeholder">按人物档案「所属组织」精确匹配，暂无成员记录</p>
-          ) : (
-            <div className="novel-faction-members">
-              {members.map((member) => (
-                <MemberCard key={member.id} member={member} />
-              ))}
-            </div>
-          )}
-        </section>
+          {/* ── 成员（主要角色）：按人物档案『所属组织』精确匹配派生 ── */}
+          <EntityDetailCard
+            title="成员（主要角色）"
+            ariaLabel="成员（主要角色）"
+            hint="按人物档案「所属组织」精确匹配"
+          >
+            {!derived ? (
+              <p className="novel-entity-placeholder">
+                人物档案未加载/读取失败，成员暂未提供
+              </p>
+            ) : members.length === 0 ? (
+              <p className="novel-entity-placeholder">
+                按人物档案「所属组织」精确匹配，暂无成员记录
+              </p>
+            ) : (
+              <div className="novel-faction-members">
+                {members.map((member) => (
+                  <MemberCard key={member.id} member={member} />
+                ))}
+              </div>
+            )}
+          </EntityDetailCard>
 
-        {/* ── 近期动态：本地无时间/动态表，整块占位 ── */}
-        <section className="novel-faction-card" aria-label="近期动态">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">近期动态</h3>
-          </header>
-          <p className="novel-faction-placeholder">暂未提供近期动态记录</p>
-        </section>
+          {/* ── 近期动态：本地无时间/动态表，整块占位 ── */}
+          <EntityDetailCard title="近期动态" ariaLabel="近期动态">
+            <p className="novel-entity-placeholder">暂未提供近期动态记录</p>
+          </EntityDetailCard>
 
-        {/* ── 章节引用：共享 RefSection，回灌 refs 保证其它区块同步 ── */}
-        <RefSection
-          projectId={projectId}
-          entityType="worldview"
-          entityId={entry.id}
-          disabled={archived}
-          onNotice={onNotice}
-          title="关联章节"
-          onRefsChange={onRefsChange}
-        />
-      </div>
+          {/* ── 章节引用：共享 RefSection，回灌 refs 保证其它区块同步 ── */}
+          <RefSection
+            projectId={projectId}
+            entityType="worldview"
+            entityId={entry.id}
+            disabled={archived}
+            onNotice={onNotice}
+            title="关联章节"
+            onRefsChange={onRefsChange}
+          />
+        </>
+      }
+      rail={
+        <>
+          {/* ── 组织关系图：本地无势力间关系字段，不渲染假节点 ── */}
+          <EntityDetailCard title="组织关系图" ariaLabel="组织关系图">
+            <p className="novel-entity-placeholder">
+              暂未提供组织关系数据（本地未接入势力间关系字段）
+            </p>
+          </EntityDetailCard>
 
-      <aside className="novel-faction-rail">
-        {/* ── 组织关系图：本地无势力间关系字段，不渲染假节点 ── */}
-        <section className="novel-faction-card" aria-label="组织关系图">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">组织关系图</h3>
-          </header>
-          <p className="novel-faction-placeholder">暂未提供组织关系数据（本地未接入势力间关系字段）</p>
-        </section>
-
-        {/* ── 关联内容计数：只有相关人物与关联章节来自可核对派生 ── */}
-        <section className="novel-faction-card" aria-label="关联内容">
-          <header className="novel-faction-card-head">
-            <h3 className="novel-faction-card-title">关联内容</h3>
-          </header>
-          <div className="novel-faction-count-grid">
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <Users size={14} />
-              </span>
-              <span className="novel-faction-count-label">相关人物</span>
-              <span className="novel-faction-count-value">
-                {memberCountText() ?? <FactionPlaceholder text="暂未提供" />}
-              </span>
+          {/* ── 关联内容计数：只有相关人物与关联章节来自可核对派生 ── */}
+          <EntityDetailCard title="关联内容" ariaLabel="关联内容">
+            <div className="novel-faction-count-grid">
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <Users size={14} />
+                </span>
+                <span className="novel-faction-count-label">相关人物</span>
+                <span className="novel-faction-count-value">
+                  {memberCountText() ?? (
+                    <span className="novel-entity-placeholder">暂未提供</span>
+                  )}
+                </span>
+              </div>
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <MapPin size={14} />
+                </span>
+                <span className="novel-faction-count-label">相关地点</span>
+                <span className="novel-faction-count-value">
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </span>
+              </div>
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <CalendarDays size={14} />
+                </span>
+                <span className="novel-faction-count-label">相关事件</span>
+                <span className="novel-faction-count-value">
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </span>
+              </div>
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <Sparkles size={14} />
+                </span>
+                <span className="novel-faction-count-label">相关规则</span>
+                <span className="novel-faction-count-value">
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </span>
+              </div>
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <Package size={14} />
+                </span>
+                <span className="novel-faction-count-label">相关物品 / 资源</span>
+                <span className="novel-faction-count-value">
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </span>
+              </div>
+              <div className="novel-faction-count-row">
+                <span className="novel-faction-count-icon" aria-hidden="true">
+                  <BookOpen size={14} />
+                </span>
+                <span className="novel-faction-count-label">关联章节</span>
+                <span className="novel-faction-count-value">{chapterCount} 章</span>
+              </div>
             </div>
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <MapPin size={14} />
-              </span>
-              <span className="novel-faction-count-label">相关地点</span>
-              <span className="novel-faction-count-value">
-                <FactionPlaceholder text="暂未提供" />
-              </span>
-            </div>
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <CalendarDays size={14} />
-              </span>
-              <span className="novel-faction-count-label">相关事件</span>
-              <span className="novel-faction-count-value">
-                <FactionPlaceholder text="暂未提供" />
-              </span>
-            </div>
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <Sparkles size={14} />
-              </span>
-              <span className="novel-faction-count-label">相关规则</span>
-              <span className="novel-faction-count-value">
-                <FactionPlaceholder text="暂未提供" />
-              </span>
-            </div>
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <Package size={14} />
-              </span>
-              <span className="novel-faction-count-label">相关物品 / 资源</span>
-              <span className="novel-faction-count-value">
-                <FactionPlaceholder text="暂未提供" />
-              </span>
-            </div>
-            <div className="novel-faction-count-row">
-              <span className="novel-faction-count-icon" aria-hidden="true">
-                <BookOpen size={14} />
-              </span>
-              <span className="novel-faction-count-label">关联章节</span>
-              <span className="novel-faction-count-value">{chapterCount} 章</span>
-            </div>
-          </div>
-        </section>
-      </aside>
-    </div>
+          </EntityDetailCard>
+        </>
+      }
+    />
   );
 }
 

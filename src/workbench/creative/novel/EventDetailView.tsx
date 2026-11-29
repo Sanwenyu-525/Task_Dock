@@ -1,4 +1,4 @@
-//! 历史事件条目 · 只读详情视图（原型校准，2026-11-27）。
+//! 历史事件条目 · 只读详情视图（原型校准，2026-11-27；2026-11-29 复用共享骨架）。
 //!
 //! ## 归属
 //! 本视图只在「世界观条目 kind=event 且处于只读详情态」时由 WorldviewPanel 渲染；
@@ -17,8 +17,8 @@
 //!   - 「出场记录」= `orderedChapterList(refs)` 的章节行；章数用 `countRefChapters(refs)`，
 //!     同一章多条引用只算一章；refs 为空时不显示「0 章」。
 //!   - 「类型徽章」= `entry.kind` 的中文标签。
-//! - 本地无字段（事件类型、持续时间、发生地点、当前状态、重要程度星级、核心意点、
-//!   事件经过阶段时间线、人物/组织/地点/前后事件关联、正面/负面/长期影响）：
+//! - 本地无字段（事件类型、持续时间、发生地点、参与方、当前状态、重要程度星级、
+//!   核心意点、事件经过阶段时间线、人物/组织/地点/前后事件关联、正面/负面/长期影响）：
 //!   统一「暂未提供」或整块说明，不编造计数、星级、日期区间、图片或链接。
 
 import { CalendarDays } from "lucide-react";
@@ -30,6 +30,15 @@ import {
   type SettingDetailProps,
 } from "./settingDetailProps";
 import { WORLDVIEW_KIND_LABELS } from "./types";
+import {
+  EntityChapterList,
+  EntityDetailCard,
+  EntityDetailHeader,
+  EntityDetailLayout,
+  EntityField,
+  EntityFieldList,
+  EntityMetaItem,
+} from "./EntityDetailLayout";
 import "./eventDetail.css";
 
 /** 事件影响三类：本地无影响记录字段，三行统一占位。 */
@@ -55,192 +64,143 @@ export function EventDetailView(props: SettingDetailProps) {
   const rangeLabel = range.kind === "none" ? null : range.label;
 
   return (
-    <div className="novel-event-layout">
-      <div className="novel-event-main">
-        {/* ── 头部：封面占位 + 名称 + 徽章 + 动作 ── */}
-        <header className="novel-event-card novel-event-head">
-          <span className="novel-event-cover" aria-hidden="true">
-            <CalendarDays size={26} />
-          </span>
-          <div className="novel-event-head-id">
-            <div className="novel-event-title-row">
-              <strong className="novel-event-title">{name}</strong>
-              <span className="novel-chip">{kindLabel}</span>
-            </div>
-            <div className="novel-event-meta">
-              <span className="novel-event-meta-item">
-                章节呈现范围：
-                {rangeLabel ?? <span className="novel-event-placeholder">暂未提供</span>}
-              </span>
-              <span className="novel-event-meta-item">
-                持续时间：<span className="novel-event-placeholder">暂未提供</span>
-              </span>
-              <span className="novel-event-meta-item">
-                重要程度：<span className="novel-event-placeholder">暂未提供</span>
-              </span>
-            </div>
-          </div>
-          <div className="novel-event-actions">
-            <button
-              type="button"
-              className="novel-btn-ghost"
-              aria-label="编辑事件条目"
-              disabled={archived}
-              data-tip={archived ? "项目已归档，事件只读" : undefined}
-              onClick={() => {
-                if (!archived) onEdit();
-              }}
-            >
-              编辑
-            </button>
-            {archived && <span className="novel-event-placeholder">项目已归档，当前为只读状态</span>}
-          </div>
-        </header>
+    <EntityDetailLayout
+      main={
+        <>
+          <EntityDetailHeader
+            kind={entry.kind}
+            icon={<CalendarDays size={26} />}
+            name={name}
+            kindLabel={kindLabel}
+            archived={archived}
+            editLabel="编辑事件条目"
+            onEdit={onEdit}
+            meta={
+              <>
+                <EntityMetaItem>
+                  章节呈现范围：
+                  {rangeLabel ?? (
+                    <span className="novel-entity-placeholder">暂未提供</span>
+                  )}
+                </EntityMetaItem>
+                <EntityMetaItem>
+                  持续时间：
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </EntityMetaItem>
+                <EntityMetaItem>
+                  重要程度：
+                  <span className="novel-entity-placeholder">暂未提供</span>
+                </EntityMetaItem>
+              </>
+            }
+          />
 
-        {/* ── 简介段 + 标签 ── */}
-        <section className="novel-event-card" aria-label="事件简介">
-          {description ? (
-            <p className="novel-event-desc">{description}</p>
-          ) : (
-            <p className="novel-event-placeholder">暂未提供简介</p>
-          )}
-          <div className="novel-event-tags">
-            {tags.length > 0 ? (
-              tags.map((tag) => (
-                <span key={tag} className="novel-chip novel-chip-sm">
-                  {tag}
-                </span>
-              ))
+          {/* ── 简介段 + 标签：描述只在这里出现一次 ── */}
+          <EntityDetailCard title="事件简介" ariaLabel="事件简介">
+            {description ? (
+              <p className="novel-entity-desc">{description}</p>
             ) : (
-              <span className="novel-event-placeholder">暂未设置标签</span>
+              <p className="novel-entity-placeholder">暂未提供简介</p>
             )}
-          </div>
-        </section>
+            <div className="novel-entity-tags">
+              {tags.length > 0 ? (
+                tags.map((tag) => (
+                  <span key={tag} className="novel-chip novel-chip-sm">
+                    {tag}
+                  </span>
+                ))
+              ) : (
+                <span className="novel-entity-placeholder">暂未设置标签</span>
+              )}
+            </div>
+          </EntityDetailCard>
 
-        {/* ── 基础信息 dl ── */}
-        <section className="novel-event-card" aria-label="基础信息">
-          <h3 className="novel-event-card-title">基础信息</h3>
-          <dl className="novel-event-fields">
-            <div className="novel-event-field">
-              <dt>事件名称</dt>
-              <dd>{name}</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>事件类型</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>章节呈现范围</dt>
-              <dd>{rangeLabel ?? <span className="novel-event-placeholder">暂未提供</span>}</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>故事发生时间</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>持续时间</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>发生地点</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>当前状态</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-            <div className="novel-event-field">
-              <dt>重要程度</dt>
-              <dd className="novel-event-placeholder">暂未提供</dd>
-            </div>
-          </dl>
-        </section>
+          {/* ── 基础信息：真实派生 + 时间 / 参与方独立占位 ── */}
+          <EntityDetailCard title="基础信息" ariaLabel="基础信息">
+            <EntityFieldList>
+              <EntityField label="事件名称">{name}</EntityField>
+              <EntityField label="事件类型" placeholder />
+              <EntityField label="章节呈现范围" placeholder={!rangeLabel}>
+                {rangeLabel ?? "暂未提供"}
+              </EntityField>
+              <EntityField label="故事发生时间" placeholder />
+              <EntityField label="持续时间" placeholder />
+              <EntityField label="发生地点" placeholder />
+              <EntityField label="参与方" placeholder />
+              <EntityField label="当前状态" placeholder />
+              <EntityField label="重要程度" placeholder />
+            </EntityFieldList>
+          </EntityDetailCard>
 
-        {/* ── 事件概述 + 核心意点 ── */}
-        <section className="novel-event-card" aria-label="事件概述">
-          <h3 className="novel-event-card-title">事件概述</h3>
-          {description ? (
-            <p className="novel-event-desc">{description}</p>
-          ) : (
-            <p className="novel-event-placeholder">暂未提供事件概述</p>
-          )}
-          <div className="novel-event-subhead">核心意点</div>
-          <p className="novel-event-placeholder">暂未提供核心意点（本地未维护该字段）</p>
-        </section>
+          {/* ── 核心意点：本地无字段 ── */}
+          <EntityDetailCard title="核心意点" ariaLabel="核心意点">
+            <p className="novel-entity-placeholder">暂未提供核心意点（本地未维护该字段）</p>
+          </EntityDetailCard>
 
-        {/* ── 事件经过时间线：无阶段记录，不渲染 01–04 假阶段 ── */}
-        <section className="novel-event-card" aria-label="事件时间线（经过）">
-          <h3 className="novel-event-card-title">事件时间线（经过）</h3>
-          <div className="novel-event-timeline-box" role="note">
-            <span className="novel-event-placeholder">
-              暂未提供事件经过阶段；阶段划分与章节对应需在条目详情中记录。
-            </span>
-          </div>
-        </section>
-      </div>
+          {/* ── 事件经过时间线：无阶段记录，不渲染 01–04 假阶段 ── */}
+          <EntityDetailCard title="事件时间线（经过）" ariaLabel="事件时间线（经过）">
+            <div className="novel-entity-placeholder-box" role="note">
+              <span className="novel-entity-placeholder">
+                暂未提供事件经过阶段；阶段划分与章节对应需在条目详情中记录。
+              </span>
+            </div>
+          </EntityDetailCard>
+        </>
+      }
+      rail={
+        <>
+          {/* ── 事件关联图：本地未维护事件–人物/组织/地点/事件关联表 ── */}
+          <EntityDetailCard title="事件关联图" ariaLabel="事件关联图">
+            <p className="novel-entity-placeholder">
+              暂未提供核心人物、组织、地点、相关人物、后续事件与关联事件；本地未保存事件关联表。
+            </p>
+          </EntityDetailCard>
 
-      <aside className="novel-event-rail">
-        {/* ── 事件关联图：本地未维护事件–人物/组织/地点/事件关联表 ── */}
-        <section className="novel-event-card" aria-label="事件关联图">
-          <h3 className="novel-event-card-title">事件关联图</h3>
-          <p className="novel-event-placeholder">
-            暂未提供核心人物、组织、地点、相关人物、后续事件与关联事件；本地未保存事件关联表。
-          </p>
-        </section>
-
-        {/* ── 事件影响：正面 / 负面 / 长期，均无记录字段 ── */}
-        <section className="novel-event-card" aria-label="事件影响">
-          <h3 className="novel-event-card-title">事件影响</h3>
-          <dl className="novel-event-fields">
-            {IMPACT_ROWS.map((row) => (
-              <div key={row.key} className="novel-event-field">
-                <dt>
-                  <span
-                    className="novel-event-impact-dot"
-                    data-impact={row.key}
-                    aria-hidden="true"
-                  />
-                  {row.label}
-                </dt>
-                <dd className="novel-event-placeholder">暂未提供</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        {/* ── 出场记录：refs 按章节去重分组 ── */}
-        <section className="novel-event-card" aria-label="出场记录">
-          <header className="novel-event-card-head">
-            <h3 className="novel-event-card-title">出场记录</h3>
-            {hasRefs && <span className="novel-count">共 {chapterCount} 章</span>}
-          </header>
-          {chapters.length > 0 ? (
-            <ul className="novel-event-chapter-list">
-              {chapters.map((chapter) => (
-                <li key={chapter.key} className="novel-event-chapter-row">
-                  <span className="novel-event-chapter-title">{chapter.label}</span>
-                  {chapter.note ? (
-                    <span className="novel-event-chapter-note">{chapter.note}</span>
-                  ) : null}
-                </li>
+          {/* ── 事件影响：正面 / 负面 / 长期，均无记录字段 ── */}
+          <EntityDetailCard title="事件影响" ariaLabel="事件影响">
+            <EntityFieldList>
+              {IMPACT_ROWS.map((row) => (
+                <EntityField
+                  key={row.key}
+                  label={row.label}
+                  labelIcon={
+                    <span
+                      className="novel-event-impact-dot"
+                      data-impact={row.key}
+                      aria-hidden="true"
+                    />
+                  }
+                  placeholder
+                />
               ))}
-            </ul>
-          ) : (
-            <p className="novel-event-placeholder">暂未提供出场记录</p>
-          )}
-        </section>
+            </EntityFieldList>
+          </EntityDetailCard>
 
-        {/* ── 关联章节：共享 RefSection，同时承担新增关联与解绑 ── */}
-        <RefSection
-          projectId={projectId}
-          entityType="worldview"
-          entityId={entry.id}
-          disabled={archived}
-          onNotice={onNotice}
-          title="关联章节"
-          onRefsChange={onRefsChange}
-        />
-      </aside>
-    </div>
+          {/* ── 出场记录：refs 按章节去重分组 ── */}
+          <EntityDetailCard
+            title="出场记录"
+            ariaLabel="出场记录"
+            hint={hasRefs ? `共 ${chapterCount} 章` : undefined}
+          >
+            {chapters.length > 0 ? (
+              <EntityChapterList chapters={chapters} />
+            ) : (
+              <p className="novel-entity-placeholder">暂未提供出场记录</p>
+            )}
+          </EntityDetailCard>
+
+          {/* ── 关联章节：共享 RefSection，同时承担新增关联与解绑 ── */}
+          <RefSection
+            projectId={projectId}
+            entityType="worldview"
+            entityId={entry.id}
+            disabled={archived}
+            onNotice={onNotice}
+            title="关联章节"
+            onRefsChange={onRefsChange}
+          />
+        </>
+      }
+    />
   );
 }

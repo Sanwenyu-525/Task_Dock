@@ -1,171 +1,18 @@
-/*! 小说工作空间 · 地点详情骨架（视觉校准，2026-11-27）。
+/*! 小说工作空间 · 地点详情专属区块（2026-11-29）。
  *
- * 范围：只承接 WorldviewPanel 在 `locationContext` 地点入口下的三栏骨架
- * （左列表由 novel.css 既有列表类承担；本文件只写中栏详情 + 右栏关联）。
- * 世界观设定语境不挂载 `novel-loc-*` 节点，本文件规则对其零影响。
+ * 布局 / 头部 / 卡片 / 字段表已收口到 `entityDetail.css`（EntityDetailLayout）；
+ * 本文件只保留地点条目独有的「同类地点」列表。
  *
- * 数据口径：可见文本只来自 NovelWorldviewEntry（name/kind/description/tags）与
- * novel_entity_ref_list 关联章节；原型中别名、所属地区、重要性、首次出现、势力/人物/
- * 事件/规则关联、空间关系、图集等本地无字段，统一以「暂未提供」占位，不造数据。
- *
- * 约束：
- * - 只用 Design System v1.0 语义 Token（--color-* / --surface-* / --text-* /
- *   --border-* / --radius-* / --accent-*），不写第二套色板，不硬编码颜色/圆角/阴影；
- * - 前缀 novel-loc-*，不与 novel-wvo-* / novel-* 既有规则冲突；
- * - 响应式查询祖先 `.ui-page-frame`（container-name: ui-page），不写视口断点。
+ * 约束：只用语义 Token，不硬编码颜色 / 圆角 / 间距 / 字号；不写视口断点。
  */
 
-/* ── 三栏骨架：中栏详情 + 右栏关联 ─────────────────────────────────── */
-
-.novel-loc-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(264px, 300px);
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-
-.novel-loc-main,
-.novel-loc-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-/* ── 详情头部：图标 + 名称/类型/章节 + 编辑动作 ────────────────────── */
-
-.novel-loc-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  min-width: 0;
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.novel-loc-head-id {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-.novel-loc-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.novel-loc-title {
-  font-size: 17px;
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.novel-loc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5) var(--space-3-5);
-  min-width: 0;
-}
-
-.novel-loc-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--font-size-11-5);
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.novel-loc-actions {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.novel-loc-actions .novel-btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-/* ── 卡片 ─────────────────────────────────────────────────────────── */
-
-.novel-loc-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2-5);
-  min-width: 0;
-  padding: 13px var(--space-3-5);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--surface-raised) 66%, transparent);
-}
-
-.novel-loc-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  min-width: 0;
-}
-
-.novel-loc-card-title {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.novel-loc-desc {
-  margin: 0;
-  font-size: var(--font-size-12-5);
-  line-height: 1.6;
-  color: var(--text-secondary);
-  overflow-wrap: break-word;
-}
-
-.novel-loc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-/* 本地无字段的占位行：明确标注「暂未提供」，不渲染假数据。 */
-.novel-loc-placeholder {
-  font-size: var(--font-size-11-5);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-}
-
-/* 卡头右侧口径说明（同类条目已加载窗口 / 共 N 条）。 */
-.novel-loc-hint {
-  font-size: var(--font-size-micro);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-/* 同类条目列表：只列真实已加载条目，点击切换详情。 */
 .novel-loc-siblings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -185,42 +32,4 @@
 
 .novel-loc-sibling:hover {
   color: var(--accent);
-}
-
-/* ── 字段表：字段名 + 取值 ─────────────────────────────────────────── */
-
-.novel-loc-fields {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 9px var(--space-3);
-  margin: 0;
-  min-width: 0;
-}
-
-.novel-loc-field {
-  display: contents;
-  min-width: 0;
-}
-
-.novel-loc-field dt {
-  font-size: var(--font-size-11-5);
-  color: var(--text-tertiary);
-  line-height: 1.5;
-}
-
-.novel-loc-field dd {
-  margin: 0;
-  font-size: var(--font-size-12-5);
-  color: var(--text-primary);
-  line-height: 1.5;
-  overflow-wrap: break-word;
-  min-width: 0;
-}
-
-/* ── 窄容器降级：右栏落到中栏下方，单列堆叠 ────────────────────────── */
-
-@container ui-page (max-width: 980px) {
-  .novel-loc-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

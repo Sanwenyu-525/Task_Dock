@@ -3,7 +3,7 @@
  */
 //! 小说世界观模块（B2）前端测试：列表与类型筛选、空状态五态、归档只读、章节引用展示。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { WorldviewPanel } from "./WorldviewPanel";
+import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelCharacter, NovelWorldviewEntry } from "./types";
 
 /** 可控 Promise：用于竞态用例里让旧请求在新请求之后才返回。 */
@@ -141,7 +142,7 @@ const locRef = {
   entityKind: "location",
 };
 
-/** 页面上的「创建类入口」：空态下必须只剩 toolbar 那一个。 */
+/** 页面上的「创建类入口」：空态下只保留一个主创建入口。 */
 function createEntries() {
   return screen.queryAllByRole("button", {
     name: /新建设定|创建第一条设定|新建设定条目/,
@@ -212,7 +213,7 @@ describe("WorldviewPanel", () => {
     expect(await screen.findByDisplayValue("北部强权")).toBeTruthy();
   });
 
-  it("集合为空时只有 toolbar 一个创建入口，右侧不放大卡片", async () => {
+  it("集合为空时只有一处创建入口，右侧给完整创建引导", async () => {
     api.novelWorldviewList.mockResolvedValue(worldviewResult([]));
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
@@ -314,7 +315,7 @@ describe("WorldviewPanel", () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findByText("艾尔王国");
-    expect(screen.getByText("设定详情")).toBeTruthy();
+    expect(screen.getByText("选择一项设定查看详情")).toBeTruthy();
     expect(createEntries()).toHaveLength(1);
   });
 
@@ -489,7 +490,7 @@ describe("WorldviewPanel · 地点语境（locationContext）", () => {
     expect(await screen.findByText("地点简介")).toBeTruthy();
   });
 
-  it("归档地点：不渲染编辑入口，新建地点按钮置灰", async () => {
+  it("归档地点：编辑入口置灰，新建地点按钮置灰", async () => {
     api.novelWorldviewList.mockResolvedValue(worldviewResult([school]));
     render(<WorldviewPanel {...base} archived onNotice={vi.fn()} locationContext />);
 
@@ -497,11 +498,12 @@ describe("WorldviewPanel · 地点语境（locationContext）", () => {
     screen.getByText("江城一中").click();
     await screen.findByText("重点中学，故事主要舞台");
 
-    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
+    // 归档态写入口统一置灰并解释原因；编辑按钮保留可访问名，便于读屏识别只读状态。
+    expect((screen.getByRole("button", { name: "编辑" }) as HTMLButtonElement).disabled).toBe(true);
     expect(
       (screen.getByRole("button", { name: "新建地点" }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    expect(screen.getByText(/项目已归档/)).toBeTruthy();
+    expect(screen.getAllByText(/项目已归档/).length).toBeGreaterThan(0);
   });
 });
 
@@ -553,6 +555,33 @@ describe("WorldviewPanel · kind 入口语境（2026-11-27 新增详情分派）
 
   it("历史事件语境分派并锁定类型", async () => {
     await assertKindContext("event", { ...kingdom, id: "w5", kind: "event" as const, name: "灰烬之战", description: "旧帝国覆灭" }, "新建历史事件");
+  });
+});
+
+describe("WorldviewPanel · 未保存离开保护", () => {
+  it("编辑表单脏时注册模块守卫；放弃后回到只读详情，卸载后注销", async () => {
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} kindContext="faction" />);
+    await screen.findByText("艾尔王国");
+    screen.getByText("艾尔王国").click();
+    await screen.findAllByText("北部强权");
+
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    const nameInput = await screen.findByLabelText("名称");
+    expect(dirtyModuleGuard()).toBeNull();
+
+    fireEvent.change(nameInput, { target: { value: "艾尔王国改" } });
+    const guard = dirtyModuleGuard();
+    expect(guard).not.toBeNull();
+    expect(guard?.label()).toBe("势力/组织条目编辑");
+
+    act(() => guard?.discard());
+    // 放弃修改：恢复已加载条目并退出编辑态，回到只读详情。
+    expect(screen.queryByLabelText("名称")).toBeNull();
+    expect((await screen.findAllByText("北部强权")).length).toBeGreaterThan(0);
+    expect(dirtyModuleGuard()).toBeNull();
+
+    cleanup();
+    expect(activeModuleGuard()).toBeNull();
   });
 });
 

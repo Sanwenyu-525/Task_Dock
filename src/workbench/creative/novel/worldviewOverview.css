@@ -18,11 +18,36 @@
  * 因此这里是一行紧凑指标，不是七张等重大卡：窄容器只换行，不纵向堆叠占高。
  */
 
+/* 页级筛选工具条：标签 + 一行类型统计；作用于左侧列表，不替代左侧下拉的「当前值」职责。 */
+.novel-wvo-filterbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.novel-wvo-filterbar-label {
+  flex: 0 0 auto;
+  font-size: var(--font-size-micro);
+  font-weight: 650;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* 初始未创建：右侧大空间给完整创建引导，不与左侧列表空态重复。 */
+.novel-wvo-empty-create {
+  width: 100%;
+  max-width: var(--layout-card-max);
+  margin: auto;
+}
+
 .novel-wvo-stats {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .novel-wvo-stat {
@@ -99,6 +124,15 @@
   font-size: var(--font-size-10-5);
   line-height: 1.4;
   color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 列表行：长名称 / 长类型标签单行省略，不把侧栏撑出横向滚动。 */
+.novel-worldview-shell .novel-row-name,
+.novel-worldview-shell .novel-row-meta {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

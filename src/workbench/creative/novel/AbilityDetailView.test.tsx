@@ -103,7 +103,7 @@ function makeProps(over: Partial<SettingDetailProps> = {}): SettingDetailProps {
 }
 
 function fieldValue(container: HTMLElement, label: string): string | null {
-  const dts = [...container.querySelectorAll(".novel-ability-field dt")];
+  const dts = [...container.querySelectorAll(".novel-entity-field dt")];
   const dt = dts.find((node) => node.textContent?.trim() === label);
   const dd = dt?.parentElement?.querySelector("dd");
   return dd?.textContent?.trim() ?? null;
@@ -137,7 +137,7 @@ describe("refs 出场口径", () => {
     ];
     const { container } = render(<AbilityDetailView {...makeProps({ refs })} />);
 
-    const rows = container.querySelectorAll(".novel-ability-chapter-list li");
+    const rows = container.querySelectorAll(".novel-entity-chapter-list li");
     expect(rows).toHaveLength(2);
     expect(screen.getByText("共 2 章")).toBeTruthy();
     expect(fieldValue(container, "首次出现")).toBe("正篇 / 新的思路");
@@ -149,7 +149,7 @@ describe("refs 出场口径", () => {
     expect(fieldValue(container, "首次出现")).toBe("暂未提供");
     expect(screen.getByText("暂未提供出场与应用记录")).toBeTruthy();
     // 本视图出场记录卡片在无 refs 时不渲染章数；RefSection 自身的计数属共享组件行为。
-    expect(container.querySelector(".novel-ability-chapter-list")).toBeNull();
+    expect(container.querySelector(".novel-entity-chapter-list")).toBeNull();
   });
 });
 

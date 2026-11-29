@@ -65,7 +65,7 @@ function makeRef(overrides: Partial<NovelEntityRef> = {}): NovelEntityRef {
 
 /** 读取基础信息字段行的取值。 */
 function fieldValue(container: HTMLElement, label: string): string | null {
-  const dt = [...container.querySelectorAll(".novel-event-field dt")].find(
+  const dt = [...container.querySelectorAll(".novel-entity-field dt")].find(
     (node) => node.textContent?.trim() === label,
   );
   const dd = dt?.parentElement?.querySelector("dd");
@@ -226,7 +226,7 @@ describe("EventDetailView", () => {
 
     expect(screen.getByText("暂未提供简介")).toBeTruthy();
     expect(screen.getByText("暂未设置标签")).toBeTruthy();
-    expect(screen.getByText("暂未提供事件概述")).toBeTruthy();
+    expect(screen.getByText("暂未提供核心意点（本地未维护该字段）")).toBeTruthy();
   });
 
   it("共享 RefSection 正常挂载：按 worldview 条目拉取引用并回灌 onRefsChange", async () => {
@@ -245,7 +245,7 @@ describe("EventDetailView", () => {
 
 describe("EventDetailView · 全书顺序口径（P1-A 根因修复）", () => {
   function chapterRows(container: HTMLElement): string[] {
-    return [...container.querySelectorAll(".novel-event-chapter-list li")].map((li) =>
+    return [...container.querySelectorAll(".novel-entity-chapter-list li")].map((li) =>
       li.textContent?.trim() ?? "",
     );
   }

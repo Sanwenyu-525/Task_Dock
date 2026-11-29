@@ -65,7 +65,7 @@ function makeRef(overrides: Partial<NovelEntityRef> = {}): NovelEntityRef {
 
 /** 读取「首次出现」字段行的取值。 */
 function firstValue(container: HTMLElement): string | null {
-  const dt = [...container.querySelectorAll(".novel-item-field dt")].find(
+  const dt = [...container.querySelectorAll(".novel-entity-field dt")].find(
     (node) => node.textContent?.trim() === "首次出现",
   );
   const dd = dt?.parentElement?.querySelector("dd");
@@ -193,7 +193,8 @@ describe("ItemDetailView", () => {
 
     expect(screen.getByText("暂未提供简介")).toBeTruthy();
     expect(screen.getByText("暂未设置标签")).toBeTruthy();
-    expect(screen.getByText("暂未提供描述")).toBeTruthy();
+    expect(screen.getByText("来历")).toBeTruthy();
+    expect(screen.getByText("归属")).toBeTruthy();
   });
 
   it("共享 RefSection 正常挂载：按 worldview 条目拉取引用并回灌 onRefsChange", async () => {
@@ -212,7 +213,7 @@ describe("ItemDetailView", () => {
 
 describe("ItemDetailView · 全书顺序口径（P1-A 根因修复）", () => {
   function chapterRows(container: HTMLElement): string[] {
-    return [...container.querySelectorAll(".novel-item-chapter-list li")].map((li) =>
+    return [...container.querySelectorAll(".novel-entity-chapter-list li")].map((li) =>
       li.textContent?.trim() ?? "",
     );
   }
