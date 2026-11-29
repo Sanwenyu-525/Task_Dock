@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { ScenePlanningPanel } from "./ScenePlanningPanel";
+import { activeModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter, NovelWorldviewEntry } from "./types";
 
@@ -93,10 +94,65 @@ afterEach(cleanup);
 describe("ScenePlanningPanel", () => {
   it("零场景章节仍可直接写正文，且派生 effect 不死循环", async () => {
     render(<ScenePlanningPanel {...props()} />);
-    expect(await screen.findByText("本章没有场景规划")).toBeTruthy();
+    const empty = await screen.findByTestId("scene-empty");
+    expect(screen.getByText("还没有任何场景")).toBeTruthy();
+    expect(empty.className).toContain("is-lg");
     expect(screen.getByText(/可以直接写正文/)).toBeTruthy();
     expect(screen.getByText(/切换章节不会改写正文/)).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "场景所属章节" })).toBeTruthy();
+  });
+
+  it("没有章节：EmptyState size=lg，主操作跳转正文创建章节", async () => {
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    const base = props();
+    render(<ScenePlanningPanel {...base} />);
+
+    const empty = await screen.findByTestId("scene-no-chapters");
+    expect(empty.className).toContain("is-lg");
+    expect(screen.getByText("还没有章节可规划")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "前往正文创建章节" }));
+    expect(base.switchModule).toHaveBeenCalledWith("manuscript");
+  });
+
+  it("筛选无结果：回显关键词并可清除搜索", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    fireEvent.change(screen.getByLabelText("搜索章节或场景"), { target: { value: "不存在的关键词" } });
+    expect(await screen.findByText(/没有匹配「不存在的关键词」/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(screen.queryByText(/没有匹配「不存在的关键词」/)).toBeNull();
+    await screen.findAllByText("北门夜战");
+  });
+
+  it("辅助数据失败只降级对应选择器，场景详情仍可用", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelCharacterList.mockRejectedValue(new Error("人物读取失败"));
+    render(<ScenePlanningPanel {...props()} />);
+
+    // 核心快照与场景编辑不受人物组失败影响。
+    await screen.findByRole("heading", { name: "北门夜战" });
+    expect(screen.getByRole("button", { name: "保存场景" })).toBeTruthy();
+    expect(screen.getByText("人物选择暂不可用")).toBeTruthy();
+    expect(screen.getByText(/部分辅助数据/)).toBeTruthy();
+    expect(screen.getByText(/人物读取失败/)).toBeTruthy();
+  });
+
+  it("编辑场景字段后注册未保存守卫，卸载即注销", async () => {
+    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    const { unmount } = render(<ScenePlanningPanel {...props()} />);
+    await screen.findAllByText("北门夜战");
+
+    expect(activeModuleGuard()?.isDirty()).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(/场景标题/), { target: { value: "北门夜战（改）" } });
+    await waitFor(() => expect(activeModuleGuard()?.isDirty()).toBe(true));
+
+    unmount();
+    expect(activeModuleGuard()).toBeNull();
   });
 
   it("新建场景进入计划字段，停止创建后回到列表", async () => {
