@@ -15,6 +15,7 @@
 | Rust 单元 | `src-tauri/src/fsops/mod.rs`（`#[cfg(test)]`） | `write` 文件名清洗、冲突跳过/重命名/覆盖、目标禁止目录 |
 | 前端纯函数 | `src/lib/crossTab/*.test.ts` | 动作可见性/可执行性、上下文目标解析、事件总线循环与退订、面板模式阈值、目标校验 |
 | 前端初始化并发 | `src/lib/crossTab/initialize.test.ts` | label 未就绪的窗口过滤、事件优先于初始快照、释放后不写入、重新装配不受旧请求影响 |
+| 工作篮恢复与批次并发 | `src/store/useTransferStore.test.ts` | 完整正文获取失败中止删除、部分/全部恢复失败保留快照、新快照不被旧撤销清掉、旧批次查询不复活面板或停止新监控 |
 | 前端组件 | `src/components/transfer/*.test.tsx` | 多选、发送按钮禁用原因、预览计数渲染、失败清单渲染、Escape 关闭 |
 
 命令：

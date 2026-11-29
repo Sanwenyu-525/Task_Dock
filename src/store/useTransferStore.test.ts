@@ -91,6 +91,12 @@ function batch(overrides: Partial<TransferBatch> = {}): TransferBatch {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   resetTransferPanelForTests();
   for (const fn of Object.values(api)) fn.mockReset();
@@ -160,6 +166,99 @@ describe("useTransferStore", () => {
     await useTransferStore.getState().remove(["a"]);
     const snapshot = useTransferStore.getState().lastRemoved;
     expect(snapshot?.items[0].content).toBe("原始正文");
+  });
+
+  it("完整快照读取失败时不得用列表摘要替代后删除", async () => {
+    useTransferStore.setState({ items: [item({ content: "只有摘要" })] });
+    api.getItem.mockRejectedValue(new Error("读取完整正文失败"));
+    api.removeItems.mockResolvedValue({ removed: 1 });
+    await expect(useTransferStore.getState().remove(["a"])).rejects.toThrow("读取完整正文失败");
+    expect(api.removeItems).not.toHaveBeenCalled();
+  });
+
+  it("撤销部分失败时保留未恢复的正文快照", async () => {
+    useTransferStore.setState({ lastRemoved: {
+      items: [item({ id: "a" }), item({ id: "b", content: "尚未恢复的全文" })], at: 1,
+    } });
+    api.addItems.mockResolvedValue({ items: [item({ id: "a" })], duplicates: 0,
+      rejected: [{ title: "标题", code: "unavailable", message: "暂不可用" }],
+    });
+    expect(await useTransferStore.getState().undoRemove()).toBe(1);
+    expect(useTransferStore.getState().lastRemoved?.items).toEqual([item({ id: "b", content: "尚未恢复的全文" })]);
+  });
+
+  it("旧撤销响应不能清掉后来删除产生的新快照", async () => {
+    useTransferStore.setState({ lastRemoved: { items: [item({ id: "a" })], at: 1 } });
+    const pending = deferred<{ items: TransferItem[]; duplicates: number; rejected: [] }>();
+    api.addItems.mockReturnValue(pending.promise);
+    const undo = useTransferStore.getState().undoRemove();
+    const newer = { items: [item({ id: "b" })], at: 2 };
+    useTransferStore.setState({ lastRemoved: newer });
+    pending.resolve({ items: [item({ id: "a" })], duplicates: 0, rejected: [] });
+    await undo;
+    expect(useTransferStore.getState().lastRemoved).toBe(newer);
+  });
+
+  it("没有实际删除条目时保留上一次撤销快照", async () => {
+    const previous = { items: [item({ id: "old" })], at: 1 };
+    useTransferStore.setState({ lastRemoved: previous });
+    api.getItem.mockResolvedValue(item());
+    api.removeItems.mockResolvedValue({ removed: 0 });
+    await useTransferStore.getState().remove(["a"]);
+    expect(useTransferStore.getState().lastRemoved).toBe(previous);
+  });
+
+  it("已关闭批次的迟到终态查询不能重新显示该批次", async () => {
+    useTransferStore.setState({ activeBatch: batch() });
+    const pending = deferred<TransferBatch>();
+    api.getBatch.mockReturnValue(pending.promise);
+    useTransferStore.getState().handleBatchEvent(batch({ status: "completed" }));
+    useTransferStore.getState().dismissBatch();
+    pending.resolve(batch({ status: "completed" }));
+    await pending.promise;
+    await Promise.resolve();
+    expect(useTransferStore.getState().activeBatch).toBeNull();
+  });
+
+  it("旧批次查询晚到不能覆盖或停止新批次监控", async () => {
+    vi.useFakeTimers();
+    useTransferStore.setState({ activeBatch: batch() });
+    const old = deferred<TransferBatch>();
+    api.getBatch.mockReturnValueOnce(old.promise);
+    useTransferStore.getState().handleBatchEvent(batch({ status: "completed" }));
+    api.executeTransfer.mockResolvedValue(batch({ id: "new" }));
+    api.getBatch.mockResolvedValue(batch({ id: "new" }));
+    await useTransferStore.getState().send(["a"], { module: "files", ref: "D:\\out" });
+    old.resolve(batch({ status: "completed" }));
+    await old.promise;
+    await vi.advanceTimersByTimeAsync(700);
+    expect(useTransferStore.getState().activeBatch?.id).toBe("new");
+    expect(useTransferStore.getState().monitorState).toBe("polling");
+    expect(api.getBatch.mock.calls.filter(([id]) => id === "new").length).toBeGreaterThan(1);
+    useTransferStore.getState().dismissBatch();
+  });
+
+  it("撤销全部被拒绝时仍能再次尝试恢复原正文", async () => {
+    const original = { items: [item({ id: "a", content: "完整正文" })], at: 1 };
+    useTransferStore.setState({ lastRemoved: original });
+    api.addItems.mockResolvedValue({ items: [], duplicates: 0,
+      rejected: [{ title: "标题", code: "unavailable", message: "暂不可用" }],
+    });
+    expect(await useTransferStore.getState().undoRemove()).toBe(0);
+    expect(useTransferStore.getState().lastRemoved?.items).toEqual(original.items);
+    api.addItems.mockResolvedValue({ items: original.items, duplicates: 0, rejected: [] });
+    expect(await useTransferStore.getState().undoRemove()).toBe(1);
+    expect(useTransferStore.getState().lastRemoved).toBeNull();
+  });
+
+  it("部分拒绝且去重返回其他 ID 时保守保留无法对应的快照", async () => {
+    const originals = [item({ id: "a" }), item({ id: "b" })];
+    useTransferStore.setState({ lastRemoved: { items: originals, at: 1 } });
+    api.addItems.mockResolvedValue({ items: [item({ id: "already-exists" })], duplicates: 1,
+      rejected: [{ title: "标题", code: "unavailable", message: "暂不可用" }],
+    });
+    await useTransferStore.getState().undoRemove();
+    expect(useTransferStore.getState().lastRemoved?.items).toEqual(originals);
   });
 
   it("批次事件更新 activeBatch，而不是只刷新列表", () => {

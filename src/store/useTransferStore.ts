@@ -213,8 +213,11 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
   }
 
   async function refreshBatch(batchId: string): Promise<TransferBatch | null> {
+    const seq = monitorSeq;
     try {
       const next = await client.getBatch(batchId);
+      // 终态事件/撤销触发的查询也可能晚于关闭或新批次，不能复活旧面板、停止新监控。
+      if (seq !== monitorSeq || get().activeBatch?.id !== batchId) return null;
       set({
         activeBatch: next,
         monitorState: TERMINAL.includes(next.status) ? "idle" : "polling",
@@ -352,17 +355,15 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
       // 先取完整快照（含溢出正文），撤销才能恢复正文而不仅是标题。
       const snapshot: TransferItem[] = [];
       for (const id of ids) {
-        try {
-          snapshot.push(await client.getItem(id));
-        } catch {
-          const cached = get().items.find((item) => item.id === id);
-          if (cached) snapshot.push(cached);
-        }
+        // 列表可能只有摘要；取不到完整条目就中止删除，避免撤销只能恢复截断内容。
+        snapshot.push(await client.getItem(id));
       }
       const report = await client.removeItems(ids);
       set((state) => ({
         selection: state.selection.filter((id) => !ids.includes(id)),
-        lastRemoved: snapshot.length ? { items: snapshot, at: Date.now() } : state.lastRemoved,
+        lastRemoved: report.removed > 0 && snapshot.length
+          ? { items: snapshot, at: Date.now() }
+          : state.lastRemoved,
       }));
       await get().refresh();
       return report.removed;
@@ -383,7 +384,16 @@ export const useTransferStore = create<TransferStore>()((set, get) => {
         pinned: item.pinned,
       }));
       const report = await client.addItems(inputs);
-      set({ lastRemoved: null });
+      set((state) => {
+        // 等待恢复期间可能又删除了新条目；旧响应只能更新自己那份快照。
+        if (state.lastRemoved !== snapshot) return {};
+        const restored = new Set(report.items.map((item) => item.id));
+        // 部分失败时只移除明确恢复成功的 ID；去重返回其他 ID 时保守保留原快照。
+        const remaining = report.rejected.length
+          ? snapshot.items.filter((item) => !restored.has(item.id))
+          : [];
+        return { lastRemoved: remaining.length ? { ...snapshot, items: remaining } : null };
+      });
       await get().refresh();
       return report.items.length;
     },
