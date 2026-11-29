@@ -1,9 +1,10 @@
 /*
- * 小说「修订总览」面板样式（RevisionPanel 独占，2026-11-27）。
+ * 小说「修订总览」面板样式（RevisionPanel 独占，2026-11-27；2026-11-29 三栏收口）。
  *
- * 结构：三栏 —— 章节/卷树 · 版本对比双栏卡 · 本章审校问题栏。
+ * 结构：三栏 —— 章节/卷树 · 快照列表 + 本章审校问题 · 快照内容/diff（主体）。
  * 颜色、圆角、间距全部走语义 Token；不写视口断点，响应式只查询祖先
- * `.ui-page-frame`（container-name: ui-page）。本文件选择器一律 `novel-rev-` 前缀。
+ * `.ui-page-frame`（container-name: ui-page）。本文件选择器一律 `novel-rev-` 前缀，
+ * 面板外壳复用 `WorkspacePanel`，不再自写 `xxx-panel` 卡面。
  */
 
 .novel-rev-shell {
@@ -27,22 +28,22 @@
 .novel-rev-title-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .novel-rev-head h2 {
   margin: 0;
-  font-size: var(--font-size-section-title, 18px);
-  font-weight: var(--font-weight-section-title, 600);
-  line-height: 1.3;
+  font-size: var(--font-size-section-title);
+  font-weight: var(--font-weight-section-title);
+  line-height: var(--line-height-section-title);
 }
 
 .novel-rev-meta {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: var(--font-size-caption, 12px);
-  line-height: 1.6;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
 }
 
 .novel-rev-head-badges {
@@ -56,12 +57,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--text-secondary);
-  font-size: var(--font-size-caption, 12px);
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -69,13 +70,13 @@
   border-color: color-mix(in srgb, var(--accent) 36%, var(--border-subtle));
   background: var(--accent-soft);
   color: var(--accent);
-  font-weight: var(--font-weight-semibold, 600);
+  font-weight: var(--font-weight-semibold);
 }
 
 .novel-rev-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--text-tertiary);
 }
@@ -88,31 +89,44 @@
 
 .novel-rev-grid {
   display: grid;
-  /* 原型 181 : 968 : 357（内容 1390）；左栏固定 200px（避免标题断词），右栏固定 300px（内容下限），中栏 1fr 吃满剩余。 */
-  grid-template-columns: 200px minmax(0, 1fr) 300px;
+  /* 章节树与快照列表是导航，diff 是主体：两列辅助固定上限，主区吃满剩余。 */
+  grid-template-columns: minmax(180px, 200px) minmax(232px, 272px) minmax(0, 1fr);
+  grid-template-areas: "tree snapshots main";
   gap: var(--space-3);
   align-items: start;
   min-width: 0;
 }
 
-/* ── 左栏：章节 / 卷树 ────────────────────────────────────────────── */
-
 .novel-rev-tree {
+  grid-area: tree;
+  min-width: 0;
+}
+
+.novel-rev-middle {
+  grid-area: snapshots;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
 }
 
-.novel-rev-panel-head h3 {
-  margin: 0;
-  font-size: var(--font-size-card-title, 15px);
-  font-weight: var(--font-weight-card-title, 600);
+/* 面板内独立滚动：列表不抢页面主滚动条。 */
+.novel-rev-tree-body {
+  max-height: 56vh;
+  padding: var(--space-2);
 }
+
+.novel-rev-snap-scroll {
+  max-height: 38vh;
+  padding: var(--space-2);
+}
+
+.novel-rev-rail-body {
+  max-height: 34vh;
+  padding: var(--space-2);
+}
+
+/* ── 左栏：章节 / 卷树 ────────────────────────────────────────────── */
 
 .novel-rev-tree-list,
 .novel-rev-vol-chapters {
@@ -129,14 +143,14 @@
   width: 100%;
   align-items: center;
   gap: var(--space-1-5);
-  min-height: 34px;
+  min-height: var(--btn-height);
   padding: var(--space-2) var(--space-2-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
-  font-size: var(--font-size-secondary, 13px);
-  font-weight: var(--font-weight-semibold, 600);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
   text-align: left;
   cursor: pointer;
 }
@@ -161,12 +175,12 @@
 .novel-rev-count {
   flex: 0 0 auto;
   color: var(--text-tertiary);
-  font-size: var(--font-size-micro, 11px);
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
 }
 
 .novel-rev-vol-chapters {
-  padding-inline-start: 14px;
+  padding-inline-start: var(--space-3-5);
 }
 
 .novel-rev-chapter-row {
@@ -174,7 +188,7 @@
   width: 100%;
   align-items: center;
   gap: var(--space-2);
-  min-height: 34px;
+  min-height: var(--btn-height);
   padding: var(--space-2) var(--space-2-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -198,8 +212,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: var(--space-4);
+  height: var(--space-4);
   color: var(--status-success);
 }
 
@@ -208,7 +222,7 @@
   flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .novel-rev-chapter-title {
@@ -217,14 +231,110 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: normal;
-  font-size: var(--font-size-secondary, 13px);
-  font-weight: var(--font-weight-medium, 500);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
   line-height: 1.35;
 }
 
-/* ── 中栏：版本对比 ──────────────────────────────────────────────── */
+/* ── 第二栏：快照列表 ─────────────────────────────────────────────── */
+
+.novel-rev-snap {
+  min-width: 0;
+}
+
+.novel-rev-snap-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.novel-rev-snap-item {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-rev-snap-row {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.novel-rev-snap-row:hover {
+  background: var(--surface-hover);
+}
+
+.novel-rev-snap-row.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  background: var(--accent-soft);
+}
+
+.novel-rev-snap-no {
+  flex: 0 0 auto;
+  min-width: var(--space-6);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-rev-snap-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.novel-rev-snap-title {
+  overflow: hidden;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.novel-rev-snap-del {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--btn-height-sm);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.novel-rev-snap-del:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--status-error) 40%, var(--border-subtle));
+  color: var(--status-error);
+}
+
+.novel-rev-snap-del:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── 主区：版本对比 ──────────────────────────────────────────────── */
 
 .novel-rev-main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -241,21 +351,21 @@
 
 .novel-rev-main-head h3 {
   margin: 0;
-  font-size: var(--font-size-card-title, 15px);
-  font-weight: var(--font-weight-card-title, 600);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-card-title);
 }
 
 .novel-rev-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: 2px;
-  padding: 2px var(--space-2);
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: var(--font-size-caption, 12px);
-  font-weight: var(--font-weight-medium, 500);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
   width: fit-content;
 }
 
@@ -276,7 +386,6 @@
 .novel-rev-card {
   display: flex;
   flex-direction: column;
-  height: 100%;
   min-width: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -290,7 +399,7 @@
   justify-content: space-between;
   gap: var(--space-2-5);
   flex-wrap: wrap;
-  min-height: 44px;
+  min-height: var(--btn-height-lg);
   padding: var(--space-2-5) var(--space-3-5);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -300,13 +409,13 @@
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-  font-size: var(--font-size-card-title, 15px);
-  font-weight: var(--font-weight-card-title, 600);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-card-title);
 }
 
 .novel-rev-ver {
   color: var(--text-tertiary);
-  font-weight: var(--font-weight-medium, 500);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -318,13 +427,13 @@
   max-height: 460px;
   padding: var(--space-3) var(--space-3-5);
   overflow: auto;
-  font-size: var(--font-size-secondary, 13px);
+  font-size: var(--font-size-secondary);
   line-height: 1.75;
 }
 
 .novel-rev-line {
   margin: 0;
-  padding: 2px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-xs);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -369,7 +478,7 @@
   justify-content: space-between;
   gap: var(--space-2-5);
   flex-wrap: nowrap;
-  min-height: 36px;
+  min-height: var(--btn-height-lg);
 }
 
 .novel-rev-legend {
@@ -378,7 +487,7 @@
   gap: var(--space-3-5);
   align-items: center;
   color: var(--text-secondary);
-  font-size: var(--font-size-caption, 12px);
+  font-size: var(--font-size-caption);
 }
 
 .novel-rev-legend span {
@@ -389,9 +498,9 @@
 
 .novel-rev-sw {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  width: var(--space-2-5);
+  height: var(--space-2-5);
+  border-radius: var(--radius-4);
 }
 
 .novel-rev-sw.is-added {
@@ -417,6 +526,48 @@
   white-space: nowrap;
 }
 
+/* 快照全文（只读预览） */
+
+.novel-rev-preview-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.novel-rev-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-height: var(--btn-height-lg);
+  padding: var(--space-2-5) var(--space-3-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.novel-rev-preview-head h4 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.novel-rev-preview-text {
+  max-height: 360px;
+  margin: 0;
+  padding: var(--space-3) var(--space-3-5);
+  overflow: auto;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-secondary);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* 底部信息卡 */
 
 .novel-rev-info {
@@ -439,14 +590,14 @@
 
 .novel-rev-info-card h4 {
   margin: 0;
-  font-size: var(--font-size-secondary, 13px);
-  font-weight: var(--font-weight-semibold, 600);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .novel-rev-info-card p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--font-size-caption, 12px);
+  font-size: var(--font-size-caption);
   line-height: 1.7;
 }
 
@@ -464,7 +615,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  font-size: var(--font-size-caption, 12px);
+  font-size: var(--font-size-caption);
 }
 
 .novel-rev-info-label {
@@ -490,8 +641,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
 }
 
 .novel-rev-create-fields {
@@ -507,41 +660,18 @@
 }
 
 .novel-rev-error {
-  margin: 0;
-  color: var(--status-error);
-  font-size: var(--font-size-caption, 12px);
-}
-
-/* ── 右栏：本章审校问题 ──────────────────────────────────────────── */
-
-.novel-rev-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.novel-rev-rail-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-}
-
-.novel-rev-rail-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
 }
 
-.novel-rev-rail-head h3 {
-  margin: 0;
-  font-size: var(--font-size-card-title, 15px);
-  font-weight: var(--font-weight-card-title, 600);
+/* ── 第二栏：本章审校问题 ────────────────────────────────────────── */
+
+.novel-rev-rail {
+  min-width: 0;
 }
 
 .novel-rev-link {
@@ -549,8 +679,8 @@
   border: none;
   background: transparent;
   color: var(--accent);
-  font-size: var(--font-size-caption, 12px);
-  font-weight: var(--font-weight-medium, 500);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -589,12 +719,12 @@
 
 .novel-rev-sev {
   flex: 0 0 auto;
-  min-width: 34px;
-  padding: 2px var(--space-1-5);
+  min-width: var(--space-8);
+  padding: var(--space-1) var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
-  font-size: var(--font-size-micro, 11px);
+  font-size: var(--font-size-micro);
   text-align: center;
 }
 
@@ -602,7 +732,7 @@
 .novel-rev-sev.is-critical {
   border-color: color-mix(in srgb, var(--status-error) 50%, transparent);
   color: var(--status-error);
-  font-weight: var(--font-weight-semibold, 600);
+  font-weight: var(--font-weight-semibold);
 }
 
 .novel-rev-sev.is-medium {
@@ -615,19 +745,19 @@
   flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .novel-rev-issue-title {
   overflow: hidden;
-  font-size: var(--font-size-secondary, 13px);
-  font-weight: var(--font-weight-semibold, 600);
+  font-size: var(--font-size-secondary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .novel-rev-issue-desc {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: var(--font-size-caption, 12px);
+  font-size: var(--font-size-caption);
   line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -640,8 +770,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: var(--space-4);
+  height: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   color: var(--status-success);
@@ -649,32 +779,47 @@
 
 /* ── 响应式：容器查询（祖先 .ui-page-frame） ──────────────────────── */
 
-/* 中等宽度：右栏下沉到整行，树 + 中栏并排。 */
+/* 中等宽度：章节树 + 快照/问题并排，diff 整行作为主体。 */
 @container ui-page (max-width: 1180px) {
   .novel-rev-grid {
-    grid-template-columns: minmax(200px, 220px) minmax(0, 1fr);
+    grid-template-columns: minmax(180px, 200px) minmax(0, 1fr);
+    grid-template-areas:
+      "tree snapshots"
+      "main main";
   }
 
-  .novel-rev-rail {
-    grid-column: 1 / -1;
+  .novel-rev-tree-body,
+  .novel-rev-snap-scroll {
+    max-height: 30vh;
   }
 }
 
-/* 窄内容区：对比双栏上下堆叠。 */
+/* 窄内容区：三栏全部单列；对比双栏与信息卡上下堆叠。 */
 @container ui-page (max-width: 980px) {
+  .novel-rev-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "tree"
+      "snapshots"
+      "main";
+  }
+
   .novel-rev-cards,
   .novel-rev-info,
   .novel-rev-create-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* 单列时列表仍保持有界滚动，避免长章节树 / 长问题列表把 diff 推到页面深处。 */
+  .novel-rev-tree-body,
+  .novel-rev-snap-scroll,
+  .novel-rev-rail-body {
+    max-height: 28vh;
+  }
 }
 
-/* 窗口很窄：三栏全部单列；图例行右侧允许换行。 */
+/* 窗口很窄：图例行右侧允许换行。 */
 @container ui-page (max-width: 760px) {
-  .novel-rev-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .novel-rev-legend-row {
     flex-wrap: wrap;
   }

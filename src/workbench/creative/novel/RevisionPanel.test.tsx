@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   novelChapterList: vi.fn(),
   novelManuscriptRevisionCreate: vi.fn(),
+  novelManuscriptRevisionDelete: vi.fn(),
   novelManuscriptRevisionDiff: vi.fn(),
+  novelManuscriptRevisionGet: vi.fn(),
   novelManuscriptRevisionList: vi.fn(),
   novelManuscriptRevisionRestore: vi.fn(),
   novelReviewSnapshot: vi.fn(),
@@ -76,6 +78,24 @@ function issue(overrides: Partial<NovelReviewIssue> = {}): NovelReviewIssue {
   };
 }
 
+function revision(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "rev-2",
+    projectId: "p1",
+    chapterId: "ch1",
+    revisionNo: 2,
+    wordCount: 92,
+    charCount: 92,
+    contentSha256: "abc",
+    source: "manual",
+    note: "",
+    createdBy: "",
+    createdAt: "2026-11-27T11:00:00+08:00",
+    matchesCurrent: false,
+    ...overrides,
+  };
+}
+
 function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProps {
   return {
     projectId: "p1",
@@ -134,6 +154,14 @@ beforeEach(() => {
     },
     revisions: [],
   });
+  api.novelManuscriptRevisionDelete.mockResolvedValue({ ok: true });
+  api.novelManuscriptRevisionGet.mockResolvedValue({
+    ...revision({ id: "rev-2", revisionNo: 2 }),
+    content: "这是第二版正文。",
+  });
+  api.novelManuscriptRevisionCreate.mockResolvedValue(
+    revision({ id: "rev-3", revisionNo: 3, matchesCurrent: true }),
+  );
   api.novelManuscriptRevisionDiff.mockResolvedValue({
     from: { revisionId: null, revisionNo: null, label: "当前正文", wordCount: 92, charCount: 92, contentSha256: "abc" },
     to: { revisionId: null, revisionNo: null, label: "当前正文", wordCount: 92, charCount: 92, contentSha256: "abc" },
@@ -200,5 +228,85 @@ describe("RevisionPanel 修订总览", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(screen.getByText("还没有历史快照")).toBeTruthy());
     expect(screen.queryByText(/版本表读取失败/)).toBeNull();
+  });
+});
+
+describe("RevisionPanel 快照列表与全文预览", () => {
+  function listData() {
+    return {
+      chapter: {
+        id: "ch1",
+        title: "B 第一章",
+        wordCount: 92,
+        charCount: 92,
+        contentSha256: "abc",
+        updatedAt: "2026-11-27T09:00:00+00:00",
+        revisionCount: 2,
+      },
+      revisions: [revision(), revision({ id: "rev-1", revisionNo: 1, matchesCurrent: false })],
+    };
+  }
+
+  function withRevisions() {
+    api.novelManuscriptRevisionList.mockResolvedValue(listData());
+  }
+
+  it("快照列表标注版本，最新快照不提供删除入口", async () => {
+    withRevisions();
+    render(<RevisionPanel {...props()} />);
+
+    expect(await screen.findByRole("button", { name: "第 2 版快照" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "第 1 版快照" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "删除第 2 版快照" })).toBeNull();
+    expect(screen.getByRole("button", { name: "删除第 1 版快照" })).toBeTruthy();
+  });
+
+  it("删除非最新快照必须二次确认，并调用删除命令", async () => {
+    withRevisions();
+    render(<RevisionPanel {...props()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "删除第 1 版快照" }));
+    expect(await screen.findByText("删除这个历史快照？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "删除快照" }));
+
+    await waitFor(() =>
+      expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1", "rev-1"),
+    );
+  });
+
+  it("查看全文按需读取快照正文，可收起", async () => {
+    withRevisions();
+    render(<RevisionPanel {...props()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看全文" }));
+    expect(await screen.findByText("这是第二版正文。")).toBeTruthy();
+    expect(api.novelManuscriptRevisionGet).toHaveBeenCalledWith("p1", "rev-2");
+    expect(screen.getByText("第 2 版全文（只读）")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText("这是第二版正文。")).toBeNull();
+  });
+
+  it("有章节无快照：空态提供创建首个快照入口", async () => {
+    render(<RevisionPanel {...props()} />);
+
+    expect(await screen.findByText("还没有历史快照")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "创建首个快照" }));
+    expect(await screen.findByRole("button", { name: "创建快照" })).toBeTruthy();
+  });
+
+  it("同章刷新失败保留已加载快照，并给出可重试提示", async () => {
+    api.novelManuscriptRevisionList.mockReset();
+    api.novelManuscriptRevisionList.mockResolvedValueOnce(listData());
+    api.novelManuscriptRevisionList.mockRejectedValueOnce(new Error("版本表刷新失败"));
+    render(<RevisionPanel {...props()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "新建快照" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建快照" }));
+
+    expect(await screen.findByText("快照列表刷新失败，正在显示上次加载的版本")).toBeTruthy();
+    // 列表不清空，也不伪装成本章没有快照。
+    expect(screen.getByRole("button", { name: "第 2 版快照" })).toBeTruthy();
+    expect(screen.queryByText("本章暂无快照")).toBeNull();
   });
 });
