@@ -1,0 +1,82 @@
+/*! 伏笔与线索页面级布局（2026-11-29，09 §7 / 02 §11）。
+ *
+ * 左列表 + 右详情，详情是主体：
+ * - 列表轨道固定 240–300px，不随窗口无限拉宽；详情占满剩余宽度；
+ * - 回收状态摘要与失效关联提示只在详情内出现，不挤压列表；
+ * - 900 以下沿用 novel.css 的上下分区，不新增断点；
+ * - 颜色、间距、圆角全部使用语义 Token，不硬编码。
+ */
+
+.novel-thread-root .novel-thread-layout {
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+}
+
+/* 未选中条目的详情占位：状态块居中，不留空白面板。 */
+.novel-thread-root .novel-thread-placeholder {
+  justify-content: center;
+  min-height: 180px;
+}
+
+/* ── 回收状态摘要（状态 / 重要度 / 设置位置 / 预计与实际回收） ───────── */
+
+.novel-thread-payoff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-base) 45%, transparent);
+}
+
+.novel-thread-payoff-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  min-width: 0;
+}
+
+.novel-thread-payoff-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.novel-thread-payoff-row dt {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.novel-thread-payoff-row dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.novel-thread-payoff-row dd.is-empty {
+  color: var(--text-tertiary);
+}
+
+.novel-thread-payoff-invalid {
+  color: var(--status-error);
+  font-size: var(--font-size-micro);
+}
+
+/* 辅助数据失败时的选择器降级提示（非空集合，避免误报「暂无可选」）。 */
+.novel-thread-unavailable {
+  color: var(--status-warning, var(--text-secondary));
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+}
+
+@container ui-page (max-width: 900px) {
+  .novel-thread-root .novel-thread-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

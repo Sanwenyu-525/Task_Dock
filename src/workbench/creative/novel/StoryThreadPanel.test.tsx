@@ -3,7 +3,7 @@
  */
 //! 线索面板人物关联候选回归：服务端搜索 + 单页上限 + 竞态代次 + 已选回显。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -23,6 +23,7 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter } from "./types";
 import { StoryThreadPanel } from "./StoryThreadPanel";
+import { activeModuleGuard } from "../../../lib/moduleGuard";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -215,5 +216,125 @@ describe("StoryThreadPanel · 人物关联候选服务端搜索", () => {
     render(<StoryThreadPanel {...props({ archived: true })} />);
     expect(await screen.findByText(/项目已归档，伏笔与线索只读/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "保存关联" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("StoryThreadPanel · 核心/辅助分层与回收呈现（2026-11-29）", () => {
+  it("核心快照失败：显示错误与重试，不渲染空态", async () => {
+    api.novelStoryThreadSnapshot.mockRejectedValueOnce(new Error("读取失败"));
+    render(<StoryThreadPanel {...props()} />);
+
+    expect(await screen.findByText("伏笔与线索读取失败")).toBeTruthy();
+    expect(screen.queryByText("还没有伏笔与线索")).toBeNull();
+    expect(screen.getByRole("button", { name: "重试加载" })).toBeTruthy();
+  });
+
+  it("核心成功 + 章节辅助失败：条目仍可编辑，章节选择器降级为暂不可用", async () => {
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节读取失败"));
+    render(<StoryThreadPanel {...props()} />);
+
+    expect(await screen.findByRole("heading", { name: "铜钥匙" })).toBeTruthy();
+    expect(screen.getByText(/部分辅助数据暂不可用/)).toBeTruthy();
+    expect(screen.getAllByText(/章节候选读取失败，暂不可用/).length).toBeGreaterThan(0);
+    // 核心数据不受影响：保存条目入口可用。
+    expect(screen.getByRole("button", { name: "保存条目" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("条目为空：EmptyState 大空态 + 新建入口", async () => {
+    api.novelStoryThreadSnapshot.mockResolvedValue({
+      threads: [],
+      links: [],
+      statusHistory: [],
+      warnings: [],
+    });
+    render(<StoryThreadPanel {...props()} />);
+
+    expect(await screen.findByText("还没有伏笔与线索")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /新建第一条/ })).toBeTruthy();
+  });
+
+  it("筛选无结果：列表给 no-results + 清除筛选，详情给 no-selection", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: "铜钥匙" });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "线索类型筛选" }));
+    fireEvent.click(screen.getByRole("option", { name: "线索" }));
+
+    expect(await screen.findByText("没有匹配筛选条件的条目")).toBeTruthy();
+    expect(screen.getByText("选择一个条目查看详情")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(await screen.findByRole("heading", { name: "铜钥匙" })).toBeTruthy();
+  });
+
+  it("失效关联：标记目标已不存在，并可移除后保存", async () => {
+    api.novelStoryThreadSnapshot.mockResolvedValue({
+      threads: [thread],
+      links: [
+        {
+          ...echoLink,
+          id: "link-bad",
+          role: "setup",
+          targetType: "chapter",
+          targetId: "ch-gone",
+          targetName: "已删除章节",
+          invalid: true,
+        },
+      ],
+      statusHistory: [],
+      warnings: [],
+    });
+    api.novelStoryThreadLinksSet.mockResolvedValue([]);
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: "铜钥匙" });
+
+    expect(await screen.findByText("1 条关联的目标已不存在")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "移除失效关联" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存关联" }));
+    await waitFor(() =>
+      expect(api.novelStoryThreadLinksSet).toHaveBeenCalledWith("p1", "thread-1", []),
+    );
+  });
+
+  it("回收状态摘要：状态、重要度与预计/实际回收位置清晰呈现", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: "铜钥匙" });
+
+    const payoff = screen.getByRole("region", { name: "回收状态" });
+    expect(within(payoff).getByText("已回收")).toBeTruthy();
+    expect(within(payoff).getByText(/重要度 3 级/)).toBeTruthy();
+    expect(within(payoff).getByText(/第三章开锁/)).toBeTruthy();
+    expect(within(payoff).getByText(/未关联章节或场景/)).toBeTruthy();
+    // 状态历史区块始终可见；无记录时解释何时追加。
+    const history = screen.getByRole("region", { name: "线索状态历史" });
+    expect(within(history).getByText(/尚无状态变更记录/)).toBeTruthy();
+  });
+
+  it("刷新失败保留条目与状态历史，并显示过期提示", async () => {
+    api.novelStoryThreadSnapshot
+      .mockResolvedValueOnce({
+        threads: [thread],
+        links: [echoLink],
+        statusHistory: [],
+        warnings: [],
+      })
+      .mockRejectedValueOnce(new Error("刷新失败"));
+    api.novelStoryThreadSave.mockResolvedValue(thread);
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: "铜钥匙" });
+
+    fireEvent.click(screen.getByRole("button", { name: "保存条目" }));
+    expect(await screen.findByText("刷新失败，正在显示上次读取的条目")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "铜钥匙" })).toBeTruthy();
+    expect(screen.queryByText("伏笔与线索读取失败")).toBeNull();
+  });
+
+  it("编辑条目字段注册模块守卫，未保存时 isDirty 为 true", async () => {
+    render(<StoryThreadPanel {...props()} />);
+    await screen.findByRole("heading", { name: "铜钥匙" });
+
+    fireEvent.change(document.getElementById("thread-title")!, {
+      target: { value: "被修改的标题" },
+    });
+    expect(activeModuleGuard()?.isDirty()).toBe(true);
   });
 });

@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Link2, Plus, Search, Trash2 } from "lucide-react";
-import { ConfirmDialog, EmptyState, Select, type SelectOption } from "../../../components/ui";
+import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
   novelChapterList,
@@ -51,6 +51,8 @@ import {
   warningsForThread,
 } from "./arcsThreads";
 import { Field, FormSection, LoadError, errorText } from "./shared";
+import { useModuleGuard } from "../../../lib/moduleGuard";
+import "./storyThread.css";
 
 const THREAD_KIND_OPTIONS: SelectOption<ThreadKind>[] = THREAD_KINDS.map((kind) => ({
   value: kind,
@@ -65,89 +67,237 @@ const IMPORTANCE_OPTIONS: SelectOption<string>[] = ["1", "2", "3", "4", "5"].map
   label: `${value} 级`,
 }));
 
-type ThreadData = {
+/** 草稿与基线是否一致：只用于「未保存修改」与模块级离开保护。 */
+function sameThreadDraft(a: StoryThreadDraft, b: StoryThreadDraft): boolean {
+  return (
+    a.threadKind === b.threadKind &&
+    a.title === b.title &&
+    a.description === b.description &&
+    a.status === b.status &&
+    a.importance === b.importance &&
+    a.expectedPayoff === b.expectedPayoff &&
+    a.actualPayoff === b.actualPayoff &&
+    a.statusReason === b.statusReason
+  );
+}
+
+/** 关联草稿按集合比较（勾选顺序不影响是否脏）。 */
+function sameThreadLinks(a: StoryThreadLinkDraft[], b: StoryThreadLinkDraft[]): boolean {
+  if (a.length !== b.length) return false;
+  const key = (link: StoryThreadLinkDraft) =>
+    `${link.role}|${link.targetType}|${link.targetId}|${link.note}`;
+  const keys = new Set(a.map(key));
+  return b.every((link) => keys.has(key(link)));
+}
+
+type ThreadCore = {
   threads: NovelStoryThread[];
   links: NovelStoryThreadSnapshot["links"];
   statusHistory: NovelStoryThreadSnapshot["statusHistory"];
   warnings: NovelStoryThreadSnapshot["warnings"];
-  chapters: NovelChapterSummary[];
-  scenes: NovelScenePlan[];
-  events: NovelTimelineEvent[];
-  plotlines: NovelPlotline[];
-  outlineNodes: NovelOutlineNode[];
 };
 
+/** 辅助数据故障组：只影响选择器候选，不影响条目快照本身。 */
+type ThreadRefGroup = "chapters" | "scenes" | "timeline" | "storyPlanning";
+type ThreadRefErrors = Record<ThreadRefGroup, string | null>;
+
+const THREAD_REF_GROUP_LABELS: Record<ThreadRefGroup, string> = {
+  chapters: "章节",
+  scenes: "场景规划",
+  timeline: "时间线事件",
+  storyPlanning: "剧情线 / 大纲",
+};
+
+function buildRefErrors(): ThreadRefErrors {
+  return { chapters: null, scenes: null, timeline: null, storyPlanning: null };
+}
+
+/**
+ * 核心 / 辅助分层加载：
+ * - 核心 = `novelStoryThreadSnapshot`（条目、关联、状态历史、提醒），独自决定页面级
+ *   loading / error / ready；
+ * - 辅助 = 章节 / 场景规划 / 时间线 / 故事规划四组，`Promise.allSettled` 逐组结算；
+ *   失败只写入该组错误并保留旧数据，不拖垮条目快照与状态历史；
+ * - 人物候选由编辑器内的服务端搜索自行加载（独立代次），不在此处重复请求；
+ * - 切项目清空核心与辅助数据及错误态；过期请求不回写；卸载后不更新状态。
+ */
 function useThreadData(projectId: string) {
-  const [data, setData] = useState<ThreadData>({
+  const [core, setCore] = useState<ThreadCore>({
     threads: [],
     links: [],
     statusHistory: [],
     warnings: [],
-    chapters: [],
-    scenes: [],
-    events: [],
-    plotlines: [],
-    outlineNodes: [],
   });
+  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
+  const [scenes, setScenes] = useState<NovelScenePlan[]>([]);
+  const [events, setEvents] = useState<NovelTimelineEvent[]>([]);
+  const [plotlines, setPlotlines] = useState<NovelPlotline[]>([]);
+  const [outlineNodes, setOutlineNodes] = useState<NovelOutlineNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const seqRef = useRef(0);
+  const [refsLoading, setRefsLoading] = useState(true);
+  const [refErrors, setRefErrors] = useState<ThreadRefErrors>(buildRefErrors);
+  const coreSeqRef = useRef(0);
+  const refsSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const projectRef = useRef(projectId);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      seqRef.current += 1;
+      coreSeqRef.current += 1;
+      refsSeqRef.current += 1;
     };
   }, []);
 
-  async function load(showSpinner = false) {
-    const seq = ++seqRef.current;
+  async function loadCore(targetProject: string, showSpinner: boolean) {
+    const seq = ++coreSeqRef.current;
     if (showSpinner) setLoading(true);
     setLoadError(null);
     try {
-      const [snapshot, chapters, scenes, timeline, planning] = await Promise.all([
-        novelStoryThreadSnapshot(projectId),
-        novelChapterList(projectId),
-        novelScenePlanningSnapshot(projectId),
-        novelTimelineSnapshot(projectId),
-        novelStoryPlanningSnapshot(projectId),
-      ]);
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setData({
+      const snapshot = await novelStoryThreadSnapshot(targetProject);
+      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
+        return;
+      }
+      setCore({
         threads: snapshot.threads,
         links: snapshot.links,
         statusHistory: snapshot.statusHistory,
         warnings: snapshot.warnings,
-        chapters: chapters.chapters,
-        scenes: scenes.scenes,
-        events: timeline.events,
-        plotlines: planning.plotlines,
-        outlineNodes: planning.nodes,
       });
       setLoadError(null);
+      setLoaded(true);
     } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
+      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
+        return;
+      }
+      // 刷新失败保留已有条目与状态历史，只记录错误（由页面过期提示表达）。
       setLoadError(errorText(error));
     } finally {
-      if (mountedRef.current && seq === seqRef.current) setLoading(false);
+      if (mountedRef.current && seq === coreSeqRef.current) setLoading(false);
     }
   }
 
+  async function loadRefs(targetProject: string) {
+    const seq = ++refsSeqRef.current;
+    setRefsLoading(true);
+    const results = await Promise.allSettled([
+      novelChapterList(targetProject),
+      novelScenePlanningSnapshot(targetProject),
+      novelTimelineSnapshot(targetProject),
+      novelStoryPlanningSnapshot(targetProject),
+    ]);
+    if (!mountedRef.current || seq !== refsSeqRef.current || projectRef.current !== targetProject) {
+      return;
+    }
+    const [chapterResult, sceneResult, timelineResult, planningResult] = results;
+    const next = buildRefErrors();
+    if (chapterResult.status === "fulfilled") {
+      setChapters(chapterResult.value.chapters);
+    } else {
+      next.chapters = errorText(chapterResult.reason);
+    }
+    if (sceneResult.status === "fulfilled") {
+      setScenes(sceneResult.value.scenes);
+    } else {
+      next.scenes = errorText(sceneResult.reason);
+    }
+    if (timelineResult.status === "fulfilled") {
+      setEvents(timelineResult.value.events);
+    } else {
+      next.timeline = errorText(timelineResult.reason);
+    }
+    if (planningResult.status === "fulfilled") {
+      setPlotlines(planningResult.value.plotlines);
+      setOutlineNodes(planningResult.value.nodes);
+    } else {
+      next.storyPlanning = errorText(planningResult.reason);
+    }
+    setRefErrors(next);
+    setRefsLoading(false);
+  }
+
   useEffect(() => {
-    void load(true);
+    projectRef.current = projectId;
+    coreSeqRef.current += 1;
+    refsSeqRef.current += 1;
+    setCore({ threads: [], links: [], statusHistory: [], warnings: [] });
+    setChapters([]);
+    setScenes([]);
+    setEvents([]);
+    setPlotlines([]);
+    setOutlineNodes([]);
+    setLoadError(null);
+    setLoaded(false);
+    setRefErrors(buildRefErrors());
+    setLoading(true);
+    setRefsLoading(true);
+    void loadCore(projectId, true);
+    void loadRefs(projectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  return { ...data, loading, loadError, reload: () => load(false) };
+  return {
+    ...core,
+    chapters,
+    scenes,
+    events,
+    plotlines,
+    outlineNodes,
+    loading,
+    loaded,
+    loadError,
+    refsLoading,
+    refErrors,
+    /** 保存 / 删除后的统一刷新：核心与辅助互不阻塞。 */
+    reload: async () => {
+      await Promise.allSettled([loadCore(projectId, false), loadRefs(projectId)]);
+    },
+    reloadCore: () => loadCore(projectId, !loaded),
+    reloadRefs: () => loadRefs(projectId),
+  };
 }
 
-type ThreadDataState = ThreadData & {
+type ThreadDataState = ThreadCore & {
+  chapters: NovelChapterSummary[];
+  scenes: NovelScenePlan[];
+  events: NovelTimelineEvent[];
+  plotlines: NovelPlotline[];
+  outlineNodes: NovelOutlineNode[];
   loading: boolean;
+  loaded: boolean;
   loadError: string | null;
+  refsLoading: boolean;
+  refErrors: ThreadRefErrors;
   reload: () => Promise<void>;
+  reloadCore: () => Promise<void>;
+  reloadRefs: () => Promise<void>;
 };
+
+/** 失败的辅助组（顺序稳定，供状态提示文案使用）。 */
+function failedThreadRefGroups(errors: ThreadRefErrors): ThreadRefGroup[] {
+  return (Object.keys(THREAD_REF_GROUP_LABELS) as ThreadRefGroup[]).filter(
+    (group) => errors[group] !== null,
+  );
+}
+
+/** 失败组中是否存在可保留的旧数据：决定「暂不可用」还是「显示上次列表」。 */
+function failedThreadRefsHaveData(errors: ThreadRefErrors, data: ThreadDataState): boolean {
+  return failedThreadRefGroups(errors).some((group) => {
+    switch (group) {
+      case "chapters":
+        return data.chapters.length > 0;
+      case "scenes":
+        return data.scenes.length > 0;
+      case "timeline":
+        return data.events.length > 0;
+      case "storyPlanning":
+        return data.plotlines.length > 0 || data.outlineNodes.length > 0;
+    }
+  });
+}
 
 function threadTargetOptions(
   targetType: Exclude<ThreadTargetType, "character">,
@@ -412,6 +562,26 @@ function ThreadLinksEditor({
   const selectedCharLinks = data.links.filter(
     (link) => link.threadId === thread.id && link.targetType === "character",
   );
+  // 失效关联（目标章节 / 场景 / 事件 / 剧情线被删除）：快照保留证据行，这里给出显式修复入口。
+  const invalidLinks = data.links.filter((link) => link.threadId === thread.id && link.invalid);
+  const invalidLabel = (link: NovelStoryThreadSnapshot["links"][number]) =>
+    `${THREAD_LINK_ROLE_LABELS[link.role]}·${link.targetName || link.targetId.slice(0, 8)}`;
+
+  /** 移除失效关联：只改草稿，仍需用户点「保存关联」才落库。 */
+  function removeInvalidLinks() {
+    setLinks(
+      links.filter(
+        (link) =>
+          !invalidLinks.some(
+            (invalid) =>
+              invalid.role === link.role &&
+              invalid.targetType === link.targetType &&
+              invalid.targetId === link.targetId,
+          ),
+      ),
+    );
+  }
+
   const selectedCharIds = new Set(
     links.filter((link) => link.targetType === "character").map((link) => link.targetId),
   );
@@ -432,6 +602,24 @@ function ThreadLinksEditor({
       title="位置与证据"
       description="设置位置 / 预期回收 / 实际回收只允许章节或场景；相关对象可指人物、剧情线、时间事件。"
     >
+      {invalidLinks.length > 0 && (
+        <WorkspaceState
+          kind="stale-error"
+          density="inline"
+          title={`${invalidLinks.length} 条关联的目标已不存在`}
+          hint={`${invalidLinks.map(invalidLabel).join("、")}。失效行作为证据保留，可从草稿移除后保存。`}
+          action={
+            <button
+              type="button"
+              className="novel-btn-ghost"
+              disabled={archived || saving}
+              onClick={removeInvalidLinks}
+            >
+              移除失效关联
+            </button>
+          }
+        />
+      )}
       <div className="novel-thread-link-groups">
         {THREAD_LINK_ROLES.map((role) => {
           const selectedCount = links.filter((link) => link.role === role).length;
@@ -447,6 +635,21 @@ function ThreadLinksEditor({
                     ? characterOptions
                     : threadTargetOptions(targetType, data);
                 const isCharacter = targetType === "character";
+                // 辅助组失败且没有任何旧数据：选择器降级为「暂不可用」，不伪装成空集合。
+                const unavailable =
+                  !isCharacter &&
+                  ((targetType === "chapter" &&
+                    data.refErrors.chapters !== null &&
+                    data.chapters.length === 0) ||
+                    (targetType === "scene" &&
+                      data.refErrors.scenes !== null &&
+                      data.scenes.length === 0) ||
+                    (targetType === "plotline" &&
+                      data.refErrors.storyPlanning !== null &&
+                      data.plotlines.length === 0) ||
+                    (targetType === "timeline_event" &&
+                      data.refErrors.timeline !== null &&
+                      data.events.length === 0));
                 return (
                   <div key={targetType} className="novel-thread-link-type">
                     <strong>{THREAD_TARGET_TYPE_LABELS[targetType]}</strong>
@@ -473,13 +676,19 @@ function ThreadLinksEditor({
                         onRetry={charSearch.retry}
                       />
                     )}
-                    {options.length === 0 ? (
+                    {unavailable ? (
+                      <span className="novel-thread-unavailable">
+                        {THREAD_TARGET_TYPE_LABELS[targetType]}候选读取失败，暂不可用；可在页顶重试辅助数据。
+                      </span>
+                    ) : options.length === 0 ? (
                       <span className="novel-muted">
                         {isCharacter &&
                         charSearch.keyword.trim() &&
                         charSearch.state.status === "ready"
                           ? "没有匹配的人物。"
-                          : `暂无可选${THREAD_TARGET_TYPE_LABELS[targetType]}`}
+                          : !isCharacter && data.refsLoading
+                            ? "正在加载候选…"
+                            : `暂无可选${THREAD_TARGET_TYPE_LABELS[targetType]}`}
                       </span>
                     ) : (
                       <div className="novel-thread-options">
@@ -570,7 +779,6 @@ function ThreadWarnings({
 
 function ThreadHistory({ thread, data }: { thread: NovelStoryThread; data: ThreadDataState }) {
   const history = statusHistoryForThread(data.statusHistory, thread.id);
-  if (history.length === 0) return null;
   return (
     <section className="novel-thread-history" aria-label="线索状态历史">
       <header className="novel-arc-section-head">
@@ -579,38 +787,110 @@ function ThreadHistory({ thread, data }: { thread: NovelStoryThread; data: Threa
           <p className="novel-meta">只在状态变化时追加，原因与当时位置可追溯。</p>
         </div>
       </header>
-      <ul>
-        {history.slice(0, 8).map((entry) => (
-          <li key={entry.id}>
-            <span className="novel-thread-history-time">{entry.changedAt.slice(0, 10)}</span>
-            <span>
-              {entry.fromStatus
-                ? `${THREAD_STATUS_LABELS[entry.fromStatus as ThreadStatus] ?? entry.fromStatus} → `
-                : ""}
-              {THREAD_STATUS_LABELS[entry.toStatus as ThreadStatus] ?? entry.toStatus}
-              {entry.reason ? ` · ${entry.reason}` : ""}
+      {history.length === 0 ? (
+        <p className="novel-meta">
+          尚无状态变更记录；保存条目时修改状态才会追加历史，章节写完不会自动改变状态。
+        </p>
+      ) : (
+        <ul>
+          {history.slice(0, 8).map((entry) => (
+            <li key={entry.id}>
+              <span className="novel-thread-history-time">{entry.changedAt.slice(0, 10)}</span>
+              <span>
+                {entry.fromStatus
+                  ? `${THREAD_STATUS_LABELS[entry.fromStatus as ThreadStatus] ?? entry.fromStatus} → `
+                  : ""}
+                {THREAD_STATUS_LABELS[entry.toStatus as ThreadStatus] ?? entry.toStatus}
+                {entry.reason ? ` · ${entry.reason}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 回收状态摘要：状态、重要度、设置位置与预计/实际回收（文本 + 已关联位置）。 */
+function ThreadPayoff({
+  thread,
+  data,
+}: {
+  thread: NovelStoryThread;
+  data: ThreadDataState;
+}) {
+  const links = data.links.filter((link) => link.threadId === thread.id);
+  const namesFor = (role: ThreadLinkRole) =>
+    links
+      .filter((link) => link.role === role)
+      .map(
+        (link) =>
+          `${link.targetName || link.targetId.slice(0, 8)}${link.invalid ? "（目标已失效）" : ""}`,
+      )
+      .join("、");
+  const setup = namesFor("setup");
+  const expectedTargets = namesFor("expected_payoff");
+  const actualTargets = namesFor("actual_payoff");
+  const invalidCount = links.filter((link) => link.invalid).length;
+
+  return (
+    <section className="novel-thread-payoff" aria-label="回收状态">
+      <dl className="novel-thread-payoff-list">
+        <div className="novel-thread-payoff-row">
+          <dt>回收状态</dt>
+          <dd>
+            <span className="novel-row-status" data-status={thread.status}>
+              {THREAD_STATUS_LABELS[thread.status]}
             </span>
-          </li>
-        ))}
-      </ul>
+            <span className="novel-meta"> · 重要度 {thread.importance} 级</span>
+            {invalidCount > 0 && (
+              <span className="novel-thread-payoff-invalid"> · {invalidCount} 条关联目标已失效</span>
+            )}
+          </dd>
+        </div>
+        <div className="novel-thread-payoff-row">
+          <dt>设置位置</dt>
+          <dd className={setup ? "" : "is-empty"}>{setup || "未关联章节或场景"}</dd>
+        </div>
+        <div className="novel-thread-payoff-row">
+          <dt>预计回收</dt>
+          <dd className={thread.expectedPayoff || expectedTargets ? "" : "is-empty"}>
+            {thread.expectedPayoff || "未填写说明"}
+            {expectedTargets ? ` · 关联：${expectedTargets}` : ""}
+          </dd>
+        </div>
+        <div className="novel-thread-payoff-row">
+          <dt>实际回收</dt>
+          <dd className={thread.actualPayoff || actualTargets ? "" : "is-empty"}>
+            {thread.actualPayoff || "未填写说明"}
+            {actualTargets ? ` · 关联：${actualTargets}` : ""}
+          </dd>
+        </div>
+      </dl>
     </section>
   );
 }
 
 function ThreadList({
   threads,
+  total,
+  hasFilters,
   selectedId,
   onSelect,
   onCreate,
   onDelete,
+  onClearFilters,
   archived,
   busy,
 }: {
   threads: NovelStoryThread[];
+  total: number;
+  hasFilters: boolean;
   selectedId: string | null;
   onSelect: (thread: NovelStoryThread) => void;
   onCreate: () => void;
   onDelete: (thread: NovelStoryThread) => void;
+  onClearFilters: () => void;
   archived: boolean;
   busy: boolean;
 }) {
@@ -631,20 +911,25 @@ function ThreadList({
         </button>
       </header>
       {threads.length === 0 ? (
-        <EmptyState
-          title="没有匹配的条目"
-          hint="可以调整类型/状态筛选，或新建一条伏笔。状态不会因章节写完自动改变。"
-          action={
-            <button
-              type="button"
-              className="novel-btn novel-btn-primary"
-              disabled={archived || busy}
-              onClick={onCreate}
-            >
-              新建条目
-            </button>
-          }
-        />
+        total > 0 ? (
+          <WorkspaceState
+            kind="no-results"
+            title="没有匹配筛选条件的条目"
+            hint={`已记录 ${total} 条线索，当前类型 / 状态 / 重要度 / 搜索条件命中为 0。`}
+            action={
+              <button
+                type="button"
+                className="novel-btn-ghost"
+                disabled={busy}
+                onClick={onClearFilters}
+              >
+                清除筛选
+              </button>
+            }
+          />
+        ) : (
+          <p className="novel-muted">正在新建条目…</p>
+        )
       ) : (
         <ul className="novel-thread-rows">
           {threads.map((thread) => (
@@ -661,7 +946,7 @@ function ThreadList({
                 <span>
                   <strong>{thread.title}</strong>
                   <span className="novel-meta">
-                    {THREAD_STATUS_LABELS[thread.status]}
+                    {THREAD_STATUS_LABELS[thread.status]} · {thread.importance} 级
                     {thread.expectedPayoff ? ` · ${thread.expectedPayoff}` : ""}
                   </span>
                 </span>
@@ -680,6 +965,11 @@ function ThreadList({
           ))}
         </ul>
       )}
+      {hasFilters && threads.length > 0 && (
+        <button type="button" className="novel-btn-ghost" onClick={onClearFilters}>
+          清除筛选（{total} 条中的 {threads.length} 条）
+        </button>
+      )}
     </section>
   );
 }
@@ -688,6 +978,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   const data = useThreadData(projectId);
   const [kind, setKind] = useState<ThreadKind | "all">("all");
   const [status, setStatus] = useState<ThreadStatus | "all">("all");
+  const [importance, setImportance] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -711,10 +1002,19 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
     ],
     [],
   );
-  const filtered = useMemo(
-    () => filterStoryThreads(data.threads, kind, status, query),
-    [data.threads, kind, status, query],
+  const importanceOptions = useMemo<SelectOption<string>[]>(
+    () => [{ value: "all", label: "全部重要度" }, ...IMPORTANCE_OPTIONS],
+    [],
   );
+  const filtered = useMemo(() => {
+    const base = filterStoryThreads(data.threads, kind, status, query);
+    // 重要度筛选只是视图条件：不改数据、不请求后端。
+    return importance === "all"
+      ? base
+      : base.filter((thread) => thread.importance === Number(importance));
+  }, [data.threads, kind, status, importance, query]);
+  const hasFilters =
+    kind !== "all" || status !== "all" || importance !== "all" || query.trim() !== "";
   const selected = data.threads.find((thread) => thread.id === selectedId) ?? null;
   const selectedLinks = useMemo(
     () =>
@@ -728,6 +1028,16 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
         })),
     [data.links, selectedId],
   );
+
+  /** 清除视图筛选条件：条目数据不变，选中项交给自动选择恢复。 */
+  function clearFilters() {
+    setKind("all");
+    setStatus("all");
+    setImportance("all");
+    setQuery("");
+    setSelectedId(null);
+    setCreating(false);
+  }
 
   useEffect(() => {
     if (creating) return;
@@ -821,6 +1131,48 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
 
   const errors = validateThreadDraft(draft);
 
+  const baseThreadDraft = selected ? threadDraftFrom(selected) : emptyThreadDraft();
+  /** 新建条目：与空草稿不同或已勾选关联才算未保存；编辑条目：字段与关联任一变化即脏。 */
+  const threadDirty = creating
+    ? !sameThreadDraft(draft, emptyThreadDraft()) || links.length > 0
+    : Boolean(selected) &&
+      (!sameThreadDraft(draft, baseThreadDraft) || !sameThreadLinks(links, selectedLinks));
+
+  /** 放弃未保存修改：关闭新建或恢复当前条目的已保存字段与关联。 */
+  function discardThreadEdits() {
+    setSaveError(null);
+    if (creating) {
+      setCreating(false);
+      setSelectedId(null);
+      setDraft(emptyThreadDraft());
+      setLinks([]);
+      return;
+    }
+    if (selected) {
+      setDraft(threadDraftFrom(selected));
+      setLinks(selectedLinks);
+    }
+  }
+
+  useModuleGuard({
+    id: `novel-story-threads:${projectId}`,
+    label: "伏笔与线索编辑",
+    dirty: threadDirty && !archived,
+    discard: discardThreadEdits,
+  });
+
+  // 页面级状态只由核心快照决定；辅助失败走行内降级，不升级为整页错误。
+  const phase = data.loaded
+    ? "ready"
+    : data.loading
+      ? "loading"
+      : data.loadError
+        ? "error"
+        : "loading";
+  const staleError = data.loaded ? data.loadError : null;
+  const failedRefs = failedThreadRefGroups(data.refErrors);
+  const failedRefsHaveData = failedThreadRefsHaveData(data.refErrors, data);
+
   return (
     <div className="novel-planning-root novel-thread-root">
       {archived && (
@@ -828,134 +1180,242 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
           项目已归档，伏笔与线索只读；恢复为进行中后才能新增、编辑、关联或删除。
         </div>
       )}
-      {data.loadError && <LoadError message={data.loadError} onRetry={() => void data.reload()} />}
-      {data.loading && <p className="novel-muted">加载伏笔与线索…</p>}
-      {!data.loading && !data.loadError && (
-        <div className="novel-thread-layout">
-          <section className="novel-thread-filters" aria-label="线索筛选">
-            <div className="novel-thread-filter-grid">
-              <Field label="类型">
-                <Select
-                  ariaLabel="线索类型筛选"
-                  value={kind}
-                  options={kindOptions}
-                  disabled={saving}
-                  onChange={(value) => {
-                    setKind(value);
-                    setSelectedId(null);
-                    setCreating(false);
-                  }}
-                />
-              </Field>
-              <Field label="状态">
-                <Select
-                  ariaLabel="线索状态筛选"
-                  value={status}
-                  options={statusOptions}
-                  disabled={saving}
-                  onChange={(value) => {
-                    setStatus(value);
-                    setSelectedId(null);
-                    setCreating(false);
-                  }}
-                />
-              </Field>
-              <Field label="搜索" htmlFor="thread-query">
-                <div className="novel-thread-search">
-                  <Search size={13} />
-                  <input
-                    id="thread-query"
-                    className="novel-input"
-                    value={query}
+      {phase === "loading" && (
+        <WorkspaceState
+          kind="loading"
+          title="正在读取伏笔与线索"
+          hint="条目、关联与状态历史加载完成后显示。"
+        />
+      )}
+      {phase === "error" && (
+        <WorkspaceState
+          kind="error"
+          title="伏笔与线索读取失败"
+          hint={`${data.loadError ?? "读取未返回可用数据"}。重试只重新读取，不会清空任何条目。`}
+          action={
+            <button
+              type="button"
+              className="novel-btn"
+              onClick={() => void data.reloadCore()}
+            >
+              重试加载
+            </button>
+          }
+        />
+      )}
+      {phase === "ready" && (
+        <>
+          {staleError && (
+            <WorkspaceState
+              kind="stale-error"
+              density="inline"
+              title="刷新失败，正在显示上次读取的条目"
+              hint="已有条目、关联与状态历史未被清空；重新加载成功后才会替换。"
+              action={
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => void data.reload()}
+                >
+                  重新加载
+                </button>
+              }
+            />
+          )}
+          {failedRefs.length > 0 && (
+            <WorkspaceState
+              kind="stale-error"
+              density="inline"
+              title={
+                data.refsLoading
+                  ? "正在更新辅助数据…"
+                  : failedRefsHaveData
+                    ? "部分辅助数据更新失败，正在显示上次列表"
+                    : "部分辅助数据暂不可用"
+              }
+              hint={`${failedRefs.map((group) => THREAD_REF_GROUP_LABELS[group]).join("、")}读取失败。条目与状态历史不受影响，相关选择器已降级。`}
+              action={
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => void data.reloadRefs()}
+                >
+                  重试辅助数据
+                </button>
+              }
+            />
+          )}
+          {data.threads.length === 0 && !creating ? (
+            <EmptyState
+              size="lg"
+              framed
+              icon={<Link2 size={22} />}
+              title="还没有伏笔与线索"
+              hint="伏笔 / 线索 / 悬念 / 未收束剧情分开记录：设置位置、预期回收与实际回收各自追踪，状态不会因章节写完自动改变。"
+              action={
+                <button
+                  type="button"
+                  className="novel-btn"
+                  disabled={archived}
+                  onClick={startCreate}
+                >
+                  <Plus size={14} /> 新建第一条
+                </button>
+              }
+            />
+          ) : (
+          <div className="novel-thread-layout">
+            <section className="novel-thread-filters" aria-label="线索筛选">
+              <div className="novel-thread-filter-grid">
+                <Field label="类型">
+                  <Select
+                    ariaLabel="线索类型筛选"
+                    value={kind}
+                    options={kindOptions}
                     disabled={saving}
-                    placeholder="标题 / 说明 / 预期回收"
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(value) => {
+                      setKind(value);
+                      setSelectedId(null);
+                      setCreating(false);
+                    }}
                   />
-                </div>
-              </Field>
-            </div>
-          </section>
-          <ThreadList
-            threads={filtered}
-            selectedId={selectedId}
-            onSelect={selectThread}
-            onCreate={startCreate}
-            onDelete={setDeleteTarget}
-            archived={archived}
-            busy={saving}
-          />
-          {(selected || creating) && (
-            <aside className="novel-thread-detail" aria-label="线索详情">
-              <header className="novel-arc-detail-head">
-                <div>
-                  <p className="novel-meta">{creating ? "新建伏笔/线索" : "条目详情"}</p>
-                  <h2>{creating ? "未命名条目" : selected?.title ?? "选择条目"}</h2>
-                  {selected && (
-                    <p className="novel-meta">
-                      {THREAD_KIND_LABELS[selected.threadKind]} ·{" "}
-                      {THREAD_STATUS_LABELS[selected.status]} · {selected.importance} 级
-                    </p>
-                  )}
-                </div>
-              </header>
-              {saveError && (
-                <div className="novel-banner novel-banner-error" role="alert">
-                  {saveError}
-                </div>
-              )}
-              <FormSection title="条目定义">
-                <ThreadFields
-                  draft={draft}
-                  setDraft={setDraft}
-                  archived={archived}
-                  saving={saving}
-                  errors={errors}
-                />
-                <div className="novel-form-actions">
-                  <button
-                    type="button"
-                    className="novel-btn novel-btn-primary"
-                    disabled={archived || saving}
-                    onClick={() => void saveThread()}
-                  >
-                    {saving ? "保存中…" : creating ? "创建条目" : "保存条目"}
-                  </button>
-                  {!creating && selected && (
-                    <button
-                      type="button"
-                      className="novel-btn novel-btn-danger"
-                      disabled={archived || saving}
-                      onClick={() => setDeleteTarget(selected)}
-                    >
-                      删除条目
-                    </button>
-                  )}
-                </div>
-              </FormSection>
-              {selected && !creating && (
-                <>
-                  <ThreadWarnings thread={selected} data={data} />
-                  <ThreadLinksEditor
-                    projectId={projectId}
-                    thread={selected}
-                    links={links}
-                    setLinks={setLinks}
-                    data={data}
+                </Field>
+                <Field label="状态">
+                  <Select
+                    ariaLabel="线索状态筛选"
+                    value={status}
+                    options={statusOptions}
+                    disabled={saving}
+                    onChange={(value) => {
+                      setStatus(value);
+                      setSelectedId(null);
+                      setCreating(false);
+                    }}
+                  />
+                </Field>
+                <Field label="重要度">
+                  <Select
+                    ariaLabel="线索重要度筛选"
+                    value={importance}
+                    options={importanceOptions}
+                    disabled={saving}
+                    onChange={(value) => {
+                      setImportance(value);
+                      setSelectedId(null);
+                      setCreating(false);
+                    }}
+                  />
+                </Field>
+                <Field label="搜索" htmlFor="thread-query">
+                  <div className="novel-thread-search">
+                    <Search size={13} />
+                    <input
+                      id="thread-query"
+                      className="novel-input"
+                      value={query}
+                      disabled={saving}
+                      placeholder="标题 / 说明 / 预期回收"
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                  </div>
+                </Field>
+              </div>
+            </section>
+            <ThreadList
+              threads={filtered}
+              total={data.threads.length}
+              hasFilters={hasFilters}
+              selectedId={selectedId}
+              onSelect={selectThread}
+              onCreate={startCreate}
+              onDelete={setDeleteTarget}
+              onClearFilters={clearFilters}
+              archived={archived}
+              busy={saving}
+            />
+            {(selected || creating) && (
+              <aside className="novel-thread-detail" aria-label="线索详情">
+                <header className="novel-arc-detail-head">
+                  <div>
+                    <p className="novel-meta">{creating ? "新建伏笔/线索" : "条目详情"}</p>
+                    <h2>{creating ? "未命名条目" : selected?.title ?? "选择条目"}</h2>
+                    {selected && (
+                      <p className="novel-meta">
+                        {THREAD_KIND_LABELS[selected.threadKind]} ·{" "}
+                        {THREAD_STATUS_LABELS[selected.status]} · {selected.importance} 级
+                      </p>
+                    )}
+                  </div>
+                </header>
+                {saveError && (
+                  <div className="novel-banner novel-banner-error" role="alert">
+                    {saveError}
+                  </div>
+                )}
+                {selected && !creating && <ThreadPayoff thread={selected} data={data} />}
+                <FormSection title="条目定义">
+                  <ThreadFields
+                    draft={draft}
+                    setDraft={setDraft}
                     archived={archived}
                     saving={saving}
-                    onSave={() => void saveLinks()}
+                    errors={errors}
                   />
-                  <ThreadHistory thread={selected} data={data} />
-                </>
-              )}
-            </aside>
+                  <div className="novel-form-actions">
+                    <button
+                      type="button"
+                      className="novel-btn novel-btn-primary"
+                      disabled={archived || saving}
+                      onClick={() => void saveThread()}
+                    >
+                      {saving ? "保存中…" : creating ? "创建条目" : "保存条目"}
+                    </button>
+                    {!creating && selected && (
+                      <button
+                        type="button"
+                        className="novel-btn novel-btn-danger"
+                        disabled={archived || saving}
+                        onClick={() => setDeleteTarget(selected)}
+                      >
+                        删除条目
+                      </button>
+                    )}
+                  </div>
+                </FormSection>
+                {selected && !creating && (
+                  <>
+                    <ThreadWarnings thread={selected} data={data} />
+                    <ThreadLinksEditor
+                      projectId={projectId}
+                      thread={selected}
+                      links={links}
+                      setLinks={setLinks}
+                      data={data}
+                      archived={archived}
+                      saving={saving}
+                      onSave={() => void saveLinks()}
+                    />
+                    <ThreadHistory thread={selected} data={data} />
+                  </>
+                )}
+              </aside>
+            )}
+            {!selected && !creating && (
+              <aside className="novel-thread-detail novel-thread-placeholder" aria-label="线索详情占位">
+                <WorkspaceState
+                  kind="no-selection"
+                  title="选择一个条目查看详情"
+                  hint={
+                    filtered.length > 0
+                      ? "从左侧列表选择条目，查看回收状态、设置位置、回收关联与状态历史。"
+                      : "当前筛选没有命中条目；可清除筛选后在左侧选择。"
+                  }
+                />
+              </aside>
+            )}
+          </div>
           )}
-          {!selected && !creating && data.threads.length > 0 && filtered.length > 0 && (
-            <aside className="novel-thread-detail novel-timeline-placeholder">
-              <p className="novel-muted">从左侧选择一个条目查看状态、位置与关联。</p>
-            </aside>
-          )}
-        </div>
+        </>
       )}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
