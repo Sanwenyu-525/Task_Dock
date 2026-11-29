@@ -375,7 +375,11 @@ pub struct CopyReport {
     /// text | html | image | files
     pub mode: String,
     pub bytes: i64,
+    /// 仅真失败/格式降级/内容缺失/统计失败；兼容性提醒与操作建议在 `notices`。
     pub warnings: Vec<String>,
+    /// 兼容性提醒、操作建议、目标应用限制；不影响 `outcome` 判定。
+    #[serde(default)]
+    pub notices: Vec<String>,
     pub sequence: u32,
     pub item_count: i64,
     /// 使用次数是否已落库。

@@ -445,6 +445,15 @@ fn log_config_error(error: &ClipboardConfigError) {
     tracing::warn!("剪贴板配置不可靠，自动记录已暂停：{}", error.message());
 }
 
+/// 一次 capture 的指标收尾：无论成败记一次耗时，失败额外记一次失败。
+/// 与 diagnostics §26.3 的计次契约一致（失败率分母包含失败调用）。
+fn record_capture_metrics<T>(result: &AppResult<T>, started: Instant) {
+    crate::diagnostics::metrics::record_duration_async("clipboard", "capture", started);
+    if let Err(e) = result {
+        crate::diagnostics::metrics::record_failure("clipboard", "capture", e);
+    }
+}
+
 impl CaptureSink {
     /// 设置过滤 + 入库；只允许在工作线程调用，日志绝不包含正文。
     pub fn process(&self, mut content: CapturedContent) -> ProcessOutcome {
@@ -470,10 +479,11 @@ impl CaptureSink {
             return ProcessOutcome::Skipped;
         }
         let started = Instant::now();
-        match store::record_capture(&self.db, &self.root, &content, &config.settings) {
+        let result = store::record_capture(&self.db, &self.root, &content, &config.settings);
+        // 一次调用无论成败记一次耗时；失败额外记一次失败（§26.3）。
+        record_capture_metrics(&result, started);
+        match result {
             Ok(out) => {
-                // 按「一次入库捕获」聚合一次耗时；不逐条落诊断日志，高频复制只进有界聚合。
-                crate::diagnostics::metrics::record_duration_async("clipboard", "capture", started);
                 tracing::debug!(
                     "剪贴板记录：kind={} size={} created={} grouped={}",
                     out.item.kind,
@@ -494,7 +504,6 @@ impl CaptureSink {
                 }
             }
             Err(e) => {
-                crate::diagnostics::metrics::record_failure("clipboard", "capture", &e);
                 tracing::warn!("剪贴板入库失败（内容未记录）: {}", e);
                 ProcessOutcome::Failed
             }
@@ -3409,6 +3418,45 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_metrics_count_failure_as_call_plus_failure() {
+        // §26.3：一次调用无论成败记一次耗时；失败额外记一次失败。
+        // capture 失败路径曾只记失败不记耗时，导致失败率分母偏小。
+        fn capture_stats() -> (u64, u64) {
+            let summary = crate::diagnostics::metrics::summary();
+            summary
+                .entries
+                .iter()
+                .find(|e| e.module == "clipboard" && e.action == "capture")
+                .map(|e| (e.count, e.failures))
+                .unwrap_or((0, 0))
+        }
+
+        let (count_before, failures_before) = capture_stats();
+        record_capture_metrics(&Ok::<(), AppError>(()), Instant::now());
+        let (count_ok, failures_ok) = capture_stats();
+        assert_eq!(count_ok, count_before + 1, "成功调用必须记一次耗时");
+        assert_eq!(failures_ok, failures_before, "成功调用不得记失败");
+
+        let failure: AppResult<()> = Err(AppError::Validation("合成失败".into()));
+        record_capture_metrics(&failure, Instant::now());
+        let (count_failed, failures_failed) = capture_stats();
+        assert_eq!(
+            count_failed,
+            count_ok + 1,
+            "失败调用也必须计入调用次数（耗时一次）"
+        );
+        assert_eq!(
+            failures_failed,
+            failures_ok + 1,
+            "失败调用额外记一次失败"
+        );
+        assert!(
+            failures_failed <= count_failed,
+            "失败数不得超过调用次数：{failures_failed} > {count_failed}"
+        );
+    }
 
     /// 部分格式写入的契约（§九-2）：
     /// - 必需格式写失败 → 整体失败，调用方负责回滚；

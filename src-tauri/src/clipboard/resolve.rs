@@ -398,7 +398,7 @@ fn html_content(
                 "富文本超过单条预算且没有文本兜底",
             ));
         }
-        // 与现行 group_rich_html 一致：超大 HTML 在适配器降级为文本，不阻断整组。
+        // 超大 HTML 在适配器降级为文本，不阻断整组。
         // downgraded 标记让适配器产生 warning（设计 8.1：不能静默降级）。
         return Ok(ResolvedContent::Html {
             html: String::new(),

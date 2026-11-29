@@ -255,6 +255,7 @@ pub fn clipboard_copy_item(
         mode: mode.into(),
         bytes,
         warnings,
+        notices: Vec::new(),
         sequence: seq,
         item_count: 1,
         stats_recorded,
@@ -619,8 +620,9 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
     if paths.is_empty() {
         return Err(AppError::Validation("没有可复制的文件或图片".into()));
     }
-    if !warnings.is_empty() {
-        warnings.push("图片使用 Task Dock 本地缓存路径，清理历史后该路径会失效".into());
+    let mut notices = Vec::new();
+    if image_copied > 0 {
+        notices.push("图片使用 Task Dock 本地缓存路径，清理历史后该路径会失效".into());
     }
     let payload = ClipboardPayload::Files {
         paths: paths.clone(),
@@ -630,6 +632,7 @@ fn copy_files_impl(rt: &ClipboardRuntime, items: &[ClipboardItem]) -> AppResult<
         mode: "files".into(),
         bytes: paths.iter().map(|p| p.len()).sum::<usize>() as i64,
         warnings,
+        notices,
         sequence: seq,
         item_count: paths.len() as i64,
         // 批量复制不累加单条使用次数，不存在统计失败。

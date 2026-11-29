@@ -606,89 +606,6 @@ pub(crate) fn text_to_html(text: &str) -> String {
         .replace('\n', "<br/>")
 }
 
-/// 整组富文本：按组内顺序拼接文字/链接/HTML/图片（图片以 data URI 内嵌，受总大小限制）。
-pub fn group_rich_html(
-    items: &[ClipboardItem],
-    image_data: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> (String, String, Vec<String>) {
-    let mut html = String::new();
-    let mut plain = String::new();
-    let mut warnings = Vec::new();
-    const EMBED_BUDGET: usize = 6 * 1024 * 1024;
-    let mut used: usize = 0;
-
-    for (idx, item) in items.iter().enumerate() {
-        if idx > 0 {
-            html.push_str("<hr/>");
-            plain.push_str("\n\n---\n\n");
-        }
-        match item.kind.as_str() {
-            KIND_IMAGE => {
-                let mut done = false;
-                if let Some(bytes) = image_data(&item.id) {
-                    let encoded_len = bytes.len() * 4 / 3 + 4;
-                    if used + encoded_len <= EMBED_BUDGET {
-                        use base64::Engine as _;
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                        html.push_str(&format!(
-                            "<p><img src=\"data:image/png;base64,{b64}\" alt=\"{}\" style=\"max-width:100%\"/></p>",
-                            escape_html(&item.preview)
-                        ));
-                        used += encoded_len;
-                        done = true;
-                    }
-                }
-                if !done {
-                    html.push_str(&format!("<p>[图片：{}]</p>", escape_html(&item.preview)));
-                    warnings.push(format!(
-                        "第 {} 项图片未内嵌（总大小超过 6MB 或原文件不可读），富文本中为占位符",
-                        idx + 1
-                    ));
-                }
-                plain.push_str(&format!("[图片：{}]", item.preview));
-            }
-            KIND_FILES => {
-                let names: Vec<String> = item
-                    .file_paths
-                    .iter()
-                    .map(|p| {
-                        std::path::Path::new(p)
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| p.clone())
-                    })
-                    .collect();
-                let list = names
-                    .iter()
-                    .map(|n| format!("<li>{}</li>", escape_html(n)))
-                    .collect::<String>();
-                html.push_str(&format!("<ul>{list}</ul>"));
-                plain.push_str(&names.join("\n"));
-                warnings.push("富文本中的文件仅列名称；需要文件本体请使用「复制文件」".into());
-            }
-            KIND_HTML => {
-                if item.html.len() > 512 * 1024 {
-                    html.push_str(&format!("<p>{}</p>", escape_html(&item.preview)));
-                    warnings.push(format!("第 {} 项网页内容过大，已降级为文本", idx + 1));
-                } else {
-                    html.push_str(&sanitize_html(&item.html));
-                }
-                plain.push_str(item.text.as_str());
-            }
-            KIND_URL => {
-                let label = escape_html(item.text.trim());
-                html.push_str(&format!("<p><a href=\"{}\">{}</a></p>", label, label));
-                plain.push_str(item.text.trim());
-            }
-            _ => {
-                html.push_str(&format!("<p>{}</p>", text_to_html(&item.text)));
-                plain.push_str(&item.text);
-            }
-        }
-    }
-    (html, plain, warnings)
-}
-
 /// 智能连续收集决策（纯函数）。
 ///
 /// 输入只有内容类型、开关、时间窗口、当前收集会话与候选（均为轻量元数据），
@@ -1579,21 +1496,6 @@ mod tests {
         assert_eq!(decide_restore(false, false), RestoreDecision::NoSnapshot);
         assert_eq!(decide_restore(true, false), RestoreDecision::Restore);
         assert_eq!(decide_restore(true, true), RestoreDecision::KeepUserCopy);
-    }
-
-    #[test]
-    fn rich_group_orders_items_and_marks_missing_images() {
-        let a = item(KIND_TEXT, "第一段\n第二行", "");
-        let b = item(KIND_IMAGE, "", "");
-        let c = item(KIND_URL, "https://example.com", "");
-        let (html, plain, warnings) = group_rich_html(&[a, b, c], &|_| None);
-        assert!(html.contains("第一段<br/>第二行"));
-        assert!(html.contains("[图片："));
-        assert!(html.contains("https://example.com"));
-        assert!(plain.contains("---"));
-        assert_eq!(warnings.len(), 1);
-        let ordered = html.find("第一段").unwrap() < html.find("图片").unwrap();
-        assert!(ordered, "必须保留组内实际顺序");
     }
 
     #[test]
