@@ -182,6 +182,21 @@ describe("ProjectTaskLinksPanel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "解除关联" })).toBeTruthy());
   });
 
+  it("刷新失败但保留缓存时继续展示已关联任务，并提示显示的是上次数据", () => {
+    const onRetry = vi.fn();
+    render(
+      <ProjectTaskLinksPanel
+        {...props({ links: [link], status: "error", error: "refresh failed", onRetry })}
+      />,
+    );
+
+    expect(screen.getByText("整理第二卷大纲")).toBeTruthy();
+    expect(screen.getByText("更新失败，正在显示上次数据")).toBeTruthy();
+    expect(screen.queryByTestId("workspace-links-error")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("已关联任务筛选无结果时提供清除入口", () => {
     render(<ProjectTaskLinksPanel {...props({ links: [link] })} />);
 

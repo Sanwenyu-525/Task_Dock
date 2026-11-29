@@ -56,6 +56,7 @@ export default function ProjectTaskLinksPanel({
     title: string;
   } | null>(null);
   const pickerSearchRef = useRef<HTMLInputElement>(null);
+  const pendingRef = useRef(false);
 
   /** 读取失败且没有缓存数据：不能把「0 项 / 未关联」当成真实结果。 */
   const linkLoadFailed = status === "error" && links.length === 0;
@@ -69,11 +70,13 @@ export default function ProjectTaskLinksPanel({
     title: string,
     run: () => Promise<void> | void,
   ) {
-    if (pendingLink) return;
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPendingLink({ taskId, action, title });
     try {
       await run();
     } finally {
+      pendingRef.current = false;
       setPendingLink(null);
     }
   }
@@ -199,6 +202,24 @@ export default function ProjectTaskLinksPanel({
               </div>
             </header>
             <div className="ws-task-table" role="list">
+              {status === "loading" && links.length > 0 && (
+                <WorkspaceState kind="refreshing" density="inline" title="正在更新已关联任务…" />
+              )}
+              {status === "error" && links.length > 0 && (
+                <WorkspaceState
+                  kind="stale-error"
+                  density="inline"
+                  title="更新失败，正在显示上次数据"
+                  hint={error ?? "重新读取后会替换为最新结果。"}
+                  action={
+                    onRetry ? (
+                      <button type="button" className="ws-btn" onClick={onRetry}>
+                        重试
+                      </button>
+                    ) : undefined
+                  }
+                />
+              )}
               {filteredLinkedTasks.length > 0 && (
                 <div className="ws-task-table-head" aria-hidden="true">
                   <span>任务名称</span>
