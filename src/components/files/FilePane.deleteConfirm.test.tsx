@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const dialogMock = vi.hoisted(() => ({ open: vi.fn() }));
 
@@ -216,5 +216,31 @@ describe("删除确认的选区快照", () => {
     await waitFor(() =>
       expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths).toEqual([TARGET]),
     );
+  });
+});
+
+describe("行/卡片悬停删除（2026-11-29 验收）", () => {
+  it("悬停删除按钮走同一确认链路：确认后 fsDeleteJobStart(paths,false) 进回收站", async () => {
+    hydrate();
+    renderPane();
+    const row = (await screen.findAllByText("note.txt"))
+      .find((node) => node.closest("[data-fw-path]"))!
+      .closest("[data-fw-path]") as HTMLElement;
+    const delBtn = row.querySelector<HTMLButtonElement>(".fw-entry-delete")!;
+    expect(delBtn).toBeTruthy();
+    expect(delBtn.getAttribute("aria-label")).toBe("fw.menu.delete");
+
+    // pointerdown 不改变选区：不破坏框选/拖拽/单击选择（组件层 stopPropagation）。
+    fireEvent.pointerDown(delBtn, { button: 0, pointerId: 2 });
+    expect(useFilesWorkspaceStore.getState().selection["pane-1"]?.paths ?? []).toEqual([]);
+
+    fireEvent.click(delBtn);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("fw.dialog.deleteTitle");
+    fireEvent.click(within(dialog).getByRole("button", { name: "fw.dialog.deleteConfirm" }));
+    await waitFor(() => expect(bridgeMocks.fsDeleteJobStart).toHaveBeenCalledTimes(1));
+    expect(bridgeMocks.fsDeleteJobStart.mock.calls[0][0]).toEqual([TARGET]);
+    // 回收站语义：permanent 恒为 false，不得永久删除。
+    expect(bridgeMocks.fsDeleteJobStart.mock.calls[0][1]).toBe(false);
   });
 });

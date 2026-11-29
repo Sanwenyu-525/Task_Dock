@@ -1165,7 +1165,9 @@ html[data-theme="light"] .fw-root {
 
 .fw-row {
   position: relative;
-  padding: 0 8px;
+  /* 右侧 28px（--space-7）为悬停删除按钮预留带：与表头同步收缩，列对齐不变、
+     行宽零跳动；按钮绝对定位在该带内，不参与 grid 布局。 */
+  padding: 0 var(--space-7) 0 var(--space-2);
   border-radius: 5px;
   cursor: default;
   user-select: none;
@@ -1221,6 +1223,56 @@ html[data-theme="light"] .fw-root {
    不改文件类型颜色。 */
 .fw-row.is-cut > :where(.fw-row-icon, .fw-row-name, .fw-row-time, .fw-row-size, .fw-row-type) {
   opacity: 0.5;
+}
+
+/* 行/卡片悬停删除按钮（2026-11-29 验收）：hover-reveal，键盘 focus 常显可达；
+   绝对定位（列表在右预留带内、卡片在右上角），不参与 grid/flex 布局。
+   pointerdown/双击在组件层 stopPropagation，不破坏选择/框选/拖拽；
+   点击只回调条目，确认与回收站链路由 FilePane 统一执行。 */
+.fw-entry-delete {
+  position: absolute;
+  right: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.fw-row .fw-entry-delete {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.fw-cell .fw-entry-delete {
+  top: var(--space-1);
+}
+
+.fw-row:hover .fw-entry-delete,
+.fw-cell:hover .fw-entry-delete,
+.fw-entry-delete:focus-visible {
+  opacity: 1;
+}
+
+.fw-entry-delete:hover {
+  color: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.fw-entry-delete:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 /* 目录行落点标签：贴右上角，只覆盖时间/大小列，不压住文件名。 */
@@ -1296,7 +1348,8 @@ html[data-theme="light"] .fw-root {
   top: 0;
   z-index: 2;
   height: 26px;
-  padding: 0 8px;
+  /* 与 .fw-row 同步的 28px 右预留带：列对齐一致（行侧该带放悬停删除按钮）。 */
+  padding: 0 var(--space-7) 0 var(--space-2);
   font-size: 11px;
   color: var(--text-tertiary);
   background: var(--surface-raised);
@@ -3729,8 +3782,23 @@ html[data-theme="light"] .fw-root {
   color: var(--text-secondary);
 }
 
-.fw-op-queue-item.has-error {
-  color: var(--danger, #e5484d);
+/* 任务结果语义配色（2026-11-29 验收）：只给「类型名 + 状态图标」着结果色，
+   计数/明细保持中性可读；全部用语义 Token（成功=--color-success、失败=--color-error、
+   警告/跳过=--color-warning），暗色主题各自成立，不再整行染红。
+   进行中=中性（.is-running 名称加重，已有）。 */
+.fw-op-queue-item.has-success .fw-op-name,
+.fw-op-queue-item.has-success > svg {
+  color: var(--color-success);
+}
+
+.fw-op-queue-item.has-error .fw-op-name,
+.fw-op-queue-item.has-error > svg {
+  color: var(--color-error);
+}
+
+.fw-op-queue-item.has-warning .fw-op-name,
+.fw-op-queue-item.has-warning > svg {
+  color: var(--color-warning);
 }
 
 .fw-op-queue-item.is-running .fw-op-name {
@@ -3798,7 +3866,9 @@ html[data-theme="light"] .fw-root {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-top: calc(var(--space-1) / 2);
+  /* 切换按钮是队列条第一条真实布局行（按钮在上、任务列表紧随其下）。 */
+  align-self: flex-start;
+  margin-bottom: calc(var(--space-1) / 2);
   padding: calc(var(--space-1) / 2) var(--space-1-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);

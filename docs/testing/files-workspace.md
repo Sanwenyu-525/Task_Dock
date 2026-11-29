@@ -1215,3 +1215,24 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
 #### 阶段 B：双剪贴板互通（FW-FILE-005）
 
 （待阶段 A 提交后按门禁检查结果执行并登记；未执行项保持「未执行」。）
+
+#### 验收补充批次（2026-11-29 fix：顶部留白 / 队列配色与展开位置 / 悬停删除）
+
+- 定向复跑：`npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2`
+  → **84 文件 / 979 用例全部通过，exit 0**（2026-11-29 14:56）；
+  `npm run typecheck` exit 0；`npm run styles:guard` exit 0（暂存区 vs HEAD 无新增字面量：
+  28px 右带用 `--space-7`、6px 用 `--space-2`，无新 px 值）；`npm run docs:check` exit 0。
+- 用例变更：
+  - `FileList.scroll.test.tsx`：顶部留白换算全面更新（保存/恢复均扣除/加回 `TOP_PAD`；
+    `firstVisibleListName` 断言助手同步），新增「内容高度 = TOP_PAD+rows*rowH+BOTTOM_PAD、
+    scrollTop=0 首行起点=TOP_PAD」成对断言（从 `FileList` 导入常量，单一来源）。
+  - `FileList.layout.test.tsx`：+4（悬停删除按钮存在性/pointerdown/双击不外泄/未提供回调不渲染/
+    hover+focus-visible reveal 与行头同步 28px 右带契约）。
+  - `OperationQueueBar.test.tsx`：+3（成功/失败/跳过/进行中/取消的语义类名映射与文字不变、
+    切换按钮为队列第一条真实布局行且列表全部位于其后、收起行为保持）。
+  - `FilePane.deleteConfirm.test.tsx`：+1（悬停删除按钮 → 确认框 → `fsDeleteJobStart([path],false)`
+    回收站语义；pointerdown 不改变选区）。
+  - `FilePane.visual.test.tsx`：+2（队列结果色只用三个语义 Token 且只作用 name/svg；
+    队列区块不再有整行染红与未定义 `var(--danger)` 回退）。
+- 原生项仍 **ENVIRONMENT BLOCKED**（同 §24.3 阻塞原因）；悬停删除的 hover 显示真实层叠、
+  顶部留白真实像素、队列配色暗色可读性待原生复核，jsdom 只验证类名/结构/CSS 源码契约。

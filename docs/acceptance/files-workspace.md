@@ -1336,3 +1336,17 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - 网格对称内边距的 ±1px 断言基于内联样式与算术换算（jsdom 无排版）；真实渲染像素以原生复核为准。
 - 持久化锚点偏移口径改为「不含表头」：旧版本 1 持久化数据的列表锚点首次恢复存在至多一个表头
   高度（26px）的口径差，字段与版本号未变（viewMode 只写不比对），属可接受的一次性偏移。
+
+### 23.4 验收补充批次（2026-11-29 fix：顶部留白 / 队列配色与展开位置 / 悬停删除）
+
+- 范围：①列表/网格顶部 12px 起始留白（与 BOTTOM_PAD 成对计入虚拟化）；②任务队列条按结果
+  语义配色（--color-success/--color-error/--color-warning，移除整行染红）；③队列「另有 N 个
+  任务」切换按钮移到顶部第一真实布局行；④列表行（28px 右预留带）与网格卡片悬停删除按钮，
+  走既有删除确认链路（fsDeleteJobStart(paths,false)）。
+- 已执行（A 通道）：`npx vitest run src/components/files src/lib/filesWorkspace
+  src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2` → 84 文件 / 979 用例全通过（exit 0，
+  2026-11-29 14:56）；`npm run typecheck` exit 0；`npm run styles:guard` exit 0（新增间距全部
+  落 Token：--space-7/--space-2）；`npm run docs:check` exit 0。
+- 原生项 ENVIRONMENT BLOCKED（同 §23.2 原因）：hover 真实显示层叠、顶部留白真实像素、
+  暗色主题配色可读性、悬停删除到回收站的真实删除未执行；jsdom 已覆盖类名/结构/CSS 源码契约
+  与删除链路（确认框 → fsDeleteJobStart(false)）断言，不冒充原生结论。

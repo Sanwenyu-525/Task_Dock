@@ -2476,6 +2476,12 @@ export default function FilePane({
               onMarqueeChange={onMarqueeChange}
               onBlankClick={onBlankClick}
               onGridColsChange={setGridCols}
+              onEntryDelete={(entry) => {
+                // 行/卡片悬停删除与右键/键盘删除同一条链路：先确认，进回收站
+                // （fsDeleteJobStart(paths,false)），不绕过确认、不永久删除。
+                setDeletePermanent(false);
+                setDialog({ kind: "delete", paths: [joinPath(dirPath, entry.name)] });
+              }}
               marqueeEnabled={!layoutEditMode}
             >
               {/* 超限目录翻页续拉（万级目录不再只能看前 8000 项）。 */}

@@ -225,7 +225,8 @@ Ctrl+V=恰好选中一个文件夹时该文件夹，否则 `tab.path`；键盘�
 #### 2.5.2 滚动锚点跨视图恢复（FW-WORKSPACE-002）
 
 - 锚点定义统一：`anchorOffset` = 锚点行顶到视口顶的像素偏移，**不含**列表吸顶表头
-  （`LIST_HEAD_H`）；列表与网格同一口径，恢复时 `scrollTop = row * rowH(新视图) + offset`。
+  （`LIST_HEAD_H`）与内容顶部留白（`TOP_PAD`，2026-11-29 验收补充）；列表与网格同一口径，
+  恢复时 `scrollTop = row * rowH(新视图) + offset + headOffset + TOP_PAD`（网格 headOffset=0）。
 - 跨视图恢复：移除 `saved.viewMode === viewMode` 匹配条件；列表↔网格、网格三档、列数变化
   都按同一文件重新换算；`PersistedScrollAnchor.viewMode` 保留只写不比对（版本 1 兼容不变）。
 - 锚点定位改为「名称→索引」Map（O(1)），修复 `findAnchorIndex` 在文件夹优先/日期/大小/类型
@@ -249,6 +250,13 @@ Ctrl+V=恰好选中一个文件夹时该文件夹，否则 `tab.path`；键盘�
   左右内边距（floor 差 ≤1px 落在一侧），不再全部落在右侧；首列起点 `gridPaddingX` 与行内联
   padding 同源于该函数，框选命中共用同一结果；CSS 不另写水平内边距
   （`.fw-body` 的 `var(--space-1-5)` 与 `BODY_PAD_X=6` 互为镜像，改动需两处同步）。
+- 顶部留白（2026-11-29 验收补充）：`TOP_PAD=12` 与 `BOTTOM_PAD=14` 成对计入虚拟化换算——
+  内容总高、可见行范围、锚点恢复、框选内容 y 坐标（`toMarqueeContentPoint` 传入
+  `scrollTop - TOP_PAD`）全部同源，scrollTop=0 时首行视觉起点下移，不贴工具栏/表头。
+- 行/卡片悬停删除（2026-11-29 验收补充）：列表行右带预留 28px（`--space-7`，行与表头同步收缩
+  保列对齐）、卡片右上角绝对定位；hover-reveal + `:focus-visible` 常显；pointerdown/双击
+  stopPropagation 不破坏选择/框选/拖拽；点击只回调条目，确认对话框与
+  `fsDeleteJobStart(paths,false,…)` 链路由 FilePane 统一执行。
 
 #### 2.5.4 垃圾桶拖放目标职责（P1）
 

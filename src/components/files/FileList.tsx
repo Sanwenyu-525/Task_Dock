@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { ArrowDown, ArrowUp, Play } from "lucide-react";
+import { ArrowDown, ArrowUp, Play, Trash2 } from "lucide-react";
 
 import type { FsEntry } from "../../lib/bridge";
 import {
@@ -92,10 +92,16 @@ export const DEFAULT_GRID_SIZE: GridSize = "medium";
  */
 const BODY_PAD_X = 6;
 /**
- * 内容末尾结束留白（features §15.5）：计入虚拟化内容高度（rows*rowH+BOTTOM_PAD），
+ * 内容顶部起始留白（2026-11-29 验收补充，与 BOTTOM_PAD 成对）：计入虚拟化换算——
+ * 首行视觉起点下移、可见行范围、锚点恢复（+TOP_PAD）、框选内容坐标同源换算，
+ * 不用滚动容器 CSS padding 假装，避免虚拟化计算失真。
+ */
+export const TOP_PAD = 12;
+/**
+ * 内容末尾结束留白（features §15.5）：计入虚拟化内容高度（rows*rowH+TOP_PAD+BOTTOM_PAD），
  * 不用滚动容器 CSS padding 假装，避免虚拟化换算失真。
  */
-const BOTTOM_PAD = 14;
+export const BOTTOM_PAD = 14;
 
 /** 网格行的几何解：列数 + 行内左右对称内边距 + 首列起点（框选/命中几何共用）。 */
 export interface GridLayout {
@@ -290,6 +296,7 @@ function useScrollRange(
   itemHeight: number,
   count: number,
   headOffset = 0,
+  contentTopPad = 0,
 ): { start: number; end: number; viewportH: number } {
   const [range, setRange] = useState({ start: 0, end: 40, viewportH: 480 });
   useEffect(() => {
@@ -297,8 +304,9 @@ function useScrollRange(
     if (!el) return;
     const measure = () => {
       const viewportH = Math.max(el.clientHeight, 120);
-      // 吸顶表头占去顶部 headOffset 高度：可见行范围按「表头之下」的滚动偏移换算。
-      const visibleTop = Math.max(0, el.scrollTop - headOffset);
+      // 吸顶表头（headOffset）与内容顶部留白（contentTopPad）都在行空间之外：
+      // 可见行范围按「顶部留白之下」的滚动偏移换算。
+      const visibleTop = Math.max(0, el.scrollTop - headOffset - contentTopPad);
       const start = Math.max(0, Math.floor(visibleTop / itemHeight) - 4);
       const end = Math.min(count, Math.ceil((visibleTop + viewportH) / itemHeight) + 4);
       setRange({ start, end, viewportH });
@@ -311,7 +319,7 @@ function useScrollRange(
       el.removeEventListener("scroll", measure);
       ro.disconnect();
     };
-  }, [containerRef, itemHeight, count, headOffset]);
+  }, [containerRef, itemHeight, count, headOffset, contentTopPad]);
   return range;
 }
 
@@ -328,9 +336,40 @@ interface EntryRowProps {
   cut: boolean;
   index: number;
   thumbnails: boolean;
+  /** 悬停删除按钮文案（locale key 已在 FileList 层翻译）；缺省不渲染按钮。 */
+  deleteLabel?: string;
   onPointerDown: (e: React.PointerEvent, entry: FsEntry, index: number) => void;
   onDoubleClick: (entry: FsEntry) => void;
   onContextMenu: (e: React.MouseEvent, entry: FsEntry) => void;
+  onDelete?: (entry: FsEntry) => void;
+}
+
+/** 行/卡片右上角的悬停删除按钮：pointerdown/双击不外泄，不破坏选择/框选/拖拽。 */
+function EntryDeleteButton({
+  entry,
+  label,
+  onDelete,
+}: {
+  entry: FsEntry;
+  label: string;
+  onDelete: (entry: FsEntry) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="fw-entry-delete"
+      aria-label={label}
+      data-tip={label}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onDelete(entry);
+      }}
+    >
+      <Trash2 size={13} strokeWidth={1.6} aria-hidden="true" />
+    </button>
+  );
 }
 
 const ListRow = memo(function ListRow({
@@ -342,9 +381,11 @@ const ListRow = memo(function ListRow({
   dropLabel,
   cut,
   index,
+  deleteLabel,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
+  onDelete,
 }: EntryRowProps) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
@@ -372,6 +413,9 @@ const ListRow = memo(function ListRow({
       <span className="fw-row-time">{formatModified(entry.modifiedMs)}</span>
       <span className="fw-row-size">{entry.kind === "dir" ? "—" : formatSize(entry.size)}</span>
       <span className="fw-row-type">{entry.kind === "dir" ? "文件夹" : entry.ext ? entry.ext.toUpperCase() : "文件"}</span>
+      {onDelete && deleteLabel ? (
+        <EntryDeleteButton entry={entry} label={deleteLabel} onDelete={onDelete} />
+      ) : null}
     </div>
   );
 });
@@ -387,9 +431,11 @@ const GridCell = memo(function GridCell({
   index,
   thumbnails,
   grid,
+  deleteLabel,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
+  onDelete,
 }: EntryRowProps & { grid: GridMetrics }) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
@@ -444,6 +490,9 @@ const GridCell = memo(function GridCell({
       </span>
       {isDropTarget && dropLabel ? (
         <span className="fw-cell-drop-hint" title={path}>{dropLabel}</span>
+      ) : null}
+      {onDelete && deleteLabel ? (
+        <EntryDeleteButton entry={entry} label={deleteLabel} onDelete={onDelete} />
       ) : null}
     </div>
   );
@@ -501,6 +550,11 @@ export interface FileListProps {
   onBlankClick?: () => void;
   /** 网格列数变化时同步给键盘导航使用。 */
   onGridColsChange?: (cols: number) => void;
+  /**
+   * 行/卡片悬停删除（2026-11-29 验收）：提供时渲染 hover-reveal 删除按钮。
+   * 只回调条目，确认对话框与 fsDeleteJobStart(paths,false) 链路由调用方统一执行。
+   */
+  onEntryDelete?: (entry: FsEntry) => void;
   marqueeEnabled?: boolean;
   children?: ReactNode;
 }
@@ -529,6 +583,7 @@ export default function FileList({
   onMarqueeChange,
   onBlankClick,
   onGridColsChange,
+  onEntryDelete,
   marqueeEnabled = true,
   children,
 }: FileListProps) {
@@ -687,6 +742,9 @@ export default function FileList({
       : t("fw.drag.folderMove", { count: accepted.length, target });
   }, [dropTargetPath, dragState, t]);
 
+  /** 悬停删除按钮文案；未提供 onEntryDelete（回收站等只读场景）时按钮不渲染。 */
+  const deleteLabel = onEntryDelete ? t("fw.menu.delete") : undefined;
+
   // 网格按容器宽度计算列数与对称内边距（分栏宽度变化自适应）。
   useEffect(() => {
     setGeometryReady(false);
@@ -714,7 +772,7 @@ export default function FileList({
   const rowH = viewMode === "list" ? LIST_ROW_H : grid.height + grid.gap;
   // 吸顶表头占去顶部 LIST_HEAD_H：可见行范围按「表头之下」的滚动偏移换算。
   const headOffset = viewMode === "list" ? LIST_HEAD_H : 0;
-  const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset);
+  const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset, TOP_PAD);
   /**
    * 目录内容代际签名：条目集合/顺序/名称任一变化才视为新代际（仅引用轮换的
    * 后台刷新不触发）。restoredRef 据此重置，内容变化后重新按锚点回写滚动条。
@@ -759,9 +817,13 @@ export default function FileList({
       if (restoredRef.current !== key && (viewMode === "list" || geometryReady)) {
         const index = findAnchorIndex(entries, saved.anchorName);
         const row = viewMode === "list" ? index : Math.floor(index / gridCols);
-        const maxScroll = Math.max(0, rowCount * rowH + BOTTOM_PAD - el.clientHeight);
-        // anchorOffset 统一为「不含表头」口径：恢复时列表加回吸顶表头高度，网格为 0。
-        const target = Math.max(0, row) * rowH + saved.anchorOffset + headOffset;
+        const maxScroll = Math.max(
+          0,
+          headOffset + TOP_PAD + rowCount * rowH + BOTTOM_PAD - el.clientHeight,
+        );
+        // anchorOffset 统一为「不含表头/顶部留白」口径：恢复时列表加回吸顶表头高度
+        // 与顶部留白，网格只加顶部留白。
+        const target = Math.max(0, row) * rowH + saved.anchorOffset + headOffset + TOP_PAD;
         el.scrollTop = Math.min(maxScroll, Math.max(0, target));
         restoredRef.current = key;
       }
@@ -780,14 +842,14 @@ export default function FileList({
     };
     const onScroll = () => {
       if (!entries.length) return;
-      const visibleTop = Math.max(0, el.scrollTop - headOffset);
+      const visibleTop = Math.max(0, el.scrollTop - headOffset - TOP_PAD);
       const row = Math.floor(visibleTop / rowH);
       const index = viewMode === "list" ? row : row * gridCols;
       const anchor = entries[Math.min(Math.max(index, 0), entries.length - 1)];
       const next: PersistedScrollAnchor = {
         anchorName: anchor?.name ?? "",
-        // 锚点行顶到视口顶的偏移，不含吸顶表头（架构 §2.5.2 统一口径）：
-        // 列表与网格同式，恢复时列表加回 headOffset、网格为 0。
+        // 锚点行顶到视口顶的偏移，不含吸顶表头与顶部留白（架构 §2.5.2 统一口径）：
+        // 列表与网格同式，恢复时列表加回 headOffset+TOP_PAD、网格加 TOP_PAD。
         anchorOffset: visibleTop - row * rowH,
         viewMode,
       };
@@ -872,7 +934,9 @@ export default function FileList({
     // 指针只在内容区（表头之下、滚动条之外）参与几何计算；视觉矩形同样钳制。
     const x = Math.min(Math.max(clientX, body.left), rightBound);
     const y = Math.min(Math.max(clientY, topBound), bottomBound);
-    const current = toMarqueeContentPoint(x, y, body, el.scrollTop, head);
+    // 内容点换算到「行空间」：扣除顶部留白（与锚点/虚拟化同一 TOP_PAD 来源），
+    // 使框选命中 y 坐标与行几何一致。
+    const current = toMarqueeContentPoint(x, y, body, el.scrollTop - TOP_PAD, head);
     const contentRect = normalizeMarqueeRect(
       session.startContentX,
       session.startContentY,
@@ -986,7 +1050,8 @@ export default function FileList({
     if (yInBody < head) return;
 
     e.preventDefault();
-    const startContent = toMarqueeContentPoint(e.clientX, e.clientY, body, el.scrollTop, head);
+    // 与 marqueePaths 同一换算：起点也落在行空间（扣除 TOP_PAD）。
+    const startContent = toMarqueeContentPoint(e.clientX, e.clientY, body, el.scrollTop - TOP_PAD, head);
     const session: MarqueeSession = {
       pointerId: e.pointerId,
       startClientX: e.clientX,
@@ -1099,9 +1164,11 @@ export default function FileList({
           isDropTarget={dropTargetPath === path && entry.kind === "dir"}
           dropLabel={dropTargetPath === path ? dropLabel : undefined}
           thumbnails={thumbnails}
+          deleteLabel={deleteLabel}
           onPointerDown={onEntryPointerDown}
           onDoubleClick={onEntryActivate}
           onContextMenu={onEntryContextMenu}
+          onDelete={onEntryDelete}
         />
       );
     }
@@ -1133,9 +1200,11 @@ export default function FileList({
               dropLabel={dropTargetPath === path ? dropLabel : undefined}
               thumbnails={thumbnails}
               grid={grid}
+              deleteLabel={deleteLabel}
               onPointerDown={onEntryPointerDown}
               onDoubleClick={onEntryActivate}
               onContextMenu={onEntryContextMenu}
+              onDelete={onEntryDelete}
             />
           );
         })}
@@ -1144,13 +1213,14 @@ export default function FileList({
   };
 
   const innerStyle: CSSProperties = {
-    // 末尾结束留白计入虚拟化内容高度（§15.5），最后一行不被 footer/裁切贴住。
-    height: rowCount * rowH + BOTTOM_PAD,
+    // 顶部起始留白 + 末尾结束留白都计入虚拟化内容高度（§15.5 + 验收补充），
+    // 第一行不贴工具栏/地址栏，最后一行不被 footer/裁切贴住。
+    height: TOP_PAD + rowCount * rowH + BOTTOM_PAD,
     position: "relative",
   };
   const offsetStyle: CSSProperties = {
     position: "absolute",
-    top: start * rowH,
+    top: TOP_PAD + start * rowH,
     left: 0,
     right: 0,
   };

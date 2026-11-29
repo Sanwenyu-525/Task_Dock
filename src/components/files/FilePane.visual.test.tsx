@@ -112,3 +112,28 @@ describe("标签 Tooltip 不被窗格边界裁切", () => {
     expect(tooltipLayerSrc).toContain("VIEWPORT_PADDING");
   });
 });
+
+describe("任务队列状态配色（语义 Token，2026-11-29 验收）", () => {
+  it("结果色只落在类型名与状态图标上，且只用 --color-success/--color-error/--color-warning", () => {
+    expect(css).toMatch(
+      /\.fw-op-queue-item\.has-success \.fw-op-name,\s*\.fw-op-queue-item\.has-success > svg\s*\{[^}]*var\(--color-success\)/,
+    );
+    expect(css).toMatch(
+      /\.fw-op-queue-item\.has-error \.fw-op-name,\s*\.fw-op-queue-item\.has-error > svg\s*\{[^}]*var\(--color-error\)/,
+    );
+    expect(css).toMatch(
+      /\.fw-op-queue-item\.has-warning \.fw-op-name,\s*\.fw-op-queue-item\.has-warning > svg\s*\{[^}]*var\(--color-warning\)/,
+    );
+  });
+
+  it("不再整行染红：队列项级 has-error 整行 color 规则已移除（其余区块的既有 --danger 用法不属本项范围）", () => {
+    // 旧规则 `.fw-op-queue-item.has-error { color: var(--danger, #e5484d) }` 让
+    // 「复制」等类型名整项变红；现在结果色只走上面的 name/svg 作用域规则。
+    expect(css).not.toMatch(/\.fw-op-queue-item\.has-error\s*\{\s*color/);
+    // 队列区块内不允许再出现未定义变量回退的写法。
+    const queueStart = css.indexOf(".fw-op-queue {");
+    const queueSection = css.slice(queueStart, css.indexOf("/* 布局编辑提示条"));
+    expect(queueSection).not.toContain("var(--danger");
+    expect(queueSection).not.toContain("#e5484d");
+  });
+});

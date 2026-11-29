@@ -52,11 +52,24 @@ const JOB_KIND_KEY = {
   empty: "fw.queue.empty",
 } as const satisfies Record<FileJobSnapshot["kind"], string>;
 
+/**
+ * 任务结果语义配色类（2026-11-29 验收）：进行中=中性、成功=success、失败=error、
+ * 跳过/部分=warning；取消结束保持中性。只决定类名，颜色由 CSS 语义 Token 给出。
+ */
 function jobTone(job: FileJobSnapshot): string {
   if (!isFileJobTerminal(job)) return " is-running";
-  if (job.status === "failed") return " has-error";
-  if (job.status === "partial") return " has-error";
-  return "";
+  if (job.status === "cancelled") return "";
+  if (job.status === "failed" || job.failed > 0) return " has-error";
+  if (job.status === "partial" || job.partial > 0 || job.skipped > 0) return " has-warning";
+  return " has-success";
+}
+
+/** 前端 IPC 批次同语义：running=中性、有失败=error、有跳过/部分=warning、完成=success。 */
+function localEntryTone(entry: FileQueueEntry): string {
+  if (entry.status === "running") return " is-running";
+  if (entry.failed > 0 || entry.status === "failed") return " has-error";
+  if (entry.skipped > 0 || entry.partial > 0) return " has-warning";
+  return " has-success";
 }
 
 export interface OperationQueueBarProps {
@@ -191,6 +204,27 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
 
   return (
     <div className="fw-op-queue" role="status" aria-label={t("fw.queue.title")}>
+      {/* 展开/收起切换在顶部（2026-11-29 验收）：「另有 N 个任务」或「收起任务列表」
+          是第一条真实布局行，展开的任务列表直接出现在按钮正下方，不遮挡 footer 与文件末行。 */}
+      {hiddenCount > 0 || expanded ? (
+        <button
+          type="button"
+          className="fw-op-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? (
+            <ChevronUp size={12} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={12} aria-hidden="true" />
+          )}
+          <span>
+            {expanded
+              ? t("fw.queue.collapse")
+              : t("fw.queue.more", { count: hiddenCount })}
+          </span>
+        </button>
+      ) : null}
       {visibleJobs.map((job) => {
         const remaining = Math.max(0, job.total - job.done);
         const terminal = isFileJobTerminal(job);
@@ -332,10 +366,7 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
         const completed = entry.ok + entry.failed + entry.skipped + entry.partial;
         const remaining = Math.max(0, entry.total - completed);
         return (
-          <div
-            key={entry.id}
-            className={`fw-op-queue-item${entry.status === "running" ? " is-running" : ""}${entry.failed > 0 || entry.status === "failed" ? " has-error" : ""}`}
-          >
+          <div key={entry.id} className={`fw-op-queue-item${localEntryTone(entry)}`}>
             {entry.status === "running" ? (
               <Loader2 size={12} className="fw-op-spinner" aria-hidden="true" />
             ) : entry.failed > 0 || entry.status === "failed" ? (
@@ -361,25 +392,6 @@ export default function OperationQueueBar({ onNotice }: OperationQueueBarProps =
           </div>
         );
       })}
-      {hiddenCount > 0 || expanded ? (
-        <button
-          type="button"
-          className="fw-op-more"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded ? (
-            <ChevronUp size={12} aria-hidden="true" />
-          ) : (
-            <ChevronDown size={12} aria-hidden="true" />
-          )}
-          <span>
-            {expanded
-              ? t("fw.queue.collapse")
-              : t("fw.queue.more", { count: hiddenCount })}
-          </span>
-        </button>
-      ) : null}
     </div>
   );
 }

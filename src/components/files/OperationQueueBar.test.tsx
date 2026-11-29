@@ -228,3 +228,56 @@ describe("OperationQueueBar 暂停/继续/取消反馈", () => {
     expect(container.querySelectorAll(".fw-op-queue-item")).toHaveLength(4);
   });
 });
+
+describe("任务状态配色与展开位置（2026-11-29 验收）", () => {
+  it("按结果语义着色：进行中=is-running、成功=has-success、失败=has-error、跳过=has-warning", () => {
+    mockJobState.value = [
+      { ...job, id: "j-run", status: "running" as const },
+      { ...job, id: "j-ok", status: "completed" as const, done: 2, ok: 2, cancelable: false },
+      { ...job, id: "j-fail", status: "failed" as const, done: 2, ok: 0, failed: 2, cancelable: false },
+      { ...job, id: "j-skip", status: "completed" as const, done: 2, ok: 1, skipped: 1, cancelable: false },
+    ];
+    const { container } = render(<OperationQueueBar />);
+    fireEvent.click(container.querySelector(".fw-op-more") as HTMLButtonElement);
+    const items = Array.from(container.querySelectorAll<HTMLElement>(".fw-op-queue-item"));
+    expect(items).toHaveLength(4);
+    expect(items[0].className).toContain("is-running");
+    expect(items[0].className).not.toContain("has-");
+    expect(items[1].className).toContain("has-success");
+    expect(items[2].className).toContain("has-error");
+    expect(items[3].className).toContain("has-warning");
+    // 文字内容不变：类型名仍由 locale key 渲染。
+    expect(items[1].querySelector(".fw-op-name")?.textContent).toBe("复制");
+  });
+
+  it("取消结束的任务保持中性（无结果色类）", () => {
+    mockJobState.value = { ...job, status: "cancelled" as const, done: 1, ok: 1, cancelable: false };
+    const { container } = render(<OperationQueueBar />);
+    const item = container.querySelector<HTMLElement>(".fw-op-queue-item")!;
+    expect(item.className).not.toContain("has-");
+    expect(item.className).not.toContain("is-running");
+  });
+
+  it("展开/收起按钮是队列第一条真实布局行，任务列表全部位于其后", () => {
+    mockJobState.value = [
+      { ...job, id: "job-1" },
+      { ...job, id: "job-2" },
+      { ...job, id: "job-3" },
+    ];
+    const { container } = render(<OperationQueueBar />);
+    const queue = container.querySelector<HTMLElement>(".fw-op-queue")!;
+    const more = queue.querySelector<HTMLElement>(".fw-op-more")!;
+    // 按钮在上：它是队列容器的第一个子节点。
+    expect(queue.firstElementChild).toBe(more);
+    const firstItem = queue.querySelector(".fw-op-queue-item")!;
+    // 任务行在按钮正下方（真实布局兄弟行，非覆盖浮层）。
+    expect(
+      firstItem.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+    fireEvent.click(more);
+    expect(queue.querySelectorAll(".fw-op-queue-item")).toHaveLength(3);
+    // 收起行为保持：再点一次回到折叠态。
+    fireEvent.click(queue.querySelector<HTMLElement>(".fw-op-more")!);
+    expect(queue.querySelectorAll(".fw-op-queue-item")).toHaveLength(2);
+  });
+});

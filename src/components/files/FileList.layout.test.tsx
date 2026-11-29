@@ -30,7 +30,7 @@ vi.mock("../../hooks/useLocale", () => ({
   }),
 }));
 
-import FileList, { GRID_METRICS, type FileListProps } from "./FileList";
+import FileList, { BOTTOM_PAD, GRID_METRICS, TOP_PAD, type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
 
 const css = readFileSync("src/components/files/files.css", "utf8");
@@ -515,5 +515,98 @@ describe("网格名称换行与非活动列排序提示 CSS 契约", () => {
     expect(css).not.toMatch(/(?<!\.fw-icon-btn)\.fw-narrow-view-trigger\s*\{/);
     expect(css).toMatch(/@container fw-pane \(max-width: 460px\)\s*\{[\s\S]*?\.fw-searchbox\s*\{[^}]*flex:\s*1 1 100%/);
     // 宽/窄档的实际显隐结果（computed display）归 §24.3 真实浏览器验证，jsdom 不作层叠断言。
+  });
+});
+
+describe("内容顶部/底部留白成对（§15.5 + 2026-11-29 验收补充）", () => {
+  it("列表与网格都把 TOP_PAD/BOTTOM_PAD 计入虚拟内容高度，首行起点 = TOP_PAD", () => {
+    for (const viewMode of ["list", "grid"] as const) {
+      const { container, unmount } = render(
+        <FileList {...baseProps} entries={many} dirPath={"D:\content-pads"} viewMode={viewMode} />,
+      );
+      const inner = container.querySelector<HTMLElement>('[role="listbox"] > div')!;
+      // jsdom clientWidth=0：网格按 2 列兜底、medium 档行高 140+10。
+      const rowH = viewMode === "list" ? 26 : GRID_METRICS.medium.height + GRID_METRICS.medium.gap;
+      const rows = viewMode === "list" ? many.length : Math.ceil(many.length / 2);
+      // 顶部留白与底部留白成对计入同一内容高度（单一来源 TOP_PAD/BOTTOM_PAD 常量）。
+      expect(inner.style.height).toBe(`${TOP_PAD + rows * rowH + BOTTOM_PAD}px`);
+      // scrollTop=0 时窗口内首行 start=0：首行视觉起点下移 TOP_PAD，不贴工具栏/表头。
+      const offset = inner.firstElementChild as HTMLElement;
+      expect(offset.style.top).toBe(`${TOP_PAD}px`);
+      unmount();
+    }
+  });
+});
+
+describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
+  const few = many.slice(0, 3);
+
+  /** 取第 n 次出现的选择器规则块（.fw-list-head 有共享列定义与 sticky 两个块）。 */
+  function ruleBlock(selector: string, occurrence = 1): string {
+    let start = -1;
+    for (let i = 0; i < occurrence; i += 1) {
+      start = css.indexOf(selector, start + 1);
+      expect(start).toBeGreaterThanOrEqual(0);
+    }
+    const open = css.indexOf("{", start);
+    return css.slice(open + 1, css.indexOf("}", open));
+  }
+
+  it("列表行与网格卡片渲染删除按钮；点击只回调条目，pointerdown 不改变选择", () => {
+    const onEntryDelete = vi.fn();
+    const { container, rerender } = render(
+      <FileList
+        {...baseProps}
+        entries={few}
+        dirPath={"D:\\hover-del"}
+        viewMode="list"
+        onEntryDelete={onEntryDelete}
+      />,
+    );
+    const row = container.querySelector<HTMLElement>(".fw-row")!;
+    const btn = row.querySelector<HTMLButtonElement>(".fw-entry-delete")!;
+    expect(btn.getAttribute("aria-label")).toBe("fw.menu.delete");
+    expect(btn.getAttribute("data-tip")).toBe("fw.menu.delete");
+    // pointerdown 被 stopPropagation：行上的选择/拖拽候选不触发（框选互斥不受影响）。
+    fireEvent.pointerDown(btn, { button: 0, pointerId: 2 });
+    expect(baseProps.onEntryPointerDown).not.toHaveBeenCalled();
+    fireEvent.doubleClick(btn);
+    expect(baseProps.onEntryActivate).not.toHaveBeenCalled();
+    fireEvent.click(btn);
+    expect(onEntryDelete).toHaveBeenCalledTimes(1);
+    expect(onEntryDelete.mock.calls[0][0].name).toBe(few[0].name);
+
+    rerender(
+      <FileList
+        {...baseProps}
+        entries={few}
+        dirPath={"D:\\hover-del"}
+        viewMode="grid"
+        onEntryDelete={onEntryDelete}
+      />,
+    );
+    const cell = container.querySelector<HTMLElement>(".fw-cell")!;
+    expect(cell.querySelector(".fw-entry-delete")).toBeTruthy();
+  });
+
+  it("未提供 onEntryDelete 时不渲染按钮（回收站等只读场景不受影响）", () => {
+    const { container } = render(
+      <FileList {...baseProps} entries={few} dirPath={"D:\\hover-del"} viewMode="list" />,
+    );
+    expect(container.querySelector(".fw-entry-delete")).toBeNull();
+  });
+
+  it("CSS 契约：hover/focus-visible reveal；列表行与表头同步预留右带，列对齐不跳", () => {
+    const rowRule = ruleBlock(".fw-row {");
+    const headRule = ruleBlock(".fw-list-head {", 2);
+    // 右侧预留带宽一致（--space-7=28px），表头与行的列对齐保持不变。
+    expect(rowRule).toContain("padding: 0 var(--space-7) 0 var(--space-2)");
+    expect(headRule).toContain("padding: 0 var(--space-7) 0 var(--space-2)");
+    // hover-reveal + 键盘 focus 常显（真实显隐层叠归 §24.3 原生验证）。
+    expect(css).toMatch(/\.fw-entry-delete\s*\{[^}]*opacity:\s*0/);
+    expect(css).toMatch(/\.fw-row:hover \.fw-entry-delete,|\.fw-cell:hover \.fw-entry-delete/);
+    expect(css).toMatch(/\.fw-entry-delete:focus-visible\s*\{[^}]*opacity:\s*1/);
+    // 按钮绝对定位：不参与 grid/flex 布局，行宽零跳动。
+    expect(ruleBlock(".fw-entry-delete {")).toContain("position: absolute");
   });
 });
