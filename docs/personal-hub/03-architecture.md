@@ -76,7 +76,7 @@ flowchart TB
 ## 4. UI 与管理通道
 
 - 桌面 UI 只经**当前用户 ACL 的 Named Pipe** 管理 Hub，禁止无鉴权 localhost HTTP（D2/基线 §4.3）。
-- 所有 IPC 经 `src/lib/bridge.ts`；参数 camelCase；新增命令同步前端类型与 Rust 签名（`AGENTS.md` §4.2）。
+- 所有 IPC 经 `src/lib/bridge.ts`；参数 camelCase；新增命令同步前端类型与 Rust 签名，遵循 [架构开发边界](../ARCHITECTURE.md#开发边界)。
 - 本地 HTTP 服务如必须存在，只绑 `127.0.0.1`，使用短时 token + scope + 限流 + Origin 检查；**不把 `0.0.0.0` 作为默认监听地址**。
 - 主窗口关闭不杀 Hub；用户从托盘/设置显式退出才停止服务。
 

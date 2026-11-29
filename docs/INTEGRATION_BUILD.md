@@ -1,6 +1,6 @@
 # 统一集成、统一构建与多 Agent 联合验收
 
-本文件是 [AGENTS.md](../AGENTS.md) 第 3、5 节的展开说明，也是 `scripts/taskdock-integration.mjs`
+本文件维护 Release 交付、快照、构建与验收规则，也是 `scripts/taskdock-integration.mjs`
 的操作手册。它解决一个问题：**多 Agent 并行开发时，如何从「已完成任务」的代码生成一个可追溯、
 可被多个 Agent 同时验收的测试版本，而不把仍在开发的改动混进去，也不为每个 Agent 重复打包。**
 
@@ -53,6 +53,9 @@ baseline 提交（人工选定，snap-01）
 成功才会进入待验收。`accept --status blocked|not-run` 不改任务状态（未给出结论就不算通过）。
 
 ## 3. 任务交付：登记的字段
+
+统一台账只能通过 `npm run integrate -- task add|verify|ready` 等对应命令维护，禁止手改台账 JSON。
+交付说明须包含任务/模块、写入范围、改动、实际检查、遗留问题、公共接口/依赖与交付提交。
 
 `task add` 建立记录（`tmp/integration/tasks/<id>.json`），关键字段：
 
@@ -460,7 +463,7 @@ node scripts/build-guard.mjs cleanup --dir <主仓库绝对路径>/src-tauri/tar
 - 不推送、不打标签、不合并到 `main`、不改任何任务分支；
 - 不替代人工判断：`--allow-overlap`、`--allow-extra-paths` 都是显式留痕的例外；后者会真正应用
   未声明路径，使用前必须确认这些文件属于本任务，不能默认放宽；
-- 不创建 Worktree 给每个 Agent（那仍由 AGENTS.md §3.1 / §3.5 按冲突判定）；
+- 不创建 Worktree 给每个 Agent（按 [DEVELOPMENT 第八章](DEVELOPMENT.md#八多-agent-并行协作与-worktree-隔离) 的冲突判据决定）；
 - 不新增后台服务/常驻进程：所有命令都是一次性 CLI，读写的只是 JSON 与 Git 对象；
 - 不修改构建看板界面，不实现 Relay；
 - **不是日常功能验收的门槛**：普通功能默认走 Dev 功能验收（§8），本机制只负责 Release 正式验收；

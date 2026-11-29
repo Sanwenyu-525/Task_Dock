@@ -1,6 +1,6 @@
 # Agent Skill 路由（Task Dock）
 
-本文件是根 [AGENTS.md](../AGENTS.md) 第 6 节的展开，只回答「做某类开发任务时该读哪个 Skill、
+本文件维护 Skill 的按任务选择规则，只回答「做某类开发任务时该读哪个 Skill、
 边界在哪」。**项目规范优先**：`docs/ui-themes/`、`docs/mobile/`、根 `AGENTS.md` 的约束高于任何
 Skill 建议；Skill 是开发工具指导，不是产品运行时能力，也不替代真机验收。
 
@@ -36,9 +36,9 @@ Skill 建议；Skill 是开发工具指导，不是产品运行时能力，也�
 
 ## 3. 使用边界
 
-- **项目规范优先于 Skill。** 视觉与交互先遵循 [docs/ui-themes/](ui-themes/)（设计规格、交互
-  规范、组件 API、胶囊重设计）与根 AGENTS.md 第 4/6 节红线：语义 Token、`overlayStack.ts`
-  层级、`data-tip`/`aria-label`、320/400 窄窗与 DPI 覆盖。
+- **项目规范优先于 Skill。** 视觉与交互先遵循 [前端架构 §5](architecture/FRONTEND_ARCHITECTURE.md#5-ui-与样式约束)
+  与 [docs/ui-themes/](ui-themes/)（设计规格、交互规范、组件 API、胶囊重设计）；
+  窗口宽度与 DPI 验收口径按 [响应式规范 §7](ui-responsive-layout.md#7-验证方式)，960 以下仅作相关改动的可选抽查。
 - `design-taste-frontend` 以当前版为准（含 dashboard/settings 等 app-screen 专门流程），v1 仅在
   需要保持旧版行为时显式使用。
 - Skill 不得推翻用户要求、确认的参考图、既有交互约束或 Token 体系，不得另造设计语言；候选
@@ -89,10 +89,10 @@ MANDATORY 先查」并输出 `### Modern Web Guidance` 披露段，**本项目�
   一次说多个能力就拆多次 `search`；结果为空或弱相关时换同义词重试一次即放弃，不硬凑。
 - `chrome-extensions` **无 CLI**，按需 `Read` 其 `references/extensions/<topic>.md`（约 2–9 KB/篇），
   不要把 20 篇一次性读进上下文。
-- **优先级**：根 AGENTS.md §6 的语义 Token / `overlayStack` / `data-tip` / 320·400 窄窗约束与
-  `ui-themes/` 高于指南文本；指南只提供实现方式与兼容数据，不得据此推翻已确认 Token、另造
+- **优先级**：上述前端、响应式与 `ui-themes/` 项目规范高于指南文本；
+  指南只提供实现方式与兼容数据，不得据此推翻已确认 Token、另造
   组件层或绕过统一弹层栈。
 - 本项目前端跑在 Tauri/WebView2：指南中**非 Baseline Widely available** 的特性必须按其 fallback
   要求实现，fallback 控制在 ≤50 行且不新增依赖；否则改用插件内的等价基线方案。
 - 上述信号之外（后端 SQL/ORM/API 路由、CI·Docker、Python/Go、Vite·tsconfig·ESLint、纯改名与文案、
-  纯 Rust/Tauri 后端侧、真机验收项）**不加载这两个技能**；真机与视觉验收仍按根 AGENTS.md §5.3 执行。
+  纯 Rust/Tauri 后端侧、真机验收项）**不加载这两个技能**；真机与视觉验收仍按 [验收路由](ACCEPTANCE_ROUTING.md) 执行。

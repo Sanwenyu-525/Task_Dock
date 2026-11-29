@@ -263,7 +263,7 @@ enum WriteFailureKind { DiskFull, PermissionDenied, FileLocked, Corrupted, Unkno
   └─ vault.audit     → event / outcome / reason_code / count
 ```
 
-> **决策：不做数据搬迁。** 搬迁三套表会触及已发布迁移与备份 manifest（`AGENTS.md` §4.3 红线），
+> **决策：不做数据搬迁。** 搬迁三套表会触及已发布迁移与备份 manifest（见 [架构开发边界](../ARCHITECTURE.md#开发边界)），
 > 收益低于风险。**统一视图**已能满足「安全事件能审计」的验收标准。
 
 #### 4.3.2 配对/信任变更审计（补 F-05/F-06 缺口）
@@ -600,7 +600,7 @@ apps/mobile/modules/logger/android/.../FileLogSink.kt ← 新增
 | **M16** | 生产 `console.*` 收敛（37 处 / 14 个文件） | M5 | 批量替换 + 测试 | 低 |
 | **M17** | `catch_unwind` 9 点统一 + 命名消歧文档 | M1 | 9 处 + 文档 | 低 |
 
-**并行编排**（按 `AGENTS.md` §3.1，文件所有权互斥）：
+**并行编排**（按 [DEVELOPMENT §8.6](../DEVELOPMENT.md#86-冲突与共享文件)，文件所有权互斥）：
 
 | 子智能体 | 负责步骤 | 独占写入路径 |
 |---|---|---|
@@ -614,7 +614,7 @@ apps/mobile/modules/logger/android/.../FileLogSink.kt ← 新增
 **共享枢纽文件**（必须由主智能体串行写）：
 `src-tauri/src/diagnostics/mod.rs`（事件契约）、`src-tauri/src/db/mod.rs`（迁移）、
 `src/lib/diagnostics.ts`（前端契约）、`src/components/diagnostics/DiagnosticsCenterPanel.tsx`。
-按 `AGENTS.md` §3.1 判定：这些属于「情况 C（改公共契约）」，**必须指定唯一所有者串行写入**。
+按 [DEVELOPMENT §8.6](../DEVELOPMENT.md#86-冲突与共享文件) 判定：这些改动涉及公共契约，**必须指定唯一所有者串行写入**。
 
 ---
 

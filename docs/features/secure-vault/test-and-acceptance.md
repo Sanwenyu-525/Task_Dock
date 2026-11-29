@@ -5,7 +5,7 @@
 - 上游：[threat-model.md](threat-model.md)、[security-architecture.md](security-architecture.md)
 
 > 本文所有用例**尚未执行**。P1 交付时必须逐条填"通过/失败/未执行/ENVIRONMENT BLOCKED"，
-> 并附命令、退出码、证据路径。禁止用"应该/理论上"代替证据（`AGENTS.md` §5.3）。
+> 并附命令、退出码、证据路径。禁止用"应该/理论上"代替证据，记录要求见 [验收路由 §6](../../ACCEPTANCE_ROUTING.md#六证据六要素与记录格式)。
 
 ---
 

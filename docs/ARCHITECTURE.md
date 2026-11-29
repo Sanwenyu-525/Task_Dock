@@ -7,6 +7,28 @@
 模块专题入口见 [文档索引](README.md)，重要取舍见 [ADR](adr/README.md)。日期/版本段落含演进记录，
 当前实现须核对代码；历史测试数字不能证明当前通过。修改时更新归属规则，不继续把验收流水追加进总览。
 
+## 开发边界
+
+修改相关模块前必须核对以下约束及对应模块章节；这里记录变更规则，不代表本轮已验证实现。
+
+1. **分层与入口**：UI 不直接访问数据库，React 不直接调用 Win32；业务 IPC 经 `src/lib/bridge.ts`，
+   导航经 `src/lib/navigation.ts`。参数 camelCase，新增命令同步前端类型与 Rust 签名。
+2. **数据库与兼容**：只在 `src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 末尾追加，不改已发布迁移；
+   新设置项同步 `db::Settings` / `ALLOWED_KEYS`，新表登记 `BACKUP_TABLES`。
+   DB schema、备份 manifest 版本、命令签名与设置键是公开契约；变更说明兼容范围、迁移及旧数据/旧备份处理结果。
+3. **Agent 管线**：事件进入 `agents/pipeline.rs` 有界管线；waiting/failed/completed 不得合并或静默丢弃，
+   过载返回可重试错误；`origin` 由服务端判定。禁止无界队列、同步阻塞写库及事务内广播。
+4. **剪贴板**：Win32 访问只在 `clipboard/platform.rs`；三线程 + 有界队列，丢弃必须计数。
+   `ACCESS_LOCK` 串行化、锁内比较后才写入，绝不覆盖用户新复制；配置 fail-closed。
+   日志与事件不记录正文、完整图片、文件路径或密钥；完整边界见「四、安全设计」及 [剪贴板索引](clipboard/README.md)。
+5. **窗口**：保留贴边吸附、位置恢复、DPI 换算与多显示器收敛；保存矩形前验证可见性。
+   HWND/PID 只作运行时身份，绝不落库。
+6. **异步生命周期**：后台任务、轮询、订阅、定时器必须可取消、有超时、有上限、可回收；
+   不留重复监听器或永不停止的轮询。
+7. **前端**：UI/Token/弹层规则见 [前端架构 §5](architecture/FRONTEND_ARCHITECTURE.md#5-ui-与样式约束)。
+   页面经 `featureRegistry` 登记、`FeatureView` 首次可见加载，禁止导航/外壳静态 import 页面组件。
+   新增功能按 [按需加载 §9](ON_DEMAND_LOADING.md#9-新增功能检查清单强制) 核对代码/数据/服务初始化、离开处理、资源释放与预加载；隐藏入口不等于停止常驻服务。
+
 ## 一、总体架构
 
 ```

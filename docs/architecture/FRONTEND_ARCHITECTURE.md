@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-11-29 |
 | 适用范围 | 桌面前端 `src/`（含 workspace/workbench 窗口） |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | [当前架构审计](CURRENT_STATE_AUDIT.md) §2.1/§3.1/§4.1 |
@@ -48,13 +48,23 @@
 - **层次倒置修复**：`lib/errorReport.ts` 不得 import `store/useUiStore`；改为错误事件上抛，由 app 层决定如何提示。
 - 组件卸载后异步任务必须处理；避免重复请求、重复订阅、过期响应覆盖新状态。
 
-## 5. UI 与样式约束（继承 AGENTS.md §6）
+## 5. UI 与样式约束
 
-- 复用 `src/components/ui/` 基元与语义 Token（`styles-themes.css` / `styles-ui/`），不硬编码颜色/圆角/阴影，不新增平行组件。
+- 复用 `src/components/ui/` 基元与语义 Token，不硬编码颜色/圆角/阴影，不新增平行组件。
+  颜色事实源为 `styles-tokens.css` 的 Primitive → Semantic → Component 三层 Token，旧名作别名保留；
+  新代码只用 `--color-*` 等语义 Token。实现细节见 [UI 工程规范](../ui-themes/README.md) 中 17–21。
 - `html[data-preset|data-theme|data-material]` 三正交维度；组件 CSS 只引用语义变量。材质用实际生效值 `materialInfo.resolved`。
 - 新弹层接入 `src/lib/overlayStack.ts`，一次按键只关一层；图标按钮有 `aria-label`，提示用 `data-tip`。
-- 覆盖深/浅主题、两套视觉预设、320/400 窄窗、不同 DPI；长文本截断或换行（`-webkit-line-clamp` 必须与 `overflow:hidden` 同声明）；尊重 `prefers-reduced-motion`。
+- 不写原生 `<select>` 或裸 `z-index`，不绕过统一组件与弹层栈；控件提示不用 `title`。
+- 覆盖深/浅主题、两套视觉预设、DPI、遮挡、焦点/键盘/Escape；长文本截断或换行
+  （`-webkit-line-clamp` 必须与 `overflow:hidden` 同声明），尊重 `prefers-reduced-motion`。
+  窗口宽度档位、断点边界与 DPI 矩阵按 [响应式规范 §7](../ui-responsive-layout.md#7-验证方式)，960 以下只作相关改动的可选抽查。
 - 性能红线：轮询/订阅不重复，窗口隐藏不重复全量刷新，IPC 高频通信合并或节流。
+  取消、异常、超时后释放资源并保持状态正确；页面与常驻服务的生命周期分别按 [按需加载规范](../ON_DEMAND_LOADING.md) 处理。
+- 修改弹层定位前读 [定位规范](ui/global-popup-positioning-standard.md) 及 [分类审计](ui/global-popup-positioning-audit.md)，
+  复用 `Popover` / `PointerMenu`，不在业务页自算边界或用固定偏移补洞；参数限制与必跑测试由定位规范维护。
+- 样式改动提交前执行 `npm run styles:guard`，以 HEAD 为基线；新增字面间距/字号/圆角、裸 z-index、
+  `.btn` 覆写或 TSX 内联 hex 会阻断，确需新增值先落 Token。
 
 ## 6. 大型 UI 组件拆分原则（Phase 4）
 

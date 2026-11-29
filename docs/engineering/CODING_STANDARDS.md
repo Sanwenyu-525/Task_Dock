@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档状态 | 生效（Phase 1，待评审） |
-| 最后更新 | 2026-11-28 |
+| 最后更新 | 2026-11-29 |
 | 适用范围 | 全项目 |
 | 上级 | [目标架构](../architecture/TARGET_ARCHITECTURE.md) |
 | 优先级 | 与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准 |
@@ -48,8 +48,8 @@
 
 ## 6. CSS
 
-- 保留两套视觉预设 × 明暗 × 材质三正交维度；只用语义 Token（`styles-themes.css`/`styles-ui.css`），不硬编码颜色/圆角/阴影。
-- 新弹层接入 `overlayStack.ts`；覆盖 320/400 窄窗、不同 DPI、深浅主题。
+- UI 与样式约束统一按 [前端架构 §5](../architecture/FRONTEND_ARCHITECTURE.md#5-ui-与样式约束)；
+  Token、组件、弹层、响应式矩阵与样式守卫不在此重复维护。
 - 长文本截断/换行而非撑破布局；`-webkit-line-clamp` 必须与 `overflow:hidden` 同声明。
 - 不为 CSS 重构改变已确认视觉设计。
 

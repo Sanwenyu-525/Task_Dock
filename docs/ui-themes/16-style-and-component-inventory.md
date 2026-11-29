@@ -106,7 +106,7 @@ flowchart LR
 ```
 
 - 弹层注册、优先级、portal、焦点归还与键盘契约见 [20](20-overlay-and-interaction-infrastructure.md)。
-- 业务侧定位参数规范见 [global-popup-positioning-standard](../architecture/ui/global-popup-positioning-standard.md)（根 `AGENTS.md` §6.2 强制）。
+- 业务侧定位参数规范见 [global-popup-positioning-standard](../architecture/ui/global-popup-positioning-standard.md)，新增/修改弹层必须遵守其中 §12。
 
 ## 6. 六个 WebView 的样式契约（总表）
 

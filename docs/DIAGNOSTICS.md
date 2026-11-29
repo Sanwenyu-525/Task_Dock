@@ -901,7 +901,7 @@ D（加载复用）分批落地。§25.3 的 `total` 口径与 §25.2 的失败�
   truncated 提示、窄窗卡片 `data-label` 存在、导出预览审计字节说明。
 - `npm run typecheck`、`npm run styles:guard`、`npm run docs:check` 通过。
 - 视觉走查（serve-preview + CDP，仅 127.0.0.1）：**620/1024/1743px、浅/深主题**
-  （按窗口宽度档位验收，AGENTS.md §6 口径：960 以下窄屏不作通过条件；620px 断点的
+  （按窗口宽度档位验收，[响应式规范 §7](ui-responsive-layout.md#7-验证方式) 口径：960 以下窄屏不作通过条件；620px 断点的
   性能指标卡片方案保留，它是该断点的正确形态）、异常列表主视野、检查器空态、按需加载
   折叠、性能表格列对齐与窄窗卡片、审计展开复制、导出预览取消、滚动截断；
   截图存 `tmp/acceptance/diagnostics-p1p2-20261129/`。960 以下（320/400 等）仅在改动

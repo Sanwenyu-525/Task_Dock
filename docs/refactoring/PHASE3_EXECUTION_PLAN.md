@@ -22,7 +22,7 @@
    - `src/workbench/WorkbenchShell.tsx(1195,25)` TS2349 / `(1196,16)` TS2322
    - 均为 `WorkbenchCloseGuardHandle` 返回类型与调用方函数签名不匹配，属在途改动中间态，非本任务范围。
 3. **无法验证"行为不变"**：重构的第一验收标准是现有测试全绿 + typecheck 通过。基线 typecheck 已失败，无法证明我的改动是否引入新错误。
-4. **目标文件是共享枢纽**：`bridge.ts`/`lib.rs`/`db/mod.rs` 属 `AGENTS.md` §3.2 定义的共享枢纽文件，必须唯一所有者串行写；且 `errorReport.ts` 有 8 个调用方，改动需全量回归。
+4. **目标文件是共享枢纽**：`bridge.ts`/`lib.rs`/`db/mod.rs` 属 [DEVELOPMENT §8.6](../DEVELOPMENT.md#86-冲突与共享文件) 定义的共享枢纽文件，必须唯一所有者串行写；且 `errorReport.ts` 有 8 个调用方，改动需全量回归。
 
 **结论**：此时强行重构会同时违反用户三条核心原则——"保证已有功能不因架构重构退化""不能为了赶进度跳过评审""发现冲突暂停并报告"。冻结是遵守门禁，不是跳过。
 

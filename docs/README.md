@@ -24,14 +24,15 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 | 问题 | 主文档与读取范围 |
 |---|---|
-| 必守约束、Git 安全、默认验收方式 | [AGENTS](../AGENTS.md)；根入口不维护长命令表或历史结果 |
+| 通用规则、Git 安全、任务必读入口 | [AGENTS](../AGENTS.md)；根入口不维护模块细则、操作步骤或历史结果 |
 | 如何启动、运行命令、确认 Dev 实例 | [DEVELOPMENT](DEVELOPMENT.md) §2；命令实现以 `package.json` 和对应脚本为准 |
 | 错误处理、编码规范 | [DEVELOPMENT](DEVELOPMENT.md) §4 |
+| 文件规模、模块拆分 | [编码规范](engineering/CODING_STANDARDS.md) §11 + [质量门禁](engineering/QUALITY_GATES.md) §7 |
 | 缓存/磁盘、并行写入与 Worktree | [DEVELOPMENT](DEVELOPMENT.md) §7/§8 的目标小节 |
 | Release 任务交付/快照/构建/验收 | [INTEGRATION_BUILD](INTEGRATION_BUILD.md) §2–3/§4/§5/§6–8；仅执行对应阶段时加载 |
 | 验收通道、原生边界、证据/报告格式 | [ACCEPTANCE_ROUTING](ACCEPTANCE_ROUTING.md) §2/§4/§6–9 |
 | 过去测过什么、缺口与失败 | [TESTING](TESTING.md) 按模块/日期检索；历史结果不代表当前通过 |
-| 模块职责、数据与安全 | [ARCHITECTURE](ARCHITECTURE.md) 对应模块；有专题文档则优先读专题、再补总览交叉约束 |
+| 模块职责、数据与安全 | [ARCHITECTURE 开发边界](ARCHITECTURE.md#开发边界) + 对应模块；有专题文档则优先读专题、再补总览交叉约束 |
 | 数据库迁移、备份恢复、桌面/移动端 schema | [DATABASE_ARCHITECTURE](architecture/DATABASE_ARCHITECTURE.md)；版本与备份数量以正文核对基准为准 |
 | 为什么这样设计 | [ADR 索引](adr/README.md)；只读相关决策，Proposed 不等于 Accepted |
 | 选择开发/验收 Skill | [AGENT_SKILL_ROUTING](AGENT_SKILL_ROUTING.md) 对应任务；前端指南查询见 §6 |
@@ -42,6 +43,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 | 模块/任务 | 文档入口 |
 |---|---|
+| 前端加载、UI 与样式约束 | [前端架构](architecture/FRONTEND_ARCHITECTURE.md) 对应章节，UI 规则见 §5；响应式验收口径见 [布局规范 §7](ui-responsive-layout.md#7-验证方式) |
 | 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–21；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |

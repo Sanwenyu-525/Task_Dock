@@ -317,13 +317,16 @@ centerPopupInViewport({ width, height }, viewport, padding)
 3. **禁止**通过随意调整 `left/right/top/bottom` 或固定 `transform` 修补定位；
    定位问题必须回到基元修策略。
 4. 新增弹层必须声明默认 `side` 与 `alignment`，并在组件注释里写明所属矩阵行。
+   默认策略写在组件内；尺寸使用 `minWidth/maxWidth/maxHeight` 与 `constrainPopupSize`，不得用 CSS 最小宽压过最大宽。
 5. 所有弹层必须考虑窗口缩放与动态内容尺寸：不得关闭 `autoUpdate`；
    例外走 `positionOverride` 时必须在调用方补 `ResizeObserver`。
+   `positionOverride` / `flipToSide={false}` / `layer={null}` 仅提示条专用；`trapFocus={false}` 仅用于焦点需留原控件的场景。
 6. 不得为普通下拉重复引入定位依赖；`@floating-ui/react` 是唯一允许的库。
 7. 不得破坏弹层栈、焦点管理、键盘操作；新增菜单必须注册 `useOverlayLayer`。
 8. 特殊定位必须有明确业务理由、对应测试，并登记到 §11。
 9. 测试不得只断言类名；几何断言必须包含与触发器/窗口边界的距离。
 10. 删除测试来「修复」失败是事故；未运行的测试不得标记通过。
+11. 修改定位后运行 `positioning`、`Popover.edge`、`PointerMenu` 及受影响组件测试（§10）；不得只验证 CSS 类名。
 
 ## 13. 变更记录
 

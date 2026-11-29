@@ -158,4 +158,4 @@ pub type HubResult<T> = Result<T, HubError>;
 | `ph_session_request / ph_session_revoke` | SessionManager | 会话管理（本地 UI） |
 | `ph_auth_capability` | LocalAuthManager.check_availability | 认证能力查询 |
 
-> 所有命令在 `lib.rs::generate_handler!` 注册；前端类型同步；参数 camelCase（`AGENTS.md` §4.2）。**本地 IPC 仍需鉴权 + 限流**（[06](06-threat-model.md) T15），且本地调用也不能跳过被控端本机认证。
+> 所有命令在 `lib.rs::generate_handler!` 注册；前端类型同步；参数 camelCase，遵循 [架构开发边界](../ARCHITECTURE.md#开发边界)。**本地 IPC 仍需鉴权 + 限流**（[06](06-threat-model.md) T15），且本地调用也不能跳过被控端本机认证。

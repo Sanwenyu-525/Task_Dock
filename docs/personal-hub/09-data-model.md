@@ -8,7 +8,7 @@
 > 对齐说明：v1.0 不存虚拟网卡地址、不生成 WireGuard 私钥（D5/D12）；云端实体见基线 §12（Device/PairingInvitation/RemoteSession/LocalAuthGrant）。
 > LocalAuthGrant 字段以 [07-local-auth-design.md](07-local-auth-design.md) §2.1 的基线版为准（≤60s、绑定 target/scopes）。
 
-> 持久化遵循 `AGENTS.md` §4.3：只在 `src-tauri/src/db/mod.rs` 的 `MIGRATIONS` **末尾追加**，不改已发布迁移；新表登记 `BACKUP_TABLES`。
+> 持久化遵循 [架构开发边界](../ARCHITECTURE.md#开发边界)：只在 `src-tauri/src/db/mod.rs` 的 `MIGRATIONS` **末尾追加**，不改已发布迁移；新表登记 `BACKUP_TABLES`。
 > Android 侧在 `apps/mobile/src/db/schema.ts` 的 `MIGRATIONS` append-only 追加（`PRAGMA user_version`）。
 > **所有敏感列（令牌哈希、授权凭证、私钥）不进备份明文、不进日志。**
 

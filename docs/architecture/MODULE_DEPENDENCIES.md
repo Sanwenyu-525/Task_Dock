@@ -72,4 +72,4 @@ theme → 无外部依赖
 
 ## 4. 共享枢纽文件（唯一所有者串行写）
 
-`src/lib/bridge.ts`、`navigationRegistry.ts`、`featureCatalog.ts`、`useUiStore.ts`、`src-tauri/src/lib.rs`、`commands/mod.rs`、`db/mod.rs`、全局样式与主题 Token、i18n、依赖与构建配置、数据库迁移与版本定义——同时写必须由唯一所有者串行，具体见 `AGENTS.md` §3.2。
+`src/lib/bridge.ts`、`navigationRegistry.ts`、`featureCatalog.ts`、`useUiStore.ts`、`src-tauri/src/lib.rs`、`commands/mod.rs`、`db/mod.rs`、全局样式与主题 Token、i18n、依赖与构建配置、数据库迁移与版本定义——同时写必须由唯一所有者串行，具体见 [DEVELOPMENT §8.6](../DEVELOPMENT.md#86-冲突与共享文件)。

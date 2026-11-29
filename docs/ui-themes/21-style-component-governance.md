@@ -39,12 +39,13 @@ flowchart TD
 
 ## 3. 新增页面
 
-1. **先读**：根 `AGENTS.md` §4/§6、[17 §5](17-css-layer-and-style-architecture.md)、[19 §3](19-ui-component-library.md)、[docs/ON_DEMAND_LOADING.md](../ON_DEMAND_LOADING.md) §9。
+1. **先读**：[前端架构](../architecture/FRONTEND_ARCHITECTURE.md) 对应章节、[17 §5](17-css-layer-and-style-architecture.md)、[19 §3](19-ui-component-library.md)、[docs/ON_DEMAND_LOADING.md](../ON_DEMAND_LOADING.md) §9。
 2. 页面必须经 `featureRegistry` 登记，由 `FeatureView` 首次可见时加载；禁止在导航/外壳里静态 import 页面组件。
 3. 页面根节点用 `.ui-page-frame`（或自己声明一个**祖先**查询容器），卡片区用 `.ui-adaptive-grid`，需要页内筛选时用 `WorkspaceSplit`。
 4. 页面最终视觉写页面自己的 CSS；`styles-pages.css` 只允许静态层适配。
 5. 弹层、菜单、提示、焦点一律走公共基础设施（见 §6）。
-6. 交付前：明/暗 × 两套预设 × 1440/1024/400/320 宽度走查，窄窗无横向滚动，长文案不逐字换行。
+6. 交付前：按 [响应式规范 §7](../ui-responsive-layout.md#7-验证方式) 覆盖窗口档位、断点与 DPI，
+   同时检查明/暗 × 两套预设、横向溢出与长文案；960 以下按该规范作可选抽查。
 
 ## 4. 新增组件
 

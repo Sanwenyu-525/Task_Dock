@@ -48,7 +48,7 @@
 | 需要定期刷新且无推送 | 轮询（必须可取消、有超时、页面隐藏停止） |
 | 跨模块业务流程 | Service 直接调用，不用事件 |
 
-## 5. 生命周期要求（继承 AGENTS.md §4.8）
+## 5. 生命周期要求
 
 - 后台任务、轮询、订阅、定时器必须可取消、有超时、有上限、可回收。
 - 页面隐藏停轮询：`useFullViewVisible()` / `useWorkbenchPageActive()`，不是只判 `document.hidden`。

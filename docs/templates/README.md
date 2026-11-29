@@ -90,5 +90,5 @@
 
 - 验收通道与证据标准以 [ACCEPTANCE_ROUTING.md](../ACCEPTANCE_ROUTING.md) 为准：四态结论为通过 / 部分通过 / 不通过 / 证据不足；逐项结果为 PASS / FAIL / BLOCKED / NOT_RUN；`ENVIRONMENT BLOCKED` 单列，不计通过。
 - 维度 E 取值与该四态口径的映射**以治理规范 [§4.8](../engineering/DOCUMENTATION_GOVERNANCE.md) 为准**：`PASS` ↔ 通过、`CONDITIONAL_PASS` ↔ 部分通过、`FAIL` ↔ 不通过、`BLOCKED` ↔ 证据不足 / `ENVIRONMENT BLOCKED`、`NOT_ASSESSED` ↔ 尚未开展验收（未执行项 `NOT_RUN`）。`NOT_RUN` 是逐项证据结果，不是维度 E 的取值；模板不另立一套映射。
-- 验收报告格式以根 [AGENTS.md](../../AGENTS.md) 为准。
+- 验收报告格式以 [ACCEPTANCE_ROUTING §9](../ACCEPTANCE_ROUTING.md#九验收产物管理) 为准。
 - 模板只做摘要并链接上述权威文档，不得重新定义状态值或验收口径；产品目录中的 `implemented / partial / planned / blocked` 与 `verified / unverified` 只是目录展示状态，不作为验收结论。

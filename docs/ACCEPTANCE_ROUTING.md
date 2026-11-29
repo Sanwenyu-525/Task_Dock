@@ -4,7 +4,8 @@
 性能规则、并行约束与交付自检**。它补充而不是复制 [AGENTS.md](../AGENTS.md) 与
 [TESTING.md](TESTING.md)：
 
-- Git/数据/架构红线、报告字段、P0–P3 与结论四态以 [AGENTS.md](../AGENTS.md) 为准；
+- Git 安全底线见 [AGENTS.md](../AGENTS.md)，模块安全与兼容规则见 [架构开发边界](ARCHITECTURE.md#开发边界)；
+  报告字段、P0–P3 与结论四态由本文 §6–9 维护；
   跨文档的五维验收标签映射见 [文档治理 §4.5](engineering/DOCUMENTATION_GOVERNANCE.md#45-维度-e验收结论互斥单值)，不改变四态展示口径；
 - 测试结果与历史记录由 [TESTING.md](TESTING.md) 记录，本文不写结果；
 - 证据清单的机器校验契约见
@@ -254,20 +255,18 @@
 
 ### 5.4 并行会话约束（Task Dock 特有）
 
-- 并行协作默认共享工作区，按文件所有权与共享资源判定是否冲突（`AGENTS.md` §3.1–3.5）；
-  只有写入范围/共享资源/Git 状态无法协调时才创建 Worktree，判据见 `AGENTS.md` §3.1 与 §3.5。
+- 并行协作默认共享工作区，按文件所有权与共享资源判定是否冲突；隔离判据与操作见
+  [DEVELOPMENT 第八章](DEVELOPMENT.md#八多-agent-并行协作与-worktree-隔离)。
 - 本仓库可能多会话共享同一工作树：所有未提交/未跟踪改动默认属于其他任务，**不还原、不删除、
   不覆盖**。开始与交付前各查一次 `git status`。
-- 禁止 `git reset --hard`、`git checkout -- <path>`、`git restore <path>`、`git clean`。共享工作区
-  默认禁止 stash：不得用无路径限制的 `git stash push`/`push -u` 移走他人修改或未跟踪文件；
-  确需暂存须确认精确路径归属、无其他会话使用并取得授权，仅对该路径执行
-  `git stash push -u -m <唯一标签> -- <path>`，恢复前复核；**唯一标签不等于安全隔离**，归属
-  无法确认即停止并交主 Agent 协调。
+- Git 禁止项遵循根规范；stash 例外按 [DEVELOPMENT §8.6](DEVELOPMENT.md#86-冲突与共享文件)
+  确认精确路径归属、使用状态与授权，归属无法确认即停止并交主 Agent 协调。
 - 不清理他人 `tmp/` 产物、构建缓存、截图与验收报告；发现应清理项只列路径与建议命令。
 - **物理操作同一时间只允许一个会话**：真实鼠标/键盘、抢前台、`corner-lab.ps1`、
   `capture-native-set.ps1` 不得与其他会话并发执行。
 - CDP 端口先探测空闲再使用；不结束非本会话启动的调试进程与实例。
-- 不自动 `git commit`/`push`/打标签/改分支。
+- 验收操作本身不自动提交；若同时完成代码/文档修复，按根规范检查并只提交本任务改动。
+  不 push、不打标签、不改分支。
 
 ### 5.5 基于同一构建版本的多 Agent 并行验收（2026-11-16）
 
@@ -363,8 +362,9 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
 
 - 任务级产物统一放 `tmp/acceptance/<task-name>/`（短横线英文，一任务一目录）；调试/实验分别用
   `tmp/debug/<task-name>/`、`tmp/experiments/<task-name>/`；`tmp/` 已被 `.gitignore` 忽略。
-- 任务报告写 `tmp/acceptance/<task-name>/report.md`，字段按
-  [AGENTS.md](../AGENTS.md)「文档、验收产物与交付」。
+- 任务报告写 `tmp/acceptance/<task-name>/report.md`，须含：范围/依据；问题现象、根因、影响与证据；
+  修改位置；命令、工作目录、时间、退出码与证据路径；已验/未验及原因；风险与结论。
+  证据与分级按本文 §6–8，Dev/Release 结论绑定各自运行版本，不混用。
 - 长期证据归档到 `docs/screenshots/`、`docs/performance/results/`、`docs/clipboard/evidence/`，
   并更新对应索引；新增文件带日期，不覆盖历史验收资料。
 - 推翻历史结论时保留旧文件，新增带日期的更正记录。
@@ -385,7 +385,7 @@ python .agents/skills/taskdock-acceptance/scripts/validate_evidence.py --repo . 
 - [ ] 隔离数据目录、WebView2 缓存、登记构建目录已清理或给出回收命令。
 - [ ] 无残留进程/端口/CDP 连接；剪贴板与前台状态已恢复或已记录。
 - [ ] 报告字段齐全、P0–P3 有证据、结论为四态展示之一并带对应五维标签。
-- [ ] 未提交、未推送、未执行破坏性 Git 操作；无敏感数据进入可提交文件。
+- [ ] 提交只包含本任务修复且已按根规范检查；纯验收未擅自提交；未推送、未执行破坏性 Git 操作，无敏感数据进入可提交文件。
 
 ## 十一、禁止事项
 
