@@ -732,6 +732,9 @@ export function NovelOverviewSummary({
       <div className="novel-ov-main">
         {/* ── 书籍 Hero ────────────────────────────────────────────── */}
         <section className="novel-ov-hero" aria-label="书籍概览">
+          {/* 装饰圆环放在独立裁切层里：圆环按设计出血到右边界外，但不能计入
+              hero 的可滚动宽度（1280 下曾造成 46px 内部横向溢出）。 */}
+          <span className="novel-ov-hero-decor" aria-hidden="true" />
           <div className="novel-ov-cover" aria-hidden="true">
             <span className="novel-ov-cover-spine" />
             <span className="novel-ov-cover-mark">{coverMark}</span>

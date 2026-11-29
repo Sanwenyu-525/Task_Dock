@@ -768,7 +768,10 @@ export default function ProjectWorkspacePanel({
         }
       />
       {moduleSaveFailed && (
-        <div className="ws-meta" data-tone="warn">当前模块位置未保存成功（仅影响下次打开时的默认模块）</div>
+        <div className="ws-meta" data-tone="warn">
+          当前模块位置未保存成功（仅影响下次打开时的默认模块）
+          {ctx.actionError ? `：${ctx.actionError}` : ""}
+        </div>
       )}
 
       {activeModule === "overview" &&

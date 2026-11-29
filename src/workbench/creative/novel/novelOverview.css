@@ -53,6 +53,17 @@
   min-width: 0;
 }
 
+/* 装饰圆环按设计出血到右边界外。放进独立裁切层后，出血只在该层内部被裁掉，
+   不再计入 hero 的可滚动宽度（1280 下曾出现 scrollWidth 779 / clientWidth 733）。 */
+.novel-ov-hero-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .novel-ov-hero::before {
   content: "";
   position: absolute;
@@ -66,7 +77,7 @@
   pointer-events: none;
 }
 
-.novel-ov-hero::after {
+.novel-ov-hero-decor::after {
   content: "";
   position: absolute;
   right: -46px;

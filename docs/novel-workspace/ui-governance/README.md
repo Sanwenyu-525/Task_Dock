@@ -1,18 +1,18 @@
 # 小说工作空间 UI 与沉浸式布局治理文档
 
-版本：1.0.1  
-日期：2026-11-28  
-状态：治理基线；第一阶段（公共骨架 + 状态组件）已实施，模块逐项改造待续  
+版本：1.0.2  
+日期：2026-11-29  
+状态：治理基线；公共骨架与截图可见问题已修复，模块逐项改造待续  
 适用范围：Task Dock 五类工作空间的沉浸模式公共框架，首个试点为小说工作空间
 
-## 实施状态（2026-11-28）
+## 实施状态（2026-11-29）
 
 | 阶段 | 状态 | 证据 |
 |---|---|---|
 | 留白根因测量 | implemented | `tmp/acceptance/novel-ui-20261128/measure-before.json`（1920/1600/1280/1024/800 五档） |
 | 公共沉浸布局骨架 | implemented | `src/workbench/immersiveWorkspace.css`；`measure-final.json` 与 Global 对照无差异 |
 | 状态组件（11 类语义） | implemented | `src/components/ui/WorkspaceState.tsx` + `.test.tsx`（8 例） |
-| 小说 12 个模块逐项改造 | partial | 2026-11-29：断点容器化（novel.css 7 处）、任务关联表按卡片宽度自适应、模块级渲染边界；18 页 @1280 无横向溢出。逐页真实数据与 DPI 矩阵未做 |
+| 小说 12 个模块逐项改造 | partial | 2026-11-29：断点容器化（novel.css 7 处）、任务关联表按卡片宽度自适应、模块级渲染边界、概览 Hero 装饰层溢出清零、读写错误分域；18 页 @1280 无横向溢出/无渲染异常，五档测量无 spill。逐页真实数据与 DPI 矩阵未做 |
 | 真实 Dev/WebView2 截图与 DPI 矩阵 | planned | 本轮只有 Chromium 夹具测量，不能替代原生验收 |
 
 未完成项不折算为通过：最终结论见 `tmp/acceptance/novel-ui-20261128/report.md`。

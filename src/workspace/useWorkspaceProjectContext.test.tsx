@@ -442,6 +442,57 @@ describe("useWorkspaceProjectContext：布局持久化（P1-02 7.1）", () => {
     expect(result.current.layout.activeModule).toBe("overview");
     expect(result.current.layout.moduleOrder).toEqual(DEV.modules.map((m) => m.id));
   });
+
+  // 截图回归（2026-11-29）：保存失败曾被写成「读取项目数据失败」，并伴随 TypeError。
+  it("写入失败只进 actionError：读取横幅（error）保持为空", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      resolveBucket("A", [], []);
+      await flush();
+    });
+    bridge.workspaceInstanceSave.mockRejectedValueOnce(new Error("磁盘写入失败"));
+    await act(async () => {
+      expect(await result.current.saveModule("settings")).toBe("failed");
+      await flush();
+    });
+    expect(result.current.status).toBe("ready");
+    expect(result.current.error).toBeNull();
+    expect(result.current.actionError).toContain("磁盘写入失败");
+
+    // 下一次写成功要清掉上一次写失败的提示，读取错误不受影响。
+    await act(async () => {
+      expect(await result.current.saveModule("overview")).toBe("ok");
+      await flush();
+    });
+    expect(result.current.actionError).toBeNull();
+  });
+
+  it("实例读取返回空载荷：给出可读原因，不让 null.instance 变成 TypeError", async () => {
+    bridge.workspaceInstanceGet.mockResolvedValueOnce(null as never);
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.resolve({ links: [] });
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toContain("项目实例返回为空");
+  });
+
+  it("实例保存返回空载荷：判定 failed 并给出可读原因", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      resolveBucket("A", [], []);
+      await flush();
+    });
+    bridge.workspaceInstanceSave.mockResolvedValueOnce(null as never);
+    await act(async () => {
+      expect(await result.current.saveModule("settings")).toBe("failed");
+      await flush();
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.actionError).toContain("项目实例保存失败");
+  });
 });
 
 describe("useWorkspaceDevContext：Git 用开发项目根目录（P1-02 7.3）", () => {

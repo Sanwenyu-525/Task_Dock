@@ -52,10 +52,17 @@ export type WorkspaceLoadStatus = "idle" | "loading" | "ready" | "error";
 /** 异步写操作结果：ok=已落地并同步 UI；stale=目标项目已切走（结果丢弃）；failed=真实失败。 */
 export type WorkspaceActionResult = "ok" | "stale" | "failed";
 
+/**
+ * 错误归属：读取失败要占顶部横幅（整页没有数据，必须重试），写入失败只影响单次
+ * 操作（详情走页面提示/Toast），两者混用会让「保存失败」被写成「读取失败」。
+ */
+export type WorkspaceErrorScope = "load" | "write";
+
 interface ProjectContextState {
   projectId: string | null;
   status: WorkspaceLoadStatus;
   error: string | null;
+  errorScope: WorkspaceErrorScope | null;
   items: WorkspaceItem[];
   links: WorkspaceTaskLink[];
   instance: WorkspaceInstance | null;
@@ -65,6 +72,7 @@ const EMPTY: ProjectContextState = {
   projectId: null,
   status: "idle",
   error: null,
+  errorScope: null,
   items: [],
   links: [],
   instance: null,
@@ -73,7 +81,10 @@ const EMPTY: ProjectContextState = {
 export interface WorkspaceProjectContext {
   projectId: string | null;
   status: WorkspaceLoadStatus;
+  /** 读取失败（整页无数据，需要重试）。写入失败不会出现在这里。 */
   error: string | null;
+  /** 最近一次写入失败的原因；操作级提示使用，不占顶部读取横幅。 */
+  actionError: string | null;
   items: WorkspaceItem[];
   links: WorkspaceTaskLink[];
   instance: WorkspaceInstance | null;
@@ -142,10 +153,14 @@ export function useWorkspaceProjectContext(
           workspaceTaskLinkList(pid),
         ]);
         if (!isCurrent(gen, pid)) return;
+        // 命令契约要求返回 { instance }；返回空载荷时给出可读原因，
+        // 不让 `null.instance` 变成无从定位的 TypeError。
+        if (!inst || !inst.instance) throw new Error("项目实例返回为空");
         setState({
           projectId: pid,
           status: "ready",
           error: null,
+          errorScope: null,
           items: items.items,
           links: links.links,
           instance: inst.instance,
@@ -154,8 +169,16 @@ export function useWorkspaceProjectContext(
         if (!isCurrent(gen, pid)) return;
         setState((s) =>
           s.projectId === pid
-            ? { ...s, status: "error", error: errorMessage(e) }
-            : { projectId: pid, status: "error", error: errorMessage(e), items: [], links: [], instance: null },
+            ? { ...s, status: "error", error: errorMessage(e), errorScope: "load" }
+            : {
+                projectId: pid,
+                status: "error",
+                error: errorMessage(e),
+                errorScope: "load",
+                items: [],
+                links: [],
+                instance: null,
+              },
         );
       }
     },
@@ -172,7 +195,7 @@ export function useWorkspaceProjectContext(
       setState(EMPTY);
       return;
     }
-    setState({ projectId, status: "loading", error: null, items: [], links: [], instance: null });
+    setState({ projectId, status: "loading", error: null, errorScope: null, items: [], links: [], instance: null });
     void loadInto(projectId, gen);
   }, [projectId, loadInto]);
 
@@ -195,7 +218,7 @@ export function useWorkspaceProjectContext(
         });
       } catch (e) {
         if (!isCurrent(gen, pid)) return;
-        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e) } : s));
+        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e), errorScope: "load" } : s));
       }
     },
     [isCurrent],
@@ -219,13 +242,17 @@ export function useWorkspaceProjectContext(
           setLastStaleNotice(`${label}已在原项目执行，当前项目界面不更新`);
           return "stale";
         }
-        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e) } : s));
+        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e), errorScope: "write" } : s));
         return "failed";
       }
       if (!isCurrent(gen, pid)) {
         setLastStaleNotice(`${label}已写入原项目；已切换到其他项目，结果不再回显`);
         return "stale";
       }
+      // 写成功后清掉上一次写失败：读取错误（整页无数据）保持不动，直到重新读取成功。
+      setState((s) =>
+        s.projectId === pid && s.errorScope === "write" ? { ...s, error: null, errorScope: null } : s,
+      );
       await commitRefresh(pid, gen, refresh);
       return "ok";
     },
@@ -259,6 +286,7 @@ export function useWorkspaceProjectContext(
           try {
             const fetched = await workspaceInstanceGet(pid);
             if (!isCurrent(gen, pid)) return "stale";
+            if (!fetched || !fetched.instance) throw new Error("项目实例返回为空");
             layoutJson = fetched.instance.layoutJson;
             stateRef.current = { ...stateRef.current, instance: fetched.instance };
             setState((s) => (s.projectId === pid ? { ...s, instance: fetched.instance } : s));
@@ -282,6 +310,7 @@ export function useWorkspaceProjectContext(
               layoutJson: JSON.stringify(next),
             });
             if (!isCurrent(gen, pid)) return;
+            if (!saved || !saved.instance) throw new Error("项目实例保存失败：返回为空");
             // 串行链里的下一次 saveModule 会立刻读 stateRef：同步更新，不等渲染。
             stateRef.current = { ...stateRef.current, instance: saved.instance };
             setState((s) => (s.projectId === pid ? { ...s, instance: saved.instance } : s));
@@ -324,6 +353,7 @@ export function useWorkspaceProjectContext(
               layoutJson: JSON.stringify(layout),
             });
             if (!isCurrent(gen, pid)) return;
+            if (!saved || !saved.instance) throw new Error("项目布局保存失败：返回为空");
             // 与 saveModule 共用串行链：同步写入 ref，下一次保存立即读到新布局。
             stateRef.current = { ...stateRef.current, instance: saved.instance };
             setState((s) => (s.projectId === pid ? { ...s, instance: saved.instance } : s));
@@ -436,7 +466,9 @@ export function useWorkspaceProjectContext(
   return {
     projectId: state.projectId,
     status: state.status,
-    error: state.error,
+    // 顶部横幅只认读取失败：写失败不该被写成「读取项目数据失败」。
+    error: state.errorScope === "write" ? null : state.error,
+    actionError: state.errorScope === "write" ? state.error : null,
     items: state.items,
     links: state.links,
     instance: state.instance,
