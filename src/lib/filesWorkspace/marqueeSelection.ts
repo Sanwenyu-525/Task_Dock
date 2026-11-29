@@ -43,7 +43,7 @@ export interface MarqueeGeometry {
   /** 滚动容器内容盒左右内边距（与 `.fw-body` 的 padding 一致；列表命中共用）。 */
   bodyPaddingX?: number;
   /**
-   * 列表行尾部空白带宽度（TRAIL_PAD=28，镜像 CSS `--space-7`）：该带 pointer 语义
+   * 列表行尾部空白带宽度（TRAIL_PAD=44，镜像 CSS `--fw-trail-pad`）：该带 pointer 语义
    * 等同目录空白处，因此也不参与框选命中——列表命中矩形的右缘按它收缩。
    */
   listTrailPad?: number;

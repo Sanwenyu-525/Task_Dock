@@ -103,11 +103,12 @@ export const TOP_PAD = 12;
  */
 export const BOTTOM_PAD = 14;
 /**
- * 列表行尾部空白带宽度（2026-11-29 验收补充）：行右预留带（类型列右缘到滚动条）
+ * 列表行尾部空白带宽度（2026-11-29 验收补充，同日加宽）：行右预留带（类型列右缘到滚动条）
  * 的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、点击清空选择。
- * 镜像 files.css 行/表头的 `padding-right: var(--space-7)`（28px），两处需同步。
+ * 44px = 删除按钮左隙 6 + 按钮 18 + 按钮右侧可右键空白 20；镜像 files.css 行/表头的
+ * `padding-right: var(--fw-trail-pad)`（`calc(space-8 + space-3)`），三处需同步。
  */
-export const TRAIL_PAD = 28;
+export const TRAIL_PAD = 44;
 
 /** 网格行的几何解：列数 + 行内左右对称内边距 + 首列起点（框选/命中几何共用）。 */
 export interface GridLayout {
@@ -946,7 +947,7 @@ export default function FileList({
     // 与行内联 padding 同源的对称偏移：框选命中与视觉一致。
     gridPaddingX: layoutRef.current.gridPaddingX,
     bodyPaddingX: BODY_PAD_X,
-    // 列表行右预留带（TRAIL_PAD，镜像 CSS --space-7）不参与框选命中。
+    // 列表行右预留带（TRAIL_PAD=44，镜像 CSS --fw-trail-pad）不参与框选命中。
     listTrailPad: viewMode === "list" ? TRAIL_PAD : 0,
     bodyWidth: Math.max(0, el.clientWidth),
   });

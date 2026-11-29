@@ -102,7 +102,7 @@ describe("表头与行共用列定义（无需分别写百分比/固定 margin�
     expect(vars).toContain("--fw-col-name: minmax(0, 1fr)");
     expect(vars).toContain("--fw-col-time: 118px");
     expect(vars).toContain("--fw-col-size: 76px");
-    expect(vars).toContain("--fw-col-type: 88px");
+    expect(vars).toContain("--fw-col-type: 56px");
   });
 });
 

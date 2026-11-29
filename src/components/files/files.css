@@ -1150,7 +1150,13 @@ html[data-theme="light"] .fw-root {
   --fw-col-name: minmax(0, 1fr);
   --fw-col-time: 118px;
   --fw-col-size: 76px;
-  --fw-col-type: 88px;
+  /* 类型列只承载扩展名（MD/DOCX）与「文件夹」，56px 足够；旧值 88 在短内容下
+     留出一条比删除按钮还宽的空档（2026-11-29 用户反馈）。 */
+  --fw-col-type: 56px;
+  /* 行尾预留带（2026-11-29 用户反馈：删除按钮右侧的「等同目录空白」太窄）：
+     44px = 按钮左隙 6 + 按钮 18 + 按钮右侧可右键空白 20。行与表头共用，
+     列对齐不变；TS 侧同值见 FileList 的 TRAIL_PAD（两处必须同步）。 */
+  --fw-trail-pad: calc(var(--space-8) + var(--space-3));
 }
 
 .fw-row,
@@ -1165,9 +1171,9 @@ html[data-theme="light"] .fw-root {
 
 .fw-row {
   position: relative;
-  /* 右侧 28px（--space-7）为悬停删除按钮预留带：与表头同步收缩，列对齐不变、
-     行宽零跳动；按钮绝对定位在该带内，不参与 grid 布局。 */
-  padding: 0 var(--space-7) 0 var(--space-2);
+  /* 行尾预留带（--fw-trail-pad）放悬停删除按钮 + 右侧可右键空白：与表头同步
+     收缩，列对齐不变、行宽零跳动；按钮绝对定位在该带内，不参与 grid 布局。 */
+  padding: 0 var(--fw-trail-pad) 0 var(--space-2);
   border-radius: 5px;
   cursor: default;
   user-select: none;
@@ -1253,6 +1259,10 @@ html[data-theme="light"] .fw-root {
 .fw-row .fw-entry-delete {
   top: 50%;
   transform: translateY(-50%);
+  /* 行内按钮不贴行右缘：右带 44px 内 left-gap 6 + 按钮 18 + 右侧 20px 空白，
+     使按钮右侧仍是「等同目录空白」的可右键区（用户 2026-11-29 反馈）。
+     卡片按钮不受影响，仍贴卡片右上角（right: var(--space-1)）。 */
+  right: var(--space-5);
 }
 
 .fw-cell .fw-entry-delete {
@@ -1348,8 +1358,8 @@ html[data-theme="light"] .fw-root {
   top: 0;
   z-index: 2;
   height: 26px;
-  /* 与 .fw-row 同步的 28px 右预留带：列对齐一致（行侧该带放悬停删除按钮）。 */
-  padding: 0 var(--space-7) 0 var(--space-2);
+  /* 与 .fw-row 同步的行尾预留带：列对齐一致（行侧该带放悬停删除按钮与空白）。 */
+  padding: 0 var(--fw-trail-pad) 0 var(--space-2);
   font-size: 11px;
   color: var(--text-tertiary);
   background: var(--surface-raised);
@@ -3954,7 +3964,7 @@ html[data-theme="light"] .fw-root {
 }
 
 /* 窄分栏（容器查询，按 .fw-body 实际宽度）：次要列逐级隐藏，文件名永不归零。
-   固定列合计约 345px（time 118 + size 76 + type 88 + 图标/间距）。 */
+   固定列合计约 313px（time 118 + size 76 + type 56 + 图标/间距）。 */
 @container (max-width: 560px) {
   .fw-row-type,
   .fw-list-head .fw-row-type,

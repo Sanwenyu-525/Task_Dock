@@ -47,9 +47,11 @@ describe("applyBoundaryDrag：time-size 边界", () => {
 });
 
 describe("applyBoundaryDrag：size-type 边界", () => {
-  it("大小列变宽、类型列变窄", () => {
-    const { widths } = applyBoundaryDrag(1300, {}, "size-type", 20);
-    expect(widths).toEqual({ size: 96, type: 68 });
+  it("大小列变宽、类型列变窄（类型列很快撞下限 40）", () => {
+    // 类型列默认 56，右移 20 只剩 36 < 下限 40 → 位移钳到 16。
+    const { widths, applied } = applyBoundaryDrag(1300, {}, "size-type", 20);
+    expect(applied).toBe(DEFAULT_COL_WIDTHS.type - MIN_COL_WIDTHS.type);
+    expect(widths).toEqual({ size: 92, type: 40 });
   });
 });
 
@@ -65,11 +67,11 @@ describe("applyBoundaryDrag：name-time 边界（名称列弹性）", () => {
     const wide = applyBoundaryDrag(1300, {}, "name-time", 800);
     expect(wide.applied).toBe(46);
     expect(wide.widths).toEqual({ time: MIN_COL_WIDTHS.time });
-    // 容器紧张（名称 55 < 保底 96）：右拖被抬到把名称补回保底的位移。
-    // nameNow = 400-63-282 = 55 → lo = 96-55 = 41 > delta 30 → applied = 41。
+    // 容器紧张（名称 51 < 保底 96）：右拖被抬到把名称补回保底的位移。
+    // nameNow = 400-99-250 = 51 → lo = 96-51 = 45 > delta 30 → applied = 45。
     const tight = applyBoundaryDrag(400, {}, "name-time", 30);
-    expect(tight.applied).toBe(41);
-    expect(tight.widths).toEqual({ time: DEFAULT_COL_WIDTHS.time - 41 });
+    expect(tight.applied).toBe(45);
+    expect(tight.widths).toEqual({ time: DEFAULT_COL_WIDTHS.time - 45 });
     // 容器 0（极端）：名称保底不可能满足，位移钳到日期列自身下限。
     const zero = applyBoundaryDrag(0, {}, "name-time", 8);
     expect(zero.applied).toBe(DEFAULT_COL_WIDTHS.time - MIN_COL_WIDTHS.time);
@@ -97,7 +99,12 @@ describe("normalizeColWidths / effectiveColWidth", () => {
 });
 
 describe("常量与 files.css 对齐", () => {
-  it("chrome = 内边距 16 + 图标 15 + 4×8 列距", () => {
-    expect(GRID_CHROME).toBe(63);
+  it("chrome = 左内边距 8 + 行尾预留带 44 + 图标 15 + 4×8 列距", () => {
+    expect(GRID_CHROME).toBe(99);
+  });
+
+  it("类型列默认宽只够放扩展名与「文件夹」（56）", () => {
+    expect(DEFAULT_COL_WIDTHS.type).toBe(56);
+    expect(DEFAULT_COL_WIDTHS.type).toBeGreaterThan(MIN_COL_WIDTHS.type);
   });
 });

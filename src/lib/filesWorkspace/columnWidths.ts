@@ -8,13 +8,17 @@ export type ListColumn = "time" | "size" | "type";
 /** 可拖拽的列边界（分隔线两侧的列）。 */
 export type ListBoundary = "name-time" | "time-size" | "size-type";
 
-export const DEFAULT_COL_WIDTHS: Record<ListColumn, number> = { time: 118, size: 76, type: 88 };
+export const DEFAULT_COL_WIDTHS: Record<ListColumn, number> = { time: 118, size: 76, type: 56 };
 export const MIN_COL_WIDTHS: Record<ListColumn, number> = { time: 72, size: 48, type: 40 };
 export const MAX_COL_WIDTHS: Record<ListColumn, number> = { time: 280, size: 200, type: 200 };
 /** 名称列保底宽：拖 name-time 边界把日期列拖宽时，文件名不得被挤穿。 */
 export const MIN_NAME_WIDTH = 96;
-/** 表头/行左右内边距(16) + 图标列(15) + 4×8 列间距，与 files.css 保持一致。 */
-export const GRID_CHROME = 63;
+/**
+ * 行内水平 chrome：左内边距(8) + 行尾预留带(44) + 图标列(15) + 4×8 列间距，
+ * 与 files.css 的 `.fw-row` padding 与 `--fw-trail-pad` 保持一致
+ * （2026-11-29：右带从 28 加到 44，本常量同步补上右带——旧值 63 只含左右各 8）。
+ */
+export const GRID_CHROME = 99;
 
 export type ColWidths = Partial<Record<ListColumn, number>>;
 
