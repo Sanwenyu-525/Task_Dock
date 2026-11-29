@@ -300,8 +300,36 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     await screen.findByText(/345,678/);
     expect(screen.queryByRole("button", { name: "设置目标" })).toBeNull();
     expect(screen.getByText(/项目已归档，统计数据只读/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "新建章节" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "新建人物" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "前往正文创作" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "前往人物档案" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("快速操作使用「前往」语义并被壳层模块导航承接，不假装进入创建态", async () => {
+    const openModule = vi.fn();
+    render(
+      <NovelOverviewSummary
+        projectId="p1"
+        archived={false}
+        onOpenManuscript={vi.fn()}
+        onOpenModule={openModule}
+      />,
+    );
+    await screen.findByText(/345,678/);
+
+    const targets = [
+      ["前往正文创作", "manuscript"],
+      ["前往人物档案", "characters"],
+      ["前往世界观设定", "worldview"],
+      ["前往时间线", "timeline"],
+    ] as const;
+    // 诚实文案：不再写「新建 X」误导用户以为已打开创建表单。
+    for (const old of ["新建章节", "新建人物", "新建设定", "新建事件"]) {
+      expect(screen.queryByRole("button", { name: old })).toBeNull();
+    }
+    for (const [label, moduleId] of targets) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(openModule).toHaveBeenCalledWith(moduleId);
+    }
   });
 
   it("空书显示真实 0 与空状态，不编造最近章节", async () => {

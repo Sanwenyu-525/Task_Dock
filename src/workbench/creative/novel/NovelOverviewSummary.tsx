@@ -1449,41 +1449,42 @@ export function NovelOverviewSummary({
             </h3>
           </header>
           <div className="novel-ov-quick-grid">
+            {/* 目标页的创建入口由各页面自己持有：概览只负责「前往」，不假装已进入创建态。 */}
             <button
               type="button"
               className="novel-ov-quick-btn"
               disabled={archived || !onOpenModule}
-              data-tip={archived ? "项目已归档，只读" : "打开正文工作台新建章节"}
+              data-tip={archived ? "项目已归档，只读" : "前往正文创作，在左侧章节列表新建章节"}
               onClick={() => onOpenModule?.("manuscript")}
             >
-              <Plus size={13} aria-hidden="true" /> 新建章节
+              <Plus size={13} aria-hidden="true" /> 前往正文创作
             </button>
             <button
               type="button"
               className="novel-ov-quick-btn"
               disabled={archived || !onOpenModule}
-              data-tip={archived ? "项目已归档，只读" : "打开人物档案新建人物"}
+              data-tip={archived ? "项目已归档，只读" : "前往人物档案，在页面内新建人物"}
               onClick={() => onOpenModule?.("characters")}
             >
-              <Users size={13} aria-hidden="true" /> 新建人物
+              <Users size={13} aria-hidden="true" /> 前往人物档案
             </button>
             <button
               type="button"
               className="novel-ov-quick-btn"
               disabled={archived || !onOpenModule}
-              data-tip={archived ? "项目已归档，只读" : "打开世界观设定新建条目"}
+              data-tip={archived ? "项目已归档，只读" : "前往世界观设定，在页面内新建条目"}
               onClick={() => onOpenModule?.("worldview")}
             >
-              <Globe2 size={13} aria-hidden="true" /> 新建设定
+              <Globe2 size={13} aria-hidden="true" /> 前往世界观设定
             </button>
             <button
               type="button"
               className="novel-ov-quick-btn"
               disabled={archived || !onOpenModule}
-              data-tip={archived ? "项目已归档，只读" : "打开时间线新建事件"}
+              data-tip={archived ? "项目已归档，只读" : "前往时间线，在页面内新建事件"}
               onClick={() => onOpenModule?.("timeline")}
             >
-              <CalendarDays size={13} aria-hidden="true" /> 新建事件
+              <CalendarDays size={13} aria-hidden="true" /> 前往时间线
             </button>
           </div>
         </section>
