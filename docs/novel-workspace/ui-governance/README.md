@@ -1,8 +1,8 @@
 # 小说工作空间 UI 与沉浸式布局治理文档
 
-版本：1.0.3  
+版本：1.1.0  
 日期：2026-11-29  
-状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，模块逐项改造与 OS 级 DPI 矩阵待续  
+状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，阶段 B 四模块样板收尾整改（时间线故障隔离、统一后台刷新状态、响应式口径统一）已实施，OS 级 DPI 矩阵待续  
 适用范围：Task Dock 五类工作空间的沉浸模式公共框架，首个试点为小说工作空间
 
 ## 实施状态（2026-11-29）
@@ -15,6 +15,7 @@
 | 小说 12 个模块逐项改造 | partial | 2026-11-29：断点容器化（novel.css 7 处）、任务关联表按卡片宽度自适应、模块级渲染边界、概览 Hero 装饰层溢出清零、读写错误分域、关系图谱底部卡片 14px 溢出清零；18 页 @1280 无横向溢出/无渲染异常，五档测量无 spill。逐页真实数据与 DPI 矩阵见下一行 |
 | 真实 Dev/WebView2 截图与 DPI 矩阵 | partial | 2026-11-29：隔离实例（真实 dev 库快照 + 真实项目「群生纪」）在 WebView2 158 上跑通 1920/1600/1440/1280/1024/960 六档与 18 页横扫，全部 spill/overflow/异常为 0；同日补查：暗色主题 23 页亮/暗双扫（截图 `dark-1280-*.png`）、正文检查器抽屉、正文舒适/宽屏切换、DPR 1.0/1.5/2.0 内容缩放模拟均通过（报告 §11，`gov-*.json`）。**缺口**：OS 级 100/150/200% 真实 DPI 切换 ENVIRONMENT BLOCKED（需系统显示缩放授权），工作台详情栏窄窗无抽屉形态（shell 决策，维持现状） |
 | 四模块样板（阶段 B） | partial | 2026-11-29：`05-四模块样板设计规范与统一页面契约.md` 落地；正文标题去重与保存状态合并、时间线首次失败不误判空态、人物/世界观集合态与详情态分工、世界观顶部概况与左栏筛选职责分离。测试与静态验证 implemented：typecheck 通过、定向 vitest 117 例全过（证据 `tmp/acceptance/novel-modules-b/evidence.log`）。2026-11-29 补查：正文/人物/世界观/审校等 23 页原生 WebView2 亮/暗走查与正文舒适/宽屏切换实测通过（报告 §11.2/§11.4，`dark-1280-*.png`、`gov-width.json`）。**缺口**：OS 级真实 DPI 矩阵未执行 |
+| 阶段 B 收尾整改（2026-11-29） | implemented | 05 规范升 1.1.0：新增 §3.2 时间线核心/辅助数据故障隔离（`timelineData.ts` 拆 `loadTimelineCore`/`loadTimelineReferences`，allSettled 逐组结算，辅助失败不拖垮核心、已选关联保留原始 ID）、§6.1 统一后台刷新状态表（refreshing/stale-error 用 `role="status"`+`aria-live="polite"` 轻提示，时间线/人物/世界观三模块接入）；§7/§10.4 响应式口径冲突修正——三个宽度概念（应用窗口宽 960 门禁 / 页面内容宽 `ui-page` / 工作区容器宽 `workspace-split`）分列，960 以下（320/400/527）改为「降级策略标注」，不作为验收通过条件。定向 vitest（含上轮遗漏的 `TimelinePanel.test.tsx`）与 typecheck/styles:guard/docs:check/size:guard 实跑记录见 `tmp/acceptance/novel-phaseb-close-20261129/`。**缺口**：OS 级真实 DPI 矩阵仍未执行 |
 
 未完成项不折算为通过：最终结论见 `tmp/acceptance/novel-ui-20261128/report.md`。
 
