@@ -157,6 +157,7 @@ import {
   devProjectList,
   fetchTask,
   onSettingsChanged,
+  onQuickCaptureCreated,
   onWorkspaceProjectsChanged,
   onWorkbenchNavigate,
   resourceSnapshot,
@@ -564,6 +565,26 @@ export default function WorkbenchShell() {
   useEffect(() => {
     refreshInboxSoon();
   }, [refreshInboxSoon]);
+
+  // 工作台是独立 WebView：必须自己订阅同一条捕获事件，才能刷新本窗口的
+  // 收集箱列表/计数；不新增事件名，也不轮询。
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void onQuickCaptureCreated(() => {
+      const ui = useUiStore.getState();
+      void useCaptureStore
+        .getState()
+        .refreshAfterCreated(ui.tab === "inbox" && ui.collectionSub === "inbox");
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   // ── 设置加载（主题/导航布局/动作开关都来自它） ────────────────────────
   useEffect(() => {

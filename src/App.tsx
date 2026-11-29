@@ -297,7 +297,12 @@ export default function App() {
     // 收到事件就按既有合并节奏刷新，避免新增第二条全量刷新路径。
     scope.add(onQuickCaptureCreated(() => {
       scheduleTaskRefresh();
-      void useCaptureStore.getState().load();
+      // 只按可见性刷新：收集箱打开才拉列表，Lite 打开只刷切片，否则只刷计数。
+      // 仍是同一条事件与同一个 Store，不新增第二套事件/轮询机制。
+      const ui = useUiStore.getState();
+      void useCaptureStore
+        .getState()
+        .refreshAfterCreated(ui.tab === "inbox" && ui.collectionSub === "inbox");
     }));
     // 桌面通知「查看详情/定位本轮/通知中心」跳转：后端已激活主窗口，
     // 这里切换标签页；携带可靠 Agent ID 时把定位目标交给 AgentPanel 展开并高亮。
