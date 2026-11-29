@@ -10,7 +10,8 @@
 //!
 //! ## 影响面口径（与前端契约一一对应，字段名不可改）
 //! - **cascade（永久级联，既有 FK CASCADE）**：正文快照、场景规划、场景关联、
-//!   叙事呈现、章节实体引用；快照字数为被删快照 `char_count` 求和。
+//!   叙事呈现、章节实体引用；快照字数为被删快照 `word_count` 求和
+//!   （与章节字数同口径：非空白字符数，不再混用 `char_count`）。
 //! - **nulled（SET NULL 保留行但丢定位）**：审校问题 / 轮次、弧光节点、关系阶段、
 //!   大纲节点、剧情线状态历史、连续性 Finding 定位。
 //! - **weakInvalid（无 FK 弱引用，行保留但失效）**：剧情线关联、连续性 Finding 目标、
@@ -42,7 +43,7 @@ use crate::error::{AppError, AppResult};
 #[serde(rename_all = "camelCase")]
 pub struct NovelDeleteImpactCascade {    /// 被级联删除的 `novel_manuscript_revisions` 行数。
     pub revisions: i64,
-    /// 被级联删除快照的 `char_count` 求和。
+    /// 被级联删除快照的 `word_count` 求和（与章节字数同口径：非空白字符数）。
     pub revision_word_count: i64,
     /// 被级联删除的 `novel_scene_plans` 行数。
     pub scenes: i64,
@@ -268,7 +269,7 @@ fn compute_impact(db: &Db, project_id: &str, target: ImpactTarget) -> AppResult<
         let (revisions, revision_word_count) = query_pair(
             conn,
             &format!(
-                "{cte} SELECT COUNT(*), COALESCE(SUM(r.char_count), 0)
+                "{cte} SELECT COUNT(*), COALESCE(SUM(r.word_count), 0)
                  FROM novel_manuscript_revisions r
                  WHERE r.project_id = ?1
                    AND r.chapter_id IN (SELECT chapter_id FROM target_chapters)"
@@ -753,11 +754,11 @@ mod tests {
         )
         .unwrap();
 
-        // 直接从库内汇总 char_count，作为独立期望值，避免重复实现统计口径。
-        let expected_chars: i64 = db
+        // 直接从库内汇总 word_count（非空白字符数），与章节字数同口径。
+        let expected_words: i64 = db
             .with_conn(|conn| {
                 Ok(conn.query_row(
-                    "SELECT COALESCE(SUM(char_count), 0) FROM novel_manuscript_revisions
+                    "SELECT COALESCE(SUM(word_count), 0) FROM novel_manuscript_revisions
                      WHERE project_id = ?1 AND chapter_id = ?2",
                     params![project.id, chapter],
                     |r| r.get(0),
@@ -767,8 +768,10 @@ mod tests {
 
         let impact = novel_chapter_delete_impact_impl(&db, &project.id, &chapter).unwrap();
         assert_eq!(impact.cascade.revisions, 2);
-        assert_eq!(impact.cascade.revision_word_count, expected_chars);
-        assert!(expected_chars > 0);
+        assert_eq!(impact.cascade.revision_word_count, expected_words);
+        // 快照字数与章节同口径（非空白字符数）：2 + 4 = 6；若误用 char_count 会是 2 + 5 = 7。
+        assert_eq!(expected_words, 6);
+        assert!(expected_words > 0);
 
         novel_chapter_delete_impl(&db, &chapter).unwrap();
         assert_eq!(
