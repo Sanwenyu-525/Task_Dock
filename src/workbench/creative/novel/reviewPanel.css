@@ -1,0 +1,155 @@
+/*
+ * 小说「修订与审校」面板样式（ReviewPanel 独占，2026-11-29）。
+ *
+ * 结构：左轮次列表 · 右「问题列表 / 问题详情」分层。面板外壳复用
+ * `WorkspacePanel`；本文件只补审校语义的严重度 / 状态权重与滚动区尺寸。
+ * 颜色、圆角、间距全部走语义 Token；不写视口断点，响应式只查询祖先
+ * `.ui-page-frame`（container-name: ui-page）。
+ */
+
+.novel-rv-rounds,
+.novel-rv-issues,
+.novel-rv-detail {
+  min-width: 0;
+}
+
+/* 轮次与问题列表各自滚动，页面只保留一个主滚动条。 */
+.novel-rv-rounds-body,
+.novel-rv-list-body {
+  max-height: 34vh;
+  padding: var(--space-2);
+}
+
+.novel-rv-detail-body {
+  max-height: 52vh;
+  padding: var(--space-3-5);
+}
+
+.novel-rv-issue-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* ── 严重度徽标：低（建议）→ 中 → 高/严重，权重逐级增强 ─────────── */
+
+.novel-rv-sev {
+  flex: 0 0 auto;
+  min-width: var(--space-8);
+  padding: var(--space-1) var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  text-align: center;
+}
+
+.novel-rv-sev.is-low {
+  color: var(--text-tertiary);
+}
+
+.novel-rv-sev.is-medium {
+  border-color: color-mix(in srgb, var(--status-warning) 48%, transparent);
+  color: var(--status-warning);
+  font-weight: var(--font-weight-medium);
+}
+
+.novel-rv-sev.is-high,
+.novel-rv-sev.is-critical {
+  border-color: color-mix(in srgb, var(--status-error) 52%, transparent);
+  color: var(--status-error);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 行左侧色条让严重度在扫视列表时也成立，不只靠 11px 徽标。 */
+.novel-review-issue-row[class*="is-sev-"] {
+  border-inline-start-width: 2px;
+  border-inline-start-style: solid;
+  border-inline-start-color: transparent;
+}
+
+.novel-review-issue-row.is-sev-critical,
+.novel-review-issue-row.is-sev-high {
+  border-inline-start-color: var(--status-error);
+}
+
+.novel-review-issue-row.is-sev-medium {
+  border-inline-start-color: var(--status-warning);
+}
+
+.novel-review-issue-row.is-sev-low {
+  border-inline-start-color: var(--border-subtle);
+}
+
+/* ── 状态徽标：待确认 / 已确认 / 修改中 / 已修复 / 不修改 / 误报 ─── */
+
+.novel-rv-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-micro);
+  white-space: nowrap;
+}
+
+.novel-rv-status.is-warn {
+  border-color: color-mix(in srgb, var(--status-warning) 48%, transparent);
+  color: var(--status-warning);
+}
+
+.novel-rv-status.is-accent {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.novel-rv-status.is-ok {
+  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
+  color: var(--status-success);
+}
+
+.novel-rv-status.is-muted {
+  color: var(--text-tertiary);
+}
+
+/* ── 问题详情 ─────────────────────────────────────────────────────── */
+
+.novel-rv-detail-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-caption);
+  line-height: 1.65;
+}
+
+.novel-rv-detail-text p {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.novel-rv-detail-text strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── 响应式：容器查询（祖先 .ui-page-frame） ──────────────────────── */
+
+@container ui-page (max-width: 980px) {
+  /* 单列时轮次与问题列表保持有界滚动；详情交给页面主滚动。 */
+  .novel-rv-rounds-body {
+    max-height: 30vh;
+  }
+
+  .novel-rv-list-body {
+    max-height: 40vh;
+  }
+
+  .novel-rv-detail-body {
+    max-height: none;
+  }
+}
