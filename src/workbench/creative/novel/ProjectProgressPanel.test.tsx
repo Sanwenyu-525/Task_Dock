@@ -5,7 +5,7 @@
 //! 空态 / 失败重试 / 归档只读、正文不含原型示例数字。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM；按项目约定用 `.disabled` 断言。
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -102,9 +102,9 @@ describe("ProjectProgressPanel", () => {
 
     await screen.findAllByText(/加时赛/);
     // 20,000 / 300,000 ≈ 6.7%，四舍五入 7%；不出现原型示例的 71%。
-    const wordCard = screen.getByRole("article", { name: "正文进度" });
+    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
     await waitFor(() => {
-      expect(wordCard.querySelector(".novel-prog-rate")?.textContent).toBe("7%");
+      expect(wordCard.textContent).toContain("完成 7%");
     });
     expect(wordCard.textContent).toContain("20,000 / 300,000 字");
   });
@@ -114,8 +114,9 @@ describe("ProjectProgressPanel", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const wordCard = screen.getByRole("article", { name: "正文进度" });
-    expect(wordCard.querySelector(".novel-prog-rate")).toBeNull();
+    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    expect(wordCard.textContent).not.toContain("%");
+    expect(wordCard.textContent).toContain("未设置全书目标，暂不计算完成率");
     expect(screen.getByText("未设置全书目标")).toBeTruthy();
   });
 
@@ -123,11 +124,67 @@ describe("ProjectProgressPanel", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const chapterCard = screen.getByRole("article", { name: "章节完成" });
+    const chapterCard = screen.getByText("章节完成").closest(".ui-data-card") as HTMLElement;
     // 3 章中 2 章有正文 → 2 / 3；2/3 ≈ 67%。
     expect(chapterCard.textContent).toContain("2 / 3 章");
-    expect(chapterCard.querySelector(".novel-prog-rate")?.textContent).toBe("67%");
+    expect(chapterCard.textContent).toContain("完成 67%");
     expect(chapterCard.textContent).toContain("按章节字数 > 0 统计");
+  });
+
+  it("章节读取失败只降级章节卡，正文与场景仍展示并可局部重试", async () => {
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节库忙"));
+    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findAllByText(/加时赛/);
+    // 主统计与场景不受章节失败影响。
+    const wordCard = screen.getByText("正文进度").closest(".ui-data-card") as HTMLElement;
+    expect(wordCard.textContent).toContain("20,000 / 300,000 字");
+    const sceneCard = screen.getByText("场景总数").closest(".ui-data-card") as HTMLElement;
+    expect(sceneCard.textContent).toContain("5 个");
+
+    const chapterCard = screen.getByText("章节完成").closest(".ui-data-card") as HTMLElement;
+    expect(chapterCard.querySelector(".ui-data-card__value")?.textContent).toBe("—");
+    expect(chapterCard.textContent).toContain("章节数据读取失败：章节库忙");
+    // 局部失败不升级成整页错误。
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    api.novelChapterList.mockResolvedValue({ chapters: [chapterA, chapterB, chapterC] });
+    fireEvent.click(within(chapterCard).getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(chapterCard.textContent).toContain("2 / 3 章"));
+    expect(chapterCard.textContent).not.toContain("章节数据读取失败");
+  });
+
+  it("场景读取失败只降级场景卡，章节与正文仍展示并可局部重试", async () => {
+    api.novelScenePlanningSnapshot.mockRejectedValueOnce(new Error("场景库忙"));
+    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findAllByText(/加时赛/);
+    const chapterCard = screen.getByText("章节完成").closest(".ui-data-card") as HTMLElement;
+    expect(chapterCard.textContent).toContain("2 / 3 章");
+
+    const sceneCard = screen.getByText("场景总数").closest(".ui-data-card") as HTMLElement;
+    expect(sceneCard.querySelector(".ui-data-card__value")?.textContent).toBe("—");
+    expect(sceneCard.textContent).toContain("场景数据读取失败：场景库忙");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    api.novelScenePlanningSnapshot.mockResolvedValue({
+      scenes: [{ id: "s1" }, { id: "s2" }],
+      links: [],
+    });
+    fireEvent.click(within(sceneCard).getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(sceneCard.textContent).toContain("2 个"));
+    expect(sceneCard.textContent).not.toContain("场景数据读取失败");
+  });
+
+  it("四项指标统一为 DataCard，任务完成缺失显示「—」而不是 0", async () => {
+    render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
+
+    await screen.findAllByText(/加时赛/);
+    expect(document.querySelectorAll(".ui-data-card")).toHaveLength(4);
+    const taskCard = screen.getByText("任务完成").closest(".ui-data-card") as HTMLElement;
+    expect(taskCard.querySelector(".ui-data-card__value")?.textContent).toBe("—");
+    expect(taskCard.textContent).toContain("尚未接入");
+    expect(taskCard.textContent).not.toContain("0 /");
   });
 
   it("近 7 天更新按口径展示字数与章节数，不写本周新增或环比", async () => {
@@ -167,9 +224,10 @@ describe("ProjectProgressPanel", () => {
     render(<ProjectProgressPanel {...base} archived={false} onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    const sceneCard = screen.getByRole("article", { name: "场景总数" });
-    expect(sceneCard.textContent).toContain("5 个场景");
-    expect(sceneCard.querySelector(".novel-prog-rate")).toBeNull();
+    const sceneCard = screen.getByText("场景总数").closest(".ui-data-card") as HTMLElement;
+    expect(sceneCard.textContent).toContain("5 个");
+    expect(sceneCard.textContent).toContain("来自场景规划快照");
+    expect(sceneCard.textContent).not.toContain("/");
   });
 
   it("空项目只展示空态，不渲染 0 值卡片与未接入区块", async () => {
@@ -188,15 +246,21 @@ describe("ProjectProgressPanel", () => {
     expect(await screen.findByText("还没有可汇总的项目进展")).toBeTruthy();
     expect(screen.queryByText("开学的风")).toBeNull();
     // 空项目不再同时铺一整套 0 数据卡与「未接入」块。
-    expect(screen.queryByRole("article", { name: "正文进度" })).toBeNull();
-    expect(screen.queryByRole("article", { name: "章节完成" })).toBeNull();
-    expect(screen.queryByRole("article", { name: "场景总数" })).toBeNull();
-    expect(screen.queryByRole("article", { name: "任务完成" })).toBeNull();
+    expect(screen.queryByTestId("progress-words")).toBeNull();
+    expect(screen.queryByTestId("progress-chapters")).toBeNull();
+    expect(screen.queryByTestId("progress-scenes")).toBeNull();
+    expect(screen.queryByTestId("progress-tasks")).toBeNull();
     expect(screen.queryByText("项目阶段")).toBeNull();
     expect(screen.queryByText("创作计划（甘特视图）")).toBeNull();
     expect(screen.queryByText("写作统计")).toBeNull();
     // 页头操作与空态以外不出现「未接入」块（页头按钮自身仍标注未接入）。
     expect(screen.queryByRole("article", { name: "里程碑" })).toBeNull();
+
+    // 只有一个完整引导：主操作去正文，次操作去人物档案。
+    fireEvent.click(screen.getByRole("button", { name: "前往正文创建章节" }));
+    expect(base.switchModule).toHaveBeenCalledWith("manuscript");
+    fireEvent.click(screen.getByRole("button", { name: "去人物档案" }));
+    expect(base.switchModule).toHaveBeenCalledWith("characters");
   });
 
   it("主数据读取失败时可见错误与重试，重试后重新加载", async () => {
@@ -217,7 +281,9 @@ describe("ProjectProgressPanel", () => {
     render(<ProjectProgressPanel {...base} archived onNotice={vi.fn()} />);
 
     await screen.findAllByText(/加时赛/);
-    expect(screen.getByRole("status").textContent).toContain("只读");
+    // 未接入小卡也是 role=status，取只读横幅需按文案区分。
+    const statusTexts = screen.getAllByRole("status").map((node) => node.textContent ?? "");
+    expect(statusTexts.some((text) => text.includes("只读"))).toBe(true);
     expect(buttonByName(/新建任务/).disabled).toBe(true);
     expect(buttonByName(/新建里程碑/).disabled).toBe(true);
     expect(buttonByName(/查看详情/).disabled).toBe(true);

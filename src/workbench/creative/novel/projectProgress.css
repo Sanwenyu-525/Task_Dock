@@ -1,19 +1,15 @@
 /*
  * 小说「项目推进 / 项目总览」面板样式（类名前缀 novel-prog-）。
  *
- * 原型测量（画布 1672×941，扣除左侧导航后内容区约 1460px）：
- * - Hero 作品卡：封面缩略 72×100（≈5:7），圆角 10px；卡片内边距 14–16px，
- *   圆角 12px，1px 浅边框；文字列与封面间距 14px；
- * - 四张进度卡：原型高 ≈130px，内边距 14px 16px，圆角 12px，卡间距 16px；
- *   标题行图标 15px + 13px/600；主数字 24px/700，副口径 12.5px；
- *   进度条高 5–6px、圆角 999px；说明文案 11.5px；
- * - 中部 / 底部三栏原型宽：左 ≈265 / 中 ≈640 / 右 ≈300（比例 ≈0.95 : 2.3 : 1.1），
- *   行高 ≈36px；卡片标题 15px/650；分隔线 1px var(--border-subtle)；
- * - 头部操作按钮高 36px，圆角 8px。
+ * 布局（2026-11-29 UI 治理）：
+ * - Hero 整体进度条卡是视觉主体（全宽、封面上限 88px、百分比用页面标题字号）；
+ * - 四项指标统一用 DataCard 网格：宽 4 列，1180 以下 2 列，760 以下 1 列；
+ * - 写作统计 / 近期动态用 WorkspacePanel 两列，窄容器单列；
+ * - 未接入能力（阶段 / 计划 / 里程碑 / 当前重点 / 日历 / 任务）收进紧凑小卡网格，
+ *   每张只留标题 + 一行未接入说明，不再用整块空态卡占版。
  *
- * 换算：1920 窗口内容区约 1300px（比例 ≈0.89）；1536 内容区约 942px 收两列；
- * 760px 以下单列。响应式走祖先 `.ui-page-frame`（container-name: ui-page）容器查询，
- * 不写视口断点。颜色 / 圆角 / 阴影全部走语义 Token，不硬编码色板、不写裸 z-index。
+ * 响应式走祖先 `.ui-page-frame`（container-name: ui-page）容器查询，不写视口断点。
+ * 颜色 / 圆角 / 间距全部走语义 Token，不硬编码色板、不写裸 z-index。
  */
 
 .novel-prog {
@@ -21,42 +17,6 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-}
-
-/* ── 页头 ─────────────────────────────────────────────────────── */
-
-.novel-prog-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.novel-prog-head-text {
-  min-width: 0;
-}
-
-.novel-prog-title {
-  margin: 0;
-  font-size: var(--font-size-section-title);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-}
-
-.novel-prog-subtitle {
-  margin: var(--space-1) 0 0;
-  font-size: var(--font-size-secondary);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-}
-
-.novel-prog-head-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
 }
 
 .novel-prog-loading {
@@ -69,7 +29,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  min-height: 36px;
+  min-height: var(--btn-height);
   padding: 0 var(--space-3-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -94,44 +54,34 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--accent);
   font-size: var(--font-size-12-5);
   cursor: not-allowed;
+  white-space: nowrap;
 }
 
 .novel-prog-tag {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-micro);
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--text-tertiary);
   white-space: nowrap;
 }
 
-/* ── 顶部：Hero 卡 + 进度卡 ────────────────────────────────────── */
-
-.novel-prog-top {
-  display: grid;
-  grid-template-columns:
-    minmax(260px, 1.05fr)
-    repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
-  align-items: stretch;
-  min-width: 0;
-}
-
-/* Hero 作品卡 */
+/* ── Hero：整体进度 ────────────────────────────────────────────── */
 
 .novel-prog-hero {
   display: flex;
-  gap: var(--space-3-5);
+  gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-3-5) var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -139,8 +89,8 @@
 
 .novel-prog-cover {
   flex: 0 0 auto;
-  width: 72px;
-  height: 100px;
+  width: 88px;
+  aspect-ratio: 5 / 7;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -150,7 +100,7 @@
 }
 
 .novel-prog-cover-char {
-  font-size: 28px;
+  font-size: var(--font-size-page-title);
   font-weight: 700;
   color: var(--accent);
   line-height: 1;
@@ -158,10 +108,10 @@
 
 .novel-prog-hero-main {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding-top: 2px;
 }
 
 .novel-prog-hero-title-row {
@@ -183,7 +133,7 @@
 
 .novel-prog-badge {
   flex: 0 0 auto;
-  padding: 1px var(--space-2);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--status-success-soft);
   color: var(--status-success);
@@ -192,9 +142,13 @@
 }
 
 .novel-prog-hero-genre {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--font-size-12-5);
   color: var(--text-tertiary);
+  overflow-wrap: anywhere;
 }
 
 .novel-prog-hero-progress {
@@ -227,90 +181,34 @@
   white-space: normal;
 }
 
+/* 整体百分比：Hero 的最高视觉权重。 */
+.novel-prog-hero-rate {
+  flex: 0 0 auto;
+  font-size: var(--font-size-page-title);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.novel-prog-hero-note {
+  flex: 0 0 auto;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
 .novel-prog-hero-latest {
   margin: 0;
 }
 
-/* 进度卡 */
-
-.novel-prog-stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2-5);
-  min-width: 0;
-  min-height: 130px;
-  padding: var(--space-3-5) var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-}
-
-.novel-prog-stat--pending {
-  gap: var(--space-2);
-}
-
-.novel-prog-stat-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--text-secondary);
-}
-
-.novel-prog-stat-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.novel-prog-stat-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.novel-prog-stat-value {
-  font-size: var(--font-size-page-title);
-  font-weight: 700;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  min-width: 0;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
-
-.novel-prog-stat-value small {
-  font-size: var(--font-size-12-5);
-  font-weight: 400;
-  color: var(--text-tertiary);
-  white-space: normal;
-}
-
-.novel-prog-rate {
-  flex: 0 0 auto;
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.novel-prog-stat-caption {
-  margin: 0;
-}
-
-/* 进度条 */
-
+/* 进度条：只在有目标时渲染，不画无意义空条。 */
 .novel-prog-bar {
   display: block;
-  height: 5px;
+  height: var(--space-1-5);
   border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   overflow: hidden;
@@ -328,71 +226,31 @@
   transition: width 160ms ease;
 }
 
-/* ── 通用卡片 ──────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .novel-prog-bar-fill {
+    transition: none;
+  }
+}
 
-.novel-prog-mid,
-.novel-prog-bottom {
+/* ── 指标网格（DataCard）───────────────────────────────────────── */
+
+.novel-prog-metrics {
   display: grid;
-  grid-template-columns:
-    minmax(240px, 0.95fr)
-    minmax(320px, 2.3fr)
-    minmax(240px, 1.1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
   align-items: start;
   min-width: 0;
 }
 
-.novel-prog-col {
-  display: flex;
-  flex-direction: column;
+/* ── 有真实数据的区块 ──────────────────────────────────────────── */
+
+.novel-prog-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+  align-items: start;
   min-width: 0;
 }
-
-.novel-prog-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3-5) var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-raised);
-}
-
-.novel-prog-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2-5);
-  min-width: 0;
-}
-
-.novel-prog-card-title {
-  margin: 0;
-  font-size: var(--font-size-card-title);
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-/* 区块高度对齐原型：阶段 / 甘特 / 里程碑 ≈240，当前重点 ≈150；底部三栏 ≈230。 */
-.novel-prog-card--lg {
-  min-height: 240px;
-}
-
-.novel-prog-card--sm {
-  min-height: 150px;
-}
-
-.novel-prog-card--bottom {
-  min-height: 230px;
-}
-
-.novel-prog-card > .empty-state {
-  flex: 1;
-}
-
-/* 写作统计 */
 
 .novel-prog-stats {
   display: flex;
@@ -408,7 +266,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2-5);
-  min-height: 36px;
+  min-height: var(--btn-height);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -416,12 +274,14 @@
   border-bottom: none;
 }
 
-/* 近期动态 */
+.novel-prog-caption {
+  margin: 0;
+}
 
 .novel-prog-feed {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -440,13 +300,13 @@
 
 .novel-prog-feed-item > svg {
   flex: 0 0 auto;
-  margin-top: 2px;
+  margin-top: var(--space-1);
 }
 
 .novel-prog-feed-main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -462,28 +322,65 @@
   margin: 0;
 }
 
+/* ── 未接入能力：紧凑小卡 ──────────────────────────────────────── */
+
+.novel-prog-pending-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.novel-prog-pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.novel-prog-pending-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.novel-prog-pending-title {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── 响应式：容器查询 ──────────────────────────────────────────── */
 
 @container ui-page (max-width: 1180px) {
-  .novel-prog-top {
+  .novel-prog-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .novel-prog-mid,
-  .novel-prog-bottom {
+  .novel-prog-pending-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @container ui-page (max-width: 760px) {
-  .novel-prog-top,
-  .novel-prog-mid,
-  .novel-prog-bottom,
-  .novel-prog-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .novel-prog-hero {
     flex-direction: column;
+  }
+
+  .novel-prog-metrics,
+  .novel-prog-detail,
+  .novel-prog-pending-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
