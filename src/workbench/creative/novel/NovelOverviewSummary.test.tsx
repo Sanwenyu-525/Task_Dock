@@ -204,18 +204,15 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     expect(screen.getByText("校园")).toBeTruthy();
 
     const summary = screen.getByLabelText("全书数据摘要");
-    const statValues = Array.from(summary.querySelectorAll(".novel-ov-stat-value")).map((element) =>
-      (element.textContent ?? "").replace(/\s+/g, ""),
-    );
-    expect(statValues.some((value) => value.includes("345,678"))).toBe(true);
-    expect(statValues).toContain("12章"); // 总章节
-    expect(statValues).toContain("18人"); // 人物
-    expect(statValues).toContain("24条"); // 世界观
-    // 原型指标格只有图标 + 标签 + 数值：普通格不挂冗余 sub 说明。
-    const plainSubs = Array.from(
-      summary.querySelectorAll(".novel-ov-stat:not(.novel-ov-stat--primary) .novel-ov-stat-sub"),
-    );
-    expect(plainSubs).toHaveLength(0);
+    const statValue = (testId: string) =>
+      (screen.getByTestId(testId).querySelector(".ui-data-card__value")?.textContent ?? "").replace(/\s+/g, "");
+    expect(statValue("novel-stat-words")).toBe("345,678字");
+    expect(statValue("novel-stat-chapters")).toBe("12章"); // 总章节
+    expect(statValue("novel-stat-characters")).toBe("18人"); // 人物
+    expect(statValue("novel-stat-worldviews")).toBe("24条"); // 世界观
+    expect(statValue("novel-stat-volumes")).toBe("2卷");
+    // 统计区统一使用 DataCard：五张卡都在同一个数据摘要区内。
+    expect(within(summary).getAllByTestId(/^novel-stat-/)).toHaveLength(5);
 
     const structure = screen.getByLabelText("卷章结构");
     expect(within(structure).getByText("第一卷 启航之章")).toBeTruthy();
@@ -332,9 +329,25 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     }
   });
 
-  it("空书显示真实 0 与空状态，不编造最近章节", async () => {
+  it("全新项目显示一个完整引导，统计显示真实 0 而不是伪造内容", async () => {
     api.novelChapterList.mockResolvedValue({ chapters: [] });
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, limit: 20, offset: 0, truncated: false });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: [],
+      total: 0,
+      filteredTotal: 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+      kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+    });
+    api.novelTimelineSnapshot.mockResolvedValue({
+      events: [],
+      relations: [],
+      presentations: [],
+      eventLinks: [],
+    });
     api.novelOverviewStats.mockResolvedValue(
       stats({
         volumes: 0,
@@ -350,10 +363,30 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     );
     render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
 
+    const onboarding = await screen.findByTestId("novel-overview-onboarding");
+    expect(within(onboarding).getByText("从第一章开始，让这本书立起来")).toBeTruthy();
+    expect(within(onboarding).getByRole("button", { name: /去写第一章/ })).toBeTruthy();
+    expect(within(onboarding).getByRole("button", { name: /建立第一位人物/ })).toBeTruthy();
+    // 只有一个完整引导：不再同时堆「还没有章节 / 卷章 / 资料变更」多块空态。
+    expect(screen.queryByText("还没有章节")).toBeNull();
+    expect(screen.queryByLabelText("卷章结构")).toBeNull();
+    // 真实 0 照实显示。
+    const statValue = screen.getByTestId("novel-stat-words").querySelector(".ui-data-card__value");
+    expect((statValue?.textContent ?? "").replace(/\s+/g, "")).toBe("0字");
+  });
+
+  it("只有章节为空、其它资料已存在时保留分区空态，不误判为全新项目", async () => {
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelOverviewStats.mockResolvedValue(
+      stats({ volumes: 0, chapters: 0, words: 0, lastChapter: null }),
+    );
+    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
+
     expect(await screen.findByText("还没有章节")).toBeTruthy();
-    expect(screen.getByText(/这本书还是空的/)).toBeTruthy();
     const structure = screen.getByLabelText("卷章结构");
     expect(within(structure).getByText(/还没有卷章/)).toBeTruthy();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
   });
 
   it("章节明细失败时统计照常展示，只把卷章结构与最近编辑降级", async () => {

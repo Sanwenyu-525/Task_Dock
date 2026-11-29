@@ -1,7 +1,7 @@
 /*! 小说工作空间概览（第五轮视觉重构，2026-11-27）。
  *
- * 结构：左主区（书籍 Hero → 全书指标 → 继续创作/创作进度 → 卷章结构/最近编辑）
- * + 右栏（下一步重点 / 写作节奏 / 项目简介 / 快速操作）。
+ * 结构：左主区（书籍 Hero → DataCard 指标 → 继续创作/创作进度 → 卷章结构/最近编辑）
+ * + 右栏（下一步重点 / 项目简介 / 快速操作）。全新项目只渲染一个完整引导。
  *
  * 约束：
  * - 只用 Design System v1.0 语义 Token；不写第二套色板，不硬编码颜色/圆角；
@@ -12,10 +12,15 @@
 
 .novel-ov {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 316px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 316px);
   gap: var(--card-gap, var(--space-3-5));
   align-items: start;
   min-width: 0;
+}
+
+/* 全新项目只保留一条完整引导：右栏隐去，不堆叠重复的「去写 / 去建」入口。 */
+.novel-ov[data-blank="true"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .novel-ov-main,
@@ -32,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  min-height: 152px;
+  min-height: 140px;
   padding: 18px 22px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
@@ -99,8 +104,8 @@
   flex-direction: column;
   justify-content: space-between;
   flex: 0 0 auto;
-  width: 92px;
-  height: 128px;
+  width: 84px;
+  height: 116px;
   padding: var(--space-3) var(--space-2-5) var(--space-2-5) var(--space-4);
   border-radius: 4px var(--radius-md) var(--radius-md) 4px;
   background: linear-gradient(
@@ -127,7 +132,7 @@
 
 .novel-ov-cover-mark {
   font-family: ui-serif, "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
-  font-size: 34px;
+  font-size: 31px;
   line-height: 1.05;
   font-weight: 600;
   color: var(--accent);
@@ -240,16 +245,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ── 提示 / 加载 / 错误 ───────────────────────────────────────────── */
-.novel-ov-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 2px;
-  font-size: var(--font-size-caption, 12px);
-  color: var(--text-tertiary);
-}
-
+/* ── 提示 / 错误 ─────────────────────────────────────────────────── */
 .novel-ov-error {
   display: flex;
   align-items: center;
@@ -266,144 +262,38 @@
   min-width: 0;
 }
 
-/* ── 全书指标条 ─────────────────────────────────────────────────── */
+/* ── 全书指标（统一 DataCard）────────────────────────────────────── */
 .novel-ov-stats {
   display: grid;
-  grid-template-columns: minmax(250px, 1.5fr) repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  background: var(--border-subtle);
-  box-shadow: var(--shadow-raised);
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
   min-width: 0;
 }
 
-.novel-ov-stat {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  padding: 13px 15px var(--space-3);
-  background: var(--surface-raised);
+.novel-ov-stat-card {
   min-width: 0;
 }
 
-.novel-ov-stat--primary {
-  justify-content: space-between;
-  gap: var(--space-3-5);
-  padding-right: var(--space-4);
+.novel-ov-stat-card--words .ui-data-card__value {
+  font-size: var(--font-size-page-title);
 }
 
-.novel-ov-stat-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--icon-accent) 10%, var(--surface-raised));
-  color: var(--icon-accent);
-}
-
-.novel-ov-stat-icon[data-tone="violet"] {
-  color: var(--icon-violet);
-  background: color-mix(in srgb, var(--icon-violet) 11%, var(--surface-raised));
-}
-
-.novel-ov-stat-icon[data-tone="blue"] {
-  color: var(--color-info);
-  background: var(--color-info-bg);
-}
-
-.novel-ov-stat-icon[data-tone="cyan"] {
-  color: var(--color-info);
-  background: color-mix(in srgb, var(--color-info) 8%, var(--surface-raised));
-}
-
-.novel-ov-stat-icon[data-tone="green"] {
-  color: var(--color-success);
-  background: var(--color-success-bg);
-}
-
-.novel-ov-stat-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.novel-ov-stat-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-micro, 11px);
-  white-space: nowrap;
-}
-
-.novel-ov-stat-value {
-  color: var(--text-primary);
-  font-size: 19px;
-  line-height: 1.2;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.novel-ov-stat-value--words {
-  font-size: 22px;
-}
-
-.novel-ov-stat-value small {
+.novel-ov-stat-card .ui-data-card__value small {
   margin-left: 2px;
-  font-size: var(--font-size-micro, 11px);
+  font-size: var(--font-size-micro);
   font-weight: 500;
   color: var(--text-tertiary);
 }
 
-.novel-ov-stat-sub {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.novel-ov-ring {
-  --novel-rate: 0%;
-  position: relative;
+.novel-ov-onboarding {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 68px;
-  height: 68px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--accent) 0 var(--novel-rate),
-    var(--surface-sunken) var(--novel-rate) 100%
-  );
+  min-width: 0;
 }
 
-.novel-ov-ring::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-}
-
-.novel-ov-ring span {
-  position: relative;
-  color: var(--accent);
-  font-size: var(--font-size-body);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.novel-ov-onboarding .empty-state {
+  flex: 0 1 auto;
+  width: 100%;
 }
 
 /* ── 卡片骨架 ───────────────────────────────────────────────────── */
@@ -543,25 +433,11 @@
   text-decoration: none;
 }
 
-.novel-ov-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2-5);
-  padding: var(--space-2) 2px;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-caption, 12px);
-  line-height: 1.55;
-}
-
-.novel-ov-empty p {
-  margin: 0;
-}
-
 /* ── 左主区两列 ─────────────────────────────────────────────────── */
 .novel-ov-row {
   display: grid;
   gap: var(--card-gap, var(--space-3-5));
+  align-items: start;
   min-width: 0;
 }
 
@@ -573,7 +449,17 @@
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
 }
 
-/* ── 继续创作 ───────────────────────────────────────────────────── */
+/* ── 继续创作（主卡：明确的主操作）──────────────────────────────── */
+.novel-ov-continue {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-subtle));
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent-soft) 54%, var(--surface-raised)),
+      var(--surface-raised) 62%
+    );
+}
+
 .novel-ov-continue-body {
   display: flex;
   align-items: center;
@@ -760,11 +646,16 @@
   opacity: 0.6;
 }
 
-.novel-ov-goal-hint {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-  line-height: 1.45;
+.novel-ov-goal-editor {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  min-width: 0;
 }
 
 .novel-ov-goal-actions {
@@ -774,33 +665,23 @@
   flex-wrap: wrap;
 }
 
-.novel-ov-goal-form {
-  display: flex;
-  flex-direction: column;
-  flex-basis: 100%;
-  gap: 7px;
-  min-width: 0;
-}
-
-.novel-ov-stat--primary[data-editing="true"] {
-  flex-wrap: wrap;
-  row-gap: var(--space-2-5);
-}
-
 .novel-ov-goal-label {
   display: flex;
+  flex: 1 1 220px;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
   color: var(--text-tertiary);
   font-size: var(--font-size-10-5);
 }
 
-.novel-ov-goal-form .novel-input {
+.novel-ov-goal-editor .novel-input {
   min-height: 28px;
   font-size: var(--font-size-caption);
 }
 
 .novel-ov-goal-error {
+  flex-basis: 100%;
   margin: 0;
   color: var(--color-danger);
   font-size: var(--font-size-micro);
@@ -1094,6 +975,17 @@
 }
 
 /* ── 右栏：下一步重点 ───────────────────────────────────────────── */
+/* ── 右栏：下一步重点（右栏唯一主卡）────────────────────────────── */
+.novel-ov-focus--primary {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  background:
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--accent-soft) 40%, var(--surface-raised)),
+      var(--surface-raised) 58%
+    );
+}
+
 .novel-ov-focus-list {
   display: flex;
   flex-direction: column;
@@ -1208,73 +1100,53 @@
   white-space: nowrap;
 }
 
-.novel-ov-rhythm-total {
-  display: flex;
-  align-items: baseline;
-  gap: 3px;
-  line-height: 1.1;
-}
-
-.novel-ov-rhythm-total strong {
-  color: var(--text-primary);
-  font-size: 23px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.novel-ov-rhythm-total span {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-micro);
-}
-
-.novel-ov-rhythm-caption {
-  margin: -6px 0 0;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10-5);
-}
-
-.novel-ov-rhythm-chart {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  align-items: end;
-  gap: 5px;
-  height: 76px;
-  padding: var(--space-1) 1px 0;
-  min-width: 0;
-}
-
-.novel-ov-rhythm-col {
+.novel-ov-rhythm-inline {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  height: 100%;
-  justify-content: flex-end;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding-top: var(--space-2-5);
+  border-top: 1px solid color-mix(in srgb, var(--border-subtle) 72%, transparent);
+}
+
+.novel-ov-rhythm-inline-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
   min-width: 0;
 }
 
-.novel-ov-rhythm-value {
-  min-height: 10px;
-  color: var(--text-tertiary);
-  font-size: 9.5px;
-  line-height: 1;
+.novel-ov-rhythm-inline-head strong {
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.novel-ov-rhythm-track {
+.novel-ov-rhythm-spark {
   display: flex;
   align-items: flex-end;
-  width: 100%;
-  max-width: 22px;
-  height: 48px;
-  border-radius: var(--radius-xs) var(--radius-xs) 3px 3px;
+  gap: 3px;
+  height: 28px;
+  min-width: 0;
+}
+
+.novel-ov-rhythm-spark-col {
+  display: flex;
+  align-items: flex-end;
+  flex: 1 1 0;
+  max-width: 24px;
+  height: 100%;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--surface-sunken) 76%, transparent);
   overflow: hidden;
 }
 
-.novel-ov-rhythm-track > span {
+.novel-ov-rhythm-spark-col > span {
   display: block;
   width: 100%;
+  min-height: 2px;
   border-radius: inherit;
   background: linear-gradient(
     180deg,
@@ -1284,18 +1156,12 @@
   transition: height 160ms ease;
 }
 
-.novel-ov-rhythm-track > span[data-today="true"] {
+.novel-ov-rhythm-spark-col > span[data-today="true"] {
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--accent) 62%, var(--surface-raised)),
     color-mix(in srgb, var(--accent) 82%, var(--surface-raised))
   );
-}
-
-.novel-ov-rhythm-label {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-10);
-  line-height: 1.2;
 }
 
 /* ── 右栏：项目简介 ─────────────────────────────────────────────── */
@@ -1339,7 +1205,14 @@
   white-space: nowrap;
 }
 
-/* ── 右栏：快速操作 ─────────────────────────────────────────────── */
+/* ── 右栏：快速操作（低权重工具区，不抢主卡）────────────────────── */
+.novel-ov-quick {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: var(--space-1-5);
+}
+
 .novel-ov-quick-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1412,7 +1285,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .novel-ov-stat--primary {
+  .novel-ov-stat-card--words {
     grid-column: 1 / -1;
   }
 }
@@ -1433,8 +1306,8 @@
   }
 
   .novel-ov-cover {
-    width: 76px;
-    height: 108px;
+    width: 72px;
+    height: 100px;
     padding: var(--space-2-5) var(--space-2) var(--space-2) var(--space-3-5);
   }
 
@@ -1462,7 +1335,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .novel-ov-stat--primary {
+  .novel-ov-stat-card--words {
     grid-column: auto;
   }
 
@@ -1489,7 +1362,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .novel-ov-bar > span,
-  .novel-ov-rhythm-track > span,
+  .novel-ov-rhythm-spark-col > span,
   .novel-ov-chevron,
   .novel-ov-quick-btn {
     transition: none;
