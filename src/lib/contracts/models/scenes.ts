@@ -54,11 +54,20 @@ export interface ScenarioEnterItemResult {
   label: string;
   status: "ok" | "skipped" | "failed";
   detail?: string;
+  /**
+   * 异步子操作的真实后端 ID：snapshot = 本次恢复 operation_id，workflow = 本次 run_id；
+   * 同步项（app/url/folder）缺省。旧结果（2026-11-29 前）无此字段，按 label 回退关联。
+   */
+  refId?: string;
+  /** snapshot 项的快照 ID（重挂载后主动查询恢复终态用）。 */
+  snapshotId?: string;
 }
 
 export interface ScenarioEnterResult {
   items: ScenarioEnterItemResult[];
   startedAt: string;
+  /** 本次进入的执行实例 ID（每次进入独立生成）；前端按它关联异步事件。 */
+  runId: string;
   /** 计划项总数（含未执行的剩余项）；items 只包含已处理项。 */
   total: number;
   /** 因用户取消提前停止；已启动的应用/网页/目录/工作流/现场恢复不回滚。 */

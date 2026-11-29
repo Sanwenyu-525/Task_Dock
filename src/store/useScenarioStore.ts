@@ -16,6 +16,8 @@
 
 import { create } from "zustand";
 import {
+  onWorkflowRunProgress,
+  onWorkspaceRestoreProgress,
   scenarioDelete,
   scenarioDuplicate,
   scenarioEnter,
@@ -23,14 +25,18 @@ import {
   scenarioGet,
   scenarioList,
   scenarioSave,
+  workflowRunDetail,
+  workspaceGet,
   type RestoreSummary,
   type WorkflowRunDetail,
   type WorkspaceRestoreProgress,
   type ScenarioDetail,
+  type ScenarioEnterItemResult,
   type ScenarioEnterResult,
   type ScenarioSaveInput,
   type ScenarioSummary,
 } from "../lib/bridge";
+import { createSubscriptionScope } from "../lib/subscriptions";
 import { errorMessage } from "../lib/errors";
 
 interface ScenarioState {
@@ -65,11 +71,63 @@ interface ScenarioState {
   clearResult: (id: string) => void;
   applyRestoreProgress: (event: WorkspaceRestoreProgress) => void;
   applyWorkflowProgress: (detail: WorkflowRunDetail) => void;
+  /**
+   * 重挂载/重试时主动查询异步项终态：workflow 项查运行详情，snapshot 项查快照详情；
+   * 常驻事件订阅（不依赖视图挂载）之外的第二道兜底。
+   */
+  reconcileAsyncResults: () => Promise<void>;
+}
+
+// ── 常驻事件订阅（不依赖 ScenarioWorkspaceView 挂载生命周期）──────────────
+// 面板卸载后事件照常写入 store；重挂载时进度已在，另有 reconcileAsyncResults 兜底。
+let scenarioEventsStarted = false;
+/** 首次进入或面板挂载时启动一次；订阅失败不阻断进入（后端互斥槽仍是权威）。 */
+export function ensureScenarioEventSubscription(): void {
+  if (scenarioEventsStarted) return;
+  scenarioEventsStarted = true;
+  try {
+    const scope = createSubscriptionScope();
+    scope.add(
+      onWorkspaceRestoreProgress((event) => {
+        useScenarioStore.getState().applyRestoreProgress(event);
+      }),
+    );
+    scope.add(
+      onWorkflowRunProgress((detail) => {
+        useScenarioStore.getState().applyWorkflowProgress(detail);
+      }),
+    );
+  } catch (e) {
+    scenarioEventsStarted = false;
+    console.warn("场景事件订阅失败（进入仍可用，进度以最终结果为准）", e);
+  }
 }
 
 export type ScenarioAsyncStatus = "accepted" | "running" | "completed" | "partial" | "failed" | "cancelled";
 
-export const scenarioItemProgressKey = (kind: "snapshot" | "workflow", id: string) => `${kind}:${id}`;
+export const scenarioItemProgressKey = (kind: string, id: string) => `${kind}:${id}`;
+/** 执行实例 + 子操作维度的事件关联键（2026-11-29 起）。 */
+export const scenarioRunProgressKey = (
+  kind: "snapshot" | "workflow",
+  runId: string,
+  refId: string,
+) => `${kind}:${runId}:${refId}`;
+
+const TERMINAL_ASYNC: readonly ScenarioAsyncStatus[] = ["completed", "partial", "failed", "cancelled"];
+
+/**
+ * 异步项的事件关联键：有 refId（2026-11-29 契约）按「执行实例 + 子操作」精确关联；
+ * 旧结果回退 kind:label（label 即后端 UUID），迁移期两套键并存读取。
+ */
+export function scenarioAsyncProgressKey(
+  item: Pick<ScenarioEnterItemResult, "kind" | "label" | "refId">,
+  runId: string | undefined,
+): string {
+  if ((item.kind === "snapshot" || item.kind === "workflow") && item.refId && runId) {
+    return scenarioRunProgressKey(item.kind, runId, item.refId);
+  }
+  return scenarioItemProgressKey(item.kind, item.label);
+}
 
 /**
  * 几何恢复逐项摘要：只统计带几何数据的条目，旧快照（无几何）不追加文案。
@@ -213,12 +271,17 @@ export const useScenarioStore = create<ScenarioState>((set, get) => {
     enter: async (id) => {
       // 全局单飞：不排队，避免两个场景互相抢前台、也让用户看清「正在进入哪一个」
       if (get().enteringId !== null) return null;
+      ensureScenarioEventSubscription();
       const oldResult = get().results[id];
       set((s) => {
         const progressByItem = { ...s.progressByItem };
         for (const item of oldResult?.items ?? []) {
           if (item.kind === "snapshot" || item.kind === "workflow") {
+            // 新旧两种键都清（迁移期并存）
             delete progressByItem[scenarioItemProgressKey(item.kind, item.label)];
+            if (item.refId && oldResult?.runId) {
+              delete progressByItem[scenarioRunProgressKey(item.kind, oldResult.runId, item.refId)];
+            }
           }
         }
         const results = { ...s.results };
@@ -260,6 +323,11 @@ export const useScenarioStore = create<ScenarioState>((set, get) => {
         for (const item of s.results[id]?.items ?? []) {
           if (item.kind === "snapshot" || item.kind === "workflow") {
             delete progressByItem[scenarioItemProgressKey(item.kind, item.label)];
+            if (item.refId && s.results[id]?.runId) {
+              delete progressByItem[
+                scenarioRunProgressKey(item.kind, s.results[id].runId, item.refId)
+              ];
+            }
           }
         }
         return { results, progressByItem };
@@ -277,57 +345,73 @@ export const useScenarioStore = create<ScenarioState>((set, get) => {
     },
 
     applyRestoreProgress: (event) => {
+      // 精确关联：按「执行实例 + 恢复 operation_id」匹配本 store 内的 snapshot 项；
+      // 无 operation_id 的旧事件/旧结果回退 label（快照 id）匹配。已终态的记录不被覆盖。
       const state = get();
-      const key = scenarioItemProgressKey("snapshot", event.snapshot_id);
-      const relevant =
-        state.activeSnapshotId === event.snapshot_id ||
-        Object.values(state.results).some((result) =>
-          result.items.some(
-            (item) => item.kind === "snapshot" && item.label === event.snapshot_id && item.status === "ok",
-          ),
-        );
-      if (!relevant) return;
+      const keys = new Set<string>();
+      for (const result of Object.values(state.results)) {
+        for (const item of result.items) {
+          if (item.kind !== "snapshot") continue;
+          if (item.refId && result.runId) {
+            if (event.operation_id && item.refId === event.operation_id) {
+              keys.add(scenarioRunProgressKey("snapshot", result.runId, item.refId));
+            }
+          } else if (!item.refId && item.label === event.snapshot_id) {
+            keys.add(scenarioItemProgressKey("snapshot", item.label));
+          }
+        }
+      }
+      if (keys.size === 0) return;
+      const applyTo = (progress: { status: ScenarioAsyncStatus; detail: string }) => {
+        set((s) => {
+          const next = { ...s.progressByItem };
+          let changed = false;
+          for (const key of keys) {
+            const current = next[key];
+            if (current && TERMINAL_ASYNC.includes(current.status)) continue;
+            next[key] = progress;
+            changed = true;
+          }
+          return changed ? { progressByItem: next } : {};
+        });
+      };
       if (event.phase === "error") {
-        set((s) => ({
-          progressByItem: {
-            ...s.progressByItem,
-            [key]: { status: "failed", detail: event.error ?? "工作现场恢复失败" },
-          },
-        }));
+        applyTo({ status: "failed", detail: event.error ?? "工作现场恢复失败" });
         return;
       }
       if (event.phase === "done" && event.summary) {
-        const progress = restoreProgressState(event.summary);
-        set((s) => ({ progressByItem: { ...s.progressByItem, [key]: progress } }));
+        applyTo(restoreProgressState(event.summary));
         return;
       }
       if (event.phase === "started" || event.phase === "running" || event.phase === "item-done") {
-        set((s) => ({
-          progressByItem: {
-            ...s.progressByItem,
-            [key]: {
-              status: "running",
-              detail:
-                event.total > 0
-                  ? `正在恢复 ${Math.min(event.index + 1, event.total)}/${event.total}`
-                  : "正在恢复工作现场",
-            },
-          },
-        }));
+        applyTo({
+          status: "running",
+          detail:
+            event.total > 0
+              ? `正在恢复 ${Math.min(event.index + 1, event.total)}/${event.total}`
+              : "正在恢复工作现场",
+        });
       }
     },
 
     applyWorkflowProgress: (detail) => {
+      // 精确关联：按「执行实例 + 工作流 run_id」匹配 workflow 项；手动运行同一
+      // 工作流产生的新 run_id 与场景实例记录不匹配，不会改写旧记录。
       const state = get();
-      const key = scenarioItemProgressKey("workflow", detail.workflow_id);
-      const relevant =
-        state.activeWorkflowId === detail.workflow_id ||
-        Object.values(state.results).some((result) =>
-          result.items.some(
-            (item) => item.kind === "workflow" && item.label === detail.workflow_id && item.status === "ok",
-          ),
-        );
-      if (!relevant) return;
+      const keys = new Set<string>();
+      for (const result of Object.values(state.results)) {
+        for (const item of result.items) {
+          if (item.kind !== "workflow") continue;
+          if (item.refId && result.runId) {
+            if (item.refId === detail.id) {
+              keys.add(scenarioRunProgressKey("workflow", result.runId, item.refId));
+            }
+          } else if (!item.refId && item.label === detail.workflow_id) {
+            keys.add(scenarioItemProgressKey("workflow", item.label));
+          }
+        }
+      }
+      if (keys.size === 0) return;
       const failedSteps = detail.steps.filter((step) => step.status === "failed").length;
       let status: ScenarioAsyncStatus;
       if (!detail.finished_at) status = "running";
@@ -337,11 +421,77 @@ export const useScenarioStore = create<ScenarioState>((set, get) => {
       else status = "completed";
       const detailText = `${detail.completed_steps}/${detail.total_steps} 步${failedSteps > 0 ? `，${failedSteps} 步失败` : ""}`;
       set((s) => {
-        const current = s.progressByItem[key];
-        // 只接受受理后该场景的第一次运行事件，避免之后手动运行同一工作流改写旧结果。
-        if (current && !["accepted", "running"].includes(current.status)) return {};
-        return { progressByItem: { ...s.progressByItem, [key]: { status, detail: detailText } } };
+        const next = { ...s.progressByItem };
+        let changed = false;
+        for (const key of keys) {
+          const current = next[key];
+          // 终态守卫：只接受受理/运行中的后续事件，避免迟到旧事件改写结果。
+          if (current && !["accepted", "running"].includes(current.status)) continue;
+          next[key] = { status, detail: detailText };
+          changed = true;
+        }
+        return changed ? { progressByItem: next } : {};
       });
+    },
+
+    reconcileAsyncResults: async () => {
+      const state = get();
+      const pending: { item: ScenarioEnterItemResult; runId?: string }[] = [];
+      for (const result of Object.values(state.results)) {
+        for (const item of result.items) {
+          if (item.kind !== "snapshot" && item.kind !== "workflow") continue;
+          const key = scenarioAsyncProgressKey(item, result.runId);
+          const current = state.progressByItem[key];
+          if (current && TERMINAL_ASYNC.includes(current.status)) continue;
+          if (!item.refId && !(item.kind === "snapshot" && item.snapshotId)) continue;
+          pending.push({ item, runId: result.runId });
+        }
+      }
+      if (pending.length === 0) return;
+      await Promise.all(
+        pending.map(async ({ item, runId }) => {
+          try {
+            if (item.kind === "workflow" && item.refId) {
+              const detail = await workflowRunDetail(item.refId);
+              useScenarioStore.getState().applyWorkflowProgress(detail);
+            } else if (item.kind === "snapshot" && item.snapshotId) {
+              // 恢复的逐项终态已持久化在快照行内：按 last_result 汇总为终态展示
+              const detail = await workspaceGet(item.snapshotId);
+              let restored = 0;
+              let failed = 0;
+              let skipped = 0;
+              let cancelled = 0;
+              for (const snapshotItem of detail.items) {
+                if (snapshotItem.last_restored_at == null) continue;
+                if (snapshotItem.last_result === "restored") restored += 1;
+                else if (snapshotItem.last_result === "failed") failed += 1;
+                else if (snapshotItem.last_result === "cancelled") cancelled += 1;
+                else skipped += 1;
+              }
+              const hasResult = restored + failed + skipped + cancelled > 0;
+              const progress = hasResult
+                ? restoreProgressState({
+                    snapshot_id: item.snapshotId as string,
+                    total: detail.items.length,
+                    restored,
+                    failed,
+                    skipped,
+                    cancelled,
+                    items: [],
+                  })
+                : { status: "accepted" as ScenarioAsyncStatus, detail: "后台操作已受理，暂无恢复记录" };
+              set((s) => {
+                const key = scenarioAsyncProgressKey(item, runId);
+                const current = s.progressByItem[key];
+                if (current && TERMINAL_ASYNC.includes(current.status)) return {};
+                return { progressByItem: { ...s.progressByItem, [key]: progress } };
+              });
+            }
+          } catch {
+            // 终态查询失败保持现状（accepted/running 展示 + 后续事件仍会推进）
+          }
+        }),
+      );
     },
   };
 });

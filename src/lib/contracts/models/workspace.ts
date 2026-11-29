@@ -323,6 +323,8 @@ export interface NotificationNavigatePayload {
 
 export interface WorkspaceRestoreProgress {
   snapshot_id: string;
+  /** 本次恢复的操作 ID（2026-11-29 增量字段；前端按「执行实例 + refId」精确关联事件）。 */
+  operation_id?: string;
   index: number;
   total: number;
   phase: "started" | "running" | "item-done" | "done" | "error";

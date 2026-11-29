@@ -5,7 +5,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScenarioDetail, ScenarioEnterResult, ScenarioSummary, WorkflowRunDetail, WorkspaceRestoreProgress } from "../lib/bridge";
 
-const { scenarioDelete, scenarioDuplicate, scenarioEnter, scenarioEnterCancel, scenarioGet, scenarioList, scenarioSave } = vi.hoisted(() => ({
+const {
+  scenarioDelete,
+  scenarioDuplicate,
+  scenarioEnter,
+  scenarioEnterCancel,
+  scenarioGet,
+  scenarioList,
+  scenarioSave,
+  workflowRunDetailMock,
+  workspaceGetMock,
+} = vi.hoisted(() => ({
   scenarioDelete: vi.fn(),
   scenarioDuplicate: vi.fn(),
   scenarioEnter: vi.fn(),
@@ -13,6 +23,8 @@ const { scenarioDelete, scenarioDuplicate, scenarioEnter, scenarioEnterCancel, s
   scenarioGet: vi.fn(),
   scenarioList: vi.fn(),
   scenarioSave: vi.fn(),
+  workflowRunDetailMock: vi.fn(),
+  workspaceGetMock: vi.fn(),
 }));
 
 vi.mock("../lib/bridge", () => ({
@@ -23,9 +35,46 @@ vi.mock("../lib/bridge", () => ({
   scenarioGet: (...args: unknown[]) => scenarioGet(...args),
   scenarioList: (...args: unknown[]) => scenarioList(...args),
   scenarioSave: (...args: unknown[]) => scenarioSave(...args),
+  workflowRunDetail: (...args: unknown[]) => workflowRunDetailMock(...args),
+  workspaceGet: (...args: unknown[]) => workspaceGetMock(...args),
+  onWorkspaceRestoreProgress: () => Promise.resolve(() => undefined),
+  onWorkflowRunProgress: () => Promise.resolve(() => undefined),
 }));
 
-import { useScenarioStore, scenarioItemProgressKey, geometryProgressDetail } from "./useScenarioStore";
+import {
+  useScenarioStore,
+  scenarioItemProgressKey,
+  scenarioRunProgressKey,
+  geometryProgressDetail,
+} from "./useScenarioStore";
+
+/** 快照条目夹具（reconcile 查询终态用）。 */
+function snapshotItem(id: string) {
+  return {
+    id,
+    snapshot_id: "snap-1",
+    display_order: 0,
+    item_kind: "application" as const,
+    display_name: id,
+    target_id: null,
+    app_key: "",
+    exe_path: "",
+    launch_args: "",
+    working_dir: "",
+    app_user_model_id: "",
+    url: "",
+    path: "",
+    agent_source_id: "",
+    agent_session_id: "",
+    window_title_hint: "",
+    window_class: "",
+    window_title: "",
+    restore_note: "",
+    last_result: "",
+    last_verification: "",
+    last_restored_at: null,
+  };
+}
 
 const summary: ScenarioSummary = {
   id: "scene-1",
@@ -61,6 +110,7 @@ function workflowProgress(overrides: Partial<WorkflowRunDetail> = {}): WorkflowR
 function enterResult(items: ScenarioEnterResult["items"], overrides: Partial<ScenarioEnterResult> = {}): ScenarioEnterResult {
   return {
     startedAt: "2026-01-01T00:00:00Z",
+    runId: "enter-run-1",
     items,
     total: items.length,
     cancelled: false,
@@ -77,6 +127,8 @@ beforeEach(() => {
   scenarioGet.mockReset();
   scenarioList.mockReset();
   scenarioSave.mockReset();
+  workflowRunDetailMock.mockReset();
+  workspaceGetMock.mockReset();
   scenarioList.mockResolvedValue([summary]);
   useScenarioStore.setState({
     summaries: [], loading: false, loaded: false, error: null,
@@ -331,5 +383,116 @@ describe("useScenarioStore", () => {
     await expect(useScenarioStore.getState().enter("scene-1")).resolves.toEqual(result);
     expect(useScenarioStore.getState().results["scene-1"]).toEqual(result);
     expect(useScenarioStore.getState().enteringId).toBeNull();
+  });
+});
+
+// ── 执行实例 + 子操作 ID 关联（2026-11-29 P1-3）────────────────
+
+describe("场景异步结果按执行实例精确关联", () => {
+  const sceneA: ScenarioEnterResult = {
+    startedAt: "2026-11-29T00:00:00Z",
+    runId: "enter-run-a",
+    total: 2,
+    cancelled: false,
+    timedOut: false,
+    items: [
+      { kind: "snapshot", label: "写作现场", status: "ok", refId: "op-a", snapshotId: "snap-1" },
+      { kind: "workflow", label: "晨间流程", status: "ok", refId: "run-wf-a" },
+    ],
+  };
+  const sceneB: ScenarioEnterResult = {
+    startedAt: "2026-11-29T00:01:00Z",
+    runId: "enter-run-b",
+    total: 2,
+    cancelled: false,
+    timedOut: false,
+    items: [
+      // 引用同一快照与同一工作流：关联键必须按执行实例与 refId 分开
+      { kind: "snapshot", label: "写作现场", status: "ok", refId: "op-b", snapshotId: "snap-1" },
+      { kind: "workflow", label: "晨间流程", status: "ok", refId: "run-wf-b" },
+    ],
+  };
+
+  it("两个场景引用同一工作流时进度互不覆盖", () => {
+    useScenarioStore.setState({ results: { "scene-a": sceneA, "scene-b": sceneB } });
+    useScenarioStore.getState().applyWorkflowProgress(
+      workflowProgress({ id: "run-wf-a", workflow_id: "workflow-1" }),
+    );
+    const progress = useScenarioStore.getState().progressByItem;
+    expect(progress[scenarioRunProgressKey("workflow", "enter-run-a", "run-wf-a")]?.status).toBe("running");
+    expect(progress[scenarioRunProgressKey("workflow", "enter-run-b", "run-wf-b")]).toBeUndefined();
+  });
+
+  it("两个场景引用同一快照时恢复进度按 operation_id 精确落位", () => {
+    useScenarioStore.setState({ results: { "scene-a": sceneA, "scene-b": sceneB } });
+    useScenarioStore.getState().applyRestoreProgress({
+      snapshot_id: "snap-1",
+      operation_id: "op-b",
+      index: 1,
+      total: 2,
+      phase: "running",
+    });
+    const progress = useScenarioStore.getState().progressByItem;
+    expect(progress[scenarioRunProgressKey("snapshot", "enter-run-b", "op-b")]?.status).toBe("running");
+    expect(progress[scenarioRunProgressKey("snapshot", "enter-run-a", "op-a")]).toBeUndefined();
+  });
+
+  it("手动运行同一工作流（不同 run_id）不改写场景实例记录", () => {
+    useScenarioStore.setState({ results: { "scene-a": sceneA } });
+    useScenarioStore.getState().applyWorkflowProgress(
+      workflowProgress({ id: "run-wf-a", status: "completed", finished_at: "2026-11-29T00:02:00Z" }),
+    );
+    const key = scenarioRunProgressKey("workflow", "enter-run-a", "run-wf-a");
+    expect(useScenarioStore.getState().progressByItem[key]?.status).toBe("completed");
+    // 之后手动运行同一工作流产生新 run_id：不匹配任何场景实例 refId
+    useScenarioStore.getState().applyWorkflowProgress(
+      workflowProgress({ id: "run-manual", status: "failed", finished_at: "2026-11-29T00:03:00Z" }),
+    );
+    expect(useScenarioStore.getState().progressByItem[key]?.status).toBe("completed");
+  });
+
+  it("终态守卫：已终态的实例记录不被迟到旧事件改写", () => {
+    useScenarioStore.setState({ results: { "scene-a": sceneA } });
+    const key = scenarioRunProgressKey("workflow", "enter-run-a", "run-wf-a");
+    useScenarioStore.getState().applyWorkflowProgress(
+      workflowProgress({ id: "run-wf-a", status: "completed", finished_at: "2026-11-29T00:02:00Z" }),
+    );
+    // 迟到的 running 事件（同一 run_id）不得把终态改回运行中
+    useScenarioStore.getState().applyWorkflowProgress(workflowProgress({ id: "run-wf-a" }));
+    expect(useScenarioStore.getState().progressByItem[key]?.status).toBe("completed");
+  });
+
+  it("重挂载后对未终态的异步项主动查询终态（workflow 运行详情）", async () => {
+    const detail = workflowProgress({
+      id: "run-wf-a",
+      status: "completed",
+      completed_steps: 1,
+      finished_at: "2026-11-29T00:02:00Z",
+    });
+    workflowRunDetailMock.mockResolvedValue(detail);
+    useScenarioStore.setState({ results: { "scene-a": sceneA } });
+    await useScenarioStore.getState().reconcileAsyncResults();
+    expect(workflowRunDetailMock).toHaveBeenCalledWith("run-wf-a");
+    expect(
+      useScenarioStore.getState().progressByItem[scenarioRunProgressKey("workflow", "enter-run-a", "run-wf-a")]?.status,
+    ).toBe("completed");
+  });
+
+  it("重挂载后快照项按持久化的恢复记录查询终态", async () => {
+    workspaceGetMock.mockResolvedValue({
+      ...summary,
+      items: [
+        { ...snapshotItem("i1"), last_result: "restored", last_restored_at: "2026-11-29T00:02:00Z" },
+        { ...snapshotItem("i2"), last_result: "failed", last_restored_at: "2026-11-29T00:02:00Z" },
+      ],
+    });
+    useScenarioStore.setState({ results: { "scene-a": sceneA } });
+    await useScenarioStore.getState().reconcileAsyncResults();
+    expect(workspaceGetMock).toHaveBeenCalledWith("snap-1");
+    const progress = useScenarioStore.getState().progressByItem[
+      scenarioRunProgressKey("snapshot", "enter-run-a", "op-a")
+    ];
+    expect(progress?.status).toBe("partial");
+    expect(progress?.detail).toContain("恢复 1");
   });
 });

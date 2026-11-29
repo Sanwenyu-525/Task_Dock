@@ -542,6 +542,7 @@ describe("命令面板（全局搜索内的命令能力层）", () => {
           { kind: "app" as const, label: "b", status: "failed" as const },
         ],
         startedAt: "2026-11-08T00:00:00Z",
+        runId: "enter-run-1",
         total: 2,
         cancelled: false,
         timedOut: false,
