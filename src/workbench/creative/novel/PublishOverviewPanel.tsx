@@ -1,14 +1,18 @@
 //! 小说「出版与交付 / 出版总览」面板。
 //!
 //! 诚实降级原则：
-//! - 作品名 / 类型 / 字数 / 目标字数 / 卷章目录与章节字数 / 版本快照 / 审校轮次
-//!   全部来自既有 IPC，不写示例数字；辅助维度（题材 / 审校 / 版本）读取失败时
-//!   显示「读取失败」并提供局部重试，不落成空数组或 0；
+//! - 作品名 / 类型 / 字数 / 目标字数 / 最近更新 / 卷章目录与章节字数 / 版本快照 /
+//!   审校轮次全部来自既有 IPC，不写示例数字；辅助维度（题材 / 审校 / 版本）读取
+//!   失败时显示「读取失败」并提供局部重试，不落成空数组或 0；
 //! - 格式导出、批量导出、封面素材、发布与交付、版本「查看全部」等尚无接口的入口，
 //!   一律禁用并标注「未接入」，不渲染可点击的假按钮；
 //! - 「正文预览 / 新建卷·章节」本身已有实现：跳转到正文模块（预览同时定位章节），
 //!   不在出版页伪造读取或保存命令；
 //! - 归档项目只读：保留归档横幅，所有写入口保持禁用。
+//!
+//! 布局（2026-11-29 UI 治理）：排版预览是主区域，占主列全部剩余宽度；作品信息、
+//! 目录编排、出版准备进度收在左侧工具列（目录独立滚动）；格式导出 / 出版方案 /
+//! 发布与交付 / 版本管理作为预览下方的操作区，不再与预览抢横向空间。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -17,6 +21,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  CircleAlert,
+  Eye,
   File,
   FileClock,
   FileText,
@@ -28,9 +34,8 @@ import {
   Plus,
   Square,
   UploadCloud,
-  Eye,
 } from "lucide-react";
-import { EmptyState } from "../../../components/ui";
+import { EmptyState, PageHeader, WorkspacePanel } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
   novelChapterList,
@@ -57,14 +62,16 @@ function completionRate(stats: NovelOverviewStats | null): number | null {
   return Math.min(100, Math.max(0, (stats.words / stats.targetWords) * 100));
 }
 
-type ReadyState = "done" | "open" | "pending" | "error";
+/** 准备项四态：完成 / 待处理 / 读取失败 / 未接入，互不混用文案。 */
+type ReadyState = "done" | "open" | "error" | "unavailable";
 
 const READY_STATE_META: Record<ReadyState, { label: string; cls: string }> = {
   done: { label: "已完成", cls: "is-done" },
-  open: { label: "未完成", cls: "is-open" },
-  pending: { label: "未接入", cls: "is-pending" },
-  // 辅助数据读取失败既不是「完成」也不是「未完成」：如实标注并给重试入口。
-  error: { label: "读取失败", cls: "is-pending" },
+  open: { label: "待处理", cls: "is-open" },
+  // 读取失败既不是「完成」也不是「未完成」：如实标注并给局部重试入口。
+  error: { label: "读取失败", cls: "is-error" },
+  // 未接入是能力缺失，不是数据为空。
+  unavailable: { label: "未接入", cls: "is-pending" },
 };
 
 const FORMAT_OPTIONS = [
@@ -309,14 +316,24 @@ export function PublishOverviewPanel({
   const rate = completionRate(stats);
   const genreLabel = genre.filter(Boolean).join(" / ");
 
+  // 基础信息完善与否来自页面实际展示的字段，不写死为「未接入」。
+  const infoProvided = projectName.trim().length > 0 && genreLabel.length > 0;
+
   const readiness: {
     key: string;
     label: string;
     state: ReadyState;
+    /** 未接入项说明为什么不可用，避免被误读成「没有数据」。 */
+    note?: string;
     /** 辅助维度读取失败时的局部重试；主数据项没有。 */
     retry?: () => void;
   }[] = [
-    { key: "info", label: "基础信息完善", state: "pending" },
+    {
+      key: "info",
+      label: "基础信息完善",
+      state: genreError ? "error" : infoProvided && (stats?.targetWords ?? 0) > 0 ? "done" : "open",
+      retry: genreError ? () => void loadGenre(seqRef.current) : undefined,
+    },
     {
       key: "outline",
       label: "章节与目录编排",
@@ -339,10 +356,27 @@ export function PublishOverviewPanel({
       state: reviewError ? "error" : reviewRounds > 0 ? "done" : "open",
       retry: reviewError ? () => void loadReview(seqRef.current) : undefined,
     },
-    { key: "cover", label: "封面与素材准备", state: "pending" },
-    { key: "preview", label: "排版与格式预览", state: "pending" },
-    { key: "export", label: "导出与发布准备", state: "pending" },
+    {
+      key: "cover",
+      label: "封面与素材准备",
+      state: "unavailable",
+      note: "封面素材库尚未接入，暂无可用素材。",
+    },
+    {
+      key: "preview",
+      label: "排版与格式预览",
+      state: "unavailable",
+      note: "只汇总目录与章节字数，排版视图尚未接入。",
+    },
+    {
+      key: "export",
+      label: "导出与发布准备",
+      state: "unavailable",
+      note: "导出与发布接口尚未接入。",
+    },
   ];
+
+  const readinessDone = readiness.filter((item) => item.state === "done").length;
 
   function goChapter(delta: -1 | 1) {
     if (selectedIndex < 0) return;
@@ -364,14 +398,11 @@ export function PublishOverviewPanel({
 
   return (
     <section className="novel-pub" aria-label="出版总览">
-      <header className="novel-pub-head">
-        <div className="novel-pub-head-text">
-          <h2 className="novel-pub-title">出版与交付</h2>
-          <p className="novel-pub-subtitle">
-            完成作品的编排、排版、导出与发布，生成可阅读和可交付的正式版本。
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        title="出版与交付"
+        subtitle="完成作品的编排、排版、导出与发布，生成可阅读和可交付的正式版本。"
+        testId="publish-overview-header"
+      />
 
       {archived && <ArchivedBanner />}
 
@@ -385,12 +416,9 @@ export function PublishOverviewPanel({
 
       {stats && !loadError ? (
         <div className="novel-pub-grid">
-          {/* ── 左列：作品信息 ─────────────────────────────────────── */}
-          <div className="novel-pub-col novel-pub-col--info">
-            <article className="novel-pub-card" aria-label="作品信息">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">作品信息</h3>
-              </header>
+          {/* ── 左工具列：作品信息 / 目录编排 / 出版准备进度 ─────────── */}
+          <div className="novel-pub-col novel-pub-col--tools">
+            <WorkspacePanel title="作品信息" testId="publish-info">
               <div className="novel-pub-info">
                 <div className="novel-pub-cover" aria-hidden="true">
                   <span className="novel-pub-cover-char">{coverChar}</span>
@@ -405,7 +433,7 @@ export function PublishOverviewPanel({
                     <dd className="novel-pub-field-value">
                       {genreError ? (
                         <>
-                          读取失败{" "}
+                          题材读取失败{" "}
                           <button
                             type="button"
                             className="novel-pub-link"
@@ -441,103 +469,110 @@ export function PublishOverviewPanel({
                     </dd>
                   </div>
                   <div className="novel-pub-field">
-                    <dt className="novel-pub-field-label">创作状态</dt>
-                    <dd className="novel-pub-field-value">暂未提供</dd>
+                    <dt className="novel-pub-field-label">最近更新</dt>
+                    <dd className="novel-pub-field-value">
+                      {stats.lastChapter
+                        ? `${stats.lastChapter.title} · ${formatLocalizedDateTime(
+                            stats.lastChapter.updatedAt,
+                          )}`
+                        : "暂无更新记录"}
+                    </dd>
                   </div>
                 </dl>
               </div>
-            </article>
+            </WorkspacePanel>
 
-            <article className="novel-pub-card" aria-label="出版准备进度">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">出版准备进度</h3>
-                <span className="novel-pub-card-hint">仅汇总已接入的数据项</span>
-              </header>
-              <ul className="novel-pub-readiness">
-                {readiness.map((item) => {
-                  const meta = READY_STATE_META[item.state];
-                  const Icon = item.state === "done" ? CheckCircle2 : Circle;
-                  return (
-                    <li key={item.key} className={`novel-pub-ready ${meta.cls}`}>
-                      <Icon size={15} className="novel-pub-ready-icon" aria-hidden="true" />
-                      <span className="novel-pub-ready-label">{item.label}</span>
-                      <span className="novel-pub-ready-state">{meta.label}</span>
-                      {item.retry && (
-                        <button type="button" className="novel-pub-link" onClick={item.retry}>
-                          重试
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </article>
-
-            <article className="novel-pub-card" aria-label="出版方案">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">出版方案</h3>
-              </header>
-              <div className="novel-pub-schemes">
-                {SCHEME_OPTIONS.map((scheme) => {
-                  const Icon = scheme.icon;
-                  return (
-                    <button
-                      key={scheme.key}
-                      type="button"
-                      className="novel-pub-scheme"
-                      disabled
-                      aria-label={`${scheme.title}：未接入`}
-                      title="该发布渠道尚未接入"
-                    >
-                      <Icon size={18} aria-hidden="true" />
-                      <span className="novel-pub-scheme-title">{scheme.title}</span>
-                      <span className="novel-pub-scheme-sub">{scheme.sub}</span>
-                      <span className="novel-pub-tag">未接入</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </article>
-          </div>
-
-          {/* ── 中左列：目录编排 ───────────────────────────────────── */}
-          <div className="novel-pub-col novel-pub-col--toc">
-            <article className="novel-pub-card" aria-label="目录编排">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">目录编排</h3>
-                <span className="novel-pub-summary">
-                  共 {volumes.length} 卷 · {chapters.length} 章 · {formatCount(stats.words)} 字
-                </span>
+            <section className="novel-pub-panel novel-pub-toc-panel" aria-label="目录编排">
+              <header className="novel-pub-panel-head">
+                <div className="novel-pub-panel-heading">
+                  <h3 className="novel-pub-panel-title">目录编排</h3>
+                  <p className="novel-pub-panel-subtitle">
+                    共 {volumes.length} 卷 · {chapters.length} 章 · {formatCount(stats.words)} 字
+                  </p>
+                </div>
               </header>
 
               {chapters.length === 0 ? (
                 <EmptyState
                   framed
+                  size="lg"
                   title="还没有章节"
-                  hint="创建章节后，卷章目录与各章字数会在这里显示。"
+                  hint="创建章节后，卷章目录、各章字数与版本快照会在这里显示。"
+                  action={
+                    <button
+                      type="button"
+                      className="novel-btn"
+                      disabled={archived}
+                      data-tip={archived ? "项目已归档，正文只读" : "打开正文模块创建章节"}
+                      onClick={() => openInManuscript(null)}
+                    >
+                      <Plus size={13} aria-hidden="true" /> 前往正文创建章节
+                    </button>
+                  }
                 />
               ) : (
-                <div className="novel-pub-toc">
-                  {groupedChapters.grouped.map(({ volume, chapters: volumeChapters }) => (
-                    <div key={volume.id} className="novel-pub-volume">
-                      <header className="novel-pub-volume-head">
-                        <Layers size={13} aria-hidden="true" />
-                        <span className="novel-pub-volume-title">{volume.title || "未命名卷"}</span>
-                        <span className="novel-pub-volume-meta">
-                          {volumeChapters.length} 章
-                        </span>
-                      </header>
-                      {volumeChapters.length === 0 ? (
-                        <p className="novel-pub-empty-note novel-meta">本卷暂无章节。</p>
-                      ) : (
+                <>
+                  <div className="novel-pub-toc" tabIndex={0} aria-label="卷章目录">
+                    {volumes.length === 0 ? (
+                      <p className="novel-pub-toc-note novel-meta">
+                        尚未创建卷，章节暂列在「未分卷」下；可在正文章节列表中新建卷。
+                      </p>
+                    ) : null}
+                    {groupedChapters.grouped.map(({ volume, chapters: volumeChapters }) => (
+                      <div key={volume.id} className="novel-pub-volume">
+                        <header className="novel-pub-volume-head">
+                          <Layers size={13} aria-hidden="true" />
+                          <span className="novel-pub-volume-title">{volume.title || "未命名卷"}</span>
+                          <span className="novel-pub-volume-meta">
+                            {volumeChapters.length} 章
+                          </span>
+                        </header>
+                        {volumeChapters.length === 0 ? (
+                          <p className="novel-pub-empty-note novel-meta">本卷暂无章节。</p>
+                        ) : (
+                          <ul className="novel-pub-chapter-list">
+                            {volumeChapters.map((chapter) => (
+                              <li key={chapter.id}>
+                                <button
+                                  type="button"
+                                  className={`novel-pub-chapter${
+                                    chapter.id === selectedChapterId ? " is-selected" : ""
+                                  }`}
+                                  aria-current={chapter.id === selectedChapterId ? "true" : undefined}
+                                  onClick={() => setSelectedChapterId(chapter.id)}
+                                >
+                                  <span className="novel-pub-chapter-title">{chapter.title}</span>
+                                  <span className="novel-pub-chapter-words">
+                                    {chapter.wordCount > 0
+                                      ? `${formatCount(chapter.wordCount)} 字`
+                                      : "未写"}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+
+                    {groupedChapters.loose.length > 0 ? (
+                      <div className="novel-pub-volume">
+                        <header className="novel-pub-volume-head">
+                          <Layers size={13} aria-hidden="true" />
+                          <span className="novel-pub-volume-title">未分卷</span>
+                          <span className="novel-pub-volume-meta">
+                            {groupedChapters.loose.length} 章
+                          </span>
+                        </header>
                         <ul className="novel-pub-chapter-list">
-                          {volumeChapters.map((chapter) => (
+                          {groupedChapters.loose.map((chapter) => (
                             <li key={chapter.id}>
                               <button
                                 type="button"
                                 className={`novel-pub-chapter${
                                   chapter.id === selectedChapterId ? " is-selected" : ""
                                 }`}
+                                aria-current={chapter.id === selectedChapterId ? "true" : undefined}
                                 onClick={() => setSelectedChapterId(chapter.id)}
                               >
                                 <span className="novel-pub-chapter-title">{chapter.title}</span>
@@ -550,83 +585,113 @@ export function PublishOverviewPanel({
                             </li>
                           ))}
                         </ul>
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    ) : null}
+                  </div>
 
-                  {groupedChapters.loose.length > 0 ? (
-                    <div className="novel-pub-volume">
-                      <header className="novel-pub-volume-head">
-                        <Layers size={13} aria-hidden="true" />
-                        <span className="novel-pub-volume-title">未分卷</span>
-                        <span className="novel-pub-volume-meta">
-                          {groupedChapters.loose.length} 章
-                        </span>
-                      </header>
-                      <ul className="novel-pub-chapter-list">
-                        {groupedChapters.loose.map((chapter) => (
-                          <li key={chapter.id}>
-                            <button
-                              type="button"
-                              className={`novel-pub-chapter${
-                                chapter.id === selectedChapterId ? " is-selected" : ""
-                              }`}
-                              onClick={() => setSelectedChapterId(chapter.id)}
-                            >
-                              <span className="novel-pub-chapter-title">{chapter.title}</span>
-                              <span className="novel-pub-chapter-words">
-                                {chapter.wordCount > 0
-                                  ? `${formatCount(chapter.wordCount)} 字`
-                                  : "未写"}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                </div>
+                  <button
+                    type="button"
+                    className="novel-pub-add"
+                    disabled={archived}
+                    data-tip={
+                      archived
+                        ? "项目已归档，正文只读"
+                        : "打开正文模块，在章节列表中新建卷或章节"
+                    }
+                    onClick={() => openInManuscript(null)}
+                  >
+                    <Plus size={14} aria-hidden="true" /> 前往正文新建卷 / 章节
+                  </button>
+                </>
               )}
+            </section>
 
-              <button
-                type="button"
-                className="novel-pub-add"
-                disabled={archived}
-                data-tip={
-                  archived
-                    ? "项目已归档，正文只读"
-                    : "打开正文模块，在章节列表中新建卷或章节"
-                }
-                onClick={() => openInManuscript(null)}
-              >
-                <Plus size={14} aria-hidden="true" /> 前往正文新建卷 / 章节
-              </button>
-            </article>
+            <WorkspacePanel
+              title="出版准备进度"
+              subtitle={`已接入数据项 ${readinessDone} / ${readiness.length} 完成；「未接入」为能力缺失，不代表数据为空。`}
+              testId="publish-readiness"
+            >
+              <ul className="novel-pub-readiness">
+                {readiness.map((item) => {
+                  const meta = READY_STATE_META[item.state];
+                  const Icon =
+                    item.state === "done" ? CheckCircle2 : item.state === "error" ? CircleAlert : Circle;
+                  return (
+                    <li key={item.key} className={`novel-pub-ready ${meta.cls}`}>
+                      <Icon size={15} className="novel-pub-ready-icon" aria-hidden="true" />
+                      <span className="novel-pub-ready-label">{item.label}</span>
+                      <span className="novel-pub-ready-state">{meta.label}</span>
+                      {item.retry && (
+                        <button type="button" className="novel-pub-link" onClick={item.retry}>
+                          重试
+                        </button>
+                      )}
+                      {item.note ? (
+                        <span className="novel-pub-ready-note">{item.note}</span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </WorkspacePanel>
           </div>
 
-          {/* ── 中右列：排版预览 ────────────────────────────────────── */}
-          <div className="novel-pub-col novel-pub-col--preview">
-            <article className="novel-pub-card novel-pub-preview" aria-label="排版预览">
-              <header className="novel-pub-card-head novel-pub-preview-head">
-                <h3 className="novel-pub-card-title">排版预览</h3>
+          {/* ── 主区：排版预览 + 下方操作区 ─────────────────────────── */}
+          <div className="novel-pub-col novel-pub-col--main">
+            <section className="novel-pub-panel novel-pub-preview" aria-label="排版预览">
+              <header className="novel-pub-panel-head novel-pub-preview-head">
+                <div className="novel-pub-panel-heading">
+                  <h3 className="novel-pub-panel-title">排版预览</h3>
+                  <p className="novel-pub-panel-subtitle">
+                    当前章节的标题、卷属与字数概览；正文渲染请在正文工作台查看。
+                  </p>
+                </div>
                 <div className="novel-pub-preview-tools">
                   <span className="novel-pub-view-tabs" role="group" aria-label="预览视图">
-                    <button type="button" className="novel-pub-view is-active" disabled>
+                    <button
+                      type="button"
+                      className="novel-pub-view is-active"
+                      disabled
+                      data-tip="阅读视图尚未接入"
+                    >
                       <Eye size={13} aria-hidden="true" /> 阅读视图
                     </button>
-                    <button type="button" className="novel-pub-view" disabled>
+                    <button
+                      type="button"
+                      className="novel-pub-view"
+                      disabled
+                      data-tip="排版视图尚未接入"
+                    >
                       <Monitor size={13} aria-hidden="true" /> 排版视图
                     </button>
                   </span>
-                  <span className="novel-pub-tool-icons" aria-hidden="true">
-                    <button type="button" className="novel-pub-icon-btn" disabled>
-                      <Monitor size={14} />
+                  <span className="novel-pub-tool-icons">
+                    <button
+                      type="button"
+                      className="novel-pub-icon-btn"
+                      disabled
+                      aria-label="适配宽度：未接入"
+                      data-tip="适配宽度尚未接入"
+                    >
+                      <Monitor size={14} aria-hidden="true" />
                     </button>
-                    <button type="button" className="novel-pub-icon-btn" disabled>
-                      <Square size={14} />
+                    <button
+                      type="button"
+                      className="novel-pub-icon-btn"
+                      disabled
+                      aria-label="分页预览：未接入"
+                      data-tip="分页预览尚未接入"
+                    >
+                      <Square size={14} aria-hidden="true" />
                     </button>
-                    <button type="button" className="novel-pub-icon-btn" disabled>
-                      <PackageOpen size={14} />
+                    <button
+                      type="button"
+                      className="novel-pub-icon-btn"
+                      disabled
+                      aria-label="导出预览：未接入"
+                      data-tip="导出预览尚未接入"
+                    >
+                      <PackageOpen size={14} aria-hidden="true" />
                     </button>
                   </span>
                 </div>
@@ -654,7 +719,7 @@ export function PublishOverviewPanel({
                           className="novel-btn"
                           onClick={() => openInManuscript(selectedChapter.id)}
                         >
-                          <BookOpen size={13} /> 在正文中打开本章
+                          <BookOpen size={13} aria-hidden="true" /> 在正文中打开本章
                         </button>
                       }
                     />
@@ -684,114 +749,159 @@ export function PublishOverviewPanel({
               ) : (
                 <EmptyState
                   framed
+                  size="lg"
                   title="暂无预览章节"
                   hint="创建章节后可在这里切换查看章节标题与字数信息。"
                 />
               )}
-            </article>
-          </div>
+            </section>
 
-          {/* ── 右列：格式导出 / 版本 / 发布 ────────────────────────── */}
-          <div className="novel-pub-col novel-pub-col--export">
-            <article className="novel-pub-card" aria-label="格式导出">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">格式导出</h3>
-                <button type="button" className="novel-pub-link" disabled title="批量导出尚未接入">
-                  批量导出 <span className="novel-pub-tag">未接入</span>
-                </button>
-              </header>
-              <ul className="novel-pub-formats">
-                {FORMAT_OPTIONS.map((format) => {
-                  const Icon = format.icon;
-                  return (
-                    <li key={format.key} className="novel-pub-format">
-                      <label className="novel-pub-format-label">
-                        <input type="checkbox" disabled aria-label={`${format.label}：未接入`} />
-                        <Icon size={16} aria-hidden="true" />
-                        <span className="novel-pub-format-text">
-                          <span className="novel-pub-format-title">{format.label}</span>
-                          <span className="novel-pub-format-desc">{format.desc}</span>
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-              <button
-                type="button"
-                className="novel-pub-export-btn"
-                disabled
-                title="导出选中格式尚未接入"
+            <div className="novel-pub-actions">
+              <WorkspacePanel
+                title="格式导出"
+                actions={
+                  <button
+                    type="button"
+                    className="novel-pub-link"
+                    disabled
+                    data-tip="批量导出尚未接入"
+                  >
+                    批量导出 <span className="novel-pub-tag">未接入</span>
+                  </button>
+                }
+                testId="publish-formats"
               >
-                <FileClock size={15} aria-hidden="true" /> 导出选中格式
-                <span className="novel-pub-tag">未接入</span>
-              </button>
-            </article>
-
-            <article className="novel-pub-card" aria-label="版本管理">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">版本管理</h3>
-                <button type="button" className="novel-pub-link" disabled title="查看全部版本尚未接入">
-                  查看全部 <span className="novel-pub-tag">未接入</span>
-                </button>
-              </header>
-              {revisionError ? (
-                <LoadError
-                  message={`版本快照读取失败：${revisionError}`}
-                  onRetry={() => void loadRevisions(selectedChapterId)}
-                />
-              ) : revisionLoading ? (
-                <p className="novel-meta">正在读取版本快照…</p>
-              ) : revisions.length === 0 ? (
-                <EmptyState
-                  framed
-                  title="暂无版本快照"
-                  hint="在修订与审校页为章节创建快照后，历史版本会在这里列出。"
-                />
-              ) : (
-                <ul className="novel-pub-revisions">
-                  {revisions.map((revision, index) => {
-                    const isCurrent = revision.matchesCurrent || index === 0;
+                <ul className="novel-pub-formats">
+                  {FORMAT_OPTIONS.map((format) => {
+                    const Icon = format.icon;
                     return (
-                      <li key={revision.id} className="novel-pub-revision">
-                        <FileClock size={15} aria-hidden="true" />
-                        <div className="novel-pub-revision-main">
-                          <div className="novel-pub-revision-title-row">
-                            <span className="novel-pub-revision-title">
-                              v{revision.revisionNo}
-                              {revision.note ? ` · ${revision.note}` : ""}
-                            </span>
-                            {isCurrent && <span className="novel-pub-badge">当前</span>}
-                          </div>
-                          <p className="novel-pub-revision-meta novel-meta">
-                            {formatLocalizedDateTime(revision.createdAt)} ·{" "}
-                            {formatCount(revision.wordCount)} 字
-                          </p>
-                        </div>
+                      <li key={format.key} className="novel-pub-format">
+                        <label className="novel-pub-format-label">
+                          <input type="checkbox" disabled aria-label={`${format.label}：未接入`} />
+                          <Icon size={16} aria-hidden="true" />
+                          <span className="novel-pub-format-text">
+                            <span className="novel-pub-format-title">{format.label}</span>
+                            <span className="novel-pub-format-desc">{format.desc}</span>
+                          </span>
+                        </label>
                       </li>
                     );
                   })}
                 </ul>
-              )}
-            </article>
-
-            <article className="novel-pub-card" aria-label="发布与交付">
-              <header className="novel-pub-card-head">
-                <h3 className="novel-pub-card-title">发布与交付</h3>
-              </header>
-              <div className="novel-pub-publish">
-                <button type="button" className="novel-pub-publish-btn" disabled title="导出成品尚未接入">
-                  <UploadCloud size={18} aria-hidden="true" />
-                  <span>导出成品</span>
+                <button
+                  type="button"
+                  className="novel-pub-export-btn"
+                  disabled
+                  data-tip="导出选中格式尚未接入"
+                >
+                  <FileClock size={15} aria-hidden="true" /> 导出选中格式
                   <span className="novel-pub-tag">未接入</span>
                 </button>
-                <button type="button" className="novel-pub-publish-btn" disabled title="准备发布尚未接入">
-                  <Globe size={18} aria-hidden="true" />
-                  <span>准备发布</span>
-                  <span className="novel-pub-tag">平台 / 内部交付</span>
-                </button>
-              </div>
-            </article>
+              </WorkspacePanel>
+
+              <WorkspacePanel title="出版方案" testId="publish-schemes">
+                <div className="novel-pub-schemes">
+                  {SCHEME_OPTIONS.map((scheme) => {
+                    const Icon = scheme.icon;
+                    return (
+                      <button
+                        key={scheme.key}
+                        type="button"
+                        className="novel-pub-scheme"
+                        disabled
+                        aria-label={`${scheme.title}：未接入`}
+                        data-tip="该发布渠道尚未接入"
+                      >
+                        <Icon size={18} aria-hidden="true" />
+                        <span className="novel-pub-scheme-title">{scheme.title}</span>
+                        <span className="novel-pub-scheme-sub">{scheme.sub}</span>
+                        <span className="novel-pub-tag">未接入</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </WorkspacePanel>
+
+              <WorkspacePanel title="发布与交付" testId="publish-delivery">
+                <div className="novel-pub-publish">
+                  <button
+                    type="button"
+                    className="novel-pub-publish-btn"
+                    disabled
+                    data-tip="导出成品尚未接入"
+                  >
+                    <UploadCloud size={18} aria-hidden="true" />
+                    <span>导出成品</span>
+                    <span className="novel-pub-tag">未接入</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="novel-pub-publish-btn"
+                    disabled
+                    data-tip="准备发布尚未接入"
+                  >
+                    <Globe size={18} aria-hidden="true" />
+                    <span>准备发布</span>
+                    <span className="novel-pub-tag">平台 / 内部交付</span>
+                  </button>
+                </div>
+              </WorkspacePanel>
+
+              <WorkspacePanel
+                title="版本管理"
+                actions={
+                  <button
+                    type="button"
+                    className="novel-pub-link"
+                    disabled
+                    data-tip="查看全部版本尚未接入"
+                  >
+                    查看全部 <span className="novel-pub-tag">未接入</span>
+                  </button>
+                }
+                testId="publish-versions"
+              >
+                {revisionError ? (
+                  <LoadError
+                    message={`版本快照读取失败：${revisionError}`}
+                    onRetry={() => void loadRevisions(selectedChapterId)}
+                  />
+                ) : revisionLoading ? (
+                  <p className="novel-meta">正在读取版本快照…</p>
+                ) : revisions.length === 0 ? (
+                  <EmptyState
+                    framed
+                    size="sm"
+                    title="暂无版本快照"
+                    hint="在修订与审校页为章节创建快照后，历史版本会在这里列出。"
+                  />
+                ) : (
+                  <ul className="novel-pub-revisions">
+                    {revisions.map((revision, index) => {
+                      const isCurrent = revision.matchesCurrent || index === 0;
+                      return (
+                        <li key={revision.id} className="novel-pub-revision">
+                          <FileClock size={15} aria-hidden="true" />
+                          <div className="novel-pub-revision-main">
+                            <div className="novel-pub-revision-title-row">
+                              <span className="novel-pub-revision-title">
+                                v{revision.revisionNo}
+                                {revision.note ? ` · ${revision.note}` : ""}
+                              </span>
+                              {isCurrent && <span className="novel-pub-badge">当前</span>}
+                            </div>
+                            <p className="novel-pub-revision-meta novel-meta">
+                              {formatLocalizedDateTime(revision.createdAt)} ·{" "}
+                              {formatCount(revision.wordCount)} 字
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </WorkspacePanel>
+            </div>
           </div>
         </div>
       ) : null}
