@@ -4,7 +4,7 @@
 //! 小说工作空间导航（2026-11-20 分组；2026-11-21 无障碍改造）：
 //! 一级/二级都是**页内导航**，不是 Tabs——`<nav aria-label>` + `aria-current="page"`，
 //! 不再有 `role="tablist"` / `role="tab"` / `aria-selected`。
-//! 七个模块 ID 不删减，只归并为 概览 / 正文 / 设定 / 推进 / 项目设置；
+//! 七个模块 ID 不删减，只归并为 概览 / 正文 / 人物与世界观 / 推进 / 项目设置；
 //! 其他类型保持平铺；模块切换仍统一走 switchModule（含正文 flush 门禁）；
 //! moduleRequest 继续使用原有模块 ID。
 //!
@@ -356,7 +356,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "写作工作台",
         "修订与审校",
         "故事规划",
-        "设定",
+        "人物与世界观",
         "推进",
         "出版与交付",
         "项目推进",
@@ -369,14 +369,14 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     expect(screen.queryByRole("navigation", { name: /子模块$/ })).toBeNull();
   });
 
-  it("选中态用 aria-current=page：默认概览，切到设定后一级/二级各只有一项", async () => {
+  it("选中态用 aria-current=page：默认概览，切到人物与世界观后一级/二级各只有一项", async () => {
     renderPanel();
     await waitFor(() => expect(currentOf(primaryNav())).toEqual(["概览"]));
 
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
 
-    await waitFor(() => expect(currentOf(primaryNav())).toEqual(["设定"]));
-    expect(currentOf(subNav("设定子模块"))).toEqual(["人物"]);
+    await waitFor(() => expect(currentOf(primaryNav())).toEqual(["人物与世界观"]));
+    expect(currentOf(subNav("人物与世界观子模块"))).toEqual(["人物"]);
     expect(activeModule()).toBe("characters");
   });
 
@@ -418,8 +418,8 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
   it("二级键盘：方向键只移动焦点，Enter 真正激活当前按钮", async () => {
     const user = userEvent.setup();
     renderPanel();
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
-    const nav = await screen.findByRole("navigation", { name: "设定子模块" });
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
+    const nav = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
 
     const [characters, characterArcs, worldview] = within(nav).getAllByRole("button");
@@ -436,7 +436,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await user.keyboard("{ArrowLeft}");
     expect(document.activeElement).toBe(characters);
 
-    // 真正的键盘激活：焦点移回人物后按两次右移到世界观，再按 Enter（不派发 click）。
+    // 真正的键盘激活：焦点移回人物后按两次右移到世界观资料，再按 Enter（不派发 click）。
     await user.keyboard("{ArrowRight}");
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(worldview);
@@ -451,7 +451,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const user = userEvent.setup();
     renderPanel();
     await waitFor(() => expect(primaryItems()).toHaveLength(9));
-    const setting = within(primaryNav()).getByRole("button", { name: "设定" });
+    const setting = within(primaryNav()).getByRole("button", { name: "人物与世界观" });
     setting.focus();
     expect(document.activeElement).toBe(setting);
 
@@ -497,54 +497,46 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     expect(first.tagName).toBe("BUTTON");
   });
 
-  it("点击设定显示人物/世界观，切换二级模块仍走 saveModule", async () => {
+  it("点击人物与世界观显示 4 个子项（五个旧设定入口已并入世界观资料），切换二级模块仍走 saveModule", async () => {
     renderPanel();
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
 
-    const subtabs = await screen.findByRole("navigation", { name: "设定子模块" });
+    const subtabs = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
+    // 2026-11-28 导航收敛（P2）：地点 / 势力 / 物品 / 规则 / 历史事件不再是独立一级入口。
     expect(within(subtabs).getAllByRole("button").map((item) => item.textContent)).toEqual([
       "人物",
       "弧光",
-      "世界观",
-      "地点",
-      "势力/组织",
-      "物品/道具",
-      "规则/能力",
-      "历史事件",
-      "关系总览",
+      "世界观资料",
+      "关系图谱",
     ]);
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
     expect(activeModule()).toBe("characters");
     expect(moduleApi.saveModule).toHaveBeenCalledWith("characters");
 
-    fireEvent.click(within(subtabs).getByRole("button", { name: "世界观" }));
+    fireEvent.click(within(subtabs).getByRole("button", { name: "世界观资料" }));
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
     expect(activeModule()).toBe("worldview");
-    expect(currentOf(subtabs)).toEqual(["世界观"]);
+    expect(currentOf(subtabs)).toEqual(["世界观资料"]);
   });
 
-  it("隐藏除世界观外的设定子模块后：设定入口仍显示并直接进入世界观", async () => {
+  it("隐藏除世界观资料外的人物与世界观子模块后：入口仍显示并直接进入世界观资料", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
+      // 2026-11-28：五个旧设定入口已并入 worldview，隐藏集合只剩四个真实子项。
       hiddenModules: [
         "characters" as const,
         "characterArcs" as const,
-        "location" as const,
-        "faction" as const,
-        "settingItem" as const,
-        "settingAbility" as const,
-        "historyEvent" as const,
         "settingsGraph" as const,
       ],
     };
     renderPanel({ layout });
 
-    await waitFor(() => expect(primaryItems().map((item) => item.textContent)).toContain("设定"));
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
+    await waitFor(() => expect(primaryItems().map((item) => item.textContent)).toContain("人物与世界观"));
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
 
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
     // 只剩一个可见子模块时不再渲染二级条，但入口本身仍然存在。
-    expect(screen.queryByRole("navigation", { name: "设定子模块" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "人物与世界观子模块" })).toBeNull();
     expect(screen.queryByRole("button", { name: "人物" })).toBeNull();
   });
 
@@ -555,11 +547,6 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "characters" as const,
         "characterArcs" as const,
         "worldview" as const,
-        "location" as const,
-        "faction" as const,
-        "settingItem" as const,
-        "settingAbility" as const,
-        "historyEvent" as const,
         "settingsGraph" as const,
       ],
     };
@@ -577,7 +564,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
         "项目设置",
       ]),
     );
-    expect(screen.queryByRole("button", { name: "设定" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "人物与世界观" })).toBeNull();
   });
 
   it("推进分组下是写作事项 / 任务关联，任务关联沿用原模块 ID", async () => {
@@ -602,13 +589,13 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await screen.findByTestId("manuscript-stub");
 
     flushStore.flush = vi.fn(async () => false);
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
     await waitFor(() => expect(flushStore.flush).toHaveBeenCalled());
     expect(activeModule()).toBe("manuscript");
     expect(screen.queryByTestId("creative-stub")).toBeNull();
 
     flushStore.flush = vi.fn(async () => true);
-    fireEvent.click(within(primaryNav()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
     expect(activeModule()).toBe("characters");
   });
@@ -617,8 +604,8 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     renderPanel({ moduleRequest: { token: 1, module: "worldview" } });
 
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
-    expect(currentOf(primaryNav())).toEqual(["设定"]);
-    expect(currentOf(subNav("设定子模块"))).toEqual(["世界观"]);
+    expect(currentOf(primaryNav())).toEqual(["人物与世界观"]);
+    expect(currentOf(subNav("人物与世界观子模块"))).toEqual(["世界观资料"]);
   });
 
   it("其他工作空间类型保持平铺导航，没有分组二级条", async () => {
@@ -630,7 +617,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
       ),
     );
     expect(screen.queryByRole("navigation", { name: /子模块$/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "设定" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "人物与世界观" })).toBeNull();
   });
 
   it("布局按钮是普通操作，位于导航容器之外", async () => {
@@ -666,7 +653,7 @@ describe("沉浸模式专属导航", () => {
       "写作工作台",
       "修订与审校",
       "故事规划",
-      "设定",
+      "人物与世界观",
       "推进",
       "出版与交付",
       "项目推进",
@@ -677,15 +664,15 @@ describe("沉浸模式专属导航", () => {
     expect(screen.queryByRole("navigation", { name: /子模块$/ })).toBeNull();
   });
 
-  it("沉浸态点击分组仍走 switchGroup：设定展开二级并落到人物", async () => {
+  it("沉浸态点击分组仍走 switchGroup：人物与世界观展开二级并落到人物", async () => {
     renderPanel({ immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
 
-    fireEvent.click(within(aside).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(aside).getByRole("button", { name: "人物与世界观" }));
     await waitFor(() => expect(activeModule()).toBe("characters"));
     expect(moduleApi.saveModule).toHaveBeenCalledWith("characters");
 
-    const sub = await screen.findByRole("navigation", { name: "设定子模块" });
+    const sub = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
     expect(sub.getAttribute("data-orientation")).toBe("vertical");
     expect(currentOf(sub)).toEqual(["人物"]);
   });
@@ -693,10 +680,10 @@ describe("沉浸模式专属导航", () => {
   it("沉浸态二级子模块点击走 switchModule 并保存 activeModule", async () => {
     renderPanel({ immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    fireEvent.click(within(aside).getByRole("button", { name: "设定" }));
-    const sub = await screen.findByRole("navigation", { name: "设定子模块" });
+    fireEvent.click(within(aside).getByRole("button", { name: "人物与世界观" }));
+    const sub = await screen.findByRole("navigation", { name: "人物与世界观子模块" });
 
-    fireEvent.click(within(sub).getByRole("button", { name: "世界观" }));
+    fireEvent.click(within(sub).getByRole("button", { name: "世界观资料" }));
     await waitFor(() => expect(activeModule()).toBe("worldview"));
     expect(moduleApi.saveModule).toHaveBeenCalledWith("worldview");
   });
@@ -710,14 +697,14 @@ describe("沉浸模式专属导航", () => {
     await screen.findByTestId("manuscript-stub");
 
     flushStore.flush = vi.fn(async () => false);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "人物与世界观" }));
     await waitFor(() => expect(flushStore.flush).toHaveBeenCalled());
     // 失败保留原模块与草稿，不写入 activeModule。
     expect(activeModule()).toBe("manuscript");
     expect(screen.queryByTestId("creative-stub")).toBeNull();
 
     flushStore.flush = vi.fn(async () => true);
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "设定" }));
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "人物与世界观" }));
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("characters"));
   });
 
@@ -731,7 +718,7 @@ describe("沉浸模式专属导航", () => {
     expect(within(groups).queryByRole("button", { name: "编辑模块布局" })).toBeNull();
   });
 
-  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏设定后八组、自定义顺序生效", async () => {
+  it("沉浸态沿用 moduleOrder 与 hiddenModules：隐藏人物与世界观后八组、自定义顺序生效", async () => {
     const layout = {
       ...defaultLayout(WORKSPACE_PROFILES.novel),
       hiddenModules: [
@@ -770,7 +757,7 @@ describe("沉浸模式专属导航", () => {
         "项目推进",
       ]),
     );
-    expect(within(groups).queryByRole("button", { name: "设定" })).toBeNull();
+    expect(within(groups).queryByRole("button", { name: "人物与世界观" })).toBeNull();
   });
 
   it("平铺 Profile（通用）沉浸态：一条纵向模块列表，无分组二级条", async () => {
@@ -831,15 +818,15 @@ describe("沉浸模式专属导航", () => {
     renderPanel({ immersiveMode: true, moduleRequest: { token: 1, module: "worldview" } });
     await waitFor(() => expect(screen.getByTestId("creative-stub").textContent).toBe("worldview"));
     const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
-    const sub = screen.getByRole("navigation", { name: "设定子模块" });
+    const sub = screen.getByRole("navigation", { name: "人物与世界观子模块" });
     // 一级分组有一部分子导航嵌套在分组容器里，这里只取分组级按钮。
     const activeGroup = within(groups)
       .getAllByRole("button")
       .filter((button) => button.hasAttribute("data-nav-group"))
       .filter((button) => button.getAttribute("aria-current") === "page")
       .map((button) => button.textContent);
-    expect(activeGroup).toEqual(["设定"]);
-    expect(currentOf(sub)).toEqual(["世界观"]);
+    expect(activeGroup).toEqual(["人物与世界观"]);
+    expect(currentOf(sub)).toEqual(["世界观资料"]);
   });
 });
 
@@ -1187,3 +1174,4 @@ describe("右侧上下文栏（P1）", () => {
     expect(screen.queryByText("项目类型")).toBeNull();
   });
 });
+

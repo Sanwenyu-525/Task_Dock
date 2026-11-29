@@ -9,10 +9,16 @@
  * 本次照常启动自己的实例，默认数据目录与它互不覆盖，不再因为别人占着就起不来。
  * 默认 Vite 端口被另一个 dev 占用时，把本次的 devUrl / beforeDevCommand / 开发期 CSP
  * 一起挪到空闲端口，保证任何时候都能起 dev。
+ *
+ * 构建锁：cargo 对 `<target>/.cargo-lock` 是普通文件锁，**没有优先级**也没有插队——
+ * 共享 `target` 被别人的 cargo build/test 占着时，再执行 dev 只能原地等。脚本因此不排队：
+ * 交互终端里启动 dev 时一旦探测到锁被占用，就改用自己的构建目录 `src-tauri/target-dev-prio`
+ * （`--priority` / `TASKDOCK_DEV_PRIORITY=1` 可强制，`TASKDOCK_DEV_SHARED=1` 可退回共享 target）。
+ * 该目录自带热缓存，换过去之后 dev 不再依赖任何人的构建状态；Agent/脚本调用不自动切换。
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,6 +34,9 @@ const DEBUG_EXE_NAME = "task-dock.exe";
 const DEV_INSTANCE_DIR_NAME = "dev-instance";
 /** 默认 dev 端口被占用时，向后尝试的空闲端口数量。 */
 const DEV_PORT_ATTEMPTS = 10;
+/** 优先级构建目录的任务名：build-guard 只认 `target-<name>` 命名，任务名同步登记。 */
+export const PRIORITY_TASK = "dev-prio";
+const BUILD_GUARD = path.join(SCRIPT_DIR, "build-guard.mjs");
 
 function debugTargetDir() {
   const override = process.env.CARGO_TARGET_DIR;
@@ -40,7 +49,61 @@ function debugTargetDir() {
   return DEFAULT_TARGET_DIR;
 }
 
-const DEBUG_EXE = path.join(debugTargetDir(), "debug", DEBUG_EXE_NAME);
+/** 指定构建目录下的调试程序路径（与 cargo 一致：`<target>/debug/task-dock.exe`）。 */
+export function debugExeFor(targetDir) {
+  return path.join(targetDir, "debug", DEBUG_EXE_NAME);
+}
+
+/**
+ * 优先级构建目录（纯函数）：`src-tauri/<PRIORITY_TASK 对应目录>`。
+ * 共享 `target` 的构建锁被占用时用它启动 dev：把「排队等锁」换成「自己增量编译」，
+ * 既不终止别人的构建，也不改共享 target 的缓存状态。
+ */
+export function priorityTargetDir({ repoRoot = REPO_ROOT } = {}) {
+  return path.join(repoRoot, "src-tauri", `target-${PRIORITY_TASK}`);
+}
+
+/**
+ * 构建通道决策（纯函数）：
+ * - `TASKDOCK_DEV_SHARED=1`：强制共享 `target`（不想多占一份缓存时）；
+ * - `--priority` / `TASKDOCK_DEV_PRIORITY=1`：强制优先级构建目录；
+ * - 交互终端（`interactive`，即本人在终端里敲命令）遇上共享 `target` 的构建锁被占用：
+ *   自动转优先级目录——cargo 的文件锁没有优先级，原地等锁等于把自己的 dev 交给别人的构建时间表；
+ * - 非交互调用（Agent/脚本收集输出）不自动切换：它们共用同一份优先级缓存只会互相排队，
+ *   还要多花 5 GB，沿用共享 `target` 等锁即可；
+ * - 其余情况沿用共享 `target`（缓存最热，启动最快）。
+ */
+export function planBuildChannel({ priority = false, env = {}, lock = "unknown", interactive = false } = {}) {
+  if (env.TASKDOCK_DEV_SHARED === "1") return "shared";
+  // 调用方已显式指定构建目录（dev:head 槽位、自定义 CARGO_TARGET_DIR）：尊重它，不替换
+  if (env.CARGO_TARGET_DIR) return "shared";
+  if (priority || env.TASKDOCK_DEV_PRIORITY === "1") return "priority";
+  if (lock === "locked" && interactive) return "priority";
+  return "shared";
+}
+
+/** 解析 `.cargo-lock` 探测结果：只认 LOCKED / FREE / MISSING，其余按 unknown。 */
+export function parseLockProbe(text) {
+  const state = String(text ?? "").trim().toUpperCase();
+  if (state.startsWith("LOCKED")) return "locked";
+  if (state.startsWith("FREE")) return "free";
+  if (state.startsWith("MISSING")) return "missing";
+  return "unknown";
+}
+
+/** 解析 `pid|name|startedAt|command` 行（构建占用者清单），忽略噪声。 */
+export function parseBuildHolders(stdout) {
+  const rows = [];
+  for (const line of String(stdout ?? "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const parts = trimmed.split("|");
+    if (parts.length < 3) continue;
+    const pid = Number(parts[0]);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    rows.push({ pid, name: parts[1], started: parts[2], command: parts[3] ?? "" });
+  }
+  return rows;
+}
 
 /** 单实例握手上限：身份命中时第二实例只做一次移交就退出；超时说明它没有被拦下。 */
 const WAKE_HANDSHAKE_TIMEOUT_MS = 10_000;
@@ -65,7 +128,7 @@ export function parseProcessList(stdout) {
 }
 
 /** 该进程是否就是本仓库的调试程序（大小写与分隔符不敏感）。 */
-export function isOwnDebugExe(candidate, debugExe = DEBUG_EXE) {
+export function isOwnDebugExe(candidate, debugExe = debugExeFor(debugTargetDir())) {
   if (!candidate) return false;
   const normalize = (value) => path.resolve(value).replace(/\\/g, "/").toLowerCase();
   return normalize(candidate) === normalize(debugExe);
@@ -225,6 +288,68 @@ function probeRuntime(mutexName) {
   return { processes: parseProcessList(processPart), mutex: parseMutexProbe(mutexPart) };
 }
 
+/**
+ * 探测 `<target>/debug/.cargo-lock` 是否被占用（Windows 文件共享语义：独占打开失败≡有构建在用）。
+ * 同时带回正在跑的 cargo/rustc 清单，用于说明「谁占着」——只读，不影响任何进程。
+ */
+function probeBuildLock(targetDir) {
+  if (process.platform !== "win32") return { state: "unknown", holders: [] };
+  const lockFile = path.join(targetDir, "debug", ".cargo-lock");
+  const escaped = lockFile.replace(/'/g, "''");
+  const script = [
+    `$f = '${escaped}'`,
+    "if (-not (Test-Path -LiteralPath $f)) { 'MISSING'; exit }",
+    "try { $fs = [System.IO.File]::Open($f, 'Open', 'ReadWrite', 'None'); $fs.Close(); 'FREE' }",
+    "catch { 'LOCKED' }",
+    "'---HOLDERS---'",
+    "Get-CimInstance Win32_Process | Where-Object { $_.Name -in @('cargo.exe','rustc.exe','link.exe') } |",
+    '  ForEach-Object { $c = ""; if ($_.CommandLine) { $c = $_.CommandLine.Substring(0, [Math]::Min(160, $_.CommandLine.Length)) }; ' +
+      '"$($_.ProcessId)|$($_.Name)|$($_.CreationDate)|$c" }',
+  ].join("\n");
+  const probe = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", script],
+    { encoding: "utf8", windowsHide: true, timeout: 15_000 },
+  );
+  if (probe.error) {
+    if (process.env.TASKDOCK_DEV_LAUNCH_DEBUG === "1") {
+      console.error(`[dev-launch] 构建锁探测失败，按未知处理：${probe.error.message}`);
+    }
+    return { state: "unknown", holders: [] };
+  }
+  const [statePart, holdersPart] = String(probe.stdout ?? "").split("---HOLDERS---");
+  return { state: parseLockProbe(statePart), holders: parseBuildHolders(holdersPart) };
+}
+
+/** 准备优先级构建目录：建目录 + 登记归属（build-guard 只清理已退出会话登记过的 `target-*`）。 */
+function ensurePriorityTargetDir(targetDir, lock) {
+  mkdirSync(targetDir, { recursive: true });
+  const registered = spawnSync(
+    process.execPath,
+    [BUILD_GUARD, "register", "--dir", targetDir, "--task", PRIORITY_TASK,
+      "--purpose", "dev-launch 优先级构建目录（共享 target 构建锁被占用时改用）"],
+    { cwd: REPO_ROOT, encoding: "utf8", timeout: 60_000 },
+  );
+  if (lock.state === "locked") {
+    const holder = (lock.holders ?? []).find((row) => row.name === "cargo.exe") ?? lock.holders?.[0] ?? null;
+    const who = holder
+      ? `PID ${holder.pid}（${holder.name}${holder.command ? `：${holder.command}` : ""}）`
+      : "另一个 cargo/rustc";
+    console.log(`[dev-launch] 共享构建目录正被 ${who} 占用：cargo 的构建锁没有优先级，原地等锁等于把 dev 交给别人的构建时间表。`);
+    console.log(`[dev-launch] 本次改用优先级构建目录：${targetDir}（不终止别人的构建，也不改共享 target）。`);
+  } else {
+    console.log(`[dev-launch] 按 --priority / TASKDOCK_DEV_PRIORITY=1 使用优先级构建目录：${targetDir}`);
+  }
+  if (!existsSync(debugExeFor(targetDir))) {
+    console.log("[dev-launch] 该目录首次使用需全量编译（约 8–10 分钟、约 5 GB），之后都是增量编译。");
+  }
+  if (registered.status !== 0) {
+    console.warn(
+      `[dev-launch] 构建目录登记失败，继续启动但请人工核对：${(registered.stderr || registered.stdout || "").trim()}`,
+    );
+  }
+}
+
 /** 解析 `TASKDOCK_DEV_PORT`：只接受 1–65535 的整数，其余按「未指定」。 */
 export function parsePreferredPort(value) {
   const port = Number(String(value ?? "").trim());
@@ -232,14 +357,28 @@ export function parsePreferredPort(value) {
   return port;
 }
 
-/** 端口是否可绑定（只测 127.0.0.1，与 Vite 默认监听一致）。 */
-function isPortFree(port) {  return new Promise((resolve) => {
+/** 端口在指定地址族上是否可绑定（IPv6 不可用的机器按「该族不参与」处理）。 */
+function bindableOn(port, host) {
+  return new Promise((resolve) => {
     const server = net.createServer();
     server.unref();
-    server.once("error", () => resolve(false));
+    server.once("error", (error) => {
+      // 只有「端口被占」才算不可用；该地址族不存在（无 IPv6）不能误判成占用
+      resolve(error.code !== "EADDRINUSE");
+    });
     server.once("listening", () => server.close(() => resolve(true)));
-    server.listen({ port, host: "127.0.0.1", exclusive: true });
+    server.listen({ port, host, exclusive: true });
   });
+}
+
+/**
+ * 端口是否可绑定。必须同时测 IPv4/IPv6 回环：Vite 默认 host 是 `localhost`，
+ * Windows 上常解析到 `::1`，只测 127.0.0.1 会把「已被 Vite 占用」判成空闲，
+ * 随后 beforeDevCommand 因 strictPort 直接非零退出（实测过一次）。
+ */
+async function isPortFree(port) {
+  const results = await Promise.all([bindableOn(port, "127.0.0.1"), bindableOn(port, "::1")]);
+  return results.every(Boolean);
 }
 
 /**
@@ -277,8 +416,8 @@ async function resolveDevServerOverride(config, preferredPort = parsePreferredPo
 }
 
 /** 唤醒已运行的调试实例：再启动一次同一个 exe，由单实例回调聚焦工作台后退出。 */
-function wakeRunningInstance(identity) {
-  const wake = spawnSync(DEBUG_EXE, [], {
+function wakeRunningInstance(exe, identity) {
+  const wake = spawnSync(exe, [], {
     stdio: "ignore",
     windowsHide: true,
     timeout: WAKE_HANDSHAKE_TIMEOUT_MS,
@@ -302,13 +441,13 @@ function wakeRunningInstance(identity) {
 }
 
 /** 直接执行本地 Tauri CLI，参数按数组原样传递；`--config` 覆盖串插在子命令之后。 */
-function runTauri(tailArgs, extraArgs = []) {
+function runTauri(tailArgs, extraArgs = [], env = process.env) {
   const args = tailArgs.length
     ? [tailArgs[0], ...extraArgs, ...tailArgs.slice(1)]
     : extraArgs;
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [TAURI_CLI, ...args], {
-      stdio: "inherit", cwd: REPO_ROOT, windowsHide: false,
+      stdio: "inherit", cwd: REPO_ROOT, windowsHide: false, env,
     });
     child.on("error", (error) => {
       console.error(`[dev-launch] 无法启动 Tauri CLI：${error.message}`);
@@ -319,16 +458,71 @@ function runTauri(tailArgs, extraArgs = []) {
 }
 
 async function main(argv) {
-  const isDev = argv[0] === "dev";
+  let tailArgs = argv;
   let extraArgs = [];
+  let childEnv = process.env;
+  const isDev = argv[0] === "dev";
   if (isDev) {
+    const priorityFlagIndex = tailArgs.indexOf("--priority");
+    const forcedPriority = priorityFlagIndex >= 0;
+    if (forcedPriority) {
+      tailArgs = tailArgs.filter((arg) => arg !== "--priority");
+    }
     const config = readTauriConfig();
-    const identity = resolveInstanceIdentity({ base: config?.identifier ?? null });
-    if (process.platform === "win32" && existsSync(DEBUG_EXE)) {
+    const sharedTargetDir = debugTargetDir();
+    const sharedLock = probeBuildLock(sharedTargetDir);
+    const explainIndex = tailArgs.indexOf("--explain");
+    if (explainIndex >= 0) {
+      tailArgs = tailArgs.filter((arg) => arg !== "--explain");
+      const priorityDir = priorityTargetDir();
+      const holder = (sharedLock.holders ?? []).find((row) => row.name === "cargo.exe") ?? null;
+      console.log(`[dev-launch] 共享 target：${sharedTargetDir}`);
+      console.log(
+        `[dev-launch] 构建锁：${sharedLock.state}` +
+        (holder ? `，占用者 PID ${holder.pid}（${holder.name}：${holder.command || "命令行为空"}）` : "") +
+        `，本机 cargo/rustc 共 ${(sharedLock.holders ?? []).length} 个`,
+      );
+      for (const interactive of [true, false]) {
+        const channel = planBuildChannel({
+          priority: forcedPriority, env: process.env, lock: sharedLock.state, interactive,
+        });
+        console.log(`[dev-launch] ${interactive ? "交互终端" : "非交互调用"} → ${channel}`);
+      }
+      console.log(
+        `[dev-launch] 优先级构建目录：${priorityDir}` +
+        `（${existsSync(debugExeFor(priorityDir)) ? "已有调试程序，切换后只增量编译" : "尚未编译过，首次约 8–10 分钟、约 5 GB"}）`,
+      );
+      process.exit(0);
+    }
+    const channel = planBuildChannel({
+      priority: forcedPriority,
+      env: process.env,
+      lock: sharedLock.state,
+      interactive: process.stdout.isTTY === true,
+    });
+
+    let targetDir = sharedTargetDir;
+    if (channel === "priority") {
+      targetDir = priorityTargetDir();
+      ensurePriorityTargetDir(targetDir, sharedLock);
+      childEnv = { ...process.env, CARGO_TARGET_DIR: targetDir };
+    } else if (sharedLock.state === "locked") {
+      console.log(
+        "[dev-launch] 共享构建目录正被别人的构建占用（非交互调用不自动切换）：本次沿用共享 target，需要排队等锁；" +
+        "想不排队用 npm run tauri dev -- --priority。",
+      );
+    }
+    const exe = debugExeFor(targetDir);
+
+    const identity = resolveInstanceIdentity({
+      base: config?.identifier ?? null,
+      env: childEnv,
+    });
+    if (process.platform === "win32" && existsSync(exe)) {
       const probe = probeRuntime(instanceMutexName(identity?.identifier));
-      const running = probe.processes.find((row) => isOwnDebugExe(row.path)) ?? null;
+      const running = probe.processes.find((row) => isOwnDebugExe(row.path, exe)) ?? null;
       if (planDevReuse({ running, mutex: probe.mutex, identity }) === "wake") {
-        process.exit(wakeRunningInstance(identity));
+        process.exit(wakeRunningInstance(exe, identity));
       }
       if (running) {
         console.log(
@@ -336,7 +530,7 @@ async function main(argv) {
         );
         // Windows 不允许覆盖正在运行的可执行文件：这是链接阶段的硬限制，不是本脚本能绕开的。
         console.log(
-          "[dev-launch] 它正占用本次要重新链接的调试程序，源码有改动时 cargo 会报「拒绝访问 (os error 5)」；" +
+          `[dev-launch] 它正占用 ${exe}，源码有改动时 cargo 会报「拒绝访问 (os error 5)」；` +
           "需要换一份构建目录或先关闭该实例。",
         );
         console.log(
@@ -347,7 +541,7 @@ async function main(argv) {
     const override = await resolveDevServerOverride(config);
     if (override) extraArgs = ["--config", override];
   }
-  const code = await runTauri(argv, extraArgs);
+  const code = await runTauri(tailArgs, extraArgs, childEnv);
   process.exit(code);
 }
 

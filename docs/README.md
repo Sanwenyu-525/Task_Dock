@@ -45,9 +45,9 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 | 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)；当前规范优先 01/08/09/14/15，历史版本见目录索引的归档段 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
-| 文件工作区 | [需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)；按任务选读 |
+| 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |
 | 候选包构建、安装包载荷一致性 | [说明](architecture/candidate-build-payload-consistency.md)；命令 `npm run build:candidate` / `verify:candidate` |
-| 剪贴板 | `docs/clipboard/` 下按安全、架构、测试专题检索；总览在 ARCHITECTURE「智能剪贴板」 |
+| 剪贴板 | [剪贴板文档总入口](clipboard/README.md)（产品定位、架构、数据模型、安全/授权、UI、IPC、测试、已知问题、文档索引）；安全专项见 `clipboard/security-governance/` |
 | 收集与暂存（快速捕获、收集箱、图片附件、拖入收集） | [收集领域索引](collection/README.md)；窗口细节见 [quick-capture](quick-capture/README.md)，原生 OLE 见 [DRAG_INPUT](DRAG_INPUT.md)，暂存架见 [shelf](shelf/README.md) |
 | Agent 接入与导航 | [适配器](AGENT_ADAPTERS.md)、[覆盖矩阵](../AGENT_COVERAGE_MATRIX.md)、[导航矩阵](../APP_NAVIGATION_MATRIX.md) |
 | Agent 工作空间 | [模块索引](agent-workspace/README.md)；设计与已实现状态分别核对 |

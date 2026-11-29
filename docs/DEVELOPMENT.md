@@ -25,7 +25,8 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 | 命令 | 实际用途 | 执行方式 | 什么时候用 |
 |---|---|---|---|
 | `npm run dev` | **仅**启动 Vite 前端开发服务器（固定端口 1420），没有 Tauri 外壳 | 直接执行 | 只调样式/纯前端逻辑、且不需要 IPC/原生能力时 |
-| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式** | 直接执行 | 绝大多数功能开发与 Dev 功能验收 |
+| `npm run tauri dev` | **Tauri 桌面 Debug 开发环境**（Vite + Rust 增量编译 + 真实窗口），**默认日常功能验收方式**；交互终端遇共享 `target` 构建锁会自动改用优先级构建目录（§2.5） | 直接执行 | 绝大多数功能开发与 Dev 功能验收 |
+| `npm run tauri dev -- --priority` | 同上，但**强制**用自己的构建目录 `src-tauri/target-dev-prio`，不排队等共享 `target` 的构建锁 | 直接执行 | 共享 `target` 被别人的 `cargo build/test` 长期占着，不想等锁时 |
 | `npm run dev:head` | **干净 HEAD 的 dev 槽**：独立 Worktree（跟随 HEAD）+ 独立 `CARGO_TARGET_DIR`/数据目录，不受共享工作树在途改动与运行实例影响 | 直接执行 | 共享工作树编译不过、`target/debug/task-dock.exe` 被别的实例占用、只想看当前提交的效果时 |
 | `npm run typecheck` | TypeScript 类型检查（`tsc --noEmit`） | 直接执行 | 提交前静态检查 |
 | `npm test` | 前端自动化测试（`vitest run`） | 直接执行 | 提交前与回归 |
@@ -36,6 +37,8 @@ Release 操作以 [INTEGRATION_BUILD](INTEGRATION_BUILD.md) 为准；规则归�
 > `npm run tauri dev` 与 `npm run dev` 的区别：后者只有浏览器里的 Vite 页面，**没有** Tauri 外壳，
 > 因此拿不到真实 IPC、真实 SQLite、真实 Win32 窗口，也不能作为「真实桌面运行」的证据。
 > 日常功能验收用前者。
+> 在终端里跑 `npm run tauri dev` 时，若共享 `target` 正被别人的构建锁住，会自动切到优先级构建目录
+> （见 §2.5），不需要手动处理。
 
 ### 2.2 其它常用命令
 
@@ -220,6 +223,27 @@ npm run dev:head -- --prepare-only   # 只准备 Worktree/构建目录，不启�
 首次启动会全量编译依赖（实测 `target-dev-head` 约 4 GB、约 10 分钟；之后增量）；该目录闲置后可用
 `node scripts/build-guard.mjs cleanup --dir <绝对路径> --execute` 回收。
 槽位不改动任何人的工作树、实例与 `target-*` 缓存，也不参与集成状态机。
+
+### 2.5 构建锁与优先级构建目录（`npm run tauri dev`）
+
+`cargo` 对 `<target>/.cargo-lock` 用的是普通文件锁：**没有优先级，也不能插队**。别人正在共享 `target`
+里跑 `cargo build` / `cargo test` 时，再执行 `npm run tauri dev` 只能原地等（终端里那句
+`Blocking waiting for file lock on build directory`），并行任务越多等越久，dev 什么时候能起由别人的构建决定。
+
+`scripts/dev-launch.mjs` 因此把「排队」换成「自己一份缓存」：
+
+- 启动前探测 `target/debug/.cargo-lock`；**在交互终端里**发现它被占用，就自动改用
+  `src-tauri/target-dev-prio`（独立 `CARGO_TARGET_DIR`，已 `build-guard register`），并打印占用者的 PID 与命令行；
+- 非交互调用（Agent、脚本重定向输出）**不**自动切换：共用同一份优先级缓存只会互相排队，还要多占约 5 GB；
+- 调用方已显式指定 `CARGO_TARGET_DIR`（如 `dev:head` 槽位）时不替换，仍用它的构建目录；
+- `npm run tauri dev -- --priority` 或 `TASKDOCK_DEV_PRIORITY=1` 强制使用优先级目录；
+  `TASKDOCK_DEV_SHARED=1` 强制退回共享 `target`（愿意排队时）；
+- 首次切换要全量编译（实测约 5 GB、8–10 分钟），之后与共享 `target` 一样走增量编译；
+- 端口避让（`TASKDOCK_DEV_PORT`、IPv4/IPv6 双栈探测）与 `--config` 覆盖（devUrl / beforeDevCommand / 开发期 CSP）照常生效；
+- `npm run tauri dev -- --explain` 只打印判定结果（锁状态、占用者、交互/非交互各自的通道、优先级目录是否已编译），不启动构建。
+
+优先级目录不动别人的构建、不终止任何进程、也不改共享 `target` 的缓存；闲置后可用
+`node scripts/build-guard.mjs cleanup --dir <绝对路径> --execute` 回收。
 
 ## 三、项目结构
 

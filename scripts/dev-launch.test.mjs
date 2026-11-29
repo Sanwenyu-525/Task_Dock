@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  debugExeFor,
   devServerOverride,
   identityHash,
   instanceIdentifier,
   instanceMutexName,
   isOwnDebugExe,
+  parseBuildHolders,
+  parseLockProbe,
   parseMutexProbe,
   parseProcessList,
+  planBuildChannel,
   planDevReuse,
+  priorityTargetDir,
   resolveInstanceIdentity,
 } from "./dev-launch.mjs";
 
@@ -138,6 +143,66 @@ test("planDevReuse: 同身份才唤醒，身份不同照常启动", () => {
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "exists", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "unknown", identity }), "wake");
   assert.equal(planDevReuse({ running: { pid: 1 }, mutex: "absent", identity: null }), "wake");
+});
+
+test("priorityTargetDir: 优先级构建目录固定为 src-tauri/target-dev-prio", () => {
+  assert.equal(
+    priorityTargetDir({ repoRoot: "D:\\Develop\\task_dock" }).replace(/\\/g, "/").toLowerCase(),
+    "d:/develop/task_dock/src-tauri/target-dev-prio",
+  );
+  assert.equal(
+    debugExeFor(priorityTargetDir({ repoRoot: "/repo" })).replace(/\\/g, "/"),
+    "/repo/src-tauri/target-dev-prio/debug/task-dock.exe",
+  );
+});
+
+test("parseLockProbe: 只认 LOCKED/FREE/MISSING，探测失败按 unknown", () => {
+  assert.equal(parseLockProbe("LOCKED"), "locked");
+  assert.equal(parseLockProbe("\r\nFREE\r\n"), "free");
+  assert.equal(parseLockProbe("MISSING"), "missing");
+  assert.equal(parseLockProbe(""), "unknown");
+  assert.equal(parseLockProbe(undefined), "unknown");
+  assert.equal(parseLockProbe("UNKNOWN:error"), "unknown");
+});
+
+test("parseBuildHolders: 解析占用者清单，忽略噪声行", () => {
+  const stdout = [
+    "68824|cargo.exe|11/28/2026 11:44:02|Cargo test --lib",
+    "not-a-row",
+    "0|rustc.exe|x|",
+    "67324|rustc.exe|11/28/2026 11:46:28|rustc --crate-name",
+    "",
+  ].join("\r\n");
+  assert.deepEqual(parseBuildHolders(stdout), [
+    { pid: 68824, name: "cargo.exe", started: "11/28/2026 11:44:02", command: "Cargo test --lib" },
+    { pid: 67324, name: "rustc.exe", started: "11/28/2026 11:46:28", command: "rustc --crate-name" },
+  ]);
+  assert.deepEqual(parseBuildHolders(undefined), []);
+});
+
+test("planBuildChannel: 共享 target 被锁时转优先级目录，显式开关优先", () => {
+  // 交互终端 + 锁被占用：不排队，转优先级构建目录
+  assert.equal(planBuildChannel({ lock: "locked", interactive: true }), "priority");
+  // 非交互（Agent/脚本）：仍走共享 target，避免共用优先级缓存互相排队、白占 5 GB
+  assert.equal(planBuildChannel({ lock: "locked", interactive: false }), "shared");
+  assert.equal(planBuildChannel({ lock: "locked" }), "shared");
+  // 锁空闲或探测失败：沿用共享 target（缓存最热）
+  assert.equal(planBuildChannel({ lock: "free", interactive: true }), "shared");
+  assert.equal(planBuildChannel({ lock: "missing", interactive: true }), "shared");
+  assert.equal(planBuildChannel({ lock: "unknown", interactive: true }), "shared");
+  // 显式强制优先级（--priority / 环境变量）对任何调用方式都生效
+  assert.equal(planBuildChannel({ priority: true, lock: "free" }), "priority");
+  assert.equal(planBuildChannel({ env: { TASKDOCK_DEV_PRIORITY: "1" }, lock: "free" }), "priority");
+  // 显式退回共享 target 时，即使被锁也不切走（用户主动选择排队）
+  assert.equal(
+    planBuildChannel({ priority: true, env: { TASKDOCK_DEV_SHARED: "1" }, lock: "locked", interactive: true }),
+    "shared",
+  );
+  // 调用方自带构建目录（dev:head 槽位 / 自定义 CARGO_TARGET_DIR）：不替换它的目录
+  assert.equal(
+    planBuildChannel({ lock: "locked", interactive: true, env: { CARGO_TARGET_DIR: "/slot/target-dev-head" } }),
+    "shared",
+  );
 });
 
 test("devServerOverride: devUrl、Vite 命令与开发期 CSP 同步换端口", () => {
