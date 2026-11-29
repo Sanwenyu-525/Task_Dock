@@ -83,9 +83,53 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   margin-inline-start: auto;
+}
+
+/* 上下章切换：两枚方按钮，只承载导航，不参与保存状态表达。 */
+.novel-msx-chapter-nav {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-base);
+}
+
+.novel-msx-chapter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.novel-msx-chapter-btn + .novel-msx-chapter-btn {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.novel-msx-chapter-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.novel-msx-chapter-btn:disabled {
+  color: var(--text-tertiary);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.novel-msx-chapter-btn:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -1px;
 }
 
 .novel-msx-root .manuscript-editor-stats {
@@ -176,6 +220,20 @@
   color: var(--text-tertiary);
 }
 
+/* 章标题 + 字数：标题是正文页唯一主视觉，字数是紧邻的次级事实。
+   两者与正文列同一居中宽度，宽窗口下不再把标题固定在编辑器左边缘。 */
+.novel-msx-root .manuscript-editor-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: var(--msx-body-max);
+  margin-inline: auto;
+  min-width: 0;
+}
+
 /* 章标题（正文上方的大标题）：20/650，左右留白与正文列对齐（≈34px）。 */
 .novel-msx-root .manuscript-editor-title {
   margin: 0;
@@ -187,6 +245,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.novel-msx-root .manuscript-editor-heading .manuscript-editor-stats {
+  flex: 0 0 auto;
+  padding-inline-end: var(--msx-body-pad-x);
 }
 
 /* 阅读宽度档位：舒适（默认 700px 正文列）/ 宽屏（900px 上限）。
@@ -293,10 +358,11 @@
   border-radius: var(--radius-xl);
 }
 
-/* ── 空态 / 加载态比例：随正文列宽度收敛 ────────────────────────── */
-
-.novel-msx-root .manuscript-editor-empty {
-  max-width: var(--msx-body-max);
+/* ── 空态：统一由 EmptyState size="fill" 撑满编辑器区域并垂直居中 ─────
+   旧 `.manuscript-editor-empty` 手写卡片已删除；这里只保证 fill 空态在
+   编辑器 flex 列里能拿到剩余高度，不被标题/页脚压扁。 */
+.novel-msx-root .manuscript-editor > .empty-state.is-fill {
+  min-height: 0;
 }
 
 /* ── 窄内容区降级（查询祖先 `.ui-page-frame`；不写视口断点）────────── */
@@ -333,6 +399,14 @@
   .novel-msx-root .manuscript-inspector {
     flex-basis: auto;
     max-width: none;
+  }
+}
+
+/* ≤559（workspace-split 容器）：上下分区时编辑器仍是主体，左侧树收到 36%
+   并保持内部滚动；不改变 WorkspaceSplit 的通用几何，只在本页覆写轨道比例。 */
+@container workspace-split (max-width: 559px) {
+  .manuscript-root .workspace-split:not(.is-single) {
+    grid-template-rows: minmax(0, 36%) minmax(0, 1fr);
   }
 }
 

@@ -13,6 +13,8 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Info,
   Loader2,
@@ -23,6 +25,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { EmptyState } from "../components/ui";
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import "./creative/novel/manuscript.css";
@@ -219,6 +222,12 @@ export default function NovelManuscriptPanel({
    * 宽屏也不会随窗口无限扩张。
    */
   const [readingWidth, setReadingWidth] = useState<"comfort" | "wide">("comfort");
+  /**
+   * 空白章节引导：选中章节但正文为空时，先显示「开始写这一章」的大空态；
+   * 用户点击后才渲染 textarea 并聚焦。只影响首次落笔，不参与保存状态机。
+   */
+  const [editorEngaged, setEditorEngaged] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const workbenchFrameRef = useRef<HTMLDivElement | null>(null);
   const inspectorUserToggledRef = useRef(false);
   const [chapterCounts, setChapterCounts] = useState<ChapterRefCounts>(
@@ -638,6 +647,26 @@ export default function NovelManuscriptPanel({
     (volumeId: string) => chapters.filter((c) => c.volumeId === volumeId).sort(byOrder),
     [chapters],
   );
+  /**
+   * 全书阅读顺序（卷顺序 → 卷内章顺序 → 未分卷），只用于「上一章 / 下一章」导航与
+   * 章节序号；不改变数据排序，也不参与保存决策。找不到所属卷的孤立章节不进入导航，
+   * 与左侧可见树保持同一口径。
+   */
+  const orderedChapters = useMemo(() => {
+    const rows: NovelChapterSummary[] = [];
+    for (const volume of sortedVolumes) rows.push(...chaptersOf(volume.id));
+    rows.push(...unfiledChapters);
+    return rows;
+  }, [sortedVolumes, chaptersOf, unfiledChapters]);
+  const orderedIndex = useMemo(
+    () => orderedChapters.findIndex((c) => c.id === selectedId),
+    [orderedChapters, selectedId],
+  );
+  const prevChapter = orderedIndex > 0 ? orderedChapters[orderedIndex - 1] : null;
+  const nextChapter =
+    orderedIndex >= 0 && orderedIndex < orderedChapters.length - 1
+      ? orderedChapters[orderedIndex + 1]
+      : null;
   const totalWords = useMemo(
     () => chapters.reduce((sum, c) => sum + c.wordCount, 0),
     [chapters],
@@ -679,8 +708,10 @@ export default function NovelManuscriptPanel({
     Boolean(savedAt) && !archived && (saveState === "saved" || saveState === "idle");
 
   // 切章/切项目后先清零，等资料面板重新上报，避免把上一章的人数带到新章节。
+  // 同时收起上一章的「开始写这一章」引导：新章节若为空需要重新给一次入口。
   useEffect(() => {
     setChapterCounts(EMPTY_CHAPTER_REF_COUNTS);
+    setEditorEngaged(false);
   }, [selectedId, projectId]);
 
   const runBusy = useCallback(async (action: () => Promise<void>) => {
@@ -713,6 +744,38 @@ export default function NovelManuscriptPanel({
       }
     });
   }, [newVolumeTitle, projectId, runBusy, onNotice, archived]);
+
+  /**
+   * 全书空白时的主操作：直接建第一卷，避免用户先去左侧输入卷名再回来。
+   * 与左侧「新建卷」走同一条写库路径，只自动给一个可改的默认标题。
+   */
+  const addFirstVolume = useCallback(async () => {
+    if (archived) {
+      onNotice("info", "项目已归档，只读");
+      return;
+    }
+    await runBusy(async () => {
+      try {
+        const result = await novelVolumeSave({
+          projectId,
+          title: `第 ${sortedVolumes.length + 1} 卷`,
+        });
+        setVolumes((prev) => [...prev, result.volume]);
+        onNotice("ok", `已新建卷「${result.volume.title}」，可在左侧改名`);
+      } catch (e) {
+        onNotice("error", `新建卷失败：${errorMessage(e)}`);
+      }
+    });
+  }, [projectId, runBusy, onNotice, archived, sortedVolumes.length]);
+
+  /** 空白章节的「开始写这一章」：切到编辑器并聚焦第一行，不预填任何文本。 */
+  const startWriting = useCallback(() => {
+    setEditorEngaged(true);
+  }, []);
+
+  useEffect(() => {
+    if (editorEngaged) textareaRef.current?.focus();
+  }, [editorEngaged]);
 
   const addChapter = useCallback(
     async (volumeId: string | null) => {
@@ -1056,14 +1119,20 @@ export default function NovelManuscriptPanel({
             aria-label="章节标题"
           />
         ) : (
-          <button
-            type="button"
-            className="manuscript-chapter-title"
-            onClick={() => void selectChapter(item.id)}
-            aria-current={isSelected ? "true" : undefined}
-          >
-            {item.title}
-          </button>
+          <>
+            {/* 章序号与卷徽标一起构成「卷 / 章 / 未分卷章」三级可辨的树形层级。 */}
+            <span className="manuscript-chapter-index" aria-hidden="true">
+              {bucketIndex >= 0 ? bucketIndex + 1 : "·"}
+            </span>
+            <button
+              type="button"
+              className="manuscript-chapter-title"
+              onClick={() => void selectChapter(item.id)}
+              aria-current={isSelected ? "true" : undefined}
+            >
+              {item.title}
+            </button>
+          </>
         )}
         <span className="manuscript-count">{item.wordCount} 字</span>
         {!isRenaming && (
@@ -1120,6 +1189,13 @@ export default function NovelManuscriptPanel({
     return (
       <section className="manuscript-volume" key={key} aria-label={title}>
         <header className="manuscript-volume-head">
+          <span
+            className="manuscript-node-kind"
+            data-kind={volume ? "volume" : "unfiled"}
+            aria-hidden="true"
+          >
+            {volume ? "卷" : "章"}
+          </span>
           {isRenaming && volume ? (
             <input
               className="ws-input ws-flex manuscript-rename-input"
@@ -1334,30 +1410,50 @@ export default function NovelManuscriptPanel({
         <div className="manuscript-workbench">
         <section className="manuscript-editor" aria-label="正文编辑器">
           {!selectedId && !chapterLoading && (
-            <div className="manuscript-editor-empty">
-              <span className="manuscript-empty-icon" aria-hidden="true">
-                <BookOpen size={22} />
-              </span>
-              <h3>还没有选中的章节</h3>
-              <p>正文按章保存到本地数据库，不写入外部文件。你可以：</p>
-              <ul className="manuscript-empty-list">
-                <li>在左侧新建一卷，再在卷下新建章节；</li>
-                <li>或直接在「未分卷」下写第一章。</li>
-              </ul>
-              <div className="manuscript-empty-actions">
-                <button
-                  type="button"
-                  className="ws-btn ws-btn-primary"
-                  disabled={archived || busy}
-                  onClick={() => void addChapter(null)}
-                >
-                  <Plus size={12} /> 新建第一章
-                </button>
-              </div>
-              {archived && (
-                <p className="ws-meta">项目已归档：恢复为进行中后才能新建或编辑章节。</p>
-              )}
-            </div>
+            <EmptyState
+              size="fill"
+              icon={<BookOpen size={22} />}
+              title="还没有选中的章节"
+              hint={
+                archived
+                  ? "正文按章保存到本地数据库，不写入外部文件。项目已归档：恢复为进行中后才能新建或编辑章节。"
+                  : "正文按章保存到本地数据库，不写入外部文件。可以在左侧新建一卷再在卷下新建章节，或直接在「未分卷」下写第一章。"
+              }
+              action={
+                sortedVolumes.length === 0 && chapters.length === 0 ? (
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-primary"
+                    disabled={archived || busy}
+                    onClick={() => void addFirstVolume()}
+                  >
+                    <Plus size={12} /> 新建第一卷
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-primary"
+                    disabled={archived || busy}
+                    onClick={() => void addChapter(sortedVolumes[0]?.id ?? null)}
+                  >
+                    <Plus size={12} /> 新建第一章
+                  </button>
+                )
+              }
+              secondaryAction={
+                sortedVolumes.length === 0 && chapters.length === 0 ? (
+                  <button
+                    type="button"
+                    className="ws-btn"
+                    disabled={archived || busy}
+                    onClick={() => void addChapter(null)}
+                  >
+                    新建第一章
+                  </button>
+                ) : undefined
+              }
+              testId="manuscript-no-selection"
+            />
           )}
           {selectedId && chapterLoading && (
             <div className="ws-state" data-tone="muted">
@@ -1387,11 +1483,6 @@ export default function NovelManuscriptPanel({
                   )}
                 </nav>
                 <div className="novel-msx-head-right">
-                  <div className="manuscript-editor-stats">
-                    <span>本章 {currentWordCount} 字</span>
-                    <span aria-hidden="true">·</span>
-                    <span>全书 {totalWords} 字</span>
-                  </div>
                   <span className="novel-msx-pill" data-tone={savePill.tone}>
                     {saveState === "saved" && <CheckCircle2 size={12} />}
                     {savePill.tone === "error" && <AlertCircle size={12} />}
@@ -1409,17 +1500,29 @@ export default function NovelManuscriptPanel({
                       重试保存
                     </button>
                   )}
-                  <span className="manuscript-editor-facts">
-                    <span
-                      className="manuscript-fact"
-                      data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
+                  {/* 上下章切换：按真实卷/章顺序导航，切换前仍走原有落盘守卫。 */}
+                  <div className="novel-msx-chapter-nav" role="group" aria-label="章节切换">
+                    <button
+                      type="button"
+                      className="novel-msx-chapter-btn"
+                      aria-label="上一章"
+                      data-tip={prevChapter ? `上一章：${prevChapter.title}` : "已经是第一章"}
+                      disabled={!prevChapter}
+                      onClick={() => prevChapter && void selectChapter(prevChapter.id)}
                     >
-                      人物 {chapterCounts.characters}
-                    </span>
-                    <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
-                      地点 {chapterCounts.locations}
-                    </span>
-                  </span>
+                      <ChevronLeft size={12} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="novel-msx-chapter-btn"
+                      aria-label="下一章"
+                      data-tip={nextChapter ? `下一章：${nextChapter.title}` : "已经是最后一章"}
+                      disabled={!nextChapter}
+                      onClick={() => nextChapter && void selectChapter(nextChapter.id)}
+                    >
+                      <ChevronRight size={12} aria-hidden="true" />
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="ws-btn manuscript-inspector-toggle"
@@ -1436,26 +1539,53 @@ export default function NovelManuscriptPanel({
                   </button>
                 </div>
               </header>
-              <h2 className="manuscript-editor-title">
-                {chapter?.title ?? "（章节已删除）"}
-              </h2>
+              <div className="manuscript-editor-heading">
+                <h2 className="manuscript-editor-title">
+                  {chapter?.title ?? "（章节已删除）"}
+                </h2>
+                <div className="manuscript-editor-stats">
+                  <span>本章 {currentWordCount} 字</span>
+                  <span aria-hidden="true">·</span>
+                  <span>全书 {totalWords} 字</span>
+                </div>
+              </div>
               {archived && (
                 <div className="ws-notice" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
                 </div>
               )}
-              <textarea
-                className="manuscript-textarea"
-                value={draft}
-                readOnly={archived}
-                spellCheck={false}
-                placeholder="在这里写正文…（纯文本，自动保存）"
-                aria-label={`${chapter?.title ?? "章节"}正文`}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={() => {
-                  if (!archived) void flushRef.current();
-                }}
-              />
+              {draft.length === 0 && !archived && !editorEngaged ? (
+                <EmptyState
+                  size="fill"
+                  icon={<Pencil size={22} />}
+                  title="这一章还没有正文"
+                  hint="从第一句话开始；停止输入约 1 秒后自动保存到本地数据库，也可以随时手动切换章节。"
+                  action={
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-primary"
+                      onClick={startWriting}
+                    >
+                      开始写这一章
+                    </button>
+                  }
+                  testId="manuscript-blank-chapter"
+                />
+              ) : (
+                <textarea
+                  ref={textareaRef}
+                  className="manuscript-textarea"
+                  value={draft}
+                  readOnly={archived}
+                  spellCheck={false}
+                  placeholder="在这里写正文…（纯文本，自动保存）"
+                  aria-label={`${chapter?.title ?? "章节"}正文`}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onBlur={() => {
+                    if (!archived) void flushRef.current();
+                  }}
+                />
+              )}
               <div className="novel-msx-footer">
                 <div className="novel-msx-footer-group">
                   {showSavedAt && (
@@ -1463,7 +1593,17 @@ export default function NovelManuscriptPanel({
                       <CheckCircle2 size={12} /> 自动保存于 {savedAt}
                     </span>
                   )}
-                  <span className="novel-msx-footer-item is-strong">共 {currentWordCount} 字</span>
+                  <span className="manuscript-editor-facts">
+                    <span
+                      className="manuscript-fact"
+                      data-tip={`本章 ${chapterCounts.characters} 位人物（实际出场 ${chapterCounts.onStage}，仅提及 ${chapterCounts.mentioned}）`}
+                    >
+                      人物 {chapterCounts.characters}
+                    </span>
+                    <span className="manuscript-fact" data-tip={`本章 ${chapterCounts.locations} 处地点`}>
+                      地点 {chapterCounts.locations}
+                    </span>
+                  </span>
                 </div>
                 <div className="novel-msx-footer-group">
                   <div className="novel-msx-width-switch" role="group" aria-label="正文阅读宽度">

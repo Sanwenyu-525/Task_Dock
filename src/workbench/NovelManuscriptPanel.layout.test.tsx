@@ -11,7 +11,7 @@
 //! 保存/切换章节等成熟机制仍由 `NovelManuscriptPanel.test.tsx` 覆盖，本文件不重复断言。
 //! 只 mock 桥接层，不 mock React/DOM。
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -138,5 +138,53 @@ describe("NovelManuscriptPanel · 布局契约", () => {
 
     fireEvent.click(comfort);
     expect(root?.getAttribute("data-reading-width")).toBe("comfort");
+  });
+
+  it("未选章节：EmptyState size=fill 撑满编辑器，主操作新建第一卷、次操作新建第一章", async () => {
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    renderPanel();
+
+    const empty = await screen.findByTestId("manuscript-no-selection");
+    expect(empty.className).toContain("is-fill");
+    expect(within(empty).getByText("还没有选中的章节")).toBeTruthy();
+    expect(within(empty).getByRole("button", { name: /新建第一卷/ })).toBeTruthy();
+    expect(within(empty).getByRole("button", { name: /新建第一章/ })).toBeTruthy();
+  });
+
+  it("空白章节：显示「开始写这一章」，点击后才渲染并聚焦正文", async () => {
+    api.novelChapterGet.mockResolvedValue({ chapter: { ...chapter, content: "" } });
+    renderPanel();
+
+    const prompt = await screen.findByTestId("manuscript-blank-chapter");
+    expect(prompt.className).toContain("is-fill");
+    expect(screen.queryByLabelText("第一章正文")).toBeNull();
+
+    fireEvent.click(within(prompt).getByRole("button", { name: "开始写这一章" }));
+
+    const textarea = await screen.findByLabelText("第一章正文");
+    await waitFor(() => expect(document.activeElement).toBe(textarea));
+    expect((textarea as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("上下章切换按全书顺序导航，首章禁用上一章", async () => {
+    const second = { ...chapter, id: "c2", title: "第二章", sortOrder: 1 };
+    api.novelChapterList.mockResolvedValue({ chapters: [chapter, second] });
+    api.novelChapterGet.mockImplementation(async (id: string) => ({
+      chapter: id === "c2" ? { ...second, content: "第二章正文" } : { ...chapter, content: "初稿内容" },
+    }));
+    renderPanel();
+    await screen.findByRole("heading", { level: 2, name: "第一章" }, { timeout: 5000 });
+
+    const nav = screen.getByRole("group", { name: "章节切换" });
+    expect((within(nav).getByRole("button", { name: "上一章" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(nav).getByRole("button", { name: "下一章" }));
+
+    const nextNav = await screen.findByRole("group", { name: "章节切换" });
+    await waitFor(() =>
+      expect((within(nextNav).getByRole("button", { name: "下一章" }) as HTMLButtonElement).disabled).toBe(true),
+    );
+    const heading = await screen.findByRole("heading", { level: 2, name: "第二章" }, { timeout: 5000 });
+    expect(heading.className).toContain("manuscript-editor-title");
   });
 });
