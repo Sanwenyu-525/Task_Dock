@@ -687,50 +687,85 @@ pub struct RunStepUpdate {
     pub operation_id: Option<String>,
 }
 
+/// 回执更新在**单事务**内完成：多字段写入遇磁盘满 / 锁 / IO 错误时整体回滚，
+/// 不会出现「状态已 succeeded 但 finished_at 缺失」这类半写回执。
 pub fn update_run_step(db: &Db, run_id: &str, step_id: &str, u: &RunStepUpdate) -> AppResult<()> {
-    db.with_conn(|conn| {
+    db.with_transaction(|tx| {
         if let Some(v) = &u.status {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET status = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
         if let Some(v) = &u.detail {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET detail = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
         if let Some(v) = &u.result {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET result = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
         if let Some(v) = &u.started_at {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET started_at = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
         if let Some(v) = &u.finished_at {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET finished_at = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
         if let Some(v) = &u.operation_id {
-            conn.execute(
+            tx.execute(
                 "UPDATE workflow_run_steps SET operation_id = ?1 WHERE run_id = ?2 AND step_id = ?3",
                 params![v, run_id, step_id],
             )
             .map_err(AppError::from)?;
         }
+        Ok(())
+    })
+}
+
+/// 副作用前落库（关键路径，单事务）：步骤 running + operation_id + 运行步骤索引。
+/// 事务失败返回 Err，调用方**不得执行该步骤副作用**——没有 running 状态 /
+/// operation_id / 步骤索引的副作用不可审计，也可能被重复执行。
+pub fn mark_step_started(
+    db: &Db,
+    run_id: &str,
+    step_id: &str,
+    operation_id: &str,
+    step_index: i64,
+    started_at: &str,
+) -> AppResult<()> {
+    db.with_transaction(|tx| {
+        let n = tx
+            .execute(
+                "UPDATE workflow_run_steps SET status = 'running', started_at = ?1, operation_id = ?2 \
+                 WHERE run_id = ?3 AND step_id = ?4",
+                params![started_at, operation_id, run_id, step_id],
+            )
+            .map_err(AppError::from)?;
+        if n == 0 {
+            return Err(AppError::NotFound(format!(
+                "运行回执行不存在: run {run_id} step {step_id}"
+            )));
+        }
+        tx.execute(
+            "UPDATE workflow_runs SET current_step_index = ?1 WHERE id = ?2",
+            params![step_index, run_id],
+        )
+        .map_err(AppError::from)?;
         Ok(())
     })
 }

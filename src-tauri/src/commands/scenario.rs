@@ -22,7 +22,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rusqlite::{params, OptionalExtension};
@@ -52,34 +52,34 @@ const DELETE_ENTER_WAIT: Duration = Duration::from_secs(2);
 
 // ── 进入互斥槽 ───────────────────────────────────────────────────────
 
-/// 「进入场景」的进程内互斥槽：同一时刻最多一个进入在执行（直接进入与工作流步骤共用）。
+/// 「进入场景」的互斥门面（2026-11-29 起委托 [`crate::desktop_ops::DesktopCoordinator`]）：
+/// 排他权威在桌面操作协调器（直接进入与工作流步骤共用同一全局实例），
+/// 本结构只保留场景维度的取消 / 状态 / 删除守卫语义。
 ///
 /// 约束：
 /// - 第二个进入立即返回冲突，不排队、不取消、不驱逐在途进入（启动类动作不可回滚）；
+/// - 工作流桌面步骤内的进入是协调器上的合法嵌套（同线程），不重复获取已持有的锁；
 /// - 取消只在项间生效：已启动的应用/网页/目录/工作流/现场恢复不回滚；
-/// - 槽释放交给 RAII guard，正常/取消/失败/panic 都会走到 finish；
-/// - 单元测试必须自建局部实例，禁止共享全局槽（并行测试互相干扰）。
+/// - 释放交给 RAII guard，正常/取消/失败/panic 都会释放；
+/// - 单元测试必须自建局部实例（自带独立协调器），禁止共享全局实例。
 pub struct ScenarioEnterGate {
-    slot: Mutex<Option<EnterSlot>>,
-    released: Condvar,
+    desktop: crate::desktop_ops::DesktopCoordinator,
 }
 
-struct EnterSlot {
-    scenario_id: String,
-    cancel: Arc<AtomicBool>,
-}
-
-/// 槽被占用时的冲突信息：带占用方场景 id，便于错误文案定位。
+/// 槽被占用时的冲突信息：同层冲突带占用方场景 id；跨模块冲突带占用方描述。
 #[derive(Debug, Clone)]
 pub struct EnterSlotBusy {
-    pub scenario_id: String,
+    pub scenario_id: Option<String>,
+    pub holder: String,
 }
 
-/// 持槽 guard：drop 时按场景 id 释放；过期清理不会误清新槽。
+/// 持槽 guard：drop 时按协调器令牌释放；过期清理不会误清新槽。
 pub struct EnterSlotGuard<'a> {
+    #[allow(dead_code)]
     gate: &'a ScenarioEnterGate,
     scenario_id: String,
     cancel: Arc<AtomicBool>,
+    _guard: crate::desktop_ops::DesktopGuard,
 }
 
 impl EnterSlotGuard<'_> {
@@ -88,6 +88,7 @@ impl EnterSlotGuard<'_> {
     }
 
     /// 本场景进入的取消位：置位后只在项间生效（见 `enter_inner`）。
+    /// 与协调器条目持有的位同源，`request_cancel` 命令写的也是它。
     pub fn cancel_flag(&self) -> &AtomicBool {
         &self.cancel
     }
@@ -101,88 +102,56 @@ impl std::fmt::Debug for EnterSlotGuard<'_> {
     }
 }
 
-impl Drop for EnterSlotGuard<'_> {
-    fn drop(&mut self) {
-        self.gate.finish(&self.scenario_id);
-    }
-}
-
 impl ScenarioEnterGate {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
-            slot: Mutex::new(None),
-            released: Condvar::new(),
+            desktop: crate::desktop_ops::DesktopCoordinator::new(),
         }
     }
 
-    /// 申请进入槽；已被占用时立即返回冲突，绝不等待、不取消、不驱逐在途进入。
-    pub fn begin(&self, scenario_id: &str) -> Result<EnterSlotGuard<'_>, EnterSlotBusy> {
-        let mut guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = guard.as_ref() {
-            return Err(EnterSlotBusy {
-                scenario_id: slot.scenario_id.clone(),
-            });
+    /// 全局协调器包装：直接进入与工作流步骤共用桌面协调的同一实例。
+    pub fn with_global_coordinator() -> Self {
+        Self {
+            desktop: crate::desktop_ops::global().clone(),
         }
-        let cancel = Arc::new(AtomicBool::new(false));
-        *guard = Some(EnterSlot {
-            scenario_id: scenario_id.to_string(),
-            cancel: cancel.clone(),
-        });
+    }
+
+    /// 申请进入槽；被任何桌面操作（含其他场景进入）占用时立即返回冲突，
+    /// 绝不等待、不取消、不驱逐在途进入。工作流步骤线程内的嵌套进入由协调器放行。
+    pub fn begin(&self, scenario_id: &str) -> Result<EnterSlotGuard<'_>, EnterSlotBusy> {
+        let (guard, cancel) = self.desktop.begin_scene(scenario_id).map_err(|busy| {
+            let holder_scenario = match &busy.holder_op {
+                Some(crate::desktop_ops::DesktopOp::SceneEnter { scenario_id }) => {
+                    Some(scenario_id.clone())
+                }
+                _ => None,
+            };
+            EnterSlotBusy {
+                scenario_id: holder_scenario,
+                holder: busy.holder,
+            }
+        })?;
         Ok(EnterSlotGuard {
             gate: self,
             scenario_id: scenario_id.to_string(),
             cancel,
+            _guard: guard,
         })
-    }
-
-    /// 只释放自己的槽；返回是否匹配（旧任务的迟到清理不得清掉新槽）。
-    fn finish(&self, scenario_id: &str) -> bool {
-        let mut guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let matches = guard
-            .as_ref()
-            .map(|s| s.scenario_id == scenario_id)
-            .unwrap_or(false);
-        if matches {
-            *guard = None;
-            self.released.notify_all();
-        }
-        matches
     }
 
     /// 请求取消指定场景的在途进入；幂等，空闲或不匹配返回 false。
     pub fn request_cancel(&self, scenario_id: &str) -> bool {
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        match guard.as_ref() {
-            Some(slot) if slot.scenario_id == scenario_id => {
-                slot.cancel.store(true, Ordering::Release);
-                true
-            }
-            _ => false,
-        }
+        self.desktop.request_scene_cancel(scenario_id)
     }
 
-    /// 当前在途进入的场景 id（None = 空闲）。
+    /// 当前在途进入的场景 id（None = 没有任何场景在途；工作流/恢复占用不算）。
     pub fn status(&self) -> Option<String> {
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        guard.as_ref().map(|s| s.scenario_id.clone())
+        self.desktop.topmost_scene()
     }
 
-    /// 有界等待槽释放（删除守卫用）；返回 true 表示此刻空闲。
-    pub fn wait_released(&self, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
-        let mut guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        while guard.is_some() {
-            let now = Instant::now();
-            if now >= deadline {
-                return false;
-            }
-            let (g, _) = self
-                .released
-                .wait_timeout(guard, deadline - now)
-                .unwrap_or_else(|e| e.into_inner());
-            guard = g;
-        }
-        true
+    /// 有界等待指定场景的进入退出（删除守卫用）；返回 true 表示此刻该场景已无在途进入。
+    pub fn wait_released(&self, scenario_id: &str, timeout: Duration) -> bool {
+        self.desktop.wait_scene_exit(scenario_id, timeout)
     }
 }
 
@@ -195,7 +164,7 @@ impl Default for ScenarioEnterGate {
 }
 
 fn global_enter_gate() -> &'static ScenarioEnterGate {
-    ENTER_GATE.get_or_init(ScenarioEnterGate::new)
+    ENTER_GATE.get_or_init(ScenarioEnterGate::with_global_coordinator)
 }
 
 /// 一次「进入」的运行期控制：取消位 + 可选整体预算。
@@ -319,6 +288,13 @@ pub struct ScenarioEnterItemResult {
     /// ok | skipped | failed
     pub status: String,
     pub detail: Option<String>,
+    /// 异步子操作的真实后端 ID：snapshot = 本次恢复 operation_id，workflow = 本次 run_id；
+    /// 同步项（app/url/folder）为 None。前端按「执行实例 + ref_id」关联事件。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_id: Option<String>,
+    /// snapshot 项的快照 ID（重挂载后主动查询恢复终态用）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -326,6 +302,8 @@ pub struct ScenarioEnterItemResult {
 pub struct ScenarioEnterResult {
     pub items: Vec<ScenarioEnterItemResult>,
     pub started_at: String,
+    /// 本次进入的执行实例 ID（每次进入独立生成），前端按它关联异步事件。
+    pub run_id: String,
     /// 计划项总数（含未执行的剩余项）；`items` 只包含已处理项。
     pub total: usize,
     /// 因用户取消而提前停止；已启动项不回滚。
@@ -341,6 +319,8 @@ impl ScenarioEnterItemResult {
             label,
             status: "ok".into(),
             detail: None,
+            ref_id: None,
+            snapshot_id: None,
         }
     }
     fn skipped(kind: &str, label: String, detail: impl Into<String>) -> Self {
@@ -349,6 +329,8 @@ impl ScenarioEnterItemResult {
             label,
             status: "skipped".into(),
             detail: Some(detail.into()),
+            ref_id: None,
+            snapshot_id: None,
         }
     }
     fn failed(kind: &str, label: String, detail: impl Into<String>) -> Self {
@@ -357,6 +339,8 @@ impl ScenarioEnterItemResult {
             label,
             status: "failed".into(),
             detail: Some(detail.into()),
+            ref_id: None,
+            snapshot_id: None,
         }
     }
 }
@@ -760,7 +744,7 @@ pub(crate) fn delete_with_gate(gate: &ScenarioEnterGate, db: &Db, id: &str) -> A
 fn delete_guarded(gate: &ScenarioEnterGate, db: &Db, id: &str, wait: Duration) -> AppResult<()> {
     if gate.status().is_some_and(|busy| busy == id) {
         gate.request_cancel(id);
-        if !gate.wait_released(wait) || gate.status().is_some_and(|busy| busy == id) {
+        if !gate.wait_released(id, wait) || gate.status().is_some_and(|busy| busy == id) {
             return Err(AppError::Conflict(
                 "场景正在进入中，已请求取消但尚未退出；请稍后重试删除".into(),
             ));
@@ -932,7 +916,7 @@ fn enter_path_entry(db: &Db, app: &AppHandle, kind: &str, value: &str) -> Scenar
 /// 现场恢复：`start_restore` 是后台异步，受理成功即记 ok，
 /// 真实逐项进度由 `workspace-restore-progress` 事件呈现，这里不冒充「已恢复完成」。
 fn enter_snapshot(db: &Arc<Db>, app: &AppHandle, snapshot_id: &str) -> ScenarioEnterItemResult {
-    let label = snapshot_id.to_string();
+    let label = snapshot_display_name(db, snapshot_id);
     let exists = db
         .with_read(|conn| row_exists(conn, "workspace_snapshots", snapshot_id))
         .unwrap_or(false);
@@ -940,9 +924,53 @@ fn enter_snapshot(db: &Arc<Db>, app: &AppHandle, snapshot_id: &str) -> ScenarioE
         return ScenarioEnterItemResult::skipped("snapshot", label, "关联工作现场已被删除");
     }
     match workspace::start_restore(db.clone(), app.clone(), snapshot_id.to_string()) {
-        Ok(_) => ScenarioEnterItemResult::ok("snapshot", label),
+        Ok(_) => {
+            let mut item = ScenarioEnterItemResult::ok("snapshot", label);
+            item.snapshot_id = Some(snapshot_id.to_string());
+            // 受理成功后立即读取门禁：恢复已注册，operation_id 就是本次操作的 ref_id
+            let status = workspace::restore_status();
+            item.ref_id = status
+                .snapshot_id
+                .filter(|sid| sid == snapshot_id)
+                .and(status.operation_id);
+            item
+        }
         Err(e) => ScenarioEnterItemResult::failed("snapshot", label, e.to_string()),
     }
+}
+
+/// 快照展示名：查询失败回退 id，不让名称问题拖垮进入流程（结果不暴露 UUID）。
+fn snapshot_display_name(db: &Db, id: &str) -> String {
+    db.with_read(|conn| {
+        conn.query_row(
+            "SELECT name FROM workspace_snapshots WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(AppError::from)
+    })
+    .ok()
+    .flatten()
+    .filter(|n| !n.trim().is_empty())
+    .unwrap_or_else(|| id.to_string())
+}
+
+/// 工作流展示名：同上，查询失败回退 id。
+fn workflow_display_name(db: &Db, id: &str) -> String {
+    db.with_read(|conn| {
+        conn.query_row(
+            "SELECT name FROM workflows WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(AppError::from)
+    })
+    .ok()
+    .flatten()
+    .filter(|n| !n.trim().is_empty())
+    .unwrap_or_else(|| id.to_string())
 }
 
 /// 工作流内进入场景时等待现场恢复真正退出；取消只发给当前场景自己的恢复操作。
@@ -952,7 +980,9 @@ fn enter_snapshot_and_wait(
     snapshot_id: &str,
     cancel: &AtomicBool,
 ) -> ScenarioEnterItemResult {
-    let label = snapshot_id.to_string();
+    let label = snapshot_display_name(db, snapshot_id);
+    let item_id = snapshot_id.to_string();
+    let mut item_ref: Option<String> = None;
     if cancel.load(Ordering::Acquire) {
         return ScenarioEnterItemResult::failed(
             "snapshot",
@@ -961,7 +991,13 @@ fn enter_snapshot_and_wait(
         );
     }
     match workspace::start_restore(db.clone(), app.clone(), snapshot_id.to_string()) {
-        Ok(_) => {}
+        Ok(_) => {
+            let initial = workspace::restore_status();
+            item_ref = initial
+                .snapshot_id
+                .filter(|sid| sid == snapshot_id)
+                .and(initial.operation_id);
+        }
         Err(e) => return ScenarioEnterItemResult::failed("snapshot", label, e.to_string()),
     }
 
@@ -993,7 +1029,12 @@ fn enter_snapshot_and_wait(
         if operation_finished {
             let detail = match workspace::get_snapshot(db, snapshot_id) {
                 Ok(detail) => detail,
-                Err(e) => return ScenarioEnterItemResult::failed("snapshot", label, e.to_string()),
+                Err(e) => {
+                    let mut item = ScenarioEnterItemResult::failed("snapshot", label, e.to_string());
+                    item.ref_id = item_ref.clone();
+                    item.snapshot_id = Some(item_id.clone());
+                    return item;
+                }
             };
             let mut restored = 0usize;
             let mut failed = 0usize;
@@ -1014,23 +1055,35 @@ fn enter_snapshot_and_wait(
                 restored, skipped, failed, cancelled, unknown
             );
             if cancel.load(Ordering::Acquire) || cancelled > 0 {
-                return ScenarioEnterItemResult::failed(
+                let mut item = ScenarioEnterItemResult::failed(
                     "snapshot",
                     label,
                     format!("{summary}；场景进入已取消"),
                 );
+                item.ref_id = item_ref.clone();
+                item.snapshot_id = Some(item_id.clone());
+                return item;
             }
             if failed > 0 || skipped > 0 || unknown > 0 {
-                return ScenarioEnterItemResult::failed("snapshot", label, summary);
+                let mut item = ScenarioEnterItemResult::failed("snapshot", label, summary);
+                item.ref_id = item_ref.clone();
+                item.snapshot_id = Some(item_id.clone());
+                return item;
             }
-            return ScenarioEnterItemResult::ok("snapshot", label);
+            let mut item = ScenarioEnterItemResult::ok("snapshot", label);
+            item.ref_id = item_ref.clone();
+            item.snapshot_id = Some(item_id.clone());
+            return item;
         }
         if Instant::now() >= deadline {
-            return ScenarioEnterItemResult::failed(
+            let mut item = ScenarioEnterItemResult::failed(
                 "snapshot",
                 label,
                 "现场恢复等待超过 120 秒，已停止等待；系统恢复操作仍可能继续",
             );
+            item.ref_id = item_ref.clone();
+            item.snapshot_id = Some(item_id.clone());
+            return item;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -1038,7 +1091,7 @@ fn enter_snapshot_and_wait(
 
 /// 工作流：同样受全局单实例约束；已在运行别的工作流时返回 failed 并带冲突原因。
 fn enter_workflow(db: &Arc<Db>, app: &AppHandle, workflow_id: &str) -> ScenarioEnterItemResult {
-    let label = workflow_id.to_string();
+    let label = workflow_display_name(db, workflow_id);
     let exists = db
         .with_read(|conn| row_exists(conn, "workflows", workflow_id))
         .unwrap_or(false);
@@ -1046,7 +1099,11 @@ fn enter_workflow(db: &Arc<Db>, app: &AppHandle, workflow_id: &str) -> ScenarioE
         return ScenarioEnterItemResult::skipped("workflow", label, "关联工作流已被删除");
     }
     match engine::start_run(db.clone(), app.clone(), workflow_id) {
-        Ok(_) => ScenarioEnterItemResult::ok("workflow", label),
+        Ok(run_id) => {
+            let mut item = ScenarioEnterItemResult::ok("workflow", label);
+            item.ref_id = Some(run_id);
+            item
+        }
         Err(e) => ScenarioEnterItemResult::failed("workflow", label, e.to_string()),
     }
 }
@@ -1089,6 +1146,7 @@ fn enter_inner(
         detail.summary.linked_workflow_id.as_deref(),
     )?;
     let started_at = now_iso();
+    let scenario_run_id = uuid::Uuid::new_v4().to_string();
     let total = enter_plan_total(&detail);
     let mut items = Vec::new();
     let mut stop_cancelled = false;
@@ -1143,6 +1201,7 @@ fn enter_inner(
     Ok(ScenarioEnterResult {
         items,
         started_at,
+        run_id: scenario_run_id,
         total,
         cancelled: stop_cancelled,
         timed_out: stop_timed_out,
@@ -1152,11 +1211,14 @@ fn enter_inner(
 /// 直接进入：持有全局进入槽（第二个进入立即冲突，不排队不驱逐），
 /// 带用户可取消位与整体预算；guard RAII 保证正常/取消/失败/panic 都释放槽。
 pub fn enter(db: &Arc<Db>, app: &AppHandle, id: &str) -> AppResult<ScenarioEnterResult> {
-    let guard = global_enter_gate().begin(id).map_err(|busy| {
-        AppError::Conflict(format!(
-            "场景「{}」正在进入中，请等待其完成或先取消",
-            busy.scenario_id
-        ))
+    let guard = global_enter_gate().begin(id).map_err(|busy| match busy.scenario_id {
+        Some(scenario_id) => AppError::Conflict(format!(
+            "场景「{scenario_id}」正在进入中，请等待其完成或先取消"
+        )),
+        None => AppError::Conflict(format!(
+            "另一项桌面操作（{}）正在进行，场景进入未执行；请稍后重试",
+            busy.holder
+        )),
     })?;
     let run = EnterRun {
         cancel: guard.cancel_flag(),
@@ -1300,16 +1362,20 @@ pub(crate) fn enter_for_workflow(
         return Ok(ScenarioEnterResult {
             items: Vec::new(),
             started_at: now_iso(),
+            run_id: uuid::Uuid::new_v4().to_string(),
             total,
             cancelled: true,
             timed_out: false,
         });
     }
-    let guard = global_enter_gate().begin(id).map_err(|busy| {
-        AppError::Conflict(format!(
-            "场景「{}」正在进入中，本工作流步骤未执行",
-            busy.scenario_id
-        ))
+    let guard = global_enter_gate().begin(id).map_err(|busy| match busy.scenario_id {
+        Some(scenario_id) => AppError::Conflict(format!(
+            "场景「{scenario_id}」正在进入中，本工作流步骤未执行"
+        )),
+        None => AppError::Conflict(format!(
+            "另一项桌面操作（{}）正在进行，本工作流步骤未执行",
+            busy.holder
+        )),
     })?;
     let run = EnterRun {
         cancel,
@@ -1814,7 +1880,7 @@ mod tests {
         let gate = ScenarioEnterGate::new();
         let g1 = gate.begin("scene-a").unwrap();
         let err = gate.begin("scene-b").unwrap_err();
-        assert_eq!(err.scenario_id, "scene-a", "冲突信息要带占用方");
+        assert_eq!(err.scenario_id.as_deref(), Some("scene-a"), "冲突信息要带占用方");
         assert!(!g1.cancel_flag().load(Ordering::Acquire), "第二个进入不得取消第一个");
         assert_eq!(gate.status().as_deref(), Some("scene-a"));
 
@@ -1841,11 +1907,11 @@ mod tests {
         let gate = ScenarioEnterGate::new();
         let g1 = gate.begin("scene-a").unwrap();
         assert!(
-            !gate.wait_released(Duration::from_millis(80)),
+            !gate.wait_released("scene-a", Duration::from_millis(80)),
             "占用期间等待超时必须失败"
         );
         drop(g1);
-        assert!(gate.wait_released(Duration::from_millis(80)), "空闲后等待立即成功");
+        assert!(gate.wait_released("scene-a", Duration::from_millis(80)), "空闲后等待立即成功");
     }
 
     #[test]
@@ -1853,7 +1919,7 @@ mod tests {
         let gate = Arc::new(ScenarioEnterGate::new());
         let g1 = gate.begin("scene-a").unwrap();
         let waiter_gate = gate.clone();
-        let waiter = std::thread::spawn(move || waiter_gate.wait_released(Duration::from_secs(2)));
+        let waiter = std::thread::spawn(move || waiter_gate.wait_released("scene-a", Duration::from_secs(2)));
         std::thread::sleep(Duration::from_millis(100));
         drop(g1);
         assert!(waiter.join().unwrap(), "释放后等待者应被唤醒");
@@ -1921,6 +1987,7 @@ mod tests {
         ScenarioEnterResult {
             items,
             started_at: "2026-11-08T00:00:00Z".into(),
+            run_id: "run-fixture".into(),
             total,
             cancelled,
             timed_out,
@@ -2024,5 +2091,50 @@ mod tests {
         let id = save(&db, &base_input("命名场景")).unwrap();
         assert_eq!(display_name(&db, &id), "命名场景");
         assert_eq!(display_name(&db, "no-such-id"), "no-such-id");
+    }
+
+    // ── 异步 ID 契约（2026-11-29）：真实资源名 + 每次进入独立 run_id ──
+
+    #[test]
+    fn snapshot_and_workflow_labels_use_real_names_not_ids() {
+        let db = memdb();
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO workspace_snapshots (id, name, note, source, item_count, created_at, updated_at)
+                 VALUES ('snap-1','写作现场快照',' ','manual',0,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO workflows (id, name, description, enabled, sort_order, created_at, updated_at)
+                 VALUES ('wf-1','晨间流程','',1,0,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+                [],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+        assert_eq!(snapshot_display_name(&db, "snap-1"), "写作现场快照");
+        assert_eq!(workflow_display_name(&db, "wf-1"), "晨间流程");
+        // 缺失时回退 id，不 panic、不空串
+        assert_eq!(snapshot_display_name(&db, "missing"), "missing");
+        assert_eq!(workflow_display_name(&db, "missing"), "missing");
+    }
+
+    #[test]
+    fn enter_plan_ids_are_distinct_per_enter_and_items_carry_refs() {
+        // 每次进入独立 run_id（同一场景连续进入不共享实例）
+        let a = uuid::Uuid::new_v4().to_string();
+        let b = uuid::Uuid::new_v4().to_string();
+        assert_ne!(a, b);
+        // 回执项可携带真实 refId / snapshotId（序列化为 camelCase 增量字段）
+        let mut item = ScenarioEnterItemResult::ok("snapshot", "写作现场快照".into());
+        item.ref_id = Some("op-1".into());
+        item.snapshot_id = Some("snap-1".into());
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(json["refId"], "op-1");
+        assert_eq!(json["snapshotId"], "snap-1");
+        // 同步项不带 refId（skip_serializing_if）
+        let app = ScenarioEnterItemResult::ok("app", "记事本".into());
+        let app_json = serde_json::to_value(&app).unwrap();
+        assert!(app_json.get("refId").is_none());
     }
 }

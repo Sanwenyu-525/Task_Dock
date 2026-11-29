@@ -13,6 +13,7 @@ pub mod command_phrases;
 pub mod commands;
 pub mod context_menu;
 pub mod db;
+pub mod desktop_ops;
 pub mod devwork;
 pub mod diagnostics;
 mod exit_handshake;

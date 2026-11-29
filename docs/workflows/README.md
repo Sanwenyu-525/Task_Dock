@@ -58,7 +58,7 @@ workflow_run_steps   回执：status(六态) / detail / result(JSON 摘要) / st
 
 ## 3. 桌面操作协调（DesktopOperationCoordinator，2026-11-29 起）
 
-会抢夺桌面焦点的操作共用**一个进程内互斥权威** `src-tauri/src/desktop_ops.rs`（单一 `Mutex<Option<SlotState>>` + Condvar），
+会抢夺桌面焦点的操作共用**一个进程内互斥权威** `src-tauri/src/desktop_ops.rs`（`Mutex<Vec<Entry>>` 嵌套条目栈 + Condvar），
 取代此前「工作流引擎轮询恢复状态、场景槽与恢复槽各自为政」的分散协调。
 
 ### 3.1 参与者与不参与者
@@ -85,7 +85,7 @@ workflow_run_steps   回执：status(六态) / detail / result(JSON 摘要) / st
 
 | 冲突 | 策略 |
 |---|---|
-| 工作流桌面步骤遇到槽被占（场景进入 / 恢复 / 其他工作流步骤） | **有界等待**：轮询申请，上限 30s（`DESKTOP_FREE_TIMEOUT`），随时可被取消位打断；超时该步骤失败并如实说明，不抢焦点 |
+| 工作流桌面步骤遇到槽被占（场景进入 / 恢复 / 其他工作流步骤） | **有界等待**：轮询申请，上限 30s（`STEP_WAIT_TIMEOUT`），随时可被取消位打断；超时该步骤失败并如实说明，不抢焦点 |
 | 直接进入场景遇到槽被占 | **立即拒绝**（可重试 Conflict），不排队、不取消、不驱逐在途进入 |
 | 新恢复遇到旧恢复在途 | **替换**：转发取消给旧恢复并等待其退出（≤5s），超时 Conflict |
 | 新恢复遇到场景进入 / 工作流步骤在途 | **立即拒绝**（恢复不抢占其他桌面操作） |
@@ -143,7 +143,8 @@ running/paused ──应用异常退出──▶ interrupted（启动恢复标�
    在**同一事务**内完成；事务失败 → **不执行该步骤副作用**，按失败处理并记录诊断日志，
    尽力把步骤标 failed（二次写库失败只记日志，步骤保持 running，由 `recover_stale_runs`
    在下次启动标记「结果未知」）。
-2. **步骤回执可靠写入**：写失败自动重试一次；两次失败 → 该步骤**不得标记 succeeded**，
+2. **步骤回执可靠写入**：回执多字段在**单事务**内写入（故障整体回滚，不产生半写回执）；
+   写失败自动重试一次；两次失败 → 该步骤**不得标记 succeeded**，
    转为 failed 处理（应用 `on_error` 策略）并把写入失败原因写入运行 `error` 与诊断日志，
    绝不静默丢回执、不把未知结果标成功。
 3. **进度冗余字段**（completed_steps 等）为尽力写入：失败记诊断日志，不阻断执行。
@@ -218,7 +219,8 @@ running/paused ──应用异常退出──▶ interrupted（启动恢复标�
 
 1. 常驻订阅已保证运行中实例的进度不丢；
 2. 对仍处 accepted/running 的异步项**主动查询终态**：workflow 项用 `workflowRunDetail(refId)`、
-   snapshot 项用 `workspaceRestoreStatus()` / 快照详情核对，查询结果按同一关联规则落地；
+   snapshot 项用快照详情 `workspaceGet(snapshotId)` 的 `last_result` 汇总（无恢复记录则保持 accepted），
+   查询结果按同一关联规则落地；
 3. 已是终态的记录不被旧事件重复改写（终态守卫沿用 `applyWorkflowProgress` 口径）。
 
 ## 8. UI 规范

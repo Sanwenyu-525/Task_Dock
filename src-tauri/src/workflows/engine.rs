@@ -14,8 +14,8 @@
 //! 并发与互斥：
 //! - 进程内全局单槽 [`ACTIVE`]：同一时刻最多一个工作流运行（v1 约束）；
 //!   释放只认自己的 run_id（借鉴 workspace::gate 的防错清理语义）；
-//! - 会抢焦点的步骤执行前等待工作现场恢复退出（轮询 `restore_status`，
-//!   有界 30s，超时则该步骤失败并如实说明，绝不与恢复争夺焦点）；
+//! - 会抢焦点的步骤执行前经 [`crate::desktop_ops`] 统一协调器有界等待（可取消，
+//!   上限 30s），超时则该步骤失败并如实说明，绝不与场景进入 / 现场恢复争夺焦点；
 //! - 锁（`ACTIVE` 的 Mutex）内只做内存读写，绝不在锁内执行步骤 / IO。
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,16 +28,13 @@ use tauri::{AppHandle, Emitter};
 
 use crate::agents::now_iso;
 use crate::db::Db;
+use crate::desktop_ops::{self, DesktopCoordinator, StepWait, STEP_WAIT_TIMEOUT};
 use crate::error::{AppError, AppResult};
 use crate::workspace;
 
 use super::store::{self, RunProgress, RunStepUpdate};
 use super::{StepType, ValidatedStep, WorkflowStepRow};
 
-/// 单步执行前等待工作现场恢复退出的上限。
-const DESKTOP_FREE_TIMEOUT: Duration = Duration::from_secs(30);
-/// 桌面互斥轮询间隔。
-const DESKTOP_FREE_POLL: Duration = Duration::from_millis(150);
 /// 现场恢复步骤等待恢复完成的上限（超时后如实报告，不强制终止系统操作）。
 const RESTORE_WAIT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -265,8 +262,10 @@ pub fn start_run(db: Arc<Db>, app: AppHandle, workflow_id: &str) -> AppResult<St
     let sink: Box<dyn RunEventSink> = Box::new(AppEventSink { app: app.clone() });
     let executor: Box<dyn StepExecutor> = Box::new(LiveExecutor { app, db });
     let run_id2 = run_id.clone();
+    let desktop = desktop_ops::global().clone();
+    let desktop_wait = STEP_WAIT_TIMEOUT;
     tauri::async_runtime::spawn_blocking(move || {
-        run_engine(db2, sink, executor, run_id2, wf_id, steps, control);
+        run_engine(&desktop, desktop_wait, db2, sink, executor, run_id2, wf_id, steps, control);
     });
     Ok(run_id)
 }
@@ -331,34 +330,6 @@ fn emit_progress(db: &Db, sink: &dyn RunEventSink, run_id: &str) {
     }
 }
 
-enum DesktopWait {
-    Free,
-    Cancelled,
-    Busy,
-}
-
-/// 等待桌面互斥：工作现场恢复运行时不抢焦点（轮询，有界，可取消）。
-/// `is_desktop_busy` 注入以便测试；生产传入 `|| workspace::restore_status().running`。
-fn wait_desktop_free(
-    cancel: &AtomicBool,
-    timeout: Duration,
-    is_desktop_busy: impl Fn() -> bool,
-) -> DesktopWait {
-    let deadline = Instant::now() + timeout;
-    loop {
-        if cancel.load(Ordering::Acquire) {
-            return DesktopWait::Cancelled;
-        }
-        if !is_desktop_busy() {
-            return DesktopWait::Free;
-        }
-        if Instant::now() >= deadline {
-            return DesktopWait::Busy;
-        }
-        std::thread::sleep(DESKTOP_FREE_POLL);
-    }
-}
-
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(s) = payload.downcast_ref::<&str>() {
         s.to_string()
@@ -369,8 +340,47 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
-/// 引擎主循环。独立函数（不依赖 AppHandle），测试可用假执行器 / 假事件出口驱动。
+/// 非关键路径写库失败：记录诊断日志，不打断运行（进度冗余 / 尽力而为的收尾标记）。
+fn log_write<T>(r: AppResult<T>, what: &str, run_id: &str) {
+    if let Err(e) = r {
+        tracing::warn!(run_id = %run_id, "{what}失败（非关键路径）: {e}");
+    }
+}
+
+/// 步骤回执可靠写入：失败自动重试一次；两次失败返回 Err（调用方不得把该步骤标成功）。
+fn persist_step_receipt(
+    db: &Db,
+    run_id: &str,
+    step_id: &str,
+    update: &RunStepUpdate,
+) -> AppResult<()> {
+    if let Err(first) = store::update_run_step(db, run_id, step_id, update) {
+        if let Err(second) = store::update_run_step(db, run_id, step_id, update) {
+            tracing::error!(run_id = %run_id, step_id = %step_id,
+                "步骤回执写入失败两次（首错: {first}）: {second}");
+            return Err(second);
+        }
+    }
+    Ok(())
+}
+
+/// 运行收尾可靠写入：失败自动重试一次；仍失败记录诊断，运行头保持 running，
+/// 由下次启动 `recover_stale_runs` 收敛为 interrupted，绝不把失败伪装成完成。
+fn finish_run_reliably(db: &Db, run_id: &str, status: &str, error: Option<&str>) {
+    if let Err(first) = store::finish_run(db, run_id, status, error) {
+        tracing::warn!(run_id = %run_id, status = %status, "运行终态写入失败，重试一次: {first}");
+        if let Err(second) = store::finish_run(db, run_id, status, error) {
+            tracing::error!(run_id = %run_id, status = %status,
+                "运行终态写入失败两次，运行头保持 running 待启动恢复收敛: {second}");
+        }
+    }
+}
+
+/// 引擎主循环。独立函数（不依赖 AppHandle），测试可用假执行器 / 假事件出口 /
+/// 局部桌面协调器驱动。`desktop` 是本运行的桌面操作协调入口（生产传全局实例）。
 pub(crate) fn run_engine(
+    desktop: &DesktopCoordinator,
+    desktop_wait: Duration,
     db: Arc<Db>,
     sink: Box<dyn RunEventSink>,
     executor: Box<dyn StepExecutor>,
@@ -386,32 +396,42 @@ pub(crate) fn run_engine(
 
     let mut completed: i64 = 0;
     let mut outcome: Option<(&str, Option<String>)> = None;
+    /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    let mut persist_notes: Vec<String> = Vec::new();
 
     'outer: for (idx, step) in steps.iter().enumerate() {
         // ── 暂停边界：当前步骤完成后不再推进 ──
         if control.is_paused() && !control.is_cancelled() {
-            let _ = store::update_run(
-                &db,
+            log_write(
+                store::update_run(
+                    &db,
+                    &run_id,
+                    &RunProgress {
+                        status: Some("paused".into()),
+                        current_step_index: Some(idx as i64),
+                        completed_steps: Some(completed),
+                        error: None,
+                    },
+                ),
+                "暂停状态写入",
                 &run_id,
-                &RunProgress {
-                    status: Some("paused".into()),
-                    current_step_index: Some(idx as i64),
-                    completed_steps: Some(completed),
-                    error: None,
-                },
             );
             emit_progress(&db, sink.as_ref(), &run_id);
             control.wait_while_paused();
             if !control.is_cancelled() {
-                let _ = store::update_run(
-                    &db,
+                log_write(
+                    store::update_run(
+                        &db,
+                        &run_id,
+                        &RunProgress {
+                            status: Some("running".into()),
+                            current_step_index: None,
+                            completed_steps: None,
+                            error: None,
+                        },
+                    ),
+                    "恢复状态写入",
                     &run_id,
-                    &RunProgress {
-                        status: Some("running".into()),
-                        current_step_index: None,
-                        completed_steps: None,
-                        error: None,
-                    },
                 );
                 emit_progress(&db, sink.as_ref(), &run_id);
             }
@@ -419,7 +439,7 @@ pub(crate) fn run_engine(
 
         // ── 取消边界：本步与后续全部 cancelled ──
         if control.is_cancelled() {
-            let _ = store::cancel_pending_steps(&db, &run_id);
+            log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
             outcome = Some(("cancelled", Some("用户取消".into())));
             break 'outer;
         }
@@ -427,117 +447,175 @@ pub(crate) fn run_engine(
         // ── 停用步骤：记 skipped，不计入执行 ──
         if !step.enabled {
             completed += 1;
-            let _ = store::update_run_step(
-                &db,
+            log_write(
+                persist_step_receipt(
+                    &db,
+                    &run_id,
+                    &step.id,
+                    &RunStepUpdate {
+                        status: Some("skipped".into()),
+                        detail: Some("步骤已停用".into()),
+                        result: None,
+                        started_at: None,
+                        finished_at: Some(now_iso()),
+                        operation_id: None,
+                    },
+                ),
+                "停用步骤回执写入",
                 &run_id,
-                &step.id,
-                &RunStepUpdate {
-                    status: Some("skipped".into()),
-                    detail: Some("步骤已停用".into()),
-                    result: None,
-                    started_at: None,
-                    finished_at: Some(now_iso()),
-                    operation_id: None,
-                },
             );
-            let _ = store::update_run(
-                &db,
+            log_write(
+                store::update_run(
+                    &db,
+                    &run_id,
+                    &RunProgress {
+                        status: None,
+                        current_step_index: Some(idx as i64),
+                        completed_steps: Some(completed),
+                        error: None,
+                    },
+                ),
+                "进度写入",
                 &run_id,
-                &RunProgress {
-                    status: None,
-                    current_step_index: Some(idx as i64),
-                    completed_steps: Some(completed),
-                    error: None,
-                },
             );
             emit_progress(&db, sink.as_ref(), &run_id);
             continue;
         }
 
-        // ── 标记 running + 持久化操作 ID（副作用前落库）──
+        // ── 标记 running + 持久化操作 ID（副作用前落库，单事务）──
+        // 落库失败不得执行副作用：没有 running 状态 / operation_id / 步骤索引的
+        // 副作用不可审计，也可能被重复执行。
         let operation_id = uuid::Uuid::new_v4().to_string();
-        let _ = store::update_run_step(
+        if let Err(e) = store::mark_step_started(
             &db,
             &run_id,
             &step.id,
-            &RunStepUpdate {
-                status: Some("running".into()),
-                detail: None,
-                result: None,
-                started_at: Some(now_iso()),
-                finished_at: None,
-                operation_id: Some(operation_id.clone()),
-            },
-        );
-        let _ = store::update_run(
-            &db,
-            &run_id,
-            &RunProgress {
-                status: None,
-                current_step_index: Some(idx as i64),
-                completed_steps: None,
-                error: None,
-            },
-        );
+            &operation_id,
+            idx as i64,
+            &now_iso(),
+        ) {
+            let reason = format!("步骤状态落库失败，为避免无审计的副作用已跳过执行: {e}");
+            tracing::error!(run_id = %run_id, step_id = %step.id, "{}", reason);
+            completed += 1;
+            log_write(
+                persist_step_receipt(
+                    &db,
+                    &run_id,
+                    &step.id,
+                    &RunStepUpdate {
+                        status: Some("failed".into()),
+                        detail: Some(reason.clone()),
+                        result: None,
+                        started_at: None,
+                        finished_at: Some(now_iso()),
+                        operation_id: None,
+                    },
+                ),
+                "落库失败步骤标记",
+                &run_id,
+            );
+            persist_notes.push(reason.clone());
+            log_write(
+                store::update_run(
+                    &db,
+                    &run_id,
+                    &RunProgress {
+                        status: None,
+                        current_step_index: None,
+                        completed_steps: Some(completed),
+                        error: None,
+                    },
+                ),
+                "进度写入",
+                &run_id,
+            );
+            emit_progress(&db, sink.as_ref(), &run_id);
+            if store::parse_on_error(&step.on_error) == super::OnError::Stop {
+                log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                outcome = Some(("failed", Some(reason)));
+                break 'outer;
+            }
+            continue;
+        }
         emit_progress(&db, sink.as_ref(), &run_id);
 
-        // ── 桌面互斥：会抢焦点的步骤等待现场恢复退出 ──
+        // ── 桌面互斥：会抢焦点的步骤经统一协调器有界等待（可取消）──
         let desktop_affecting = StepType::parse(&step.step_type)
             .map(|t| t.is_desktop_affecting())
             .unwrap_or(false);
+        let mut _desktop_guard = None;
         if desktop_affecting {
-            match wait_desktop_free(control.cancel_flag(), DESKTOP_FREE_TIMEOUT, || {
-                workspace::restore_status().running
-            }) {
-                DesktopWait::Free => {}
-                DesktopWait::Cancelled => {
-                    let _ = store::update_run_step(
-                        &db,
+            let step_label = StepType::parse(&step.step_type)
+                .map(|t| t.label().to_string())
+                .unwrap_or_else(|| step.step_type.clone());
+            match desktop.begin_step_wait(
+                &run_id,
+                &format!("第{}步·{}", idx + 1, step_label),
+                control.cancel_flag(),
+                desktop_wait,
+            ) {
+                StepWait::Acquired(guard) => _desktop_guard = Some(guard),
+                StepWait::Cancelled => {
+                    log_write(
+                        persist_step_receipt(
+                            &db,
+                            &run_id,
+                            &step.id,
+                            &RunStepUpdate {
+                                status: Some("cancelled".into()),
+                                detail: Some("用户取消".into()),
+                                result: None,
+                                started_at: None,
+                                finished_at: Some(now_iso()),
+                                operation_id: None,
+                            },
+                        ),
+                        "取消步骤回执写入",
                         &run_id,
-                        &step.id,
-                        &RunStepUpdate {
-                            status: Some("cancelled".into()),
-                            detail: Some("用户取消".into()),
-                            result: None,
-                            started_at: None,
-                            finished_at: Some(now_iso()),
-                            operation_id: None,
-                        },
                     );
-                    let _ = store::cancel_pending_steps(&db, &run_id);
+                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
                     outcome = Some(("cancelled", Some("用户取消".into())));
                     break 'outer;
                 }
-                DesktopWait::Busy => {
-                    let reason = "工作现场恢复正在进行，为避免焦点争夺已跳过本步骤；请稍后重新运行"
-                        .to_string();
-                    completed += 1;
-                    let _ = store::update_run_step(
-                        &db,
-                        &run_id,
-                        &step.id,
-                        &RunStepUpdate {
-                            status: Some("failed".into()),
-                            detail: Some(reason.clone()),
-                            result: None,
-                            started_at: None,
-                            finished_at: Some(now_iso()),
-                            operation_id: None,
-                        },
+                StepWait::Busy(holder) => {
+                    let reason = format!(
+                        "另一项桌面操作（{holder}）正在进行，为避免焦点争夺已跳过本步骤；请稍后重新运行"
                     );
-                    let _ = store::update_run(
-                        &db,
+                    completed += 1;
+                    log_write(
+                        persist_step_receipt(
+                            &db,
+                            &run_id,
+                            &step.id,
+                            &RunStepUpdate {
+                                status: Some("failed".into()),
+                                detail: Some(reason.clone()),
+                                result: None,
+                                started_at: None,
+                                finished_at: Some(now_iso()),
+                                operation_id: None,
+                            },
+                        ),
+                        "桌面忙步骤回执写入",
                         &run_id,
-                        &RunProgress {
-                            status: None,
-                            current_step_index: None,
-                            completed_steps: Some(completed),
-                            error: None,
-                        },
+                    );
+                    log_write(
+                        store::update_run(
+                            &db,
+                            &run_id,
+                            &RunProgress {
+                                status: None,
+                                current_step_index: None,
+                                completed_steps: Some(completed),
+                                error: None,
+                            },
+                        ),
+                        "进度写入",
+                        &run_id,
                     );
                     emit_progress(&db, sink.as_ref(), &run_id);
                     if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                        let _ = store::cancel_pending_steps(&db, &run_id);
+                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
                         outcome = Some(("failed", Some(reason)));
                         break 'outer;
                     }
@@ -569,88 +647,98 @@ pub(crate) fn run_engine(
                 // 失败落库但保留 result 供逐项展示；cancelled 终止后续步骤。其余值
                 // （无 outcome 字段）完全走原有成功分支，旧执行器不受影响。
                 let receipt_outcome = value.get("outcome").and_then(|v| v.as_str());
-                match receipt_outcome {
-                    Some("cancelled") => {
-                        let _ = store::update_run_step(
-                            &db,
-                            &run_id,
-                            &step.id,
-                            &RunStepUpdate {
-                                status: Some("cancelled".into()),
-                                detail: Some(summary.clone()),
-                                result: Some(value.to_string()),
-                                started_at: None,
-                                finished_at: Some(now),
-                                operation_id: None,
-                            },
-                        );
-                        let _ = store::cancel_pending_steps(&db, &run_id);
-                        outcome = Some(("cancelled", Some(summary)));
-                        emit_progress(&db, sink.as_ref(), &run_id);
-                        break 'outer;
-                    }
-                    Some("partial") => {
-                        let _ = store::update_run_step(
-                            &db,
-                            &run_id,
-                            &step.id,
-                            &RunStepUpdate {
-                                status: Some("failed".into()),
-                                detail: Some(summary.clone()),
-                                result: Some(value.to_string()),
-                                started_at: None,
-                                finished_at: Some(now),
-                                operation_id: None,
-                            },
-                        );
+                let (step_status, detail, keep_result, run_stop): (
+                    &str,
+                    String,
+                    Option<String>,
+                    Option<(&str, String)>,
+                ) = match receipt_outcome {
+                    Some("cancelled") => (
+                        "cancelled",
+                        summary.clone(),
+                        Some(value.to_string()),
+                        Some(("cancelled", summary.clone())),
+                    ),
+                    Some("partial") => (
+                        "failed",
+                        summary.clone(),
+                        Some(value.to_string()),
                         if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                            let _ = store::cancel_pending_steps(&db, &run_id);
-                            outcome = Some(("failed", Some(summary)));
-                            emit_progress(&db, sink.as_ref(), &run_id);
-                            break 'outer;
-                        }
-                    }
-                    _ => {
-                        let _ = store::update_run_step(
-                            &db,
-                            &run_id,
-                            &step.id,
-                            &RunStepUpdate {
-                                status: Some("succeeded".into()),
-                                detail: Some(summary),
-                                result: Some(value.to_string()),
-                                started_at: None,
-                                finished_at: Some(now),
-                                operation_id: None,
-                            },
-                        );
-                    }
-                }
-            }
-            Ok(Err(reason)) => {
-                completed += 1;
-                let was_cancelled = control.is_cancelled();
-                let _ = store::update_run_step(
+                            Some(("failed", summary.clone()))
+                        } else {
+                            None
+                        },
+                    ),
+                    _ => ("succeeded", summary, Some(value.to_string()), None),
+                };
+                let write = persist_step_receipt(
                     &db,
                     &run_id,
                     &step.id,
                     &RunStepUpdate {
-                        status: Some(if was_cancelled { "cancelled" } else { "failed" }.into()),
-                        detail: Some(reason.clone()),
-                        result: None,
+                        status: Some(step_status.into()),
+                        detail: Some(detail),
+                        result: keep_result,
                         started_at: None,
                         finished_at: Some(now),
                         operation_id: None,
                     },
                 );
+                if let Err(e) = write {
+                    if receipt_outcome == Some("cancelled") {
+                        // 取消意图优先：运行仍取消，但如实备注回执丢失。
+                        persist_notes.push(format!("取消回执写入失败: {e}"));
+                    } else {
+                        // 回执写失败 = 结果未知：不得标成功，按失败收尾（回执丢失
+                        // 使状态不可信，on_error=continue 也不能继续依赖它）。
+                        let reason = format!("步骤回执写入失败，结果未知（已记入诊断日志）: {e}");
+                        tracing::error!(run_id = %run_id, step_id = %step.id, "{}", reason);
+                        persist_notes.push(reason.clone());
+                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                        outcome = Some(("failed", Some(reason)));
+                        emit_progress(&db, sink.as_ref(), &run_id);
+                        break 'outer;
+                    }
+                }
+                if let Some((status, reason)) = run_stop {
+                    if receipt_outcome == Some("cancelled") {
+                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    } else if store::parse_on_error(&step.on_error) == super::OnError::Stop {
+                        log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
+                    }
+                    outcome = Some((status, Some(reason)));
+                    emit_progress(&db, sink.as_ref(), &run_id);
+                    break 'outer;
+                }
+            }
+            Ok(Err(reason)) => {
+                completed += 1;
+                let was_cancelled = control.is_cancelled();
+                log_write(
+                    persist_step_receipt(
+                        &db,
+                        &run_id,
+                        &step.id,
+                        &RunStepUpdate {
+                            status: Some(if was_cancelled { "cancelled" } else { "failed" }.into()),
+                            detail: Some(reason.clone()),
+                            result: None,
+                            started_at: None,
+                            finished_at: Some(now),
+                            operation_id: None,
+                        },
+                    ),
+                    "失败步骤回执写入",
+                    &run_id,
+                );
                 if was_cancelled {
-                    let _ = store::cancel_pending_steps(&db, &run_id);
+                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
                     outcome = Some(("cancelled", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;
                 }
                 if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                    let _ = store::cancel_pending_steps(&db, &run_id);
+                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
                     outcome = Some(("failed", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;
@@ -659,36 +747,44 @@ pub(crate) fn run_engine(
             Err(panic) => {
                 completed += 1;
                 let reason = format!("执行器异常退出: {}", panic_message(panic.as_ref()));
-                let _ = store::update_run_step(
-                    &db,
+                log_write(
+                    persist_step_receipt(
+                        &db,
+                        &run_id,
+                        &step.id,
+                        &RunStepUpdate {
+                            status: Some("failed".into()),
+                            detail: Some(reason.clone()),
+                            result: None,
+                            started_at: None,
+                            finished_at: Some(now),
+                            operation_id: None,
+                        },
+                    ),
+                    "panic 步骤回执写入",
                     &run_id,
-                    &step.id,
-                    &RunStepUpdate {
-                        status: Some("failed".into()),
-                        detail: Some(reason.clone()),
-                        result: None,
-                        started_at: None,
-                        finished_at: Some(now),
-                        operation_id: None,
-                    },
                 );
                 if store::parse_on_error(&step.on_error) == super::OnError::Stop {
-                    let _ = store::cancel_pending_steps(&db, &run_id);
+                    log_write(store::cancel_pending_steps(&db, &run_id), "取消待执行步骤", &run_id);
                     outcome = Some(("failed", Some(reason)));
                     emit_progress(&db, sink.as_ref(), &run_id);
                     break 'outer;
                 }
             }
         }
-        let _ = store::update_run(
-            &db,
+        log_write(
+            store::update_run(
+                &db,
+                &run_id,
+                &RunProgress {
+                    status: None,
+                    current_step_index: None,
+                    completed_steps: Some(completed),
+                    error: None,
+                },
+            ),
+            "进度写入",
             &run_id,
-            &RunProgress {
-                status: None,
-                current_step_index: None,
-                completed_steps: Some(completed),
-                error: None,
-            },
         );
         emit_progress(&db, sink.as_ref(), &run_id);
     }
@@ -697,8 +793,18 @@ pub(crate) fn run_engine(
     let (status, error) = outcome
         .map(|(s, e)| (s.to_string(), e))
         .unwrap_or_else(|| ("completed".to_string(), None));
-    let _ = store::finish_run(&db, &run_id, &status, error.as_deref());
-    let _ = store::prune_runs(&db, &workflow_id, store::RUN_HISTORY_KEEP);
+    // 回执丢失等持久化异常并入运行 error：完成态也可能带「有失败备注」，绝不静默。
+    let error = match (error, persist_notes.is_empty()) {
+        (None, false) => Some(persist_notes.join("；")),
+        (Some(e), false) => Some(format!("{e}；{}", persist_notes.join("；"))),
+        (other, _) => other,
+    };
+    finish_run_reliably(&db, &run_id, &status, error.as_deref());
+    log_write(
+        store::prune_runs(&db, &workflow_id, store::RUN_HISTORY_KEEP),
+        "运行历史清理",
+        &run_id,
+    );
     emit_progress(&db, sink.as_ref(), &run_id);
 }
 

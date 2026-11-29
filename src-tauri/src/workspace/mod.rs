@@ -1134,6 +1134,7 @@ pub fn restore_snapshot(
     db: &Db,
     app: &AppHandle,
     snapshot_id: &str,
+    operation_id: &str,
     cancel: &AtomicBool,
 ) -> AppResult<RestoreSummary> {
     let detail = get_snapshot(db, snapshot_id)?;
@@ -1146,7 +1147,7 @@ pub fn restore_snapshot(
     let _ = app.emit(
         "workspace-restore-progress",
         serde_json::json!({
-            "snapshot_id": snapshot_id, "index": 0, "total": total,
+            "snapshot_id": snapshot_id, "operation_id": operation_id, "index": 0, "total": total,
             "phase": "started", "item_id": null
         }),
     );
@@ -1214,7 +1215,7 @@ pub fn restore_snapshot(
     let _ = app.emit(
         "workspace-restore-progress",
         serde_json::json!({
-            "snapshot_id": snapshot_id, "index": total, "total": total,
+            "snapshot_id": snapshot_id, "operation_id": operation_id, "index": total, "total": total,
             "phase": "done", "summary": summary
         }),
     );
@@ -1241,6 +1242,19 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 pub fn start_restore(db: Arc<Db>, app: AppHandle, snapshot_id: String) -> AppResult<bool> {
     ensure_workspace_enabled(&db, "恢复")?;
     let op_id = uuid::Uuid::new_v4().to_string();
+    // 桌面协调（2026-11-29）：恢复不抢占场景进入 / 工作流步骤（立即冲突）；
+    // 恢复替换恢复时先转发取消给旧恢复并等待其退出（保留旧门禁替换语义）。
+    // 工作流步骤 / 场景进入线程内的嵌套恢复按协调器重入规则直接放行。
+    let desktop_guard = crate::desktop_ops::global()
+        .begin_restore(&op_id, &snapshot_id, std::time::Duration::from_secs(5), |old_op| {
+            let _ = request_cancel_operation(old_op);
+        })
+        .map_err(|busy| {
+            AppError::Conflict(format!(
+                "另一项桌面操作（{}）正在进行，工作现场恢复未启动；请稍后重试",
+                busy.holder
+            ))
+        })?;
     let cancel = restore_gate()
         .begin(&op_id, &snapshot_id, std::time::Duration::from_secs(5))
         .map_err(|busy| {
@@ -1255,10 +1269,12 @@ pub fn start_restore(db: Arc<Db>, app: AppHandle, snapshot_id: String) -> AppRes
     let op2 = op_id.clone();
     let snapshot2 = snapshot_id.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        // guard 随闭包一起移动：正常/取消/失败/panic 均按 operation_id 释放槽
+        // 两个 guard 随闭包一起移动：正常/取消/失败/panic 均释放
+        // （桌面协调槽按令牌、恢复门禁按 operation_id）。
+        let _desktop_guard = desktop_guard;
         let _guard = guard;
         let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            restore_snapshot(&db, &app2, &snapshot2, &cancel)
+            restore_snapshot(&db, &app2, &snapshot2, &op2, &cancel)
         }));
         match outcome {
             Ok(Ok(_)) => {}
