@@ -130,3 +130,102 @@ describe("空窗格浏览文件夹", () => {
     expect(screen.getByText("fw.pane.noDir")).toBeTruthy();
   });
 });
+
+/** 建立带单个目录标签的窗格（空目录/工具栏用例共用）。 */
+function hydrateDirTab(path = DIR, tabId = "t1"): void {
+  useFilesWorkspaceStore.getState().hydrate(
+    {
+      tree: { type: "pane", paneId: "pane-1" },
+      panes: [{ paneId: "pane-1", tabs: [{ tabId, path }], activeTabId: tabId }],
+      activePaneId: "pane-1",
+    },
+    "global",
+  );
+}
+
+function renderDirPane(): ReturnType<typeof render> {
+  return render(
+    <FilePane paneId="pane-1" active pageActive onHoverZone={() => {}} dropHint={null} layoutEditMode={false} projectRoot={null} />,
+  );
+}
+
+describe("空目录空态操作（features §15.6）", () => {
+  it("空目录提供 新建文件夹/粘贴/刷新 三个操作", async () => {
+    hydrateDirTab();
+    renderDirPane();
+    expect(await screen.findByText("fw.menu.newFolder")).toBeTruthy();
+    expect(screen.getByText("fw.menu.paste")).toBeTruthy();
+    expect(screen.getByText("fw.menu.refresh")).toBeTruthy();
+  });
+
+  it("内部剪贴板为空时粘贴操作禁用", async () => {
+    hydrateDirTab();
+    renderDirPane();
+    const paste = (await screen.findByText("fw.menu.paste")).closest("button")!;
+    expect(paste.disabled).toBe(true);
+  });
+
+  it("搜索无结果提供「清空搜索」，点击清空 tab.search", async () => {
+    hydrateDirTab();
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { search: "abc" }));
+    renderDirPane();
+    const clear = await screen.findByText("清空搜索");
+    fireEvent.click(clear);
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].search).toBe(""),
+    );
+  });
+
+  it("筛选无结果提供「清除筛选」，点击恢复 all", async () => {
+    hydrateDirTab();
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { filter: "image" }));
+    renderDirPane();
+    const clear = await screen.findByText("清除筛选");
+    fireEvent.click(clear);
+    await waitFor(() =>
+      expect(useFilesWorkspaceStore.getState().panes["pane-1"].tabs[0].filter).toBe("all"),
+    );
+  });
+});
+
+describe("工具栏视图入口渲染分支（架构 §2.5.5）", () => {
+  const files = [0, 1, 2].map((i) => ({
+    name: `f${i}.txt`,
+    kind: "file" as const,
+    ext: "txt",
+    size: 1,
+    modifiedMs: 1,
+    hidden: false,
+    category: "text",
+  }));
+
+  beforeEach(() => {
+    bridgeMocks.fsListDir.mockResolvedValue({ path: DIR, truncated: false, entries: files });
+  });
+
+  it("网格模式渲染密度/排序/窄窗格综合入口；窄入口携带复合类名供层叠收敛", async () => {
+    hydrateDirTab();
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { viewMode: "grid" }));
+    const { container } = renderDirPane();
+    await screen.findByText("f0.txt");
+    expect(container.querySelector(".fw-view-options-trigger")).toBeTruthy();
+    expect(container.querySelector(".fw-sort-trigger")).toBeTruthy();
+    const narrow = container.querySelector<HTMLElement>(".fw-narrow-view-trigger")!;
+    expect(narrow).toBeTruthy();
+    expect(narrow.className).toContain("fw-icon-btn");
+    // 宽/窄档的实际显隐由容器查询层叠决定：真实浏览器 getComputedStyle
+    // 验证见 testing §24.3，jsdom 不作层叠断言。
+  });
+
+  it("列表模式不渲染密度/排序/综合入口，同一功能无重复常驻入口", async () => {
+    hydrateDirTab();
+    act(() => useFilesWorkspaceStore.getState().patchTab("pane-1", "t1", { viewMode: "list" }));
+    const { container } = renderDirPane();
+    await screen.findByText("f0.txt");
+    expect(container.querySelector(".fw-view-options-trigger")).toBeNull();
+    expect(container.querySelector(".fw-sort-trigger")).toBeNull();
+    expect(container.querySelector(".fw-narrow-view-trigger")).toBeNull();
+    // 分段切换保留。
+    expect(container.querySelector(".fw-view-switch")).toBeTruthy();
+  });
+});

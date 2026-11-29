@@ -63,8 +63,10 @@ export interface GridMetrics {
   thumb: number;
   /** 向缩略图缓存请求的像素尺寸（略大于显示尺寸，避免高分屏发虚）。 */
   thumbRequest: number;
-  /** 普通文档/文件夹/音频的图标容器尺寸：比媒体缩略图小，但仍给两行文件名留空间。 */
+  /** 普通文档/音频的图标容器尺寸：比媒体缩略图小，但仍给两行文件名留空间。 */
   docThumb: number;
+  /** 文件夹图形主体的固定较大视觉区域（§15.4：明显大于文档图标容器）。 */
+  folderThumb: number;
   /** 缩略图缺失时的类型图标尺寸。 */
   icon: number;
   /** 文件名行字号。 */
@@ -73,18 +75,55 @@ export interface GridMetrics {
 
 /**
  * 三档网格卡片。文档卡片不再复用媒体的大方形缩略图区：把普通文档的图标容器
- * 收紧到 56/76/104，卡片高度同步下降；图片/视频仍使用 64/88/144 的缩略图主体。
+ * 收紧到 56/76/104，卡片高度同步下降；图片/视频仍使用 64/88/144 的缩略图主体；
+ * 文件夹图形主体固定使用较大视觉区域（64/88/144）+ 卡片强调色底以示区分。
  * 所有数值同时参与行高、列数、滚动高度、框选与拖拽命中，不能只改 CSS。
  */
 export const GRID_METRICS: Record<GridSize, GridMetrics> = {
-  small: { width: 104, height: 110, gap: 8, thumb: 64, thumbRequest: 88, docThumb: 56, icon: 28, fontSize: 11 },
-  medium: { width: 144, height: 140, gap: 10, thumb: 88, thumbRequest: 120, docThumb: 76, icon: 42, fontSize: 12 },
-  large: { width: 208, height: 196, gap: 12, thumb: 144, thumbRequest: 192, docThumb: 104, icon: 62, fontSize: 13 },
+  small: { width: 104, height: 110, gap: 8, thumb: 64, thumbRequest: 88, docThumb: 56, folderThumb: 64, icon: 28, fontSize: 11 },
+  medium: { width: 144, height: 140, gap: 10, thumb: 88, thumbRequest: 120, docThumb: 76, folderThumb: 88, icon: 42, fontSize: 12 },
+  large: { width: 208, height: 196, gap: 12, thumb: 144, thumbRequest: 192, docThumb: 104, folderThumb: 144, icon: 62, fontSize: 13 },
 };
 
 export const DEFAULT_GRID_SIZE: GridSize = "medium";
-/** 滚动容器内容盒左右内边距（与 files.css 的 `.fw-body { padding: 0 6px }` 一致）。 */
+/**
+ * 滚动容器内容盒左右内边距。镜像 files.css 的 `.fw-body { padding: 0 var(--space-1-5) }`
+ * （Token 值 6px）；改这里必须同步改 CSS，两处是同一语义的唯一两份声明。
+ */
 const BODY_PAD_X = 6;
+/**
+ * 内容末尾结束留白（features §15.5）：计入虚拟化内容高度（rows*rowH+BOTTOM_PAD），
+ * 不用滚动容器 CSS padding 假装，避免虚拟化换算失真。
+ */
+const BOTTOM_PAD = 14;
+
+/** 网格行的几何解：列数 + 行内左右对称内边距 + 首列起点（框选/命中几何共用）。 */
+export interface GridLayout {
+  cols: number;
+  /** 行内联 `padding: 0 rowPadX px` 的两侧对称值；左右内间距只有这一个来源。 */
+  rowPadX: number;
+  /** 首列起点到滚动容器边框盒左缘的距离（marquee gridPaddingX 用同一值）。 */
+  gridPaddingX: number;
+}
+
+/**
+ * 网格对称几何（响应式验收：左右内间距必须一致）。
+ * 列数按容器宽取整后，余数不再全部落在右侧：把「容器宽 − 左右基础内边距 −
+ * 已用宽度」对半分到行的左右 padding（floor 差 ≤1px 落在一侧）。
+ * 列数/尺寸只来自 GRID_METRICS + 本函数；没有额外的隐藏增量，
+ * 框选命中（gridPaddingX）与行内联样式共用同一结果。
+ */
+export function gridLayout(contentWidth: number, grid: GridMetrics): GridLayout {
+  if (contentWidth <= 0) {
+    // jsdom/隐藏容器占位：2 列，行内边距 0，首列起点=基础内边距（无第二来源）。
+    return { cols: 2, rowPadX: 0, gridPaddingX: BODY_PAD_X };
+  }
+  const per = Math.max(1, Math.floor((contentWidth - BODY_PAD_X * 2 + grid.gap) / (grid.width + grid.gap)));
+  const used = per * grid.width + (per - 1) * grid.gap;
+  const free = Math.max(0, contentWidth - BODY_PAD_X * 2 - used);
+  const rowPadX = Math.floor(free / 2);
+  return { cols: per, rowPadX, gridPaddingX: BODY_PAD_X + rowPadX };
+}
 /** 鼠标移动超过该距离才从「空白点击」升级为框选，避免手抖误清空/误选。 */
 const MARQUEE_THRESHOLD_PX = 5;
 const MARQUEE_AUTO_SCROLL_MAX = 14;
@@ -151,22 +190,35 @@ const activeSessions = new Set<string>();
 let scrollSeq = 0;
 
 /**
- * 锚点索引：优先精确同名；锚点文件被删除/过滤时返回按名称排序的最近邻插入位，
- * 保持浏览上下文，而不是按旧像素位置落到完全不相干的条目上。
+ * 锚点索引（架构 §2.5.2）：「名称→索引」映射 O(1) 精确定位，不再假设数组按名称
+ * 有序（文件夹优先/修改日期/大小/类型排序下二分查找会失配）；锚点文件被删除/过滤时
+ * 按当前排序取名称最近邻（同距优先后继，与旧插入位语义一致），候选索引钳制到界内。
  */
 function findAnchorIndex(entries: FsEntry[], anchorName: string): number {
   if (!entries.length) return -1;
-  let lo = 0;
-  let hi = entries.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (entries[mid].name.localeCompare(anchorName, "zh-CN", { numeric: true }) < 0) lo = mid + 1;
-    else hi = mid;
+  const indexByName = new Map(entries.map((e, i) => [e.name, i] as const));
+  const exact = anchorName ? indexByName.get(anchorName) : undefined;
+  if (exact !== undefined) return exact;
+  // localeCompare 的返回值只有符号意义（-1/0/1），不表达名称距离：
+  // 最近邻按比较序找「名称小于锚点的最大前驱」与「大于锚点的最小后继」，
+  // 同存时优先后继（与旧插入位语义一致），再钳制到界内。
+  let predecessor = -1;
+  let successor = -1;
+  for (let i = 0; i < entries.length; i += 1) {
+    const name = entries[i].name;
+    const cmp = name.localeCompare(anchorName, "zh-CN", { numeric: true });
+    if (cmp < 0) {
+      if (predecessor < 0 || name.localeCompare(entries[predecessor].name, "zh-CN", { numeric: true }) > 0) {
+        predecessor = i;
+      }
+    } else if (cmp > 0) {
+      if (successor < 0 || name.localeCompare(entries[successor].name, "zh-CN", { numeric: true }) < 0) {
+        successor = i;
+      }
+    }
   }
-  if (lo < entries.length && entries[lo].name === anchorName) return lo;
-  if (lo <= 0) return 0;
-  if (lo >= entries.length) return entries.length - 1;
-  return lo;
+  const candidate = successor >= 0 ? successor : predecessor >= 0 ? predecessor : 0;
+  return Math.min(Math.max(candidate, 0), entries.length - 1);
 }
 
 function resolveSessionKey(
@@ -344,8 +396,9 @@ const GridCell = memo(function GridCell({
   const media = thumbCapable(entry.category);
   const folder = entry.kind === "dir";
   const artKind = folder ? "folder" : media ? "media" : entry.category === "audio" ? "audio" : "document";
-  /* 文档/文件夹/音频使用更小的图标容器；只有图片/视频把真实缩略图当卡片主体。 */
-  const artSize = media ? grid.thumb : grid.docThumb;
+  /* 文档/音频使用更小的图标容器；文件夹用固定的较大视觉区域（§15.4）；
+     只有图片/视频把真实缩略图当卡片主体。 */
+  const artSize = folder ? grid.folderThumb : media ? grid.thumb : grid.docThumb;
   const [thumb, setThumb] = useState<string | null>(
     thumbnails && media ? (peekThumbnail(path, grid.thumbRequest) ?? null) : null,
   );
@@ -480,7 +533,7 @@ export default function FileList({
   children,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState(6);
+  const [layout, setLayout] = useState<GridLayout>(() => gridLayout(0, GRID_METRICS[gridSize]));
   const marqueeRef = useRef<MarqueeSession | null>(null);
   const [marqueeView, setMarqueeView] = useState<MarqueeViewportRect | null>(null);
   /** 网格列数测量完成前不恢复锚点：初始列数只是占位，按错误列数换算会落到错误行。 */
@@ -634,7 +687,7 @@ export default function FileList({
       : t("fw.drag.folderMove", { count: accepted.length, target });
   }, [dropTargetPath, dragState, t]);
 
-  // 网格按容器宽度计算列数（分栏宽度变化自适应）。
+  // 网格按容器宽度计算列数与对称内边距（分栏宽度变化自适应）。
   useEffect(() => {
     setGeometryReady(false);
     const el = containerRef.current;
@@ -644,29 +697,39 @@ export default function FileList({
       return;
     }
     const measure = () => {
-      // clientWidth 已排除竖向滚动条；只再留 2px 边框/取整余量，避免多算一列导致横向溢出。
-      const inner = el.clientWidth - BODY_PAD_X * 2 - 2;
-      // jsdom/隐藏容器宽度为 0 时保留 2 列占位；真实可见后再由 ResizeObserver 按档位重算。
-      const per =
-        el.clientWidth > 0
-          ? Math.max(1, Math.floor((inner + grid.gap) / (grid.width + grid.gap)))
-          : 2;
-      setCols(per);
-      onGridColsChange?.(per);
+      // clientWidth 已排除竖向滚动条；列数与左右对称内边距由 gridLayout 单一计算。
+      const next = gridLayout(el.clientWidth, grid);
+      setLayout(next);
+      onGridColsChange?.(next.cols);
       setGeometryReady(true);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [viewMode, onGridColsChange, grid.gap, grid.width]);
+  }, [viewMode, onGridColsChange, grid, grid.gap, grid.width]);
 
-  const gridCols = Math.max(1, cols);
+  const gridCols = Math.max(1, layout.cols);
   const rowCount = viewMode === "list" ? entries.length : Math.ceil(entries.length / gridCols);
   const rowH = viewMode === "list" ? LIST_ROW_H : grid.height + grid.gap;
   // 吸顶表头占去顶部 LIST_HEAD_H：可见行范围按「表头之下」的滚动偏移换算。
   const headOffset = viewMode === "list" ? LIST_HEAD_H : 0;
   const { start, end } = useScrollRange(containerRef, rowH, rowCount, headOffset);
+  /**
+   * 目录内容代际签名：条目集合/顺序/名称任一变化才视为新代际（仅引用轮换的
+   * 后台刷新不触发）。restoredRef 据此重置，内容变化后重新按锚点回写滚动条。
+   */
+  const dirSignature = useMemo(() => {
+    let h = 0;
+    for (let i = 0; i < entries.length; i += 1) {
+      const name = entries[i].name;
+      for (let j = 0; j < name.length; j += 1) h = (h * 31 + name.charCodeAt(j)) | 0;
+      h = (h * 31 + i) | 0;
+    }
+    return `${entries.length}:${h}`;
+  }, [entries]);
+  /** 上次恢复的代际上下文：会话键/viewMode/gridSize/目录代际/列数任一变化都重新恢复。 */
+  const restoreContextRef = useRef<string | null>(null);
 
   // 重挂载（布局切换/分栏重排/最大化恢复）后按「锚点文件 + 视口内偏移」恢复：
   // 中间条目增删/重排不再依赖首末签名，不会恢复错位置；锚点消失时落到名称最近邻。
@@ -681,19 +744,24 @@ export default function FileList({
       restoredRef.current = null;
     }
     lastDirPathRef.current = dirPath;
+    // 跨视图连续（§15.3）：viewMode/gridSize/列数/目录代际变化后重新按锚点文件
+    // 换算滚动位置，而不是保留 scrollTop 落到另一个文件上。
+    const restoreContext = `${key}|${viewMode}|${gridSize}|${dirSignature}|${gridCols}`;
+    if (restoreContextRef.current !== restoreContext) {
+      restoredRef.current = null;
+      restoreContextRef.current = restoreContext;
+    }
     const cached = scrollCache.get(key);
     const initial = initialScrollRef.current;
-    const saved =
-      cached ??
-      (initial && initial.viewMode === viewMode
-        ? { ...initial, seq: 0 }
-        : undefined);
-    if (saved && saved.viewMode === viewMode && saved.anchorName && entries.length) {
+    // 恢复不再比对 viewMode（持久化的 viewMode 字段保留只写不比对，版本 1 兼容不变）。
+    const saved = cached ?? (initial ? { ...initial, seq: 0 } : undefined);
+    if (saved && saved.anchorName && entries.length) {
       if (restoredRef.current !== key && (viewMode === "list" || geometryReady)) {
         const index = findAnchorIndex(entries, saved.anchorName);
         const row = viewMode === "list" ? index : Math.floor(index / gridCols);
-        const maxScroll = Math.max(0, rowCount * rowH - el.clientHeight);
-        const target = Math.max(0, row) * rowH + saved.anchorOffset;
+        const maxScroll = Math.max(0, rowCount * rowH + BOTTOM_PAD - el.clientHeight);
+        // anchorOffset 统一为「不含表头」口径：恢复时列表加回吸顶表头高度，网格为 0。
+        const target = Math.max(0, row) * rowH + saved.anchorOffset + headOffset;
         el.scrollTop = Math.min(maxScroll, Math.max(0, target));
         restoredRef.current = key;
       }
@@ -718,8 +786,9 @@ export default function FileList({
       const anchor = entries[Math.min(Math.max(index, 0), entries.length - 1)];
       const next: PersistedScrollAnchor = {
         anchorName: anchor?.name ?? "",
-        // 相对滚动容器顶部的绝对偏移：包含吸顶表头占位，恢复时无需再加 headOffset。
-        anchorOffset: el.scrollTop - row * rowH,
+        // 锚点行顶到视口顶的偏移，不含吸顶表头（架构 §2.5.2 统一口径）：
+        // 列表与网格同式，恢复时列表加回 headOffset、网格为 0。
+        anchorOffset: visibleTop - row * rowH,
         viewMode,
       };
       rememberScroll(key, next);
@@ -733,16 +802,31 @@ export default function FileList({
       flushAnchor();
       activeSessions.delete(key);
     };
-  }, [dirPath, viewMode, sessionKey, entries, rowCount, rowH, headOffset, gridCols, geometryReady]);
+  }, [
+    dirPath,
+    viewMode,
+    sessionKey,
+    gridSize,
+    entries,
+    dirSignature,
+    rowCount,
+    rowH,
+    headOffset,
+    gridCols,
+    geometryReady,
+  ]);
 
   // ── 矩形框选（空白区按下；与行上的文件选择/拖拽互斥）────────────────
   // 只把指针坐标按虚拟几何换算为候选路径，不查询当前 DOM 的 .fw-row；
   // 因此滚出视口的行、25000 项目录和网格都能得到一致结果。
   const entriesRef = useRef(entries);
   const colsRef = useRef(gridCols);
+  /** 对称几何的最新值：框选事件闭包可能晚于重渲染，经 ref 取单次计算的最新结果。 */
+  const layoutRef = useRef(layout);
   const marqueeCallbacksRef = useRef({ onMarqueeChange, onBlankClick });
   entriesRef.current = entries;
   colsRef.current = gridCols;
+  layoutRef.current = layout;
   marqueeCallbacksRef.current = { onMarqueeChange, onBlankClick };
   const stopMarqueeRef = useRef<((cancel: boolean) => void) | null>(null);
 
@@ -757,7 +841,8 @@ export default function FileList({
     gridCellWidth: grid.width,
     gridCellHeight: grid.height,
     gridGap: grid.gap,
-    gridPaddingX: BODY_PAD_X + 4,
+    // 与行内联 padding 同源的对称偏移：框选命中与视觉一致。
+    gridPaddingX: layoutRef.current.gridPaddingX,
     bodyPaddingX: BODY_PAD_X,
     bodyWidth: Math.max(0, el.clientWidth),
   });
@@ -1020,12 +1105,18 @@ export default function FileList({
         />
       );
     }
-    const slice = entries.slice(rowIndex * cols, rowIndex * cols + cols);
+    const slice = entries.slice(rowIndex * gridCols, rowIndex * gridCols + gridCols);
     return (
       <div
         key={rowIndex}
         className="fw-grid-row"
-        style={{ height: grid.height, gap: grid.gap, marginBottom: grid.gap }}
+        style={{
+          height: grid.height,
+          gap: grid.gap,
+          marginBottom: grid.gap,
+          // 左右对称内边距：列数取整的余数对半分（单一来源 gridLayout，覆盖 CSS 兜底 4px）。
+          padding: `0 ${layout.rowPadX}px`,
+        }}
       >
         {slice.map((entry, i) => {
           const path = joinPath(dirPath, entry.name);
@@ -1034,7 +1125,7 @@ export default function FileList({
               key={entry.name}
               entry={entry}
               path={path}
-              index={rowIndex * cols + i}
+              index={rowIndex * gridCols + i}
               selected={selectedPaths.has(path)}
               active={activePath === path}
               cut={cutPaths?.has(path.toLowerCase()) ?? false}
@@ -1053,7 +1144,8 @@ export default function FileList({
   };
 
   const innerStyle: CSSProperties = {
-    height: rowCount * rowH,
+    // 末尾结束留白计入虚拟化内容高度（§15.5），最后一行不被 footer/裁切贴住。
+    height: rowCount * rowH + BOTTOM_PAD,
     position: "relative",
   };
   const offsetStyle: CSSProperties = {

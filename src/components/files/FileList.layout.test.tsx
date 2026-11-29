@@ -30,7 +30,7 @@ vi.mock("../../hooks/useLocale", () => ({
   }),
 }));
 
-import FileList, { type FileListProps } from "./FileList";
+import FileList, { GRID_METRICS, type FileListProps } from "./FileList";
 import type { FsEntry } from "../../lib/bridge";
 
 const css = readFileSync("src/components/files/files.css", "utf8");
@@ -128,7 +128,7 @@ describe("FileList 列表表头", () => {
     expect(cell().style.height).toBe("196px");
   });
 
-  it("网格卡片按类型分型：文档/文件夹用 docThumb，图片/视频仍用缩略图主体", () => {
+  it("网格卡片按类型分型：文档用 docThumb，文件夹用固定的较大 folderThumb，图片/视频仍用缩略图主体", () => {
     const mixed: FsEntry[] = [
       entry("readme.md", 0),
       { ...entry("folder", 1), kind: "dir", ext: "", category: "folder" },
@@ -143,13 +143,79 @@ describe("FileList 列表表头", () => {
     expect(art(0).className).toContain("is-document");
     expect(art(0).style.width).toBe("76px");
     expect(art(1).className).toContain("is-folder");
-    expect(art(1).style.width).toBe("76px");
+    expect(art(1).style.width).toBe(`${GRID_METRICS.medium.folderThumb}px`);
     expect(art(2).className).toContain("is-media");
     expect(art(2).style.width).toBe("88px");
     expect(art(3).className).toContain("is-media");
     expect(art(3).style.width).toBe("88px");
     // 卡片名称走全局 data-tip（不是浏览器原生 title），悬停可看完整文件名。
     expect(cells[0].querySelector(".fw-cell-name")?.getAttribute("data-tip")).toBe("readme.md");
+  });
+
+  it("卡片几何与 GRID_METRICS 同源：宽高/字号只用度量值，不另立尺寸", () => {
+    const { container, rerender } = render(
+      <FileList {...baseProps} entries={many} dirPath="D:\\a-metrics" viewMode="grid" gridSize="small" />,
+    );
+    const cell = () => container.querySelector<HTMLElement>(".fw-cell")!;
+    for (const size of ["small", "medium", "large"] as const) {
+      if (size !== "small") {
+        rerender(
+          <FileList {...baseProps} entries={many} dirPath="D:\\a-metrics" viewMode="grid" gridSize={size} />,
+        );
+      }
+      const metrics = GRID_METRICS[size];
+      expect(cell().style.width).toBe(`${metrics.width}px`);
+      expect(cell().style.height).toBe(`${metrics.height}px`);
+      expect(cell().style.fontSize).toBe(`${metrics.fontSize}px`);
+    }
+  });
+
+  it("卡片六态类名齐备：selected/active(键盘焦点)/cut/drop-target 可在 DOM 断言", () => {
+    const mixed: FsEntry[] = [
+      entry("readme.md", 0),
+      { ...entry("notes", 1), kind: "dir", ext: "", category: "folder" },
+    ];
+    const { container } = render(
+      <FileList
+        {...baseProps}
+        entries={mixed}
+        dirPath={"D:\\six-states"}
+        viewMode="grid"
+        gridSize="medium"
+        selectedPaths={new Set(["D:\\six-states\\readme.md"])}
+        activePath={"D:\\six-states\\readme.md"}
+        cutPaths={new Set(["d:\\six-states\\readme.md"])}
+        dropTargetPath={"D:\\six-states\\notes"}
+      />,
+    );
+    const [doc, dir] = Array.from(container.querySelectorAll<HTMLElement>(".fw-cell"));
+    expect(doc.className).toContain("is-selected");
+    expect(doc.className).toContain("is-active");
+    expect(doc.className).toContain("is-cut");
+    expect(dir.className).toContain("is-drop-folder");
+    // hover 与 focus-visible 是 CSS 伪类态；层叠结果由真实浏览器 getComputedStyle
+    // 验证（testing §24.3），jsdom 不作层叠断言。
+  });
+
+  it("文件夹卡片与文档卡片分型：卡片有 dir 类别标记，CSS 用语义 Token 区分底色", () => {
+    const mixed: FsEntry[] = [
+      entry("readme.md", 0),
+      { ...entry("notes", 1), kind: "dir", ext: "", category: "folder" },
+    ];
+    const { container } = render(
+      <FileList {...baseProps} entries={mixed} dirPath="D:\\a-typed" viewMode="grid" gridSize="medium" />,
+    );
+    const [doc, dir] = Array.from(container.querySelectorAll<HTMLElement>(".fw-cell"));
+    expect(doc.getAttribute("data-fw-kind")).toBe("file");
+    expect(dir.getAttribute("data-fw-kind")).toBe("dir");
+    // 文件夹卡片底色/边界走 accent 语义 Token 混合（亮暗主题各自成立），不硬编码 hex。
+    const start = css.indexOf(".fw-cell[data-fw-kind=\"dir\"] {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const open = css.indexOf("{", start);
+    const folderRule = css.slice(open + 1, css.indexOf("}", open));
+    expect(folderRule).toContain("var(--surface-raised)");
+    expect(folderRule).toContain("var(--accent)");
+    expect(folderRule).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 
   it("超长文件名不撑破行，title 属性保留完整文件名", () => {
@@ -165,6 +231,59 @@ describe("FileList 列表表头", () => {
     const rowName = screen.getByTitle(longName);
     expect(rowName.className).toContain("fw-row-name");
     expect(rowName.textContent).toBe(longName);
+  });
+});
+
+describe("网格左右对称内边距（响应式验收补充）", () => {
+  /** 窗格宽度档位（AGENTS §6 口径）；检查器开合/单双窗格只改变窗格有效宽度，等价覆盖。 */
+  const WIDTHS = [320, 400, 527, 620, 900, 1200, 1440];
+
+  function withClientWidth(width: number, run: () => void): void {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => width,
+    });
+    try {
+      run();
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, "clientWidth", original);
+      else delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+    }
+  }
+
+  it("三档密度 × 七档宽度：列数取整余数对半分，左右内缩差 ≤1px 且来源唯一", () => {
+    for (const size of ["small", "medium", "large"] as const) {
+      for (const width of WIDTHS) {
+        withClientWidth(width, () => {
+          const { container, unmount } = render(
+            <FileList
+              {...baseProps}
+              entries={many}
+              dirPath={"D:\\symmetry"}
+              viewMode="grid"
+              gridSize={size}
+            />,
+          );
+          const row = container.querySelector<HTMLElement>(".fw-grid-row")!;
+          // 单一来源：行内联 padding 由 gridLayout 写入，左右恒等（CSS 无第二份水平内边距）。
+          const padL = Number.parseInt(row.style.paddingLeft, 10);
+          const padR = Number.parseInt(row.style.paddingRight, 10);
+          expect(Number.isNaN(padL)).toBe(false);
+          expect(padL).toBe(padR);
+
+          const metrics = GRID_METRICS[size];
+          const cols = row.children.length;
+          const used = cols * metrics.width + (cols - 1) * metrics.gap;
+          // 左内缩 = body 6px + 行 padding；右内缩 = 宽度 − 左内缩 − 已用宽度；差 ≤1px。
+          const leftInset = 6 + padL;
+          const rightInset = width - leftInset - used;
+          expect(rightInset).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(rightInset - leftInset)).toBeLessThanOrEqual(1);
+          unmount();
+        });
+      }
+    }
   });
 });
 
@@ -372,7 +491,7 @@ describe("网格名称换行与非活动列排序提示 CSS 契约", () => {
     expect(nameRule).toContain("overflow-wrap: anywhere");
     expect(nameRule).not.toContain("break-all");
     expect(nameRule).toContain("white-space: normal");
-    expect(nameRule).toContain("padding: 0 2px");
+    expect(nameRule).toContain("padding: 0 calc(var(--space-1) / 2)");
   });
 
   it("非当前排序列的箭头默认透明，仅悬停/聚焦出现低对比提示", () => {
@@ -386,8 +505,15 @@ describe("网格名称换行与非活动列排序提示 CSS 契约", () => {
     expect(css).toMatch(/\.fw-view-switch-btn\.is-active\s*\{[^}]*color:\s*var\(--accent\)/);
     expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*width:\s*clamp\(140px, 18cqw, 240px\)/);
     expect(css).toMatch(/\.fw-searchbox\s*\{[^}]*min-width:\s*120px/);
-    expect(css).toMatch(/\.fw-narrow-view-trigger\s*\{[^}]*display:\s*none/);
-    expect(css).toMatch(/@container fw-pane \(max-width: 620px\)\s*\{[\s\S]*?\.fw-narrow-view-trigger\s*\{[^}]*display:\s*inline-flex/);
+    // 层叠修复契约（架构 §2.5.5）：压制成符合必须用高于 .fw-icon-btn 的复合选择器，
+    // 禁止裸单类选择器（会被靠后的 .fw-icon-btn display:inline-flex 覆盖）。
+    expect(css).toMatch(/\.fw-icon-btn\.fw-narrow-view-trigger\s*\{[^}]*display:\s*none/);
+    expect(css).toMatch(
+      /@container fw-pane \(max-width: 620px\)\s*\{[\s\S]*?\.fw-icon-btn\.fw-narrow-view-trigger\s*\{[^}]*display:\s*inline-flex/,
+    );
+    // 不再允许裸单类规则残留（复合选择器子串除外）。
+    expect(css).not.toMatch(/(?<!\.fw-icon-btn)\.fw-narrow-view-trigger\s*\{/);
     expect(css).toMatch(/@container fw-pane \(max-width: 460px\)\s*\{[\s\S]*?\.fw-searchbox\s*\{[^}]*flex:\s*1 1 100%/);
+    // 宽/窄档的实际显隐结果（computed display）归 §24.3 真实浏览器验证，jsdom 不作层叠断言。
   });
 });

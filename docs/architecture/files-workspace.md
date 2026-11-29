@@ -84,7 +84,10 @@ SQLite（db/mod.rs MIGRATIONS 末尾追加） + 设置键 file_workspace_layouts
 4. 删除默认回收站；永久删除独立命令语义，重解析点不跟随，深度 64/总量 20 万上限。
 5. 目录复制/移动有界递归；父目录优先去重；自引用/子目录投递拒绝；跨卷回退复制+删除。
 6. 冲突策略必须显式给定，绝不静默覆盖；报告逐条 ok/failed/skipped/partial。
-7. 文件剪贴板是 TaskDock 内部状态，不写系统剪贴板；外部 OS 拖入恒复制。
+7. 文件剪贴板是 TaskDock 内部状态，不写系统剪贴板；外部 OS 拖入恒复制。读取方向唯一例外
+   （2026-11-29 专项）：用户主动粘贴时经 `clipboard_read_files_for_paste` 只读当前 CF_HDROP
+   文件列表与序列号，不注册事件、不轮询；复制/剪切时刻可经 `clipboard_sequence_now` 只取
+   `GetClipboardSequenceNumber` 元数据。两个接口都不记录路径到日志/事件。
 8. 预览只读；文本最多 2 MiB；二进制拒绝；媒体 token 有界并显式释放。
 9. 诊断/事件不记录文件正文、完整路径列表或用户敏感内容（报告只给 label/计数/错误码）。
 
@@ -177,6 +180,94 @@ src-tauri/src/
   （copy/move/delete/rename/archive/automation/tag/collection）必须经 facade。
 - facade 不吞错：返回 `Result` 风格（`{ ok, report, error }`）或抛出已分类错误，由 UI 显示。
 - 不在 facade 内做 `setTimeout` 重试；取消/超时由底层任务或显式 AbortController 承担。
+
+### 2.5 双剪贴板互通、跨视图滚动与网格卡片（2026-11-29 专项设计）
+
+#### 2.5.1 双剪贴板关系与统一粘贴入口（FW-FILE-005）
+
+**关系**：文件工作区内部剪贴板（`fwClipboard`，`interactions.ts` 模块单例）与 Windows 系统文件
+剪贴板（`ClipboardPayload::Files → CF_HDROP`）是两个独立事实源。内部剪贴板只服务应用内
+复制/剪切（不写系统剪贴板）；智能剪贴板「复制为文件」与外部程序写入系统剪贴板。
+两者不合并、不互相覆盖；文件工作区粘贴时做**最近写入来源决策**。
+
+**新增 IPC（严格受限，`commands/clipboard.rs` 薄壳 + `lib.rs` 注册）**：
+
+| 命令 | 输入 | 输出 | 边界 |
+|---|---|---|---|
+| `clipboard_sequence_now` | 无 | `u32` | 只读 `GetClipboardSequenceNumber`，不读内容；Ctrl+C/X 记录元数据用 |
+| `clipboard_read_files_for_paste` | 无 | `{ sequence: u32, files: string[] } \| null` | 复用 `platform::read_clipboard` + `parse_hdrop`；仅当前载荷为 Files 时返回；用户主动粘贴时调用；无事件、无轮询、无路径日志 |
+
+**来源决策算法**（`resolvePasteSource(targetDir)`，面板层唯一粘贴执行入口）：
+
+```
+内部 fwClipboard 非空 且 当前序列号 == fwClipboard.sysSeqAtSet → 内部来源（copy/cut 语义原样）
+内部 fwClipboard 非空 且 序列号已变：
+    系统当前为 CF_HDROP → 系统来源（恒复制语义）
+    系统非文件载荷     → 回落内部来源
+内部为空：系统为 CF_HDROP → 系统来源；否则 → 无可粘贴（不 preventDefault）
+```
+
+- 已知窄窗口竞态：`sysSeqAtSet` 在复制后、外部程序紧接着改写系统剪贴板的瞬间可能取到
+  新序列号，导致一次「内部优先」误判；影响为多按一次 Ctrl+V，可接受并在此登记。
+- 系统来源恒为复制语义：首版不读 Preferred DropEffect，不解释为移动；
+  内部 cut 的「成功项清理」只作用于内部载荷。
+- 执行统一收敛：`filterTransferablePaths → detectTransferConflicts → needsRecursivePreview →
+  requestTransfer → applyFileDrop → fsCopyJobStart/fsMoveJobStart → finishFileJob`；
+  不新增第二套复制/移动 IPC。CF_HDROP 路径仍受既有安全边界约束（绝对路径、受保护目录、
+  自引用拒绝）；超过 fsops 批量上限时如实报错，不静默截断。
+- `clipboard_probe`（能力探测、受授权门禁）与 `shelf_paste_current`（暂存架业务）不复用为
+  粘贴接口。
+
+**粘贴目标解析**：空白右键=当前目录；文件夹右键「粘贴到此文件夹」=该文件夹完整路径；
+Ctrl+V=恰好选中一个文件夹时该文件夹，否则 `tab.path`；键盘处理器只在实际存在可粘贴载荷时
+`preventDefault`，且忽略来自可编辑目标（重命名输入等）的按键。
+
+#### 2.5.2 滚动锚点跨视图恢复（FW-WORKSPACE-002）
+
+- 锚点定义统一：`anchorOffset` = 锚点行顶到视口顶的像素偏移，**不含**列表吸顶表头
+  （`LIST_HEAD_H`）；列表与网格同一口径，恢复时 `scrollTop = row * rowH(新视图) + offset`。
+- 跨视图恢复：移除 `saved.viewMode === viewMode` 匹配条件；列表↔网格、网格三档、列数变化
+  都按同一文件重新换算；`PersistedScrollAnchor.viewMode` 保留只写不比对（版本 1 兼容不变）。
+- 锚点定位改为「名称→索引」Map（O(1)），修复 `findAnchorIndex` 在文件夹优先/日期/大小/类型
+  排序下二分失配的问题；锚点缺失（删除/筛选）时按当前排序取最近邻（候选索引钳制到界内）。
+- `restoredRef` 重置条件：会话键、viewMode、gridSize、entries 代际（目录签名）任一变化；
+  几何未就绪（网格字体/列宽未测得）时延迟一帧重试，不落回顶部。
+- 会话缓存（`scrollCache`）与持久化锚点同一套换算函数，避免两套口径。
+
+#### 2.5.3 网格卡片几何与视觉规范（P1）
+
+- `GRID_METRICS`（`FileList.tsx`）是唯一几何事实源：`width/height/gap/thumb/docThumb/folderThumb/icon/fontSize`
+  全部随三档切换；卡片视觉只允许消费这些值 + 语义 Token，不在 CSS 里另立尺寸。
+- 卡片结构：普通文档 = 紧凑类型图标 + 两行文件名 + 明确边界卡片；文件夹 = 固定较大视觉区域 +
+  突出的文件夹图形 + 适度强调色底（语义 Token 的容器色，非硬编码 hex）；图片/视频 = 真实缩略图
+  为主体；音频 = 类型图标 + 类别视觉。
+- 六态：default / hover / selected / focus-visible / cut（`is-cut` 沿用）/ drop-target；
+  全部用全局 hover/selected/focus 语义色，不建独立色板；暗色主题必须过。
+- 命中与虚拟化：卡片边界变化必须同步 `GRID_METRICS` 的行高/列数换算、框选命中、拖拽命中、
+  滚动总高与锚点换算；不允许 CSS 视觉尺寸与几何事实源分叉。
+- 左右对称（2026-11-29 验收补充）：列数按容器宽取整后，余数由 `gridLayout()` 对半分到行的
+  左右内边距（floor 差 ≤1px 落在一侧），不再全部落在右侧；首列起点 `gridPaddingX` 与行内联
+  padding 同源于该函数，框选命中共用同一结果；CSS 不另写水平内边距
+  （`.fw-body` 的 `var(--space-1-5)` 与 `BODY_PAD_X=6` 互为镜像，改动需两处同步）。
+
+#### 2.5.4 垃圾桶拖放目标职责（P1）
+
+- `TrashDropTarget` 职责收窄为「拖放删除落点」：外层 44–48px 独立视觉容器、图标 20–24px、
+  armed/over 两级强调；位置靠近「文件/回收站」导航。点击打开回收站的职责归还 Tabs 导航
+  （组件不再挂 `onClick` 导航）；键盘用户经 Tabs 进回收站，组件提供 `data-tip` 与
+  拖放状态语义。
+- 删除执行不变：落点由面板统一出口 `recycleDroppedFiles() → fsDeleteJobStart(paths, false, …)`
+  走回收站；取消不删除、部分失败保留并反馈；右键删除与 Delete 键路径不受影响。
+- 命中区与视觉边界一致（不再依赖 +6px 隐形外扩作为主要命中手段，外扩 ≤4px 仅作容差）；
+  极窄窗格不溢出工具栏。
+
+#### 2.5.5 工具栏入口去重（P1）
+
+- 宽窗格：分段（列表/网格）+ 密度菜单（仅网格）+ 排序菜单（仅网格）；不渲染综合设置菜单。
+- 窄窗格（≤620px）：分段切换保留，密度/排序等收进综合设置菜单。
+- 实现要点：`.fw-icon-btn.fw-narrow-view-trigger` 提高特异性压制通用按钮样式；
+  禁止用加载顺序依赖修复层叠；层叠结果用真实浏览器 `getComputedStyle` 断言
+  （jsdom 不算层叠，不能作为通过依据）。
 
 ---
 
@@ -398,6 +489,8 @@ Store 与 `WorkspaceFoldersDialog` 已接（登记/角色/打开/移除/状态�
 | `subscribeFwClipboard` / `useFwClipboard` | `lib/filesWorkspace/interactions.ts` | r9 新增（订阅 + `useSyncExternalStore`，不复制状态） |
 | `copySelectedFiles / cutSelectedFiles` | `clipboard.ts` + `FilesWorkspacePanel.tsx` | 新增 |
 | `canPasteFiles / pasteFiles` | `clipboard.ts` + `transfer.ts` | 新增 |
+| `resolvePasteSource(targetDir)` | `FilesWorkspacePanel.tsx`（粘贴唯一执行入口） | 2026-11-29 新增：双来源决策（内部/系统 + 序列号），统一走 `requestTransfer/applyFileDrop` |
+| `clipboardSequenceNow / clipboardReadFilesForPaste` | `bridge.ts` + Rust `commands/clipboard.rs`（复用 `platform::current_sequence/read_clipboard/parse_hdrop`） | 2026-11-29 新增：受限只读接口，仅用户主动操作时调用 |
 | `enqueueFileOperation / startFileOperation` | `lib/filesWorkspace/operations.ts` | 新增（包 `fileJobs.ts` / bridge） |
 | `pauseFileOperation / resumeFileOperation` | `operations.ts` + Rust `fsops` | 新增（后端能力） |
 | `cancelFileOperation / retryFileOperation` | `operations.ts` | 扩展（现有 cancel） |
@@ -462,6 +555,10 @@ Store 与 `WorkspaceFoldersDialog` 已接（登记/角色/打开/移除/状态�
 5. **`commands/`**：新命令薄壳，全部 `validate_abs_path` + 受保护目录校验；异步/阻塞线程
    与现有约定一致；在 `lib.rs` 注册。
 6. **`db/mod.rs`**：末尾追加迁移；新表登记 `BACKUP_TABLES`/`EXTENDED_TABLES`；不改已发布迁移。
+7. **`commands/clipboard.rs`（2026-11-29 专项）**：`clipboard_sequence_now` 与
+   `clipboard_read_files_for_paste` 两个只读薄壳，复用 `platform::current_sequence`/
+   `read_clipboard`/`parse_hdrop`，不新增 Win32 调用面；只允许用户主动粘贴路径调用，
+   不注册事件与轮询；CF_HDROP 解析不得在 platform.rs 之外重写。
 
 ---
 
@@ -1145,8 +1242,8 @@ FilesWorkspacePanel
   实例唯一 ⇒ N 个窗格不会产生 N 套播放器/PDF worker；位置随活动窗格移动 ⇒ 检查器仍然属于「正在看的那个目录」。
 - 布局契约（R14.2）：`.fw-pane`（列）→ 标签栏 / 工具栏 / `.fw-pane-body`（行：`.fw-pane-content` + 检查器）
   / `.fw-pane-footer`（行：条目计数在左，`DetailsSummary` 紧随右侧，共用一条上边框）。
-  `.fw-pane-content` 是 `position: relative`，因为选中操作条是浮层；
-  `.fw-pane-body` 不再设 `position: relative`，检查器也没有 `is-overlay` 浮层分支。
+  `.fw-pane-content` 仍是 `position: relative`，供拖拽方向预览等覆盖层锚定；选中操作条已按 §22.1
+  改为 pane 真实布局行，不再依赖浮层定位。`.fw-pane-body` 不再设 `position: relative`，检查器也没有 `is-overlay` 浮层分支。
   检查器自身不画边框/圆角（外框由窗格卡片提供），分隔线由 8px `ui-resizer` 画，避免双线。
 - 顶部工具栏按 `.fw-root` 内容宽度做容器查询：`≤1240px` 隐藏按钮文字、模板入口，把次要操作
   收成图标（动作保留 `data-tip` 与「更多」菜单）；`≤760px` 再把页名视觉隐藏；`>1240px` 恢复完整文案。
@@ -1705,8 +1802,9 @@ interface FolderTab {
 - `.fw-searchbox` 宽度改为 `clamp(140px, 18cqw, 240px)`，`min-width:120px`、`max-width:240px`；
   地址栏 `.fw-crumbs` 保持 `flex:1 1 auto` 优先吃掉剩余宽度。
 - `<=620px` 搜索框固定 140px 并收起低频视图设置；`<=460px` 搜索框落到第二行、地址栏保留最小 72px；
-  `<=380px` 再收起历史、筛选、隐藏文件三个低频入口，保证 320px 第一行不横向溢出。
-- 以上只改工具栏内部收纳，不改变搜索规则、筛选语义或历史目录数据。
+  `<=380px` 再收起历史、筛选、隐藏文件三个低频入口，并隐藏 footer 的次要元信息（大小/时间），
+  只保留条目名/计数与“详细信息”，保证 320px 第一行不横向溢出、footer 不出现不可读残片。
+- 以上只改工具栏与 footer 内部收纳，不改变搜索规则、筛选语义或历史目录数据。
 
 ### 22.7 兼容与边界
 
@@ -1715,4 +1813,16 @@ interface FolderTab {
 - 网格新度量为视觉与几何同步变更，旧测试中 104×116 / 144×160 / 208×232 的断言更新为新值；
   small 档不再保留历史 116 高。
 - 320/400/527 等窄窗格检查器仍走 21.6 的上下内嵌；操作条、工具栏和状态栏均不恢复遮挡式浮层。
+
+### 22.8 选择视口保持与焦点清理
+
+- 操作条出现会真实压缩列表高度；单选变化后，`FilePane` 只对唯一选中项调用
+  `scrollIntoView({ block:"nearest", inline:"nearest" })`，确保底部行/卡片不会被新出现的操作条裁掉。
+- 框选的 `cancel` / `commit` 阶段设置一次性 `skipSelectionScrollRef`，不让自动滚动打断拖拽；
+  Ctrl+方向键只移动 roving focus、不改变选中数量，因此不会被这条规则拉回。
+- 网格列数跨档（检查器开合、分隔条、窗格宽度）和底部内嵌检查器开合会改变换行/可视高度，只在
+  下一帧把唯一选中卡片拉回视口；不跟随每个像素的 ResizeObserver 更新滚动。
+- 选择从有到无时同步清空 roving focus；面板 Escape 与“取消选择”按钮同样清焦点，避免无选择时
+  仍残留类似选中态的焦点轮廓。
+- 以上均为布局/视口行为，不读写业务数据，不改变选择状态、不新增滚动持久化字段。
 

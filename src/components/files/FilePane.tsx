@@ -393,7 +393,7 @@ export default function FilePane({
   onPreviewSelectionChange,
   renderInspector,
 }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const showToast = useUiStore((s) => s.showToast);
 
   const pane = useFilesWorkspaceStore((s) => s.panes[paneId]);
@@ -643,6 +643,55 @@ export default function FilePane({
     () => (selection?.paths ?? []).filter((p) => isSameOrChildPath(dirPath, p)),
     [selection?.paths, dirPath],
   );
+
+  /**
+   * 单选结果可能落在滚动视口底部：操作条出现会压缩列表，点击/键盘切换也可能把
+   * 目标停在裁切边缘。单选变化后把目标拉回最近可视位置；框选过程与提交不滚动，
+   * 避免拖拽时列表跟着跳动。
+   */
+  const skipSelectionScrollRef = useRef(false);
+  const previousSelectedCountRef = useRef(0);
+  useEffect(() => {
+    // 从「有选中」变成「无选中」时同步退出 roving focus。Ctrl+方向键的
+    // 纯焦点移动属于 0 → 0，不受影响；预览/重命名等清空选区也不会留下焦点轮廓。
+    if (previousSelectedCountRef.current > 0 && selectedPaths.length === 0) {
+      setFocusedPath(null);
+    }
+    previousSelectedCountRef.current = selectedPaths.length;
+  }, [selectedPaths.length]);
+
+  useEffect(() => {
+    const skip = skipSelectionScrollRef.current;
+    skipSelectionScrollRef.current = false;
+    if (skip || marqueeBaseRef.current || selectedPaths.length !== 1) return;
+    bodyRef.current
+      ?.querySelector<HTMLElement>(".fw-row.is-selected, .fw-cell.is-selected")
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selectedPaths]);
+
+  // 网格列数变化（检查器开合、拖动分隔条、窗格宽度档位）会让单选卡片换行；
+  // 只在列数真正跨档时重新拉回视口，不跟随每一个像素的宽度变化滚动。
+  useEffect(() => {
+    if (tab?.viewMode !== "grid" || selectedPaths.length !== 1 || marqueeBaseRef.current) return;
+    // 列数回调可能先于网格重排提交；下一帧再量卡片位置，避免按旧列数滚动。
+    const frame = requestAnimationFrame(() => {
+      bodyRef.current
+        ?.querySelector<HTMLElement>(".fw-cell.is-selected")
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [gridCols, tab?.viewMode, selectedPaths]);
+
+  // 底部内嵌检查器开合会改变列表可视高度；单选在底部时下一帧拉回视口。
+  useEffect(() => {
+    if (!stackInspector || selectedPaths.length !== 1 || marqueeBaseRef.current) return;
+    const frame = requestAnimationFrame(() => {
+      bodyRef.current
+        ?.querySelector<HTMLElement>(".fw-row.is-selected, .fw-cell.is-selected")
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [stackInspector, selectedPaths]);
 
   // 剪切来源集合：小写归一化后交给 FileList 做 O(1) 命中（Windows 路径大小写不敏感）。
   // 只在 mode==="cut" 时有值；copy 状态不给任何行加剪切视觉。
@@ -970,6 +1019,7 @@ export default function FilePane({
       if (payload.phase === "cancel") {
         const base = marqueeBaseRef.current;
         marqueeBaseRef.current = null;
+        skipSelectionScrollRef.current = true;
         if (base) {
           store.getState().setSelection(paneId, base.paths, base.anchor);
           setFocusedPath(base.anchor ?? base.paths[0] ?? null);
@@ -986,6 +1036,7 @@ export default function FilePane({
       store.getState().setSelection(paneId, merged, anchor);
       if (payload.phase === "commit") {
         marqueeBaseRef.current = null;
+        skipSelectionScrollRef.current = true;
         setFocusedPath(payload.paths[0] ?? anchor ?? merged[0] ?? null);
       }
     },
@@ -1020,6 +1071,12 @@ export default function FilePane({
       }
       if (store.getState().activePaneId !== paneId || isFwDragging()) return;
       const key = e.key;
+      if (key === "Escape") {
+        // 全局 Escape 已负责清空选区；这里同步退出 roving focus，
+        // 避免无选择时仍残留一圈「像已选中」的键盘焦点轮廓。
+        setFocusedPath(null);
+        return;
+      }
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(key)) {
         return;
       }
@@ -2316,8 +2373,69 @@ export default function FilePane({
           ) : visibleEntries.length === 0 ? (
             // 真实空目录 / 搜索无结果与有文件的列表同属「目录内容区」：共用空白处右键
             // 处理函数，不另建菜单状态；否则 WebView2 原生右键菜单会接管空白区域。
+            // 空态操作（features §15.6）：空目录给 新建文件夹/粘贴/刷新；
+            // 搜索无结果给「清空搜索」；筛选无结果给「清除筛选」（可同时出现）。
             <div className="fw-body-empty" onContextMenu={onBodyContextMenu}>
               <p>{tab.search ? t("fw.pane.noMatch") : t("fw.pane.emptyDir")}</p>
+              <div className="fw-empty-dir-actions">
+                {tab.search && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => store.getState().patchTab(paneId, tab.tabId, { search: "" })}
+                  >
+                    {locale.startsWith("zh") ? "清空搜索" : "Clear search"}
+                  </button>
+                )}
+                {(tab.filter ?? "all") !== "all" && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => store.getState().patchTab(paneId, tab.tabId, { filter: "all" })}
+                  >
+                    {locale.startsWith("zh") ? "清除筛选" : "Clear filter"}
+                  </button>
+                )}
+                {!tab.search && (tab.filter ?? "all") === "all" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => {
+                        setDialog({ kind: "newDir" });
+                        setDialogInput(t("fw.menu.newFolderName"));
+                      }}
+                    >
+                      {t("fw.menu.newFolder")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      disabled={!fwClipboard || !dirPath}
+                      onClick={() => {
+                        const clip = getFwClipboard();
+                        if (clip && dirPath) {
+                          // 与空白菜单「粘贴」同一链路：只交目标目录，执行统一在面板。
+                          window.dispatchEvent(
+                            new CustomEvent("taskdock-fw-transfer-to", {
+                              detail: { targetDir: dirPath },
+                            }),
+                          );
+                        }
+                      }}
+                    >
+                      {t("fw.menu.paste")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => void refreshActiveDir()}
+                    >
+                      {t("fw.menu.refresh")}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           ) : (
             <FileList
@@ -2656,7 +2774,10 @@ export default function FilePane({
             className="fw-selection-btn fw-selection-clear"
             aria-label={t("fw.action.clearSelection")}
             data-tip={t("fw.action.clearSelection")}
-            onClick={() => store.getState().clearSelection(paneId)}
+            onClick={() => {
+              store.getState().clearSelection(paneId);
+              setFocusedPath(null);
+            }}
           >
             <X size={13} aria-hidden="true" />
             <span>{t("fw.action.clearSelection")}</span>

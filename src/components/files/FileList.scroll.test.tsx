@@ -1,10 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * A06 文件工作区：滚动锚点恢复与缓存有界的定向回归（第六轮）。
+ * A06 文件工作区：滚动锚点恢复与缓存有界的定向回归（第六轮 + 2026-11-29 专项）。
  * - 以「首个可见文件 + 视口内偏移」为锚点，中间条目重排/替换也能回到原文件；
+ * - 锚点定位用「名称→索引」映射，非名称排序（数组不按名称有序）不再失配；
  * - 锚点文件被删除时落到名称最近邻，条目减少时钳制到有效滚动范围；
- * - 同一路径两个标签位置独立；顶部 0 可保存/恢复；列表↔网格不跨模式恢复；
+ * - 同一路径两个标签位置独立；列表↔网格、网格三档密度切换按同一文件连续恢复；
+ * - restoredRef 按会话键/viewMode/gridSize/目录代际/列数重置，不只首挂载恢复一次；
  * - LRU 有界且活跃标签受保护；关闭标签经 prune 释放缓存；网格模式按行/列恢复。
  */
 
@@ -140,7 +142,7 @@ describe("滚动锚点恢复", () => {
     expect(firstVisibleListName(second.container, few)).toBe("file-003.txt");
   });
 
-  it("滚回顶部保存 0，重挂载后恢复为 0", () => {
+  it("滚回顶部保存 0 偏移，重挂载后锚点文件回到视口顶", () => {
     const dir = "D:\\back-to-top";
     const first = mount({ entries: many, dirPath: dir, viewMode: "list", sessionKey: "tab:top" });
     scrollAndRemember(first, 338);
@@ -148,7 +150,9 @@ describe("滚动锚点恢复", () => {
     cleanup();
 
     const second = mount({ entries: many, dirPath: dir, viewMode: "list", sessionKey: "tab:top" });
-    expect(scrollOf(second.container)).toBe(0);
+    // 偏移统一为「不含表头」口径：恢复 = row*rowH + offset + headOffset，
+    // 锚点行顶对齐视口顶 → scrollTop 恰为表头高度。
+    expect(scrollOf(second.container)).toBe(HEAD_H);
     expect(firstVisibleListName(second.container, many)).toBe("file-000.txt");
   });
 
@@ -170,18 +174,72 @@ describe("滚动锚点恢复", () => {
     expect(scrollOf(restore2.container)).toBe(676);
   });
 
-  it("列表 ↔ 网格切换不跨模式恢复；切回列表仍保留原列表锚点", () => {
+  it("列表 ↔ 网格切换按锚点文件连续恢复；切回列表仍回到原列表锚点", () => {
     const dir = "D:\\mode-switch";
     const first = mount({ entries: many, dirPath: dir, viewMode: "list", sessionKey: "tab:mode" });
-    scrollAndRemember(first, 338);
+    scrollAndRemember(first, 338); // 锚点 file-012，偏移 0（不含表头）
+    expect(firstVisibleListName(first.container, many)).toBe("file-012.txt");
     cleanup();
 
+    // 恢复不再比对 viewMode：file-012 → 索引 12 → jsdom 2 列第 6 行，偏移 0、无表头。
     const grid = mount({ entries: many, dirPath: dir, viewMode: "grid", sessionKey: "tab:mode" });
-    expect(scrollOf(grid.container)).toBe(0);
+    expect(scrollOf(grid.container)).toBe(6 * GRID_ROW_H);
     cleanup();
 
     const listAgain = mount({ entries: many, dirPath: dir, viewMode: "list", sessionKey: "tab:mode" });
-    expect(scrollOf(listAgain.container)).toBe(338);
+    expect(scrollOf(listAgain.container)).toBe(HEAD_H + 12 * LIST_ROW_H);
+    expect(firstVisibleListName(listAgain.container, many)).toBe("file-012.txt");
+  });
+
+  it("网格密度三档切换后同一文件保持在相近视口位置", () => {
+    const dir = "D:\\density-switch";
+    const first = mount({
+      entries: many,
+      dirPath: dir,
+      viewMode: "grid",
+      gridSize: "medium",
+      sessionKey: "tab:density",
+    });
+    scrollAndRemember(first, 2 * GRID_ROW_H); // 锚点 file-004（2 列索引 4），偏移 0
+    cleanup();
+
+    // large 档行高 196+12=208；file-004 仍落在 2 列第 2 行，同一文件不跳。
+    const large = mount({
+      entries: many,
+      dirPath: dir,
+      viewMode: "grid",
+      gridSize: "large",
+      sessionKey: "tab:density",
+    });
+    expect(scrollOf(large.container)).toBe(2 * (196 + 12));
+  });
+
+  it("非名称排序（数组不按名称有序）下锚点映射仍精确定位", () => {
+    const dir = "D:\\date-order";
+    const byDateDesc = [...many].reverse(); // 模拟修改日期降序：名称完全逆序
+    const first = mount({ entries: byDateDesc, dirPath: dir, viewMode: "list", sessionKey: "tab:date" });
+    scrollAndRemember(first, 338);
+    const anchorName = firstVisibleListName(first.container, byDateDesc);
+    expect(anchorName).toBe("file-047.txt");
+    cleanup();
+
+    // 名称→索引映射不依赖名称有序；旧二分查找在逆序数组下会定位到错误条目。
+    const second = mount({ entries: byDateDesc, dirPath: dir, viewMode: "list", sessionKey: "tab:date" });
+    expect(scrollOf(second.container)).toBe(HEAD_H + 12 * LIST_ROW_H);
+    expect(firstVisibleListName(second.container, byDateDesc)).toBe(anchorName);
+  });
+
+  it("目录内容代际变化后重新按锚点回写滚动，不只首挂载恢复一次", () => {
+    const dir = "D:\\regen";
+    const view = mount({ entries: many, dirPath: dir, viewMode: "list", sessionKey: "tab:regen" });
+    scrollAndRemember(view, 338); // 锚点 file-012，偏移 0
+    // 锚点之前删除一个条目：file-012 索引 12 → 11；同挂载重渲染应重新锚定。
+    const fewer = many.filter((item) => item.name !== "file-005.txt");
+    view.rerender(
+      <FileList {...baseProps} entries={fewer} dirPath={dir} viewMode="list" sessionKey="tab:regen" />,
+    );
+    expect(scrollOf(view.container)).toBe(HEAD_H + 11 * LIST_ROW_H);
+    expect(firstVisibleListName(view.container, fewer)).toBe("file-012.txt");
   });
 
   it("网格模式按行/列锚定，条目重排后恢复到原单元格所在行", () => {
@@ -209,7 +267,20 @@ describe("滚动锚点恢复", () => {
       dirPath: dir,
       viewMode: "list",
       sessionKey: "tab:restart",
-      initialScroll: { anchorName: "file-012.txt", anchorOffset: 26, viewMode: "list" },
+      initialScroll: { anchorName: "file-012.txt", anchorOffset: 0, viewMode: "list" },
+    });
+    expect(scrollOf(view.container)).toBe(HEAD_H + 12 * LIST_ROW_H);
+    expect(firstVisibleListName(view.container, many)).toBe("file-012.txt");
+  });
+
+  it("持久化锚点恢复不比对 viewMode（该字段只写不比对，版本 1 兼容）", () => {
+    const dir = "D:\\persist-mode";
+    const view = mount({
+      entries: many,
+      dirPath: dir,
+      viewMode: "list",
+      sessionKey: "tab:persist-mode",
+      initialScroll: { anchorName: "file-012.txt", anchorOffset: 0, viewMode: "grid" },
     });
     expect(scrollOf(view.container)).toBe(HEAD_H + 12 * LIST_ROW_H);
     expect(firstVisibleListName(view.container, many)).toBe("file-012.txt");
@@ -228,7 +299,14 @@ describe("滚动锚点恢复", () => {
     scrollAndRemember(view, 338);
     await waitFor(() => expect(onScrollAnchorChange).toHaveBeenCalled());
     const last = onScrollAnchorChange.mock.calls.at(-1)?.[0];
-    expect(last).toEqual({ anchorName: "file-012.txt", anchorOffset: 26, viewMode: "list" });
+    // 偏移口径不含表头：visibleTop(312) - row(12)*26 = 0。
+    expect(last).toEqual({ anchorName: "file-012.txt", anchorOffset: 0, viewMode: "list" });
+  });
+
+  it("虚拟化内容高度包含末尾结束留白（rows*rowH+BOTTOM_PAD，§15.5）", () => {
+    const { container } = mount({ entries: many, dirPath: "D:\\bottom-pad", viewMode: "list" });
+    const inner = container.querySelector<HTMLElement>('[role="listbox"] > div')!;
+    expect(inner.style.height).toBe(`${many.length * LIST_ROW_H + 14}px`);
   });
 });
 

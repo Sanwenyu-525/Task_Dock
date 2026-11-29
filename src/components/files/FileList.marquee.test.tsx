@@ -219,7 +219,9 @@ describe("FileList 矩形框选", () => {
         {...baseProps({ viewMode: "grid", gridSize: "small", onMarqueeChange, onGridColsChange: vi.fn() })}
       />,
     );
-    await drag(body, { x: 4 + 112 + 2, y: 2 * 124 + 2 }, { x: 4 + 112 + 100, y: 2 * 124 + 80 });
+    // 对称几何（720 宽 / small 档）：used=664，行左右 padding=22，首列起点=28；
+    // 第 1 列区间 [140, 244]，拖拽矩形恰好只盖住它。
+    await drag(body, { x: 28 + 112 + 2, y: 2 * 124 + 2 }, { x: 28 + 112 + 100, y: 2 * 124 + 80 });
     await waitFor(() => {
       expect(onMarqueeChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ phase: "preview", paths: [`${DIR}\\file-013.txt`] }),
@@ -234,7 +236,8 @@ describe("FileList 矩形框选", () => {
         {...baseProps({ viewMode: "grid", gridSize: "small", onMarqueeChange, onGridColsChange: vi.fn() })}
       />,
     );
-    await drag(body, { x: 4 + 112 + 2, y: 2 * 124 + 2 }, { x: 4 + 112 + 100, y: 2 * 124 + 80 });
+    // 480 宽 → 4 列：used=440，行 padding=14，首列起点=20；第 1 列区间 [132, 236]。
+    await drag(body, { x: 20 + 112 + 2, y: 2 * 124 + 2 }, { x: 20 + 112 + 100, y: 2 * 124 + 80 });
     await waitFor(() => {
       expect(onMarqueeChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ phase: "preview", paths: [`${DIR}\\file-009.txt`] }),

@@ -177,8 +177,9 @@ describe("C 真实空目录（0 项）内容区右键", () => {
 
     const emptyBody = (await screen.findByText(EMPTY_DIR_TEXT)).closest(".fw-body-empty") as HTMLElement;
     fireEvent.contextMenu(emptyBody, { clientX: 80, clientY: 90 });
-    await screen.findByRole("menu");
-    fireEvent.click(screen.getByText(NEW_FOLDER));
+    const menu = await screen.findByRole("menu");
+    // 空态操作行也带同名入口（§15.6），必须限定在右键菜单内点击菜单项。
+    fireEvent.click(within(menu).getByText(NEW_FOLDER));
 
     const dialog = await screen.findByRole("dialog");
     const input = within(dialog).getByRole("textbox") as HTMLInputElement;

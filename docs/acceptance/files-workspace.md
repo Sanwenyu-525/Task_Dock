@@ -1179,3 +1179,160 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
   `tmp/debug/files-p0/` 与独立 CDP 端口启动本轮 debug 二进制，再按测试文档 §22.2 逐项补原生截图与日志。
 - 本轮证据目录：`tmp/acceptance/files-workspace/p0-fix-20261128/`；现场进程信息与工作树状态只记录元数据，
   不复制他人数据或日志。
+
+## 22. 文件工作区 UI 精修原生验收（Dev，2026-11-29）
+
+### 22.1 结论与边界
+
+- 已覆盖范围：**Dev 功能验收通过**。P0 操作条/排序箭头/网格分型/直接切换，P1 检查器头部/空态/
+  响应式/搜索框，P2 状态栏/状态视觉/明暗主题均取得真实 Windows 截图与几何证据。
+- 任务总体建议：**CONDITIONAL PASS**。没有发现阻塞文件工作区的布局或功能回归；条件项是本轮未做
+  React Profiler 基线、未执行真实落盘拖放、320/400/527/620 的窗口低于 960 最小宽度（只作 CDP 边界探针）。
+  并发任务曾在 11:53 使全量 typecheck 非 0，收尾 12:13 复跑已 exit 0；最终测试与证据见 22.8。
+- 无 Release `buildId` 验收，未调用 snapshot/build/accept，不推进 Release 状态机。
+
+### 22.2 环境、版本与 Git
+
+- Dev：`src-tauri/target-files-ui/debug/task-dock.exe`（88,450,560 B），前台进程 PID 96304（11:58:59 启动），
+  CDP `127.0.0.1:9335`；数据目录 `tmp/debug/files-ui-refine`，WebView2 缓存 `webview2-footer`；
+  buildId **`4b07bc5`**（构建时未提交，debug，11-29 11:50）。
+- `FilePane` 的视口/焦点改动与最终 `<=380px` footer CSS 由 Vite HMR 送达；`4b07bc5` 只标识启动二进制，
+  截图 UI 可能包含比二进制构建时间更新的 HMR 模块。
+- 基准 viewport 1500×966，DPR 1.25；夹具 17 项 = 14 文件 + 3 文件夹；`manual.pdf` 为 677B 有效单页。
+- 构建前/收尾预检：D 盘剩余 **9.63 GB**，仍低于 12 GB 硬阈值，只运行 Dev/HMR，未执行 Release/打包构建。
+- 共享工作树 HEAD 在验收期间由其他任务从 `743fde6` 连续推进到 `4b07bc5`（期间经历 `ba80f1f` 等提交）；
+  本任务早前改动已由外部集成提交 `2bce687` 纳入，非本 Agent 提交。本任务没有 add/commit/push，
+  最新 **6 个代码/测试/文案文件和 4 个文档共 10 项**保持未提交：
+  `FilePane.tsx`、`FilePane.selection.test.tsx`、`FileList.layout.test.tsx`、`files.css`、
+  `locales/en-US/index.ts`、`locales/zh-CN/index.ts`，以及四份 files-workspace 文档。
+
+### 22.3 场景矩阵
+
+| 场景 | 实测/结论 | 证据（`tmp/acceptance/files-workspace/ui-refine-20261128/`） |
+|---|---|---|
+| 列表 + 检查器关 | 17 项、只有名称升序箭头；无残留焦点/选中框 | `final-list-off.png` |
+| 列表 + 检查器空态 | 目录概览：fixture、17 项、14 文件/3 文件夹、列表视图 | `final-list-inspector-empty.png` |
+| 列表单选 + 检查器开 | README Markdown 预览；操作条只留数量/更多/取消 | `final-list-inspector-selected.png` |
+| 列表单选 + 检查器关 | 操作条打开/预览/定位/复制路径/加入暂存架/更多 | `final-list-selected-actions.png`、`final-grid-drag-target.png` |
+| 列表多选 | 3 项；操作条复制/剪切/删除/批量重命名/暂存架；footer 不重复“已选 3 项” | `final-list-multi.png` |
+| 网格 medium 关 | 1500 视口、pane 1274 时 8 列；普通文档小图标；图片/视频真实缩略图；视频播放标识 | `final-grid-off-medium.png` |
+| 网格 Markdown | small 密度下 17 项全部可见；选中 README + 真实 Markdown 预览 | `final-grid-markdown-small.png`、`final-grid-markdown.png` |
+| 网格图片 | `photo-grid.png` 真实缩略图 + 图片预览 | `final-grid-image.png` |
+| 网格 PDF | `manual.pdf` 真实单页渲染，文本可见 | `final-grid-pdf.png` |
+| 网格多选 | 3 项；操作条与检查器多选摘要同时可用 | `final-grid-multi.png` |
+| 网格三档 | 1500 视口、检查器开且内容宽 905 时：small 8 列、large 4 列；检查器关、内容宽 1273 时 medium 8 列 | `final-grid-small.png`、`final-grid-off-medium.png`、`final-grid-large.png` |
+| 网格框选 | 从空白拖过三行，17 项全部选中；操作条不遮挡内容 | `final-grid-marquee-after.png` |
+| 网格拖拽目标 | README 拖到“项目资料”显示虚线目标与“移动 1 项 → 项目资料”；移出后取消，夹具未变 | `final-grid-drag-target.png` |
+| 双窗格 1500 | 两 pane 各 633（右侧上下文面板隐藏时的实测）；两窗格均打开夹具/可用 | `final-dual-1500-list.png` |
+| 双窗格多选 | 左 pane 选中 2 项；操作条 `复制/剪切/移动到/删除/批量重命名/加入暂存架/更多`，移动仅在双窗格目标存在时出现 | `final-dual-multi-actions.png` |
+| 双窗格 880 | 两 pane 各 323；搜索整行、路径/footer 不溢出；右侧检查器底部内嵌 322×248 | `final-dual-880-narrow-list.png`、`final-dual-880-narrow-inspector.png` |
+| 明暗主题 | 亮色列表、暗色列表 + Markdown 检查器；无独立紫色/灰色状态板 | `final-light-1500-list.png`、`final-dark-1500-list-selected.png`、`theme-menu-02.png` |
+
+### 22.4 响应式与几何
+
+| 目标档位 | 窗口宽 | pane 宽 | 检查器 | 结果 |
+|---|---:|---:|---|---|
+| 320 | 418 | 321 | 底部内嵌 226px（选中态 214px） | 列表两列、搜索整行、工具栏不横向溢出；选中最后一项时操作条可见 |
+| 400 | 498 | 401 | 底部内嵌 239px | 列表/路径/概览/footer 可用；`overflowX=false` |
+| 527 | 754 | 528 | 底部内嵌 250px | 列表与网格 3 列均可用；`overflowX=false` |
+| 620 | 846 | 621 | 底部内嵌 259px | 列表全列可见；网格 3 列（内边距后 4 张 144px 卡片放不下） |
+| 900 | 1126 | 900 | 并排 360px | 列表内容约 540，类型列按容器查询隐藏；网格 3 列 |
+| 1200 | 1426 | 1200 | 并排 360px | 列表全列；网格 5 列 |
+| 1440 | 1666 | 1440 | 并排 360px | 列表全列；网格 6 列（7 张 144px 卡片加间距后超出 1080px 检查器外内容宽） |
+
+- 900/1200/1440 本轮特意把窗口补偿到 pane **900/1200/1440**（右侧上下文面板隐藏时窗口比 pane 多约 226px）；
+  早期 1434/1734/1974 窗口记录对应 pane 901/1201/1441，保留为历史数据。
+- 全部档位 `body.scrollWidth == clientWidth`、`document.documentElement` 无横向溢出；检查器开关都不与
+  footer/操作条重叠。320 选中最后一项的几何：body 底 866.8、操作条 866.8–896.8、footer 896.8–922.8，
+  三段连续且无覆盖。
+- 900 检查器开启时隐藏类型列是有意的空间取舍；检查器关闭时网格五列齐全。320/400/527/620 的窗口分别
+  418/498/754/846，均低于 Task Dock 960 最小宽度，只能作为 CDP CSS 边界探针；900/1200/1440 才是正常窗口。
+- 证据：`final-resp-320-list-off.png`、`final-resp-320-list-inspector.png`、`final-resp-320-grid-inspector.png`、
+  `final-resp-320-selected-off.png`、`final-resp-320-selected-inspector.png`、
+  `final-resp-400-list-inspector.png`、`final-resp-527-list-inspector.png`、`final-resp-527-grid-inspector.png`、
+  `final-resp-620-list-inspector.png`、`final-resp-620-grid-inspector.png`、
+  `final-resp-900-list-inspector.png`、`final-resp-900-grid-inspector.png`、
+  `final-resp-1200-list-inspector.png`、`final-resp-1200-grid-inspector.png`、
+  `final-resp-1440-list-inspector.png`、`final-resp-1440-grid-inspector.png`。
+
+### 22.5 交互探针
+
+- 排序：名称升序时只有名称列有 `aria-pressed=true` 与 `data-direction=asc`；修改日期/大小/类型只有 hint。
+  hover 修改日期 hint `opacity=0.4`，其余非当前列 `0`；点击修改日期/大小可切换 desc/asc，名称可恢复升序，
+  行序方向与箭头一致。证据 `final-list-sort-hover.png`、`verify-sort-resize.log`、`verify-size-sort-restore.log`。
+- 列宽：1500 视口、pane 1274 时拖动修改日期左边界后名称 939→903、时间 118→154，排序仍为名称升序且首行不变；
+  已拖回 939/118。900 级窄窗的早期 631/118 → 595/154 记录保留为历史会话数据。
+  证据 `final-list-column-resize.png`、`verify-sort-resize-02.log`。
+- 操作条：单选 + 检查器开/关、多选、0 选择、320 选中最后一项、双窗格均按状态分层；操作条是 flex 布局行，
+  不是覆盖层；320 下图标化并可横向收纳。
+- 空态：无选择仅做 `visibleEntries`/`dirState.loadedCount` 统计，不递归扫描、不新增 IPC。
+- 网格几何：三档卡片、行高、列数、滚动总高、框选和拖拽命中都读 `GRID_METRICS`；框选 17 项与拖拽目标
+  截图证明视觉尺寸和命中几何一致。
+
+### 22.6 本轮原生发现并修复
+
+- `FilePane` 新 hook 曾写在 `selectedPaths` 声明之前，触发运行时 `ReferenceError` 和错误边界；移到声明后，
+  并修正为只对单选/框选外条件滚动。
+- 选中行曾被新操作条挤出视口；改为单选 `scrollIntoView({block:"nearest"})`，框选跳过、网格列跨档/内嵌
+  检查器开合下一帧再滚动。
+- 选择清空后残留焦点轮廓；选择数 1→0、Escape、取消选择按钮同步清 roving focus。
+- `manual.pdf` 夹具缺 `/Length` 导致检查器空白；重写为 677B 有效单页 PDF，预览恢复。
+- 主题菜单项实际 role 为 `menuitemradio`，修正验收脚本后暗色截图成功。
+
+### 22.7 改造前后视觉对照
+
+- 基线（`tmp/acceptance/files-workspace/inline-preview-20261128/`）：`final-1200-list.png` 显示检查器空态
+  占据大量宽度、列表被压窄，非当前列永久向上箭头；`final-1200-grid-medium.png` 显示普通 Markdown 使用
+  大缩略图容器、图标很小、约两列且下方大量空白。
+- 改造后：`final-list-inspector-empty.png` 的检查器空态改为紧凑目录概览；`final-grid-markdown-small.png`
+  的普通文档图标容器明显缩小、同屏可见全部 17 项；列表非当前列只在 hover 出现淡提示；操作条成为真实布局行。
+- 结论：文件内容区占比提高，普通文档密度提高，图片/视频仍保留真实缩略图面积；工具栏从“视图模式”下拉收为
+  列表/网格分段按钮 + 网格密度独立菜单。
+
+### 22.8 未验证与风险
+
+- 未运行 React Profiler，无改造前后 commit 级渲染耗时对比；现有 25k 列表/6000 行文本回归通过，
+  不能替代 profiler 结论。
+- 收尾复跑（12:13）`npm run typecheck` **exit 0**；11:53 曾出现的外部 `src/store/useCaptureStore.ts` 5 个
+  类型错误已被其所属任务修正。文件工作区定向 112 例、全集 952 例均全部通过（12:13–12:15）。
+- 未执行真实落盘拖放（会改变夹具）；只验证了拖拽源、目标提示、取消路径和组件层拖拽生命周期测试。
+- 未在 400/527 逐一跑网格+检查器关闭/打开全组合；未做 Release 安装包、升级/卸载、签名验收。
+- 上述均为非阻塞验证缺口；若要求 Release 验收，需另起正式 `buildId` 流程，不在本轮结论内。
+
+---
+
+## 23. §15 阶段 A：文件域 UI/交互专项（Dev，2026-11-29）
+
+- 范围：features §15.2–15.6（工具栏去重/滚动连续性/网格卡片/底部留白/垃圾桶/空态）+ 验收补充
+  （网格左右对称内边距）；不含 FW-FILE-005 双剪贴板（阶段 B，另行登记）。
+- 通道：A 通道（定向单元/组件）+ 静态门禁；**原生（C 通道）ENVIRONMENT BLOCKED，见下**。
+
+### 23.1 已执行（A 通道，全部通过）
+
+| 检查 | 命令 | 工作目录 | 退出码 | 结果 |
+|---|---|---|---|---|
+| 定向单测/组件 | `npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2` | `D:\Develop\task_dock` | 0 | 84 文件 / 969 用例全通过（2026-11-29 14:26） |
+| 类型检查 | `npm run typecheck` | 同上 | 0 | 通过 |
+| 样式棘轮 | `npm run styles:guard -- --files src/components/files/files.css`（文件级）+ 全量（暂存区 vs HEAD，提交前执行） | 同上 | 0 | 无新增字面量 |
+| 文档链接 | `npm run docs:check` | 同上 | 0 | OK（仅历史归档 warn，不阻断） |
+
+用例明细与变更说明见 [testing §24.4](../testing/files-workspace.md)。
+
+### 23.2 ENVIRONMENT BLOCKED（§24.3 原生项，全部未执行）
+
+- 现象约束：开工时本机已有其他任务的 `task-dock.exe` 实例（PID 94004，tasklist 2026-11-29 记录）。
+  按规范只避让不终止；共享工作树内启动第二 dev 实例需独立 worktree/端口/数据目录
+  （§5.4.3），当前不满足；CF_HDROP 互通、真实拖放到垃圾桶与暗色主题截图需操作资源管理器等
+  第三方程序。
+- 受阻项：①CF_HDROP 互通粘贴；②粘贴到指定文件夹；③工具栏层叠 `getComputedStyle`
+  宽/窄两档；④滚动连续性截图；⑤网格三档亮暗截图与真实拖放删除；⑥取消拖拽不删除。
+- 处置：全部标注未执行；jsdom 侧只完成了渲染分支/类名/几何换算验证，不冒充原生结论。
+  待共享实例释放后可在隔离数据目录（`tmp/debug/fw-clipboard-20261129/`）补跑。
+
+### 23.3 风险与遗留
+
+- 层叠修复的最终显示结果（宽窗格 `display:none` / 窄窗格 `inline-flex`）只有源码契约级验证，
+  需原生 `getComputedStyle` 复核（§24.3-3）。
+- 网格对称内边距的 ±1px 断言基于内联样式与算术换算（jsdom 无排版）；真实渲染像素以原生复核为准。
+- 持久化锚点偏移口径改为「不含表头」：旧版本 1 持久化数据的列表锚点首次恢复存在至多一个表头
+  高度（26px）的口径差，字段与版本号未变（viewMode 只写不比对），属可接受的一次性偏移。

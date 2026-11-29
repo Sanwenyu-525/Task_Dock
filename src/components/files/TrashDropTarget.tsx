@@ -1,5 +1,7 @@
 //! 顶栏垃圾桶拖放目标：只负责「文件拖拽经过时把落点登记为 trash」。
 //! 实际删除由 FilesWorkspacePanel 的统一任务出口执行，组件不直接发 IPC。
+//! 职责边界（架构 §2.5.4）：点击导航回收站已归还「文件/回收站」Tabs，
+//! 组件是非导航容器，只保留 data-tip 与拖放状态语义（armed/over 两级强调）。
 
 import { useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
@@ -14,13 +16,11 @@ import {
 interface Props {
   /** 回收站数据源下没有文件拖拽，禁用且不显示落点。 */
   enabled: boolean;
-  /** 点击（非拖拽）打开回收站；拖拽落点在 pointerup 时由面板处理。 */
-  onOpenRecycle: () => void;
 }
 
-export default function TrashDropTarget({ enabled, onOpenRecycle }: Props) {
+export default function TrashDropTarget({ enabled }: Props) {
   const { t } = useLocale();
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState(getFwDragState);
   useEffect(() => subscribeFwDrag(setDrag), []);
   const armed = enabled && drag.payload?.kind === "files";
@@ -34,8 +34,8 @@ export default function TrashDropTarget({ enabled, onOpenRecycle }: Props) {
       return;
     }
     const rect = ref.current?.getBoundingClientRect();
-    // 视觉上是 30×30，命中区向四周扩 6px，拖动时不必精确压住图标。
-    const pad = 6;
+    // 视觉边界即命中区（44×44），只留 4px 容差，不再依赖更大的隐形外扩。
+    const pad = 4;
     const inside =
       rect !== undefined &&
       drag.x >= rect.left - pad &&
@@ -62,16 +62,14 @@ export default function TrashDropTarget({ enabled, onOpenRecycle }: Props) {
   );
 
   return (
-    <button
+    <div
       ref={ref}
-      type="button"
       className={`fw-trash-drop${armed ? " is-armed" : ""}${over ? " is-over" : ""}`}
       data-fw-trash-drop
       data-tip={t("fw.drag.trashHint")}
-      aria-label={t("fw.drag.trashHint")}
-      onClick={onOpenRecycle}
+      aria-hidden="true"
     >
-      <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-    </button>
+      <Trash2 size={22} strokeWidth={1.6} aria-hidden="true" />
+    </div>
   );
 }

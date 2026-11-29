@@ -158,6 +158,36 @@ describe("FilePane 键盘焦点与选择", () => {
     );
   });
 
+  it("清空选择后同步退出键盘 roving focus，不留像已选中的焦点轮廓", async () => {
+    await renderPane();
+    const row = screen.getByText("file-00.txt").closest<HTMLElement>("[data-fw-path]")!;
+    clickRow("file-00.txt");
+    await waitFor(() => expect(row.className).toContain("is-active"));
+
+    // 面板级 Escape 负责清空选区，FilePane 负责把 roving focus 一起收掉。
+    act(() => useFilesWorkspaceStore.getState().clearSelection("pane-1"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(row.className).not.toContain("is-active"));
+  });
+
+  it("单选变化时把目标滚回最近可视区", async () => {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scroll,
+    });
+    try {
+      await renderPane();
+      clickRow("file-00.txt");
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+      expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", original);
+      else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("Enter 打开焦点文件，而不是仅打开唯一选中项", async () => {
     await renderPane();
     fireEvent.pointerDown(screen.getByText("file-00.txt").closest("[data-fw-path]")!, {

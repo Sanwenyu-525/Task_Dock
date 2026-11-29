@@ -2592,6 +2592,10 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
           </button>
         </div>
 
+        {/* 垃圾桶拖放落点紧邻「文件/回收站」导航（架构 §2.5.4）；打开回收站
+            由上面的 Tabs 负责，组件只承担拖放删除语义。回收站数据源下没有文件拖拽。 */}
+        {source === "files" && <TrashDropTarget enabled />}
+
         {/* 已保存布局模板的快捷入口：紧邻「文件 / 回收站」切换右侧，不新增工具栏行。
             最近使用优先取前 2 个；其余走紧凑菜单；无模板时整块不渲染（无空白占位）。 */}
         {persisted.templates.length > 0 && (
@@ -2775,9 +2779,6 @@ export default function FilesWorkspacePanel({ project }: PanelProps) {
             <Eye size={13} aria-hidden="true" />
             <span className="fw-btn-label">{t("fw.inspector.toggle")}</span>
           </button>
-          {source === "files" && (
-            <TrashDropTarget enabled onOpenRecycle={() => setSource("recycle")} />
-          )}
           </div>
 
           {/* 其他组：低频操作；窄窗被收纳的模板/存为模板/撤销重做在此兜底 */}

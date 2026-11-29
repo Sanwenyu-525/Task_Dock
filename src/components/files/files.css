@@ -564,8 +564,11 @@ html[data-theme="light"] .fw-root {
 }
 
 /* 宽窗格：密度与排序各有一个独立入口。窄窗格由下面的容器查询把两个入口收进
-   `.fw-narrow-view-trigger`，避免工具栏在 620px 以下被挤成三行。 */
-.fw-narrow-view-trigger {
+   `.fw-narrow-view-trigger`，避免工具栏在 620px 以下被挤成三行。
+   层叠修复（架构 §2.5.5）：`.fw-icon-btn` 同为单类选择器且声明更靠后，
+   会把同特异性的 `display:none` 覆盖成 inline-flex；这里用
+   `.fw-icon-btn.fw-narrow-view-trigger`（0,2,0 > 0,1,0）收敛，禁止改成加载顺序依赖。 */
+.fw-icon-btn.fw-narrow-view-trigger {
   display: none;
 }
 
@@ -1115,8 +1118,9 @@ html[data-theme="light"] .fw-root {
   overflow: auto;
   position: relative;
   outline: none;
-  /* 内容左右留白：行悬停/选中轮廓不再贴着分栏边框（与 FileList 的 BODY_PAD_X 保持一致）。 */
-  padding: 0 6px;
+  /* 内容左右留白：行悬停/选中轮廓不再贴着分栏边框
+     （= 6px，与 FileList 的 BODY_PAD_X 镜像同步，改动需两处一起改）。 */
+  padding: 0 var(--space-1-5);
   /* 容器查询锚点：窄分栏时次要列逐级让位（P2：338px 分栏时文件名被固定列压到 0）。 */
   container-type: inline-size;
 }
@@ -1420,8 +1424,8 @@ html[data-theme="light"] .fw-root {
 .fw-grid-row {
   display: flex;
   align-items: flex-start;
-  padding: 0 4px;
-  /* 行槽高度/间距由 GRID_METRICS 内联写入；CSS 只做兜底，不再写死旧档位。 */
+  /* 行槽高度/间距/左右对称内边距全部由 FileList 内联写入（gridLayout 单一来源）；
+     CSS 不再写水平内边距，避免与对称计算分叉出第二个来源。 */
   margin-bottom: 8px;
 }
 
@@ -1433,11 +1437,20 @@ html[data-theme="light"] .fw-root {
   align-items: center;
   gap: 4px;
   padding: 6px 4px;
-  border: 1px solid transparent;
+  /* 默认态（§15.4 六态之一）：明确边界 + 轻微层次底色，长名换行不溢出卡片。 */
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
+  background: var(--surface-raised);
   cursor: default;
   user-select: none;
   box-sizing: border-box;
+}
+
+/* 文件夹卡片（§15.4 分型）：适度强调色底 + 强调色边界，与普通文档卡明显区分；
+   图形主体的更大区域由 GRID_METRICS.folderThumb 内联给定，CSS 不另立尺寸。 */
+.fw-cell[data-fw-kind="dir"] {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 /* 与列表行共用 surface-hover；surface-overlay 在浅色主题下与页面底色相同，悬停不可见。 */
@@ -1446,7 +1459,7 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-cell.is-selected {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
   border-color: color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
@@ -1478,14 +1491,15 @@ html[data-theme="light"] .fw-root {
   background: var(--surface-overlay);
 }
 
-/* 文档图标容器不再铺一块与图标大小无关的大方形底色；文件夹用轻量强调底色，
+/* 文档图标容器不再铺一块与图标大小无关的大方形底色；文件夹图形主体用更强的
+   强调底色衬托较大视觉区域（尺寸来自 GRID_METRICS.folderThumb），
    图片/视频仍保留表面色以衬托真实缩略图。 */
 .fw-cell-thumb.is-document {
   background: transparent;
 }
 
 .fw-cell-thumb.is-folder {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .fw-cell-thumb.is-media {
@@ -1553,6 +1567,15 @@ html[data-theme="light"] .fw-root {
 
 .fw-body-loading {
   position: relative;
+}
+
+/* 空目录/搜索无结果/筛选无结果的操作区（features §15.6）：空态不再是孤立一句话。 */
+.fw-empty-dir-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .fw-body-loading::after {
@@ -2136,21 +2159,24 @@ html[data-theme="light"] .fw-root {
   border-left: 1px solid var(--fw-border-subtle);
 }
 
-/* 顶栏垃圾桶：常态是 30×30 的虚线落点，不额外占一整行；开始拖文件时高亮。
-   不拖拽时也不隐藏——用户需要先看到目标，才能把文件往这里拖。 */
+/* 顶栏垃圾桶（架构 §2.5.4）：44px 独立视觉容器的虚线落点，图标 22px；
+   职责只有「文件拖放删除落点」，点击导航已归还「文件/回收站」Tabs。
+   上下负外边距把 44px 命中区收进工具栏既有行高，不撑高顶栏、极窄窗格不溢出。
+   命中区与视觉边界一致，组件层只留 ≤4px 外扩容差。 */
 .fw-trash-drop {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
+  margin-top: -9px;
+  margin-bottom: -9px;
   padding: 0;
   font: inherit;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--text-secondary);
   background: transparent;
-  cursor: pointer;
   transition:
     color 120ms ease,
     border-color 120ms ease,
@@ -2158,21 +2184,11 @@ html[data-theme="light"] .fw-root {
     box-shadow 120ms ease;
 }
 
-.fw-trash-drop:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.fw-trash-drop:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 .fw-trash-drop.is-armed {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
+  cursor: default;
 }
 
 .fw-trash-drop.is-over {
@@ -3913,7 +3929,7 @@ html[data-theme="light"] .fw-root {
   .fw-sort-trigger {
     display: none;
   }
-  .fw-narrow-view-trigger {
+  .fw-icon-btn.fw-narrow-view-trigger {
     display: inline-flex;
   }
   .fw-searchbox {
@@ -3966,6 +3982,12 @@ html[data-theme="light"] .fw-root {
   .fw-history-trigger,
   .fw-filter-trigger,
   .fw-hidden-toggle {
+    display: none;
+  }
+
+  /* 极窄分栏的 footer 只保留条目名/计数与“详细信息”入口；类型、大小、时间
+     和未知项留在“详细信息”面板，避免挤成「文… 2 20…」这类不可读残片。 */
+  .fw-details-summary .fw-details-meta {
     display: none;
   }
 }
@@ -4047,7 +4069,7 @@ html[data-theme="light"] .fw-root {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  /* 选中操作条是绝对定位浮层：基准是本窗格内容列，不覆盖内嵌检查器。 */
+  /* 拖拽方向预览等覆盖层以本窗格内容列为锚点；选中操作条已改为 pane 真实布局行，不再依赖此定位。 */
   position: relative;
 }
 

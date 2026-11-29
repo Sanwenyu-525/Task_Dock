@@ -1080,3 +1080,138 @@ HEAD `e7e9001`，二进制 SHA256
 - Windows Dev 原生真实文件系统与 320/400/527/620/900/1200、左右双窗格截图未执行，原因见验收文档
   `ENVIRONMENT BLOCKED`；jsdom 的 class/几何断言不能证明 Win32/DWM 最终布局。
 - 完整前端套件中非文件工作区失败项属于其他并行任务，不修改其断言，也不把其失败算作本任务回归。
+
+## 23. 文件工作区 UI 精修测试（2026-11-29）
+
+### 23.1 执行环境
+
+- 工作目录：`D:\Develop\task_dock`；Windows / PowerShell 7.6.4；Dev 数据目录
+  `tmp/debug/files-ui-refine`，CDP 端口 9335，隔离构建目录 `src-tauri/target-files-ui`。
+- 验收期间共享工作树 HEAD 由其他任务连续推进：开始时 `743fde6`，记录时 `4b07bc5`（期间经历
+  `ba80f1f` 等外部提交）。本任务早前的 UI 改动已被外部集成提交 `2bce687` 纳入（不是本 Agent 提交）；
+  收尾时仍有本任务 **6 个代码/测试/文案文件和 4 个文档共 10 项**未提交。
+  本任务未执行 `git add` / `git commit` / `git push`。
+- 本任务没有 Rust 代码改动，未运行 Rust 测试；没有执行 Release/snapshot/build/accept。
+- 11:35 与 12:13 的全量 typecheck 均通过；11:53 复核时其他并发任务曾使
+  `src/store/useCaptureStore.ts` 报 5 个无关类型错误（exit 2），该错误已在 12:13 前由其所属任务修正，
+  最终复跑 exit 0，详见 23.2。
+
+### 23.2 自动化结果
+
+| 检查 | 命令 | 结果 | 日志 |
+|---|---|---|---|
+| TypeScript（最终复跑） | `npm run typecheck` | 12:13 exit 0；11:53 的外部 `useCaptureStore.ts` 错误已修正 | `typecheck-15.log` |
+| 定向 UI 测试 | `npx vitest run src/components/files/FilePane.selection.test.tsx src/components/files/FileList.scroll.test.tsx src/components/files/FileList.marquee.test.tsx src/components/files/FileList.layout.test.tsx src/components/files/FilePreviewPane.test.tsx src/components/files/FilesWorkspacePanel.previewPane.test.tsx src/components/files/preview/FileInfoHeader.test.tsx src/lib/filesWorkspace/previewLayout.test.ts --maxWorkers=2` | **8 文件 / 112 passed，0 failed**，exit 0 | `vitest-targeted-21.log`（12:13） |
+| 文件工作区全集 | `npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2` | **84 文件 / 952 passed，0 failed**，exit 0 | `vitest-files-13.log`（12:15） |
+| CSS Token 守卫（最终 CSS） | `npm run styles:guard -- --files src/components/files/files.css src/components/files/preview/preview.css --base HEAD` | 通过，未新增字面值（仅 files.css 有本次差异） | `styles-guard-files-20.log`（12:18） |
+| 文档链接检查 | `npm run docs:check` | 463 个 Markdown、1266 条本地链接、0 broken、0 error；34 条历史归档失效链接不阻断 | `docs-check-01.log`（12:19） |
+
+- 11:35 `typecheck-13.log`、11:53 外部错误 `typecheck-14.log`、11:53 `vitest-targeted-20.log`、
+  11:54 `vitest-files-12.log`、11:37 `styles-guard-files-18.log` 保留为过程证据；以上过程记录不替代本表
+  的最终复跑结果。
+
+- 定向与全集测试都发生在 `FilePane` 最后一轮选择滚动/焦点清理改动（11:31）之后；`FilePane.selection`
+  的 24 例包含新增的“单选滚回视口”和“清空选择退出 roving focus”断言。
+- 11:53 复核的全集比 11:37 多 1 个文件 / 46 例，是其他并发任务在共享工作树新增的测试；本任务没有删除
+  或改写这些用例。
+- 全集中的 `FilePane.selection` 25,000 项剪切集合用例 328ms 通过；属于现有渲染回归检查，
+  不等同于 React Profiler 结论。
+- jsdom 的 `HTMLMediaElement.pause/load` “Not implemented” stderr 为既有媒体用例限制，不是失败。
+
+### 23.3 覆盖点
+
+- 操作条：0 项不渲染；单选 + 检查器开启仅保留数量/更多/取消；单选 + 检查器关闭保留完整动作；
+  多选显示复制/剪切/删除/批量重命名/暂存架/更多，多窗格多选额外显示“移动到”；操作条是 pane 真实布局行，
+  不覆盖 footer。
+- 排序表头：仅当前列有升/降箭头；非当前列 hint 默认透明、hover/focus 低对比出现；点击热区与
+  列宽手柄分离；排序字段/方向仍写 `FolderTab`。
+- 网格：三档 `GRID_METRICS` 与行高、列数、滚动总高、框选命中、拖拽命中同源；普通文档不请求缩略图；
+  图片/视频真实缩略图；文件名两行 clamp 与 `data-tip`。
+- 检查器：三层文件头、类型/扩展名合并、路径独立省略；空态目录概览只读 `visibleEntries` 与
+  `dirState.loadedCount`；`<=620px` 底部内嵌、不渲染横向 resizer。
+- 选择视口：单选、检查器开合、网格列数跨档后滚回最近可视；框选跳过自动滚动；清空选择清焦点。
+
+### 23.4 未覆盖
+
+- 未运行 React Profiler，也没有改造前后渲染耗时基线；只有现有大目录/25k 用例回归和代码级审查。
+- 未执行真实落盘拖放（会改变夹具）；原生已验证矩形框选、拖拽目标提示与取消路径，
+  未释放到目标目录，跨窗格落盘仍由组件测试覆盖。
+- 320/400/527 窗口低于 Task Dock 960 最小宽度，只能作为 CDP CSS 边界探针，不能当作正常窗口结论。
+- 完整项目 Vitest 会受其他并行任务影响，本任务只对本任务相关的 83 文件全集负责。
+
+## 24. 双剪贴板互通与视觉专项测试方案（2026-11-29，未执行）
+
+> 对应 features §15 与架构 §2.5；本节登记测试计划，执行记录与证据在实现完成后追加到 §24.4，
+> 未执行的项保持「未执行」，不得用历史结果冒充。
+
+### 24.1 单元 / 组件测试（Vitest，定向）
+
+| 文件 | 覆盖 |
+|---|---|
+| `interactions.test.ts` | `sysSeqAtSet` 记录、空路径清空、订阅通知（扩展既有用例） |
+| `transfer.test.ts` | 系统来源路径的 `filterTransferablePaths`（源在目标内/自引用拒绝）、冲突探测复用断言 |
+| `FilesWorkspacePanel.dragLifecycle.test.tsx` | ①内部 Ctrl+C→V；②内部 Ctrl+X→V；③智能剪贴板复制为文件→Ctrl+V；④右键空白粘贴系统文件；⑤右键文件夹「粘贴到此文件夹」；⑥选中单文件夹 Ctrl+V 以其为目标；⑦内部/系统连续切换（序列号相同→内部优先；序列号变化且系统为文件→系统优先）；⑧序列号变化但系统为文本/HTML→回落内部且不产生文件 IPC；⑨旧内部状态不覆盖新系统内容；⑩系统来源恒为复制（无 move IPC）；⑪剪切成功项清理仅对内部载荷；⑫无载荷时不 `preventDefault` |
+| `FileList.scroll.test.tsx` | 列表→网格、网格→列表、small→medium→large、列数变化、修改日期/大小/类型/文件夹优先排序下恢复、锚点删除/移动后最近邻、搜索/筛选变化；原「切模式后从顶部开始」断言改为连续滚动预期 |
+| `FileList.layout.test.tsx` | 宽窗格不渲染综合设置菜单、窄窗格渲染、网格模式密度/排序菜单存在、列表模式不显示多余排序入口、同一功能无重复常驻入口；**层叠断言不依赖 CSS 规则文本，以真实浏览器 `getComputedStyle` 为准（见 §24.3）**；网格左右对称内边距（2026-11-29 验收补充：`gridLayout` 单一来源，三档 × 七档宽度左右内缩差 ≤1px） |
+| `TrashDropTarget.test.tsx` | 目标尺寸/命中区、文件拖入 armed/over 状态、标签拖动不命中、取消不删除、极窄窗格不溢出；点击不再导航（导航归 Tabs） |
+| `FilePane.visual.test.tsx` | 卡片六态类名与几何一致性（`GRID_METRICS` 同源）、文件夹卡与文档卡区分、两行文件名 clamp |
+
+### 24.2 回归命令
+
+```bash
+npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2
+npm run typecheck
+npm run styles:guard -- --files src/components/files/files.css
+npm run docs:check
+```
+
+Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/`current_sequence` 既有用例不回归）。
+
+### 24.3 原生验证（Windows Dev，必须）
+
+1. **CF_HDROP 互通**：真实 `npm run tauri dev` 隔离实例（`TASK_DOCK_DATA_DIR=tmp/debug/fw-clipboard-20261129/`），
+   在智能剪贴板对真实条目点「复制为文件」，到文件工作区 Ctrl+V 粘贴，核对文件出现、源不删除；
+   再用资源管理器复制文件回到文件工作区粘贴（外部写入路径）。截图 + 步骤记录。
+2. **粘贴到指定文件夹**：文件夹右键粘贴、选中单文件夹 Ctrl+V，核对落点目录正确。
+3. **工具栏层叠**：serve-preview + 浏览器 `getComputedStyle(narrowViewTrigger).display`
+   在宽/窄两档分别为 `none`/`inline-flex`，截图。
+4. **滚动连续性**：列表滚动到中部文件→切网格→切回列表，截图核对同一文件保持在相近视口位置。
+5. **网格视觉与垃圾桶**：亮/暗主题 × 三档密度截图；拖真实文件到垃圾桶进回收站（`fsDeleteJobStart
+   (paths,false)`），回收站可见；取消拖拽不删除。
+6. jsdom 通过不得当作原生通过；每项记录命令、工作目录、退出码、时间与截图路径。
+
+### 24.4 执行记录
+
+#### 阶段 A：文件域 P1+P2（2026-11-29 实现）
+
+- **单元/组件（最终复跑）**：`npx vitest run src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2`
+  → **84 文件 / 969 用例全部通过，exit 0**（2026-11-29 14:26）。
+- `npm run typecheck` → exit 0。
+- `npm run styles:guard -- --files src/components/files/files.css` → exit 0（与 HEAD 基线比对无新增字面量；
+  全量 guard 以暂存区为待检对象，随提交前 `git add` 后执行，exit 0）。
+- `npm run docs:check` → exit 0（仅历史归档 warn，不阻断）。
+- 用例变更（对应 §24.1 计划行）：
+  - `FileList.scroll.test.tsx` 11→16：「列表↔网格不跨模式恢复」改为**跨视图连续恢复**断言；新增网格三档密度
+    连续、非名称排序（逆序数组）锚点映射、目录代际变化重锚定、持久化锚点不比对 viewMode、
+    内容高度含 14px 结束留白（rows*rowH+BOTTOM_PAD）；偏移口径改为「不含表头」，滚动/恢复同步更新。
+  - `FileList.layout.test.tsx` +5：网格六态类名（selected/active/cut/drop-target）、GRID_METRICS 同源、
+    文件夹 folderThumb 分型与语义 Token 底色（无硬编码 hex）、**网格左右对称内边距（三档密度 × 320/400/527/620/
+    900/1200/1440 七档宽度，左右内缩差 ≤1px、行内联 padding 左右恒等）**；窄窗格综合入口断言改为
+    `.fw-icon-btn.fw-narrow-view-trigger` 复合选择器源码契约（jsdom 不作层叠断言）。
+  - `TrashDropTarget.test.tsx` 3→5：44px 视觉边界命中（容差 ≤4px，5px 不命中）、armed/over 两级类名、
+    **点击不再导航**（非 button、无 role/tabindex）。
+  - `FilePane.browse.test.tsx` +6：空目录「新建文件夹/粘贴/刷新」、粘贴无载荷禁用、搜索无结果「清空搜索」、
+    筛选无结果「清除筛选」、网格/列表模式视图入口渲染分支（jsdom 只测渲染分支与类名）。
+  - `FileList.marquee.test.tsx`：网格框选坐标按新对称几何（gridPaddingX=BODY_PAD_X+rowPadX）更新，
+    断言语义不变（命中同一列）。
+  - `FilePane.emptyDirectoryContextMenu.test.tsx`：空态操作行与右键菜单存在同名入口，
+    「新建文件夹」点击改为 `within(menu)` 作用域定位，断言语义不变。
+- **原生验证（§24.3）：ENVIRONMENT BLOCKED（全部 6 项未执行）**。原因：开工时本机已有其他任务的
+  `task-dock.exe` 实例（PID 94004，2026-11-29 tasklist 记录，只避让不终止）；共享工作树内第二 dev 实例
+  需要独立 worktree/端口/数据目录，不满足 §5.4.3 隔离条件；CF_HDROP 互通、真实拖放与暗色截图还需操作
+  资源管理器等第三方程序。工具栏层叠的 `getComputedStyle` 宽/窄两档断言同属此阻塞项——jsdom 侧只完成
+  复合选择器源码契约与渲染分支验证，**不得当作层叠结果通过**。
+
+#### 阶段 B：双剪贴板互通（FW-FILE-005）
+
+（待阶段 A 提交后按门禁检查结果执行并登记；未执行项保持「未执行」。）
