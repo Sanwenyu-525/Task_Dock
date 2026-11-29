@@ -16,6 +16,12 @@
 //!
 //! 跨分区定位：`openSegment(segment, anchor)` 切换分区后按锚点滚动并移动焦点，
 //! 折叠区块（空间分析/应用数据占用）在定位前展开；不使用固定延时。
+//!
+//! 拆分：本文件只保留编排与状态骨架；页头见 `ResourceManagementPanel.Head`，
+//! 分区导航见 `ResourceManagementPanel.Tabs`，右栏摘要见
+//! `ResourceManagementPanel.Detail`，磁盘分区与卷列表见
+//! `ResourceManagementPanel.DiskSegment` / `ResourceManagementPanel.DiskVolumes`，
+//! 分区枚举与定位类型见 `ResourceManagementPanel.segments`。
 
 import {
   useLayoutEffect,
@@ -23,62 +29,32 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { HardDrive, RefreshCw, ScanSearch, ShieldCheck } from "lucide-react";
 import {
   resourceProcessDiagnostics,
   resourceSnapshot,
-  type ResourceSnapshot,
 } from "../../lib/bridge";
 import { useAsyncResource } from "../../lib/asyncResource";
-import { formatBytes } from "../../lib/clipboardUi";
-import { computeUsage, formatPercent } from "../../lib/resourceMetrics";
-import { pickSnapshotView, FRESHNESS_LABEL } from "../../lib/resourceFreshness";
+import { pickSnapshotView } from "../../lib/resourceFreshness";
 import { useLifecycleStore } from "../../store/useLifecycleStore";
 import { useFullViewVisible } from "../../hooks/useMainUiVisible";
 import { useResourceTrend } from "../../hooks/useResourceTrend";
 import { useLocale } from "../../hooks/useLocale";
-import type { MessageKey } from "../../i18n";
-import ResourceCleanupSection, { type CleanupEstimate } from "../settings/ResourceCleanupSection";
-import WorkbenchPageHeader from "../../workbench/WorkbenchPageHeader";
+import { type CleanupEstimate } from "../settings/ResourceCleanupSection";
 import WorkspaceSplit from "../../workbench/WorkspaceSplit";
 import "./resource-workspace.css";
-import { WorkbenchPageDetail, WorkbenchDetailFacts } from "../../workbench/pageDetail";
 import ProcessDiagnostics from "./ProcessDiagnostics";
-import DiskSpaceAnalyzer from "./DiskSpaceAnalyzer";
-import DiskStoragePanel from "./DiskStoragePanel";
 import MemorySegment from "./MemorySegment";
 import OverviewSegment from "./OverviewSegment";
-import ResourceSection from "./ResourceSection";
 import RuntimeModulesSection from "./RuntimeModulesSection";
-import UserJunkSection from "./UserJunkSection";
-import { USAGE_ANOMALY_DETAIL, UsageBar, usageStatusKey } from "./charts";
-import { VOLUME_KIND_KEYS } from "./volumeLabels";
-
-const SEGMENTS = ["overview", "modules", "disk", "memory", "process"] as const;
-type Segment = (typeof SEGMENTS)[number];
-
-const SEGMENT_LABELS: Record<Segment, MessageKey> = {
-  overview: "resource.segment.overview",
-  modules: "resource.segment.modules",
-  disk: "resource.segment.disk",
-  memory: "resource.segment.memory",
-  process: "resource.segment.process",
-};
-
-/** 页头刷新的作用域说明：让用户知道这次点击会重读什么、不会触发什么。 */
-const REFRESH_SCOPE: Record<Segment, MessageKey> = {
-  overview: "resource.refreshScope.overview",
-  modules: "resource.refreshScope.modules",
-  disk: "resource.refreshScope.disk",
-  memory: "resource.refreshScope.memory",
-  process: "resource.refreshScope.process",
-};
-
-interface RevealRequest {
-  segment: Segment;
-  anchor: string;
-  token: number;
-}
+import {
+  SEGMENTS,
+  type RevealRequest,
+  type Segment,
+} from "./ResourceManagementPanel.segments";
+import ResourceManagementPanelHead from "./ResourceManagementPanel.Head";
+import ResourceManagementPanelTabs from "./ResourceManagementPanel.Tabs";
+import ResourceManagementPanelDetail from "./ResourceManagementPanel.Detail";
+import ResourceManagementPanelDiskSegment from "./ResourceManagementPanel.DiskSegment";
 
 export default function ResourceManagementPanel() {
   const { t } = useLocale();
@@ -230,50 +206,14 @@ export default function ResourceManagementPanel() {
     target?.focus();
   }
 
-  const scopeText = t(REFRESH_SCOPE[segment]);
-
   return (
     <div className="resource-page page-fill ui-page-frame" ref={pageRef}>
-      {/* 页面级页头（对齐效果图 07）：图标 + 标题 + 副标题；安全徽标与刷新
-          作为页头动作区，`.resource-page-head` 仍是「唯一刷新入口」的容器。 */}
-      <WorkbenchPageHeader
-        icon={HardDrive}
-        title={t("resource.title")}
-        subtitle={t("workbench.page.resource.subtitle")}
-        actions={
-          <div className="resource-page-head">
-            <span
-              className="resource-safety-chip"
-              role="note"
-              tabIndex={0}
-              aria-label={t("resource.footer.safety")}
-              data-tip={t("resource.footer.safety")}
-            >
-              <ShieldCheck size={13} aria-hidden="true" />
-              <span className="resource-safety-chip-text">{t("resource.footer.short")}</span>
-            </span>
-            <span id="resource-refresh-scope" className="sr-only">
-              {scopeText}
-            </span>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => void refreshCurrent()}
-              disabled={refreshing}
-              aria-label={t("resource.refresh")}
-              aria-describedby="resource-refresh-scope"
-              data-tip={`${t("resource.refresh")} · ${scopeText}`}
-              data-refresh-scope={segment}
-            >
-              <RefreshCw
-                size={13}
-                className={refreshing ? "spin" : undefined}
-                aria-hidden="true"
-              />{" "}
-              {t(refreshing ? "settings.resourceCleanup.refreshing" : "resource.refresh")}
-            </button>
-          </div>
-        }
+      {/* 页面级页头：图标 + 标题 + 副标题；安全徽标与刷新作为页头动作区，
+          `.resource-page-head` 仍是「唯一刷新入口」的容器。 */}
+      <ResourceManagementPanelHead
+        segment={segment}
+        refreshing={refreshing}
+        onRefresh={() => void refreshCurrent()}
       />
 
       <WorkspaceSplit
@@ -283,462 +223,133 @@ export default function ResourceManagementPanel() {
         minWidth={196}
         maxWidth={288}
         sidebar={
-          <aside className="resource-rail">
-            <div className="workspace-rail-head">
-              <span className="workspace-rail-eyebrow">RESOURCE</span>
-              <h2>{t("resource.segments.aria")}</h2>
-            </div>
-            <div
-              className="resource-segments resource-segments-vertical"
-              role="tablist"
-              aria-label={t("resource.segments.aria")}
-              aria-orientation="vertical"
-            >
-              {SEGMENTS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  id={`resource-tab-${id}`}
-                  data-resource-segment={id}
-                  aria-selected={segment === id}
-                  aria-controls={`resource-panel-${id}`}
-                  tabIndex={segment === id ? 0 : -1}
-                  className={`resource-segment${segment === id ? " active" : ""}`}
-                  onClick={() => selectSegment(id)}
-                  onKeyDown={onTabKeyDown}
-                >
-                  {t(SEGMENT_LABELS[id])}
-                </button>
-              ))}
-            </div>
-            <p className="resource-rail-note">
-              概览每 10 秒采样、最多 30 点；切换到其他分区或隐藏页面即停止，不用旧读数冒充当前值。
-            </p>
-          </aside>
+          <ResourceManagementPanelTabs
+            segment={segment}
+            onSelect={selectSegment}
+            onKeyDown={onTabKeyDown}
+          />
         }
       >
+        {/* 系统快照失败：概览有自己的错误块；其他分区也要明确「读取失败」，
+            不能把空数据渲染成「没有卷 / 暂不可用」。 */}
+        {snapshot.error && segment !== "overview" && (
+          <div className="setting-note resource-cleanup-error resource-snapshot-error" role="alert">
+            <span>{t("settings.resourceCleanup.snapshotFailed", { error: snapshot.error })}</span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void reloadSnapshot()}
+              disabled={snapshot.loading}
+            >
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
 
-      {/* 刷新作用域通过刷新按钮的 tooltip + aria-describedby 按需展示，
-          不再常驻一行说明，把高度留给主要内容。 */}
-
-      {/* 系统快照失败：概览有自己的错误块；其他分区也要明确「读取失败」，
-          不能把空数据渲染成「没有卷 / 暂不可用」。 */}
-      {snapshot.error && segment !== "overview" && (
-        <div className="setting-note resource-cleanup-error resource-snapshot-error" role="alert">
-          <span>{t("settings.resourceCleanup.snapshotFailed", { error: snapshot.error })}</span>
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() => void reloadSnapshot()}
-            disabled={snapshot.loading}
+        <div className="resource-page-body page-scroll">
+          {/* 各分区首次访问后保持挂载：切换只切显示，不重复 IPC、不丢扫描结果。 */}
+          <div
+            role="tabpanel"
+            id="resource-panel-overview"
+            aria-labelledby="resource-tab-overview"
+            hidden={segment !== "overview"}
           >
-            {t("common.retry")}
-          </button>
-        </div>
-      )}
+            {visited.has("overview") && (
+              <OverviewSegment
+                snapshot={snapshotView.snapshot}
+                loading={snapshot.loading}
+                error={snapshot.error}
+                freshness={snapshotView.freshness}
+                sampledAt={snapshotView.sampledAt}
+                cleanable={cleanable}
+                trend={{ points: trend.points, failed: trend.failed }}
+                onOpenDisk={(anchor) => openSegment("disk", anchor)}
+                onOpenMemory={() => openSegment("memory", "reclaim")}
+                onRefresh={snapshot.reload}
+              />
+            )}
+          </div>
 
-      <div className="resource-page-body page-scroll">
-        {/* 各分区首次访问后保持挂载：切换只切显示，不重复 IPC、不丢扫描结果。 */}
-        <div
-          role="tabpanel"
-          id="resource-panel-overview"
-          aria-labelledby="resource-tab-overview"
-          hidden={segment !== "overview"}
-        >
-          {visited.has("overview") && (
-            <OverviewSegment
-              snapshot={snapshotView.snapshot}
-              loading={snapshot.loading}
-              error={snapshot.error}
-              freshness={snapshotView.freshness}
-              sampledAt={snapshotView.sampledAt}
-              cleanable={cleanable}
-              trend={{ points: trend.points, failed: trend.failed }}
-              onOpenDisk={(anchor) => openSegment("disk", anchor)}
-              onOpenMemory={() => openSegment("memory", "reclaim")}
-              onRefresh={snapshot.reload}
-            />
-          )}
-        </div>
+          {/* 功能运行：只读状态快照来自后端生命周期探针；暂停/恢复写既有设置键。 */}
+          <div
+            role="tabpanel"
+            id="resource-panel-modules"
+            aria-labelledby="resource-tab-modules"
+            hidden={segment !== "modules"}
+          >
+            {visited.has("modules") && <RuntimeModulesSection active={modulesActive} />}
+          </div>
 
-        {/* 功能运行：只读状态快照来自后端生命周期探针；暂停/恢复写既有设置键。 */}
-        <div
-          role="tabpanel"
-          id="resource-panel-modules"
-          aria-labelledby="resource-tab-modules"
-          hidden={segment !== "modules"}
-        >
-          {visited.has("modules") && <RuntimeModulesSection active={modulesActive} />}
-        </div>
+          <div
+            role="tabpanel"
+            id="resource-panel-disk"
+            aria-labelledby="resource-tab-disk"
+            hidden={segment !== "disk"}
+          >
+            {visited.has("disk") && (
+              <ResourceManagementPanelDiskSegment
+                snapshot={snapshot.data}
+                loading={snapshot.loading}
+                reveal={reveal}
+                storageToken={storageToken}
+                storageLoadingChange={setStorageLoading}
+                onPreviewChange={setCleanable}
+                onSnapshotInvalidated={refreshAfterCleanup}
+              />
+            )}
+          </div>
 
-        <div
-          role="tabpanel"
-          id="resource-panel-disk"
-          aria-labelledby="resource-tab-disk"
-          hidden={segment !== "disk"}
-        >
-          {visited.has("disk") && (
-            <DiskSegment
-              snapshot={snapshot.data}
-              loading={snapshot.loading}
-              reveal={reveal}
-              storageToken={storageToken}
-              storageLoadingChange={setStorageLoading}
-              onPreviewChange={setCleanable}
-              onSnapshotInvalidated={refreshAfterCleanup}
-            />
-          )}
-        </div>
+          <div
+            role="tabpanel"
+            id="resource-panel-memory"
+            aria-labelledby="resource-tab-memory"
+            hidden={segment !== "memory"}
+          >
+            {visited.has("memory") && (
+              <MemorySegment
+                snapshot={snapshot.data}
+                snapshotLoading={snapshot.loading}
+                processes={processes.data}
+                processesLoading={processes.loading}
+                processesError={processes.error}
+                onLoadProcesses={reloadProcesses}
+                onRefreshSnapshot={snapshot.reload}
+                refreshSignal={memorySignal}
+              />
+            )}
+          </div>
 
-        <div
-          role="tabpanel"
-          id="resource-panel-memory"
-          aria-labelledby="resource-tab-memory"
-          hidden={segment !== "memory"}
-        >
-          {visited.has("memory") && (
-            <MemorySegment
-              snapshot={snapshot.data}
-              snapshotLoading={snapshot.loading}
-              processes={processes.data}
-              processesLoading={processes.loading}
-              processesError={processes.error}
-              onLoadProcesses={reloadProcesses}
-              onRefreshSnapshot={snapshot.reload}
-              refreshSignal={memorySignal}
-            />
-          )}
+          <div
+            role="tabpanel"
+            id="resource-panel-process"
+            aria-labelledby="resource-tab-process"
+            hidden={segment !== "process"}
+          >
+            {visited.has("process") && (
+              <ProcessDiagnostics
+                snapshot={snapshot.data}
+                snapshotLoading={snapshot.loading}
+                data={processes.data}
+                loading={processes.loading}
+                error={processes.error}
+                onLoad={reloadProcesses}
+                onRefresh={reloadProcesses}
+                refreshSignal={processSignal}
+              />
+            )}
+          </div>
         </div>
-
-        <div
-          role="tabpanel"
-          id="resource-panel-process"
-          aria-labelledby="resource-tab-process"
-          hidden={segment !== "process"}
-        >
-          {visited.has("process") && (
-            <ProcessDiagnostics
-              snapshot={snapshot.data}
-              snapshotLoading={snapshot.loading}
-              data={processes.data}
-              loading={processes.loading}
-              error={processes.error}
-              onLoad={reloadProcesses}
-              onRefresh={reloadProcesses}
-              refreshSignal={processSignal}
-            />
-          )}
-        </div>
-      </div>
-
       </WorkspaceSplit>
 
       {/* 右栏性能摘要：只在概览分区可见时投送；其他分区保留各自页头上下文，
           不把「磁盘扫描」或「进程诊断」的局部状态冒充性能总览。 */}
       {segment === "overview" && (
-        <ResourcePerformanceDetail
+        <ResourceManagementPanelDetail
           snapshot={snapshotView.snapshot}
           freshness={snapshotView.freshness}
           sampledAt={snapshotView.sampledAt}
           trendPoints={trend.points.length}
         />
-      )}
-    </div>
-  );
-}
-
-/**
- * 右栏性能摘要：只读、与概览同源。缺失字段显示「不可用」，不做趋势外推。
- * 趋势点数来自当前概览的 10 秒有界采样，必须写明样本数而不是画假曲线。
- */
-function ResourcePerformanceDetail({
-  snapshot,
-  freshness,
-  sampledAt,
-  trendPoints,
-}: {
-  snapshot: ResourceSnapshot | null;
-  freshness: ReturnType<typeof pickSnapshotView>["freshness"];
-  sampledAt: string | null;
-  trendPoints: number;
-}) {
-  const { t } = useLocale();
-  const disk = snapshot?.disks[0] ?? null;
-  const diskUsage = computeUsage(disk?.totalBytes ?? null, disk?.availableBytes ?? null);
-  const memoryUsage = computeUsage(
-    snapshot?.memory.totalBytes ?? null,
-    snapshot?.memory.availableBytes ?? null,
-  );
-  const process = snapshot?.process;
-  const cache = snapshot?.application.knownCacheBytes;
-  const cacheKnown = snapshot?.application.status !== "unavailable" && cache !== null && cache !== undefined;
-  const stamp = sampledAt ? new Date(sampledAt).toLocaleTimeString("zh-CN", { hour12: false }) : null;
-
-  return (
-    <WorkbenchPageDetail title="性能摘要">
-      <div className="resource-rail-status">
-        <span className={`resource-freshness-dot is-${freshness}`} aria-hidden="true" />
-        <strong>{t(FRESHNESS_LABEL[freshness])}</strong>
-        {stamp && <span>{stamp}</span>}
-      </div>
-      <WorkbenchDetailFacts
-        rows={[
-          {
-            label: "磁盘",
-            value:
-              disk && diskUsage.usedPercent !== null
-                ? `${formatPercent(diskUsage.usedPercent)} · ${disk.volume}`
-                : "不可用",
-          },
-          {
-            label: "内存",
-            value:
-              snapshot?.memory && memoryUsage.usedPercent !== null
-                ? formatPercent(memoryUsage.usedPercent)
-                : "不可用",
-          },
-          {
-            label: "Task Dock CPU",
-            value:
-              process?.cpuPercent !== null && process?.cpuPercent !== undefined
-                ? `${process.cpuPercent.toFixed(1)}%`
-                : "不可用",
-          },
-          {
-            label: "Task Dock 内存",
-            value:
-              process?.workingSetBytes !== null && process?.workingSetBytes !== undefined
-                ? formatBytes(process.workingSetBytes)
-                : "不可用",
-          },
-          {
-            label: "应用缓存",
-            value: cacheKnown ? formatBytes(cache) : "不可用",
-          },
-          {
-            label: "采样点",
-            value: `${trendPoints} / 30`,
-          },
-        ]}
-      />
-      <p className="resource-rail-note">
-        仅在概览可见时每 10 秒采样；切换到其他分区或隐藏页面即停止。历史读数会明确标注，不冒充当前值。
-      </p>
-    </WorkbenchPageDetail>
-  );
-}
-
-/**
- * 磁盘分区：容量 → 清理 → 分析 → 占用。
- *
- * 信息架构按「先看容量，再做清理，最后才诊断」排列；空间分析与应用数据占用
- * 是诊断工具，默认折叠，避免整页被大段只读统计占满。定位请求到达时会先展开
- * 对应区块再滚动（展开与滚动都在布局阶段完成，页面不会先跳到折叠位置）。
- */
-function DiskSegment({
-  snapshot,
-  loading,
-  reveal,
-  storageToken,
-  storageLoadingChange,
-  onPreviewChange,
-  onSnapshotInvalidated,
-}: {
-  snapshot: ResourceSnapshot | null;
-  loading: boolean;
-  reveal: RevealRequest | null;
-  storageToken: number;
-  storageLoadingChange: (loading: boolean) => void;
-  onPreviewChange: (estimate: CleanupEstimate) => void;
-  onSnapshotInvalidated: () => void;
-}) {
-  const { t } = useLocale();
-  const [analysisOpen, setAnalysisOpen] = useState(false);
-  const [storageOpen, setStorageOpen] = useState(false);
-
-  // 定位到折叠区块时先展开：effect 在布局阶段执行，父级的滚动随后发生。
-  useLayoutEffect(() => {
-    if (!reveal) return;
-    if (reveal.anchor === "analysis") setAnalysisOpen(true);
-    else if (reveal.anchor === "storage") setStorageOpen(true);
-  }, [reveal]);
-
-  return (
-    <div className="resource-disk">
-      {/* A. 磁盘容量：多卷并列，不做多个大环形。 */}
-      <section
-        className="resource-anchor resource-disk-volumes"
-        data-resource-anchor="volumes"
-        aria-labelledby="resource-disk-volumes-title"
-      >
-        <DiskVolumes snapshot={snapshot} loading={loading} />
-      </section>
-
-      {/* B. 清理空间：用户级与应用级保持独立后端与独立确认流程。 */}
-      <section
-        className="resource-anchor resource-cleaning"
-        data-resource-anchor="junk"
-        aria-labelledby="resource-junk-title"
-      >
-        <UserJunkSection onSnapshotInvalidated={onSnapshotInvalidated} />
-      </section>
-
-      <section
-        className="resource-anchor resource-cleaning"
-        data-resource-anchor="app-cache"
-        aria-labelledby="resource-cleanup-title"
-      >
-        <ResourceCleanupSection
-          onPreviewChange={onPreviewChange}
-          onSnapshotInvalidated={onSnapshotInvalidated}
-        />
-      </section>
-
-      {/* C. 空间分析：只读诊断，默认折叠。 */}
-      <div className="resource-anchor" data-resource-anchor="analysis">
-        <ResourceSection
-          id="resource-analysis-section"
-          title={t("resource.analysis.title")}
-          icon={<ScanSearch size={13} />}
-          description={t("resource.analysis.desc")}
-          badge={t("resource.analysis.badge")}
-          expanded={analysisOpen}
-          onExpandedChange={setAnalysisOpen}
-        >
-          <DiskSpaceAnalyzer
-            embedded
-            defaultPath={
-              snapshot?.disks[0]?.volume ? `${snapshot.disks[0].volume}\\` : null
-            }
-          />
-        </ResourceSection>
-      </div>
-
-      {/* D. 应用数据占用：只读，区分可重新生成与必须保留。 */}
-      <div className="resource-anchor" data-resource-anchor="storage">
-        <ResourceSection
-          id="resource-storage-section"
-          title={t("resource.storage.title")}
-          icon={<HardDrive size={13} />}
-          description={t("resource.storage.desc")}
-          badge={t("resource.storage.badge")}
-          expanded={storageOpen}
-          onExpandedChange={setStorageOpen}
-        >
-          <DiskStoragePanel
-            embedded
-            refreshToken={storageToken}
-            onLoadingChange={storageLoadingChange}
-          />
-        </ResourceSection>
-      </div>
-    </div>
-  );
-}
-
-/**
- * 所有逻辑卷：只读展示每个卷的容量与使用率。
- * 与「应用数据占用」是不同口径，因此单独成节，不与缓存分布混在一起。
- * 读不到的卷显示「暂不可用」而不是 0%；异常读数显示「读数异常」。
- */
-function DiskVolumes({
-  snapshot,
-  loading,
-}: {
-  snapshot: ResourceSnapshot | null;
-  loading: boolean;
-}) {
-  const { t } = useLocale();
-  const pending = loading && !snapshot;
-  const disks = snapshot?.disks ?? [];
-  const unavailable = t("settings.resourceCleanup.unavailable");
-
-  return (
-    <div className="resource-disk-volumes-inner">
-      <div className="resource-cleanup-section-head">
-        <h3
-          className="resource-cleanup-heading resource-anchor-heading"
-          id="resource-disk-volumes-title"
-          data-resource-anchor-focus
-          tabIndex={-1}
-          data-tip={t("resource.volumes.desc")}
-        >
-          {t("resource.volumes.title")}
-        </h3>
-        {!pending && disks.length > 0 && (
-          <span className="resource-volume-count">
-            {t("resource.volumes.count", { count: disks.length })}
-          </span>
-        )}
-      </div>
-      {pending && (
-        <p className="setting-note" role="status">
-          {t("resource.reading")}
-        </p>
-      )}
-      {!pending && disks.length === 0 && (
-        <p className="setting-note" role="status">
-          {t("resource.volumes.empty")}
-        </p>
-      )}
-      {!pending && disks.length > 0 && (
-        <div className="resource-volume-grid">
-          {disks.map((disk) => {
-            const usage = computeUsage(disk.totalBytes, disk.availableBytes);
-            const kindKey = VOLUME_KIND_KEYS[disk.kind] ?? VOLUME_KIND_KEYS.unknown;
-            const status = t(usageStatusKey(usage.level, usage.anomaly));
-            return (
-              <article className="resource-volume-card" key={disk.volume}>
-                <div className="resource-volume-card-head">
-                  <strong className="resource-volume-card-name">{disk.volume}</strong>
-                  <span className="resource-volume-kind">{t(kindKey)}</span>
-                  <span className={`resource-status-pill is-${usage.level}`}>{status}</span>
-                </div>
-                <UsageBar
-                  usedPercent={usage.usedPercent}
-                  level={usage.level}
-                  size="sm"
-                  label={
-                    <span className="resource-volume-bar-label">
-                      {t("resource.volumes.usage")}
-                    </span>
-                  }
-                  value={
-                    usage.usedPercent === null
-                      ? status
-                      : formatPercent(usage.usedPercent)
-                  }
-                  ariaLabel={t("resource.aria.diskBar", {
-                    percent: formatPercent(usage.usedPercent) ?? unavailable,
-                    used:
-                      usage.usedBytes === null ? unavailable : formatBytes(usage.usedBytes),
-                    free:
-                      usage.availableBytes === null
-                        ? unavailable
-                        : formatBytes(usage.availableBytes),
-                    total:
-                      usage.totalBytes === null
-                        ? unavailable
-                        : formatBytes(usage.totalBytes),
-                    level: status,
-                  })}
-                  detail={
-                    usage.anomaly
-                      ? t(USAGE_ANOMALY_DETAIL[usage.anomaly])
-                      : usage.totalBytes !== null && usage.availableBytes !== null
-                        ? `${t("resource.overview.ringFree", {
-                            free: formatBytes(usage.availableBytes),
-                          })} · ${t("resource.overview.ringTotal", {
-                            total: formatBytes(usage.totalBytes),
-                          })}`
-                        : unavailable
-                  }
-                />
-              </article>
-            );
-          })}
-        </div>
       )}
     </div>
   );
