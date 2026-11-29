@@ -303,6 +303,10 @@ pub struct ClipboardStats {
     pub images: i64,
     pub files: i64,
     pub favorites: i64,
+    /// 收藏或置顶的条目数（`favorite=1 OR pinned=1` 并集）：自动清理与主动清空
+    /// 都豁免这类条目；前端清空确认框用它显示「将保留 N 条」。
+    #[serde(default)]
+    pub protected_items: i64,
     pub bytes: i64,
     pub asset_bytes: i64,
     pub max_items: i64,
@@ -361,6 +365,9 @@ pub struct ClearReport {
     pub freed_bytes: i64,
     /// 数据库已清空但缓存未能清理的项数（含整个缓存目录读取失败）；下次清理会重试。
     pub failed_files: i64,
+    /// 因收藏/置顶豁免而保留的条目数（2026-11-29 additive；旧前端可忽略）。
+    #[serde(default)]
+    pub items_retained: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

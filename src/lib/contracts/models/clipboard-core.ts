@@ -110,6 +110,11 @@ export interface ClipboardStats {
   images: number;
   files: number;
   favorites: number;
+  /**
+   * 收藏或置顶的条目数（favorite=1 OR pinned=1 并集）：自动清理与主动清空都豁免；
+   * 清空确认框用它显示「将保留 N 条」。旧后端不返回，按 0 兼容。
+   */
+  protected_items?: number;
   bytes: number;
   asset_bytes: number;
   max_items: number;
@@ -237,6 +242,11 @@ export interface ClearReport {
   groups: number;
   freed_bytes: number;
   failed_files: number;
+  /**
+   * 因收藏/置顶豁免而保留的条目数（2026-11-29 additive）。
+   * 旧后端不返回该字段，前端按 0 兼容。
+   */
+  items_retained?: number;
 }
 
 export interface ClipboardTaskLink {

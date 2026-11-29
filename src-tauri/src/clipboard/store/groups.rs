@@ -282,15 +282,32 @@ pub fn get_item(db: &Db, item_id: &str) -> AppResult<ClipboardItem> {
 
 pub fn stats(db: &Db, settings: &Settings) -> AppResult<ClipboardStats> {
     db.with_conn(|conn| {
-        let (items, images, files, favorites, bytes): (i64, i64, i64, i64, i64) = conn.query_row(
+        let (items, images, files, favorites, protected_items, bytes): (
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+        ) = conn.query_row(
             "SELECT COUNT(*),
                 COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN kind = 'files' THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(favorite), 0),
+                COALESCE(SUM(CASE WHEN favorite = 1 OR pinned = 1 THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(byte_size), 0)
              FROM clipboard_items",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
         )?;
         let groups: i64 =
             conn.query_row("SELECT COUNT(*) FROM clipboard_groups", [], |r| r.get(0))?;
@@ -305,6 +322,7 @@ pub fn stats(db: &Db, settings: &Settings) -> AppResult<ClipboardStats> {
             images,
             files,
             favorites,
+            protected_items,
             bytes,
             asset_bytes,
             max_items: settings.clipboard_max_items as i64,

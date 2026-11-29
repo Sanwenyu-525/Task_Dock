@@ -28,7 +28,7 @@ interface UseActionsOptions {
   filters: ClipboardFilters;
   selectedItems: string[];
   selectedGroups: string[];
-  view: { stats?: { items: number; groups: number } } | null;
+  view: { stats?: { items: number; groups: number; protected_items?: number } } | null;
   load: (opts?: { append?: boolean; silent?: boolean }) => Promise<void>;
   clearSelection: () => void;
   setSection: (section: "items" | "groups") => void;

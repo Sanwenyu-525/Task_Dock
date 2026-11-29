@@ -245,36 +245,46 @@ pub(crate) fn cleanup_orphan_files(db: &Db, root: &Path) -> AppResult<i64> {
     Ok(purge_orphan_files(db, root)?.removed)
 }
 
-/// 清空全部剪贴板历史（用户显式操作，不可撤销）。
+/// 清空剪贴板历史（用户显式操作，不可撤销）。
 ///
-/// 与时间/容量清理不同：这里删除**全部**条目与分组，包括收藏、置顶、
-/// 被任务或工作现场关联的内容；只解除剪贴板关联，任务与现场本身保留。
-/// 数据库删除在单事务中完成，提交成功后才按实际引用关系清理内部缓存；
-/// 系统剪贴板与外部原始文件完全不受影响。
+/// 与自动清理同一豁免：收藏（favorite）或置顶（pinned）的条目不会被清空删除，
+/// 只删除普通条目，其资产、关联与分组归属原样保留；用户对单条内容的显式删除
+/// 不受此豁免限制。被删条目走与单条删除相同的引用安全路径（级联组内关系/资产/
+/// 项目关联，清空后变空的分组连同分组级关联一起删除）；数据库提交成功后才按
+/// 实际引用关系清理内部缓存；系统剪贴板与外部原始文件完全不受影响。
 pub fn clear_history(db: &Db, root: &Path) -> AppResult<ClearReport> {
-    let (items, groups) = db.with_conn(|conn| {
+    let (items, groups, retained) = db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
-        let items: i64 = tx.query_row("SELECT COUNT(*) FROM clipboard_items", [], |r| r.get(0))?;
-        let groups: i64 =
+        // 与 cleanup 候选集同一豁免条件：收藏/置顶内容不参与主动清空。
+        let ids: Vec<String> = {
+            let mut stmt =
+                tx.prepare("SELECT id FROM clipboard_items WHERE favorite = 0 AND pinned = 0")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        let retained: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM clipboard_items WHERE favorite = 1 OR pinned = 1",
+            [],
+            |r| r.get(0),
+        )?;
+        let groups_before: i64 =
             tx.query_row("SELECT COUNT(*) FROM clipboard_groups", [], |r| r.get(0))?;
-        // 任务/工作现场只解除指向剪贴板的关联，不删除任务或现场本身。
-        tx.execute("DELETE FROM clipboard_task_links", [])?;
-        tx.execute("DELETE FROM clipboard_snapshot_links", [])?;
-        tx.execute("DELETE FROM clipboard_group_items", [])?;
-        tx.execute("DELETE FROM clipboard_groups", [])?;
-        tx.execute("DELETE FROM clipboard_assets", [])?;
-        tx.execute("DELETE FROM clipboard_items", [])?;
+        let (items, _) = delete_items_conn(&tx, &ids)?;
+        let groups_after: i64 =
+            tx.query_row("SELECT COUNT(*) FROM clipboard_groups", [], |r| r.get(0))?;
         tx.commit()?;
-        Ok((items, groups))
+        Ok((items, groups_before - groups_after, retained))
     })?;
     let purge = purge_orphan_files(db, root)?;
-    // 清空历史后派生明文缓存必须一起消失，否则 OCR/另存留下的原图副本仍在盘上。
+    // 清空历史后派生明文缓存必须一起消失，否则 OCR/另存留下的原图副本仍在盘上；
+    // 保留条目的明文副本在下次读取时按需重建。
     purge_transient_assets(root);
     Ok(ClearReport {
         items,
         groups,
         freed_bytes: purge.freed_bytes,
         failed_files: purge.failed,
+        items_retained: retained,
     })
 }
 

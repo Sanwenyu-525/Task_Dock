@@ -1369,3 +1369,38 @@ Rust 测试进程，不是完整 task_dock 应用**（完整应用本轮未测�
   34 条历史归档告警不阻断。
 - 真实 Windows（未执行）：本轮未启动隔离实例，DPAPI/DACL/监听/粘贴/重启/跨环境恢复
   均记「未执行」，不得写成通过。
+
+## 十七、2026-11-29 清空历史豁免收藏/置顶专项
+
+语义变更（规范见 [03-data-model.md](03-data-model.md) §四/§五）：`clipboard_clear_history`
+只删除 `favorite=0 AND pinned=0` 的普通条目（与自动清理同一豁免条件），收藏/置顶条目
+连同其资产、640 预览缓存、任务/现场关联与分组归属保留；清空后变空的分组连同分组级
+关联删除（与单条删除的空分组语义一致）。用户对单条内容的显式删除不受固定限制。
+`ClearReport` 新增 `items_retained`（additive），`ClipboardStats` 新增 `protected_items`
+（additive，收藏/置顶并集，供确认框显示「将保留 N 条」）；清空历史的 OCR 缓存失效从
+`clear_cache()` 改为 `retain_existing(&Db, report.items > 0)`（保留条目识别结果可复用，
+实际删除时仍先推进代数）。
+
+### 17.1 用例与结果（普通自动化 A）
+
+| # | 用例 | 层级 | 位置 | 结果 |
+|---|---|---|---|---|
+| 1 | 全未固定时清空与旧语义一致（全部条目/分组/关联删除，资产清理，外部文件/任务/现场/设置保留，`items_retained=0`） | A | `store::tests::clear_history_without_flags_matches_legacy_full_clear`（由原 `clear_history_removes_items_groups_links_and_internal_assets` 改写） | passed |
+| 2 | 收藏/置顶豁免：条目、资产、预览缓存、任务/现场关联、所在分组保留；混合分组只剩保留条目，全普通分组删除 | A | `store::tests::clear_history_keeps_favorite_and_pinned_items_links_and_assets` | passed |
+| 3 | 空库幂等清空，保留计数为 0 | A | `store::tests::clear_history_is_idempotent_on_empty_store`（补 `items_retained` 断言） | passed |
+| 4 | 未固定条目清空清理图片/缩略图/预览/transient（既有回归） | A | `store::tests::clear_history_removes_images_thumbs_previews_and_transient` | passed |
+| 5 | stats 受保护计数 = 收藏/置顶并集 | A | 用例 2 内 `stats.protected_items == 2` 断言 | passed |
+| 6 | 无收藏/置顶：确认框不宣称保留，清空后 toast 不含保留数 | A（前端） | `ClipboardPanel.test.tsx`「清空历史：确认后调用命令、清空状态并刷新为空」 | passed |
+| 7 | 有 2 条收藏/置顶：确认框明示「2 条收藏/置顶内容会保留」，结果反馈含「保留 2 条收藏/置顶内容」 | A（前端） | `ClipboardPanel.test.tsx`「清空历史：有收藏/置顶内容时确认框明示保留数…」 | passed |
+| 8 | 命令层既有 retention/导出审计用例不回归 | A | `commands::clipboard::tests`（10 例） | passed |
+
+### 17.2 实际执行记录（2026-11-29）
+
+- Rust：`npm run cargo -- test --lib clipboard::store` → **94 passed / 0 failed，退出码 0**
+  （156.10s）；`npm run cargo -- test --lib clipboard::` → **338 passed / 0 failed / 1 ignored，
+  退出码 0**（131.60s / 144.61s 两次）。1 例 ignored 为既有 `agent_bridge::measure_targets_cost`。
+  `npm run cargo -- test --lib commands::clipboard::tests` → **10 passed，退出码 0**。
+- 前端：`npx vitest run src/components/clipboard/ClipboardPanel.test.tsx` →
+  **1 file / 37 tests passed，退出码 0**；`npm run typecheck` → **退出码 0**。
+- 真实 Windows（未执行）：本轮未启动隔离 `tauri dev` 实例做真机清空走查（确认框文案、
+  toast 与置顶条目在真机的实际表现），记「未执行」，不得写成通过。

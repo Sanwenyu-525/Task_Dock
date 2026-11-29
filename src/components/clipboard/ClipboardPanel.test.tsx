@@ -114,6 +114,7 @@ function makeView(count = 3): ClipboardView {
       images: 0,
       files: 0,
       favorites: 0,
+      protected_items: 0,
       bytes: 60,
       asset_bytes: 0,
       max_items: 5000,
@@ -181,6 +182,7 @@ beforeEach(() => {
     groups: 0,
     freed_bytes: 60,
     failed_files: 0,
+    items_retained: 0,
   });
   bridge.clipboardDeleteItems.mockResolvedValue({
     deleted: 1,
@@ -376,7 +378,9 @@ describe("剪贴板主页面", () => {
 
     await user.click(screen.getByRole("button", { name: "清空剪贴板历史" }));
     const dialog = await screen.findByRole("dialog", { name: "确定清空全部剪贴板历史？" });
-    expect(dialog.textContent).toContain("包括收藏和置顶内容");
+    expect(dialog.textContent).toContain("将删除 Dock 保存的全部历史条目");
+    // 没有收藏/置顶内容时不得宣称会保留
+    expect(dialog.textContent).not.toContain("收藏/置顶内容会保留");
     expect(dialog.textContent).toContain("不会清除系统当前剪贴板");
     expect(dialog.textContent).toContain("不会删除电脑中的原始文件");
 
@@ -390,6 +394,35 @@ describe("剪贴板主页面", () => {
     expect(useUiStore.getState().toast?.kind).toBe("success");
     expect(useClipboardStore.getState().view?.items).toHaveLength(0);
     expect(await screen.findByText("还没有剪贴板记录")).toBeTruthy();
+  });
+
+  it("清空历史：有收藏/置顶内容时确认框明示保留数，结果反馈含保留数", async () => {
+    const user = userEvent.setup();
+    const withProtected = { ...makeView(3), stats: { ...makeView(3).stats, protected_items: 2 } };
+    bridge.clipboardView.mockResolvedValue(withProtected);
+    bridge.clipboardClearHistory.mockResolvedValueOnce({
+      items: 1,
+      groups: 0,
+      freed_bytes: 20,
+      failed_files: 0,
+      items_retained: 2,
+    });
+    render(<ClipboardPanel />);
+    await screen.findByText("第 0 条剪贴板预览");
+
+    await user.click(screen.getByRole("button", { name: "清空剪贴板历史" }));
+    const dialog = await screen.findByRole("dialog", { name: "确定清空全部剪贴板历史？" });
+    expect(dialog.textContent).toContain("2 条收藏/置顶内容会保留");
+    expect(dialog.textContent).not.toContain("包括收藏和置顶内容");
+
+    bridge.clipboardView.mockResolvedValue(makeView(0));
+    await user.click(screen.getByRole("button", { name: "确认清空" }));
+
+    await waitFor(() => expect(bridge.clipboardClearHistory).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useUiStore.getState().toast?.message).toContain("保留 2 条收藏/置顶内容"),
+    );
+    expect(useUiStore.getState().toast?.message).toContain("已清空 1 条历史");
   });
 
   it("清空执行期间禁用重复点击", async () => {

@@ -38,7 +38,7 @@ interface UseManageActionsOptions {
   showToast: CopyReportToast;
   selectedItems: string[];
   selectedGroups: string[];
-  view: { stats?: { items: number; groups: number } } | null;
+  view: { stats?: { items: number; groups: number; protected_items?: number } } | null;
   load: (opts?: { append?: boolean; silent?: boolean }) => Promise<void>;
   clearSelection: () => void;
   setSection: (section: "items" | "groups") => void;
@@ -98,13 +98,18 @@ export function useManageActions({
   /** 清空入口的可用性：条目与分组都为空时没有可清空的内容。 */
   const historyCount = (view?.stats?.items ?? 0) + (view?.stats?.groups ?? 0);
 
+  /** 收藏/置顶条目数：清空历史时豁免，确认框打开前即可展示保留数。 */
+  const protectedCount = view?.stats?.protected_items ?? 0;
+
   function onClearHistory() {
     if (historyCount === 0) return;
     askConfirm({
       title: "确定清空全部剪贴板历史？",
       detail:
-        "将删除 Dock 保存的全部历史条目、分组和相关内部图片缓存，包括收藏和置顶内容。此操作不可撤销。" +
-        "不会清除系统当前剪贴板，也不会删除电脑中的原始文件。",
+        (protectedCount > 0
+          ? `将删除 Dock 保存的全部普通历史条目、分组和相关内部图片缓存；${protectedCount} 条收藏/置顶内容会保留。`
+          : "将删除 Dock 保存的全部历史条目、分组和相关内部图片缓存。") +
+        "此操作不可撤销。不会清除系统当前剪贴板，也不会删除电脑中的原始文件。",
       confirmLabel: "确认清空",
       danger: true,
       run: async () => {
@@ -119,11 +124,13 @@ export function useManageActions({
           useClipboardStore.getState().resetAfterClear();
           // 清空成功后才丢弃图像缓存：失败时 UI 仍展示旧数据，缓存也必须继续可用。
           clearClipboardMediaCache();
+          const retained = r.items_retained ?? 0;
+          const keepNote = retained > 0 ? `；保留 ${retained} 条收藏/置顶内容` : "";
           const warn = r.failed_files > 0
             ? `；${r.failed_files} 个缓存文件删除失败，将在下次清理时重试`
             : "";
           showToast(
-            `已清空 ${r.items} 条历史、${r.groups} 个分组${warn}`,
+            `已清空 ${r.items} 条历史、${r.groups} 个分组${keepNote}${warn}`,
             { kind: r.failed_files > 0 ? "info" : "success" },
           );
           await load();

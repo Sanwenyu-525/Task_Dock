@@ -788,8 +788,9 @@ pub fn clipboard_delete_group(
     Ok(report)
 }
 
-/// 一键清空：删除全部历史条目与分组（含收藏/置顶），解除任务/现场关联，
-/// 并在提交后清理失去引用的内部缓存。系统剪贴板与外部原始文件不受影响。
+/// 一键清空：删除全部普通历史条目（收藏/置顶豁免，报告含 `items_retained` 保留数），
+/// 清空后变空的分组一并删除；解除被删条目的任务/现场关联，并在提交后清理失去
+/// 引用的内部缓存。系统剪贴板与外部原始文件不受影响。
 #[tauri::command]
 pub fn clipboard_clear_history(state: State<'_, Arc<ClipboardRuntime>>) -> AppResult<ClearReport> {
     let rt = runtime(&state);
@@ -809,8 +810,9 @@ pub fn clipboard_clear_history(state: State<'_, Arc<ClipboardRuntime>>) -> AppRe
     );
     rt.capture_epoch.fetch_add(1, Ordering::SeqCst);
     let report = store::clear_history(&rt.db, &rt.root)?;
-    // 清空后整体失效；识别中的旧任务因代数变化不会再写回缓存。
-    rt.ocr.clear_cache();
+    // 按保留条目校正缓存（收藏/置顶条目保留时其识别结果可复用）；实际删除了
+    // 条目就推进代数，在跑的旧任务不会把已删条目的结果写回缓存。
+    rt.ocr.retain_existing(&rt.db, report.items > 0);
     rt.emit_changed("clear-history");
     Ok(report)
 }

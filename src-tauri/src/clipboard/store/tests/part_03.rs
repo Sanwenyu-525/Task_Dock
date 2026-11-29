@@ -2,8 +2,9 @@
 
 use super::*;
 
+/// 清空历史：没有任何收藏/置顶时行为与旧语义一致——全部条目、分组与关联删除。
 #[test]
-fn clear_history_removes_items_groups_links_and_internal_assets() {
+fn clear_history_without_flags_matches_legacy_full_clear() {
     let db = Db::open_in_memory().unwrap();
     let root = TempRoot::new();
     let mut s = settings();
@@ -18,10 +19,8 @@ fn clear_history_removes_items_groups_links_and_internal_assets() {
     file_payload.kind = "files".into();
     file_payload.file_paths = vec![external.to_string_lossy().into_owned()];
 
-    let text = record_capture(&db, &root.0, &text_payload("收藏内容"), &s).unwrap();
-    toggle_item_flag(&db, &text.item.id, "favorite").unwrap();
+    let text = record_capture(&db, &root.0, &text_payload("普通文本"), &s).unwrap();
     let image = record_capture(&db, &root.0, &image_payload(9), &s).unwrap();
-    toggle_item_flag(&db, &image.item.id, "pinned").unwrap();
     record_capture(&db, &root.0, &file_payload, &s).unwrap();
     let group = create_manual_group(
         &db,
@@ -54,6 +53,7 @@ fn clear_history_removes_items_groups_links_and_internal_assets() {
     let report = clear_history(&db, &root.0).unwrap();
     assert_eq!(report.items, 3, "全部条目都要删除，而不是只删当前页");
     assert_eq!(report.groups, 1);
+    assert_eq!(report.items_retained, 0, "没有收藏/置顶时保留数必须为 0");
     assert!(report.freed_bytes > 0);
     assert_eq!(report.failed_files, 0);
 
@@ -86,6 +86,134 @@ fn clear_history_removes_items_groups_links_and_internal_assets() {
     );
     let _ = std::fs::remove_file(&external);
 }
+
+/// 清空历史：收藏/置顶条目豁免——条目、资产、预览缓存、任务/现场关联与所在分组保留；
+/// 普通条目连同其链接删除，清空后变空的分组一并删除（与单条删除的空分组语义一致）。
+#[test]
+fn clear_history_keeps_favorite_and_pinned_items_links_and_assets() {
+    let db = Db::open_in_memory().unwrap();
+    let root = TempRoot::new();
+    let mut s = settings();
+    s.clipboard_auto_group = false;
+
+    // 外部原始文件：普通文件条目会被删除，但它指向的原始文件绝不能删
+    let external =
+        std::env::temp_dir().join(format!("td-clip-external-{}.txt", uuid::Uuid::new_v4()));
+    std::fs::write(&external, b"original").unwrap();
+    let mut file_payload = text_payload("");
+    file_payload.kind = "files".into();
+    file_payload.file_paths = vec![external.to_string_lossy().into_owned()];
+
+    let text = record_capture(&db, &root.0, &text_payload("收藏内容"), &s).unwrap();
+    toggle_item_flag(&db, &text.item.id, "favorite").unwrap();
+    let image = record_capture(&db, &root.0, &image_payload(9), &s).unwrap();
+    toggle_item_flag(&db, &image.item.id, "pinned").unwrap();
+    let url = record_capture(&db, &root.0, &url_payload("https://example.com/a"), &s).unwrap();
+    let file = record_capture(&db, &root.0, &file_payload, &s).unwrap();
+
+    // 混合分组：含收藏条目 → 清空后保留，但普通条目的组内链接随删除移除
+    let mixed = create_manual_group(
+        &db,
+        "混合分组",
+        &[text.item.id.clone(), url.item.id.clone()],
+    )
+    .unwrap();
+    // 全普通分组：清空后变空 → 连同分组级关联一起删除
+    let plain = create_manual_group(&db, "普通分组", &[file.item.id.clone()]).unwrap();
+
+    task(&db, "t1");
+    link_task(&db, "t1", "item", &text.item.id).unwrap();
+    link_task(&db, "t1", "group", &mixed.id).unwrap();
+    link_task(&db, "t1", "group", &plain.id).unwrap();
+    db.with_conn(|c| {
+        c.execute(
+            "INSERT INTO workspace_snapshots
+             (id, name, note, source, item_count, created_at, updated_at)
+             VALUES ('w1', '现场', '', 'manual', 0, 'now', 'now')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    link_snapshot(&db, "w1", "item", &text.item.id).unwrap();
+
+    // 置顶图片的资产与 640 预览缓存：清空后必须原样保留
+    let rel_image = asset_rel(&db, &image.item.id, "image").unwrap().unwrap();
+    let abs_image = asset_abs(&root.0, &rel_image).unwrap();
+    let rel_thumb = asset_rel(&db, &image.item.id, "thumb").unwrap().unwrap();
+    let abs_thumb = asset_abs(&root.0, &rel_thumb).unwrap();
+    let preview_cache = root
+        .0
+        .join("thumbs")
+        .join(format!("{}-preview-{PREVIEW_MAX_EDGE}.png", image.item.id));
+    preview_data_url(&db, &root.0, &image.item.id, false)
+        .unwrap()
+        .expect("预览缓存");
+    assert!(abs_image.exists() && abs_thumb.exists() && preview_cache.exists());
+
+    let report = clear_history(&db, &root.0).unwrap();
+    assert_eq!(report.items, 2, "只删除普通条目（url + files）");
+    assert_eq!(report.items_retained, 2, "收藏 + 置顶各保留一条");
+    assert_eq!(report.groups, 1, "只有变空的普通分组被删除");
+    assert_eq!(report.failed_files, 0);
+
+    let left = list_items(&db, &ClipboardFilter::default()).unwrap();
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().any(|i| i.id == text.item.id), "收藏条目保留");
+    assert!(left.iter().any(|i| i.id == image.item.id), "置顶条目保留");
+
+    // 分组：混合分组保留且只剩保留条目；全普通分组删除
+    let groups = list_groups(&db, &ClipboardFilter::default()).unwrap();
+    assert_eq!(groups.len(), 1, "变空的普通分组必须删除");
+    let kept = get_group(&db, &mixed.id).unwrap();
+    assert_eq!(
+        kept.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+        vec![text.item.id.as_str()],
+        "被删条目的组内链接移除，保留条目的链接不动"
+    );
+
+    // 保留条目的资产与派生预览缓存绝不能被误删
+    assert!(abs_image.exists(), "保留条目的原图缓存不得删除");
+    assert!(abs_thumb.exists(), "保留条目的缩略图缓存不得删除");
+    assert!(preview_cache.exists(), "保留条目的 640 预览缓存不得删除");
+    assert!(external.exists(), "外部原始文件绝不能被删除");
+
+    // 链接：保留条目/保留分组的关联不动，被删条目与被删分组的关联解除
+    let links = task_links(&db, "t1").unwrap();
+    assert!(
+        links
+            .iter()
+            .any(|l| l.target_type == "item" && l.target_id == text.item.id),
+        "保留条目的任务关联保留"
+    );
+    assert!(
+        links
+            .iter()
+            .any(|l| l.target_type == "group" && l.target_id == mixed.id),
+        "保留分组的任务关联保留"
+    );
+    assert!(
+        links
+            .iter()
+            .all(|l| l.target_id != file.item.id && l.target_id != plain.id),
+        "被删条目与被删分组的关联解除"
+    );
+    let snaps = snapshot_links(&db, "w1").unwrap();
+    assert!(
+        snaps.iter().any(|l| l.target_id == text.item.id),
+        "现场关联保留"
+    );
+
+    // stats 的受保护计数与清空后状态一致
+    let stats_now = stats(&db, &s).unwrap();
+    assert_eq!(stats_now.items, 2);
+    assert_eq!(stats_now.groups, 1);
+    assert_eq!(
+        stats_now.protected_items, 2,
+        "protected_items 是收藏/置顶并集"
+    );
+    let _ = std::fs::remove_file(&external);
+}
 #[test]
 fn clear_history_is_idempotent_on_empty_store() {
     let db = Db::open_in_memory().unwrap();
@@ -93,9 +221,11 @@ fn clear_history_is_idempotent_on_empty_store() {
     let first = clear_history(&db, &root.0).unwrap();
     assert_eq!(first.items, 0);
     assert_eq!(first.groups, 0);
+    assert_eq!(first.items_retained, 0);
     let second = clear_history(&db, &root.0).unwrap();
     assert_eq!(second.items, 0);
     assert_eq!(second.groups, 0);
+    assert_eq!(second.items_retained, 0);
     // 从未创建过 images/thumbs 目录属正常情况，不得计为失败
     assert_eq!(first.failed_files, 0);
     assert_eq!(second.failed_files, 0);
