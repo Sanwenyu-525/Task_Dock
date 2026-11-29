@@ -80,7 +80,14 @@ function deferred<T>(): Deferred<T> {
 
 function saveResult(id: string, content: string) {
   return {
-    chapter: { ...chapter, id, content, wordCount: content.replace(/\s/g, "").length },
+    chapter: {
+      ...chapter,
+      id,
+      content,
+      wordCount: content.replace(/\s/g, "").length,
+      // 后端保存成功后必定回传新哈希；用内容派生一个稳定值，供基线更新断言。
+      contentSha256: `sha-${content}`,
+    },
   };
 }
 
@@ -334,6 +341,169 @@ describe("NovelManuscriptPanel · 串行保存", () => {
     expect(api.novelChapterSave).not.toHaveBeenCalled();
     expect(screen.getByLabelText("第一章正文")).toBe(textarea);
     expect(textarea.value).toBe("新建前的草稿");
+  });
+});
+
+describe("NovelManuscriptPanel · 正文冲突", () => {
+  const conflictError = () =>
+    new Error("content_conflict: 正文已被其他保存更新，请刷新后重试");
+
+  it("正常保存携带读取基线，成功后用返回哈希更新基线", async () => {
+    api.novelChapterGet.mockResolvedValue({
+      chapter: { ...chapter, content: "初稿内容", contentSha256: "sha-v1" },
+    });
+    const calls: Array<[string, string, string | undefined]> = [];
+    api.novelChapterSaveContent.mockImplementation(
+      async (id: string, content: string, expected?: string) => {
+        calls.push([id, content, expected]);
+        return saveResult(id, content);
+      },
+    );
+
+    const { flushRef } = renderPanel();
+    const textarea = await getPanel(flushRef);
+
+    fireEvent.change(textarea, { target: { value: "第一版" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    expect(calls).toEqual([["c1", "第一版", "sha-v1"]]);
+
+    fireEvent.change(textarea, { target: { value: "第二版" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    // 第二次保存必须使用第一次保存返回的新哈希，而不是读取时的旧哈希。
+    expect(calls[1]).toEqual(["c1", "第二版", "sha-第一版"]);
+    await waitFor(() => expect(screen.getByText("已自动保存")).toBeTruthy());
+  });
+
+  it("冲突：显示提示且不写库；稍后处理后仍禁用自动保存", async () => {
+    api.novelChapterGet.mockResolvedValue({
+      chapter: { ...chapter, content: "初稿内容", contentSha256: "sha-v1" },
+    });
+    api.novelChapterSaveContent.mockRejectedValue(conflictError());
+
+    const { flushRef, onNotice } = renderPanel();
+    const textarea = await getPanel(flushRef);
+    fireEvent.change(textarea, { target: { value: "本地草稿" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+    expect(api.novelChapterSaveContent).toHaveBeenCalledWith("c1", "本地草稿", "sha-v1");
+    expect(
+      screen.getByText(/本章正文已在其他窗口或 Agent 中被修改/),
+    ).toBeTruthy();
+    expect(screen.getByText("正文冲突")).toBeTruthy();
+    expect(textarea.value).toBe("本地草稿");
+    await waitFor(() =>
+      expect(onNotice).toHaveBeenCalledWith(
+        "error",
+        expect.stringContaining("其他窗口或 Agent"),
+      ),
+    );
+
+    // 稍后处理：只收起提示，冲突态与本地草稿都保留。
+    fireEvent.click(screen.getByRole("button", { name: "稍后处理" }));
+    expect(screen.queryByText(/本章正文已在其他窗口或 Agent 中被修改/)).toBeNull();
+    expect(screen.getByText("正文冲突")).toBeTruthy();
+
+    // 继续输入超过防抖时间也不得自动保存（不重试、不刷屏）。
+    fireEvent.change(textarea, { target: { value: "稍后继续输入" } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    });
+    expect(api.novelChapterSaveContent).toHaveBeenCalledTimes(1);
+
+    // 可从胶囊旁的处理入口重新展开提示。
+    fireEvent.click(screen.getByRole("button", { name: "处理冲突" }));
+    expect(
+      screen.getByText(/本章正文已在其他窗口或 Agent 中被修改/),
+    ).toBeTruthy();
+  });
+
+  it("保存我的版本：不带 expectedSha256 强制保存成功并退出冲突态", async () => {
+    api.novelChapterGet.mockResolvedValue({
+      chapter: { ...chapter, content: "初稿内容", contentSha256: "sha-v1" },
+    });
+    const calls: Array<unknown[]> = [];
+    api.novelChapterSaveContent.mockImplementation(async (...args: unknown[]) => {
+      calls.push(args);
+      if (calls.length === 1) throw conflictError();
+      const content = String(args[1]);
+      return {
+        chapter: {
+          ...chapter,
+          id: "c1",
+          content,
+          wordCount: content.replace(/\s/g, "").length,
+          contentSha256: "sha-forced",
+        },
+      };
+    });
+
+    const { flushRef } = renderPanel();
+    const textarea = await getPanel(flushRef);
+    fireEvent.change(textarea, { target: { value: "我的版本" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    expect(calls).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "保存我的版本" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    // 用户明确选择覆盖：不带第三个参数（无冲突检测）。
+    expect(calls[1]).toEqual(["c1", "我的版本"]);
+    await waitFor(() => expect(screen.getByText("已自动保存")).toBeTruthy());
+    expect(screen.queryByText(/本章正文已在其他窗口或 Agent 中被修改/)).toBeNull();
+
+    // 强制保存返回的哈希成为新基线：后续自动保存不再误报冲突。
+    fireEvent.change(textarea, { target: { value: "冲突后的新版本" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    expect(calls[2]).toEqual(["c1", "冲突后的新版本", "sha-forced"]);
+  });
+
+  it("载入最新正文：确认后替换编辑器内容并采用远端哈希作为新基线", async () => {
+    api.novelChapterGet
+      .mockResolvedValueOnce({
+        chapter: { ...chapter, content: "初稿内容", contentSha256: "sha-v1" },
+      })
+      .mockResolvedValueOnce({
+        chapter: { ...chapter, content: "其他窗口的正文", contentSha256: "sha-remote" },
+      });
+    const calls: Array<unknown[]> = [];
+    api.novelChapterSaveContent.mockImplementation(async (...args: unknown[]) => {
+      calls.push(args);
+      if (calls.length === 1) throw conflictError();
+      return saveResult("c1", String(args[1]));
+    });
+
+    const { flushRef } = renderPanel();
+    const textarea = await getPanel(flushRef);
+    fireEvent.change(textarea, { target: { value: "本地未保存修改" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    expect(calls).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "载入最新正文" }));
+    // 必须确认会丢弃本地未保存修改。
+    const confirm = await screen.findByRole("button", { name: "丢弃并载入最新正文" });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(textarea.value).toBe("其他窗口的正文"));
+    expect(screen.queryByText(/本章正文已在其他窗口或 Agent 中被修改/)).toBeNull();
+    expect(api.novelChapterGet).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(textarea, { target: { value: "载入后继续写" } });
+    await act(async () => {
+      await flushRef.current?.();
+    });
+    expect(calls[1]).toEqual(["c1", "载入后继续写", "sha-remote"]);
   });
 });
 

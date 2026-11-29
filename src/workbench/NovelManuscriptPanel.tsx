@@ -25,7 +25,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { EmptyState } from "../components/ui";
+import { ConfirmDialog, EmptyState } from "../components/ui";
 import WorkspaceSplit from "./WorkspaceSplit";
 import { ManuscriptDeleteDialog } from "./ManuscriptDeleteDialog";
 import "./creative/novel/manuscript.css";
@@ -121,7 +121,7 @@ function manuscriptTrace(
 }
 
 type NoticeKind = "ok" | "error" | "info";
-type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+type SaveState = "idle" | "pending" | "saving" | "saved" | "error" | "conflict";
 type DeleteTarget =
   | { kind: "chapter"; chapter: NovelChapterSummary }
   | { kind: "volume"; volume: NovelVolume };
@@ -205,6 +205,12 @@ export default function NovelManuscriptPanel({
     "idle" | "loading" | "ready" | "error"
   >("idle");
   const [busy, setBusy] = useState(false);
+  /** 冲突提示是否展开：「稍后处理」只收起提示，`conflictRef` 仍保持禁用自动保存。 */
+  const [conflictOpen, setConflictOpen] = useState(false);
+  /** 冲突处理请求在途：避免「保存我的版本」被重复点击。 */
+  const [conflictBusy, setConflictBusy] = useState(false);
+  /** 「载入最新正文」会丢弃本地未保存修改，先弹确认框。 */
+  const [confirmReloadOpen, setConfirmReloadOpen] = useState(false);
 
   /**
    * 右侧「本章资料」检查器：默认展开，窄容器由 CSS 转为下方抽屉。
@@ -241,6 +247,10 @@ export default function NovelManuscriptPanel({
   const selectedRef = useRef<string | null>(null);
   const draftRef = useRef("");
   const savedRef = useRef("");
+  /** 读取/保存成功后记录的正文哈希基线；保存时作为 expectedSha256 传给后端。 */
+  const shaRef = useRef<string | null>(null);
+  /** 冲突态：停止自动保存，直到用户明确选择载入最新或强制保存本地版本。 */
+  const conflictRef = useRef(false);
   /** 当前在途的唯一正文保存请求；同一章节绝不并发写。 */
   const savePromiseRef = useRef<Promise<boolean> | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -395,12 +405,17 @@ export default function NovelManuscriptPanel({
       const ok = await flushRef.current();
       if (!mountedRef.current || token !== projectChangeTokenRef.current) return;
       if (!ok) {
+        if (conflictRef.current) setConflictOpen(true);
         onNoticeRef.current("error", "项目切换已取消：正文尚未保存，已保留当前草稿");
         return;
       }
       projectRef.current = projectId;
       clearTimer();
       savePromiseRef.current = null;
+      conflictRef.current = false;
+      shaRef.current = null;
+      setConflictOpen(false);
+      setConfirmReloadOpen(false);
       setVolumes([]);
       setChapters([]);
       setSelectedId(null);
@@ -420,7 +435,12 @@ export default function NovelManuscriptPanel({
   }, [loadTree]);
 
   const persistOnce = useCallback(
-    async (chapterId: string, targetProject: string, content: string): Promise<boolean> => {
+    async (
+      chapterId: string,
+      targetProject: string,
+      content: string,
+      expectedSha: string | null,
+    ): Promise<boolean> => {
       const startedAt = performance.now();
       // 只记章节短 ID 与状态；content 绝不上送。
       manuscriptTrace("MANUSCRIPT_SAVE_STARTED", {
@@ -430,20 +450,45 @@ export default function NovelManuscriptPanel({
       });
       if (mountedRef.current) setSaveState("saving");
       try {
-        const result = await novelChapterSaveContent(chapterId, content);
+        // 基线为空（旧章节未回填哈希）时省略第三个参数，保持旧的无条件保存行为；
+        // 有基线时后端会在库内正文已被改写时返回 content_conflict 且不写库。
+        const result = expectedSha
+          ? await novelChapterSaveContent(chapterId, content, expectedSha)
+          : await novelChapterSaveContent(chapterId, content);
         // 数据已落库：同一项目/同一章内即使组件已卸载，也要更新已保存基线，
         // 否则卸载后的 flush 循环会误判草稿仍脏并无限重复写库。
         if (projectRef.current === targetProject && selectedRef.current === chapterId) {
           savedRef.current = content;
-          if (mountedRef.current) {
-            setChapters((prev) =>
-              prev.map((c) =>
-                c.id === chapterId
-                  ? { ...c, wordCount: result.chapter.wordCount, updatedAt: result.chapter.updatedAt }
-                  : c,
-              ),
-            );
-            setSaveState(draftRef.current === content ? "saved" : "pending");
+          let nextSha = result.chapter.contentSha256 ?? null;
+          if (!nextSha && mountedRef.current) {
+            // 保存成功后后端必定返回新哈希；旧后端或异常路径缺失时重读一次摘要，
+            // 避免下次保存拿旧哈希被误判为冲突；重读也失败则基线下沉为 null，
+            // 下次保存退化为无条件写（不会因此伪造冲突）。
+            try {
+              const fresh = await novelChapterGet(chapterId);
+              nextSha = fresh.chapter.contentSha256 ?? null;
+            } catch {
+              nextSha = null;
+            }
+          }
+          if (projectRef.current === targetProject && selectedRef.current === chapterId) {
+            shaRef.current = nextSha;
+            conflictRef.current = false;
+            if (mountedRef.current) {
+              setConflictOpen(false);
+              setChapters((prev) =>
+                prev.map((c) =>
+                  c.id === chapterId
+                    ? {
+                        ...c,
+                        wordCount: result.chapter.wordCount,
+                        updatedAt: result.chapter.updatedAt,
+                      }
+                    : c,
+                ),
+              );
+              setSaveState(draftRef.current === content ? "saved" : "pending");
+            }
           }
         }
         manuscriptTrace("MANUSCRIPT_SAVE_COMPLETED", {
@@ -453,6 +498,25 @@ export default function NovelManuscriptPanel({
         });
         return true;
       } catch (e) {
+        const message = errorMessage(e);
+        if (message.startsWith("content_conflict")) {
+          // 其他窗口/Agent 已改写正文：不覆盖、不自动重试，保留本地草稿等待用户选择。
+          conflictRef.current = true;
+          manuscriptTrace("MANUSCRIPT_SAVE_CONFLICT", {
+            chapterId,
+            durationMs: elapsedMs(startedAt),
+            result: "conflict",
+          });
+          if (mountedRef.current) {
+            setSaveState("conflict");
+            setConflictOpen(true);
+          }
+          onNotice(
+            "error",
+            "本章正文已在其他窗口或 Agent 中被修改；本地草稿已保留，请选择如何处理",
+          );
+          return false;
+        }
         // 保存失败的原始 message 可能含路径：只进诊断中心（Rust 侧会过滤），
         // 终端 trace 只记 result=error。
         manuscriptTrace("MANUSCRIPT_SAVE_FAILED", {
@@ -461,7 +525,7 @@ export default function NovelManuscriptPanel({
           result: "error",
         });
         if (mountedRef.current) setSaveState("error");
-        onNotice("error", `正文保存失败：${errorMessage(e)}`);
+        onNotice("error", `正文保存失败：${message}`);
         return false;
       }
     },
@@ -509,6 +573,11 @@ export default function NovelManuscriptPanel({
       }
       return archivedBlocked();
     }
+    // 冲突态绝不强行覆盖：保持本地草稿，等待用户选择载入最新或强制保存。
+    if (conflictRef.current) {
+      if (mountedRef.current) setSaveState("conflict");
+      return done(false, "conflict");
+    }
     while (true) {
       if (selectedRef.current !== chapterId || projectRef.current !== targetProject) {
         // 已离开该章节/项目，旧请求不再影响新界面。
@@ -516,6 +585,10 @@ export default function NovelManuscriptPanel({
       }
       if (archivedRef.current) {
         return archivedBlocked();
+      }
+      if (conflictRef.current) {
+        if (mountedRef.current) setSaveState("conflict");
+        return done(false, "conflict");
       }
       if (draftRef.current === savedRef.current) {
         if (mountedRef.current) {
@@ -535,7 +608,7 @@ export default function NovelManuscriptPanel({
         continue;
       }
       const content = draftRef.current;
-      const promise = persistOnce(chapterId, targetProject, content);
+      const promise = persistOnce(chapterId, targetProject, content, shaRef.current);
       savePromiseRef.current = promise;
       const ok = await promise;
       if (savePromiseRef.current === promise) savePromiseRef.current = null;
@@ -565,6 +638,8 @@ export default function NovelManuscriptPanel({
   useEffect(() => {
     draftRef.current = draft;
     if (!selectedId || chapterLoading) return;
+    // 冲突态下禁用自动保存：避免每次输入都失败刷屏，等待用户明确处理。
+    if (conflictRef.current) return;
     if (archived) {
       if (draft !== savedRef.current) setSaveState("error");
       return;
@@ -582,12 +657,21 @@ export default function NovelManuscriptPanel({
     return clearTimer;
   }, [draft, selectedId, chapterLoading, archived, clearTimer]);
 
+  // 进入冲突态时停掉可能已排队的自动保存，不再重试写库。
+  useEffect(() => {
+    if (saveState === "conflict") clearTimer();
+  }, [saveState, clearTimer]);
+
   // 读取选中章节正文：只接受最新一次请求的结果。
   useEffect(() => {
     if (!selectedId) {
       setChapter(null);
       setDraft("");
       savedRef.current = "";
+      shaRef.current = null;
+      conflictRef.current = false;
+      setConflictOpen(false);
+      setConfirmReloadOpen(false);
       setChapterLoading(false);
       return;
     }
@@ -595,17 +679,23 @@ export default function NovelManuscriptPanel({
     chapterTokenRef.current = token;
     setChapterLoading(true);
     setSaveState("idle");
+    conflictRef.current = false;
+    setConflictOpen(false);
+    setConfirmReloadOpen(false);
     novelChapterGet(selectedId)
       .then((result) => {
         if (!mountedRef.current || token !== chapterTokenRef.current) return;
         setChapter(result.chapter);
         setDraft(result.chapter.content);
         savedRef.current = result.chapter.content;
+        // 读取时的正文哈希就是本次编辑会话的保存基线。
+        shaRef.current = result.chapter.contentSha256 ?? null;
       })
       .catch((e) => {
         if (!mountedRef.current || token !== chapterTokenRef.current) return;
         setChapter(null);
         setDraft("");
+        shaRef.current = null;
         setSaveState("error");
         onNoticeRef.current("error", `读取章节失败：${errorMessage(e)}`);
       })
@@ -631,12 +721,74 @@ export default function NovelManuscriptPanel({
   const selectChapter = useCallback(
     async (id: string) => {
       if (id === selectedRef.current) return;
+      // 冲突未处理时不切章：切走会用新章节内容覆盖本地未保存草稿，且保存必然失败。
+      if (conflictRef.current) {
+        setConflictOpen(true);
+        return;
+      }
       // 保存失败时停留在当前章，避免用下一章覆盖未落盘的草稿。
       if (!(await flushRef.current())) return;
       setSelectedId(id);
     },
     [],
   );
+
+  /** 冲突处理：强制保存本地版本（不带 expectedSha256），成功后以返回哈希作为新基线。 */
+  const forceSaveConflict = useCallback(async () => {
+    const chapterId = selectedRef.current;
+    if (!chapterId) return;
+    const targetProject = projectRef.current;
+    setConflictBusy(true);
+    try {
+      const ok = await persistOnce(chapterId, targetProject, draftRef.current, null);
+      if (!ok) {
+        // 其他窗口恰好在强写前又改了一次：继续停留在冲突态，提示仍在。
+        if (conflictRef.current && mountedRef.current) setConflictOpen(true);
+        return;
+      }
+      onNotice("ok", "已保存本地版本，后续保存以本次写入为基线");
+      // 强写等待期间用户继续输入：立即补交一次，避免残留草稿等不到防抖计时器。
+      if (draftRef.current !== savedRef.current) void flushRef.current();
+    } finally {
+      if (mountedRef.current) setConflictBusy(false);
+    }
+  }, [persistOnce, onNotice]);
+
+  /**
+   * 冲突处理：载入最新正文。会丢弃本地未保存修改，因此必须走确认框；
+   * 载入后把最新哈希作为新基线，并退出冲突态。
+   */
+  const loadLatestConflict = useCallback(async () => {
+    const chapterId = selectedRef.current;
+    if (!chapterId) return;
+    const targetProject = projectRef.current;
+    setConflictBusy(true);
+    try {
+      const result = await novelChapterGet(chapterId);
+      if (
+        !mountedRef.current ||
+        selectedRef.current !== chapterId ||
+        projectRef.current !== targetProject
+      ) {
+        return;
+      }
+      chapterTokenRef.current += 1;
+      setChapter(result.chapter);
+      setDraft(result.chapter.content);
+      draftRef.current = result.chapter.content;
+      savedRef.current = result.chapter.content;
+      shaRef.current = result.chapter.contentSha256 ?? null;
+      conflictRef.current = false;
+      setSaveState("idle");
+      setConfirmReloadOpen(false);
+      setConflictOpen(false);
+      onNotice("ok", "已载入最新正文，本地未保存修改已丢弃");
+    } catch (e) {
+      onNotice("error", `载入最新正文失败：${errorMessage(e)}`);
+    } finally {
+      if (mountedRef.current) setConflictBusy(false);
+    }
+  }, [onNotice]);
 
   const sortedVolumes = useMemo(() => [...volumes].sort(byOrder), [volumes]);
   const unfiledChapters = useMemo(
@@ -784,6 +936,10 @@ export default function NovelManuscriptPanel({
         return;
       }
       // 新建前先把当前章草稿落盘；失败则中止，避免切走后丢正文。
+      if (conflictRef.current) {
+        setConflictOpen(true);
+        return;
+      }
       if (!(await flushRef.current())) return;
       await runBusy(async () => {
         try {
@@ -1051,6 +1207,9 @@ export default function NovelManuscriptPanel({
               setChapter(null);
               setDraft("");
               savedRef.current = "";
+              shaRef.current = null;
+              conflictRef.current = false;
+              setConflictOpen(false);
               setSaveState("idle");
             }
             onNotice("ok", `已删除章节「${target.chapter.title}」`);
@@ -1064,6 +1223,9 @@ export default function NovelManuscriptPanel({
               setChapter(null);
               setDraft("");
               savedRef.current = "";
+              shaRef.current = null;
+              conflictRef.current = false;
+              setConflictOpen(false);
               setSaveState("idle");
             }
             onNotice("ok", `已删除卷「${target.volume.title}」及其 ${removed.length} 章`);
@@ -1302,6 +1464,7 @@ export default function NovelManuscriptPanel({
         return draft !== savedRef.current ? "项目已归档，正文未保存" : "项目已归档，只读";
       }
       if (chapterLoading) return "读取正文…";
+      if (saveState === "conflict") return "正文冲突";
       if (saveState === "saving") return "保存中…";
       if (saveState === "saved") return "已自动保存";
       if (saveState === "error") return "保存失败，可重试";
@@ -1314,8 +1477,10 @@ export default function NovelManuscriptPanel({
         : "muted"
       : chapterLoading
         ? "pending"
-        : saveState === "error"
+        : saveState === "conflict"
           ? "error"
+          : saveState === "error"
+            ? "error"
           : saveState === "saving"
             ? "saving"
             : saveState === "saved"
@@ -1491,7 +1656,16 @@ export default function NovelManuscriptPanel({
                     )}
                     {savePill.label}
                   </span>
-                  {saveState === "error" && !archived && (
+                  {saveState === "conflict" && !conflictOpen && !archived && (
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      onClick={() => setConflictOpen(true)}
+                    >
+                      处理冲突
+                    </button>
+                  )}
+                  {saveState === "error" && !archived && !conflictRef.current && (
                     <button
                       type="button"
                       className="ws-btn"
@@ -1552,6 +1726,41 @@ export default function NovelManuscriptPanel({
               {archived && (
                 <div className="ws-notice" data-tone="info">
                   项目已归档：正文可查看，恢复为进行中后才能继续编辑。
+                </div>
+              )}
+              {conflictOpen && !archived && (
+                <div className="ws-notice" data-tone="error" role="alert">
+                  <AlertCircle size={13} />
+                  <span>
+                    正文冲突：本章正文已在其他窗口或 Agent 中被修改。本地草稿已保留，
+                    请选择如何处理。
+                  </span>
+                  <div className="ws-resource-toolbar">
+                    <button
+                      type="button"
+                      className="ws-btn"
+                      disabled={conflictBusy}
+                      onClick={() => setConfirmReloadOpen(true)}
+                    >
+                      载入最新正文
+                    </button>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-primary"
+                      disabled={conflictBusy}
+                      onClick={() => void forceSaveConflict()}
+                    >
+                      保存我的版本
+                    </button>
+                    <button
+                      type="button"
+                      className="ws-btn ws-btn-quiet"
+                      disabled={conflictBusy}
+                      onClick={() => setConflictOpen(false)}
+                    >
+                      稍后处理
+                    </button>
+                  </div>
                 </div>
               )}
               {draft.length === 0 && !archived && !editorEngaged ? (
@@ -1697,6 +1906,18 @@ export default function NovelManuscriptPanel({
           onReloadImpact={() => void loadDeleteImpact()}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmReloadOpen}
+        title="载入最新正文？"
+        detail="当前编辑器里未保存的本地修改会被丢弃，替换为数据库中保存的最新正文。"
+        confirmLabel="丢弃并载入最新正文"
+        cancelLabel="取消"
+        danger
+        busy={conflictBusy}
+        onConfirm={() => void loadLatestConflict()}
+        onCancel={() => setConfirmReloadOpen(false)}
+      />
     </div>
   );
 }
