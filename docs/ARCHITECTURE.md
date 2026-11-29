@@ -1192,6 +1192,12 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
 `actions::feed` 是**只读读模型**，与写路径完全分离：确认操作只写 `action_acks` 与通知已读位，
 **绝不修改 `agent_runs` / `agent_sessions`**，更晚的事件可以让同一条目重新出现。
 
+- **模块组织（2026-11-29）**：`actions/mod.rs` 保留公共数据契约与 `feed` 编排，并通过原路径
+  导出 `ack` / `unack` / `open_session_target`；私有 `query.rs` 负责共享 SQL 判定、筛选和条目映射，
+  `pagination.rs` 负责游标，`runs.rs` / `notifications.rs` 分别负责轮次与通知查询，
+  `summary.rs` 负责全局计数和来源覆盖度，`acknowledgements.rs` 负责确认、撤销与目标查询。
+  数据库连接与事务仍由原调用链持有；拆分不改变 SQL、IPC 或数据库结构。
+  `tests/` 按状态语义、分页和启停/覆盖度组织，共用内存数据库造数工具。
 - **三个互不影响的类别**（前端分区展示，各自独立分页与计数）：
   - `intervention`（需介入）：`agent_runs.status IN ('waiting','failed')` 且 `origin='real'`；
     状态**只读轮次当前值**，采用「最新事件胜出」，不从事件窗口推断。

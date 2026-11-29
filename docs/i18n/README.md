@@ -29,6 +29,8 @@
 ```
 src/locales/zh-CN/index.ts   中文目录（默认 + 兜底，键集合的唯一事实源）
 src/locales/en-US/index.ts   英文目录（必须覆盖全部键）
+src/locales/<locale>/*.ts    按功能域维护文案；index.ts 只组合导出
+src/locales/catalogs.test.ts 分域重复键及公共目录完整性检查
 src/i18n/messages.ts         查表 / 插值 / 复数 / 缺失检测
 src/i18n/index.ts            语言状态、持久化、initLocale、非 React t()
 src/i18n/format.ts           Intl 日期 / 数字 / 相对时间
@@ -39,6 +41,11 @@ src/hooks/useLocale.ts       React 订阅 hook
 
 四个入口（主窗、捕获窗、右键菜单、通知窗）在渲染前调用 `initLocale()`，同步
 `<html lang>` 并监听 `languagechange`（仅「跟随系统」时切换）。
+
+文案按任务、Agent、工作台、文件、捕获、设置等功能域拆分；设置与文件领域再按职责细分。
+两种语言的分域文件一一对应，英文分域用 `satisfies Record<keyof typeof import("../zh-CN/<domain>").messages, string>`
+检查漏键与多余键，公共英文目录继续保留 `Record<MessageKey, string>` 契约。
+业务调用方只从原 `index.ts` 入口导入；分域不增加动态加载或新的语言状态。
 
 ## 3. 使用方式
 
@@ -77,11 +84,14 @@ formatLocalizedRelative(iso);
 
 ## 4. 新增文案
 
-1. 在 `src/locales/zh-CN/index.ts` 按 `区域.语义` 增加键；
-2. 在 `src/locales/en-US/index.ts` 补齐同名键（漏键会编译失败）；
+1. 在 `src/locales/zh-CN/` 的对应功能域文件按 `区域.语义` 增加键；
+2. 在 `src/locales/en-US/` 的同名功能域文件补齐同名键（漏键会编译失败）；
 3. 复用既有区域，不新建平行命名；
 4. 含数量语义时提供 `键_one` / `键_other`，并保留基础键用于类型；
 5. 用户内容一律通过参数传入，不拼进文案常量。
+
+确需新增功能域时，两种语言同步建立同名文件并由各自 `index.ts` 组合；已有功能域优先复用。
+执行 `npm test -- src/i18n src/locales` 与 `npm run typecheck`，防止对象展开时重复键被静默覆盖。
 
 ## 5. 新增语言
 
