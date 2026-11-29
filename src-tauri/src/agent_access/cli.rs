@@ -77,8 +77,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock domain manifest --project-id ID
   taskdock domain ops
   taskdock novel chapter list|get|content|update-content --project-id ID [--chapter-id ID] [--content ... | --file path] [--expected-revision N]
-  taskdock novel character list --project-id ID [--query KW]
-  taskdock novel worldview list --project-id ID [--kind KIND] [--query KW]
+  taskdock novel character list|get --project-id ID [--character-id ID] [--query KW]
+  taskdock novel worldview list|get --project-id ID [--worldview-id ID] [--kind KIND] [--query KW]
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
   taskdock comic episode list|get --project-id ID [--episode-id ID]
   taskdock comic episode script --project-id ID --episode-id ID [--chunk-offset N] [--chunk-bytes N]
@@ -1972,6 +1972,36 @@ mod create_gate_tests {
         assert_eq!(ops[0].2, project);
         assert_eq!(ops[0].3, "committed");
         assert_eq!(guard.operation_id(), operation.id.as_str());
+    }
+
+    #[test]
+    fn registered_cli_novel_details_enforce_read_capability_and_project_scope() {
+        let db = Db::open_in_memory().unwrap();
+        db.with_conn(|conn| {
+            conn.execute("INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at) VALUES ('detail-project','小说','novel','active','2026-01-01','2026-01-01')", [])?;
+            conn.execute("INSERT INTO novel_characters (id,project_id,name,created_at,updated_at) VALUES ('detail-character','detail-project','角色','2026-01-01','2026-01-01')", [])?;
+            conn.execute("INSERT INTO novel_worldview_entries (id,project_id,kind,name,created_at,updated_at) VALUES ('detail-worldview','detail-project','location','地点','2026-01-01','2026-01-01')", [])?;
+            Ok(())
+        }).unwrap();
+        let (reader, reader_id) = agent_principal(&db, "novel-detail-reader", &[("projects.read", "")]);
+        let (denied, denied_id) = agent_principal(&db, "novel-detail-denied", &[]);
+        for (sub, flag, id) in [
+            ("character", "--character-id", "detail-character"),
+            ("worldview", "--worldview-id", "detail-worldview"),
+        ] {
+            let argv = args(&["novel", sub, "get", "--project-id", "detail-project", flag, id]);
+            assert!(execute_with_request(&db, &reader, &cli(), argv.clone(), "detail-no-project", &store::NoGuard).is_err());
+            crate::mcp::auth::grant_project(&db, &reader_id, "detail-project").unwrap();
+            crate::mcp::auth::grant_project(&db, &denied_id, "detail-project").unwrap();
+            assert!(execute_with_request(&db, &denied, &cli(), argv.clone(), "detail-no-capability", &store::NoGuard).is_err());
+            let result = execute_with_request(&db, &reader, &cli(), argv, "detail-read-ok", &store::NoGuard).unwrap();
+            assert_eq!(result.data["id"], id);
+            // 下一轮再次测试无项目授权，避免仅第一种资源验证到此门禁。
+            db.with_conn(|conn| {
+                conn.execute("DELETE FROM mcp_agent_grants WHERE agent_row_id=?1", [&reader_id])?;
+                Ok(())
+            }).unwrap();
+        }
     }
 
     #[test]

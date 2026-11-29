@@ -748,6 +748,16 @@ pub fn novel_character_get_impl(db: &Db, id: &str) -> AppResult<NovelCharacter> 
     })
 }
 
+/// Agent 读取限定项目，跨项目 ID 与不存在的 ID 使用相同查询结果。
+pub(crate) fn novel_character_get_in_project(
+    conn: &Connection, project_id: &str, id: &str,
+) -> AppResult<NovelCharacter> {
+    conn.query_row(
+        &format!("{CHARACTER_SELECT} WHERE project_id = ?1 AND id = ?2"),
+        params![project_id, id], row_to_character,
+    ).map_err(AppError::from)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn novel_character_save_impl(
     db: &Db,
@@ -1264,6 +1274,15 @@ pub fn novel_worldview_get_impl(db: &Db, id: &str) -> AppResult<NovelWorldviewEn
         )
         .map_err(AppError::from)
     })
+}
+
+pub(crate) fn novel_worldview_get_in_project(
+    conn: &Connection, project_id: &str, id: &str,
+) -> AppResult<NovelWorldviewEntry> {
+    conn.query_row(
+        &format!("{WORLDVIEW_SELECT} WHERE project_id = ?1 AND id = ?2"),
+        params![project_id, id], row_to_worldview,
+    ).map_err(AppError::from)
 }
 
 pub fn novel_worldview_save_impl(

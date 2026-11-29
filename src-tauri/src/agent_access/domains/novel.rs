@@ -36,8 +36,36 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
+pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<NovelCharacter> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        crate::commands::novel_workspace::novel_character_get_in_project(conn, &project, id)
+            .map_err(hide_missing_resource)
+    })
+}
+
+pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<NovelWorldviewEntry> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        crate::commands::novel_workspace::novel_worldview_get_in_project(conn, &project, id)
+            .map_err(hide_missing_resource)
+    })
+}
+
 /// 小说领域已开放给 Agent 的操作（Phase 1 第一批）。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    DomainOperationDef {
+        id: "novel.character.get", domain: DomainKind::Novel, access: OperationAccess::Read,
+        resource_kind: "novel.character", permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli], revision_required: false, request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.worldview.get", domain: DomainKind::Novel, access: OperationAccess::Read,
+        resource_kind: "novel.worldview", permission: Capability::ProjectsRead,
+        interfaces: &[Interface::Cli], revision_required: false, request_id_required: false,
+        max_payload_bytes: None,
+    },
     DomainOperationDef {
         id: "novel.chapter.list",
         domain: DomainKind::Novel,
@@ -530,6 +558,29 @@ mod tests {
         assert_eq!(content.content, "初始正文");
         assert_eq!(content.revision, 0);
         assert_eq!(content.updated_at, "2026-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn cli_detail_reads_are_project_scoped() {
+        let db = Db::open_in_memory().unwrap();
+        let p = local();
+        let a = seed_project(&db, "novel", "active");
+        let b = seed_project(&db, "novel", "active");
+        db.with_conn(|conn| {
+            conn.execute("INSERT INTO novel_characters (id,project_id,name,created_at,updated_at) VALUES ('person',?1,'角色','2026-01-01','2026-01-01')", [&a])?;
+            conn.execute("INSERT INTO novel_worldview_entries (id,project_id,kind,name,created_at,updated_at) VALUES ('place',?1,'location','地点','2026-01-01','2026-01-01')", [&a])?;
+            Ok(())
+        }).unwrap();
+        for (sub, flag, id) in [("character", "--character-id", "person"), ("worldview", "--worldview-id", "place")] {
+            let run = |project: &str, resource: &str| {
+                let mut args = vec!["get".into(), "--project-id".into(), project.into(), flag.into(), resource.into()];
+                crate::agent_access::domain_cli::execute(&db, &p, "novel", sub, &mut args, "detail-read", None, None, &NoGuard)
+            };
+            assert_eq!(run(&a, id).unwrap().0["id"], id);
+            let foreign = run(&b, id).unwrap_err().to_string();
+            let missing = run(&b, "missing").unwrap_err().to_string();
+            assert_eq!(foreign, missing, "跨项目资源不能通过错误差异被探测");
+        }
     }
 
     #[test]

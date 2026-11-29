@@ -375,6 +375,14 @@ fn execute_novel(
             page = Some(p);
             to_value(items)?
         }
+        ("character", "get") => {
+            let id = required(args, "--character-id")?;
+            to_value(novel::get_character(db, principal, &project, &id)?)?
+        }
+        ("worldview", "get") => {
+            let id = required(args, "--worldview-id")?;
+            to_value(novel::get_worldview(db, principal, &project, &id)?)?
+        }
         ("worldview", "list") => {
             let (items, p) = novel::list_worldview(
                 db,

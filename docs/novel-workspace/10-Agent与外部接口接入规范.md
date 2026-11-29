@@ -51,3 +51,98 @@
 - 不在日志/错误/trace 输出正文。
 - 不把 planned AI 辅助声明为可调用。
 - 不自动删除卷/章/人物等破坏性数据，除非有明确授权和二次确认。
+
+## 6. 完整 CLI 接通任务（2026-11-29 启动，进行中）
+
+目标：桌面现有小说业务全部具备可发现、可授权、可验证的 CLI 链路，不以部分基础读写作为完成条件。
+基准为当前 79 个已注册小说 IPC；下表用于逐项追踪业务覆盖，CLI 与 IPC 不要求一对一同名。
+通用项目/事项/关联/设置复用已有公共 CLI，后续须共同验证；未实现的出版导出、写作日历、AI 辅助不伪装成现有能力。
+
+写入验收统一要求：项目授权与归属、归档只读、版本前置条件、requestId 幂等、Operation 与业务同事务、UI 修改后冲突检测、失败回滚；删除/恢复/覆盖还须明确确认与影响预览。
+真实 CLI 隔离数据调用与回读、注册 Agent 权限负例、并发与重放均通过后才标为已验证。
+
+| 既有业务入口 | CLI 对应 / 当前进度 |
+|---|---|
+| `novel_character_arc_snapshot` | 待接通 |
+| `novel_character_arc_save` | 待接通 |
+| `novel_character_arc_delete` | 待接通 |
+| `novel_character_arc_node_save` | 待接通 |
+| `novel_character_arc_node_delete` | 待接通 |
+| `novel_relation_stage_save` | 待接通 |
+| `novel_relation_stage_delete` | 待接通 |
+| `novel_story_thread_snapshot` | 待接通 |
+| `novel_story_thread_save` | 待接通 |
+| `novel_story_thread_delete` | 待接通 |
+| `novel_story_thread_links_set` | 待接通 |
+| `novel_continuity_snapshot` | 待接通 |
+| `novel_continuity_run` | 待接通 |
+| `novel_continuity_finding_update` | 待接通 |
+| `novel_continuity_finding_delete` | 待接通 |
+| `novel_continuity_ai_import` | 待接通 |
+| `novel_chapter_delete_impact` | 待接通 |
+| `novel_volume_delete_impact` | 待接通 |
+| `novel_manuscript_revision_list` | 待接通 |
+| `novel_manuscript_revision_get` | 待接通 |
+| `novel_manuscript_revision_create` | 待接通 |
+| `novel_manuscript_revision_diff` | 待接通 |
+| `novel_manuscript_revision_restore` | 待接通 |
+| `novel_manuscript_revision_delete` | 待接通 |
+| `novel_review_snapshot` | 待接通 |
+| `novel_review_round_save` | 待接通 |
+| `novel_review_round_delete` | 待接通 |
+| `novel_review_issue_save` | 待接通 |
+| `novel_review_issue_delete` | 待接通 |
+| `novel_story_planning_snapshot` | 待接通 |
+| `novel_story_brief_save` | 待接通 |
+| `novel_outline_node_save` | 待接通 |
+| `novel_outline_node_delete` | 待接通 |
+| `novel_outline_node_move` | 待接通 |
+| `novel_outline_reorder` | 待接通 |
+| `novel_plotline_save` | 待接通 |
+| `novel_plotline_delete` | 待接通 |
+| `novel_plotline_reorder` | 待接通 |
+| `novel_outline_node_plotlines_set` | 待接通 |
+| `novel_timeline_snapshot` | 待接通 |
+| `novel_timeline_event_save` | 待接通 |
+| `novel_timeline_event_delete` | 待接通 |
+| `novel_timeline_relation_save` | 待接通 |
+| `novel_timeline_relation_delete` | 待接通 |
+| `novel_timeline_event_links_set` | 待接通 |
+| `novel_event_presentation_save` | 待接通 |
+| `novel_event_presentation_delete` | 待接通 |
+| `novel_scene_planning_snapshot` | 待接通 |
+| `novel_scene_save` | 待接通 |
+| `novel_scene_delete` | 待接通 |
+| `novel_scene_reorder` | 待接通 |
+| `novel_scene_links_set` | 待接通 |
+| `novel_scene_chapter_impact` | 待接通 |
+| `novel_character_list` | 已有入口：`character list`（本轮未复验） |
+| `novel_character_get` | 新增 `character get`；CLI 分发/项目隔离及注册 Agent 权限测试通过，真实外部进程待验 |
+| `novel_character_save` | 待接通 |
+| `novel_character_delete` | 待接通 |
+| `novel_character_relation_list` | 待接通 |
+| `novel_character_relation_save` | 待接通 |
+| `novel_character_relation_delete` | 待接通 |
+| `novel_worldview_list` | 已有入口：`worldview list`（本轮未复验） |
+| `novel_worldview_get` | 新增 `worldview get`；CLI 分发/项目隔离及注册 Agent 权限测试通过，真实外部进程待验 |
+| `novel_worldview_save` | 待接通 |
+| `novel_worldview_delete` | 待接通 |
+| `novel_entity_ref_list` | 已有入口：`ref list`（本轮未复验） |
+| `novel_entity_ref_add` | 待接通 |
+| `novel_entity_ref_update` | 待接通 |
+| `novel_entity_ref_delete` | 待接通 |
+| `novel_entity_ref_reorder` | 待接通 |
+| `novel_overview_stats` | 待接通 |
+| `novel_project_goal_save` | 待接通 |
+| `novel_volume_list` | 待接通 |
+| `novel_volume_save` | 待接通 |
+| `novel_volume_delete` | 待接通 |
+| `novel_chapter_list` | 已有入口：`chapter list`（本轮未复验） |
+| `novel_chapter_get` | 已有入口：`chapter get / content`（本轮未复验） |
+| `novel_chapter_save` | 待接通 |
+| `novel_chapter_save_content` | 已有入口：`chapter update-content`（本轮未复验） |
+| `novel_chapter_delete` | 待接通 |
+
+### 当前验证记录
+
+2026-11-29：领域定向 8 项通过；注册 Agent CLI 详情读取权限定向 1 项通过（无项目授权、无 projects.read、授权成功）。均为隔离内存数据库测试，未替代真实外部 CLI 进程验收。小说操作注册现为 9 项，其中新增两项仅声明 CLI；MCP/REST 未扩展这两项。完整任务仍在进行中。
