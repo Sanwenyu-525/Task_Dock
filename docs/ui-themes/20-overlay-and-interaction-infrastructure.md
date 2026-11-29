@@ -1,7 +1,7 @@
 # 20 · 弹层与交互基础设施（定位、焦点、Escape 与键盘）
 
-> 状态：当前规范（2026-11-28 建立） · 适用：所有弹层、菜单、抽屉、模态、右键菜单与键盘导航
-> 事实基线：源码 `main` @ `f416657`，逐个读取 `positioning.ts` / `overlay.ts` / `overlayStack.ts` / `Popover.tsx` / `PointerMenu.tsx` / 键盘模块；未修改任何实现。
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：所有弹层、菜单、抽屉、模态、右键菜单与键盘导航
+> 事实基线：当前工作树源码（HEAD `7be3e5e`），2026-11-29 重新逐个读取 `positioning.ts` / `overlay.ts` / `overlayStack.ts` / `Popover.tsx` / `PointerMenu.tsx` / `Dialog` / 键盘模块；未修改任何实现。
 > 标注：**[源码]** 直接读源码确认；**[测试]** 有对应测试；**[待验证]** 本轮未运行验证。
 
 ## 1. 基础设施分层
@@ -162,7 +162,7 @@ sequenceDiagram
 
 约束：业务 CSS 不写裸 `z-index` 数字；`styles-themes.test.ts` 断言「层级刻度集中定义、标题栏与内容区不建立层叠上下文（`z-index: auto`），否则浮层会被关进内容面板、永远压在模态遮罩之下」。**[测试]**
 
-现状偏差：业务 CSS 仍有 57 处裸 `z-index`（`styles.css` 23、`files.css` 10 等），属历史遗留，新代码不得继续增加。**[源码]**
+现状偏差（2026-11-29 复核）：全仓仍有 **40 处裸数字 `z-index`**，其中 `styles.css` 17、`files.css` 6、`bootSplashCss.css` 4、`workbench.css` 3，其余 10 分散在 capture、collab、operations、tasks-workspace、novelOverview、styles-themes、context-menu、tab-strip、projection-controls；属历史遗留，新代码不得继续增加。`tab-strip.css` 的 `z-index: 0` 是动画层内部定位，不是层级刻度。**[源码]**
 
 ## 6. 键盘导航
 
@@ -252,8 +252,9 @@ stateDiagram-v2
 | `src/components/ui/SectionTabs.test.tsx` / `SectionNavigation.test.tsx` | ARIA、ID 关联、键盘推进、纵向限制 | 行为 |
 | `src/components/ui/radioGroup.test.tsx` | roving tabindex 与方向键选中 | 行为 |
 
-**缺口（如实记录）**：没有针对 `useFocusTrap` 空可聚焦项、`scrollIntoViewIfNeeded`、`useFocusRestore` 在元素已卸载场景的独立用例；这些分支靠阅读源码与既有弹层用例间接覆盖。**[源码][待验证]**
+**缺口（如实记录）**：没有针对 `useFocusTrap` 空可聚焦项、`scrollIntoViewIfNeeded`、`useFocusRestore` 在元素已卸载场景的独立用例；`Popover` 没有单独命名的测试文件（由 `Popover.edge` / `Popover.dialog` / `overlayEscape` 间接覆盖）；`Dialog` / `ConfirmDialog` 无独立测试。这些分支靠阅读源码与既有弹层用例间接覆盖。**[源码][待验证]**
 
 ## 12. 变更记录
 
 - 2026-11-28：建立本文；核实六层 Escape 优先级、DOM 嵌套判定、portal 规则、定位中间件与尺寸三档、PointerMenu 首帧测量、焦点 Hook 分支与 8 项测试覆盖；登记旧文档四层优先级过期与 57 处裸 z-index 现状。
+- 2026-11-29（第二轮复核）：逐项对照 `positioning.ts` / `overlay.ts` / `overlayStack.ts` / `Popover.tsx` / `PointerMenu.tsx` / `Dialog.tsx`，确认六层优先级、`blocksAutoHide`、中间件顺序与尺寸三档仍一致；裸 z-index 更新为 40 处并按文件拆分；补测缺口 `Popover` / `Dialog` 说明。

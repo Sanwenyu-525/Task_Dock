@@ -1,7 +1,7 @@
 # 18 · 主题、Token 体系与多 WebView 样式契约
 
-> 状态：当前规范（2026-11-28 建立） · 适用：全部页面、工作空间与六个 Tauri WebView
-> 事实基线：源码 `main` @ `f416657`；本文只读调查，未修改 CSS / 组件 / Rust。
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：全部页面、工作空间与六个 Tauri WebView
+> 事实基线：当前工作树源码（HEAD `7be3e5e`），2026-11-29 重新统计 Token 体量、未定义引用与入口矩阵；本文只读调查，未修改 CSS / 组件 / Rust。
 > 标注：**[源码]** 直接读源码确认；**[测试]** 有守卫测试；**[待验证]** 本轮未运行验证。
 
 ## 1. 主题系统总体架构
@@ -39,11 +39,11 @@ flowchart TD
 
 | 层 | 内容 | 代表 | 是否允许业务直接引用 |
 |---|---|---|---|
-| 1 Primitive | 原始色阶与尺寸（L26–L144） | `--ds-slate-*`、`--ds-indigo-*`、`--ds-red-*` | **否**，只在 tokens 内派生 |
-| 2 Semantic | 语义色、圆角、层级、间距、字号 | `--color-*`、`--radius-*`、`--elev-*`、`--space-*`、`--font-size-*` | 业务只读这一层 |
-| 3 Component | 组件级默认值 | `--btn-*`、`--field-*`、`--control-*`、`--card-*`、`--menu-*`、`--dialog-*`、`--badge-*`、`--rail-*`、`--cap-*`、`--window-*` | 组件层读取，或从 Semantic 派生 |
+| 1 Primitive | 原始色阶与尺寸（L26–L163） | `--ds-slate-*`、`--ds-indigo-*`、`--ds-red-*` | **否**，只在 tokens 内派生 |
+| 2 Semantic | 语义色、圆角、层级、间距、字号（浅色 L164–L490、深色 L491–L775） | `--color-*`、`--radius-*`、`--elev-*`、`--space-*`、`--font-size-*` | 业务只读这一层 |
+| 3 Component | 组件级默认值（与 Semantic 同块声明） | `--btn-*`、`--field-*`、`--control-*`、`--card-*`、`--menu-*`、`--dialog-*`、`--badge-*`、`--rail-*`、`--cap-*`、`--window-*` | 组件层读取，或从 Semantic 派生 |
 
-实测量（本轮正则统计，含浅色/深色/高对比度重复声明）：**627 条变量声明、358 个唯一变量名**。**[源码]**
+高对比度覆盖在 L776–L805。实测量（2026-11-29 正则统计，含浅色/深色/高对比度重复声明）：**638 条变量声明、369 个唯一变量名**（旧文档 627 / 358 已过期）。**[源码]**
 
 ## 3. Token 依赖关系
 
@@ -174,7 +174,7 @@ flowchart LR
 
 ## 9. Token 别名与历史兼容（实际覆盖情况）
 
-`14-enterprise-design-system.md` 声称「旧 Token 全部保留为别名」。2026-11-28 源码核对结果更复杂：**一部分已映射、一部分只剩旧层赋值、还有 59 个名字在全仓没有任何定义**——最后一类会让整条声明静默失效（不是取默认值，而是该属性被丢弃）。**[源码]**
+`14-enterprise-design-system.md` 声称「旧 Token 全部保留为别名」。2026-11-28 首次源码核对结果更复杂：**一部分已映射、一部分只剩旧层赋值、当轮还有 59 个名字在全仓没有任何定义**——最后一类会让整条声明静默失效（不是取默认值，而是该属性被丢弃）。当前数量与分类见 §9.2。**[源码]**
 
 ### 9.1 已映射的旧名（可沿用，新代码优先写新名）
 
@@ -187,26 +187,27 @@ flowchart LR
 | `--surface-base/raised/overlay` | 映射到 `--color-bg-app/surface/elevated`（L202–L204） | 已映射 |
 | `--status-success/waiting/error/...` | 映射到 `--color-*`（L228 起） | 已映射 |
 
-### 9.2 被引用但全仓无定义（真缺陷，按影响排序）
+### 9.2 被引用但全仓无定义（2026-11-29 重新扫描）
 
-审计口径：扫描 `src/` 全部非测试 `.css/.ts/.tsx` 的 `var(--x)`，与全仓 CSS 的 `--x:` 定义比对。**59 个名字无任何定义**；下表是**批 1 执行前**的基线（已修项与剩余见 §9.5）。**[源码]**
+审计口径：扫描 `src/` 全部非测试 `.css/.ts/.tsx` 的 `var(--x)` 引用，与全仓 CSS 的 `--x:` 定义比对。**当前 58 个名字无任何定义**；其中约 20 个属于「运行时注入 / 前缀拼接 / 带 fallback 的局部变量」（`--popover-*`、`--ui-tab-pill-*`、`--ui-row-*`、`--wb-*`、`--clip-exit-h`、`--cap-panel-w`、`--app-hue`、`--file-tone-` 前缀、`--status-` 前缀等），其余为真实静态缺陷。下表按影响排序（计数为当前工作树；批 1 已修的 `--text-muted` / `--hover-bg` / `--surface-2` / `--shadow-sm` 已不在清单中）。**[源码]**
 
 | 变量 | 引用规模 | 当前实际行为 | 建议替换 |
 |---|---|---|---|
+| `--danger` | 47 次（全部带 fallback） | 表面对可用，但固定色不随主题/预设变化 | `--color-error`，并删 fallback |
+| `--warning` | 40 次（全部带 fallback） | 同上 | `--color-warning`，并删 fallback |
 | `--color-text-tertiary` | 3 文件 / 39 次（**全部无 fallback**） | 声明无效 → 文字继承父色 | `--color-text-muted`，或按层级用 `--color-text-secondary` |
-| `--text-muted` | 13 文件 / 19 次（无 fallback） | 同上 | `--color-text-muted` |
-| `--hover-bg` | 1 文件 / 17 次（无 fallback） | 悬停底失效 | `--color-bg-hover` |
-| `--surface-2` | 3 文件 / 10 次（无 fallback） | 面板底失效 | `--color-bg-surface-secondary` |
+| `--color-danger` | 4 文件 / 12 次（多数无 fallback） | 危险色失效；组件共置 CSS 也受影响（见 §9.6） | `--color-error` |
 | `--color-accent` | 3 文件 / 10 次（8 无 fallback） | 品牌色失效 | `--color-brand` |
-| `--color-danger` | 4 文件 / 10 次（7 无 fallback） | 危险色失效 | `--color-error` |
+| `--color-bg-subtle` | 1 文件 / 8 次（`game-content.css`） | 弱底失效 | `--color-bg-surface-secondary` |
+| `--success` | 7 次（全部带 fallback） | 固定色不随主题变化 | `--color-success`，并删 fallback |
 | `--color-danger-border` / `--color-danger-bg` | 各 2 文件 / 2 次 | 危险描边/底失效 | `--color-error-border` / `--color-error-bg` |
-| `--color-bg-subtle` | 2 文件 / 9 次（8 无 fallback） | 弱底失效 | `--color-bg-surface-secondary` |
-| `--danger` / `--warning` / `--success` | 49 / 40 / 7 次（**全部带 fallback**） | 表面可用，但固定色不随主题/预设变化 | `--color-error` / `--color-warning` / `--color-success`，并删 fallback |
-| `--shadow-sm` | 2 文件 / 2 次 | 阴影失效 | `--elev-1` |
-| `--radius-base` | 2 文件 / 2 次 | 圆角失效 | `--radius-control`（需确认语义） |
-| `--border` | 1 文件 / 1 次 | 描边失效 | `--color-border-default` |
-| `--c-` | `styles-themes.css` 4 次 | 疑似拼写截断，10 个 hex 依赖它 | **人工排查，不得猜** |
+| `--radius-base` | 2 次（`ErrorBoundary.tsx`、`styles.css`） | 圆角失效 | `--radius-control`（需确认语义） |
+| `--border` | 1 次（`files.css`） | 描边失效 | `--color-border-default` |
+| `--text-disabled` | 1 次（`components/ui/section-navigation.css`） | 禁用项文字无效 | `--color-text-disabled` |
+| `--c-` | `styles-themes.css` 4 次 | 疑似注释/前缀截断，不是真实引用 | **人工确认后删除误报** |
 | `--card-radius` / `--surface` | 0 次引用 | 无影响 | 新代码用 `--radius-card` / `--color-bg-*` |
+
+其余未列入上表的真实缺陷（各 1–3 次）：`--color-accent-soft`、`--color-accent-primary`、`--color-success-subtle`、`--color-bg-surface-hover`、`--surface-1`、`--text-danger`、`--shadow-pop`、`--shadow-menu`、`--fw-range-progress`、`--fw-preview-font-size`、`--fw-json-indent`、`--border-default`、`--accent-contrast`、`--font-reading`、`--font-size-title`、`--d1-lanes`、`--d1-cols`、`--tlx-track-pad`、`--c-mint`、`--status-info`。逐项处置时同样先确认 fallback 与运行时来源。
 
 ### 9.3 结构性变量（保留，不是迁移对象）
 
@@ -239,9 +240,23 @@ flowchart LR
 - `game-content.css` 的 `--color-bg-subtle`（8 处）：同上。
 - `--color-text-tertiary`（39 处，`comic.css` / `novel.css` / `ProjectWorkspacePanel.css` / `createProjectDialog.css`）：批 2，由创作页所有者执行。
 
-**结果**：全仓「被引用但无定义」的名字从 **59 降到 55**（`--popover-*` 属运行时注入，仍会在静态审计里命中）。验证：8 个样式守卫测试 140 用例通过；受影响页面组件测试 4 文件 123 用例通过；**未做真机视觉走查**，按批次规则下一步补截图验收。**[源码][测试]**
+**结果**：批 1 完成后全仓「被引用但无定义」的名字由 59 降到 **55**；2026-11-29 复扫为 **58**——差值来自新增引用（组件共置 CSS、页面改动与带 fallback 的局部变量），不是已修项回退。验证：8 个样式守卫测试通过；受影响页面组件测试通过；**未做真机视觉走查**，按批次规则下一步补截图验收。**[源码][测试]**
 
 治理含义：新代码只允许写 Semantic / Component Token；不能假设「旧名还有别名兜底」。**[源码]**
+
+### 9.6 WorkspaceState 的 Token 审核（2026-11-29 新增）
+
+`WorkspaceState` 使用组件共置 CSS `src/components/ui/workspace-state.css`（不在 `styles-tokens.css` 的静态入口链上，随使用页面 chunk 加载）。逐项核对它引用的 Token：
+
+| 引用 Token | 引用位置 | 缺失证据 | 推荐语义 Token | 影响状态 | 处理 |
+|---|---|---|---|---|---|
+| `--color-danger` | `workspace-state.css` L75（`.ws-state[data-tone="error"] .ws-state__title`） | 全仓 `grep "^\s*--color-danger\s*:"` 0 条；`--color-danger` 仅出现在引用处 | `--color-error` | `error` 态标题颜色声明被静默丢弃，标题继承 `--text-primary`：错误状态不呈现危险色，暗色/两套预设下都不随状态变化 | **登记缺陷**，待组件 owner 修复并补组件级 Token 断言；本轮不改业务 CSS |
+| `--color-warning` | 同文件 L79 | 已定义：`styles-tokens.css` L207（浅色）/ L528（深色） | — | 正常 | 无需处理 |
+| `--text-primary` / `--text-secondary` / `--text-tertiary` | 标题 / hint / info+muted tone | 均已定义（`--text-tertiary` 为 `--color-text-muted` 别名，L235） | — | 正常 | 无需处理 |
+| `--accent` / `--surface-raised` / `--radius-card` / `--space-*` / `--font-size-*` / `--font-weight-medium` | 图标、块级面、圆角、间距、字号 | 均已定义（`styles-tokens.css` 与 `styles-flat.css`） | — | 正常 | 无需处理 |
+| `--ui-state-hint-measure` | 同文件 L54（`max-width`） | 全仓无定义，但引用带 fallback `46ch` | 保持组件局部布局变量（可选择在 `.ws-state` 上显式声明） | 无视觉变化；属「未声明但有兜底」 | 可选清理，不列为缺陷 |
+
+同类组件共置 CSS 的横向检查：`section-navigation.css` L81 使用 `var(--text-disabled)`（无定义、无 fallback → 禁用项文字色失效，推荐 `--color-text-disabled`）；`tab-strip.css` 的 `--ui-tab-pill-*` 由 `useTabStrip` 运行时写入，属正常架构。**[源码]**
 
 ## 10. 多 WebView 主题一致性
 
@@ -261,6 +276,8 @@ flowchart LR
 | 桌面微件 `src/widgets/main.tsx` | – | ✓ | ✓ | ✓ | ✓ | – | – | widgets-*.css（6）+ widgets-desktop |
 
 小窗口不加载 base / components / pages 是有意设计：透明 WebView 只需要 Token 与控件基元，页面骨架与公共组件默认视觉由专用样式自带。**themes × flat × tokens × ui 四层必须全窗口一致**。**[源码][测试]**
+
+2026-11-29 起，桌面微件的专用样式不再是「只登记 widgets-desktop.css」：`src/styles-entry-contract.test.ts` 锁定了 `widgets-shell → widgets-card → widgets-elements → widgets-content → widgets-library → widgets-config → widgets-desktop` 的完整顺序与文件存在性（6 个功能 CSS 必须恰好齐全），并用真实静态 import 解析替代字符串匹配。**[测试]**
 
 ```mermaid
 flowchart TD
@@ -294,9 +311,11 @@ flowchart TD
 1. 必须 import：`styles-themes.css` → `styles-flat.css` → `styles-tokens.css` → `styles-ui.css`，顺序不可乱。
 2. 按需引入：需要窗口骨架才加 `styles.css`；需要公共组件默认视觉才加 `styles-components.css`；需要页面适配才加 `styles-pages.css`。
 3. 专用样式只写本窗口视觉，作用域挂在本窗口根类（参考 `.tab-hint-page`）。
-4. 在 `src/styles-entry-contract.test.ts` 登记 required + order；在 `src/styles-entry-scope.test.ts` 的 `ENTRY_CSS_FILES` 名单里出现（由 `scripts/entryCssScope.mjs` 维护）。
+4. 在 `src/styles-entry-contract.test.ts` 登记 required + order（按解析后的仓库相对路径）；在 `src/styles-entry-scope.test.ts` 的 `ENTRY_CSS_FILES` 名单里出现（由 `scripts/entryCssScope.mjs` 维护）。
 5. 若需要主题化提示，挂一次 `TooltipLayer`；若需要弹层，必须走 `Popover` / `Dialog` / `useOverlayLayer`，不要自建 Escape 监听。
 6. 更新本文 §10.2 矩阵与 [17 §4.3](17-css-layer-and-style-architecture.md)。
+
+**已知未登记入口（P2，待决策）**：`context-menu` 与 `tab-hint` 也是独立 WebView（`context-menu.html` / `tab-hint.html`），入口只加载 `styles-themes.css` + `styles-flat.css` + 自有 CSS，未加载 `styles-tokens.css` / `styles-ui.css`，因此不满足「核心四层全窗口一致」。它们是否属于「透明小窗只需要旧主题层」的保留例外，还是应补齐 tokens/ui，需单独评估（补齐会改变现有观感，本轮不修改入口源码）。**[源码]**
 
 ## 11. 新增 Token 的流程
 
@@ -336,12 +355,14 @@ flowchart TD
 
 | 级别 | 问题 | 证据 |
 |---|---|---|
-| **P1** | **55 个变量名仍被引用但全仓无定义**（批 1 后从 59 降为 55）；其中 `--color-text-tertiary` 39 次、`--color-accent` 10 次、`--color-danger` 10 次，多数无 fallback，声明被静默丢弃 | 本文 §9.2 / §9.5 审计表 |
+| **P1** | **58 个变量名仍被引用但全仓无定义**（批 1 后 55，2026-11-29 复扫 58，差值来自新增引用）；其中 `--danger` 47 次、`--color-text-tertiary` 39 次、`--color-danger` 12 次、`--color-accent` 10 次，多数无 fallback，声明被静默丢弃 | 本文 §9.2 / §9.5 审计表 |
+| **P1** | 组件共置 CSS 存在未定义 Token：`workspace-state.css` 的 `--color-danger`（error 态标题不呈危险色）、`section-navigation.css` 的 `--text-disabled`（禁用项文字色失效） | 本文 §9.6 |
 | P2 | `14-enterprise-design-system.md` 的 `--elev-*` 取值与源码不一致（多为扩散半径） | 本文 §4 对照 |
 | P2 | 别名覆盖不完整：`--border`（1 处，`files.css`）未映射；`--card-radius` 0 引用；`--surface-2` 已于批 1 修复 | 本文 §9.2 / §9.5 |
 | P2 | `styles-tokens.css` 仍有 221 处 hex，属于「事实源本体」的必要绝对值，但新增值必须走 Primitive 派生 | 正则统计 |
 | P2 | 小窗口不加载 `styles-components.css`：在小窗口自建组件时无法复用公共组件默认视觉 | 本文 §10.3 |
-| P2 | 带 fallback 的旧状态色 `--danger`（49 次）/`--warning`（40 次）/`--success`（7 次）不随主题与预设变化 | 本文 §9.2 |
+| P2 | 带 fallback 的旧状态色 `--danger`（47 次）/`--warning`（40 次）/`--success`（7 次）不随主题与预设变化 | 本文 §9.2 |
+| P2 | `context-menu` / `tab-hint` 两个独立 WebView 未加载 tokens / styles-ui，与「核心四层全窗口一致」存在偏差 | 本文 §10.4 |
 | P3 | `styles-themes.css` 仍有 299 处 hex，属预设赋值本体 | 正则统计 |
 | 待验证 | 各预设 × 明暗 × 材质的真实观感未在本轮截图复核 | 需视觉走查 |
 
@@ -352,3 +373,4 @@ flowchart TD
 - 2026-11-28：建立本文；确认四维主题模型、358 个唯一 Token、四套上下文、六入口矩阵、别名覆盖真实情况与 6 项已知问题（含 1 项待视觉验证）。
 - 2026-11-28（后续审计）：补做「引用 × 定义」全量比对，发现 59 个无定义引用并给出迁移批次（§9.2–§9.4）；§14 新增 P1 项。
 - 2026-11-28（批 1 执行）：18 个干净页面 CSS 完成 50 处映射，无定义引用降至 55；`files.css` / `game-content.css` / 创作页按写域跳过（§9.5）。
+- 2026-11-29（第二轮复核）：Token 声明/唯一名更新为 638 / 369 并修正三段行号；§9.2 改为当前 58 个无定义引用（区分运行时注入与真实缺陷）；新增 §9.6 `WorkspaceState` Token 审核（`--color-danger` 未定义）；§10.2 补微件 6 个功能 CSS 的契约事实；§10.4 登记 context-menu / tab-hint 未加载核心层；§14 增加组件共置 Token 与未登记入口两项 P2。

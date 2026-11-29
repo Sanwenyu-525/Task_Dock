@@ -42,7 +42,7 @@ Get-Content docs/ARCHITECTURE.md | Select-Object -Skip <起始行减一> -First 
 
 | 模块/任务 | 文档入口 |
 |---|---|
-| 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)；当前规范优先 01/08/09/14/15，历史版本见目录索引的归档段 |
+| 桌面视觉、Token、交互 | [UI 主题目录索引](ui-themes/README.md)：先读 [16 总览](ui-themes/16-style-and-component-inventory.md)，当前工程实现规范为 17–21；01/08/09/14/15 为设计意图、历史 API 与辅助规范，历史版本见目录索引的归档段 |
 | 页面弹层定位 | [定位规范](architecture/ui/global-popup-positioning-standard.md)；[审计](architecture/ui/global-popup-positioning-audit.md) 记录实施分类 |
 | 页面按需加载、后台服务生命周期 | [ON_DEMAND_LOADING](ON_DEMAND_LOADING.md) |
 | 文件工作区 | [路线图与工程基线](files-workspace/00-总览与开发路线图.md)、[需求](features/files-workspace.md)、[架构](architecture/files-workspace.md)、[验收](acceptance/files-workspace.md)；按任务选读，Feature 状态以需求台账为唯一事实源 |

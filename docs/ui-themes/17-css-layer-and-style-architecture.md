@@ -1,7 +1,7 @@
 # 17 · 全局样式架构（CSS Layer、文件职责与页面样式边界）
 
-> 状态：当前规范（2026-11-28 建立） · 适用：`src/` 全部桌面端页面、六个 Tauri WebView 入口
-> 事实基线：源码 `main` @ `f416657`（工作区含其他任务未提交改动，本文只读调查，未修改任何 CSS/源码）。
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：`src/` 全部桌面端页面、六个 Tauri WebView 入口
+> 事实基线：当前工作树源码（HEAD `7be3e5e`），2026-11-29 重新统计体量、规则块与入口契约；本文只读调查，未修改任何 CSS/源码。
 > 标注约定：**[源码]** 本轮直接读源码确认；**[测试]** 有对应守卫测试；**[待验证]** 未在本轮运行验证。
 
 ## 1. 架构总览
@@ -30,7 +30,7 @@ Task Dock 的样式是「**单一事实源 + 分层覆盖 + 入口契约**」三
 | `src/styles-resizer.css` | 无 `@layer` | 未分层，高于所有 layer（有意：拖拽视觉必须压过分层样式） |
 | `src/styles-resource.css` | `@layer base` / `@layer ui` 两个块 | 资源页差异覆盖，分别落在既有层 |
 
-补充事实 **[源码]**：`styles.css` 并非只写 base —— L2591 有一段顶层 `@layer ui { ... }`（历史卡 hover 修正），L2599 再重开 `@layer base`。也就是说「一个文件只对应一层」不成立，**层由规则块决定，而不是由文件决定**。
+补充事实 **[源码]**：`styles.css` 并非只写 base —— L2609 有一段顶层 `@layer ui { ... }`（历史卡 hover 修正），L2617 再重开 `@layer base`。也就是说「一个文件只对应一层」不成立，**层由规则块决定，而不是由文件决定**。
 
 ### 2.2 层叠优先级
 
@@ -65,19 +65,21 @@ flowchart TD
 
 ## 3. CSS 文件职责与实测体量
 
-体量列为正则统计的规则块数（含 `@media` / `@layer` 内规则），仅用于比较规模，不是 AST 精确计数。**[源码]**
+体量列为正则统计的规则块数（`{` 数减 `@media`/`@layer`/`@supports` 等 at-rule，含嵌套规则），仅用于比较规模，不是 AST 精确计数；字节为工作树 UTF-8 文件长度（含注释与空行），Git LF 快照会略小。**[源码]**
 
-| 文件 | 职责 | 主要规则块 | 体积 | hex 颜色 | `!important` | 定义变量（去重） |
+| 文件 | 职责 | 规则块 | 体积（字节 / 行） | hex 颜色 | `!important` | 定义变量（去重） |
 |---|---|---|---|---|---|---|
-| `src/styles.css` | 窗口骨架、标题栏、导航轨、旧面板与组件默认值、响应式兜底 | 约 2886 | 474KB | 134 | 7 | 153 |
-| `src/styles-themes.css` | 两套视觉预设 × 明暗 × 材质的 Token 赋值 + 预设专属结构 | 约 342 | 167KB | 299 | 1 | 119 |
-| `src/styles-flat.css` | v0.8 二维扁平：用语义 Token 抹掉立体材质，几乎只写 `:root` | 约 13 | 24KB | 168 | 1 | 206 |
-| `src/styles-tokens.css` | **唯一颜色事实源**：Primitive / Semantic / Component 三层 | 约 9 | 32KB | 221 | 0 | 358 |
-| `src/styles-ui/`（入口 `styles-ui.css`） | 控件结构（Select/Combobox/Menu/Popover/Dialog/日期族）、布局原语、`--z-*`、输入 Token | 约 245 | 53.6KB | 5 | 3 | 21 |
-| `src/styles-components.css` | 公共组件默认视觉：按钮、输入、徽标、标签、浮层圆角 | 约 40 | 10KB | 0 | 0 | 0 |
-| `src/styles-pages.css` | **只做静态层适配**，不得出现动态页面选择器 | 约 8 | 4KB | 0 | 0 | 0 |
-| `src/styles-resizer.css` | 全站唯一拖拽条视觉（1px 细线 + 三段品牌色状态） | 约 17 | 6KB | 0 | 2 | 6 |
-| `src/styles-resource.css` | 资源管理页专属（图表基元、分析/存储/清理），作用域限 `.resource-page` / `.resource-cleaning` | 约 631 | 92KB | 18 | 0 | 38 |
+| `src/styles.css` | 窗口骨架、标题栏、导航轨、旧面板与组件默认值、响应式兜底 | 约 2916 | 512,379B / 20,006 | 134 | 7 | 153 |
+| `src/styles-themes.css` | 两套视觉预设 × 明暗 × 材质的 Token 赋值 + 预设专属结构 | 约 347 | 170,683B / 4,313 | 299 | 1 | 119 |
+| `src/styles-flat.css` | v0.8 二维扁平：用语义 Token 抹掉立体材质，几乎只写 `:root` | 约 12 | 24,770B / 606 | 168 | 1 | 206 |
+| `src/styles-tokens.css` | **唯一颜色事实源**：Primitive / Semantic / Component 三层 | 约 9 | 33,376B / 805 | 221 | 0 | 369 |
+| `src/styles-ui/`（入口 `styles-ui.css` 931B / 13 行） | 控件结构（Select/Combobox/Menu/Popover/Dialog/日期族）、布局原语、`--z-*`、输入 Token | 约 237 | 56,119B / 1,814（8 个功能文件） | 5 | 3 | 21 |
+| `src/styles-components.css` | 公共组件默认视觉：按钮、输入、徽标、标签、分裂按钮、浮层圆角 | 约 52 | 14,127B / 428 | 0 | 0 | 0 |
+| `src/styles-pages.css` | **只做静态层适配**，不得出现动态页面选择器 | 约 8 | 3,762B / 78 | 0 | 0 | 0 |
+| `src/styles-resizer.css` | 全站唯一拖拽条视觉（1px 细线 + 三段品牌色状态） | 约 17 | 5,763B / 137 | 0 | 2 | 6 |
+| `src/styles-resource.css` | 资源管理页专属（图表基元、分析/存储/清理），作用域限 `.resource-page` / `.resource-cleaning` | 约 633 | 99,629B / 4,446 | 18 | 0 | 38 |
+
+与 2026-11-28 基线相比，主要变化：`styles.css` 由 474KB/19,993 行增至 512KB/20,006 行；`styles-components.css` 由 10KB 增至 14KB（新增 `.split-btn` 族）；`styles-resource.css` 由 92KB 增至 99.6KB；`styles-ui/` 由 53.6KB/1,822 行变为 56.1KB/1,814 行。
 
 各文件的分段（源码注释分隔）可作为快速定位：
 
@@ -102,9 +104,9 @@ flowchart TD
 | 页面功能区 | 页面目录 `page-function.css` | 按功能命名 | 页面根 import | 未分层 |
 | 功能区内的组件差异 | 同一功能域 CSS，用本组件根选择器 | 不单独开文件 | 随功能域加载 | 未分层 |
 
-现状：已按 8 个功能域文件拆分（2026-11-28），`styles-ui.css` 只保留 `@import`；245 条规则条目（选择器 + 声明）与拆分前一致，六个入口与入口契约不变。**[源码]**
+现状：已按 8 个功能域文件拆分（2026-11-28），`styles-ui.css` 只保留 `@import`；合计 **56,119B / 1,814 行 / 约 237 个选择器规则块**（2026-11-29 重算，拆分前的「245 条规则条目」为旧口径），六个入口与入口契约不变。**[源码]**
 
-已落地文件：`primitives.css`（读屏 / 根变量 / 图标 / 响应式布局）、`overlay.css`（Popover / Tooltip）、`dropdown.css`（Option / Select / Combobox / Menu）、`form-controls.css`（内嵌输入 / SearchField / StatusBadge / Checkbox / Switch / NumberInput）、`dialog.css`（Dialog / ConfirmDialog）、`date-picker.css`（DatePicker / DateTimePicker / CalendarGrid）、`chrome.css`（任务导航 / 拖拽 / 标题栏 / 灯箱平移）、`accessibility.css`（减少动画 / 高对比度）。
+已落地文件（2026-11-29 体量）：`primitives.css` 7,345B/160 行（读屏 / 根变量 / 图标 / 响应式布局）、`overlay.css` 8,214B/227 行（Popover / Tooltip）、`dropdown.css` 8,846B/345 行（Option / Select / Combobox / Menu）、`form-controls.css` 12,664B/384 行（内嵌输入 / SearchField / StatusBadge / Checkbox / Switch / NumberInput）、`dialog.css` 3,013B/114 行（Dialog / ConfirmDialog）、`date-picker.css` 11,497B/454 行（DatePicker / DateTimePicker / CalendarGrid）、`chrome.css` 1,975B/40 行（任务导航 / 拖拽 / 标题栏 / 灯箱平移）、`accessibility.css` 2,565B/90 行（减少动画 / 高对比度）。
 
 #### 3.1.2 硬规则
 
@@ -126,49 +128,80 @@ flowchart TD
 | 单个组件样式 < 80 行且无独立交互语义 | 不单独开文件，并入所属功能域 CSS |
 | 全局层文件（`styles*.css`） | 不按组件拆，按层职责维护；`ui` / `components` 按功能域维护 |
 
-阈值是评审触发器，不是自动门禁：现有 62 个 > 8KB 文件不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
+阈值是评审触发器，不是自动门禁：现有 **69 个 > 8KB**（占总体积 91%）不会因为超线就阻断提交，但**新增功能不得继续把它们养大**。
 
-#### 3.1.4 现状审计（2026-11-28 工作树快照）
+#### 3.1.4 现状审计（2026-11-29 工作树快照）
 
-> 统计口径：字节为工作树文件长度（含注释与空行），行为物理行；拆分文件按本机工作树读取。Git LF 快照会略小，不用于本表。
+> 统计口径：字节为工作树文件长度（含注释与空行），行为物理行；拆分文件按本机工作树读取。Git LF 快照会略小，不用于本表。2026-11-29 重算。
 
-- `src/` 下共 **112 个 CSS、2196KB**；其中 **62 个 > 8KB（1962KB，占 89%）**，71 个 > 300 行。
-- 9 个全局层入口（`styles-ui.css` 聚合 8 个功能文件）合计 **862KB（39%）**；`styles.css` 单文件 474KB / 19993 行。
-- 页面级大文件：`files.css` 91KB、`novel.css` 68.6KB、`comic.css` 53.5KB、`d1.css` 48.1KB、`clipboard-page.css` 43.7KB、`ProjectWorkspacePanel.css` 25.4KB、`virtual-display.css` 35.2KB、`game-content.css` 33.6KB、`settings-page.css` 32.3KB、`novelOverview.css` 30.6KB、`preview.css` 26.6KB。
-- `styles-ui/` 已拆为 8 个功能文件，合计 53.6KB（54,857 字节）/ 1822 行：`primitives` 7.1KB、`overlay` 7.9KB、`dropdown` 8.3KB、`form-controls` 12.2KB、`dialog` 2.8KB、`date-picker` 10.8KB、`chrome` 1.9KB、`accessibility` 2.5KB；245 条规则与拆分前一致，新增仅为文件头与 `@import` 聚合入口。
-- 其中 `form-controls` 12.2KB / 385 行、`date-picker` 10.8KB / 455 行、`dropdown` 8.3KB / 346 行超过 §3.1.3 评估线；评审结论是**暂不再拆**：各自仍是单一功能域，继续按组件拆会违反“同域共用一文件”，等出现独立子功能（如独立的日期时间面板）再拆。
-- 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3.7 / 3.9 / 4.1 / 4.9 / 6.9 / 7.9KB），最大 `widgets-config.css` 410 行；规则文本经去注释、去空白后与拆分前逐字符一致。
+- `src/` 下共 **114 个 CSS、2,400,025B**；其中 **69 个 > 8KB（2,195,659B，占 91%）**，72 个 > 300 行。
+- 9 个全局层入口（`styles-ui.css` 聚合 8 个功能文件）合计 **865,420B（36%）**；`styles.css` 单文件 512,379B / 20,006 行。
+- 页面级大文件（当前工作树）：`files.css` 106.0KB/4,695 行、`workbench.css` 95.0KB/3,313 行、`novel.css` 73.0KB/3,269 行、`comic.css` 57.0KB/2,656 行、`d1.css` 55.0KB/1,899 行、`clipboard-page.css` 44.0KB/1,410 行、`virtual-display.css` 37.0KB/1,882 行、`game-content.css` 37.0KB/1,837 行、`settings-page.css` 33.0KB/1,170 行、`novelOverview.css` 32.0KB/1,497 行、`preview.css` 28.0KB/1,130 行、`ProjectWorkspacePanel.css` 26.0KB/1,241 行。
+- `styles-ui/` 已拆为 8 个功能文件，合计 **56,119B / 1,814 行**（详见 §3 表）；237 个选择器规则块；新增仅为文件头与 `@import` 聚合入口。
+- 其中 `form-controls` 12,664B/384 行、`date-picker` 11,497B/454 行、`dropdown` 8,846B/345 行超过 §3.1.3 评估线；评审结论是**暂不再拆**：各自仍是单一功能域，继续按组件拆会违反「同域共用一文件」，等出现独立子功能（如独立的日期时间面板）再拆。
+- 微件面板已完成机械拆分：`components/widgets/` 下 6 个 CSS（3,843 / 4,156 / 4,420 / 5,397 / 7,427 / 8,605B，最大 `widgets-config.css` 410 行）；规则文本经去注释、去空白后与拆分前逐字符一致。**[源码]**
 
 已按功能域 / 页面功能区组织的正向样例：`workbench/creative/novel/` 下 19 个 CSS（`abilityDetail` / `charactersProfile` / `continuityDetail` / `eventDetail` / `factionDetail` / `itemDetail` / `locationDetail` / `sceneBoard` / `settingsGraph` / `timelineAxis` 等按面板拆分）；`files/recycle.css`、`files/preview/preview.css` 也是独立责任域；`components/widgets/` 已按外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置拆为 6 个 CSS；`styles-ui/` 已按 8 个功能域拆分并保留聚合入口。这说明粒度规则在本仓库可执行，问题是剩余巨型文件没有按同一模式继续拆。
 
-拆分候选（行号区间仅示意，迁移时以源码注释分段为准）：
+拆分候选（行号区间仅示意，迁移时以源码注释分段为准）。**状态口径**：已完成 = 规则已拆且入口/契约已同步；进行中 = 有明确 owner 与在途改动；仅建议 = 满足拆分条件但未立项；不建议 = 评估后维持现状。**不单凭文件大小决定拆分**。
 
-| 文件 | 体量 | 已识别功能域（源码分段） | 建议拆分 |
-|---|---|---|---|
-| `components/files/files.css` | 91KB / 4141 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） |
-| `workbench/creative/novel/novel.css` | 68.6KB / 3267 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、Phase 4 修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 |
-| `workbench/creative/comic/comic.css` | 53.5KB / 2656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` |
-| `workbench/creative/development/d1.css` | 48.1KB / 1800 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` |
-| `components/clipboard/clipboard-page.css` | 43.7KB / 1379 行 | 列表网格与密度、卡片态、大图预览、分组卡片、工具栏、详情宽屏 | 4 个：`clipboard-list.css`、`clipboard-card.css`、`clipboard-preview.css`、`clipboard-toolbar.css` |
-| `workbench/ProjectWorkspacePanel.css` | 25.4KB / 1241 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` |
-| `components/mobile/virtual-display.css` | 35.2KB / 1882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` |
-| `components/settings/settings-page.css` | 32.3KB / 1170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` |
-| `workbench/creative/novel/novelOverview.css` | 30.6KB / 1486 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） |
+| 文件 | 体量（2026-11-29） | 已识别功能域（源码分段） | 建议/结论 | 状态 |
+|---|---|---|---|---|
+| `components/files/files.css` | 106.0KB / 4,695 行 | 顶部工具栏、分割树、分栏、列表/网格、拖拽、布局抽屉、打开文件夹对话框、空窗格、视频/音频/文本/PDF | 4 个：`files-shell.css`（工具栏+分栏树+抽屉）、`files-list.css`（列表/网格/拖拽）、`files-dialogs.css`（对话框/空窗格）、`files-media.css`（媒体预览，或并入 `preview.css`） | 仅建议（文件常带在途改动，需 owner 执行） |
+| `workbench/workbench.css` | 95.0KB / 3,313 行 | 窗口外壳、顶栏、导航轨、页面头、详情宿主、滚动骨架 | 按「壳 / 顶栏 / 导航轨 / 页面骨架」分区；它是外壳事实源，不按业务页拆 | 仅建议（需单独立项 + 全量视觉验收） |
+| `workbench/creative/novel/novel.css` | 73.0KB / 3,269 行 | Phase 1 故事规划、Phase 2 时间线与场景、Phase 3 人物弧光/关系/伏笔、Phase 4 正文版本、修订审校、Phase 5 连续性 | 5 个：`story-planning.css`、`timeline-scene.css`、`character-arc.css`、`manuscript-revision.css`、`continuity.css`；优先与同目录已有面板 CSS 合并边界 | 仅建议（创作页有在途改动） |
+| `workbench/creative/comic/comic.css` | 57.0KB / 2,656 行 | 素材/版本、镜头关联、剧集统计、角色形象、提示词、生成记录、布局基元、概览控制台、分镜工作台、剧集编辑、角色与场景、素材与产物 | 5 个：`comic-overview.css`、`comic-storyboard.css`、`comic-episode.css`、`comic-characters.css`、`comic-assets.css` | 仅建议 |
+| `workbench/creative/development/d1.css` | 55.0KB / 1,899 行 | 色调变量、页头、模块导航、骨架、卡片、指标、徽标、按钮、表格、看板、工具栏、选项板、行动行、空态、流程线、风险、文件清单/diff、提交/分支、设置、响应式 | 5 个：`d1-shell.css`、`d1-cards.css`、`d1-tables.css`、`d1-detail.css`（选项板+diff+提交）、`d1-responsive.css` | 仅建议 |
+| `components/clipboard/clipboard-page.css` | 44.0KB / 1,410 行 | 列表网格与密度、卡片态、大图预览、分组卡片、工具栏、详情宽屏 | 4 个：`clipboard-list.css`、`clipboard-card.css`、`clipboard-preview.css`、`clipboard-toolbar.css` | 仅建议（剪贴板域有独立 owner） |
+| `components/mobile/virtual-display.css` | 37.0KB / 1,882 行 | 设备连接、工具链、通用块、模式卡、启动配置、应用选择器、会话、高级设置与诊断、按钮、提示 | 4 个：`virtual-display-connection.css`、`-launch.css`、`-session.css`、`-diagnostics.css` | 仅建议 |
+| `workbench/creative/game/game-content.css` | 37.0KB / 1,837 行 | 游戏内容生成、素材卡、结果预览 | 按「生成表单 / 结果预览」2 个评估 | 仅建议（在途改动） |
+| `components/settings/settings-page.css` | 33.0KB / 1,170 行 | 两栏、树导航、紧凑导航、二级骨架、模板、断点、搜索、分组、指标、溢出、组合件、对比度、预览、窄区、预设卡 | 4 个：`settings-shell.css`、`settings-form.css`、`settings-preview.css`、`settings-preset.css` | 仅建议（旧文档列为「下一批」，本轮未执行） |
+| `workbench/creative/novel/novelOverview.css` | 32.0KB / 1,497 行 | 小说概览的多块统计与项目卡 | 2–3 个：概览壳 + 统计块 + 项目卡（与 `ProjectWorkspacePanel` 的小说概览边界合并评估） | 仅建议 |
+| `components/files/preview/preview.css` | 28.0KB / 1,130 行 | 文件预览（文本/图片/PDF/媒体） | 已独立责任域，保持一个文件；与 `files-media` 合并只在拆 `files.css` 时评估 | 不建议单独再拆 |
+| `workbench/ProjectWorkspacePanel.css` | 26.0KB / 1,241 行 | 页头、小说概览、推进事项、项目设置、资源卡、开发概览、写作事项、设置页、任务关联 | 4 个：`project-overview.css`、`project-work-items.css`、`project-settings.css`、`project-dev-overview.css` | 仅建议 |
+| `styles-resource.css` | 99.6KB / 4,446 行 | 资源面板结构、图表基元、分析/存储/清理 | 维持单文件 + `@layer base/ui` 两块；是否改动态导入属性能专项 | 不建议本轮拆 |
+| `styles.css` | 512KB / 20,006 行 | 窗口骨架、标题栏、导航轨、旧面板、弹窗、响应式 | 按 `base` 层分区独立立项，不能混在页面拆分里做 | 不建议本轮拆 |
+| `components/widgets/widgets-*.css`（6 个） | 3.8–8.6KB / 111–410 行 | 外壳 / 卡片 / 通用小元素 / 内容型微件 / 微件库 / 布局配置 | 已按责任域拆分 | **已完成**（2026-11-28） |
+| `src/styles-ui/`（8 个） | 56.1KB / 1,814 行 | primitives / overlay / dropdown / form-controls / dialog / date-picker / chrome / accessibility | 已按功能域拆分，`styles-ui.css` 只做聚合 | **已完成**（2026-11-28） |
 
-#### 3.1.5 迁移顺序（建议；微件与 styles-ui 已执行，其余未执行）
+#### 3.1.5 迁移顺序（2026-11-29 状态）
 
 1. **冻结增量**：新代码只能写进对应功能域文件；不得以「先放这里」为由继续往 > 8KB 老文件追加新功能样式。
-2. **已执行试点**：`widgets.css` 拆为 6 个功能文件；`styles-ui.css`（49.8KB / 1782 行）拆为 8 个功能文件，`styles-ui.css` 保留为聚合入口。两者都保持规则文本，`styles-ui` 的六个入口导入位置不变，173 个样式/拖拽用例通过。下一批 `settings-page.css`，按同一口径处理。
-3. **有未提交改动的文件由当前任务所有者拆**：以开工 `git status --short` 为准，本节不维护固定占用名单；本轮 `files.css` / `novel.css` / `game-content.css` 有在途改动时不碰，避免覆盖他人修改。
-4. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收，不能混在页面拆分里做。
-5. **一次一个功能域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
+2. **已完成（2026-11-28）**：`widgets.css` 拆为 6 个功能文件；`styles-ui.css` 拆为 8 个功能文件、`styles-ui.css` 保留为聚合入口（规则文本只移动、六个入口导入位置不变）。两者均不再列为「未实施」。
+3. **进行中**：本轮无正式拆分子项；只完成文档纠偏与入口契约补强。`files.css` / `novel.css` / `game-content.css` 有在途改动时由当前任务所有者处理，避免覆盖。
+4. **仅建议（未立项）**：`settings-page.css` 曾计划为下一批，本轮未执行；其余候选见 §3.1.4 状态列，按功能域可分且 owner 空闲时才立项。
+5. **不建议**：`styles-resource.css`（先做动态导入性能评估）、`styles.css`（按层分区独立立项）、`preview.css`（已是单一责任域）——不以「文件大」为唯一理由拆。
+6. **全局层最后**：`styles.css` 不按组件拆，按 `base` 层分区（窗口/标题栏/导航/面板/弹窗/响应式）独立立项；必须同步入口契约、层序与全量视觉验收。
+7. **一次一个功能域**：每个拆分单独提交，先「只移动」后「再改值」；提交说明记录「原文件 + 行区间 → 新文件」。
 
 #### 3.1.6 拆分验收
 
 1. 受影响的组件/页面测试全部通过（至少覆盖该页主交互）。
-2. 8 个样式守卫 140 用例通过（见 §12）。
+2. 8 个样式守卫测试必须全部通过（见 §12）；本轮实跑存在 2 个与拆分无关的既有失败（Token 化后断言未同步），拆分验收时必须先清零或明确记录。
 3. **视觉走查**：明/暗 × 两套预设 × 1440/1024/400/320，覆盖受影响页；仅单测通过不足以证明拆分未改变观感。
 4. `npm run typecheck`；若被其他任务未提交文件阻塞，需在交付中注明文件与错误数，不伪报通过。
+
+### 3.2 组件共置 CSS（有限例外，不逐组件拆）
+
+`src/components/ui/` 下现有 **3 个组件共置 CSS**，由组件模块自己 `import`，而不是经 `styles-ui.css` 聚合：
+
+| 文件 | 体量 | 导入方 | 责任 | Layer |
+|---|---|---|---|---|
+| `section-navigation.css` | 4,031B / 137 行 | `SectionTabs.tsx`、`SectionNavigation.tsx` | 导航轨道与项的共享视觉（沉降轨道 + raised 选中项 + accent 文字） | 未分层 |
+| `tab-strip.css` | 2,480B / 79 行 | `useTabStrip.ts` | 横向 tab 滑动指示条（几何变量由 Hook 写入，属于动画层） | 未分层 |
+| `workspace-state.css` | 2,259B / 100 行 | `WorkspaceState.tsx` | 状态块排版：block/inline 密度、tone 文字色、徽标 | 未分层 |
+
+**允许共置的适用条件（须同时满足）**：
+
+1. 视觉只服务**一个组件族**，没有第二个独立消费方；一旦被第二个功能域复用，必须上移 `styles-components.css` 或 `styles-ui/` 功能文件。
+2. 样式与组件的**运行时几何或语义绑定**：如 `tab-strip.css` 依赖 `useTabStrip` 写入的 `--ui-tab-pill-*` 几何变量；`workspace-state.css` 依赖 `data-state/data-tone` 语义。
+3. 不参与 portal/全局表面（菜单、对话框、浮层）的层级与不透明面规则；不声明或重排全局 `@layer`。
+4. 文件头写清责任、作用域、层归属；类名带组件前缀（`.section-nav*`、`.ui-tab-pill`、`.ws-state*`），不得使用通用名。
+5. 不新增 `:root` 颜色事实源；颜色只读语义 Token（布局/密度局部变量可带 fallback）。
+
+**明确不逐组件拆**：默认仍按 §3.1「一个功能域一个文件」；`Select` / `Combobox` / `Dialog` / `DatePicker` 等继续共用 `styles-ui/` 功能文件与 `styles-components.css`，不得以「组件独立」为由新开第 4 个共置文件（需架构评审）。
+
+**加载与验证后果**：共置 CSS 随组件模块进入使用方 chunk，**未分层且晚于全局层**，同特异性下会压过全局层；因此不能用它写跨页默认值，也不会被 `styles-entry-contract.test.ts` 覆盖（该测试只看入口静态 import）。组件级 Token 是否定义必须由组件测试或主题守卫补查——`workspace-state.css` 的 `--color-danger` 就是本轮发现的未定义引用（见 [18 §9.6](18-theme-token-and-webview-contract.md)）。
 
 ## 4. CSS 文件加载顺序
 
@@ -200,14 +233,18 @@ flowchart LR
 
 ### 4.3 六个 WebView 的实际导入链
 
+契约测试 2026-11-29 起用**真实静态 import 解析**：先剥离 `//` 与 `/* */` 注释，再只认 `import "./x.css"` 副作用导入，按入口目录解析为仓库相对路径后比较；注释掉的 import 不计入，且每个 required 文件都做存在性检查。**[测试]**
+
 | 入口 | 实际 import 序列（源码顺序） | 契约测试要求 |
 |---|---|---|
-| 主窗 `src/main.tsx` | styles → themes → flat → tokens → ui → resource → workbench → global-search → components → pages → resizer | 「前七项必须存在 + 五组先后」；**未要求 resource / resizer** |
-| 工作台 `src/workspace/workspaceEntry.tsx` | 同上 + `workspace.css` | 同上 |
-| 捕获 `src/capture/main.tsx` | themes → flat → tokens → ui → styles-capture | 五项 + 三组先后 |
-| 通知 `src/notifications/main.tsx` | themes → flat → tokens → ui → styles-notifications | 同上 |
-| 投屏工具栏 `src/toolbar/main.tsx` | themes → flat → tokens → ui → projection-controls.css | 同栏五项 |
-| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → `widgets-*.css`（6 个，按 shell → card → elements → content → library → config 顺序）→ widgets-desktop.css | 五项，专用样式只登记 `widgets-desktop.css` |
+| 主窗 `src/main.tsx` | styles → themes → flat → tokens → ui → resource → workbench → global-search → components → pages → resizer | 9 个层文件必须存在（含 resource / resizer）+ 8 组先后；workbench / global-search 为未分层页面样式，不纳入层契约 |
+| 工作台 `src/workspace/workspaceEntry.tsx` | styles → themes → flat → tokens → ui → resource → workspace → workbench → global-search → components → pages → resizer | 同主窗（`workspace.css` 不纳入层契约） |
+| 捕获 `src/capture/main.tsx` | themes → flat → tokens → ui → styles-capture | 5 项 + 3 组先后 |
+| 通知 `src/notifications/main.tsx` | themes → flat → tokens → ui → styles-notifications | 5 项 + 3 组先后 |
+| 投屏工具栏 `src/toolbar/main.tsx` | themes → flat → tokens → ui → projection-controls | 5 项 + 3 组先后 |
+| 桌面微件 `src/widgets/main.tsx` | themes → flat → tokens → ui → widgets-shell → widgets-card → widgets-elements → widgets-content → widgets-library → widgets-config → widgets-desktop | **11 项** + 10 组先后；并断言微件专用样式恰好为 6 个功能文件 + `widgets-desktop.css`，`widgets-desktop.css` 必须是最后一个样式导入 |
+
+**其他独立窗口**：`context-menu`（`src/context-menu/main.tsx`）与 `tab-hint`（`src/tab-hint/main.tsx`）也是独立 WebView 入口，目前只导入 themes + flat + 自有 CSS，**未加载 tokens / styles-ui**，未登记进本契约；它们是否应补齐核心四层属待决策项（见 [18 §10.4](18-theme-token-and-webview-contract.md)），本轮不修改入口源码。
 
 完整的一致性要求与新增窗口流程见 [18 §6](18-theme-token-and-webview-contract.md)。
 
@@ -261,9 +298,9 @@ flowchart LR
 
 ## 8. Resource 专属样式隔离
 
-`styles-resource.css`（92KB）是资源管理页唯一入口，采用 `@layer base` + `@layer ui` 两个块：base 写资源面板结构、图表基元与默认值，ui 写功能运行与页面级布局；所有选择器限定 `.resource-page` / `.resource-cleaning`，不泄漏到设置页或其他页面。颜色走语义 Token。**[源码]**
+`styles-resource.css`（99.6KB / 4,446 行）是资源管理页唯一入口，采用 `@layer base` + `@layer ui` 两个块：base 写资源面板结构、图表基元与默认值，ui 写功能运行与页面级布局；所有选择器限定 `.resource-page` / `.resource-cleaning`，不泄漏到设置页或其他页面。颜色走语义 Token。**[源码]**
 
-**与按需加载口径的偏差（已知）**：该文件被 `main.tsx` 与 `workspaceEntry.tsx` **静态导入**，因此资源页样式不随页面 chunk 动态加载，而是进入主窗/工作台首屏 CSS。92KB 是当前静态 CSS 中最大的一块页面样式。是否改为动态导入属于性能专项，需单独评估首屏收益与层叠顺序（改成动态后，资源规则会变成未分层且晚于 pages）——本轮不修改，登记为待决策。**[源码][待验证：首屏体积收益]**
+**与按需加载口径的偏差（已知）**：该文件被 `main.tsx` 与 `workspaceEntry.tsx` **静态导入**，因此资源页样式不随页面 chunk 动态加载，而是进入主窗/工作台首屏 CSS。99.6KB 是当前静态 CSS 中最大的一块页面样式。是否改为动态导入属于性能专项，需单独评估首屏收益与层叠顺序（改成动态后，资源规则会变成未分层且晚于 pages）——本轮不修改，登记为待决策。**[源码][待验证：首屏体积收益]**
 
 ## 9. 常见样式覆盖问题与排查
 
@@ -296,14 +333,16 @@ flowchart LR
 
 | 级别 | 发现 | 证据 | 说明 |
 |---|---|---|---|
-| P2 | **文件粒度与职责不符**：112 个 CSS 中 62 个 > 8KB（1962KB，占 89%），`files.css` 91KB/4141 行、`novel.css` 68.6KB、`comic.css` 53.5KB 等单文件承载多个功能域 | §3.1.4 审计 | 按 §3.1.5 分批拆分；微件已完成 6 文件、`styles-ui` 已完成 8 文件（规则一致、173 用例通过），其余未拆 |
-| P2 | `styles-resource.css` 静态导入（92KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
-| P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`），移除或调序会直接失败 |
-| P2 | `styles.css` 仍有 134 处 hex、7 处 `!important`；`styles-themes.css` 299 处 hex；业务 CSS 448 处 hex、57 处裸 `z-index` | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
+| P2 | **文件粒度与职责不符**：114 个 CSS 中 69 个 > 8KB（2,195,659B，占 91%），`files.css` 106KB/4,695 行、`workbench.css` 95KB/3,313 行、`novel.css` 73KB 等单文件承载多个功能域 | §3.1.4 审计 | 按 §3.1.5 状态推进；微件 6 文件与 `styles-ui` 8 文件**已完成**，其余「仅建议」，不单凭大小拆 |
+| P2 | `styles-resource.css` 静态导入（99.6KB），与「页面 CSS 按需加载」的通用口径不一致 | `src/main.tsx` L15、`workspaceEntry.tsx` | 需性能专项评估，非本轮范围 |
+| P2（已修复 2026-11-28） | 入口契约测试原先未锁 `styles-resource.css` / `styles-resizer.css` 的存在与位置 | `styles-entry-contract.test.ts` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`） |
+| P2（已修复 2026-11-29） | 桌面微件实际静态导入 6 个功能 CSS，但契约只要求 `widgets-desktop.css`；旧断言用字符串匹配，注释掉的 import 也能通过 | `src/widgets/main.tsx` L18–L24 | 契约改为真实 import 解析 + 6 文件存在/顺序断言，见 §4.3 |
+| P2 | 全仓 CSS 仍有 1,165 处 hex（全局层 845、页面/业务 CSS 320）与 40 处裸数字 `z-index`（`styles.css` 17、`files.css` 6、`bootSplashCss.css` 4、`workbench.css` 3，其余 10） | 正则统计（`#[0-9a-f]{3,8}` / `z-index:\s*[0-9]`） | 历史兼容层，删除需逐项确认引用；新代码不得继续增加 |
 | P2 | 页面私有颜色 Token 与 v1.0 语义并存（如 `--clip-detail-face` 固定白/深值） | `styles.css` L19 / L196 | 见 [14 §25](14-enterprise-design-system.md) 迁移清单 |
-| P3 | `styles.css` 内含一段顶层 `@layer ui`（历史卡 hover），文件与层不是一一对应 | `styles.css` L2591–2599 | 属有意修正，阅读时勿误判 |
+| P2 | 组件共置 CSS 使用未定义 Token：`workspace-state.css` 的 `var(--color-danger)`、`section-navigation.css` 的 `var(--text-disabled)` 全仓无定义 | `src/components/ui/workspace-state.css` L75、`section-navigation.css` L81 | 声明被静默丢弃；按 §3.2 由组件测试/主题守卫补查，登记见 [18 §9.6](18-theme-token-and-webview-contract.md) |
+| P3 | `styles.css` 内含一段顶层 `@layer ui`（历史卡 hover），文件与层不是一一对应 | `styles.css` L2609–L2617 | 属有意修正，阅读时勿误判（旧文档 L2591 已过期） |
 | P3 | `styles-flat.css` 仍有 168 处 hex、1 处 `!important`，与「flat 只用语义 Token」的自述不完全一致 | 正则统计 | 多为颜色值本体，属该层职责；不代表可继续新增 |
-| 观察 | `styles-themes.css` 与 `styles-tokens.css` 都定义了部分同名变量 | 两文件各 119 / 358 个唯一变量 | 层序保证 tokens 生效；修改时必须成对核对，避免「改了 theme 却没生效」 |
+| 观察 | `styles-themes.css` 与 `styles-tokens.css` 都定义了部分同名变量 | 两文件各 119 / 369 个唯一变量 | 层序保证 tokens 生效；修改时必须成对核对，避免「改了 theme 却没生效」 |
 
 以上均**未修改**，仅登记；处置建议见 [21 治理](21-style-component-governance.md) §9。
 
@@ -311,17 +350,17 @@ flowchart LR
 
 | 测试 | 保护什么 | 方式 |
 |---|---|---|
-| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确（含 resource / resizer） | 读入口源码字符串（`toContain` + `indexOf`） |
+| `src/styles-entry-contract.test.ts` | 六个入口的层文件必须存在、先后正确（含 resource / resizer / 微件 6 个功能 CSS） | 剥离注释后解析真实静态 import + `existsSync` |
 | `src/styles-entry-scope.test.ts` | 裸根选择器不得声明布局属性；tab-hint 规则必须带页面作用域 | 解析 CSS 规则（结构级断言） |
-| `src/styles-themes.test.ts`（61.9KB，最大） | 四套预设变量同名同层、深色不沿用浅色底、菜单/弹窗面不透明、玻璃约束、选中态、焦点环、输入光标、组件层不接管内嵌输入 | 读 CSS 文本 + 变量解析 |
+| `src/styles-themes.test.ts`（63.4KB，最大） | 四套预设变量同名同层、深色不沿用浅色底、菜单/弹窗面不透明、玻璃约束、选中态、焦点环、输入光标、组件层不接管内嵌输入 | 读 CSS 文本 + 变量解析 |
 | `src/styles-flat.test.ts` | 入口加载、flat 层序、圆角/描边/阴影独立 Token、旧材质选择器不再写内高光、560 窄窗边界 | 文本 + 结构断言 |
 | `src/styles-dialog.test.ts` | 弹窗阴影不留外环/inset、遮罩不模糊、旧 `.modal` 同源、面板不画焦点环、大弹窗宽度落点 | 文本断言 |
-| `src/styles-pages.test.ts` | pages 只保留三条静态适配、无动态页面选择器；分栏/任务/设置卡面归位 | 文本断言 |
+| `src/styles-pages.test.ts` | pages 只保留静态适配、无动态页面选择器；分栏/任务/设置卡面归位 | 文本断言 |
 | `src/styles-focus-and-accent.test.ts` | 对比度（状态色、三级文字、accent、主按钮渐变）、焦点环 Token、高对比度层位、极限宽度 | 计算对比度 + 文本断言 |
 | `src/styles-page-scroll.test.ts` | 页面滚动骨架（page-fill / page-scroll）、吸顶标签、开发工作台滚动终点 | 文本断言 |
 | `scripts/check-entry-css.mjs` | dist 产物上的裸根复查 | 构建后脚本 |
 
-已知缺口（如实记录）：多数守卫是**源码文本/结构断言**，不渲染真实浏览器；主题与布局的最终观感仍依赖 `scripts/serve-preview.mjs` 视觉走查与真机验收（见 [ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md)）。**[测试][待验证：本轮未跑全量]**
+8 个样式守卫文件源码共 139 个 `it()` 声明；入口循环参数化后实际执行 144 个用例。本轮实跑：`styles-entry-contract` 10/10、`styles-entry-scope` + `styles-flat` + `styles-pages` + `styles-focus-and-accent` 54 个中 53 通过、`styles-themes` + `styles-dialog` 74 个中 73 通过；**2 个失败为既有守卫与 Token 化改造不同步**（`styles-pages.test.ts` 仍断言 `padding: 10px`、`styles-themes.test.ts` 仍断言 `padding: 2px 4px 2px 7px`，对应 CSS 已改为等值 Token），与本次文档/契约改动无关，未在本任务修复。已知缺口（如实记录）：多数守卫是**源码文本/结构断言**，不渲染真实浏览器；主题与布局的最终观感仍依赖 `scripts/serve-preview.mjs` 视觉走查与真机验收（见 [ACCEPTANCE_ROUTING](../ACCEPTANCE_ROUTING.md)）。**[测试][待验证：未做视觉走查]**
 
 ## 13. 变更记录
 
@@ -331,3 +370,4 @@ flowchart LR
 - 2026-11-28（功能域口径）：§3.1 明确「按功能域一个文件」——弹窗 / 下拉 / 表单 / 日期等；同域多个组件共用一个文件，不为单个组件单独开 CSS。微件 6 文件试点符合该口径。
 - 2026-11-28（styles-ui 拆分）：`styles-ui.css` 49.8KB / 1782 行拆为 `src/styles-ui/` 下 8 个功能文件，聚合入口只做 `@import`；245 条规则条目与拆分前一致，173 个样式/拖拽用例通过；Rust 公共路径覆盖 `styles-ui/` 目录并新增单测通过；未做视觉走查。
 - 2026-11-28（粒度试点）：`widgets.css`（29.7KB / 1428 行）拆为 6 个功能文件；两个导入点保持原顺序，规则文本逐字符一致，44 用例通过；未做视觉走查。
+- 2026-11-29（第二轮复核）：按当前工作树重算全部体量/行数/规则块；新增 §3.2 组件共置 CSS 适用条件；§4.3 改为真实 import 解析并登记微件 6 个功能 CSS；拆分候选改为「已完成 / 仅建议 / 不建议」状态列并补 `workbench.css`；§11 更新 hex、裸 z-index、组件共置未定义 Token；§12 同步测试方式与用例数。

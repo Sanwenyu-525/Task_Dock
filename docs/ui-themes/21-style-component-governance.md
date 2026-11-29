@@ -1,7 +1,7 @@
 # 21 · 样式与组件工程治理（新增、评审、守卫与协作）
 
-> 状态：当前规范（2026-11-28 建立） · 适用：所有改 UI、改 CSS、加组件、加窗口、加 Token 的任务
-> 事实基线：源码 `main` @ `f416657`；本文只定义流程与红线，不替代 [17](17-css-layer-and-style-architecture.md) / [18](18-theme-token-and-webview-contract.md) / [19](19-ui-component-library.md) / [20](20-overlay-and-interaction-infrastructure.md) 的事实描述。
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：所有改 UI、改 CSS、加组件、加窗口、加 Token 的任务
+> 事实基线：当前工作树源码（HEAD `7be3e5e`）；本文只定义流程与红线，不替代 [17](17-css-layer-and-style-architecture.md) / [18](18-theme-token-and-webview-contract.md) / [19](19-ui-component-library.md) / [20](20-overlay-and-interaction-infrastructure.md) 的事实描述。
 > 标注：**[源码]** 已确认；**[测试]** 有守卫；**[待验证]** 未运行。
 
 ## 1. 治理目标与分工
@@ -49,8 +49,9 @@ flowchart TD
 ## 4. 新增组件
 
 1. 先查 `src/components/ui/index.ts` 与 [19 §3](19-ui-component-library.md)，能扩展 Props 就不复制。
-2. 新基元必须：组件文件 + 导出 `XxxProps` + `index.ts` 导出 + 最小测试 + 文档条目 + 使用示例。
+2. 新基元必须：组件文件 + 导出 `XxxProps` + `index.ts` 导出 + 最小测试 + 文档条目 + 使用示例。仅当基元只被另一个基元使用（如 `CalendarGrid` 只服务日期族）时才可不进统一出口，需在 PR 说明；`PointerMenu` / `AppIcon` / `TooltipLayer` 属历史存量，新代码优先走统一出口（与 [19 §5.1](19-ui-component-library.md) 同一规则）。
 3. 共享控件结构分布在 `styles-ui/` 的 8 个功能文件（入口 `styles-ui.css` 只做聚合导入）；新增同类控件写入对应功能域文件，默认视觉写 `styles-components.css`（`@layer components`）；组件内不写内联 hex。页面目录内的新组件按功能域归文件：弹窗写 `<page>-dialogs.css`，下拉/筛选写 `<page>-filters.css`，列表写 `<page>-list.css`；同域多个组件共用一个文件，不为单个组件单独开 CSS。
+   组件共置 CSS（`src/components/ui/*.css`）是**有限例外**：仅当视觉只服务一个组件族、且与组件运行时几何/语义绑定（如 `tab-strip.css` 的 pill 几何、`workspace-state.css` 的 `data-state`）时才允许；须满足 [17 §3.2](17-css-layer-and-style-architecture.md) 的 5 个条件，不得以「组件独立」为由新增第 4 个共置文件。
 4. 业务外壳（页面专属、需要业务 store）不进 `ui/`。
 5. 新组件不得改变既有组件的公开契约（导出名、Props、`aria-*`、`.ui-*` 类名）。
 6. 反向要求：**不允许为了复用给每个列表项再套一层大卡片或折叠外壳**（`CollapsibleSection` 的适用边界见 [19 §3](19-ui-component-library.md)）。
@@ -63,6 +64,7 @@ flowchart TD
 | 功能域样式（弹窗 / 下拉 / 表单 / 日期 / 导航 / 列表） | 允许 | 页面内与页面/组件同目录；跨页控件放 `src/styles-ui/`；同域多个组件共用一个文件 |
 | 一个 CSS 服务多个不相关功能域 | **不允许** | 按 [17 §3.1](17-css-layer-and-style-architecture.md) 拆；共享部分上移 `components` / `ui` |
 | 为单个小组件单独开 CSS | **默认不允许** | 并入所属功能域文件；只有视觉/交互语义独立且 ≥ 80 行才拆 |
+| 组件共置 CSS（`components/ui/*.css`） | **有限例外** | 必须同时满足 [17 §3.2](17-css-layer-and-style-architecture.md) 的 5 个条件；现有仅 `section-navigation.css` / `tab-strip.css` / `workspace-state.css` 三个，新增需架构评审 |
 | 继续往 > 8KB 页面 CSS 追加新功能样式 | 需评审 | 先评估拆分；确因共享选择器/顺序不能拆，评审记录写明理由 |
 | 单页共享骨架 | 允许 | 放组件自己的 CSS，或 `workbench/*.css` 由入口静态导入 |
 | 新的全局层 | **默认不允许** | 需架构评审：说明既有层放不下、在层序尾部追加、登记入口契约与守卫 |
@@ -75,7 +77,7 @@ flowchart TD
 
 1. 锚定浮层 → `Popover`；右键 → `PointerMenu`；模态 → `Dialog` / `ConfirmDialog`；操作菜单 → `DropdownMenu`。
 2. 每个弹层必须 `useOverlayLayer`（`Popover` 默认已做）；`layer={null}` 只用于瞬时提示。
-3. 定位只用 `positioning.ts` / `Popover` / `PointerMenu` 的参数；**禁止**页面自己 `getBoundingClientRect` 修边（现状仍有 47 处手动测量 / 26 文件，属历史与个别真实测量场景，新增代码必须解释理由）。**[源码]**
+3. 定位只用 `positioning.ts` / `Popover` / `PointerMenu` 的参数；**禁止**页面自己 `getBoundingClientRect` 修边（2026-11-29 复核：`components/ui` 之外仍有 61 处 / 32 个文件的手动测量，属历史与个别真实测量场景，新增代码必须解释理由）。**[源码]**
 4. 弹层优先级不得靠调 `z-index` 解决；层级看 `--z-*`，Escape 看 `overlayStack`。
 5. 同一弹层只允许一个关闭入口链：`onOpenChange(false)` → 卸载 → 注销栈层。
 6. 嵌套弹层必须传 `rootRef`，让 DOM 包含关系参与优先判定。
@@ -86,7 +88,7 @@ flowchart TD
 
 | 禁止 | 原因 | 例外/替代 |
 |---|---|---|
-| 原生 `<select>` | 无法适配两套预设与深色；系统弹层不遵守主题与键盘契约 | `Select` / `Combobox`。现状残留 3 处（`ProjectHubPanel.tsx`），迁移任务处理 |
+| 原生 `<select>` | 无法适配两套预设与深色；系统弹层不遵守主题与键盘契约 | `Select` / `Combobox`。现状残留 **1 处**（`ProjectHubPanel.tsx` L1017），迁移任务处理 |
 | 裸 `z-index` 数字 | 层序分散后浮层会被关进内容面板、被模态遮罩压住 | `--z-*` 刻度；`--z-toast` 低于菜单是有意设计 |
 | 用 `title` 做控件提示 | 原生提示是 OS 样式，不适配预设/深色，且会与 `data-tip` 双气泡 | `data-tip` + `aria-label`；**文本截断提示保留 `title` 是允许的** |
 | 重复焦点环 | 容器与内层 input 各画一次会出现双层同心边 | 容器 `:focus-within` 单层；内层 `.input-embedded` 不写 outline/shadow |
@@ -111,27 +113,45 @@ flowchart TD
 | 改文档 | `npm run docs:check`（本地链接 + `npm run` 脚本存在性）；改动规范时加 `docs:check:strict` |
 | 构建产物检查 | `npm run build` 后由 `scripts/check-entry-css.mjs` 复查裸根规则 |
 
+**多 WebView 专用样式测试约束（2026-11-29 明确）**：
+
+1. 新增或调整窗口专用 CSS，必须在 `src/styles-entry-contract.test.ts` 的 `ENTRY` 里登记 required + order；测试按**真实静态 import 解析**（剥离注释后只看 `import "./x.css"`），并要求文件 `existsSync`。
+2. 专用样式同时要进入 `scripts/entryCssScope.mjs` 的 `ENTRY_CSS_FILES`，由 `styles-entry-scope.test.ts` 检查裸根布局规则。
+3. 专用样式只属于本窗口：不得被其他入口导入；跨窗口共享的视觉必须上移 `styles-components.css` / `styles-ui/`。同一窗口的多个专用文件按加载顺序登记（如微件 `shell → card → elements → content → library → config → desktop`）。
+4. 组件共置 CSS 不在入口契约范围（随组件 chunk 加载）：新增/修改时由组件测试覆盖结构、ARIA、`data-*` 状态与 Token 取值；发现未定义 Token 时按 [18 §9.6](18-theme-token-and-webview-contract.md) 登记，不得用「测试没报错」当作已定义。
+5. 新窗口若暂不加载核心四层（如 `context-menu` / `tab-hint` 现状），必须在 [18 §10.4](18-theme-token-and-webview-contract.md) 登记为待决策，不得静默绕过契约。
+
 说明：`docs:check` **不检查**外链、纯锚点、标题锚点、源码符号与版本推断；Mermaid 语法不在其范围，需人工或单独校验。**[源码]**
 
-## 9. 本轮登记的待处置项（不擅自修改）
+## 9. 待处置项与已完成项（2026-11-29 复核）
 
-| 状态 | 事项 | 处置 |
+### 9.1 待处置（按级别，均未在源码中修改）
+
+| 级别 | 事项 | 处置 |
 |---|---|---|
-| P2 | 文件粒度：112 个 CSS 中 62 个 > 8KB，合计占 89% 体积；`files.css` / `novel.css` / `comic.css` 等单文件承载多个功能域 | 微件已拆 6 个文件；`styles-ui.css` 已拆为 `styles-ui/` 下 8 个功能文件并保留聚合入口（245 条规则条目一致，173 用例通过）；下一批 settings-page；有在途改动的文件由当前所有者拆 |
-| 已完成 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required 与顺序断言（`ui → resource → components → pages → resizer`） |
-| 已完成 2026-11-28 | `EmptyStateProps` 未导出 | 已补 `export interface` 并从 `ui/index.ts` 导出，无行为变化 |
-| P2 | `styles-resource.css` 92KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
-| P1（批 1 已完成 2026-11-28） | 无定义变量引用：59 → 55，已在 18 个干净页面完成 50 处映射 | 余下按 [18 §9.4](18-theme-token-and-webview-contract.md)：批 2 创作页（39 处）由页面所有者执行，批 3 旧状态色 |
-| P2 | 带 fallback 的 `--danger`（49）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
-| P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface-2` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名 |
-| P2 | 业务 CSS 448 处 hex、57 处裸 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
-| P2 | `ProjectHubPanel.tsx` 3 处原生 `<select>` | 迁移到 `Select` / `Combobox` |
-| P2 | `EmptyStateProps` 未导出 | 修改该文件时补 `export type`，无行为变化 |
-| P2 | 6 个基元缺独立测试（Dialog/EmptyState/NumberInput/Checkbox/Switch/Tooltip/CalendarGrid） | 按 §4 逐个补齐，优先 Dialog 与 Toggle |
+| P1 | 58 个变量名被引用但全仓无定义（`--danger` 47、`--color-text-tertiary` 39、`--color-danger` 12 等） | 按 [18 §9.4](18-theme-token-and-webview-contract.md) 分批：批 2 创作页由页面所有者执行，批 3 旧状态色替换后删 fallback |
+| P1 | 组件共置 CSS 未定义 Token：`workspace-state.css` 的 `--color-danger`、`section-navigation.css` 的 `--text-disabled` | 由组件 owner 改为 `--color-error` / `--color-text-disabled`，并补组件级 Token 断言（[18 §9.6](18-theme-token-and-webview-contract.md)） |
+| P2 | 文件粒度：114 个 CSS 中 69 个 > 8KB（占 91%）；`files.css` 106KB、`workbench.css` 95KB 等承载多个功能域 | 已完成：微件 6 文件、`styles-ui` 8 文件；仅建议：`files.css` / `novel.css` / `comic.css` / `d1.css` / `clipboard-page.css` / `settings-page.css` / `ProjectWorkspacePanel.css` / `novelOverview.css`；不建议：`styles-resource.css` / `styles.css` / `preview.css`（见 [17 §3.1.4](17-css-layer-and-style-architecture.md)） |
+| P2 | `styles-resource.css` 99.6KB 静态导入 | 立项评估改动态导入的首屏收益与层叠影响（改后为未分层且晚于 pages） |
+| P2 | 带 fallback 的 `--danger`（47）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
+| P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名；`--surface-2` 已完成 |
+| P2 | 全仓 CSS 1,165 处 hex（全局层 845 / 页面 CSS 320）、40 处裸数字 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
+| P2 | `ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017） | 迁移到 `Select` / `Combobox` |
+| P2 | 5 个基元缺独立测试：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`、`Tooltip`、`CalendarGrid` | 按 [19 §5.4](19-ui-component-library.md) 逐个补齐，优先 Dialog 与 Toggle；`EmptyState` 已有测试 |
+| P2 | `context-menu` / `tab-hint` 未加载 tokens / styles-ui，未纳入六入口契约 | 评估是否补齐核心四层；补齐会改变观感，需单独立项（[18 §10.4](18-theme-token-and-webview-contract.md)） |
 | P3 | `14-enterprise-design-system.md` 的 `--elev-*` 取值、`08/09` 的 Escape 优先级过期 | 在各自归属章节更正，并在 17/18/20 保留「源码为准」的说明 |
 | P3 | 页面私有颜色 Token 与 v1.0 并存（`--clip-detail-face` 等） | 按 [14 §25](14-enterprise-design-system.md) 清单迁移 |
 
-处理原则：**先登记、再立项、最后改代码**；不允许在「只写文档」的任务里顺手改源码（本轮即如此）。
+### 9.2 已完成（不再列为待处理）
+
+| 日期 | 事项 | 结果 |
+|---|---|---|
+| 2026-11-28 | 入口契约未锁 `styles-resource.css` / `styles-resizer.css` | 已补 required + 顺序断言（`ui → resource → components → pages → resizer`） |
+| 2026-11-28 | `EmptyStateProps` 未导出 | 已 `export interface` 并从 `ui/index.ts` 导出（当前源码已生效） |
+| 2026-11-28 | `widgets.css` 拆 6 个功能文件；`styles-ui.css` 拆 8 个功能文件 | 规则文本只移动、入口顺序不变 |
+| 2026-11-29 | 桌面微件的 6 个功能 CSS 未纳入入口契约 | 契约改为真实静态 import 解析，6 个文件与 `widgets-desktop.css` 的存在/顺序全部锁定 |
+
+处理原则：**先登记、再立项、最后改代码**；不允许在「只写文档」的任务里顺手改源码（本轮即如此，仅修改文档与入口契约测试）。
 
 ## 10. Code Review 清单
 
@@ -193,7 +213,7 @@ flowchart TD
 1. 每个关键结论有源码路径或测试文件；没有证据的写「待验证」。
 2. 不与源码冲突：发现旧文档与源码不一致时，**记录差异并指向源码**，不悄悄改写旧文档的历史结论。
 3. 不重复复制事实表：Token 表只在 [18](18-theme-token-and-webview-contract.md)，组件 Props 只在 [19](19-ui-component-library.md)，优先级只在 [20](20-overlay-and-interaction-infrastructure.md)。
-4. 新增文档进 `docs/ui-themes/README.md` 索引；`docs/README.md` 的模块入口已指向该索引，无需重复登记。
+4. 新增文档进 `docs/ui-themes/README.md` 索引；总览与阅读顺序先指向 [16](16-style-and-component-inventory.md)；`docs/README.md` 的模块入口已指向该索引。
 5. 跑 `npm run docs:check`，链接必须全部可解析；Mermaid 图人工检查节点/箭头/引号配对。
 
 ## 14. 变更记录
@@ -204,3 +224,4 @@ flowchart TD
 - 2026-11-28（功能域口径）：§4/§5/§10/§9 同步「按功能域一个 CSS（弹窗 / 下拉 / 表单 / 日期等）」规则、拆分阈值与评审项。
 - 2026-11-28（粒度试点）：`widgets.css` 按责任域拆为 6 个文件（仅移动规则文本，导入顺序不变），WidgetsPanel 33 + WidgetWindow 11 用例通过；视觉走查未做。
 - 2026-11-28（styles-ui 拆分）：`styles-ui.css` 按功能域拆为 `styles-ui/` 下 8 个文件，`styles-ui.css` 保留聚合入口；245 条规则条目一致，173 个样式/拖拽用例通过；视觉走查未做。
+- 2026-11-29（第二轮复核）：§4/§5 补组件共置 CSS 的有限例外与适用条件；§8 新增「多 WebView 专用样式测试约束」5 条；§9 拆为待处置/已完成两表，删除重复的 `EmptyStateProps` 事项，更新为当前 58 个无定义 Token、69 个 >8KB 文件、1 处原生 `<select>`、5 个基元测试缺口，并登记 `context-menu` / `tab-hint` 未加载核心层；§13 指向 16 总览。

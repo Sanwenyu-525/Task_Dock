@@ -1,7 +1,7 @@
 # 19 · 公共组件库（分层、导出契约与使用规范）
 
-> 状态：当前规范（2026-11-28 建立） · 适用：所有页面、工作空间、桌面窗口与微件
-> 事实基线：源码 `main` @ `f416657`，本轮逐个读取组件文件确认；未修改任何 React 组件。
+> 状态：当前规范（2026-11-28 建立，2026-11-29 复核） · 适用：所有页面、工作空间、桌面窗口与微件
+> 事实基线：当前工作树源码（HEAD `7be3e5e`），2026-11-29 重新逐个读取组件文件与测试确认；未修改任何 React 组件。
 > 标注：**[源码]** 直接读源码确认；**[测试]** 有对应测试；**[待验证]** 本轮未运行验证。
 
 ## 1. 组件分层与边界
@@ -10,8 +10,8 @@
 flowchart TD
     subgraph L1["基元层 src/components/ui"]
         A1["输入与表单<br/>Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch"]
-        A2["弹层与菜单<br/>Popover / DropdownMenu / Dialog / ConfirmDialog / Tooltip / PointerMenu / CalendarGrid"]
-        A3["导航与状态<br/>SectionTabs / SectionNavigation / StatusBadge / EmptyState / CollapsibleSection"]
+        A2["弹层与菜单<br/>Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / PointerMenu / CalendarGrid"]
+        A3["导航与状态<br/>SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / CollapsibleSection"]
         A4["图标<br/>AgentIcon / PointerClickIcon / AppIcon"]
     end
     subgraph L2["外壳层 src/workbench"]
@@ -53,6 +53,7 @@ flowchart TD
 | | `Checkbox` / `Switch` | ✓ | `CheckboxProps` / `SwitchProps` | 同文件 `Toggle.tsx` |
 | 弹层/菜单 | `Popover` | ✓ | `PopoverProps` | — |
 | | `DropdownMenu` | ✓ | `DropdownMenuProps` + `DropdownMenuItem` | 含 `DropdownMenuTriggerProps` |
+| | `SplitButton` | ✓ | `SplitButtonProps` + `SplitButtonVariant` + `SplitButtonSize` | 主操作 + 菜单，内部复用 `DropdownMenu` |
 | | `Dialog` / `ConfirmDialog` | ✓ | `DialogProps` / `ConfirmDialogProps` | — |
 | | `Tooltip` | ✓ | `TooltipProps` | 非全局提示层，见 §3 |
 | | `TooltipLayer` | ✗ | — | 按路径引入，窗口入口挂一次 |
@@ -62,7 +63,8 @@ flowchart TD
 | | `SectionNavigation` | ✓ | `SectionNavigationProps` + `SectionNavItem` | — |
 | | `useTabStrip` | ✓ | `TabStripHandle` / `TabStripOptions` / `TabStripPillProps` / `TabStripVariant` | Hook |
 | 状态/结构 | `StatusBadge` | ✓ | `StatusBadgeProps` + `StatusTone` | — |
-| | `EmptyState` | ✓ | ✓ `EmptyStateProps`（2026-11-28 补导出） | 见 §5 规范 |
+| | `EmptyState` | ✓ | `EmptyStateProps` | 页面级空态，见 §3.D |
+| | `WorkspaceState` | ✓ | `WorkspaceStateProps` + `WorkspaceStateKind` | 状态分类 + 行内密度，见 §3.D |
 | | `CollapsibleSection` | ✓ | `CollapsibleSectionProps` | — |
 | 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | — |
 | | `PointerClickIcon` | ✓ | `PointerClickIconProps` | 仅导航注册表使用 |
@@ -71,7 +73,19 @@ flowchart TD
 | | `radioGroup.ts` | ✓ | `useRovingRadioGroup` / `radioTabIndex` / `RovingRadioGroup` | roving tabindex + 方向键选中 |
 | | `positioning.ts` | ✗ | 全部类型导出自模块 | 供 `Popover`/`PointerMenu` 使用 |
 
-事实核查 **[源码]**：`index.ts` 共导出 **20 个组件 + 5 个 Hook 导出**（`useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup`，另有 `radioTabIndex` 纯函数）；`PointerMenu`、`CalendarGrid`、`AppIcon`、`TooltipLayer` 未进入统一出口，属于「已实现但未统一导出」的现状，不等于不推荐使用。
+事实核查（2026-11-29 以 `ui/index.ts` 为唯一公开出口重新统计）**[源码]**：
+
+| 口径 | 数量 | 明细 |
+|---|---|---|
+| 值导出（可运行时引用） | **28** | 22 个 React 组件 + 5 个 Hook + 1 个纯函数 |
+| 类型导出 | **37** | 各组件 `XxxProps`、枚举/联合类型与 Hook 类型 |
+| 源码模块 | **30** | 含 `index.ts`；其中 24 个组件模块（`Dialog.tsx` 含 2 个、`Toggle.tsx` 含 2 个） |
+| React 组件名 | **26** | 公开 22 + 内部 4（`AppIcon` / `CalendarGrid` / `PointerMenu` / `TooltipLayer`） |
+| Hook | **5** | `useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup` |
+| 纯函数 | **1（公开）** | `radioTabIndex`；`positioning.ts`、`sectionNavKeyboard.ts` 的函数只在模块内导出，属内部契约 |
+| 历史实现未进统一出口 | **4 个组件 + 3 个模块级工具** | 组件见上行；`positioning.ts`、`overlay.ts` 的 `scrollIntoViewIfNeeded` / `focusableWithin` / `findOverlayPortal`、`sectionNavKeyboard.ts` 按路径引入 |
+
+`PointerMenu`、`CalendarGrid`、`AppIcon`、`TooltipLayer` 未进入统一出口，属于「已实现但未统一导出」的现状，不等于不推荐使用。`EmptyStateProps` 已导出（`src/components/ui/EmptyState.tsx` L13 + `index.ts` L5）。
 
 ## 3. 组件明细
 
@@ -135,6 +149,16 @@ flowchart TD
 - 适用：行内操作、排序/筛选菜单。不适用：右键坐标菜单（`PointerMenu`）、超过 2 级层级（自建子树需评估）。
 - 使用：约 25 个文件。
 
+#### SplitButton
+- 路径/导出：`src/components/ui/SplitButton.tsx` · index ✓（`SplitButtonProps` / `SplitButtonVariant` / `SplitButtonSize`）
+- 职责：全局「快捷 + 更多菜单」分裂按钮——左段执行主操作，右段独立展开菜单。两段共享一个外轮廓（左段去右圆角、右段去左圆角 + 1px 分隔线），避免页面拼两个飘开的按钮。
+- Props（真实，2026-11-29 核对）：`label: string`（左段文案）、`icon?`、`onQuickAction(): void`、`quickAriaLabel?`（缺省用 `label`）、`quickTip?`、`disabled?`、`busy?`（busy 时替换为 `Loader2` 且主按钮禁用）、`menuItems: readonly DropdownMenuItem[]`、`menuAriaLabel: string`（必填）、`menuLabel?`、`menuTip?`、`menuPlacement?`（默认 `"bottom-start"`）、`menuSide?` / `menuAlignment?` / `menuMinWidth?`（透传 `DropdownMenu`）、`variant?: "primary" | "secondary"`（默认 `secondary`）、`size?: "sm" | "md"`（默认 `sm`）、`className?`（外层容器附加类）、`labelClassName?`（左段文案类，窄容器可只留图标）。
+- 依赖：`DropdownMenu`（菜单语义、定位、键盘、Escape 全由它负责）+ `positioning.ts` 的 `PopupSide` / `PopupAlignment` 类型；`lucide-react` 的 `ChevronDown` / `Loader2`。
+- ARIA：外层 `role="group"`，`aria-label="{label}：快捷操作与更多方式"`；左段 `aria-label={quickAriaLabel ?? label}`；右段 `aria-haspopup="menu"` + `aria-expanded` + `aria-label={menuAriaLabel}`。
+- 样式归属：结构类 `.split-btn` / `.split-btn__main` / `.split-btn__caret` 与 `primary` 分隔线在 `src/styles-components.css` 的 `@layer components`；两段复用 `.btn` / `sm` / `primary` 基类，不新造按钮皮肤。页面只允许通过 `className` / `labelClassName` 做宽度与隐藏策略（如 `ShelfToolbar`），不得改分割外观。
+- 适用：工具栏「添加 / 新建」这类主操作 + 变体菜单（文件工作区「新建文件夹」、暂存架「添加」）。不适用：只有单一动作（用 `.btn`）、纯菜单触发器（用 `DropdownMenu`）、危险操作确认（用 `ConfirmDialog`）。
+- 真实使用（2 个文件 / 5 处 JSX）：`src/components/files/FilesWorkspacePanel.tsx`（按路径 `../ui/SplitButton` 引入，属未迁移的直接路径引用）、`src/components/shelf/ShelfToolbar.tsx`（从 `../ui` 统一出口引入）。测试：`src/components/ui/SplitButton.test.tsx`（3 例：两段互不替代、`disabled` 时菜单仍可开、`primary`/`md` 类落在外轮廓）。**[源码][测试]**
+
 #### Dialog / ConfirmDialog
 - 路径/导出：`src/components/ui/Dialog.tsx` · index ✓
 - 职责：模态弹窗与危险确认；遮罩吞点击，`useFocusTrap` 关焦点，关闭后焦点归还。
@@ -190,11 +214,47 @@ flowchart TD
 - 适用：Agent 健康、规划状态、收集箱状态。状态 → tone 的映射必须留在业务组件。
 
 #### EmptyState
-- 路径/导出：`src/components/ui/EmptyState.tsx` · index ✓
-- 职责：空态基元：图标 + 标题 + 说明 + 可选动作；`framed` 区分「添加类空态」与「筛选为空」。
-- Props（未导出的 `EmptyStateProps`）：`title?`、`hint?`、`icon?`、`action?`、`framed?`、`titleAs?: "div" | "h3"`、`className?`。
-- 使用：约 45 个文件（使用最广的结构基元之一）。
-- 不适用：错误态（错误应有 `role=alert` 与重试动作，不要套空态）。
+- 路径/导出：`src/components/ui/EmptyState.tsx` · index ✓；`export interface EmptyStateProps` 已公开导出。
+- 职责：页面级空态基元：图标圆 + 标题 + 说明 + 可选动作；`framed` 区分「添加类空态」（虚线框 + 近白底）与「筛选为空」；`children` 只按顺序追加在动作之后（多段说明、次操作、错误块），不引入第二套空态视觉。
+- Props（真实，2026-11-29 核对）：`title?: string`、`hint?: ReactNode`、`icon?: ReactNode`、`action?: ReactNode`、`children?: ReactNode`、`framed?: boolean`（默认 `false`）、`role?: "alert" | "status"`、`titleAs?: "div" | "h3"`（默认 `div`，需要进文档大纲才用 `h3`）、`className?`、`testId?`（渲染到根节点，替换手写 `.empty-state` 时保持测试锚点）。
+- 渲染顺序：`icon → title → hint → action → children`；图标容器固定 `aria-hidden="true"`。
+- 样式归属：`.empty-state / .empty-icon / .empty-title / .empty-hint / .empty-action` 定义在 `src/styles.css`（base 段，随静态入口加载），不写组件内联样式。零数据 + 品牌插画（任务页气泡）仍由 `TasksPanel` 自己维护，不属于通用空态。
+- 使用：**49 个文件**含 `<EmptyState`（2026-11-29 统计；此前文档写 45）。
+- 不适用：需要区分「无数据 / 无结果 / 未接入 / 加载失败 / 只读」等**状态语义**时用 `WorkspaceState`；错误态若要 `role=alert`，两个组件都支持，但状态分类仍归 `WorkspaceState`。
+
+#### WorkspaceState
+- 路径/导出：`src/components/ui/WorkspaceState.tsx` · index ✓（`WorkspaceStateProps` / `WorkspaceStateKind`）。
+- 职责：工作空间状态渲染统一入口（2026-11-28 引入）。把**状态语义**与视觉解耦：`kind` 决定语义、角色与徽标，不决定业务文案；文案和动作由调用方传入（公共组件不持有领域状态、不调领域 IPC）。
+- `WorkspaceStateKind` 全部状态（11 个）与内部映射（`KIND_META`）：
+
+| kind | tone | role | 徽标 | aria-busy | 语义 |
+|---|---|---|---|---|---|
+| `no-data` | muted | status | — | — | 初始无数据 |
+| `no-results` | muted | status | — | — | 筛选/搜索无结果 |
+| `no-selection` | muted | status | — | — | 有数据但未选中 |
+| `loading` | muted | status | — | ✓ | 首载中 |
+| `refreshing` | info | status | — | ✓ | 后台刷新（保留旧数据） |
+| `error` | error | alert | — | — | 读取/操作失败 |
+| `stale-error` | warn | status | — | — | 刷新失败，展示旧数据 |
+| `unavailable` | muted | status | 未接入 | — | 模块未接入 |
+| `permission` | warn | status | 无权限 | — | 无权限 |
+| `archived` | info | status | 只读 | — | 归档只读 |
+| `prerequisite` | warn | status | 缺少前置 | — | 缺少前置条件 |
+
+- Props（真实）：`kind: WorkspaceStateKind`（必填）、`title: string`（必填，禁止用「暂无内容」兜底所有状态）、`hint?: ReactNode`、`action?: ReactNode`（没有可执行动作时不要传无效按钮）、`density?: "block" | "inline"`（默认 `block`；`inline` 用于工具栏/页头/详情槽位单行提示）、`icon?: ReactNode`、`className?`、`testId?`。
+- ARIA：根节点 `role` 由 kind 决定（`error` → `alert`，其余 → `status`）；`role="status"` 显式声明 `aria-live="polite"`（`alert` 自带 assertive，不重复声明）；`loading` / `refreshing` 输出 `aria-busy="true"`；同时输出 `data-state={kind}`、`data-tone={tone}` 供样式与测试定位。
+- 结构：可选徽标 `span.ws-badge.ws-state__badge` → 可选图标 `span.ws-state__icon[aria-hidden]` → 标题 `span.ws-state__title` → 说明 `span.ws-state__hint` → 动作 `span.ws-state__action`。
+- 样式归属：组件共置于 `src/components/ui/workspace-state.css`（由组件自身 `import`，不进入 `styles-ui.css`，随使用页面 chunk 加载）。颜色走语义 Token（`--text-primary/secondary/tertiary`、`--accent`、`--surface-raised`、`--radius-card`、`--color-warning`、`--space-*`、`--font-size-*`）；`inline` 复用同一套结构只改排版。**已知缺陷：`error` 态标题引用 `var(--color-danger)`，全仓无定义（正确语义是 `--color-error`），当前该声明被静默丢弃、标题继承主文字色**——登记见 [18 §9.6](18-theme-token-and-webview-contract.md)，本轮不擅自改业务 CSS。
+- 与 `EmptyState` 的边界：页面级大空态（图标圆 + 标题 + 说明 + 动作 + `framed`）用 `EmptyState`；需要**状态分类 + 行内密度 + 语义徽标**时用 `WorkspaceState`。两者共用同一套视觉语言，不新建第二套皮肤；`WorkspaceState` 不替代 `EmptyState` 的 `framed` / `children` 插槽。
+- 真实业务使用（6 个文件 / 14 处 JSX，2026-11-29 统计）：
+  - `src/workbench/creative/ModuleBoundary.tsx`：`error`（模块渲染失败 + 重试）
+  - `src/workbench/creative/CreativeModuleHost.tsx`：`unavailable`
+  - `src/workbench/ProjectWorkspacePanel.tsx`：`error`
+  - `src/workbench/creative/novel/WorldviewPanel.tsx`：`no-selection` / `refreshing` / `stale-error`
+  - `src/workbench/creative/novel/CharactersPanel.tsx`：`no-selection` / `refreshing` / `stale-error`
+  - `src/workbench/creative/novel/TimelinePanel.tsx`：`loading` / `error` / `refreshing` / `stale-error` ×2
+  - 尚未在业务中使用：`no-data`、`no-results`、`permission`、`archived`、`prerequisite`（组件已实现并有测试覆盖，业务接入待页面迁移）。
+- 测试：`src/components/ui/WorkspaceState.test.tsx`（8 例：块级空数据只给创建动作、`no-results` 与 `no-data` 语义区分、`error` 用 `alert` + `error` tone、`stale-error` 保留旧数据且不 busy、`loading` 标记 `aria-busy`、`unavailable` 不渲染业务按钮、`archived` 文字徽标、`inline` 不改变 role）。**[源码][测试]**
 
 #### CollapsibleSection
 - 路径/导出：`src/components/ui/CollapsibleSection.tsx` · index ✓
@@ -245,37 +305,39 @@ flowchart TD
 
 | 组件 | 使用文件 | 组件 | 使用文件 |
 |---|---|---|---|
-| `Select` | 77 | `Combobox` | 7 |
-| `EmptyState` | 45 | `Popover` | 6 |
-| `ConfirmDialog` | 44 | `SectionTabs` | 4 |
-| `Dialog` | 35 | `AppIcon` | 4 |
-| `SearchField` | 26 | `PointerMenu` | 3 |
-| `Switch` | 26 | `DateTimePicker` | 3 |
-| `DropdownMenu` | 25 | `CollapsibleSection` | 3 |
+| `Select` | 85 | `Popover` | 6 |
+| `EmptyState` | 49 | `SectionTabs` | 4 |
+| `ConfirmDialog` | 44 | `CollapsibleSection` | 4 |
+| `Dialog` | 37 | `AppIcon` | 4 |
+| `SearchField` | 29 | `PointerMenu` | 3 |
+| `Switch` | 27 | `DateTimePicker` | 3 |
+| `DropdownMenu` | 26 | `SplitButton` | 2 |
 | `StatusBadge` | 19 | `DatePicker` | 2 |
 | `Checkbox` | 14 | `SectionNavigation` | 2 |
 | `NumberInput` | 11 | `Tooltip` | 0（走 `data-tip`） |
-| `AgentIcon` | 11 | `CalendarGrid` | 0（日期族内部） |
+| `AgentIcon` | 12 | `CalendarGrid` | 0（日期族内部） |
+| `Combobox` | 7 | `WorkspaceState` | 6 |
 
-**重复/遗留实现清单**：
+**重复/遗留实现清单（2026-11-29 重新统计）**：
 
-1. 原生 `<select>` 3 处（`components/roadmap/ProjectHubPanel.tsx`），违反「禁止原生 select」条款，待迁移。
-2. 旧族 `.modal` 2 处（`AppPicker`、`WorkspaceLauncher`），共用 `--dialog-*` 但未走 `Dialog`。
-3. 自建 `role="menu"` 11 处 / 5 文件：`FilesWorkspacePanel`、`RecycleWorkspaceView`、`ProjectionMoreMenu`、`TargetMenu`、`ShelfContextMenu`。其中前两者与 `ShelfContextMenu` 已用 `PointerMenu` 作为定位/交互基元，只是视觉与内容自定义；`ProjectionMoreMenu` 是贴边工具栏的保留特殊实现。
-4. 提示：`data-tip` 约 725 处，`Tooltip` 组件 0 处直接使用，说明统一提示层策略已落地；原生 `title` 仍大量存在（632 处），其中大部分是截断文案提示（允许），但不是「控件提示」的合规用法，抽查时需区分。
+1. 原生 `<select>` **1 处**：`src/components/roadmap/ProjectHubPanel.tsx` L1017，违反「禁止原生 select」条款，待迁移（旧文档记录 3 处，已随页面改动减少）。
+2. 旧族 `.modal` 2 处（`AppPicker`、`WorkspaceLauncher`），共用 `--dialog-*` 但未走 `Dialog`，属兼容现状；新代码不得再新增 `.modal` 变体。
+3. 自建 `role="menu"` **3 处 / 3 文件**：`ProjectionMoreMenu`（贴边工具栏保留特殊实现）、`TargetMenu`（自建菜单键盘索引）、`context-menu/ContextMenuApp`（独立右键窗口宿主）。`FilesWorkspacePanel` / `RecycleWorkspaceView` / `ShelfContextMenu` 已改用 `PointerMenu`，不再计入重复实现。
+4. 提示：`data-tip` 约 **754 处 / 204 文件**，`Tooltip` 组件 0 处直接使用，说明统一提示层策略已落地；原生 `title` 属性约 **260 处**，其中大部分是截断文案提示（允许），抽查时需区分「控件提示」与「截断说明」。
+5. 直接路径引用：`FilesWorkspacePanel` 仍按 `../ui/SplitButton` 引入，是 `UI-IMPORT-001` 守卫下的存量（见 §5.1）。
 
 ## 5. 组件开发与接入规范
 
 ### 5.1 统一导出
 
 1. 新公共组件必须从 `src/components/ui/index.ts` 导出（具名或 default as），调用方只从 `../components/ui` 引入；**不允许页面跨目录直接引 `ui/内部文件`**。
-   - 2026-11-28 起由架构守卫 `UI-IMPORT-001`（report 模式）扫描；首次扫描发现 **152 处 / 104 个文件**直接路径引用（含 `../ui/...` 相对路径，不只是 `components/ui/...` 字面串）；两批迁移 20 个调用方后为 **99 处 / 84 个文件**，按文件批次继续迁移，存量清零前不升级 stage。
+   - 2026-11-28 起由架构守卫 `UI-IMPORT-001`（report 模式）扫描；首次扫描发现 **152 处 / 104 个文件**直接路径引用（含 `../ui/...` 相对路径，不只是 `components/ui/...` 字面串）；两批迁移 20 个调用方后为 **99 处 / 84 个文件**（2026-11-28 基线，当前值以重跑守卫为准），按文件批次继续迁移，存量清零前不升级 stage。
 2. 仅在「基元的使用者只有另一个基元」时才可不导出（如 `CalendarGrid` 只服务日期族）；`PointerMenu` / `AppIcon` / `TooltipLayer` 属于历史现状，新代码优先走统一出口，若必须按路径引入需在 PR 说明。
 3. 目录内文件名与组件名一致；同族组件放同一文件（`Toggle.tsx`、`Dialog.tsx`）。
 
 ### 5.2 Props 类型
 
-1. 公共组件必须导出 `XxxProps`；`EmptyStateProps` 已于 2026-11-28 补 `export` 并从 `ui/index.ts` 导出，其余组件维持同级约定。
+1. 公共组件必须导出 `XxxProps`（22 个公开组件的 Props 类型均已从 `ui/index.ts` 导出，`EmptyStateProps` 亦在其中）；调用方只依赖统一出口。
 2. 泛型组件（`Select<T>` / `Combobox<T>` / `SectionTabs<T>`）必须把 `T extends string` 传给 item 类型与回调。
 3. 新增 prop 必须有默认值并保持旧调用行为；破坏性改名走「旧 prop 标记 `@deprecated` + 新 prop 双写一个版本」再删除（示例：`matchWidth` → `widthMode`）。
 4. 不允许把业务状态枚举塞进基元 Props（如 `tone` 只能取五种语义 tone，业务状态映射在业务层）。
@@ -290,14 +352,32 @@ flowchart TD
 1. 新公共组件必须至少覆盖：结构、ARIA、禁用态、`sm/md` 尺寸、明暗或主题 Token 取值。
 2. 弹层类必须覆盖：定位（边界/翻转）、Escape 只关一层、焦点进入与归还、外部点击关闭。
 3. 导航类必须覆盖键盘契约（方向键、Home/End、Tab 不被劫持）。
-4. 现有 20 个测试文件；**缺口**：`Dialog/ConfirmDialog`、`EmptyState`、`NumberInput`、`Checkbox/Switch`、`Tooltip`、`CalendarGrid` 没有独立测试文件（部分行为被 `Popover.dialog.test.tsx` / `overlayEscape.test.tsx` 间接覆盖）。**[源码]**
+4. 现有 **23 个测试文件**（2026-11-29 实点，旧文档写 20 个）；**缺口**：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`（`Toggle.tsx`）、`Tooltip`、`CalendarGrid` 没有独立测试文件（部分行为被 `Popover.dialog.test.tsx` / `Popover.edge.test.tsx` / `overlayEscape.test.tsx` 间接覆盖）。`EmptyState` **已有** `EmptyState.test.tsx`，不再列为缺口；`Popover` 由 `Popover.edge/dialog` 两个专项文件覆盖；`PointerClickIcon` 为纯图标（无交互），随 `navigationRegistry` 页面回归。**[源码]**
+
+当前 23 个测试文件与覆盖对象：
+
+| 测试文件 | 覆盖 |
+|---|---|
+| `AgentIcon.test.tsx` / `AppIcon.test.tsx` | 图标尺寸与回退 |
+| `Combobox.test.tsx` / `Select.test.tsx` | 键盘、禁用项、过滤 |
+| `DatePicker.test.tsx` / `DateTimePicker.test.tsx` | 日期语义与清空 |
+| `DropdownMenu.test.tsx` | `menu` 语义、分隔线、单选组 |
+| `EmptyState.test.tsx` / `WorkspaceState.test.tsx` | 槽位顺序、role/testId、状态分类 |
+| `SplitButton.test.tsx` | 两段互不替代、禁用态、变体类名 |
+| `Popover.edge.test.tsx` / `Popover.dialog.test.tsx` | 定位边界、对话框内 portal |
+| `PointerMenu.test.tsx` | 指针定位与键盘 |
+| `SearchField.test.tsx` / `StatusBadge.test.tsx` / `CollapsibleSection.test.tsx` | 单项基元 |
+| `SectionTabs.test.tsx` / `SectionNavigation.test.tsx` | ARIA 与键盘 |
+| `TooltipLayer.test.tsx` | 提示层事件委托 |
+| `overlayEscape.test.tsx` | Escape 分层关闭与焦点归还 |
+| `positioning.test.ts` / `radioGroup.test.tsx` / `useTabStrip.test.tsx` | 纯函数与 Hook |
 
 ### 5.5 新组件注册与接入
 
 1. 先查 `ui/index.ts` 与本节分组表：能扩展 Props 就不复制新组件。
 2. 需要新基元时，同时提交：组件文件 + Props 导出 + index 导出 + 最小测试 + 本文 §3 条目 + 使用示例。
 3. 需要新业务外壳时，放对应业务目录，不进 `ui/`；外壳不得复制 `WorkbenchShell` 的窗口结构。
-4. 组件引入的样式：结构写 `src/styles-ui/` 对应功能域文件（`@layer ui`），新增同类组件并入现有功能文件，不另开单组件 CSS；默认视觉写 `styles-components.css`（`@layer components`），不要在组件内写内联 hex。
+4. 组件引入的样式分三档：跨组件共用的控件结构写 `src/styles-ui/` 对应功能域文件（`@layer ui`），并入现有功能文件、不另开单组件 CSS；公共组件默认视觉写 `styles-components.css`（`@layer components`）；**组件独占且带独立交互语义**的视觉（`tab-strip.css` 动画层、`section-navigation.css` 轨道、`workspace-state.css` 状态排版）可与组件共置并由组件自身 `import`，条件与禁止项见 [17 §3.2](17-css-layer-and-style-architecture.md)。任何位置都不写内联 hex。
 5. 更新本文「使用热度」与重复实现清单，避免下一轮 Agent 再发现一遍。
 
 ### 5.6 向后兼容策略
@@ -313,9 +393,11 @@ flowchart TD
 | `09-component-api.md` §4：`Popover` 用 `matchWidth` | 新增 `widthMode`，`matchWidth` 标记 `@deprecated` | 新代码写 `widthMode` |
 | `09` §1：Select 用 `menuMinWidth` 作为宽度策略 | 默认策略是**严格等于触发宽度**（exact-match），`menuMinWidth` 仅特殊场景 | 不要靠 `menuMinWidth` 拉宽菜单 |
 | `09` §3：DropdownMenu 未提 `widthMode` | 默认 `content`（按内容自然宽） | 需要等宽时显式 `exact-match` |
-| `08` §1：`EmptyState` 不在基元清单 | 实际已导出且使用 45 个文件 | 以本文清单为准 |
+| `08` §1：`EmptyState` 不在基元清单 | 实际已导出且使用 **49** 个文件 | 以本文清单为准 |
+| 旧文本：`EmptyStateProps` 未导出 | 源码 L13 `export interface EmptyStateProps`，`index.ts` L5 导出 | **该说法已删除**；所有 Props 均已导出 |
 
 ## 7. 变更记录
 
 - 2026-11-28：建立本文；核实 22 个组件文件 / 20 个统一导出 + 5 个 Hook、Props 实际字段、使用热度、4 类重复/遗留实现与 6 个测试缺口；登记 4 处旧文档与源码差异。
 - 2026-11-28（后续）：补导出 `EmptyStateProps`，§2 矩阵与 §5.2 同步。
+- 2026-11-29（第二轮复核）：按当前源码新增 `WorkspaceState`（11 状态、真实 Props、ARIA、共置 CSS、6 个业务文件）与 `SplitButton`（真实 Props、变体/尺寸、`DropdownMenu` 依赖、2 个业务文件）条目；修正 `EmptyState` 真实 Props 并删除「`EmptyStateProps` 未导出」；以 `ui/index.ts` 为唯一出口重统计为 28 个值导出（22 组件 + 5 Hook + 1 纯函数）/ 37 个类型 / 30 个模块 / 26 个组件名；测试清单更新为 23 个文件并移除 EmptyState 缺口；使用热度与重复实现按当日源码重算（原生 `<select>` 1 处、自建 `role=menu` 3 处/3 文件）。
