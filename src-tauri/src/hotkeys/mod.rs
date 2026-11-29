@@ -361,6 +361,24 @@ impl HotkeysManager {
         }
 
         if new_enabled {
+            // 编辑组合治理（2026-11-29）：Ctrl+C/V/X/Z/A 等属于用户输入语义，
+            // 只拦「本次改动」；已保存配置在加载路径原样保留（不回滚、不提示）。
+            if let Some(reason) = model::editing_chord_reason(&new_accelerator) {
+                return Ok(make_outcome(
+                    &*inner,
+                    def,
+                    &current,
+                    &previous_accelerator,
+                    false,
+                    false,
+                    false,
+                    None,
+                    Some(format!(
+                        "组合 {new_accelerator} 是{reason}，会破坏其他程序的复制/粘贴/撤销等操作，不能注册"
+                    )),
+                    Some("invalid"),
+                ));
+            }
             if let Some(other) = model::conflict_with(&inner.bindings, action, &new_accelerator) {
                 let other_label = find_def(&other.action)
                     .map(|d| d.label)
@@ -1414,6 +1432,21 @@ mod tests {
             .unwrap();
         assert_eq!(outcome.error_kind.as_deref(), Some("invalid"));
         assert!(outcome.error.unwrap().contains("系统保留"));
+    }
+
+    #[test]
+    fn editing_chord_change_is_rejected_with_readable_error() {
+        // 新改动绑定 Ctrl+C 必须被拒绝，且给出可读原因、保留原绑定、不落盘。
+        let store = MemStore::new(0);
+        let manager = manager(store.clone(), FakeRegistrar::new());
+        let outcome = manager
+            .change("quick_add_task", Some("Ctrl+C"), None)
+            .unwrap();
+        assert!(!outcome.ok);
+        assert_eq!(outcome.error_kind.as_deref(), Some("invalid"));
+        assert_eq!(outcome.binding.accelerator, "Ctrl+K");
+        assert!(outcome.error.unwrap().contains("常用编辑组合"));
+        assert!(store.saved.lock().unwrap().is_none());
     }
 
     #[test]

@@ -102,6 +102,20 @@ describe("Escape 关闭优先级", () => {
     expect(hideWindow).toHaveBeenCalledTimes(1);
   });
 
+  it("Ctrl+C 不触发窗口级隐藏，也不关闭弹层", async () => {
+    // 2026-11-29 Snipaste 回归：截图工具里按 Ctrl+C 复制时，Task Dock 不得
+    // 把这次按键当成「隐藏窗口」的动作；编辑组合在弹层内也不得被劫持。
+    const user = userEvent.setup();
+    render(<LayerHarness />);
+
+    await user.click(screen.getByRole("button", { name: "打开抽屉" }));
+    const target = document.activeElement ?? document.body;
+    fireEvent.keyDown(target, { key: "c", code: "KeyC", ctrlKey: true });
+
+    expect(screen.getByRole("dialog", { name: "临时抽屉" })).toBeTruthy();
+    expect(hideWindow).not.toHaveBeenCalled();
+  });
+
   it("抽屉打开时，Escape 只关抽屉，主窗口不受影响", async () => {
     const user = userEvent.setup();
     render(<LayerHarness />);

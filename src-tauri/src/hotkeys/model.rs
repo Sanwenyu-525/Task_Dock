@@ -360,6 +360,23 @@ pub fn reserved_reason(accelerator: &str) -> Option<&'static str> {
         .map(|(_, reason)| *reason)
 }
 
+/// 常用编辑组合：新改动不允许注册为快捷键（复制/粘贴/撤销/查找属于用户输入语义，
+/// 系统级注册会从其他程序手里抢走这些按键）。
+///
+/// 只作用于 `hotkeys_change` 的校验路径；`build_bindings` **不使用**它——
+/// 历史配置文件原样加载，升级不得悄悄回滚用户已保存的组合（兼容契约）。
+pub const EDITING_CHORDS: &[&str] = &[
+    "Ctrl+A", "Ctrl+C", "Ctrl+F", "Ctrl+S", "Ctrl+V", "Ctrl+X", "Ctrl+Y", "Ctrl+Z",
+];
+
+pub fn editing_chord_reason(accelerator: &str) -> Option<&'static str> {
+    if EDITING_CHORDS.contains(&accelerator) {
+        Some("常用编辑组合")
+    } else {
+        None
+    }
+}
+
 /// 语法规范化（不检查系统保留）：统一修饰键顺序，并校验主键在白名单内。
 pub fn normalize_accelerator(raw: &str) -> Result<String, String> {
     let raw = raw.trim();
@@ -481,6 +498,41 @@ mod tests {
             accelerator: accelerator.to_string(),
             enabled,
         }
+    }
+
+    #[test]
+    fn default_bindings_do_not_occupy_common_editing_chords() {
+        // 编辑组合治理（2026-11-29）：默认配置不得占用 Ctrl+C/V/X/Z/A 等用户输入组合，
+        // 否则截图/编辑类工具里的复制粘贴会被 Task Dock 抢走。
+        for binding in default_bindings(true) {
+            assert!(
+                editing_chord_reason(&binding.accelerator).is_none(),
+                "默认快捷键不得占用编辑组合: {} -> {}",
+                binding.action,
+                binding.accelerator
+            );
+        }
+        // 带修饰键扩展的组合同样安全（Ctrl+Shift+C 是应用内剪贴板入口）。
+        assert!(editing_chord_reason("Ctrl+Shift+C").is_none());
+        assert!(editing_chord_reason("Ctrl+C").is_some());
+        assert!(editing_chord_reason("Ctrl+V").is_some());
+    }
+
+    #[test]
+    fn saved_config_keeps_legacy_editing_chord_without_rollback() {
+        // 兼容历史版本：已保存配置即使占用了编辑组合也原样加载（不回滚、不报错）；
+        // 治理只在 hotkeys_change 的新改动路径生效。
+        let saved = HotkeyConfigFile {
+            version: CONFIG_VERSION,
+            bindings: vec![binding("quick_add_task", "Ctrl+C", true)],
+        };
+        let (bindings, issues) = build_bindings(Some(&saved), None);
+        assert!(issues.is_empty(), "已保存配置不得因编辑组合治理产生提示");
+        let quick_add = bindings
+            .iter()
+            .find(|b| b.action == "quick_add_task")
+            .unwrap();
+        assert_eq!(quick_add.accelerator, "Ctrl+C");
     }
 
     #[test]

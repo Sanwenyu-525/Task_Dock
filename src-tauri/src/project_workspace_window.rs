@@ -9,11 +9,14 @@
 //! - 几何按**物理像素**持久化到内部设置键 `workspace_window_rect`（不进入前端
 //!   `Settings` 快照）；恢复时收敛到目标显示器工作区，显示器消失时回落到主屏；
 //! - 最大化状态单独记忆：最大化期间不覆盖正常几何，下次打开仍可还原窗口大小。
-//! - 可见性（2026-11-17）：**未置顶时点击窗口外即收起**——前台换到别的进程后最小化到
-//!   任务栏（任务栏按钮保留，点按钮即可回来），与常见桌面软件一致；置顶时越过失焦继续留在
-//!   最前。已重新聚焦、已最小化、期间被置顶、窗口已不可见、前台仍是本进程窗口（原生文件
-//!   对话框、快速捕获、右键菜单、通知）都不收起。收起后由任务栏按钮、托盘、主窗口
-//!   「打开完整工作台」或再次启动经同一条 `open_or_focus_workbench` 路径恢复。
+//! - 可见性（2026-11-17，2026-11-29 修订）：**未置顶时点击窗口外即收起**——前台换到普通
+//!   应用/桌面后最小化到任务栏（任务栏按钮保留，点按钮即可回来），与常见桌面软件一致；
+//!   置顶时越过失焦继续留在最前。已重新聚焦、已最小化、期间被置顶、窗口已不可见、前台是
+//!   本进程窗口（原生文件对话框、快速捕获、右键菜单、通知）或外部**临时浮层**（截图工具
+//!   选区覆盖层等 `TOOLWINDOW`/`NOACTIVATE`/置顶全屏浮层）都不收起；判定入口是纯函数
+//!   `decide_blur_collapse`（2026-11-29 修复 Snipaste 截图期间误收起）。收起后由任务栏
+//!   按钮、托盘、主窗口「打开完整工作台」或再次启动经同一条 `open_or_focus_workbench`
+//!   路径恢复。
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
@@ -1179,18 +1182,23 @@ fn attach_events(app: &AppHandle, win: &WebviewWindow) {
                         // 窗口已被关闭/销毁：没有可收起的对象。
                         None => return,
                     };
-                    // 已重新聚焦 / 已被最小化 / 期间被置顶 / 已不可见 / 前台仍是本进程窗口
-                    // （原生文件对话框、快速捕获、右键菜单、通知）——都不是「点击窗口外」。
-                    if w.is_focused().unwrap_or(false)
-                        || w.is_minimized().unwrap_or(false)
-                        || w.is_always_on_top().unwrap_or(false)
-                        || !w.is_visible().unwrap_or(false)
-                        || foreground_is_own_process()
-                    {
-                        return;
+                    // 判定拆成纯函数（`decide_blur_collapse`）：窗口自身状态 + 前台窗口分类。
+                    // 已重新聚焦 / 已被最小化 / 期间被置顶 / 已不可见都不是「点击窗口外」；
+                    // 前台是本进程窗口（原生对话框、快速捕获、右键菜单、通知）或外部
+                    // 临时浮层（截图工具覆盖层、系统浮出面板）也不是用户主动离开工作台。
+                    let probe = foreground_probe();
+                    let decision = decide_blur_collapse(
+                        probe.as_ref(),
+                        w.is_focused().unwrap_or(false),
+                        w.is_minimized().unwrap_or(false),
+                        w.is_always_on_top().unwrap_or(false),
+                        w.is_visible().unwrap_or(false),
+                    );
+                    log_blur_decision(decision, probe.as_ref());
+                    if decision == BlurCollapseDecision::Minimize {
+                        // 最小化到任务栏：任务栏按钮保留，点按钮即可回来（不像 `hide()` 那样断掉入口）。
+                        let _ = w.minimize();
                     }
-                    // 最小化到任务栏：任务栏按钮保留，点按钮即可回来（不像 `hide()` 那样断掉入口）。
-                    let _ = w.minimize();
                 });
             });
         }
@@ -1381,17 +1389,220 @@ fn attach_events(app: &AppHandle, win: &WebviewWindow) {
     });
 }
 
-/// 前台窗口是否属于本进程。
+// ── 失焦收起判定（纯函数）──────────────────────────────────────────────
+//
+// 背景（2026-11-29，Snipaste 截图期间工作台被最小化到任务栏）：
+// 「点击窗口外即收起」原先只区分「前台是否本进程」。截图工具的**临时覆盖层**
+//（截图期间全屏置顶，Ctrl+C / Esc 结束时销毁）属于别的进程，被误判成
+//「用户离开了工作台」：工作台在覆盖层背后被最小化，截图结束才暴露出来。
+// 鼠标可能根本没有点过工作台外面——用户只是在截屏。
+//
+// 判定改为组合识别：窗口自身状态（复核时已重新获焦/已最小化/期间置顶/已不可见）
+// 优先；其后按前台窗口的**进程身份 + 扩展样式 + 覆盖范围**区分「用户真的去了别处」
+// 与「临时浮层 / 自身窗口」。真实外部交互语义不变：点击桌面、任务栏或普通应用窗口
+// 仍然收起。
+//
+// Windows 平台限制（如实记录）：失焦瞬间无法确定浮层会驻留多久，因此只有
+// **铺满整块显示器**的覆盖层（截图选区层、录屏/投屏全屏层）按浮层保持；任务栏
+// （实测 Shell_TrayWnd 为 TOOLWINDOW+TOPMOST，0x88）与置顶小窗（截图贴图、画中画）
+// 不满足覆盖条件，仍按「点击窗口外」收起。浮层关闭后前台通常回到工作台，窗口
+// 重新获焦并重新武装判定。若真实 Snipaste 覆盖层不属于下列任一形态（待授权
+// 验证），分类型需按实测收紧。
+
+/// 前台窗口元数据：进程身份 + 扩展样式位 + 覆盖范围。
+#[derive(Debug, Clone)]
+pub struct ForegroundProbe {
+    pub hwnd: isize,
+    pub pid: u32,
+    pub own_process: bool,
+    pub exe: String,
+    pub class_name: String,
+    pub ex_toolwindow: bool,
+    pub ex_noactivate: bool,
+    pub ex_layered: bool,
+    pub ex_topmost: bool,
+    /// UWP 挂起等系统「隐身」窗口：不可交互。
+    pub cloaked: bool,
+    pub visible: bool,
+    /// 窗口矩形覆盖所在显示器完整边界（截屏覆盖层、全屏浮层的典型形态）。
+    pub covers_monitor: bool,
+}
+
+impl ForegroundProbe {
+    /// 单行诊断字符串：只含窗口元数据，不含窗口标题/剪贴板正文/截图内容。
+    fn trace_string(&self) -> String {
+        format!(
+            "hwnd=0x{:x} pid={} own={} exe={} class={} style=[{}{}{}{}] cloaked={} visible={} fullscreen={}",
+            self.hwnd,
+            self.pid,
+            self.own_process,
+            if self.exe.is_empty() { "?" } else { &self.exe },
+            if self.class_name.is_empty() { "?" } else { &self.class_name },
+            if self.ex_toolwindow { "TOOLWINDOW " } else { "" },
+            if self.ex_noactivate { "NOACTIVATE " } else { "" },
+            if self.ex_layered { "LAYERED " } else { "" },
+            if self.ex_topmost { "TOPMOST " } else { "" },
+            self.cloaked,
+            self.visible,
+            self.covers_monitor,
+        )
+    }
+}
+
+/// 失焦收起的最终动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlurCollapseDecision {
+    Minimize,
+    Skip(&'static str),
+}
+
+impl BlurCollapseDecision {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Minimize => "minimize",
+            Self::Skip(reason) => reason,
+        }
+    }
+}
+
+/// 失焦收起判定（纯函数）：窗口自身状态 → 前台目标分类，顺序即优先级。
 ///
-/// 原生文件对话框（dialog 插件）、快速捕获窗口、右键菜单、通知窗口都会拿到前台；
-/// 它们让工作台收到 `Focused(false)` 时若照常收起，用户正在操作的对话框会连同父窗口
-/// 一起缩到任务栏。只有前台落到**别的进程**（桌面、其他应用）才算「点击窗口外」。
-fn foreground_is_own_process() -> bool {
+/// 收起只在「前台是普通应用窗口/桌面且工作台自身状态正常」时发生；
+/// 重新获焦、主动最小化/置顶、已隐藏、本进程窗口、临时浮层都保持窗口。
+pub fn decide_blur_collapse(
+    probe: Option<&ForegroundProbe>,
+    focused: bool,
+    minimized: bool,
+    always_on_top: bool,
+    visible: bool,
+) -> BlurCollapseDecision {
+    if focused {
+        return BlurCollapseDecision::Skip("refocused");
+    }
+    if minimized {
+        return BlurCollapseDecision::Skip("already-minimized");
+    }
+    if always_on_top {
+        return BlurCollapseDecision::Skip("always-on-top");
+    }
+    if !visible {
+        return BlurCollapseDecision::Skip("hidden");
+    }
+    let Some(probe) = probe else {
+        // 前台探测失败的过渡态：不臆断「用户离开」，保持窗口。
+        return BlurCollapseDecision::Skip("foreground-unknown");
+    };
+    if probe.own_process {
+        // 原生文件对话框、快速捕获、右键菜单、通知等自身窗口。
+        return BlurCollapseDecision::Skip("own-process-window");
+    }
+    if probe.cloaked {
+        return BlurCollapseDecision::Skip("cloaked-window");
+    }
+    if probe.ex_noactivate {
+        return BlurCollapseDecision::Skip("noactivate-overlay");
+    }
+    // 全屏覆盖是「临时覆盖层」的关键判据：任务栏（Shell_TrayWnd）同样带
+    // TOOLWINDOW+TOPMOST（实测 exstyle 0x88），但只占屏幕边缘，点击任务栏仍应收起；
+    // 截图工具的选区覆盖层铺满整块显示器，才按浮层处理。
+    if probe.ex_toolwindow && probe.covers_monitor {
+        return BlurCollapseDecision::Skip("toolwindow-fullscreen-overlay");
+    }
+    if probe.ex_topmost && probe.covers_monitor {
+        // 未带 TOOLWINDOW 的置顶全屏浮层（部分截图/录屏工具的实现）。
+        return BlurCollapseDecision::Skip("topmost-fullscreen-overlay");
+    }
+    BlurCollapseDecision::Minimize
+}
+
+/// 每次失焦判定的审计日志：一行，含决策原因与前台窗口元数据。
+/// 只在失焦事件（用户级频率）输出，不轮询、不含窗口标题。
+fn log_blur_decision(decision: BlurCollapseDecision, probe: Option<&ForegroundProbe>) {
+    tracing::info!(
+        label = WINDOW_LABEL,
+        reason = decision.reason(),
+        foreground = %probe.map(ForegroundProbe::trace_string).unwrap_or_else(|| "none".to_string()),
+        "BLUR_COLLAPSE_DECISION"
+    );
+}
+
+/// 读取前台窗口元数据；无前台或探测失败返回 None（只读，不抢焦点）。
+#[cfg(windows)]
+pub fn foreground_probe() -> Option<ForegroundProbe> {
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetWindowLongW, GetWindowRect, IsWindowVisible, GWL_EXSTYLE, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    };
     let hwnd = crate::navigation::window_manager::foreground_window();
     if hwnd == 0 {
-        return false;
+        return None;
     }
-    crate::clipboard::platform::window_pid(hwnd) == Some(std::process::id())
+    let pid = crate::clipboard::platform::window_pid(hwnd)?;
+    let exe = crate::navigation::window_manager::exe_path_of(pid)
+        .map(|path| {
+            std::path::Path::new(&path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let (class_name, exstyle, visible, cloaked, covers_monitor) = unsafe {
+        let mut cls = [0u16; 64];
+        let cn = GetClassNameW(hwnd as HWND, cls.as_mut_ptr(), 64);
+        let class_name = String::from_utf16_lossy(&cls[..cn.max(0) as usize]);
+        let exstyle = GetWindowLongW(hwnd as HWND, GWL_EXSTYLE);
+        let visible = IsWindowVisible(hwnd as HWND) != 0;
+        let mut cloaked: u32 = 0;
+        let hr = DwmGetWindowAttribute(
+            hwnd as HWND,
+            DWMWA_CLOAKED as u32,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+        let mut rect: RECT = std::mem::zeroed();
+        let has_rect = GetWindowRect(hwnd as HWND, &mut rect) != 0;
+        let monitor = MonitorFromWindow(hwnd as HWND, MONITOR_DEFAULTTONEAREST);
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let has_monitor = !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0;
+        let covers_monitor = has_rect
+            && has_monitor
+            && rect.left <= info.rcMonitor.left
+            && rect.top <= info.rcMonitor.top
+            && rect.right >= info.rcMonitor.right
+            && rect.bottom >= info.rcMonitor.bottom;
+        (
+            class_name,
+            exstyle,
+            visible,
+            hr == 0 && cloaked != 0,
+            covers_monitor,
+        )
+    };
+    Some(ForegroundProbe {
+        hwnd,
+        pid,
+        own_process: pid == std::process::id(),
+        exe,
+        class_name,
+        ex_toolwindow: exstyle & (WS_EX_TOOLWINDOW as i32) != 0,
+        ex_noactivate: exstyle & (WS_EX_NOACTIVATE as i32) != 0,
+        ex_layered: exstyle & (WS_EX_LAYERED as i32) != 0,
+        ex_topmost: exstyle & (WS_EX_TOPMOST as i32) != 0,
+        cloaked,
+        visible,
+        covers_monitor,
+    })
+}
+
+#[cfg(not(windows))]
+pub fn foreground_probe() -> Option<ForegroundProbe> {
+    None
 }
 
 /// 打开计划：工作台标签存在时只能聚焦，不存在时才允许创建。
@@ -2258,6 +2469,189 @@ mod tests {
 
     /// 导航队列是进程级全局状态：并行测试必须串行访问，否则互相清空/推进。
     static NAV_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// 外部普通应用窗口（桌面/记事本/浏览器）：无特殊扩展样式、非全屏。
+    fn regular_probe() -> ForegroundProbe {
+        ForegroundProbe {
+            hwnd: 0x1000,
+            pid: 4321,
+            own_process: false,
+            exe: "notepad.exe".into(),
+            class_name: "Notepad".into(),
+            ex_toolwindow: false,
+            ex_noactivate: false,
+            ex_layered: false,
+            ex_topmost: false,
+            cloaked: false,
+            visible: true,
+            covers_monitor: false,
+        }
+    }
+
+    #[test]
+    fn blur_collapse_minimizes_when_user_switches_to_regular_app() {
+        // 语义基线：点击普通应用/桌面仍然收起（浮层语义不变）。
+        let probe = regular_probe();
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Minimize
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_own_process_windows() {
+        // 原生文件对话框、快速捕获、右键菜单、通知等自身窗口不收起。
+        let probe = ForegroundProbe {
+            own_process: true,
+            exe: "task-dock.exe".into(),
+            class_name: "Tauri Window".into(),
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Skip("own-process-window")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_toolwindow_overlay() {
+        // Snipaste 等截图工具的选区覆盖层：全屏 TOOLWINDOW 临时浮层不收起。
+        let probe = ForegroundProbe {
+            ex_toolwindow: true,
+            ex_layered: true,
+            ex_topmost: true,
+            covers_monitor: true,
+            class_name: "Qt5152QWindowToolSaveBits".into(),
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Skip("toolwindow-fullscreen-overlay")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_still_minimizes_for_taskbar_like_toolwindow() {
+        // 实测边界：任务栏 Shell_TrayWnd 的扩展样式是 TOOLWINDOW+TOPMOST（0x88），
+        // 但不覆盖整块显示器。点击任务栏属于「离开工作台」，不能按浮层保持。
+        let probe = ForegroundProbe {
+            ex_toolwindow: true,
+            ex_topmost: true,
+            covers_monitor: false,
+            class_name: "Shell_TrayWnd".into(),
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Minimize
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_noactivate_overlay() {
+        // 不接收激活的覆盖层（部分录屏/贴图工具）：即使拿到前台也不收起。
+        let probe = ForegroundProbe {
+            ex_noactivate: true,
+            ex_layered: true,
+            ex_topmost: true,
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Skip("noactivate-overlay")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_topmost_fullscreen_without_toolwindow() {
+        // 未带 TOOLWINDOW 的置顶全屏浮层（部分截图录屏工具的实现）。
+        let probe = ForegroundProbe {
+            ex_topmost: true,
+            covers_monitor: true,
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Skip("topmost-fullscreen-overlay")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_still_minimizes_for_topmost_window_not_fullscreen() {
+        // 置顶小窗（画中画/悬浮播放器）不是覆盖层：保持「点击窗口外即收起」。
+        let probe = ForegroundProbe {
+            ex_topmost: true,
+            covers_monitor: false,
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Minimize
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_cloaked_windows() {
+        // UWP 挂起等系统隐身窗口不可交互，不能当成「用户去了别处」。
+        let probe = ForegroundProbe {
+            cloaked: true,
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, true),
+            BlurCollapseDecision::Skip("cloaked-window")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_skips_when_foreground_unknown() {
+        // 探测失败（过渡态）不臆断用户离开。
+        assert_eq!(
+            decide_blur_collapse(None, false, false, false, true),
+            BlurCollapseDecision::Skip("foreground-unknown")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_window_state_matrix_wins_over_foreground() {
+        // 复核期间重新获焦 / 用户主动最小化 / 期间置顶 / 已隐藏：都不收起，
+        // 且优先于前台分类（即使前台是普通应用窗口）。
+        let probe = regular_probe();
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), true, false, false, true),
+            BlurCollapseDecision::Skip("refocused")
+        );
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, true, false, true),
+            BlurCollapseDecision::Skip("already-minimized")
+        );
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, true, true),
+            BlurCollapseDecision::Skip("always-on-top")
+        );
+        assert_eq!(
+            decide_blur_collapse(Some(&probe), false, false, false, false),
+            BlurCollapseDecision::Skip("hidden")
+        );
+    }
+
+    #[test]
+    fn blur_collapse_rapid_switch_uses_latest_foreground_classification() {
+        // 快速切换：同一窗口状态，不同前台目标得到不同决策（分类无缓存/无粘滞）。
+        let overlay = ForegroundProbe {
+            ex_toolwindow: true,
+            covers_monitor: true,
+            ..regular_probe()
+        };
+        assert_eq!(
+            decide_blur_collapse(Some(&overlay), false, false, false, true),
+            BlurCollapseDecision::Skip("toolwindow-fullscreen-overlay")
+        );
+        assert_eq!(
+            decide_blur_collapse(Some(&regular_probe()), false, false, false, true),
+            BlurCollapseDecision::Minimize
+        );
+    }
 
     fn area() -> WorkArea {
         WorkArea {
