@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-boot-window="workspace">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Task Dock · 工作台</title>
     <script>
-      /* 主题提示读取器（与 index.html、src/workspace/main.tsx 使用同一个
+      /* 主题/语言提示读取器（与 index.html、src/workspace/workspaceEntry.tsx 使用同一个
          localStorage 键）：设置尚未从 SQLite 读取前先套用上次解析结果，
          避免启动占位先闪一帧错误主题。白名单校验，无效或缺失保持 html 默认。 */
       (function () {
@@ -17,6 +17,21 @@
           if (hintPreset === "frosted" || hintPreset === "dream-gradient") document.documentElement.dataset.preset = hintPreset;
         } catch (e) {
           /* 读取/解析失败：按无提示处理，走 html 默认主题 */
+        }
+        try {
+          /* 与 src/i18n 默认一致：未配置为 zh-CN；只有显式 system 才看系统语言。 */
+          var pref = localStorage.getItem("taskdock.locale");
+          var locale = "zh-CN";
+          if (pref === "en-US") locale = "en-US";
+          else if (pref === "zh-CN") locale = "zh-CN";
+          else if (pref === "system") {
+            var lang = (navigator.language || "").toLowerCase();
+            locale = lang.indexOf("en") === 0 ? "en-US" : "zh-CN";
+          }
+          document.documentElement.setAttribute("data-boot-locale", locale);
+          if (locale === "en-US") document.documentElement.lang = "en-US";
+        } catch (e2) {
+          /* 语言提示不可读：保持默认中文 */
         }
       })();
     </script>
@@ -69,53 +84,158 @@
       <div class="boot-stack">
         <div class="boot-intro">
           <div class="boot-logo" aria-hidden="true"></div>
-          <div class="boot-title">Task Dock 工作台</div>
+          <div class="boot-title" data-boot-zh="Task Dock 工作台" data-boot-en="Task Dock Workspace">Task Dock 工作台</div>
           <div class="boot-spinner" aria-hidden="true"></div>
           <div class="boot-status" id="boot-status">
-            <span class="boot-when-boot">正在恢复工作台…</span>
-            <span class="boot-when-slow">正在加载工作台界面，首次启动可能需要稍久…</span>
+            <span class="boot-when-boot" data-boot-zh="正在恢复工作台…" data-boot-en="Restoring workspace…">正在恢复工作台…</span>
+            <span class="boot-when-slow" data-boot-zh="正在加载工作台界面，首次启动可能需要稍久…" data-boot-en="Loading the workspace interface; the first start may take a little longer…">正在加载工作台界面，首次启动可能需要稍久…</span>
           </div>
         </div>
         <div class="boot-recovery" id="boot-recovery">
           <div class="boot-card">
             <div class="boot-card-badge" aria-hidden="true">!</div>
             <div class="boot-card-title">
-              <span class="boot-when-timeout">工作台启动超时</span>
-              <span class="boot-when-error">工作台启动遇到问题</span>
+              <span class="boot-when-timeout" data-boot-zh="工作台启动超时" data-boot-en="Workspace startup timed out">工作台启动超时</span>
+              <span class="boot-when-error" data-boot-zh="工作台启动遇到问题" data-boot-en="Workspace startup problem">工作台启动遇到问题</span>
             </div>
             <p class="boot-card-detail" id="boot-detail">
-              <span class="boot-when-timeout">工作台界面加载比预期慢。可以继续等待，或重新加载。</span>
-              <span class="boot-when-error">工作台界面加载遇到问题。</span>
+              <span class="boot-when-timeout" data-boot-zh="工作台界面加载比预期慢。可以继续等待，或重新加载。" data-boot-en="The workspace is taking longer than expected. You can keep waiting or reload.">工作台界面加载比预期慢。可以继续等待，或重新加载。</span>
+              <span class="boot-when-error" data-boot-zh="工作台界面加载遇到问题。" data-boot-en="The workspace failed to start.">工作台界面加载遇到问题。</span>
             </p>
             <div class="boot-card-actions">
-              <button type="button" class="boot-btn boot-btn-primary" id="boot-wait">继续等待</button>
-              <button type="button" class="boot-btn boot-btn-ghost" id="boot-retry">重新加载</button>
-              <button type="button" class="boot-btn boot-btn-ghost" id="boot-copy">复制诊断信息</button>
+              <button type="button" class="boot-btn boot-btn-primary" id="boot-wait" data-boot-zh="继续等待" data-boot-en="Keep waiting">继续等待</button>
+              <button type="button" class="boot-btn boot-btn-ghost" id="boot-retry" data-boot-zh="重新加载" data-boot-en="Reload">重新加载</button>
+              <button type="button" class="boot-btn boot-btn-ghost" id="boot-copy" data-boot-zh="复制诊断信息" data-boot-en="Copy diagnostics">复制诊断信息</button>
             </div>
-            <p class="boot-card-safe">工作台只是显示层：继续等待或重新加载都不会修改任务与项目数据；若窗口长时间没有响应，可关闭后重新启动 Task Dock。</p>
+            <p class="boot-card-safe" data-boot-zh="工作台只是显示层：继续等待或重新加载只会重启界面，不会修改已保存的任务与项目数据；反复失败时请先复制诊断信息再重启应用。" data-boot-en="The workspace is a display layer: waiting or reloading only restarts the interface and does not modify saved tasks or project data. If it keeps failing, copy the diagnostics before restarting the app.">工作台只是显示层：继续等待或重新加载只会重启界面，不会修改已保存的任务与项目数据；反复失败时请先复制诊断信息再重启应用。</p>
           </div>
         </div>
       </div>
     </div>
     <div id="root"></div>
-    <!-- 启动看门狗：public/boot/boot-watchdog.js（经典脚本，先于模块入口执行）。
-         与主窗口共用同一份状态机；工作台入口在 src/boot/bootProtocol.ts 的
-         bootReady 处确认就绪（WorkbenchShell 设置落定后）。
-         入口链：boot-watchdog.js → bootstrap.ts → 动态 import main.tsx。 -->
-    <script src="/boot/boot-watchdog.js"></script>
     <script>
-      /* 死人在场保险（与 index.html 同规则）：watchdog 文件缺失/未执行时，
-         20s 后仍无 window.__TASK_DOCK_BOOT__ 就强制淡出并移除占位，绝不永久遮挡。 */
-      setTimeout(function () {
-        if (window.__TASK_DOCK_BOOT__) return;
-        var splash = document.getElementById("boot-splash");
-        if (!splash || !splash.parentNode) return;
-        splash.classList.add("is-leaving");
-        setTimeout(function () {
-          if (splash.parentNode) splash.parentNode.removeChild(splash);
-        }, 200);
-      }, 20000);
+      /* 预 React 语言镜像（docs/boot/README.md §2.2）：把 data-boot-zh/en 写回文本。
+         先于看门狗执行，看门狗加载失败时文案仍是用户语言。 */
+      (function () {
+        var locale = "zh-CN";
+        try {
+          locale = document.documentElement.getAttribute("data-boot-locale") || "zh-CN";
+        } catch (e) {
+          /* 保持中文 */
+        }
+        var attr = locale === "en-US" ? "data-boot-en" : "data-boot-zh";
+        var nodes = document.querySelectorAll("[data-boot-zh][data-boot-en]");
+        for (var i = 0; i < nodes.length; i += 1) {
+          var text = nodes[i].getAttribute(attr);
+          if (text !== null) nodes[i].textContent = text;
+        }
+      })();
     </script>
+    <script>
+      /* 看门狗缺失兜底（与 index.html 同规则，docs/boot/README.md §4）：
+         boot-watchdog.js 加载失败或 20s 后仍未安装 API 时，占位切到 error 态并提供
+         「重新加载 / 复制诊断信息」，绝不静默删遮罩。React 就绪后由 bootReady 移除占位。
+         只绑定点击重载，不产生任何自动刷新循环。 */
+      (function () {
+        function byId(id) {
+          return document.getElementById(id);
+        }
+        function t(zh, en) {
+          try {
+            return document.documentElement.getAttribute("data-boot-locale") === "en-US" ? en : zh;
+          } catch (e) {
+            return zh;
+          }
+        }
+        function copyFallbackDiagnostics() {
+          var lines = ["Task Dock 启动诊断（兜底）"];
+          lines.push("状态: watchdog-unavailable");
+          lines.push("窗口: " + (document.documentElement.getAttribute("data-boot-window") || "workspace"));
+          try { lines.push("页面 URL: " + location.pathname); } catch (e) {}
+          try { lines.push("页面标题: " + document.title); } catch (e2) {}
+          try { lines.push("WebView UA: " + navigator.userAgent); } catch (e3) {}
+          try { lines.push("document.readyState: " + document.readyState); } catch (e4) {}
+          lines.push("说明: boot-watchdog.js 未加载/未执行，无阶段与资源采样。");
+          var text = lines.join("\n");
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              navigator.clipboard.writeText(text).catch(function () {});
+              return true;
+            }
+          } catch (e5) {
+            /* 落到 textarea 回退 */
+          }
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "readonly");
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            document.body.appendChild(ta);
+            ta.select();
+            var ok = false;
+            try { ok = document.execCommand("copy"); } catch (e6) { ok = false; }
+            if (ta.parentNode) ta.parentNode.removeChild(ta);
+            return ok;
+          } catch (e7) {
+            return false;
+          }
+        }
+        var wired = false;
+        function showFallback() {
+          if (window.__TASK_DOCK_BOOT__) return;
+          var splash = byId("boot-splash");
+          if (!splash || !splash.parentNode) return; // React 已 ready 并移除占位
+          splash.classList.add("is-visible");
+          splash.setAttribute("data-state", "error");
+          splash.setAttribute("role", "alert");
+          splash.setAttribute("aria-live", "assertive");
+          var detail = byId("boot-detail");
+          if (detail) {
+            detail.textContent = t(
+              "工作台启动看门狗脚本未加载：诊断信息不完整，但界面仍可能继续启动。可重新加载；若反复失败，请重启应用并反馈日志。",
+              "The workspace startup watchdog did not load, so diagnostics are incomplete, but the interface may still start. You can reload; if it keeps failing, restart the app and report the logs.",
+            );
+          }
+          var status = byId("boot-status");
+          if (status) {
+            status.textContent = t("工作台启动遇到问题：可重新加载界面。", "Workspace startup problem: you can reload the interface.");
+          }
+          if (!wired) {
+            wired = true;
+            var retry = byId("boot-retry");
+            if (retry) {
+              retry.addEventListener("click", function () {
+                location.reload(); // 唯一刷新入口：仅用户点击
+              });
+            }
+            var copy = byId("boot-copy");
+            if (copy) {
+              copy.addEventListener("click", function () {
+                var ok = copyFallbackDiagnostics();
+                copy.textContent = ok ? t("已复制到剪贴板", "Copied to clipboard") : t("复制失败", "Copy failed");
+              });
+            }
+          }
+        }
+        window.__TASK_DOCK_BOOT_FALLBACK__ = showFallback;
+        window.addEventListener("error", function (event) {
+          var target = event && event.target;
+          if (!target || !target.tagName || String(target.tagName).toLowerCase() !== "script") return;
+          if (/boot-watchdog\.js/.test(target.src || "")) showFallback();
+        }, true);
+        /* 20s 保险：watchdog 未安装且占位仍在 → 错误恢复界面，而不是静默删遮罩。 */
+        setTimeout(function () {
+          if (window.__TASK_DOCK_BOOT__) return;
+          showFallback();
+        }, 20000);
+      })();
+    </script>
+    <!-- 启动看门狗：public/boot/boot-watchdog.js（经典脚本，先于模块入口执行）。
+         与主窗口共用同一份状态机；工作台入口在 bootReady 处确认就绪
+         （WorkspaceApp 设置落定后）。
+         入口链：boot-watchdog.js → src/workspace/bootstrap.ts → 动态 import("./workspaceEntry")。 -->
+    <script src="/boot/boot-watchdog.js"></script>
     <script>
       /* 恢复卡出现（timeout/error）时根元素 role 切 alert、播报加强；
          回到 boot/slow 时还原 status/polite。watchdog 只写 data-state。 */
@@ -132,9 +252,9 @@
       })();
     </script>
     <!-- 启动入口：bootstrap.ts（极轻量，零业务依赖）。它先记录 bootstrap-start，
-         再动态 import("./main") 加载真正入口；import 卡住/失败/CSP 拦截都能被
-         watchdog 的资源与导入状态采样定位。此前直接加载 main.tsx 时，整个静态
-         依赖图未解析完就没有任何阶段信号，只能看到「模块脚本尚未执行」。 -->
+         再动态 import("./workspaceEntry") 加载真正入口；import 卡住/失败/CSP 拦截都能被
+         watchdog 的资源与导入状态采样定位。此前直接加载入口时，整个静态依赖图未解析完
+         就没有任何阶段信号，只能看到「模块脚本尚未执行」。 -->
     <script type="module" src="/src/workspace/bootstrap.ts"></script>
   </body>
 </html>

@@ -15,7 +15,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { logEvent, markLogged } from "../lib/diagnostics";
-import { bootReady } from "../boot/bootProtocol";
+import { bootReady, markRenderTakeover } from "../boot/bootProtocol";
 
 interface Props {
   children: ReactNode;
@@ -46,6 +46,10 @@ export default class ErrorBoundary extends Component<Props, State> {
   static getDerivedStateFromError(error: Error): Partial<State> {
     // 先声明归属：避免 React 19 之后把同一异常再交给 window.onerror 时被二次记录。
     markLogged(error);
+    // 启动看门狗归属（协议 §4.1）：渲染异常已被本边界接管，属于「React 仍活着」，
+    // 不得被预 React 看门狗误判为致命启动失败。标记写在错误实例上，React 19 之后
+    // 通过 window.onerror/reportError 上报同一实例时看门狗可直接识别。
+    markRenderTakeover(error);
     return { error };
   }
 

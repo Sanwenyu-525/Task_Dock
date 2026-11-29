@@ -15,6 +15,8 @@ import { bootFail, bootStage } from "./boot/bootProtocol";
  */
 export function mountMainWindow(): void {
   try {
+    // react-root：createRoot 调用前打点，区分「模块主体慢」与「React 挂载慢」。
+    bootStage("react-root");
     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <React.StrictMode>
         <ErrorBoundary scope="主窗口">
@@ -27,7 +29,9 @@ export function mountMainWindow(): void {
     // 态（写一次 UI_BOOT_FATAL），随后原样抛出交给全局错误处理，不吞异常。
     bootFail({
       stage: "mounted",
+      name: e instanceof Error ? e.name : undefined,
       message: e instanceof Error ? e.message : String(e),
+      stack: e instanceof Error ? e.stack : undefined,
     });
     throw e;
   }

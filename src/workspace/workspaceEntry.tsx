@@ -18,7 +18,7 @@ import "../styles-resizer.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { bootFail, bootStage, bootTiming } from "../boot/bootProtocol";
+import { bootFail, bootInit, bootStage } from "../boot/bootProtocol";
 import { initLocale } from "../i18n";
 import { setWindowHostRole } from "../lib/windowHost";
 import { installFeatureRegistry } from "../lib/featureRegistry";
@@ -33,34 +33,20 @@ import { ensureAgentOperationBusinessRefresh } from "../lib/agentOperationRefres
 // 加载阶段的细分（请求卡住/失败/CSP）由 bootstrap 阶段 + watchdog 资源采样覆盖。
 bootStage("modules");
 
-/**
- * 同步初始化函数计时：在同一条 performance.now() 时间轴上取 start/end，
- * 分别写 `init:<name>:start` / `init:<name>:end` 阶段与 `init:<name>` 耗时。
- * 函数抛错时仍记录 end 阶段（finally），让「卡在哪个函数」可被诊断。
- */
-function timed<T>(name: string, fn: () => T): T {
-  bootStage(`init:${name}:start`);
-  const t0 = performance.now();
-  try {
-    return fn();
-  } finally {
-    bootTiming(`init:${name}`, performance.now() - t0);
-    bootStage(`init:${name}:end`);
-  }
-}
-
+// 同步初始化统一经 bootInit（与主窗同一口径）：记录 init:<name>:start/end 与耗时；
+// 抛错时以 stage=init:<name> 调用 bootFail 后原样重抛，不吞原始异常。
 // 宿主角色必须在挂载前确定：业务页面（useFullViewVisible 等）据此判断自己
 // 运行在唯一大型工作台，而不是主窗口的贴边/胶囊状态机里。
-timed("setWindowHostRole", () => setWindowHostRole("workbench"));
+bootInit("setWindowHostRole", () => setWindowHostRole("workbench"));
 // 工作台是功能最多的窗口：注册表只登记元数据，页面代码在首次进入时才下载。
-timed("installFeatureRegistry", () => installFeatureRegistry());
+bootInit("installFeatureRegistry", () => installFeatureRegistry());
 // 顶栏 `data-tauri-drag-region="deep"` 的拖拽光标会话需要原生相位：Rust
 // `drag_watch` 在 WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE 时向本窗口发 `window-drag`，
 // 松手即撤 grabbing（系统模态移动循环期间 WebView2 收不到 pointerup）。
-timed("installNativeDragBridge", () => installNativeDragBridge());
+bootInit("installNativeDragBridge", () => installNativeDragBridge());
 // 主题首帧提示（与主窗口同一 localStorage 键）：设置尚未从 SQLite 读取前，
 // 先用上次解析结果避免深色 html 默认值闪一下。
-timed("initLocale", () => {
+bootInit("initLocale", () => {
   try {
     const hint = JSON.parse(
       localStorage.getItem("taskdock.boot-theme") ?? "null",
@@ -75,14 +61,14 @@ timed("initLocale", () => {
 
 // Agent 操作可视化：每个窗口各一条事件监听 + 一个可见期同步器。
 // 工作台承载规划/任务等完整页面，缺了这层就会出现「主窗有徽标、工作台没有」。
-timed("agentOperationSync", () => {
+bootInit("agentOperationSync", () => {
   ensureAgentOperationSync();
   ensureAgentOperationBusinessRefresh();
 });
 
 // 窗口级圆角/边框：CSS 弧与 Win32 区域同源（读当前预设的 --radius-window
 // 下发给 Rust），并同步最大化状态。首帧前注册，启动门与外壳共用同一规则。
-const stopWindowFrame = timed("initWorkbenchWindowFrame", () =>
+const stopWindowFrame = bootInit("initWorkbenchWindowFrame", () =>
   initWorkbenchWindowFrame(),
 );
 window.addEventListener("pagehide", stopWindowFrame, { once: true });

@@ -20,7 +20,7 @@ const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
 const bootCssSource = readBootSplashCss();
 /** 注入后的渲染结果：涉及 `#boot-splash[data-state=…]` 这类样式选择器时用它。 */
 const htmlWithStyles = injectBootSplashCss(html, bootCssSource);
-const moduleEntryAt = html.indexOf('src="/src/main.tsx"');
+const moduleEntryAt = html.indexOf('src="/src/boot/mainBootstrap.ts"');
 const watchdogTagAt = html.indexOf('<script src="/boot/boot-watchdog.js">');
 
 describe("index.html 启动占位", () => {
@@ -71,13 +71,16 @@ describe("index.html 启动体验 V1（协议 §2/§6/§7）", () => {
     expect(watchdogTagAt).toBeLessThan(moduleEntryAt);
   });
 
-  it("死人在场保险：watchdog 缺失时 20s 后强制撤下占位", () => {
-    const deadManAt = html.indexOf("死人在场保险");
-    expect(deadManAt).toBeGreaterThan(-1);
-    expect(deadManAt).toBeGreaterThan(watchdogTagAt);
+  it("看门狗缺失兜底：error 态 + 重新加载，20s 保险不静默删遮罩", () => {
+    const fallbackAt = html.indexOf("看门狗缺失兜底");
+    expect(fallbackAt).toBeGreaterThan(-1);
+    expect(fallbackAt).toBeLessThan(watchdogTagAt);
     expect(html).toContain("20000");
-    expect(html).toContain("is-leaving");
-    expect(html).toContain("removeChild");
+    expect(html).toContain("__TASK_DOCK_BOOT_FALLBACK__");
+    expect(html).toContain('data-state", "error');
+    expect(html).toContain("location.reload()");
+    // 兜底只绑定点击重载：不得出现自动刷新/定时重载。
+    expect(html).not.toMatch(/setTimeout\([^)]*location\.reload/);
   });
 });
 
@@ -144,13 +147,15 @@ describe("workspace.html 工作台启动占位", () => {
     expect(workspaceHtml).toContain('hintPreset === "dream-gradient"');
   });
 
-  it("外部看门狗先于模块脚本加载，并保留 20s 死人在场保险", () => {
+  it("外部看门狗先于模块脚本加载，并保留 20s 内联兜底", () => {
     expect(workspaceWatchdogAt).toBeGreaterThan(-1);
     expect(workspaceWatchdogAt).toBeLessThan(workspaceModuleAt);
-    const deadManAt = workspaceHtml.indexOf("死人在场保险");
-    expect(deadManAt).toBeGreaterThan(workspaceWatchdogAt);
+    const fallbackAt = workspaceHtml.indexOf("看门狗缺失兜底");
+    expect(fallbackAt).toBeGreaterThan(-1);
+    expect(fallbackAt).toBeLessThan(workspaceWatchdogAt);
     expect(workspaceHtml).toContain("20000");
-    expect(workspaceHtml).toContain("removeChild");
+    expect(workspaceHtml).toContain("__TASK_DOCK_BOOT_FALLBACK__");
+    expect(workspaceHtml).not.toMatch(/setTimeout\([^)]*location\.reload/);
   });
 
   it("入口链是 watchdog → bootstrap.ts，bootstrap 再动态 import main", () => {
@@ -217,6 +222,18 @@ describe("启动占位样式单一来源（两宿主同源）", () => {
     expect(sharedCss).not.toMatch(/calc\(100% - /);
     // 外层左右安全留白仍在（clamp 下限 10px，264 宽窗口也不会贴边）。
     expect(sharedCss).toContain("padding: clamp(10px, 3vmin, 24px)");
+  });
+
+  it("启动占位初始不可见，REVEAL 后由 .is-visible 淡入（快速启动不闪）", () => {
+    const splashRule = sharedCss.match(/#boot-splash \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(splashRule).toContain("opacity: 0");
+    expect(splashRule).toContain("pointer-events: none");
+    expect(sharedCss).toMatch(/#boot-splash\.is-visible \{[\s\S]*?opacity: 1;/);
+    expect(sharedCss).toMatch(/#boot-splash\.is-visible \{[\s\S]*?pointer-events: auto;/);
+    // 淡出规则必须排在可见规则之后，否则 is-leaving 会被 is-visible 压回不透明。
+    expect(sharedCss.indexOf("#boot-splash.is-visible")).toBeLessThan(
+      sharedCss.indexOf("#boot-splash.is-leaving"),
+    );
   });
 
   it("四个短高度档位覆盖 264×112 下限，且三个恢复操作在所有档位保留", () => {
@@ -374,28 +391,36 @@ describe("watchdog 启动诊断采样契约", () => {
       expect(watchdogSource).toContain(s);
     }
     expect(watchdogSource).toContain("pendingExpected");
+    // 2026-11-29：mainImport / appImport 两条独立状态机。
+    expect(watchdogSource).toContain("appImport");
+    expect(watchdogSource).toContain('IMPORT_TARGETS = ["main", "app"]');
   });
 
-  it("复制诊断输出用户约定的固定字段", () => {
+  it("复制诊断输出两窗统一字段", () => {
     for (const field of [
       "Task Dock 启动诊断",
+      "窗口:",
       "页面 URL:",
       "document.readyState:",
       "Bootstrap:",
       "Main import:",
       "Main module:",
+      "App import:",
       "React root:",
       "React mounted:",
       "Settings settled:",
-      "Workbench ready:",
+      "Ready:",
       "初始化函数耗时:",
       "资源请求总数:",
+      "关键资源:",
       "Pending 请求:",
+      "未观察到:",
       "失败请求:",
       "CSP 拦截:",
+      "捕获错误:",
       "最近资源请求:",
     ]) {
-      expect(watchdogSource).toContain(field);
+      expect(watchdogSource, field).toContain(field);
     }
   });
 
@@ -407,8 +432,8 @@ describe("watchdog 启动诊断采样契约", () => {
   });
 });
 
-describe("main.tsx 阶段信号细化契约", () => {
-  it("对五个同步初始化函数分别记录 start/end 与耗时", () => {
+describe("工作台入口阶段信号细化契约", () => {
+  it("对五个同步初始化函数分别记录 start/end 与耗时（统一 bootInit）", () => {
     for (const fn of [
       "setWindowHostRole",
       "installFeatureRegistry",
@@ -416,9 +441,9 @@ describe("main.tsx 阶段信号细化契约", () => {
       "initLocale",
       "initWorkbenchWindowFrame",
     ]) {
-      expect(mainSource).toContain(`timed("${fn}"`);
+      expect(mainSource).toContain(`bootInit("${fn}"`);
     }
-    expect(mainSource).toContain("bootTiming");
+    expect(mainSource).toContain("bootInit");
     expect(mainSource).toContain('"react-root"');
     expect(mainSource).toContain('"modules"');
     expect(mainSource).toContain('"mounted"');

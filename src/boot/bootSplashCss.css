@@ -177,6 +177,15 @@ html[data-theme="dark"] {
   overscroll-behavior: contain;
   scroll-padding-block: 10px;
   transition: opacity 160ms ease;
+  /* 快速启动不闪启动页（docs/boot/README.md §2.1）：初始不可见、不拦截输入；
+     watchdog 在 REVEAL_MS（150ms）后加 .is-visible 才淡入。error/timeout 由
+     watchdog 立即调用 reveal，恢复操作不会因延迟而不可用。 */
+  opacity: 0;
+  pointer-events: none;
+}
+#boot-splash.is-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 body {
   /* 淡出/移除瞬间不露出白底；React 挂载后由应用样式覆盖 */
