@@ -1,6 +1,7 @@
 # 启动体验（Boot Experience）— 状态机与事件协议 V1
 
-> 2026-11-12 落地 V1。任务级验收记录见 `tmp/acceptance/startup-experience-v1/`（不入库）；
+> 2026-11-12 落地 V1；2026-11-29 架构验收整改 V1.1（见 §10）。
+> 任务级验收记录见 `tmp/acceptance/startup-experience-v1/`（不入库）；
 > 本文是长期契约，修改任何一方实现前先改本文并同步对方文件。
 
 ## 1. 目标与组成
@@ -10,11 +11,12 @@
 
 | 部分 | 文件 | 职责 |
 |---|---|---|
-| 看门狗（经典脚本） | `public/boot/boot-watchdog.js` | 状态机、计时器、错误捕获、诊断直写、恢复按钮接线（先于模块脚本执行）；资源/CSP/入口脚本采样与动态导入状态机（2026-11-19 补） |
-| TS 镜像 | `src/boot/bootProtocol.ts` | React 侧类型化入口 `bootStage/bootTiming/importState/bootReady/bootFail`（API 缺失 no-op 安全） |
-| 主窗占位界面 | `index.html` | 主题提示读取器、四态 DOM/CSS、死人在场保险、role 翻转 |
-| 工作台占位界面 | `workspace.html` | 同一份看门狗的第二个宿主：主题提示、四态 DOM/CSS、死人在场保险、role 翻转（2026-11-17 补） |
-| 工作台启动隔离 | `src/workspace/bootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("./main")` 并捕获 rejection（2026-11-19 补） |
+| 看门狗（经典脚本） | `public/boot/boot-watchdog.js` | 状态机、计时器、错误捕获、诊断直写、恢复按钮接线（先于模块脚本执行）；资源/CSP/入口脚本采样与动态导入状态机（2026-11-19 补）；延迟显现、关键/非关键错误分级、隐私清洗（2026-11-29 补） |
+| TS 镜像 | `src/boot/bootProtocol.ts` | React 侧类型化入口 `bootStage/bootTiming/bootImportState/bootInit/bootReady/bootFail/markRenderTakeover`（API 缺失 no-op 安全） |
+| 主窗占位界面 | `index.html` | 主题/语言提示读取器、四态 DOM/CSS、内联兜底（看门狗缺失）、20s 保险、role 翻转 |
+| 工作台占位界面 | `workspace.html` | 同一份看门狗的第二个宿主：主题/语言提示、四态 DOM/CSS、内联兜底、保险、role 翻转（2026-11-17 补） |
+| 主窗启动隔离 | `src/boot/mainBootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("../main")` 并捕获 rejection（2026-11-29 补） |
+| 工作台启动隔离 | `src/workspace/bootstrap.ts` | 极轻量入口（零业务静态依赖），记录 bootstrap/main-import 阶段，动态 `import("./workspaceEntry")` 并捕获 rejection（2026-11-19 补） |
 
 ### 1.1 工作台窗口（2026-11-17）
 
@@ -27,55 +29,123 @@
   （继续等待 / 重新加载 / 复制诊断信息）；诊断记录同 §6。
 - 就绪判据：`WorkspaceApp` 在设置落定（`settings !== null || loadError !== null`）后
   调用 `bootStage("settings")` + `bootReady()`；失败时外壳的 `wb-boot` 错误卡接管渲染。
-- 看门狗、20s 死人在场保险与 role 翻转规则与主窗口一致；工作台入口的 `main.tsx`
-  补 `bootStage("modules")` / `bootStage("mounted")` / 同步抛错 `bootFail`。
+- 看门狗、20s 保险与 role 翻转规则与主窗口一致；工作台入口的 `workspaceEntry.tsx`
+  补 `bootStage("modules")` / `bootStage("react-root")` / `bootStage("mounted")` /
+  同步抛错 `bootFail`。
 - **启动隔离（2026-11-19）**：入口链改为 `boot-watchdog.js → bootstrap.ts → 动态
-  import("./main")`。此前直接加载 `main.tsx`，整个静态图（163 文件 / 455 import 边）
+  import("./workspaceEntry")`。此前直接加载 `main.tsx`，整个静态图（163 文件 / 455 import 边）
   下载解析完成前没有任何阶段信号，诊断只能显示「模块脚本尚未执行」。bootstrap
   不静态导入 React/外壳/页面，入口一执行即记录 `bootstrap-start`、`main-import-start`，
   resolve/fail 记 `main-import-resolved`/`main-import-failed`；失败调用 `fail()` 写
   `UI_BOOT_FATAL`。生产构建中入口 chunk 仅 ~1.7KB，main 保持独立动态 chunk。
-- 阶段细化：`main.tsx` 对 `setWindowHostRole`/`installFeatureRegistry`/
+- 阶段细化：`workspaceEntry.tsx` 对 `setWindowHostRole`/`installFeatureRegistry`/
   `installNativeDragBridge`/`initLocale`/`initWorkbenchWindowFrame` 分别记
   `init:<fn>:start`/`:end` 与耗时（`state.timings`），另记 `react-root`。所有时间取自
   watchdog 的单一 `performance.now()` 时间轴，不混用 `Date.now()`。
+
+### 1.2 主窗口启动隔离（2026-11-29）
+
+主窗口此前由 `index.html` 直接加载 `src/main.tsx`：静态依赖图（含全部业务样式与
+`App`）解析完成前没有任何阶段信号，同步初始化函数抛错时模块主体直接中断，占位只能
+等到 15s 超时才出现恢复卡（「退化为普通超时等待」）。现与工作台同构：
+
+- 入口链：`boot-watchdog.js → src/boot/mainBootstrap.ts → 动态 import("../main")`。
+  `mainBootstrap.ts` 零静态依赖，记录 `bootstrap-start` / `main-import-start` /
+  `main-import-resolved|failed`，失败写 `main-import-failed` 阶段并调用 `fail()`。
+- `src/main.tsx` 主体首行记 `modules`；全部同步初始化函数经 `bootInit(name, fn)`
+  执行：记录 `init:<name>:start|end` 与耗时，抛错时以 `stage: "init:<name>"` 调用
+  `bootFail` 后原样重抛（不吞原始异常，全局错误处理继续收到同一实例）。
+- `src/main.tsx` 动态加载 `./mainApp` 时记录独立的 `app-import-*` 阶段与
+  `state.appImport`（与 bootstrap 的 `mainImport` 分开，不能用同一名字覆盖）；
+  `mainApp.tsx` 在 `createRoot` 前记 `react-root`、render 发起后记 `mounted`，
+  同步抛错时带 name/stack 调用 `bootFail`。
+- 主窗真实链：`bootstrap-start → main-import-start → main-import-resolved → modules →
+  init:* → app-import-start → app-import-resolved → react-root → mounted → settings → ready`。
 
 
 ## 2. 状态机（`#boot-splash[data-state]`）
 
 | 状态 | 进入条件 | 界面 |
 |---|---|---|
-| `boot` | 0ms | logo + spinner + 状态行 |
+| `boot` | 0ms（占位初始不显现，见 §2.1） | logo + spinner + 状态行 |
 | `slow` | ≥4s 未 ready | 工作区骨架屏（导航位 + 列表占位，无假内容/百分比） |
 | `timeout` | ≥15s 未 ready | 恢复卡：继续等待（主）/ 重新加载 / 复制诊断信息 + 数据安全说明；骨架屏垫底 |
-| `error` | 入口 script/link 资源加载失败（modules 阶段前）或显式 `fail()` | 恢复卡：原因 + 重新加载 / 复制诊断信息；骨架屏隐藏 |
-| 移除 | `ready()` | 160ms 淡出后 DOM 移除 |
+| `error` | 关键启动失败：入口模块脚本加载失败、必需动态导入 reject、同步初始化抛错、ready 前未捕获 JS 异常（ErrorBoundary 已接管的渲染错误除外）；或显式 `fail()` | 恢复卡：原因 + 重新加载 / 复制诊断信息；骨架屏隐藏 |
+| 移除 | `ready()` | 160ms 淡出后 DOM 移除（未显现过则直接移除） |
 
-规则：阈值 `SLOW_MS=4000` / `TIMEOUT_MS=15000`（watchdog 与 bootProtocol.ts 跨文件由
-`src/test/bootSplash.test.ts` 锁一致）；「继续等待」保持 `timeout` 恢复卡，更新等待说明，
-保留「重新加载 / 复制诊断」入口，且不再重设 15s 计时器（2026-11-19 修复：回到 `slow`
-会隐藏恢复卡，导致提示中的恢复操作无法访问）；
+规则：阈值 `SLOW_MS=4000` / `TIMEOUT_MS=15000` / `REVEAL_MS=150`（watchdog 与
+bootProtocol.ts 跨文件由 `src/test/bootSplash.test.ts` 锁一致）；「继续等待」保持
+`timeout` 恢复卡，更新等待说明，保留「重新加载 / 复制诊断」入口，且不再重设 15s
+计时器（2026-11-19 修复：回到 `slow` 会隐藏恢复卡，导致提示中的恢复操作无法访问）；
 重新加载只由用户点击触发（`location.reload()`），**禁止任何自动刷新/重试循环**；
-计时器全局仅一对，ready/error 清空。
+启动计时器全局仅三个（reveal / slow / timeout），ready/error 全部清空。
+
+### 2.1 延迟显现（2026-11-29）
+
+正常启动不应看到启动占位。`#boot-splash` 初始 `opacity: 0; pointer-events: none`，
+`REVEAL_MS=150`（120–180ms 区间）后由 watchdog / 内联脚本加 `is-visible` 类才淡入。
+ready 早于 reveal 时直接移除 DOM（不等淡出）；fail 与 timeout 立即显现，恢复操作
+不会因为延迟而不可见。CSS 只负责可见性，判定只存在于 watchdog（单一时序源）。
+
+### 2.2 主题与语言镜像
+
+- 主题：`taskdock.boot-theme`（见 §5）。
+- 语言：预 React 阶段读 `taskdock.locale`（`zh-CN|en-US|system`）；`system` 按
+  `navigator.language` 解析（`en*` → `en-US`，其余 → `zh-CN`）。解析结果写入
+  `html[data-boot-locale]`，由占位内的内联填充器把 `data-boot-zh` / `data-boot-en`
+  写回文本节点；watchdog 的动态文案（超时/错误/复制回执）使用同一判定。
+  **不引入 i18n 管道**：这是启动页的最小镜像，React 接管后由正式 i18n 覆盖。
+
 
 ## 3. 就绪语义（不看出错修正）
 
 - **「`#root` 有子元素」不是就绪**（设置加载门 ShellBootState 期间工作区未就绪，V0 缺陷）。
-- 阶段信号（只记时间不写诊断，首见为准）：`bootstrap-start` → `main-import-start` →
-  `main-import-resolved`/`main-import-failed` → `modules`（main.tsx 模块主体开始执行，
-  不再是「加载开始」）→ `init:<fn>:start`/`:end` → `react-root` → `mounted`（render 发起）
-  → `settings`（设置读取落定）→ `ready`（bootReady）。`modules` 语义已收窄，加载阶段的
-  细分由 bootstrap 阶段 + watchdog 资源采样覆盖。
-- 动态导入状态机 `state.mainImport`：`not-requested → requested → pending →
-  resolved/rejected`，禁止回退。区分「请求在途（pending）」与「从未请求」。
+- 阶段信号（只记时间不写诊断，首见为准）：
+  - 两窗共有：`bootstrap-start` → `main-import-start` →
+    `main-import-resolved`/`main-import-failed` → `modules`（入口模块主体开始执行，
+    不再是「加载开始」）→ `init:<fn>:start`/`:end` → `react-root` → `mounted`
+    （render 发起）→ `settings`（设置读取落定）→ `ready`（bootReady）。
+  - 仅主窗：`app-import-start`/`app-import-resolved`/`app-import-failed`
+    （`src/main.tsx` 动态加载 `./mainApp`，独立于 bootstrap 的 `main-import-*`）。
+- 动态导入状态机：`state.mainImport`（bootstrap 入口）与 `state.appImport`
+  （主窗 `mainApp`）各自 `not-requested → requested → pending → resolved/rejected`，
+  禁止回退。区分「请求在途（pending）」与「从未请求」。
 - `ready()`：设置落定（成功 → 工作区；失败 → ShellBootState 重试 UI）或 ErrorBoundary
   接管渲染时由 React 侧调用；幂等。
-- `fail()`：仅 React 无法渲染的致命失败（main.tsx 同步抛错、入口资源加载失败）。
+- `fail()`：仅 React 无法渲染的关键失败。调用方必须给出**准确阶段**：
+  动态导入失败用 `main-import-failed` / `app-import-failed`，同步初始化抛错用
+  `init:<fn>`（`bootInit` 自动填写），render/createRoot 同步抛错用 `mounted`。
+  `fail()` 只负责进入 error 态与写一次 `UI_BOOT_FATAL`，调用方仍须原样重抛异常。
+- 主窗同步初始化统一经 `bootInit(name, fn)`（`src/boot/bootProtocol.ts`）：开始/结束
+  都记录阶段与耗时，`fn` 抛错时调用 `bootFail`（带 name/message/stack）后重抛。
+  工作台入口使用同一函数，两窗失败阶段口径一致。
+
 
 ## 4. 双保险防「占位永久遮挡」
 
-1. `bootReady()` 在 watchdog API 缺失时直接移除 `#boot-splash`；
-2. index.html 内联「死人在场」检查：20s 后无 `window.__TASK_DOCK_BOOT__` → 强制移除。
+1. `bootReady()` 在 watchdog API 缺失时直接移除 `#boot-splash`（React 已接管）；
+2. 两个宿主的内联兜底：watchdog 脚本 `error` 时立即把占位切到 `error` 态并显示
+   「重新加载 / 复制诊断信息」；20s 后仍无 `window.__TASK_DOCK_BOOT__` 且占位还在，
+   触发同一兜底而不是静默删除遮罩（2026-11-29 修正：此前 20s 直接删遮罩，用户只看到
+   白屏/半成品，没有任何恢复入口）。兜底只绑定点击重载，不自动刷新。
+
+## 4.1 关键错误与普通资源错误（2026-11-29）
+
+| 类别 | 判定 | 处置 |
+|---|---|---|
+| 关键 | 模块入口 `<script type="module">` 加载失败；必需动态导入 reject；`bootInit` 同步抛错；ready 前未捕获 JS 异常（未被 ErrorBoundary 接管、且非 ResizeObserver 等良性消息） | `fail()` → error 恢复卡 + `UI_BOOT_FATAL` |
+| 普通 | `<img>`/字体/媒体等非脚本资源失败；ErrorBoundary 已接管的渲染错误（错误实例带 `__taskdockBootHandled` 标记，且 `componentDidCatch` 会先 `bootReady`）；非模块 `<script>`/`<link>` 失败 | 只记入 `state.errors` / 终端诊断，**不改变启动状态** |
+
+unhandledrejection 只有在能判定为模块加载失败（`ChunkLoadError` /
+`Failed to fetch dynamically imported module` 等）时才升级为 fatal；其余在启动期只记录，
+避免把可重试的业务失败误判成「界面无法启动」。模块加载失败的主路径仍由
+bootstrap 的 `catch` 显式 `fail()`，不依赖文本匹配。
+
+**React 接管后的页面级降级**：单个页面 chunk 或 hover 预加载失败不属于启动致命错误。
+看门狗在 `ready` 后不再把模块加载 rejection 升级为 fatal；`FeatureView` 就地显示
+「页面加载失败 + 重试」，其它页面与外壳继续可用（重试会重新请求，不复用失败 Promise）。
+「致命 / 非致命」的边界因此是：**React 是否仍能接管渲染**，而不是某一次请求是否成功。
+
 
 ## 5. 主题提示镜像（防主题闪烁）
 
@@ -96,7 +166,7 @@
 watchdog 经 `__TAURI_INTERNALS__.invoke("diagnostics_record")` 直写，不经 React 管道；
 React 侧既有诊断（ErrorBoundary/globalErrors）不变。
 
-### 6.1 诊断采样（2026-11-19）
+### 6.1 诊断采样（2026-11-19，2026-11-29 修正）
 
 为定位「模块脚本尚未执行」，watchdog 额外采集（全部限量、限长、同源过滤、去 query，
 不记录任务正文/文件路径/凭证，字段容错）：
@@ -104,36 +174,65 @@ React 侧既有诊断（ErrorBoundary/globalErrors）不变。
 - **资源请求**：`performance.getEntriesByType("resource")` 快照 + `PerformanceObserver`
   增量；每条形如 `resourceName/initiatorType/startTime/duration/responseStatus/
   transferSize/decodedBodySize`。`responseStatus` 等字段在运行时不支持时为 null。
-  `pendingExpected()` 列出首屏关键资源（`@vite/client`/`bootstrap.ts`/`main.tsx`）中
-  尚未出现在采样里的项——表示「请求在途/未见完成」，不能当成没请求。
+- **关键资源状态（2026-11-29 修正）**：`KEY_RESOURCES` 不再写死开发路径
+  （旧值 `/src/workspace/bootstrap.ts`、`/src/workspace/main.tsx` 已不存在/与主窗无关）。
+  现在从 `document.querySelectorAll('script[type="module"][src]')` 的实际 URL 推导
+  （生产是 `/assets/…-hash.js`，开发是 `/src/boot/mainBootstrap.ts` 或
+  `/src/workspace/bootstrap.ts`）；`/@vite/client` 仅当采样里真实出现 `/@vite/client`
+  或入口路径以 `/src/` 开头时才列为关键资源（开发判据来自实际请求，不硬编码环境）。
+  每项状态为下列之一并在复制诊断中显式标注：
+  `completed`（已完成）/ `failed`（失败，含 `responseStatus≥400` 或脚本 error）/
+  `pending`（已请求未完成，仅当存在入口脚本且性能采样可用）/ `not-requested`（未请求）/
+  `unobserved`（未观察到：`PerformanceResourceTiming` 不可用，**不得当成 pending**）。
 - **CSP**：监听 `securitypolicyviolation`，记 `blockedURI/violatedDirective/
   effectiveDirective/sourceFile/lineNumber`。**只记录不放宽 CSP**，`devCsp` 的修改必须
   有实际拦截证据。
-- **入口脚本事件**：捕获阶段的 `load`/`error`，区分入口资源加载成功与失败。
-- **富错误**：动态导入失败记录错误 name/message/stack，stack 去 query、绝对路径压成
-  basename、限 6 行 800 字符后随 `UI_BOOT_FATAL` 上报。
-- `boot_timeout` 的 metadata 附 `mainImport`/资源计数/失败数/pending 关键资源/CSP 数/
-  阶段摘要，`boot_fatal` 附 errorName/错误栈，便于诊断中心离线分析。
+- **入口脚本事件**：捕获阶段的 `load`/`error`，同时记 pathname 与 basename，用于把
+  `failed` 状态映射回具体关键资源。
+- **富错误**：动态导入失败记录错误 name/message/stack；message 与 stack 分别清洗
+  （见 §6.3），stack 限 6 行 800 字符后随 `UI_BOOT_FATAL` 上报。
+- `boot_timeout` 的 metadata 附 `mainImport`/`appImport`/资源计数/失败数/关键资源状态/
+  CSP 数/阶段摘要，`boot_fatal` 附 errorName/错误栈，便于诊断中心离线分析。
 
-### 6.2 复制诊断格式（固定）
+### 6.2 复制诊断格式（固定，2026-11-29 统一两窗）
 
 ```
 Task Dock 启动诊断
-状态: / 总耗时: / 页面 URL: / 页面标题: / WebView UA: / document.readyState:
-Bootstrap: / Main import: / Main module: / React root: / React mounted:
-Settings settled: / Workbench ready:
-初始化函数耗时: / 资源请求总数: / Pending 请求: / 失败请求: / CSP 拦截:
-捕获错误: / 最近资源请求:
+窗口: / 状态: / 总耗时: / 页面 URL: / 页面标题: / WebView UA: / document.readyState:
+Bootstrap: / Main import: / Main module: / App import: / React root: / React mounted:
+Settings settled: / Ready:
+初始化函数耗时: / 资源请求总数: / 关键资源: / Pending 请求: / 未观察到: /
+失败请求: / CSP 拦截: / 捕获错误: / 最近资源请求:
 ```
 
-资源、错误、栈均限长，避免诊断内容过大。
+两窗使用同一格式；工作台没有 app-import / 部分阶段时显示「未到达 / not-requested」，
+不再出现只对工作台有意义的「Workbench ready」。资源、错误、栈均限长，避免诊断内容过大。
+
+### 6.3 诊断隐私（2026-11-29）
+
+落库（`diagnostics_record`）与「复制诊断信息」读同一份已清洗的记录，规则一致：
+
+- **URL**：只保留同源 `pathname`，**删除 query/hash**（旧版复制诊断会把
+  `location.search` 原样带出，可能含一次性 token）。
+- **绝对路径**：Windows 盘符路径、`/Users/…`、`/home/…` 一律压成 basename；
+  stack 中的文件只留「文件名:行:列」与函数名。
+- **凭证**：`token|secret|key|apikey|api_key|password|passwd|pwd|auth|authorization|
+  session|credential|signature|sig` 的 `key=value` 值、`Bearer/Basic xxx`、JWT
+  （`eyJ…` 三段式）统一替换为 `***`。
+- **错误消息与堆栈分开处理**：message 走文本清洗（保留错误类型/模块名/阶段），
+  stack 走路径压缩 + 凭证清洗；两者不互相截断，也不把 stack 拼进 message。
+- 保留可定位信息：`error.name`、`stage`、函数名、文件 basename 与行列号。
+- 回归测试：`src/boot/bootExperience.test.ts` 的「敏感 URL 与异常消息脱敏」。
 
 ## 7. 已知边界
 
-- 预 React 占位文案为 zh-CN（无 i18n 管道，已知限制）。
+- 预 React 占位提供中英双语镜像（§2.2），但语言偏好来自 `localStorage`；若数据库设置
+  与 localStorage 不一致，React 接管后会纠正。诊断输出标签固定中文（支持取证口径稳定）。
 - Edge/WebView2 在 `prefers-reduced-motion: reduce` 下平台级钳制动画时长（实测 0.01ms）；
   CSS 层同样显式停用 spinner 旋转、骨架屏流光与恢复卡位移（见 §9.4），不依赖引擎钳制。
-- 真机（custom-protocol）路径、真实 `diagnostics_record` 落库需按验收路由 C/E 通道人工验证。
+- 真机（custom-protocol）路径、真实 `diagnostics_record` 落库需按验收路由 C/E 通道人工验证；
+  Playwright/Chromium 只能证明 DOM/CSS/状态机，不能替代 WebView2 冷启动与原生窗口行为。
+
 
 ## 8. Dev 冷启动依赖加载（2026-11-19）
 
@@ -222,4 +321,59 @@ Tab 序列包含可滚动详情区与全部按钮。**任何档位都不得隐�
 960×600）× 4 状态 × 明暗 = 96 组合，截图与诊断 JSON 同目录 `shots/`）。源 HTML 已不含具体
 样式，因此 fixture 必须读 `dist/`（脚本会校验 `justify-content: flex-start` 是否存在，缺则报
 「先 npm run build」）。
+
+## 10. 2026-11-29 架构验收整改（V1.1）
+
+本节记录本次整改的根因与协议增量；上文的 §1–§6 已是整改后的契约。
+
+### 10.1 根因
+
+1. **主窗同步初始化失败退化为超时**：`src/main.tsx` 直接执行 `initLocale` /
+   `installFeatureRegistry` 等同步函数，没有 try/catch；任一抛错会中断模块主体，
+   `import("./mainApp")` 永不发起，用户要等 15s 才看到「启动超时」，且诊断里没有失败阶段。
+2. **两窗阶段不对称**：工作台有 `bootstrap-start`/`main-import-*`，主窗没有；`mainApp`
+   动态导入没有阶段；`react-root` 只在工作台记录。诊断无法回答「主窗卡在哪一段」。
+3. **KEY_RESOURCES 过时**：写死 `/src/workspace/bootstrap.ts` 与 `/src/workspace/main.tsx`，
+   后者早已改名 `workspaceEntry.tsx`；生产构建中两者都不存在，`pendingExpected()` 把
+   「从未请求的生产哈希 chunk」误报成 pending。
+4. **隐私泄漏面**：复制诊断拼接 `location.search`（可能含一次性 token）；错误 message
+   只截断不清洗，绝对路径/`token=…`/JWT 可进入诊断与恢复卡；落库与复制两条路径清洗规则
+   不一致（stack 清洗、message 不清洗）。
+5. **错误分级过粗**：任意 `script`/`link` error 在 modules 前都判 fatal，且未捕获 JS
+   异常完全不 fatal；ErrorBoundary 已接管的渲染错误可能被看门狗二次判成启动失败。
+6. **看门狗缺失无恢复**：`boot-watchdog.js` 加载失败时，20s 保险只是删除遮罩，窗口停在
+  空白/半成品，没有错误说明与重新加载入口。
+7. **启动页首帧即显现**：正常启动也会闪一下占位；且初始 `#boot-splash` 没有可见性
+   控制，无法实现「快速启动不显示启动页」。
+
+### 10.2 本次改动要点
+
+- 新增 `src/boot/mainBootstrap.ts`，`index.html` 入口改为
+  `boot-watchdog.js → mainBootstrap.ts → import("../main")`，与工作台同构。
+- `src/main.tsx`：全部同步初始化经 `bootInit`；`import("./mainApp")` 记录
+  `app-import-*`；失败阶段分别为 `init:<fn>` / `app-import-failed`。
+- `src/mainApp.tsx`：`react-root` 阶段 + 带 name/stack 的 `bootFail` + `mounted`。
+- `boot-watchdog.js`：`REVEAL_MS=150` 延迟显现；关键/非关键错误分级；URL query 删除、
+  message/stack 双清洗、凭证遮罩；关键资源状态由 DOM + 实际请求推导（五态，缺
+  PerformanceResourceTiming 为 `unobserved`）；`appImport` 状态；复制诊断统一两窗格式。
+- `index.html` / `workspace.html`：语言镜像、内联兜底（error 态 + 重载）、20s 保险改为
+  触发兜底；数据安全说明改为不承诺「不会造成数据丢失」，只说明不删除已保存数据。
+- `bootSplashCss.css`：占位初始不可见，`is-visible` 淡入；未显现即 ready 时直接移除。
+- `ErrorBoundary`：渲染错误实例打 `__taskdockBootHandled` 标记，看门狗据此不判 fatal。
+
+### 10.3 验收口径
+
+- Vitest（jsdom/vm）：`src/boot/bootExperience.test.ts` 覆盖 14 项启动场景与
+  致命/非致命分级；`src/boot/bootstrapStages.test.ts` / `bootstrapFailure.test.ts`
+  锁两窗 bootstrap 的成功/失败链路；`src/test/bootSplash.test.ts` 锁静态契约与阈值；
+  `src/boot/bootProtocol.test.ts` 锁协议镜像；`src/boot/bootRecovery.test.ts`
+  锁「继续等待」与迟到 ready。
+- 真实浏览器（Playwright/Chromium）验证 264×112 三个操作可点、Tab/Enter 可用、明暗与
+  中英切换；**不能替代** WebView2 冷启动与原生窗口验收。
+- Tauri Dev/Release 真机：仍需隔离实例与独立数据目录，按 §5.4 证据要求单独留证。
+- CSP（2026-11-29 核对）：`tauri.conf.json` 的 `csp`/`devCsp` 均为
+  `script-src 'self' 'unsafe-inline'`，同源 `/boot/boot-watchdog.js`、两个宿主的内联
+  兜底与 Vite 模块入口均在白名单内；本次整改未放宽 CSP，新增 `mainBootstrap.ts`
+  仍走同源模块请求，无需修改 `tauri.conf.json`。
+
 
