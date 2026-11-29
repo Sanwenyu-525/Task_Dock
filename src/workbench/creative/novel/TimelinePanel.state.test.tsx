@@ -11,6 +11,11 @@
 //! 5) 已有数据时刷新失败：保留原事件 + 过期提示，不清空、不降级为首次错误态；
 //! 6) 刷新成功后替换为最新事件。
 //!
+//! 2026-11-29 增补「核心与辅助数据故障隔离」矩阵（05 §3.2 / §10.8）：
+//! 核心快照独立决定页面级状态；章节/人物/世界观/故事规划/场景规划逐组 allSettled 结算，
+//! 任一辅助失败不拖垮核心与其他组；辅助刷新失败保留旧列表；切项目/过期请求不回写；
+//! 辅助未完成时已选关联以 ID 短码回显、不被静默清空。
+//!
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -35,8 +40,9 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import type { CreativeModuleProps } from "../types";
+import type { NovelCharacter } from "./types";
 import { TimelinePanel } from "./TimelinePanel";
-import type { NovelTimelineEvent } from "./timelineScene";
+import type { NovelEventLink, NovelTimelineEvent } from "./timelineScene";
 
 const now = "2026-11-29T09:00:00+00:00";
 
@@ -61,13 +67,58 @@ function event(overrides: Partial<NovelTimelineEvent>): NovelTimelineEvent {
   };
 }
 
-function snapshot(events: NovelTimelineEvent[]) {
-  return { events, relations: [], presentations: [], eventLinks: [] };
+function character(overrides: Partial<NovelCharacter>): NovelCharacter {
+  return {
+    id: "c-1",
+    projectId: "p1",
+    name: "张三",
+    aliases: "",
+    intro: "",
+    appearance: "",
+    background: "",
+    motivation: "",
+    faction: "",
+    status: "active",
+    notes: "",
+    tags: [],
+    sortOrder: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
 }
 
-function props(): CreativeModuleProps {
+function linkToCharacter(eventId: string, entityId: string): NovelEventLink {
   return {
+    id: `link-${eventId}-${entityId}`,
     projectId: "p1",
+    eventId,
+    entityType: "character",
+    entityId,
+    role: "",
+    note: "",
+    createdAt: now,
+  };
+}
+
+function snapshot(
+  events: NovelTimelineEvent[],
+  eventLinks: NovelEventLink[] = [],
+) {
+  return { events, relations: [], presentations: [], eventLinks };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+function props(projectId = "p1"): CreativeModuleProps {
+  return {
+    projectId,
     projectName: "小说 A",
     kind: "novel",
     archived: false,
@@ -202,5 +253,217 @@ describe("TimelinePanel · 加载状态机", () => {
       expect(screen.queryByText("正在读取时间线")).toBeNull();
     });
     expect(screen.getAllByText("入学与相识").length).toBeGreaterThan(0);
+  });
+});
+
+describe("TimelinePanel · 核心与辅助数据故障隔离（05 §3.2）", () => {
+  it("核心成功 + 人物辅助失败：时间线仍显示，人物筛选标记暂不可用", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    api.novelCharacterList.mockRejectedValueOnce(new Error("人物库连接失败"));
+    render(<TimelinePanel {...props()} />);
+
+    // 核心正常：事件可见，不出现整页错误/空态
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("时间线读取失败")).toBeNull();
+    expect(screen.queryByText("还没有时间线事件")).toBeNull();
+    // 辅助故障独立表达：提示列出人物，人物选择器禁用并显示「暂不可用」
+    await waitFor(() => {
+      expect(screen.getByText(/部分辅助数据暂不可用/)).toBeTruthy();
+    });
+    expect(screen.getByText(/人物读取失败/).textContent).toContain("人物库连接失败");
+    const characterTrigger = screen.getByRole("combobox", { name: "按人物筛选" });
+    expect(characterTrigger.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("人物暂不可用")).toBeTruthy();
+  });
+
+  it("核心成功 + 世界观辅助失败：时间线仍显示，势力/地点筛选标记暂不可用", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    api.novelWorldviewList.mockRejectedValueOnce(new Error("设定库读取失败"));
+    render(<TimelinePanel {...props()} />);
+
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("时间线读取失败")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText(/部分辅助数据暂不可用/)).toBeTruthy();
+    });
+    expect(
+      screen.getByRole("combobox", { name: "按势力筛选" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByText("势力暂不可用")).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "按地点筛选" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByText("地点暂不可用")).toBeTruthy();
+  });
+
+  it("一个辅助失败不影响其他辅助：章节失败，人物选项保持可用", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(snapshot([event({ id: "ev-1" })]));
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节读取失败"));
+    api.novelCharacterList.mockResolvedValueOnce({
+      characters: [character({ id: "c-1", name: "张三" })],
+      total: 1,
+      truncated: false,
+    });
+    render(<TimelinePanel {...props()} />);
+
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.getByText(/部分辅助数据暂不可用/)).toBeTruthy();
+    });
+    // 失败提示只列章节组，不牵连人物组
+    expect(screen.getByText(/章节读取失败/).textContent).toContain("章节");
+    expect(screen.getByText(/章节读取失败/).textContent).not.toContain("人物读取失败");
+    // 人物选择器保持可用且有选项
+    const characterTrigger = screen.getByRole("combobox", { name: "按人物筛选" });
+    expect(characterTrigger.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(characterTrigger);
+    expect(await screen.findByRole("option", { name: "张三" })).toBeTruthy();
+  });
+
+  it("核心首载失败 + 辅助正常：页面错误，重试只重试核心且辅助数据保留", async () => {
+    api.novelTimelineSnapshot.mockRejectedValueOnce(new Error("快照读取失败"));
+    api.novelCharacterList.mockResolvedValueOnce({
+      characters: [character({ id: "c-1", name: "张三" })],
+      total: 1,
+      truncated: false,
+    });
+    render(<TimelinePanel {...props()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("时间线读取失败");
+    });
+    // 重试只重新读取核心（reloadCore），辅助数据不重新请求
+    api.novelTimelineSnapshot.mockResolvedValueOnce(snapshot([event({ id: "ev-1" })]));
+    fireEvent.click(screen.getByRole("button", { name: "重试加载" }));
+
+    expect((await screen.findAllByText("入学与相识")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("时间线读取失败")).toBeNull();
+    // 人物辅助仍然可用（重试核心不影响辅助状态）
+    const characterTrigger = screen.getByRole("combobox", { name: "按人物筛选" });
+    expect(characterTrigger.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(characterTrigger);
+    expect(await screen.findByRole("option", { name: "张三" })).toBeTruthy();
+    expect(screen.queryByText(/部分辅助数据/)).toBeNull();
+  });
+
+  it("辅助刷新失败不清空：保留上次人物列表并提示更新失败", async () => {
+    api.novelTimelineSnapshot
+      .mockResolvedValueOnce(snapshot([event({ id: "ev-1" })]))
+      .mockResolvedValueOnce(snapshot([event({ id: "ev-1" })]));
+    api.novelCharacterList
+      .mockResolvedValueOnce({
+        characters: [character({ id: "c-1", name: "张三" })],
+        total: 1,
+        truncated: false,
+      })
+      .mockRejectedValueOnce(new Error("人物列表刷新失败"));
+    render(<TimelinePanel {...props()} />);
+
+    await screen.findAllByText("入学与相识");
+    fireEvent.click(screen.getByRole("button", { name: "保存字段" }));
+
+    // 刷新失败：保留旧列表 + status 级提示，不降级为「暂不可用」
+    await waitFor(() => {
+      expect(screen.getByText(/部分辅助数据更新失败，正在显示上次读取的列表/)).toBeTruthy();
+    });
+    const characterTrigger = screen.getByRole("combobox", { name: "按人物筛选" });
+    expect(characterTrigger.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(characterTrigger);
+    expect(await screen.findByRole("option", { name: "张三" })).toBeTruthy();
+    // 局部故障不是 alert
+    expect(screen.queryAllByRole("alert").length).toBeLessThanOrEqual(1);
+  });
+
+  it("切项目：旧项目核心与辅助请求晚到不回写", async () => {
+    const oldCore = deferred<ReturnType<typeof snapshot>>();
+    const oldChars = deferred<{ characters: NovelCharacter[] }>();
+    api.novelTimelineSnapshot.mockImplementationOnce(() => oldCore.promise);
+    api.novelCharacterList.mockImplementationOnce(() => oldChars.promise);
+    const { rerender } = render(<TimelinePanel {...props("p1")} />);
+
+    api.novelTimelineSnapshot.mockResolvedValueOnce(
+      snapshot([event({ id: "ev-p2", title: "新项目事件", projectId: "p2" })]),
+    );
+    api.novelCharacterList.mockResolvedValueOnce({
+      characters: [character({ id: "c-2", name: "乙", projectId: "p2" })],
+      total: 1,
+      truncated: false,
+    });
+    rerender(<TimelinePanel {...props("p2")} />);
+    expect((await screen.findAllByText("新项目事件")).length).toBeGreaterThan(0);
+
+    // 旧项目响应晚到：代次不匹配，核心与辅助都不写入
+    oldCore.resolve(snapshot([event({ id: "ev-p1", title: "旧项目事件" })]));
+    oldChars.resolve({ characters: [character({ id: "c-old", name: "旧人物" })] });
+    await waitFor(() => {
+      expect(screen.queryAllByText("旧项目事件").length).toBe(0);
+    });
+    expect(screen.getAllByText("新项目事件").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("combobox", { name: "按人物筛选" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.some((option) => option.textContent?.includes("旧人物"))).toBe(false);
+    expect(options.some((option) => option.textContent?.includes("乙"))).toBe(true);
+  });
+
+  it("同项目过期请求不覆盖：先发的辅助响应晚到不冒充新结果", async () => {
+    const staleChars = deferred<{ characters: NovelCharacter[] }>();
+    const linked = [linkToCharacter("ev-1", "c-1")];
+    api.novelTimelineSnapshot
+      .mockResolvedValueOnce(snapshot([event({ id: "ev-1" })], linked))
+      .mockResolvedValueOnce(snapshot([event({ id: "ev-1" })], linked));
+    api.novelCharacterList
+      .mockImplementationOnce(() => staleChars.promise)
+      .mockResolvedValueOnce({ characters: [character({ id: "c-1", name: "李四" })] });
+    render(<TimelinePanel {...props()} />);
+
+    await screen.findAllByText("入学与相识");
+    fireEvent.click(screen.getByRole("button", { name: "保存字段" }));
+    // 新响应先到：卡片参与方显示李四（事件标题 + 卡片参与方两处出现）
+    expect((await screen.findAllByText("李四")).length).toBeGreaterThan(0);
+
+    // 旧响应晚到：代次不匹配，不得覆盖李四
+    staleChars.resolve({ characters: [character({ id: "c-1", name: "王五" })] });
+    await waitFor(() => {
+      expect(screen.queryAllByText("王五").length).toBe(0);
+    });
+    expect(screen.getAllByText("李四").length).toBeGreaterThan(0);
+  });
+
+  it("辅助未完成时已选关联不清除：以 ID 短码回显", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(
+      snapshot([event({ id: "ev-1" })], [linkToCharacter("ev-1", "c-abcd1234")]),
+    );
+    api.novelCharacterList.mockImplementationOnce(() => new Promise(() => {}));
+    render(<TimelinePanel {...props()} />);
+
+    await screen.findAllByText("入学与相识");
+    fireEvent.click(screen.getByRole("tab", { name: "参与方" }));
+    // 人物列表未完成：已选关联保留原始 ID，以「人物（ID 短码）」回显，不被清空
+    expect(await screen.findByText("人物（ID c-abcd12）")).toBeTruthy();
+    expect(screen.getByText("人物（1）")).toBeTruthy();
+    // 未完成不是失败：不显示「暂不可用」，也不把未加载当空集合
+    expect(screen.getByRole("combobox", { name: "按人物筛选" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+    expect(screen.queryByText(/部分辅助数据/)).toBeNull();
+  });
+
+  it("辅助恢复后已选关联回显真实名称并保留关联", async () => {
+    api.novelTimelineSnapshot.mockResolvedValue(
+      snapshot([event({ id: "ev-1" })], [linkToCharacter("ev-1", "c-1")]),
+    );
+    api.novelCharacterList.mockResolvedValue({
+      characters: [character({ id: "c-1", name: "张三" })],
+      total: 1,
+      truncated: false,
+    });
+    render(<TimelinePanel {...props()} />);
+
+    await screen.findAllByText("入学与相识");
+    fireEvent.click(screen.getByRole("tab", { name: "参与方" }));
+    // 人物辅助恢复：已选关联回显真实名称（卡片参与方 + 详情候选芯片两处），而不是 ID 短码
+    expect((await screen.findAllByText("张三")).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/人物（ID /).length).toBe(0);
+    expect(screen.getByText("人物（1）")).toBeTruthy();
   });
 });

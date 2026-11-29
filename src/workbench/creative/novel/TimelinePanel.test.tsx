@@ -293,7 +293,8 @@ describe("TimelinePanel · 服务端候选搜索（250+ 数据）", () => {
     render(<TimelinePanel {...props()} />);
     await openLinksTab();
 
-    // 基础缓存解析不到名称时降级为「已选人物」，选择本身不得被静默清空。
-    await screen.findByText("已选人物");
+    // 基础缓存解析不到名称时以「类型 + ID 短码」回显（05 §3.2 已选关联保留），
+    // 选择本身不得被静默清空。
+    await screen.findByText("人物（ID char-hid）");
   });
 });

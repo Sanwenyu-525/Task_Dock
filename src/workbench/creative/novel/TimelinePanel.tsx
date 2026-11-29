@@ -85,9 +85,15 @@ import {
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
 import {
+  TIMELINE_REF_GROUP_LABELS,
   buildEventLinkNames,
+  failedRefGroupsHaveData,
+  failedTimelineRefGroups,
+  fallbackEntityLabel,
+  isTimelineRefUnavailable,
   resolveTimelinePhase,
   useTimelineData,
+  type TimelineRefErrors,
   type TimelineSnapshot,
 } from "./timelineData";
 import "./timelineAxis.css";
@@ -497,6 +503,7 @@ function TimelineBoard({
   worldviews,
   characterTruncated,
   worldviewTruncated,
+  refErrors,
   archived,
 }: {
   snapshot: TimelineSnapshot;
@@ -509,6 +516,7 @@ function TimelineBoard({
   worldviews: NovelWorldviewEntry[];
   characterTruncated: boolean;
   worldviewTruncated: boolean;
+  refErrors: TimelineRefErrors;
   archived: boolean;
 }) {
   const [view, setView] = useState<ViewMode>("timeline");
@@ -648,6 +656,10 @@ function TimelineBoard({
   const locationOptions: SelectOption<string>[] = worldviews
     .filter((item) => item.kind === "location")
     .map((item) => ({ value: item.id, label: item.name }));
+  // 辅助组不可用：选择器禁用并明确「暂不可用」，不伪装成「没有可选条目」（05 §3.2）。
+  const plotlinesUnavailable = isTimelineRefUnavailable(refErrors, "storyPlanning", plotlines.length);
+  const charactersUnavailable = isTimelineRefUnavailable(refErrors, "characters", characters.length);
+  const worldviewsUnavailable = isTimelineRefUnavailable(refErrors, "worldviews", worldviews.length);
   const precisionOptions: SelectOption<string>[] = TIME_PRECISIONS.map((precision) => ({
     value: precision,
     label: TIME_PRECISION_LABELS[precision],
@@ -724,28 +736,32 @@ function TimelineBoard({
                 ariaLabel="按剧情线筛选"
                 value={filterPlotline}
                 options={plotlineOptions}
-                placeholder="全部剧情线"
+                placeholder={plotlinesUnavailable ? "剧情线暂不可用" : "全部剧情线"}
+                disabled={plotlinesUnavailable}
                 onChange={setFilterPlotline}
               />
               <Select
                 ariaLabel="按人物筛选"
                 value={filterCharacter}
                 options={characterOptions}
-                placeholder="全部人物"
+                placeholder={charactersUnavailable ? "人物暂不可用" : "全部人物"}
+                disabled={charactersUnavailable}
                 onChange={setFilterCharacter}
               />
               <Select
                 ariaLabel="按势力筛选"
                 value={filterFaction}
                 options={factionOptions}
-                placeholder="全部势力"
+                placeholder={worldviewsUnavailable ? "势力暂不可用" : "全部势力"}
+                disabled={worldviewsUnavailable}
                 onChange={setFilterFaction}
               />
               <Select
                 ariaLabel="按地点筛选"
                 value={filterLocation}
                 options={locationOptions}
-                placeholder="全部地点"
+                placeholder={worldviewsUnavailable ? "地点暂不可用" : "全部地点"}
+                disabled={worldviewsUnavailable}
                 onChange={setFilterLocation}
               />
               <Select
@@ -943,6 +959,7 @@ function TimelineFields({
   saving,
   events,
   locations,
+  worldviewsUnavailable,
 }: {
   projectId: string;
   draft: TimelineEventDraft;
@@ -952,13 +969,16 @@ function TimelineFields({
   saving: boolean;
   events: NovelTimelineEvent[];
   locations: NovelWorldviewEntry[];
+  /** 世界观辅助组不可用：地点已选值以 ID 短码回显，不静默清空（05 §3.2）。 */
+  worldviewsUnavailable: boolean;
 }) {
   const anchorOptions: SelectOption<string>[] = events.map((event) => ({
     value: event.id,
     label: event.title,
   }));
   const selectedLocationName = draft.locationId
-    ? locations.find((entry) => entry.id === draft.locationId)?.name ?? null
+    ? locations.find((entry) => entry.id === draft.locationId)?.name ??
+      fallbackEntityLabel("地点", draft.locationId)
     : null;
   return (
     <div className="novel-timeline-fields novel-tlx-fields">
@@ -1095,7 +1115,11 @@ function TimelineFields({
               searchPlaceholder="搜索地点…"
               searchAriaLabel="搜索事件地点"
             />
-            <p className="novel-tlx-field-hint">只接受当前项目 kind=location 的条目</p>
+            <p className="novel-tlx-field-hint">
+              {worldviewsUnavailable
+                ? "世界观设定列表读取失败，已选地点保留；重试辅助数据后恢复候选列表。"
+                : "只接受当前项目 kind=location 的条目"}
+            </p>
           </Field>
           <Field label="事件状态">
             <Select
@@ -1128,6 +1152,7 @@ function TimelineLinks({
   worldviews,
   plotlines,
   nodes,
+  refErrors,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -1139,7 +1164,10 @@ function TimelineLinks({
   worldviews: NovelWorldviewEntry[];
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
+  refErrors: TimelineRefErrors;
 }) {
+  const storyPlanningUnavailable =
+    refErrors.storyPlanning !== null && plotlines.length === 0 && nodes.length === 0;
   const localGroups: Array<{
     type: "plotline" | "outline_node";
     label: string;
@@ -1168,11 +1196,15 @@ function TimelineLinks({
     );
   }
 
+  // 已选关联保留原始 ID：名称映射不可用（辅助失败 / 未加载 / 条目已删）时以 ID 短码回显，
+  // 不静默清空、不编造名称（05 §3.2「已选关联保留」）。
   const selectedCharacters = draftLinks
     .filter((link) => link.entityType === "character")
     .map((link) => ({
       id: link.entityId,
-      name: characters.find((item) => item.id === link.entityId)?.name ?? "已选人物",
+      name:
+        characters.find((item) => item.id === link.entityId)?.name ??
+        fallbackEntityLabel(EVENT_LINK_ENTITY_LABELS.character, link.entityId),
     }));
   const selectedWorldviews = draftLinks
     .filter((link) => link.entityType === "worldview")
@@ -1180,7 +1212,9 @@ function TimelineLinks({
       const entry = worldviews.find((item) => item.id === link.entityId);
       return {
         id: link.entityId,
-        name: entry ? `${entry.name}（${WORLDVIEW_KIND_LABELS[entry.kind]}）` : "已选条目",
+        name: entry
+          ? `${entry.name}（${WORLDVIEW_KIND_LABELS[entry.kind]}）`
+          : fallbackEntityLabel(EVENT_LINK_ENTITY_LABELS.worldview, link.entityId),
       };
     });
 
@@ -1196,6 +1230,11 @@ function TimelineLinks({
         关联以独立行存储并由后端校验项目归属；可选角色/身份与备注字段由后端保留，当前界面先提供对象选择。
       </p>
       <FormSection title={`${EVENT_LINK_ENTITY_LABELS.character}（${selectedCharacters.length}）`}>
+        {refErrors.characters && (
+          <p className="novel-muted">
+            人物列表读取失败：{refErrors.characters}；已选关联保留，重试辅助数据后恢复名称。
+          </p>
+        )}
         <CandidateMultiPicker
           projectId={projectId}
           source="character"
@@ -1209,6 +1248,11 @@ function TimelineLinks({
         />
       </FormSection>
       <FormSection title={`${EVENT_LINK_ENTITY_LABELS.worldview}（${selectedWorldviews.length}）`}>
+        {refErrors.worldviews && (
+          <p className="novel-muted">
+            世界观设定读取失败：{refErrors.worldviews}；已选关联保留，重试辅助数据后恢复名称。
+          </p>
+        )}
         <CandidateMultiPicker
           projectId={projectId}
           source="worldview"
@@ -1224,7 +1268,13 @@ function TimelineLinks({
       {localGroups.map((group) => (
         <FormSection key={group.type} title={`${group.label}（${group.items.length}）`}>
           {group.items.length === 0 ? (
-            <p className="novel-muted">当前项目暂无可用{group.label}。</p>
+            storyPlanningUnavailable ? (
+              <p className="novel-muted">
+                剧情 / 大纲数据读取失败，暂不可用；时间线关联不受影响，重试辅助数据后恢复。
+              </p>
+            ) : (
+              <p className="novel-muted">当前项目暂无可用{group.label}。</p>
+            )
           ) : (
             <div className="novel-check-grid">
               {group.items.map((item) => (
@@ -1870,6 +1920,7 @@ function TimelineDetail({
   worldviews,
   plotlines,
   nodes,
+  refErrors,
   snapshot,
   refresh,
   onNotice,
@@ -1892,6 +1943,7 @@ function TimelineDetail({
   worldviews: NovelWorldviewEntry[];
   plotlines: NovelPlotline[];
   nodes: NovelOutlineNode[];
+  refErrors: TimelineRefErrors;
   snapshot: TimelineSnapshot;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
@@ -2020,6 +2072,7 @@ function TimelineDetail({
               saving={saving}
               events={events}
               locations={locations}
+              worldviewsUnavailable={isTimelineRefUnavailable(refErrors, "worldviews", worldviews.length)}
             />
             <div className="novel-form-actions">
               <button
@@ -2073,6 +2126,7 @@ function TimelineDetail({
               worldviews={worldviews}
               plotlines={plotlines}
               nodes={nodes}
+              refErrors={refErrors}
             />
             {selected && (
               <div className="novel-form-actions">
@@ -2143,6 +2197,8 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
     scenes,
     plotlines,
     nodes,
+    refErrors,
+    refsLoading,
   } = data;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -2232,6 +2288,7 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
    * P1 状态分支：首次加载中 / 首次失败 / 已就绪（空或内容）。
    * 关键约束：从未成功加载过时，`snapshot.events` 是空数组，但绝不能因此渲染
    * 「还没有时间线事件」——那会把读取失败误报成「数据库里没有事件」。
+   * 页面级状态只由核心数据（时间线快照）决定；辅助数据失败走独立提示（05 §3.2）。
    */
   const phase = resolveTimelinePhase({
     loading: data.loading,
@@ -2240,6 +2297,19 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
   });
   // 成功过之后的失败 = 刷新失败：保留旧快照，用过期提示而非清空。
   const staleError = phase === "ready" ? data.loadError : null;
+  // 辅助数据故障：逐组独立表达，不升级为整页错误（05 §3.2 / §6.1）。
+  // 文案按「失败组自身是否有旧数据可保留」区分：有旧数据 = 刷新失败（保留列表）；
+  // 无旧数据 = 首次失败（暂不可用）。判定逻辑在 timelineData 纯函数，不在此堆叠。
+  const failedRefs = failedTimelineRefGroups(refErrors);
+  const failedRefHasData = failedRefGroupsHaveData(refErrors, {
+    chapters,
+    characters,
+    worldviews,
+    scenes,
+    plotlines,
+    nodes,
+  });
+  const refsRefreshingAfterFailure = refsLoading && failedRefs.length > 0;
 
   return (
     <div className="novel-planning-root novel-timeline-root novel-tlx-root">
@@ -2260,7 +2330,7 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
             <button
               type="button"
               className="novel-btn"
-              onClick={() => void data.reload()}
+              onClick={() => void data.reloadCore()}
             >
               重试加载
             </button>
@@ -2269,6 +2339,16 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
       )}
       {phase === "ready" && (
         <>
+          {/* 后台刷新中（06.1 状态表 #3）：保留旧数据，轻提示不打断操作 */}
+          {!staleError && data.loading && data.loaded && (
+            <WorkspaceState
+              kind="refreshing"
+              density="inline"
+              className="novel-tlx-stale"
+              title="正在更新时间线…"
+              hint="已有事件保留；更新完成后自动替换。"
+            />
+          )}
           {staleError && (
             <WorkspaceState
               kind="stale-error"
@@ -2287,6 +2367,32 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
               }
             />
           )}
+          {failedRefs.length > 0 && (
+            <WorkspaceState
+              kind="stale-error"
+              density="inline"
+              className="novel-tlx-stale"
+              title={
+                refsRefreshingAfterFailure
+                  ? "正在更新辅助数据…"
+                  : failedRefHasData
+                    ? "部分辅助数据更新失败，正在显示上次读取的列表"
+                    : "部分辅助数据暂不可用"
+              }
+              hint={`${failedRefs.map((group) => TIMELINE_REF_GROUP_LABELS[group]).join("、")}读取失败（${
+                failedRefs.map((group) => refErrors[group]).join("；")
+              }）。时间线事件不受影响。`}
+              action={
+                <button
+                  type="button"
+                  className="novel-btn-ghost"
+                  onClick={() => void data.reloadRefs()}
+                >
+                  重试辅助数据
+                </button>
+              }
+            />
+          )}
           <div className="novel-timeline-layout novel-tlx-layout">
             <TimelineBoard
               snapshot={snapshot}
@@ -2299,6 +2405,7 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
               worldviews={worldviews}
               characterTruncated={characterTruncated}
               worldviewTruncated={worldviewTruncated}
+              refErrors={refErrors}
               archived={archived}
             />
             {(selected || creating) && (
@@ -2321,6 +2428,7 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
                 worldviews={worldviews}
                 plotlines={plotlines}
                 nodes={nodes}
+                refErrors={refErrors}
                 snapshot={snapshot}
                 refresh={data.reload}
                 onNotice={onNotice}
