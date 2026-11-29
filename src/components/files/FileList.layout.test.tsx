@@ -602,6 +602,7 @@ describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
     const listVars = ruleBlock(".fw-body.fw-list {");
     // 右侧预留带由单一变量给出（行尾删除按钮 + 可右键空白），行与表头共用。
     expect(listVars).toContain("--fw-trail-pad: calc(var(--space-8) + var(--space-3))");
+    expect(listVars).toContain("--fw-trail-ghost: var(--space-4)");
     expect(rowRule).toContain("padding: 0 var(--fw-trail-pad) 0 var(--space-2)");
     expect(headRule).toContain("padding: 0 var(--fw-trail-pad) 0 var(--space-2)");
     // hover-reveal + 键盘 focus 常显（真实显隐层叠归 §24.3 原生验证）。
@@ -610,9 +611,11 @@ describe("行/卡片悬停删除按钮（2026-11-29 验收）", () => {
     expect(css).toMatch(/\.fw-entry-delete:focus-visible\s*\{[^}]*opacity:\s*1/);
     // 按钮绝对定位：不参与 grid/flex 布局，行宽零跳动。
     expect(ruleBlock(".fw-entry-delete {")).toContain("position: absolute");
-    // 列表行按钮不贴行右缘：右带内留出按钮右侧 20px 可右键空白（卡片仍贴右上角）。
+    // 行背景右缘止于纯空白线：悬停/选中/落点都不染右侧可右键空白带。
+    expect(ruleBlock(".fw-row::before {")).toContain("inset: 1px var(--fw-trail-ghost) 1px 2px");
+    // 列表行按钮不贴行右缘：左侧 ~10px 缝隙，右侧 16px 纯空白（卡片仍贴右上角）。
     const rowBtn = ruleBlock(".fw-row .fw-entry-delete {");
-    expect(rowBtn).toContain("right: var(--space-5)");
+    expect(rowBtn).toContain("right: var(--fw-trail-ghost)");
     expect(ruleBlock(".fw-cell .fw-entry-delete {")).not.toContain("right:");
   });
 });

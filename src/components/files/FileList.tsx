@@ -103,10 +103,10 @@ export const TOP_PAD = 12;
  */
 export const BOTTOM_PAD = 14;
 /**
- * 列表行尾部空白带宽度（2026-11-29 验收补充，同日加宽）：行右预留带（类型列右缘到滚动条）
+ * 列表行尾部空白带宽度（2026-11-29 验收补充，同日两轮调整）：行右预留带（类型列右缘到滚动条）
  * 的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、点击清空选择。
- * 44px = 删除按钮左隙 6 + 按钮 18 + 按钮右侧可右键空白 20；镜像 files.css 行/表头的
- * `padding-right: var(--fw-trail-pad)`（`calc(space-8 + space-3)`），三处需同步。
+ * 44px = 删除按钮左隙 10 + 按钮 18 + 行右缘纯空白 16（`--fw-trail-ghost`，行背景不染色）；
+ * 镜像 files.css 行/表头的 `padding-right: var(--fw-trail-pad)`（`calc(space-8 + space-3)`）。
  */
 export const TRAIL_PAD = 44;
 

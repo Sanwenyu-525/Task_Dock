@@ -272,7 +272,8 @@ describe("行视觉与状态通道（CSS 契约 + active/selected 分离）", ()
     expect(row).toContain("position: relative");
     expect(row).not.toContain("margin");
     const skin = rule(".fw-row::before");
-    expect(skin).toContain("inset: 1px 2px");
+    // 上/下/左保持 1/1/2；右缘收到行尾纯空白线（悬停/选中不染可右键空白带）。
+    expect(skin).toContain("inset: 1px var(--fw-trail-ghost) 1px 2px");
     expect(skin).toContain("border-radius: 4px");
     expect(skin).toContain("pointer-events: none");
     expect(skin).not.toContain("box-shadow");
