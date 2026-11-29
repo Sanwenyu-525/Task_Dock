@@ -1261,3 +1261,20 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
     队列区块不再有整行染红与未定义 `var(--danger)` 回退）。
 - 原生项仍 **ENVIRONMENT BLOCKED**（同 §24.3 阻塞原因）；悬停删除的 hover 显示真实层叠、
   顶部留白真实像素、队列配色暗色可读性待原生复核，jsdom 只验证类名/结构/CSS 源码契约。
+
+#### 行尾操作区视觉修正（2026-11-29，用户截图反馈）
+
+- 变更：类型列默认宽 88→56；行尾预留带 28→44（改由单一变量 `--fw-trail-pad =
+  calc(space-8 + space-3)` 给出，行与表头共用）；列表行删除按钮 `right: var(--space-5)`
+  ——右带内 = 左隙 6 + 按钮 18 + 按钮右侧 20px 可右键空白（按钮不再贴行右缘，卡片不受影响）；
+  `GRID_CHROME` 63→99（旧值只含左右各 8px，未计右带）。
+- 定向复跑：`npx vitest run src/components/files/FileList.layout.test.tsx
+  src/components/files/FileList.headerAlign.test.tsx src/lib/filesWorkspace/columnWidths.test.ts`
+  → **3 文件 / 49 用例全部通过**（2026-11-29 23:02）。
+- Dev 视检（`src-tauri/target/debug/task-dock.exe` + Vite 1420 + 独立
+  `TASK_DOCK_DATA_DIR`/`WEBVIEW2_USER_DATA_FOLDER` + CDP，视口 1200×760，合成 hover）
+  实测：`--fw-col-type` = 56px、`--fw-trail-pad` = `calc(32px + 12px)`、类型文字右缘→按钮左缘
+  37px、按钮右缘→行右缘 20px、表头「类型」未截断（`scrollWidth ≤ clientWidth`）；
+  行尾空白带右键仍弹目录空白菜单（新建文件夹/新建文件/粘贴/刷新/显示隐藏文件）。
+  截图：`tmp/fw-trail-check/shots/{list-trail,trail-context-menu}.png`（本地临时证据，未入库）。
+- 未覆盖：窄分栏（<560px，类型列隐藏）与暗色主题的实机观感；网格卡片删除按钮未改动。
