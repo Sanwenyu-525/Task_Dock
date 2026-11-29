@@ -2,7 +2,7 @@
 //! 不发起 IPC、不读 store、不持有 React 状态；输入输出均为纯数据。
 
 import type { ClipboardItem, CopyReport } from "../../lib/bridge";
-import { formatBytes } from "../../lib/clipboardUi";
+import { copyReportStatus } from "./ClipboardWorkspace.copyReport";
 
 /** 正在离场的行快照：行数据、原展示位置、实测高度。 */
 export interface ExitRow {
@@ -61,15 +61,11 @@ export function imageRows(rows: ClipboardItem[]): ClipboardItem[] {
 }
 
 /**
- * 复制报告文案：写入成功即成功；统计/降级项未完成时显示「部分成功」，不报告成复制失败。
+ * 复制报告文案：与完整工作区共用 `copyReportStatus`，避免两个入口口径漂移。
  */
 export function copyReportMessage(
   r: CopyReport,
 ): { text: string; kind: "info" | "success" } {
-  const warn = r.warnings.length > 0 ? `；${r.warnings.join("；")}` : "";
-  const partial = r.warnings.length > 0 || r.stats_recorded === false;
-  return {
-    text: `${partial ? "已复制（部分成功）" : "已复制"} ${r.item_count} 项（${r.mode.toUpperCase()}，${formatBytes(r.bytes)}）${warn}`,
-    kind: partial ? "info" : "success",
-  };
+  const status = copyReportStatus(r);
+  return { text: status.message, kind: status.kind };
 }

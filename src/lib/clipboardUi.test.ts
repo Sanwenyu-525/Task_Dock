@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  RICH_CF_HTML_BUDGET,
   RICH_EMBED_BUDGET,
   RICH_EMBED_SINGLE_IMAGE_BUDGET,
   RICH_HTML_ITEM_LIMIT,
@@ -171,6 +172,37 @@ describe("copyPreflight", () => {
     expect(p.images).toBe(2);
     expect(p.willEmbedAllImages).toBe(false);
     expect(p.warnings.join("；")).toContain("单张 8 MB");
+  });
+
+  it("图片原始字节未超 12 MB、但组合 CF_HTML 超 24 MB 时提示整份载荷可能无法写入", () => {
+    // 两张 6 MB：单张未超 8 MB、合计未超 12 MB，图片内嵌预算本身可容纳；
+    // 但与 8 MB HTML + 4 MB 文本组合后 CF_HTML 仍会超过 24 MB。
+    const p = copyPreflight([
+      { kind: "image", byte_size: 6 * MB },
+      { kind: "image", byte_size: 6 * MB },
+      { kind: "html", byte_size: 8 * MB },
+      { kind: "text", byte_size: 4 * MB },
+    ]);
+    expect(p.willEmbedAllImages).toBe(true);
+    expect(p.payloadTooLarge).toBe(true);
+    expect(p.estimatedCfHtmlBytes).toBeGreaterThan(RICH_CF_HTML_BUDGET);
+    expect(p.warnings.join("；")).toContain("整份富文本预计");
+    expect(p.warnings.join("；")).toContain("系统剪贴板上限");
+    // 图片内嵌与整份载荷是两种不同限制，不能混为一谈。
+    expect(p.warnings.join("；")).not.toContain("超出部分会降级为占位符");
+  });
+
+  it("图片超 12 MB 但组合仍在 24 MB 内时只提示部分内容无法内嵌", () => {
+    const p = copyPreflight([{ kind: "image", byte_size: 13 * MB }]);
+    expect(p.willEmbedAllImages).toBe(false);
+    expect(p.payloadTooLarge).toBe(false);
+    expect(p.warnings.join("；")).toContain("超出部分会降级为占位符");
+    expect(p.warnings.join("；")).not.toContain("整份富文本预计");
+  });
+
+  it("预检结果明确以实际复制结果为最终事实源", () => {
+    const p = copyPreflight([{ kind: "image", byte_size: 1 * MB }]);
+    expect(p.warnings.join("；")).toContain("最终以实际复制结果为准");
   });
 
   it("文件条目区分文件本体与富文本名称清单", () => {

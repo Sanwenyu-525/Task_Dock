@@ -189,7 +189,10 @@ export interface CopyReport {
   /** text | html | image | files */
   mode: string;
   bytes: number;
+  /** 仅真失败/格式降级/内容缺失/统计失败。 */
   warnings: string[];
+  /** 兼容性提醒、操作建议、目标应用限制；不影响成功/部分成功判定。 */
+  notices?: string[];
   sequence: number;
   item_count: number;
   /**

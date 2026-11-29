@@ -431,17 +431,29 @@ export function objectHint(item: {
   return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat;
 }
 
-// 与后端 resolve.rs 预算常量对齐（原始 PNG 字节，不含 Base64 膨胀）；
-// 预检只是提示，最终以命令返回的 CopyReport.image_copied/image_failed 为准。
+// 与后端 resolve.rs / manual_copy.rs 预算常量对齐（原始 PNG 字节，不含 Base64 膨胀）；
+// 预检只是提示，最终以命令返回的 CopyReport.image_copied/image_failed/outcome 为准。
 export const RICH_EMBED_BUDGET = 12 * 1024 * 1024;
 export const RICH_EMBED_SINGLE_IMAGE_BUDGET = 8 * 1024 * 1024;
 export const RICH_HTML_ITEM_LIMIT = 512 * 1024;
+/** 最终 CF_HTML（含头与包装）硬上限，对应 resolve::EMBED_MAX_CF_HTML_BYTES。 */
+export const RICH_CF_HTML_BUDGET = 24 * 1024 * 1024;
+/** 保守估算：CF_HTML 头部 + 每项标签/分隔符开销。 */
+const RICH_CF_HTML_HEADER_BYTES = 512;
+const RICH_ITEM_MARKUP_BYTES = 128;
+/** 文本/HTML 转义与标签的保守放大系数。 */
+const RICH_TEXT_ESCAPE_FACTOR = 1.2;
 
 export interface CopyPreflight {
   images: number;
   imageBytes: number;
   estimatedEmbedBytes: number;
+  /** 估算的最终 CF_HTML 字节数（含 Base64、标签、转义、头）。 */
+  estimatedCfHtmlBytes: number;
+  /** 图片内嵌预算是否可容纳全部图片（false = 部分内容无法内嵌）。 */
   willEmbedAllImages: boolean;
+  /** 最终载荷估算是否超过 CF_HTML 硬上限（true = 整个载荷可能无法写入）。 */
+  payloadTooLarge: boolean;
   files: number;
   oversizedHtml: number;
   totalBytes: number;
@@ -449,8 +461,8 @@ export interface CopyPreflight {
 }
 
 /**
- * 复制前预检：区分富文本 / 多文件两种模式，说明图片内嵌预算与降级行为。
- * 只依据已加载的分组数据，不读取图片本体。
+ * 复制前预检：区分富文本 / 多文件两种模式，说明图片内嵌预算、整份载荷上限与降级行为。
+ * 只依据已加载的分组数据，不读取图片本体；结果仅供提示，后端 CopyReport 是最终事实源。
  */
 export function copyPreflight(
   items: Array<{ kind: string; byte_size: number }>,
@@ -460,6 +472,7 @@ export function copyPreflight(
   let files = 0;
   let oversizedHtml = 0;
   let oversizedImageItems = 0;
+  let contentBytes = 0;
   let totalBytes = 0;
   for (const item of items) {
     const size = Number.isFinite(item.byte_size) ? item.byte_size : 0;
@@ -468,18 +481,31 @@ export function copyPreflight(
       images += 1;
       imageBytes += size;
       if (size > RICH_EMBED_SINGLE_IMAGE_BUDGET) oversizedImageItems += 1;
-    } else if (item.kind === "files") {
-      files += 1;
-    } else if (item.kind === "html" && size > RICH_HTML_ITEM_LIMIT) {
-      oversizedHtml += 1;
+    } else {
+      contentBytes += size;
+      if (item.kind === "files") files += 1;
+      if (item.kind === "html" && size > RICH_HTML_ITEM_LIMIT) oversizedHtml += 1;
     }
   }
   const estimatedEmbedBytes = Math.ceil((imageBytes * 4) / 3);
-  // 后端按「单张 8 MB / 整组 12 MB 原始字节」判定，这里只做同口径提示；
-  // 预检猜测不作为最终结论，最终以 CopyReport 为准。
+  // 后端按「单张 8 MB / 整组 12 MB 原始字节」判定图片内嵌；
+  // CF_HTML 硬上限还包含 base64 膨胀、文本转义、标签与头部开销。
+  const approximateImageBase64 = Math.ceil((imageBytes * 4) / 3);
+  const estimatedCfHtmlBytes = Math.ceil(
+    approximateImageBase64 +
+      contentBytes * RICH_TEXT_ESCAPE_FACTOR +
+      items.length * RICH_ITEM_MARKUP_BYTES +
+      RICH_CF_HTML_HEADER_BYTES,
+  );
   const overBudget = imageBytes > RICH_EMBED_BUDGET || oversizedImageItems > 0;
   const willEmbedAllImages = images === 0 || !overBudget;
+  const payloadTooLarge = estimatedCfHtmlBytes > RICH_CF_HTML_BUDGET;
   const warnings: string[] = [];
+  if (payloadTooLarge) {
+    warnings.push(
+      `整份富文本预计 ${formatBytes(estimatedCfHtmlBytes)}，超过 ${formatBytes(RICH_CF_HTML_BUDGET)} 系统剪贴板上限，可能无法写入；请减少图片或改用逐项粘贴/复制文件`,
+    );
+  }
   if (images > 0) {
     if (willEmbedAllImages) {
       warnings.push(
@@ -498,11 +524,16 @@ export function copyPreflight(
   if (oversizedHtml > 0) {
     warnings.push(`${oversizedHtml} 项富文本超过 512 KB，将降级为纯文本`);
   }
+  if (warnings.length > 0) {
+    warnings.push("以上为预检提示，最终以实际复制结果为准");
+  }
   return {
     images,
     imageBytes,
     estimatedEmbedBytes,
+    estimatedCfHtmlBytes,
     willEmbedAllImages,
+    payloadTooLarge,
     files,
     oversizedHtml,
     totalBytes,
