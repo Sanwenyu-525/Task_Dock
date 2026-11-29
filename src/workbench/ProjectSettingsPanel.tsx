@@ -3,6 +3,13 @@
 //!
 //! 从 ProjectWorkspacePanel 拆出：编辑/归档/删除的状态与写操作由本组件自持有，
 //! 父级只提供项目、能力声明与「保存后刷新 / 切换守卫」回调。颜色只用语义 Token。
+//!
+//! 2026-11-29 UI 治理：
+//! - 左主区按「项目信息 → 工作空间能力 → 成员与权限 → 仓库与目录 → 数据与安全
+//!   → 项目资源」分组；右辅助区只放「只读配置说明」与「项目管理」；
+//! - 只读 / 未接入配置显式标注原因，不渲染可点击的假入口；
+//! - 项目信息编辑注册 `useModuleGuard`：字段与基线不同即视为未保存，
+//!   放弃修改时恢复基线并退出编辑。
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -19,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { CollapsibleSection, Select } from "../components/ui";
+import { useModuleGuard } from "../lib/moduleGuard";
 import type { DevProject, WorkspaceKind, WorkspaceProject } from "../lib/bridge";
 import {
   workspaceProjectDelete,
@@ -195,403 +203,517 @@ export default function ProjectSettingsPanel({
     }
   }, [project, onProjectsChanged, onSelectProject, onNotice]);
 
+  /** 编辑草稿与当前项目基线是否不同：只用于模块级未保存离开保护。 */
+  const editDirty =
+    editing &&
+    (editName !== project.name ||
+      editKind !== project.kind ||
+      editRoot !== project.rootPath ||
+      editDev !== (project.devProjectId ?? "") ||
+      editNote !== project.note);
+
+  /** 用户明确放弃未保存修改：恢复基线字段并退出编辑态。 */
+  function discardEdits() {
+    setEditName(project.name);
+    setEditKind(project.kind);
+    setEditRoot(project.rootPath);
+    setEditDev(project.devProjectId ?? "");
+    setEditNote(project.note);
+    setEditing(false);
+    setConfirmDelete(false);
+  }
+
+  useModuleGuard({
+    id: `project-settings:${project.id}`,
+    label: "编辑项目信息",
+    dirty: editDirty,
+    discard: discardEdits,
+  });
+
   return (
     <div className="ws-settings" aria-busy={busy}>
-          <div className="ws-settings-col">
-          <section className="ws-card ws-settings-info">
-            <header className="ws-card-head ws-settings-info-head">
-              <div className="ws-settings-info-title">
-                <h3>项目信息</h3>
-                <span className="ws-meta">基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。</span>
-              </div>
-              {!editing && (
-                <button
-                  type="button"
-                  className="ws-btn ws-settings-edit"
-                  onClick={startEdit}
-                  disabled={archived}
-                  data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
-                >
-                  <Pencil size={12} /> 编辑
-                </button>
-              )}
-            </header>
-            {!editing ? (
-              <>
-                <div className="ws-settings-info-body">
-                  <span className="ws-settings-info-icon" aria-hidden="true"><Code2 size={22} /></span>
-                  <div className="ws-fact-list ws-settings-facts">
-                  <div className="ws-fact"><span>名称</span><strong>{project.name}</strong></div>
-                  <div className="ws-fact"><span>类型</span><strong>{profile.label}</strong></div>
-                  <div className="ws-fact">
-                    <span>状态</span>
-                    <span className="ws-settings-status" data-status={project.status}>
-                      {project.status === "archived" ? "已归档" : "进行中"}
-                    </span>
-                  </div>
-                  <div className="ws-fact">
-                    <span>工作目录</span>
-                    <span className="ws-fact-inline">
-                      {project.rootPath ? (
-                        <>
-                          <span className="ws-path ws-path-clamp" data-tip={project.rootPath}>{project.rootPath}</span>
-                          {project.rootExists && (
-                            <button
-                              type="button"
-                              className="ws-btn ws-settings-inline-btn"
-                              onClick={() => void openFolder(project.rootPath)}
-                            >
-                              <FolderOpen size={12} /> 打开目录
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <strong>未设置</strong>
-                      )}
-                    </span>
-                  </div>
-                  <div className="ws-fact"><span>关联开发项目</span><strong>{project.devProjectName ?? "未关联"}</strong></div>
-                  <div className="ws-fact ws-fact-note">
-                    <span>概要</span>
-                    {project.note ? (
-                      <p className="ws-note-text">{project.note}</p>
-                    ) : (
-                      <span className="ws-meta">未填写备注。</span>
-                    )}
-                  </div>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <input className="ws-input" value={editName} placeholder="项目名称" aria-label="项目名称" onChange={(e) => setEditName(e.target.value)} />
-                <div className="ws-gap" />
-                <Select
-                  value={editKind}
-                  options={KIND_OPTIONS}
-                  onChange={(v) => setEditKind(v as WorkspaceKind)}
-                  block
-                  ariaLabel="工作空间类型"
-                />
-                <div className="ws-gap" />
-                <div className="wb-path-picker">
-                  <div
-                    className="ws-input wb-path-value"
-                    data-empty={editRoot ? "false" : "true"}
-                    data-tip={editRoot || undefined}
-                  >
-                    {editRoot || "尚未选择目录"}
-                  </div>
-                  <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
-                    <FolderOpen size={12} /> 选择目录
-                  </button>
-                  {editRoot && (
-                    <button
-                      type="button"
-                      className="ws-btn"
-                      aria-label="清除工作目录"
-                      onClick={() => setEditRoot("")}
-                    >
-                      清除
-                    </button>
-                  )}
-                </div>
-                <div className="ws-gap" />
-                <Select
-                  value={editDev}
-                  options={devProjects.map((d) => ({
-                    value: d.id,
-                    label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
-                    hint: d.rootPath,
-                  }))}
-                  onChange={(v) => setEditDev(v)}
-                  block
-                  placeholder="不关联开发项目"
-                  ariaLabel="关联开发项目"
-                />
-                <div className="ws-meta">Git 探测与开发工作台都使用这里登记的开发项目根目录。</div>
-                <div className="ws-gap" />
-                <textarea
-                  className="ws-textarea"
-                  placeholder="备注"
-                  aria-label="项目备注"
-                  value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
-                />
-                <div className="ws-form-actions">
-                  <button type="button" className="ws-btn ws-btn-primary" disabled={busy} onClick={() => void saveEdit()}>
-                    <CheckCircle2 size={12} /> 保存
-                  </button>
-                  <button type="button" className="ws-btn" onClick={() => setEditing(false)}>取消</button>
-                  {devProjects.length === 0 && (
-                    <button type="button" className="ws-btn" onClick={() => void onRefreshDevProjects()}>
-                      <RefreshCw size={12} /> 刷新开发项目
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-
-          <section className="ws-card ws-settings-cap" aria-label="能力与实现说明">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>能力与范围（{profile.label}）</h3>
-                <span className="ws-meta">本项目启用的工作空间能力；状态来自声明式能力清单，入口按状态闸门渲染。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">声明式</span>
-            </header>
-            <div className="ws-settings-cap-grid">
-              {profile.capabilities.map((id) => {
-                const cap = WORKSPACE_CAPABILITIES[id];
-                return (
-                  <span
-                    className="ws-settings-cap-chip"
-                    key={id}
-                    data-state={cap.state}
-                    data-tip={`${cap.summary}（${CAPABILITY_STATE_LABEL[cap.state]}）`}
-                  >
-                    <CheckCircle2 size={13} aria-hidden="true" />
-                    {cap.label}
-                  </span>
-                );
-              })}
-              <span className="ws-settings-cap-chip" data-state="dashed" data-tip="自定义能力尚未接入">
-                <Plus size={13} aria-hidden="true" /> 自定义能力（0）
+      <div className="ws-settings-main">
+        <section className="ws-card ws-settings-info">
+          <header className="ws-card-head ws-settings-info-head">
+            <div className="ws-settings-info-title">
+              <h3>项目信息</h3>
+              <span className="ws-meta">
+                基础信息与关联设置；修改后用于任务、资源与{SETTINGS_COOP_PROCESS[profile.kind]}的协同。
               </span>
             </div>
-            <div className="ws-meta ws-settings-cap-foot">
-              可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中 {capabilityStats.planned} · 未接入 {capabilityStats.unavailable}
-              ；完整能力与配置入口在「能力中心」。
-            </div>
-            <CollapsibleSection
-              className="ws-cap-section ws-settings-cap-details"
-              title="完整能力清单"
-              description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
-              badge={
-                capabilityStats.needsAttention > 0 ? (
-                  <span className="ws-badge ws-badge-limited">{capabilityStats.needsAttention} 项需关注</span>
-                ) : (
-                  <span className="ws-badge ws-badge-available">全部可用</span>
-                )
-              }
-              defaultExpanded={false}
-            >
-              <div className="ws-cap-list">
-                {profile.capabilities.map((id) => {
-                  const cap = WORKSPACE_CAPABILITIES[id];
-                  return (
-                    <div className="ws-cap" key={id}>
-                      <div className="ws-cap-head">
-                        <strong>{cap.label}</strong>
-                        <span className={`ws-badge ws-badge-${cap.state}`}>{CAPABILITY_STATE_LABEL[cap.state]}</span>
-                      </div>
-                      <div className="ws-meta">{cap.summary}</div>
-                      <div className="ws-meta">实现：{cap.provider}</div>
-                      {cap.condition && <div className="ws-meta">条件：{cap.condition}</div>}
-                      {cap.fallback && cap.state !== "available" && (
-                        <div className="ws-meta" data-tone="warn">降级：{cap.fallback}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </CollapsibleSection>
-          </section>
-
-          {/* 成员与权限：本机单用户是事实，角色/权限矩阵未接入，不摆演示成员。 */}
-          <section className="ws-card ws-settings-members" aria-label="成员与权限">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>成员与权限</h3>
-                <span className="ws-meta">本机单用户项目；成员邀请与角色权限依赖账号体系。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">单用户</span>
-            </header>
-            <div className="ws-settings-member-table" role="table" aria-label="项目成员与权限">
-              <div className="ws-settings-member-head" role="row" aria-hidden="true">
-                <span>成员</span>
-                <span>角色</span>
-                <span>主要职责</span>
-                <span>权限范围</span>
-              </div>
-              <div className="ws-settings-member-row" role="row">
-                <span className="ws-settings-member-name">
-                  <span className="ws-settings-member-avatar" aria-hidden="true">我</span>
-                  <strong>我（项目负责人）</strong>
-                </span>
-                <span><span className="ws-badge ws-badge-available">负责人</span></span>
-                <span className="ws-meta">项目规划、事项拆分、验收结论</span>
-                <span className="ws-meta">管理 / 编辑</span>
-              </div>
-              <div className="ws-settings-member-row" data-muted="true" role="row">
-                <span className="ws-settings-member-name">
-                  <span className="ws-settings-member-avatar" aria-hidden="true">—</span>
-                  <strong>其他成员</strong>
-                </span>
-                <span><span className="ws-badge ws-badge-soft">未接入</span></span>
-                <span className="ws-meta">没有账号体系与成员接口，多角色分工不在本页伪造。</span>
-                <span className="ws-meta">未接入</span>
-              </div>
-            </div>
-          </section>
-          </div>
-
-          <div className="ws-settings-col">
-          {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
-          <section className="ws-card ws-settings-repos" aria-label="仓库与目录配置">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>仓库与目录配置</h3>
-                <span className="ws-meta">Git 探测、构建台账与开发工作台都使用这里的根目录。</span>
-              </div>
-              <div className="ws-settings-repo-actions">
-                <button type="button" className="ws-btn" disabled data-tip="添加仓库需要 dev_project 写接口，本轮未接入">
-                  添加仓库
-                </button>
-                <button type="button" className="ws-btn" disabled data-tip="Worktree 清单需要新的只读接口，本轮未接入">
-                  管理 Worktree
-                </button>
-              </div>
-            </header>
-            {devProjects.length === 0 ? (
-              <div className="ws-meta">还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。</div>
-            ) : (
-              <div className="ws-settings-repo-list">
-                {devProjects.map((repo) => (
-                  <div className="ws-settings-repo-row" key={repo.id}>
-                    <span className="ws-settings-repo-icon" aria-hidden="true">{repo.name.slice(0, 1).toUpperCase()}</span>
-                    <div className="ws-settings-repo-copy">
-                      <strong>
-                        {repo.name}
-                        {repo.id === project.devProjectId ? <span className="ws-meta">（已关联）</span> : null}
-                      </strong>
-                      <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>{repo.rootPath}</span>
-                    </div>
-                    <span className="ws-settings-repo-branch" data-tip="分支与领先/落后需要新的只读接口，本轮未接入">
-                      <GitBranch size={12} aria-hidden="true" /> 分支未读取
-                    </span>
-                    <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
-                      {repo.exists ? "已连接" : "目录失效"}
-                    </span>
-                    <button
-                      type="button"
-                      className="ws-btn ws-settings-inline-btn"
-                      disabled={!repo.exists}
-                      onClick={() => void openFolder(repo.rootPath)}
-                    >
-                      <FolderOpen size={12} /> 打开目录
-                    </button>
-                  </div>
-                ))}
-              </div>
+            {!editing && (
+              <button
+                type="button"
+                className="ws-btn ws-settings-edit"
+                onClick={startEdit}
+                disabled={archived}
+                data-tip={archived ? "项目已归档，恢复后可编辑项目信息" : undefined}
+              >
+                <Pencil size={12} /> 编辑
+              </button>
             )}
-            <div className="ws-meta">分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。</div>
-          </section>
-
-          {/* 工作空间配置：原型五项都需要独立设置键，本轮不新增契约，只如实标归属。 */}
-          <section className="ws-card ws-settings-workspace" aria-label="工作空间配置">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>工作空间配置</h3>
-                <span className="ws-meta">这五项没有项目级设置键；由全局「设置」统一维护，本页只说明归属。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">只读</span>
-            </header>
-            <div className="ws-settings-config-list">
-              {[
-                ["自动关联 Git 分支", "按当前分支自动标记开发事项与构建记录", "未接入"],
-                ["构建产物存放目录", "台账只登记路径与校验值，不复制产物", "未接入"],
-                ["测试报告存放目录", "检查记录引用台账 task check 的结果", "未接入"],
-                ["最大构建记录保留", "保留策略与清理在全局设置里维护", "全局设置"],
-                ["任务与开发事项联动", "关联任务与开发事项是两种对象，不互相替代", "未接入"],
-              ].map(([label, desc, state]) => (
-                <div className="ws-settings-config-row" key={label}>
-                  <span className="ws-settings-config-label">{label}</span>
-                  <span className="ws-meta">{desc}</span>
-                  <span className="ws-badge ws-badge-soft">{state}</span>
+          </header>
+          {!editing ? (
+            <div className="ws-settings-info-body">
+              <span className="ws-settings-info-icon" aria-hidden="true">
+                <Code2 size={22} />
+              </span>
+              <div className="ws-fact-list ws-settings-facts">
+                <div className="ws-fact">
+                  <span>名称</span>
+                  <strong>{project.name}</strong>
                 </div>
-              ))}
+                <div className="ws-fact">
+                  <span>类型</span>
+                  <strong>{profile.label}</strong>
+                </div>
+                <div className="ws-fact">
+                  <span>状态</span>
+                  <span className="ws-settings-status" data-status={project.status}>
+                    {project.status === "archived" ? "已归档" : "进行中"}
+                  </span>
+                </div>
+                <div className="ws-fact">
+                  <span>工作目录</span>
+                  <span className="ws-fact-inline">
+                    {project.rootPath ? (
+                      <>
+                        <span className="ws-path ws-path-clamp" data-tip={project.rootPath}>
+                          {project.rootPath}
+                        </span>
+                        {project.rootExists && (
+                          <button
+                            type="button"
+                            className="ws-btn ws-settings-inline-btn"
+                            onClick={() => void openFolder(project.rootPath)}
+                          >
+                            <FolderOpen size={12} /> 打开目录
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <strong>未设置</strong>
+                    )}
+                  </span>
+                </div>
+                <div className="ws-fact">
+                  <span>关联开发项目</span>
+                  <strong>{project.devProjectName ?? "未关联"}</strong>
+                </div>
+                <div className="ws-fact ws-fact-note">
+                  <span>概要</span>
+                  {project.note ? (
+                    <p className="ws-note-text">{project.note}</p>
+                  ) : (
+                    <span className="ws-meta">未填写备注。</span>
+                  )}
+                </div>
+              </div>
             </div>
-          </section>
-
-          {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
-          <section className="ws-card ws-settings-security" aria-label="数据与安全">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>数据与安全</h3>
-                <span className="ws-meta">工作空间只读消费数据；备份、剪贴板过滤等开关在全局「设置」维护。</span>
-              </div>
-              <span className="ws-badge ws-badge-soft">本机存储</span>
-            </header>
-            <div className="ws-settings-security-list">
-              {[
-                ["项目数据", "事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。", "本机"],
-                ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
-                ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
-                ["备份与保留", "自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。", "全局设置"],
-              ].map(([label, desc, state]) => (
-                <div className="ws-settings-security-row" key={label}>
-                  <span className="ws-settings-security-label">{label}</span>
-                  <span className="ws-meta">{desc}</span>
-                  <span className="ws-badge ws-badge-soft">{state}</span>
+          ) : (
+            <div className="ws-settings-edit-form">
+              <input
+                className="ws-input"
+                value={editName}
+                placeholder="项目名称"
+                aria-label="项目名称"
+                onChange={(e) => setEditName(e.target.value)}
+              />
+              <div className="ws-gap" />
+              <Select
+                value={editKind}
+                options={KIND_OPTIONS}
+                onChange={(v) => setEditKind(v as WorkspaceKind)}
+                block
+                ariaLabel="工作空间类型"
+              />
+              <div className="ws-gap" />
+              <div className="wb-path-picker">
+                <div
+                  className="ws-input wb-path-value"
+                  data-empty={editRoot ? "false" : "true"}
+                  data-tip={editRoot || undefined}
+                >
+                  {editRoot || "尚未选择目录"}
                 </div>
-              ))}
-            </div>
-          </section>
-
-          <ProjectResourcesCard
-            projectId={project.id}
-            archived={project.status === "archived"}
-            onNotice={(message, kind) =>
-              onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
-            }
-          />
-
-          <section className="ws-card ws-settings-danger" aria-label="项目管理">
-            <header className="ws-card-head">
-              <div className="ws-settings-info-title">
-                <h3>项目管理</h3>
-                <span className="ws-meta">归档或删除项目，建议在项目完成或不再维护时使用。</span>
-              </div>
-            </header>
-            <div className="ws-settings-danger-grid">
-              <div className="ws-settings-danger-item">
-                <span className="ws-settings-danger-icon" aria-hidden="true"><FolderKanban size={17} /></span>
-                <div className="ws-settings-danger-copy">
-                  <strong>归档项目</strong>
-                  <p>将项目标记为已归档，停止日常维护，但保留全部数据，可随时恢复。</p>
-                </div>
-                <button type="button" className="ws-btn" disabled={busy} onClick={() => void archiveToggle()}>
-                  <FolderKanban size={12} />
-                  {project.status === "archived" ? "恢复为进行中" : "归档项目"}
+                <button type="button" className="ws-btn" onClick={() => void pickEditRoot()}>
+                  <FolderOpen size={12} /> 选择目录
                 </button>
-              </div>
-              <div className="ws-settings-danger-item" data-tone="danger">
-                <span className="ws-settings-danger-icon" aria-hidden="true"><Trash2 size={17} /></span>
-                <div className="ws-settings-danger-copy">
-                  <strong>删除项目</strong>
-                  <p>永久删除项目及其配置；不影响已关联资源的原始文件，但此操作不可恢复。</p>
-                </div>
-                {!confirmDelete ? (
-                  <button type="button" className="ws-btn ws-btn-danger" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={12} /> 删除项目
+                {editRoot && (
+                  <button
+                    type="button"
+                    className="ws-btn"
+                    aria-label="清除工作目录"
+                    onClick={() => setEditRoot("")}
+                  >
+                    清除
                   </button>
-                ) : (
-                  <div className="ws-confirm" role="alertdialog" aria-label="确认删除项目">
-                    <AlertCircle size={14} />
-                    <span>删除后不可恢复；项目下的事项、任务关联与各专业模块数据将一并删除。</span>
-                    <button type="button" className="ws-btn ws-btn-danger" disabled={busy} onClick={() => void deleteProject()}>
-                      确认删除
-                    </button>
-                    <button type="button" className="ws-btn" onClick={() => setConfirmDelete(false)}>取消</button>
-                  </div>
+                )}
+              </div>
+              <div className="ws-gap" />
+              <Select
+                value={editDev}
+                options={devProjects.map((d) => ({
+                  value: d.id,
+                  label: `${d.name}${d.exists ? "" : "（目录失效）"}`,
+                  hint: d.rootPath,
+                }))}
+                onChange={(v) => setEditDev(v)}
+                block
+                placeholder="不关联开发项目"
+                ariaLabel="关联开发项目"
+              />
+              <div className="ws-meta">Git 探测与开发工作台都使用这里登记的开发项目根目录。</div>
+              <div className="ws-gap" />
+              <textarea
+                className="ws-textarea"
+                placeholder="备注"
+                aria-label="项目备注"
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+              />
+              <div className="ws-form-actions">
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-primary"
+                  disabled={busy}
+                  onClick={() => void saveEdit()}
+                >
+                  <CheckCircle2 size={12} /> 保存
+                </button>
+                <button type="button" className="ws-btn" onClick={discardEdits}>
+                  取消
+                </button>
+                {devProjects.length === 0 && (
+                  <button type="button" className="ws-btn" onClick={() => void onRefreshDevProjects()}>
+                    <RefreshCw size={12} /> 刷新开发项目
+                  </button>
                 )}
               </div>
             </div>
-          </section>
-          </div>
+          )}
+        </section>
 
+        <section className="ws-card ws-settings-cap" aria-label="工作空间能力">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>工作空间能力（{profile.label}）</h3>
+              <span className="ws-meta">
+                本项目启用的工作空间能力；状态来自声明式能力清单，入口按状态闸门渲染。
+              </span>
+            </div>
+            <span className="ws-badge ws-badge-soft">声明式</span>
+          </header>
+          <div className="ws-settings-cap-grid">
+            {profile.capabilities.map((id) => {
+              const cap = WORKSPACE_CAPABILITIES[id];
+              return (
+                <span
+                  className="ws-settings-cap-chip"
+                  key={id}
+                  data-state={cap.state}
+                  data-tip={`${cap.summary}（${CAPABILITY_STATE_LABEL[cap.state]}）`}
+                >
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                  {cap.label}
+                </span>
+              );
+            })}
+            <span className="ws-settings-cap-chip" data-state="dashed" data-tip="自定义能力尚未接入">
+              <Plus size={13} aria-hidden="true" /> 自定义能力（0）
+            </span>
+          </div>
+          <div className="ws-meta ws-settings-cap-foot">
+            可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中{" "}
+            {capabilityStats.planned} · 未接入 {capabilityStats.unavailable}；完整能力与配置入口在「能力中心」。
+          </div>
+          <CollapsibleSection
+            className="ws-cap-section ws-settings-cap-details"
+            title="完整能力清单"
+            description={`共 ${capabilityStats.total} 项能力，按声明式清单逐项列出。`}
+            badge={
+              capabilityStats.needsAttention > 0 ? (
+                <span className="ws-badge ws-badge-limited">
+                  {capabilityStats.needsAttention} 项需关注
+                </span>
+              ) : (
+                <span className="ws-badge ws-badge-available">全部可用</span>
+              )
+            }
+            defaultExpanded={false}
+          >
+            <div className="ws-cap-list">
+              {profile.capabilities.map((id) => {
+                const cap = WORKSPACE_CAPABILITIES[id];
+                return (
+                  <div className="ws-cap" key={id}>
+                    <div className="ws-cap-head">
+                      <strong>{cap.label}</strong>
+                      <span className={`ws-badge ws-badge-${cap.state}`}>
+                        {CAPABILITY_STATE_LABEL[cap.state]}
+                      </span>
+                    </div>
+                    <div className="ws-meta">{cap.summary}</div>
+                    <div className="ws-meta">实现：{cap.provider}</div>
+                    {cap.condition && <div className="ws-meta">条件：{cap.condition}</div>}
+                    {cap.fallback && cap.state !== "available" && (
+                      <div className="ws-meta" data-tone="warn">
+                        降级：{cap.fallback}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </CollapsibleSection>
+        </section>
+
+        {/* 成员与权限：本机单用户是事实，角色/权限矩阵未接入，不摆演示成员。 */}
+        <section className="ws-card ws-settings-members" aria-label="成员与权限">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>成员与权限</h3>
+              <span className="ws-meta">本机单用户项目；成员邀请与角色权限依赖账号体系。</span>
+            </div>
+            <span className="ws-badge ws-badge-soft">单用户</span>
+          </header>
+          <div className="ws-settings-member-table" role="table" aria-label="项目成员与权限">
+            <div className="ws-settings-member-head" role="row" aria-hidden="true">
+              <span>成员</span>
+              <span>角色</span>
+              <span>主要职责</span>
+              <span>权限范围</span>
+            </div>
+            <div className="ws-settings-member-row" role="row">
+              <span className="ws-settings-member-name">
+                <span className="ws-settings-member-avatar" aria-hidden="true">
+                  我
+                </span>
+                <strong>我（项目负责人）</strong>
+              </span>
+              <span>
+                <span className="ws-badge ws-badge-available">负责人</span>
+              </span>
+              <span className="ws-meta">项目规划、事项拆分、验收结论</span>
+              <span className="ws-meta">管理 / 编辑</span>
+            </div>
+            <div className="ws-settings-member-row" data-muted="true" role="row">
+              <span className="ws-settings-member-name">
+                <span className="ws-settings-member-avatar" aria-hidden="true">
+                  —
+                </span>
+                <strong>其他成员</strong>
+              </span>
+              <span>
+                <span className="ws-badge ws-badge-soft">未接入</span>
+              </span>
+              <span className="ws-meta">没有账号体系与成员接口，多角色分工不在本页伪造。</span>
+              <span className="ws-meta">未接入</span>
+            </div>
+          </div>
+        </section>
+
+        {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
+        <section className="ws-card ws-settings-repos" aria-label="仓库与目录配置">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>仓库与目录配置</h3>
+              <span className="ws-meta">Git 探测、构建台账与开发工作台都使用这里的根目录。</span>
+            </div>
+            <div className="ws-settings-repo-actions">
+              <button
+                type="button"
+                className="ws-btn"
+                disabled
+                data-tip="添加仓库需要 dev_project 写接口，本轮未接入"
+              >
+                添加仓库
+              </button>
+              <button
+                type="button"
+                className="ws-btn"
+                disabled
+                data-tip="Worktree 清单需要新的只读接口，本轮未接入"
+              >
+                管理 Worktree
+              </button>
+            </div>
+          </header>
+          {devProjects.length === 0 ? (
+            <div className="ws-meta">
+              还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。
+            </div>
+          ) : (
+            <div className="ws-settings-repo-list">
+              {devProjects.map((repo) => (
+                <div className="ws-settings-repo-row" key={repo.id}>
+                  <span className="ws-settings-repo-icon" aria-hidden="true">
+                    {repo.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="ws-settings-repo-copy">
+                    <strong>
+                      {repo.name}
+                      {repo.id === project.devProjectId ? <span className="ws-meta">（已关联）</span> : null}
+                    </strong>
+                    <span className="ws-path ws-path-clamp" data-tip={repo.rootPath}>
+                      {repo.rootPath}
+                    </span>
+                  </div>
+                  <span
+                    className="ws-settings-repo-branch"
+                    data-tip="分支与领先/落后需要新的只读接口，本轮未接入"
+                  >
+                    <GitBranch size={12} aria-hidden="true" /> 分支未读取
+                  </span>
+                  <span className={`ws-badge ${repo.exists ? "ws-badge-available" : "ws-badge-limited"}`}>
+                    {repo.exists ? "已连接" : "目录失效"}
+                  </span>
+                  <button
+                    type="button"
+                    className="ws-btn ws-settings-inline-btn"
+                    disabled={!repo.exists}
+                    onClick={() => void openFolder(repo.rootPath)}
+                  >
+                    <FolderOpen size={12} /> 打开目录
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="ws-meta">
+            分支同步与 Worktree 清单需要新的只读接口；本页不猜领先/落后数字。
+          </div>
+        </section>
+
+        {/* 数据与安全：写清真实边界与归属，开关仍只在全局设置里，避免两套口径。 */}
+        <section className="ws-card ws-settings-security" aria-label="数据与安全">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>数据与安全</h3>
+              <span className="ws-meta">
+                工作空间只读消费数据；备份、剪贴板过滤等开关在全局「设置」维护。
+              </span>
+            </div>
+            <span className="ws-badge ws-badge-soft">本机存储</span>
+          </header>
+          <div className="ws-settings-security-list">
+            {[
+              ["项目数据", "事项、关联与实例布局由本机 SQLite 管理；本页不展示数据库路径。", "本机"],
+              ["Git 探测", "只读探测，超时即降级；探测快照仅存本机，不跨机同步、不作验收依据。", "只读"],
+              ["敏感信息保护", "剪贴板管线负责排除应用与敏感过滤，日志不记录正文与完整路径。", "全局设置"],
+              ["备份与保留", "自动备份、保留天数与构建记录上限在全局设置中配置，本页不提供第二套开关。", "全局设置"],
+            ].map(([label, desc, state]) => (
+              <div className="ws-settings-security-row" key={label}>
+                <span className="ws-settings-security-label">{label}</span>
+                <span className="ws-meta">{desc}</span>
+                <span className="ws-badge ws-badge-soft">{state}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <ProjectResourcesCard
+          projectId={project.id}
+          archived={project.status === "archived"}
+          onNotice={(message, kind) =>
+            onNotice(kind === "success" ? "ok" : kind === "error" ? "error" : "info", message)
+          }
+        />
+      </div>
+
+      <aside className="ws-settings-col ws-settings-aside" aria-label="辅助配置">
+        <div className="ws-settings-aside-head">
+          <span className="ws-settings-aside-label">辅助配置</span>
+          <span className="ws-meta">只读说明与项目级写操作分开呈现，避免与左主区配置混淆。</span>
+        </div>
+
+        {/* 工作空间配置：原型五项都需要独立设置键，本轮不新增契约，只如实标归属。 */}
+        <section
+          className="ws-card ws-settings-workspace"
+          aria-label="工作空间配置"
+          data-mode="readonly"
+        >
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>工作空间配置</h3>
+              <span className="ws-meta">
+                这五项没有项目级设置键；由全局「设置」统一维护，本页只说明归属。
+              </span>
+            </div>
+            <span className="ws-badge ws-badge-soft">只读</span>
+          </header>
+          <div className="ws-settings-config-list">
+            {[
+              ["自动关联 Git 分支", "按当前分支自动标记开发事项与构建记录", "未接入"],
+              ["构建产物存放目录", "台账只登记路径与校验值，不复制产物", "未接入"],
+              ["测试报告存放目录", "检查记录引用台账 task check 的结果", "未接入"],
+              ["最大构建记录保留", "保留策略与清理在全局设置里维护", "全局设置"],
+              ["任务与开发事项联动", "关联任务与开发事项是两种对象，不互相替代", "未接入"],
+            ].map(([label, desc, state]) => (
+              <div className="ws-settings-config-row" key={label}>
+                <span className="ws-settings-config-label">{label}</span>
+                <span className="ws-meta">{desc}</span>
+                <span className="ws-badge ws-badge-soft">{state}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="ws-card ws-settings-danger" aria-label="项目管理" data-mode="editable">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>项目管理</h3>
+              <span className="ws-meta">归档或删除项目，建议在项目完成或不再维护时使用。</span>
+            </div>
+            <span className="ws-badge ws-badge-soft">可写</span>
+          </header>
+          <div className="ws-settings-danger-grid">
+            <div className="ws-settings-danger-item">
+              <span className="ws-settings-danger-icon" aria-hidden="true">
+                <FolderKanban size={17} />
+              </span>
+              <div className="ws-settings-danger-copy">
+                <strong>归档项目</strong>
+                <p>将项目标记为已归档，停止日常维护，但保留全部数据，可随时恢复。</p>
+              </div>
+              <button type="button" className="ws-btn" disabled={busy} onClick={() => void archiveToggle()}>
+                <FolderKanban size={12} />
+                {project.status === "archived" ? "恢复为进行中" : "归档项目"}
+              </button>
+            </div>
+            <div className="ws-settings-danger-item" data-tone="danger">
+              <span className="ws-settings-danger-icon" aria-hidden="true">
+                <Trash2 size={17} />
+              </span>
+              <div className="ws-settings-danger-copy">
+                <strong>删除项目</strong>
+                <p>永久删除项目及其配置；不影响已关联资源的原始文件，但此操作不可恢复。</p>
+              </div>
+              {!confirmDelete ? (
+                <button type="button" className="ws-btn ws-btn-danger" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 size={12} /> 删除项目
+                </button>
+              ) : (
+                <div className="ws-confirm" role="alertdialog" aria-label="确认删除项目">
+                  <AlertCircle size={14} />
+                  <span>删除后不可恢复；项目下的事项、任务关联与各专业模块数据将一并删除。</span>
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-danger"
+                    disabled={busy}
+                    onClick={() => void deleteProject()}
+                  >
+                    确认删除
+                  </button>
+                  <button type="button" className="ws-btn" onClick={() => setConfirmDelete(false)}>
+                    取消
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      </aside>
     </div>
   );
 }

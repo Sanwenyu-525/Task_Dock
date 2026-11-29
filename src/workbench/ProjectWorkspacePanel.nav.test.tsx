@@ -1130,7 +1130,7 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     expect((screen.getByRole("button", { name: "恢复为进行中" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("项目设置两列内的 DOM 顺序与原型一致，CSS 不再用 order 重排", async () => {
+  it("项目设置主区/辅助区的 DOM 顺序与分组一致，CSS 不再用 order 重排", async () => {
     renderPanel({
       kind: "development",
       layout: devLayout("settings"),
@@ -1141,17 +1141,24 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const columns = Array.from(settings!.children);
     expect(columns).toHaveLength(2);
 
+    // 左主区：项目信息 → 能力 → 成员 → 仓库 → 数据与安全 → 项目资源。
+    expect(columns[0].className).toContain("ws-settings-main");
     const left = Array.from(columns[0].children);
     expect(left[0].className).toContain("ws-settings-info");
     expect(left[1].className).toContain("ws-settings-cap");
     expect(left[2].className).toContain("ws-settings-members");
+    expect(left[3].className).toContain("ws-settings-repos");
+    expect(left[4].className).toContain("ws-settings-security");
+    expect(left[5].getAttribute("data-testid")).toBe("resources-stub");
 
+    // 右辅助区：只读工作空间配置 + 可写项目管理。
+    expect(columns[1].className).toContain("ws-settings-aside");
     const right = Array.from(columns[1].children);
-    expect(right[0].className).toContain("ws-settings-repos");
+    expect(right[0].className).toContain("ws-settings-aside-head");
     expect(right[1].className).toContain("ws-settings-workspace");
-    expect(right[2].className).toContain("ws-settings-security");
-    expect(right[3].getAttribute("data-testid")).toBe("resources-stub");
-    expect(right[4].className).toContain("ws-settings-danger");
+    expect(right[1].getAttribute("data-mode")).toBe("readonly");
+    expect(right[2].className).toContain("ws-settings-danger");
+    expect(right[2].getAttribute("data-mode")).toBe("editable");
 
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);
