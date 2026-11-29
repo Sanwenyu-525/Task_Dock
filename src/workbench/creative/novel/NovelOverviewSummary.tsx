@@ -1095,7 +1095,7 @@ export function NovelOverviewSummary({
                           title={`周${day.label}：${day.chapters} 章有保存`}
                         >
                           <span
-                            style={{ height: `${Math.max(6, (day.chapters / weekly.max) * 100)}%` }}
+                            style={{ height: `${(day.chapters / weekly.max) * 100}%` }}
                             data-today={index === weekly.days.length - 1 ? "true" : "false"}
                           />
                         </span>
