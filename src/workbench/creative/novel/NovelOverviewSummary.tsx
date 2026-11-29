@@ -7,7 +7,7 @@
 //! 4. 最近改了什么（章节 / 人物 / 世界观 / 时间线的统一变更流）。
 //!
 //! 2026-11-29 UI 治理：五类统计统一走 DataCard；右栏收敛为「下一步重点 /
-//! 项目简介 / 快速操作」三块，写作节奏并入创作进度；全新项目只保留一个完整引导。
+//! 项目简介 / 快速操作」三块，写作节奏并入创作进度；全新项目主区只保留一个完整引导。
 //!
 //! 数据口径（不得为了视觉效果编造）：
 //! - 统计仍来自 `novel_overview_stats`（后端整表聚合），章节/分卷明细来自既有
@@ -735,7 +735,7 @@ export function NovelOverviewSummary({
   const rawTitle = projectName?.trim() || "未命名作品";
 
   return (
-    <div className="novel-ov" data-blank={blankProject ? "true" : undefined} aria-label="小说工作空间概览">
+    <div className="novel-ov" aria-label="小说工作空间概览">
       <div className="novel-ov-main">
         {/* ── 书籍 Hero ────────────────────────────────────────────── */}
         <section className="novel-ov-hero" aria-label="书籍概览">
@@ -1337,10 +1337,11 @@ export function NovelOverviewSummary({
         )}
       </div>
 
-      {/* ── 右栏：辅助定位，只有数据内容时才出现 ──────────────────── */}
-      {!blankProject && (
+      {/* ── 右栏：辅助定位；全新项目时只保留项目简介与快捷操作 ──────── */}
       <aside className="novel-ov-aside" aria-label="创作焦点与项目信息">
-        <section className="novel-ov-card novel-ov-focus novel-ov-focus--primary" aria-label="下一步重点">          <header className="novel-ov-card-head">
+        {!blankProject && (
+          <section className="novel-ov-card novel-ov-focus novel-ov-focus--primary" aria-label="下一步重点">
+            <header className="novel-ov-card-head">
             <h3>
               <Target size={14} aria-hidden="true" /> 下一步重点
             </h3>
@@ -1415,6 +1416,7 @@ export function NovelOverviewSummary({
             <p className="novel-ov-note">事项之外，概览还发现 {focusSuggestions.length} 条可推进的创作动作。</p>
           )}
         </section>
+        )}
 
         <section className="novel-ov-card novel-ov-about" aria-label="项目简介">
           <header className="novel-ov-card-head">
@@ -1511,7 +1513,6 @@ export function NovelOverviewSummary({
           </div>
         </section>
       </aside>
-      )}
     </div>
   );
 }

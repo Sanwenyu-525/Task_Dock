@@ -1,7 +1,7 @@
 /*! 小说工作空间概览（第五轮视觉重构，2026-11-27）。
  *
  * 结构：左主区（书籍 Hero → DataCard 指标 → 继续创作/创作进度 → 卷章结构/最近编辑）
- * + 右栏（下一步重点 / 项目简介 / 快速操作）。全新项目只渲染一个完整引导。
+ * + 右栏（下一步重点 / 项目简介 / 快速操作）。全新项目主区只渲染一个完整引导。
  *
  * 约束：
  * - 只用 Design System v1.0 语义 Token；不写第二套色板，不硬编码颜色/圆角；
@@ -16,11 +16,6 @@
   gap: var(--card-gap, var(--space-3-5));
   align-items: start;
   min-width: 0;
-}
-
-/* 全新项目只保留一条完整引导：右栏隐去，不堆叠重复的「去写 / 去建」入口。 */
-.novel-ov[data-blank="true"] {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .novel-ov-main,
