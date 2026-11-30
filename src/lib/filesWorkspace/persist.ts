@@ -105,6 +105,11 @@ export interface PersistedState {
    */
   trailGhost?: number;
   /**
+   * 行尾线压缩前的自然列宽基线（完整三列）。仅当 `trailGhost > 默认 16` 时有效；
+   * 旧数据缺失 → 回拖不恢复固定列（行为退化为只移动留白线）。
+   */
+  trailBaseWidths?: ColWidths;
+  /**
    * 右侧预览检查器（是否开启 + 宽度）。旧数据没有该字段 → 关闭 + 默认宽度，
    * 不新增设置键、不新增 SQLite 表。
    */
@@ -326,6 +331,11 @@ function normalizeState(raw: unknown): PersistedState | null {
       : ids[0];
   const previewPane = normalizePreviewPane(raw.previewPane);
   const trailGhost = normalizeTrailGhost(raw.trailGhost);
+  // 基线只在行尾留白确实大于默认值（处于压缩态）时保留；否则是过期数据。
+  const trailBaseWidths =
+    trailGhost !== undefined && trailGhost > DEFAULT_TRAIL_GHOST
+      ? normalizeColWidths(raw.trailBaseWidths)
+      : undefined;
   return {
     tree,
     panes,
@@ -335,6 +345,7 @@ function normalizeState(raw: unknown): PersistedState | null {
     stashed: normalizeStashed(raw.stashed, seenTabIds),
     colWidths: normalizeColWidths(raw.colWidths),
     ...(trailGhost !== undefined ? { trailGhost } : {}),
+    ...(trailBaseWidths ? { trailBaseWidths } : {}),
     ...(previewPane ? { previewPane } : {}),
   };
 }

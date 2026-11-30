@@ -85,6 +85,29 @@ describe("normalizePersisted", () => {
     expect(out.states["project:p1"]?.colWidths).toBeUndefined();
   });
 
+  it("trailBaseWidths 仅在留白大于默认值时保留，且透传合法列宽", () => {
+    const base = { tree: validTree(), panes: [], activePaneId: "x" };
+    const out = normalizePersisted({
+      version: FILE_WORKSPACE_VERSION,
+      states: {
+        global: {
+          ...base,
+          trailGhost: 60,
+          trailBaseWidths: { time: 150.6, size: 90, type: 70, junk: 1 },
+        },
+        "project:p1": {
+          ...base,
+          trailGhost: 16,
+          trailBaseWidths: { time: 150, size: 90, type: 70 },
+        },
+      },
+    });
+    expect(out.states.global?.trailBaseWidths).toEqual({ time: 151, size: 90, type: 70 });
+    // 留白回到默认说明压缩已结束，基线是过期数据，丢弃。
+    expect(out.states["project:p1"]?.trailGhost).toBeUndefined();
+    expect(out.states["project:p1"]?.trailBaseWidths).toBeUndefined();
+  });
+
   it("滚动锚点只保留合法视图/有限偏移；损坏字段丢弃", () => {
     const tree = validTree();
     const paneId = paneIdsOf(tree)[0];

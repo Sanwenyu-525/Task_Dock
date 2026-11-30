@@ -18,7 +18,7 @@ import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
 
 afterEach(() => {
   cleanup();
-  useFilesWorkspaceStore.setState({ colWidths: {} });
+  useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16, trailBaseWidths: null });
 });
 
 vi.mock("../../hooks/useLocale", () => ({
@@ -449,10 +449,10 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     expect(timeHandle.getAttribute("aria-label")).toBe("调整名称与修改日期列宽");
     expect(timeHandle.getAttribute("tabindex")).toBe("0");
     expect(timeHandle.getAttribute("data-tip")).toContain("双击");
-    // 第 4 条手柄骑在类型列右缘（表头「空白区起点」竖线）：只调类型列宽。
+    // 第 4 条手柄骑在「列区右边界 / 行尾空白起点」：宽栏拖它按列最小宽度从右往左级联压缩。
     const trailHandle = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
     expect(trailHandle.getAttribute("role")).toBe("separator");
-    expect(trailHandle.getAttribute("aria-label")).toBe("调整行尾留白宽度");
+    expect(trailHandle.getAttribute("aria-label")).toBe("调整行尾留白与列宽");
 
     rerender(<FileList {...baseProps} entries={many} dirPath="D:\a-handle" viewMode="grid" />);
     expect(container.querySelectorAll(".fw-col-handle").length).toBe(0);
@@ -498,6 +498,127 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     expect(useFilesWorkspaceStore.getState().trailGhost).toBe(40);
     fireEvent.doubleClick(trail);
     expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+  });
+
+  /** jsdom 无布局：把表头 clientWidth 伪装成指定宽度，让行尾线走宽栏/窄栏分支。 */
+  function withHeadWidth(container: HTMLElement, width: number): void {
+    const head = container.querySelector<HTMLElement>(".fw-list-head")!;
+    Object.defineProperty(head, "clientWidth", { configurable: true, get: () => width });
+  }
+
+  it("宽栏行尾线按列最小宽度级联：先压类型列，再压大小列；留白同步变宽", () => {
+    useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16 });
+    const { container } = renderList();
+    withHeadWidth(container, 900);
+    const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    const body = container.querySelector<HTMLElement>(".fw-body")!;
+
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(24);
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 48 });
+    expect(body.style.getPropertyValue("--fw-col-type")).toBe("48px");
+    expect(body.style.getPropertyValue("--fw-trail-ghost")).toBe("24px");
+    expect(body.style.getPropertyValue("--fw-col-size")).toBe("");
+
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 40 });
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    // 类型列已到最小宽度 40：位移改由大小列承担（76→68），不再继续压类型。
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 40, size: 68 });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(40);
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toEqual({
+      time: 118,
+      size: 76,
+      type: 56,
+    });
+    expect(body.style.getPropertyValue("--fw-col-size")).toBe("68px");
+    expect(body.style.getPropertyValue("--fw-trail-ghost")).toBe("40px");
+
+    // 回拖按基线恢复（不是把类型列涨到 MAX）：先还类型，再还大小。
+    fireEvent.keyDown(trail, { key: "ArrowRight" });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 48, size: 68 });
+    fireEvent.keyDown(trail, { key: "ArrowRight" });
+    // 类型列回到默认 56 后不再保留键（只存定制列）。
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ size: 68 });
+    fireEvent.keyDown(trail, { key: "ArrowRight" });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({});
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
+  });
+
+  it("行尾线双击：恢复留白并回滚它压缩过的列宽（其他手柄的自定义列宽不动）", () => {
+    useFilesWorkspaceStore.setState({ colWidths: { time: 150 }, trailGhost: 16 });
+    const { container } = renderList();
+    withHeadWidth(container, 900);
+    const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    // 自定义 time=150 作为基线：压缩类型/大小后双击，三列都回到各自压缩前宽度。
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({
+      time: 150,
+      type: 40,
+      size: 68,
+    });
+    fireEvent.doubleClick(trail);
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ time: 150 });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
+  });
+
+  it("宽栏指针拖拽：预览同步级联结果，松手一次性提交留白与列宽", async () => {
+    useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16 });
+    const { container } = renderList();
+    withHeadWidth(container, 900);
+    const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    const body = container.querySelector<HTMLElement>(".fw-body")!;
+
+    fireEvent.pointerDown(trail, { button: 0, pointerId: 9, clientX: 600 });
+    await act(async () => {
+      fireEvent.pointerMove(trail, { pointerId: 9, clientX: 560 });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    // 拖 40px：类型 56→40（16）、大小 76→52（24）；预览只走内联变量，尚未写 store。
+    expect(body.style.getPropertyValue("--fw-col-type")).toBe("40px");
+    expect(body.style.getPropertyValue("--fw-col-size")).toBe("52px");
+    expect(body.style.getPropertyValue("--fw-trail-ghost")).toBe("56px");
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({});
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+
+    fireEvent.pointerUp(trail, { pointerId: 9, clientX: 560 });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ type: 40, size: 52 });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(56);
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toEqual({
+      time: 118,
+      size: 76,
+      type: 56,
+    });
+
+    // 松手后再按住向右拖 40：沿用已持久化的基线恢复，不会把类型列涨到上限。
+    fireEvent.pointerDown(trail, { button: 0, pointerId: 10, clientX: 560 });
+    await act(async () => {
+      fireEvent.pointerMove(trail, { pointerId: 10, clientX: 600 });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(body.style.getPropertyValue("--fw-col-type")).toBe("56px");
+    expect(body.style.getPropertyValue("--fw-col-size")).toBe("76px");
+    expect(body.style.getPropertyValue("--fw-trail-ghost")).toBe("16px");
+    fireEvent.pointerUp(trail, { pointerId: 10, clientX: 600 });
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({});
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
+  });
+
+  it("窄栏（表头 ≤560，类型列被 CSS 隐藏）退回只调留白，不写列宽", () => {
+    useFilesWorkspaceStore.setState({ colWidths: {}, trailGhost: 16 });
+    const { container } = renderList();
+    withHeadWidth(container, 520);
+    fireEvent.keyDown(container.querySelector<HTMLElement>(".fw-col-handle--trail")!, {
+      key: "ArrowLeft",
+    });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(24);
+    expect(useFilesWorkspaceStore.getState().colWidths).toEqual({});
+    expect(useFilesWorkspaceStore.getState().trailBaseWidths).toBeNull();
   });
 });
 

@@ -7,9 +7,11 @@ import {
   MAX_COL_WIDTHS,
   MAX_TRAIL_GHOST,
   MIN_COL_WIDTHS,
+  MIN_NAME_WIDTH,
   MIN_TRAIL_GHOST,
   applyBoundaryDrag,
   applyTrailDrag,
+  applyTrailResize,
   effectiveColWidth,
   normalizeColWidths,
   trailPadFor,
@@ -60,7 +62,7 @@ describe("applyBoundaryDrag：size-type 边界", () => {
   });
 });
 
-describe("applyTrailDrag / trailPadFor：行尾留白竖线（不是列边界）", () => {
+describe("applyTrailDrag / trailPadFor：窄栏行尾留白（只调留白，不碰列宽）", () => {
   it("线随光标走：右拖 → 留白变窄、左拖 → 留白变宽", () => {
     const right = applyTrailDrag(DEFAULT_TRAIL_GHOST, 6);
     expect(right.applied).toBe(6);
@@ -82,6 +84,97 @@ describe("applyTrailDrag / trailPadFor：行尾留白竖线（不是列边界）
     expect(trailPadFor(40)).toBe(68);
     // 留白调小于默认：预留带不减（左隙变宽，按钮不越界）。
     expect(trailPadFor(MIN_TRAIL_GHOST)).toBe(44);
+  });
+});
+
+describe("applyTrailResize：行尾竖线按列最小宽度级联压缩（2026-11-30 用户口径）", () => {
+  /** 表头内容盒宽 900：名称列 = 900-55-44-118-76-56 = 551。 */
+  const HEAD = 900;
+  const NAME = HEAD - 55 - 44 - DEFAULT_COL_WIDTHS.time - DEFAULT_COL_WIDTHS.size - DEFAULT_COL_WIDTHS.type;
+  const nameOf = (widths: { time: number; size: number; type: number }, ghost: number) =>
+    HEAD - 55 - trailPadFor(ghost) - widths.time - widths.size - widths.type;
+
+  it("线向左：先压类型列，类型到下限才改压大小列；名称列不动", () => {
+    // 位移 8 < 类型可压缩量 16：只有类型 56→48，其余列与名称原样。
+    const step8 = applyTrailResize(HEAD, {}, DEFAULT_TRAIL_GHOST, -8);
+    expect(step8.applied).toBe(-8);
+    expect(step8.ghost).toBe(24);
+    expect(step8.widths).toEqual({ type: 48 });
+    expect(nameOf({ ...DEFAULT_COL_WIDTHS, type: 48 }, 24)).toBe(NAME);
+
+    // 位移 20：类型先到下限 40（吃掉 16），剩余 4 转压大小列（76→72）。
+    const step20 = applyTrailResize(HEAD, {}, DEFAULT_TRAIL_GHOST, -20);
+    expect(step20.widths).toEqual({ type: 40, size: 72 });
+    expect(step20.ghost).toBe(36);
+    expect(nameOf({ ...DEFAULT_COL_WIDTHS, type: 40, size: 72 }, 36)).toBe(NAME);
+
+    // 位移 90：类型 16 + 大小 28 + 日期 46 全部吃满，名称仍 551。
+    const step90 = applyTrailResize(HEAD, {}, DEFAULT_TRAIL_GHOST, -90);
+    expect(step90.widths).toEqual({ type: 40, size: 48, time: 72 });
+    expect(step90.ghost).toBe(106);
+    expect(nameOf({ ...step90.widths } as typeof DEFAULT_COL_WIDTHS, 106)).toBe(NAME);
+  });
+
+  it("三列都到下限后剩余位移由名称列吸收（名称保底不被压穿）", () => {
+    const full = applyTrailResize(HEAD, {}, DEFAULT_TRAIL_GHOST, -104);
+    expect(full.widths).toEqual({ type: 40, size: 48, time: 72 });
+    expect(full.ghost).toBe(MAX_TRAIL_GHOST);
+    // 名称 = 551 - 14；不低于 MIN_NAME_WIDTH。
+    expect(nameOf({ ...full.widths } as typeof DEFAULT_COL_WIDTHS, full.ghost)).toBe(NAME - 14);
+    expect(nameOf({ ...full.widths } as typeof DEFAULT_COL_WIDTHS, full.ghost)).toBeGreaterThanOrEqual(
+      MIN_NAME_WIDTH,
+    );
+  });
+
+  it("列区没有可压缩空间时线停在容量点，继续拖不再移动", () => {
+    // 名称已低于保底（headWidth 340 → 名称 81 < 96）：任何收窄都不可行。
+    const atFloor = applyTrailResize(
+      340,
+      { type: MIN_COL_WIDTHS.type, size: MIN_COL_WIDTHS.size, time: MIN_COL_WIDTHS.time },
+      DEFAULT_TRAIL_GHOST,
+      -40,
+    );
+    expect(atFloor.applied).toBe(0);
+    expect(atFloor.ghost).toBe(DEFAULT_TRAIL_GHOST);
+    expect(atFloor.widths).toEqual({});
+  });
+
+  it("线向右：按压缩前基线回涨（先类型、再大小、最后日期），不把最右列涨过原宽", () => {
+    const shrunk = { type: 40, size: 48, time: 72 };
+    const ghost = MAX_TRAIL_GHOST;
+    const base = DEFAULT_COL_WIDTHS;
+    const grown = applyTrailResize(HEAD, shrunk, ghost, 20, base);
+    // 类型列先回到它压缩前的 56（+16），剩余 4 给大小列（48→52）。
+    expect(grown.widths).toEqual({ type: 56, size: 52 });
+    expect(grown.ghost).toBe(100);
+
+    // 回拖 104（116→16）：三列都回到基线，不再继续涨到 MAX（旧实现会得到 type 144）。
+    const full = applyTrailResize(HEAD, shrunk, ghost, MAX_TRAIL_GHOST - DEFAULT_TRAIL_GHOST, base);
+    expect(full.widths).toEqual({ type: 56, size: 76, time: 118 });
+    expect(full.ghost).toBe(DEFAULT_TRAIL_GHOST);
+    expect(nameOf(full.widths as typeof DEFAULT_COL_WIDTHS, full.ghost)).toBe(NAME);
+  });
+
+  it("线向右但没有压缩基线：固定列不回涨，只让名称列吸收预留带收缩", () => {
+    const shrunk = { type: 40, size: 48, time: 72 };
+    const grown = applyTrailResize(HEAD, shrunk, MAX_TRAIL_GHOST, 104, null);
+    expect(grown.widths).toEqual({});
+    expect(grown.ghost).toBe(DEFAULT_TRAIL_GHOST);
+  });
+
+  it("4–16px 死区内线跟手但列宽不变（预留带仍为 44）", () => {
+    const inDeadZone = applyTrailResize(HEAD, {}, 10, -4);
+    expect(inDeadZone.ghost).toBe(14);
+    expect(inDeadZone.widths).toEqual({});
+    expect(inDeadZone.applied).toBe(-4);
+    const right = applyTrailResize(HEAD, {}, 10, 6);
+    expect(right.ghost).toBe(MIN_TRAIL_GHOST);
+    expect(right.widths).toEqual({});
+  });
+
+  it("非法/零宽几何：不产生位移", () => {
+    expect(applyTrailResize(0, {}, DEFAULT_TRAIL_GHOST, -40).applied).toBe(0);
+    expect(applyTrailResize(HEAD, {}, DEFAULT_TRAIL_GHOST, Number.NaN).applied).toBe(0);
   });
 });
 

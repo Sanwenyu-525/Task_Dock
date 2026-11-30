@@ -305,6 +305,11 @@ interface FilesWorkspaceState extends FilesWorkspaceData {
   colWidths: ColWidths;
   /** 行尾纯空白宽度（删除按钮右缘 → 行右缘，4-120，默认 16）。 */
   trailGhost: number;
+  /**
+   * 行尾线压缩前的自然列宽基线（完整三列；null = 未处于压缩态）。
+   * 线向右回拖时按它恢复，不会把最右列涨过压缩前的宽度；列宽被其他手柄改动时清空。
+   */
+  trailBaseWidths: ColWidths | null;
   /** 右侧预览检查器是否开启（随项目态持久化）。 */
   previewPaneOpen: boolean;
   /** 右侧预览检查器宽度（280-720，随项目态持久化）。 */
@@ -342,6 +347,8 @@ export interface FilesWorkspaceActions {
   setColWidths: (widths: ColWidths) => void;
   /** 提交行尾纯空白宽度（表头最后一条竖线拖拽结束/键盘调整时调用；内部钳制 4-120）。 */
   setTrailGhost: (width: number) => void;
+  /** 记录/清空行尾线压缩前的自然列宽基线（null = 回拖不再恢复固定列）。 */
+  setTrailBaseWidths: (widths: ColWidths | null) => void;
   /** 开关右侧预览检查器（关闭只停止渲染，不改变任何文件选择）。 */
   setPreviewPaneOpen: (open: boolean) => void;
   /** 提交预览检查器宽度（拖拽结束/键盘调整时调用；内部钳制到 280-720）。 */
@@ -810,6 +817,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     pinnedDirs: [],
     colWidths: {},
     trailGhost: DEFAULT_TRAIL_GHOST,
+    trailBaseWidths: null,
     previewPaneOpen: false,
     previewPaneWidth: PREVIEW_PANE_DEFAULT_WIDTH,
     layoutHistory: [],
@@ -879,6 +887,11 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         recentDirs: (state.recentDirs ?? []).slice(0, MAX_RECENT_DIRS),
         colWidths: state.colWidths ?? {},
         trailGhost: state.trailGhost ?? DEFAULT_TRAIL_GHOST,
+        // 基线只在留白大于默认值（确实处于压缩态）时有效；旧数据缺失时为 null。
+        trailBaseWidths:
+          (state.trailGhost ?? DEFAULT_TRAIL_GHOST) > DEFAULT_TRAIL_GHOST
+            ? state.trailBaseWidths ?? null
+            : null,
         previewPaneOpen: state.previewPane?.open ?? false,
         previewPaneWidth: state.previewPane?.width ?? PREVIEW_PANE_DEFAULT_WIDTH,
         recentTemplates: restoredRecentTemplates,
@@ -952,12 +965,18 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     setStateKey: (stateKey) => set({ stateKey }),
 
     setColWidths: (widths) => {
-      set({ colWidths: widths });
+      // 其他手柄改动列宽后，行尾线的压缩基线失效；行尾提交会在这之后再写入新基线。
+      set({ colWidths: widths, trailBaseWidths: null });
       schedulePersist(get);
     },
 
     setTrailGhost: (width) => {
       set({ trailGhost: width });
+      schedulePersist(get);
+    },
+
+    setTrailBaseWidths: (widths) => {
+      set({ trailBaseWidths: widths });
       schedulePersist(get);
     },
 
@@ -998,6 +1017,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
           // 空列宽不写键：与 normalizeState 的「全默认回 undefined」保持同一形态，往返稳定。
           ...(Object.keys(s.colWidths).length > 0 ? { colWidths: { ...s.colWidths } } : {}),
           ...(s.trailGhost !== DEFAULT_TRAIL_GHOST ? { trailGhost: s.trailGhost } : {}),
+          ...(s.trailBaseWidths ? { trailBaseWidths: { ...s.trailBaseWidths } } : {}),
           previewPane: { open: s.previewPaneOpen, width: s.previewPaneWidth },
           stashed: s.stashed.map(toPersistedTab),
         },

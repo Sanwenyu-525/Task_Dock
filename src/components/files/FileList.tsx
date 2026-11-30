@@ -22,10 +22,14 @@ import type { FsEntry } from "../../lib/bridge";
 import {
   applyBoundaryDrag,
   applyTrailDrag,
+  applyTrailResize,
+  DEFAULT_COL_WIDTHS,
   DEFAULT_TRAIL_GHOST,
+  effectiveColWidth,
   trailPadFor,
   type ColWidths,
   type ListBoundary,
+  type TrailResizeResult,
 } from "../../lib/filesWorkspace/columnWidths";
 import { fileVisual, formatModified, formatSize, toneVar } from "../../lib/filesWorkspace/fileMeta";
 import { basename, joinPath } from "../../lib/filesWorkspace/pathUtils";
@@ -49,8 +53,54 @@ const LIST_ROW_H = 26;
 const LIST_HEAD_H = 26;
 /** 表头可拖拽的列边界（分隔线随光标移动，两侧列互补增减，其余列不动）。 */
 const RESIZABLE_BOUNDARIES: readonly ListBoundary[] = ["name-time", "time-size", "size-type"];
-/** 可拖拽目标：列边界，或行尾留白那条竖线（拖它改纯空白宽度，不是列宽）。 */
+/** 可拖拽目标：列边界，或行尾留白那条竖线（它同时是列区右边界，拖它按列最小宽度级联压缩）。 */
 type ResizeTarget = ListBoundary | "trail";
+/**
+ * 行尾竖线做列宽级联的窄栏阈值：与 files.css `@container (max-width: 560px)` 同源
+ * （该断点隐藏类型列；表头宽度 = 容器内容宽）。窄于它时退回只调留白，避免压缩不可见列。
+ */
+const TRAIL_CASCADE_MIN_WIDTH = 560;
+
+/**
+ * 行尾竖线拖拽的唯一入口：宽栏走列宽级联（`applyTrailResize`，类型→大小→日期→名称
+ * 从右往左压到各自最小宽度），窄栏（类型列被 CSS 隐藏）退回只调留白（`applyTrailDrag`）。
+ * `base` 是压缩前的自然列宽（宽栏回拖时按它恢复）；窄栏不涉及列宽，忽略。
+ * 返回的 `widths` 同时用于拖拽预览与松手提交，保证两处是同一套计算。
+ */
+function resolveTrailDrag(
+  headWidth: number,
+  widths: ColWidths,
+  ghost: number,
+  delta: number,
+  base: ColWidths | null,
+): { widths: ColWidths; ghost: number; applied: number } {
+  if (headWidth > TRAIL_CASCADE_MIN_WIDTH) {
+    return applyTrailResize(headWidth, widths, ghost, delta, base);
+  }
+  const legacy = applyTrailDrag(ghost, delta);
+  return { widths: {}, ghost: legacy.ghost, applied: legacy.applied };
+}
+
+/**
+ * 行尾线压缩前的自然列宽（完整三列）：已有持久化基线优先，否则取当前有效宽度
+ * （包含默认值）。回拖时以此为上限，避免把最右列涨到 MAX 而不是它原来的宽度。
+ */
+function naturalColWidths(widths: ColWidths): ColWidths {
+  return {
+    time: effectiveColWidth(widths, "time"),
+    size: effectiveColWidth(widths, "size"),
+    type: effectiveColWidth(widths, "type"),
+  };
+}
+
+/** 只保留「改过」的列：等于 CSS 默认宽度的键删除（持久化仍遵守旧口径）。 */
+function pruneDefaultColWidths(widths: ColWidths): ColWidths {
+  const out: ColWidths = { ...widths };
+  for (const col of ["time", "size", "type"] as const) {
+    if (out[col] === DEFAULT_COL_WIDTHS[col]) delete out[col];
+  }
+  return out;
+}
 
 /** 表头列名（去「按」字）。语言包本次被其他任务占用，暂以代码内双语映射承载，待空闲后挪入 i18n。 */
 const COLUMN_LABELS: Record<"name" | "time" | "size" | "type", { zh: string; en: string }> = {
@@ -637,6 +687,8 @@ export default function FileList({
   children,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  /** 表头内容盒宽度 = 行内容盒宽度：行尾竖线级联的列区几何基准。 */
+  const headRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<GridLayout>(() => gridLayout(0, GRID_METRICS[gridSize]));
   const marqueeRef = useRef<MarqueeSession | null>(null);
   const [marqueeView, setMarqueeView] = useState<MarqueeViewportRect | null>(null);
@@ -657,6 +709,9 @@ export default function FileList({
   // ── 表头列宽拖拽（边界语义，2026-11-22 用户确认）──────────────────────
   // 手柄在列边界上：拖动只移动被抓住的那条分隔线，它左右两列互补增减
   // （总宽恒定），其余列与其他分隔线不动。名称列保持弹性自动占满，不落存储。
+  // 行尾最后一条竖线（2026-11-30 用户确认）：同时是列区右边界，向左拖按
+  // 类型→大小→日期→名称 逐列压到最小宽度，一列到底后整列左移、改压左边一列
+  // （列宽变化与留白变化等量，弹性名称列不被牵连）。
   // 列宽是全分栏共享的 store 状态；拖拽期间只更新本地预览（rAF 节流），
   // 松手才提交 store 触发防抖持久化，避免拖拽过程高频写盘。
   const colWidths = useFilesWorkspaceStore((s) => s.colWidths);
@@ -664,6 +719,8 @@ export default function FileList({
   const [colDrag, setColDrag] = useState<ColWidths | null>(null);
   /** 拖拽中的行尾纯空白宽度（松手才写 store；与列宽拖拽同一套 rAF 节流）。 */
   const [trailDrag, setTrailDrag] = useState<number | null>(null);
+  /** 本次行尾拖拽的压缩基线（按下时确定，拖动中不随 store 变化）。 */
+  const trailBaseRef = useRef<ColWidths | null>(null);
   const colResizeRef = useRef<{
     target: ResizeTarget;
     startClientX: number;
@@ -685,6 +742,11 @@ export default function FileList({
       frame: null,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    // 行尾线（宽栏）按下时锁定压缩基线：已有基线优先；否则用当前宽度作为自然宽度。
+    // 窄栏只调留白，不需要基线。
+    const store = useFilesWorkspaceStore.getState();
+    trailBaseRef.current =
+      target === "trail" ? store.trailBaseWidths ?? naturalColWidths(store.colWidths) : null;
   };
 
   const moveColResize = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -698,7 +760,15 @@ export default function FileList({
       if (!current) return;
       current.frame = null;
       if (current.target === "trail") {
-        setTrailDrag(applyTrailDrag(trailGhost, current.pending).ghost);
+        const result = resolveTrailDrag(
+          headRef.current?.clientWidth ?? 0,
+          colWidths,
+          trailGhost,
+          current.pending,
+          trailBaseRef.current,
+        );
+        setTrailDrag(result.ghost);
+        setColDrag(Object.keys(result.widths).length > 0 ? result.widths : null);
         return;
       }
       const { widths } = applyBoundaryDrag(
@@ -711,19 +781,46 @@ export default function FileList({
     });
   };
 
+  /** 行尾线提交：留白与级联列宽一起写；压缩态记录基线，回到默认留白时清空基线。 */
+  const commitTrailResize = (result: TrailResizeResult, base: ColWidths | null) => {
+    const store = useFilesWorkspaceStore.getState();
+    const widthsChanged = Object.keys(result.widths).length > 0;
+    if (result.applied === 0 && !widthsChanged) return;
+    if (widthsChanged) {
+      // 回涨到默认宽度的列不再保留键（与「colWidths 只存定制列」的持久化口径一致）。
+      const merged: ColWidths = { ...store.colWidths, ...result.widths };
+      store.setColWidths(pruneDefaultColWidths(merged));
+    }
+    if (result.ghost !== store.trailGhost) store.setTrailGhost(result.ghost);
+    if (result.ghost > DEFAULT_TRAIL_GHOST) {
+      // 只有真的级联改过列宽才记录基线；窄栏只调留白，不写列宽基线。
+      if (widthsChanged && base) store.setTrailBaseWidths(base);
+    } else if (store.trailBaseWidths) {
+      store.setTrailBaseWidths(null);
+    }
+  };
+
   const endColResize = (cancel: boolean) => () => {
     const session = colResizeRef.current;
     if (!session) return;
     colResizeRef.current = null;
+    const base = trailBaseRef.current;
+    trailBaseRef.current = null;
     if (session.frame !== null) cancelFrame(session.frame);
     setColDrag(null);
     setTrailDrag(null);
     if (cancel) return;
     if (session.target === "trail") {
-      // 原地单击（未拖动）不改留白、不写持久化。
-      const { ghost, applied } = applyTrailDrag(trailGhost, session.pending);
-      if (applied === 0) return;
-      useFilesWorkspaceStore.getState().setTrailGhost(ghost);
+      // 原地单击（未拖动）不改留白/列宽、不写持久化；捏住拖拽提交留白 + 级联列宽。
+      const store = useFilesWorkspaceStore.getState();
+      const result = resolveTrailDrag(
+        headRef.current?.clientWidth ?? 0,
+        store.colWidths,
+        store.trailGhost,
+        session.pending,
+        base,
+      );
+      commitTrailResize(result, base);
       return;
     }
     // 原地单击（未拖动）不改列宽、不写持久化。
@@ -745,9 +842,16 @@ export default function FileList({
     // 方向键跟随视觉：→=分隔线右移（左列变宽 / 行尾留白变窄），←=左移。
     const delta = event.key === "ArrowRight" ? 8 : -8;
     if (target === "trail") {
-      const { ghost, applied } = applyTrailDrag(trailGhost, delta);
-      if (applied === 0) return;
-      useFilesWorkspaceStore.getState().setTrailGhost(ghost);
+      const store = useFilesWorkspaceStore.getState();
+      const base = store.trailBaseWidths ?? naturalColWidths(store.colWidths);
+      const result = resolveTrailDrag(
+        headRef.current?.clientWidth ?? 0,
+        store.colWidths,
+        store.trailGhost,
+        delta,
+        base,
+      );
+      commitTrailResize(result, base);
       return;
     }
     const { widths, applied } = applyBoundaryDrag(
@@ -763,8 +867,13 @@ export default function FileList({
 
   const resetBoundary = (target: ResizeTarget) => {
     const store = useFilesWorkspaceStore.getState();
-    // 行尾留白：双击回默认 16px。
+    // 行尾留白：双击回默认 16px；若存在压缩基线，连压缩前的列宽一起恢复。
     if (target === "trail") {
+      if (store.trailBaseWidths) {
+        store.setColWidths(
+          pruneDefaultColWidths({ ...store.colWidths, ...store.trailBaseWidths }),
+        );
+      }
       store.setTrailGhost(DEFAULT_TRAIL_GHOST);
       return;
     }
@@ -801,10 +910,12 @@ export default function FileList({
       : `Resize ${COLUMN_LABELS[left].en} & ${COLUMN_LABELS[right].en} columns`;
     return { boundary, label, tip: zh ? "拖动调整列宽，双击恢复默认" : "Drag to resize, double-click to reset" };
   });
-  /** 行尾留白竖线：拖它改纯空白宽度（不是列宽）；与删除按钮右缘共线。 */
+  /** 行尾留白竖线：拖它改行尾纯空白；宽栏同时按列最小宽度从右往左级联压缩列宽。 */
   const trailHandleText = {
-    label: zh ? "调整行尾留白宽度" : "Resize trailing space",
-    tip: zh ? "拖动调整行尾留白，双击恢复默认" : "Drag to resize, double-click to reset",
+    label: zh ? "调整行尾留白与列宽" : "Resize trailing space and columns",
+    tip: zh
+      ? "向左拖动按列最小宽度从右往左压缩，双击恢复留白与压缩前列宽"
+      : "Drag left to shrink columns right-to-left to their minimum; double-click to restore trailing space and pre-compression widths",
   };
 
   /** 仅给用户定制/拖拽中的列注入 CSS 变量；未定制列保持 files.css 默认（含窄栏 360px 覆盖）。 */
@@ -1332,7 +1443,7 @@ export default function FileList({
       onContextMenu={onBodyContextMenu}
     >
       {viewMode === "list" && (
-        <div className="fw-list-head">
+        <div className="fw-list-head" ref={headRef}>
           {sortColumns.map(({ field, cls, label }) => {
             const active = sortField === field;
             const aria = active
