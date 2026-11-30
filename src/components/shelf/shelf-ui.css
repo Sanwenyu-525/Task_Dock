@@ -583,9 +583,12 @@
   );
 }
 
+/* 固定文件夹：奶油色大卡，列数/左右余量交给共享 .ui-adaptive-grid。
+   单卡上限 320px：四张卡在常见内容宽（≥1290px）刚好排满一行，
+   行未放满时卡片沿轨道居中、两侧留白相等，不再全部堆在左侧。 */
 .shelf-folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  --ui-card-min: 200px;
+  --ui-card-max: 320px;
   gap: var(--space-2-5);
   align-items: stretch;
 }

@@ -10,7 +10,8 @@
   min-height: 0;
   min-width: 0;
   height: 100%;
-  padding: var(--space-3-5) var(--space-4) var(--space-4);
+  /* 垂直保持 14/16px 节奏；水平走全局页面留白 Token，与其它功能页同一档。 */
+  padding: var(--space-3-5) var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5))) var(--space-4);
   overflow: hidden;
   color: var(--text-primary);
 }

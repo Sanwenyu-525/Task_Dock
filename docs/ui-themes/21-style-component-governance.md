@@ -47,6 +47,33 @@ flowchart TD
 6. 交付前：按 [响应式规范 §7](../ui-responsive-layout.md#7-验证方式) 覆盖窗口档位、断点与 DPI，
    同时检查明/暗 × 两套预设、横向溢出与长文案；960 以下按该规范作可选抽查。
 
+### 3.1 页面水平留白与自适应网格（2026-11-30）
+
+页面左右留白只有一份事实源：`--layout-page-gutter`（`styles.css` 布局 Token 段），
+`padding-inline: var(--layout-page-gutter)`；需要整块内边距时用 `.ui-page-gutter`，
+页面自身只再叠加 `padding-block`。规则：
+
+- 左右必须同值。新增或改版页面禁止 `padding-left` / `padding-right` 分开写，也禁止再定义
+  14/16/20/24 的第二套水平数字或 `clamp(..., 6vw, 64px)` 这类视口单位留白。
+- Token 用容器单位 `cqi` 做有限档位（12 → 24px）：判据是内容区真实宽度，窗口变宽但
+  内容区被侧栏/右栏压缩时不会误放大留白；不在容器查询上下文时回退视口单位。
+- 页头、页签、工具栏、分栏卡面在同一页必须共用同一条左缘基线；页面局部容器
+  只允许在自己的卡面内再设卡片内边距，不得把页面留白叠两层。
+- 剪贴板、生活页已接入本 Token。任务、文件、设置等由外壳或页内值提供的存量页面，
+  由各自专项逐步收敛，整改前不得再新增第三套页面留白。
+
+自适应卡片行在新增或改造时统一用 `.ui-adaptive-grid`，不要另写新的
+`repeat(auto-fill, minmax(…, 1fr))` 卡片网格：
+
+- `auto-fit` 折叠空轨道，行未放满时不会把余量全部落到右侧；
+- 单卡由 `--ui-card-max`（默认 `--layout-card-max`）封顶，稀疏行不会出现一张巨卡；
+- 卡片在自己的轨道内 `justify-self: center`，两侧外层留白相等；
+- 页面只覆盖 `--ui-card-min` / `--ui-card-max` / `--ui-grid-gap`，不新增断点。
+
+已存在的虚拟网格（`FileList` 的 `gridLayout()`、剪贴板列表、暂存架文件网格）保留
+各自实现，不在本轮强改；它们继续按「左右余量均分」验收，后续迁移时优先复用
+`.ui-adaptive-grid`，不要复制第二套余量分配算法。
+
 ## 4. 新增组件
 
 1. 先查 `src/components/ui/index.ts` 与 [19 §3](19-ui-component-library.md)，能扩展 Props 就不复制。

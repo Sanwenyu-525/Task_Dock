@@ -2822,7 +2822,7 @@ export default function ShelfWorkspace({ active }: { active: boolean }) {
               description="常用或需要持续关注的文件夹，固定显示，便于快速访问"
               count={folderItems.length}
             />
-            <div className="shelf-folder-grid">
+            <div className="shelf-folder-grid ui-adaptive-grid">
               {folderItems.map((item) => renderShelfCard(item, "folder-card"))}
             </div>
           </section>

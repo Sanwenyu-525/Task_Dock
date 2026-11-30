@@ -162,6 +162,12 @@
   --layout-sidebar-min: 200px;
   --layout-sidebar-max: 340px;
   --layout-page-pad: 14px;
+  /* 页面左右留白（2026-11-30）：全站唯一事实源，左右恒等，禁止拆成
+     padding-left / padding-right 两套值。用内容容器单位 cqi 做有限档位
+     （12 → 24px），窗口变宽但内容区被侧栏压缩时不会误放大留白；
+     所在元素不在容器查询上下文时，cqi 回退为视口单位，仍是同一档。
+     页面内部只写 padding-inline: var(--layout-page-gutter)。 */
+  --layout-page-gutter: clamp(12px, 1.4cqi, 24px);
   /* 列表内图片预览的最大高度：宽屏用上限，窄屏用下限。 */
   --layout-media-max-h: 240px;
   /* ── 窗口几何（DIP，2026-11-16）────────────────────────────────
@@ -16623,7 +16629,9 @@ button.shelf-tag-chip:hover {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2-5) var(--space-3-5) 2px;
+  /* 水平不再自留 14px：页头、子页签与下方分栏卡面共用外壳的页面留白基线，
+     避免同一页出现 20 / 22 / 34 三种左缘。 */
+  padding: var(--space-2-5) 0 2px;
   flex-shrink: 0;
   flex-wrap: wrap;
 }

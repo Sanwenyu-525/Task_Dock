@@ -123,18 +123,30 @@
   container-name: ui-page;
 }
 
-/* 自适应卡片网格：列数 = 可用宽度能放下几个「最小合理宽度」。 */
+/* 自适应卡片网格（2026-11-30 修订）：
+   - 列数仍由最小卡宽算出；auto-fit 把空轨道折叠，不把「没放满的余量」全留右侧；
+   - 卡片自身封顶 --ui-card-max（默认 --layout-card-max）：稀疏行不会拉成一张巨卡，
+     放不满整行时由 justify-self: center 在自己的轨道内居中，左右外层留白相等；
+   - 满行时轨道仍按 1fr 拉伸，不新增断点。 */
 .ui-adaptive-grid {
   display: grid;
   grid-template-columns: repeat(
-    auto-fill,
-    minmax(var(--ui-card-min, var(--layout-card-min, 280px)), 1fr)
+    auto-fit,
+    minmax(min(var(--ui-card-min, var(--layout-card-min, 280px)), 100%), 1fr)
   );
   gap: var(--ui-grid-gap, var(--layout-gap, var(--space-2)));
   min-width: 0;
 }
 
-/* 窄内容区（<520px）：强制单列，避免 auto-fill 在两列临界处抖动。 */
+/* 卡片宽度吃满轨道，但不超过单卡上限；超出部分在轨道内居中。 */
+.ui-adaptive-grid > * {
+  min-width: 0;
+  width: 100%;
+  max-width: var(--ui-card-max, var(--layout-card-max, 560px));
+  justify-self: center;
+}
+
+/* 窄内容区（<520px）：强制单列，避免 auto-fit 在两列临界处抖动。 */
 @container ui-page (max-width: 519px) {
   .ui-adaptive-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -155,7 +167,14 @@
   min-width: 0;
 }
 
-/* 页面内容内边距：与 WorkbenchShell 的 16/20 不同层级，统一走 Token。 */
+/* 页面左右留白：仅水平方向，左右同值。页面自己只叠加 padding-block，
+   不要再写 padding-left / padding-right 或第二套水平数字。 */
+.ui-page-gutter {
+  padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
+}
+
+/* 页面内容内边距：垂直保持 14px 阅读节奏，水平统一走上面的响应式留白。 */
 .ui-content-pad {
-  padding: var(--layout-page-pad, var(--space-3-5));
+  padding-block: var(--layout-page-pad, var(--space-3-5));
+  padding-inline: var(--layout-page-gutter, var(--layout-page-pad, var(--space-3-5)));
 }
