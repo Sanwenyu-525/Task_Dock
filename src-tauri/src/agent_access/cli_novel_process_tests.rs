@@ -1,0 +1,112 @@
+//! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
+use super::*;
+use std::process::Command;
+
+#[test]
+#[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
+fn registered_objects_through_real_cli_processes() {
+    let binary = std::env::var_os("TASKDOCK_TEST_CLI_BIN")
+        .expect("必须显式指定本轮构建的 CLI，不能误用历史安装版本");
+    let dir = std::env::temp_dir().join(format!("taskdock-novel-cli-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("isolated.db");
+    let db = Db::open(&path).unwrap();
+    db.with_conn(|conn| {
+        for id in ["cli-novel", "other-novel"] {
+            conn.execute("INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at) VALUES (?1,'小说','novel','active','2026-01-01','2026-01-01')", [id])?;
+        }
+        Ok(())
+    }).unwrap();
+    let agent = mcp_auth::create_agent(&db, "novel-process-test", "隔离 CLI 进程测试").unwrap();
+    mcp_auth::set_agent_scope(&db, &agent.info.id, "project_rw").unwrap();
+    for permission in ["projects.read", "projects.write"] {
+        crate::mcp::permissions::grant(&db, &agent.info.id, permission, "").unwrap();
+    }
+    mcp_auth::grant_project(&db, &agent.info.id, "cli-novel").unwrap();
+    let invoke = |args: Vec<String>, code: i32| -> Value {
+        let output = Command::new(&binary)
+            .arg("--json")
+            .args(args)
+            .env("TASKDOCK_DB_PATH", &path)
+            .env("TASK_DOCK_DATA_DIR", &dir)
+            .env("TASKDOCK_AGENT_TOKEN", &agent.token)
+            .env_remove("TASKDOCK_CLI_READONLY")
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).expect("stdout 必须是单个 JSON 信封")
+    };
+    for resource in ["character", "worldview"] {
+        let mut input = json!({"name":"进程创建"});
+        if resource == "worldview" {
+            input["kind"] = json!("location");
+        }
+        let save_args = |payload: Value, request: &str| {
+            vec![
+                "novel".into(),
+                resource.into(),
+                "save".into(),
+                "--project-id".into(),
+                "cli-novel".into(),
+                "--payload".into(),
+                payload.to_string(),
+                "--request-id".into(),
+                format!("{resource}-{request}"),
+            ]
+        };
+        let first = invoke(save_args(input.clone(), "create"), 0);
+        let replay = invoke(save_args(input, "create"), 0);
+        assert_eq!(
+            first["data"], replay["data"],
+            "独立进程间重复请求只创建一次"
+        );
+        let id = first["data"]["id"].as_str().unwrap();
+        let revision = first["data"]["revision"].as_i64().unwrap();
+        let read_args = |project: &str| {
+            vec![
+                "novel".into(),
+                resource.into(),
+                "get".into(),
+                "--project-id".into(),
+                project.into(),
+                format!("--{resource}-id"),
+                id.into(),
+            ]
+        };
+        assert_eq!(
+            invoke(read_args("cli-novel"), 0)["data"]["name"],
+            "进程创建"
+        );
+        let patch = json!({"id":id,"name":"进程更新","expectedRevision":revision});
+        assert_eq!(
+            invoke(save_args(patch.clone(), "update"), 0)["data"]["revision"],
+            revision + 1
+        );
+        invoke(save_args(patch, "stale"), 5);
+        assert_eq!(
+            invoke(read_args("cli-novel"), 0)["data"]["name"],
+            "进程更新"
+        );
+        invoke(read_args("other-novel"), 6);
+    }
+    mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
+    invoke(
+        vec![
+            "novel".into(),
+            "character".into(),
+            "list".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+        ],
+        6,
+    );
+    // 仅清理本测试新建的唯一目录；失败时保留数据库用于定位。
+    drop(db);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

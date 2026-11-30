@@ -29,6 +29,8 @@ vi.mock("./ipc", () => api);
 import { WorldviewPanel } from "./WorldviewPanel";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelCharacter, NovelWorldviewEntry } from "./types";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
 
 /** 可控 Promise：用于竞态用例里让旧请求在新请求之后才返回。 */
 function deferred<T = unknown>() {
@@ -196,6 +198,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("WorldviewPanel", () => {
+  it("外部提交刷新只读详情，进入编辑使用最新值并保护未保存草稿", async () => {
+    useAgentOperationsStore.setState({ recent: [] });
+    render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
+    fireEvent.click(await screen.findByText("艾尔王国"));
+    await screen.findByText("北部强权", { selector: ".novel-entity-desc" });
+    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, name: "CLI 王国", description: "新说明" }, sword]));
+    act(() => useAgentOperationsStore.setState({ recent: [{ id: "worldview-external", projectId: "p1",
+      resourceKind: "novel.worldview", status: "committed" } as AgentOperation] }));
+    await screen.findByText("新说明", { selector: ".novel-entity-desc" });
+    fireEvent.click(await screen.findByRole("button", { name: /编辑/ }));
+    expect((await screen.findByLabelText("名称") as HTMLInputElement).value).toBe("CLI 王国");
+    fireEvent.change(screen.getByLabelText("名称"), { target: { value: "我的设定草稿" } });
+    const requests = api.novelWorldviewList.mock.calls.length;
+    act(() => useAgentOperationsStore.setState({ recent: [{ id: "worldview-dirty", projectId: "p1",
+      resourceKind: "novel.worldview", status: "committed" } as AgentOperation] }));
+    expect(screen.getByDisplayValue("我的设定草稿")).toBeTruthy();
+    expect(api.novelWorldviewList.mock.calls.length).toBe(requests);
+  });
   it("统一页选中势力条目先出只读详情，点编辑才进入表单", async () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
 

@@ -117,15 +117,15 @@
 | `novel_scene_links_set` | 待接通 |
 | `novel_scene_chapter_impact` | 待接通 |
 | `novel_character_list` | 已有入口：`character list`（本轮未复验） |
-| `novel_character_get` | 新增 `character get`；CLI 分发/项目隔离及注册 Agent 权限测试通过，真实外部进程待验 |
-| `novel_character_save` | 待接通 |
+| `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
+| `novel_character_save` | `character save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
 | `novel_character_delete` | 待接通 |
 | `novel_character_relation_list` | 待接通 |
 | `novel_character_relation_save` | 待接通 |
 | `novel_character_relation_delete` | 待接通 |
 | `novel_worldview_list` | 已有入口：`worldview list`（本轮未复验） |
-| `novel_worldview_get` | 新增 `worldview get`；CLI 分发/项目隔离及注册 Agent 权限测试通过，真实外部进程待验 |
-| `novel_worldview_save` | 待接通 |
+| `novel_worldview_get` | 新增 `worldview get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
+| `novel_worldview_save` | `worldview save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
 | `novel_worldview_delete` | 待接通 |
 | `novel_entity_ref_list` | 已有入口：`ref list`（本轮未复验） |
 | `novel_entity_ref_add` | 待接通 |
@@ -146,3 +146,14 @@
 ### 当前验证记录
 
 2026-11-29：领域定向 8 项通过；注册 Agent CLI 详情读取权限定向 1 项通过（无项目授权、无 projects.read、授权成功）。均为隔离内存数据库测试，未替代真实外部 CLI 进程验收。小说操作注册现为 9 项，其中新增两项仅声明 CLI；MCP/REST 未扩展这两项。完整任务仍在进行中。
+
+### 人物/世界观写入增量（2026-11-30，原生联动待验）
+
+- 输入为 camelCase JSON，拒绝未知字段；创建人物需要 name，创建设定需要 kind/name；更新需 id 与 expectedRevision，未传字段保留原值。
+- 详情读取新增 revision，供后续更新使用。UI 保存与 Agent 保存共享同一事务内业务核心，UI 也推进版本，避免时间戳未变化时漏检冲突。
+- 注册 Agent 复用公共幂等封装、权限与 Operation 守卫；本机未注册身份沿用公共框架的本地事务语义，不能宣称支持跨进程幂等重放。
+- 自动化：小说 Rust 回归 118 项通过；注册 Agent CLI 分发专项 2 项通过，覆盖创建/局部更新、重复请求、请求内容冲突、过期版本、归档禁写与 Operation 资源归属；真实 CLI 二进制构建及独立进程专项 1 项通过：注册令牌、创建/回读/更新、跨进程重放、冲突退出码 5、跨项目及撤权后退出码 6。
+- 桌面人物/世界观面板复用 `useAgentOperationsStore` 的已提交记录合并刷新，不新增轮询；编辑或隐藏期间停订阅，恢复补读。人物仅回填干净草稿；世界观从最新详情建立编辑基线。组件与订阅回归 69 项通过，尚未替代原生桌面验收。
+- 全项目类型检查尚未通过：本轮最终执行输出为文件列表模块 4 处错误（`MAX_TRAIL_GHOST` 未使用、3 处 `type-trail` 类型不匹配），均在其他任务正在修改的文件；本次小说相关文件未报类型错误。不能据此宣称全项目门禁通过。
+- 证据日志：`tmp/acceptance/novel-cli-completion/` 下 `novel-rust-tests-20261130.log`、`novel-object-cli-tests-20261130.log`、`real-cli-process-tests-20261130.log`、`object-ui-tests-20261130.log`（本地临时证据，不提交数据库或令牌）。
+- 尚未验收：原生桌面已打开面板的数据刷新、全部其他矩阵行。不能把这些写入入口标为完整链路通过。

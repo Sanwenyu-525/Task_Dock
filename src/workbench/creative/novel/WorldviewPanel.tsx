@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -101,6 +102,7 @@ const WORLDVIEW_KINDS = Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[];
 
 /** 列表单页大小（与服务端 clamp 默认值一致；单页最大 500，这里取默认 200）。 */
 const PAGE_LIMIT = 200;
+const EXTERNAL_KINDS = ["novel.worldview"];
 
 /**
  * kind 入口语境下对用户显示的名词（地点 / 势力·组织 / 物品·道具 / 规则·能力 / 历史事件）。
@@ -414,6 +416,18 @@ export function WorldviewPanel({
 
   /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
   const worldviewDirty = editorOpen && !sameWorldviewDraft(draft, baseDraft);
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+    void loadEntries();
+    void loadCounts();
+  }, editorOpen || saving);
+
+  function startEditing() {
+    if (!detailEntry) return;
+    // CLI 刷新后详情已更新，编辑基线也必须取当前条目，不能回到最初选中时的旧草稿。
+    setDraft(entryToDraft(detailEntry));
+    setBaseDraft(entryToDraft(detailEntry));
+    setEditing(true);
+  }
 
   /**
    * 用户明确放弃未保存修改：新建直接关闭编辑态；编辑恢复基线草稿并回到只读详情。
@@ -549,7 +563,7 @@ export function WorldviewPanel({
           projectId,
           archived,
           onNotice,
-          onEdit: () => setEditing(true),
+          onEdit: startEditing,
         }
       : null;
 
@@ -570,7 +584,7 @@ export function WorldviewPanel({
               kindLabel={WORLDVIEW_KIND_LABELS[detailEntry.kind]}
               archived={archived}
               editLabel="编辑"
-              onEdit={() => setEditing(true)}
+              onEdit={startEditing}
               meta={
                 <>
                   <EntityMetaItem icon={<MapPin size={12} aria-hidden="true" />}>
@@ -698,7 +712,7 @@ export function WorldviewPanel({
               kindLabel={WORLDVIEW_KIND_LABELS[detailEntry.kind]}
               archived={archived}
               editLabel="编辑"
-              onEdit={() => setEditing(true)}
+              onEdit={startEditing}
               meta={
                 <>
                   <EntityMetaItem>

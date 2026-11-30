@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
@@ -88,6 +89,7 @@ const RELATION_OPTIONS: SelectOption<RelationType>[] = (
 
 /** 首屏与后续分页单页条数；服务端 clamp：默认 200、单页最大 500。 */
 const PAGE_LIMIT = 200;
+const EXTERNAL_KINDS = ["novel.character"];
 
 export function CharactersPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
   const [characters, setCharacters] = useState<NovelCharacter[]>([]);
@@ -125,6 +127,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   // 「加载更多」独立代次：首屏刷新/切项目时作废旧分页在途响应。
   const moreSeqRef = useRef(0);
   const detailRef = useRef<HTMLDivElement>(null);
+  const externalDetailRef = useRef({ selectedId, draft, baseDraft, creating, saving });
+  externalDetailRef.current = { selectedId, draft, baseDraft, creating, saving };
 
   // 卸载保护 effect 必须最先声明。
   useEffect(() => {
@@ -170,7 +174,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
   // 统一搜索刷新路径：关键词只从 search 派生，不接收参数，任何调用点都带当前筛选。
   // 首屏/搜索重置：offset 归零，替换已加载列表；total/truncated 以服务端响应为准。
-  const loadCurrentCharacters = useCallback(async () => {
+  const loadCurrentCharacters = useCallback(async (syncCleanDetail = false) => {
     const keyword = search.trim() || null;
     const token = ++characterListSeqRef.current;
     // 首屏刷新作废在途的分页请求，避免旧分页响应把新筛选结果覆盖；
@@ -187,6 +191,15 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
       if (!mountedRef.current || token !== characterListSeqRef.current) return;
       const rows = result.characters ?? [];
       setCharacters(rows);
+      const detail = externalDetailRef.current;
+      if (syncCleanDetail && !detail.creating && !detail.saving &&
+          sameCharacterDraft(detail.draft, detail.baseDraft)) {
+        const current = rows.find((row) => row.id === detail.selectedId);
+        if (current) {
+          setDraft(characterToDraft(current));
+          setBaseDraft(characterToDraft(current));
+        }
+      }
       setTotal(typeof result.total === "number" ? result.total : null);
       setTruncated(Boolean(result.truncated));
       setLoadError(null);
@@ -296,6 +309,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
   /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
   const characterDirty = editorOpen && !sameCharacterDraft(draft, baseDraft);
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+    void loadCurrentCharacters(true);
+  }, characterDirty || saving || creating || relationBusy);
 
   /**
    * 用户明确放弃未保存修改：新建直接关闭编辑态；编辑恢复基线草稿（已加载人物）并保留档案。

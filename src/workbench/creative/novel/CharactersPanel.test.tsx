@@ -28,6 +28,8 @@ const api = vi.hoisted(() => ({
 vi.mock("./ipc", () => api);
 
 import { CharactersPanel } from "./CharactersPanel";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 import type { NovelCharacter, NovelCharacterRelation } from "./types";
 
@@ -152,6 +154,22 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("CharactersPanel", () => {
+  it("外部提交刷新列表和干净详情，不覆盖未保存人物草稿", async () => {
+    useAgentOperationsStore.setState({ recent: [] });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    fireEvent.click(await screen.findByText("林雷"));
+    await screen.findByDisplayValue("林雷");
+    api.novelCharacterList.mockResolvedValue({ characters: [{ ...charA, name: "CLI 新名字" }, charB] });
+    act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-clean", projectId: "p1",
+      resourceKind: "novel.character", status: "committed" } as AgentOperation] }));
+    await screen.findByDisplayValue("CLI 新名字");
+    fireEvent.change(screen.getByDisplayValue("CLI 新名字"), { target: { value: "我的未保存草稿" } });
+    const requests = api.novelCharacterList.mock.calls.length;
+    act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-dirty", projectId: "p1",
+      resourceKind: "novel.character", status: "committed" } as AgentOperation] }));
+    expect(screen.getByDisplayValue("我的未保存草稿")).toBeTruthy();
+    expect(api.novelCharacterList.mock.calls.length).toBe(requests);
+  });
   it("渲染人物列表、选中人物后展示档案、关系与章节引用", async () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
 

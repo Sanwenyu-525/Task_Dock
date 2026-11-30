@@ -755,12 +755,47 @@ pub(crate) fn novel_character_get_in_project(
     conn.query_row(
         &format!("{CHARACTER_SELECT} WHERE project_id = ?1 AND id = ?2"),
         params![project_id, id], row_to_character,
-    ).map_err(AppError::from)
+    ).optional()?.ok_or_else(|| AppError::NotFound("资源不存在".into()))
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn novel_character_save_impl(
     db: &Db,
+    id: Option<String>,
+    project_id: String,
+    name: String,
+    aliases: String,
+    intro: String,
+    appearance: String,
+    background: String,
+    motivation: String,
+    faction: String,
+    status: String,
+    notes: String,
+    tags: Vec<String>,
+    sort_order: Option<i64>,
+) -> AppResult<NovelCharacter> {
+    db.with_transaction(|conn| {
+        let before = id.as_deref().filter(|id| !id.trim().is_empty()).map(|id| {
+            conn.query_row(
+                "SELECT updated_at FROM novel_characters WHERE id = ?1",
+                params![id.trim()], |row| row.get::<_, String>(0),
+            ).optional()
+        }).transpose()?.flatten().unwrap_or_default();
+        let saved = novel_character_save_in_conn(
+            conn, id, project_id, name, aliases, intro, appearance, background,
+            motivation, faction, status, notes, tags, sort_order,
+        )?;
+        crate::agent_access::domains::revision::note_ui_write(
+            conn, "novel.character", &saved.id, &before, &saved.updated_at,
+        )?;
+        Ok(saved)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn novel_character_save_in_conn(
+    conn: &Connection,
     id: Option<String>,
     project_id: String,
     name: String,
@@ -793,7 +828,7 @@ pub fn novel_character_save_impl(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let saved_id = db.with_transaction(|conn| {
+    let saved_id = (|| {
         ensure_novel_project(conn, &project_id, true)?;
         let now = now_iso();
         match id {
@@ -851,18 +886,15 @@ pub fn novel_character_save_impl(
                 Ok::<String, AppError>(id)
             }
         }
-    })?;
+    })()?;
 
-    db.with_read(|conn| {
-        conn.query_row(
-            &format!("{CHARACTER_SELECT} WHERE id = ?1"),
-            params![saved_id],
-            row_to_character,
-        )
-        .map_err(AppError::from)
-    })
+    conn.query_row(
+        &format!("{CHARACTER_SELECT} WHERE id = ?1"),
+        params![saved_id],
+        row_to_character,
+    )
+    .map_err(AppError::from)
 }
-
 pub fn novel_character_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     db.with_transaction(|conn| {
         let project_id = owner_of_character(conn, id)?;
@@ -1282,11 +1314,39 @@ pub(crate) fn novel_worldview_get_in_project(
     conn.query_row(
         &format!("{WORLDVIEW_SELECT} WHERE project_id = ?1 AND id = ?2"),
         params![project_id, id], row_to_worldview,
-    ).map_err(AppError::from)
+    ).optional()?.ok_or_else(|| AppError::NotFound("资源不存在".into()))
 }
 
 pub fn novel_worldview_save_impl(
     db: &Db,
+    id: Option<String>,
+    project_id: String,
+    kind: String,
+    name: String,
+    description: String,
+    tags: Vec<String>,
+    sort_order: Option<i64>,
+) -> AppResult<NovelWorldviewEntry> {
+    db.with_transaction(|conn| {
+        let before = id.as_deref().filter(|id| !id.trim().is_empty()).map(|id| {
+            conn.query_row(
+                "SELECT updated_at FROM novel_worldview_entries WHERE id = ?1",
+                params![id.trim()], |row| row.get::<_, String>(0),
+            ).optional()
+        }).transpose()?.flatten().unwrap_or_default();
+        let saved = novel_worldview_save_in_conn(
+            conn, id, project_id, kind, name, description, tags, sort_order,
+        )?;
+        crate::agent_access::domains::revision::note_ui_write(
+            conn, "novel.worldview", &saved.id, &before, &saved.updated_at,
+        )?;
+        Ok(saved)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn novel_worldview_save_in_conn(
+    conn: &Connection,
     id: Option<String>,
     project_id: String,
     kind: String,
@@ -1307,7 +1367,7 @@ pub fn novel_worldview_save_impl(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let saved_id = db.with_transaction(|conn| {
+    let saved_id = (|| {
         ensure_novel_project(conn, &project_id, true)?;
         let now = now_iso();
         match id {
@@ -1357,18 +1417,15 @@ pub fn novel_worldview_save_impl(
                 Ok::<String, AppError>(id)
             }
         }
-    })?;
+    })()?;
 
-    db.with_read(|conn| {
-        conn.query_row(
-            &format!("{WORLDVIEW_SELECT} WHERE id = ?1"),
-            params![saved_id],
-            row_to_worldview,
-        )
-        .map_err(AppError::from)
-    })
+    conn.query_row(
+        &format!("{WORLDVIEW_SELECT} WHERE id = ?1"),
+        params![saved_id],
+        row_to_worldview,
+    )
+    .map_err(AppError::from)
 }
-
 pub fn novel_worldview_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     db.with_transaction(|conn| {
         let project_id = owner_of_worldview(conn, id)?;

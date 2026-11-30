@@ -36,24 +36,37 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
-pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<NovelCharacter> {
+mod objects;
+pub use objects::{save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
+
+pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
     read_snapshot(db, |conn| {
         let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        crate::commands::novel_workspace::novel_character_get_in_project(conn, &project, id)
-            .map_err(hide_missing_resource)
+        objects::character_value(conn, &project, id)
     })
 }
 
-pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<NovelWorldviewEntry> {
+pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
     read_snapshot(db, |conn| {
         let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        crate::commands::novel_workspace::novel_worldview_get_in_project(conn, &project, id)
-            .map_err(hide_missing_resource)
+        objects::worldview_value(conn, &project, id)
     })
 }
 
 /// 小说领域已开放给 Agent 的操作（Phase 1 第一批）。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    DomainOperationDef {
+        id: "novel.character.save", domain: DomainKind::Novel, access: OperationAccess::Write,
+        resource_kind: "novel.character", permission: Capability::ProjectsWrite,
+        interfaces: &[Interface::Cli], revision_required: true, request_id_required: true,
+        max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.worldview.save", domain: DomainKind::Novel, access: OperationAccess::Write,
+        resource_kind: "novel.worldview", permission: Capability::ProjectsWrite,
+        interfaces: &[Interface::Cli], revision_required: true, request_id_required: true,
+        max_payload_bytes: Some(256 * 1024),
+    },
     DomainOperationDef {
         id: "novel.character.get", domain: DomainKind::Novel, access: OperationAccess::Read,
         resource_kind: "novel.character", permission: Capability::ProjectsRead,

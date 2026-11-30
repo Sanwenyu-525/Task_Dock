@@ -77,8 +77,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock domain manifest --project-id ID
   taskdock domain ops
   taskdock novel chapter list|get|content|update-content --project-id ID [--chapter-id ID] [--content ... | --file path] [--expected-revision N]
-  taskdock novel character list|get --project-id ID [--character-id ID] [--query KW]
-  taskdock novel worldview list|get --project-id ID [--worldview-id ID] [--kind KIND] [--query KW]
+  taskdock novel character list|get|save --project-id ID [--character-id ID] [--query KW] [--payload JSON]
+  taskdock novel worldview list|get|save --project-id ID [--worldview-id ID] [--kind KIND] [--query KW] [--payload JSON]
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
   taskdock comic episode list|get --project-id ID [--episode-id ID]
   taskdock comic episode script --project-id ID --episode-id ID [--chunk-offset N] [--chunk-bytes N]
@@ -149,6 +149,10 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
     ("development", "summary|git-snapshot|task-evidence|task-link|build-trace|item", "开发领域：事项、Git 快照、任务与构建证据"),
 ];
+
+#[cfg(test)]
+#[path = "cli_novel_tests.rs"]
+mod novel_tests;
 
 /// 供帮助输出与诊断使用的命令描述。
 pub fn describe_cli_commands() -> Vec<String> {
@@ -308,6 +312,8 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
         ("novel", "chapter", Some("update-content")) => {
             ("novel.chapter.content.update", "novel.chapter")
         }
+        ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
+        ("novel", "worldview", Some("save")) => ("novel.worldview.save", "novel.worldview"),
         ("comic", "media", Some("update")) => ("comic.media.update", "comic.media_version"),
         ("comic", "media", Some("adopt")) => ("comic.media.adopt", "comic.media_version"),
         ("game", "build", Some("create")) => ("game.build.create", "game.build"),
@@ -331,7 +337,7 @@ fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, St
     } else if matches!(
         action,
         "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm"
-            | "development.item.save"
+            | "development.item.save" | "novel.character.save" | "novel.worldview.save"
     ) {
         flag_value(args, "--payload")
             .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())

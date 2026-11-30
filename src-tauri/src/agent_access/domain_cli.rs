@@ -379,6 +379,14 @@ fn execute_novel(
             let id = required(args, "--character-id")?;
             to_value(novel::get_character(db, principal, &project, &id)?)?
         }
+        ("character", "save") => {
+            let input = parse_payload::<novel::SaveCharacterInput>(args, "novel.character.save")?;
+            novel::save_character(db, principal, &project, input, request_id, guard)?
+        }
+        ("worldview", "save") => {
+            let input = parse_payload::<novel::SaveWorldviewInput>(args, "novel.worldview.save")?;
+            novel::save_worldview(db, principal, &project, input, request_id, guard)?
+        }
         ("worldview", "get") => {
             let id = required(args, "--worldview-id")?;
             to_value(novel::get_worldview(db, principal, &project, &id)?)?

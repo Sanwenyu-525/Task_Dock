@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { AgentOperation } from "../lib/bridge";
+import { useAgentOperationsStore } from "../store/useAgentOperationsStore";
+import { useProjectOperationRefresh } from "./useProjectOperationRefresh";
+
+const visibility = vi.hoisted(() => ({ visible: true }));
+vi.mock("./useMainUiVisible", () => ({ useFullViewVisible: () => visibility.visible }));
+const KINDS = ["novel.character"];
+function operation(id: string, patch: Partial<AgentOperation> = {}): AgentOperation {
+  return { id, projectId: "p1", resourceKind: "novel.character", status: "committed", ...patch } as AgentOperation;
+}
+function publish(...recent: AgentOperation[]) {
+  act(() => useAgentOperationsStore.setState({ recent }));
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  visibility.visible = true;
+  useAgentOperationsStore.setState({ recent: [] });
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it("只刷新目标项目的已提交操作，去重并合并批次，允许中断恢复", () => {
+  const refresh = vi.fn();
+  publish(operation("historical"));
+  renderHook(() => useProjectOperationRefresh("p1", KINDS, refresh));
+  publish(operation("historical"), operation("wrong-project", { projectId: "p2" }),
+    operation("wrong-kind", { resourceKind: "task" }), operation("pending", { status: "interrupted" }));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).not.toHaveBeenCalled();
+  publish(operation("pending"), operation("second"));
+  publish(operation("pending"), operation("second"));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("编辑和隐藏时暂停，恢复只补读一次，卸载取消尚未触发的刷新", () => {
+  const refresh = vi.fn();
+  const hook = renderHook(({ blocked }) => useProjectOperationRefresh("p1", KINDS, refresh, blocked),
+    { initialProps: { blocked: true } });
+  publish(operation("during-edit"));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).not.toHaveBeenCalled();
+  hook.rerender({ blocked: false });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  visibility.visible = false;
+  hook.rerender({ blocked: false });
+  publish(operation("while-hidden"));
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  visibility.visible = true;
+  hook.rerender({ blocked: false });
+  expect(refresh).toHaveBeenCalledTimes(2);
+  publish(operation("cancelled"));
+  hook.unmount();
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).toHaveBeenCalledTimes(2);
+});

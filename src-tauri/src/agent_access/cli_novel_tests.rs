@@ -1,0 +1,129 @@
+//! 小说 CLI 分发的注册 Agent 写入闭环，使用真实业务事务与内存数据库。
+use super::*;
+
+#[path = "cli_novel_process_tests.rs"]
+mod process_tests;
+
+fn fixture(suffix: &str) -> (Db, Principal) {
+    let db = Db::open_in_memory().unwrap();
+    db.with_conn(|conn| {
+        conn.execute("INSERT INTO workspace_projects (id,name,kind,status,created_at,updated_at) VALUES ('cli-novel','小说','novel','active','2026-01-01','2026-01-01')", [])?;
+        Ok(())
+    }).unwrap();
+    let agent =
+        crate::mcp::auth::create_agent(&db, &format!("novel-object-{suffix}"), "CLI 测试").unwrap();
+    crate::mcp::auth::set_agent_scope(&db, &agent.info.id, "project_rw").unwrap();
+    for capability in ["projects.read", "projects.write"] {
+        crate::mcp::permissions::grant(&db, &agent.info.id, capability, "").unwrap();
+    }
+    crate::mcp::auth::grant_project(&db, &agent.info.id, "cli-novel").unwrap();
+    let principal = Principal::agent(agent.info.id, agent.info.agent_id, Source::Cli);
+    (db, principal)
+}
+
+fn save(
+    db: &Db,
+    p: &Principal,
+    resource: &str,
+    payload: Value,
+    request: &str,
+) -> AppResult<Outcome> {
+    execute_with_request(
+        db,
+        p,
+        &Cli {
+            json: true,
+            limit: 50,
+            offset: 0,
+            fields: vec![],
+        },
+        vec![
+            "novel".into(),
+            resource.into(),
+            "save".into(),
+            "--project-id".into(),
+            "cli-novel".into(),
+            "--payload".into(),
+            payload.to_string(),
+        ],
+        request,
+        &store::NoGuard,
+    )
+}
+
+#[test]
+fn registered_novel_object_cli_create_patch_replay_and_operation_identity() {
+    for resource in ["character", "worldview"] {
+        let (db, p) = fixture(resource);
+        let mut input = json!({"name":"原始名称"});
+        if resource == "worldview" {
+            input["kind"] = json!("location");
+        }
+        let first = save(&db, &p, resource, input.clone(), "create-one").unwrap();
+        let replay = save(&db, &p, resource, input.clone(), "create-one").unwrap();
+        assert_eq!(first.data, replay.data);
+        let id = first.data["id"].as_str().unwrap();
+        let revision = first.data["revision"].as_i64().unwrap();
+        let updated = save(
+            &db,
+            &p,
+            resource,
+            json!({"id":id, "name":"更新名称", "expectedRevision":revision}),
+            "update-one",
+        )
+        .unwrap();
+        assert_eq!(updated.data["revision"], revision + 1);
+        assert!(save(
+            &db,
+            &p,
+            resource,
+            json!({"id":id, "name":"过期写入", "expectedRevision":revision}),
+            "stale-one"
+        )
+        .is_err());
+        input["name"] = json!("改变同一幂等请求");
+        assert!(save(&db, &p, resource, input, "create-one").is_err());
+        db.with_read(|conn| {
+            let mut stmt = conn.prepare("SELECT resource_kind,resource_id,project_id,revision FROM agent_operations WHERE status='committed' ORDER BY revision")?;
+            let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?,row.get::<_, String>(1)?,row.get::<_, String>(2)?,row.get::<_, i64>(3)?)))?
+                .collect::<Result<Vec<_>,_>>()?;
+            assert_eq!(rows.len(), 2, "重放不能创建第二条提交记录");
+            for row in rows {
+                assert_eq!(row.0, format!("novel.{resource}"));
+                assert_eq!(row.1, id);
+                assert_eq!(row.2, "cli-novel");
+                assert!(row.3 >= revision);
+            }
+            Ok(())
+        }).unwrap();
+    }
+}
+
+#[test]
+fn novel_object_cli_rejects_unknown_payload_fields_and_archive_writes() {
+    let (db, p) = fixture("denied");
+    assert!(save(
+        &db,
+        &p,
+        "character",
+        json!({"name":"角色", "unrecognized":true}),
+        "unknown"
+    )
+    .is_err());
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET status='archived' WHERE id='cli-novel'",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(save(
+        &db,
+        &p,
+        "character",
+        json!({"name":"归档项目不可写"}),
+        "archived"
+    )
+    .is_err());
+}
