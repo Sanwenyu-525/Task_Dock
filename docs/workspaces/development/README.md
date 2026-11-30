@@ -64,6 +64,8 @@
 
 ## 6. 当前验证声明
 
+> 状态口径：本节沿用历史分区标题（`implemented` / `test_executed` / `runtime_verified`），分别对应公共五维模型中的 C 实现状态与 D 验证证据；完整定义见 [DOCUMENTATION_GOVERNANCE §4](../../engineering/DOCUMENTATION_GOVERNANCE.md#4-五维状态模型)。旧值 `release_accepted` 是“正式构建验证 + 验收结论”的混列写法，不再新增：新登记应拆为 D `release_verified`（关联真实 buildId）加 E 验收结论；本文保留旧记录作为历史证据，不代表当前 Release 已验收。
+
 2026-11-26 第三轮收口状态如下。
 
 ### implemented
@@ -91,7 +93,7 @@
 
 - 100% / 150% 系统 DPI：当前设备 DPI 120（125%），保持 **NOT VERIFIED**，不得用 WebView 视口仿真替代。
 - 第三轮错误态真实运行截图：**NOT VERIFIED**。
-- `release_accepted`：未执行，本轮仍是 Dev 功能验收。
+- `release_accepted`：旧版混列值，未执行；本轮仍是 Dev 功能验收。新登记按 D `release_verified` + E 验收结论拆分，不得把本条当作当前 `release_verified` 或 `PASS`。
 
 ### 证据位置
 

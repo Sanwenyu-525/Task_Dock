@@ -1,5 +1,7 @@
 # 05｜开发路线、测试与 Agent 执行提示词
 
+> 执行授权：本文是领域路线与测试提示词，不构成永久开发授权。实际开发/测试必须绑定当前用户授权与当前任务分配单；审查与验收默认只读；已完成阶段不得自动重跑。
+
 ## 1. Phase 0：技术探针与架构冻结
 - 验证 Windows/MSVC、CI、release 的 FTS5 可用性。
 - 对比 unicode61/trigram/CJK n-gram fallback。

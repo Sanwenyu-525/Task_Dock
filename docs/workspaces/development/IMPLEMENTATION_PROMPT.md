@@ -233,4 +233,6 @@ docs/workspaces/development/
 
 严格区分 implemented、test_covered、test_executed、runtime_verified、release_accepted。
 
+> 状态迁移（2026-11-30）：`release_accepted` 是旧版“正式构建验证 + 验收结论”的混列值。公共五维模型下，正式构建验证归 D `release_verified`（需真实 `buildId`），验收结论归 E；本历史任务书保留原文，不作为当前状态依据。
+
 子 Agent 自测不能替代主 Agent 独立验收。不得把历史测试结果冒充本轮结果。

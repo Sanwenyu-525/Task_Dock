@@ -6,9 +6,9 @@
 | 文档类型 | Architecture |
 | 责任模块 | 桌面数据库 / 移动端本地数据库 |
 | 维护角色 | 架构与数据治理负责人 |
-| 最后更新 | 2026-11-26 |
-| 最后源码核对 | 2026-11-26 |
-| 核对基准 | `main@e06183d`（HEAD 已提交事实）；另核对 2026-11-26 工作区未提交 DB 修改，未提交内容不属于已集成基线 |
+| 最后更新 | 2026-11-30 |
+| 最后源码核对 | 2026-11-30 |
+| 核对基准 | `main@da6d98e`（HEAD 已提交事实）；桌面数据库工作区存在他人未提交的 v118 能力中心迁移，仅登记为在途、不属于已提交基线；备份与移动端工作区无未提交修改；已集成基线、已发布版本本轮未单独核对 |
 | 适用范围 | 桌面 `src-tauri/src/db/`、各模块 store、移动端 `apps/mobile/src/db/` |
 | 上级 | [目标架构](TARGET_ARCHITECTURE.md) |
 | 事实依据 | `src-tauri/src/db/mod.rs`、`src-tauri/src/commands/backup.rs`、`src-tauri/src/project_hub/service.rs`、`apps/mobile/src/db/schema.ts`、`apps/mobile/src/db/database.ts`；测试文件存在不等于本轮已执行 |
@@ -16,19 +16,35 @@
 
 ---
 
-## 1. 现状事实（2026-11-26 源码核对）
+## 1. 现状事实（2026-11-30 源码核对，基准 `main@da6d98e`）
 
 | 项 | 事实 |
 |---|---|
 | 主库位置 | Tauri `app_data_dir()` 下的 `task-dock.db`；应用标识 `com.taskdock.desktop`。`TASK_DOCK_DATA_DIR` 可覆盖数据目录（测试/便携模式同时隔离数据库、备份与缓存） |
 | 连接模型 | 单写连接 `Mutex<Connection>` + 3 只读连接（`READ_POOL_SIZE = 3`）；WAL、`foreign_keys=ON`、`busy_timeout=5s`；只读连接 `query_only=true` |
-| 迁移 | HEAD `main@e06183d` 的最新登记版本为 **v101**（`crate::commands::game_content::MIGRATION_101`）；2026-11-26 工作区有一笔未提交修改追加 **v102**（`crate::commands::novel_story_planning::MIGRATION_102`），尚未提交、未合入集成基线，不能当作已生效架构事实。邻近链条含 v95 小说、v96 漫剧、v97 小说概览、v98 剪贴板项目关联、v99 漫剧 Skill、v100 数据作用域、v101 游戏内容对象。混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；`BEGIN IMMEDIATE` + `execute_batch` + `user_version` + `COMMIT`，失败 `ROLLBACK` |
+| 迁移 | 已提交 HEAD `main@da6d98e`：`MIGRATIONS` 共 **115 个顶层登记条目**，最新登记版本 **v117**（组件库：本地项目组件源、扫描索引、使用/依赖边与设计 Token，内联 SQL）；编号 1–86、88、89、90–109、111–117，**缺口 v87、v110**，登记顺序中 **v89 在 v88 之前**（源码注释说明 v89 编号必须大于已落库最高版本 v88）。工作区在途修改：另有他人未提交的 **v118**（能力中心 Skill 领域模型与统一授权，`crate::capability::schema::MIGRATION_118`），登记条目 **116**；该修改尚未提交、未合入集成基线，不属于本文已提交事实。本文只登记源码现状，不在本轮修改迁移源码。混合内联 SQL 与 `crate::*::MIGRATION_N` 外部常量；`BEGIN IMMEDIATE` + `execute_batch` + `user_version` + `COMMIT`，失败 `ROLLBACK` |
 | 事务 API | `with_transaction()`（`TransactionBehavior`）、`with_read()`（`try_lock` 跳过忙连接）、`with_conn()` |
 | Repository 现状 | 各模块 store 层并存，覆盖不完整；具体类清单以当前源码为准，不在本文固化易漂移计数 |
-| 备份 | HEAD `main@e06183d` 的 `BACKUP_TABLES` 为 **168 条规则**；2026-11-26 工作区未提交修改新增 4 条小说故事企划规则（`novel_story_briefs`、`novel_outline_nodes`、`novel_plotlines`、`novel_outline_node_plotlines`）后为 **172 条**（`src-tauri/src/commands/backup.rs`，从 `BACKUP_TABLES` 数组到闭合 `];` 计数）。172 尚未提交/集成，不能当作已发布事实；两类版本均含设置、剪贴板图片、暂存文件、preferences header |
-| 移动端 | `expo-sqlite` 唯一入口在 `apps/mobile/src/db/`；`MIGRATIONS` 为 **v1–v12**，`SCHEMA_VERSION` 取最后一项；Outbox 表 + 三态补丁 + 同事务。桌面 `user_version` 与移动端 `user_version` 相互独立，不能互相推断 |
+| 备份 | `main@da6d98e` 与当前工作区的 `BACKUP_TABLES` 均为 **210 条登记规则**（`src-tauri/src/commands/backup.rs`，从 `BACKUP_TABLES` 数组到闭合 `];` 按顶层 `rule!` 计数，表名无重复）；含设置、剪贴板图片、暂存文件、preferences header 等类别。工作区无未提交备份规则修改 |
+| 移动端 | `expo-sqlite` 唯一入口在 `apps/mobile/src/db/`；`MIGRATIONS` 为 **v1–v12 共 12 个条目**，最新版本 **v12**，`SCHEMA_VERSION` 取最后一项；Outbox 表 + 三态补丁 + 同事务。桌面 `user_version` 与移动端 `user_version` 相互独立，不能互相推断 |
 
-> 本节区分两类事实：`main@e06183d` HEAD 的已提交基线，以及 2026-11-26 工作区未提交的 DB 修改。后者只证明“工作区当前代码这样写”，不证明已提交、已集成或已发布；本文件不修改任何迁移源码。备份/恢复和项目删除测试只登记为 `test_covered`，本轮未重跑，不能写成 `test_executed` 或 `PASS`。
+### 1.1 最小事实登记（供 `docs-check` 机器核对）
+
+| 事实项 | 值 | 口径 |
+|---|---|---|
+| 桌面迁移最新版本 | v117 | 已提交 HEAD `main@da6d98e` |
+| 桌面迁移注册条目 | 115 | 已提交 HEAD |
+| 桌面迁移编号缺口 | v87、v110 | 已提交 HEAD |
+| 桌面迁移登记顺序异常 | v88 | 已提交 HEAD；v89 先于 v88 登记 |
+| 桌面迁移在途最新版本 | v118 | 工作区未提交，能力中心 Skill，不属于已提交基线 |
+| 桌面迁移在途注册条目 | 116 | 工作区未提交 |
+| 移动端迁移最新版本 | v12 | HEAD 与工作区一致 |
+| 移动端迁移注册条目 | 12 | HEAD 与工作区一致 |
+| 备份表登记规则 | 210 | HEAD 与工作区一致 |
+
+> 本表是 `docs-check` 的定向事实输入：标签与值格式必须保持稳定。“已提交 HEAD”由 `git show HEAD:<path>` 读取，“工作区在途”读取当前文件；提取失败时检查器报告 `database_fact_doc_error` / `database_fact_source_error`，不会回落为 0 或猜测值。若源码迁移或备份规则变化，必须同时更新本表并重跑检查。
+
+> 本节区分四类状态：`main@da6d98e` 已提交源码（桌面 v117 / 115 条，备份 210 条，移动端 v12）、工作区在途修改（桌面 v118 / 116 条，来自其他 Agent 的能力中心迁移，未提交）、已集成基线（本轮未单独核对）、已发布版本（本轮未单独核对）。工作区状态只证明“当前代码这样写”，不证明已提交、已集成或已发布；本文件不修改任何迁移源码。备份/恢复和项目删除测试只登记为 `test_covered`，本轮未重跑，不能写成 `test_executed` 或 `PASS`。
 
 
 ## 2. 数据访问规范
@@ -72,13 +88,13 @@ Command 只做 DTO 转换与调用，SQL 归零
 
 ## 6. 备份与恢复
 
-- HEAD 备份覆盖 168 条业务表规则；工作区未提交版本为 172 条（新增 4 条小说故事企划表规则），另含设置、图片、暂存文件、preferences header；旧备份缺字段保留本机值。172 规则待提交/集成后再作为已发布基线。
+- `main@da6d98e` 备份覆盖 **210 条业务表登记规则**，另含设置、图片、暂存文件、preferences header；旧备份缺字段保留本机值。该计数对应已提交源码；工作区无未提交备份规则修改。已集成基线与已发布版本本轮未单独核对。
 - 恢复有状态机，异常退出可续跑或回滚；恢复测试用隔离库。
 - 备份表清单数据化后必须与旧备份兼容（新增表不影响旧备份恢复）。
 
 ## 7. 测试要求
 
-- 迁移回放：从 v1 到 **v101**（HEAD 已提交基线）逐版本应用，断言最终 schema 与 `user_version`；工作区 v102 需在该修改提交后另行回放，本轮不把它写成已通过。
+- 迁移回放：从 v1 到 **v117**（HEAD 已提交基线）逐版本应用，断言最终 schema 与 `user_version`；工作区 v118 需在该修改提交后另行回放，本轮不把它写成已通过。
 - Repository 契约测试：trait 的实现满足同一组行为。
 - 并发测试：多读单写、忙超时、WAL 检查点。
 - 备份恢复测试：全量/快速备份 → 恢复 → 数据一致性校验。现有 `bundle_roundtrip_restores_rows_and_integrity`、`backup_registry_covers_every_schema_table`、`novel_workspace_project_roundtrips_in_full_and_quick_backup`、`planning_tables_roundtrip_in_full_and_quick_backup` 等测试**存在**，本轮未执行。
@@ -99,13 +115,13 @@ Command 只做 DTO 转换与调用，SQL 归零
 
 ## 9. 桌面与移动端迁移边界
 
-- **桌面**：`src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 是唯一注册点，HEAD 最新 v101；2026-11-26 工作区未提交修改追加 v102（小说故事企划），待提交/集成后才是新基线。模块迁移常量在各自模块中定义，新版本只能追加到末尾。已发布迁移不原地修改。
+- **桌面**：`src-tauri/src/db/mod.rs` 的 `MIGRATIONS` 是唯一注册点，HEAD 最新 v117；2026-11-30 工作区存在他人未提交修改，追加 v118（能力中心 Skill 领域模型与统一授权），待提交/集成后才是新基线。模块迁移常量在各自模块中定义，新版本只能追加到末尾。已发布迁移不原地修改。
 - **移动端**：`apps/mobile/src/db/schema.ts` 的 `MIGRATIONS` 是独立序列，最新 v12；`SCHEMA_VERSION` 取最后一项。`apps/mobile/src/db/database.ts` 会校验序列连续性、拒绝 `user_version` 高于当前 `SCHEMA_VERSION` 的降级，并在同一事务内执行未完成迁移和写入 `PRAGMA user_version`。
-- 两端数据库文件、表结构和 `user_version` 都不共享；不能从桌面 v101（HEAD）或工作区未提交 v102 推断移动端版本，也不能把移动端迁移登记到桌面 `MIGRATIONS`。
+- 两端数据库文件、表结构和 `user_version` 都不共享；不能从桌面 v117（HEAD）或工作区未提交 v118 推断移动端版本，也不能把移动端迁移登记到桌面 `MIGRATIONS`。
 - `apps/mobile/src/db/` 是移动端唯一允许出现 SQL 的目录；桌面 UI 不直接访问数据库。
 
 ## 10. 本轮核对范围与未验证项
 
-已核对：`main@e06183d` 的 `src-tauri/src/db/mod.rs` 迁移末尾与连接参数（HEAD v101）、`src-tauri/src/commands/backup.rs` 的 `BACKUP_TABLES` 数量（HEAD 168）；另核对 2026-11-26 工作区未提交 DB 修改（v102、172 条规则，未提交）、`src-tauri/src/project_hub/service.rs` 的删除级联、`apps/mobile/src/db/schema.ts` 与 `apps/mobile/src/db/database.ts` 的版本和迁移语义、`src-tauri/tauri.conf.json` 的应用标识。
+已核对（2026-11-30）：`main@da6d98e` 的 `src-tauri/src/db/mod.rs` 迁移末尾与连接参数（HEAD v117、115 条）、`src-tauri/src/commands/backup.rs` 的 `BACKUP_TABLES` 数量（HEAD 210 条）；另核对当前工作区他人未提交 DB 修改（v118、116 条，备份规则仍 210 条，未提交、未集成）、`src-tauri/src/project_hub/service.rs` 的删除级联、`apps/mobile/src/db/schema.ts` 与 `apps/mobile/src/db/database.ts` 的版本和迁移语义、`src-tauri/tauri.conf.json` 的应用标识。
 
 未执行：Rust 迁移回放测试、备份/恢复测试、项目删除级联测试、移动端测试。未修改任何迁移源码、数据库文件或业务代码。若后续源码变化，必须重新核对本节日期、commit、最新版本和备份规则数量，不能沿用本基线。

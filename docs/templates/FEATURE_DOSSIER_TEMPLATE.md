@@ -97,7 +97,9 @@ flowchart TD
 
 | 需求 ID | 需求描述 | 优先级 | 可观察验收标准 | 责任模块 | 测试/证据 | 实现状态（C） | 验证证据（D，可叠加） | 验收结论（E） |
 |---|---|---|---|---|---|---|---|---|
-| REQ-<DOMAIN>-001 | <需求> | P0/P1/P2/P3 | <明确判定条件> | <模块> | <测试路径/证据> | planned | test_covered | NOT_ASSESSED |
+| REQ-<DOMAIN>-001 | <需求> | P0/P1/P2/P3 | <明确判定条件> | <模块> | <测试路径/证据；尚无则写未登记> | planned | 未登记 | NOT_ASSESSED |
+
+- 示例行只展示字段位置，不预填尚无证据支持的 `test_covered`、`test_executed` 或验收结论；没有登记证据时维度 D 写“未登记”，有证据后按实际类别、版本、时间和路径填写。
 
 - 实现状态（C 维，互斥单值）：planned / in_progress / partial / implemented / blocked / unavailable / not_applicable。
 - 验证证据（D 维，非互斥可叠加）：test_covered / test_executed / runtime_verified / release_verified；每类必须记录适用版本、时间、证据路径，`release_verified` 必须关联真实 buildId。
@@ -139,10 +141,10 @@ flowchart TD
 
 | 测试/验收 | 文件/命令 | 最近执行时间 | 证据类别（D） | 本轮是否执行（test_executed） | 结果/限制 | 验收结论（E） |
 |---|---|---|---|---|---|---|
-| 单元测试 | <path/command> | <date> | test_covered / test_executed | Yes/No | <PASS / FAIL / BLOCKED / NOT_RUN / ENVIRONMENT BLOCKED> | <由主 Agent 填写> |
-| 契约测试 | <path/command> | <date> | test_covered / test_executed | Yes/No | <result> | <由主 Agent 填写> |
-| 集成测试 | <path/command> | <date> | test_executed / runtime_verified | Yes/No | <result> | <由主 Agent 填写> |
-| Dev/真机/Release | <证据路径> | <date> | runtime_verified / release_verified | Yes/No | <result> | <由主 Agent 填写> |
+| 单元测试 | <path/command> | <date 或未执行> | 未登记 | No | NOT_RUN | NOT_ASSESSED |
+| 契约测试 | <path/command> | <date 或未执行> | 未登记 | No | NOT_RUN | NOT_ASSESSED |
+| 集成测试 | <path/command> | <date 或未执行> | 未登记 | No | NOT_RUN | NOT_ASSESSED |
+| Dev/真机/Release | <证据路径> | <date 或未执行> | 未登记 | No | NOT_RUN | NOT_ASSESSED |
 
 - 「本轮是否执行」对应 D 维 `test_executed`；「结果/限制」填写逐项证据结果：PASS / FAIL / BLOCKED / NOT_RUN / ENVIRONMENT BLOCKED。
 - 验收结论（E 维）由主 Agent 独立填写：PASS / CONDITIONAL_PASS / FAIL / BLOCKED / NOT_ASSESSED；子 Agent 自报不算。`release_verified` 须关联真实 buildId。

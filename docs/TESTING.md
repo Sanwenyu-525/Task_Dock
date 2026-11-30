@@ -772,6 +772,7 @@ $env:TASK_DOCK_SCALE_TEST="1"
 cargo test --release --lib \
   commands::backup::tests::full_backup_100k_events_10k_notifications_roundtrip \
   -- --nocapture            # 100k 规模备份/恢复（约 11s 测试体，构建另计；未设置开关时快速跳过）
+cd ..                                 # 回到仓库根后再跑前端构建
 npm run build                         # tsc + vite
 npm run tauri build                   # 安装包
 ```

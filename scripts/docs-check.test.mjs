@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // docs-check 自测：只使用 Node 内置 node:test 和临时目录夹具。
+// 覆盖：链接/引用链接/括号空格转义/多反引号代码、npm 名称与作用域、
+// 目录与 package 配置失败、strict 失败路径、核心入口/元数据/ADR/数据库事实/提示词标识。
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -18,13 +20,30 @@ import test from "node:test";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "docs-check.mjs");
 
+function write(root, relativePath, content) {
+  const absolute = join(root, relativePath);
+  mkdirSync(dirname(absolute), { recursive: true });
+  writeFileSync(absolute, content);
+}
+
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "taskdock-docs-check-"));
   mkdirSync(join(root, "docs", "sub"), { recursive: true });
   mkdirSync(join(root, "docs", "empty"), { recursive: true });
   writeFileSync(
     join(root, "package.json"),
-    JSON.stringify({ scripts: { test: "vitest run", cargo: "cd src-tauri && cargo" } }),
+    JSON.stringify({
+      scripts: {
+        test: "vitest run",
+        build: "tsc && vite build",
+        cargo: "cd src-tauri && cargo",
+        "test:scripts": "node --test scripts/*.test.mjs",
+        "foo.bar": "node scripts/foo.mjs",
+        "scope/pkg": "node scripts/scope.mjs",
+        "@scope/pkg": "node scripts/scoped.mjs",
+        "a_b-c:d.e/f@g": "node scripts/all.mjs",
+      },
+    }),
   );
   writeFileSync(join(root, "docs", "sub", "README.md"), "# Sub\n");
   writeFileSync(join(root, "docs", "中文.md"), "# 中文\n");
@@ -38,11 +57,100 @@ function runCli(root, extra = []) {
   });
 }
 
+function jsonCli(root, extra = []) {
+  const result = runCli(root, ["--json", ...extra]);
+  return { result, data: JSON.parse(result.stdout) };
+}
+
+function metadataBlock(overrides = {}) {
+  const fields = {
+    文档状态: "Active",
+    文档类型: "Engineering Governance",
+    责任模块: "Architecture Governance",
+    维护角色: "Architecture Governance Maintainer",
+    最后更新: "2026-11-30",
+    最后源码核对: "2026-11-30",
+    核对基准: "main@abcdef1",
+    适用范围: "Shared",
+    事实依据: "fixture source",
+    替代关系: "无",
+    ...overrides,
+  };
+  return Object.entries(fields)
+    .map(([key, value]) => `> ${key}：${value}`)
+    .join("\n");
+}
+
+const DESKTOP_SOURCE = `pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
+    (1, r#"CREATE TABLE a;"#),
+    (2, r#"CREATE TABLE b;"#),
+];
+`;
+
+const BACKUP_SOURCE = `pub const BACKUP_TABLES: &[BackupRule] = &[
+    rule!("table_a"),
+    rule!("table_b"),
+];
+`;
+
+const MOBILE_SOURCE = `export const MIGRATIONS = [
+  { version: 1, sql: MIGRATION_1 },
+  { version: 2, sql: MIGRATION_2 },
+];
+`;
+
+function databaseDoc({ headLatest = 2, headEntries = 2, worktreeLatest = 2, worktreeEntries = 2, backup = 2 } = {}) {
+  return `# 数据库架构
+
+${metadataBlock()}
+
+## 最小事实登记
+
+| 事实项 | 值 | 口径 |
+|---|---|---|
+| 桌面迁移最新版本 | v${headLatest} | HEAD |
+| 桌面迁移注册条目 | ${headEntries} | HEAD |
+| 桌面迁移编号缺口 | 无 | HEAD |
+| 桌面迁移登记顺序异常 | 无 | HEAD |
+| 桌面迁移在途最新版本 | v${worktreeLatest} | 工作区 |
+| 桌面迁移在途注册条目 | ${worktreeEntries} | 工作区 |
+| 移动端迁移最新版本 | v2 | HEAD 与工作区一致 |
+| 移动端迁移注册条目 | 2 | HEAD 与工作区一致 |
+| 备份表登记规则 | ${backup} | HEAD 与工作区一致 |
+`;
+}
+
+function addGovernanceFixture(root) {
+  write(root, "AGENTS.md", "# AGENTS\n");
+  write(root, "docs/README.md", "# Docs\n");
+  write(root, "docs/ARCHITECTURE.md", "# Architecture\n");
+  write(root, "docs/DEVELOPMENT.md", "# Development\n");
+  write(root, "docs/ACCEPTANCE_ROUTING.md", "# Acceptance\n");
+  write(root, "docs/INTEGRATION_BUILD.md", "# Integration\n");
+  write(root, "docs/templates/FEATURE_DOSSIER_TEMPLATE.md", "# Template\n");
+  write(root, "docs/architecture/DATABASE_ARCHITECTURE.md", databaseDoc());
+  write(
+    root,
+    "docs/engineering/DOCUMENTATION_GOVERNANCE.md",
+    `# Governance\n\n${metadataBlock()}\n`,
+  );
+  write(
+    root,
+    "docs/developer-efficiency/MASTER_PROMPT.md",
+    `# Master\n\n${metadataBlock()}\n\n## 执行授权\n\n仅限当前任务分配单。\n`,
+  );
+  write(root, "docs/adr/README.md", `# ADR\n\n${metadataBlock()}\n`);
+  write(root, "src-tauri/src/db/mod.rs", DESKTOP_SOURCE);
+  write(root, "src-tauri/src/commands/backup.rs", BACKUP_SOURCE);
+  write(root, "apps/mobile/src/db/schema.ts", MOBILE_SOURCE);
+}
+
 test("valid local links, external links, Chinese path, URL-encoded path and image", () => {
   const root = fixture();
   try {
-    writeFileSync(
-      join(root, "docs", "valid.md"),
+    write(
+      root,
+      "docs/valid.md",
       [
         "[target](target.md)",
         "[directory](sub)",
@@ -55,38 +163,122 @@ test("valid local links, external links, Chinese path, URL-encoded path and imag
         "[anchor](#local-anchor)",
       ].join("\n"),
     );
-    writeFileSync(join(root, "docs", "target.md"), "# Target\n");
+    write(root, "docs/target.md", "# Target\n");
 
-    const result = runCli(root);
+    const { result, data } = jsonCli(root);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /Broken links: 0/);
-    assert.match(result.stdout, /Invalid npm commands: 0/);
+    assert.equal(data.brokenLinks.length, 0);
+    assert.equal(data.invalidNpmCommands.length, 0);
+    assert.equal(data.anchorsUnchecked, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("code fences and inline code do not count as real Markdown links", () => {
+test("reference-style links and definitions are validated", () => {
   const root = fixture();
   try {
-    writeFileSync(
-      join(root, "docs", "code.md"),
+    write(root, "docs/target.md", "# Target\n");
+    write(
+      root,
+      "docs/reference.md",
       [
-        "```markdown",
+        "[valid full][good]",
+        "[good][]",
+        "[good]",
+        "[broken][bad]",
+        "",
+        "[good]: target.md",
+        "[bad]: missing.md",
+      ].join("\n"),
+    );
+
+    const { result, data } = jsonCli(root);
+    assert.equal(result.status, 0);
+    assert.equal(data.brokenLinks.length, 1);
+    assert.equal(data.brokenLinks[0].link, "missing.md");
+    assert.equal(data.brokenLinks[0].reason, "target_not_found");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("missing reference definition is a warning, not a fake link error", () => {
+  const root = fixture();
+  try {
+    write(root, "docs/ref-text.md", "这不是链接：[说明][不存在的标签]\n");
+    const { result, data } = jsonCli(root);
+    assert.equal(result.status, 0);
+    assert.equal(data.errors.length, 0);
+    assert.equal(
+      data.warnings.some((warning) => warning.message.includes("没有对应定义")),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("link destinations with spaces, balanced parentheses, titles and escapes", () => {
+  const root = fixture();
+  try {
+    mkdirSync(join(root, "docs", "dir_(v2)"), { recursive: true });
+    write(root, "docs/dir_(v2)/file.md", "# File\n");
+    write(root, "docs/spaced file.md", "# Spaced\n");
+    write(root, "docs/target.md", "# Target\n");
+    write(
+      root,
+      "docs/tricky.md",
+      [
+        "[spaces in text](target.md)",
+        "[balanced](dir_(v2)/file.md)",
+        "[angle](<spaced file.md>)",
+        "[escaped space](spaced\\ file.md)",
+        "[escaped parens](dir_\\(v2\\)/file.md)",
+        '[title](target.md "A title")',
+        "![image alt](image.png)",
+      ].join("\n"),
+    );
+
+    const { result, data } = jsonCli(root);
+    assert.equal(result.status, 0);
+    assert.equal(data.brokenLinks.length, 0);
+    assert.equal(data.links, 7);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("multi-backtick inline code and longer fences are masked", () => {
+  const root = fixture();
+  try {
+    write(root, "docs/target.md", "# Target\n");
+    write(
+      root,
+      "docs/code.md",
+      [
+        "````markdown",
+        "```js",
         "[fake](missing.md)",
         "```",
+        "````",
         "",
-        "`[inline](also-missing.md)`",
+        "``[fake inline](also-missing.md)``",
+        "",
+        "~".repeat(4) + "text",
+        "[fake tilde](missing-tilde.md)",
+        "~".repeat(3),
+        "[still fake](missing-tilde-2.md)",
+        "~".repeat(4),
         "",
         "[real](target.md)",
       ].join("\n"),
     );
-    writeFileSync(join(root, "docs", "target.md"), "# Target\n");
 
-    const result = runCli(root);
+    const { result, data } = jsonCli(root);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /Local links: 1/);
-    assert.match(result.stdout, /Broken links: 0/);
+    assert.equal(data.brokenLinks.length, 0);
+    assert.equal(data.links, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -95,105 +287,212 @@ test("code fences and inline code do not count as real Markdown links", () => {
 test("broken file and directory without an entry are reported", () => {
   const root = fixture();
   try {
-    writeFileSync(
-      join(root, "docs", "broken.md"),
-      "[missing](missing.md)\n[empty-dir](empty)\n",
-    );
-
-    const result = runCli(root);
+    write(root, "docs/broken.md", "[missing](missing.md)\n[empty-dir](empty)\n");
+    const { result, data } = jsonCli(root);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /Broken links: 2/);
-    assert.match(result.stdout, /target_not_found/);
-    assert.match(result.stdout, /directory_without_entry/);
+    assert.equal(data.brokenLinks.length, 2);
+    assert.equal(data.brokenLinks.some((item) => item.reason === "target_not_found"), true);
+    assert.equal(
+      data.brokenLinks.some((item) => item.reason === "directory_without_entry"),
+      true,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("npm run commands are checked against package.json scripts", () => {
+test("HTML links and heading anchors are counted as unsupported, not validated", () => {
   const root = fixture();
   try {
-    writeFileSync(
-      join(root, "docs", "commands.md"),
-      ["```powershell", "npm run test", "npm run cargo", "npm run missing-script", "```"].join(
-        "\n",
-      ),
+    write(
+      root,
+      "docs/unsupported.md",
+      '<a href="missing.md">html link is not Markdown</a>\n[anchor](#missing-heading)\n',
     );
-
-    const result = runCli(root);
+    const { result, data } = jsonCli(root);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /npm commands: 3/);
-    assert.match(result.stdout, /Invalid npm commands: 1/);
-    assert.match(result.stdout, /script_not_declared: npm run missing-script/);
+    assert.equal(data.anchorsUnchecked, 1);
+    assert.equal(data.links, 0);
+    assert.equal(data.brokenLinks.length, 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("mobile workspace scripts are accepted and explicitly absent commands are ignored", () => {
+test("npm script names with dots, slashes, scopes and run-script are extracted", () => {
   const root = fixture();
   try {
-    mkdirSync(join(root, "apps", "mobile"), { recursive: true });
-    writeFileSync(
-      join(root, "apps", "mobile", "package.json"),
-      JSON.stringify({ scripts: { "icons:generate": "node scripts/gen-ui-icons.mjs" } }),
-    );
-    writeFileSync(
-      join(root, "docs", "commands.md"),
+    write(
+      root,
+      "docs/names.md",
       [
-        "npm run icons:generate",
-        "ESLint 尚未引入，`npm run lint` 不存在。",
+        "```bash",
+        "npm run test:scripts",
+        "npm run foo.bar",
+        "npm run scope/pkg",
+        "npm run @scope/pkg",
+        "npm run a_b-c:d.e/f@g",
+        "npm run-script foo.bar",
+        "```",
       ].join("\n"),
     );
-
-    const result = runCli(root);
+    const { result, data } = jsonCli(root, ["--strict"]);
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /npm commands: 1/);
-    assert.match(result.stdout, /Invalid npm commands: 0/);
+    assert.equal(data.npmCommands, 6);
+    assert.equal(data.invalidNpmCommands.length, 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("archived documents keep historical broken links out of strict failures", () => {
+test("npm --prefix and prefix shorthand are scoped; other npm subcommands are ignored", () => {
   const root = fixture();
   try {
-    writeFileSync(
-      join(root, "docs", "archive.md"),
+    write(
+      root,
+      "apps/mobile/package.json",
+      JSON.stringify({ scripts: { test: "vitest", "mobile-only": "node mobile.mjs" } }),
+    );
+    write(
+      root,
+      "docs/prefix.md",
       [
-        "# 历史验收",
-        "",
-        "> 文档状态：Archived｜事实依据：旧提交",
-        "",
-        "[historical](missing.md)",
+        "```bash",
+        "npm --prefix apps/mobile run mobile-only",
+        "npm --prefix apps/mobile mobile-only",
+        "npm --prefix apps/mobile test",
+        "npm --prefix=apps/mobile run test",
+        "npm install",
+        "npm test",
+        "```",
       ].join("\n"),
     );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.npmCommands, 4);
+    assert.equal(data.invalidNpmCommands.length, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
-    const report = runCli(root, ["--json"]);
-    const parsed = JSON.parse(report.stdout);
-    assert.equal(parsed.brokenLinks.length, 0);
-    assert.equal(parsed.historicalBrokenLinks.length, 1);
-    assert.equal(parsed.errors.length, 0);
-    assert.equal(parsed.ok, true);
+test("unresolvable npm --prefix is pending and strict fails", () => {
+  const root = fixture();
+  try {
+    write(root, "docs/bad-prefix.md", "npm --prefix missing-dir run test\n");
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(data.pendingConfirmation.length, 1);
+    assert.equal(data.pendingConfirmation[0].reason, "scope_unresolved");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a line containing 不存在 only ignores the adjacent command", () => {
+  const root = fixture();
+  try {
+    write(
+      root,
+      "docs/mixed.md",
+      [
+        "禁止：自动执行 `npm run storybook` 或任何用户脚本；",
+        "ESLint 尚未引入，`npm run lint` 不存在；改用 `npm run test`。",
+        "`npm run missing` 不存在，但 `npm run build` 仍应执行。",
+      ].join("\n"),
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.npmCommands, 2);
+    assert.equal(data.invalidNpmCommands.length, 0);
+    assert.equal(
+      data.warnings.some((warning) => warning.message.includes("npm run storybook")),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("root and mobile npm scopes are not merged", () => {
+  const root = fixture();
+  try {
+    write(
+      root,
+      "apps/mobile/package.json",
+      JSON.stringify({ scripts: { test: "vitest", "mobile-only": "node mobile.mjs" } }),
+    );
+    write(root, "docs/root-scope.md", "npm run mobile-only\n");
+    write(root, "docs/mobile/mobile-scope.md", "npm run mobile-only\n");
+    write(root, "docs/mobile/mixed.md", "npm run build\n");
+    write(
+      root,
+      "docs/with-cd.md",
+      ["```bash", "cd apps/mobile", "npm run mobile-only", "```"].join("\n"),
+    );
+
+    const { result, data } = jsonCli(root);
+    assert.equal(result.status, 0);
+    assert.equal(data.invalidNpmCommands.length, 1);
+    assert.equal(data.invalidNpmCommands[0].kind, "npm_scope_mismatch");
+    assert.equal(data.invalidNpmCommands[0].file, "docs/root-scope.md");
 
     const strict = runCli(root, ["--strict"]);
-    assert.equal(strict.status, 0);
+    assert.equal(strict.status, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("JSON output is structured and deterministic", () => {
+test("cd to a directory without package.json is pending and strict fails", () => {
   const root = fixture();
   try {
-    writeFileSync(join(root, "docs", "broken.md"), "[missing](missing.md)\n");
-    const result = runCli(root, ["--json"]);
+    write(root, "src-tauri/placeholder.txt", "no package\n");
+    write(
+      root,
+      "docs/pending.md",
+      ["```bash", "cd src-tauri", "npm run test", "```"].join("\n"),
+    );
+    mkdirSync(join(root, "src-tauri"), { recursive: true });
+    write(root, "src-tauri/Cargo.toml", "[package]\nname='x'\n");
+    const { result, data } = jsonCli(root);
     assert.equal(result.status, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.markdownFiles > 0, true);
-    assert.equal(parsed.brokenLinks.length, 1);
-    assert.equal(parsed.errors.length, 1);
-    assert.equal(parsed.ok, false);
+    assert.equal(data.pendingConfirmation.length, 1);
+    assert.equal(data.pendingConfirmation[0].reason, "scope_unresolved");
+    assert.equal(data.ok, false);
+    const strict = runCli(root, ["--strict"]);
+    assert.equal(strict.status, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("missing docs directory is a configuration error, not a clean result", () => {
+  const root = mkdtempSync(join(tmpdir(), "taskdock-docs-check-nodocs-"));
+  try {
+    write(root, "package.json", JSON.stringify({ scripts: {} }));
+    const { result, data } = jsonCli(root, ["--docs", join(root, "missing-docs")]);
+    assert.equal(result.status, 2);
+    assert.equal(data.fatal, true);
+    assert.equal(data.configurationErrors[0].kind, "docs_dir_missing");
+    assert.equal(data.markdownFiles, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("missing or invalid root package.json is a configuration error", () => {
+  const root = fixture();
+  try {
+    write(root, "package.json", "{ bad json");
+    const invalid = jsonCli(root);
+    assert.equal(invalid.result.status, 2);
+    assert.equal(invalid.data.configurationErrors[0].kind, "package_json_invalid");
+
+    rmSync(join(root, "package.json"));
+    const missing = jsonCli(root);
+    assert.equal(missing.result.status, 2);
+    assert.equal(missing.data.configurationErrors[0].kind, "package_json_missing");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -202,14 +501,64 @@ test("JSON output is structured and deterministic", () => {
 test("strict mode exits 1 with errors and 0 when clean", () => {
   const root = fixture();
   try {
-    writeFileSync(join(root, "docs", "broken.md"), "[missing](missing.md)\n");
+    write(root, "docs/broken.md", "[missing](missing.md)\n");
     const failed = runCli(root, ["--strict"]);
     assert.equal(failed.status, 1);
 
-    writeFileSync(join(root, "docs", "broken.md"), "[valid](target.md)\n");
-    writeFileSync(join(root, "docs", "target.md"), "# Target\n");
+    write(root, "docs/broken.md", "[valid](target.md)\n");
+    write(root, "docs/target.md", "# Target\n");
     const passed = runCli(root, ["--strict"]);
     assert.equal(passed.status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("archived documents keep historical links and commands out of strict failures", () => {
+  const root = fixture();
+  try {
+    write(
+      root,
+      "docs/archive.md",
+      [
+        "# 历史验收",
+        "",
+        "> 文档状态：Archived｜事实依据：旧提交",
+        "",
+        "[historical](missing.md)",
+        "```bash",
+        "npm run storybook",
+        "```",
+      ].join("\n"),
+    );
+
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.brokenLinks.length, 0);
+    assert.equal(data.historicalBrokenLinks.length, 1);
+    assert.equal(data.errors.length, 0);
+    assert.equal(data.ok, true);
+    assert.equal(
+      data.warnings.some((warning) => warning.message.includes("历史归档文档中的命令")),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("JSON output is structured and deterministic", () => {
+  const root = fixture();
+  try {
+    write(root, "docs/broken.md", "[missing](missing.md)\n");
+    const first = jsonCli(root);
+    const second = jsonCli(root);
+    assert.equal(first.result.status, 0);
+    assert.equal(first.data.markdownFiles > 0, true);
+    assert.equal(first.data.brokenLinks.length, 1);
+    assert.equal(first.data.errors.length, 1);
+    assert.equal(first.data.ok, false);
+    assert.deepEqual(first.data.errors, second.data.errors);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -218,15 +567,14 @@ test("strict mode exits 1 with errors and 0 when clean", () => {
 test("checker is read-only", () => {
   const root = fixture();
   try {
-    writeFileSync(join(root, "docs", "valid.md"), "[target](target.md)\n");
-    writeFileSync(join(root, "docs", "target.md"), "# Target\n");
-    const before = readFileSync(join(root, "docs", "valid.md"), "utf8");
-    const beforeMtime = statSync(join(root, "docs", "valid.md")).mtimeMs;
+    write(root, "docs/valid.md", "[target](target.md)\n");
+    write(root, "docs/target.md", "# Target\n");
+    const before = readFileSync(join(root, "docs/valid.md"), "utf8");
+    const beforeMtime = statSync(join(root, "docs/valid.md")).mtimeMs;
     const result = runCli(root);
     assert.equal(result.status, 0);
-    const after = readFileSync(join(root, "docs", "valid.md"), "utf8");
-    assert.equal(after, before);
-    assert.equal(statSync(join(root, "docs", "valid.md")).mtimeMs, beforeMtime);
+    assert.equal(readFileSync(join(root, "docs/valid.md"), "utf8"), before);
+    assert.equal(statSync(join(root, "docs/valid.md")).mtimeMs, beforeMtime);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -235,10 +583,9 @@ test("checker is read-only", () => {
 test("root entry documents are checked with paths relative to the repository root", () => {
   const root = fixture();
   try {
-    writeFileSync(join(root, "AGENTS.md"), "[index](docs/sub/README.md)\n[missing](docs/missing.md)\n");
-    writeFileSync(join(root, "README.md"), "npm run missing-root-command\n");
-    const result = runCli(root, ["--strict", "--json"]);
-    const data = JSON.parse(result.stdout);
+    write(root, "AGENTS.md", "[index](docs/sub/README.md)\n[missing](docs/missing.md)\n");
+    write(root, "README.md", "npm run missing-root-command\n");
+    const { result, data } = jsonCli(root, ["--strict"]);
     assert.equal(result.status, 1);
     assert.equal(data.brokenLinks.length, 1);
     assert.equal(data.brokenLinks[0].file, "AGENTS.md");
@@ -249,17 +596,182 @@ test("root entry documents are checked with paths relative to the repository roo
 });
 
 test("empty docs directory is clean", () => {
+  const root = mkdtempSync(join(tmpdir(), "taskdock-docs-check-empty-"));
+  try {
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: {} }));
+    const result = runCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: valid core entries, metadata, ADR index and database facts pass", () => {
   const root = fixture();
   try {
-    const emptyRoot = mkdtempSync(join(tmpdir(), "taskdock-docs-check-empty-"));
-    try {
-      mkdirSync(join(emptyRoot, "docs"), { recursive: true });
-      writeFileSync(join(emptyRoot, "package.json"), JSON.stringify({ scripts: {} }));
-      const result = runCli(emptyRoot, ["--strict"]);
-      assert.equal(result.status, 0);
-    } finally {
-      rmSync(emptyRoot, { recursive: true, force: true });
-    }
+    addGovernanceFixture(root);
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.errors.length, 0);
+    assert.equal(data.governance.enabled, true);
+    assert.equal(data.governance.coreEntries.present, 10);
+    assert.equal(data.governance.metadataDocs.length, 4);
+    assert.equal(data.governance.prompts.marked, 1);
+    assert.equal(data.governance.adr.files, 0);
+    assert.equal(data.governance.databaseFacts.desktopHead.status, "no_git");
+    assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
+    assert.equal(data.governance.databaseFacts.backupWorktree.rules, 2);
+    assert.equal(data.governance.databaseFacts.ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: missing core entry and metadata field fail strict mode", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    rmSync(join(root, "docs/DEVELOPMENT.md"));
+    write(
+      root,
+      "docs/developer-efficiency/MASTER_PROMPT.md",
+      `# Master\n\n${metadataBlock({ 责任模块: "" }).replace("> 责任模块：\n", "")}\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(data.errors.some((error) => error.kind === "core_doc_missing"), true);
+    assert.equal(
+      data.errors.some((error) => error.kind === "metadata_field_missing" && error.field === "责任模块"),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: metadata date without commit baseline is an error", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc().replace("> 核对基准：main@abcdef1", "> 核对基准：未核对"),
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(
+      data.errors.some((error) => error.kind === "metadata_unverifiable_baseline"),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: ADR index and body status mismatch fail strict mode", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(root, "docs/adr/0001-demo.md", "# ADR-0001\n\n## 状态\n\nProposed\n");
+    write(
+      root,
+      "docs/adr/README.md",
+      `# ADR\n\n${metadataBlock()}\n\n| ADR | 标题 | 状态 |\n|---|---|---|\n| [0001](0001-demo.md) | Demo | Accepted |\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(
+      data.errors.some((error) => error.kind === "adr_status_mismatch" && error.adr === "0001"),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: database fact mismatch and extraction failure are reported, never 0", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 3 }),
+    );
+    const mismatch = jsonCli(root, ["--strict"]);
+    assert.equal(mismatch.result.status, 1);
+    assert.equal(
+      mismatch.data.errors.some(
+        (error) => error.kind === "database_fact_mismatch" && error.field === "桌面迁移最新版本",
+      ),
+      true,
+    );
+
+    write(root, "src-tauri/src/db/mod.rs", "pub(crate) const MIGRATIONS: &[(i64, &str)] = &[];\n");
+    const parseFailure = jsonCli(root, ["--strict"]);
+    assert.equal(parseFailure.result.status, 1);
+    assert.equal(parseFailure.data.databaseFacts.ok, false);
+    assert.equal(parseFailure.data.databaseFacts.desktopWorktree.status, "parse_error");
+    assert.equal(
+      parseFailure.data.errors.some((error) => error.kind === "database_fact_source_error"),
+      true,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: HEAD and worktree database facts are distinguished", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    // 用只含 v1 的已提交版本初始化，再在工作区追加 v2。
+    write(
+      root,
+      "src-tauri/src/db/mod.rs",
+      `pub(crate) const MIGRATIONS: &[(i64, &str)] = &[\n    (1, r#"CREATE TABLE a;"#),\n];\n`,
+    );
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["add", "."], { cwd: root });
+    execFileSync(
+      "git",
+      ["-c", "user.email=docs-check@example.com", "-c", "user.name=docs-check", "commit", "-q", "-m", "fixture"],
+      { cwd: root },
+    );
+    write(root, "src-tauri/src/db/mod.rs", DESKTOP_SOURCE);
+    write(
+      root,
+      "docs/architecture/DATABASE_ARCHITECTURE.md",
+      databaseDoc({ headLatest: 1, headEntries: 1, worktreeLatest: 2, worktreeEntries: 2 }),
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 0);
+    assert.equal(data.governance.databaseFacts.desktopHead.latest, 1);
+    assert.equal(data.governance.databaseFacts.desktopHead.entries, 1);
+    assert.equal(data.governance.databaseFacts.desktopWorktree.latest, 2);
+    assert.equal(data.governance.databaseFacts.desktopWorktree.entries, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("governance: prompt authorization marker is required", () => {
+  const root = fixture();
+  try {
+    addGovernanceFixture(root);
+    write(
+      root,
+      "docs/developer-efficiency/MASTER_PROMPT.md",
+      `# Master\n\n${metadataBlock()}\n\n没有授权说明，但要求持续开发。\n`,
+    );
+    const { result, data } = jsonCli(root, ["--strict"]);
+    assert.equal(result.status, 1);
+    assert.equal(
+      data.errors.some((error) => error.kind === "prompt_authorization_marker_missing"),
+      true,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
