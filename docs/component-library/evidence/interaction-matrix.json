@@ -1,0 +1,314 @@
+{
+  "collectedAt": "2026-11-30T04:43:07.982Z",
+  "rows": [
+    {
+      "name": "AgentIcon",
+      "interaction": "display-only",
+      "badge": "展示 · 4 变体",
+      "scenarios": [
+        "尺寸 16",
+        "尺寸 24",
+        "尺寸 32",
+        "尺寸 48"
+      ],
+      "description": "验证 AgentIcon 在 16px 下的线条清晰度与等比缩放。"
+    },
+    {
+      "name": "Checkbox",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "已勾选",
+        "未勾选",
+        "禁用",
+        "无标签"
+      ],
+      "description": "真实 checkbox + 自绘勾选标记。"
+    },
+    {
+      "name": "Combobox",
+      "interaction": "interactive",
+      "badge": "交互 · 6 场景",
+      "scenarios": [
+        "默认状态",
+        "已选中",
+        "无选项",
+        "存在禁用项",
+        "长文本",
+        "纯搜索模式"
+      ],
+      "description": "聚焦或点击展开完整列表，输入即筛选。"
+    },
+    {
+      "name": "DatePicker",
+      "interaction": "interactive",
+      "badge": "交互 · 5 场景",
+      "scenarios": [
+        "已选日期",
+        "空值",
+        "不可清除",
+        "紧凑尺寸",
+        "禁用"
+      ],
+      "description": "输入框显示 ISO 日期；日历按钮展开真实日历。"
+    },
+    {
+      "name": "DateTimePicker",
+      "interaction": "interactive",
+      "badge": "交互 · 5 场景",
+      "scenarios": [
+        "已选时间",
+        "空值",
+        "15 分钟步进",
+        "不可清除",
+        "禁用"
+      ],
+      "description": "展示日期与时间；展开后可改日期、改时间。"
+    },
+    {
+      "name": "Dialog",
+      "interaction": "interactive",
+      "badge": "交互 · 7 场景",
+      "scenarios": [
+        "默认关闭",
+        "默认打开",
+        "包含确认按钮",
+        "包含取消按钮",
+        "长内容",
+        "大尺寸",
+        "遮罩不可关闭"
+      ],
+      "description": "默认不挂载浮层；点击按钮才打开真实 Dialog。"
+    },
+    {
+      "name": "ConfirmDialog",
+      "interaction": "interactive",
+      "badge": "交互 · 5 场景",
+      "scenarios": [
+        "默认关闭",
+        "危险确认",
+        "普通确认",
+        "处理中",
+        "长说明"
+      ],
+      "description": "等待用户触发后才展示确认框。"
+    },
+    {
+      "name": "DataCard",
+      "interaction": "display-only",
+      "badge": "展示 · 5 变体",
+      "scenarios": [
+        "默认数据卡",
+        "状态色调",
+        "加载中",
+        "未知值",
+        "带入口"
+      ],
+      "description": "标题 + 数值 + 描述。"
+    },
+    {
+      "name": "EmptyState",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "基础空态",
+        "添加类空态",
+        "页面级空态",
+        "无标题"
+      ],
+      "description": "标题 + 说明 + 主次操作。"
+    },
+    {
+      "name": "NumberInput",
+      "interaction": "interactive",
+      "badge": "交互 · 6 场景",
+      "scenarios": [
+        "默认状态",
+        "上边界",
+        "下边界",
+        "小数步进",
+        "无步进按钮",
+        "禁用"
+      ],
+      "description": "带步进按钮，范围 0–99。"
+    },
+    {
+      "name": "PageHeader",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "默认页头",
+        "主次操作",
+        "带上下文",
+        "长标题"
+      ],
+      "description": "标题 + 副标题，无操作。"
+    },
+    {
+      "name": "PointerClickIcon",
+      "interaction": "display-only",
+      "badge": "展示 · 4 变体",
+      "scenarios": [
+        "尺寸 16",
+        "尺寸 24",
+        "尺寸 32",
+        "尺寸 48"
+      ],
+      "description": "验证 PointerClickIcon 在 16px 下的线条清晰度与等比缩放。"
+    },
+    {
+      "name": "Popover",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "默认关闭",
+        "默认打开",
+        "右对齐",
+        "窄容器边界"
+      ],
+      "description": "触发按钮真实绑定 anchorRef，点击后由 floating-ui 定位。"
+    },
+    {
+      "name": "SearchField",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "空值",
+        "有内容",
+        "紧凑尺寸",
+        "禁用"
+      ],
+      "description": "清空按钮占位但不显示，输入后出现。"
+    },
+    {
+      "name": "SectionNavigation",
+      "interaction": "interactive",
+      "badge": "交互 · 3 场景",
+      "scenarios": [
+        "水平导航",
+        "垂直导航",
+        "紧凑尺寸"
+      ],
+      "description": "模块导航：方向键只移动焦点，Enter/Space 激活。"
+    },
+    {
+      "name": "SectionTabs",
+      "interaction": "interactive",
+      "badge": "交互 · 3 场景",
+      "scenarios": [
+        "默认分页",
+        "三项含禁用",
+        "紧凑尺寸"
+      ],
+      "description": "两项面板切换，选中底块由 useTabStrip 驱动。"
+    },
+    {
+      "name": "Select",
+      "interaction": "interactive",
+      "badge": "交互 · 5 场景",
+      "scenarios": [
+        "默认状态",
+        "已选中",
+        "无选项",
+        "存在禁用项",
+        "长文本"
+      ],
+      "description": "未选中、显示占位文案；点击展开真实 Listbox。"
+    },
+    {
+      "name": "SplitButton",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "次级样式",
+        "主按钮样式",
+        "处理中",
+        "禁用"
+      ],
+      "description": "主操作与菜单都可执行；结果写入状态行与日志。"
+    },
+    {
+      "name": "StatusBadge",
+      "interaction": "display-only",
+      "badge": "展示 · 4 变体",
+      "scenarios": [
+        "语义色调",
+        "警告",
+        "紧凑尺寸",
+        "长文案"
+      ],
+      "description": "五档 tone 并排展示，颜色不是唯一语义。"
+    },
+    {
+      "name": "Switch",
+      "interaction": "interactive",
+      "badge": "交互 · 3 场景",
+      "scenarios": [
+        "开启",
+        "关闭",
+        "禁用"
+      ],
+      "description": "开态轨道与滑块。"
+    },
+    {
+      "name": "Tooltip",
+      "interaction": "interactive",
+      "badge": "交互 · 3 场景",
+      "scenarios": [
+        "上方提示",
+        "下方提示（可聚焦）",
+        "长提示"
+      ],
+      "description": "悬停或聚焦触发；离开即消失。"
+    },
+    {
+      "name": "WorkspacePanel",
+      "interaction": "display-only",
+      "badge": "展示 · 4 变体",
+      "scenarios": [
+        "默认内容",
+        "加载态",
+        "错误态",
+        "空态与操作"
+      ],
+      "description": "标题 + 内容区独立滚动。"
+    },
+    {
+      "name": "WorkspaceState",
+      "interaction": "display-only",
+      "badge": "展示 · 4 变体",
+      "scenarios": [
+        "无数据",
+        "加载中",
+        "错误与重试",
+        "权限不足（行内）"
+      ],
+      "description": "kind=no-data，说明为什么为空与下一步。"
+    },
+    {
+      "name": "CollapsibleSection",
+      "interaction": "interactive",
+      "badge": "交互 · 4 场景",
+      "scenarios": [
+        "默认折叠",
+        "默认展开",
+        "带徽标与描述",
+        "禁用"
+      ],
+      "description": "标题是独立触发按钮，内容折叠时卸载。"
+    },
+    {
+      "name": "DropdownMenu",
+      "interaction": "interactive",
+      "badge": "交互 · 5 场景",
+      "scenarios": [
+        "默认菜单",
+        "单选菜单",
+        "禁用项",
+        "长菜单",
+        "整体禁用"
+      ],
+      "description": "常规操作菜单，含危险项与分隔线。"
+    }
+  ]
+}

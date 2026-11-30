@@ -62,6 +62,75 @@ describe("ComponentLibraryPanel", () => {
     });
   });
 
+  it("交互详情：切换场景、操作真实组件并进入完整预览", async () => {
+    render(<ComponentLibraryPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
+
+    const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
+    const scenarioSelect = within(workbench).getByRole("combobox", { name: "预览场景" });
+    fireEvent.click(scenarioSelect);
+    fireEvent.click(await screen.findByRole("option", { name: "已选中" }));
+
+    await waitFor(() => {
+      const preview = document.querySelector(".cl-preview-workbench [role='combobox'][aria-label='选择尺寸']");
+      expect(preview?.textContent).toContain("标准");
+    });
+
+    fireEvent.click(within(workbench).getByRole("button", { name: /完整预览/ }));
+    const full = await screen.findByRole("dialog", { name: "Select 完整预览" });
+    expect(full).toBeTruthy();
+    fireEvent.click(within(full).getByRole("button", { name: "关闭完整预览" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Select 完整预览" })).toBeNull());
+  });
+
+  it("Props Playground：修改立即反映，恢复默认回到真实默认值", async () => {
+    render(<ComponentLibraryPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
+
+    const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
+    const preview = () =>
+      within(workbench).getByRole("combobox", { name: "选择尺寸" }) as HTMLButtonElement;
+
+    fireEvent.click(within(workbench).getByRole("switch", { name: "disabled" }));
+    await waitFor(() => expect(preview().disabled).toBe(true));
+
+    const placeholder = within(workbench).getByRole("textbox", { name: "placeholder" }) as HTMLInputElement;
+    fireEvent.change(placeholder, { target: { value: "选择项目" } });
+    await waitFor(() => expect(preview().textContent).toContain("选择项目"));
+
+    fireEvent.click(within(workbench).getByRole("button", { name: "恢复默认" }));
+    await waitFor(() => {
+      expect(preview().disabled).toBe(false);
+      expect(preview().textContent).toContain("请选择");
+    });
+  });
+
+  it("主题与预览尺寸切换作用于真实舞台", async () => {
+    render(<ComponentLibraryPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
+
+    const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
+    const host = () => workbench.querySelector(".cl-preview-host") as HTMLElement;
+
+    fireEvent.change(within(workbench).getByRole("combobox", { name: "预览尺寸" }), {
+      target: { value: "narrow" },
+    });
+    await waitFor(() => expect(host().dataset.previewSize).toBe("narrow"));
+
+    fireEvent.change(within(workbench).getByRole("combobox", { name: "预览主题" }), {
+      target: { value: "dark" },
+    });
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+
+    fireEvent.change(within(workbench).getByRole("combobox", { name: "预览主题" }), {
+      target: { value: "auto" },
+    });
+    await waitFor(() => expect(document.documentElement.dataset.theme).not.toBe("dark"));
+  });
+
   it("设计规范页展示内置 Token，并可切换分类", async () => {
     render(<ComponentLibraryPanel />);
     const tabs = within(document.querySelector(".cl-tabsbar") as HTMLElement);
@@ -76,5 +145,5 @@ describe("ComponentLibraryPanel", () => {
       expect(cards.length).toBeGreaterThan(0);
       expect(cards.length).toBeLessThan(BUILTIN_MANIFEST.tokens.length);
     });
-  });
+  }, 15000);
 });

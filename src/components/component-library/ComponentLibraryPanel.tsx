@@ -15,7 +15,6 @@ import type {
   ComponentSourceSummary,
   ScannedComponentMeta,
 } from "../../lib/componentLibrary/manifestTypes";
-import { initialEditableValues } from "../../lib/componentLibrary/previewState";
 import {
   addComponentSource,
   listComponentSources,
@@ -27,8 +26,9 @@ import { scanLocalProject, type ScanProgress } from "../../lib/componentLibrary/
 import { pickFolder } from "../../lib/filesWorkspace/folderPicker";
 import "./component-library.css";
 import ComponentPreview from "./ComponentPreview";
-import PropsPlayground from "./PropsPlayground";
 import { previewEntryFor } from "./previewRegistry";
+import PreviewWorkbench from "./preview/PreviewWorkbench";
+import StorybookPreviewPanel from "./StorybookPreviewPanel";
 import { ConfirmDialog } from "../ui/Dialog";
 import EmptyState from "../ui/EmptyState";
 import PageHeader from "../ui/PageHeader";
@@ -87,6 +87,7 @@ interface CatalogItem {
   props: ComponentPropMeta[];
   propsTypeName: string | null;
   parseStatus: string;
+  sourceId: string;
   builtin: BuiltinComponentMeta | null;
 }
 
@@ -124,6 +125,7 @@ function toBuiltinItem(component: BuiltinComponentMeta): CatalogItem {
     props: component.props,
     propsTypeName: component.propsTypeName,
     parseStatus: component.parseStatus,
+    sourceId: "builtin",
     builtin: component,
   };
 }
@@ -139,6 +141,7 @@ function toScannedItem(component: ScannedComponentMeta): CatalogItem {
     props: component.props,
     propsTypeName: component.propsTypeName,
     parseStatus: component.parseStatus,
+    sourceId: component.sourceId,
     builtin: null,
   };
 }
@@ -178,9 +181,6 @@ function DetailPanel({
 }) {
   const builtin = item.builtin;
   const registryEntry = builtin ? previewEntryFor(builtin.name) : null;
-  const [values, setValues] = useState<Record<string, unknown>>(() =>
-    builtin ? initialEditableValues(builtin, registryEntry?.fixture.props ?? {}) : {},
-  );
 
   const importLine = builtin
     ? `import { ${builtin.name} } from "@/components/ui";`
@@ -203,28 +203,20 @@ function DetailPanel({
         </div>
       </header>
 
-      <section className="cl-detail-section">
-        <header className="cl-section-head">
-          <h4>{t("cl.detail.preview")}</h4>
-        </header>
-        {builtin ? (
-          <ComponentPreview component={builtin} values={values} onPropChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))} variant="detail" />
-        ) : (
+      {builtin && registryEntry ? (
+        <PreviewWorkbench component={builtin} entry={registryEntry} />
+      ) : (
+        <section className="cl-detail-section">
+          <header className="cl-section-head">
+            <h4>{t("cl.detail.preview")}</h4>
+          </header>
           <div className="cl-preview cl-preview--detail cl-preview--empty">
             <span className="cl-preview-note">{t("cl.detail.metadataOnly")}</span>
             <p>{t("cl.detail.metadataHint")}</p>
           </div>
-        )}
-      </section>
-
-      {builtin && registryEntry?.playground ? (
-        <PropsPlayground
-          component={builtin}
-          values={values}
-          onChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
-          onReset={() => setValues(initialEditableValues(builtin, registryEntry.fixture.props))}
-        />
-      ) : null}
+          <StorybookPreviewPanel sourceId={item.sourceId} componentName={item.name} modulePath={item.modulePath} />
+        </section>
+      )}
 
       <section className="cl-detail-section">
         <header className="cl-section-head">
@@ -776,11 +768,15 @@ export default function ComponentLibraryPanel() {
                       </span>
                       <span className="cl-card-foot">
                         <span className="cl-card-name">{item.name}</span>
+                        <span className={`cl-card-kind ${entry?.interaction === "interactive" ? "is-interactive" : ""}`}>
+                          {entry ? (entry.interaction === "interactive" ? "可交互" : "展示") : "元数据"}
+                        </span>
                         <span className={`cl-card-category cl-category-${item.category}`}>
                           {t(CATEGORY_KEY[item.category] as MessageKey)}
                         </span>
                       </span>
                       <span className="cl-card-desc">{item.description || "—"}</span>
+                      {showPreview ? <span className="cl-card-open-hint">点击卡片进入交互预览</span> : null}
                     </div>
                   );
                 })}

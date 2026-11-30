@@ -20,6 +20,8 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+pub mod storybook;
+
 /// 单次扫描的上限：宁可少扫并如实报告，也不让 UI 卡死。
 pub const MAX_FILES: usize = 1200;
 pub const MAX_DEPTH: usize = 12;

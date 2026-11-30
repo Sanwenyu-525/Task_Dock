@@ -2520,6 +2520,9 @@ pub fn run() {
             component_library::component_library_scan_commit,
             component_library::component_library_component_list,
             component_library::component_library_token_list,
+            component_library::storybook::component_library_storybook_probe,
+            component_library::storybook::component_library_storybook_open,
+            component_library::storybook::component_library_storybook_close,
         ])
         .build(context)
         .expect("启动 Task Dock 失败")

@@ -44,24 +44,7 @@ export function parseLiteralDefault(raw: string | null | undefined): unknown {
   return undefined;
 }
 
-function fallbackFor(prop: ComponentPropMeta): unknown {
-  if (prop.values && prop.values.length) {
-    const first = prop.values[0];
-    return /^-?\d+$/.test(first) ? Number(first) : first;
-  }
-  switch (prop.control) {
-    case "switch":
-      return false;
-    case "number":
-      return 0;
-    case "text":
-      return "";
-    default:
-      return undefined;
-  }
-}
-
-/** Playground 初始值：真实默认值 > fixture > 类型兜底。 */
+/** Playground 初始值：场景夹具 > 真实字面量默认值；运行时表达式默认不覆盖。 */
 export function initialEditableValues(
   component: BuiltinComponentMeta,
   fixture: Record<string, unknown>,
@@ -74,54 +57,150 @@ export function initialEditableValues(
       continue;
     }
     const parsed = parseLiteralDefault(prop.defaultValue);
+    if (parsed !== undefined) values[prop.name] = parsed;
+  }
+  return values;
+}
+
+/**
+ * 「恢复默认」使用真实组件默认值。
+ *
+ * 源码字面量默认优先；运行时表达式（如 i18n(...)）不猜测，直接省略该属性，
+ * 让真实组件用自己的默认参数；场景夹具只补足缺失的必填值。
+ */
+export function defaultEditableValues(
+  component: BuiltinComponentMeta,
+  fixture: Record<string, unknown>,
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const prop of component.props) {
+    if (!isEditableProp(prop)) continue;
+    const parsed = parseLiteralDefault(prop.defaultValue);
     if (parsed !== undefined) {
       values[prop.name] = parsed;
       continue;
     }
-    const fallback = fallbackFor(prop);
-    if (fallback !== undefined) values[prop.name] = fallback;
+    if (Object.prototype.hasOwnProperty.call(fixture, prop.name)) {
+      values[prop.name] = fixture[prop.name];
+    }
   }
   return values;
+}
+
+export interface NumberRange {
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+/** 已知数值属性的安全边界；未知属性不伪造上下限。 */
+const NUMBER_RANGES: Record<string, NumberRange> = {
+  "AgentIcon.size": { min: 12, max: 96, step: 2 },
+  "PointerClickIcon.size": { min: 12, max: 96, step: 2 },
+  "AgentIcon.strokeWidth": { min: 0.5, max: 4, step: 0.25 },
+  "PointerClickIcon.strokeWidth": { min: 0.5, max: 4, step: 0.25 },
+  "NumberInput.min": { min: -9999, max: 9999, step: 1 },
+  "NumberInput.max": { min: -9999, max: 9999, step: 1 },
+  "NumberInput.value": { min: -9999, max: 9999, step: 1 },
+  "NumberInput.step": { min: 0.01, max: 100, step: 0.01 },
+  "DateTimePicker.minuteStep": { min: 1, max: 60, step: 1 },
+  "DataCard.loading": { min: 0, max: 1, step: 1 },
+};
+
+export function previewNumberRange(componentName: string, propName: string): NumberRange {
+  return NUMBER_RANGES[`${componentName}.${propName}`] ?? {};
 }
 
 export interface PreviewHandlerOptions {
   component: BuiltinComponentMeta;
   values: Record<string, unknown>;
   setValue: (name: string, value: unknown) => void;
+  /** 写入可见事件日志；未提供时仍更新受控值，但不产生反馈。 */
+  log?: (message: string) => void;
+}
+
+function describeValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value == null) return "null";
+  return "[复杂值]";
 }
 
 /**
  * 把受控属性接到本地状态。
  *
  * 只处理「组件自身声明的回调 + 对应的值属性」组合；未声明的回调不注入，
- * 避免把无关函数塞进组件导致行为差异。
+ * 避免把无关函数塞进组件导致行为差异。所有注入的回调都会写事件日志，
+ * 不允许空函数冒充交互。
  */
-export function buildPreviewHandlers({ component, setValue }: PreviewHandlerOptions): Record<string, unknown> {
+export function buildPreviewHandlers({ component, setValue, log }: PreviewHandlerOptions): Record<string, unknown> {
   const names = new Set(component.props.map((prop) => prop.name));
   const handlers: Record<string, unknown> = {};
 
   if (names.has("onChange")) {
-    if (names.has("checked")) handlers.onChange = (next: unknown) => setValue("checked", next);
-    else if (names.has("value")) handlers.onChange = (next: unknown) => setValue("value", next);
-    else if (names.has("activeId")) handlers.onChange = (next: unknown) => setValue("activeId", next);
+    if (names.has("checked")) {
+      handlers.onChange = (next: unknown) => {
+        setValue("checked", next);
+        log?.(`onChange → ${describeValue(next)}`);
+      };
+    } else if (names.has("value")) {
+      handlers.onChange = (next: unknown) => {
+        setValue("value", next);
+        log?.(`onChange → ${describeValue(next)}`);
+      };
+    } else if (names.has("activeId")) {
+      handlers.onChange = (next: unknown) => {
+        setValue("activeId", next);
+        log?.(`onChange → ${describeValue(next)}`);
+      };
+    }
   }
   if (names.has("onSelect") && names.has("activeId")) {
-    handlers.onSelect = (next: unknown) => setValue("activeId", next);
+    handlers.onSelect = (next: unknown) => {
+      setValue("activeId", next);
+      log?.(`onSelect → ${describeValue(next)}`);
+    };
   }
   if (names.has("onOpenChange") && names.has("open")) {
-    handlers.onOpenChange = (next: unknown) => setValue("open", Boolean(next));
+    handlers.onOpenChange = (next: unknown) => {
+      setValue("open", Boolean(next));
+      log?.(`onOpenChange → ${next ? "打开" : "关闭"}`);
+    };
   }
   if (names.has("onClose") && names.has("open")) {
-    handlers.onClose = () => setValue("open", false);
+    handlers.onClose = () => {
+      setValue("open", false);
+      log?.("onClose → 关闭");
+    };
   }
   if (names.has("onCancel") && names.has("open")) {
-    handlers.onCancel = () => setValue("open", false);
+    handlers.onCancel = () => {
+      setValue("open", false);
+      log?.("onCancel → 取消");
+    };
   }
   if (names.has("onConfirm") && names.has("open")) {
-    handlers.onConfirm = () => setValue("open", false);
+    handlers.onConfirm = () => {
+      setValue("open", false);
+      log?.("onConfirm → 确认");
+    };
+  }
+  if (names.has("onClear") && names.has("value")) {
+    handlers.onClear = () => {
+      setValue("value", "");
+      log?.("onClear → 已清空");
+    };
+  }
+  if (names.has("onExpandedChange") && names.has("expanded")) {
+    handlers.onExpandedChange = (next: unknown) => {
+      setValue("expanded", Boolean(next));
+      log?.(`onExpandedChange → ${next ? "展开" : "收起"}`);
+    };
   }
   if (names.has("onQuickAction")) {
-    handlers.onQuickAction = () => undefined;
+    handlers.onQuickAction = () => {
+      log?.("onQuickAction → 已执行");
+    };
   }
   return handlers;
 }

@@ -1,0 +1,58 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/lib/componentLibrary/previewState.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/components/component-library/preview/previewRegistry.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 177[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/componentManifest.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1162[2mms[22m[39m
+   [33m[2m✓[22m[39m 内置组件 Manifest[2m > [22mToken 清单来自真实样式文件，且分类不越界 [33m 1076[2mms[22m[39m
+ [32m✓[39m src/lib/componentLibrary/storybook.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/components/component-library/StorybookPreviewPanel.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1617[2mms[22m[39m
+   [33m[2m✓[22m[39m StorybookPreviewPanel[2m > [22m连接成功后展示 Story 关联，并可断开 [33m 1014[2mms[22m[39m
+   [33m[2m✓[22m[39m StorybookPreviewPanel[2m > [22m打开 Story 调用隔离窗口命令 [33m 397[2mms[22m[39m
+stderr | src/components/component-library/preview/previewInteractions.test.tsx > 预览错误隔离 > 一个预览抛错不会影响另一个预览
+Error: boom
+    at Boom (D:\Develop\task_dock\src\components\component-library\preview\previewInteractions.test.tsx:282:13)
+    at Object.react_stack_bottom_frame (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:28571:20)
+    at renderWithHooks (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:8030:22)
+    at updateFunctionComponent (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:10569:19)
+    at beginWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:12205:18)
+    at runWithFiberInDEV (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at performUnitOfWork (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19176:22)
+    at workLoopSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:19004:41)
+    at renderRootSync (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (D:\Develop\task_dock\node_modules\react-dom\cjs\react-dom-client.development.js:18094:35) {
+  [stack]: [Getter/Setter],
+  [message]: 'boom'
+}
+
+The above error occurred in the <Boom> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, PreviewErrorBoundary.
+
+
+ [32m✓[39m src/components/component-library/preview/previewInteractions.test.tsx [2m([22m[2m19 tests[22m[2m)[22m[33m 8624[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mSelect：展开、选择并写回受控值 [33m 1036[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mCombobox：输入检索词后选择 [33m 568[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mNumberInput：加、减与范围边界 [33m 692[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mSearchField：输入后清空 [33m 655[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mDatePicker：展开真实日历并选择日期 [33m 926[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mDateTimePicker：展开真实面板并直接输入日期时间 [33m 954[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mCheckbox / Switch：切换并写回 checked [33m 842[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mPopover：触发按钮绑定 anchorRef，外部点击与 Escape 关闭 [33m 340[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mSplitButton：主操作和菜单都有可见结果 [33m 439[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mTooltip：悬停显示，移出关闭；聚焦也可触发 [33m 608[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22mEmptyState / PageHeader / DataCard：action 插槽有可见反馈 [33m 466[2mms[22m[39m
+   [33m[2m✓[22m[39m 真实组件交互[2m > [22m两个预览实例状态隔离 [33m 336[2mms[22m[39m
+ [32m✓[39m src/components/component-library/ComponentLibraryPanel.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 13912[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m默认渲染全部内置组件卡片，并选中首个组件显示详情 [33m 1407[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m点击卡片切换详情，并展示真实 Props 与源码路径 [33m 1496[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m搜索只保留命中的组件，分类计数不因搜索而改变 [33m 945[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m交互详情：切换场景、操作真实组件并进入完整预览 [33m 2172[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22mProps Playground：修改立即反映，恢复默认回到真实默认值 [33m 1814[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m主题与预览尺寸切换作用于真实舞台 [33m 2010[2mms[22m[39m
+   [33m[2m✓[22m[39m ComponentLibraryPanel[2m > [22m设计规范页展示内置 Token，并可切换分类 [33m 4066[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m7 passed[39m[22m[90m (7)[39m
+[2m      Tests [22m [1m[32m54 passed[39m[22m[90m (54)[39m
+[2m   Start at [22m 13:01:44
+[2m   Duration [22m 94.36s[2m (transform 44.26s, setup 1.34s, collect 92.47s, tests 25.52s, environment 188.92s, prepare 4.95s)[22m
