@@ -20,6 +20,7 @@ export const messages = {
   "transfer.clipboardTab": "剪贴板历史",
   "transfer.searchPlaceholder": "搜索标题、描述或正文…",
   "transfer.searchClipboard": "搜索剪贴板历史…",
+  "transfer.clipboardRecentHint": "仅显示最近 {count} 条剪贴板；完整历史请打开完整剪贴板。",
   "transfer.filterLabel": "按类型筛选",
   "transfer.filterAll": "全部",
   "transfer.filterText": "文本",

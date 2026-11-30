@@ -22,7 +22,7 @@ import { useUiStore } from "../../store/useUiStore";
 import FileInfoHeader from "./preview/FileInfoHeader";
 import FilePreviewContent from "./preview/FilePreviewContent";
 import { PreviewUnsupported } from "./preview/PreviewState";
-import { getPreviewKind } from "./preview/previewKind";
+import { getPreviewKind, previewPanelLayout } from "./preview/previewKind";
 
 export { createPreviewTokenTracker, type PreviewTokenTracker } from "./preview/mediaToken";
 
@@ -91,6 +91,7 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
 
   const current = files[index] ?? null;
   const kind = getPreviewKind(current);
+  const panelLayout = previewPanelLayout(kind, current?.ext ?? "");
   const currentPath = current && request ? joinPath(request.dir, current.name) : request?.path ?? "";
 
   // 订阅当前目录：目录事件/刷新只更新「最新条目」，用于版本提示；不自动重载内容。
@@ -229,7 +230,7 @@ export default function QuickPreviewDialog({ request, onClose }: Props) {
       size="lg"
       ariaLabel={t("fw.preview.title")}
       className="fw-preview-dialog"
-      panelClassName="fw-preview-panel"
+      panelClassName={`fw-preview-panel fw-preview-layout-${panelLayout}`}
       footer={
         <>
           <div className="fw-preview-nav" role="group" aria-label={t("fw.preview.navAria")}>

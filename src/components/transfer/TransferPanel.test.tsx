@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 //! 工作篮面板渲染与发送前预览：验证 UI 真实走 store 与 IPC 客户端，不直接写文件。
 
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -198,6 +199,22 @@ describe("TransferPanel", () => {
     expect(container.querySelectorAll(".tp-panel")).toHaveLength(1);
   });
 
+  it("footer 收敛：目标/有效性一行，移出与用文件目录收进更多菜单", async () => {
+    useTransferStore.setState({ selection: ["it-1"] });
+    render(<TransferPanel variant="dock" onClose={() => undefined} />);
+    await screen.findByText("测试条目");
+
+    // 常驻底栏只留目标、发送菜单与主发送；两个低频操作不占按钮位。
+    expect(screen.queryByRole("button", { name: "移出工作篮" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "用文件工作区目录" })).toBeNull();
+    expect(screen.getByRole("button", { name: /发送到文件工作区/ })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    expect(await screen.findByText("移出工作篮")).toBeTruthy();
+    expect(screen.getByText("用文件工作区目录")).toBeTruthy();
+    expect(screen.getByText("清理临时条目")).toBeTruthy();
+  });
+
   it("选择条目后发送前必须先出预览，而不是直接执行", async () => {
     localStorage.setItem("taskdock.transfer.target.v1", "D:\\tmp");
     render(<TransferPanel variant="dock" onClose={() => undefined} />);
@@ -228,6 +245,8 @@ describe("剪贴板 Tab 边界", () => {
     // 剪贴板自身操作仍在：加入工作篮 + 打开完整剪贴板（不提供删除）。
     expect(screen.getByRole("button", { name: /加入工作篮/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /打开完整剪贴板/ })).toBeTruthy();
+    // 查询上限 120 条时文案必须写「最近」，不能伪装成完整历史。
+    expect(screen.getByText(/仅显示最近 120 条剪贴板/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /删除/ })).toBeNull();
   });
 
@@ -280,5 +299,16 @@ describe("剪贴板 Tab 边界", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /打开完整剪贴板/ }));
     expect(openFullApp).toHaveBeenCalledWith("clipboard");
+  });
+});
+
+describe("抽屉尺寸契约", () => {
+  const css = readFileSync("src/components/transfer/transfer.css", "utf8");
+  const drawerRule = css.match(/\.tp-drawer\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+
+  it("抽屉由 top/bottom 界定高度，不被 .tp-panel 的 height:100% 撑出视口", () => {
+    expect(drawerRule).toMatch(/top:\s*56px/);
+    expect(drawerRule).toMatch(/bottom:\s*12px/);
+    expect(drawerRule).toMatch(/height:\s*auto/);
   });
 });

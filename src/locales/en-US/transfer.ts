@@ -20,6 +20,7 @@ export const messages = {
   "transfer.clipboardTab": "Clipboard history",
   "transfer.searchPlaceholder": "Search title, description or content…",
   "transfer.searchClipboard": "Search clipboard history…",
+  "transfer.clipboardRecentHint": "Showing the {count} most recent clipboard items. Open the full clipboard for complete history.",
   "transfer.filterLabel": "Filter by type",
   "transfer.filterAll": "All",
   "transfer.filterText": "Text",

@@ -36,6 +36,9 @@
   top: 56px;
   right: 12px;
   bottom: 12px;
+  /* `.tp-panel` 的 height:100% 是固定列语义；抽屉由 top/bottom 定义高度，
+     否则 100% 会把面板撑出底边（窄窗 608×720 实测底部多出 56px，发送区被裁）。 */
+  height: auto;
   width: min(380px, calc(100vw - 24px));
   z-index: var(--z-drawer);
   border: 1px solid var(--border-strong);
@@ -606,6 +609,15 @@
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
+}
+
+/* 工作篮底部：目标路径、有效性、选择入口同一行；状态最多占 55%，路径仍优先可读。 */
+.tp-target.is-compact .tp-target-row {
+  gap: var(--space-1);
+}
+.tp-target.is-compact .tp-target-state {
+  flex: 0 1 auto;
+  max-width: 55%;
 }
 
 .tp-target-row .tp-target-value {

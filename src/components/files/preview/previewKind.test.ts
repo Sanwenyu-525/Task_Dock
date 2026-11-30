@@ -16,6 +16,7 @@ import {
   isMarkdownExt,
   isPreviewSupported,
   previewLanguage,
+  previewPanelLayout,
   previewTypeLabel,
 } from "./previewKind";
 
@@ -140,5 +141,27 @@ describe("结构化视图口径", () => {
     expect(isJsonExt("jsonc")).toBe(false);
     // 但类型判定仍是文本预览，源码视图照常可用。
     expect(getPreviewKind({ name: "a.jsonc", category: "text", kind: "file" })).toBe("text");
+  });
+});
+
+describe("快速预览面板尺寸策略", () => {
+  it("阅读型：Markdown / 普通文本 / 日志", () => {
+    expect(previewPanelLayout("text", "md")).toBe("reading");
+    expect(previewPanelLayout("text", "txt")).toBe("reading");
+    expect(previewPanelLayout("text", "log")).toBe("reading");
+  });
+
+  it("工作型：源码 / JSON / CSV / 配置", () => {
+    expect(previewPanelLayout("text", "ts")).toBe("work");
+    expect(previewPanelLayout("text", "json")).toBe("work");
+    expect(previewPanelLayout("text", "csv")).toBe("work");
+    expect(previewPanelLayout("text", "yaml")).toBe("work");
+  });
+
+  it("媒体型：图片 / PDF / 视频 / 音频；不支持格式为紧凑信息面板", () => {
+    for (const kind of ["image", "pdf", "video", "audio"] as const) {
+      expect(previewPanelLayout(kind, "")).toBe("media");
+    }
+    expect(previewPanelLayout("unsupported", "docx")).toBe("compact");
   });
 });

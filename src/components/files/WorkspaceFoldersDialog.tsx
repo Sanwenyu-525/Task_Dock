@@ -189,7 +189,7 @@ export default function WorkspaceFoldersDialog({
 
         <div className="fw-folders-add">
           <label className="fw-folders-field fw-folders-field--path">
-            <span>{t("fw.folders.addCurrent")}</span>
+            <span>{t("fw.folders.pathLabel")}</span>
             <input
               value={path}
               placeholder={currentPath || t("fw.folders.noCurrent")}
@@ -222,6 +222,7 @@ export default function WorkspaceFoldersDialog({
               onChange={(value) => setRole(value as FolderRole)}
               ariaLabel={t("fw.folders.roleLabel")}
               size="sm"
+              block
             />
           </div>
           <button
@@ -230,21 +231,32 @@ export default function WorkspaceFoldersDialog({
             disabled={busy || !path.trim()}
             onClick={() => void submit()}
           >
-            {t("fw.folders.addCurrent")}
+            {t("fw.folders.register")}
           </button>
         </div>
 
-        {error && <div className="fw-folders-error">{error}</div>}
+        {loading && folders.length > 0 && (
+          <div className="fw-folders-refreshing" role="status">
+            {t("common.loading")}
+          </div>
+        )}
 
         <div className="fw-folders-list" role="list">
-          {loading && folders.length === 0 && (
+          {folders.length === 0 && loading ? (
             <div className="fw-folders-empty" role="status">
               {t("common.loading")}
             </div>
-          )}
-          {folders.length === 0 && !loading && (
+          ) : folders.length === 0 && error ? (
+            <div className="fw-folders-empty is-error" role="alert">
+              <span>{t("fw.folders.loadFailed", { error })}</span>
+              <button type="button" className="btn sm" onClick={() => void load()}>
+                {t("common.retry")}
+              </button>
+            </div>
+          ) : folders.length === 0 ? (
             <div className="fw-folders-empty">{t("fw.folders.empty")}</div>
-          )}
+          ) : null}
+          {error && folders.length > 0 && <div className="fw-folders-error">{error}</div>}
           {folders.map((folder) => (
             <div className="fw-folders-row" role="listitem" key={folder.id}>
               {editing?.id === folder.id ? (
@@ -272,9 +284,10 @@ export default function WorkspaceFoldersDialog({
                         }
                         ariaLabel={t("fw.folders.editRole")}
                         size="sm"
+                        block
                       />
                     </div>
-                    <span className="fw-folders-path">{folder.path}</span>
+                    <span className="fw-folders-path" data-tip={folder.path}>{folder.path}</span>
                   </div>
                   <div className="fw-folders-actions">
                     <button type="button" className="btn sm primary" disabled={busy} onClick={() => void saveEdit()}>
@@ -291,7 +304,7 @@ export default function WorkspaceFoldersDialog({
                     <span className="fw-folders-name" data-tip={folder.path}>
                       {folder.label}
                     </span>
-                    <span className="fw-folders-path">{folder.path}</span>
+                    <span className="fw-folders-path" data-tip={folder.path}>{folder.path}</span>
                     <span className="fw-folders-role">{t(`fw.folders.role.${folder.role}`)}</span>
                     <span
                       className={`fw-folders-state is-${availability[folder.id] ?? "unknown"}`}

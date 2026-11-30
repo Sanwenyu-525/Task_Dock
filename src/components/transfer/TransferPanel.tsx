@@ -342,6 +342,17 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
     if (path) void client.updateContext({ directory: path });
   }
 
+  /** 用当前文件工作区目录作为发送目标；这是低频入口，已收进「更多」。 */
+  function useFilesDirectory() {
+    const pane = useFilesWorkspaceStore.getState().panes[useFilesWorkspaceStore.getState().activePaneId];
+    const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path;
+    if (!dir) {
+      notify(t("transfer.targetMissing"), "warning");
+      return;
+    }
+    handleTargetChange(dir);
+  }
+
   async function removeSelected() {
     if (selectedCount === 0) return;
     try {
@@ -501,6 +512,19 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
       });
     }
     moreItems.push(
+      {
+        key: "use-files-dir",
+        label: t("transfer.useFilesDir"),
+        icon: <Folder size={12} aria-hidden="true" />,
+        onSelect: () => useFilesDirectory(),
+      },
+      {
+        key: "remove-selected",
+        label: t("transfer.remove"),
+        icon: <Trash2 size={12} aria-hidden="true" />,
+        onSelect: () => void removeSelected(),
+        disabled: selectedCount === 0,
+      },
       {
         key: "clear-temporary",
         label: t("transfer.clearTemporary"),
@@ -891,6 +915,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           {/* 发送区属于工作篮：只有工作篮 Tab 渲染，剪贴板 Tab 不出现目标目录/发送/移出。 */}
           <footer className="tp-foot">
             <TargetPicker
+              compact
               value={target}
               onChange={handleTargetChange}
               onNotify={notify}
@@ -900,25 +925,6 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               }}
             />
             <div className="tp-foot-actions">
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => {
-                  const pane = useFilesWorkspaceStore.getState().panes[useFilesWorkspaceStore.getState().activePaneId];
-                  const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path;
-                  if (!dir) {
-                    notify(t("transfer.targetMissing"), "warning");
-                    return;
-                  }
-                  handleTargetChange(dir);
-                }}
-                data-tip={t("transfer.useFilesDirHint")}
-              >
-                {t("transfer.useFilesDir")}
-              </button>
-              <button type="button" className="btn sm" onClick={() => void removeSelected()} disabled={selectedCount === 0}>
-                <Trash2 size={12} aria-hidden="true" /> {t("transfer.remove")}
-              </button>
               <SendToMenu
                 items={selectedItems}
                 context={useTransferStore.getState().context}
@@ -984,6 +990,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               </button>
             </div>
           </div>
+          <p className="tp-hint tp-clip-scope">{t("transfer.clipboardRecentHint", { count: 120 })}</p>
           {clipError && <p className="tp-error">{clipError}</p>}
           {clipLoading ? (
             <div className="tp-empty">

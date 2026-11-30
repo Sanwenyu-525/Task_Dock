@@ -3330,6 +3330,31 @@ html[data-theme="light"] .fw-root {
   flex-direction: column;
 }
 
+/* 第三轮：统一面板不再固定吃满 1440px，按内容用途取尺寸。
+   四个策略共享同一 Dialog / 遮罩 / 焦点栈，只改面板尺寸；
+   阅读↔源码只改内容行宽，面板宽度不变，因此切换模式不会跳窗。 */
+.ui-dialog.fw-preview-panel.fw-preview-layout-reading {
+  width: min(980px, calc(100vw - 48px));
+  max-width: min(980px, calc(100vw - 48px));
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-work {
+  width: min(1360px, calc(100vw - 48px));
+  max-width: min(1360px, calc(100vw - 48px));
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-media {
+  width: min(1240px, calc(100vw - 48px));
+  max-width: min(1240px, calc(100vw - 48px));
+  max-height: calc(100dvh - 32px);
+}
+
+.ui-dialog.fw-preview-panel.fw-preview-layout-compact {
+  width: min(560px, calc(100vw - 48px));
+  max-width: min(560px, calc(100vw - 48px));
+  max-height: min(420px, calc(100dvh - 48px));
+}
+
 .fw-preview-panel .ui-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -4648,9 +4673,11 @@ html[data-theme="light"] .fw-root {
 
 .fw-folders-field {
   display: flex;
+  flex: 1 1 120px;
   flex-direction: column;
   gap: var(--space-1);
-  min-width: 120px;
+  min-width: 0;
+  max-width: 100%;
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
 }
@@ -4660,6 +4687,9 @@ html[data-theme="light"] .fw-root {
 }
 
 .fw-folders-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   height: 28px;
   padding: 0 var(--space-2);
   border: 1px solid var(--color-border-default);
@@ -4692,6 +4722,26 @@ html[data-theme="light"] .fw-root {
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   text-align: center;
+}
+
+.fw-folders-empty.is-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-error);
+}
+
+.fw-folders-empty.is-error span {
+  max-width: 100%;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fw-folders-refreshing {
+  margin-bottom: var(--space-1-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-micro);
 }
 
 .fw-folders-row {
@@ -4769,6 +4819,10 @@ html[data-theme="light"] .fw-root {
 @media (max-width: 420px) {
   .fw-folders-add {
     align-items: stretch;
+  }
+
+  .fw-folders-add > .btn {
+    flex: 1 1 auto;
   }
 
   .fw-folders-row {

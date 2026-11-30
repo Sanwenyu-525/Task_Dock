@@ -3293,6 +3293,7 @@ export default function WorkbenchShell() {
                 onOpenProjectSettings={openProjectSettings}
                 onOpenDevWorkbench={() => void openDevWorkbenchForProject(selected)}
                 onOpenTask={() => goRoute("tasks")}
+                onOpenActions={() => goRoute("actions")}
                 onNotice={showNotice}
                 detailSlot={<div className="wb-detail-slot" ref={setDetailHost} />}
               />

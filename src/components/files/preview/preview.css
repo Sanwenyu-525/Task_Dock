@@ -325,12 +325,11 @@
 }
 
 /* 检查器（`aside.fw-preview-pane`，宽度 280-720px）专用的紧凑样式：
-   工具栏只留图标 + 收缩搜索框，让「阅读/源码 + 查找 + 字号 + 复制」压到两行以内；
-   文件信息头里类型/大小/时间占第二层，路径独占第三层，文件名始终拿最大宽度。
-   这里按**宿主类**命中，而不是容器查询：检查器宽度是动态的（280-720，还要再被 45%
-   比例与「列表至少 340px」收敛），把阈值写成 `@container ... (max-width: 520px)`
-   会在边界附近时灵时不灵（R14.2 实测：上限还是 520px 时，用户窗口下就没命中）；
-   快速预览弹窗的面板是 `.ui-dialog.fw-preview-panel`，不含 `.fw-preview-pane`，因此不受影响。 */
+   工具栏按**检查器自身宽度**分行（容器查询 `fw-inspector`），而不是按窗口宽度猜。
+   280/360px 时模式、换行/行号、字号、复制留在首行，搜索独占末行并拿到完整宽度；
+   520/720px 时固定控件与搜索同排，避免为分行而留下半行空白。
+   文件信息头把「类型/大小/时间」和路径并成一行，路径按剩余宽度截断（悬停看全文），
+   少占一整个行高；快速预览弹窗不含 `.fw-preview-pane`，不受影响。 */
 .fw-preview-pane .fw-preview-toolbar {
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
@@ -345,12 +344,16 @@
 .fw-preview-pane .fw-preview-hud-label {
   display: none;
 }
+/* 搜索排在工具栏末尾：窄宽度时整块落到下一行，不被计数/按钮挤成一条细缝；
+   宽宽度（520/720）仍与固定控件同排。 */
 .fw-preview-pane .fw-preview-search {
-  flex: 1 1 140px;
-  min-width: 96px;
-  /* 上限跟着检查器宽度走：360px 时靠 min-width 不撑破行，拉到 720px 时能长到 420px，
-     不在工具栏右侧留一片死白。 */
-  max-width: min(420px, 55%);
+  order: 9;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: none;
+}
+.fw-preview-pane .fw-preview-search .search-box {
+  min-width: 120px;
 }
 .fw-preview-pane .fw-preview-search-count {
   font-size: var(--font-size-10);
@@ -363,26 +366,45 @@
   padding: 2px var(--space-2);
   font-size: var(--font-size-10);
 }
-/* 「大小 · 时间」与路径并排：路径按剩余宽度截断（悬停看全文、详细信息页有完整路径），
-   少占一整个行高；弹窗仍是路径独占一行。 */
+@container fw-inspector (max-width: 460px) {
+  /* 必须带 `.fw-preview-pane` 前缀：基础 `.fw-preview-search` 规则在本文件后段，
+     同特异度会被它反压，容器查询看似命中却不生效（原生 280px 实测曾因此回落）。 */
+  .fw-preview-pane .fw-preview-search {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    row-gap: var(--space-0-5);
+  }
+}
+/* 280-340px：输入框独占一行（含清空按钮），计数/大小写/上一处/下一处整体收到
+   第二行，避免只剩“下一处”一个按钮被挤到第三行。 */
+@container fw-inspector (max-width: 340px) {
+  .fw-preview-pane .fw-preview-search .search-box {
+    flex: 1 1 100%;
+  }
+}
+@container fw-inspector (min-width: 461px) {
+  .fw-preview-pane .fw-preview-search {
+    flex-basis: 220px;
+  }
+}
+/* 检查器文件头两层：文件名独占首行；类型/大小/时间与路径同一行，路径截断。 */
 .fw-preview-pane .fw-file-head[data-variant="panel"] {
   padding: var(--space-1) var(--space-2);
 }
-/* 检查器文件头三层：文件名独占首行；类型/大小/时间一行；路径独立一行。
-   文件夹名再长也不会把路径挤成不可读的小碎片。 */
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-meta {
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: baseline;
   flex-wrap: nowrap;
-  gap: calc(var(--space-1) / 2);
+  gap: var(--space-2);
 }
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-facts {
   flex: 0 1 auto;
-  max-width: 100%;
+  max-width: 65%;
+  overflow: hidden;
 }
 .fw-preview-pane .fw-file-head[data-variant="panel"] .fw-file-head-path {
-  flex: 0 1 auto;
-  width: 100%;
+  flex: 1 1 6em;
+  width: auto;
   min-width: 0;
 }
 
@@ -869,24 +891,11 @@ html[data-theme="light"] .fw-preview-text {
   color: var(--text-secondary);
 }
 
-/* 面板变窄时：工具栏分组换行、Markdown 不强行 78ch。 */
+/* 面板变窄时：工具栏分组换行、Markdown 不强行 78ch。
+   搜索框的分行/宽度由上面的 `fw-inspector` 容器规则统一决定，这里不再写第二份
+   `flex-basis`，避免特层层级互相覆盖。 */
 .fw-preview-text[data-variant="panel"] .fw-preview-toolbar {
   padding: var(--space-1-5) var(--space-2);
-}
-
-.fw-preview-text[data-variant="panel"] .fw-preview-search {
-  flex: 1 1 100%;
-  max-width: none;
-}
-
-/* 检查器里的文本预览同样带 data-variant="panel"，上面这条「占满整行」只是弹窗
-   语义的历史规则；宿主 `.fw-preview-pane` 的收缩规则优先级必须更高，否则 280–720px
-   的检查器里搜索框永远独占一行，把「查找 + 字号 + 复制」挤成多行。
-   用宿主 + 组件复合选择器提高优先级，不引入 !important，也不改通用预览组件。 */
-.fw-preview-pane .fw-preview-text[data-variant="panel"] .fw-preview-search {
-  flex: 1 1 140px;
-  min-width: 96px;
-  max-width: min(420px, 55%);
 }
 
 .fw-preview-text[data-variant="panel"] .fw-preview-toolbar-group--copy {

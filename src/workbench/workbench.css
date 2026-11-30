@@ -1023,6 +1023,19 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   gap: var(--space-1-5);
   margin-top: var(--space-2);
 }
+/* 作用域说明紧贴标题：用低对比一行，避免用户误以为区块跟随当前页筛选。 */
+.wb-context-scope {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-2);
+  font-size: var(--font-size-10);
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+.wb-context-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+}
 .wb-path {
   font-size: var(--font-size-micro);
   color: var(--text-secondary);

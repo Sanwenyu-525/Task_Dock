@@ -1403,5 +1403,54 @@ npm run docs:check     # exit 0（report 模式；1 个既存 storybook 脚本�
 - 未验证（`ENVIRONMENT BLOCKED`）：A2 剪贴板历史勾选与 A4 加入工作篮（锁屏会话下剪贴板监听
   显示「监听中」但写入不产生条目）；B1 加载态、B2 feed 失败、B3 任务失效、B4 snapshot=null
   （隔离实例未做故障注入，不能伪造状态）。
-- 残留风险：D1/D2 档搜索输入实测约 21/28 CSS px，虽不重叠、无横向滚动，但基本不可输入。
+- 残留风险（第二轮记录，已在第三轮 §26 修复）：D1/D2 档搜索输入实测约 21/28 CSS px，
+  虽不重叠、无横向滚动，但当时基本不可输入。
 - **不得把 PARTIAL/未验证计为 PASS**；截图归档 `docs/screenshots/files-workspace-remediation-20261130/`。
+
+## 26. 文件工作区第三轮定向整改测试记录（2026-11-30 起）
+
+> 第三轮独立源码复验结论 **CONDITIONAL PASS**；D1/D2 原 PASS 作废并改记 FAIL。
+> 本轮只测剩余缺陷，不重复开发已修复内容。
+
+### 26.1 必测范围
+
+| 范围 | 必测 |
+|---|---|
+| 上下文实时性 | 首查为空→事件产生自动更新；确认后旧条目消失；notification/history 切换不污染；连续刷新旧响应不覆盖；卸载后不更新 |
+| 检查器 | 280/360 搜索独占行、输入 ≥120 CSS px；520/720 合并；阅读/源码/字号/复制/换行/行号保留；文件头去重 |
+| 快速预览 | 阅读/工作/媒体/紧凑四类；阅读↔源码不跳窗；Dialog/焦点/媒体释放保持 |
+| 上下文交互 | 未设置/失效入口；Agent 加载与旧快照过期；查看全部/真实跳转；作用域说明；无无效按钮 |
+| 工作篮 | footer 收敛、更多菜单、主发送、目录验证、确认框、最近剪贴板文案、完整剪贴板入口、固定/抽屉 |
+| 常用目录 | 登记目录文案、路径标签、状态互斥、无效目录/网络盘反馈、窄窗表单 |
+
+### 26.2 历史失败核实
+
+- `FileTextPreview.test.tsx` 与 `FileList.layout.test.tsx` 必须核实根因；
+- 不得通过增加超时、删除断言、拆开执行掩盖不稳定；
+- 结论区分：代码回归 / jsdom 并发不稳定 / 其他 Agent 在途改动。
+
+### 26.3 执行结果
+
+环境：Windows 本机；仓库 `D:\Develop\task_dock`；审计基线 `main @ da6d98e`，原生取证时工作树
+`58dd49b`、重连后他人推进到 `e114ad1`（未触碰本任务文件）；原生隔离实例 buildId `676fec`
+（Vite HMR 当时工作树）。
+
+| 命令 | 范围 | 结果 |
+|---|---|---|
+| `npx vitest run src/components/files/preview/FileTextPreview.layout.test.tsx src/components/files/preview/FileTextPreview.test.tsx src/components/files/QuickPreviewDialog.preview.test.tsx src/components/files/preview/previewKind.test.ts src/components/transfer/TransferPanel.test.tsx src/components/files/WorkspaceFoldersDialog.test.tsx src/workbench/WorkbenchContextPane.test.tsx --maxWorkers=2` | 目标 7 文件 | **157/157 passed，exit 0**；日志 `round3-targeted-after-css.log`（Transfer 新增抽屉契约后单独复跑 10/10，日志 `round3-transfer-after-drawer.log`） |
+| `npx vitest run src/components/files/preview/FileTextPreview.test.tsx src/components/files/FileList.layout.test.tsx --maxWorkers=2` | 历史失败两文件 | **43/43 passed，exit 0**；日志 `round3-file-domain-pair.log` |
+| `npx vitest run src/components/files --maxWorkers=2` | 文件域全量 54 文件 | **651/652 passed，1 failed，exit 1**；日志 `round3-file-domain-all.log` |
+
+历史失败根因核实：
+
+- `FileTextPreview.test.tsx` 与 `FileList.layout.test.tsx` 单独联合复跑 43/43；文件域全量时
+  两者仍通过。未复现旧失败，未增加超时、未删除断言、未拆开掩盖。
+- 文件域唯一失败 `FilePane.visual.test.tsx`：断言 `Popover.tsx` 使用旧
+  `createPortal(content, findOverlayPortal(anchorRef.current) ?? document.body)`；
+  其他 Agent 在途把 `Popover` 改为 `... ?? portalTarget ?? document.body`，字符串断言失配。
+  属他人未提交改动与旧源码断言冲突，不是本轮文件域回归；未改该文件、未代交。
+- 上下文新增 10 条实时/交互用例；检查器布局新增 3 条 CSS 契约；Transfer 增至 10 条（含抽屉
+  `top/bottom/height:auto` 契约）；WorkspaceFolders 12 条。断言均保留，不依赖额外延时。
+
+原生证据与测量见 `docs/acceptance/files-workspace.md §25`、04 §5.2/§5.3；截图目录
+`docs/screenshots/files-workspace-remediation-20261130/round3/`。

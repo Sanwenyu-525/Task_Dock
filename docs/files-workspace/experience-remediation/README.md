@@ -75,17 +75,29 @@
 |---|---|
 | 2026-11-30 | 建立本目录与五份规范；六项缺陷同轮修复；补充目标 Vitest 用例；更新总览、UI_SPEC、测试/验收/功能台账统计口径 |
 | 2026-11-30 | 完成 Windows WebView2 原生验收取证；04/acceptance §24.3/testing §25.4 回填 PASS/PARTIAL/未验证 与截图路径 |
+| 2026-11-30 | 第三轮复验 **CONDITIONAL PASS**：回写原始体验目标；N-D1/N-D2 由 PASS 改 FAIL；登记上下文实时性、检查器 120px、快速预览尺寸策略、上下文交互、工作篮空间与常用目录收尾要求 |
+| 2026-11-30 | 第三轮整改落地：上下文 `lastLoadedAt` 实时刷新、检查器容器查询去反压、快速预览四类尺寸、上下文入口/作用域、工作篮 footer 与抽屉高度、常用目录文案/三态；目标 7 文件 157/157；原生 D1/D2 复测；文档回填实测与 BLOCKED |
 
 ---
 
-## 6. 本轮验收结论（2026-11-30）
+## 6. 本轮验收结论（2026-11-30 第三轮整改后）
 
-- 自动化：目标 6 文件 **83/83 通过**；`typecheck`、`styles:guard`、`arch:guard`、`docs:check` 均 exit 0。
-  全量 `npm test` 18 文件失败 / 522 通过，失败集中在他人改动与并发超时，不能记为本轮通过。
-- 原生 PASS：A1 工作篮 Tab、A3 完整剪贴板导航、C1 浏览/取消、C2 编辑+重启持久化、C3 移除、
-  D1–D4 四档宽度、E2 窄窗、F1 双入口+创建刷新、F2 只读失败反馈。
-- 原生 PARTIAL：E1 焦点归还（媒体渲染与 Escape 已通过）、G1 明暗主题全页复查、G2 窄窗全弹层覆盖。
-- 原生未验证（`ENVIRONMENT BLOCKED`）：A2/A4、B1/B2/B3/B4。
-- 证据：`docs/screenshots/files-workspace-remediation-20261130/`（29 张）；
-  逐项判定见 [`04 §3`](04-测试与验收矩阵.md)。**PARTIAL/未验证不计入 PASS。**
+- **基线**：审计起点 `main @ da6d98e`；原生取证时工作树由其他 Agent 推进到 `58dd49b`，
+  断线重连后又推进到 `e114ad1`（未触碰本任务文件），本轮全程未 reset/clean/覆盖他人改动。
+  原生证据来自隔离 debug 实例 buildId `676fec`（Vite HMR 应用当时工作树）；最终提交哈希在
+  交付说明中记录。
+- **自动化 PASS**：目标 7 文件 **157/157**（含上下文 19、Transfer 10、WorkspaceFolders 12、
+  FileTextPreview 14+3、QuickPreview 31、previewKind 68），exit 0。
+- **文件域**：历史 `FileTextPreview.test.tsx` + `FileList.layout.test.tsx` 联合 **43/43**
+  通过，旧失败未复现；文件域全量 54 文件 **651/652**，唯一失败为其他 Agent 在途
+  `Popover.tsx` portal 表达式与旧源码断言失配，未改、未代交。
+- **原生 PASS**：检查器 280/360 输入 198/196 CSS px 且实际搜索跳转；520 输入 160.8、
+  单行；720 DOM 强制 360.8、单行（拖动 `BLOCKED`）；快速预览阅读/源码/工作/媒体/紧凑
+  五态空间策略；上下文首页四作用域/入口；工作篮固定列与窄窗抽屉；常用目录常规/窄窗；
+  深色与浅色主题。
+- **原生 BLOCKED**：上下文实时刷新/加载/失效/错误/旧快照、剪贴板真实选择加入工作篮、
+  焦点归还（锁屏、无故障注入、无剪贴板条目）。
+- 证据：`docs/screenshots/files-workspace-remediation-20261130/round3/`（17 张）；
+  Feature Registry 仍按 **52 项 / 23 P0 / 19 P1 / 10 P2**，不新增功能计数。
+  **PARTIAL/未验证/BLOCKED 不计入 PASS。**
 

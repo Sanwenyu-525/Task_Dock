@@ -1404,5 +1404,52 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
   由单测覆盖）；G1 明暗主题未逐页复查全部子态；G2 窄窗未覆盖工作篮/目录对话框。
 - 未验证（`ENVIRONMENT BLOCKED`）：A2/A4（锁屏会话剪贴板监听无条目）；B1 加载态、B2 feed 失败、
   B3 任务失效、B4 snapshot=null（未做故障注入，不能伪造）。
-- 残留风险：D1/D2 搜索输入实测约 21/28 CSS px，可用性差；**不得**用 jsdom 结果替代原生，
-  也不得把 PARTIAL/未验证计入 PASS。
+- 残留风险（第二轮记录，已在第三轮 §25 修复）：D1/D2 搜索输入实测约 21/28 CSS px，当时可用性差；
+  **不得**用 jsdom 结果替代原生，也不得把 PARTIAL/未验证计入 PASS。
+
+## 25. 第三轮验收后定向整改记录（2026-11-30 起）
+
+- 复验结论：**CONDITIONAL PASS**；不重复开发已修复内容。审计基线 `main @ da6d98e`，
+  原生取证时工作树 `58dd49b`、重连后他人推进到 `e114ad1`（未触碰本任务文件）；
+  原生隔离实例 buildId `676fec`（Vite HMR 当时工作树）。
+- 范围：上下文实时性、检查器搜索框真实可用宽度、快速预览尺寸策略、上下文交互、
+  工作篮空间、常用目录收尾。
+- 原验收调整：N-D1 / N-D2 由 PASS 改为 **FAIL**（搜索输入实测约 21/28 CSS px）；
+  修复后重新原生取证，现经真实拖动复测为 PASS。
+- 自动化：目标 7 文件 **157/157**，exit 0；历史两文件联合 **43/43**；文件域 651/652，
+  唯一失败属其他 Agent 在途 `Popover.tsx` 改动与旧源码断言失配（未改、未代交）。
+
+### 25.1 检查器原生复测（窗口 1639×922 CSS，dpr1.25，上下文关闭 body1412）
+
+| 编号 | 真实宽度 | 搜索输入 | 工具栏 | 正文高度 | 实际搜索/跳转 | 判定 |
+|---|---|---|---|---|---|---|
+| N-D1 | 280×643.6（真实拖动） | **198** CSS px | 2 flex 行（搜索内部输入行+控制行） | 474.5 | `NEEDLE` 3 处，第1/3 → 下一个第2/3 | **PASS**（原 FAIL） |
+| N-D2 | 360×643.6（真实拖动） | **196** CSS px | 2 flex 行 | 502.5 | 同组件 fixture；输入/跳转由 D1 实机验证 | **PASS**（原 FAIL） |
+| N-D3 | 520×643.6（真实拖动） | **160.8** CSS px | **1 行** | 524.55 | 合排无第三行 | **PASS** |
+| N-D4 | 720×643.6（DOM 强制） | **360.8** CSS px | **1 行** | 524.55 | 列表余宽 684 | **PASS（布局）**；原生拖动 `BLOCKED`（45% 上限） |
+
+截图：`N-R3-D1-280.png`、`N-R3-D2-360.png`、`N-R3-D3-520.png`、`N-R3-D4-720.png`、
+`N-R3-D1-280-search-next.png`。
+
+### 25.2 其余原生场景
+
+| 场景 | 实测 | 判定 |
+|---|---|---|
+| 快速预览阅读型 Markdown | 980×651.4；article 484.4；`N-R3-E1-reading.png` | PASS |
+| 同面板切源码 | 980×636.5，y 135.5→142.95，不跳宽；内容 928.8；`N-R3-E1-source.png` | PASS |
+| 工作型 JSON | 1360×424.7，内容 1332.8；`N-R3-E2-work-json.png` | PASS |
+| 媒体型图片 | 1240×890.4，图片 1011.9×674.6；`N-R3-E3-media-image.png` | PASS |
+| 紧凑不支持格式 | 560×414.2；`N-R3-E4-compact.png` | PASS |
+| 上下文首页 | 四作用域、未设置任务入口、Agent 空快照、查看更多；`N-R3-B-context-home.png` | PASS（静态/入口） |
+| 上下文实时/加载/失效/错误/旧快照 | 隔离实例无事件、无故障注入，不能伪造 | `BLOCKED`（组件测试覆盖） |
+| 工作篮固定列 320 | footer 一行收敛、主发送保留；`N-R3-A-workbasket-tray.png` | PASS |
+| 工作篮窄窗抽屉 608×720 | 修复后 y56/h652/bottom708，footer 完整；`N-R3-A-workbasket-drawer-narrow.png` | PASS（修复前 bottom776 被裁 56px） |
+| 剪贴板文案/入口 | “仅显示最近 120 条…完整历史请打开完整剪贴板”；`N-R3-A-clipboard-tab.png` | PASS |
+| 剪贴板真实选择加入工作篮 | 锁屏会话无剪贴板条目 | `BLOCKED` |
+| 常用目录常规 1200 | 720×224；“目录路径/登记目录”；`N-R3-C-folders.png` | PASS |
+| 常用目录窄窗 608 | 568×281；`scrollWidth=clientWidth=566`；`N-R3-C-folders-narrow.png` | PASS |
+| 明暗主题 | 深色 `N-R3-B-context-home.png`；浅色真实切换 `N-R3-G-light-theme.png` | PASS（上下文/首页） |
+| 焦点归还 | 锁屏 + CDP 键盘焦点被窗口按钮抢占，未完成真实 Tab/Escape 闭环 | `BLOCKED`（不沿用旧 PARTIAL） |
+
+环境不支持项均写 `BLOCKED`；所有原生截图来自 Windows WebView2 隔离 debug 实例
+（buildId `676fec` + Vite HMR 当前工作树），不是静态 HTML 预览。

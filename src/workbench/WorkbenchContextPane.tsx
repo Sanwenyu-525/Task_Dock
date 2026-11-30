@@ -14,8 +14,18 @@
 //! - 当前任务区分「未设置 / 加载 / 失效 / 正常 / 错误」，失效按 `NOT_FOUND` 错误码判定；
 //! - Agent 快照为 null 时不显示假 0；读取失败保留旧快照并提供重试。
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, FolderOpen, GitBranch, Loader2, PlayCircle, RefreshCw, Settings2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ExternalLink,
+  FolderOpen,
+  GitBranch,
+  Loader2,
+  PlayCircle,
+  RefreshCw,
+  Settings2,
+} from "lucide-react";
+import { useActionsStore } from "../store/useActionsStore";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import type { ReactNode } from "react";
 
@@ -31,6 +41,7 @@ import { formatLocalizedDateTime, formatLocalizedRelative } from "../i18n/format
 import { errorMessage, normalizeError } from "../lib/errors";
 import {
   actionsFeed,
+  actionsOpenSession,
   fetchTask,
   type ActionItem,
   type Task,
@@ -43,6 +54,8 @@ interface Props {
   onOpenProjectSettings: () => void;
   onOpenDevWorkbench: () => void;
   onOpenTask: () => void;
+  /** 打开行动中心（「需要处理」的「查看全部」真实入口）。 */
+  onOpenActions: () => void;
   onNotice: (kind: "ok" | "error" | "info", text: string) => void;
   /** 页面级详情宿主节点：紧邻通用上下文之前，非空时由 CSS 隐去通用块。 */
   detailSlot?: ReactNode;
@@ -73,6 +86,7 @@ export default function WorkbenchContextPane({
   onOpenProjectSettings,
   onOpenDevWorkbench,
   onOpenTask,
+  onOpenActions,
   onNotice,
   detailSlot,
 }: Props) {
@@ -85,6 +99,11 @@ export default function WorkbenchContextPane({
   const [agentsRetrying, setAgentsRetrying] = useState(false);
   const [pending, setPending] = useState<PendingState>({ status: "loading", items: [], error: null });
   const [pendingReload, setPendingReload] = useState(0);
+  /** 行动中心的刷新信号：事件聚合/确认/恢复都会推进它，而不是只靠错误重试。 */
+  const lastLoadedAt = useActionsStore((s) => s.lastLoadedAt);
+  const pendingRequestSeq = useRef(0);
+  const pendingFirstLoad = useRef(true);
+  const [jumpingId, setJumpingId] = useState<string | null>(null);
 
   // 当前任务：设置键指向真实任务时才显示详情；失效/未设置如实降级。
   const settings = useSettingsStore((s) => s.settings);
@@ -96,23 +115,32 @@ export default function WorkbenchContextPane({
   const tasksLoading = useTasksStore((s) => s.loading);
   const [taskState, setTaskState] = useState<CurrentTaskState>({ status: "loading", task: null, error: null });
 
+  // 固定 intervention + include_acked=false；首次立即查询，后续由行动事件
+  // （lastLoadedAt）或错误重试触发。短时间重复信号只保留最后一次，避免请求风暴；
+  // 每次请求有独立序号，旧响应晚到也不会覆盖新结果。
   useEffect(() => {
     let alive = true;
+    const request = ++pendingRequestSeq.current;
     setPending((prev) => ({ status: "loading", items: prev.items, error: null }));
-    actionsFeed({ category: "intervention", include_acked: false, limit: PENDING_LIMIT })
-      .then((feed) => {
-        if (!alive) return;
-        setPending({ status: "ready", items: feed.items, error: null });
-      })
-      .catch((cause) => {
-        if (!alive) return;
-        // 失败不清空上一次成功结果：让用户看到旧数据 + 明确错误与重试。
-        setPending((prev) => ({ status: "error", items: prev.items, error: errorMessage(cause) }));
-      });
+    const delay = pendingFirstLoad.current ? 0 : 120;
+    pendingFirstLoad.current = false;
+    const timer = window.setTimeout(() => {
+      actionsFeed({ category: "intervention", include_acked: false, limit: PENDING_LIMIT })
+        .then((feed) => {
+          if (!alive || request !== pendingRequestSeq.current) return;
+          setPending({ status: "ready", items: feed.items, error: null });
+        })
+        .catch((cause) => {
+          if (!alive || request !== pendingRequestSeq.current) return;
+          // 失败不清空上一次成功结果：让用户看到旧数据 + 明确错误与重试。
+          setPending((prev) => ({ status: "error", items: prev.items, error: errorMessage(cause) }));
+        });
+    }, delay);
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-  }, [pendingReload]);
+  }, [pendingReload, lastLoadedAt]);
 
   // 当前任务解析：设置未就绪→加载；未配置→未设置；缓存命中→正常；
   // 列表可能被筛选截断，未命中时按 ID 权威读取，NOT_FOUND 才是「失效」。
@@ -191,6 +219,22 @@ export default function WorkbenchContextPane({
     }
   };
 
+  /** 可关联事项跳转到真实 Agent 会话；后端拒绝或失败必须如实提示。 */
+  const openActionItem = async (item: ActionItem) => {
+    if (!item.session_external_id || jumpingId) return;
+    setJumpingId(item.id);
+    try {
+      const result = await actionsOpenSession(item.source_id, item.session_external_id);
+      if (!result.success) {
+        onNotice("error", result.reason || t("workbench.contextOpenItemFailed"));
+      }
+    } catch (cause) {
+      onNotice("error", t("workbench.contextOpenItemFailedWith", { error: errorMessage(cause) }));
+    } finally {
+      setJumpingId(null);
+    }
+  };
+
   return (
     <aside className="wb-context" aria-label={t("workbench.context")}>
       {detailSlot}
@@ -201,14 +245,27 @@ export default function WorkbenchContextPane({
 
       <section className="wb-context-block" aria-labelledby="wb-context-task">
         <h4 id="wb-context-task">{t("workbench.contextCurrentTask")}</h4>
+        <p className="wb-context-scope">{t("workbench.contextScopeTask")}</p>
         {taskState.status === "loading" && (
           <p className="wb-muted">
             <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.contextTaskLoading")}
           </p>
         )}
-        {taskState.status === "unset" && <p className="wb-muted">{t("workbench.contextNoTask")}</p>}
+        {taskState.status === "unset" && (
+          <div className="wb-context-empty-action">
+            <p className="wb-muted">{t("workbench.contextNoTask")}</p>
+            <button type="button" className="btn sm" onClick={onOpenTask}>
+              <PlayCircle size={12} aria-hidden="true" /> {t("workbench.contextOpenTaskPage")}
+            </button>
+          </div>
+        )}
         {taskState.status === "missing" && (
-          <p className="wb-inline-warn">{t("workbench.contextTaskMissing")}</p>
+          <div className="wb-inline-warn">
+            <p>{t("workbench.contextTaskMissing")}</p>
+            <button type="button" className="btn sm" onClick={onOpenTask}>
+              <Settings2 size={12} aria-hidden="true" /> {t("workbench.contextResetTask")}
+            </button>
+          </div>
         )}
         {taskState.status === "error" && (
           <p className="wb-inline-warn">
@@ -245,6 +302,7 @@ export default function WorkbenchContextPane({
 
       <section className="wb-context-block" aria-labelledby="wb-context-project">
         <h4 id="wb-context-project">{t("workbench.projectsTitle")}</h4>
+        <p className="wb-context-scope">{t("workbench.contextScopeProject")}</p>
         {!project && <p className="wb-muted">{t("workbench.noProject")}</p>}
         {project && (
           <>
@@ -339,11 +397,19 @@ export default function WorkbenchContextPane({
         <h4 id="wb-context-agents">
           <AgentIcon size={13} aria-hidden="true" /> Agent
         </h4>
+        <p className="wb-context-scope">{t("workbench.contextScopeAgents")}</p>
+        {!snapshot && !snapshotError && (
+          <p className="wb-muted">
+            <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.agentSnapshotLoading")}
+          </p>
+        )}
         {snapshotError && (
           <div className="wb-inline-warn" role="alert">
             <p>
               <AlertTriangle size={12} aria-hidden="true" />{" "}
-              {t("workbench.agentSnapshotError", { error: snapshotError })}
+              {snapshot && snapshotError
+                ? t("workbench.agentSnapshotStale", { error: snapshotError })
+                : t("workbench.agentSnapshotError", { error: snapshotError })}
             </p>
             <button
               type="button"
@@ -374,13 +440,14 @@ export default function WorkbenchContextPane({
             <span>{t("workbench.agentFailed")}</span>
           </div>
         </div>
-        {!snapshot && (
+        {!snapshot && snapshotError && (
           <Unavailable text={t("workbench.agentSnapshotEmpty")} />
         )}
       </section>
 
       <section className="wb-context-block" aria-labelledby="wb-context-activity">
         <h4 id="wb-context-activity">{t("workbench.contextRecentActivity")}</h4>
+        <p className="wb-context-scope">{t("workbench.contextScopePending")}</p>
         {pending.status === "loading" && pending.items.length === 0 && (
           <p className="wb-muted">
             <Loader2 size={12} className="ws-spin" aria-hidden="true" /> {t("workbench.contextPendingLoading")}
@@ -403,6 +470,22 @@ export default function WorkbenchContextPane({
                     {formatLocalizedRelative(item.occurred_at)}
                   </span>
                 </span>
+                {item.session_external_id && (
+                  <button
+                    type="button"
+                    className="wb-icon-btn"
+                    aria-label={t("workbench.contextOpenItem", { title: item.title })}
+                    data-tip={t("workbench.contextOpenItemHint")}
+                    disabled={jumpingId === item.id}
+                    onClick={() => void openActionItem(item)}
+                  >
+                    {jumpingId === item.id ? (
+                      <Loader2 size={12} className="ws-spin" aria-hidden="true" />
+                    ) : (
+                      <ExternalLink size={12} aria-hidden="true" />
+                    )}
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -415,6 +498,11 @@ export default function WorkbenchContextPane({
             </button>
           </div>
         )}
+        <div className="wb-context-actions">
+          <button type="button" className="btn sm" onClick={onOpenActions}>
+            <PlayCircle size={12} aria-hidden="true" /> {t("workbench.contextViewAllActions")}
+          </button>
+        </div>
       </section>
       </div>
     </aside>

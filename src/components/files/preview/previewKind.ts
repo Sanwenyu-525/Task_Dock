@@ -7,6 +7,29 @@ import type { FsEntry } from "../../../lib/bridge";
 
 export type PreviewKind = "image" | "pdf" | "text" | "video" | "audio" | "unsupported";
 
+/** 快速预览面板的尺寸策略：阅读 / 工作 / 媒体 / 紧凑信息。 */
+export type PreviewPanelLayout = "reading" | "work" | "media" | "compact";
+
+/**
+ * 面板尺寸按**内容用途**分，不按文件大小分：
+ * - 阅读型：Markdown 与普通文本，收窄到舒适行长；
+ * - 工作型：源码 / JSON / CSV / 配置，宽面板才能同时看足够列与行；
+ * - 媒体型：图片 / PDF / 音视频，尽量用满视口；
+ * - 紧凑型：不支持格式，只展示“为什么不能预览”和打开入口。
+ */
+export function previewPanelLayout(kind: PreviewKind, ext: string): PreviewPanelLayout {
+  if (kind === "unsupported") return "compact";
+  if (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio") return "media";
+  if (kind === "text") {
+    const normalized = ext.toLowerCase();
+    if (isMarkdownExt(normalized) || normalized === "txt" || normalized === "text" || normalized === "log") {
+      return "reading";
+    }
+    return "work";
+  }
+  return "compact";
+}
+
 /** 文本预览单次读取上限（也是「已截断」提示的口径）。 */
 export const TEXT_PREVIEW_BYTES = 512 * 1024;
 /** 超过该大小的图片改用 Windows Shell 解码（保留动图时优先走原始字节）。 */

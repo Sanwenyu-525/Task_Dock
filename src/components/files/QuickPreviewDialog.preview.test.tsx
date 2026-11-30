@@ -534,6 +534,8 @@ describe("格式矩阵与导航", () => {
     // 快速预览专用样式的作用域必须是实际面板，而不是遮罩 className。
     const panel = document.querySelector(".ui-dialog.fw-preview-panel");
     expect(panel).toBeTruthy();
+    // 源码/JSON/CSV 走工作型宽面板；面板类与统一弹层作用域同时存在。
+    expect(panel?.className).toContain("fw-preview-layout-work");
     expect(panel?.getAttribute("role")).toBe("dialog");
     expect(panel?.getAttribute("aria-modal")).toBe("true");
 
@@ -541,6 +543,38 @@ describe("格式矩阵与导航", () => {
     const mask = panel?.closest(".ui-dialog-mask");
     expect(mask).toBeTruthy();
     expect(mask?.contains(panel!)).toBe(true);
+  });
+
+  it("面板尺寸策略：Markdown 阅读型、不支持格式紧凑型，不共用固定 1440px", async () => {
+    textMock.mockResolvedValue({
+      path: "D:\\a\\readme.md",
+      size: 8,
+      truncated: false,
+      encoding: "UTF-8",
+      content: "# 阅读标题",
+    });
+    render(
+      <QuickPreviewDialog
+        request={requestFor("readme.md", [entry("readme.md", "text", "md")])}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText("阅读标题");
+    expect(document.querySelector(".ui-dialog.fw-preview-panel")?.className).toContain(
+      "fw-preview-layout-reading",
+    );
+    cleanup();
+
+    render(
+      <QuickPreviewDialog
+        request={requestFor("manual.docx", [docx("manual.docx")])}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText(/fw\.preview\.unsupported/);
+    expect(document.querySelector(".ui-dialog.fw-preview-panel")?.className).toContain(
+      "fw-preview-layout-compact",
+    );
   });
 
   it("关闭预览不改变文件选择", async () => {

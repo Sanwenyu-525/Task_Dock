@@ -15,12 +15,13 @@ vi.mock("../lib/bridge", async (importOriginal) => {
   return {
     ...actual,
     actionsFeed: vi.fn(),
+    actionsOpenSession: vi.fn(),
     fetchTask: vi.fn(),
     agentSnapshot: vi.fn(),
   };
 });
 
-import { actionsFeed, agentSnapshot, fetchTask } from "../lib/bridge";
+import { actionsFeed, actionsOpenSession, agentSnapshot, fetchTask } from "../lib/bridge";
 import type { ActionFeed, ActionItem, AgentSnapshot, Settings, Task } from "../lib/bridge";
 import { useActionsStore } from "../store/useActionsStore";
 import { useAgentsStore } from "../store/useAgentsStore";
@@ -29,6 +30,7 @@ import { useTasksStore } from "../store/useTasksStore";
 import WorkbenchContextPane from "./WorkbenchContextPane";
 
 const feedMock = vi.mocked(actionsFeed);
+const openSessionMock = vi.mocked(actionsOpenSession);
 const fetchTaskMock = vi.mocked(fetchTask);
 const snapshotMock = vi.mocked(agentSnapshot);
 
@@ -115,6 +117,7 @@ const props = {
   onOpenProjectSettings: vi.fn(),
   onOpenDevWorkbench: vi.fn(),
   onOpenTask: vi.fn(),
+  onOpenActions: vi.fn(),
   onNotice: vi.fn(),
 };
 
@@ -122,8 +125,9 @@ beforeEach(() => {
   useSettingsStore.setState({ settings: settingsWith(""), loadError: null });
   useTasksStore.setState({ tasks: [], loading: false, error: null });
   useAgentsStore.setState({ snapshot: null, snapshotError: null });
-  useActionsStore.setState({ feed: null });
+  useActionsStore.setState({ feed: null, lastLoadedAt: 0 });
   feedMock.mockReset().mockResolvedValue(feed([]));
+  openSessionMock.mockReset();
   fetchTaskMock.mockReset();
   snapshotMock.mockReset().mockResolvedValue(snapshot);
 });
@@ -177,11 +181,147 @@ describe("需要处理：独立数据源与四态", () => {
   });
 });
 
+describe("需要处理：实时刷新与请求保护", () => {
+  it("首次查询为空，行动事件到达后自动更新，无需手动重试", async () => {
+    feedMock
+      .mockResolvedValueOnce(feed([]))
+      .mockResolvedValueOnce(feed([actionItem("intervention:2", "新产生的待处理")]));
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("暂无待处理事件。")).toBeTruthy();
+
+    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    expect(await screen.findByText("新产生的待处理")).toBeTruthy();
+    expect(feedMock).toHaveBeenCalledTimes(2);
+    for (const call of feedMock.mock.calls) {
+      expect(call[0]).toEqual({ category: "intervention", include_acked: false, limit: 4 });
+    }
+  });
+
+  it("事项确认后旧条目消失", async () => {
+    feedMock
+      .mockResolvedValueOnce(feed([actionItem("intervention:1", "已确认前的条目")]))
+      .mockResolvedValueOnce(feed([]));
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("已确认前的条目")).toBeTruthy();
+
+    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    await waitFor(() => expect(screen.queryByText("已确认前的条目")).toBeNull());
+    expect(screen.getByText("暂无待处理事件。")).toBeTruthy();
+  });
+
+  it("行动中心切换 notification/history 分类时不污染 intervention 数据", async () => {
+    feedMock.mockImplementation(async (filter) =>
+      filter?.category === "notification"
+        ? feed([actionItem("notification:1", "通知分类条目")])
+        : feed([actionItem("intervention:1", "上下文待处理")]),
+    );
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("上下文待处理")).toBeTruthy();
+
+    act(() =>
+      useActionsStore.setState({
+        feed: feed([actionItem("notification:1", "通知分类条目")]),
+        lastLoadedAt: Date.now(),
+      }),
+    );
+    await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("上下文待处理")).toBeTruthy();
+    expect(screen.queryByText("通知分类条目")).toBeNull();
+    expect(feedMock.mock.calls[1][0]).toEqual({
+      category: "intervention",
+      include_acked: false,
+      limit: 4,
+    });
+  });
+
+  it("连续刷新时旧响应晚到不能覆盖新响应", async () => {
+    let resolveOld!: (value: ActionFeed) => void;
+    let resolveNew!: (value: ActionFeed) => void;
+    feedMock
+      .mockReturnValueOnce(new Promise<ActionFeed>((resolve) => (resolveOld = resolve)))
+      .mockReturnValueOnce(new Promise<ActionFeed>((resolve) => (resolveNew = resolve)));
+
+    render(<WorkbenchContextPane {...props} />);
+    await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(1));
+
+    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(2));
+
+    await act(async () => resolveNew(feed([actionItem("intervention:new", "新结果")])));
+    expect(await screen.findByText("新结果")).toBeTruthy();
+
+    await act(async () => resolveOld(feed([actionItem("intervention:old", "旧结果")])));
+    await waitFor(() => expect(screen.queryByText("旧结果")).toBeNull());
+    expect(screen.getByText("新结果")).toBeTruthy();
+  });
+
+  it("组件卸载后不会再发起或写入查询结果", async () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<WorkbenchContextPane {...props} />);
+      unmount();
+      await act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(feedMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("需要处理：入口与真实跳转", () => {
+  it("查看全部待处理打开行动中心；关联事项调用真实会话跳转", async () => {
+    feedMock.mockResolvedValue(feed([actionItem("intervention:1", "需要介入的失败")]));
+    openSessionMock.mockResolvedValue({
+      success: true,
+      requested_action: "open",
+      actual_action: "focus",
+      fallback_used: false,
+      target_id: "s1",
+      verification_level: "exact",
+    });
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("需要介入的失败")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看全部待处理" }));
+    expect(props.onOpenActions).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "打开关联会话：需要介入的失败" }));
+    await waitFor(() =>
+      expect(openSessionMock).toHaveBeenCalledWith("src", "s1"),
+    );
+  });
+
+  it("会话跳转失败给出真实原因，不假装成功", async () => {
+    feedMock.mockResolvedValue(feed([actionItem("intervention:1", "跳转失败事项")]));
+    openSessionMock.mockRejectedValue(new Error("agent offline"));
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("跳转失败事项")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "打开关联会话：跳转失败事项" }));
+
+    await waitFor(() =>
+      expect(props.onNotice).toHaveBeenCalledWith(
+        "error",
+        "打开关联会话失败：agent offline",
+      ),
+    );
+  });
+});
+
 describe("当前任务：未设置 / 加载 / 失效 / 正常 / 错误", () => {
-  it("未设置：如实提示尚未指定当前任务", async () => {
+  it("未设置：提示尚未指定当前任务，并提供任务页入口", async () => {
     render(<WorkbenchContextPane {...props} />);
     expect(await screen.findByText(/尚未指定当前任务/)).toBeTruthy();
     expect(fetchTaskMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "打开任务页" }));
+    expect(props.onOpenTask).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/作用域：全局当前任务/)).toBeTruthy();
   });
 
   it("设置未就绪：显示加载态而不是未设置", async () => {
@@ -201,6 +341,8 @@ describe("当前任务：未设置 / 加载 / 失效 / 正常 / 错误", () => {
     fetchTaskMock.mockRejectedValue({ code: "NOT_FOUND", message: "任务不存在: t-dead" });
     render(<WorkbenchContextPane {...props} />);
     expect(await screen.findByText(/当前任务引用已失效/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新设置当前任务" }));
+    expect(props.onOpenTask).toHaveBeenCalledTimes(1);
   });
 
   it("正常：列表未命中时按 ID 读取真实任务并展示", async () => {
@@ -220,21 +362,22 @@ describe("当前任务：未设置 / 加载 / 失效 / 正常 / 错误", () => {
 });
 
 describe("Agent 计数与错误", () => {
-  it("snapshot=null 不显示假 0", () => {
+  it("snapshot=null 显示初始加载态，不显示假 0", () => {
     render(<WorkbenchContextPane {...props} />);
     // 三个指标全部显示占位符，而不是 0。
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
     expect(screen.queryByText("0")).toBeNull();
-    expect(screen.getByText(/尚未读取到 Agent 状态/)).toBeTruthy();
+    expect(screen.getByText(/正在读取 Agent 快照/)).toBeTruthy();
+    expect(screen.getByText(/作用域：全局 Agent 快照/)).toBeTruthy();
   });
 
-  it("snapshotError 保留旧快照的计数并提供重试", async () => {
+  it("snapshotError 保留旧快照的计数，并明确提示快照可能过期", async () => {
     useAgentsStore.setState({ snapshot, snapshotError: "agent snapshot timeout" });
     render(<WorkbenchContextPane {...props} />);
 
     expect(screen.getByText("2")).toBeTruthy();
     expect(screen.getByText("1")).toBeTruthy();
-    expect(screen.getByText(/Agent 状态读取失败：agent snapshot timeout/)).toBeTruthy();
+    expect(screen.getByText(/上次快照，可能已过期（agent snapshot timeout）/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(snapshotMock).toHaveBeenCalledTimes(1));

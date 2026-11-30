@@ -132,6 +132,38 @@ describe("WorkspaceFoldersDialog", () => {
     expect(await screen.findByText("素材库")).toBeTruthy();
   });
 
+  it("加载、失败、真实空态互斥：失败不叠加空态，空态只在成功且确为空时出现", async () => {
+    useFilesWorkspaceStore.setState({ workspaceFolders: [], workspaceFoldersLoading: false });
+    list.mockRejectedValueOnce(new Error("disk offline"));
+
+    renderDialog();
+    expect(await screen.findByText("fw.folders.loadFailed:disk offline")).toBeTruthy();
+    expect(screen.queryByText("fw.folders.empty")).toBeNull();
+    expect(screen.getByRole("button", { name: "common.retry" })).toBeTruthy();
+
+    cleanup();
+    list.mockResolvedValueOnce([]);
+    renderDialog();
+    expect(await screen.findByText("fw.folders.empty")).toBeTruthy();
+    expect(screen.queryByText(/loadFailed/)).toBeNull();
+  });
+
+  it("网络盘/目录探测失败给出「无法检查」真实反馈，不冒充可用", async () => {
+    stat.mockRejectedValue(new Error("network drive offline"));
+    renderDialog();
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(await screen.findByText("fw.folders.state.unknown")).toBeTruthy();
+    expect(screen.queryByText("fw.folders.state.ok")).toBeNull();
+  });
+
+  it("路径字段用准确标签，登记按钮不再写「当前目录」", async () => {
+    renderDialog();
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    expect(screen.getByText("fw.folders.pathLabel")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "fw.folders.register" })).toBeTruthy();
+    expect(screen.queryByText("fw.folders.addCurrent")).toBeNull();
+  });
+
   it("浏览目录走 pickFolder；用户取消不改变输入、不提示错误", async () => {
     pick.mockResolvedValue({ status: "cancelled" });
     const onNotice = renderDialog();
@@ -168,7 +200,7 @@ describe("WorkspaceFoldersDialog", () => {
     list.mockResolvedValue([]);
     const onNotice = renderDialog();
 
-    fireEvent.click(screen.getByRole("button", { name: "fw.folders.addCurrent" }));
+    fireEvent.click(screen.getByRole("button", { name: "fw.folders.register" }));
     await waitFor(() => expect(add).toHaveBeenCalledWith("D:\\assets", undefined, "custom"));
     await waitFor(() =>
       expect(onNotice).toHaveBeenCalledWith("fw.folders.added:素材库", "success"),

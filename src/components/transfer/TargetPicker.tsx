@@ -17,6 +17,8 @@ export interface TargetPickerProps {
   onNotify: Notify;
   onValidityChange?: (valid: boolean, message: string) => void;
   disabled?: boolean;
+  /** 工作篮底部：目标路径 + 有效性 + 选择入口压成一行，减少常驻高度。 */
+  compact?: boolean;
 }
 
 interface ValidationState {
@@ -31,6 +33,7 @@ export default function TargetPicker({
   onNotify,
   onValidityChange,
   disabled,
+  compact = false,
 }: TargetPickerProps) {
   const { t } = useLocale();
   const [state, setState] = useState<ValidationState>({ checking: false, valid: false, message: "" });
@@ -75,20 +78,43 @@ export default function TargetPicker({
     }
   }
 
+  const stateView = value ? (
+    <span
+      className={`tp-target-state${state.valid ? " is-ok" : state.checking ? "" : " is-bad"}`}
+      aria-live="polite"
+    >
+      {state.checking ? (
+        <>
+          <Loader2 size={11} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
+        </>
+      ) : state.valid ? (
+        <>
+          <CheckCircle2 size={11} aria-hidden="true" /> {t("transfer.targetReady")}
+        </>
+      ) : (
+        <>
+          <TriangleAlert size={11} aria-hidden="true" /> {state.message || t("transfer.targetInvalid")}
+        </>
+      )}
+    </span>
+  ) : null;
+
   return (
-    <div className="tp-target">
-      <span className="tp-target-label">{t("transfer.target")}</span>
+    <div className={`tp-target${compact ? " is-compact" : ""}`}>
+      {!compact && <span className="tp-target-label">{t("transfer.target")}</span>}
       <div className="tp-target-row">
         <button
           type="button"
           className={`tp-target-value${value ? "" : " is-empty"}`}
           data-tip={value || t("transfer.targetNone")}
+          aria-label={`${t("transfer.target")}：${value || t("transfer.targetNone")}`}
           disabled={disabled}
           onClick={() => void choose()}
         >
           <Folder size={12} aria-hidden="true" />
           <span className="tp-ellipsis">{value || t("transfer.targetNone")}</span>
         </button>
+        {compact && stateView}
         <button
           type="button"
           className="icon-btn sm"
@@ -100,26 +126,7 @@ export default function TargetPicker({
           <FolderSearch size={13} />
         </button>
       </div>
-      {value && (
-        <span
-          className={`tp-target-state${state.valid ? " is-ok" : state.checking ? "" : " is-bad"}`}
-          aria-live="polite"
-        >
-          {state.checking ? (
-            <>
-              <Loader2 size={11} className="tp-spin" aria-hidden="true" /> {t("common.loading")}
-            </>
-          ) : state.valid ? (
-            <>
-              <CheckCircle2 size={11} aria-hidden="true" /> {t("transfer.targetReady")}
-            </>
-          ) : (
-            <>
-              <TriangleAlert size={11} aria-hidden="true" /> {state.message || t("transfer.targetInvalid")}
-            </>
-          )}
-        </span>
-      )}
+      {!compact && stateView}
     </div>
   );
 }
