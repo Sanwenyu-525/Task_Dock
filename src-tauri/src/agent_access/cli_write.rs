@@ -53,6 +53,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "chapter", Some("update-content")) => {
             ("novel.chapter.content.update", "novel.chapter")
         }
+        ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
+        ("novel", "volume", Some("delete")) => ("novel.volume.delete", "novel.volume"),
         ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
         ("novel", "volume", Some("save")) => ("novel.volume.save", "novel.volume"),
         ("novel", "chapter", Some("save")) => ("novel.chapter.save", "novel.chapter"),
@@ -90,6 +92,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "novel.worldview.save"
             | "novel.volume.save"
             | "novel.chapter.save"
+            | "novel.chapter.delete"
+            | "novel.volume.delete"
     ) {
         flag_value(args, "--payload")
             .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())

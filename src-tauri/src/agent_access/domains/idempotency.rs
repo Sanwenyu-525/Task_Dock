@@ -12,6 +12,9 @@
 //!             → 提交 → cache_complete
 //! ```
 //!
+//! 删除等不可从业务行恢复的用例使用 execute_atomic：事务内暂存完整成功响应，
+//! guard.complete 将缓存置 done；响应写失败与业务一起回滚。旧 execute 保留原恢复协议。
+//!
 //! 关键约束：
 //! - **重放不创建 Operation**：仅取得执行权的注册 CLI Agent 创建一次操作；本地身份复用外层操作；
 //! - **不创建第二个幂等身份**：`request_id` 由入口传入，不在这里随机生成；
@@ -44,32 +47,9 @@ pub fn fingerprint(operation_id: &str, payload: &serde_json::Value) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 缓存、入口与操作守卫共用业务事务；严格执行权校验在前，操作收尾在后。
-struct StackedGuard<'a> {
-    cache: &'a RequestCacheGuard,
-    outer: &'a dyn WriteGuard,
-    operation: &'a operations::OperationGuard,
-}
-
-impl WriteGuard for StackedGuard<'_> {
-    fn check(&self, conn: &Connection) -> AppResult<()> {
-        self.cache.check(conn)?;
-        self.outer.check(conn)?;
-        self.operation.check(conn)
-    }
-
-    fn record_operation(&self, conn: &Connection, kind: &str, id: &str) -> AppResult<()> {
-        self.cache.record_operation(conn, kind, id)?;
-        self.outer.record_operation(conn, kind, id)?;
-        self.operation.record_operation(conn, kind, id)
-    }
-
-    fn complete(&self, conn: &Connection) -> AppResult<()> {
-        self.cache.complete(conn)?;
-        self.outer.complete(conn)?;
-        self.operation.complete(conn)
-    }
-}
+mod transaction;
+pub use transaction::execute_atomic;
+use transaction::StackedGuard;
 
 /// 带幂等的领域写事务（独立执行入口专用）。
 ///
@@ -206,7 +186,7 @@ where
             "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => {
                 payload["input"]["id"].as_str()
             }
-            _ => None,
+            _ => payload["input"]["id"].as_str(),
         };
         operations::try_start(
             db,

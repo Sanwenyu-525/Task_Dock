@@ -25,100 +25,13 @@ use super::{
     sync as file_sync, workspace, ActorKind, Envelope, Identity, Meta, Page, Principal, Source,
 };
 
-pub const USAGE: &str = r#"Task Dock Agent CLI
+#[path = "cli_help.rs"]
+mod help;
+pub use help::{USAGE, COMMANDS, describe_cli_commands, check_cli_documentation_contract};
 
-用法:
-  taskdock status [--json]
-  taskdock info [--json]
-  taskdock project list [--json] [--limit N] [--offset N] [--kind 项目类型]
-  taskdock project get <project_id|plan_id>
-  taskdock project current
-  taskdock project create --name ... [--kind general] [--goal ...] [--template ID]
-                          [--root <绝对目录>] [--dir-mode metadata_only|attach_existing|create_new]
-                          [--request-id ID]
-  taskdock project update <project_id|plan_id> --base-revision N
-                          [--name ...] [--description ...]
-                          [--status active|archived] [--target-date YYYY-MM-DD]
-  taskdock task list [--project ID] [--status pending|completed|all] [--search KW] [--limit N]
-  taskdock task get <task_id>
-  taskdock task create --title <标题> [--project ID] [--description ...] [--priority 0-3] [--due ISO] [--tag x]
-  taskdock task update <task_id> --base-revision N [--title ...] [--description ...]
-  taskdock task complete <task_id> [--base-revision N]
-  taskdock task link <task_id> --project ID
-  taskdock task unlink <task_id> --project ID
-  taskdock task search <关键词>
-  taskdock plan list [--project ID] [--limit N]
-  taskdock plan current
-  taskdock plan get <plan_id>
-  taskdock knowledge bases
-  taskdock knowledge search <关键词> [--kb ID] [--limit N]
-  taskdock knowledge get <document_id>
-  taskdock knowledge create --title ... (--content ... | --file path) [--kb-id ID | --kb-name NAME]
-  taskdock knowledge update <document_id> [--title ...] [--content ...] --base-revision N
-  taskdock decision list [--project ID] [--status ...]
-  taskdock decision get <decision_id>
-  taskdock decision create --title ... --decision ... [--context ...] [--project ID] [--status accepted]
-  taskdock context get [--project ID] [--task-id ID] [--task 描述] [--budget N] [--format markdown|json|compact_json]
-  taskdock context search <关键词>
-  taskdock context export [--project ID] [--format markdown|json|compact_json]
-  taskdock agent registry
-  taskdock agent activity [--agent ID] [--interface cli|mcp|rest|file] [--limit N]
-  taskdock agent handoff list [--status pending] [--project ID]
-  taskdock agent handoff get <handoff_id>
-  taskdock agent handoff create --to <agent_id> --summary ... [--project ID] [--task-id ID]
-  taskdock agent handoff accept <handoff_id> --base-revision N
-  taskdock agent handoff reject <handoff_id> --base-revision N --reason ...
-  taskdock agent handoff complete <handoff_id> --base-revision N
-  taskdock agent report create --summary ... [--result completed|partial|blocked|failed] [--handoff ID]
-  taskdock agent report list [--agent ID] [--handoff ID]
-  taskdock search <关键词> [--kind task|knowledge|decision|project]
-  taskdock sync status
-  taskdock sync init [--path <绝对目录>] [--name <名称>]
-  taskdock sync export
-  taskdock sync scan
-  taskdock sync conflicts
-  taskdock sync resolve <conflict_id> --resolution db|file|dismiss
-  taskdock domain manifest --project-id ID
-  taskdock domain ops
-  taskdock novel volume list|get|save --project-id ID [--volume-id ID] [--payload JSON]
-  taskdock novel chapter list|get|save|content|update-content --project-id ID [--chapter-id ID] [--payload JSON] [--content ... | --file path] [--expected-revision N]
-  taskdock novel character list|get|save --project-id ID [--character-id ID] [--query KW] [--payload JSON]
-  taskdock novel worldview list|get|save --project-id ID [--worldview-id ID] [--kind KIND] [--query KW] [--payload JSON]
-  taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
-  taskdock comic episode list|get --project-id ID [--episode-id ID]
-  taskdock comic episode script --project-id ID --episode-id ID [--chunk-offset N] [--chunk-bytes N]
-  taskdock comic episode update-script --project-id ID --episode-id ID (--content TEXT | --file PATH) --expected-revision N
-  taskdock comic shot list|update --project-id ID [--episode-id ID] [--shot-id ID] [--description ...] [--character-ids ID,ID] [--scene-id ID] [--dialogue ...] [--shot-size ...] [--camera-move ...] [--duration-sec N] [--status todo|doing|blocked|done] [--note ...] [--expected-revision N]
-  taskdock comic media list|get|update|adopt --project-id ID [--shot-id ID] [--media-id ID] [--version-label ...] [--status ...] [--review-note ...] [--expected-revision N]
-  taskdock comic character list|get --project-id ID [--character-id ID]
-  taskdock comic scene list|get --project-id ID [--scene-id ID]
-  taskdock game facts get --project-id ID
-  taskdock game facts confirm --project-id ID --payload JSON
-  taskdock game asset list --project-id ID
-  taskdock game asset save --project-id ID --payload JSON
-  taskdock game build list|create --project-id ID [--payload JSON]
-  taskdock game test list|create --project-id ID [--payload JSON]
-  taskdock game handoff get --project-id ID --handoff-id ID
-  taskdock game delivery create --project-id ID --payload JSON
-  taskdock general stats get --project-id ID
-  taskdock general milestone list|save --project-id ID [--payload JSON]
-  taskdock general material list --project-id ID
-  taskdock general material get --project-id ID --material-id ID
-  taskdock general material save --project-id ID --payload JSON
-  taskdock development summary get --project-id ID
-  taskdock development git-snapshot get --project-id ID
-  taskdock development task-evidence list --project-id ID --task-id ID
-  taskdock development build-trace list --project-id ID --task-id ID
-  taskdock development item list --project-id ID [--parent-id ID] [--stage S] [--status S]
-  taskdock development item get --project-id ID --item-id ID
-  taskdock development item save --project-id ID --payload JSON
-  taskdock development task-link create --project-id ID --payload JSON
-
-全局:
-  --request-id ID 写操作幂等键（未指定时自动生成）
-  --json     stdout 输出统一 JSON 信封
-  --fields   a,b,c 只返回指定字段
-"#;
+#[cfg(test)]
+#[path = "cli_novel_tests.rs"]
+mod novel_tests;
 
 struct Cli {
     json: bool,
@@ -131,70 +44,6 @@ struct Outcome {
     data: Value,
     page: Option<Page>,
     human: String,
-}
-
-/// CLI 命令注册表（真源）。帮助文本、文档契约测试与参数校验都从这里派生，
-/// 避免「文档写一套、实现是另一套」。
-pub const COMMANDS: &[(&str, &str, &str)] = &[
-    ("status", "-", "接口/工作空间/数据库/版本总览"),
-    ("info", "-", "版本、路径、协议、schema"),
-    ("project", "list|get|current|create|update", "项目列表/详情/当前/创建/更新"),
-    ("task", "list|get|create|update|complete|search|link|unlink", "任务读写和项目关联"),
-    ("plan", "list|current|get", "规划列表/当前/详情"),
-    ("knowledge", "bases|search|get|create|update", "知识检索与写入"),
-    ("decision", "list|get|create", "决策记录"),
-    ("context", "get|search|export", "上下文装配与导出"),
-    ("agent", "registry|activity|handoff|report", "Agent 身份、交接与报告"),
-    ("search", "-", "跨类型搜索"),
-    ("sync", "status|init|export|scan|conflicts|resolve", "文件同步与冲突"),
-    ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
-    ("novel", "volume|chapter|character|worldview|ref", "小说领域：章节/人物/世界观/引用"),
-    ("comic", "episode|shot|media|character|scene|prompt|skill|generation", "漫剧领域：剧集/镜头/素材/角色/场景/提示词/Skill 快照/生成记录"),
-    ("game", "facts|asset|build|test|handoff|delivery", "游戏领域：引擎事实、资源、构建、测试、对象交接与回执"),
-    ("general", "stats|milestone|material", "通用领域：统计、里程碑与资料"),
-    ("development", "summary|git-snapshot|task-evidence|task-link|build-trace|item", "开发领域：事项、Git 快照、任务与构建证据"),
-];
-
-#[cfg(test)]
-#[path = "cli_novel_tests.rs"]
-mod novel_tests;
-
-/// 供帮助输出与诊断使用的命令描述。
-pub fn describe_cli_commands() -> Vec<String> {
-    COMMANDS
-        .iter()
-        .map(|(group, sub, summary)| {
-            if *sub == "-" {
-                format!("taskdock {group} — {summary}")
-            } else {
-                format!("taskdock {group} {sub} — {summary}")
-            }
-        })
-        .collect()
-}
-
-/// 文档契约：帮助文本必须覆盖注册表里的每个命令组与子命令。
-/// 文档与实现漂移时（新增命令忘了写帮助）立刻失败。
-pub fn check_cli_documentation_contract(usage: &str) -> Result<(), String> {
-    let mut missing = Vec::new();
-    for (group, sub, _) in COMMANDS {
-        if !usage.contains(&format!("taskdock {group} ")) && !usage.contains(&format!("taskdock {group}\n")) {
-            missing.push(format!("taskdock {group}"));
-        }
-        if *sub == "-" {
-            continue;
-        }
-        for one in sub.split('|') {
-            if !usage.contains(&format!("taskdock {group} {one}")) {
-                missing.push(format!("taskdock {group} {one}"));
-            }
-        }
-    }
-    if missing.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("CLI 帮助缺少命令: {}", missing.join(", ")))
-    }
 }
 
 /// 未知参数校验：解析后仍残留 `--xxx` 说明用户传了不存在的参数。

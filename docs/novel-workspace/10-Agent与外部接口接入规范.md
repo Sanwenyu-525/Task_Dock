@@ -79,8 +79,8 @@
 | `novel_continuity_finding_update` | 待接通 |
 | `novel_continuity_finding_delete` | 待接通 |
 | `novel_continuity_ai_import` | 待接通 |
-| `novel_chapter_delete_impact` | 待接通 |
-| `novel_volume_delete_impact` | 待接通 |
+| `novel_chapter_delete_impact` | 新增 `chapter delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
+| `novel_volume_delete_impact` | 新增 `volume delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_manuscript_revision_list` | 待接通 |
 | `novel_manuscript_revision_get` | 待接通 |
 | `novel_manuscript_revision_create` | 待接通 |
@@ -115,7 +115,7 @@
 | `novel_scene_delete` | 待接通 |
 | `novel_scene_reorder` | 待接通 |
 | `novel_scene_links_set` | 待接通 |
-| `novel_scene_chapter_impact` | 待接通 |
+| `novel_scene_chapter_impact` | 复用 `chapter delete-impact` 的 impact.cascade.scenes / presentations；旧入口委托同一聚合核心，原生联动待验 |
 | `novel_character_list` | 已有入口：`character list`（本轮未复验） |
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_character_save` | `character save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
@@ -136,12 +136,12 @@
 | `novel_project_goal_save` | 待接通 |
 | `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_save` | 新增 `volume save --payload JSON`；注册 Agent、完整回归与真实进程通过，原生联动待验 |
-| `novel_volume_delete` | 待接通 |
+| `novel_volume_delete` | 新增 `volume delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_chapter_list` | 已有入口：`chapter list`（本轮未复验） |
 | `novel_chapter_get` | 已有入口：`chapter get / content`（本轮未复验） |
 | `novel_chapter_save` | 新增 `chapter save --payload JSON`；创建/改名/移动/排序，不改正文；完整回归与真实进程通过，原生联动待验 |
 | `novel_chapter_save_content` | 已有入口：`chapter update-content`（本轮未复验） |
-| `novel_chapter_delete` | 待接通 |
+| `novel_chapter_delete` | 新增 `chapter delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 
 ### 当前验证记录
 
@@ -160,7 +160,7 @@
 
 ### 卷/章节元数据增量（2026-11-30，原生联动待验）
 
-- 新增 CLI-only 操作：`novel.volume.list/get/save`、`novel.chapter.save`，注册总计 15 项；删除与影响确认仍未接通。
+- 新增 CLI-only 操作：`novel.volume.list/get/save`、`novel.chapter.save`，该批注册总计 15 项；后续删除增量见下节。
 - `volume get --volume-id ID` 和列表返回 revision。创建使用 title，更新携带 id/expectedRevision；未传字段保留，sortOrder 沿用原有非负校验。
 - `chapter save` 创建/更新元数据，返回摘要与 revision，不读取或覆盖正文。`volumeId` 未传保留原卷，显式 null 移出卷，字符串移动到指定同项目卷；标题和顺序可局部更新。
 - UI 与 CLI 共用事务内保存核心，UI 更新卷/章节时推进共享版本；章节元数据保存的回读也移入同一事务，业务与回读失败一同回滚。Breaking Change: No（新增 CLI 入口，Tauri IPC 签名和数据库结构不变）。
@@ -174,3 +174,19 @@
 这些调整不改变公开 IPC/CLI 路径，不新增框架或依赖。相对本批起点，CLI、领域分发、小说领域父模块、项目命令父模块、正文组件均净减少行数；新增独立模块均低于 400 行。历史大文件仍需后续按职责拆分，本次没有将报告模式退出码 0 视为全仓规模治理通过。
 
 本批证据位于 `tmp/acceptance/novel-cli-completion/structure-*-20261130.log`：`all-cli-tests`、`novel-regression`、`cli-usage-tests`、`cli-build`、`real-cli-tests`、`ui-tests`、`typecheck`、`docs-check`、`size-staged`；均为本地临时证据，不提交用户数据。
+
+### 卷/章安全删除增量（2026-11-30，原生联动待验）
+
+新增 CLI-only 操作 `novel.chapter.delete_impact/delete`、`novel.volume.delete_impact/delete`，当前共 19 项操作；79 业务基准中新增删除相关 4 行；既有 scene_chapter_impact 只读取同一聚合中的 scenes/presentations，也由章预览覆盖，当前 61 行仍待接通。Breaking Change: No（新增入口，无迁移，既有 Tauri 签名不变）。
+
+1. `chapter delete-impact --project-id ID --chapter-id ID` / `volume delete-impact --project-id ID --volume-id ID` 返回 target（含 revision）、impact、卷内章节摘要及 previewHash，均无正文。
+2. `chapter delete --project-id ID --payload JSON` / `volume delete ...` 必须包含 id、expectedRevision、previewHash、confirm=true。注册 Agent 仍携带 requestId（全局 `--request-id`）。
+3. 授权、资源归属、归档禁写在写事务内检查；重新读取目标、影响计数和卷内章节身份/版本后核对哈希。章节正文或卷成员变化后必须重新预览，不能沿用旧确认。
+4. 删除、目标/级联章节版本记录、Operation 与成功响应同事务提交；缓存写失败则整体回滚。已删除资源的成功重放直接使用现有幂等缓存，不依赖业务行重建；重放仍重新校验当前项目写授权。注册身份保留缓存 24 小时，本机未注册身份沿用既有无跨进程缓存语义。
+5. UI 与 Agent 复用事务内删除核心；影响聚合提取为同连接核心，UI 预览也改为显式读快照，避免多条计数混用不同已提交状态。现有 CASCADE、SET NULL 和弱引用保留语义不变。
+
+当前 `cargo check --lib` 通过；删除定向 6 项、Agent Access 全组 405 项通过（1 项进程专项默认忽略，已显式执行通过），覆盖旧幂等协议、MCP/REST/import 及缓存裁剪屏障；小说后端回归 130 项通过、1 项进程专项默认忽略。重建 CLI 后真实进程专项 1 项通过，包含卷/章删除、级联和跨进程响应重放；暂存区强制规模检查有效违规 0、旧大文件净增长 0。原生联动与相关页面刷新仍待验收。原子响应设计与取舍见 [ADR-0026](../adr/0026-atomic-domain-delete-response.md)。
+
+本批公共回归还暴露并修复了两处发现契约漂移：MCP 工具仅核对并发布声明支持 MCP 的操作，CLI 帮助补齐既有漫剧 prompt/skill/generation。另复现并修复[待恢复提交标记被清理](../development/agent-request-cache-committed-prune.md)的问题；这些修复不扩大小说 MCP/REST 能力。
+
+删除批次证据：本地 `tmp/acceptance/novel-cli-completion/deletion-*-20261130.log` 下的 `agent-access-regression`、`novel-regression`、`cli-build`、`real-cli-tests`、`docs-check`、`size-staged`；初始发现契约失败及帮助模块拆分编译失败单独保留，不能作为最终验证结果。

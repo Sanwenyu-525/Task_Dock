@@ -95,6 +95,78 @@ fn registered_objects_through_real_cli_processes() {
         invoke(save_args(patch, "stale"), 5);
         assert_eq!(invoke(read_args("cli-novel"), 0)["data"][field], "进程更新");
         invoke(read_args("other-novel"), 6);
+        if matches!(resource, "volume" | "chapter") {
+            let child = if resource == "volume" {
+                let child = invoke(
+                    vec![
+                        "novel".into(),
+                        "chapter".into(),
+                        "save".into(),
+                        "--project-id".into(),
+                        "cli-novel".into(),
+                        "--payload".into(),
+                        json!({"title":"随卷删除","volumeId":id}).to_string(),
+                        "--request-id".into(),
+                        "volume-child".into(),
+                    ],
+                    0,
+                );
+                Some(child["data"]["id"].as_str().unwrap().to_string())
+            } else {
+                None
+            };
+            let preview = invoke(
+                vec![
+                    "novel".into(),
+                    resource.into(),
+                    "delete-impact".into(),
+                    "--project-id".into(),
+                    "cli-novel".into(),
+                    format!("--{resource}-id"),
+                    id.into(),
+                ],
+                0,
+            );
+            let mut payload = json!({"id":id,"expectedRevision":preview["data"]["target"]["revision"],
+                "previewHash":preview["data"]["previewHash"],"confirm":false});
+            let delete_args = |payload: &Value, request: &str| {
+                vec![
+                    "novel".into(),
+                    resource.into(),
+                    "delete".into(),
+                    "--project-id".into(),
+                    "cli-novel".into(),
+                    "--payload".into(),
+                    payload.to_string(),
+                    "--request-id".into(),
+                    format!("{resource}-{request}"),
+                ]
+            };
+            invoke(delete_args(&payload, "not-confirmed"), 4);
+            payload["confirm"] = json!(true);
+            let deleted = invoke(delete_args(&payload, "delete"), 0);
+            assert_eq!(deleted["data"]["deleted"], true);
+            assert_eq!(
+                invoke(delete_args(&payload, "delete"), 0)["data"],
+                deleted["data"]
+            );
+            invoke(read_args("cli-novel"), 6);
+            if let Some(child) = child {
+                assert_eq!(deleted["data"]["impact"]["chapterCount"], 1);
+                invoke(
+                    vec![
+                        "novel".into(),
+                        "chapter".into(),
+                        "get".into(),
+                        "--project-id".into(),
+                        "cli-novel".into(),
+                        "--chapter-id".into(),
+                        child,
+                    ],
+                    6,
+                );
+            }
+        }
     }
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     invoke(

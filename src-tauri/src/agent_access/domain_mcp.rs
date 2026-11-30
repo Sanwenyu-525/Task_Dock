@@ -21,7 +21,7 @@ use super::{Principal, Source};
 
 const MANIFEST_TOOL: &str = "taskdock_get_project_domain_manifest";
 
-/// 操作 ID → 静态工具名。新增操作必须同时登记，契约测试会校验一一对应。
+/// MCP 操作 ID → 静态工具名。新增支持 MCP 的操作必须同时登记，契约测试会校验一一对应。
 pub const OP_TOOLS: &[(&str, &str)] = &[
     ("novel.chapter.list", "taskdock_novel_list_chapters"),
     ("novel.chapter.get", "taskdock_novel_get_chapter"),
@@ -110,7 +110,7 @@ fn op_id_of(tool: &str) -> Option<&'static str> {
 
 pub(crate) fn write_operation(tool: &str) -> Option<&'static registry::DomainOperationDef> {
     registry::find_operation(op_id_of(tool)?)
-        .filter(|op| op.access == registry::OperationAccess::Write)
+        .filter(|op| op.access == registry::OperationAccess::Write && op.interfaces.contains(&registry::Interface::Mcp))
 }
 
 // ── 精确参数 Schema（每个操作只声明自己接受的字段） ─────────────────
@@ -614,7 +614,7 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
         input_schema: schema(json!({ "project_id": project_prop() }), &["project_id"]),
         write: false,
     }];
-    for op in registry::all_operations() {
+    for op in registry::all_operations().into_iter().filter(|op| op.interfaces.contains(&registry::Interface::Mcp)) {
         let Some(name) = tool_name(op.id) else { continue };
         defs.push(ToolDef {
             name,
@@ -629,7 +629,9 @@ pub fn definitions_for_registry() -> Vec<ToolDef> {
 }
 
 pub fn is_owned(name: &str) -> bool {
-    name == MANIFEST_TOOL || op_id_of(name).is_some()
+    name == MANIFEST_TOOL || op_id_of(name)
+        .and_then(registry::find_operation)
+        .is_some_and(|op| op.interfaces.contains(&registry::Interface::Mcp))
 }
 
 fn need(args: &Value, key: &str) -> AppResult<String> {
@@ -1292,122 +1294,5 @@ pub(crate) fn call(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tools_match_registered_operations() {
-        let defs = definitions_for_registry();
-        assert_eq!(defs.len(), registry::all_operations().len() + 1);
-        for op in registry::all_operations() {
-            assert!(tool_name(op.id).is_some(), "缺少工具映射：{}", op.id);
-            assert!(defs.iter().any(|d| d.name == tool_name(op.id).unwrap()));
-            assert!(schema_for(op.id).is_some(), "缺少参数 Schema：{}", op.id);
-        }
-        assert!(is_owned(MANIFEST_TOOL));
-    }
-
-    fn def(name: &str) -> ToolDef {
-        definitions_for_registry()
-            .into_iter()
-            .find(|d| d.name == name)
-            .unwrap()
-    }
-
-    #[test]
-    fn write_schemas_require_revision_and_camel_case_request_id() {
-        for op in [
-            "novel.chapter.content.update",
-            "comic.media.update",
-            "comic.media.adopt",
-            "comic.shot.update",
-        ] {
-            let d = def(tool_name(op).unwrap());
-            let required = d.input_schema["required"].as_array().unwrap();
-            let names: Vec<&str> = required.iter().filter_map(|v| v.as_str()).collect();
-            assert!(names.contains(&"expected_revision"), "{op}");
-            assert!(names.contains(&"requestId"), "{op} 必须使用 camelCase requestId");
-            assert!(!names.contains(&"request_id"), "{op} 不得混用 snake_case");
-            assert!(!d.input_schema["properties"]["request_id"].is_object());
-        }
-    }
-
-    #[test]
-    fn schemas_have_exact_required_fields_and_enums() {
-        let update = def("taskdock_novel_update_chapter_content");
-        let mut required: Vec<&str> = update.input_schema["required"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|v| v.as_str())
-            .collect();
-        required.sort_unstable();
-        assert_eq!(
-            required,
-            vec![
-                "chapter_id",
-                "content",
-                "expected_revision",
-                "project_id",
-                "requestId"
-            ]
-        );
-        assert_eq!(
-            update.input_schema["properties"]["content"]["maxLength"],
-            262144
-        );
-
-        let media = def("taskdock_comic_save_media_version");
-        assert_eq!(
-            media.input_schema["properties"]["version_label"]["maxLength"],
-            240
-        );
-        assert_eq!(
-            media.input_schema["properties"]["review_note"]["maxLength"],
-            4000
-        );
-        assert_eq!(
-            media.input_schema["properties"]["status"]["enum"],
-            json!(["candidate", "rejected"])
-        );
-
-        let adopt = def("taskdock_comic_adopt_media_version");
-        assert!(adopt.input_schema["properties"]["status"].is_null());
-        assert!(adopt.input_schema["properties"]["version_label"].is_null());
-
-        let shot = def("taskdock_comic_update_shot");
-        assert_eq!(shot.input_schema["properties"]["description"]["maxLength"], 4000);
-        assert_eq!(shot.input_schema["properties"]["character_ids"]["type"], "array");
-        assert_eq!(
-            shot.input_schema["properties"]["character_ids"]["maxItems"],
-            50
-        );
-        assert_eq!(
-            shot.input_schema["properties"]["status"]["enum"],
-            json!(["todo", "doing", "blocked", "done"])
-        );
-        assert!(shot.input_schema["properties"]["assetRefs"].is_null());
-
-        // 未知字段一律拒绝（additionalProperties=false）
-        assert_eq!(update.input_schema["additionalProperties"], false);
-        // 参数类型
-        assert_eq!(
-            media.input_schema["properties"]["expected_revision"]["type"],
-            "integer"
-        );
-    }
-
-    #[test]
-    fn list_schemas_advertise_default_limit_window() {
-        for name in [
-            "taskdock_novel_list_chapters",
-            "taskdock_comic_list_episodes",
-            "taskdock_comic_list_media_versions",
-        ] {
-            let d = def(name);
-            assert_eq!(d.input_schema["properties"]["limit"]["maximum"], 200);
-            assert_eq!(d.input_schema["properties"]["limit"]["minimum"], 1);
-            assert_eq!(d.input_schema["properties"]["offset"]["minimum"], 0);
-        }
-    }
-}
+#[path = "domain_mcp_tests.rs"]
+mod tests;

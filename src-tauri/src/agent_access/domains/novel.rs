@@ -1,13 +1,6 @@
-//! 小说领域业务用例（架构文档 §9.1 Phase 1 P0）。
-//!
-//! 只做「权限 + 归属 + 版本」编排，业务读写全部复用
-//! `commands::project_workspace` / `commands::novel_workspace` 的既有实现，
-//! 不复制 SQL、不改 UI 契约。
-//!
-//! 事务所有权：
-//! - MCP：`run_tool_call` 持有事务，本模块只提供 `*_in_conn` 核心；
-//! - REST / CLI：入口持有 `WriteGuard`，本模块用 `*_with_guard` 开启**唯一**业务事务；
-//! - 文件导入：由导入租约守卫持有事务，直接调用 `*_in_conn`。
+//! 小说领域用例：复用业务事务核心，统一权限、归属、版本与幂等。
+//! CLI 写入由领域幂等包装持有唯一事务；MCP/import 复用调用方连接。
+//! 子模块分别维护操作清单、对象读写、卷章结构与安全删除。
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -35,6 +28,8 @@ use super::revision::{bump_revision_from, read_revision_snapshot};
 
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
+mod deletion;
+pub use deletion::{preview_deletion, delete_resource, DeleteInput, DeleteKind};
 mod objects;
 pub use objects::{save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
 mod structure;

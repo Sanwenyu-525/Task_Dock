@@ -272,13 +272,20 @@ Agent 侧所有「项目」引用统一解析到 `workspace_projects.id`：
 |---|---|---|---|
 | MCP | `*_in_conn` | `mcp::tools::run_tool_call` | `NoGuard`（MCP 外层幂等/操作已持锁） |
 | REST | `*_with_guard` | 领域包装内开启唯一业务事务（HTTP 层不持 Db 锁） | `RequestCacheGuard + OperationGuard` |
-| CLI | `*_with_request` | `domains::idempotency::execute` 内单事务 | 注册 Agent 取得 cache 占位后创建 `OperationGuard`；本机使用入口守卫 |
+| CLI | 领域用例 | `domains::idempotency::execute` / `execute_atomic` 内单事务 | 注册 Agent 取得 cache 占位后创建 `OperationGuard`；本机使用入口守卫 |
 | 文件 | `*_in_conn` | `domain_import` 的导入租约事务 | `ImportLeaseGuard` |
 
 `domains::idempotency::execute` 负责注册 Agent 的幂等占位与操作记录。取得执行权后才登记
 Operation，并把守卫叠入业务事务。完成态重放与在途拒绝不产生新的操作记录。事务内核心**不得**调用
 `db.with_conn` / `db.with_read` / `db.with_transaction`——`Db::writer` 是
 `Mutex<Connection>`，外层事务已持锁，嵌套必然自锁。
+
+物理删除使用可选 `execute_atomic`：`WriteGuard::record_response` 把成功响应暂存到同一幂等行，
+RequestCacheGuard 在业务事务内将其置 done 并延长到 24 小时；响应写失败则删除、版本和 Operation 一并回滚。
+普通 `execute` 保留 committed 指针恢复协议，未扩大其缓存语义；本机未注册身份仍不承诺跨进程幂等。
+缓存守卫实现归于 `store/request_cache_guard.rs`，事务叠加归于 `domains/idempotency/transaction.rs`；
+不新增数据模型。设计取舍与状态见 [ADR-0026](../adr/0026-atomic-domain-delete-response.md)。
+幂等清理必须保留 committed 待恢复标记；租约过期只影响未提交请求的执行权。根因与回归见[清理缺口修复记录](../development/agent-request-cache-committed-prune.md)。
 
 ### 12.2 一次外部写请求的唯一性
 
@@ -395,7 +402,7 @@ Agent 当前授权。策略更改使旧授权快照失效。领域文件冲突�
 ### 13.2 三入口调用链
 
 - CLI：`taskdock development item list|get|save`，参数消费、写分类与资源 ID 提取在
-  `agent_access/cli.rs`，执行在 `domain_cli.rs`。
+  `agent_access/cli.rs` / `cli_write.rs`，执行在 `domain_cli.rs`，公开帮助归于 `cli_help.rs`。
 - MCP：`taskdock_development_list_items`、`taskdock_development_get_item`、
   `taskdock_development_save_item`，静态注册于工具表。
 - REST：`GET/POST /api/v1/projects/{id}/development/items`、
@@ -439,3 +446,7 @@ Agent 侧的确认、审计与级联影响披露，因此本轮三入口均不�
 
 兼容性：无新表、无迁移、无新依赖；旧数据库与旧 IPC 调用保持可用。旧客户端不传
 `expected_revision` 仍可写入，但会推进版本，Agent 会检测到变化。
+
+### CLI/MCP 能力发现边界（2026-11-30）
+
+MCP 工具定义、归属与写操作查询均按 operation.interfaces 中的 Mcp 声明过滤；契约测试只要求支持 MCP 的操作有工具映射和 Schema，同时验证 CLI-only 操作不被发布。CLI 命令帮助与注册表位于 `cli_help.rs`，原 `cli` 公开路径重导出保持兼容；帮助必须覆盖已有漫剧 prompt、skill、generation 命令，不能把漏列当成未实现。

@@ -5,6 +5,8 @@ use super::*;
 mod process_tests;
 #[path = "cli_novel_structure_tests.rs"]
 mod structure_tests;
+#[path = "cli_novel_deletion_tests.rs"]
+mod deletion_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

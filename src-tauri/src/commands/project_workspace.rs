@@ -1404,24 +1404,9 @@ mod novel_volumes;
 pub use novel_volumes::{novel_volume_list_impl, novel_volume_save_impl};
 pub(crate) use novel_volumes::{novel_volume_list_page_in_conn, novel_volume_save_in_conn, read_volume_in_project};
 
-pub fn novel_volume_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let owner: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_volumes WHERE id = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(owner) = owner else {
-            return Err(AppError::NotFound("卷不存在或已被删除".into()));
-        };
-        ensure_novel_project(conn, &owner, true)?;
-        // 章节由 v58 外键 ON DELETE CASCADE 一并删除。
-        conn.execute("DELETE FROM novel_volumes WHERE id = ?1", params![id])?;
-        Ok(())
-    })
-}
+mod novel_delete;
+pub use novel_delete::{novel_volume_delete_impl, novel_chapter_delete_impl};
+pub(crate) use novel_delete::{novel_volume_delete_in_conn, novel_chapter_delete_in_conn};
 
 /// 章节列表的防御性上限：Agent 入口另有 50/200 的分页窗口，这里只是避免
 /// 桌面端在异常数据下一次性装载无限行（正常项目远低于该值）。
@@ -1690,15 +1675,6 @@ pub(crate) fn novel_chapter_updated_at(
     )
     .optional()?
     .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
-}
-
-pub fn novel_chapter_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_conn(|conn| {
-        let project_id = chapter_project_id(conn, id)?;
-        ensure_novel_project(conn, &project_id, true)?;
-        conn.execute("DELETE FROM novel_chapters WHERE id = ?1", params![id])?;
-        Ok(())
-    })
 }
 
 // ── Tauri 命令 ──────────────────────────────────────────────────────

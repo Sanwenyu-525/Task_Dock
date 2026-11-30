@@ -16,6 +16,22 @@ pub(super) fn execute_novel(
     let project = required_project(args)?;
     let mut page = None;
     let value = match (sub, action.as_str()) {
+        ("chapter", "delete-impact") => {
+            let id = required(args, "--chapter-id")?;
+            novel::preview_deletion(db, principal, &project, novel::DeleteKind::Chapter, &id)?
+        }
+        ("chapter", "delete") => {
+            let input = parse_payload::<novel::DeleteInput>(args, "novel.chapter.delete")?;
+            novel::delete_resource(db, principal, &project, novel::DeleteKind::Chapter, input, request_id, guard)?
+        }
+        ("volume", "delete-impact") => {
+            let id = required(args, "--volume-id")?;
+            novel::preview_deletion(db, principal, &project, novel::DeleteKind::Volume, &id)?
+        }
+        ("volume", "delete") => {
+            let input = parse_payload::<novel::DeleteInput>(args, "novel.volume.delete")?;
+            novel::delete_resource(db, principal, &project, novel::DeleteKind::Volume, input, request_id, guard)?
+        }
         ("volume", "list") => {
             let (items, p) = novel::list_volumes(db, principal, &project, limit, offset)?;
             page = Some(p);

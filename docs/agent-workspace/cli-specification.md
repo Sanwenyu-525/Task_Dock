@@ -204,7 +204,7 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 
 ```text
 taskdock domain manifest|ops --project-id ID
-taskdock novel <chapter|character|worldview|ref> <action> --project-id ID
+taskdock novel <volume|chapter|character|worldview|ref> <action> --project-id ID
 taskdock comic <episode|shot|media|character|scene> <action> --project-id ID
 taskdock game <facts|asset|build|test> <action> --project-id ID
 taskdock general <milestone|material|stats> <action> --project-id ID
@@ -254,3 +254,9 @@ taskdock development item save --project-id <开发项目ID> --request-id <请�
 `metadata_json` 须为合法 JSON 且不超过 64 KiB，状态只允许
 `todo/doing/blocked/done/archived`。写入进入既有幂等与 Operation 记录，返回
 `{item,id,projectId,revision}`。Agent 删除未开放。
+
+### 小说卷/章删除（2026-11-30，增量验收中）
+
+`novel chapter delete-impact --chapter-id ID` / `novel volume delete-impact --volume-id ID` 先取一致快照预览；随后 `chapter delete` / `volume delete` 使用 `--payload`，提供 id、expectedRevision、previewHash、confirm=true，并保留项目 ID 与注册 Agent 的 requestId。预览后目标版本或卷内章节变化会拒绝删除，要求重新预览。
+
+注册 Agent 的删除响应与业务同事务缓存，重放仍按当前授权检查；本机未注册身份不承诺跨进程幂等。能力矩阵、完整载荷语义和本批验证状态以[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md)为准，不能将这些增量描述为全部小说业务已接通。

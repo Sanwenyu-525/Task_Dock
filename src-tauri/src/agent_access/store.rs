@@ -1691,6 +1691,11 @@ pub trait WriteGuard {
     fn record_operation(&self, _conn: &Connection, _kind: &str, _id: &str) -> AppResult<()> {
         Ok(())
     }
+
+    /// 可恢复性要求更高的写入（例如删除）在事务内暂存成功响应；普通守卫无需实现。
+    fn record_response(&self, _conn: &Connection, _response_json: &str) -> AppResult<()> {
+        Ok(())
+    }
 }
 
 /// 不做任何校验的守卫（普通业务写入用）。
@@ -2022,104 +2027,7 @@ pub struct RequestCacheGuard {
     operation: std::sync::Mutex<Option<(String, String)>>,
 }
 
-impl RequestCacheGuard {
-    pub fn new(
-        agent_row_id: &str,
-        interface: &str,
-        key: &str,
-        fingerprint: &str,
-        attempt: u32,
-    ) -> Self {
-        Self {
-            agent_row_id: agent_row_id.to_string(),
-            interface: interface.to_string(),
-            key: key.to_string(),
-            fingerprint: fingerprint.to_string(),
-            attempt,
-            operation: std::sync::Mutex::new(None),
-        }
-    }
-
-    /// 本次业务提交产生的资源指针（若业务函数已记录）。
-    pub fn operation(&self) -> Option<(String, String)> {
-        self.operation.lock().ok().and_then(|v| v.clone())
-    }
-}
-
-impl WriteGuard for RequestCacheGuard {
-    fn check(&self, conn: &Connection) -> AppResult<()> {
-        let matched: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM agent_request_cache
-             WHERE agent_row_id=?1 AND interface=?2 AND idempotency_key=?3
-               AND request_hash=?4 AND attempt=?5 AND state='inflight'
-               AND expires_at > strftime('%Y-%m-%dT%H:%M:%S','now')",
-            rusqlite::params![
-                self.agent_row_id,
-                self.interface,
-                self.key,
-                self.fingerprint,
-                self.attempt as i64
-            ],
-            |r| r.get(0),
-        )?;
-        if matched == 0 {
-            return Err(AppError::Conflict(
-                "IDEMPOTENCY_FENCED: 幂等占位已失效（被抢占或已提交），本次执行被拒绝".into(),
-            ));
-        }
-        Ok(())
-    }
-
-    fn record_operation(&self, conn: &Connection, kind: &str, id: &str) -> AppResult<()> {
-        let n = conn.execute(
-            "UPDATE agent_request_cache
-             SET operation_kind=?6, operation_id=?7
-             WHERE agent_row_id=?1 AND interface=?2 AND idempotency_key=?3
-               AND request_hash=?4 AND attempt=?5 AND state='inflight'",
-            rusqlite::params![
-                self.agent_row_id,
-                self.interface,
-                self.key,
-                self.fingerprint,
-                self.attempt as i64,
-                kind,
-                id
-            ],
-        )?;
-        if n == 0 {
-            return Err(AppError::Conflict(
-                "IDEMPOTENCY_FENCED: 提交前幂等占位已失效，本次写入已回滚".into(),
-            ));
-        }
-        if let Ok(mut slot) = self.operation.lock() {
-            *slot = Some((kind.to_string(), id.to_string()));
-        }
-        Ok(())
-    }
-
-    fn complete(&self, conn: &Connection) -> AppResult<()> {
-        let n = conn.execute(
-            "UPDATE agent_request_cache
-             SET state='committed', committed_at=?6
-             WHERE agent_row_id=?1 AND interface=?2 AND idempotency_key=?3
-               AND request_hash=?4 AND attempt=?5 AND state='inflight'",
-            rusqlite::params![
-                self.agent_row_id,
-                self.interface,
-                self.key,
-                self.fingerprint,
-                self.attempt as i64,
-                crate::agents::now_iso(),
-            ],
-        )?;
-        if n == 0 {
-            return Err(AppError::Conflict(
-                "IDEMPOTENCY_FENCED: 提交前幂等占位已失效，本次写入已回滚".into(),
-            ));
-        }
-        Ok(())
-    }
-}
+mod request_cache_guard;
 
 /// 按时间裁剪运维日志（活动/同步事件/幂等缓存）。单次最多 5000 行，失败不影响启动。
 pub fn prune(db: &Db) -> AppResult<u32> {
@@ -2128,7 +2036,8 @@ pub fn prune(db: &Db) -> AppResult<u32> {
         removed += conn
             .execute(
                 "DELETE FROM agent_request_cache
-                 WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%S','now')",
+                 WHERE state <> 'committed'
+                   AND expires_at <= strftime('%Y-%m-%dT%H:%M:%S','now')",
                 [],
             )
             .unwrap_or(0) as u32;

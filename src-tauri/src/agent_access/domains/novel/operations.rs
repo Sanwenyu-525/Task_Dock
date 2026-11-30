@@ -3,8 +3,36 @@ use super::super::registry::{DomainKind, DomainOperationDef, Interface, Operatio
 use super::MAX_CHAPTER_BYTES;
 use crate::mcp::permissions::Capability;
 
-/// 小说领域已开放给 Agent 的操作（Phase 1 第一批）。
+/// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    DomainOperationDef {
+        id: "novel.chapter.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.chapter",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.chapter.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.chapter",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true,
+        max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.volume.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.volume",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false,
+        max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.volume.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.volume",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true,
+        max_payload_bytes: Some(256 * 1024),
+    },
     DomainOperationDef {
         id: "novel.volume.list",
         domain: DomainKind::Novel,
