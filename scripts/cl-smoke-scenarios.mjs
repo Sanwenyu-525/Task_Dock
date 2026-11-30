@@ -4,19 +4,28 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const matrix = JSON.parse(await readFile(resolve("docs/component-library/evidence/interaction-matrix.json"), "utf8"));
+const BASE = process.env.CL_PREVIEW_URL ?? "http://[::1]:5199/cl-preview.html";
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-await page.goto("http://localhost:5199/cl-preview.html", { waitUntil: "networkidle" });
-await page.waitForFunction(() => document.querySelectorAll(".cl-card").length === 25);
+await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 60000 });
+await page.waitForSelector(".cl-workbench", { timeout: 60000 });
 
 const failures = [];
 let checked = 0;
 for (const row of matrix.rows) {
-  const search = page.locator('input[placeholder^="搜索组件名"]');
+  const search = page.getByLabel("搜索组件");
   await search.fill(row.name);
-  await page.locator(`.cl-card-hit[aria-label^="${row.name} ·"]`).click();
-  await page.waitForSelector(".cl-preview-workbench");
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(220);
+  const card = page.locator(".cl-card").filter({
+    has: page.locator(".cl-card-name", { hasText: new RegExp(`^${row.name}$`) }),
+  }).filter({ hasText: /可交互|展示/ }).first();
+  if (!(await card.count())) {
+    failures.push(`${row.name}: 未找到带预览的公共资产卡片`);
+    continue;
+  }
+  await card.locator(".cl-card-hit").click();
+  await page.waitForSelector(".cl-focus-layout", { timeout: 15000 });
+  await page.waitForTimeout(220);
 
   for (const scenario of row.scenarios) {
     const select = page.locator('.cl-preview-workbench [role="combobox"][aria-label="预览场景"]');
@@ -52,7 +61,7 @@ for (const row of matrix.rows) {
 }
 
 await browser.close();
-const out = resolve("docs/component-library/evidence/scenario-smoke.json");
+const out = resolve("docs/component-library/evidence-v3/scenario-smoke.json");
 const data = { checked, failures, components: matrix.rows.length };
 await (await import("node:fs/promises")).writeFile(out, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 console.log(JSON.stringify({ out, ...data }));

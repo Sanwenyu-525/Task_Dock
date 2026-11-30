@@ -6,6 +6,7 @@
 
 export {
   PREVIEW_REGISTRY,
+  PREVIEW_REGISTRY_BY_ID,
   defaultScenario,
   findScenario,
   previewEntryFor,

@@ -1,0 +1,19 @@
+{
+  "rootTheme": null,
+  "rootSurface": "#ffffff",
+  "hostTheme": "dark",
+  "hostPreset": "dream-gradient",
+  "hostSurface": "#162032",
+  "triggerBackground": "rgb(16, 27, 42)",
+  "triggerColor": "rgb(229, 234, 243)",
+  "popoverInHost": true,
+  "popoverBackground": "rgb(22, 31, 46)",
+  "scopeStyleLength": 132605,
+  "assertions": {
+    "rootNotPolluted": true,
+    "hostDark": true,
+    "darkSurfaceApplied": true,
+    "triggerDark": true,
+    "portalFollowsHost": true
+  }
+}

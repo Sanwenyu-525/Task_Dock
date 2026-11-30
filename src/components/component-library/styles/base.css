@@ -1,0 +1,200 @@
+/* 组件库工作台（页面级样式）。
+   只使用语义 Token；结构 Token（宽度/高度/断点）留在本文件。
+   滚动归属：分类栏、组件网格、详情栏各自独立，页面本身不出现双滚动条。 */
+
+.cl-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.cl-root > .page-header {
+  flex: 0 0 auto;
+}
+
+.cl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cl-tabsbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cl-muted {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.cl-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.cl-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+/* ── 扫描进度与提示 ─────────────────────────────────────────── */
+
+.cl-scan {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cl-scan-label {
+  white-space: nowrap;
+}
+
+.cl-scan-track {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.cl-scan-bar {
+  display: block;
+  height: 100%;
+  background: var(--color-brand);
+  transition: width 160ms ease;
+}
+
+.cl-notice {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cl-notice--success {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.cl-notice--warning {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.cl-notice--error {
+  border-color: var(--color-danger-border, var(--border-strong));
+  background: var(--color-danger-bg, var(--surface-sunken));
+  color: var(--color-danger, var(--text-primary));
+}
+
+/* ── 三栏主体 ───────────────────────────────────────────────── */
+
+.cl-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr) minmax(300px, 360px);
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.cl-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.cl-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 7px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cl-category:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.cl-category.is-active {
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+  font-weight: 600;
+}
+
+.cl-category-count {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-category.is-active .cl-category-count {
+  color: inherit;
+}
+
+.cl-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  min-width: 0;
+}
+
+.cl-catalog-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cl-catalog-bar > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cl-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: var(--space-3);
+  align-content: start;
+  padding: 2px 2px var(--space-2);
+}

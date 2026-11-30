@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 // 组件库内置 Manifest 生成器（构建期 / 手动执行，只读源码）。
 //
-// 事实源：`src/components/ui/index.ts` 的导出语句 + 各组件模块的 Props 类型与默认值。
+// 事实源：
+// - `scripts/component-library.config.mjs` 的扫描根目录与排除规则；
+// - 根目录下真实声明（TypeScript Program + TypeChecker）；
+// - `src/styles-tokens.css` / `src/styles-themes.css` 的静态 Token；
+// - `scripts/style-assets.mjs` 登记的公共样式资产。
+//
 // 生成物：`src/lib/componentLibrary/builtinManifest.generated.ts`。
 //
 // 设计约束：
-// - 只用 TypeScript 编译器 API 读 AST，不用正则猜 Props；
-// - 分类来自本文件的 CURATED_CATEGORY（人工维护），扫描器不得凭组件名推断；
+// - 不再只读取 `src/components/ui/index.ts` 的 25 个公共导出；
+// - 只用 TypeChecker 解析组件/Props/跨文件类型，不用正则猜 Props；
+// - 分类来自受控规则与人工配置，不凭组件名伪造业务语义；
 // - 不读取运行时代码、不执行任何用户脚本；
-// - `--check` 只比较生成物是否与当前源码同步，不写文件（供 CI / 测试使用）。
+// - `--check` 使用确定性内容比较，`generatedAt` 日期不参与误报。
 //
 // 用法：
 //   node scripts/component-manifest.mjs            # 重新生成
@@ -19,6 +25,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { COMPONENT_LIBRARY_CONFIG } from "./component-library.config.mjs";
+import { discoverComponentAssets } from "./component-discovery.mjs";
+import { buildStyleAssets } from "./style-assets.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UI_DIR = join(ROOT, "src/components/ui");
@@ -440,40 +450,113 @@ function buildTokens() {
 // ── 输出 ─────────────────────────────────────────────────────────────────
 
 function buildManifest() {
-  const { components: exported, hooks, functions, types } = readIndexExports();
-  const components = buildComponents();
+  const discovery = discoverComponentAssets();
+  const styleAssets = buildStyleAssets();
   const tokens = buildTokens();
 
+  const publicAssets = discovery.assets.filter(
+    (asset) => asset.visibility === "public" && asset.isReactComponent,
+  );
+  // 兼容旧消费者：`components` 保持 25 个公开可预览组件；全量资产在 `assets`。
+  const components = publicAssets.map((asset) => ({
+    id: asset.id,
+    sourceKey: asset.sourceKey,
+    stableKey: asset.stableKey,
+    name: asset.name,
+    exportName: asset.exportName,
+    exportKind: asset.exportKind,
+    modulePath: asset.modulePath,
+    moduleGroup: asset.moduleGroup,
+    assetType: asset.assetType,
+    isReactComponent: asset.isReactComponent,
+    layer: asset.layer,
+    visibility: asset.visibility,
+    previewCapability: asset.previewCapability,
+    previewReason: asset.previewReason,
+    category: asset.category,
+    categoryOrigin: asset.categoryOrigin,
+    description: asset.description,
+    propsTypeName: asset.propsTypeName,
+    props: asset.props,
+    propsExtends: null,
+    parseStatus: asset.parseStatus,
+    hasJSDoc: asset.hasJSDoc,
+    aliases: asset.aliases,
+    usageLocations: asset.usageLocations,
+    usageCount: asset.usageCount,
+    dependencyModules: asset.dependencyModules,
+    declarationHash: asset.declarationHash,
+    lineStart: asset.lineStart,
+  }));
+
+  const coverage = {
+    scannedFiles: discovery.scannedFiles,
+    assets: discovery.assets.length,
+    reactComponents: discovery.assets.filter((asset) => asset.isReactComponent).length,
+    publicComponents: discovery.assets.filter((asset) => asset.visibility === "public").length,
+    moduleComponents: discovery.assets.filter((asset) => asset.visibility === "module").length,
+    privateComponents: discovery.assets.filter((asset) => asset.visibility === "private").length,
+    hooks: discovery.hooks.length,
+    styleAssets: styleAssets.length,
+    byModule: countBy(discovery.assets, (asset) => asset.moduleGroup),
+    byLayer: countBy(discovery.assets, (asset) => asset.layer),
+    byPreview: countBy(discovery.assets, (asset) => asset.previewCapability),
+    byParseStatus: countBy(discovery.assets, (asset) => asset.parseStatus),
+  };
+
   const hash = createHash("sha256");
-  hash.update(readSource(INDEX_PATH));
-  for (const component of components) {
-    if (component.modulePath) hash.update(readSource(join(ROOT, component.modulePath)));
-  }
+  hash.update(discovery.inputHash);
   hash.update(readSource(TOKENS_PATH));
+  hash.update(readSource(THEMES_PATH));
+  hash.update(JSON.stringify(COMPONENT_LIBRARY_CONFIG));
+  hash.update(JSON.stringify(styleAssets));
+  hash.update(COMPONENT_LIBRARY_CONFIG.scannerVersion);
 
   return {
     meta: {
       generatedAt: new Date().toISOString().slice(0, 10),
       sourceHash: hash.digest("hex").slice(0, 16),
+      inputHash: discovery.inputHash.slice(0, 16),
+      configHash: createHash("sha256")
+        .update(JSON.stringify(COMPONENT_LIBRARY_CONFIG))
+        .digest("hex")
+        .slice(0, 16),
+      scannerVersion: COMPONENT_LIBRARY_CONFIG.scannerVersion,
       counts: {
         components: components.length,
-        hooks: hooks.length,
-        functions: functions.length,
-        types: types.length,
+        assets: discovery.assets.length,
+        reactComponents: coverage.reactComponents,
+        publicComponents: coverage.publicComponents,
+        hooks: discovery.hooks.length,
         tokens: tokens.length,
+        styleAssets: styleAssets.length,
+        scannedFiles: discovery.scannedFiles,
       },
-      exportedComponents: exported.map((entry) => entry.exportName).sort(),
+      coverage,
+      exportedComponents: publicAssets.map((asset) => asset.name).sort(),
     },
     components,
+    assets: discovery.assets,
+    hooks: discovery.hooks,
+    styleAssets,
     tokens,
   };
+}
+
+function countBy(items, keyOf) {
+  const map = {};
+  for (const item of items) {
+    const key = keyOf(item) ?? "unknown";
+    map[key] = (map[key] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(map).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 function renderTypeScript(manifest) {
   const json = JSON.stringify(manifest, null, 2);
   return `// 由 scripts/component-manifest.mjs 生成，请勿手改。
 // 重新生成：node scripts/component-manifest.mjs
-// 事实源：src/components/ui/index.ts 与各组件模块的 Props 声明。
+// 事实源：scripts/component-library.config.mjs、TypeScript TypeChecker、全局样式与 Token。
 
 import type { BuiltinManifest } from "./manifestTypes";
 
@@ -494,12 +577,14 @@ function main() {
       console.error("组件 Manifest 缺失，请运行 node scripts/component-manifest.mjs");
       process.exit(1);
     }
-    if (current !== output) {
+    const normalize = (text) => text.replace(/"generatedAt": "[^"]*"/, '"generatedAt": "__DATE__"');
+    if (normalize(current) !== normalize(output)) {
       console.error("组件 Manifest 与源码不同步，请运行 node scripts/component-manifest.mjs");
       process.exit(1);
     }
     console.log(
-      `组件 Manifest 已同步：${manifest.meta.counts.components} 个组件 / ${manifest.meta.counts.tokens} 个 Token`,
+      `组件 Manifest 已同步：${manifest.meta.counts.assets} 个资产 / ` +
+        `${manifest.meta.counts.reactComponents} 个 React 组件 / ${manifest.meta.counts.tokens} 个 Token`,
     );
     return;
   }
@@ -507,8 +592,8 @@ function main() {
   writeFileSync(OUT_PATH, output, "utf8");
   console.log(
     `已生成 ${OUT_PATH.replace(ROOT + "\\", "").replace(ROOT + "/", "")}：` +
-      `${manifest.meta.counts.components} 个组件 / ${manifest.meta.counts.tokens} 个 Token / ` +
-      `${manifest.meta.counts.types} 个类型导出`,
+      `${manifest.meta.counts.assets} 个资产 / ${manifest.meta.counts.reactComponents} 个 React 组件 / ` +
+      `${manifest.meta.counts.styleAssets} 个样式资产 / ${manifest.meta.counts.tokens} 个 Token`,
   );
 }
 

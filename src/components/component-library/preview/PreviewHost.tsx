@@ -1,83 +1,218 @@
-//! 预览宿主：尺寸舞台与真实主题切换。
+//! 预览宿主：容器尺寸、独立主题作用域与 Portal 跟随。
 //!
-//! 只约束预览容器宽度，不定义颜色/圆角/阴影等组件样式；组件继续使用应用级
-//! CSS Token、字体和 Portal。
+//! 不修改 `document.documentElement.dataset.theme`。主题通过预览容器自己的
+//! `data-theme` 与真实主题规则的作用域副本生效；同一页面可以并存明暗实例。
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
-export type PreviewSize = "auto" | "narrow" | "standard" | "wide";
+import { OverlayPortalContext } from "../../ui/overlay";
+import {
+  appThemeAttributes,
+  installPreviewThemeScope,
+  SCOPE_CLASS,
+  useAppTheme,
+} from "./themeScope";
 
-export const PREVIEW_SIZE_OPTIONS: Array<{ value: PreviewSize; label: string; width?: number }> = [
-  { value: "auto", label: "自适应" },
-  { value: "narrow", label: "窄 360", width: 360 },
-  { value: "standard", label: "标准 560", width: 560 },
-  { value: "wide", label: "宽 760", width: 760 },
+export type PreviewSize =
+  | "auto"
+  | "narrow"
+  | "standard"
+  | "wide"
+  | "viewport-narrow"
+  | "viewport-standard"
+  | "viewport-wide";
+
+export const PREVIEW_SIZE_OPTIONS: Array<{
+  value: PreviewSize;
+  labelKey: string;
+  width?: number;
+  height?: number;
+  fit: "container" | "viewport";
+}> = [
+  { value: "auto", labelKey: "cl.preview.size.auto", fit: "container" },
+  { value: "narrow", labelKey: "cl.preview.size.narrow", width: 360, fit: "container" },
+  { value: "standard", labelKey: "cl.preview.size.standard", width: 560, fit: "container" },
+  { value: "wide", labelKey: "cl.preview.size.wide", width: 760, fit: "container" },
+  { value: "viewport-narrow", labelKey: "cl.preview.size.viewportNarrow", width: 360, height: 640, fit: "viewport" },
+  { value: "viewport-standard", labelKey: "cl.preview.size.viewportStandard", width: 560, height: 720, fit: "viewport" },
+  { value: "viewport-wide", labelKey: "cl.preview.size.viewportWide", width: 760, height: 820, fit: "viewport" },
 ];
 
+function previewSpec(size: PreviewSize) {
+  return PREVIEW_SIZE_OPTIONS.find((option) => option.value === size) ?? PREVIEW_SIZE_OPTIONS[0];
+}
+
+/** 容器预览只约束宽度；不会伪造媒体查询。 */
 export function previewSizeStyle(size: PreviewSize): CSSProperties {
-  const width = PREVIEW_SIZE_OPTIONS.find((option) => option.value === size)?.width;
-  return width ? { maxWidth: `${width}px` } : {};
+  const spec = previewSpec(size);
+  if (spec.fit !== "container" || !spec.width) return {};
+  return { maxWidth: `${spec.width}px`, width: "100%" };
+}
+
+function copyPreviewStyles(doc: Document) {
+  installPreviewThemeScope();
+  for (const node of Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))) {
+    doc.head.appendChild(node.cloneNode(true));
+  }
+  const base = doc.createElement("style");
+  base.textContent = "html,body{height:100%;margin:0;box-sizing:border-box;}body{background:transparent;overflow:auto;}";
+  doc.head.appendChild(base);
+}
+
+function ViewportShell({
+  width,
+  height,
+  theme,
+  attributes,
+  children,
+  className,
+}: {
+  width: number;
+  height: number;
+  theme: PreviewThemeMode;
+  attributes: Record<string, string>;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [doc, setDoc] = useState<Document | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const preparedRef = useRef(false);
+
+  const prepare = (frame: Document | null | undefined) => {
+    if (!frame?.body || preparedRef.current) return;
+    preparedRef.current = true;
+    copyPreviewStyles(frame);
+    setDoc(frame);
+  };
+
+  useEffect(() => {
+    prepare(frameRef.current?.contentDocument);
+  }, []);
+
+  useEffect(() => {
+    if (!doc) return;
+    const effective = theme === "auto" ? document.documentElement.dataset.theme : theme;
+    doc.documentElement.dataset.theme = effective === "dark" ? "dark" : "light";
+    for (const [key, value] of Object.entries(attributes)) {
+      doc.documentElement.setAttribute(key, value);
+    }
+  }, [doc, theme, attributes]);
+
+  return (
+    <iframe
+      ref={frameRef}
+      className={`cl-preview-viewport ${className ?? ""}`.trim()}
+      title="独立视口预览"
+      src="about:blank"
+      width={width}
+      height={height}
+      style={{ width, height }}
+      onLoad={(event) => {
+        prepare(event.currentTarget.contentDocument);
+      }}
+    >
+      {doc
+        ? createPortal(
+            <div className="cl-preview-viewport-body">
+              {children}
+            </div>,
+            doc.body,
+          )
+        : null}
+    </iframe>
+  );
+}
+
+function ScopedHost({
+  size,
+  theme,
+  className,
+  children,
+  fit,
+}: {
+  size: PreviewSize;
+  theme: PreviewThemeMode;
+  className?: string;
+  children: ReactNode;
+  fit: "container" | "viewport";
+}) {
+  const appTheme = useAppTheme();
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  const effectiveTheme = theme === "auto" ? appTheme : theme;
+
+  useEffect(() => {
+    installPreviewThemeScope();
+  }, []);
+
+  return (
+    <div
+      className={`cl-preview-host ${SCOPE_CLASS} ${className ?? ""}`.trim()}
+      data-preview-size={size}
+      data-preview-fit={fit}
+      data-theme={effectiveTheme}
+      data-preview-theme={theme}
+      {...appThemeAttributes()}
+      style={fit === "container" ? previewSizeStyle(size) : undefined}
+    >
+      <div ref={setPortalHost} className="cl-preview-portal-host" />
+      <OverlayPortalContext.Provider value={portalHost}>{children}</OverlayPortalContext.Provider>
+    </div>
+  );
 }
 
 export function PreviewHost({
   size,
+  theme,
   children,
   className,
 }: {
   size: PreviewSize;
+  theme: PreviewThemeMode;
   children: ReactNode;
   className?: string;
 }) {
+  const spec = previewSpec(size);
+  if (spec.fit === "viewport" && spec.width && spec.height) {
+    return (
+      <ViewportShell
+        width={spec.width}
+        height={spec.height}
+        theme={theme}
+        attributes={appThemeAttributes()}
+        className={className}
+      >
+        <ScopedHost size={size} theme={theme} fit="viewport" className={className}>{children}</ScopedHost>
+      </ViewportShell>
+    );
+  }
   return (
-    <div className={`cl-preview-host ${className ?? ""}`.trim()} data-preview-size={size} style={previewSizeStyle(size)}>
+    <ScopedHost size={size} theme={theme} className={className} fit="container">
       {children}
-    </div>
+    </ScopedHost>
   );
 }
 
 export type PreviewThemeMode = "auto" | "light" | "dark";
 
-export const PREVIEW_THEME_OPTIONS: Array<{ value: PreviewThemeMode; label: string }> = [
-  { value: "auto", label: "跟随应用" },
-  { value: "light", label: "明亮" },
-  { value: "dark", label: "暗色" },
+export const PREVIEW_THEME_OPTIONS: Array<{ value: PreviewThemeMode; labelKey: string }> = [
+  { value: "auto", labelKey: "cl.preview.theme.auto" },
+  { value: "light", labelKey: "cl.preview.theme.light" },
+  { value: "dark", labelKey: "cl.preview.theme.dark" },
 ];
 
-/** 读取真实主题，不猜测用户设置。 */
+/** 读取真实主题，不猜测用户设置；仅用于「跟随应用」初始值。 */
 export function currentAppTheme(): "light" | "dark" {
   if (typeof document === "undefined") return "light";
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
 /**
- * 驱动真实 `data-theme`；离开预览时恢复进入前的主题。
+ * 只维护预览模式，不写全局主题。
  *
- * 不引入预览专用 Token：明暗切换必须让业务组件走真实 CSS 变量。
+ * `auto` 时由 PreviewHost 订阅应用主题；`light` / `dark` 只作用于当前实例。
  */
 export function usePreviewTheme(initial: PreviewThemeMode = "auto") {
   const [mode, setMode] = useState<PreviewThemeMode>(initial);
-  const [original] = useState(() => {
-    if (typeof document === "undefined") return undefined;
-    return document.documentElement.dataset.theme;
-  });
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    if (mode === "auto") {
-      if (original) document.documentElement.dataset.theme = original;
-      else delete document.documentElement.dataset.theme;
-      return;
-    }
-    document.documentElement.dataset.theme = mode;
-  }, [mode, original]);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    return () => {
-      if (original) document.documentElement.dataset.theme = original;
-      else delete document.documentElement.dataset.theme;
-    };
-  }, [original]);
-
   return { mode, setMode };
 }

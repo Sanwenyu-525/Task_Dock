@@ -15,11 +15,26 @@ import "../../styles-tokens.css";
 import "../../styles-ui.css";
 import "../../styles-components.css";
 import ComponentLibraryPanel from "./ComponentLibraryPanel";
+import CatalogWorkbench from "./CatalogWorkbench";
+import { builtinToCatalog, styleToCatalog } from "./catalogModel";
+import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.generated";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "dark") {
   document.documentElement.dataset.theme = "dark";
 }
+const syntheticCount = Number(params.get("synthetic") ?? 0);
+const syntheticAssets = syntheticCount > 0
+  ? Array.from({ length: syntheticCount }, (_, index) => {
+      const source = index % (BUILTIN_MANIFEST.assets.length + BUILTIN_MANIFEST.styleAssets.length);
+      if (source < BUILTIN_MANIFEST.assets.length) {
+        const base = builtinToCatalog(BUILTIN_MANIFEST.assets[source]);
+        return { ...base, key: `${base.key}#synthetic-${index}`, id: `${base.id}#synthetic-${index}` };
+      }
+      const base = styleToCatalog(BUILTIN_MANIFEST.styleAssets[source - BUILTIN_MANIFEST.assets.length]);
+      return { ...base, key: `${base.key}#synthetic-${index}`, id: `${base.id}#synthetic-${index}` };
+    })
+  : null;
 
 // 仅浏览器视觉验收：Tauri 只读索引命令返回空，不执行任何项目代码。
 (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
@@ -43,6 +58,13 @@ function Harness() {
     document.documentElement.dataset.locale = "zh-CN";
     document.documentElement.lang = "zh-CN";
   }, []);
+  if (syntheticAssets) {
+    return (
+      <div className="cl-root" style={{ height: "100vh", padding: 16 }}>
+        <CatalogWorkbench assets={syntheticAssets} onNotice={() => undefined} />
+      </div>
+    );
+  }
   return (
     <div className="cl-root" style={{ height: "100vh", padding: 16 }}>
       <ComponentLibraryPanel />

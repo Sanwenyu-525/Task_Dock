@@ -6,7 +6,7 @@
 import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Loader2, X } from "lucide-react";
-import { useFocusTrap, useOverlayLayer } from "./overlay";
+import { useFocusTrap, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import { t as i18n } from "../../i18n";
 
 export interface DialogProps {
@@ -41,6 +41,7 @@ export function Dialog({
   // 遮罩同时是对话框内弹层（Select/Combobox/DateTimePicker）的 Portal 宿主，
   // 注册为弹层栈根节点后，栈可据 DOM 包含关系判定「菜单在对话框内部」。
   const maskRef = useRef<HTMLDivElement>(null);
+  const portalTarget = useOverlayPortalTarget();
 
   useFocusTrap(open, panelRef);
   useOverlayLayer("dialog", open, onClose, maskRef);
@@ -78,7 +79,7 @@ export function Dialog({
         {footer ? <footer className="ui-dialog-foot">{footer}</footer> : null}
       </div>
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }
 

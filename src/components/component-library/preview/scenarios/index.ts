@@ -4,6 +4,7 @@
 
 import type { PreviewScenario } from "../types";
 import { basicScenarios } from "./basic";
+import { businessScenarios } from "./business";
 import { dateScenarios } from "./date";
 import { displayScenarios } from "./display";
 import { navigationScenarios } from "./navigation";
@@ -12,6 +13,7 @@ import { overlayMenuScenarios } from "./overlayMenu";
 
 export const SCENARIOS: Record<string, PreviewScenario[]> = {
   ...basicScenarios,
+  ...businessScenarios,
   ...dateScenarios,
   ...overlayDialogScenarios,
   ...overlayMenuScenarios,

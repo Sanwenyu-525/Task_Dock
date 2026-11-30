@@ -1,0 +1,426 @@
+/* ── 预览舞台 ───────────────────────────────────────────────── */
+
+.cl-preview {
+  display: grid;
+  place-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cl-preview--card {
+  height: 100%;
+}
+
+.cl-preview--detail {
+  min-height: 168px;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.cl-preview--empty {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-align: center;
+  padding: var(--space-4);
+}
+
+.cl-preview--empty p {
+  max-width: 34em;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.cl-preview-note {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.cl-preview-error {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  max-width: 30em;
+}
+
+.cl-demo-trigger {
+  font-size: 12px;
+}
+
+.cl-demo-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.cl-demo-pop {
+  padding: var(--space-3);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ── 详情栏 ─────────────────────────────────────────────────── */
+
+.cl-detail {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.cl-detail--empty {
+  justify-content: center;
+}
+
+.cl-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cl-detail-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.cl-detail-title h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cl-detail-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.cl-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cl-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.cl-section-head h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.cl-count {
+  margin-left: 4px;
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.cl-detail-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── Props 与 Playground ───────────────────────────────────── */
+
+.cl-playground-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cl-playground-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 150px);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cl-playground-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.cl-playground-label code {
+  flex: 0 0 auto;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.cl-playground-label .cl-prop-type {
+  flex: 0 1 auto;
+}
+
+.cl-playground-default {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-required {
+  font-size: 10px;
+  color: var(--color-warning);
+  white-space: nowrap;
+}
+
+.cl-prop-type {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.cl-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.cl-input:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
+.cl-props {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cl-prop-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-base);
+  min-width: 0;
+}
+
+.cl-prop-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cl-prop-name code {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.cl-prop-row .cl-prop-type {
+  max-width: 46%;
+  text-align: right;
+}
+
+.cl-prop-default,
+.cl-prop-desc {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+.cl-prop-desc {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.cl-code {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.cl-path {
+  display: block;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* ── 设计规范 ───────────────────────────────────────────────── */
+
+.cl-tokens {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+.cl-tokens-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.cl-tokens-bar > :first-child {
+  flex: 0 1 280px;
+  min-width: 180px;
+}
+
+.cl-chipset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cl-chip-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cl-chip-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.cl-chip-btn.is-active {
+  border-color: var(--color-brand);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-text);
+}
+
+.cl-token-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: var(--space-2);
+  align-content: start;
+  padding: 2px;
+}
+
+.cl-token-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cl-token-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.cl-token-swatch {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  background: var(--surface-sunken);
+}
+
+.cl-token-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cl-token-name,
+.cl-token-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-token-name {
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.cl-token-value {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.cl-token-meta {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}

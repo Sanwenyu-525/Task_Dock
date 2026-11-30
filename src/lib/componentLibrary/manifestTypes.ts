@@ -13,6 +13,64 @@ export type ComponentCategory =
   | "business"
   | "unknown";
 
+export type ComponentAssetType = "react-component" | "style" | "design-token" | "icon" | "hook" | "function";
+export type ComponentModuleGroup =
+  | "ui"
+  | "clipboard"
+  | "files"
+  | "shelf"
+  | "transfer"
+  | "capability"
+  | "widgets"
+  | "workbench"
+  | "creative"
+  | "agents"
+  | "capsule"
+  | "mobile"
+  | "component-library"
+  | "other";
+export type ComponentLayer = "primitive" | "composite" | "business" | "internal" | "page";
+export type ComponentVisibility = "public" | "module" | "private";
+export type ComponentPreviewCapability =
+  | "interactive"
+  | "display"
+  | "host-required"
+  | "external-runtime"
+  | "metadata-only";
+
+export interface ComponentAssetMeta extends BuiltinComponentMeta {
+  sourceKey: string;
+  stableKey: string;
+  categoryOrigin: CategoryOrigin;
+  moduleGroup: ComponentModuleGroup | string;
+  assetType: ComponentAssetType;
+  isReactComponent: boolean;
+  layer: ComponentLayer;
+  visibility: ComponentVisibility;
+  previewCapability: ComponentPreviewCapability;
+  previewReason: string | null;
+  unresolvedReason?: string | null;
+  aliases: string[];
+  exportNames: string[];
+  usageLocations: Array<{ path: string; line: number }>;
+  usageCount: number;
+  dependencyModules: string[];
+  declarationHash: string;
+}
+
+export interface StyleAssetMeta {
+  id: string;
+  name: string;
+  description: string;
+  selector: string;
+  source: string;
+  states: string[];
+  variants: Array<{ id: string; label: string; className: string }>;
+  sizes: Array<{ id: string; label: string; className: string }>;
+  demo: { element: string; text: string };
+  usage: string;
+}
+
 /** 分类来源：扫描推断只允许 `detected`，人工/用户配置优先。 */
 export type CategoryOrigin = "detected" | "configured" | "user";
 
@@ -37,6 +95,25 @@ export interface BuiltinComponentMeta {
   name: string;
   exportName: string;
   exportKind: "default" | "named";
+  /** 物理符号身份（内置资产生成物携带；旧消费方可忽略）。 */
+  sourceKey?: string;
+  stableKey?: string;
+  moduleGroup?: string;
+  assetType?: ComponentAssetType;
+  isReactComponent?: boolean;
+  layer?: ComponentLayer;
+  visibility?: ComponentVisibility;
+  previewCapability?: ComponentPreviewCapability;
+  previewReason?: string | null;
+  categoryOrigin?: CategoryOrigin;
+  aliases?: string[];
+  exportNames?: string[];
+  usageLocations?: Array<{ path: string; line: number }>;
+  usageCount?: number;
+  dependencyModules?: string[];
+  declarationHash?: string;
+  lineStart?: number | null;
+  lineEnd?: number | null;
   /** 相对仓库根的源码路径。 */
   modulePath: string;
   category: ComponentCategory;
@@ -64,16 +141,42 @@ export interface BuiltinManifest {
   meta: {
     generatedAt: string;
     sourceHash: string;
+    inputHash: string;
+    configHash: string;
+    scannerVersion: string;
     counts: {
       components: number;
+      assets?: number;
+      reactComponents?: number;
+      publicComponents?: number;
       hooks: number;
-      functions: number;
-      types: number;
+      functions?: number;
+      types?: number;
       tokens: number;
+      styleAssets?: number;
+      scannedFiles?: number;
+    };
+    coverage?: {
+      scannedFiles: number;
+      assets: number;
+      reactComponents: number;
+      publicComponents: number;
+      moduleComponents: number;
+      privateComponents: number;
+      hooks: number;
+      styleAssets: number;
+      byModule: Record<string, number>;
+      byLayer: Record<string, number>;
+      byPreview: Record<string, number>;
+      byParseStatus: Record<string, number>;
     };
     exportedComponents: string[];
   };
+  /** 兼容旧消费者的公开组件子集；全量资产见 assets。 */
   components: BuiltinComponentMeta[];
+  assets: ComponentAssetMeta[];
+  hooks: Array<Record<string, unknown>>;
+  styleAssets: StyleAssetMeta[];
   tokens: DesignTokenMeta[];
 }
 

@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { useFocusTrap, useOverlayLayer } from "./overlay";
+import { useFocusTrap, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import {
   DEFAULT_COLLISION_PADDING,
   resolvePointerMenuPosition,
@@ -67,6 +67,7 @@ export default function PointerMenu({
 
   useOverlayLayer("menu", open, onClose, ref);
   useFocusTrap(open && trapFocus, ref);
+  const portalTarget = useOverlayPortalTarget();
 
   // 点击菜单外部关闭；菜单内部点击由业务按钮自行处理。
   useLayoutEffect(() => {
@@ -160,6 +161,6 @@ export default function PointerMenu({
     >
       {children}
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }

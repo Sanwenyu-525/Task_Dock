@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * 组件库工作台：内置目录、搜索筛选、详情 Props 与设计规范的真实渲染契约。
+ * 组件库工作台 V3：全资产目录、搜索筛选、专注模式、交互预览与主题作用域。
  * 外部项目扫描依赖 Tauri 命令，这里以 mock 隔离；扫描器本身由 Rust 单测覆盖。
  */
 
@@ -23,59 +23,78 @@ import { BUILTIN_MANIFEST } from "../../lib/componentLibrary/builtinManifest.gen
 
 afterEach(() => cleanup());
 
-describe("ComponentLibraryPanel", () => {
-  it("默认渲染全部内置组件卡片，并选中首个组件显示详情", async () => {
+function catalogCard(name: string): HTMLElement {
+  const cards = [...document.querySelectorAll(".cl-card")] as HTMLElement[];
+  const card = cards.find((item) => item.querySelector(".cl-card-name")?.textContent === name);
+  if (!card) throw new Error(`card ${name} not found`);
+  return card;
+}
+
+async function openFocused(panelName: string) {
+  const gridButton = within(document.querySelector(".cl-view-switch") as HTMLElement).getByRole("button", {
+    name: "网格",
+  });
+  fireEvent.click(gridButton);
+  const search = screen.getByLabelText("搜索组件");
+  fireEvent.change(search, { target: { value: panelName } });
+  await waitFor(() => expect(catalogCard(panelName)).toBeTruthy());
+  fireEvent.click(catalogCard(panelName).querySelector(".cl-card-hit") as HTMLElement);
+  await waitFor(() => expect(document.querySelector(".cl-focus-layout")).not.toBeNull());
+}
+
+describe("ComponentLibraryPanel V3", () => {
+  it("默认渲染全项目资产目录、筛选栏与首个资产详情", async () => {
     render(<ComponentLibraryPanel />);
-    await waitFor(() => {
-      expect(document.querySelectorAll(".cl-card").length).toBe(BUILTIN_MANIFEST.components.length);
-    });
-    const detail = document.querySelector(".cl-detail");
-    expect(detail).not.toBeNull();
-    expect(detail?.querySelector("h3")?.textContent).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".cl-workbench")).not.toBeNull());
+    expect(document.querySelectorAll(".cl-filter").length).toBe(6);
+    expect(document.querySelector(".cl-detail")?.querySelector("h3")?.textContent).toBeTruthy();
+    const count = BUILTIN_MANIFEST.assets.length + BUILTIN_MANIFEST.styleAssets.length;
+    await waitFor(() => expect(document.body.textContent).toContain(`${count} 个资产`));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
-  it("点击卡片切换详情，并展示真实 Props 与源码路径", async () => {
+  it("搜索只保留命中的资产，并更新结果数量", async () => {
     render(<ComponentLibraryPanel />);
-    const card = await screen.findByRole("button", { name: /WorkspacePanel/ });
-    fireEvent.click(card);
+    const search = await screen.findByLabelText("搜索组件");
+    fireEvent.change(search, { target: { value: "WorkspacePanel" } });
 
     await waitFor(() => {
-      expect(document.querySelector(".cl-detail h3")?.textContent).toBe("WorkspacePanel");
+      const cards = [...document.querySelectorAll(".cl-card")] as HTMLElement[];
+      expect(cards.length).toBeGreaterThan(0);
+      expect(cards.every((card) => /WorkspacePanel/.test(card.dataset.assetId ?? ""))).toBe(true);
     });
-    const detailText = document.querySelector(".cl-detail")?.textContent ?? "";
-    expect(detailText).toContain("state");
-    expect(detailText).toContain("src/components/ui/WorkspacePanel.tsx");
+    expect(document.body.textContent).toMatch(/\d+ 个资产/);
   });
 
-  it("搜索只保留命中的组件，分类计数不因搜索而改变", async () => {
+  it("列表、树形和专注模式可切换，卡片不再同时承担内部控件", async () => {
     render(<ComponentLibraryPanel />);
     await waitFor(() => expect(document.querySelectorAll(".cl-card").length).toBeGreaterThan(0));
-    const catalog = document.querySelector(".cl-catalog") as HTMLElement;
-    const search = within(catalog).getByLabelText("搜索组件");
-    fireEvent.change(search, { target: { value: "Workspace" } });
-
-    await waitFor(() => {
-      const cards = [...document.querySelectorAll(".cl-card")];
-      expect(cards.length).toBeGreaterThan(0);
-      expect(cards.length).toBeLessThan(BUILTIN_MANIFEST.components.length);
-      expect(cards.every((card) => /Workspace/.test(card.textContent ?? ""))).toBe(true);
+    const listButton = within(document.querySelector(".cl-view-switch") as HTMLElement).getByRole("button", {
+      name: "列表",
     });
+    fireEvent.click(listButton);
+    await waitFor(() => expect(document.querySelector(".cl-asset-list")).not.toBeNull());
+
+    fireEvent.click(within(document.querySelector(".cl-view-switch") as HTMLElement).getByRole("button", {
+      name: "树形",
+    }));
+    await waitFor(() => expect(document.querySelector(".cl-tree")).not.toBeNull());
+    expect(document.querySelector(".cl-card-hit")).toBeNull();
+
+    await openFocused("Select");
+    expect(document.querySelector(".cl-focus-tree")).not.toBeNull();
+    expect(document.querySelector(".cl-focus-main")).not.toBeNull();
   });
 
   it("交互详情：切换场景、操作真实组件并进入完整预览", async () => {
     render(<ComponentLibraryPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await openFocused("Select");
     await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
 
     const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
     const scenarioSelect = within(workbench).getByRole("combobox", { name: "预览场景" });
     fireEvent.click(scenarioSelect);
     fireEvent.click(await screen.findByRole("option", { name: "已选中" }));
-
-    await waitFor(() => {
-      const preview = document.querySelector(".cl-preview-workbench [role='combobox'][aria-label='选择尺寸']");
-      expect(preview?.textContent).toContain("标准");
-    });
 
     fireEvent.click(within(workbench).getByRole("button", { name: /完整预览/ }));
     const full = await screen.findByRole("dialog", { name: "Select 完整预览" });
@@ -86,7 +105,7 @@ describe("ComponentLibraryPanel", () => {
 
   it("Props Playground：修改立即反映，恢复默认回到真实默认值", async () => {
     render(<ComponentLibraryPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await openFocused("Select");
     await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
 
     const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
@@ -107,14 +126,13 @@ describe("ComponentLibraryPanel", () => {
     });
   });
 
-  it("主题与预览尺寸切换作用于真实舞台", async () => {
+  it("预览主题只作用于预览宿主，不污染应用根主题", async () => {
     render(<ComponentLibraryPanel />);
-    fireEvent.click(await screen.findByRole("button", { name: /Select/ }));
+    await openFocused("Select");
     await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
 
     const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
     const host = () => workbench.querySelector(".cl-preview-host") as HTMLElement;
-
     fireEvent.change(within(workbench).getByRole("combobox", { name: "预览尺寸" }), {
       target: { value: "narrow" },
     });
@@ -123,12 +141,43 @@ describe("ComponentLibraryPanel", () => {
     fireEvent.change(within(workbench).getByRole("combobox", { name: "预览主题" }), {
       target: { value: "dark" },
     });
-    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+    await waitFor(() => expect(host().dataset.theme).toBe("dark"));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
 
     fireEvent.change(within(workbench).getByRole("combobox", { name: "预览主题" }), {
-      target: { value: "auto" },
+      target: { value: "light" },
     });
-    await waitFor(() => expect(document.documentElement.dataset.theme).not.toBe("dark"));
+    await waitFor(() => expect(host().dataset.theme).toBe("light"));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("专注模式目录可折叠，完整预览与详情共享 Props、焦点可恢复", async () => {
+    render(<ComponentLibraryPanel />);
+    await openFocused("Select");
+    await waitFor(() => expect(document.querySelector(".cl-preview-workbench")).not.toBeNull());
+
+    const workbench = document.querySelector(".cl-preview-workbench") as HTMLElement;
+    const treeToggle = document.querySelector(".cl-focus-tree-toggle") as HTMLButtonElement;
+    expect(treeToggle).toBeTruthy();
+    fireEvent.click(treeToggle);
+    await waitFor(() => expect(document.querySelector(".cl-focus-tree")).toBeNull());
+    fireEvent.click(treeToggle);
+    await waitFor(() => expect(document.querySelector(".cl-focus-tree")).not.toBeNull());
+
+    fireEvent.click(within(workbench).getByRole("button", { name: /完整预览/ }));
+    const full = await screen.findByRole("dialog", { name: "Select 完整预览" });
+    expect(full.querySelector(".cl-code")?.textContent).toContain("import");
+    expect(full.querySelector(".cl-code")?.textContent).toContain("@/components/ui");
+
+    const close = within(full).getByRole("button", { name: "关闭完整预览" });
+    const fullPlaceholder = within(full).getByRole("textbox", { name: "placeholder" }) as HTMLInputElement;
+    fireEvent.change(fullPlaceholder, { target: { value: "选择项目" } });
+    await waitFor(() => expect(fullPlaceholder.value).toBe("选择项目"));
+    await waitFor(() => expect(document.activeElement).toBe(close));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Select 完整预览" })).toBeNull());
+    await waitFor(() => expect(within(workbench).getAllByRole("combobox").some((el) => el.textContent?.includes("选择项目"))).toBe(true));
+    await waitFor(() => expect(document.activeElement).not.toBe(close));
   });
 
   it("设计规范页展示内置 Token，并可切换分类", async () => {

@@ -1,5 +1,5 @@
 /**
- * 预览注册表完整性：25 个组件全部登记、场景唯一、使用真实组件、无空回调。
+ * 预览注册表完整性：25 个公共组件全部登记，并包含 FileList 受控业务预览。
  * 这是防止「新增组件忘记接预览」与「假交互」的门禁测试。
  */
 
@@ -43,10 +43,12 @@ function componentNames(): string[] {
   return BUILTIN_MANIFEST.components.map((item) => item.name).sort();
 }
 
+const CONTROLLED_BUSINESS_PREVIEWS = ["FileList"];
+
 describe("Preview Scenario 完整性", () => {
-  it("25 个 Manifest 组件全部有预览注册，且不多不少", () => {
-    expect(Object.keys(PREVIEW_REGISTRY).sort()).toEqual(componentNames());
-    expect(Object.keys(PREVIEW_REGISTRY)).toHaveLength(25);
+  it("25 个公共 Manifest 组件全部有预览注册，并包含受控业务预览", () => {
+    expect(Object.keys(PREVIEW_REGISTRY).sort()).toEqual([...componentNames(), ...CONTROLLED_BUSINESS_PREVIEWS].sort());
+    expect(Object.keys(PREVIEW_REGISTRY)).toHaveLength(26);
   });
 
   it("每个组件声明 interaction，且至少有两个场景", () => {

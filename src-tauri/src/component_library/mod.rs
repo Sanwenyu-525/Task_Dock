@@ -9,6 +9,7 @@
 //! 取消语义：`scan_prepare` 不写任何索引；前端取消即不调用 `scan_commit`，
 //! 上一次成功索引保持不变。提交遇到 `truncated` 只做 upsert，不删除旧条目。
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -80,6 +81,7 @@ pub struct ScanPrepareResult {
     pub scan_id: String,
     pub source_id: String,
     pub root_path: String,
+    pub framework: String,
     pub files: Vec<ScanFile>,
     pub files_seen: i64,
     pub skipped: i64,
@@ -103,6 +105,8 @@ pub struct PropPayload {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScannedComponent {
+    #[serde(default)]
+    pub id: Option<String>,
     pub name: String,
     pub export_name: String,
     pub export_kind: String,
@@ -134,6 +138,8 @@ pub struct ScannedToken {
 #[serde(rename_all = "camelCase")]
 pub struct ScanCommitPayload {
     pub source_id: String,
+    #[serde(default)]
+    pub project_id: Option<String>,
     pub scan_id: String,
     pub status: String,
     pub files_seen: i64,
@@ -253,6 +259,35 @@ fn relative_display(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+fn detect_framework(root: &Path) -> String {
+    let package = root.join("package.json");
+    if let Ok(text) = fs::read_to_string(package) {
+        let lower = text.to_ascii_lowercase();
+        if lower.contains("\"react\"") || lower.contains("react-dom") {
+            return "react".into();
+        }
+        if lower.contains("\"vue\"") {
+            return "vue".into();
+        }
+        if lower.contains("\"svelte\"") {
+            return "svelte".into();
+        }
+        if lower.contains("\"@angular/core\"") {
+            return "angular".into();
+        }
+        if lower.contains("\"solid-js\"") {
+            return "solid".into();
+        }
+    }
+    if root.join("src-tauri").is_dir() {
+        return "tauri".into();
+    }
+    if root.join("src").join("App.vue").exists() {
+        return "vue".into();
+    }
+    "unknown".into()
+}
+
 fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut WalkOutcome) {
     if depth > MAX_DEPTH {
         out.truncated = true;
@@ -332,15 +367,42 @@ fn load_source(db: &Db, source_id: &str) -> AppResult<ComponentSource> {
     })
 }
 
-pub fn list_sources_impl(db: &Db) -> AppResult<Vec<ComponentSource>> {
+/// 项目作用域校验：project source 必须携带与记录一致的项目 ID；
+/// 仅传 projectId 不能越权读取其他项目的私有源。
+fn assert_source_scope(source: &ComponentSource, project_id: Option<&str>) -> AppResult<()> {
+    if source.scope == "project" {
+        let required = source.project_id.as_deref().unwrap_or("");
+        if required.is_empty() {
+            return Err(AppError::Validation("项目级组件源缺少 projectId".into()));
+        }
+        if project_id != Some(required) {
+            return Err(AppError::Validation(
+                "projectId 与组件源作用域不一致，拒绝访问".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn list_sources_impl(db: &Db, project_id: Option<&str>) -> AppResult<Vec<ComponentSource>> {
     db.with_conn(|conn| {
-        let mut statement = conn.prepare(
+        let sql = if project_id.is_some() {
             "SELECT id, name, source_kind, scope, project_id, root_path, framework, scan_status,
                     last_scan_at, last_error,
                     (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id)
-             FROM component_sources s ORDER BY created_at ASC",
-        )?;
-        let rows = statement.query_map([], |row| {
+             FROM component_sources s
+             WHERE s.scope = 'global' OR (s.scope = 'project' AND s.project_id = ?1)
+             ORDER BY created_at ASC"
+        } else {
+            "SELECT id, name, source_kind, scope, project_id, root_path, framework, scan_status,
+                    last_scan_at, last_error,
+                    (SELECT COUNT(*) FROM component_entries e WHERE e.source_id = s.id)
+             FROM component_sources s
+             WHERE s.scope = 'global'
+             ORDER BY created_at ASC"
+        };
+        let mut statement = conn.prepare(sql)?;
+        let map_row = |row: &rusqlite::Row<'_>| {
             Ok(ComponentSource {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -354,7 +416,12 @@ pub fn list_sources_impl(db: &Db) -> AppResult<Vec<ComponentSource>> {
                 last_scan_at: row.get(8)?,
                 last_error: row.get(9)?,
             })
-        })?;
+        };
+        let rows = if let Some(project_id) = project_id {
+            statement.query_map([project_id], map_row)?
+        } else {
+            statement.query_map([], map_row)?
+        };
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     })
 }
@@ -379,6 +446,7 @@ pub fn add_source_impl(
         return Err(AppError::Validation("所选路径不是目录".into()));
     }
     let normalized = canonical.to_string_lossy().to_string();
+    let framework = detect_framework(&canonical);
     let display_name = name
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
@@ -405,15 +473,17 @@ pub fn add_source_impl(
         conn.execute(
             "INSERT INTO component_sources
                (id, name, source_kind, scope, project_id, root_path, framework, scan_status, created_at, updated_at)
-             VALUES (?1, ?2, 'local_project', ?3, ?4, ?5, 'react', 'idle', ?6, ?6)",
-            rusqlite::params![id, display_name, scope, project_id, normalized, timestamp],
+             VALUES (?1, ?2, 'local_project', ?3, ?4, ?5, ?6, 'idle', ?7, ?7)",
+            rusqlite::params![id, display_name, scope, project_id, normalized, framework, timestamp],
         )?;
         Ok(id)
     })?;
     load_source(db, &id)
 }
 
-pub fn remove_source_impl(db: &Db, source_id: &str) -> AppResult<()> {
+pub fn remove_source_impl(db: &Db, source_id: &str, project_id: Option<&str>) -> AppResult<()> {
+    let source = load_source(db, source_id)?;
+    assert_source_scope(&source, project_id)?;
     // 只删除 Task Dock 自己的索引与配置；源目录一律不碰。
     db.with_transaction(|conn| {
         let affected = conn.execute("DELETE FROM component_sources WHERE id = ?1", [source_id])?;
@@ -427,8 +497,13 @@ pub fn remove_source_impl(db: &Db, source_id: &str) -> AppResult<()> {
     })
 }
 
-pub fn prepare_scan_impl(db: &Db, source_id: &str) -> AppResult<ScanPrepareResult> {
+pub fn prepare_scan_impl(
+    db: &Db,
+    source_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<ScanPrepareResult> {
     let source = load_source(db, source_id)?;
+    assert_source_scope(&source, project_id)?;
     let root_path = source
         .root_path
         .clone()
@@ -483,6 +558,7 @@ pub fn prepare_scan_impl(db: &Db, source_id: &str) -> AppResult<ScanPrepareResul
         scan_id: format!("scr_{}", uuid::Uuid::new_v4()),
         source_id: source_id.to_string(),
         root_path,
+        framework: source.framework.clone(),
         files_seen: files.len() as i64,
         skipped: outcome.skipped,
         truncated,
@@ -499,6 +575,7 @@ pub fn commit_scan_impl(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCo
     if source.source_kind != "local_project" {
         return Err(AppError::Validation("只有本地项目源可以提交扫描结果".into()));
     }
+    assert_source_scope(&source, payload.project_id.as_deref())?;
 
     let full_replace = payload.status == "succeeded" && !payload.truncated;
     let component_total = payload.components.len() as i64;
@@ -521,7 +598,11 @@ pub fn commit_scan_impl(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCo
             conn.execute("DELETE FROM component_tokens WHERE source_id = ?1", [&source_id])?;
         }
         for component in &payload.components {
-            let key = stable_component_key(&component.relative_file_path, &component.export_name);
+            let key = component
+                .id
+                .clone()
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| stable_component_key(&component.relative_file_path, &component.export_name));
             let props_json = serde_json::to_string(&component.props)?;
             conn.execute(
                 "INSERT INTO component_entries
@@ -626,7 +707,13 @@ pub fn commit_scan_impl(db: &Db, payload: ScanCommitPayload) -> AppResult<ScanCo
     })
 }
 
-pub fn list_components_impl(db: &Db, source_id: &str) -> AppResult<Vec<ComponentEntry>> {
+pub fn list_components_impl(
+    db: &Db,
+    source_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<Vec<ComponentEntry>> {
+    let source = load_source(db, source_id)?;
+    assert_source_scope(&source, project_id)?;
     db.with_conn(|conn| {
         let mut statement = conn.prepare(
             "SELECT id, source_id, name, export_name, export_kind, relative_file_path, line_start,
@@ -658,7 +745,13 @@ pub fn list_components_impl(db: &Db, source_id: &str) -> AppResult<Vec<Component
     })
 }
 
-pub fn list_tokens_impl(db: &Db, source_id: &str) -> AppResult<Vec<TokenEntry>> {
+pub fn list_tokens_impl(
+    db: &Db,
+    source_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<Vec<TokenEntry>> {
+    let source = load_source(db, source_id)?;
+    assert_source_scope(&source, project_id)?;
     db.with_conn(|conn| {
         let mut statement = conn.prepare(
             "SELECT id, token_name, category, raw_value, theme_name, relative_file_path, line
@@ -682,8 +775,11 @@ pub fn list_tokens_impl(db: &Db, source_id: &str) -> AppResult<Vec<TokenEntry>> 
 // ── Tauri commands ────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn component_library_source_list(db: State<'_, Arc<Db>>) -> AppResult<Vec<ComponentSource>> {
-    list_sources_impl(&db)
+pub fn component_library_source_list(
+    db: State<'_, Arc<Db>>,
+    project_id: Option<String>,
+) -> AppResult<Vec<ComponentSource>> {
+    list_sources_impl(&db, project_id.as_deref())
 }
 
 #[tauri::command]
@@ -698,19 +794,26 @@ pub fn component_library_source_add(
 }
 
 #[tauri::command]
-pub fn component_library_source_remove(db: State<'_, Arc<Db>>, source_id: String) -> AppResult<()> {
-    remove_source_impl(&db, &source_id)
+pub fn component_library_source_remove(
+    db: State<'_, Arc<Db>>,
+    source_id: String,
+    project_id: Option<String>,
+) -> AppResult<()> {
+    remove_source_impl(&db, &source_id, project_id.as_deref())
 }
 
 #[tauri::command]
 pub async fn component_library_scan_prepare(
     db: State<'_, Arc<Db>>,
     source_id: String,
+    project_id: Option<String>,
 ) -> AppResult<ScanPrepareResult> {
     let db = Arc::clone(&db);
-    tauri::async_runtime::spawn_blocking(move || prepare_scan_impl(&db, &source_id))
-        .await
-        .map_err(|error| AppError::Agent(format!("扫描任务失败: {error}")))?
+    tauri::async_runtime::spawn_blocking(move || {
+        prepare_scan_impl(&db, &source_id, project_id.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Agent(format!("扫描任务失败: {error}")))?
 }
 
 #[tauri::command]
@@ -728,22 +831,23 @@ pub async fn component_library_scan_commit(
 pub fn component_library_component_list(
     db: State<'_, Arc<Db>>,
     source_id: String,
+    project_id: Option<String>,
 ) -> AppResult<Vec<ComponentEntry>> {
-    list_components_impl(&db, &source_id)
+    list_components_impl(&db, &source_id, project_id.as_deref())
 }
 
 #[tauri::command]
 pub fn component_library_token_list(
     db: State<'_, Arc<Db>>,
     source_id: String,
+    project_id: Option<String>,
 ) -> AppResult<Vec<TokenEntry>> {
-    list_tokens_impl(&db, &source_id)
+    list_tokens_impl(&db, &source_id, project_id.as_deref())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn temp_root(label: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!("taskdock-cl-{label}-{}", uuid::Uuid::new_v4()));
@@ -811,6 +915,7 @@ mod tests {
         let root = temp_root("commit");
         let source = add_source_impl(&db, &root.to_string_lossy(), "global", None, Some("示例")).unwrap();
         let component = ScannedComponent {
+            id: Some("src/components/Button.tsx#Button".into()),
             name: "Button".into(),
             export_name: "Button".into(),
             export_kind: "named".into(),
@@ -837,6 +942,7 @@ mod tests {
             &db,
             ScanCommitPayload {
                 source_id: source.id.clone(),
+                project_id: None,
                 scan_id: "scan-1".into(),
                 status: "succeeded".into(),
                 files_seen: 1,
@@ -855,6 +961,7 @@ mod tests {
             &db,
             ScanCommitPayload {
                 source_id: source.id.clone(),
+                project_id: None,
                 scan_id: "scan-2".into(),
                 status: "partial".into(),
                 files_seen: 1,
@@ -867,7 +974,7 @@ mod tests {
         )
         .unwrap();
         assert!(partial.preserved_previous_index);
-        let entries = list_components_impl(&db, &source.id).unwrap();
+        let entries = list_components_impl(&db, &source.id, None).unwrap();
         assert_eq!(entries.len(), 1, "部分扫描不得清空上一次成功索引");
         let _ = fs::remove_dir_all(root);
     }
@@ -879,5 +986,23 @@ mod tests {
         let result = add_source_impl(&db, &root.to_string_lossy(), "project", None, None);
         assert!(matches!(result, Err(AppError::Validation(_))));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn project_scope_filters_sources_and_rejects_cross_project_access() {
+        let db = Db::open_in_memory().unwrap();
+        let root_a = temp_root("scope-a");
+        let root_b = temp_root("scope-b");
+        let source_a = add_source_impl(&db, &root_a.to_string_lossy(), "project", Some("project-a"), Some("A")).unwrap();
+        let _source_b = add_source_impl(&db, &root_b.to_string_lossy(), "project", Some("project-b"), Some("B")).unwrap();
+
+        let visible_a = list_sources_impl(&db, Some("project-a")).unwrap();
+        assert!(visible_a.iter().any(|source| source.id == source_a.id));
+        assert!(visible_a.iter().all(|source| source.project_id.as_deref() != Some("project-b")));
+        assert!(prepare_scan_impl(&db, &source_a.id, Some("project-b")).is_err());
+        assert!(prepare_scan_impl(&db, &source_a.id, Some("project-a")).is_ok());
+
+        let _ = fs::remove_dir_all(root_a);
+        let _ = fs::remove_dir_all(root_b);
     }
 }

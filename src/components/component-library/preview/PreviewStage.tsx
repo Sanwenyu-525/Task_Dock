@@ -15,7 +15,7 @@ import { buildPreviewHandlers } from "../../../lib/componentLibrary/previewState
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
 import type { PreviewRegistryEntry } from "./registry";
 import type { PreviewLogEntry, PreviewScenario } from "./types";
-import { PreviewHost, type PreviewSize } from "./PreviewHost";
+import { PreviewHost, type PreviewSize, type PreviewThemeMode } from "./PreviewHost";
 
 class PreviewErrorBoundary extends Component<
   { children: ReactNode; componentName: string },
@@ -91,6 +91,7 @@ const FILL_COMPONENTS = new Set([
   "SectionTabs",
   "SectionNavigation",
   "CollapsibleSection",
+  "FileList",
 ]);
 
 export interface PreviewStageProps {
@@ -101,6 +102,7 @@ export interface PreviewStageProps {
   props: Record<string, unknown>;
   onPropChange: (name: string, value: unknown) => void;
   size: PreviewSize;
+  theme?: PreviewThemeMode;
   showFeedback?: boolean;
 }
 
@@ -111,6 +113,7 @@ export default function PreviewStage({
   props,
   onPropChange,
   size,
+  theme = "light",
   showFeedback = true,
 }: PreviewStageProps) {
   const seq = useRef(0);
@@ -136,7 +139,7 @@ export default function PreviewStage({
 
   return (
     <div className="cl-preview-stage" data-scenario={scenario.scenarioId} data-interaction={entry.interaction}>
-      <PreviewHost size={size} className="cl-preview-canvas">
+      <PreviewHost size={size} theme={theme} className="cl-preview-canvas">
         <div className="cl-preview-content" style={contentStyle} data-preview-component={entry.name}>
           <PreviewErrorBoundary componentName={entry.name}>
             <Suspense fallback={<div className="cl-preview-loading">正在加载真实组件…</div>}>

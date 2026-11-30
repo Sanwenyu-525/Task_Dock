@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Maximize2 } from "lucide-react";
 
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
+import { t, type MessageKey } from "../../../i18n";
 import {
   defaultEditableValues,
   initialEditableValues,
@@ -56,36 +57,36 @@ export default function PreviewWorkbench({
   const changeSize = (next: string) => setSize(next as PreviewSize);
 
   return (
-    <section className="cl-detail-section cl-preview-workbench" aria-label={`${component.name} 交互预览`}>
+    <section className="cl-detail-section cl-preview-workbench" aria-label={`${component.name} ${t("cl.preview.title")}`}>
       <header className="cl-section-head cl-preview-head">
         <div>
-          <h4>交互预览</h4>
-          <p className="cl-preview-sub">真实组件 · 真实 Token · 可操作</p>
+          <h4>{t("cl.preview.title")}</h4>
+          <p className="cl-preview-sub">{t("cl.preview.subtitle")}</p>
         </div>
         <div className="cl-preview-head-actions">
           <label className="cl-preview-control">
-            <span>主题</span>
-            <select value={theme} onChange={(event) => changeTheme(event.target.value)} aria-label="预览主题">
+            <span>{t("cl.preview.theme")}</span>
+            <select value={theme} onChange={(event) => changeTheme(event.target.value)} aria-label={t("cl.preview.themeAria")}>
               {PREVIEW_THEME_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey as MessageKey)}
                 </option>
               ))}
             </select>
           </label>
           <label className="cl-preview-control">
-            <span>尺寸</span>
-            <select value={size} onChange={(event) => changeSize(event.target.value)} aria-label="预览尺寸">
+            <span>{t("cl.preview.size")}</span>
+            <select value={size} onChange={(event) => changeSize(event.target.value)} aria-label={t("cl.preview.sizeAria")}>
               {PREVIEW_SIZE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey as MessageKey)}
                 </option>
               ))}
             </select>
           </label>
           <button type="button" className="btn sm" onClick={() => setFullOpen(true)}>
             <Maximize2 size={14} aria-hidden="true" />
-            完整预览
+            {t("cl.preview.full")}
           </button>
         </div>
       </header>
@@ -96,19 +97,21 @@ export default function PreviewWorkbench({
             value={scenarioId}
             onChange={changeScenario}
             options={entry.scenarios.map((item) => ({ value: item.scenarioId, label: item.title }))}
-            ariaLabel="预览场景"
+            ariaLabel={t("cl.preview.scenarioAria")}
             size="sm"
             block
           />
         </div>
         <StatusBadge tone={entry.interaction === "interactive" ? "info" : "neutral"} size="sm">
-          {entry.interaction === "interactive" ? `交互 · ${entry.scenarios.length} 场景` : `展示 · ${entry.scenarios.length} 变体`}
+          {entry.interaction === "interactive"
+            ? t("cl.preview.interactiveScenarios", { count: entry.scenarios.length })
+            : t("cl.preview.displayVariants", { count: entry.scenarios.length })}
         </StatusBadge>
       </div>
       <p className="cl-scenario-desc">{scenario.description}</p>
 
       {scenario.expectedInteractions.length > 0 ? (
-        <ul className="cl-try-list" aria-label="可尝试的操作">
+        <ul className="cl-try-list" aria-label={t("cl.preview.tryAria")}>
           {scenario.expectedInteractions.map((interaction) => (
             <li key={interaction.id}>
               <span className="cl-chip">{interaction.kind}</span>
@@ -117,11 +120,11 @@ export default function PreviewWorkbench({
           ))}
         </ul>
       ) : (
-        <p className="cl-muted cl-try-empty">展示型场景：用场景或 Props 切换查看视觉变体。</p>
+        <p className="cl-muted cl-try-empty">{t("cl.preview.displayHint")}</p>
       )}
 
       {fullOpen ? (
-        <div className="cl-preview-full-hint">完整预览已打开；关闭后回到详情预览。</div>
+        <div className="cl-preview-full-hint">{t("cl.preview.openHint")}</div>
       ) : (
         <PreviewStage
           key={`detail:${component.name}:${scenario.scenarioId}`}
@@ -131,6 +134,7 @@ export default function PreviewWorkbench({
           props={previewProps}
           onPropChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
           size={size}
+          theme={theme}
           showFeedback
         />
       )}
@@ -155,6 +159,8 @@ export default function PreviewWorkbench({
           onScenarioChange={changeScenario}
           props={previewProps}
           onPropChange={(name, next) => setValues((prev) => ({ ...prev, [name]: next }))}
+          onReset={() => setValues(defaultEditableValues(component, scenario.initialProps))}
+          onResetScenario={() => setValues(initialEditableValues(component, scenario.initialProps))}
           size={size}
           onSizeChange={setSize}
           theme={theme}

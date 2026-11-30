@@ -5,13 +5,14 @@
 
 import type { BuiltinComponentMeta } from "../../lib/componentLibrary/manifestTypes";
 import PreviewStage from "./preview/PreviewStage";
-import { defaultScenario, previewEntryFor } from "./preview/registry";
-import type { PreviewSize } from "./preview/PreviewHost";
+import { defaultScenario, previewEntryForAsset } from "./preview/registry";
+import type { PreviewSize, PreviewThemeMode } from "./preview/PreviewHost";
 
 export interface ComponentPreviewProps {
   component: BuiltinComponentMeta;
   variant?: "card" | "detail";
   size?: PreviewSize;
+  theme?: PreviewThemeMode;
   showFeedback?: boolean;
 }
 
@@ -19,21 +20,23 @@ export default function ComponentPreview({
   component,
   variant = "detail",
   size = "auto",
+  theme = "auto",
   showFeedback = variant !== "card",
 }: ComponentPreviewProps) {
-  const entry = previewEntryFor(component.name);
+  const entry = previewEntryForAsset(component.id, component.name);
   if (!entry) return null;
   const scenario = defaultScenario(entry);
 
   return (
     <PreviewStage
-      key={`${variant}:${component.name}:${scenario.scenarioId}`}
+      key={`${variant}:${component.id}:${scenario.scenarioId}`}
       entry={entry}
       component={component}
       scenario={scenario}
       props={scenario.initialProps}
       onPropChange={() => undefined}
       size={variant === "card" ? "auto" : size}
+      theme={theme}
       showFeedback={showFeedback}
     />
   );

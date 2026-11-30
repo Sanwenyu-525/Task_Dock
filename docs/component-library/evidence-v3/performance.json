@@ -1,0 +1,45 @@
+{
+  "generatedAt": "2026-11-30T14:04:06.176Z",
+  "realCatalog": {
+    "label": "real-679",
+    "viewport": "1440x900",
+    "firstPaintMs": 1716,
+    "navigationToSelectorMs": 2500,
+    "searchMs": 363,
+    "filteredCards": 10,
+    "initial": {
+      "mountedCards": 21,
+      "virtualItems": 21,
+      "totalAssets": "679 个资产",
+      "heap": 26460188
+    },
+    "afterScroll": {
+      "mountedCards": 21,
+      "virtualItems": 21,
+      "scrollTop": 4200,
+      "heap": 25714504
+    },
+    "heapDelta": -745684
+  },
+  "synthetic3000": {
+    "label": "synthetic-3000",
+    "viewport": "1440x900",
+    "firstPaintMs": 1524,
+    "navigationToSelectorMs": 2256,
+    "searchMs": 352,
+    "filteredCards": 48,
+    "initial": {
+      "mountedCards": 21,
+      "virtualItems": 21,
+      "totalAssets": "3000 个资产",
+      "heap": 26777452
+    },
+    "afterScroll": {
+      "mountedCards": 21,
+      "virtualItems": 21,
+      "scrollTop": 4200,
+      "heap": 27704164
+    },
+    "heapDelta": 926712
+  }
+}

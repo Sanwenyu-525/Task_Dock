@@ -35,7 +35,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { OverlayKind } from "../../lib/overlayStack";
-import { findOverlayPortal, useFocusRestore, useOverlayLayer } from "./overlay";
+import { findOverlayPortal, useFocusRestore, useOverlayLayer, useOverlayPortalTarget } from "./overlay";
 import {
   constrainPopupSize,
   parsePlacement,
@@ -272,6 +272,7 @@ export default function Popover({
 
   // 关闭后焦点回到触发它的元素
   useFocusRestore(open && restoreFocus);
+  const portalTarget = useOverlayPortalTarget();
 
   // Escape 只关闭本层；栈顶还有更上层时本层不会被命中
   useOverlayLayer(layer ?? "menu", layer !== null && open, () => onOpenChange(false), hostRef);
@@ -324,5 +325,5 @@ export default function Popover({
 
   // 锚点在对话框内时挂进该对话框的遮罩层（与该对话框同一层叠上下文），
   // 否则弹层外壳的 --z-menu(900) 会整块压在 --z-dialog(940) 的遮罩之下。
-  return createPortal(content, findOverlayPortal(anchorRef.current) ?? document.body);
+  return createPortal(content, findOverlayPortal(anchorRef.current) ?? portalTarget ?? document.body);
 }

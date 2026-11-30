@@ -4,11 +4,14 @@
 //! 布局空间、场景导航和事件日志。
 
 import { createPortal } from "react-dom";
-import { ArrowLeft, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowLeft, RotateCcw, X } from "lucide-react";
+import { useRef } from "react";
 
 import type { BuiltinComponentMeta } from "../../../lib/componentLibrary/manifestTypes";
-import { useOverlayLayer } from "../../ui/overlay";
+import { t, type MessageKey } from "../../../i18n";
+import { buildUsageExampleFrom } from "../catalogModel";
+import { useFocusTrap, useOverlayLayer } from "../../ui/overlay";
+import PropsPlayground from "../PropsPlayground";
 import type { PreviewRegistryEntry } from "./registry";
 import type { PreviewScenario } from "./types";
 import {
@@ -27,6 +30,8 @@ export interface FullPreviewProps {
   onScenarioChange: (scenarioId: string) => void;
   props: Record<string, unknown>;
   onPropChange: (name: string, value: unknown) => void;
+  onReset: () => void;
+  onResetScenario: () => void;
   size: PreviewSize;
   onSizeChange: (size: PreviewSize) => void;
   theme: PreviewThemeMode;
@@ -42,6 +47,8 @@ export default function FullPreview({
   onScenarioChange,
   props,
   onPropChange,
+  onReset,
+  onResetScenario,
   size,
   onSizeChange,
   theme,
@@ -50,26 +57,17 @@ export default function FullPreview({
 }: FullPreviewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const restoreRef = useRef<HTMLElement | null>(null);
 
   useOverlayLayer("dialog", true, onClose, rootRef);
-
-  useEffect(() => {
-    restoreRef.current = (document.activeElement as HTMLElement | null) ?? null;
-    closeRef.current?.focus();
-    return () => {
-      const back = restoreRef.current;
-      if (back?.isConnected) back.focus();
-    };
-  }, []);
+  useFocusTrap(true, rootRef, { initial: closeRef });
 
   return createPortal(
-    <div className="cl-full" role="dialog" aria-modal="true" aria-label={`${component.name} 完整预览`} ref={rootRef}>
+    <div className="cl-full" role="dialog" aria-modal="true" aria-label={t("cl.full.aria", { name: component.name })} ref={rootRef}>
       <header className="cl-full-head">
         <div className="cl-full-title">
           <button type="button" className="btn sm cl-ghost" onClick={onClose}>
             <ArrowLeft size={14} aria-hidden="true" />
-            返回组件库
+            {t("cl.full.back")}
           </button>
           <div>
             <h2>{component.name}</h2>
@@ -78,26 +76,33 @@ export default function FullPreview({
         </div>
         <div className="cl-full-controls">
           <label className="cl-full-control">
-            <span>主题</span>
+            <span>{t("cl.full.theme")}</span>
             <select value={theme} onChange={(event) => onThemeChange(event.target.value as PreviewThemeMode)}>
               {PREVIEW_THEME_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey as MessageKey)}
                 </option>
               ))}
             </select>
           </label>
           <label className="cl-full-control">
-            <span>尺寸</span>
+            <span>{t("cl.full.size")}</span>
             <select value={size} onChange={(event) => onSizeChange(event.target.value as PreviewSize)}>
               {PREVIEW_SIZE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey as MessageKey)}
                 </option>
               ))}
             </select>
           </label>
-          <button ref={closeRef} type="button" className="btn sm cl-ghost cl-full-close" onClick={onClose} aria-label="关闭完整预览">
+          <button type="button" className="btn sm cl-ghost" onClick={onResetScenario}>
+            <RotateCcw size={14} aria-hidden="true" />
+            {t("cl.full.resetScenario")}
+          </button>
+          <button type="button" className="btn sm cl-ghost" onClick={onReset}>
+            {t("cl.full.resetDefaults")}
+          </button>
+          <button ref={closeRef} type="button" className="btn sm cl-ghost cl-full-close" onClick={onClose} aria-label={t("cl.full.close")}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
@@ -106,8 +111,8 @@ export default function FullPreview({
       <div className="cl-full-body">
         <aside className="cl-full-rail">
           <section className="cl-full-block">
-            <h3>预览场景</h3>
-            <div className="cl-full-scenarios" role="listbox" aria-label="预览场景">
+            <h3>{t("cl.full.scenarios")}</h3>
+            <div className="cl-full-scenarios" role="listbox" aria-label={t("cl.full.scenarios")}>
               {entry.scenarios.map((item) => (
                 <button
                   key={item.scenarioId}
@@ -118,19 +123,19 @@ export default function FullPreview({
                   onClick={() => onScenarioChange(item.scenarioId)}
                 >
                   <span>{item.title}</span>
-                  {item.scenarioId === scenarioId ? <span className="cl-full-scenario-mark">当前</span> : null}
+                  {item.scenarioId === scenarioId ? <span className="cl-full-scenario-mark">{t("cl.full.current")}</span> : null}
                 </button>
               ))}
             </div>
           </section>
 
           <section className="cl-full-block">
-            <h3>场景说明</h3>
+            <h3>{t("cl.full.scenarioDescription")}</h3>
             <p className="cl-full-desc">{scenario.description}</p>
           </section>
 
           <section className="cl-full-block">
-            <h3>可尝试</h3>
+            <h3>{t("cl.full.try")}</h3>
             {scenario.expectedInteractions.length > 0 ? (
               <ul className="cl-full-interactions">
                 {scenario.expectedInteractions.map((interaction) => (
@@ -141,13 +146,39 @@ export default function FullPreview({
                 ))}
               </ul>
             ) : (
-              <p className="cl-muted">展示型场景：切换场景或 Props 查看视觉变体。</p>
+              <p className="cl-muted">{t("cl.full.displayOnly")}</p>
             )}
           </section>
 
           <section className="cl-full-block">
-            <h3>源码</h3>
+            <h3>{t("cl.full.props")}</h3>
+            {entry.playground ? (
+              <PropsPlayground
+                component={component}
+                values={props}
+                onChange={onPropChange}
+                onReset={onReset}
+                onResetScenario={onResetScenario}
+                scenarioTitle={scenario.title}
+              />
+            ) : (
+              <p className="cl-muted">{t("cl.full.noProps")}</p>
+            )}
+          </section>
+
+          <section className="cl-full-block">
+            <h3>{t("cl.full.source")}</h3>
             <code className="cl-path">{component.modulePath}</code>
+            <h3>{t("cl.full.example")}</h3>
+            <pre className="cl-code">
+              {buildUsageExampleFrom({
+                modulePath: component.modulePath,
+                name: component.name,
+                exportName: component.exportName,
+                exportKind: component.exportKind,
+                visibility: component.visibility,
+              })}
+            </pre>
           </section>
         </aside>
 
@@ -161,6 +192,7 @@ export default function FullPreview({
               props={props}
               onPropChange={onPropChange}
               size={size}
+              theme={theme}
               showFeedback
             />
           </div>

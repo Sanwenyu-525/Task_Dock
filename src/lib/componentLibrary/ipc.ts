@@ -16,6 +16,7 @@ export interface ScanPrepareResult {
   scanId: string;
   sourceId: string;
   rootPath: string;
+  framework: string;
   files: ScanFilePayload[];
   filesSeen: number;
   skipped: number;
@@ -25,6 +26,7 @@ export interface ScanPrepareResult {
 
 export interface ScanCommitPayload {
   sourceId: string;
+  projectId?: string | null;
   scanId: string;
   status: "succeeded" | "partial";
   filesSeen: number;
@@ -63,8 +65,10 @@ export interface ComponentEntryRow extends Omit<ScannedComponentMeta, "props"> {
   }>;
 }
 
-export function listComponentSources(): Promise<ComponentSourceSummary[]> {
-  return invokeCommand<ComponentSourceSummary[]>("component_library_source_list");
+export function listComponentSources(projectId?: string | null): Promise<ComponentSourceSummary[]> {
+  return invokeCommand<ComponentSourceSummary[]>("component_library_source_list", {
+    projectId: projectId ?? null,
+  });
 }
 
 export function addComponentSource(input: {
@@ -81,23 +85,41 @@ export function addComponentSource(input: {
   });
 }
 
-export function removeComponentSource(sourceId: string): Promise<void> {
-  return invokeCommand<void>("component_library_source_remove", { sourceId });
+export function removeComponentSource(sourceId: string, projectId?: string | null): Promise<void> {
+  return invokeCommand<void>("component_library_source_remove", {
+    sourceId,
+    projectId: projectId ?? null,
+  });
 }
 
-export function prepareComponentScan(sourceId: string): Promise<ScanPrepareResult> {
-  return invokeCommand<ScanPrepareResult>("component_library_scan_prepare", { sourceId });
+export function prepareComponentScan(
+  sourceId: string,
+  projectId?: string | null,
+): Promise<ScanPrepareResult> {
+  return invokeCommand<ScanPrepareResult>("component_library_scan_prepare", {
+    sourceId,
+    projectId: projectId ?? null,
+  });
 }
 
 export function commitComponentScan(payload: ScanCommitPayload): Promise<ScanCommitResult> {
   return invokeCommand<ScanCommitResult>("component_library_scan_commit", { payload });
 }
 
-export function listScannedComponents(sourceId: string): Promise<ComponentEntryRow[]> {
-  return invokeCommand<ComponentEntryRow[]>("component_library_component_list", { sourceId });
+export function listScannedComponents(
+  sourceId: string,
+  projectId?: string | null,
+): Promise<ComponentEntryRow[]> {
+  return invokeCommand<ComponentEntryRow[]>("component_library_component_list", {
+    sourceId,
+    projectId: projectId ?? null,
+  });
 }
 
-export function listScannedTokens(sourceId: string): Promise<
+export function listScannedTokens(
+  sourceId: string,
+  projectId?: string | null,
+): Promise<
   Array<{
     id: string;
     tokenName: string;
@@ -108,5 +130,8 @@ export function listScannedTokens(sourceId: string): Promise<
     line: number | null;
   }>
 > {
-  return invokeCommand("component_library_token_list", { sourceId });
+  return invokeCommand("component_library_token_list", {
+    sourceId,
+    projectId: projectId ?? null,
+  });
 }

@@ -1,0 +1,1186 @@
+{
+  "generatedAt": "2026-11-30T13:58:41.246Z",
+  "source": "src/lib/componentLibrary/builtinManifest.generated.ts",
+  "scan": {
+    "components": 25,
+    "assets": 670,
+    "reactComponents": 670,
+    "publicComponents": 25,
+    "hooks": 70,
+    "tokens": 361,
+    "styleAssets": 9,
+    "scannedFiles": 602
+  },
+  "coverage": {
+    "reactComponents": 670,
+    "publicComponents": 25,
+    "publicWithInteractive": 19,
+    "publicWithDisplay": 6,
+    "publicWithPreview": 25,
+    "hostRequired": 353,
+    "metadataOnly": 291,
+    "unresolved": 2,
+    "styleAssets": 9,
+    "hooks": 70,
+    "tokens": 361,
+    "declaredFiles": 448,
+    "multiComponentFiles": 81,
+    "largestFiles": [
+      {
+        "modulePath": "src/components/agents/AgentPanel.tsx",
+        "count": 14
+      },
+      {
+        "modulePath": "src/components/vault/VaultPanel.tsx",
+        "count": 14
+      },
+      {
+        "modulePath": "src/workbench/creative/novel/TimelinePanel.tsx",
+        "count": 12
+      },
+      {
+        "modulePath": "src/workbench/creative/novel/ScenePlanningPanel.tsx",
+        "count": 10
+      },
+      {
+        "modulePath": "src/components/roadmap/ProjectHubDomainSummary.tsx",
+        "count": 9
+      },
+      {
+        "modulePath": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+        "count": 9
+      },
+      {
+        "modulePath": "src/components/files/FilesWorkspacePanel.tsx",
+        "count": 8
+      },
+      {
+        "modulePath": "src/workbench/creative/novel/SettingsGraphPanel.tsx",
+        "count": 8
+      },
+      {
+        "modulePath": "src/components/workbench/DevWorkbenchPanel.tsx",
+        "count": 7
+      },
+      {
+        "modulePath": "src/workbench/creative/novel/EntityDetailLayout.tsx",
+        "count": 7
+      }
+    ],
+    "duplicateNameGroups": 16,
+    "duplicateNames": [
+      {
+        "name": "SessionList",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/agents/AgentPanel.tsx#SessionList",
+          "taskdock:src/components/mobile/virtual-display/session-list.tsx#SessionList"
+        ]
+      },
+      {
+        "name": "EmptyState",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/capsule/PanelKit.tsx#EmptyState",
+          "taskdock:src/components/ui/EmptyState.tsx#EmptyState"
+        ]
+      },
+      {
+        "name": "FilePane",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/files/FilePane.tsx#FilePane",
+          "taskdock:src/components/files/FilesWorkspacePanel.tsx#FilePane"
+        ]
+      },
+      {
+        "name": "FreeMenu",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/files/FilePane.tsx#FreeMenu",
+          "taskdock:src/components/files/RecycleWorkspaceView.tsx#FreeMenu"
+        ]
+      },
+      {
+        "name": "RecycleWorkspaceView",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/files/FilesWorkspacePanel.tsx#RecycleWorkspaceView",
+          "taskdock:src/components/files/RecycleWorkspaceView.tsx#RecycleWorkspaceView"
+        ]
+      },
+      {
+        "name": "AppIcon",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/mobile/virtual-display/app-picker.tsx#AppIcon",
+          "taskdock:src/components/ui/AppIcon.tsx#AppIcon"
+        ]
+      },
+      {
+        "name": "AppPicker",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/mobile/virtual-display/app-picker.tsx#AppPicker",
+          "taskdock:src/components/navigation/AppPicker.tsx#AppPicker"
+        ]
+      },
+      {
+        "name": "ProjectionToolbar",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/mobile/virtual-display/projection-controls/ProjectionToolbar.tsx#ProjectionToolbar",
+          "taskdock:src/components/mobile/virtual-display/ProjectionToolbar.tsx#ProjectionToolbar"
+        ]
+      },
+      {
+        "name": "Unavailable",
+        "count": 2,
+        "ids": [
+          "taskdock:src/components/widgets/DependencyWidgets.tsx#Unavailable",
+          "taskdock:src/workbench/WorkbenchContextPane.tsx#Unavailable"
+        ]
+      },
+      {
+        "name": "CharactersPanel",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/comic/CharactersPanel.tsx#CharactersPanel",
+          "taskdock:src/workbench/creative/novel/CharactersPanel.tsx#CharactersPanel"
+        ]
+      },
+      {
+        "name": "ArchivedBanner",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/comic/shared.tsx#ArchivedBanner",
+          "taskdock:src/workbench/creative/novel/shared.tsx#ArchivedBanner"
+        ]
+      },
+      {
+        "name": "Field",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/comic/shared.tsx#Field",
+          "taskdock:src/workbench/creative/novel/shared.tsx#Field"
+        ]
+      },
+      {
+        "name": "LoadError",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/comic/shared.tsx#LoadError",
+          "taskdock:src/workbench/creative/novel/shared.tsx#LoadError"
+        ]
+      },
+      {
+        "name": "CandidateMultiPicker",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/novel/ScenePlanningPanel.tsx#CandidateMultiPicker",
+          "taskdock:src/workbench/creative/novel/TimelinePanel.tsx#CandidateMultiPicker"
+        ]
+      },
+      {
+        "name": "CandidateSinglePicker",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/novel/ScenePlanningPanel.tsx#CandidateSinglePicker",
+          "taskdock:src/workbench/creative/novel/TimelinePanel.tsx#CandidateSinglePicker"
+        ]
+      },
+      {
+        "name": "SelectedCandidateChips",
+        "count": 2,
+        "ids": [
+          "taskdock:src/workbench/creative/novel/ScenePlanningPanel.tsx#SelectedCandidateChips",
+          "taskdock:src/workbench/creative/novel/TimelinePanel.tsx#SelectedCandidateChips"
+        ]
+      }
+    ],
+    "parseComplete": 668,
+    "parsePartial": 2
+  },
+  "dimensions": {
+    "byLayer": {
+      "business": 424,
+      "internal": 160,
+      "page": 56,
+      "primitive": 10,
+      "composite": 20
+    },
+    "byVisibility": {
+      "module": 478,
+      "private": 167,
+      "public": 25
+    },
+    "byPreview": {
+      "host-required": 353,
+      "metadata-only": 291,
+      "interactive": 20,
+      "display": 6
+    },
+    "byParse": {
+      "complete": 668,
+      "partial": 2
+    },
+    "byModule": {
+      "actions": 1,
+      "agents": 23,
+      "apps": 2,
+      "capability": 39,
+      "capsule": 38,
+      "clipboard": 49,
+      "collab": 17,
+      "collection": 2,
+      "components": 13,
+      "component-library": 14,
+      "context": 1,
+      "devwork": 3,
+      "diagnostics": 5,
+      "feature": 1,
+      "files": 45,
+      "focus": 3,
+      "global-search": 6,
+      "help": 5,
+      "history": 1,
+      "inbox": 2,
+      "life": 1,
+      "lifecycle": 1,
+      "mobile": 19,
+      "navigation": 6,
+      "notes": 3,
+      "onboarding": 2,
+      "resource": 32,
+      "roadmap": 31,
+      "settings": 31,
+      "shelf": 23,
+      "tasks": 9,
+      "transfer": 5,
+      "ui": 30,
+      "vault": 14,
+      "widgets": 15,
+      "workbench": 40,
+      "workflows": 7,
+      "workspace": 1,
+      "creative": 130
+    },
+    "byAssetType": {
+      "react-component": 670
+    }
+  },
+  "moduleMatrix": [
+    {
+      "moduleGroup": "creative",
+      "total": 130,
+      "layers": {
+        "business": 72,
+        "internal": 54,
+        "page": 4
+      },
+      "preview": {
+        "host-required": 88,
+        "metadata-only": 42
+      },
+      "parse": {
+        "complete": 129,
+        "partial": 1
+      }
+    },
+    {
+      "moduleGroup": "clipboard",
+      "total": 49,
+      "layers": {
+        "business": 49
+      },
+      "preview": {
+        "metadata-only": 33,
+        "host-required": 16
+      },
+      "parse": {
+        "complete": 49
+      }
+    },
+    {
+      "moduleGroup": "files",
+      "total": 45,
+      "layers": {
+        "business": 25,
+        "internal": 15,
+        "page": 5
+      },
+      "preview": {
+        "host-required": 23,
+        "metadata-only": 21,
+        "interactive": 1
+      },
+      "parse": {
+        "complete": 45
+      }
+    },
+    {
+      "moduleGroup": "workbench",
+      "total": 40,
+      "layers": {
+        "internal": 11,
+        "business": 28,
+        "page": 1
+      },
+      "preview": {
+        "host-required": 20,
+        "metadata-only": 20
+      },
+      "parse": {
+        "complete": 40
+      }
+    },
+    {
+      "moduleGroup": "capability",
+      "total": 39,
+      "layers": {
+        "business": 36,
+        "internal": 3
+      },
+      "preview": {
+        "metadata-only": 35,
+        "host-required": 4
+      },
+      "parse": {
+        "complete": 39
+      }
+    },
+    {
+      "moduleGroup": "capsule",
+      "total": 38,
+      "layers": {
+        "business": 29,
+        "page": 5,
+        "internal": 4
+      },
+      "preview": {
+        "host-required": 21,
+        "metadata-only": 17
+      },
+      "parse": {
+        "complete": 38
+      }
+    },
+    {
+      "moduleGroup": "resource",
+      "total": 32,
+      "layers": {
+        "business": 31,
+        "internal": 1
+      },
+      "preview": {
+        "metadata-only": 28,
+        "host-required": 4
+      },
+      "parse": {
+        "complete": 32
+      }
+    },
+    {
+      "moduleGroup": "roadmap",
+      "total": 31,
+      "layers": {
+        "business": 12,
+        "page": 7,
+        "internal": 12
+      },
+      "preview": {
+        "host-required": 26,
+        "metadata-only": 5
+      },
+      "parse": {
+        "complete": 31
+      }
+    },
+    {
+      "moduleGroup": "settings",
+      "total": 31,
+      "layers": {
+        "business": 14,
+        "page": 17
+      },
+      "preview": {
+        "host-required": 23,
+        "metadata-only": 8
+      },
+      "parse": {
+        "complete": 31
+      }
+    },
+    {
+      "moduleGroup": "ui",
+      "total": 30,
+      "layers": {
+        "primitive": 10,
+        "composite": 20
+      },
+      "preview": {
+        "display": 6,
+        "metadata-only": 5,
+        "interactive": 19
+      },
+      "parse": {
+        "complete": 30
+      }
+    },
+    {
+      "moduleGroup": "agents",
+      "total": 23,
+      "layers": {
+        "internal": 14,
+        "page": 2,
+        "business": 7
+      },
+      "preview": {
+        "host-required": 17,
+        "metadata-only": 6
+      },
+      "parse": {
+        "complete": 23
+      }
+    },
+    {
+      "moduleGroup": "shelf",
+      "total": 23,
+      "layers": {
+        "business": 16,
+        "internal": 7
+      },
+      "preview": {
+        "host-required": 17,
+        "metadata-only": 6
+      },
+      "parse": {
+        "complete": 23
+      }
+    },
+    {
+      "moduleGroup": "mobile",
+      "total": 19,
+      "layers": {
+        "business": 16,
+        "internal": 3
+      },
+      "preview": {
+        "host-required": 3,
+        "metadata-only": 16
+      },
+      "parse": {
+        "complete": 19
+      }
+    },
+    {
+      "moduleGroup": "collab",
+      "total": 17,
+      "layers": {
+        "internal": 1,
+        "business": 14,
+        "page": 2
+      },
+      "preview": {
+        "host-required": 6,
+        "metadata-only": 11
+      },
+      "parse": {
+        "complete": 17
+      }
+    },
+    {
+      "moduleGroup": "widgets",
+      "total": 15,
+      "layers": {
+        "business": 11,
+        "internal": 4
+      },
+      "preview": {
+        "host-required": 6,
+        "metadata-only": 9
+      },
+      "parse": {
+        "complete": 15
+      }
+    },
+    {
+      "moduleGroup": "component-library",
+      "total": 14,
+      "layers": {
+        "internal": 7,
+        "business": 5,
+        "page": 2
+      },
+      "preview": {
+        "metadata-only": 11,
+        "host-required": 3
+      },
+      "parse": {
+        "complete": 14
+      }
+    },
+    {
+      "moduleGroup": "vault",
+      "total": 14,
+      "layers": {
+        "internal": 13,
+        "business": 1
+      },
+      "preview": {
+        "host-required": 14
+      },
+      "parse": {
+        "complete": 14
+      }
+    },
+    {
+      "moduleGroup": "components",
+      "total": 13,
+      "layers": {
+        "page": 4,
+        "business": 6,
+        "internal": 3
+      },
+      "preview": {
+        "host-required": 11,
+        "metadata-only": 2
+      },
+      "parse": {
+        "complete": 12,
+        "partial": 1
+      }
+    },
+    {
+      "moduleGroup": "tasks",
+      "total": 9,
+      "layers": {
+        "business": 6,
+        "page": 2,
+        "internal": 1
+      },
+      "preview": {
+        "host-required": 8,
+        "metadata-only": 1
+      },
+      "parse": {
+        "complete": 9
+      }
+    },
+    {
+      "moduleGroup": "workflows",
+      "total": 7,
+      "layers": {
+        "page": 4,
+        "internal": 1,
+        "business": 2
+      },
+      "preview": {
+        "host-required": 7
+      },
+      "parse": {
+        "complete": 7
+      }
+    },
+    {
+      "moduleGroup": "global-search",
+      "total": 6,
+      "layers": {
+        "business": 4,
+        "internal": 2
+      },
+      "preview": {
+        "metadata-only": 5,
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 6
+      }
+    },
+    {
+      "moduleGroup": "navigation",
+      "total": 6,
+      "layers": {
+        "business": 5,
+        "internal": 1
+      },
+      "preview": {
+        "host-required": 3,
+        "metadata-only": 3
+      },
+      "parse": {
+        "complete": 6
+      }
+    },
+    {
+      "moduleGroup": "diagnostics",
+      "total": 5,
+      "layers": {
+        "business": 5
+      },
+      "preview": {
+        "host-required": 3,
+        "metadata-only": 2
+      },
+      "parse": {
+        "complete": 5
+      }
+    },
+    {
+      "moduleGroup": "help",
+      "total": 5,
+      "layers": {
+        "business": 4,
+        "internal": 1
+      },
+      "preview": {
+        "host-required": 4,
+        "metadata-only": 1
+      },
+      "parse": {
+        "complete": 5
+      }
+    },
+    {
+      "moduleGroup": "transfer",
+      "total": 5,
+      "layers": {
+        "business": 5
+      },
+      "preview": {
+        "metadata-only": 2,
+        "host-required": 3
+      },
+      "parse": {
+        "complete": 5
+      }
+    },
+    {
+      "moduleGroup": "devwork",
+      "total": 3,
+      "layers": {
+        "business": 3
+      },
+      "preview": {
+        "host-required": 3
+      },
+      "parse": {
+        "complete": 3
+      }
+    },
+    {
+      "moduleGroup": "focus",
+      "total": 3,
+      "layers": {
+        "internal": 1,
+        "business": 2
+      },
+      "preview": {
+        "host-required": 3
+      },
+      "parse": {
+        "complete": 3
+      }
+    },
+    {
+      "moduleGroup": "notes",
+      "total": 3,
+      "layers": {
+        "business": 2,
+        "internal": 1
+      },
+      "preview": {
+        "host-required": 3
+      },
+      "parse": {
+        "complete": 3
+      }
+    },
+    {
+      "moduleGroup": "apps",
+      "total": 2,
+      "layers": {
+        "business": 2
+      },
+      "preview": {
+        "host-required": 2
+      },
+      "parse": {
+        "complete": 2
+      }
+    },
+    {
+      "moduleGroup": "collection",
+      "total": 2,
+      "layers": {
+        "business": 2
+      },
+      "preview": {
+        "host-required": 2
+      },
+      "parse": {
+        "complete": 2
+      }
+    },
+    {
+      "moduleGroup": "inbox",
+      "total": 2,
+      "layers": {
+        "business": 2
+      },
+      "preview": {
+        "host-required": 2
+      },
+      "parse": {
+        "complete": 2
+      }
+    },
+    {
+      "moduleGroup": "onboarding",
+      "total": 2,
+      "layers": {
+        "business": 2
+      },
+      "preview": {
+        "host-required": 2
+      },
+      "parse": {
+        "complete": 2
+      }
+    },
+    {
+      "moduleGroup": "actions",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "context",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "feature",
+      "total": 1,
+      "layers": {
+        "page": 1
+      },
+      "preview": {
+        "metadata-only": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "history",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "life",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "lifecycle",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "host-required": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    },
+    {
+      "moduleGroup": "workspace",
+      "total": 1,
+      "layers": {
+        "business": 1
+      },
+      "preview": {
+        "metadata-only": 1
+      },
+      "parse": {
+        "complete": 1
+      }
+    }
+  ],
+  "samples": [
+    {
+      "name": "AppIcon",
+      "found": 2,
+      "entries": [
+        {
+          "id": "taskdock:src/components/mobile/virtual-display/app-picker.tsx#AppIcon",
+          "layer": "internal",
+          "visibility": "private",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 1,
+          "modulePath": "src/components/mobile/virtual-display/app-picker.tsx"
+        },
+        {
+          "id": "taskdock:src/components/ui/AppIcon.tsx#AppIcon",
+          "layer": "composite",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 7,
+          "modulePath": "src/components/ui/AppIcon.tsx"
+        }
+      ]
+    },
+    {
+      "name": "CalendarGrid",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/ui/CalendarGrid.tsx#CalendarGrid",
+          "layer": "composite",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 7,
+          "modulePath": "src/components/ui/CalendarGrid.tsx"
+        }
+      ]
+    },
+    {
+      "name": "PointerMenu",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/ui/PointerMenu.tsx#PointerMenu",
+          "layer": "composite",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 12,
+          "modulePath": "src/components/ui/PointerMenu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "TooltipLayer",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/ui/TooltipLayer.tsx#TooltipLayer",
+          "layer": "composite",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 0,
+          "modulePath": "src/components/ui/TooltipLayer.tsx"
+        }
+      ]
+    },
+    {
+      "name": "Toast",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/Toast.tsx#Toast",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "host-required",
+          "parseStatus": "complete",
+          "props": 0,
+          "modulePath": "src/components/Toast.tsx"
+        }
+      ]
+    },
+    {
+      "name": "ClipboardItemCard",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/clipboard/ClipboardItemCard.tsx#ClipboardItemCard",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 17,
+          "modulePath": "src/components/clipboard/ClipboardItemCard.tsx"
+        }
+      ]
+    },
+    {
+      "name": "ClipboardGroupCard",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/clipboard/ClipboardGroupCard.tsx#ClipboardGroupCard",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 15,
+          "modulePath": "src/components/clipboard/ClipboardGroupCard.tsx"
+        }
+      ]
+    },
+    {
+      "name": "FileList",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/files/FileList.tsx#FileList",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "interactive",
+          "parseStatus": "complete",
+          "props": 28,
+          "modulePath": "src/components/files/FileList.tsx"
+        }
+      ]
+    },
+    {
+      "name": "ShelfPanel",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/components/shelf/ShelfPanel.tsx#ShelfPanel",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "host-required",
+          "parseStatus": "complete",
+          "props": 0,
+          "modulePath": "src/components/shelf/ShelfPanel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "WorkspaceNavigation",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/workbench/WorkspaceNavigation.tsx#WorkspaceNavigation",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "metadata-only",
+          "parseStatus": "complete",
+          "props": 14,
+          "modulePath": "src/workbench/WorkspaceNavigation.tsx"
+        }
+      ]
+    },
+    {
+      "name": "WorkbenchThemeMenu",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/workbench/WorkbenchThemeMenu.tsx#WorkbenchThemeMenu",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "host-required",
+          "parseStatus": "complete",
+          "props": 0,
+          "modulePath": "src/workbench/WorkbenchThemeMenu.tsx"
+        }
+      ]
+    },
+    {
+      "name": "TimelinePanel",
+      "found": 1,
+      "entries": [
+        {
+          "id": "taskdock:src/workbench/creative/novel/TimelinePanel.tsx#TimelinePanel",
+          "layer": "business",
+          "visibility": "module",
+          "previewCapability": "host-required",
+          "parseStatus": "complete",
+          "props": 13,
+          "modulePath": "src/workbench/creative/novel/TimelinePanel.tsx"
+        }
+      ]
+    }
+  ],
+  "unresolvedDetail": [
+    {
+      "id": "taskdock:src/components/ErrorBoundary.tsx#ErrorBoundary",
+      "name": "ErrorBoundary",
+      "parseStatus": "partial",
+      "reason": null
+    },
+    {
+      "id": "taskdock:src/workbench/creative/ModuleBoundary.tsx#ModuleBoundary",
+      "name": "ModuleBoundary",
+      "parseStatus": "partial",
+      "reason": null
+    }
+  ],
+  "styleAssets": [
+    {
+      "id": "taskdock:style:button",
+      "name": "Button",
+      "selector": ".btn",
+      "variants": 4,
+      "sizes": 2,
+      "states": [
+        "default",
+        "hover",
+        "active",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "taskdock:style:icon-button",
+      "name": "IconButton",
+      "selector": ".icon-btn",
+      "variants": 2,
+      "sizes": 2,
+      "states": [
+        "default",
+        "hover",
+        "active",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "taskdock:style:badge",
+      "name": "Badge",
+      "selector": ".badge",
+      "variants": 7,
+      "sizes": 1,
+      "states": [
+        "default"
+      ]
+    },
+    {
+      "id": "taskdock:style:chip",
+      "name": "Chip",
+      "selector": ".chip",
+      "variants": 1,
+      "sizes": 1,
+      "states": [
+        "default",
+        "selected"
+      ]
+    },
+    {
+      "id": "taskdock:style:text-input",
+      "name": "TextInput",
+      "selector": "input:not(.input-embedded)",
+      "variants": 1,
+      "sizes": 1,
+      "states": [
+        "default",
+        "hover",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "taskdock:style:list-row",
+      "name": "ListRow",
+      "selector": ".ui-list-row",
+      "variants": 3,
+      "sizes": 1,
+      "states": [
+        "default",
+        "hover",
+        "active",
+        "selected",
+        "focus",
+        "disabled"
+      ]
+    },
+    {
+      "id": "taskdock:style:panel-block",
+      "name": "PanelBlock",
+      "selector": ".panel-block",
+      "variants": 1,
+      "sizes": 1,
+      "states": [
+        "default"
+      ]
+    },
+    {
+      "id": "taskdock:style:toast",
+      "name": "Toast",
+      "selector": ".toast",
+      "variants": 4,
+      "sizes": 1,
+      "states": [
+        "default",
+        "enter"
+      ]
+    },
+    {
+      "id": "taskdock:style:field",
+      "name": "Field",
+      "selector": ".field",
+      "variants": 1,
+      "sizes": 1,
+      "states": [
+        "default",
+        "disabled"
+      ]
+    }
+  ],
+  "publicNames": [
+    "AgentIcon",
+    "Checkbox",
+    "CollapsibleSection",
+    "Combobox",
+    "ConfirmDialog",
+    "DataCard",
+    "DatePicker",
+    "DateTimePicker",
+    "Dialog",
+    "DropdownMenu",
+    "EmptyState",
+    "NumberInput",
+    "PageHeader",
+    "PointerClickIcon",
+    "Popover",
+    "SearchField",
+    "SectionNavigation",
+    "SectionTabs",
+    "Select",
+    "SplitButton",
+    "StatusBadge",
+    "Switch",
+    "Tooltip",
+    "WorkspacePanel",
+    "WorkspaceState"
+  ]
+}

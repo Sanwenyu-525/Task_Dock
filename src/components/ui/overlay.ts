@@ -1,7 +1,17 @@
 //! 弹层基础设施：注册到全局 Escape 栈 + 焦点陷阱 + 焦点恢复。
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { registerOverlay, type OverlayEntry, type OverlayKind } from "../../lib/overlayStack";
+
+/**
+ * 预览宿主的 Portal 目标。生产页面为 null，弹层仍挂到 body/对话框遮罩；
+ * 预览宿主把它指向主题作用域内的节点，保证浮层继承预览主题且不污染全局。
+ */
+export const OverlayPortalContext = createContext<HTMLElement | null>(null);
+
+export function useOverlayPortalTarget(): HTMLElement | null {
+  return useContext(OverlayPortalContext);
+}
 
 /**
  * 弹层 Portal 宿主：锚点位于对话框内部时，弹层必须挂进该对话框的遮罩层。

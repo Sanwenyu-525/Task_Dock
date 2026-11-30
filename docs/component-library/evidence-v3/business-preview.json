@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-11-30T14:10:03.931Z",
+  "componentId": "taskdock:src/components/files/FileList.tsx#FileList",
+  "before": {
+    "rows": 8,
+    "width": 1000,
+    "feedback": "交互反馈等待操作清空尝试上方交互，结果会记录在这里。"
+  },
+  "after": {
+    "feedback": "交互反馈1 条清空演示操作：选中「README.md」",
+    "selected": 1,
+    "error": null
+  },
+  "assertions": {
+    "rowsRendered": true,
+    "hostWidthReal": true,
+    "interactionLogged": true,
+    "selectionApplied": true,
+    "noPreviewError": true
+  }
+}

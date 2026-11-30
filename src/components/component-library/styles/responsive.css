@@ -1,0 +1,250 @@
+/* ── 响应式 ─────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .cl-body {
+    grid-template-columns: 150px minmax(0, 1fr) 320px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .cl-detail {
+    grid-column: auto;
+    padding: var(--space-3);
+    gap: var(--space-3);
+    border-left: 1px solid var(--border-subtle);
+    box-shadow: none;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .cl-preview--detail {
+    min-height: 112px;
+    padding: var(--space-3);
+  }
+
+  .cl-detail--empty {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .cl-root {
+    padding: var(--space-3) var(--space-3) 0;
+  }
+
+  .cl-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cl-body > .cl-detail {
+    display: none;
+  }
+
+  .cl-categories {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .cl-category {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .cl-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+
+  .cl-catalog-bar {
+    flex-wrap: wrap;
+  }
+
+  .cl-filterbar {
+    align-items: stretch;
+  }
+
+  .cl-filter {
+    min-width: calc(50% - var(--space-2));
+    flex: 1 1 120px;
+  }
+
+  .cl-filter > select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .cl-asset-row {
+    grid-template-columns: minmax(120px, 1fr) 72px 84px;
+  }
+
+  .cl-asset-row-layer,
+  .cl-asset-row-path {
+    display: none;
+  }
+
+  .cl-focus-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cl-focus-tree {
+    max-height: 170px;
+  }
+
+  .cl-virtual {
+    height: min(62vh, 560px);
+  }
+}
+
+
+.cl-storybook-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.cl-storybook-story {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cl-storybook-story strong {
+  font-size: 11px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-storybook-story code {
+  font-size: 10px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-storybook-story .cl-muted {
+  font-size: 10px;
+}
+
+.cl-storybook-all summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.cl-storybook-search {
+  margin: var(--space-2) 0;
+}
+
+@media (max-width: 1000px) {
+  .cl-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cl-body > .cl-detail {
+    display: none;
+  }
+
+  .cl-categories {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: 44px;
+  }
+
+  .cl-category {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .cl-filterbar {
+    display: none;
+  }
+
+  .cl-filterbar.is-open {
+    display: flex;
+  }
+
+  .cl-filter-toggle {
+    display: inline-flex;
+  }
+
+  .cl-focus-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cl-focus-layout.is-tree-collapsed {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .cl-focus-splitter {
+    display: none;
+  }
+
+  .cl-focus-tree {
+    max-height: 160px;
+  }
+
+  .cl-full-body {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .cl-preview-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cl-preview-head-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 900px) {
+  .cl-full-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cl-full-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    max-height: 38vh;
+  }
+
+  .cl-full-canvas .cl-preview-host {
+    min-height: 280px;
+  }
+
+  .cl-full-head {
+    flex-wrap: wrap;
+  }
+
+  .cl-full-controls {
+    flex-wrap: wrap;
+  }
+
+  .cl-workbench-toolbar,
+  .cl-preview-head-actions {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .cl-full-main {
+    padding: var(--space-2);
+  }
+}

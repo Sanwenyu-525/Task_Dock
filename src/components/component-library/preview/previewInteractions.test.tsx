@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import { BUILTIN_MANIFEST } from "../../../lib/componentLibrary/builtinManifest.generated";
 import PreviewStage from "./PreviewStage";
+import { PreviewHost } from "./PreviewHost";
 import { PreviewErrorBoundary } from "./PreviewStage";
 import { PREVIEW_REGISTRY, findScenario } from "./registry";
 
@@ -167,6 +168,7 @@ describe("真实组件交互", () => {
     fireEvent.click(trigger);
     const popover = await screen.findByRole("dialog", { name: "示例弹层" });
     expect(popover).toBeTruthy();
+    expect(document.querySelector(".cl-preview-portal-host")?.contains(popover)).toBe(true);
     fireEvent.pointerDown(document.body);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "示例弹层" })).toBeNull());
     expect(feedbackText()).toContain("弹层已关闭");
@@ -293,5 +295,27 @@ describe("预览错误隔离", () => {
     );
     expect(screen.getByRole("alert").textContent).toContain("Bad");
     expect(screen.getByText("另一个预览正常")).toBeTruthy();
+  });
+
+  it("同页明暗预览实例主题相互隔离，不写应用根主题", () => {
+    document.documentElement.dataset.theme = "light";
+    render(
+      <>
+        <PreviewHost size="standard" theme="light">
+          <span data-testid="light-preview">明亮</span>
+        </PreviewHost>
+        <PreviewHost size="standard" theme="dark">
+          <span data-testid="dark-preview">暗色</span>
+        </PreviewHost>
+      </>,
+    );
+    const lightHost = screen.getByTestId("light-preview").closest(".cl-preview-host");
+    const darkHost = screen.getByTestId("dark-preview").closest(".cl-preview-host");
+    expect(lightHost?.getAttribute("data-theme")).toBe("light");
+    expect(darkHost?.getAttribute("data-theme")).toBe("dark");
+    expect(lightHost?.classList.contains("cl-preview-theme-scope")).toBe(true);
+    expect(darkHost?.classList.contains("cl-preview-theme-scope")).toBe(true);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    delete document.documentElement.dataset.theme;
   });
 });
