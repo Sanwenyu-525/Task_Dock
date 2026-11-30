@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_COL_WIDTHS,
+  DEFAULT_TRAIL_GHOST,
   GRID_CHROME,
   MAX_COL_WIDTHS,
+  MAX_TRAIL_GHOST,
   MIN_COL_WIDTHS,
+  MIN_TRAIL_GHOST,
   applyBoundaryDrag,
+  applyTrailDrag,
   effectiveColWidth,
   normalizeColWidths,
+  trailPadFor,
 } from "./columnWidths";
 
 describe("applyBoundaryDrag：time-size 边界", () => {
@@ -52,6 +57,31 @@ describe("applyBoundaryDrag：size-type 边界", () => {
     const { widths, applied } = applyBoundaryDrag(1300, {}, "size-type", 20);
     expect(applied).toBe(DEFAULT_COL_WIDTHS.type - MIN_COL_WIDTHS.type);
     expect(widths).toEqual({ size: 92, type: 40 });
+  });
+});
+
+describe("applyTrailDrag / trailPadFor：行尾留白竖线（不是列边界）", () => {
+  it("线随光标走：右拖 → 留白变窄、左拖 → 留白变宽", () => {
+    const right = applyTrailDrag(DEFAULT_TRAIL_GHOST, 6);
+    expect(right.applied).toBe(6);
+    expect(right.ghost).toBe(DEFAULT_TRAIL_GHOST - 6);
+    const left = applyTrailDrag(DEFAULT_TRAIL_GHOST, -10);
+    expect(left.applied).toBe(-10);
+    expect(left.ghost).toBe(DEFAULT_TRAIL_GHOST + 10);
+  });
+
+  it("钳制在 4-120，位移停在钳制点", () => {
+    expect(applyTrailDrag(DEFAULT_TRAIL_GHOST, 999).ghost).toBe(MIN_TRAIL_GHOST);
+    expect(applyTrailDrag(100, -999).ghost).toBe(MAX_TRAIL_GHOST);
+    // 无位移时 applied 0（调用方据此免写盘）。
+    expect(applyTrailDrag(MIN_TRAIL_GHOST, 12).applied).toBe(0);
+  });
+
+  it("预留带随留白外扩（左隙恒定），默认版式仍是 44", () => {
+    expect(trailPadFor(DEFAULT_TRAIL_GHOST)).toBe(44);
+    expect(trailPadFor(40)).toBe(68);
+    // 留白调小于默认：预留带不减（左隙变宽，按钮不越界）。
+    expect(trailPadFor(MIN_TRAIL_GHOST)).toBe(44);
   });
 });
 

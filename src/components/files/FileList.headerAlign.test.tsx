@@ -105,11 +105,11 @@ describe("表头与行共用列定义（无需分别写百分比/固定 margin�
     expect(vars).toContain("--fw-col-type: 56px");
   });
 
-  it("表头列区结束线：类型列右缘竖线标出空白区起点", () => {
+  it("表头行尾留白线：与删除按钮右缘共线，标出纯空白起点", () => {
     const line = ruleBlock(/^\.fw-list-head::after\s*\{/m);
     expect(line).toBeTruthy();
     // 与行尾预留带同一起点：类型列右缘 = 空白区左边界。
-    expect(line).toContain("right: var(--fw-trail-pad)");
+    expect(line).toContain("right: var(--fw-trail-ghost)");
     expect(line).toContain("width: 1px");
     // 与列手柄分隔线同款：1px 细线、上下内缩、不可点击。
     expect(line).toContain("background: var(--border-strong)");

@@ -14,9 +14,39 @@ export const MAX_COL_WIDTHS: Record<ListColumn, number> = { time: 280, size: 200
 /** 名称列保底宽：拖 name-time 边界把日期列拖宽时，文件名不得被挤穿。 */
 export const MIN_NAME_WIDTH = 96;
 /**
+ * 行尾纯空白宽度（删除按钮右缘 → 行右缘）：默认 16px，可由表头最后那条竖线拖动调整。
+ * 竖线画在 `right: var(--fw-trail-ghost)`，与删除按钮右缘共线（用户要求对齐）。
+ */
+export const DEFAULT_TRAIL_GHOST = 16;
+export const MIN_TRAIL_GHOST = 4;
+export const MAX_TRAIL_GHOST = 120;
+/** 按钮左隙(10) + 按钮(18)：留白增大时预留带跟着变宽，保证按钮不压住类型列。 */
+const TRAIL_BUTTON_CHROME = 28;
+/**
+ * 行尾预留带宽度：默认版式 44px（左隙 10 + 按钮 18 + 空白 16）；
+ * 空白调大时按「左隙恒定」外扩，调小时保持 44（左隙变宽，按钮不越界）。
+ */
+export function trailPadFor(ghost: number): number {
+  return Math.max(44, ghost + TRAIL_BUTTON_CHROME);
+}
+
+/**
+ * 拖行尾竖线：线随光标走，向右（delta>0）→ 纯空白变窄。
+ * 与其他列边界同一套「线跟着鼠标、只动这一条线」的语义；返回钳制后的实际位移。
+ */
+export function applyTrailDrag(
+  ghost: number,
+  delta: number,
+): { ghost: number; applied: number } {
+  const next = Math.min(Math.max(round(ghost - delta), MIN_TRAIL_GHOST), MAX_TRAIL_GHOST);
+  return { ghost: next, applied: round(ghost - next) };
+}
+
+/**
  * 行内水平 chrome：左内边距(8) + 行尾预留带(44) + 图标列(15) + 4×8 列间距，
  * 与 files.css 的 `.fw-row` padding 与 `--fw-trail-pad` 保持一致
  * （2026-11-29：右带从 28 加到 44，本常量同步补上右带——旧值 63 只含左右各 8）。
+ * 注：用户把行尾留白调大时，真实可用宽度按 `trailPadFor()` 的增量收窄（见 FileList）。
  */
 export const GRID_CHROME = 99;
 
@@ -49,6 +79,7 @@ const round = (value: number) => Math.round(value);
  * 分隔线随光标移动：左列 +delta、右列 -delta，两侧各自钳制上下限；
  * name-time 边界的左列是弹性名称列——只施加名称保底约束，不落存储。
  * 任何一侧钳到限后位移停在钳制点（与 Windows 一致）。
+ * 行尾留白那条竖线不属于列边界，走 `applyTrailDrag`（同样「线跟鼠标、只动这一条」）。
  */
 export function applyBoundaryDrag(
   containerWidth: number,

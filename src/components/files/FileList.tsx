@@ -21,6 +21,9 @@ import { ArrowDown, ArrowUp, Play, Trash2 } from "lucide-react";
 import type { FsEntry } from "../../lib/bridge";
 import {
   applyBoundaryDrag,
+  applyTrailDrag,
+  DEFAULT_TRAIL_GHOST,
+  trailPadFor,
   type ColWidths,
   type ListBoundary,
 } from "../../lib/filesWorkspace/columnWidths";
@@ -46,6 +49,8 @@ const LIST_ROW_H = 26;
 const LIST_HEAD_H = 26;
 /** 表头可拖拽的列边界（分隔线随光标移动，两侧列互补增减，其余列不动）。 */
 const RESIZABLE_BOUNDARIES: readonly ListBoundary[] = ["name-time", "time-size", "size-type"];
+/** 可拖拽目标：列边界，或行尾留白那条竖线（拖它改纯空白宽度，不是列宽）。 */
+type ResizeTarget = ListBoundary | "trail";
 
 /** 表头列名（去「按」字）。语言包本次被其他任务占用，暂以代码内双语映射承载，待空闲后挪入 i18n。 */
 const COLUMN_LABELS: Record<"name" | "time" | "size" | "type", { zh: string; en: string }> = {
@@ -103,10 +108,10 @@ export const TOP_PAD = 12;
  */
 export const BOTTOM_PAD = 14;
 /**
- * 列表行尾部空白带宽度（2026-11-29 验收补充，同日两轮调整）：行右预留带（类型列右缘到滚动条）
- * 的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、点击清空选择。
- * 44px = 删除按钮左隙 10 + 按钮 18 + 行右缘纯空白 16（`--fw-trail-ghost`，行背景不染色）；
- * 镜像 files.css 行/表头的 `padding-right: var(--fw-trail-pad)`（`calc(space-8 + space-3)`）。
+ * 列表行尾部空白带**默认**宽度（2026-11-29 验收补充，同日多轮调整）：行右预留带
+ * （类型列右缘到滚动条）的 pointer 语义等同目录空白处——右键开目录菜单、按下不选中行、
+ * 点击清空选择。44px = 删除按钮左隙 10 + 按钮 18 + 行右缘纯空白 16（`--fw-trail-ghost`）。
+ * 用户拖动表头最后一条竖线后，实际宽度由 `trailPadFor(trailGhost)` 给出（本常量仅为默认值）。
  */
 export const TRAIL_PAD = 44;
 
@@ -349,6 +354,8 @@ interface EntryRowProps {
   onTrailPointerDown?: (e: React.PointerEvent) => void;
   onTrailContextMenu?: (e: React.MouseEvent) => void;
   onTrailBlankClick?: () => void;
+  /** 行尾预留带宽度（用户拖表头最后一条竖线后的实际值；默认 TRAIL_PAD）。 */
+  trailPad?: number;
   onPointerDown: (e: React.PointerEvent, entry: FsEntry, index: number) => void;
   onDoubleClick: (entry: FsEntry) => void;
   onContextMenu: (e: React.MouseEvent, entry: FsEntry) => void;
@@ -396,6 +403,7 @@ const ListRow = memo(function ListRow({
   onTrailPointerDown,
   onTrailContextMenu,
   onTrailBlankClick,
+  trailPad = TRAIL_PAD,
   onPointerDown,
   onDoubleClick,
   onContextMenu,
@@ -403,11 +411,11 @@ const ListRow = memo(function ListRow({
 }: EntryRowProps) {
   const visual = fileVisual(entry.category);
   const Icon = visual.icon;
-  /** 尾部空白带命中：删除按钮除外，行右缘 TRAIL_PAD 内且几何有效（jsdom 宽 0 时不算）。 */
+  /** 尾部空白带命中：删除按钮除外，行右缘预留带内且几何有效（jsdom 宽 0 时不算）。 */
   const trailHit = (e: React.PointerEvent | React.MouseEvent): boolean => {
     if ((e.target as HTMLElement).closest(".fw-entry-delete")) return false;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return rect.width > 0 && rect.right - e.clientX <= TRAIL_PAD;
+    return rect.width > 0 && rect.right - e.clientX <= trailPad;
   };
   return (
     <div
@@ -652,21 +660,26 @@ export default function FileList({
   // 列宽是全分栏共享的 store 状态；拖拽期间只更新本地预览（rAF 节流），
   // 松手才提交 store 触发防抖持久化，避免拖拽过程高频写盘。
   const colWidths = useFilesWorkspaceStore((s) => s.colWidths);
+  const trailGhost = useFilesWorkspaceStore((s) => s.trailGhost);
   const [colDrag, setColDrag] = useState<ColWidths | null>(null);
+  /** 拖拽中的行尾纯空白宽度（松手才写 store；与列宽拖拽同一套 rAF 节流）。 */
+  const [trailDrag, setTrailDrag] = useState<number | null>(null);
   const colResizeRef = useRef<{
-    boundary: ListBoundary;
+    target: ResizeTarget;
     startClientX: number;
     pending: number;
     frame: number | null;
   } | null>(null);
   const mergedColWidths: ColWidths = colDrag ? { ...colWidths, ...colDrag } : colWidths;
+  const effectiveGhost = trailDrag ?? trailGhost;
+  const trailPad = trailPadFor(effectiveGhost);
 
-  const startColResize = (boundary: ListBoundary) => (event: ReactPointerEvent<HTMLDivElement>) => {
+  const startColResize = (target: ResizeTarget) => (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
     colResizeRef.current = {
-      boundary,
+      target,
       startClientX: event.clientX,
       pending: 0,
       frame: null,
@@ -684,10 +697,14 @@ export default function FileList({
       const current = colResizeRef.current;
       if (!current) return;
       current.frame = null;
+      if (current.target === "trail") {
+        setTrailDrag(applyTrailDrag(trailGhost, current.pending).ghost);
+        return;
+      }
       const { widths } = applyBoundaryDrag(
         containerRef.current?.clientWidth ?? 0,
         colWidths,
-        current.boundary,
+        current.target,
         current.pending,
       );
       setColDrag(widths);
@@ -700,12 +717,20 @@ export default function FileList({
     colResizeRef.current = null;
     if (session.frame !== null) cancelFrame(session.frame);
     setColDrag(null);
+    setTrailDrag(null);
     if (cancel) return;
+    if (session.target === "trail") {
+      // 原地单击（未拖动）不改留白、不写持久化。
+      const { ghost, applied } = applyTrailDrag(trailGhost, session.pending);
+      if (applied === 0) return;
+      useFilesWorkspaceStore.getState().setTrailGhost(ghost);
+      return;
+    }
     // 原地单击（未拖动）不改列宽、不写持久化。
     const { widths, applied } = applyBoundaryDrag(
       containerRef.current?.clientWidth ?? 0,
       useFilesWorkspaceStore.getState().colWidths,
-      session.boundary,
+      session.target,
       session.pending,
     );
     if (applied === 0) return;
@@ -713,25 +738,43 @@ export default function FileList({
     store.setColWidths({ ...store.colWidths, ...widths });
   };
 
-  const nudgeBoundary = (boundary: ListBoundary) => (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const nudgeBoundary = (target: ResizeTarget) => (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     event.stopPropagation();
-    // 方向键跟随视觉：→=分隔线右移（左列变宽），←=左移。
+    // 方向键跟随视觉：→=分隔线右移（左列变宽 / 行尾留白变窄），←=左移。
+    const delta = event.key === "ArrowRight" ? 8 : -8;
+    if (target === "trail") {
+      const { ghost, applied } = applyTrailDrag(trailGhost, delta);
+      if (applied === 0) return;
+      useFilesWorkspaceStore.getState().setTrailGhost(ghost);
+      return;
+    }
     const { widths, applied } = applyBoundaryDrag(
       containerRef.current?.clientWidth ?? 0,
       useFilesWorkspaceStore.getState().colWidths,
-      boundary,
-      event.key === "ArrowRight" ? 8 : -8,
+      target,
+      delta,
     );
     if (applied === 0) return;
     const store = useFilesWorkspaceStore.getState();
     store.setColWidths({ ...store.colWidths, ...widths });
   };
 
-  const resetBoundary = (boundary: ListBoundary) => {
+  const resetBoundary = (target: ResizeTarget) => {
     const store = useFilesWorkspaceStore.getState();
-    const cols = boundary === "name-time" ? (["time"] as const) : boundary === "time-size" ? (["time", "size"] as const) : (["size", "type"] as const);
+    // 行尾留白：双击回默认 16px。
+    if (target === "trail") {
+      store.setTrailGhost(DEFAULT_TRAIL_GHOST);
+      return;
+    }
+    // name-time 只复位日期列；time-size 复位日期+大小；size-type 复位大小+类型。
+    const cols =
+      target === "name-time"
+        ? (["time"] as const)
+        : target === "time-size"
+          ? (["time", "size"] as const)
+          : (["size", "type"] as const);
     const next = { ...store.colWidths };
     for (const col of cols) delete next[col];
     store.setColWidths(next);
@@ -758,9 +801,17 @@ export default function FileList({
       : `Resize ${COLUMN_LABELS[left].en} & ${COLUMN_LABELS[right].en} columns`;
     return { boundary, label, tip: zh ? "拖动调整列宽，双击恢复默认" : "Drag to resize, double-click to reset" };
   });
+  /** 行尾留白竖线：拖它改纯空白宽度（不是列宽）；与删除按钮右缘共线。 */
+  const trailHandleText = {
+    label: zh ? "调整行尾留白宽度" : "Resize trailing space",
+    tip: zh ? "拖动调整行尾留白，双击恢复默认" : "Drag to resize, double-click to reset",
+  };
 
   /** 仅给用户定制/拖拽中的列注入 CSS 变量；未定制列保持 files.css 默认（含窄栏 360px 覆盖）。 */
   const colStyleVars = {
+    // 留白变量始终注入：拖拽预览需要即时生效，默认值也由这里统一给出（与 TRAIL_PAD 同源）。
+    "--fw-trail-ghost": `${effectiveGhost}px`,
+    "--fw-trail-pad": `${trailPad}px`,
     ...(mergedColWidths.time !== undefined ? { "--fw-col-time": `${mergedColWidths.time}px` } : {}),
     ...(mergedColWidths.size !== undefined ? { "--fw-col-size": `${mergedColWidths.size}px` } : {}),
     ...(mergedColWidths.type !== undefined ? { "--fw-col-type": `${mergedColWidths.type}px` } : {}),
@@ -947,8 +998,8 @@ export default function FileList({
     // 与行内联 padding 同源的对称偏移：框选命中与视觉一致。
     gridPaddingX: layoutRef.current.gridPaddingX,
     bodyPaddingX: BODY_PAD_X,
-    // 列表行右预留带（TRAIL_PAD=44，镜像 CSS --fw-trail-pad）不参与框选命中。
-    listTrailPad: viewMode === "list" ? TRAIL_PAD : 0,
+    // 列表行右预留带（用户可拖表头竖线调整；默认 TRAIL_PAD=44）不参与框选命中。
+    listTrailPad: viewMode === "list" ? trailPad : 0,
     bodyWidth: Math.max(0, el.clientWidth),
   });
 
@@ -1211,6 +1262,7 @@ export default function FileList({
           onTrailPointerDown={onTrailPointerDown}
           onTrailContextMenu={onTrailContextMenu}
           onTrailBlankClick={onBlankClick}
+          trailPad={trailPad}
           onPointerDown={onEntryPointerDown}
           onDoubleClick={onEntryActivate}
           onContextMenu={onEntryContextMenu}
@@ -1319,7 +1371,7 @@ export default function FileList({
             <div
               key={boundary}
               className={`fw-col-handle fw-col-handle--${boundary.split("-")[1]}${
-                colResizeRef.current?.boundary === boundary ? " is-dragging" : ""
+                colResizeRef.current?.target === boundary ? " is-dragging" : ""
               }`}
               role="separator"
               aria-orientation="vertical"
@@ -1334,6 +1386,23 @@ export default function FileList({
               onKeyDown={nudgeBoundary(boundary)}
             />
           ))}
+          {/* 行尾留白竖线：与删除按钮右缘共线（同一个 --fw-trail-ghost），拖它改留白宽度。 */}
+          <div
+            className={`fw-col-handle fw-col-handle--trail${
+              colResizeRef.current?.target === "trail" ? " is-dragging" : ""
+            }`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={trailHandleText.label}
+            tabIndex={0}
+            data-tip={trailHandleText.tip}
+            onPointerDown={startColResize("trail")}
+            onPointerMove={moveColResize}
+            onPointerUp={endColResize(false)}
+            onPointerCancel={endColResize(true)}
+            onDoubleClick={() => resetBoundary("trail")}
+            onKeyDown={nudgeBoundary("trail")}
+          />
         </div>
       )}
       {/* 表头含可交互排序按钮，不能作为 listbox 子项；用 display:contents 保持绝对定位与滚动几何。 */}

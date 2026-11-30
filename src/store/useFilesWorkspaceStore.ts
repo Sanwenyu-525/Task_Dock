@@ -62,7 +62,7 @@ import {
   type PersistedState,
   type PersistedTab,
 } from "../lib/filesWorkspace/persist";
-import type { ColWidths } from "../lib/filesWorkspace/columnWidths";
+import { DEFAULT_TRAIL_GHOST, type ColWidths } from "../lib/filesWorkspace/columnWidths";
 import type { FolderRole, WorkspaceFolder } from "../lib/filesWorkspace/contracts";
 import {
   fileWorkspaceFolderAdd,
@@ -302,6 +302,8 @@ interface FilesWorkspaceState extends FilesWorkspaceData {
    * 随持久化 `colWidths` 字段跨会话保留。
    */
   colWidths: ColWidths;
+  /** 行尾纯空白宽度（删除按钮右缘 → 行右缘，4-120，默认 16）。 */
+  trailGhost: number;
   /** 右侧预览检查器是否开启（随项目态持久化）。 */
   previewPaneOpen: boolean;
   /** 右侧预览检查器宽度（280-520，随项目态持久化）。 */
@@ -337,6 +339,8 @@ export interface FilesWorkspaceActions {
   setStateKey: (stateKey: string) => void;
   /** 更新列表视图列宽（拖拽/键盘/双击重置后提交；全分栏共享）。 */
   setColWidths: (widths: ColWidths) => void;
+  /** 提交行尾纯空白宽度（表头最后一条竖线拖拽结束/键盘调整时调用；内部钳制 4-120）。 */
+  setTrailGhost: (width: number) => void;
   /** 开关右侧预览检查器（关闭只停止渲染，不改变任何文件选择）。 */
   setPreviewPaneOpen: (open: boolean) => void;
   /** 提交预览检查器宽度（拖拽结束/键盘调整时调用；内部钳制到 280-520）。 */
@@ -799,6 +803,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
     recentTemplates: [],
     pinnedDirs: [],
     colWidths: {},
+    trailGhost: DEFAULT_TRAIL_GHOST,
     previewPaneOpen: false,
     previewPaneWidth: PREVIEW_PANE_DEFAULT_WIDTH,
     layoutHistory: [],
@@ -867,6 +872,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
         pinnedDirs: (state.pinnedDirs ?? []).slice(0, MAX_PINNED_DIRS),
         recentDirs: (state.recentDirs ?? []).slice(0, MAX_RECENT_DIRS),
         colWidths: state.colWidths ?? {},
+        trailGhost: state.trailGhost ?? DEFAULT_TRAIL_GHOST,
         previewPaneOpen: state.previewPane?.open ?? false,
         previewPaneWidth: state.previewPane?.width ?? PREVIEW_PANE_DEFAULT_WIDTH,
         recentTemplates: restoredRecentTemplates,
@@ -928,6 +934,11 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       schedulePersist(get);
     },
 
+    setTrailGhost: (width) => {
+      set({ trailGhost: width });
+      schedulePersist(get);
+    },
+
     setPreviewPaneOpen: (open) => {
       set({ previewPaneOpen: open });
       schedulePersist(get);
@@ -964,6 +975,7 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
           recentDirs: [...s.recentDirs],
           // 空列宽不写键：与 normalizeState 的「全默认回 undefined」保持同一形态，往返稳定。
           ...(Object.keys(s.colWidths).length > 0 ? { colWidths: { ...s.colWidths } } : {}),
+          ...(s.trailGhost !== DEFAULT_TRAIL_GHOST ? { trailGhost: s.trailGhost } : {}),
           previewPane: { open: s.previewPaneOpen, width: s.previewPaneWidth },
           stashed: s.stashed.map(toPersistedTab),
         },

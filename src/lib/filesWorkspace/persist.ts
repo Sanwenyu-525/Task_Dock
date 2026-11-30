@@ -10,7 +10,13 @@
 
 import type { SplitNode } from "./model";
 import { normalizeTree, MAX_PANES, MAX_TABS_PER_PANE } from "./model";
-import { normalizeColWidths, type ColWidths } from "./columnWidths";
+import {
+  DEFAULT_TRAIL_GHOST,
+  MAX_TRAIL_GHOST,
+  MIN_TRAIL_GHOST,
+  normalizeColWidths,
+  type ColWidths,
+} from "./columnWidths";
 
 export const FILE_WORKSPACE_SETTING_KEY = "file_workspace_layouts";
 export const FILE_WORKSPACE_VERSION = 1;
@@ -93,6 +99,11 @@ export interface PersistedState {
   stashed?: PersistedTab[];
   /** 列表视图列宽（仅用户改过的列；旧数据缺失时该列回默认，向后兼容版本仍为 1）。 */
   colWidths?: ColWidths;
+  /**
+   * 行尾纯空白宽度（删除按钮右缘 → 行右缘）：表头最后那条竖线拖动调整。
+   * 旧数据缺失 → 默认 16px（`DEFAULT_TRAIL_GHOST`），不新增设置键。
+   */
+  trailGhost?: number;
   /**
    * 右侧预览检查器（是否开启 + 宽度）。旧数据没有该字段 → 关闭 + 默认宽度，
    * 不新增设置键、不新增 SQLite 表。
@@ -314,6 +325,7 @@ function normalizeState(raw: unknown): PersistedState | null {
       ? raw.activePaneId
       : ids[0];
   const previewPane = normalizePreviewPane(raw.previewPane);
+  const trailGhost = normalizeTrailGhost(raw.trailGhost);
   return {
     tree,
     panes,
@@ -322,8 +334,17 @@ function normalizeState(raw: unknown): PersistedState | null {
     recentDirs: normalizeDirs(raw.recentDirs, MAX_RECENT_DIRS),
     stashed: normalizeStashed(raw.stashed, seenTabIds),
     colWidths: normalizeColWidths(raw.colWidths),
+    ...(trailGhost !== undefined ? { trailGhost } : {}),
     ...(previewPane ? { previewPane } : {}),
   };
+}
+
+/** 行尾留白：非法/越界/等于默认值都当作「未定制」，回默认 16px。 */
+function normalizeTrailGhost(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
+  const value = Math.round(raw);
+  if (value <= MIN_TRAIL_GHOST || value > MAX_TRAIL_GHOST) return undefined;
+  return value === DEFAULT_TRAIL_GHOST ? undefined : value;
 }
 
 /**

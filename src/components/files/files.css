@@ -1379,15 +1379,15 @@ html[data-theme="light"] .fw-root {
   user-select: none;
 }
 
-/* 列区结束线（2026-11-29 用户反馈）：类型列右缘 = 行尾预留带起点，表头处用一条
-   竖线标出「空白区」从此开始。与列手柄分隔线同款（1px、上下内缩 4px、
-   --border-strong），只在表头出现；绝对定位，不参与 grid 轨道。 */
+/* 行尾留白分隔线（2026-11-30）：与删除按钮右缘共线（同一个 `--fw-trail-ghost`），
+   标示「按钮右侧纯空白」的起点。可拖拽（手柄 `.fw-col-handle--trail` 骑在这条线上）。
+   与列手柄分隔线同款（1px、上下内缩 4px、--border-strong），不参与 grid 轨道。 */
 .fw-list-head::after {
   content: "";
   position: absolute;
   top: var(--space-1);
   bottom: var(--space-1);
-  right: var(--fw-trail-pad);
+  right: var(--fw-trail-ghost);
   width: 1px;
   background: var(--border-strong);
   pointer-events: none;
@@ -1508,6 +1508,20 @@ html[data-theme="light"] .fw-root {
 .fw-col-handle--time { grid-column: 3; }
 .fw-col-handle--size { grid-column: 4; }
 .fw-col-handle--type { grid-column: 5; }
+
+/* 行尾留白手柄（2026-11-30）：骑在「与删除按钮右缘共线」的那条竖线上。
+   走手是网格项（类型列轨道 + end 对齐），再用负右 margin 把它推到
+   `--fw-trail-ghost` 处；拖动改的是留白宽度，不是列宽（线跟鼠标、只动这一条线）。 */
+.fw-col-handle--trail {
+  grid-column: 5;
+  justify-self: end;
+  margin-left: 0;
+  margin-right: calc(var(--fw-trail-ghost) - var(--fw-trail-pad) - var(--space-1-5));
+}
+
+.fw-col-handle--trail::after {
+  left: 5px;
+}
 
 /* 网格 */
 .fw-grid-row {
@@ -4026,6 +4040,10 @@ html[data-theme="light"] .fw-root {
   .fw-col-handle--type {
     display: none;
   }
+  /* 类型列隐藏后内容盒右缘落在大小列：留白手柄改挂第 4 列（仍可拖留白宽度）。 */
+  .fw-col-handle--trail {
+    grid-column: 4;
+  }
   .fw-row,
   .fw-list-head {
     grid-template-columns:
@@ -4038,6 +4056,10 @@ html[data-theme="light"] .fw-root {
   .fw-list-head .fw-row-size,
   .fw-col-handle--size {
     display: none;
+  }
+  /* 再隐藏大小列：内容盒右缘落在日期列。 */
+  .fw-col-handle--trail {
+    grid-column: 3;
   }
   .fw-row,
   .fw-list-head {

@@ -417,9 +417,18 @@ describe("表头与文件行共用列定义", () => {
     expect(ruleBlock(/\.fw-col-handle--time\s*\{/)).toContain("grid-column: 3");
     expect(ruleBlock(/\.fw-col-handle--size\s*\{/)).toContain("grid-column: 4");
     expect(ruleBlock(/\.fw-col-handle--type\s*\{/)).toContain("grid-column: 5");
+    // 类型列右缘手柄：贴列右缘（justify-self: end），线画在盒中心（右侧无列距中线）。
+    const trailHandle = ruleBlock(/\.fw-col-handle--trail\s*\{/);
+    expect(trailHandle).toContain("justify-self: end");
+    // 负右 margin 把它推到「行右缘 - 留白」处（与删除按钮右缘共线）。
+    expect(trailHandle).toContain(
+      "margin-right: calc(var(--fw-trail-ghost) - var(--fw-trail-pad) - var(--space-1-5))",
+    );
+    expect(ruleBlock(/\.fw-col-handle--trail::after\s*\{/)).toContain("left: 5px");
 
     const b560 = containerBlock("@container (max-width: 560px)");
     expect(b560).toContain(".fw-col-handle--type");
+    expect(b560).toContain(".fw-col-handle--trail");
     const b440 = containerBlock("@container (max-width: 440px)");
     expect(b440).toContain(".fw-col-handle--size");
   });
@@ -429,10 +438,10 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
   const renderList = () =>
     render(<FileList {...baseProps} entries={many} dirPath="D:\a-handle" viewMode="list" />);
 
-  it("列表视图渲染 3 个边界手柄（name-time/time-size/size-type），网格视图不渲染；手柄暴露 aria", () => {
+  it("列表视图渲染 4 个边界手柄（含类型列右缘的空白区起点），网格视图不渲染；手柄暴露 aria", () => {
     const { container, rerender } = renderList();
     const handles = container.querySelectorAll(".fw-col-handle");
-    expect(handles.length).toBe(3);
+    expect(handles.length).toBe(4);
     const timeHandle = container.querySelector<HTMLElement>(".fw-col-handle--time")!;
     expect(timeHandle.getAttribute("role")).toBe("separator");
     expect(timeHandle.getAttribute("aria-orientation")).toBe("vertical");
@@ -440,6 +449,10 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     expect(timeHandle.getAttribute("aria-label")).toBe("调整名称与修改日期列宽");
     expect(timeHandle.getAttribute("tabindex")).toBe("0");
     expect(timeHandle.getAttribute("data-tip")).toContain("双击");
+    // 第 4 条手柄骑在类型列右缘（表头「空白区起点」竖线）：只调类型列宽。
+    const trailHandle = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    expect(trailHandle.getAttribute("role")).toBe("separator");
+    expect(trailHandle.getAttribute("aria-label")).toBe("调整行尾留白宽度");
 
     rerender(<FileList {...baseProps} entries={many} dirPath="D:\a-handle" viewMode="grid" />);
     expect(container.querySelectorAll(".fw-col-handle").length).toBe(0);
@@ -472,6 +485,19 @@ describe("表头列宽拖拽手柄（边界语义）", () => {
     // hi（日期列自身下限 72），分隔线停在钳制点（与 Windows 一致）。
     fireEvent.keyDown(container.querySelector<HTMLElement>(".fw-col-handle--time")!, { key: "ArrowRight" });
     expect(useFilesWorkspaceStore.getState().colWidths).toEqual({ time: 72, size: 68 });
+  });
+
+  it("行尾留白手柄：双击回默认 16px，键盘 →/← 步进 8（线跟鼠标语义）", () => {
+    useFilesWorkspaceStore.setState({ trailGhost: 40 });
+    const { container } = renderList();
+    const trail = container.querySelector<HTMLElement>(".fw-col-handle--trail")!;
+    // → = 线右移 = 留白变窄（40-8）。
+    fireEvent.keyDown(trail, { key: "ArrowRight" });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(32);
+    fireEvent.keyDown(trail, { key: "ArrowLeft" });
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(40);
+    fireEvent.doubleClick(trail);
+    expect(useFilesWorkspaceStore.getState().trailGhost).toBe(16);
   });
 });
 
