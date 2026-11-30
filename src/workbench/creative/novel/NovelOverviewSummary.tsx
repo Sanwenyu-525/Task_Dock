@@ -53,7 +53,6 @@ import {
   novelChapterList,
   novelCharacterList,
   novelOverviewStats,
-  novelProjectGoalSave,
   novelStoryPlanningSnapshot,
   novelTimelineSnapshot,
   novelVolumeList,
@@ -69,9 +68,11 @@ import type {
 import type { NovelStoryBrief } from "./storyPlanning";
 import type { NovelTimelineEvent } from "./timelineScene";
 import { formatLocalizedDate } from "../../../i18n/format";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { useNovelGoalEditor, MAX_TARGET_WORDS } from "./useNovelGoalEditor";
 import "./novelOverview.css";
 
-const MAX_TARGET_WORDS = 50_000_000;
+const EXTERNAL_KINDS = ["novel.project_goal", "novel.chapter", "novel.volume", "novel.character", "novel.worldview"];
 const CHAPTER_PREVIEW_LIMIT = 6;
 const ACTIVITY_PREVIEW_LIMIT = 4;
 const ACTIVITY_EXPANDED_LIMIT = 10;
@@ -227,10 +228,6 @@ export function NovelOverviewSummary({
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [extrasFailed, setExtrasFailed] = useState<string[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [targetInput, setTargetInput] = useState("");
-  const [goalError, setGoalError] = useState<string | null>(null);
-  const [savingGoal, setSavingGoal] = useState(false);
   const [expandedVolumes, setExpandedVolumes] = useState<Set<string>>(new Set());
   const [expandedChapterLists, setExpandedChapterLists] = useState<Set<string>>(new Set());
   const [showAllActivity, setShowAllActivity] = useState(false);
@@ -358,6 +355,10 @@ export function NovelOverviewSummary({
     }
   }, []);
 
+  const { editing, targetInput, setTargetInput, goalError, savingGoal,
+    beginEdit, cancelEdit, saveGoal, submitGoal } = useNovelGoalEditor(projectId, stats, archived, load);
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, refreshAll, savingGoal);
+
   useEffect(() => {
     // 切项目：立即丢掉旧项目的统计与明细，避免一帧旧数据。
     setStats(null);
@@ -368,8 +369,6 @@ export function NovelOverviewSummary({
     setWorldviews([]);
     setEvents([]);
     setExtrasFailed([]);
-    setEditing(false);
-    setGoalError(null);
     setDetailError(null);
     setShowAllActivity(false);
     setExpandedVolumes(new Set());
@@ -628,49 +627,6 @@ export function NovelOverviewSummary({
     return suggestions;
   }
 
-  async function saveGoal(nextTarget: number) {
-    setSavingGoal(true);
-    setGoalError(null);
-    const targetProject = projectRef.current;
-    try {
-      await novelProjectGoalSave(targetProject, nextTarget);
-      if (!mountedRef.current || projectRef.current !== targetProject) return;
-      setEditing(false);
-      setTargetInput("");
-      await load(targetProject);
-    } catch (cause) {
-      if (!mountedRef.current) return;
-      setGoalError(errorText(cause));
-    } finally {
-      if (mountedRef.current) setSavingGoal(false);
-    }
-  }
-
-  function beginEdit() {
-    setEditing(true);
-    setGoalError(null);
-    setTargetInput(targetWords ? String(targetWords) : "");
-  }
-
-  function submitGoal() {
-    // 只接受「字」为单位的原始数字；空值等同取消。
-    const raw = targetInput.trim();
-    if (!raw) {
-      setGoalError("请输入目标字数（1 ~ 5000 万），或点「取消」");
-      return;
-    }
-    if (!/^\d+$/.test(raw)) {
-      setGoalError("目标字数必须是整数（单位：字）");
-      return;
-    }
-    const value = Number(raw);
-    if (!Number.isSafeInteger(value) || value < 1 || value > MAX_TARGET_WORDS) {
-      setGoalError("目标字数需在 1 ~ 5000 万之间");
-      return;
-    }
-    void saveGoal(value);
-  }
-
   function refreshAll() {
     const targetProject = projectRef.current;
     void load(targetProject);
@@ -856,14 +812,14 @@ export function NovelOverviewSummary({
                 aria-label="全书目标字数"
                 onChange={(event) => setTargetInput(event.target.value)}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === "Enter") {
                     event.preventDefault();
                     submitGoal();
                   }
                   if (event.key === "Escape") {
                     event.preventDefault();
-                    setEditing(false);
-                    setGoalError(null);
+                    cancelEdit();
                   }
                 }}
               />
@@ -882,8 +838,7 @@ export function NovelOverviewSummary({
                 className="ws-btn ws-btn-quiet"
                 disabled={savingGoal}
                 onClick={() => {
-                  setEditing(false);
-                  setGoalError(null);
+                  cancelEdit();
                 }}
               >
                 取消

@@ -23,6 +23,7 @@ vi.mock("./ipc", () => api);
 import { NovelOverviewSummary } from "./NovelOverviewSummary";
 import type { NovelChapterSummary, NovelOverviewStats } from "./types";
 import type { NovelStoryBrief } from "./storyPlanning";
+import { overviewStatsFixture as stats } from "./novelOverviewFixtures";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -30,29 +31,6 @@ function deferred<T>() {
     resolve = res;
   });
   return { promise, resolve };
-}
-
-function stats(input: Partial<NovelOverviewStats> = {}): NovelOverviewStats {
-  return {
-    volumes: 2,
-    chapters: 12,
-    words: 345_678,
-    characters: 18,
-    locations: 7,
-    worldviews: 24,
-    recentChapters: 3,
-    recentWords: 12_000,
-    lastChapter: {
-      chapterId: "ch-12",
-      title: "第十二章 山门之变",
-      volumeTitle: "第二卷 深空迷航",
-      wordCount: 4321,
-      updatedAt: "2026-11-22T21:30:00+08:00",
-    },
-    targetWords: null,
-    targetUpdatedAt: null,
-    ...input,
-  };
 }
 
 function chapters(): NovelChapterSummary[] {
@@ -267,7 +245,7 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     fireEvent.change(input, { target: { value: "500000" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    await waitFor(() => expect(api.novelProjectGoalSave).toHaveBeenCalledWith("p1", 500000));
+    await waitFor(() => expect(api.novelProjectGoalSave).toHaveBeenCalledWith("p1", 500000, 0));
     // 345,678 / 500,000 ≈ 69.1%
     await waitFor(() => expect(screen.getAllByText("69.1%").length).toBeGreaterThan(0));
     expect(

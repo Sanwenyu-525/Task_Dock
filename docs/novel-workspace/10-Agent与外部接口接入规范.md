@@ -63,18 +63,18 @@
 
 | 既有业务入口 | CLI 对应 / 当前进度 |
 |---|---|
-| `novel_character_arc_snapshot` | 待接通 |
+| `novel_character_arc_snapshot` | `arc snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_character_arc_save` | 待接通 |
 | `novel_character_arc_delete` | 待接通 |
 | `novel_character_arc_node_save` | 待接通 |
 | `novel_character_arc_node_delete` | 待接通 |
 | `novel_relation_stage_save` | 待接通 |
 | `novel_relation_stage_delete` | 待接通 |
-| `novel_story_thread_snapshot` | 待接通 |
+| `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_thread_save` | 待接通 |
 | `novel_story_thread_delete` | 待接通 |
 | `novel_story_thread_links_set` | 待接通 |
-| `novel_continuity_snapshot` | 待接通 |
+| `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_run` | 待接通 |
 | `novel_continuity_finding_update` | 待接通 |
 | `novel_continuity_finding_delete` | 待接通 |
@@ -87,12 +87,12 @@
 | `novel_manuscript_revision_diff` | 待接通 |
 | `novel_manuscript_revision_restore` | 待接通 |
 | `novel_manuscript_revision_delete` | 待接通 |
-| `novel_review_snapshot` | 待接通 |
+| `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_review_round_save` | 待接通 |
 | `novel_review_round_delete` | 待接通 |
 | `novel_review_issue_save` | 待接通 |
 | `novel_review_issue_delete` | 待接通 |
-| `novel_story_planning_snapshot` | 待接通 |
+| `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_brief_save` | 待接通 |
 | `novel_outline_node_save` | 待接通 |
 | `novel_outline_node_delete` | 待接通 |
@@ -102,7 +102,7 @@
 | `novel_plotline_delete` | 待接通 |
 | `novel_plotline_reorder` | 待接通 |
 | `novel_outline_node_plotlines_set` | 待接通 |
-| `novel_timeline_snapshot` | 待接通 |
+| `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_timeline_event_save` | 待接通 |
 | `novel_timeline_event_delete` | 待接通 |
 | `novel_timeline_relation_save` | 待接通 |
@@ -110,7 +110,7 @@
 | `novel_timeline_event_links_set` | 待接通 |
 | `novel_event_presentation_save` | 待接通 |
 | `novel_event_presentation_delete` | 待接通 |
-| `novel_scene_planning_snapshot` | 待接通 |
+| `novel_scene_planning_snapshot` | `scene snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_scene_save` | 待接通 |
 | `novel_scene_delete` | 待接通 |
 | `novel_scene_reorder` | 待接通 |
@@ -132,8 +132,8 @@
 | `novel_entity_ref_update` | 待接通 |
 | `novel_entity_ref_delete` | 待接通 |
 | `novel_entity_ref_reorder` | 待接通 |
-| `novel_overview_stats` | 待接通 |
-| `novel_project_goal_save` | 待接通 |
+| `novel_overview_stats` | `overview stats`；聚合/授权及真实 CLI 进程通过，原生联动待验 |
+| `novel_project_goal_save` | `goal save --payload JSON`；版本/清除/幂等/真实进程和组件草稿冲突保护通过，原生联动待验 |
 | `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_save` | 新增 `volume save --payload JSON`；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_delete` | 新增 `volume delete`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
@@ -200,3 +200,38 @@
 组件回归六文件 95 项通过，包含外部删除/改名、部分候选、草稿保留、隐藏恢复和过期响应；证据为本地 `tmp/acceptance/novel-cli-completion/ref-refresh-regression-20261130.log`。这仅证明组件联动，原生桌面及其他业务面板的依赖刷新仍待验收。
 
 本批定向规模检查两文件均低于 400 行，无违规。当前共享工作树全量 TypeScript 检查失败，诊断位于能力中心和组件库的并行改动，引用区块两文件无诊断；全仓文档严格检查也被能力中心两处失效链接阻断。本批不将这些检查记为通过，日志分别为 `ref-refresh-typecheck-current-20261130.log`、`ref-refresh-docs-current-20261130.log`。
+
+### 概览、字数目标与七类快照（2026-11-30，原生联动待验）
+
+新增九项 CLI-only 操作；操作定义共 28 项，对应 79 项业务基准中的 27 项能力，仍有 52 项待接通。不得据此宣称小说 CLI 已全部开发完成，也不扩展 MCP/REST。
+
+- `novel overview stats --project-id ID`：返回既有聚合统计及 `goalRevision`。近七天字段是更新章节的当前字数，不是写作增量。
+- `novel goal save --project-id ID --payload '{"targetWords":100000,"expectedRevision":0}'`：设置目标，0 清除目标；必须使用刚读取的 `goalRevision` 作为 `expectedRevision`。
+- `novel planning/arc/thread/timeline/scene/continuity/review snapshot --project-id ID`：分别读取企划、人物弧光、故事线、时间线、场景、一致性和审阅快照。实际执行时只选择其中一个子命令。
+
+#### 目标的版本与 UI 草稿
+
+UI 概览响应新增 `goalRevision`，目标保存 IPC 新增可选 `expectedRevision`；当前表单携带开始编辑时的版本，后端在同一写事务内校验，旧调用方仍可省略该参数。UI 和 CLI 共用连接内业务核心，写入都推进 `novel.project_goal` 的项目级版本。清除设置行保留版本记录，以空业务时间作为未设置状态的稳定基线；数据库允许的零目标实体行则依据原行时间读取版本，展示为 null 不制造额外版本。
+
+CLI 写入、版本、Operation 和完整幂等响应同事务提交，重放旧清除请求不会再次清除后来设置的目标。统计值与版本号来自同一读取快照。概览复用 Operation Hook 刷新数据，隐藏时暂停、恢复后补读；目标草稿由独立 Hook 持有，外部刷新保留输入，切项目使旧保存响应失效。缺少版本时禁止写入，输入法组合期间 Enter 不触发保存。
+
+#### 查询边界与模块归属
+
+概览/目标核心位于 `commands/novel_workspace/overview.rs`，七个快照核心从五个历史大模块提取到各自 `snapshots.rs`，原 IPC 和 `*_snapshot_impl` 路径保留，父文件均净减少。授权、项目类型校验与 CLI 查询共用同一读取事务，返回原有结构，不导出章节正文。
+
+审阅仍需按关联章节读取正文计算位置过期哈希，不能称为完全不读正文。此次修复了旧查询缺少项目条件的问题：只为本项目章节集合中的引用计算哈希，查询同时约束章节 ID 和项目 ID；异常弱引用继续显示过期状态。根因及 BLOB 隔离回归设计见 [开发记录](../development/novel-review-project-scope.md)。其余六类快照查询不读取章节正文。
+
+Breaking Change: No（新增 CLI 入口、响应字段和可选 IPC 参数），无数据库迁移、框架或依赖变更。
+
+#### 最终验证及证据边界
+
+共享工作树首次检查因其他模块的在途改动出现编译错误，本批使用基准 `58dd49b` 加本批 33 个源码文件的隔离快照验证。源码清单和 SHA256 为本地 `overview-snapshot-126f6c12/manifest.json`，交付前逐一确认工作树与快照一致。隔离结果不证明其他未提交改动通过，也不替代原生桌面验收。
+
+- 小说后端回归 137 项通过、1 项真实进程默认忽略；Agent Access 完整回归复验 412 项通过、1 项默认忽略。
+- 重建 CLI 后，显式执行默认忽略的独立进程专项 1 项通过，覆盖人物/设定/卷/章读写、确认删除和级联、目标设置/清除、旧请求重放、七类快照读取、冲突退出码 5 与跨项目/撤权退出码 6。
+- 概览/发布概览组件三文件 45 项通过；提取共用夹具后，受影响的概览两文件 25 项复验通过。隔离快照全量 TypeScript 检查通过。
+- 全部 33 个源码文件规模检查无新增违规或历史大文件净增长；小说专题与开发记录的文档严格检查均通过。
+
+后端日志：`novel-final-regression-20261130.log`、`novel-final-agent-access-rerun-20261130.log`、`novel-final-cli-build-rerun-20261130.log`、`novel-final-real-cli-20261130.log`。前端/规模/文档日志：`overview-ui-20261130.log`、`overview-ui-final-20261130.log`、`overview-snapshot-typecheck-20261130.log`、`novel-snapshots-all-size-final-20261130.log`、`novel-snapshots-docs-final-20261130.log`、`novel-review-development-docs-20261130.log`。均位于本地 `tmp/acceptance/novel-cli-completion/`，不提交用户数据或令牌。
+
+初始全组检查暴露的帮助文本契约问题已修复并复验；执行脚本误带测试 manifest 变量造成的 CLI 资源重复，在清除该变量后重建通过。原失败日志保留，不记为通过。真实进程由独立保留的已验证测试程序执行，其 SHA256 记在 `novel-final-tests-sha256.json`；前两阶段源码及清单亦保留以区分历史验证范围。

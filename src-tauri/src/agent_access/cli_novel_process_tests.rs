@@ -168,7 +168,33 @@ fn registered_objects_through_real_cli_processes() {
             }
         }
     }
+    let overview_args = |project: &str| vec!["novel".into(), "overview".into(), "stats".into(),
+        "--project-id".into(), project.into()];
+    let goal_args = |words: i64, revision: i64, request: &str| vec![
+        "novel".into(), "goal".into(), "save".into(), "--project-id".into(), "cli-novel".into(),
+        "--payload".into(), json!({"targetWords":words,"expectedRevision":revision}).to_string(),
+        "--request-id".into(), request.into()];
+    assert_eq!(invoke(overview_args("cli-novel"), 0)["data"]["goalRevision"], 0);
+    invoke(overview_args("other-novel"), 6);
+    let target = invoke(goal_args(100000, 0, "goal-create"), 0);
+    assert_eq!(target["data"]["targetWords"], 100000);
+    assert_eq!(invoke(goal_args(100000, 0, "goal-create"), 0)["data"], target["data"]);
+    invoke(goal_args(200000, 0, "goal-stale"), 5);
+    let clear = invoke(goal_args(0, 1, "goal-clear"), 0);
+    assert!(clear["data"]["targetWords"].is_null());
+    assert_eq!(clear["data"]["goalRevision"], 2);
+    invoke(goal_args(300000, 2, "goal-recreate"), 0);
+    assert_eq!(invoke(goal_args(0, 1, "goal-clear"), 0)["data"], clear["data"]);
+    assert_eq!(invoke(overview_args("cli-novel"), 0)["data"]["targetWords"], 300000);
+    for sub in ["planning", "arc", "thread", "timeline", "scene", "continuity", "review"] {
+        let args = |project: &str| vec!["novel".into(), sub.into(), "snapshot".into(),
+            "--project-id".into(), project.into()];
+        assert!(invoke(args("cli-novel"), 0)["data"].is_object(), "{sub}");
+        invoke(args("other-novel"), 6);
+    }
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
+    invoke(overview_args("cli-novel"), 6);
+    invoke(goal_args(400000, 3, "goal-denied"), 6);
     invoke(
         vec![
             "novel".into(),

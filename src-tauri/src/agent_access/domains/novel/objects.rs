@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::super::policy::{hide_missing_resource, resolve_authorized_project};
+use super::super::policy::{hide_missing_resource, read_snapshot, resolve_authorized_project};
 use super::super::registry::DomainKind;
 use super::super::revision::{bump_revision_from, read_revision_snapshot};
 use crate::agent_access::store::WriteGuard;
@@ -279,6 +279,20 @@ pub fn save_worldview(
             Ok(value)
         },
     )
+}
+
+pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        character_value(conn, &project, id)
+    })
+}
+
+pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
+    read_snapshot(db, |conn| {
+        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
+        worldview_value(conn, &project, id)
+    })
 }
 
 #[cfg(test)]

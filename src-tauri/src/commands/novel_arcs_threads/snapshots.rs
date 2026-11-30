@@ -1,0 +1,45 @@
+//! 小说快照查询，IPC 与 CLI 共用连接内核心。
+use super::*;
+
+pub fn character_arc_snapshot_impl(
+    db: &Db,
+    project_id: &str,
+) -> AppResult<NovelCharacterArcSnapshot> {
+    db.with_read(|conn| character_arc_snapshot_in_conn(conn, project_id))
+}
+
+pub fn character_arc_snapshot_in_conn(
+    conn: &Connection,
+    project_id: &str,
+) -> AppResult<NovelCharacterArcSnapshot> {
+    ensure_novel_project(conn, project_id, false)?;
+    Ok(NovelCharacterArcSnapshot {
+        arcs: read_arcs(conn, project_id)?,
+        nodes: read_arc_nodes(conn, project_id)?,
+        relation_stages: read_relation_stages(conn, project_id)?,
+    })
+}
+
+pub fn story_thread_snapshot_impl(
+    db: &Db,
+    project_id: &str,
+) -> AppResult<NovelStoryThreadSnapshot> {
+    db.with_read(|conn| story_thread_snapshot_in_conn(conn, project_id))
+}
+
+pub fn story_thread_snapshot_in_conn(
+    conn: &Connection,
+    project_id: &str,
+) -> AppResult<NovelStoryThreadSnapshot> {
+    ensure_novel_project(conn, project_id, false)?;
+    let maps = load_target_maps(conn, project_id)?;
+    let threads = read_threads(conn, project_id)?;
+    let links = read_thread_links(conn, project_id, &maps, None)?;
+    let warnings = build_thread_warnings(&threads, &links, &maps);
+    Ok(NovelStoryThreadSnapshot {
+        threads,
+        links,
+        status_history: read_status_history(conn, project_id)?,
+        warnings,
+    })
+}

@@ -1830,19 +1830,6 @@ fn summary(
     summary
 }
 
-pub fn continuity_snapshot_impl(db: &Db, project_id: &str) -> AppResult<NovelContinuitySnapshot> {
-    db.with_read(|conn| {
-        ensure_project(conn, project_id, false)?;
-        let findings = read_findings(conn, project_id)?;
-        let runs = read_runs(conn, project_id)?;
-        Ok(NovelContinuitySnapshot {
-            summary: summary(&findings, &runs),
-            findings,
-            runs,
-            rules: read_rules(),
-        })
-    })
-}
 
 fn selected_rules(rule_ids: &[String]) -> AppResult<Vec<&'static RuleDef>> {
     if rule_ids.is_empty() {
@@ -3197,3 +3184,6 @@ mod tests {
             .is_empty());
     }
 }
+
+mod snapshots;
+pub use snapshots::{continuity_snapshot_impl, continuity_snapshot_in_conn};

@@ -16,6 +16,15 @@ pub(super) fn execute_novel(
     let project = required_project(args)?;
     let mut page = None;
     let value = match (sub, action.as_str()) {
+        (_, "snapshot") => {
+            let kind = novel::SnapshotKind::from_cli(sub).ok_or_else(|| usage("未知小说快照"))?;
+            novel::read_project_snapshot(db, principal, &project, kind)?
+        }
+        ("overview", "stats") => novel::overview_stats(db, principal, &project)?,
+        ("goal", "save") => {
+            let input = parse_payload::<novel::SaveGoalInput>(args, "novel.project_goal.save")?;
+            novel::save_goal(db, principal, &project, input, request_id, guard)?
+        }
         ("chapter", "delete-impact") => {
             let id = required(args, "--chapter-id")?;
             novel::preview_deletion(db, principal, &project, novel::DeleteKind::Chapter, &id)?

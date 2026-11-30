@@ -6,6 +6,60 @@ use crate::mcp::permissions::Capability;
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
+        id: "novel.story_planning.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.story_planning",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_arc.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_arc",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.story_thread.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.story_thread",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.timeline.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.timeline",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.scene_planning.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.scene_planning",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.continuity.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.continuity",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.review.snapshot", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.review",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.overview.stats", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.project_goal",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.project_goal.save", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.project_goal",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(4096),
+    },
+    DomainOperationDef {
         id: "novel.chapter.delete_impact", domain: DomainKind::Novel,
         access: OperationAccess::Read, resource_kind: "novel.chapter",
         permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],

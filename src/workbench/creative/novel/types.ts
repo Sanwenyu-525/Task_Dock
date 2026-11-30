@@ -247,4 +247,6 @@ export interface NovelOverviewStats {
   lastChapter: NovelLastChapter | null;
   targetWords: number | null;
   targetUpdatedAt: string | null;
+  /** 当前后端始终返回；旧快照缺失时表单禁止写入。 */
+  goalRevision?: number;
 }

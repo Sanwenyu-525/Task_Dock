@@ -352,6 +352,7 @@ pub struct NovelOverviewStats {
     /// 全书目标字数；`None` 表示未设置（此时不展示完成率）。
     pub target_words: Option<i64>,
     pub target_updated_at: Option<String>,
+    pub goal_revision: i64,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -2099,132 +2100,9 @@ pub fn novel_entity_ref_reorder_impl(
     Ok(saved)
 }
 
-// ── 小说概览统计与写作目标（第三轮） ────────────────────────────────
-
-/// 全书目标字数的上限：5000 万字，超过这个值几乎一定是误输入。
-const MAX_TARGET_WORDS: i64 = 50_000_000;
-
-/// 小说项目概览统计。
-///
-/// 只做整表聚合（`COUNT` / `SUM(word_count)` / 最近一行），**不读取正文**：
-/// 章节正文可能有几百万字，前端遍历正文汇总会把整个概览拖到秒级。
-/// `word_count` 由正文保存路径维护，是最可靠的现成口径。
-pub fn novel_overview_stats_impl(db: &Db, project_id: &str) -> AppResult<NovelOverviewStats> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    db.with_read(|conn| {
-        // 归档项目仍然可读概览（只读不等于不可见）。
-        ensure_novel_project(conn, &project_id, false)?;
-        let count = |sql: &str| -> AppResult<i64> {
-            Ok(conn.query_row(sql, params![project_id], |row| row.get::<_, i64>(0))?)
-        };
-        let volumes = count("SELECT COUNT(*) FROM novel_volumes WHERE project_id = ?1")?;
-        let chapters = count("SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1")?;
-        let words = count(
-            "SELECT COALESCE(SUM(word_count), 0) FROM novel_chapters WHERE project_id = ?1",
-        )?;
-        let characters = count("SELECT COUNT(*) FROM novel_characters WHERE project_id = ?1")?;
-        let worldviews = count(
-            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1",
-        )?;
-        let locations = conn.query_row(
-            "SELECT COUNT(*) FROM novel_worldview_entries WHERE project_id = ?1 AND kind = 'location'",
-            params![project_id],
-            |row| row.get::<_, i64>(0),
-        )?;
-        let last_chapter: Option<NovelLastChapter> = conn
-            .query_row(
-                "SELECT c.id, c.title, COALESCE(v.title, ''), c.word_count, c.updated_at
-                 FROM novel_chapters c
-                 LEFT JOIN novel_volumes v ON v.id = c.volume_id AND v.project_id = c.project_id
-                 WHERE c.project_id = ?1
-                 ORDER BY c.updated_at DESC, c.id DESC
-                 LIMIT 1",
-                params![project_id],
-                |row| {
-                    Ok(NovelLastChapter {
-                        chapter_id: row.get(0)?,
-                        title: row.get(1)?,
-                        volume_title: row.get(2)?,
-                        word_count: row.get(3)?,
-                        updated_at: row.get(4)?,
-                    })
-                },
-            )
-            .optional()?;
-        // julianday 支持带时区偏移的 ISO8601，和 updated_at 的存储格式一致。
-        let (recent_chapters, recent_words): (i64, i64) = conn.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(word_count), 0) FROM novel_chapters
-             WHERE project_id = ?1 AND julianday(updated_at) >= julianday('now', '-7 days')",
-            params![project_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
-        let target: Option<(i64, String)> = conn
-            .query_row(
-                "SELECT target_words, updated_at FROM novel_project_settings WHERE project_id = ?1",
-                params![project_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-            )
-            .optional()?;
-        // 0 表示「未设置」：不能拿 0 当分母算完成率。
-        let (target_words, target_updated_at) = match target {
-            Some((value, stamp)) if value > 0 => (Some(value), Some(stamp)),
-            _ => (None, None),
-        };
-        Ok(NovelOverviewStats {
-            volumes,
-            chapters,
-            words,
-            characters,
-            locations,
-            worldviews,
-            recent_chapters,
-            recent_words,
-            last_chapter,
-            target_words,
-            target_updated_at,
-        })
-    })
-}
-
-/// 保存/清除全书目标字数（`target_words = 0` 表示清除目标）。
-pub fn novel_project_goal_save_impl(
-    db: &Db,
-    project_id: &str,
-    target_words: i64,
-) -> AppResult<()> {
-    if !(0..=MAX_TARGET_WORDS).contains(&target_words) {
-        return Err(AppError::Validation(format!(
-            "全书目标字数需在 0 ~ {MAX_TARGET_WORDS} 之间（0 表示清除目标）"
-        )));
-    }
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        if target_words == 0 {
-            conn.execute(
-                "DELETE FROM novel_project_settings WHERE project_id = ?1",
-                params![project_id],
-            )?;
-        } else {
-            let now = now_iso();
-            conn.execute(
-                "INSERT INTO novel_project_settings (project_id, target_words, updated_at)
-                 VALUES (?1, ?2, ?3)
-                 ON CONFLICT(project_id) DO UPDATE SET
-                   target_words = excluded.target_words,
-                   updated_at = excluded.updated_at",
-                params![project_id, target_words, now],
-            )?;
-        }
-        Ok(())
-    })
-}
+mod overview;
+pub use overview::{novel_overview_stats_impl, novel_overview_stats_in_conn,
+    novel_project_goal_save_impl, novel_project_goal_save_checked_impl, novel_project_goal_save_in_conn, novel_goal_updated_at};
 
 // ── Tauri 薄包装（注册进 lib.rs 由集成负责人完成） ──────────────────────
 
@@ -2509,8 +2387,9 @@ pub fn novel_project_goal_save(
     db: State<'_, Arc<Db>>,
     project_id: String,
     target_words: i64,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelOk> {
-    novel_project_goal_save_impl(&db, &project_id, target_words)?;
+    novel_project_goal_save_checked_impl(&db, &project_id, target_words, expected_revision)?;
     Ok(NovelOk { ok: true })
 }
 

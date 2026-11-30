@@ -977,18 +977,6 @@ fn read_event_links(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelE
     Ok(out)
 }
 
-pub fn timeline_snapshot_impl(db: &Db, project_id: &str) -> AppResult<NovelTimelineSnapshot> {
-    let project_id = project_id.trim();
-    db.with_conn(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        Ok(NovelTimelineSnapshot {
-            events: read_events(conn, project_id)?,
-            relations: read_relations(conn, project_id)?,
-            presentations: read_presentations(conn, project_id)?,
-            event_links: read_event_links(conn, project_id)?,
-        })
-    })
-}
 
 // ── 时间线事件写入 ──────────────────────────────────────────────────
 
@@ -1514,50 +1502,6 @@ fn read_scene(conn: &Connection, project_id: &str, id: &str) -> AppResult<NovelS
     .ok_or_else(|| AppError::NotFound("场景不存在".into()))
 }
 
-pub fn scene_planning_snapshot_impl(
-    db: &Db,
-    project_id: &str,
-) -> AppResult<NovelScenePlanningSnapshot> {
-    let project_id = project_id.trim();
-    db.with_conn(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, chapter_id, title, summary, sort_order, scene_goal,
-                    conflict, outcome, pov_character_id, location_id, story_time_ref,
-                    target_word_count, emotional_start, emotional_end, status,
-                    created_at, updated_at
-             FROM novel_scene_plans WHERE project_id = ?1
-             ORDER BY chapter_id, sort_order, created_at, id",
-        )?;
-        let rows = stmt.query_map(params![project_id], map_scene)?;
-        let mut scenes = Vec::new();
-        for row in rows {
-            scenes.push(row?);
-        }
-        let mut links_stmt = conn.prepare(
-            "SELECT id, project_id, scene_id, entity_type, entity_id, role, note, created_at
-             FROM novel_scene_links WHERE project_id = ?1
-             ORDER BY scene_id, created_at, id",
-        )?;
-        let links_rows = links_stmt.query_map(params![project_id], |r| {
-            Ok(NovelSceneLink {
-                id: r.get(0)?,
-                project_id: r.get(1)?,
-                scene_id: r.get(2)?,
-                entity_type: r.get(3)?,
-                entity_id: r.get(4)?,
-                role: r.get(5)?,
-                note: r.get(6)?,
-                created_at: r.get(7)?,
-            })
-        })?;
-        let mut links = Vec::new();
-        for row in links_rows {
-            links.push(row?);
-        }
-        Ok(NovelScenePlanningSnapshot { scenes, links })
-    })
-}
 
 pub fn scene_save_impl(
     db: &Db,
@@ -2845,3 +2789,6 @@ mod tests {
         assert_eq!(links.len(), 1);
     }
 }
+
+mod snapshots;
+pub use snapshots::{timeline_snapshot_impl, timeline_snapshot_in_conn, scene_planning_snapshot_impl, scene_planning_snapshot_in_conn};

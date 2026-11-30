@@ -1,0 +1,74 @@
+//! 项目结构化快照：授权与查询共用只读事务；审阅按本项目关联章节正文计算过期哈希，不导出正文。
+use super::super::{
+    policy::{read_snapshot, resolve_authorized_project},
+    registry::DomainKind,
+};
+use crate::agent_access::Principal;
+use crate::db::Db;
+use crate::error::AppResult;
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy)]
+pub enum SnapshotKind {
+    StoryPlanning,
+    CharacterArc,
+    StoryThread,
+    Timeline,
+    ScenePlanning,
+    Continuity,
+    Review,
+}
+impl SnapshotKind {
+    pub fn from_cli(sub: &str) -> Option<Self> {
+        match sub {
+            "planning" => Some(Self::StoryPlanning),
+            "arc" => Some(Self::CharacterArc),
+            "thread" => Some(Self::StoryThread),
+            "timeline" => Some(Self::Timeline),
+            "scene" => Some(Self::ScenePlanning),
+            "continuity" => Some(Self::Continuity),
+            "review" => Some(Self::Review),
+            _ => None,
+        }
+    }
+}
+pub fn read_project_snapshot(
+    db: &Db,
+    principal: &Principal,
+    project: &str,
+    kind: SnapshotKind,
+) -> AppResult<Value> {
+    read_snapshot(db, |conn| {
+        let project =
+            resolve_authorized_project(conn, principal, project, DomainKind::Novel, false)?;
+        Ok(match kind {
+            SnapshotKind::StoryPlanning => json!(
+                crate::commands::novel_story_planning::story_planning_snapshot_in_conn(
+                    conn, &project
+                )?
+            ),
+            SnapshotKind::CharacterArc => json!(
+                crate::commands::novel_arcs_threads::character_arc_snapshot_in_conn(
+                    conn, &project
+                )?
+            ),
+            SnapshotKind::StoryThread => json!(
+                crate::commands::novel_arcs_threads::story_thread_snapshot_in_conn(conn, &project)?
+            ),
+            SnapshotKind::Timeline => json!(
+                crate::commands::novel_timeline_scene::timeline_snapshot_in_conn(conn, &project)?
+            ),
+            SnapshotKind::ScenePlanning => json!(
+                crate::commands::novel_timeline_scene::scene_planning_snapshot_in_conn(
+                    conn, &project
+                )?
+            ),
+            SnapshotKind::Continuity => json!(
+                crate::commands::novel_continuity::continuity_snapshot_in_conn(conn, &project)?
+            ),
+            SnapshotKind::Review => json!(
+                crate::commands::novel_revisions::review_snapshot_in_conn(conn, &project)?
+            ),
+        })
+    })
+}

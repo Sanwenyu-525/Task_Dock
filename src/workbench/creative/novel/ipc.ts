@@ -11,7 +11,6 @@ import type {
   NovelCharacter,
   NovelCharacterRelation,
   NovelEntityRef,
-  NovelOverviewStats,
   NovelWorldviewEntry,
   RelationType,
   WorldviewDraft,
@@ -376,23 +375,7 @@ export function novelVolumeList(projectId: string) {
 
 // ── 小说概览（第三轮） ───────────────────────────────────────────────
 
-/**
- * 小说项目概览统计：后端一次聚合，前端不遍历章节正文。
- *
- * `recentChapters/recentWords` 是「近 7 天有保存的章节及其当前字数」，
- * 不是按日增量（本地没有该历史），界面文案必须写成「近 7 天更新」。
- */
-export function novelOverviewStats(projectId: string) {
-  return creativeInvoke<NovelOverviewStats>("novel_overview_stats", { projectId });
-}
-
-/** 保存全书目标字数；传 0 表示清除目标（概览随即不显示完成率）。 */
-export function novelProjectGoalSave(projectId: string, targetWords: number) {
-  return creativeInvoke<{ ok: true }>("novel_project_goal_save", {
-    projectId,
-    targetWords,
-  });
-}
+export { novelOverviewStats, novelProjectGoalSave } from "./overviewIpc";
 
 // ── 故事规划（Phase 1，v102） ────────────────────────────────────────
 

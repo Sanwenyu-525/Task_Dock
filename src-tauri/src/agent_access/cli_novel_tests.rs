@@ -7,6 +7,10 @@ mod process_tests;
 mod structure_tests;
 #[path = "cli_novel_deletion_tests.rs"]
 mod deletion_tests;
+#[path = "cli_novel_overview_tests.rs"]
+mod overview_tests;
+#[path = "cli_novel_snapshot_tests.rs"]
+mod snapshot_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

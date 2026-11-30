@@ -31,23 +31,11 @@ const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 mod deletion;
 pub use deletion::{preview_deletion, delete_resource, DeleteInput, DeleteKind};
 mod objects;
-pub use objects::{save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
+pub use objects::{get_character, get_worldview, save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
 mod structure;
 pub use structure::{get_volume, list_volumes, save_volume, save_chapter, SaveVolumeInput, SaveChapterInput};
-
-pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
-    read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        objects::character_value(conn, &project, id)
-    })
-}
-
-pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
-    read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        objects::worldview_value(conn, &project, id)
-    })
-}
+mod overview;
+pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
 mod operations;
 pub use operations::OPERATIONS;
@@ -627,3 +615,6 @@ mod tests {
         assert_eq!(meta.chapter.updated_at, "2026-02-01T00:00:00Z");
     }
 }
+
+mod snapshots;
+pub use snapshots::{read_project_snapshot, SnapshotKind};

@@ -850,19 +850,6 @@ fn read_relation_stage(
         .ok_or_else(|| AppError::NotFound("关系阶段不存在或已被删除".into()))
 }
 
-pub fn character_arc_snapshot_impl(
-    db: &Db,
-    project_id: &str,
-) -> AppResult<NovelCharacterArcSnapshot> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        Ok(NovelCharacterArcSnapshot {
-            arcs: read_arcs(conn, project_id)?,
-            nodes: read_arc_nodes(conn, project_id)?,
-            relation_stages: read_relation_stages(conn, project_id)?,
-        })
-    })
-}
 
 pub fn character_arc_save_impl(
     db: &Db,
@@ -1618,24 +1605,6 @@ fn build_thread_warnings(
     warnings
 }
 
-pub fn story_thread_snapshot_impl(
-    db: &Db,
-    project_id: &str,
-) -> AppResult<NovelStoryThreadSnapshot> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        let maps = load_target_maps(conn, project_id)?;
-        let threads = read_threads(conn, project_id)?;
-        let links = read_thread_links(conn, project_id, &maps, None)?;
-        let warnings = build_thread_warnings(&threads, &links, &maps);
-        Ok(NovelStoryThreadSnapshot {
-            threads,
-            links,
-            status_history: read_status_history(conn, project_id)?,
-            warnings,
-        })
-    })
-}
 
 pub fn story_thread_save_impl(
     db: &Db,
@@ -2599,3 +2568,6 @@ mod tests {
         assert!(snapshot.status_history.is_empty());
     }
 }
+
+mod snapshots;
+pub use snapshots::{character_arc_snapshot_impl, character_arc_snapshot_in_conn, story_thread_snapshot_impl, story_thread_snapshot_in_conn};
