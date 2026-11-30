@@ -1312,6 +1312,23 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   5.6s 后节点消失。截图：`tmp/fw-trail-check/shots/{queue-toast,queue-gone,list-trail-zoom}.png`。
 - 未覆盖：暗色主题下 toast 阴影/边框对比、多任务展开后的浮层高度与滚动、窄窗格下 toast 覆盖范围。
 
+#### 行尾留白线共线 + 可拖拽（2026-11-30）
+
+- 变更：表头线 `right: var(--fw-trail-ghost)`（与删除按钮右缘共线）；拖它改
+  `trailGhost`（4-120，默认 16），`trailPadFor(ghost)=max(44, ghost+28)` 决定行/表头
+  `padding-right`；撤回 `type-trail` 列边界。
+- 用例：`columnWidths.test.ts` +3（applyTrailDrag 方向/钳制、trailPadFor 外扩）；
+  `FileList.layout.test.tsx`（手柄第 4 条改为「调整行尾留白宽度」、键盘 →/← 步进 8、
+  双击回 16、CSS 负 margin 契约）；`FileList.headerAlign.test.tsx`（线位置改 ghost）。
+- 复跑：`npx vitest run src/components/files src/lib/filesWorkspace
+  src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2` → **84 文件 / 1019 用例通过**；
+  `npx tsc --noEmit` exit 0。
+- Dev 实测（1200×760，Playwright 真实鼠标拖拽）：
+  默认 `ghost 16 / pad 44 / 线 x=1164 = 按钮右缘 1164`（对齐 true）；
+  左拖 10px → `ghost 26 / pad 54 / 线 1154`（线跟鼠标，留白变宽）；
+  右拖 20px → `ghost 6 / pad 44 / 线 1174`（留白变窄，左隙自动变宽）；
+  双击 → `ghost 16` 复位。截图：`tmp/fw-trail-check/shots/list-trail-zoom.png`。
+
 #### 结果提示统一到全局 toast（2026-11-29 修正上节方案）
 
 - 背景：项目已有全局 toast 体系（`src/components/Toast.tsx` + `styles.css` 的
