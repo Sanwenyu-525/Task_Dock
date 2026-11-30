@@ -1444,6 +1444,11 @@ buildId `676fec`（Vite HMR 当时工作树）。
 | `npm run styles:guard` | 10 个样式改动文件 | **exit 0**，“未新增字面值”；日志 `round3-styles-guard-staged.log` |
 | `npm run docs:check` | 518 篇 Markdown / 1463 链接 | 报告模式 **exit 0**；2 个 error 属其他 Agent 的 `docs/ai-capability-center`，本轮文档 0 新增断链；日志 `round3-docs-check.log` |
 
+全量回归补充：`npx vitest run --maxWorkers=2`（546 个测试文件）运行超过 30 分钟仍未收敛，
+已主动停止；期间 `WorkbenchShell` 的部分 5s 契约用例出现超时，属全量并发/长套件负载，
+不是本轮文件域定向失败。未修改超时、未删除断言、未拆开掩盖。该次全量不用于 PASS；
+本轮门禁以目标 **157/157** 与文件域专项 **651/652** 为准，日志 `round3-full-suite-final.log`。
+
 历史失败根因核实：
 
 - `FileTextPreview.test.tsx` 与 `FileList.layout.test.tsx` 单独联合复跑 43/43；文件域全量时

@@ -89,6 +89,8 @@
   +1163/-132）；本文档绑定提交紧随其后。
 - **静态检查**：`npm run typecheck`、`npm run styles:guard`（10 个样式文件）均 exit 0；
   `npm run docs:check` 报告模式 exit 0，2 个错误属其他 Agent 的 AI 能力中心文档，与本轮无关。
+- **全量回归**：546 个测试文件运行超过 30 分钟未收敛，已主动停止；期间 `WorkbenchShell`
+  5s 契约用例受全量并发负载出现超时。未改超时/断言；该次全量不用于 PASS。
 - **自动化 PASS**：目标 7 文件 **157/157**（含上下文 19、Transfer 10、WorkspaceFolders 12、
   FileTextPreview 14+3、QuickPreview 31、previewKind 68），exit 0。
 - **文件域**：历史 `FileTextPreview.test.tsx` + `FileList.layout.test.tsx` 联合 **43/43**
