@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Select, type SelectOption } from "../../../components/ui";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import {
   novelChapterList,
   novelEntityRefAdd,
@@ -44,6 +45,7 @@ interface RefSectionProps {
 const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
   (value) => ({ value, label: APPEARANCE_TYPE_LABELS[value] }),
 );
+const EXTERNAL_KINDS = ["novel.chapter", "novel.volume"];
 
 export function RefSection({
   projectId,
@@ -61,6 +63,7 @@ export function RefSection({
   const [chapters, setChapters] = useState<ChapterOption[]>([]);
   const [chaptersLoading, setChaptersLoading] = useState(true);
   const [chaptersError, setChaptersError] = useState<string | null>(null);
+  const [chaptersTruncated, setChaptersTruncated] = useState(false);
 
   const [selectedChapterId, setSelectedChapterId] = useState<string | "">("");
   const [appearance, setAppearance] = useState<AppearanceType>("on_stage");
@@ -97,6 +100,7 @@ export function RefSection({
     refsSeqRef.current += 1;
     setChapters([]);
     setChaptersError(null);
+    setChaptersTruncated(false);
     setChaptersLoading(true);
     setRefs([]);
     setRefsError(null);
@@ -118,6 +122,7 @@ export function RefSection({
       if (!mountedRef.current || token !== chapterSeqRef.current) return;
       if (scopeRef.current.projectId !== targetProject) return;
       setChapters(buildChapterOptions(chapterResult.chapters ?? [], volumeResult.volumes ?? []));
+      setChaptersTruncated(Boolean(chapterResult.truncated));
       setChaptersError(null);
     } catch (error) {
       if (!mountedRef.current || token !== chapterSeqRef.current) return;
@@ -132,6 +137,7 @@ export function RefSection({
 
   const loadRefs = useCallback(async () => {
     const scope = scopeRef.current;
+    const token = ++refsSeqRef.current;
     if (!scope.entityId) {
       setRefs([]);
       setRefsError(null);
@@ -139,7 +145,6 @@ export function RefSection({
       onRefsChangeRef.current?.([]);
       return;
     }
-    const token = ++refsSeqRef.current;
     setRefsLoading(true);
     try {
       const result = await novelEntityRefList(scope.projectId, scope.entityType, scope.entityId);
@@ -163,7 +168,7 @@ export function RefSection({
     }
   }, []);
 
-  // 章节列表只随项目变化重载；切换人物不再重新拉取、也不作废在途章节请求。
+  // 项目切换或外部卷章提交时重载；切换人物不重新拉取，也不作废在途章节请求。
   useEffect(() => {
     void loadChapters();
   }, [loadChapters]);
@@ -176,14 +181,27 @@ export function RefSection({
     void loadRefs();
   }, [loadRefs, projectId, entityType, entityId]);
 
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+    void loadChapters();
+    void loadRefs();
+  }, busy);
+
+  useEffect(() => {
+    if (!selectedChapterId || chaptersLoading || chaptersError || chaptersTruncated) return;
+    if (chapters.some((chapter) => chapter.id === selectedChapterId)) return;
+    setSelectedChapterId("");
+    onNotice("info", "所选章节已不可用，请重新选择；引用备注已保留");
+  }, [chapters, chaptersLoading, chaptersError, chaptersTruncated, selectedChapterId, onNotice]);
+
   const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
     value: chapter.id,
     label: chapter.label,
   }));
+  const selectedChapterAvailable = chapters.some((chapter) => chapter.id === selectedChapterId);
 
   async function addRef() {
-    if (!entityId || disabled || busy) return;
-    if (!selectedChapterId) {
+    if (!entityId || disabled || busy || chaptersLoading || chaptersError) return;
+    if (!selectedChapterAvailable) {
       onNotice("error", "请先选择要关联的章节");
       return;
     }
@@ -256,7 +274,7 @@ export function RefSection({
                 : chaptersError
                   ? "章节读取失败"
                   : chapters.length === 0
-                    ? "还没有章节"
+                    ? chaptersTruncated ? "候选未完整加载" : "还没有章节"
                     : "选择章节"
             }
             ariaLabel="选择关联章节"
@@ -283,7 +301,7 @@ export function RefSection({
           <button
             type="button"
             className="novel-btn"
-            disabled={busy || !selectedChapterId}
+            disabled={busy || chaptersLoading || !!chaptersError || !selectedChapterAvailable}
             onClick={() => void addRef()}
           >
             {busy ? "保存中…" : "关联章节"}
@@ -298,7 +316,8 @@ export function RefSection({
           onRetry={() => void loadChapters()}
         />
       )}
-      {!chaptersError && !chaptersLoading && chapters.length === 0 && entityId && (
+      {chaptersTruncated && <p className="novel-muted">章节较多，当前候选列表不完整。</p>}
+      {!chaptersError && !chaptersLoading && !chaptersTruncated && chapters.length === 0 && entityId && (
         <p className="novel-empty-hint">
           这本书还没有章节。先到「正文」新建章节，再回来记录出场位置。
         </p>

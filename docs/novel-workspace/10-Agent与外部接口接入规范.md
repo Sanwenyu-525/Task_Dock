@@ -190,3 +190,13 @@
 本批公共回归还暴露并修复了两处发现契约漂移：MCP 工具仅核对并发布声明支持 MCP 的操作，CLI 帮助补齐既有漫剧 prompt/skill/generation。另复现并修复[待恢复提交标记被清理](../development/agent-request-cache-committed-prune.md)的问题；这些修复不扩大小说 MCP/REST 能力。
 
 删除批次证据：本地 `tmp/acceptance/novel-cli-completion/deletion-*-20261130.log` 下的 `agent-access-regression`、`novel-regression`、`cli-build`、`real-cli-tests`、`docs-check`、`size-staged`；初始发现契约失败及帮助模块拆分编译失败单独保留，不能作为最终验证结果。
+
+### 引用区块的外部提交刷新（2026-11-30）
+
+已复现外部删卷后人物/设定引用区块仍显示旧章节的问题：区块原来只在项目或实体切换时读取数据，未订阅卷章提交。现复用项目 Operation 刷新 Hook，同时更新引用、父级引用指标及章节候选；页面隐藏时暂停，恢复后补读，其他项目及失败操作不触发刷新。
+
+刷新保留未提交的备注和出现类型。完整候选确认章节已删除时清除失效选择；候选截断时保留选择并提示列表不完整，候选不可用期间禁止提交。关闭实体后晚到的读取失败不会污染空详情。无新增 IPC、CLI 或数据库契约，本项不增加 CLI 覆盖数量。
+
+组件回归六文件 95 项通过，包含外部删除/改名、部分候选、草稿保留、隐藏恢复和过期响应；证据为本地 `tmp/acceptance/novel-cli-completion/ref-refresh-regression-20261130.log`。这仅证明组件联动，原生桌面及其他业务面板的依赖刷新仍待验收。
+
+本批定向规模检查两文件均低于 400 行，无违规。当前共享工作树全量 TypeScript 检查失败，诊断位于能力中心和组件库的并行改动，引用区块两文件无诊断；全仓文档严格检查也被能力中心两处失效链接阻断。本批不将这些检查记为通过，日志分别为 `ref-refresh-typecheck-current-20261130.log`、`ref-refresh-docs-current-20261130.log`。
