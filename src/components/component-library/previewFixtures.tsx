@@ -153,8 +153,9 @@ export const PREVIEW_FIXTURES: Record<string, PreviewFixture> = {
   Popover: { props: {}, Adapter: PopoverAdapter },
   DropdownMenu: {
     props: {
-      trigger: (triggerProps: Record<string, unknown>) => (
-        <button type="button" className="btn" {...triggerProps}>
+      // DropdownMenu 的 triggerProps 含 `expanded`（非 DOM 属性）：转成 aria-expanded 再落到原生按钮。
+      trigger: ({ expanded, ...triggerProps }: { expanded?: boolean } & Record<string, unknown>) => (
+        <button type="button" className="btn" {...triggerProps} aria-expanded={expanded}>
           更多操作
         </button>
       ),

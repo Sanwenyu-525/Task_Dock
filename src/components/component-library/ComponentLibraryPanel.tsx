@@ -748,30 +748,42 @@ export default function ComponentLibraryPanel() {
               />
             ) : (
               <div className="cl-grid">
-                {filtered.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={`cl-card ${item.key === selectedKey ? "is-selected" : ""}`}
-                    aria-pressed={item.key === selectedKey}
-                    onClick={() => setSelectedKey(item.key)}
-                  >
-                    <span className={`cl-card-stage ${item.builtin ? "" : "is-metadata"}`}>
-                      {item.builtin ? (
-                        <ComponentPreview component={item.builtin} variant="card" />
-                      ) : (
-                        <span className="cl-preview-note">{t("cl.detail.metadataOnly")}</span>
-                      )}
-                    </span>
-                    <span className="cl-card-foot">
-                      <span className="cl-card-name">{item.name}</span>
-                      <span className={`cl-card-category cl-category-${item.category}`}>
-                        {t(CATEGORY_KEY[item.category] as MessageKey)}
+                {filtered.map((item) => {
+                  const entry = item.builtin ? previewEntryFor(item.builtin.name) : null;
+                  const showPreview = Boolean(entry && entry.cardPreview);
+                  return (
+                    <div
+                      key={item.key}
+                      className={`cl-card ${item.key === selectedKey ? "is-selected" : ""}`}
+                    >
+                      {/* 覆盖式命中层：卡片内可能渲染真实组件，禁止 button 嵌 button。 */}
+                      <button
+                        type="button"
+                        className="cl-card-hit"
+                        aria-pressed={item.key === selectedKey}
+                        aria-label={`${item.name} · ${t(CATEGORY_KEY[item.category] as MessageKey)}`}
+                        onClick={() => setSelectedKey(item.key)}
+                      />
+                      {/* 预览区惰性化：不让内部控件抢焦点、触发滚动或进入 Tab 序列。 */}
+                      <span className={`cl-card-stage ${showPreview ? "" : "is-metadata"}`} inert aria-hidden="true">
+                        {showPreview && item.builtin ? (
+                          <ComponentPreview component={item.builtin} variant="card" />
+                        ) : (
+                          <span className="cl-preview-note">
+                            {item.builtin ? t("cl.detail.cardHint") : t("cl.detail.metadataOnly")}
+                          </span>
+                        )}
                       </span>
-                    </span>
-                    <span className="cl-card-desc">{item.description || "—"}</span>
-                  </button>
-                ))}
+                      <span className="cl-card-foot">
+                        <span className="cl-card-name">{item.name}</span>
+                        <span className={`cl-card-category cl-category-${item.category}`}>
+                          {t(CATEGORY_KEY[item.category] as MessageKey)}
+                        </span>
+                      </span>
+                      <span className="cl-card-desc">{item.description || "—"}</span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

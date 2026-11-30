@@ -12,6 +12,7 @@ import { useCallback, useEffect } from "react";
 import type { ComponentType } from "react";
 import { isNavKey, nextNavIndex } from "./sectionNavKeyboard";
 import { useTabStrip } from "./useTabStrip";
+import { revealWithinScroller } from "../../lib/revealInScroller";
 import "./section-navigation.css";
 
 export interface SectionTabItem<T extends string = string> {
@@ -47,11 +48,10 @@ export default function SectionTabs<T extends string = string>({
     variant: "raised",
   });
 
-  // 横向溢出时保证选中项可见（窄容器轨道滚动）
+  // 横向溢出时保证选中项可见（窄容器轨道滚动）。
+  // 只滚最近的横向可滚动祖先，不能用 scrollIntoView（会连带滚动页面/卡片网格）。
   useEffect(() => {
-    stripRef.current
-      ?.querySelector<HTMLElement>('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    revealWithinScroller(stripRef.current, stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]'));
   }, [activeId, stripRef]);
 
   const onKeyDown = useCallback(

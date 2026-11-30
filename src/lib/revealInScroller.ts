@@ -52,3 +52,41 @@ export function revealInScroller(element: HTMLElement | null, padding = 8): numb
   window.scrollBy(0, overflow);
   return overflow;
 }
+
+/**
+ * 在组件自己的滚动容器内把 target 带到可见区（jsdom 下无副作用）。
+ *
+ * 与 `revealInScroller` 的分工：本函数同时处理横/纵轴，且**不越过 root**，
+ * 用于 Tab / 页面导航轨道；`revealInScroller` 只做纵向、可跨到页面视口。
+ *
+ * 与 `scrollIntoView` 的区别：检查范围**止于 root**，不会滚动页面、卡片网格或
+ * 任何外层列表。root 自己不滚动时直接放弃，而不是往上找「随便哪个能滚的祖先」——
+ * 那正是挂载时把用户列表拽走的根因。
+ */
+export function revealWithinScroller(
+  root: HTMLElement | null | undefined,
+  target: HTMLElement | null | undefined,
+): void {
+  if (!root || !target) return;
+  let node: HTMLElement | null = target;
+  while (node) {
+    const style = getComputedStyle(node);
+    const canX = /(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1;
+    const canY = /(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+    if (canX || canY) {
+      const box = node.getBoundingClientRect();
+      const item = target.getBoundingClientRect();
+      if (canX) {
+        if (item.left < box.left) node.scrollLeft -= box.left - item.left + 4;
+        else if (item.right > box.right) node.scrollLeft += item.right - box.right + 4;
+      }
+      if (canY) {
+        if (item.top < box.top) node.scrollTop -= box.top - item.top + 4;
+        else if (item.bottom > box.bottom) node.scrollTop += item.bottom - box.bottom + 4;
+      }
+      return;
+    }
+    if (node === root) return;
+    node = node.parentElement;
+  }
+}

@@ -16,16 +16,19 @@ export interface PreviewRegistryEntry {
   fixture: PreviewFixture;
   /** 适配器自管状态时，Playground 的改动不会反映到预览，需如实隐藏。 */
   playground: boolean;
+  /** 页面级外壳不适配小卡片：卡片只给提示，详情页才真实渲染。 */
+  cardPreview: boolean;
 }
 
 const entry = (
   loader: () => Promise<{ default: AnyComponent }>,
   name: string,
-  options: { playground?: boolean } = {},
+  options: { playground?: boolean; cardPreview?: boolean } = {},
 ): PreviewRegistryEntry => ({
   Component: lazy(loader),
   fixture: PREVIEW_FIXTURES[name] ?? { props: {} },
   playground: options.playground ?? true,
+  cardPreview: options.cardPreview ?? true,
 });
 
 const named = <T extends Record<string, AnyComponent>>(
@@ -55,12 +58,13 @@ export const PREVIEW_REGISTRY: Record<string, PreviewRegistryEntry> = {
   SectionTabs: entry(() => import("../ui/SectionTabs"), "SectionTabs", { playground: false }),
   SectionNavigation: entry(() => import("../ui/SectionNavigation"), "SectionNavigation", {
     playground: false,
+    cardPreview: false,
   }),
   StatusBadge: entry(() => import("../ui/StatusBadge"), "StatusBadge"),
   EmptyState: entry(() => import("../ui/EmptyState"), "EmptyState"),
   WorkspaceState: entry(() => import("../ui/WorkspaceState"), "WorkspaceState"),
-  WorkspacePanel: entry(() => import("../ui/WorkspacePanel"), "WorkspacePanel"),
-  PageHeader: entry(() => import("../ui/PageHeader"), "PageHeader"),
+  WorkspacePanel: entry(() => import("../ui/WorkspacePanel"), "WorkspacePanel", { cardPreview: false }),
+  PageHeader: entry(() => import("../ui/PageHeader"), "PageHeader", { cardPreview: false }),
   DataCard: entry(() => import("../ui/DataCard"), "DataCard"),
   CollapsibleSection: entry(() => import("../ui/CollapsibleSection"), "CollapsibleSection"),
   AgentIcon: entry(() => import("../ui/AgentIcon"), "AgentIcon"),

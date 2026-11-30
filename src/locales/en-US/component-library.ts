@@ -56,6 +56,7 @@ export const messages = {
   "cl.detail.preview": "Preview",
   "cl.detail.playground": "Playground",
   "cl.detail.usage": "Usage",
+  "cl.detail.cardHint": "Open details for the real preview",
   "cl.detail.metadataOnly": "Metadata only",
   "cl.detail.metadataHint": "This component needs a specific host or global state, so inline preview is unavailable. Props and source stay visible.",
   "cl.detail.required": "required",

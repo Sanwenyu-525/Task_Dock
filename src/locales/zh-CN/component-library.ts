@@ -56,6 +56,7 @@ export const messages = {
   "cl.detail.preview": "预览",
   "cl.detail.playground": "属性调试",
   "cl.detail.usage": "使用示例",
+  "cl.detail.cardHint": "在详情中查看真实渲染",
   "cl.detail.metadataOnly": "仅元数据",
   "cl.detail.metadataHint": "该组件需要特定宿主或全局状态，暂不提供内联预览；Props 与源码位置仍可查看。",
   "cl.detail.required": "必填",
