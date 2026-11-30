@@ -53,72 +53,16 @@ import {
   type ChapterRefCounts,
 } from "./creative/novel/types";
 import { errorMessage } from "../lib/errors";
-import { logEvent } from "../lib/diagnostics";
-import { traceWorkbenchClose } from "../lib/closeTrace";
+import { elapsedMs, manuscriptTrace } from "./manuscriptDiagnostics";
+import { useProjectOperationRefresh } from "../hooks/useProjectOperationRefresh";
 
 const AUTOSAVE_MS = 900;
+const EXTERNAL_KINDS = ["novel.volume", "novel.chapter"];
 
 // 自动保存 / 纯文本说明：不占正文视觉流，收进底部状态条右侧图标的 data-tip。
 const EDITOR_HINT =
   `停止输入约 ${AUTOSAVE_MS / 1000} 秒后自动写入本地数据库；失焦、切换章节、切换模块与切换项目时立即保存。` +
   "纯文本保存，不解析 Markdown；单章上限 8 MiB。";
-
-/**
- * 诊断用的脱敏章节标识：只保留前 8 位，足以串联同一章的保存链路，
- * 但不含正文、项目名或文件路径。
- */
-function traceChapterId(id: string | null): string | null {
-  if (!id) return null;
-  return id.length <= 8 ? id : id.slice(0, 8);
-}
-
-function elapsedMs(startedAt: number): number {
-  try {
-    return Math.max(0, Math.round(performance.now() - startedAt));
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * 正文保存链路诊断：诊断中心（结构化可检索）+ 终端（与 Rust 关闭日志同一时间线）。
- *
- * 隐私边界：只记录章节短 ID、脏稿/在途/归档等状态与耗时，**绝不记录正文**。
- * 这条链路只用于回答「关闭时到底卡在哪个 await」。
- */
-function manuscriptTrace(
-  event: string,
-  fields: {
-    chapterId?: string | null;
-    dirty?: boolean;
-    inflight?: boolean;
-    archived?: boolean;
-    durationMs?: number;
-    result?: string;
-  },
-): void {
-  const metadata: Record<string, string | number | boolean> = {
-    chapter: traceChapterId(fields.chapterId ?? null) ?? "none",
-    dirty: fields.dirty ?? false,
-    inflight: fields.inflight ?? false,
-    archived: fields.archived ?? false,
-  };
-  if (fields.result) metadata.result = fields.result;
-  logEvent({
-    level: event.endsWith("_FAILED") ? "WARN" : "INFO",
-    module: "workbench",
-    action: "manuscript-save",
-    event: event.toLowerCase().replace(/_/g, "-"),
-    duration_ms: fields.durationMs,
-    metadata,
-  });
-  traceWorkbenchClose(event, {
-    module: "manuscript",
-    detail: `chapter=${traceChapterId(fields.chapterId ?? null) ?? "none"}`,
-    durationMs: fields.durationMs,
-    result: fields.result ?? null,
-  });
-}
 
 type NoticeKind = "ok" | "error" | "info";
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error" | "conflict";
@@ -394,6 +338,30 @@ export default function NovelManuscriptPanel({
       if (mountedRef.current && token === loadTokenRef.current) setLoading(false);
     }
   }, [projectId]);
+
+  useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
+    void loadTree();
+    const id = selectedRef.current;
+    if (!id || chapterLoading || savePromiseRef.current || conflictRef.current ||
+        draftRef.current !== savedRef.current) return;
+    const token = ++chapterTokenRef.current;
+    void novelChapterGet(id).then((result) => {
+      // 请求期间可能开始输入或保存；绝不能用外部回读覆盖新草稿。
+      if (!mountedRef.current || token !== chapterTokenRef.current ||
+          projectRef.current !== projectId || selectedRef.current !== id ||
+          savePromiseRef.current || conflictRef.current || draftRef.current !== savedRef.current) return;
+      setChapter(result.chapter);
+      setDraft(result.chapter.content);
+      draftRef.current = result.chapter.content;
+      savedRef.current = result.chapter.content;
+      shaRef.current = result.chapter.contentSha256 ?? null;
+    }).catch((e) => {
+      if (mountedRef.current && token === chapterTokenRef.current && selectedRef.current === id) {
+        setError(errorMessage(e));
+      }
+    });
+  }, draft !== savedRef.current || saveState === "saving" || saveState === "conflict" ||
+    busy || renaming !== null || deleteTarget !== null || newVolumeTitle.trim() !== "");
 
   // 项目切换：父级 selectProject 必须先 await flush，但这里仍做最后一道异步防线。
   // 在 flush 成功前保留旧项目的唯一草稿与界面状态；失败则保留原稿并提示，绝不先清空。

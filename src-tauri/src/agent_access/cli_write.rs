@@ -1,0 +1,115 @@
+//! CLI 写操作分类与资源指针提取；不执行数据库写入。
+use super::{flag_value, Value};
+
+pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'static str, String)> {
+    let group = args.first()?.as_str();
+    let has_subcommand = matches!(
+        group,
+        "project"
+            | "task"
+            | "plan"
+            | "knowledge"
+            | "decision"
+            | "context"
+            | "agent"
+            | "sync"
+            | "domain"
+            | "novel"
+            | "comic"
+            | "game"
+            | "general"
+            | "development"
+    );
+    let sub = if has_subcommand {
+        args.iter().skip(1).find(|a| !a.starts_with("--"))?.as_str()
+    } else {
+        "list"
+    };
+    let third = args
+        .iter()
+        .skip(2)
+        .find(|a| !a.starts_with("--"))
+        .map(String::as_str);
+    let (action, kind) = match (group, sub, third) {
+        ("project", "create", _) => ("project.create", "project"),
+        ("project", "update", _) => ("project.update", "project"),
+        ("task", "create", _) => ("task.create", "task"),
+        ("task", "update", _) => ("task.update", "task"),
+        ("task", "complete", _) => ("task.complete", "task"),
+        ("task", "link", _) => ("task.link", "task_link"),
+        ("task", "unlink", _) => ("task.unlink", "task_link"),
+        ("knowledge", "create", _) => ("knowledge.create", "knowledge"),
+        ("knowledge", "update", _) => ("knowledge.update", "knowledge"),
+        ("decision", "create", _) => ("decision.create", "decision"),
+        ("agent", "handoff", Some("accept")) => ("handoff.accept", "handoff"),
+        ("agent", "handoff", Some("reject")) => ("handoff.reject", "handoff"),
+        ("agent", "handoff", Some("complete")) => ("handoff.complete", "handoff"),
+        ("agent", "handoff", _) => ("handoff.create", "handoff"),
+        ("agent", "report", _) => ("report.create", "report"),
+        ("sync", "init", _) => ("sync.init", "sync"),
+        ("sync", "export", _) => ("sync.export", "sync"),
+        ("sync", "scan", _) => ("sync.scan", "sync"),
+        ("sync", "resolve", _) => ("sync.resolve", "sync"),
+        ("novel", "chapter", Some("update-content")) => {
+            ("novel.chapter.content.update", "novel.chapter")
+        }
+        ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
+        ("novel", "volume", Some("save")) => ("novel.volume.save", "novel.volume"),
+        ("novel", "chapter", Some("save")) => ("novel.chapter.save", "novel.chapter"),
+        ("novel", "worldview", Some("save")) => ("novel.worldview.save", "novel.worldview"),
+        ("comic", "media", Some("update")) => ("comic.media.update", "comic.media_version"),
+        ("comic", "media", Some("adopt")) => ("comic.media.adopt", "comic.media_version"),
+        ("game", "build", Some("create")) => ("game.build.create", "game.build"),
+        ("game", "test", Some("create")) => ("game.test.create", "game.test"),
+        ("game", "handoff", Some("get")) => ("game.handoff.get", "game.handoff"),
+        ("game", "delivery", Some("create")) => ("game.delivery.create", "game.delivery"),
+        ("game", "asset", Some("save")) => ("game.asset.save", "game.asset"),
+        ("game", "facts", Some("confirm")) => ("game.facts.confirm", "game.facts"),
+        ("general", "milestone", Some("save")) => ("general.milestone.save", "general.milestone"),
+        ("general", "material", Some("save")) => ("general.material.save", "general.material"),
+        ("development", "task-link", Some("create")) => {
+            ("development.task_link.create", "development.task_link")
+        }
+        ("development", "item", Some("save")) => ("development.item.save", "development.item"),
+        _ => return None,
+    };
+    // 失败也要能落到具体资源上：领域写入的 ID 来自显式 flag，
+    // 其他非创建类命令的位置参数才是目标 ID（不能把动作名当资源 ID）。
+    let target = if action == "novel.chapter.content.update" {
+        flag_value(args, "--chapter-id").unwrap_or_default()
+    } else if action.starts_with("comic.media.") {
+        flag_value(args, "--media-id").unwrap_or_default()
+    } else if matches!(
+        action,
+        "general.milestone.save"
+            | "general.material.save"
+            | "game.asset.save"
+            | "game.facts.confirm"
+            | "development.item.save"
+            | "novel.character.save"
+            | "novel.worldview.save"
+            | "novel.volume.save"
+            | "novel.chapter.save"
+    ) {
+        flag_value(args, "--payload")
+            .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())
+            .and_then(|value| value["id"].as_str().map(str::to_string))
+            .unwrap_or_default()
+    } else {
+        let id_index = if group == "agent" { 3 } else { 2 };
+        if action.ends_with(".create")
+            || matches!(
+                (group, sub),
+                ("sync", "init") | ("sync", "export") | ("sync", "scan")
+            )
+        {
+            String::new()
+        } else {
+            args.get(id_index)
+                .filter(|a| !a.starts_with("--"))
+                .cloned()
+                .unwrap_or_default()
+        }
+    };
+    Some((action, kind, target))
+}

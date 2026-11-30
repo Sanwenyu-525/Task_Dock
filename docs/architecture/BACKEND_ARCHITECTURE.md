@@ -23,6 +23,8 @@
 
 **裁剪原则**：简单 CRUD（单个表、无跨实体规则）允许 Command → Repository 直连，不强制经过 Application/Domain 全套。只有涉及事务编排、跨实体规则、状态机的用例才引入 Application。
 
+2026-11-30 小说 CLI 增量保留既有业务核心与公开命令路径，按职责拆出卷持久化、CLI 分发、写操作分类与操作清单；权限/版本/幂等仍由统一 Agent Access 层编排。当前模块路径与事务所有权见[Agent 领域接入架构](../agent-workspace/architecture.md#专业领域接入-phase-1novel--comic2026-11-23)，入口能力与验收进度由小说专题维护。
+
 ## 2. lib.rs 上帝文件拆分（P0）
 
 现状：2859 行，57 mod 声明，run() 约 1600 行，17 处 manage，764 条命令注册，托盘/窗口/事件/退出握手/CLI/单测混杂。

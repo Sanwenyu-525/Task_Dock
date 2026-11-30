@@ -25,19 +25,20 @@ use crate::commands::project_workspace::{
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::mcp::permissions::Capability;
 
 use super::policy::{
     hide_missing_resource, page_window, read_snapshot, resolve_authorized_project,
     resource_owner_scope,
 };
-use super::registry::{DomainKind, DomainOperationDef, Interface, OperationAccess};
+use super::registry::DomainKind;
 use super::revision::{bump_revision_from, read_revision_snapshot};
 
 const MAX_CHAPTER_BYTES: usize = 256 * 1024;
 
 mod objects;
 pub use objects::{save_character, save_worldview, SaveCharacterInput, SaveWorldviewInput};
+mod structure;
+pub use structure::{get_volume, list_volumes, save_volume, save_chapter, SaveVolumeInput, SaveChapterInput};
 
 pub fn get_character(db: &Db, principal: &Principal, project_ref: &str, id: &str) -> AppResult<serde_json::Value> {
     read_snapshot(db, |conn| {
@@ -53,115 +54,8 @@ pub fn get_worldview(db: &Db, principal: &Principal, project_ref: &str, id: &str
     })
 }
 
-/// 小说领域已开放给 Agent 的操作（Phase 1 第一批）。
-pub const OPERATIONS: &[DomainOperationDef] = &[
-    DomainOperationDef {
-        id: "novel.character.save", domain: DomainKind::Novel, access: OperationAccess::Write,
-        resource_kind: "novel.character", permission: Capability::ProjectsWrite,
-        interfaces: &[Interface::Cli], revision_required: true, request_id_required: true,
-        max_payload_bytes: Some(256 * 1024),
-    },
-    DomainOperationDef {
-        id: "novel.worldview.save", domain: DomainKind::Novel, access: OperationAccess::Write,
-        resource_kind: "novel.worldview", permission: Capability::ProjectsWrite,
-        interfaces: &[Interface::Cli], revision_required: true, request_id_required: true,
-        max_payload_bytes: Some(256 * 1024),
-    },
-    DomainOperationDef {
-        id: "novel.character.get", domain: DomainKind::Novel, access: OperationAccess::Read,
-        resource_kind: "novel.character", permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli], revision_required: false, request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.worldview.get", domain: DomainKind::Novel, access: OperationAccess::Read,
-        resource_kind: "novel.worldview", permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli], revision_required: false, request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.chapter.list",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.chapter",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.chapter.get",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.chapter",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.chapter.content.read",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.chapter",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.chapter.content.update",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Write,
-        resource_kind: "novel.chapter",
-        permission: Capability::ProjectsWrite,
-        interfaces: &[
-            Interface::Cli,
-            Interface::Mcp,
-            Interface::Rest,
-            Interface::File,
-        ],
-        revision_required: true,
-        request_id_required: true,
-        max_payload_bytes: Some(MAX_CHAPTER_BYTES),
-    },
-    DomainOperationDef {
-        id: "novel.character.list",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.character",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.worldview.list",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.worldview",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-    DomainOperationDef {
-        id: "novel.ref.list",
-        domain: DomainKind::Novel,
-        access: OperationAccess::Read,
-        resource_kind: "novel.chapter",
-        permission: Capability::ProjectsRead,
-        interfaces: &[Interface::Cli, Interface::Mcp, Interface::Rest],
-        revision_required: false,
-        request_id_required: false,
-        max_payload_bytes: None,
-    },
-];
+mod operations;
+pub use operations::OPERATIONS;
 
 /// Agent 章节摘要：在原 IPC 摘要上增加 `revision`，不修改 Tauri IPC 契约。
 #[derive(Clone, Debug, Serialize, serde::Deserialize)]

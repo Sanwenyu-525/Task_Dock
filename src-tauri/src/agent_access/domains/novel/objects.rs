@@ -42,7 +42,7 @@ pub struct SaveWorldviewInput {
     pub expected_revision: Option<i64>,
 }
 
-fn check_revision(
+pub(super) fn check_revision(
     conn: &Connection,
     kind: &str,
     id: Option<&str>,

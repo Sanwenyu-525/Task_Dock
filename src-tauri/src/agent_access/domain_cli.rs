@@ -18,6 +18,10 @@ use super::cli::take_flag;
 use super::domains::{comic, development, game, general, manifest, novel, registry};
 use super::Principal;
 
+#[path = "domain_cli_novel.rs"]
+mod novel_cli;
+use novel_cli::execute_novel;
+
 fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
     serde_json::to_value(value).map_err(|err| AppError::Validation(format!("结果序列化失败：{err}")))
 }
@@ -25,7 +29,7 @@ fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
 fn usage(detail: &str) -> AppError {
     AppError::Validation(format!(
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
-         | taskdock novel <chapter|character|worldview|ref> <action> --project-id ID \
+         | taskdock novel <volume|chapter|character|worldview|ref> <action> --project-id ID \
          | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
          | taskdock game <facts|asset|build|test|handoff|delivery> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
@@ -43,7 +47,7 @@ mod tests {
         let message = usage("测试").to_string();
         for (group, subs) in [
             ("domain", "manifest|ops"),
-            ("novel", "chapter|character|worldview|ref"),
+            ("novel", "volume|chapter|character|worldview|ref"),
             ("comic", "episode|shot|media|character|scene|prompt|skill|generation"),
             ("game", "facts|asset|build|test|handoff|delivery"),
             ("general", "milestone|material|stats"),
@@ -317,109 +321,6 @@ fn execute_domain(
         }
         _ => Err(usage("domain 仅支持 manifest / ops")),
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn execute_novel(
-    db: &Db,
-    principal: &Principal,
-    sub: &str,
-    args: &mut Vec<String>,
-    request_id: &str,
-    limit: Option<i64>,
-    offset: Option<i64>,
-    guard: &dyn WriteGuard,
-) -> AppResult<(Value, Option<Page>)> {
-    let action = take_action(args);
-    let project = required_project(args)?;
-    let mut page = None;
-    let value = match (sub, action.as_str()) {
-        ("chapter", "list") => {
-            let (items, p) = novel::list_chapters(db, principal, &project, limit, offset)?;
-            page = Some(p);
-            to_value(items)?
-        }
-        ("chapter", "get") => {
-            let id = required(args, "--chapter-id")?;
-            to_value(novel::get_chapter(db, principal, &project, &id)?)?
-        }
-        ("chapter", "content") => {
-            let id = required(args, "--chapter-id")?;
-            to_value(novel::read_chapter_content(db, principal, &project, &id)?)?
-        }
-        ("chapter", "update-content") => {
-            let id = required(args, "--chapter-id")?;
-            let content = content_from_args(args)?;
-            let expected = optional_i64(args, "--expected-revision")?;
-            let (summary, revision) = novel::update_chapter_content_with_request(
-                db,
-                principal,
-                &project,
-                &id,
-                content,
-                expected,
-                request_id,
-                guard,
-            )?;
-            json!({ "summary": summary, "revision": revision })
-        }
-        ("character", "list") => {
-            let (items, p) = novel::list_characters(
-                db,
-                principal,
-                &project,
-                take_flag(args, "--query").as_deref(),
-                limit,
-                offset,
-            )?;
-            page = Some(p);
-            to_value(items)?
-        }
-        ("character", "get") => {
-            let id = required(args, "--character-id")?;
-            to_value(novel::get_character(db, principal, &project, &id)?)?
-        }
-        ("character", "save") => {
-            let input = parse_payload::<novel::SaveCharacterInput>(args, "novel.character.save")?;
-            novel::save_character(db, principal, &project, input, request_id, guard)?
-        }
-        ("worldview", "save") => {
-            let input = parse_payload::<novel::SaveWorldviewInput>(args, "novel.worldview.save")?;
-            novel::save_worldview(db, principal, &project, input, request_id, guard)?
-        }
-        ("worldview", "get") => {
-            let id = required(args, "--worldview-id")?;
-            to_value(novel::get_worldview(db, principal, &project, &id)?)?
-        }
-        ("worldview", "list") => {
-            let (items, p) = novel::list_worldview(
-                db,
-                principal,
-                &project,
-                take_flag(args, "--kind").as_deref(),
-                take_flag(args, "--query").as_deref(),
-                limit,
-                offset,
-            )?;
-            page = Some(p);
-            to_value(items)?
-        }
-        ("ref", "list") => {
-            let (items, p) = novel::list_refs(
-                db,
-                principal,
-                &project,
-                take_flag(args, "--entity-type").as_deref(),
-                take_flag(args, "--entity-id").as_deref(),
-                limit,
-                offset,
-            )?;
-            page = Some(p);
-            to_value(items)?
-        }
-        _ => return Err(usage("不支持的小说领域命令")),
-    };
-    Ok((value, page))
 }
 
 #[allow(clippy::too_many_arguments)]

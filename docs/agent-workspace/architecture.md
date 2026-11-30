@@ -251,13 +251,20 @@ Agent 侧所有「项目」引用统一解析到 `workspace_projects.id`：
 
 ### 12.1 Domain Application Service 职责
 
-`src-tauri/src/agent_access/domains/{novel,comic}.rs` 是领域应用服务，负责：
+`src-tauri/src/agent_access/domains/{novel,comic}.rs` 及其职责子模块是领域应用服务，负责：
 
 1. 编排权限、项目类型/状态、资源归属（调用 `domains::policy`，不复制权限判定）；
 2. 调用既有业务写核心（`novel_chapter_save_content_in_conn` /
    `comic_media_save_in_conn` / `comic_media_adopt_in_conn`），不复制 SQL；
 3. 在**调用方传入的 Connection** 上读取 revision、推进 revision、登记操作；
 4. 组装 Agent 专用 DTO（最小化字段、相对路径、revision/updatedAt）。
+
+小说模块在 2026-11-30 按职责拆分：`novel/operations.rs` 只放静态能力定义，
+`novel/objects.rs` / `novel/structure.rs` 编排人物/设定、卷/章元数据用例；
+`domain_cli_novel.rs` 解析小说 CLI，`cli_write.rs` 只分类写操作与资源指针。
+卷持久化复用 `commands/project_workspace/novel_volumes.rs`，原命令函数路径通过父模块重导出保持兼容。
+这是对已有模块的内部划分，不引入第二套权限、版本、事务或运行时反射分发；
+具体入口覆盖与验证见[小说接入规范](../novel-workspace/10-Agent与外部接口接入规范.md#6-完整-cli-接通任务2026-11-29-启动进行中)。
 
 领域层按入口复用业务事务：
 

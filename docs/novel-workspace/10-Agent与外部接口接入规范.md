@@ -134,12 +134,12 @@
 | `novel_entity_ref_reorder` | 待接通 |
 | `novel_overview_stats` | 待接通 |
 | `novel_project_goal_save` | 待接通 |
-| `novel_volume_list` | 待接通 |
-| `novel_volume_save` | 待接通 |
+| `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
+| `novel_volume_save` | 新增 `volume save --payload JSON`；注册 Agent、完整回归与真实进程通过，原生联动待验 |
 | `novel_volume_delete` | 待接通 |
 | `novel_chapter_list` | 已有入口：`chapter list`（本轮未复验） |
 | `novel_chapter_get` | 已有入口：`chapter get / content`（本轮未复验） |
-| `novel_chapter_save` | 待接通 |
+| `novel_chapter_save` | 新增 `chapter save --payload JSON`；创建/改名/移动/排序，不改正文；完整回归与真实进程通过，原生联动待验 |
 | `novel_chapter_save_content` | 已有入口：`chapter update-content`（本轮未复验） |
 | `novel_chapter_delete` | 待接通 |
 
@@ -154,6 +154,23 @@
 - 注册 Agent 复用公共幂等封装、权限与 Operation 守卫；本机未注册身份沿用公共框架的本地事务语义，不能宣称支持跨进程幂等重放。
 - 自动化：小说 Rust 回归 118 项通过；注册 Agent CLI 分发专项 2 项通过，覆盖创建/局部更新、重复请求、请求内容冲突、过期版本、归档禁写与 Operation 资源归属；真实 CLI 二进制构建及独立进程专项 1 项通过：注册令牌、创建/回读/更新、跨进程重放、冲突退出码 5、跨项目及撤权后退出码 6。
 - 桌面人物/世界观面板复用 `useAgentOperationsStore` 的已提交记录合并刷新，不新增轮询；编辑或隐藏期间停订阅，恢复补读。人物仅回填干净草稿；世界观从最新详情建立编辑基线。组件与订阅回归 69 项通过，尚未替代原生桌面验收。
-- 全项目类型检查尚未通过：本轮最终执行输出为文件列表模块 4 处错误（`MAX_TRAIL_GHOST` 未使用、3 处 `type-trail` 类型不匹配），均在其他任务正在修改的文件；本次小说相关文件未报类型错误。不能据此宣称全项目门禁通过。
+- 类型检查：人物/设定批次当时被文件列表模块错误阻断；卷章增量时在当前共享代码上重跑 `npm run typecheck` 已通过。历史失败不再代表当前状态。
 - 证据日志：`tmp/acceptance/novel-cli-completion/` 下 `novel-rust-tests-20261130.log`、`novel-object-cli-tests-20261130.log`、`real-cli-process-tests-20261130.log`、`object-ui-tests-20261130.log`（本地临时证据，不提交数据库或令牌）。
 - 尚未验收：原生桌面已打开面板的数据刷新、全部其他矩阵行。不能把这些写入入口标为完整链路通过。
+
+### 卷/章节元数据增量（2026-11-30，原生联动待验）
+
+- 新增 CLI-only 操作：`novel.volume.list/get/save`、`novel.chapter.save`，注册总计 15 项；删除与影响确认仍未接通。
+- `volume get --volume-id ID` 和列表返回 revision。创建使用 title，更新携带 id/expectedRevision；未传字段保留，sortOrder 沿用原有非负校验。
+- `chapter save` 创建/更新元数据，返回摘要与 revision，不读取或覆盖正文。`volumeId` 未传保留原卷，显式 null 移出卷，字符串移动到指定同项目卷；标题和顺序可局部更新。
+- UI 与 CLI 共用事务内保存核心，UI 更新卷/章节时推进共享版本；章节元数据保存的回读也移入同一事务，业务与回读失败一同回滚。Breaking Change: No（新增 CLI 入口，Tauri IPC 签名和数据库结构不变）。
+- 正文面板复用统一提交订阅刷新卷章树和干净正文；请求期间开始编辑则丢弃外部回读，保留草稿。刷新桥修正为普通 UI 编辑结束不再无条件重载；暂停期间只有操作记录变化才保守补读一次（包括相关提交可能已被挤出最近窗口的情况），可见期间仍按项目/资源类型过滤并去重。
+- 当前小说 Rust 完整回归 124 项通过、1 项真实进程专项默认忽略（必须另行显式执行）；包括新建/局部更新/移出卷、版本冲突、跨项目卷拒绝、归档禁写及事务收尾失败后业务/版本/Operation 回滚。前端六文件 122 项、全项目 TypeScript 检查和文档严格检查通过；拆分后全部 CLI 测试组 22 项通过、用法测试 1 项通过；重建 CLI 后显式运行独立进程专项 1 项通过，覆盖人物/设定/卷/章的创建、更新、回读、跨进程重放、冲突退出码与项目权限负例。暂存区强制规模检查无新增债务、无旧大文件净增长；原生联动仍未验收。
+
+#### 本批模块边界调整
+
+为避免继续扩张既有大文件，卷查询/保存事务核心移至 `commands/project_workspace/novel_volumes.rs`，父模块保留原函数路径；小说 CLI 分发移至 `agent_access/domain_cli_novel.rs`，写操作分类移至 `agent_access/cli_write.rs`，小说注册清单移至 `domains/novel/operations.rs`。正文诊断独立到 `workbench/manuscriptDiagnostics.ts`，外部刷新测试独立成文件，编辑状态仍由正文组件唯一持有。
+
+这些调整不改变公开 IPC/CLI 路径，不新增框架或依赖。相对本批起点，CLI、领域分发、小说领域父模块、项目命令父模块、正文组件均净减少行数；新增独立模块均低于 400 行。历史大文件仍需后续按职责拆分，本次没有将报告模式退出码 0 视为全仓规模治理通过。
+
+本批证据位于 `tmp/acceptance/novel-cli-completion/structure-*-20261130.log`：`all-cli-tests`、`novel-regression`、`cli-usage-tests`、`cli-build`、`real-cli-tests`、`ui-tests`、`typecheck`、`docs-check`、`size-staged`；均为本地临时证据，不提交用户数据。

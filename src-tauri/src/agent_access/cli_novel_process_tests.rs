@@ -42,8 +42,14 @@ fn registered_objects_through_real_cli_processes() {
         );
         serde_json::from_slice(&output.stdout).expect("stdout 必须是单个 JSON 信封")
     };
-    for resource in ["character", "worldview"] {
-        let mut input = json!({"name":"进程创建"});
+    for resource in ["character", "worldview", "volume", "chapter"] {
+        let field = if matches!(resource, "volume" | "chapter") {
+            "title"
+        } else {
+            "name"
+        };
+        let mut input = json!({});
+        input[field] = json!("进程创建");
         if resource == "worldview" {
             input["kind"] = json!("location");
         }
@@ -79,20 +85,15 @@ fn registered_objects_through_real_cli_processes() {
                 id.into(),
             ]
         };
-        assert_eq!(
-            invoke(read_args("cli-novel"), 0)["data"]["name"],
-            "进程创建"
-        );
-        let patch = json!({"id":id,"name":"进程更新","expectedRevision":revision});
+        assert_eq!(invoke(read_args("cli-novel"), 0)["data"][field], "进程创建");
+        let mut patch = json!({"id":id,"expectedRevision":revision});
+        patch[field] = json!("进程更新");
         assert_eq!(
             invoke(save_args(patch.clone(), "update"), 0)["data"]["revision"],
             revision + 1
         );
         invoke(save_args(patch, "stale"), 5);
-        assert_eq!(
-            invoke(read_args("cli-novel"), 0)["data"]["name"],
-            "进程更新"
-        );
+        assert_eq!(invoke(read_args("cli-novel"), 0)["data"][field], "进程更新");
         invoke(read_args("other-novel"), 6);
     }
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();

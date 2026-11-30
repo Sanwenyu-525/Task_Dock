@@ -57,3 +57,30 @@ it("编辑和隐藏时暂停，恢复只补读一次，卸载取消尚未触发�
   act(() => vi.advanceTimersByTime(250));
   expect(refresh).toHaveBeenCalledTimes(2);
 });
+
+it("普通编辑结束没有外部提交时不刷新，暂停不能丢掉已排队提交", () => {
+  const refresh = vi.fn();
+  const hook = renderHook(({ blocked }) => useProjectOperationRefresh("p1", KINDS, refresh, blocked),
+    { initialProps: { blocked: false } });
+  hook.rerender({ blocked: true });
+  hook.rerender({ blocked: false });
+  expect(refresh).not.toHaveBeenCalled();
+  publish(operation("queued"));
+  hook.rerender({ blocked: true });
+  act(() => vi.advanceTimersByTime(250));
+  expect(refresh).not.toHaveBeenCalled();
+  hook.rerender({ blocked: false });
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it("暂停期间历史窗口全被替换时补读，避免相关提交已被挤出窗口", () => {
+  const refresh = vi.fn();
+  publish(operation("before-pause"));
+  const hook = renderHook(({ blocked }) => useProjectOperationRefresh("p1", KINDS, refresh, blocked),
+    { initialProps: { blocked: false } });
+  hook.rerender({ blocked: true });
+  publish(operation("target-evicted-later"));
+  publish(...Array.from({ length: 20 }, (_, i) => operation(`other-${i}`, { projectId: "p2" })));
+  hook.rerender({ blocked: false });
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
