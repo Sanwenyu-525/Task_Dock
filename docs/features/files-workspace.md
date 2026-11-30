@@ -56,12 +56,18 @@
 
 | 维度 | 数量 |
 |---|---|
-| Feature 总数 | **51** |
+| Feature 总数 | **52** |
 | P0 / P1 / P2 | **23 / 19 / 10** |
-| 已有实现（TESTING + PARTIAL） | **40** |
-| 待开发（PLANNED） | **12** |
+| 已有实现（TESTING + PARTIAL） | **41** |
+| 待开发（PLANNED） | **11** |
 | PASS（本轮） | **0** |
 | BLOCKED / DEPRECATED | **0 / 0** |
+
+校验：24 TESTING + 17 PARTIAL + 11 PLANNED = 52；23 + 19 + 10 = 52。
+
+> 2026-11-30 修正：上一轮总览写 51 / 22 P0 / 23 TESTING / 12 PLANNED，源自 2026-11-29
+> 新增 `FW-FILE-005` 后未同步总数。现按逐项标题真实统计统一为 52 / 23-19-10 / 24-17-11；
+> 未新增任何 Feature ID。
 
 按状态：
 
@@ -1284,6 +1290,9 @@ P2：9
 | 2026-11-29 | 操作结果提示统一到**全局 toast**（修正上条的页内浮层方案；全局已有 `src/components/Toast.tsx` + `.toast`/`.toast-stack` 样式 + `useUiStore.showToast`，底部居中胶囊、4s/8s 自动消失、悬停/聚焦暂停、可关闭）：①`OperationQueueBar` 在任务终态经 `onNotice` → `showToast` 播报一次（`fw.queue.toastDone` / `fw.queue.toastCancelled`，同一 id 用 ref 去重，单次变更最多 3 条防刷屏），不再自建结果条；②面板只保留「进行中」与「失败/跳过/部分完成」条目（含重试入口），全部成功时直接不渲染；③删除 `.fw-op-queue` 的 5s 自动收起 / 悬停暂停逻辑（全局 toast 已具备）。文件域 83 文件 / 969 用例 + 语言包一致性 2 用例通过；Dev 视检：进行中面板「复制 0/3…」（body 511）、完成后面板消失 + 全局 `.toast` 底部居中「复制完成：3/3」（距底 18px、水平居中）、4.6s 后自动消失、body 仍 511 |
 | 2026-11-29 | 悬停删除按钮去掉白色圆底（用户反馈）：`.fw-row .fw-entry-delete` 默认 `background`/`border-color` 透明，图标直接压在行悬停背景上；`.fw-entry-delete:hover` 的红图标 + 红描边保持不变（不新增底色）。卡片视图（`.fw-cell`）仍保留浅底，避免在缩略图上不可辨。文件域 83 文件 / 969 用例通过；Dev 视检：行悬停时按钮 `background/border-color` 均为 `rgba(0,0,0,0)`、图标 `rgb(71,85,105)`；悬停按钮时 `color`/`border-color` 转 `rgb(185,28,28)`、背景仍透明 |
 | 2026-11-30 | 行尾留白线改为「与删除按钮右缘共线 + 可拖拽」（用户反馈「按钮右边和竖线要对齐、拖拽逻辑反了、和前面竖线不一致」）：①表头线由 `right: var(--fw-trail-pad)`（类型列右缘）改为 `right: var(--fw-trail-ghost)`（按钮右缘），与按钮共线；②拖动这条线改的是**行尾纯空白宽度**（`trailGhost`，4-120，默认 16），不是列宽——线跟随鼠标（右拖变窄、左拖变宽），不再出现「线不动、类型列左缘在动」的反向观感；③`trailPadFor(ghost) = max(44, ghost+28)`：留白调大时预留带按「左隙 10 恒定」外扩，调小保持 44；④`trailGhost` 随 `file_workspace_layouts` 持久化（旧数据缺失→默认 16，等于默认不写键），框选命中与行尾空白命中都改用实际预留带；⑤撤回上一版的 `type-trail` 列边界（`ListBoundary` 恢复三条）。定向 84 文件 / 1019 用例通过；Dev 实测：默认 `lineX 1164 = 按钮右缘 1164`，左拖 10 → ghost 26 / pad 54 / 线 1154，右拖 20 → ghost 6 / 线 1174，双击复位 16 |
+
+| 2026-11-30 | 文件工作区整改第二轮（A–F）：A 工作篮发送区移入 tray 分支，剪贴板页签独立 `clipSelected`、计数跟随页签、新增「打开完整剪贴板」真实导航且不提供删除；B 上下文栏「需要处理」改独立 `actionsFeed(intervention, include_acked=false)`（加载/错误/空/数据四态），当前任务五态（未设置/加载/失效/正常/错误，`NOT_FOUND` 才算失效），Agent 无快照显示「—」且 `snapshotError` 保留旧快照可重试；C 常用目录接入 `pickFolder`、新增 `updateWorkspaceFolder` 复用 `file_workspace_folder_update`、统一 `ConfirmDialog`（移除不删磁盘目录）、修复移除失败文案；D 检查器搜索框宿主复合选择器（280–720 边界不变，无 `!important`）；E 快速预览样式作用域改为 `.ui-dialog.fw-preview-panel`；F 新建文件夹仅补入口唯一性/成功刷新/失败反馈测试。详见 `docs/files-workspace/experience-remediation/`；执行结果与原生证据见 testing/acceptance 本轮记录 |
+| 2026-11-30 | Feature Registry 统计口径修正：按逐项标题实测为 **52 项 / 23 P0 / 19 P1 / 10 P2 / 24 TESTING / 17 PARTIAL / 11 PLANNED**（`FW-FILE-005` 为第 52 项）；不再沿用 51 / 40 / 12 的旧总览数字，未新增 Feature ID |
 
 ## 8. R10 产品规则（2026-11-19，权威口径）
 

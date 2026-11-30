@@ -330,7 +330,7 @@
    这里按**宿主类**命中，而不是容器查询：检查器宽度是动态的（280-720，还要再被 45%
    比例与「列表至少 340px」收敛），把阈值写成 `@container ... (max-width: 520px)`
    会在边界附近时灵时不灵（R14.2 实测：上限还是 520px 时，用户窗口下就没命中）；
-   快速预览弹窗是 `.fw-preview-dialog`，不含 `.fw-preview-pane`，因此不受影响。 */
+   快速预览弹窗的面板是 `.ui-dialog.fw-preview-panel`，不含 `.fw-preview-pane`，因此不受影响。 */
 .fw-preview-pane .fw-preview-toolbar {
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
@@ -877,6 +877,16 @@ html[data-theme="light"] .fw-preview-text {
 .fw-preview-text[data-variant="panel"] .fw-preview-search {
   flex: 1 1 100%;
   max-width: none;
+}
+
+/* 检查器里的文本预览同样带 data-variant="panel"，上面这条「占满整行」只是弹窗
+   语义的历史规则；宿主 `.fw-preview-pane` 的收缩规则优先级必须更高，否则 280–720px
+   的检查器里搜索框永远独占一行，把「查找 + 字号 + 复制」挤成多行。
+   用宿主 + 组件复合选择器提高优先级，不引入 !important，也不改通用预览组件。 */
+.fw-preview-pane .fw-preview-text[data-variant="panel"] .fw-preview-search {
+  flex: 1 1 140px;
+  min-width: 96px;
+  max-width: min(420px, 55%);
 }
 
 .fw-preview-text[data-variant="panel"] .fw-preview-toolbar-group--copy {

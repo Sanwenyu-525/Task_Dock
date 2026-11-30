@@ -63,10 +63,11 @@ import {
   type PersistedTab,
 } from "../lib/filesWorkspace/persist";
 import { DEFAULT_TRAIL_GHOST, type ColWidths } from "../lib/filesWorkspace/columnWidths";
-import type { FolderRole, WorkspaceFolder } from "../lib/filesWorkspace/contracts";
+import type { FolderRole, WorkspaceFolder, WorkspaceFolderPatch } from "../lib/filesWorkspace/contracts";
 import {
   fileWorkspaceFolderAdd,
   fileWorkspaceFolderRemove,
+  fileWorkspaceFolderUpdate,
   fileWorkspaceFoldersList,
 } from "../lib/bridge";
 import { errorMessage } from "../lib/errors";
@@ -306,7 +307,7 @@ interface FilesWorkspaceState extends FilesWorkspaceData {
   trailGhost: number;
   /** 右侧预览检查器是否开启（随项目态持久化）。 */
   previewPaneOpen: boolean;
-  /** 右侧预览检查器宽度（280-520，随项目态持久化）。 */
+  /** 右侧预览检查器宽度（280-720，随项目态持久化）。 */
   previewPaneWidth: number;
   /** 布局撤销栈（会话内）。 */
   layoutHistory: LayoutSnapshot[];
@@ -343,7 +344,7 @@ export interface FilesWorkspaceActions {
   setTrailGhost: (width: number) => void;
   /** 开关右侧预览检查器（关闭只停止渲染，不改变任何文件选择）。 */
   setPreviewPaneOpen: (open: boolean) => void;
-  /** 提交预览检查器宽度（拖拽结束/键盘调整时调用；内部钳制到 280-520）。 */
+  /** 提交预览检查器宽度（拖拽结束/键盘调整时调用；内部钳制到 280-720）。 */
   setPreviewPaneWidth: (width: number) => void;
   snapshot: () => SnapshotPayload;
   persistNow: () => Promise<void>;
@@ -359,6 +360,11 @@ export interface FilesWorkspaceActions {
   ) => Promise<WorkspaceFolder | null>;
   /** 删除注册项（只删元数据，不删磁盘目录）；失败返回 false。 */
   removeWorkspaceFolder: (id: string) => Promise<boolean>;
+  /** 更新注册项名称/角色（复用既有 file_workspace_folder_update 命令）；失败返回 null。 */
+  updateWorkspaceFolder: (
+    id: string,
+    patch: WorkspaceFolderPatch,
+  ) => Promise<WorkspaceFolder | null>;
 
   openInPane: (paneId: string, path: string, mode: "newTab" | "replace") => boolean;
   openPathInActive: (path: string, mode?: "newTab" | "replace") => boolean;
@@ -924,6 +930,22 @@ const useFilesWorkspaceStore = create<FilesWorkspaceStore>((set, get) => {
       } catch (e) {
         set({ workspaceFoldersError: errorMessage(e) });
         return false;
+      }
+    },
+
+    updateWorkspaceFolder: async (id, patch) => {
+      set({ workspaceFoldersError: null });
+      try {
+        const folder = await fileWorkspaceFolderUpdate(id, patch);
+        set((s) => ({
+          workspaceFolders: s.workspaceFolders
+            .map((f) => (f.id === id ? folder : f))
+            .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)),
+        }));
+        return folder;
+      } catch (e) {
+        set({ workspaceFoldersError: errorMessage(e) });
+        return null;
       }
     },
 

@@ -520,6 +520,29 @@ describe("格式矩阵与导航", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("弹层骨架：面板类落在 .ui-dialog.fw-preview-panel，遮罩仍是全屏 ui-dialog-mask", async () => {
+    textMock.mockResolvedValue({
+      path: "D:\\a\\b.ts",
+      size: 1,
+      truncated: false,
+      encoding: "UTF-8",
+      content: "x",
+    });
+    render(<QuickPreviewDialog request={requestFor("b.ts", [code("b.ts")])} onClose={vi.fn()} />);
+    await screen.findByText("x");
+
+    // 快速预览专用样式的作用域必须是实际面板，而不是遮罩 className。
+    const panel = document.querySelector(".ui-dialog.fw-preview-panel");
+    expect(panel).toBeTruthy();
+    expect(panel?.getAttribute("role")).toBe("dialog");
+    expect(panel?.getAttribute("aria-modal")).toBe("true");
+
+    // 面板仍挂在统一遮罩里（遮罩本身由全局 .ui-dialog-mask 负责全屏与暗化）。
+    const mask = panel?.closest(".ui-dialog-mask");
+    expect(mask).toBeTruthy();
+    expect(mask?.contains(panel!)).toBe(true);
+  });
+
   it("关闭预览不改变文件选择", async () => {
     const selected = "D:\\a\\b.ts";
     act(() => {

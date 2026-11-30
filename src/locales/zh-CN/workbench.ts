@@ -98,6 +98,7 @@ export const messages = {
   "workbench.projectRoot": "工作目录",
   "workbench.openProjectSettings": "项目设置",
   "workbench.agentSnapshotError": "Agent 状态读取失败：{error}",
+  "workbench.agentSnapshotEmpty": "尚未读取到 Agent 状态（不显示 0 冒充真实计数）。",
 
   // ── 外壳启动（设置加载门）──
   "shell.booting": "正在加载设置…",
@@ -315,11 +316,16 @@ export const messages = {
   "workbench.contextCurrentTask": "当前任务详情",
   "workbench.contextNoTask":
     "尚未指定当前任务；在开发工作台或任务页设置后，这里显示它的真实状态。",
+  "workbench.contextTaskLoading": "正在读取当前任务…",
+  "workbench.contextTaskMissing": "当前任务引用已失效（任务可能已被删除）。",
+  "workbench.contextTaskError": "读取当前任务失败：{error}",
   "workbench.contextPriority": "优先级",
   "workbench.contextDue": "截止时间",
   "workbench.contextTaskStatus": "任务状态",
   "workbench.contextRecentActivity": "需要处理",
   "workbench.contextActivityEmpty": "暂无待处理事件。",
+  "workbench.contextPendingLoading": "正在读取需要处理的事项…",
+  "workbench.contextPendingError": "读取需要处理的事项失败：{error}",
   "workbench.taskStatusPending": "待处理",
   "workbench.taskStatusCompleted": "已完成",
   "workbench.taskDueOverdue": "已逾期",

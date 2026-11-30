@@ -3320,9 +3320,9 @@ html[data-theme="light"] .fw-root {
 }
 
 /* 快速预览：容器统一（头/体/脚），各类型内容区自行适配；舞台不产生页面级滚动。
-   宽度必须落在**面板**上：`className` 传的是遮罩，给遮罩写 width 会让遮罩只盖住
-   窗口左侧一条（右侧背景不变暗），大型弹窗的遮罩因此不均匀。 */
-.fw-preview-dialog .ui-dialog {
+   作用域落在**实际面板**（`.ui-dialog.fw-preview-panel`，由 Dialog 的 panelClassName
+   传入）：遮罩本身不带任何尺寸，避免「只暗掉窗口左侧一条」的不均匀遮罩。 */
+.ui-dialog.fw-preview-panel {
   width: min(1440px, calc(100vw - 48px));
   max-width: min(1440px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
@@ -3330,7 +3330,7 @@ html[data-theme="light"] .fw-root {
   flex-direction: column;
 }
 
-.fw-preview-dialog .ui-dialog-body {
+.fw-preview-panel .ui-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -3384,7 +3384,7 @@ html[data-theme="light"] .fw-root {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-preview-dialog .ui-dialog-foot {
+.fw-preview-panel .ui-dialog-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3786,7 +3786,7 @@ html[data-theme="light"] .fw-root {
 }
 
 @media (max-width: 720px) {
-  .fw-preview-dialog .ui-dialog {
+  .ui-dialog.fw-preview-panel {
     width: 96vw;
     max-width: 96vw;
     max-height: calc(100dvh - 24px);
@@ -3801,7 +3801,7 @@ html[data-theme="light"] .fw-root {
     width: 92px;
   }
 
-  .fw-preview-dialog .ui-dialog-foot {
+  .fw-preview-panel .ui-dialog-foot {
     flex-wrap: wrap;
   }
 }

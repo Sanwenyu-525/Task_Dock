@@ -136,11 +136,13 @@ describe("焦点环：面板是焦点容器，不再画第三层同心边", () =
   });
 });
 
-describe("大型弹窗：宽度落在面板上，遮罩铺满窗口", () => {
-  it(".fw-preview-dialog 的宽度规则指向 .ui-dialog，而不是遮罩本身", () => {
+describe("大型弹窗：尺寸落在实际面板上，遮罩铺满窗口", () => {
+  it("快速预览专用样式作用域是 .ui-dialog.fw-preview-panel，遮罩不带宽度", () => {
     const src = stripComments(filesCss);
-    expect(src).toContain(".fw-preview-dialog .ui-dialog {");
-    // 遮罩带 width 会让背景只暗掉窗口左侧一条
+    expect(src).toContain(".ui-dialog.fw-preview-panel {");
+    expect(src).toMatch(/\.ui-dialog\.fw-preview-panel\s*\{[^}]*width:/);
+    // 旧作用域已移除：不给遮罩写尺寸，也不再依赖「遮罩 → 面板」的后代选择器。
+    expect(src).not.toContain(".fw-preview-dialog .ui-dialog");
     expect(src).not.toMatch(/\.fw-preview-dialog\s*\{[^}]*width:/);
   });
 });

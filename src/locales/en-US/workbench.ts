@@ -98,6 +98,7 @@ export const messages = {
   "workbench.projectRoot": "Working directory",
   "workbench.openProjectSettings": "Project settings",
   "workbench.agentSnapshotError": "Failed to read Agent status: {error}",
+  "workbench.agentSnapshotEmpty": "No Agent snapshot yet (0 is not shown as a real count).",
 
   // ── Shell boot (settings gate) ──
   "shell.booting": "Loading settings…",
@@ -315,11 +316,16 @@ export const messages = {
   "workbench.contextCurrentTask": "Current task details",
   "workbench.contextNoTask":
     "No current task selected yet; set one in the dev workbench or Tasks and its live status appears here.",
+  "workbench.contextTaskLoading": "Reading the current task…",
+  "workbench.contextTaskMissing": "The current task reference is stale (it may have been deleted).",
+  "workbench.contextTaskError": "Failed to read the current task: {error}",
   "workbench.contextPriority": "Priority",
   "workbench.contextDue": "Due",
   "workbench.contextTaskStatus": "Status",
   "workbench.contextRecentActivity": "Needs attention",
   "workbench.contextActivityEmpty": "No pending events.",
+  "workbench.contextPendingLoading": "Reading pending items…",
+  "workbench.contextPendingError": "Failed to read pending items: {error}",
   "workbench.taskStatusPending": "Pending",
   "workbench.taskStatusCompleted": "Completed",
   "workbench.taskDueOverdue": "Overdue",

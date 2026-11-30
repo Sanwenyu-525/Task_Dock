@@ -11,6 +11,7 @@ import {
   Archive,
   Check,
   ChevronDown,
+  ExternalLink,
   File as FileIcon,
   Folder,
   Image as ImageIcon,
@@ -43,6 +44,7 @@ import { fsStat } from "../../lib/bridge";
 import { CREATE_TASK_ACTION_ID } from "../../lib/crossTab/modules/tasks";
 import { ADD_TO_TRAY_ACTION } from "../../lib/crossTab/modules/tray";
 import { executeAction, getAction, resolveAvailableActions } from "../../lib/crossTab/actionRegistry";
+import { openFullApp } from "../capsule/actions";
 import * as client from "../../lib/crossTab/transferClient";
 import type {
   TransferAddResult,
@@ -158,6 +160,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
   const [clipQuery, setClipQuery] = useState("");
   const [clipLoading, setClipLoading] = useState(false);
   const [clipError, setClipError] = useState("");
+  const [clipReload, setClipReload] = useState(0);
   const [limit, setLimit] = useState(80);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [addReport, setAddReport] = useState<TransferAddResult | null>(null);
@@ -229,7 +232,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [ownsInstance, tab, clipQuery]);
+  }, [ownsInstance, tab, clipQuery, clipReload]);
 
   const visible = useMemo(() => {
     const rows = items.filter((item) => item.status !== "sent" || item.pinned);
@@ -487,42 +490,52 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
   }, [selectedCount, selectedItems]);
 
   const moreItems: DropdownMenuItem[] = [];
-  if (canCreateTask) {
+  // 工作篮的“更多操作”只读工作篮自身状态：剪贴板 Tab 不得把托盘 selection 带进来。
+  if (tab === "tray") {
+    if (canCreateTask) {
+      moreItems.push({
+        key: "create-task",
+        label: t("transfer.actionCreateTask"),
+        icon: <FileIcon size={12} aria-hidden="true" />,
+        onSelect: () => void createTaskFromSelection(),
+      });
+    }
+    moreItems.push(
+      {
+        key: "clear-temporary",
+        label: t("transfer.clearTemporary"),
+        icon: <Trash2 size={12} aria-hidden="true" />,
+        onSelect: () => void clearTemporary(),
+      },
+      {
+        key: "refresh",
+        label: t("transfer.refresh"),
+        icon: <RefreshCw size={12} aria-hidden="true" />,
+        onSelect: () => void useTransferStore.getState().refresh(),
+      },
+    );
+    if (filesSelection.length > 0) {
+      moreItems.push({
+        key: "add-files-selection",
+        label: t("transfer.addFilesSelection", { count: filesSelection.length }),
+        icon: <FileIcon size={12} aria-hidden="true" />,
+        onSelect: () => void addFilesSelection(),
+      });
+    }
+    if (selectedTextItems.length > 0) {
+      moreItems.push({
+        key: "copy-selected-text",
+        label: t("transfer.copySelected", { count: selectedTextItems.length }),
+        icon: <Type size={12} aria-hidden="true" />,
+        onSelect: () => void copySelectedText(),
+      });
+    }
+  } else {
     moreItems.push({
-      key: "create-task",
-      label: t("transfer.actionCreateTask"),
-      icon: <FileIcon size={12} aria-hidden="true" />,
-      onSelect: () => void createTaskFromSelection(),
-    });
-  }
-  moreItems.push(
-    {
-      key: "clear-temporary",
-      label: t("transfer.clearTemporary"),
-      icon: <Trash2 size={12} aria-hidden="true" />,
-      onSelect: () => void clearTemporary(),
-    },
-    {
-      key: "refresh",
-      label: t("transfer.refresh"),
+      key: "refresh-clipboard",
+      label: t("transfer.refreshClipboard"),
       icon: <RefreshCw size={12} aria-hidden="true" />,
-      onSelect: () => void useTransferStore.getState().refresh(),
-    },
-  );
-  if (filesSelection.length > 0) {
-    moreItems.push({
-      key: "add-files-selection",
-      label: t("transfer.addFilesSelection", { count: filesSelection.length }),
-      icon: <FileIcon size={12} aria-hidden="true" />,
-      onSelect: () => void addFilesSelection(),
-    });
-  }
-  if (selectedTextItems.length > 0) {
-    moreItems.push({
-      key: "copy-selected-text",
-      label: t("transfer.copySelected", { count: selectedTextItems.length }),
-      icon: <Type size={12} aria-hidden="true" />,
-      onSelect: () => void copySelectedText(),
+      onSelect: () => setClipReload((n) => n + 1),
     });
   }
 
@@ -532,6 +545,16 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
     activeBatch && activeBatch.total > 0
       ? Math.min(100, Math.round((batchDone / activeBatch.total) * 100))
       : 0;
+
+  // 计数跟着当前 Tab：剪贴板 Tab 不得借用工作篮的 selection（两套选择互不影响）。
+  const headerCount =
+    tab === "tray"
+      ? selectedCount > 0
+        ? t("transfer.selected", { count: selectedCount })
+        : `${total}`
+      : clipSelected.length > 0
+        ? t("transfer.selected", { count: clipSelected.length })
+        : `${clipItems.length}`;
 
   if (!ownsInstance) return null;
 
@@ -543,7 +566,7 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
             <Archive size={15} aria-hidden="true" /> {t("transfer.title")}
           </span>
           <span className="tp-count" data-tip={t("transfer.countHint")}>
-            {selectedCount > 0 ? t("transfer.selected", { count: selectedCount }) : `${total}`}
+            {headerCount}
           </span>
         </div>
         <div className="tp-head-actions">
@@ -864,6 +887,62 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
               <ChevronDown size={13} aria-hidden="true" /> {t("transfer.loadMore")}
             </button>
           )}
+
+          {/* 发送区属于工作篮：只有工作篮 Tab 渲染，剪贴板 Tab 不出现目标目录/发送/移出。 */}
+          <footer className="tp-foot">
+            <TargetPicker
+              value={target}
+              onChange={handleTargetChange}
+              onNotify={notify}
+              onValidityChange={(valid, message) => {
+                setTargetValid(valid);
+                setTargetMessage(message);
+              }}
+            />
+            <div className="tp-foot-actions">
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  const pane = useFilesWorkspaceStore.getState().panes[useFilesWorkspaceStore.getState().activePaneId];
+                  const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path;
+                  if (!dir) {
+                    notify(t("transfer.targetMissing"), "warning");
+                    return;
+                  }
+                  handleTargetChange(dir);
+                }}
+                data-tip={t("transfer.useFilesDirHint")}
+              >
+                {t("transfer.useFilesDir")}
+              </button>
+              <button type="button" className="btn sm" onClick={() => void removeSelected()} disabled={selectedCount === 0}>
+                <Trash2 size={12} aria-hidden="true" /> {t("transfer.remove")}
+              </button>
+              <SendToMenu
+                items={selectedItems}
+                context={useTransferStore.getState().context}
+                target={sendTarget}
+                onNotify={notify}
+                onSendToFiles={() => setPreviewOpen(true)}
+                disabled={selectedCount === 0}
+                label={t("transfer.sendMenu")}
+                side="top"
+                alignment="end"
+                excludeActionIds={[ADD_TO_TRAY_ACTION]}
+              />
+              <button
+                type="button"
+                className="btn sm primary"
+                onClick={() => setPreviewOpen(true)}
+                disabled={selectedCount === 0 || !target || !targetValid || busy}
+                data-tip={!targetValid && target ? targetMessage : undefined}
+              >
+                <Send size={12} aria-hidden="true" /> {t("transfer.sendToFiles")}
+              </button>
+            </div>
+            {selectedCount === 0 && visible.length > 0 && <p className="tp-hint">{t("transfer.emptySelectionHint")}</p>}
+          </footer>
         </>
       ) : (
         <>
@@ -948,6 +1027,17 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           <div className="tp-clip-actions">
             <button
               type="button"
+              className="btn sm"
+              onClick={() => {
+                const outcome = openFullApp("clipboard");
+                // 只有被草稿/保存中硬拒绝才是真失败；pending 由编辑器确认条接管。
+                if (outcome === "blocked") notify(t("transfer.openFullClipboardFailed"), "error");
+              }}
+            >
+              <ExternalLink size={13} aria-hidden="true" /> {t("transfer.openFullClipboard")}
+            </button>
+            <button
+              type="button"
               className="btn sm primary"
               disabled={clipSelected.length === 0}
               onClick={() => void addClipboardSelected()}
@@ -957,61 +1047,6 @@ export default function TransferPanel({ variant, host = "workbench", onClose }: 
           </div>
         </>
       )}
-
-      <footer className="tp-foot">
-        <TargetPicker
-          value={target}
-          onChange={handleTargetChange}
-          onNotify={notify}
-          onValidityChange={(valid, message) => {
-            setTargetValid(valid);
-            setTargetMessage(message);
-          }}
-        />
-        <div className="tp-foot-actions">
-          <button
-            type="button"
-            className="btn sm"
-            onClick={() => {
-              const pane = useFilesWorkspaceStore.getState().panes[useFilesWorkspaceStore.getState().activePaneId];
-              const dir = pane?.tabs.find((x) => x.tabId === pane.activeTabId)?.path;
-              if (!dir) {
-                notify(t("transfer.targetMissing"), "warning");
-                return;
-              }
-              handleTargetChange(dir);
-            }}
-            data-tip={t("transfer.useFilesDirHint")}
-          >
-            {t("transfer.useFilesDir")}
-          </button>
-          <button type="button" className="btn sm" onClick={() => void removeSelected()} disabled={selectedCount === 0}>
-            <Trash2 size={12} aria-hidden="true" /> {t("transfer.remove")}
-          </button>
-          <SendToMenu
-            items={selectedItems}
-            context={useTransferStore.getState().context}
-            target={sendTarget}
-            onNotify={notify}
-            onSendToFiles={() => setPreviewOpen(true)}
-            disabled={selectedCount === 0}
-            label={t("transfer.sendMenu")}
-            side="top"
-            alignment="end"
-            excludeActionIds={[ADD_TO_TRAY_ACTION]}
-          />
-          <button
-            type="button"
-            className="btn sm primary"
-            onClick={() => setPreviewOpen(true)}
-            disabled={selectedCount === 0 || !target || !targetValid || busy}
-            data-tip={!targetValid && target ? targetMessage : undefined}
-          >
-            <Send size={12} aria-hidden="true" /> {t("transfer.sendToFiles")}
-          </button>
-        </div>
-        {selectedCount === 0 && visible.length > 0 && <p className="tp-hint">{t("transfer.emptySelectionHint")}</p>}
-      </footer>
 
       <TransferConfirmDialog
         open={previewOpen}

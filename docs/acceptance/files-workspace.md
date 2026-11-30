@@ -40,15 +40,15 @@
 
 ### 1.2 与唯一台账的对齐（2026-11-27 Phase 0）
 
-- 本矩阵现在覆盖唯一台账 `docs/features/files-workspace.md` 的全部 **51 个 Feature ID**（补齐了
-  `FW-PREVIEW-002/003/004/005` 四行）。ID 集合对齐，不等于状态对齐：台账记实现阶段
+- 本矩阵现在覆盖唯一台账 `docs/features/files-workspace.md` 的全部 **52 个 Feature ID**（本轮补入
+  `FW-FILE-005` 一行）。ID 集合对齐，不等于状态对齐：台账记实现阶段
   （`TESTING/PARTIAL/PLANNED`），本矩阵记验收结论（`NOT EXECUTED/PARTIAL/PASS` 等）。
 - 状态**以台账为准**，本矩阵只记录证据与结论；两边不一致时先改台账，再改这里。
 - 历史轮次的 `PASS` 不继承：任何 `PASS` 必须绑定当时的 commit / buildId。
 
 ---
 
-## 2. 全量验收矩阵（51 项，一个都不能漏）
+## 2. 全量验收矩阵（52 项，一个都不能漏）
 
 > 「UI/API/自动化」列描述**当前代码是否存在入口/契约/测试文件**；
 > 「原生」列描述是否已有原生证据；「当前状态」是验收结论。
@@ -76,6 +76,7 @@
 | FW-FILE-002 | 文件剪切 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-FILE-003 | 文件粘贴 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-FILE-004 | 文件剪贴板状态 | 部分（r8：剪切态视觉与清理入口缺失） | 部分 | 有（r8 通过） | 未验证 | PARTIAL（r8：payload/粘贴可用通过；剪切态视觉与清理入口缺失，R9 修复中） |
+| FW-FILE-005 | 系统文件剪贴板互通（双来源/最近写入判断/粘贴到指定文件夹） | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-RENAME-001 | 重命名/批量重命名 | 有 | 有 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-OPS-001 | 文件操作任务队列 | 有 | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
 | FW-OPS-002 | 文件操作进度 | 部分（无字节/速度/暂停） | 部分 | 有（未执行） | 未验证 | NOT EXECUTED |
@@ -146,16 +147,17 @@
 | `PASS` | **0** |
 | `FAIL` | **0** |
 | `PARTIAL` | **12** |
-| `NOT EXECUTED` | **28** |
+| `NOT EXECUTED` | **29** |
 | `NOT IMPLEMENTED` | **11** |
 | `BLOCKED` | **0** |
-| 合计 | **51** |
+| 合计 | **52** |
 
 > 12 个 `PARTIAL`：r8 的 8 项（FW-NAV-001、FW-NAV-002、FW-FILE-004、FW-INFO-001、FW-SYS-001、
 > FW-OPS-003、FW-SEARCH-001、FW-SEARCH-002，证据见 §3.2），加上 Phase 0 补齐的 4 项预览
 > （FW-PREVIEW-002 有 R14.2.2 Dev 原生证据；FW-PREVIEW-003/004/005 只有自动化用例）。
 > `PARTIAL` ≠ 通过：上述各项的 Rust 单测、正式构建与原生验收均未闭环，不得标 PASS。
-> 28 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项；r6/r7 历史结论只用于风险提示。
+> 29 个 `NOT EXECUTED` 为已实现但未在正式构建上验收的项（含本轮补入的 `FW-FILE-005`）；
+> r6/r7 历史结论只用于风险提示。
 > 11 个 `NOT IMPLEMENTED` 对应台账的 `PLANNED`。
 > （Phase 1 基线统计为 0 PARTIAL / 36 NOT EXECUTED / 11 NOT IMPLEMENTED，见 §9 变更记录。）
 
@@ -295,7 +297,7 @@ r9 修复范围（对应 §3.2 的 r8 发现）：
 
 ---
 
-## 7. 最终报告必填项（所有 51 个 ID）
+## 7. 最终报告必填项（所有 52 个 ID）
 
 1. 任务范围、构建 ID、commit、快照、`dirty`、运行环境。
 2. 逐 Feature 结论：UI / API / 测试 / 原生 / 状态；未实现写 `NOT IMPLEMENTED`。
@@ -1365,3 +1367,42 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - 原生项 ENVIRONMENT BLOCKED（同 §23.2）：CF_HDROP 真实互通与粘贴落点、真实右键空白带落点、
   面包屑真实测量宽度、暗色主题可读性未执行；已知竞态（复制瞬间序列号）与全部 jsdom 覆盖
   边界如实登记于 testing §24.4。
+
+## 24. 文件工作区整改第二轮验收记录（2026-11-30，Dev）
+
+- 范围：工作篮/剪贴板页签边界；工作台上下文栏真实状态；常用目录浏览/编辑/统一确认；
+  检查器搜索框优先级；快速预览面板作用域；新建文件夹证据补强。
+  （缺陷根因与规范见 `docs/files-workspace/experience-remediation/01`、`02`）
+- Git 现场：`main` / HEAD `29d2433` / ahead 26 / 36 项未提交修改 + 31 项未跟踪；0 冲突。
+  本轮只写本任务文件，未触碰其他 Agent 的小说工作区、导航、响应式布局改动。
+
+### 24.1 自动化（A 通道）
+
+| 项 | 结果 |
+|---|---|
+| 目标 Vitest（6 文件） | **83/83 通过**（逐文件单跑） |
+| `npm run typecheck` | exit 0 |
+| `npm run styles:guard` | exit 0 |
+| `npm run arch:guard` | exit 0（报告模式） |
+| `npm run docs:check` | exit 0（report 模式；1 个既存错误） |
+| 全量 `npm test` | 18 文件失败 / 522 通过（540）；失败均在其他任务在途文件或并发超时，详见 testing §25.3 |
+
+### 24.2 Feature 口径
+
+- 台账实际 **52 项 / 23 P0 / 19 P1 / 10 P2 / 24 TESTING / 17 PARTIAL / 11 PLANNED**；
+- 本矩阵补齐 `FW-FILE-005` 行后为 **52 行**，统计 **12 PARTIAL / 29 NOT EXECUTED / 11 NOT IMPLEMENTED**；
+- 本轮不新增 Feature ID，不把自动化通过升级为 `PASS`。
+
+### 24.3 原生（B 通道）
+
+- 状态：**已执行；PASS 12 项、PARTIAL 3 项、未验证 6 项**（明细见 `experience-remediation/04 §3`）。
+- 环境：Windows 本机会话锁屏，隔离 Dev 实例（`tmp/debug/files-remediation-2`），2400×1020、
+  125% 缩放；UIAutomation + `PrintWindow`，截图 29 张归档
+  `docs/screenshots/files-workspace-remediation-20261130/`。
+- PASS：A1、A3、C1、C2（含重启持久化）、C3、D1–D4、E2、F1、F2。
+- PARTIAL：N-E1（图片/PDF/音频/视频均渲染且 Escape 关闭，但焦点归还在锁屏下未验证，
+  由单测覆盖）；G1 明暗主题未逐页复查全部子态；G2 窄窗未覆盖工作篮/目录对话框。
+- 未验证（`ENVIRONMENT BLOCKED`）：A2/A4（锁屏会话剪贴板监听无条目）；B1 加载态、B2 feed 失败、
+  B3 任务失效、B4 snapshot=null（未做故障注入，不能伪造）。
+- 残留风险：D1/D2 搜索输入实测约 21/28 CSS px，可用性差；**不得**用 jsdom 结果替代原生，
+  也不得把 PARTIAL/未验证计入 PASS。

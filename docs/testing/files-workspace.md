@@ -1348,3 +1348,60 @@ Rust 定向：`npm run cargo -- test --lib clipboard::platform`（`parse_hdrop`/
   截图：`tmp/fw-trail-check/shots/{queue-running,queue-toast,queue-gone}.png`。
 - 未覆盖：切页（文件工作区卸载）期间的任务结果播报——当前订阅挂在面板组件上；
   若需要全局可达，应把终态订阅提升到 App 层（本次未改 `App.tsx`）。
+
+## 25. 文件工作区整改第二轮测试记录（2026-11-30）
+
+> 缺陷与根因见 `docs/files-workspace/experience-remediation/01-现状审计与目标架构.md`，
+> 交互口径见同目录 `02`，原生清单见 `04`。
+
+### 25.1 目标用例（实际执行）
+
+| 文件 | 覆盖 | 结果 |
+|---|---|---:|
+| `src/components/transfer/TransferPanel.test.tsx` | 剪贴板 Tab 不渲染工作篮 footer；计数读 `clipSelected`；加入工作篮只提交 `clipSelected`；打开完整剪贴板走 `openFullApp("clipboard")` | 8/8 通过 |
+| `src/workbench/WorkbenchContextPane.test.tsx` | `actionsFeed(intervention, include_acked=false)` 固定参数；加载/空/错误+重试；当前任务五态；snapshot=null 不显示 0；snapshotError 保留旧快照并重试；detailSlot 优先 | 12/12 通过 |
+| `src/components/files/WorkspaceFoldersDialog.test.tsx` | 打开加载；加载态；pickFolder 取消/无效；登记；编辑名称+角色走 update；更新失败保留编辑态；ConfirmDialog 取消不删；删除失败文案 | 9/9 通过 |
+| `src/components/files/FilePane.emptyDirectoryContextMenu.test.tsx` | 空态与右键各 1 个入口且同一对话框；创建成功刷新；创建失败 toast、不刷新 | 10/10 通过 |
+| `src/styles-dialog.test.ts` | `.ui-dialog.fw-preview-panel` 承载 width；旧 `.fw-preview-dialog .ui-dialog` 不存在 | 14/14 通过 |
+| `src/components/files/QuickPreviewDialog.preview.test.tsx` | 面板类落在实际 `.ui-dialog`；遮罩仍为 `.ui-dialog-mask`；原媒体生命周期用例保持 | 30/30 通过 |
+
+合计 **83 用例通过**（逐文件单跑，避免并发干扰）。
+
+### 25.2 命令与结果
+
+```powershell
+npx vitest run src/components/transfer/TransferPanel.test.tsx           # 8/8
+npx vitest run src/workbench/WorkbenchContextPane.test.tsx             # 12/12
+npx vitest run src/components/files/WorkspaceFoldersDialog.test.tsx    # 9/9
+npx vitest run src/components/files/FilePane.emptyDirectoryContextMenu.test.tsx  # 10/10
+npx vitest run src/styles-dialog.test.ts                               # 14/14
+npx vitest run src/components/files/QuickPreviewDialog.preview.test.tsx # 30/30
+npm run typecheck      # exit 0
+npm run styles:guard   # exit 0（默认 staged 模式）；另跑 --files files.css,preview.css → 未新增字面值，通过
+npm run arch:guard     # exit 0（报告模式，仅既存告警）
+npm run docs:check     # exit 0（report 模式；1 个既存 storybook 脚本错误）
+```
+
+### 25.3 全量与域内回归（如实记录）
+
+- `npm test`（全量，540 文件）：**18 文件失败 / 522 通过**，98 errors，924s。
+  失败集中在其他 Agent 在途改动（导航可见性、小说面板、收件箱、响应式布局、剪贴板面板）
+  与 jsdom 并发超时；逐项清单见 `experience-remediation/04 §2.1`。
+- 域内复跑：`FileTextPreview.test.tsx` 单独 14/14；`FileList.layout.test.tsx` 连续 3 次 29/29；
+  `src/components/files src/lib/filesWorkspace` 单独 81/83 文件通过，剩余 2 文件为上述并发超时。
+- **不得**把全量结果记为本轮通过；本轮结论只绑定目标用例与单文件复跑。
+
+### 25.4 原生验收
+
+- 状态：**已执行，部分项受锁屏环境阻塞**；逐项判定与截图见 `experience-remediation/04 §3`。
+- 环境：Windows 本机会话处于锁屏；隔离 Dev 实例（PID 139988 → 重启后 142688，数据目录
+  `tmp/debug/files-remediation-2`），2400×1020 物理窗、125% 缩放；UIAutomation + `PrintWindow` 取证。
+- 已取得 PASS：A1 工作篮 Tab、A3 完整剪贴板导航、C1 浏览/取消、C2 编辑+重启持久化、C3 移除
+  与磁盘目录保留、D1–D4 的 280/360/520/720 档 ARIA 与真实宽度、E2 窄窗、F1 两个入口+创建刷新、
+  F2 只读目录错误反馈。
+- E1 的图片/PDF/音频/视频均渲染且 Escape 关闭，但锁屏下焦点归还未验证，故整体记 PARTIAL。
+- 未验证（`ENVIRONMENT BLOCKED`）：A2 剪贴板历史勾选与 A4 加入工作篮（锁屏会话下剪贴板监听
+  显示「监听中」但写入不产生条目）；B1 加载态、B2 feed 失败、B3 任务失效、B4 snapshot=null
+  （隔离实例未做故障注入，不能伪造状态）。
+- 残留风险：D1/D2 档搜索输入实测约 21/28 CSS px，虽不重叠、无横向滚动，但基本不可输入。
+- **不得把 PARTIAL/未验证计为 PASS**；截图归档 `docs/screenshots/files-workspace-remediation-20261130/`。

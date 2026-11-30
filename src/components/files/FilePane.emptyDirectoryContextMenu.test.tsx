@@ -47,6 +47,7 @@ vi.mock("../../hooks/useLocale", () => ({
 
 import FilePane from "./FilePane";
 import { useFilesWorkspaceStore } from "../../store/useFilesWorkspaceStore";
+import { useUiStore } from "../../store/useUiStore";
 import { bindSettingsStore, __flushFilesWorkspaceWrites } from "../../lib/filesWorkspace/persist";
 import { clearFwClipboard } from "../../lib/filesWorkspace/interactions";
 
@@ -192,6 +193,53 @@ describe("C 真实空目录（0 项）内容区右键", () => {
     expect(bridgeMocks.fsCreateDir).toHaveBeenCalledWith(DIR, "新建目录");
     // 创建成功后按既有逻辑刷新目录（仍由 dirCache 拉取，不改业务入口）。
     await waitFor(() => expect(bridgeMocks.fsListDir.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it("入口不重复：空态行与右键菜单各只有一个新建文件夹，点击都进同一对话框", async () => {
+    const DIR = "D:\\r11-empty-single-entry";
+    bridgeMocks.fsListDir.mockResolvedValue({ path: DIR, truncated: false, hasMore: false, nextOffset: 0, entries: [] });
+    hydrateDir(DIR);
+    renderPane();
+
+    const emptyBody = (await screen.findByText(EMPTY_DIR_TEXT)).closest(".fw-body-empty") as HTMLElement;
+    // 空态操作行里同名按钮只能出现一次（不允许重复入口）。
+    expect(within(emptyBody).getAllByRole("button", { name: NEW_FOLDER })).toHaveLength(1);
+
+    fireEvent.contextMenu(emptyBody, { clientX: 60, clientY: 70 });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByText(NEW_FOLDER)).toHaveLength(1);
+
+    // 空态行入口打开的是同一个新建对话框（只有一层 dialog）。
+    fireEvent.click(within(emptyBody).getByRole("button", { name: NEW_FOLDER }));
+    const dialog = await screen.findByRole("dialog");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe("fw.menu.newFolderName");
+  });
+
+  it("创建目录失败：给出错误反馈，不显示成功、不刷新目录", async () => {
+    const DIR = "D:\\r11-empty-create-fail";
+    bridgeMocks.fsListDir.mockResolvedValue({ path: DIR, truncated: false, hasMore: false, nextOffset: 0, entries: [] });
+    bridgeMocks.fsCreateDir.mockRejectedValueOnce(new Error("拒绝访问"));
+    hydrateDir(DIR);
+    renderPane();
+
+    const emptyBody = (await screen.findByText(EMPTY_DIR_TEXT)).closest(".fw-body-empty") as HTMLElement;
+    const listCallsAfterRender = bridgeMocks.fsListDir.mock.calls.length;
+
+    fireEvent.click(within(emptyBody).getByRole("button", { name: NEW_FOLDER }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "失败目录" } });
+    fireEvent.click(within(dialog).getByText("common.confirm"));
+
+    await waitFor(() => expect(bridgeMocks.fsCreateDir).toHaveBeenCalledWith(DIR, "失败目录"));
+    await waitFor(() => {
+      const toast = useUiStore.getState().toast;
+      expect(toast?.message).toBe("拒绝访问");
+      expect(toast?.kind).toBe("error");
+    });
+    // 失败不得伪装成功，也不触发目录刷新。
+    expect(useUiStore.getState().toast?.message).not.toBe("fw.report.created:失败目录");
+    expect(bridgeMocks.fsListDir.mock.calls.length).toBe(listCallsAfterRender);
   });
 
   it("搜索无结果：同样走空白菜单，且不清搜索、不动已有选择", async () => {
