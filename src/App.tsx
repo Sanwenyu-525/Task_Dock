@@ -67,6 +67,7 @@ import {
   onWorkbenchStartupFailed,
   undoSnooze,
 } from "./lib/bridge";
+import { onActionsDataInvalidated } from "./lib/actionDataEvents";
 import { useCaptureStore } from "./store/useCaptureStore";
 import { useAudioNotifications } from "./lib/audioNotification";
 import { useLocale } from "./hooks/useLocale";
@@ -295,14 +296,19 @@ export default function App() {
       scheduleTaskRefresh();
       if (shouldRefreshActions()) scheduleActionsRefresh();
     }));
+    // 其他 WebView 已实际改写行动数据：本窗口的 Store 不会自动同步，
+    // 必须重新读取自己的列表/计数；事件只作失效信号，不重放写操作。
+    scope.add(onActionsDataInvalidated(() => {
+      useActionsStore.getState().markExternalChange("list");
+    }));
     scope.add(onFocusQuickAdd(() => bumpQuickAdd()));
-    // 快速捕获产生新条目：task / todo 会自动建任务，收集箱徽标与列表也要更新。
-    // payload 以后端实现为准（仅 kind + 可选 task_id，不含正文）；这里不依赖具体字段，
-    // 收到事件就按既有合并节奏刷新，避免新增第二条全量刷新路径。
-    scope.add(onQuickCaptureCreated(() => {
-      scheduleTaskRefresh();
-      // 只按可见性刷新：收集箱打开才拉列表，Lite 打开只刷切片，否则只刷计数。
-      // 仍是同一条事件与同一个 Store，不新增第二套事件/轮询机制。
+    // 快速捕获产生新条目：只有 task / todo 真正建了任务，才刷新任务列表；
+    // 普通文字/链接/想法没有任务，不能用它们触发无意义的任务全量刷新。
+    // payload 以后端实现为准（kind/id/task_id/status，不含正文）。
+    scope.add(onQuickCaptureCreated((payload) => {
+      if (payload.task_id) scheduleTaskRefresh();
+      // 收集箱仍按本 WebView 可见性刷新：完整页才拉列表，Lite 打开只刷切片，否则只刷计数。
+      // 同一条事件与同一个 Store，不新增第二套事件/轮询机制。
       const ui = useUiStore.getState();
       void useCaptureStore
         .getState()

@@ -51,6 +51,15 @@ const bridgeMock = vi.hoisted(() => {
   };
 });
 
+const actionsMock = vi.hoisted(() => ({
+  markExternalChange: vi.fn(),
+  load: vi.fn(),
+}));
+
+vi.mock("./lib/actionDataEvents", () => ({
+  onActionsDataInvalidated: bridgeMock.listener("actions-data-invalidated"),
+}));
+
 // 设置 store 最小替身：syncExternal 记录入参，供「后端事件 → store 同步」断言。
 const settingsMock = vi.hoisted(() => {
   const syncCalls: Array<Record<string, unknown>> = [];
@@ -180,15 +189,23 @@ vi.mock("./store/useAgentsStore", () => {
   return { useAgentsStore, scheduleAgentRefresh: () => undefined };
 });
 
-vi.mock("./store/useActionsStore", () => ({
-  useActionsStore: (sel: (s: { feed: null; load: () => undefined }) => unknown) =>
-    sel({ feed: null, load: () => undefined }),
-  scheduleActionsRefresh: () => undefined,
-  cancelActionsRefresh: () => undefined,
-  // App 的启动/事件路径按消费者门控调度聚合刷新；外壳测试统一返回 true，
-  // 保证既有「启动即加载」断言语义不变（门控矩阵在 useActionsStore.test 单测）。
-  shouldRefreshActions: () => true,
-}));
+vi.mock("./store/useActionsStore", () => {
+  const state = {
+    feed: null,
+    load: () => undefined,
+    markExternalChange: actionsMock.markExternalChange,
+  };
+  const useActionsStore = (sel: (s: typeof state) => unknown) => sel(state);
+  (useActionsStore as unknown as { getState: () => typeof state }).getState = () => state;
+  return {
+    useActionsStore,
+    scheduleActionsRefresh: () => undefined,
+    cancelActionsRefresh: () => undefined,
+    // App 的启动/事件路径按消费者门控调度聚合刷新；外壳测试统一返回 true，
+    // 保证既有「启动即加载」断言语义不变（门控矩阵在 useActionsStore.test 单测）。
+    shouldRefreshActions: () => true,
+  };
+});
 
 vi.mock("./store/useUiStore", () => ({
   useUiStore: (sel: (s: { bumpQuickAdd: () => undefined }) => unknown) =>
@@ -228,6 +245,7 @@ async function renderApp() {
 beforeEach(() => {
   bridgeMock.reset();
   settingsMock.reset();
+  actionsMock.markExternalChange.mockClear();
   useEdgeSnapStore.getState().reset();
 });
 
@@ -381,6 +399,14 @@ describe("App · 吸附形态事件同步", () => {
     expect(bridgeMock.handlers.has("snap-form-changed")).toBe(false);
     expect(() => bridgeMock.emit("snap-form-changed", "full")).toThrow(/没有订阅者/);
     expect(settingsMock.syncCalls).toHaveLength(0);
+  });
+});
+
+describe("App · 行动数据跨窗口失效", () => {
+  it("收到统一失效事件后刷新主窗口自己的行动 Store", async () => {
+    await renderApp();
+    act(() => bridgeMock.emit("actions-data-invalidated", { operation: "ack", changed: 1 }));
+    expect(actionsMock.markExternalChange).toHaveBeenCalledWith("list");
   });
 });
 

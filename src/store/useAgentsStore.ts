@@ -47,8 +47,33 @@ const metrics: AgentRefreshMetrics = {
 
 export const getAgentRefreshMetrics = (): AgentRefreshMetrics => ({ ...metrics });
 
+let windowHidden = false;
+
 function isHidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
+  return (
+    windowHidden ||
+    (typeof document !== "undefined" && document.visibilityState === "hidden")
+  );
+}
+
+/**
+ * 工作台原生窗口状态：WebView2 在窗口最小化/隐藏时不会触发 Page Visibility，
+ * 由窗口级订阅探测后同步到 Agent 刷新调度。恢复可见时补一次脏快照。
+ */
+export function setAgentWindowHidden(hidden: boolean): void {
+  if (windowHidden === hidden) return;
+  windowHidden = hidden;
+  if (hidden) return;
+  if (dirty) {
+    dirty = false;
+    dirtyCritical = false;
+    scheduleAgentRefresh("critical");
+  }
+}
+
+/** 测试隔离：清空窗口级隐藏标记。 */
+export function resetAgentWindowHiddenForTests(): void {
+  windowHidden = false;
 }
 
 function applySnapshot(s: AgentSnapshot) {

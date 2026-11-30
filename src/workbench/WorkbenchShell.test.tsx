@@ -26,6 +26,11 @@ const bridge = vi.hoisted(() => ({
   workbenchNavAck: vi.fn(),
   onSettingsChanged: vi.fn(),
   onWorkspaceProjectsChanged: vi.fn(),
+  // 第四轮窗口级实时订阅：只验证壳层注册/释放，事件链在 workbenchLiveSync 专项测试。
+  onAgentChanged: vi.fn(),
+  onReminderFired: vi.fn(),
+  onNotification: vi.fn(),
+  onQuickCaptureCreated: vi.fn(),
   // 外壳挂载时的一次性业务读取（不启动后台调度）。
   listTasks: vi.fn(),
   taskStats: vi.fn(),
@@ -43,6 +48,10 @@ vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
   return { ...actual, ...bridge };
 });
+
+vi.mock("../lib/actionDataEvents", () => ({
+  onActionsDataInvalidated: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 vi.mock("../components/tasks/TasksPanel", () => ({
   default: () => <div data-testid="tasks-panel" />,
@@ -114,6 +123,14 @@ beforeEach(() => {
   bridge.fetchTask.mockRejectedValue(new Error("任务不存在"));
   bridge.onSettingsChanged.mockImplementation(unlisten);
   bridge.onWorkspaceProjectsChanged.mockImplementation(unlisten);
+  bridge.onAgentChanged.mockClear();
+  bridge.onReminderFired.mockClear();
+  bridge.onNotification.mockClear();
+  bridge.onQuickCaptureCreated.mockClear();
+  bridge.onAgentChanged.mockImplementation(unlisten);
+  bridge.onReminderFired.mockImplementation(unlisten);
+  bridge.onNotification.mockImplementation(unlisten);
+  bridge.onQuickCaptureCreated.mockImplementation(unlisten);
   bridge.listTasks.mockResolvedValue([]);
   bridge.taskStats.mockResolvedValue({
     pending: 0,
@@ -177,6 +194,27 @@ describe("WorkbenchShell", () => {
     expect(screen.getByRole("combobox").textContent).toContain("未选择项目");
     // 首页通用入口可用（不需要先建项目）：快速操作宫格含「新建任务」。
     expect(screen.getByText("新建任务", { selector: ".wb-quick-tile span" })).toBeTruthy();
+  });
+
+  it("挂载先建立窗口级实时订阅，再执行一次 Agent 初始读取", async () => {
+    render(<WorkbenchShell />);
+    expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
+
+    await waitFor(() => expect(bridge.onAgentChanged).toHaveBeenCalledTimes(1));
+    expect(bridge.onReminderFired).toHaveBeenCalledTimes(1);
+    expect(bridge.onNotification).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(bridge.agentSnapshot).toHaveBeenCalled());
+    // 壳层初始读取至少发起一次；首页组件自身的独立读取不计入重复调度。
+    expect(bridge.agentSnapshot.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("卸载工作台时释放窗口级事件监听", async () => {
+    const stop = vi.fn();
+    bridge.onAgentChanged.mockImplementation(() => Promise.resolve(stop));
+    const { unmount } = render(<WorkbenchShell />);
+    await waitFor(() => expect(bridge.onAgentChanged).toHaveBeenCalledTimes(1));
+    unmount();
+    await waitFor(() => expect(stop).toHaveBeenCalled());
   });
 
   it("外部入口新建项目后自动重读项目列表（workspace-projects-changed）", async () => {
@@ -1079,5 +1117,98 @@ describe("WorkbenchShell 创建幂等（§九 参数摘要派生 requestId）", 
     await waitFor(() => expect(bridge.projectCreate).toHaveBeenCalledTimes(2));
 
     expect(requestIdOf(1)).toBe(requestIdOf(0));
+  });
+});
+
+describe("WorkbenchShell 快速捕获事件（P1-01）", () => {
+  type CreatedPayload = {
+    kind: "task" | "todo" | "text" | "link" | "idea";
+    id: string;
+    task_id: string | null;
+    status: string;
+  };
+  let handler: ((payload: CreatedPayload) => void) | undefined;
+  let unlisten: ReturnType<typeof vi.fn>;
+  const refreshTasks = vi.fn(async () => {});
+  const refreshAfterCreated = vi.fn(async () => {});
+
+  beforeEach(() => {
+    handler = undefined;
+    unlisten = vi.fn();
+    refreshTasks.mockClear();
+    refreshAfterCreated.mockClear();
+    bridge.onQuickCaptureCreated.mockImplementation((cb: (payload: CreatedPayload) => void) => {
+      handler = cb;
+      return Promise.resolve(unlisten);
+    });
+    useTasksStore.setState({ refresh: refreshTasks as never });
+    useCaptureStore.setState({ refreshAfterCreated: refreshAfterCreated as never });
+  });
+
+  async function mountShell() {
+    const view = render(<WorkbenchShell />);
+    await waitFor(() => expect(handler).toBeTruthy());
+    // 挂载期自身会做一次任务首读；等它发生后再清零，事件用例只统计事件触发的刷新。
+    await waitFor(() => expect(refreshTasks).toHaveBeenCalled());
+    refreshTasks.mockClear();
+    refreshAfterCreated.mockClear();
+    return view;
+  }
+
+  it("捕获普通文字：不刷新任务列表，只走收集箱刷新策略", async () => {
+    useUiStore.setState({ tab: "tasks", collectionSub: "inbox" });
+    await mountShell();
+    handler!({ kind: "text", id: "cap-text", task_id: null, status: "inbox" });
+
+    expect(refreshTasks).not.toHaveBeenCalled();
+    expect(refreshAfterCreated).toHaveBeenCalledWith(false);
+  });
+
+  it("捕获任务：按 payload.task_id 刷新本窗口任务 Store", async () => {
+    useUiStore.setState({ tab: "tasks", collectionSub: "inbox" });
+    await mountShell();
+    handler!({ kind: "task", id: "cap-task", task_id: "task-1", status: "inbox" });
+
+    await waitFor(() => expect(refreshTasks).toHaveBeenCalledTimes(1));
+    expect(refreshAfterCreated).toHaveBeenCalledWith(false);
+  });
+
+  it("捕获待办：同样按 task_id 刷新任务列表", async () => {
+    useUiStore.setState({ tab: "tasks", collectionSub: "inbox" });
+    await mountShell();
+    handler!({ kind: "todo", id: "cap-todo", task_id: "task-2", status: "inbox" });
+
+    await waitFor(() => expect(refreshTasks).toHaveBeenCalledTimes(1));
+  });
+
+  it("收集箱可见：refreshAfterCreated 收到 true，刷新完整列表", async () => {
+    useUiStore.setState({ tab: "inbox", collectionSub: "inbox" });
+    await mountShell();
+    handler!({ kind: "idea", id: "cap-idea", task_id: null, status: "inbox" });
+
+    expect(refreshAfterCreated).toHaveBeenCalledWith(true);
+  });
+
+  it("收集箱不可见：refreshAfterCreated 收到 false，只刷新计数/切片", async () => {
+    useUiStore.setState({ tab: "tasks", collectionSub: "inbox" });
+    await mountShell();
+    handler!({ kind: "link", id: "cap-link", task_id: null, status: "inbox" });
+
+    expect(refreshAfterCreated).toHaveBeenCalledWith(false);
+  });
+
+  it("多次事件不产生重复监听，卸载时释放唯一监听", async () => {
+    useUiStore.setState({ tab: "tasks", collectionSub: "inbox" });
+    const view = await mountShell();
+    handler!({ kind: "task", id: "a", task_id: "t-a", status: "inbox" });
+    handler!({ kind: "task", id: "b", task_id: "t-b", status: "inbox" });
+    handler!({ kind: "text", id: "c", task_id: null, status: "inbox" });
+
+    expect(bridge.onQuickCaptureCreated).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(refreshTasks).toHaveBeenCalledTimes(2));
+    expect(refreshAfterCreated).toHaveBeenCalledTimes(3);
+
+    view.unmount();
+    await waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
   });
 });

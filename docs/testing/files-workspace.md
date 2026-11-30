@@ -1462,3 +1462,84 @@ buildId `676fec`（Vite HMR 当时工作树）。
 
 原生证据与测量见 `docs/acceptance/files-workspace.md §25`、04 §5.2/§5.3；截图目录
 `docs/screenshots/files-workspace-remediation-20261130/round3/`。
+
+## 27. 第四轮：跨窗口数据一致性与最终回归（2026-11-30 起）
+
+### 27.1 根因与验证边界
+
+- Tauri 每个 WebView 是独立 JS 运行时，Zustand Store 是 WebView 内单例；
+  主窗口 Store 更新、Rust 写库都不会自动同步到工作台内存。
+- 本轮必须同时证明：① 工作台窗口级真实事件订阅；② 行动数据失效广播；③ 两个独立
+  Store 之间的跨窗口链路；④ 初始加载不重复查询。仅用
+  `useActionsStore.setState({ lastLoadedAt })` 不能作为跨窗口证据。
+- 组件/jsdom 测试只证明前端事件与状态契约；真实双 WebView 刷新、原生 ack/unack、
+  隐藏/恢复必须另记原生证据。
+
+### 27.2 定向测试清单
+
+| 范围 | 命令/文件 | 结果 |
+|---|---|---|
+| 工作台实时事件 | `src/workbench/workbenchLiveSync.test.ts` | **PASS 7/7** |
+| 上下文事件集成 | `src/workbench/WorkbenchContextPane.events.test.tsx` | **PASS 4/4** |
+| 跨窗口双 Store | `src/store/crossWindowActions.test.ts` | **PASS 2/2** |
+| 上下文基础契约 | `src/workbench/WorkbenchContextPane.test.tsx` | **PASS 21/21**（含初始查询次数） |
+| 工作台外壳 | `src/workbench/WorkbenchShell.test.tsx` / `dragSort` / `selectGuard` | Shell **41/41**、dragSort **47/47**；selectGuard 8 例超时来自他人新增正文模块/面包屑，非本轮代码 |
+| 行动 Store | `src/store/useActionsStore.test.ts` | **PASS 22/22** |
+| Agent Store | `src/store/useAgentsStore.test.ts` | **PASS 8/8** |
+| 第三轮回归 | `TransferPanel / WorkspaceFoldersDialog / FileTextPreview / FileTextPreview.layout / QuickPreviewDialog.preview / previewKind` | **PASS 138/138**（6 文件） |
+| 事件契约 | `src/lib/actionDataEvents.test.ts` | **PASS 2/2** |
+| App 失效订阅 | `src/App.test.tsx` | **PASS 16/16** |
+
+核心 9 文件合并执行：`npx vitest run --maxWorkers=1 ...` → **123/123 passed，exit 0，103.4s**，
+日志 `tmp/acceptance/files-workspace/round4-cross-window-20261130/logs/round4-core-tests.log`。
+组件/第三轮 6 文件：**138/138 passed，exit 0，56.9s**。
+
+### 27.3 门禁命令
+
+依次执行并记录命令、退出码、耗时、日志：
+
+1. `npm run typecheck`
+2. `npm run styles:guard`
+3. `npm run arch:guard`
+4. `npm run docs:check`
+5. 目标 Vitest（第四轮新增 + 第三轮目标）
+6. 文件域 Vitest
+7. 全量 Vitest
+
+历史已知项：文件域 `FilePane.visual.test.tsx` 对他人在途 `Popover.tsx` 的源码断言失败，
+由该文件 Owner 协调，不得覆盖；全量若超时须定位根因，不得改超时、删断言或拆开伪造通过。
+
+### 27.4 原生证据要求
+
+Windows 解锁会话下逐项记录主窗口→工作台 Agent/行动/Reminder/Notification、
+ack/unack 消失与恢复、隐藏/恢复、请求次数、剪贴板真实加入、Escape/Tab/焦点归还、
+明暗主题；每项只能 `PASS / FAIL / BLOCKED`。P1 未通过前文件工作区整体不得判 PASS。
+
+### 27.5 门禁与回归结果（2026-12-01）
+
+| 命令 | 退出码 | 耗时 | 结果 / 日志 |
+|---|---:|---:|---|
+| `npm run typecheck` | 0 | 155.1s（首跑；最终复跑 40s） | 无输出；`round4-final-typecheck.log`、`round4-final-typecheck-2.log` |
+| `npm run styles:guard` | 0 | 1.1s | 3 个样式文件：未新增字面值，通过 |
+| `npm run arch:guard` | 0 | 4.8s | 报告模式，仅既存 warning |
+| `npm run docs:check` | 0 | 2s | report 模式；2 个既存 `docs/component-library/13-...` evidence 断链，非本轮文件 |
+| 定向核心 9 文件 | 0 | 103.4s | **123/123 passed** |
+| 组件/第三轮 6 文件 | 0 | 56.9s | **138/138 passed** |
+| `WorkbenchShell.dragSort` | 0 | 52s | **47/47 passed** |
+| 文件域 `src/components/files src/lib/filesWorkspace src/store/useFilesWorkspaceStore.test.ts --maxWorkers=2` | 1 | 298.1s | **84/85 文件、1049/1050 passed**；唯一失败 `FilePane.visual.test.tsx` 对他人未提交 `Popover.tsx` 源码契约，归该文件 Owner |
+| 全量 `npx vitest run --maxWorkers=2` | 1 | 1876s（31m16s） | **553 文件 / 7658 用例：537 文件通过、16 文件失败；41 failed / 7617 passed**；日志 `round4-full-suite.log`。已收敛但未通过，不用于 PASS。 |
+| 全量失败文件隔离复跑（15 文件，`--maxWorkers=1`） | 1 | 109.4s | **3 文件转为通过（并行负载抖动）；12 文件仍确定性失败、30 用例失败**；日志 `round4-full-fail-isolated.log` |
+
+**全量失败归类**（均不在本轮跨窗口 P1 代码内）：
+
+| 类别 | 文件 | 根因 |
+|---|---|---|
+| 共享源码/样式被其他 Agent 改动，旧断言未同步 | `FilePane.visual.test.tsx`（`Popover.tsx` portal 源码）、`styles-notifications.test.ts`（`gap` 改为 `var(--space-1-5)`） | 源码契约/样式 Token 变化，归对应 Owner |
+| 其他模块自身变更，测试过期 | `InboxLite`（`quickCaptureList` 新增 cursor 参数）、`PlanningCenter`（日期选择器角色变化）、`NavigationVisibility*`（排序/可见入口模型变化）、`FullView.navigationContract`、`HelpCenterPanel`、`help/health` | 非本轮文件；未改断言、未删除用例 |
+| 环境/脚本文件损坏 | `test/powershellScripts.test.ts`：`scripts/win32-window-probe.ps1` 中文注释损坏、缺 UTF-8 BOM | 其他任务在途脚本；未代修 |
+| 动态加载/并行负载 | `WorkbenchShell.selectGuard`（8 例） | 真实 `WorkspacePanel` 在本机 jsdom 加载 >5s；他人新增面包屑 `findByText("第一卷")` 多匹配；非本轮 P1 代码 |
+| 隔离后通过（全量负载抖动） | `mediaLifecycle` 等 3 文件 | 未改测试超时，不作为全量 PASS 依据 |
+
+`selectGuard` 8 例超时已单独诊断：真实 `WorkspacePanel` 动态加载在本机 jsdom 下
+超过 5s，且他人新增面包屑造成 `findByText("第一卷")` 多匹配；不是本轮跨窗口代码
+回归，未修改其超时或断言来制造通过。

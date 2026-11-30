@@ -59,7 +59,18 @@ interface ActionsState {
   error: string | null;
   filter: ActionFilter;
   lastLoadedAt: number;
+  /**
+   * 跨窗口/事件失效版本：只在真实事件或确认成功后推进。
+   * 初始 `load()` 不推进它，避免上下文面板把首次加载当成二次刷新信号。
+   */
+  externalRevision: number;
   setFilter: (patch: Partial<ActionFilter>) => void;
+  /**
+   * 标记本窗口的行动数据已失效。
+   * `counts`=沿用事件计数去抖；`list`=立即完整刷新（跨窗口 ack/unack）；
+   * `none`=调用方自己负责后续查询（本地 ack/unack）。
+   */
+  markExternalChange: (refresh?: "none" | "counts" | "list") => void;
   load: (opts?: LoadOpts) => Promise<void>;
   loadMore: () => Promise<void>;
   /** 返回后端实际改动的条数，调用方据此给出真实反馈。 */
@@ -81,6 +92,12 @@ export const useActionsStore = create<ActionsState>((set, get) => ({
   error: null,
   filter: INITIAL_FILTER,
   lastLoadedAt: 0,
+  externalRevision: 0,
+  markExternalChange: (refresh = "counts") => {
+    set((s) => ({ externalRevision: s.externalRevision + 1 }));
+    if (refresh === "counts") scheduleActionsRefresh();
+    else if (refresh === "list") void get().load({ silent: true });
+  },
   setFilter: (patch) => {
     set((s) => ({ filter: { ...s.filter, ...patch } }));
     void get().load();
@@ -176,12 +193,18 @@ export const useActionsStore = create<ActionsState>((set, get) => ({
     // 否则旧筛选的列表会被当成新视图数据写回。切筛选本身已触发加载。
     const viewKey = actionViewKey(get().filter);
     const n = await actionsAck(ids);
+    if (n <= 0) return n;
+    // 本窗口已由后端确认成功：先推进失效版本（上下文面板据此重查），
+    // 再按原视图刷新列表。无实际修改不制造刷新。
+    get().markExternalChange("none");
     if (actionViewKey(get().filter) === viewKey) await get().load({ silent: true });
     return n;
   },
   unack: async (ids) => {
     if (!ids.length) return;
-    await actionsUnack(ids);
+    const n = await actionsUnack(ids);
+    if (n <= 0) return;
+    get().markExternalChange("none");
     await get().load({ silent: true });
   },
   openSession: (sourceId, sessionId) => actionsOpenSession(sourceId, sessionId),

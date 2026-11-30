@@ -1,0 +1,7 @@
+{
+  "revAfter": 89,
+  "revBefore": 59,
+  "before": "{\"snapshotRequests\":4,\"snapshotApplied\":4,\"coalesced\":49,\"skippedHidden\":0,\"maxConcurrent\":1,\"lastLatencyMs\":4.300000011920929,\"lastError\":null}",
+  "after": "{\"snapshotRequests\":5,\"snapshotApplied\":5,\"coalesced\":78,\"skippedHidden\":0,\"maxConcurrent\":1,\"lastLatencyMs\":4.800000011920929,\"lastError\":null}",
+  "events": 30
+}

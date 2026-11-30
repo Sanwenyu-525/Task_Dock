@@ -99,6 +99,7 @@ import { useActionsStore, attentionCount } from "../store/useActionsStore";
 import { useCaptureStore } from "../store/useCaptureStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { useAgentsStore } from "../store/useAgentsStore";
+import { installWorkbenchLiveSync } from "./workbenchLiveSync";
 import { useUiStore, type Tab, type TabSwitchResult } from "../store/useUiStore";
 import { useTransferStore } from "../store/useTransferStore";
 import TransferPanel from "../components/transfer/TransferPanel";
@@ -567,11 +568,16 @@ export default function WorkbenchShell() {
   }, [refreshInboxSoon]);
 
   // 工作台是独立 WebView：必须自己订阅同一条捕获事件，才能刷新本窗口的
-  // 收集箱列表/计数；不新增事件名，也不轮询。
+  // 收集箱列表/计数；只有 task/todo 带 task_id，才刷新本窗口任务 Store。
+  // 不新增事件名，也不轮询。
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void onQuickCaptureCreated(() => {
+    void onQuickCaptureCreated((payload) => {
+      if (payload.task_id) {
+        // 本窗口只刷新自己的 Store；失败由 Store 内部记录，不能阻塞收集箱刷新。
+        void useTasksStore.getState().refresh().catch(() => {});
+      }
       const ui = useUiStore.getState();
       void useCaptureStore
         .getState()
@@ -593,13 +599,31 @@ export default function WorkbenchShell() {
     });
   }, [loadSettings]);
 
-  // 工作台是独立 WebView，不能假定主窗口 store 已经加载过业务数据。
-  // 这里只做一次权威读取（任务与统计 / Agent 快照 / 行动中心计数）；
-  // 不注册提醒、Agent 或微件订阅，避免第二套后台调度。
+  // 工作台是独立 WebView：事件监听必须先于首次读取就绪，避免挂载窗口期丢事件；
+  // 首次读取仍只做一次，后续由窗口级事件驱动本地 Store 刷新（不轮询、不建第二套 Store）。
   useEffect(() => {
-    void useTasksStore.getState().refresh().catch(() => {});
-    void useAgentsStore.getState().load().catch(() => {});
-    void useActionsStore.getState().load().catch(() => {});
+    let disposed = false;
+    const live = installWorkbenchLiveSync({
+      onError: (channel, message) => {
+        logEvent({
+          level: "WARN",
+          module: "workbench-live-sync",
+          action: "subscribe",
+          event: "listener-failed",
+          message: `${channel}: ${message}`,
+        });
+      },
+    });
+    void live.ready.then(() => {
+      if (disposed) return;
+      void useTasksStore.getState().refresh().catch(() => {});
+      void useAgentsStore.getState().load().catch(() => {});
+      void useActionsStore.getState().load().catch(() => {});
+    });
+    return () => {
+      disposed = true;
+      live.dispose();
+    };
   }, []);
 
   // ── 布局 hydration：只在设置首次就绪时套用一次 ────────────────────────

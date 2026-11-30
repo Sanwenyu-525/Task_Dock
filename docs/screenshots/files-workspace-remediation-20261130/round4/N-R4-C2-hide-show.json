@@ -1,0 +1,10 @@
+{
+  "before": "{\"snapshotRequests\":5,\"snapshotApplied\":5,\"coalesced\":78,\"skippedHidden\":0,\"maxConcurrent\":1,\"lastLatencyMs\":4.800000011920929,\"lastError\":null}",
+  "docVisibility": "visible",
+  "badgesAfterShow": "1|1|5",
+  "duringHidden": "{\"snapshotRequests\":5,\"snapshotApplied\":5,\"coalesced\":78,\"skippedHidden\":5,\"maxConcurrent\":1,\"lastLatencyMs\":4.800000011920929,\"lastError\":null}",
+  "visibleWhileHidden": false,
+  "badgesBefore": "1|1|4",
+  "afterShow": "{\"snapshotRequests\":6,\"snapshotApplied\":6,\"coalesced\":78,\"skippedHidden\":5,\"maxConcurrent\":1,\"lastLatencyMs\":6.199999988079071,\"lastError\":null}",
+  "badgesDuringHidden": "1|1|4"
+}

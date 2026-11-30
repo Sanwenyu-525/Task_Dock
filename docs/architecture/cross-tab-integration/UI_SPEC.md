@@ -199,3 +199,58 @@
 
 代码提交 `a456948`；原生 buildId `676fec`（取证时工作树 `58dd49b`，重连后他人推进到
 `e114ad1`，未触碰本任务文件）。
+
+## 9. 第四轮：工作台 WebView 实时同步（2026-11-30 起）
+
+### 9.1 隔离事实
+
+- Tauri 每个 WebView 是独立 JS 运行时；Zustand Store 是 WebView 内单例；
+  主窗口 `App.tsx` 的 Store 更新不会传递到 `WorkbenchShell` 的内存。
+- 事件订阅、行动数据失效广播是跨窗口的唯一同步机制；查询与 Store 合并仍在各窗口内完成。
+- 不允许新增第二份 Agent/行动 Store，不允许用高频轮询掩盖事件缺失。
+
+### 9.2 事件与订阅
+
+| 事件 | 载荷 | 订阅位置 | 本窗口动作 |
+|---|---|---|---|
+| `agent-changed` | 现有 Agent 变更载荷 | `WorkbenchShell` | 校验后按 critical/normal 调 `scheduleAgentRefresh`；同时推进行动失效 |
+| `reminder-fired` | 现有载荷 | `WorkbenchShell` | 推进行动失效与本地调度 |
+| `notification` | 现有载荷 | `WorkbenchShell` | 推进行动失效与本地调度 |
+| `actions-data-invalidated` | `{ operation: "ack" \| "unack", changed: number }` | `App.tsx` + `WorkbenchShell` | 推进本地 Store 失效，刷新本窗口数据 |
+
+- `actions-data-invalidated` 只在 Rust 命令成功且 `changed > 0` 时发出；`changed=0`、
+  失败、重复无修改不发。
+- 工作台事件订阅必须在初始 `tasks/agents/actions` 读取之前就绪；监听失败写入诊断，
+  其余订阅继续；卸载、窗口关闭时统一 dispose。
+- 上下文面板仍固定查询 `{ category:"intervention", include_acked:false, limit:4 }`；
+  依赖本地 `externalRevision`，不读行动中心 `feed.items`，保留 120ms 合并、请求序号、
+  卸载保护；隐藏期间不查询，恢复后补一次。
+
+### 9.3 ack / unack 数据流
+
+1. 用户在任一窗口确认/撤销；
+2. 对应 Rust 命令成功返回 `changed`；
+3. `changed > 0` 时广播 `actions-data-invalidated`，载荷标明 `operation` 与实际条数；
+4. 各窗口收到后刷新自己的 `useActionsStore`：主窗口更新行动中心；工作台更新上下文与本地列表；
+5. 事件不重放写操作、不携带条目正文，失败不广播成功状态；
+6. 初始加载与事件失效分离，避免 `lastLoadedAt` 造成无意义二次查询。
+
+### 9.4 验收边界
+
+- 工作台事件链路需组件集成 + 两独立 Store 测试，并由 Windows 解锁会话原生验证；
+- 720px 是绝对上限，真实最大宽度由 `min(720, 45% 主体, 主体−340)` 决定；
+  真实拖动与 DOM 强制测量分开记录，不能合并为完整 PASS；
+- 本轮不修改第三轮已通过的检查器/快速预览/工作篮/常用目录 UI。
+
+### 9.5 落地与验收（2026-12-01）
+
+- 事件契约已落地：`actions-data-invalidated` 仅由 Rust `actions_ack/actions_unack`
+  成功且 `changed>0` 发出；`src/lib/actionDataEvents.ts` 校验载荷并订阅。
+- `WorkbenchShell` 先安装 `installWorkbenchLiveSync()`，ready 后再读取一次
+  `tasks/agents/actions`；监听失败写诊断，卸载释放；无第二份 Store、无轮询。
+- 两个 WebView 的 `useActionsStore.externalRevision` 独立。原生值：主 rev 2 / 工作 rev 90；
+  主窗口 ack 后主 rev 3、工作 rev 91；unack 后主 rev 4、工作 rev 92。
+- 原生 P1 PASS：Agent→快照、新增→上下文、ack→消失、unack→恢复、
+  Reminder/Notification、隐藏暂停/恢复补刷、30 事件无风暴。
+- 720px：1412 body / 876.8 窗格真实上限 394px；720 仅 DOM 布局契约。
+  剪贴板真实采集在锁屏会话 `BLOCKED`，文件工作区整体不标完整 PASS。

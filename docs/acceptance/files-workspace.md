@@ -1455,3 +1455,56 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 
 环境不支持项均写 `BLOCKED`；所有原生截图来自 Windows WebView2 隔离 debug 实例
 （buildId `676fec` + Vite HMR 当前工作树），不是静态 HTML 预览。
+
+## 26. 第四轮：跨窗口一致性最终验收（2026-11-30 起）
+
+> 审计起点 `main @ b9c878d`；开工时他人推进到 `8a725dd`。第三轮已通过项不重做。
+> 状态需在真实执行后回填，未执行不预填 PASS。
+
+### 26.1 前置结论
+
+- 根因：工作台独立 WebView 的 Zustand Store 与主窗口不共享；仅靠
+  `lastLoadedAt` 无法跨窗口；ack/unack 无跨窗口失效广播。
+- 修复目标：窗口级订阅 Agent/Reminder/Notification/行动失效事件；工作台本地刷新；
+  ack/unack 成功且实际变更后广播 `actions-data-invalidated`。
+- P1 实时刷新真正通过前，文件工作区整体结论不得为 PASS。
+
+### 26.2 原生验收矩阵（Windows 会话）
+
+| 编号 | 场景 | 实际状态 | 证据 |
+|---|---|---|---|
+| N-R4-01 | 主窗口 Agent 事件 → 工作台 Agent 快照更新 | **PASS** | `N-R4-B0-initial.png`、`N-R4-B1-ack.png`：Agent 等待 1，上下文显示“等待授权（推断）· 第四轮跨窗口验收” |
+| N-R4-02 | 主窗口新增行动事项 → 工作台上下文自动更新 | **PASS** | `N-R4-B0-initial.png`：上下文待处理条目出现，Agent 导航徽标 1 |
+| N-R4-03 | 主窗口 ack → 工作台条目消失 | **PASS** | `N-R4-B1-ack.png`：主窗口 raw IPC ack 返回 1，工作台变“暂无待处理事件” |
+| N-R4-04 | 主窗口 unack → 工作台条目恢复 | **PASS** | `N-R4-B2-unack.png`、`N-R4-C3-unack.png` |
+| N-R4-05 | Reminder/Notification → 工作台刷新 | **PASS** | `N-R4-B3-reminder-notification.png`：行动徽标 1→2→3，intervention 未混入通知 |
+| N-R4-06 | 工作台隐藏→重新显示补刷 | **PASS** | `N-R4-C2-hide-show.png/json`：隐藏 `snapshotRequests 5` 不变、`skippedHidden 0→5`、徽标 4 不变；恢复请求 5→6、徽标 4→5 |
+| N-R4-07 | 连续事件下无重复请求风暴 | **PASS** | `N-R4-C1-burst.png/json`：30 个 agent-changed，`coalesced 49→78`（+29），请求 4→5，不线性增长 |
+| N-R4-08 | 剪贴板真实选择并加入工作篮 | **BLOCKED** | `N-R4-H1-clipboard-blocked.json`：授权 `grant` 成功但锁屏会话 `observed_events=0`、`captured=0`；页面“监听中 / 还没有剪贴板记录” |
+| N-R4-09 | 快速预览 Escape / Tab / 焦点归还 | **PASS** | `N-R4-E1-quick-preview.png`、`N-R4-E1-tab-escape.json`：Escape 关闭；18 Tab 在 12 个可聚焦元素内循环不逃逸；关闭后 activeElement=BODY（打开前入口亦为 BODY，文件行 `tabIndex=-1`） |
+| N-R4-10 | 明暗主题下检查器/预览/工作篮/常用目录 | **PASS** | `N-R4-F1..F8`：浅色检查器 394px、预览、工作篮、常用目录；深色对应场景 |
+| N-R4-11 | 720px 真实拖动边界与 DOM 强制布局分开判定 | **PASS（口径）** | `N-R4-D-max.json`：body 1412、窗格 876.8、真实拖动 394px、aria max 394；`N-R4-D2-dom-720.png` 仅 DOM 强制布局契约，未合并 PASS |
+
+### 26.3 自动化与回归
+
+| 项 | 状态 |
+|---|---|
+| 第四轮新增事件/跨窗口/初始次数测试 | **PASS**：`actionDataEvents 2`、`workbenchLiveSync 7`、`WorkbenchContextPane.events 4`、`crossWindowActions 2` 等 |
+| 目标 Vitest | **PASS**：核心 9 文件 123/123，组件/第三轮 6 文件 138/138，dragSort 47/47；exit 0 |
+| `typecheck / styles:guard / arch:guard / docs:check` | `typecheck` exit 0（首跑 155.1s、最终复跑 40s）；`styles:guard` exit 0（1.1s，3 文件无新增字面值）；`arch:guard` exit 0（4.8s，仅既存 warning）；`docs:check` exit 0（2s，report 模式；2 个其他目录既存 evidence 断链） |
+| 文件域 Vitest | **1 failed / 84 passed 文件；1049/1050 tests**（298.1s）；唯一失败为 `FilePane.visual.test.tsx` 对他人未提交 `Popover.tsx` 源码契约，归 Owner |
+| 全量 Vitest | **未通过**：553 文件 / 7658 用例，537 通过、16 失败，41 failed / 7617 passed；1876s 收敛但非 PASS。失败文件隔离复跑 3 文件转绿、12 文件仍失败；均属其他模块/共享样式/脚本/动态加载问题，非本轮 P1 代码。详见 `docs/testing/files-workspace.md §27.5` |
+
+**纪律**：组件测试不能替代原生证据；每项原生只能 `PASS / FAIL / BLOCKED`；
+失败保留日志与现场，不改超时、不删断言、不伪造完整通过。
+
+### 26.4 最终结论
+
+- **P1 跨窗口实时刷新：PASS**。主窗口与工作台双 WebView、双 Store 的 Agent / 行动 /
+  Reminder / Notification / ack / unack / 隐藏恢复均已原生验证，事件只作失效信号，
+  各窗口本地查询。
+- **文件工作区整体：不标完整 PASS**。剪贴板真实采集在当前锁屏会话 `BLOCKED`；
+  文件域回归存在 1 个他人 `Popover.tsx` 契约失败；全量 Vitest 已收敛但 41 例失败，
+  失败归因于其他模块/共享样式/脚本与 selectGuard 动态加载，非本轮 P1 代码。
+- 720px：绝对上限 720；本机 1412 body / 876.8 窗格真实上限 **394px**，DOM 强制 720
+  仅布局契约，二者分开记录。

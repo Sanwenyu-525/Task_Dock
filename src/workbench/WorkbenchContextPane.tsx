@@ -100,7 +100,7 @@ export default function WorkbenchContextPane({
   const [pending, setPending] = useState<PendingState>({ status: "loading", items: [], error: null });
   const [pendingReload, setPendingReload] = useState(0);
   /** 行动中心的刷新信号：事件聚合/确认/恢复都会推进它，而不是只靠错误重试。 */
-  const lastLoadedAt = useActionsStore((s) => s.lastLoadedAt);
+  const externalRevision = useActionsStore((s) => s.externalRevision);
   const pendingRequestSeq = useRef(0);
   const pendingFirstLoad = useRef(true);
   const [jumpingId, setJumpingId] = useState<string | null>(null);
@@ -115,9 +115,10 @@ export default function WorkbenchContextPane({
   const tasksLoading = useTasksStore((s) => s.loading);
   const [taskState, setTaskState] = useState<CurrentTaskState>({ status: "loading", task: null, error: null });
 
-  // 固定 intervention + include_acked=false；首次立即查询，后续由行动事件
-  // （lastLoadedAt）或错误重试触发。短时间重复信号只保留最后一次，避免请求风暴；
-  // 每次请求有独立序号，旧响应晚到也不会覆盖新结果。
+  // 固定 intervention + include_acked=false；首次立即查询，后续由窗口级事件推进的
+  // externalRevision 或错误重试触发。初始 load() 只推进 lastLoadedAt，不触发这里。
+  // 短时间重复信号只保留最后一次，避免请求风暴；每次请求有独立序号，
+  // 旧响应晚到也不会覆盖新结果。
   useEffect(() => {
     let alive = true;
     const request = ++pendingRequestSeq.current;
@@ -140,7 +141,7 @@ export default function WorkbenchContextPane({
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [pendingReload, lastLoadedAt]);
+  }, [pendingReload, externalRevision]);
 
   // 当前任务解析：设置未就绪→加载；未配置→未设置；缓存命中→正常；
   // 列表可能被筛选截断，未命中时按 ID 权威读取，NOT_FOUND 才是「失效」。

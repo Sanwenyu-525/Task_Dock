@@ -18,10 +18,14 @@ const bridge = vi.hoisted(() => ({
   devProjectList: vi.fn(),
   workspaceSetActiveProject: vi.fn(),
   workspaceProjectSave: vi.fn(),
-  onWorkbenchNavigate: vi.fn(),
+  onWorkbenchNavigate: vi.fn(async () => () => {}),
   workbenchTakeNav: vi.fn(),
   workbenchNavAck: vi.fn(),
-  onSettingsChanged: vi.fn(),
+  onSettingsChanged: vi.fn(async () => () => {}),
+  onQuickCaptureCreated: vi.fn(async () => () => {}),
+  onAgentChanged: vi.fn(async () => () => {}),
+  onReminderFired: vi.fn(async () => () => {}),
+  onNotification: vi.fn(async () => () => {}),
   listTasks: vi.fn(),
   taskStats: vi.fn(),
   agentSnapshot: vi.fn(),
@@ -36,6 +40,10 @@ vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
   return { ...actual, ...bridge };
 });
+
+vi.mock("../lib/actionDataEvents", () => ({
+  onActionsDataInvalidated: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 vi.mock("../components/tasks/TasksPanel", () => ({
   default: () => <div data-testid="tasks-panel" />,
@@ -278,6 +286,10 @@ beforeEach(() => {
   bridge.workbenchNavAck.mockResolvedValue(undefined);
   bridge.fetchTask.mockRejectedValue(new Error("任务不存在"));
   bridge.onSettingsChanged.mockImplementation(unlisten);
+  bridge.onQuickCaptureCreated.mockImplementation(unlisten);
+  bridge.onAgentChanged.mockImplementation(unlisten);
+  bridge.onReminderFired.mockImplementation(unlisten);
+  bridge.onNotification.mockImplementation(unlisten);
   bridge.listTasks.mockResolvedValue([]);
   bridge.taskStats.mockResolvedValue({
     pending: 0,

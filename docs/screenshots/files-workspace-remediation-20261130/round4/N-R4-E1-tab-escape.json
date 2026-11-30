@@ -1,0 +1,23 @@
+{
+  "tabs": [
+    "{\"cls\":\"icon-btn sm\",\"aria\":\"关闭\",\"text\":\"\"}",
+    "{\"cls\":\"fw-preview-segment-btn is-active\",\"aria\":null,\"text\":\"阅读\"}",
+    "{\"cls\":\"fw-preview-segment-btn\",\"aria\":null,\"text\":\"源码\"}",
+    "{\"cls\":\"ui-search-input input-embedded\",\"aria\":\"在文件中查找\",\"text\":\"\"}",
+    "{\"cls\":\"fw-icon-btn fw-preview-case\",\"aria\":\"区分大小写\",\"text\":\"\"}",
+    "{\"cls\":\"fw-icon-btn\",\"aria\":\"减小字号\",\"text\":\"A-\"}",
+    "{\"cls\":\"fw-icon-btn\",\"aria\":\"增大字号\",\"text\":\"A+\"}",
+    "{\"cls\":\"btn sm\",\"aria\":\"复制内容\",\"text\":\"复制内容\"}",
+    "{\"cls\":\"fw-icon-btn\",\"aria\":\"上一个文件\",\"text\":\"\"}",
+    "{\"cls\":\"fw-icon-btn\",\"aria\":\"下一个文件\",\"text\":\"\"}",
+    "{\"cls\":\"btn\",\"aria\":null,\"text\":\"用默认程序打开\"}",
+    "{\"cls\":\"btn primary\",\"aria\":null,\"text\":\"关闭\"}",
+    "{\"cls\":\"icon-btn sm\",\"aria\":\"关闭\",\"text\":\"\"}",
+    "{\"cls\":\"fw-preview-segment-btn is-active\",\"aria\":null,\"text\":\"阅读\"}",
+    "{\"cls\":\"fw-preview-segment-btn\",\"aria\":null,\"text\":\"源码\"}",
+    "{\"cls\":\"ui-search-input input-embedded\",\"aria\":\"在文件中查找\",\"text\":\"\"}",
+    "{\"cls\":\"fw-icon-btn fw-preview-case\",\"aria\":\"区分大小写\",\"text\":\"\"}",
+    "{\"cls\":\"fw-icon-btn\",\"aria\":\"减小字号\",\"text\":\"A-\"}"
+  ],
+  "end": "{\"dialogs\":0,\"active\":{\"tag\":\"BODY\",\"cls\":\"\",\"row\":null,\"aria\":null}}"
+}

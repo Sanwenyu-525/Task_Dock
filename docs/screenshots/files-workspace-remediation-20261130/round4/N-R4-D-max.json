@@ -1,0 +1,5 @@
+{
+  "real": "{\"body\":1412,\"paneBody\":876.7999877929688,\"paneWidth\":394,\"ariaMax\":\"394\",\"ariaNow\":\"394\",\"ratioLimit\":394,\"listLimit\":536.7999877929688}",
+  "forced720": 720,
+  "note": "720px only DOM layout contract; real pointer drag max 394 at body1412/paneBody876.8"
+}

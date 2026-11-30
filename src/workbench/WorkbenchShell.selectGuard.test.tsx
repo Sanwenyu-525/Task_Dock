@@ -12,10 +12,18 @@ const bridge = vi.hoisted(() => ({
   devProjectList: vi.fn(),
   workspaceSetActiveProject: vi.fn(),
   workspaceProjectSave: vi.fn(),
-  onWorkbenchNavigate: vi.fn(),
+  onWorkbenchNavigate: vi.fn(async () => () => {}),
   workbenchTakeNav: vi.fn(),
   workbenchNavAck: vi.fn(),
-  onSettingsChanged: vi.fn(),
+  onSettingsChanged: vi.fn(async () => () => {}),
+  onWorkspaceProjectsChanged: vi.fn(async () => () => {}),
+  onQuickCaptureCreated: vi.fn(async () => () => {}),
+  onAgentChanged: vi.fn(async () => () => {}),
+  onReminderFired: vi.fn(async () => () => {}),
+  onNotification: vi.fn(async () => () => {}),
+  onActionsDataInvalidated: vi.fn(async () => () => {}),
+  onAppBeforeExit: vi.fn(async () => () => {}),
+  onAppExitBlocked: vi.fn(async () => () => {}),
   listTasks: vi.fn(),
   taskStats: vi.fn(),
   agentSnapshot: vi.fn(),
@@ -35,6 +43,10 @@ vi.mock("../lib/bridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/bridge")>();
   return { ...actual, ...bridge };
 });
+
+vi.mock("../lib/actionDataEvents", () => ({
+  onActionsDataInvalidated: vi.fn(() => Promise.resolve(() => {})),
+}));
 
 vi.mock("../components/tasks/TasksPanel", () => ({ default: () => <div data-testid="tasks-panel" /> }));
 vi.mock("../components/agents/AgentPanel", () => ({ default: () => <div /> }));
@@ -245,6 +257,7 @@ async function openWorkspace() {
   await waitFor(() => expect(bridge.novelVolumeList).toHaveBeenCalled(), { timeout: 5000 });
   await screen.findByText("第一卷", undefined, { timeout: 5000 });
   await screen.findByLabelText("第一章正文", undefined, { timeout: 5000 });
+
   // 隔离挂载期的 hydration 写入；本组只断言用户选择后的守卫结果。
   bridge.workspaceSetActiveProject.mockClear();
 }

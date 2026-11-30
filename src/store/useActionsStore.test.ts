@@ -100,6 +100,7 @@ function reset() {
     error: null,
     filter: { category: "intervention", include_acked: false, limit: 40 },
     lastLoadedAt: 0,
+    externalRevision: 0,
   });
 }
 
@@ -168,6 +169,28 @@ describe("useActionsStore 计数语义", () => {
     await useActionsStore.getState().unack(["notification:7"]);
     expect(unackMock).toHaveBeenCalledWith(["notification:7"]);
     expect(attentionCount(useActionsStore.getState().feed)).toBe(2);
+  });
+
+  it("实际成功才推进本窗口失效版本；零变更不刷新", async () => {
+    feedMock.mockResolvedValue(feedOf({ items: [itemOf("run:1")] }));
+    await useActionsStore.getState().load();
+    await useActionsStore.getState().markExternalChange("none");
+
+    ackMock.mockResolvedValueOnce(0);
+    const calls = feedMock.mock.calls.length;
+    const revision = useActionsStore.getState().externalRevision;
+    await useActionsStore.getState().ack(["run:1"]);
+    expect(useActionsStore.getState().externalRevision).toBe(revision);
+    expect(feedMock).toHaveBeenCalledTimes(calls);
+
+    ackMock.mockResolvedValueOnce(1);
+    await useActionsStore.getState().ack(["run:1"]);
+    expect(useActionsStore.getState().externalRevision).toBe(revision + 1);
+
+    unackMock.mockResolvedValueOnce(0);
+    const afterAck = useActionsStore.getState().externalRevision;
+    await useActionsStore.getState().unack(["run:1"]);
+    expect(useActionsStore.getState().externalRevision).toBe(afterAck);
   });
 
   it("切换筛选只改变当前筛选数，全局计数不变", async () => {

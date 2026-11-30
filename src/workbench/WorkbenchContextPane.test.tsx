@@ -125,7 +125,7 @@ beforeEach(() => {
   useSettingsStore.setState({ settings: settingsWith(""), loadError: null });
   useTasksStore.setState({ tasks: [], loading: false, error: null });
   useAgentsStore.setState({ snapshot: null, snapshotError: null });
-  useActionsStore.setState({ feed: null, lastLoadedAt: 0 });
+  useActionsStore.setState({ feed: null, lastLoadedAt: 0, externalRevision: 0 });
   feedMock.mockReset().mockResolvedValue(feed([]));
   openSessionMock.mockReset();
   fetchTaskMock.mockReset();
@@ -190,12 +190,44 @@ describe("需要处理：实时刷新与请求保护", () => {
     render(<WorkbenchContextPane {...props} />);
     expect(await screen.findByText("暂无待处理事件。")).toBeTruthy();
 
-    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    act(() => useActionsStore.setState((s) => ({ externalRevision: s.externalRevision + 1 })));
     expect(await screen.findByText("新产生的待处理")).toBeTruthy();
     expect(feedMock).toHaveBeenCalledTimes(2);
     for (const call of feedMock.mock.calls) {
       expect(call[0]).toEqual({ category: "intervention", include_acked: false, limit: 4 });
     }
+  });
+
+  it("初始加载推进 lastLoadedAt 不触发二次查询，只有 externalRevision 才触发", async () => {
+    feedMock.mockResolvedValue(feed([actionItem("intervention:1", "初始待处理")]));
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("初始待处理")).toBeTruthy();
+    expect(feedMock).toHaveBeenCalledTimes(1);
+
+    // 初始 Store.load 完成只推进 lastLoadedAt：不得被当成事件再查一次固定列表。
+    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    });
+    expect(feedMock).toHaveBeenCalledTimes(1);
+
+    // 真正的窗口级失效版本才触发固定查询。
+    act(() => useActionsStore.setState((s) => ({ externalRevision: s.externalRevision + 1 })));
+    await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("撤销确认后条目恢复", async () => {
+    feedMock
+      .mockResolvedValueOnce(feed([]))
+      .mockResolvedValueOnce(feed([actionItem("intervention:1", "撤销后恢复的条目")]));
+
+    render(<WorkbenchContextPane {...props} />);
+    expect(await screen.findByText("暂无待处理事件。")).toBeTruthy();
+
+    act(() => useActionsStore.setState((s) => ({ externalRevision: s.externalRevision + 1 })));
+    expect(await screen.findByText("撤销后恢复的条目")).toBeTruthy();
+    expect(screen.queryByText("暂无待处理事件。")).toBeNull();
   });
 
   it("事项确认后旧条目消失", async () => {
@@ -206,7 +238,7 @@ describe("需要处理：实时刷新与请求保护", () => {
     render(<WorkbenchContextPane {...props} />);
     expect(await screen.findByText("已确认前的条目")).toBeTruthy();
 
-    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    act(() => useActionsStore.setState((s) => ({ externalRevision: s.externalRevision + 1 })));
     await waitFor(() => expect(screen.queryByText("已确认前的条目")).toBeNull());
     expect(screen.getByText("暂无待处理事件。")).toBeTruthy();
   });
@@ -222,10 +254,10 @@ describe("需要处理：实时刷新与请求保护", () => {
     expect(await screen.findByText("上下文待处理")).toBeTruthy();
 
     act(() =>
-      useActionsStore.setState({
+      useActionsStore.setState((s) => ({
         feed: feed([actionItem("notification:1", "通知分类条目")]),
-        lastLoadedAt: Date.now(),
-      }),
+        externalRevision: s.externalRevision + 1,
+      })),
     );
     await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(2));
     expect(screen.getByText("上下文待处理")).toBeTruthy();
@@ -247,7 +279,7 @@ describe("需要处理：实时刷新与请求保护", () => {
     render(<WorkbenchContextPane {...props} />);
     await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(1));
 
-    act(() => useActionsStore.setState({ lastLoadedAt: Date.now() }));
+    act(() => useActionsStore.setState((s) => ({ externalRevision: s.externalRevision + 1 })));
     await waitFor(() => expect(feedMock).toHaveBeenCalledTimes(2));
 
     await act(async () => resolveNew(feed([actionItem("intervention:new", "新结果")])));
