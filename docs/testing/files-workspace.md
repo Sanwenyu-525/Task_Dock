@@ -1432,14 +1432,17 @@ npm run docs:check     # exit 0（report 模式；1 个既存 storybook 脚本�
 ### 26.3 执行结果
 
 环境：Windows 本机；仓库 `D:\Develop\task_dock`；审计基线 `main @ da6d98e`，原生取证时工作树
-`58dd49b`、重连后他人推进到 `e114ad1`（未触碰本任务文件）；原生隔离实例 buildId `676fec`
-（Vite HMR 当时工作树）。
+`58dd49b`、重连后他人推进到 `e114ad1`（未触碰本任务文件）；代码提交 `a456948`；原生隔离实例
+buildId `676fec`（Vite HMR 当时工作树）。
 
 | 命令 | 范围 | 结果 |
 |---|---|---|
 | `npx vitest run src/components/files/preview/FileTextPreview.layout.test.tsx src/components/files/preview/FileTextPreview.test.tsx src/components/files/QuickPreviewDialog.preview.test.tsx src/components/files/preview/previewKind.test.ts src/components/transfer/TransferPanel.test.tsx src/components/files/WorkspaceFoldersDialog.test.tsx src/workbench/WorkbenchContextPane.test.tsx --maxWorkers=2` | 目标 7 文件 | **157/157 passed，exit 0**；日志 `round3-targeted-after-css.log`（Transfer 新增抽屉契约后单独复跑 10/10，日志 `round3-transfer-after-drawer.log`） |
 | `npx vitest run src/components/files/preview/FileTextPreview.test.tsx src/components/files/FileList.layout.test.tsx --maxWorkers=2` | 历史失败两文件 | **43/43 passed，exit 0**；日志 `round3-file-domain-pair.log` |
 | `npx vitest run src/components/files --maxWorkers=2` | 文件域全量 54 文件 | **651/652 passed，1 failed，exit 1**；日志 `round3-file-domain-all.log` |
+| `npm run typecheck` | 全仓库 TS | **exit 0**（2026-11-30 21:05）；日志 `round3-typecheck-final.log` |
+| `npm run styles:guard` | 10 个样式改动文件 | **exit 0**，“未新增字面值”；日志 `round3-styles-guard-staged.log` |
+| `npm run docs:check` | 518 篇 Markdown / 1463 链接 | 报告模式 **exit 0**；2 个 error 属其他 Agent 的 `docs/ai-capability-center`，本轮文档 0 新增断链；日志 `round3-docs-check.log` |
 
 历史失败根因核实：
 

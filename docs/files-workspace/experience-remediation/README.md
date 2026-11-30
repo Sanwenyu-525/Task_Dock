@@ -84,8 +84,11 @@
 
 - **基线**：审计起点 `main @ da6d98e`；原生取证时工作树由其他 Agent 推进到 `58dd49b`，
   断线重连后又推进到 `e114ad1`（未触碰本任务文件），本轮全程未 reset/clean/覆盖他人改动。
-  原生证据来自隔离 debug 实例 buildId `676fec`（Vite HMR 应用当时工作树）；最终提交哈希在
-  交付说明中记录。
+  原生证据来自隔离 debug 实例 buildId `676fec`（Vite HMR 应用当时工作树）。
+- **代码提交**：`a456948`（`fix(files-workspace): 完成第三轮定向整改与验收回填`，28 文件，
+  +1163/-132）；本文档绑定提交紧随其后。
+- **静态检查**：`npm run typecheck`、`npm run styles:guard`（10 个样式文件）均 exit 0；
+  `npm run docs:check` 报告模式 exit 0，2 个错误属其他 Agent 的 AI 能力中心文档，与本轮无关。
 - **自动化 PASS**：目标 7 文件 **157/157**（含上下文 19、Transfer 10、WorkspaceFolders 12、
   FileTextPreview 14+3、QuickPreview 31、previewKind 68），exit 0。
 - **文件域**：历史 `FileTextPreview.test.tsx` + `FileList.layout.test.tsx` 联合 **43/43**
