@@ -12,10 +12,12 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
 use super::context::{
-    self, ContextBundle, ContextConfig, ContextInput, ContextProfile,
+    self, AssemblyPreview, ContextBundle, ContextConfig, ContextDeleteReport, ContextInput,
+    ContextProfile, PickerOptions, TaskBinding,
 };
 use super::external_mcp::{
-    self, ExternalMcpServer, McpCallPage, McpCallReport, McpConnectionReport, McpServerInput,
+    self, ExternalMcpServer, McpCallOutcome, McpCallPage, McpConnectionReport, McpServerInput,
+    McpSubject,
 };
 use super::knowledge::{
     self, DeleteDocReport, DeleteKbReport, DocumentPage, ImportReport, KnowledgeBacklink,
@@ -23,9 +25,10 @@ use super::knowledge::{
     KnowledgeDocumentDetail, KnowledgeLink, KnowledgeSearchPage, KnowledgeStats, RebuildReport,
 };
 use super::recipes::{
-    self, Recipe, RecipeInput, RecipeRun, RecipeRunPage, RecipeSummary,
+    self, Recipe, RecipeApprovalInput, RecipeInput, RecipeRun, RecipeRunPage, RecipeRunPlan,
+    RecipeSummary,
 };
-use super::skills::{self, SkillDetail, SkillScanReport, SkillSummary};
+use super::skills::{self, SkillDetail, SkillSummary};
 
 fn data_dir(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     app.path()
@@ -313,17 +316,8 @@ pub fn capability_knowledge_backlinks(
 
 // ── Skill ─────────────────────────────────────────────────────────
 
-#[tauri::command]
-pub async fn capability_skill_scan(
-    app: tauri::AppHandle,
-    db: State<'_, Arc<Db>>,
-    extra_roots: Option<Vec<String>>,
-) -> AppResult<SkillScanReport> {
-    let db = db.inner().clone();
-    let dir = data_dir(&app)?;
-    let roots = extra_roots.unwrap_or_default();
-    blocking(move || skills::scan_impl(&db, &dir, &roots)).await
-}
+// v118 的 Skill 扫描命令（`capability_skill_scan`）在 `skill_commands` 模块内，
+// 由 `lib.rs` 直接注册；本文件保留其余 Skill 命令壳。
 
 #[tauri::command]
 pub fn capability_skill_list(
@@ -479,11 +473,18 @@ pub async fn capability_mcp_server_call(
     id: String,
     tool_name: String,
     args_json: String,
-    confirmed: bool,
-) -> AppResult<McpCallReport> {
+    authorization_id: Option<String>,
+) -> AppResult<McpCallOutcome> {
     let db = db.inner().clone();
     blocking(move || {
-        external_mcp::call_tool_impl(&db, &id, &tool_name, &args_json, confirmed)
+        external_mcp::call_tool_with_policy(
+            &db,
+            &id,
+            &tool_name,
+            &args_json,
+            McpSubject::Direct,
+            authorization_id.as_deref(),
+        )
     })
     .await
 }
@@ -527,8 +528,45 @@ pub fn capability_context_save(
 }
 
 #[tauri::command]
-pub fn capability_context_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<bool> {
+pub fn capability_context_delete(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<ContextDeleteReport> {
     context::delete_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn capability_context_set_default(
+    db: State<'_, Arc<Db>>,
+    id: String,
+) -> AppResult<ContextProfile> {
+    context::set_default_impl(&db, &id)
+}
+
+#[tauri::command]
+pub fn capability_context_task_binding_get(
+    db: State<'_, Arc<Db>>,
+    task_id: String,
+) -> AppResult<Option<TaskBinding>> {
+    context::task_binding_get_impl(&db, &task_id)
+}
+
+#[tauri::command]
+pub fn capability_context_task_binding_set(
+    db: State<'_, Arc<Db>>,
+    task_id: String,
+    profile_id: String,
+    project_id: Option<String>,
+) -> AppResult<TaskBinding> {
+    context::task_binding_set_impl(&db, &task_id, &profile_id, project_id.as_deref())
+}
+
+#[tauri::command]
+pub fn capability_picker_options(
+    db: State<'_, Arc<Db>>,
+    project_id: Option<String>,
+) -> AppResult<PickerOptions> {
+    context::picker_options_impl(&db, project_id.as_deref())
 }
 
 #[tauri::command]
@@ -563,6 +601,23 @@ pub fn capability_context_assemble(
         project_id.as_deref(),
         // UI 预览没有 Agent 身份：agent 级 Skill 不进入预览。
         None,
+        query.as_deref(),
+        max_chars,
+    )
+}
+
+#[tauri::command]
+pub fn capability_context_preview(
+    db: State<'_, Arc<Db>>,
+    id: Option<String>,
+    project_id: Option<String>,
+    query: Option<String>,
+    max_chars: Option<usize>,
+) -> AppResult<AssemblyPreview> {
+    context::preview_impl(
+        &db,
+        id.as_deref(),
+        project_id.as_deref(),
         query.as_deref(),
         max_chars,
     )
@@ -613,13 +668,31 @@ pub fn capability_recipe_import(db: State<'_, Arc<Db>>, json: String) -> AppResu
 }
 
 #[tauri::command]
+pub fn capability_recipe_prepare_run(
+    db: State<'_, Arc<Db>>,
+    id: String,
+    project_id: Option<String>,
+) -> AppResult<RecipeRunPlan> {
+    recipes::prepare_run_impl(&db, &id, project_id.as_deref())
+}
+
+#[tauri::command]
 pub async fn capability_recipe_run(
     db: State<'_, Arc<Db>>,
     id: String,
-    confirmed: bool,
+    project_id: Option<String>,
+    approvals: Vec<RecipeApprovalInput>,
 ) -> AppResult<RecipeRun> {
     let db = db.inner().clone();
-    blocking(move || recipes::run_impl(&db, &id, confirmed)).await
+    blocking(move || recipes::run_impl(&db, &id, project_id.as_deref(), approvals)).await
+}
+
+#[tauri::command]
+pub fn capability_recipe_cancel(
+    db: State<'_, Arc<Db>>,
+    run_id: String,
+) -> AppResult<RecipeRun> {
+    recipes::cancel_impl(&db, &run_id)
 }
 
 #[tauri::command]

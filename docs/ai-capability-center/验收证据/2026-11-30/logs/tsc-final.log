@@ -1,0 +1,13 @@
+src/components/inbox/CaptureInboxPanel.tsx(70,9): error TS6133: 'statusLabels' is declared but its value is never read.
+src/components/inbox/CaptureInboxPanel.tsx(390,23): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(490,41): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(591,61): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(597,52): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(669,24): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(710,28): error TS2304: Cannot find name 'KIND_LABELS'.
+src/components/inbox/CaptureInboxPanel.tsx(717,30): error TS2304: Cannot find name 'STATUS_LABELS'.
+src/components/inbox/CaptureInboxPanel.tsx(733,42): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(774,49): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(845,34): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(857,37): error TS2552: Cannot find name 'KIND_LABELS'. Did you mean 'kindLabels'?
+src/components/inbox/CaptureInboxPanel.tsx(858,37): error TS2552: Cannot find name 'STATUS_LABELS'. Did you mean 'statusLabels'?

@@ -1149,7 +1149,25 @@ fn read_capture(conn: &Connection, capture_id: &str) -> AppResult<(String, Strin
     .ok_or_else(|| AppError::NotFound(format!("收集箱条目不存在: {capture_id}")))
 }
 
+/// 受管 KB id 词法校验：只允许作为安全目录名，拒绝 `..`、路径分隔符、控制字符与绝对路径。
+fn validate_kb_id_lexical(kb_id: &str) -> AppResult<()> {
+    if kb_id.is_empty() || kb_id.chars().count() > 64 {
+        return Err(AppError::Validation("知识库 ID 非法".into()));
+    }
+    if kb_id.chars().any(|c| c.is_control())
+        || kb_id.contains("..")
+        || kb_id.contains('/')
+        || kb_id.contains('\\')
+    {
+        return Err(AppError::Validation("知识库 ID 含非法路径字符".into()));
+    }
+    Ok(())
+}
+
 /// 导入单个文件。返回 (report, imported document id)。
+///
+/// 落盘顺序（P0-04）：先校验知识库身份/作用域 → 源路径安全检查 → 读文件 →
+/// 建目录 → 临时文件落盘 → 校验 → 提交；任何失败都补偿删除本次新建的目录与临时文件。
 pub fn import_file_impl(
     db: &Db,
     data_dir: &Path,
@@ -1159,7 +1177,19 @@ pub fn import_file_impl(
     title: Option<&str>,
 ) -> AppResult<(ImportReport, Option<String>)> {
     let mode = normalize_mode(mode)?;
+
+    // 1) 先校验知识库身份：非法/不存在的 KB 在创建任何目录或副本之前直接失败。
+    validate_kb_id_lexical(kb_id)?;
+    db.with_read(|conn| ensure_kb(conn, kb_id))?;
+
+    // 2) 源路径安全检查：拒绝设备路径、相对路径、`..` 穿越与根外符号链接。
     let path = crate::file_workspace::validate_abs_path(raw_path)?;
+    if path.is_symlink() {
+        return Err(AppError::Validation(
+            "不支持导入符号链接指向的文件".into(),
+        ));
+    }
+
     let mut report = ImportReport::new();
     let display = path.to_string_lossy().to_string();
 
@@ -1184,14 +1214,38 @@ pub fn import_file_impl(
     if mode == "imported" {
         let root = knowledge_root(data_dir);
         let dir = root.join(kb_id);
+        // 防御性词法包含校验：拼出的受管目录必须仍在受管根内。
+        if !dir.starts_with(&root) {
+            return Err(AppError::Validation("知识库受管目录越界".into()));
+        }
         std::fs::create_dir_all(&dir).map_err(|e| {
             AppError::Validation(format!("创建知识库目录失败: {}（{e}）", dir.display()))
         })?;
         let name = managed_file_name(&path);
         let target = dir.join(&name);
-        std::fs::copy(&path, &target).map_err(|e| {
-            AppError::Validation(format!("复制文件到知识库失败: {}（{e}）", target.display()))
-        })?;
+        // 先写临时文件，校验大小一致后再提交为正式受管副本。
+        let staging = dir.join(format!(".tmp-{name}"));
+        let copy_result = (|| -> AppResult<()> {
+            std::fs::copy(&path, &staging).map_err(|e| {
+                AppError::Validation(format!("复制文件到知识库失败: {}（{e}）", staging.display()))
+            })?;
+            let staged_meta = std::fs::metadata(&staging)
+                .map_err(|e| AppError::Validation(format!("校验临时副本失败: {e}")))?;
+            let source_meta = std::fs::metadata(&path)
+                .map_err(|e| AppError::Validation(format!("读取源文件失败: {e}")))?;
+            if staged_meta.len() != source_meta.len() {
+                return Err(AppError::Validation("临时副本校验不一致，已回滚".into()));
+            }
+            std::fs::rename(&staging, &target).map_err(|e| {
+                AppError::Validation(format!("提交受管副本失败: {e}"))
+            })?;
+            Ok(())
+        })();
+        if let Err(e) = copy_result {
+            let _ = std::fs::remove_file(&staging);
+            cleanup_managed_dir(data_dir, kb_id, None);
+            return Err(e);
+        }
         managed_rel = Some(format!("{kb_id}/{name}"));
     }
 
@@ -1245,13 +1299,13 @@ pub fn import_file_impl(
         }
         Ok((_, true)) => {
             report.push(&display, "duplicate", "库内已存在相同内容");
-            // 重复时删除刚复制的副本，避免孤儿文件。
-            cleanup_managed(data_dir, managed_rel.as_deref());
+            // 重复时删除刚复制的副本与空目录，避免孤儿文件。
+            cleanup_managed_dir(data_dir, kb_id, managed_rel.as_deref());
             Ok((report, None))
         }
         Ok(_) => Ok((report, None)),
         Err(e) => {
-            cleanup_managed(data_dir, managed_rel.as_deref());
+            cleanup_managed_dir(data_dir, kb_id, managed_rel.as_deref());
             report.push(&display, "failed", &e.to_string());
             Ok((report, None))
         }
@@ -1263,6 +1317,15 @@ fn cleanup_managed(data_dir: &Path, rel: Option<&str>) {
     if let Some(path) = safe_managed_path(&knowledge_root(data_dir), rel) {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// 失败补偿：删除本次复制的受管副本；若 KB 目录为空则一并删除（保留既有其他文档）。
+fn cleanup_managed_dir(data_dir: &Path, kb_id: &str, rel: Option<&str>) {
+    cleanup_managed(data_dir, rel);
+    let root = knowledge_root(data_dir);
+    let dir = root.join(kb_id);
+    // 仅删除空目录；目录内仍有其他受管副本时保留。
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// 递归收集受支持文本文件（有界；跳过隐藏项与符号链接）。
@@ -2322,6 +2385,68 @@ mod tests {
         let report = delete_document_impl(&db, &data, &doc_id).unwrap();
         assert!(report.deleted_copy);
         assert!(file.exists());
+        std::fs::remove_dir_all(data).ok();
+    }
+
+    #[test]
+    fn import_into_missing_kb_leaves_no_managed_dir() {
+        let db = Db::open_in_memory().unwrap();
+        let data = temp_dir("missing-kb");
+        let file = data.join("note.md");
+        std::fs::write(&file, "正文内容").unwrap();
+        let missing_id = "00000000-0000-0000-0000-000000000000";
+
+        // 导入模式：身份校验必须在创建目录/副本之前失败。
+        let result = import_file_impl(
+            &db,
+            &data,
+            missing_id,
+            file.to_str().unwrap(),
+            "imported",
+            None,
+        );
+        assert!(result.is_err(), "不存在的知识库必须在落盘前失败");
+        let managed_dir = knowledge_root(&data).join(missing_id);
+        assert!(!managed_dir.exists(), "不得创建受管目录");
+        let root = knowledge_root(&data);
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            assert_eq!(entries.count(), 0, "受管根下不得残留文件");
+        }
+
+        // 引用模式同样先校验身份，不落盘。
+        let reference = import_file_impl(
+            &db,
+            &data,
+            missing_id,
+            file.to_str().unwrap(),
+            "reference",
+            None,
+        );
+        assert!(reference.is_err());
+        std::fs::remove_dir_all(data).ok();
+    }
+
+    #[test]
+    fn import_traversal_kb_id_rejected_without_fs_write() {
+        let db = Db::open_in_memory().unwrap();
+        let data = temp_dir("traversal-kb");
+        let file = data.join("note.md");
+        std::fs::write(&file, "正文").unwrap();
+
+        let result = import_file_impl(
+            &db,
+            &data,
+            "../../evil",
+            file.to_str().unwrap(),
+            "imported",
+            None,
+        );
+        assert!(result.is_err(), "路径穿越的 KB ID 必须拒绝");
+        assert!(!data.join("evil").exists(), "不得在数据目录外创建条目");
+        let root = knowledge_root(&data);
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            assert_eq!(entries.count(), 0, "受管根下不得残留");
+        }
         std::fs::remove_dir_all(data).ok();
     }
 

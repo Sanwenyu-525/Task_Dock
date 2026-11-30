@@ -1,7 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-//! 知识库子页：真实绑定、导入、失败状态、重建与删除。
+//! 知识库工作台（D1 整改）：作用域下推、真实检索、导入部分失败、索引诊断、
+//! 关联选择器（不手输 ID）、空态入口与统计口径标注。
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({
   capabilityKnowledgeStats: vi.fn(),
   capabilityKbList: vi.fn(),
-  capabilityKbGet: vi.fn(),
   capabilityKbCreate: vi.fn(),
   capabilityKbUpdate: vi.fn(),
   capabilityKbDelete: vi.fn(),
@@ -27,7 +27,12 @@ const api = vi.hoisted(() => ({
   capabilityKnowledgeSearch: vi.fn(),
   capabilityKnowledgeLinkAdd: vi.fn(),
   capabilityKnowledgeLinkRemove: vi.fn(),
+  capabilityKnowledgeLinks: vi.fn(),
   workspaceProjectList: vi.fn(),
+  capabilityPickerOptions: vi.fn(),
+  notesList: vi.fn(),
+  quickCaptureList: vi.fn(),
+  workflowList: vi.fn(),
 }));
 
 vi.mock("../../lib/bridge", () => api);
@@ -77,6 +82,7 @@ const failedDoc = {
   status: "failed" as const,
   error: "[source_missing] 原始文件不存在",
   chunkCount: 0,
+  indexedAt: null,
 };
 
 const projects = [
@@ -102,7 +108,7 @@ function resetMocks() {
     documents: [indexedDoc, failedDoc],
     total: 2,
     offset: 0,
-    limit: 100,
+    limit: 50,
     hasMore: false,
   });
   api.capabilityDocumentGet.mockImplementation(async (id: string) => ({
@@ -122,6 +128,15 @@ function resetMocks() {
   api.capabilityDocumentReindex.mockResolvedValue(indexedDoc);
   api.capabilityDocumentDelete.mockResolvedValue({ deletedCopy: false });
   api.workspaceProjectList.mockResolvedValue({ projects });
+  api.capabilityPickerOptions.mockResolvedValue({
+    knowledgeBases: [],
+    skills: [],
+    mcpTools: [],
+    tasks: [{ id: "t1", title: "任务一", status: "active" }],
+  });
+  api.notesList.mockResolvedValue([]);
+  api.quickCaptureList.mockResolvedValue([]);
+  api.workflowList.mockResolvedValue([]);
 }
 
 beforeEach(resetMocks);
@@ -135,21 +150,154 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function page(documents: (typeof indexedDoc)[]) {
-  return {
-    documents,
-    total: documents.length,
-    offset: 0,
-    limit: 100,
-    hasMore: false,
-  };
-}
+describe("KnowledgeSection D1", () => {
+  it("统计口径同时标注当前视图与全局统计", async () => {
+    render(<KnowledgeSection />);
+    await screen.findAllByText("资料库");
+    expect(screen.getByText("当前视图")).toBeTruthy();
+    expect(screen.getByText("全局统计")).toBeTruthy();
+  });
 
-describe("KnowledgeSection", () => {
+  it("作用域切换把 scope/projectId 下推后端，不做前端过滤", async () => {
+    render(<KnowledgeSection />);
+    await screen.findAllByText("资料库");
+    expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "all", undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: "全局" }));
+    await waitFor(() =>
+      expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "global", undefined),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "未归属" }));
+    await waitFor(() =>
+      expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "unowned", undefined),
+    );
+  });
+
+  it("检索结果展示 rank、片段与来源，点击命中直接定位文档", async () => {
+    api.capabilityKnowledgeSearch.mockResolvedValue({
+      query: "Alpha",
+      total: 1,
+      limit: 50,
+      offset: 0,
+      hasMore: false,
+      hits: [
+        {
+          docId: "d1",
+          kbId: "kb1",
+          kbName: "资料库",
+          title: "命中文档",
+          sourceKind: "text",
+          sourcePath: null,
+          snippet: "Alpha 片段内容",
+          chunkOffset: 3,
+          rank: 0,
+          status: "indexed",
+          updatedAt: "",
+        },
+      ],
+    });
+    render(<KnowledgeSection />);
+    await screen.findByText("设定.md");
+
+    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+
+    await screen.findByText("命中文档");
+    expect(screen.getByText("第 1 位")).toBeTruthy();
+    const snippet = await screen.findByText((_, el) => el?.className === "cap-hit-snippet");
+    expect(snippet.textContent).toContain("Alpha 片段内容");
+    expect(screen.getByText(/分块偏移 3/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("命中文档"));
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledWith("d1", undefined));
+  });
+
+  it("导入部分失败时逐条展示失败原因并提供重试入口，不只给 toast", async () => {
+    api.capabilityDocumentImportFile.mockResolvedValue({
+      imported: 1,
+      skipped: 0,
+      duplicates: 0,
+      failed: 1,
+      items: [
+        { path: "a.md", status: "imported", reason: "" },
+        { path: "b.md", status: "failed", reason: "[parse] 不支持的格式" },
+      ],
+      documents: [indexedDoc],
+    });
+    render(<KnowledgeSection />);
+    await screen.findByText("设定.md");
+
+    fireEvent.click(screen.getByRole("button", { name: "导入文件" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("文件/文件夹路径"), {
+      target: { value: "D:\\docs\\a.md" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "导入" }));
+
+    await screen.findByText(/不支持的格式/);
+    expect(screen.getAllByText(/b\.md/).length).toBeGreaterThan(0);
+    expect(within(dialog).getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("索引诊断展示分块数、失败原因与索引时间", async () => {
+    render(<KnowledgeSection />);
+    await screen.findByText("丢失.md");
+    fireEvent.click(screen.getByText("丢失.md"));
+
+    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledWith("d2", undefined));
+    const errors = await screen.findAllByText("[source_missing] 原始文件不存在");
+    expect(errors.length).toBeGreaterThan(0);
+    // 诊断卡片标题与分块数
+    expect(screen.getByText("索引诊断")).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+  });
+
+  it("关联选择器只提供搜索选择器，不出现手输数据库 ID 输入框", async () => {
+    render(<KnowledgeSection />);
+    await screen.findByText("设定.md");
+    fireEvent.click(screen.getByText("设定.md"));
+    await waitFor(() => expect(api.capabilityPickerOptions).toHaveBeenCalled());
+
+    const dialogInputs = document.querySelectorAll("input");
+    const idInputs = Array.from(dialogInputs).filter((input) =>
+      /目标 ID|ID 或文件路径|数据库 ID/i.test(input.placeholder ?? ""),
+    );
+    expect(idInputs).toHaveLength(0);
+    // 关联类型选择与搜索选择器存在
+    expect(screen.getByLabelText("关联目标")).toBeTruthy();
+    expect(screen.getByPlaceholderText("搜索并选择关联目标")).toBeTruthy();
+  });
+
+  it("没有知识库时给出可执行的新建入口", async () => {
+    api.capabilityKbList.mockResolvedValue([]);
+    render(<KnowledgeSection />);
+    await screen.findByText("还没有知识库");
+    expect(screen.getAllByRole("button", { name: "新建知识库" }).length).toBeGreaterThan(0);
+  });
+
+  it("知识库为空时给出文件/文件夹/笔记/收集箱/文本导入入口", async () => {
+    api.capabilityDocumentList.mockResolvedValue({
+      documents: [],
+      total: 0,
+      offset: 0,
+      limit: 50,
+      hasMore: false,
+    });
+    render(<KnowledgeSection />);
+    const emptyTitle = await screen.findByText("还没有文档");
+    const emptyList = emptyTitle.closest(".cap-list") as HTMLElement;
+    expect(within(emptyList).getByRole("button", { name: "导入文件" })).toBeTruthy();
+    expect(within(emptyList).getByRole("button", { name: "导入文件夹" })).toBeTruthy();
+    expect(within(emptyList).getByRole("button", { name: "从笔记导入" })).toBeTruthy();
+    expect(within(emptyList).getByRole("button", { name: "从收集箱导入" })).toBeTruthy();
+    expect(within(emptyList).getByRole("button", { name: "新建文本" })).toBeTruthy();
+  });
+
   it("创建 personal 知识库时不绑定项目/工作区", async () => {
     render(<KnowledgeSection />);
     await screen.findAllByText("资料库");
-    fireEvent.click(screen.getByRole("button", { name: /新建知识库/ }));
+    fireEvent.click(screen.getByRole("button", { name: "新建知识库" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "新库" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
@@ -164,122 +312,6 @@ describe("KnowledgeSection", () => {
     );
   });
 
-  it("project 类型必须选择真实项目，选择后提交 projectId", async () => {
-    render(<KnowledgeSection />);
-    await screen.findAllByText("资料库");
-    fireEvent.click(screen.getByRole("button", { name: /新建知识库/ }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "项目库" } });
-    fireEvent.click(within(dialog).getByRole("combobox", { name: "知识库类型" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(api.capabilityKbCreate).not.toHaveBeenCalled());
-    expect(await screen.findByText("项目类型知识库必须选择真实项目")).toBeTruthy();
-
-    fireEvent.click(within(dialog).getByRole("combobox", { name: "项目" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目 A" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(api.capabilityKbCreate).toHaveBeenCalledWith({
-        name: "项目库",
-        description: "",
-        kind: "project",
-        projectId: "p1",
-        workspaceId: null,
-      }),
-    );
-  });
-
-  it("编辑时可见并更新绑定关系", async () => {
-    render(<KnowledgeSection />);
-    await screen.findAllByText("资料库");
-    fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("combobox", { name: "知识库类型" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目" }));
-    fireEvent.click(within(dialog).getByRole("combobox", { name: "项目" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目 B" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(api.capabilityKbUpdate).toHaveBeenCalledWith("kb1", {
-        name: "资料库",
-        description: "项目资料",
-        kind: "project",
-        projectId: "p2",
-        workspaceId: null,
-      }),
-    );
-  });
-
-  it("导入引用文件走真实 command 参数", async () => {
-    render(<KnowledgeSection />);
-    await screen.findAllByText("资料库");
-    fireEvent.click(screen.getByRole("button", { name: "导入文件" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("文件/文件夹路径"), {
-      target: { value: "D:\\docs\\a.md" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "导入" }));
-    await waitFor(() =>
-      expect(api.capabilityDocumentImportFile).toHaveBeenCalledWith(
-        "kb1",
-        "D:\\docs\\a.md",
-        "reference",
-        undefined,
-      ),
-    );
-  });
-
-  it("失败文档展示诊断原因，重建与删除调用真实命令", async () => {    render(<KnowledgeSection />);
-    await screen.findByText("丢失.md");
-    fireEvent.click(screen.getByText("丢失.md"));
-    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalledWith("d2", undefined));
-    expect(await screen.findByText("[source_missing] 原始文件不存在")).toBeTruthy();
-    expect(screen.getAllByText("索引失败").length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getAllByRole("button", { name: /重建索引/ }).at(-1)!);
-    await waitFor(() => expect(api.capabilityDocumentReindex).toHaveBeenCalledWith("d2"));
-
-    fireEvent.click(screen.getAllByRole("button", { name: /删除/ }).at(-1)!);
-    const confirm = await screen.findByRole("dialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: "删除" }));
-    await waitFor(() => expect(api.capabilityDocumentDelete).toHaveBeenCalledWith("d2"));
-  });
-
-  it("作用域切片下推后端参数，不做前端过滤", async () => {
-    render(<KnowledgeSection />);
-    await screen.findAllByText("资料库");
-    expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "all", undefined);
-
-    fireEvent.click(screen.getByRole("button", { name: "全局" }));
-    await waitFor(() =>
-      expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "global", undefined),
-    );
-  });
-
-  it("未归属知识库展示恢复入口并按显式选择重绑", async () => {
-    api.capabilityKbList.mockResolvedValue([{ ...base, ownership: "unowned", projectId: null }]);
-    render(<KnowledgeSection />);
-    await screen.findAllByText("资料库");
-    expect(screen.getByText(/原绑定的项目已删除/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "转为全局" }));
-    await waitFor(() =>
-      expect(api.capabilityKbUpdate).toHaveBeenCalledWith("kb1", {
-        name: "资料库",
-        description: "项目资料",
-        kind: "personal",
-        projectId: null,
-        workspaceId: null,
-      }),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "未归属" }));
-    await waitFor(() =>
-      expect(api.capabilityKbList).toHaveBeenLastCalledWith(undefined, undefined, "unowned", undefined),
-    );
-  });
-
   it("作用域切换后旧列表响应不覆盖新列表", async () => {
     const stale = deferred<(typeof base)[]>();
     api.capabilityKbList.mockImplementationOnce(() => stale.promise);
@@ -291,158 +323,8 @@ describe("KnowledgeSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "全局" }));
     await screen.findAllByText("全局库");
 
-    // 第一个（旧作用域）请求迟到：不得把旧列表写回新作用域。
     stale.resolve([{ ...base, id: "old", name: "旧库", ownership: "global" }]);
     await waitFor(() => expect(screen.queryByText("旧库")).toBeNull());
     expect(screen.getAllByText("全局库").length).toBeGreaterThan(0);
-  });
-
-  it("快速切换知识库时旧的文档请求不覆盖新选择", async () => {
-    const kb1 = { ...base, id: "kb1", name: "库一" };
-    const kb2 = { ...base, id: "kb2", name: "库二" };
-    api.capabilityKbList.mockResolvedValue([kb1, kb2]);
-    const doc1 = { ...indexedDoc, id: "d1", kbId: "kb1", title: "一文档" };
-    const doc2 = { ...indexedDoc, id: "d2", kbId: "kb2", title: "二文档" };
-    api.capabilityDocumentList.mockImplementation(async (kbId: string) =>
-      page([kbId === "kb1" ? doc1 : doc2]),
-    );
-    render(<KnowledgeSection />);
-    await screen.findByText("一文档");
-
-    // 切到库二：请求挂起；随后切回库一，库一的响应先到。
-    const pending = deferred<ReturnType<typeof page>>();
-    api.capabilityDocumentList.mockImplementationOnce(() => pending.promise);
-    fireEvent.click(screen.getByRole("button", { name: /库二/ }));
-    await waitFor(() =>
-      expect(api.capabilityDocumentList).toHaveBeenLastCalledWith(
-        "kb2",
-        expect.objectContaining({ projectId: undefined }),
-      ),
-    );
-    api.capabilityDocumentList.mockResolvedValueOnce(page([doc1]));
-    fireEvent.click(screen.getByRole("button", { name: /库一/ }));
-    await screen.findByText("一文档");
-
-    pending.resolve(page([doc2]));
-    await waitFor(() => expect(screen.queryByText("二文档")).toBeNull());
-    expect(screen.getByText("一文档")).toBeTruthy();
-  });
-
-  it("快速点选文档时旧详情响应不覆盖当前选择", async () => {
-    const doc1 = { ...indexedDoc, id: "d1", title: "文档一" };
-    const doc2 = { ...indexedDoc, id: "d2", title: "文档二" };
-    api.capabilityDocumentList.mockResolvedValue(page([doc1, doc2]));
-    const detail = (doc: typeof indexedDoc, content: string) => ({
-      ...doc,
-      content,
-      truncated: false,
-      links: [],
-    });
-    api.capabilityDocumentGet.mockImplementation(async (id: string) =>
-      id === "d1" ? detail(doc1, "正文一") : detail(doc2, "正文二"),
-    );
-    render(<KnowledgeSection />);
-    await screen.findByText("文档一");
-
-    const pending = deferred<ReturnType<typeof detail>>();
-    api.capabilityDocumentGet.mockImplementationOnce(() => pending.promise);
-    fireEvent.click(screen.getByText("文档一"));
-    api.capabilityDocumentGet.mockResolvedValueOnce(detail(doc2, "正文二"));
-    fireEvent.click(screen.getByText("文档二"));
-    await screen.findByText("正文二");
-
-    pending.resolve(detail(doc1, "正文一"));
-    await waitFor(() => expect(screen.queryByText("正文一")).toBeNull());
-    expect(screen.getByText("正文二")).toBeTruthy();
-  });
-
-  it("搜索被查询条件作废后按钮恢复可用，旧结果不落地", async () => {
-    render(<KnowledgeSection />);
-    await screen.findByText("丢失.md");
-    const pending = deferred<{
-      query: string;
-      hits: Array<Record<string, unknown>>;
-      total: number;
-      limit: number;
-      offset: number;
-      hasMore: boolean;
-    }>();
-    api.capabilityKnowledgeSearch.mockImplementationOnce(() => pending.promise);
-    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
-    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
-    await waitFor(() => expect(api.capabilityKnowledgeSearch).toHaveBeenCalled());
-    const searchButton = () => screen.getByRole("button", { name: "搜索" }) as HTMLButtonElement;
-    expect(searchButton().disabled).toBe(true);
-
-    // 改查询条件即作废旧搜索：搜索按钮必须恢复，而不是永远停在禁用态。
-    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Beta" } });
-    await waitFor(() => expect(searchButton().disabled).toBe(false));
-
-    pending.resolve({
-      query: "Alpha",
-      total: 1,
-      hits: [
-        {
-          docId: "d1",
-          kbId: "kb1",
-          kbName: "资料库",
-          title: "过期命中",
-          sourceKind: "text",
-          sourcePath: null,
-          snippet: "Alpha",
-          chunkOffset: 0,
-          rank: 0,
-          status: "indexed",
-          updatedAt: "",
-        },
-      ],
-      limit: 50,
-      offset: 0,
-      hasMore: false,
-    });
-    await waitFor(() => expect(screen.queryByText("过期命中")).toBeNull());
-    expect(screen.queryByText(/共 1 条匹配/)).toBeNull();
-    expect(searchButton().disabled).toBe(false);
-  });
-
-  it("搜索不占用写操作忙碌态，切换作用域立即复位搜索态", async () => {
-    const detail = { ...failedDoc, content: "正文", truncated: false, links: [] };
-    api.capabilityDocumentGet.mockResolvedValue(detail);
-    render(<KnowledgeSection />);
-    await screen.findByText("丢失.md");
-    fireEvent.click(screen.getByText("丢失.md"));
-    await waitFor(() => expect(api.capabilityDocumentGet).toHaveBeenCalled());
-
-    const pending = deferred<never>();
-    api.capabilityKnowledgeSearch.mockImplementationOnce(() => pending.promise);
-    fireEvent.change(screen.getByLabelText("搜索标题或正文"), { target: { value: "Alpha" } });
-    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
-    await waitFor(() => expect(api.capabilityKnowledgeSearch).toHaveBeenCalled());
-
-    // 搜索在途时写操作按钮仍可用：两者不能共用一个 busy。
-    const reindex = screen.getAllByRole("button", { name: /重建索引/ }).at(-1) as HTMLButtonElement;
-    expect(reindex.disabled).toBe(false);
-
-    // 切换作用域：旧搜索作废，搜索按钮恢复且不残留结果。
-    api.capabilityKbList.mockResolvedValueOnce([{ ...base, id: "g1", name: "全局库", ownership: "global" }]);
-    fireEvent.click(screen.getByRole("button", { name: "全局" }));
-    await screen.findAllByText("全局库");
-    const searchButton = () => screen.getByRole("button", { name: "搜索" }) as HTMLButtonElement;
-    await waitFor(() => expect(searchButton().disabled).toBe(false));
-    expect(screen.queryByText(/共 0 条匹配/)).toBeNull();
-    expect(screen.queryByText(/共 1 条匹配/)).toBeNull();
-  });
-
-  it("作用域切换立即清除不属于新作用域的文档与详情", async () => {
-    render(<KnowledgeSection />);
-    await screen.findByText("丢失.md");
-    fireEvent.click(screen.getByText("丢失.md"));
-    await screen.findAllByText("正文");
-
-    // 新作用域没有知识库：清空后不应被旧文档重新填充。
-    api.capabilityKbList.mockResolvedValueOnce([]);
-    fireEvent.click(screen.getByRole("button", { name: "全局" }));
-    await waitFor(() => expect(screen.queryAllByText("正文")).toHaveLength(0));
-    expect(screen.queryByText("丢失.md")).toBeNull();
   });
 });

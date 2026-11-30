@@ -1,0 +1,73 @@
+/*
+ * 能力配方工作台（E2）域内样式。
+ * 颜色/间距/圆角全部走语义 Token；步骤卡片/表单/JSON 基元复用 capability.css。
+ */
+
+.rcp-split {
+  grid-template-columns: minmax(190px, 240px) minmax(280px, 1fr) minmax(280px, 360px);
+}
+
+.rcp-main-col,
+.rcp-checker-col {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ── 列表分组 ───────────────────────────────────────────────── */
+
+.rcp-group-title {
+  padding: var(--space-1-5) var(--space-1) var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+/* ── 多选搜索选择器 ─────────────────────────────────────────── */
+
+.rcp-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.rcp-picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.rcp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 3px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.06));
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+}
+
+.rcp-chip-label {
+  max-width: 180px;
+}
+
+.rcp-chip-hint {
+  color: var(--text-tertiary);
+}
+
+/* 窄区降级：检查器列折到主列下方，两列保留可滚动。 */
+@container cap-body (max-width: 1020px) {
+  .rcp-split {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  }
+  .rcp-checker-col {
+    grid-column: 1 / -1;
+  }
+}
+
+@container cap-body (max-width: 760px) {
+  .rcp-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

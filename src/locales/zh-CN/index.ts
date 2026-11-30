@@ -30,6 +30,12 @@ import { messages as filesOperations } from "./files-operations";
 import { messages as capture } from "./capture";
 import { messages as transfer } from "./transfer";
 import { messages as componentLibrary } from "./component-library";
+import { messages as capabilityCenter } from "./capability-center";
+import { messages as capabilitySkills } from "./capability-skills";
+import { messages as capabilityKnowledge } from "./capability-knowledge";
+import { messages as capabilityMcp } from "./capability-mcp";
+import { messages as capabilityContext } from "./capability-context";
+import { messages as capabilityRecipes } from "./capability-recipes";
 
 export const zhCN = {
   ...core,
@@ -56,6 +62,12 @@ export const zhCN = {
   ...capture,
   ...transfer,
   ...componentLibrary,
+  ...capabilityCenter,
+  ...capabilitySkills,
+  ...capabilityKnowledge,
+  ...capabilityMcp,
+  ...capabilityContext,
+  ...capabilityRecipes,
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

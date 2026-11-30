@@ -9,11 +9,39 @@
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
+  height: 100%;
 }
 
+/* Tab 行 + 右侧 Agent 接入入口：占满宽度，Tab 区自适应。 */
+.capability-panel .cap-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.capability-panel .cap-panel-head > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 工作台主体：占满剩余高度，内部各自滚动，不产生页面跳动。 */
 .capability-panel .cap-body {
   container-type: inline-size;
   container-name: cap-body;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 保活但隐藏的 Tab 不参与布局（hidden 优先于 flex）。 */
+.capability-panel .cap-body[hidden] {
+  display: none;
+}
+
+.capability-panel .cap-body > * {
   min-height: 0;
 }
 
@@ -62,14 +90,24 @@
 
 .capability-panel .cap-split {
   display: grid;
-  grid-template-columns: minmax(190px, 230px) minmax(280px, 1fr) minmax(260px, 340px);
+  grid-template-columns: auto minmax(280px, 1fr) minmax(260px, 340px);
   gap: var(--space-2-5);
   align-items: stretch;
   min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* 左侧导航列可横向拖拽调整宽度（resize 需要 overflow 非 visible）。 */
+.capability-panel .cap-split > .cap-col:first-child {
+  width: 230px;
+  min-width: 170px;
+  max-width: 420px;
+  resize: horizontal;
+  overflow: auto;
 }
 
 .capability-panel .cap-split.two {
-  grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .capability-panel .cap-col {
@@ -82,6 +120,13 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
+  overflow: hidden;
+}
+
+/* 次要区域折叠：由各工作台自行加/去 collapsed。 */
+.capability-panel .cap-col.collapsed,
+.capability-panel .cap-detail.collapsed {
+  display: none;
 }
 
 .capability-panel .cap-col-head {
@@ -373,31 +418,6 @@
 }
 
 /* Agent 页面（v87 迁移）复用同一套基础样式：AgentAccessSection 不再位于
-   .capability-panel 内，若只按旧前缀限定会丢失 flex/gap，页签会挤成一行。
+   .capability-panel 内，若只按旧前缀限定会丢失 flex/gap。
    用 :is() 同时匹配两个宿主，避免复制一份平行样式。 */
-
-/* 能力中心 → Agent 页面迁移的兼容入口（v87）：一行说明 + 跳转，不占资源 Tab。 */
-.capability-panel .cap-moved-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  margin-top: var(--space-2-5);
-  padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--surface-sunken, var(--card-face));
-}
-
-.capability-panel .cap-moved-note strong {
-  font-size: var(--font-size-secondary);
-  color: var(--text-primary);
-}
-
-.capability-panel .cap-moved-note p {
-  margin: 2px 0 0;
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-}
 

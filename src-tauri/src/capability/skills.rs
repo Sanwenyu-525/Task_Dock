@@ -144,7 +144,7 @@ fn fallback_description(body: &str) -> String {
 
 // ── 风险扫描 ──────────────────────────────────────────────────────
 
-fn scan_risk(dir: &Path, skill_md: &str) -> (String, Vec<RiskNote>) {
+pub(crate) fn scan_risk(dir: &Path, skill_md: &str) -> (String, Vec<RiskNote>) {
     let mut notes: Vec<RiskNote> = Vec::new();
     let mut push = |kind: &str, detail: &str, file: &str| {
         if notes.len() >= 20 {
@@ -308,6 +308,11 @@ fn read_skill(conn: &Connection, id: &str) -> AppResult<SkillSummary> {
         .ok_or_else(|| AppError::NotFound(format!("Skill 不存在: {id}")))?;
     skill.name_conflict = has_same_name(conn, &skill.name, &skill.id)?;
     Ok(skill)
+}
+
+/// 按主键读取 Skill 摘要（v118 文档保存/文件详情回写复用）。
+pub fn summary_by_id(db: &Db, id: &str) -> AppResult<SkillSummary> {
+    db.with_read(|conn| read_skill(conn, id))
 }
 
 fn has_same_name(conn: &Connection, name: &str, exclude_id: &str) -> AppResult<bool> {

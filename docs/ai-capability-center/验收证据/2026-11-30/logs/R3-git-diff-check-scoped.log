@@ -1,0 +1,6 @@
+warning: in the working copy of 'docs/ai-capability-center/README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/architecture/DATABASE_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/engineering/DOCUMENTATION_GOVERNANCE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/docs-check.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/docs-check.test.mjs', LF will be replaced by CRLF the next time Git touches it
+EXIT=0 START=2026-11-30 23:25:06 END=2026-11-30 23:25:06 FILES=scripts/docs-check.mjs,scripts/docs-check.test.mjs,docs/architecture/DATABASE_ARCHITECTURE.md,docs/engineering/DOCUMENTATION_GOVERNANCE.md,docs/ai-capability-center/README.md

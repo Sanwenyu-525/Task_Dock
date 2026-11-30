@@ -16,11 +16,10 @@ import {
   Copy,
   Download,
   FolderOpen,
-  History,
+  KeyRound,
   RefreshCw,
   ScanLine,
   Shield,
-  Users,
 } from "lucide-react";
 import {
   agentAccessActivity,
@@ -64,8 +63,8 @@ const SUB_TABS: readonly { id: SubTab; key: string; icon: typeof Activity }[] = 
   { id: "overview", key: "agent.subtab.overview", icon: Shield },
   { id: "activity", key: "agent.subtab.activity", icon: Activity },
   { id: "handoffs", key: "agent.subtab.handoffs", icon: ArrowLeftRight },
-  { id: "sync", key: "agent.subtab.sync", icon: History },
-  { id: "permissions", key: "agent.subtab.permissions", icon: Users },
+  { id: "sync", key: "agent.subtab.sync", icon: RefreshCw },
+  { id: "permissions", key: "agent.subtab.permissions", icon: KeyRound },
 ];
 
 /** 写能力：授权前必须让用户知道它能改数据。 */

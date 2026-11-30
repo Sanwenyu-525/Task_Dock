@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 
+use super::mcp_auth;
 use super::{check_text, now_iso, truncate_chars};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -152,6 +153,41 @@ pub struct McpCallPage {
     pub offset: usize,
     pub limit: usize,
     pub has_more: bool,
+}
+
+/// 调用主体：直接调用与 Recipe 步骤复用同一授权策略。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpSubject {
+    /// 前端直接发起的工具调用。
+    Direct,
+    /// Recipe 运行步骤；`run_id` 仅用于审计追溯，不参与授权判定。
+    Recipe { run_id: String },
+}
+
+impl McpSubject {
+    /// 持久化到 `external_mcp_confirmations.subject_kind` 的取值。
+    pub fn subject_kind(&self) -> &'static str {
+        match self {
+            McpSubject::Direct => "direct_call",
+            McpSubject::Recipe { .. } => "recipe_run",
+        }
+    }
+}
+
+/// 统一授权入口返回结果（与前端 `McpCallOutcome` 字段逐字一致）。
+///
+/// `status`：`ok | confirmation_required | denied | disabled | error`；
+/// `report` 仅在 `status=ok` 时携带工具调用报告。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpCallOutcome {
+    pub status: String,
+    pub risk_level: String,
+    pub requires_confirmation: bool,
+    pub authorization_id: Option<String>,
+    pub confirmation_reason: String,
+    pub report: Option<McpCallReport>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -341,6 +377,67 @@ fn check_env_key(key: &str) -> AppResult<String> {
 
 // ── stdio 会话 ─────────────────────────────────────────────────────
 
+/// 子进程允许继承的平台启动变量白名单（按平台裁剪）。
+///
+/// 外部 stdio Server 只需要定位解释器 / 临时目录 / 区域设置所必需的系统变量；
+/// 父进程环境中的凭据、Token、代理配置等一律不进入子进程。
+fn env_whitelist() -> &'static [&'static str] {
+    #[cfg(windows)]
+    {
+        &[
+            "SYSTEMROOT",
+            "WINDIR",
+            "COMSPEC",
+            "PATHEXT",
+            "PATH",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "LANG",
+            "TZ",
+        ]
+    }
+    #[cfg(not(windows))]
+    {
+        &["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ", "USER"]
+    }
+}
+
+/// 构造子进程最小环境（纯函数，便于单测）。
+///
+/// 1. 先按白名单从父进程环境中选取启动必需变量；
+/// 2. 再叠加用户在 Server 配置中显式声明的键值；显式配置覆盖同名白名单变量；
+/// 3. 白名单之外的父进程变量（含秘密）一律不进入结果。
+///
+/// 返回的键值对只用于 `Command::env`，不得写入日志、错误信息或调用记录。
+pub(crate) fn build_child_env(
+    parent: &[(String, String)],
+    configured: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for key in env_whitelist() {
+        if let Some((_, value)) = parent
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        {
+            out.push(((*key).to_string(), value.clone()));
+        }
+    }
+    for (key, value) in configured {
+        if let Some(slot) = out
+            .iter_mut()
+            .find(|(existing, _)| existing.eq_ignore_ascii_case(key))
+        {
+            slot.1 = value.clone();
+        } else {
+            out.push((key.clone(), value.clone()));
+        }
+    }
+    out
+}
+
 struct Session {
     child: Child,
     stdin: ChildStdin,
@@ -361,12 +458,16 @@ impl Session {
         env: &[(String, String)],
         timeout: Duration,
     ) -> Result<Self, String> {
+        // 最小环境继承：清空父进程环境，只注入平台白名单 + 用户显式配置变量。
+        let parent: Vec<(String, String)> = std::env::vars().collect();
+        let child_env = build_child_env(&parent, env);
         let mut cmd: Command = crate::winproc::hidden(command);
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        for (key, value) in env {
+            .stderr(Stdio::piped())
+            .env_clear();
+        for (key, value) in &child_env {
             cmd.env(key, value);
         }
         let mut child = cmd
@@ -1119,69 +1220,25 @@ pub fn test_server_with_timeout(
     }
 }
 
-/// 调用工具：每次新建短连接；高风险每次确认，未知/中风险首次确认，低风险直接执行。
-pub fn call_tool_impl(
-    db: &Db,
-    id: &str,
-    tool_name: &str,
-    args_json: &str,
-    confirmed: bool,
-) -> AppResult<McpCallReport> {
-    call_tool_with_timeout(db, id, tool_name, args_json, confirmed, CALL_TIMEOUT)
+// ── 统一风险授权与执行入口 ──────────────────────────────────────────
+
+fn tool_risk_level(server: &ExternalMcpServer, tool_name: &str) -> String {
+    server
+        .tools
+        .iter()
+        .find(|t| t.name == tool_name)
+        .map(|t| t.risk_level.clone())
+        .unwrap_or_else(|| assess_tool_risk(tool_name, "", &Value::Null).0)
 }
 
-/// 测试专用入口：允许缩短调用超时（超时/强杀用例）。
-pub fn call_tool_with_timeout(
+/// 执行一次工具调用（不含授权判定）：新建短连接 → negotiate → tools/call → 回收进程。
+fn execute_tool_call(
     db: &Db,
-    id: &str,
+    server: &ExternalMcpServer,
     tool_name: &str,
-    args_json: &str,
-    confirmed: bool,
+    args: &Value,
     timeout: Duration,
 ) -> AppResult<McpCallReport> {
-    let tool_name = check_text(tool_name, "工具名称", 200)?;
-    if args_json.len() > MAX_ARGS_JSON {
-        return Err(AppError::Validation(format!(
-            "参数 JSON 超过 {} KiB",
-            MAX_ARGS_JSON / 1024
-        )));
-    }
-    let args: Value = if args_json.trim().is_empty() {
-        json!({})
-    } else {
-        serde_json::from_str(args_json)
-            .map_err(|e| AppError::Validation(format!("参数不是合法 JSON: {e}")))?
-    };
-    if !args.is_object() {
-        return Err(AppError::Validation("工具参数必须是 JSON 对象".into()));
-    }
-    let server = db.with_read(|conn| read_server(conn, id))?;
-    let tool = server.tools.iter().find(|t| t.name == tool_name);
-    let risk_level = tool
-        .map(|t| t.risk_level.clone())
-        .unwrap_or_else(|| assess_tool_risk(&tool_name, "", &Value::Null).0);
-    let previously_confirmed: bool = db.with_read(|conn| {
-        let n: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM external_mcp_confirmed_tools WHERE server_id=?1 AND tool_name=?2",
-            params![id, tool_name],
-            |r| r.get(0),
-        )?;
-        Ok(n > 0)
-    })?;
-    let needs_confirmation = match risk_level.as_str() {
-        "high" => true,
-        "medium" | "unknown" => !previously_confirmed,
-        _ => false,
-    };
-    if needs_confirmation && !confirmed && !server.allow_high_risk {
-        let reason = if risk_level == "high" {
-            "该工具可能修改数据或执行命令，需要显式确认后再调用"
-        } else {
-            "该工具风险未知或可能产生副作用，首次调用需要显式确认"
-        };
-        return Err(AppError::Validation(reason.into()));
-    }
-
     let started = Instant::now();
     let mut report = McpCallReport {
         ok: false,
@@ -1194,7 +1251,7 @@ pub fn call_tool_with_timeout(
         let env = db.with_read(|conn| {
             let raw: String = conn.query_row(
                 "SELECT env_json FROM external_mcp_servers WHERE id=?1",
-                [id],
+                [server.id.as_str()],
                 |r| r.get(0),
             )?;
             decode_env(&raw)
@@ -1223,21 +1280,19 @@ pub fn call_tool_with_timeout(
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             report.content = result.get("content").cloned().unwrap_or(result);
-            if !report.is_error {
-                // 成功调用后才记录「首次确认」，失败不得消耗确认额度。
-                let _ = db.with_conn(|conn| {
-                    conn.execute(
-                        "INSERT OR REPLACE INTO external_mcp_confirmed_tools(server_id,tool_name,confirmed_at) \
-                         VALUES (?1,?2,?3)",
-                        params![id, tool_name, now_iso()],
-                    )?;
-                    Ok::<_, AppError>(())
-                });
-            }
         }
         Err(error) => report.error = Some(truncate_chars(&error.to_string(), 500)),
     }
+    Ok(report)
+}
 
+/// 记录一次调用（只存元数据，不存参数/返回正文/env 值）。
+fn record_call(
+    db: &Db,
+    server_id: &str,
+    tool_name: &str,
+    report: &McpCallReport,
+) -> AppResult<()> {
     let now = now_iso();
     db.with_conn(|conn| {
         conn.execute(
@@ -1245,7 +1300,7 @@ pub fn call_tool_with_timeout(
              VALUES (?1,?2,?3,?4,?5,?6,?7)",
             params![
                 uuid::Uuid::new_v4().to_string(),
-                id,
+                server_id,
                 tool_name,
                 i64::from(report.ok && !report.is_error),
                 report.duration_ms,
@@ -1257,11 +1312,262 @@ pub fn call_tool_with_timeout(
         let last_error = report.error.clone().unwrap_or_default();
         conn.execute(
             "UPDATE external_mcp_servers SET status=?2, last_error=?3, updated_at=?4 WHERE id=?1",
-            params![id, status, last_error, now],
+            params![server_id, status, last_error, now],
         )?;
         Ok::<_, AppError>(())
+    })
+}
+
+fn error_outcome(risk_level: &str, message: String) -> McpCallOutcome {
+    McpCallOutcome {
+        status: "error".into(),
+        risk_level: risk_level.into(),
+        requires_confirmation: false,
+        authorization_id: None,
+        confirmation_reason: String::new(),
+        report: None,
+        error: Some(message),
+    }
+}
+
+/// 唯一风险授权与执行入口：禁用的 Server 在这里统一拒绝；Medium/Unknown 首次确认、
+/// High 每次确认；前端布尔值、工具描述/名称、Recipe 的 `confirmed` 都不是授权依据。
+pub fn call_tool_with_policy(
+    db: &Db,
+    server_id: &str,
+    tool_name: &str,
+    args_json: &str,
+    subject: McpSubject,
+    authorization_id: Option<&str>,
+) -> AppResult<McpCallOutcome> {
+    call_tool_with_policy_timeout(
+        db,
+        server_id,
+        tool_name,
+        args_json,
+        subject,
+        authorization_id,
+        CALL_TIMEOUT,
+    )
+}
+
+fn call_tool_with_policy_timeout(
+    db: &Db,
+    server_id: &str,
+    tool_name: &str,
+    args_json: &str,
+    subject: McpSubject,
+    authorization_id: Option<&str>,
+    timeout: Duration,
+) -> AppResult<McpCallOutcome> {
+    // 入参校验：非法参数在启动子进程前拒绝，不落任何信任记录。
+    let tool_name = match check_text(tool_name, "工具名称", 200) {
+        Ok(name) => name,
+        Err(e) => return Ok(error_outcome("unknown", e.to_string())),
+    };
+    if args_json.len() > MAX_ARGS_JSON {
+        return Ok(error_outcome(
+            "unknown",
+            format!("参数 JSON 超过 {} KiB", MAX_ARGS_JSON / 1024),
+        ));
+    }
+    let args: Value = if args_json.trim().is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_str(args_json) {
+            Ok(value) => value,
+            Err(e) => return Ok(error_outcome("unknown", format!("参数不是合法 JSON: {e}"))),
+        }
+    };
+    if !args.is_object() {
+        return Ok(error_outcome("unknown", "工具参数必须是 JSON 对象".into()));
+    }
+
+    let server = match db.with_read(|conn| read_server(conn, server_id)) {
+        Ok(server) => server,
+        Err(e) => {
+            return Ok(McpCallOutcome {
+                status: "denied".into(),
+                risk_level: "unknown".into(),
+                requires_confirmation: false,
+                authorization_id: None,
+                confirmation_reason: String::new(),
+                report: None,
+                error: Some(e.to_string()),
+            });
+        }
+    };
+
+    // SEC-03：禁用 Server 在所有执行入口统一拒绝，不发起连接、不写记录。
+    if !server.enabled {
+        return Ok(McpCallOutcome {
+            status: "disabled".into(),
+            risk_level: tool_risk_level(&server, &tool_name),
+            requires_confirmation: false,
+            authorization_id: None,
+            confirmation_reason: "Server 已禁用；请先启用后再调用".into(),
+            report: None,
+            error: Some("Server 已禁用".into()),
+        });
+    }
+
+    let risk_level = tool_risk_level(&server, &tool_name);
+    let already_confirmed: bool = db.with_read(|conn| {
+        let n: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM external_mcp_confirmed_tools WHERE server_id=?1 AND tool_name=?2",
+            params![server_id, tool_name],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
     })?;
-    Ok(report)
+    let subject_kind = subject.subject_kind();
+
+    enum Decision {
+        Execute,
+        NeedToken,
+        Denied,
+    }
+
+    let decision = match risk_level.as_str() {
+        "low" => Decision::Execute,
+        "high" => match authorization_id {
+            Some(token) => {
+                let ok =
+                    mcp_auth::consume(db, token, subject_kind, server_id, &tool_name, args_json)?;
+                if ok {
+                    Decision::Execute
+                } else {
+                    Decision::Denied
+                }
+            }
+            None => Decision::NeedToken,
+        },
+        _ => {
+            if already_confirmed {
+                Decision::Execute
+            } else {
+                match authorization_id {
+                    Some(token) => {
+                        let ok = mcp_auth::consume(
+                            db,
+                            token,
+                            subject_kind,
+                            server_id,
+                            &tool_name,
+                            args_json,
+                        )?;
+                        if ok {
+                            Decision::Execute
+                        } else {
+                            Decision::Denied
+                        }
+                    }
+                    None => Decision::NeedToken,
+                }
+            }
+        }
+    };
+
+    match decision {
+        Decision::Denied => Ok(McpCallOutcome {
+            status: "denied".into(),
+            risk_level,
+            requires_confirmation: true,
+            authorization_id: None,
+            confirmation_reason: "确认令牌无效、已过期或与本次调用不匹配".into(),
+            report: None,
+            error: Some("确认令牌无效、已过期或与本次调用不匹配".into()),
+        }),
+        Decision::NeedToken => {
+            let token =
+                mcp_auth::issue(db, subject_kind, server_id, &tool_name, args_json, &risk_level)?;
+            let reason = match risk_level.as_str() {
+                "high" => "该工具可能修改数据或执行命令，每次调用都需要显式确认",
+                _ => "该工具风险未知或可能产生副作用，首次调用需要显式确认",
+            };
+            Ok(McpCallOutcome {
+                status: "confirmation_required".into(),
+                risk_level,
+                requires_confirmation: true,
+                authorization_id: Some(token),
+                confirmation_reason: reason.into(),
+                report: None,
+                error: None,
+            })
+        }
+        Decision::Execute => {
+            let report = execute_tool_call(db, &server, &tool_name, &args, timeout)?;
+            // 成功且未返回 isError 才记录「首次确认」；失败不消耗确认额度；High 不写长期信任。
+            if report.ok && !report.is_error && risk_level != "high" {
+                let _ = db.with_conn(|conn| {
+                    conn.execute(
+                        "INSERT OR REPLACE INTO external_mcp_confirmed_tools(server_id,tool_name,confirmed_at) \
+                         VALUES (?1,?2,?3)",
+                        params![server_id, tool_name, now_iso()],
+                    )?;
+                    Ok::<_, AppError>(())
+                });
+            }
+            record_call(db, server_id, &tool_name, &report)?;
+            Ok(McpCallOutcome {
+                status: "ok".into(),
+                risk_level,
+                requires_confirmation: false,
+                authorization_id: None,
+                confirmation_reason: String::new(),
+                report: Some(report),
+                error: None,
+            })
+        }
+    }
+}
+
+/// 旧命令兼容入口：内部统一走 [`call_tool_with_policy`]。
+///
+/// 注意：`confirmed` 布尔值只是历史参数，**不再作为授权依据**；未持有有效令牌的
+/// Medium/Unknown/High 调用会被策略拒绝。`commands.rs` 现有调用暂未传令牌，
+/// 仅 Low 风险工具可经此入口直接执行。
+pub fn call_tool_impl(
+    db: &Db,
+    id: &str,
+    tool_name: &str,
+    args_json: &str,
+    _confirmed: bool,
+) -> AppResult<McpCallReport> {
+    call_tool_with_timeout(db, id, tool_name, args_json, _confirmed, CALL_TIMEOUT)
+}
+
+/// 测试专用入口：允许缩短调用超时（超时/强杀用例）。授权判定与生产入口一致。
+pub fn call_tool_with_timeout(
+    db: &Db,
+    id: &str,
+    tool_name: &str,
+    args_json: &str,
+    _confirmed: bool,
+    timeout: Duration,
+) -> AppResult<McpCallReport> {
+    let outcome = call_tool_with_policy_timeout(
+        db,
+        id,
+        tool_name,
+        args_json,
+        McpSubject::Direct,
+        None,
+        timeout,
+    )?;
+    match outcome.status.as_str() {
+        "ok" => Ok(outcome.report.expect("ok 结果必须携带报告")),
+        _ => {
+            let message = outcome.error.unwrap_or_else(|| {
+                if outcome.confirmation_reason.is_empty() {
+                    "调用被策略拒绝".into()
+                } else {
+                    outcome.confirmation_reason
+                }
+            });
+            Err(AppError::Validation(message))
+        }
+    }
 }
 
 pub fn list_calls_impl(
@@ -1533,27 +1839,194 @@ mod tests {
         let id = stdio_fixture(&db, "modern", None);
         assert!(test_server_impl(&db, &id).unwrap().ok);
 
-        // 未知风险首次必须确认；确认成功后被记住。
-        let err = call_tool_impl(&db, &id, "search", "{}", false).unwrap_err();
-        assert!(err.to_string().contains("首次调用"), "{err}");
-        assert!(call_tool_impl(&db, &id, "search", "{}", true).unwrap().ok);
-        assert!(call_tool_impl(&db, &id, "search", "{}", false).unwrap().ok);
+        // 未知风险首次必须确认；一次性令牌调用成功后被记住。
+        let first = call_tool_with_policy(&db, &id, "search", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(first.status, "confirmation_required");
+        let token = first.authorization_id.clone().unwrap();
+        let confirmed =
+            call_tool_with_policy(&db, &id, "search", "{}", McpSubject::Direct, Some(&token)).unwrap();
+        assert_eq!(confirmed.status, "ok");
+        // 已记住：再次无令牌直接执行。
+        let remembered = call_tool_with_policy(&db, &id, "search", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(remembered.status, "ok");
 
-        // 高风险每次都要确认。
-        let err = call_tool_impl(&db, &id, "write_file", "{}", false).unwrap_err();
-        assert!(err.to_string().contains("确认"), "{err}");
-        assert!(call_tool_impl(&db, &id, "write_file", "{}", true).unwrap().ok);
+        // 高风险每次都要新令牌；无令牌 → confirmation_required。
+        let high_first = call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(high_first.status, "confirmation_required");
+        let high_token = high_first.authorization_id.clone().unwrap();
+        let high_ok =
+            call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, Some(&high_token)).unwrap();
+        assert_eq!(high_ok.status, "ok");
+        // High 不写长期信任：再次无令牌仍需确认。
+        let high_again =
+            call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(high_again.status, "confirmation_required");
 
-        // 非法 JSON 在启动前被拒绝。
-        assert!(call_tool_impl(&db, &id, "echo", "{bad", true).is_err());
-        assert!(call_tool_impl(&db, &id, "echo", "[]", true).is_err());
+        // 非法 JSON / 非对象参数在启动子进程前被拒绝。
+        let bad = call_tool_with_policy(&db, &id, "echo", "{bad", McpSubject::Direct, None).unwrap();
+        assert_eq!(bad.status, "error");
+        let arr = call_tool_with_policy(&db, &id, "echo", "[]", McpSubject::Direct, None).unwrap();
+        assert_eq!(arr.status, "error");
 
-        // 真实调用与 isError 透传。
-        let echo = call_tool_impl(&db, &id, "echo", r#"{"text":"hello"}"#, true).unwrap();
-        assert!(echo.ok && !echo.is_error);
-        assert!(echo.content.to_string().contains("hello"));
-        let failed = call_tool_impl(&db, &id, "fail", "{}", true).unwrap();
-        assert!(failed.ok && failed.is_error);
+        // 真实调用与 isError 透传（Low 直接执行）。
+        let echo = call_tool_with_policy(&db, &id, "echo", r#"{"text":"hello"}"#, McpSubject::Direct, None).unwrap();
+        assert_eq!(echo.status, "ok");
+        let echo_report = echo.report.unwrap();
+        assert!(echo_report.ok && !echo_report.is_error);
+        assert!(echo_report.content.to_string().contains("hello"));
+        let failed = call_tool_with_policy(&db, &id, "fail", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(failed.status, "ok");
+        assert!(failed.report.unwrap().is_error);
+    }
+
+    #[test]
+    fn high_risk_rejects_invalid_and_reused_token() {
+        let db = Db::open_in_memory().unwrap();
+        let id = stdio_fixture(&db, "modern", None);
+        assert!(test_server_impl(&db, &id).unwrap().ok);
+
+        // 伪造令牌 → denied。
+        let bogus = call_tool_with_policy(
+            &db,
+            &id,
+            "write_file",
+            "{}",
+            McpSubject::Direct,
+            Some("bogus-token"),
+        )
+        .unwrap();
+        assert_eq!(bogus.status, "denied");
+
+        // 有效令牌一次性：复用第二次必须 denied。
+        let first = call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, None).unwrap();
+        let token = first.authorization_id.clone().unwrap();
+        let ok =
+            call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, Some(&token)).unwrap();
+        assert_eq!(ok.status, "ok");
+        let reused =
+            call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, Some(&token)).unwrap();
+        assert_eq!(reused.status, "denied");
+    }
+
+    #[test]
+    fn recipe_subject_shares_same_policy_as_direct() {
+        let db = Db::open_in_memory().unwrap();
+        let id = stdio_fixture(&db, "modern", None);
+        assert!(test_server_impl(&db, &id).unwrap().ok);
+
+        // Recipe 主体调用未知风险工具：首次同样需要确认。
+        let recipe = call_tool_with_policy(
+            &db,
+            &id,
+            "search",
+            "{}",
+            McpSubject::Recipe { run_id: "run-1".into() },
+            None,
+        )
+        .unwrap();
+        assert_eq!(recipe.status, "confirmation_required");
+        let token = recipe.authorization_id.clone().unwrap();
+
+        // 直接主体不能消费 Recipe 令牌（subject_kind 不匹配）。
+        let cross =
+            call_tool_with_policy(&db, &id, "search", "{}", McpSubject::Direct, Some(&token)).unwrap();
+        assert_eq!(cross.status, "denied");
+
+        // Recipe 令牌由 Recipe 主体消费成功。
+        let ok = call_tool_with_policy(
+            &db,
+            &id,
+            "search",
+            "{}",
+            McpSubject::Recipe { run_id: "run-1".into() },
+            Some(&token),
+        )
+        .unwrap();
+        assert_eq!(ok.status, "ok");
+    }
+
+    #[test]
+    fn disabled_server_rejected_by_test_and_call_entries() {
+        let db = Db::open_in_memory().unwrap();
+        let id = stdio_fixture(&db, "modern", None);
+        assert!(test_server_impl(&db, &id).unwrap().ok);
+        set_enabled_impl(&db, &id, false).unwrap();
+
+        // 连接测试入口拒绝。
+        let report = test_server_impl(&db, &id).unwrap();
+        assert!(!report.ok);
+        assert!(report.error.unwrap().contains("禁用"));
+
+        // 直接调用入口统一拒绝。
+        let outcome = call_tool_with_policy(&db, &id, "echo", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(outcome.status, "disabled");
+
+        // Recipe 入口同样拒绝。
+        let recipe = call_tool_with_policy(
+            &db,
+            &id,
+            "echo",
+            "{}",
+            McpSubject::Recipe { run_id: "r".into() },
+            None,
+        )
+        .unwrap();
+        assert_eq!(recipe.status, "disabled");
+    }
+
+    #[test]
+    fn failed_medium_call_does_not_write_trust_record() {
+        let db = Db::open_in_memory().unwrap();
+        // 命令不存在：执行必然失败；无快照时名称含 create 判定为 medium。
+        let id = server(&db, "taskdock-definitely-not-a-command");
+        let first = call_tool_with_policy(&db, &id, "create_row", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(first.status, "confirmation_required");
+        let token = first.authorization_id.clone().unwrap();
+
+        let attempted =
+            call_tool_with_policy(&db, &id, "create_row", "{}", McpSubject::Direct, Some(&token)).unwrap();
+        assert_eq!(attempted.status, "ok");
+        assert!(!attempted.report.unwrap().ok);
+
+        // 失败不得消耗首次确认额度：再次无令牌仍需确认。
+        let again = call_tool_with_policy(&db, &id, "create_row", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(again.status, "confirmation_required");
+    }
+
+    #[test]
+    fn allow_high_risk_flag_does_not_bypass_policy() {
+        let db = Db::open_in_memory().unwrap();
+        let id = stdio_fixture(&db, "modern", None);
+        assert!(test_server_impl(&db, &id).unwrap().ok);
+        set_allow_high_risk_impl(&db, &id, true).unwrap();
+        let outcome = call_tool_with_policy(&db, &id, "write_file", "{}", McpSubject::Direct, None).unwrap();
+        assert_eq!(outcome.status, "confirmation_required");
+    }
+
+    #[test]
+    fn child_env_excludes_parent_secrets_and_keeps_whitelist() {
+        let parent = vec![
+            ("PATH".into(), "/usr/bin".into()),
+            ("TEMP".into(), "/tmp".into()),
+            ("TESTDOCK_SECRET_TOKEN".into(), "leak-me".into()),
+            ("ANOTHER_API_KEY".into(), "sk-xyz".into()),
+        ];
+        let configured = vec![("CUSTOM_TOOL_VAR".into(), "1".into())];
+        let child = build_child_env(&parent, &configured);
+        assert!(!child.iter().any(|(k, _)| k == "TESTDOCK_SECRET_TOKEN"));
+        assert!(!child.iter().any(|(k, _)| k == "ANOTHER_API_KEY"));
+        assert!(child.iter().any(|(k, v)| k == "PATH" && v == "/usr/bin"));
+        assert!(child.iter().any(|(k, v)| k == "TEMP" && v == "/tmp"));
+        assert!(child.iter().any(|(k, v)| k == "CUSTOM_TOOL_VAR" && v == "1"));
+    }
+
+    #[test]
+    fn child_env_configured_overrides_whitelist() {
+        let parent = vec![("PATH".into(), "/usr/bin".into())];
+        let configured = vec![("PATH".into(), "/custom/bin".into())];
+        let child = build_child_env(&parent, &configured);
+        let path = child.iter().find(|(k, _)| k == "PATH").unwrap();
+        assert_eq!(path.1, "/custom/bin");
     }
 
     #[test]

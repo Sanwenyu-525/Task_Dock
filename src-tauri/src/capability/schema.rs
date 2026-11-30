@@ -237,6 +237,139 @@ END;
 "#,
 );
 
+/// 迁移 118：Skill 多 Agent 发现领域模型、统一 MCP 授权令牌、显式默认 Profile。
+///
+/// 只追加列/表与索引，不动已发布表结构主体、不级联删用户内容。回滚策略为
+/// 「保留新列/新表但停止读取」，不允许 DROP 用户数据（见 00 号基线文档 §3.1）。
+///
+/// - `capability_skills` 追加 Adapter / 来源根 / 内容身份 / 解析与可见性状态；
+/// - `capability_skill_files`：完整目录索引（唯一键 installation + 相对路径）；
+/// - `capability_skill_custom_roots`：自定义目录持久化；
+/// - `capability_skill_scan_runs`：扫描诊断与部分成功；
+/// - `external_mcp_confirmations`：一次性授权令牌（直接调用与 Recipe 共用）；
+/// - `capability_context_task_bindings`：任务级 Profile 绑定；
+/// - `capability_contexts.is_default`：每项目最多一个显式默认 Profile。
+///
+/// 旧的 `idx_skill_path`（全局路径唯一）会把「同目录被多个 Adapter 发现」判成冲突，
+/// 这里替换为按 (adapter_id, source_path) 唯一；历史行 adapter_id 默认空串，
+/// 因旧索引本身保证 source_path 全局唯一，替换后仍无重复。
+pub const MIGRATION_118: (i64, &str) = (
+    118,
+    r#"
+ALTER TABLE capability_skills ADD COLUMN adapter_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN source_root_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN source_scope TEXT NOT NULL DEFAULT 'managed'
+  CHECK (source_scope IN ('user','project','workspace','custom','managed'));
+ALTER TABLE capability_skills ADD COLUMN package_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN manifest_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN package_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN file_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE capability_skills ADD COLUMN frontmatter_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE capability_skills ADD COLUMN parse_error TEXT NOT NULL DEFAULT '';
+ALTER TABLE capability_skills ADD COLUMN access_status TEXT NOT NULL DEFAULT 'ok'
+  CHECK (access_status IN ('ok','unreadable','permission_denied','unknown'));
+ALTER TABLE capability_skills ADD COLUMN agent_load_state TEXT NOT NULL DEFAULT 'unknown'
+  CHECK (agent_load_state IN ('unknown','loaded','not_loaded'));
+ALTER TABLE capability_skills ADD COLUMN last_scan_id TEXT NOT NULL DEFAULT '';
+
+DROP INDEX IF EXISTS idx_skill_path;
+CREATE UNIQUE INDEX idx_skill_adapter_path ON capability_skills(adapter_id, source_path);
+CREATE INDEX idx_skill_package ON capability_skills(package_id);
+CREATE INDEX idx_skill_source_root ON capability_skills(source_root_id);
+
+CREATE TABLE capability_skill_files (
+  installation_id TEXT NOT NULL REFERENCES capability_skills(id) ON DELETE CASCADE,
+  relative_path TEXT NOT NULL,
+  is_dir INTEGER NOT NULL DEFAULT 0 CHECK (is_dir IN (0,1)),
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  modified_at TEXT,
+  category TEXT NOT NULL DEFAULT 'other'
+    CHECK (category IN ('manifest','script','reference','prompt','asset','other')),
+  file_hash TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (installation_id, relative_path)
+);
+CREATE INDEX idx_skill_files_category ON capability_skill_files(installation_id, category);
+
+CREATE TABLE capability_skill_custom_roots (
+  id TEXT PRIMARY KEY NOT NULL,
+  path TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_skill_custom_root_path ON capability_skill_custom_roots(path);
+
+CREATE TABLE capability_skill_scan_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  status TEXT NOT NULL DEFAULT 'running'
+    CHECK (status IN ('running','complete','partial','cancelled','failed')),
+  scope_json TEXT NOT NULL DEFAULT '{}',
+  roots_json TEXT NOT NULL DEFAULT '[]',
+  stats_json TEXT NOT NULL DEFAULT '{}',
+  diagnostics_json TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX idx_skill_scan_runs_time ON capability_skill_scan_runs(started_at DESC);
+
+CREATE TABLE external_mcp_confirmations (
+  id TEXT PRIMARY KEY NOT NULL,
+  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('direct_call','recipe_run')),
+  server_id TEXT NOT NULL REFERENCES external_mcp_servers(id) ON DELETE CASCADE,
+  tool_name TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  risk_level TEXT NOT NULL CHECK (risk_level IN ('low','medium','high','unknown')),
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_mcp_confirmation_lookup
+  ON external_mcp_confirmations(server_id, tool_name, created_at DESC);
+
+CREATE TABLE capability_context_task_bindings (
+  task_id TEXT PRIMARY KEY NOT NULL,
+  profile_id TEXT NOT NULL REFERENCES capability_contexts(id) ON DELETE CASCADE,
+  project_id TEXT,
+  updated_at TEXT NOT NULL
+);
+
+ALTER TABLE capability_contexts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0
+  CHECK (is_default IN (0,1));
+CREATE UNIQUE INDEX idx_context_default_project ON capability_contexts(project_id)
+  WHERE is_default = 1 AND project_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_context_default_global ON capability_contexts(scope_kind)
+  WHERE is_default = 1 AND project_id IS NULL;
+"#,
+);
+
+/// 迁移 119：配方运行状态补齐 `cancelled` / `indeterminate`。
+///
+/// v72 的 CHECK 只允许 running/succeeded/failed，而取消与外部副作用结果未知是真实
+/// 运行状态，不能伪装成 failed。重建表逐行保留原记录、主键与索引；不删除任何历史运行。
+pub const MIGRATION_119: (i64, &str) = (
+    119,
+    r#"
+CREATE TABLE capability_recipe_runs_v119 (
+  id TEXT PRIMARY KEY NOT NULL,
+  recipe_id TEXT NOT NULL REFERENCES capability_recipes(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN (
+    'running','succeeded','failed','cancelled','indeterminate'
+  )),
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  steps_json TEXT NOT NULL DEFAULT '[]',
+  error TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO capability_recipe_runs_v119
+  (id, recipe_id, status, started_at, finished_at, steps_json, error)
+SELECT id, recipe_id, status, started_at, finished_at, steps_json, error
+FROM capability_recipe_runs;
+DROP TABLE capability_recipe_runs;
+ALTER TABLE capability_recipe_runs_v119 RENAME TO capability_recipe_runs;
+CREATE INDEX idx_crr_recipe ON capability_recipe_runs(recipe_id, started_at DESC);
+"#,
+);
+
 #[cfg(test)]
 mod tests {
     use crate::db::Db;
@@ -265,6 +398,57 @@ mod tests {
                 )?;
                 assert_eq!(n, 1, "缺少表 {table}");
             }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// 迁移 118：新列/新表必须存在，且旧库升级路径不破坏既有数据。
+    #[test]
+    fn migration_118_adds_skill_domain_and_authorization_tables() {
+        let db = Db::open_in_memory().unwrap();
+        db.with_read(|conn| {
+            for table in [
+                "capability_skill_files",
+                "capability_skill_custom_roots",
+                "capability_skill_scan_runs",
+                "external_mcp_confirmations",
+                "capability_context_task_bindings",
+            ] {
+                let n: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                    [table],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(n, 1, "缺少表 {table}");
+            }
+            for column in [
+                "adapter_id",
+                "source_root_id",
+                "source_scope",
+                "package_id",
+                "manifest_hash",
+                "package_hash",
+                "file_count",
+                "frontmatter_json",
+                "parse_error",
+                "access_status",
+                "agent_load_state",
+                "last_scan_id",
+            ] {
+                let n: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info('capability_skills') WHERE name=?1",
+                    [column],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(n, 1, "capability_skills 缺少列 {column}（迁移 117 未生效）");
+            }
+            let n: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('capability_contexts') WHERE name='is_default'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(n, 1, "capability_contexts 缺少 is_default");
             Ok(())
         })
         .unwrap();

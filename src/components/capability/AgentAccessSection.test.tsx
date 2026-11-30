@@ -220,7 +220,9 @@ describe("Agent 共享工作空间管理面", () => {
 
   it("同步页展示待批准导入并可批准", async () => {
     render(<AgentAccessSection />);
-    fireEvent.click(screen.getByRole("tab", { name: /同步/ }));
+    const syncTab = screen.getByRole("tab", { name: /同步/ });
+    expect(syncTab.querySelector("svg")?.classList.contains("lucide-refresh-cw")).toBe(true);
+    fireEvent.click(syncTab);
     await waitFor(() => expect(screen.getByText("inbox/pending.json")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "批准导入" }));
     await waitFor(() => expect(api.agentAccessImportApprove).toHaveBeenCalledWith("req-1"));
@@ -242,7 +244,9 @@ describe("Agent 共享工作空间管理面", () => {
 
   it("权限页支持搜索 Agent 并展示授权分组", async () => {
     render(<AgentAccessSection />);
-    fireEvent.click(screen.getByRole("tab", { name: /权限/ }));
+    const permissionsTab = screen.getByRole("tab", { name: /权限/ });
+    expect(permissionsTab.querySelector("svg")?.classList.contains("lucide-key-round")).toBe(true);
+    fireEvent.click(permissionsTab);
     await waitFor(() => expect(screen.getByText("agent-a")).toBeTruthy());
     const search = screen.getByLabelText("搜索 Agent 名称或 ID");
     fireEvent.change(search, { target: { value: "agent-b" } });

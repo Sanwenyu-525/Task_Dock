@@ -1,82 +1,111 @@
-//! 能力配方子页：知识检索 / MCP 工具 / 保存笔记三类受限步骤的编排与执行记录。
+//! 能力配方工作台（E2 · v118）：分组列表 + 顺序步骤编排 + 步骤配置 + 运行检查器。
 //!
-//! 与工作流引擎职责分离：不提供任意 Shell/脚本步骤；高风险 MCP 步骤整次确认；
-//! 失败即停止并保留逐步骤记录，不伪造成功。
+//! 受限可审计的步骤编排，不是通用工作流引擎：三种固定步骤、逐步授权、阻断即停、
+//! 失败与「结果未知」区分展示；授权只认后端一次性令牌，不接受布尔确认绕过。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Copy, Download, Play, Plus, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Copy, Download, Plus, Trash2, Upload } from "lucide-react";
 import {
-  capabilityKbList,
-  capabilityMcpServersList,
+  capabilityPickerOptions,
   capabilityRecipeDelete,
   capabilityRecipeDuplicate,
   capabilityRecipeExport,
   capabilityRecipeGet,
   capabilityRecipeImport,
   capabilityRecipeList,
+  capabilityRecipePrepareRun,
   capabilityRecipeRun,
   capabilityRecipeRunGet,
   capabilityRecipeRuns,
   capabilityRecipeSave,
+  capabilityRecipeCancel,
+  workspaceProjectList,
+  type CapabilityPickerOptions,
+  type CapabilityRecipe,
+  type CapabilityRecipeApproval,
   type CapabilityRecipeRun,
   type CapabilityRecipeRunPage,
+  type CapabilityRecipeRunPlan,
+  type CapabilityRecipeRunPlanStep,
   type CapabilityRecipeStep,
   type CapabilityRecipeSummary,
-  type ExternalMcpServer,
-  type KnowledgeBase,
 } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
 import { ConfirmDialog, Dialog, EmptyState, Select, Switch } from "../ui";
+import "./recipes/recipes.css";
+import RecipeList from "./recipes/RecipeList";
+import StepEditor from "./recipes/StepEditor";
+import RunChecker from "./recipes/RunChecker";
+import { MAX_STEPS, validateRecipe, type ValidationIssue } from "./recipes/shared";
 
 interface Draft {
   id?: string;
   name: string;
   description: string;
   enabled: boolean;
+  projectId: string;
   steps: CapabilityRecipeStep[];
 }
 
 const DEFAULT_LIMIT = 5;
 
-function stepLabel(type: CapabilityRecipeStep["type"], t: (key: "cap.recipe.step.knowledge" | "cap.recipe.step.mcp" | "cap.recipe.step.note") => string) {
-  if (type === "knowledge_search") return t("cap.recipe.step.knowledge");
-  if (type === "mcp_tool") return t("cap.recipe.step.mcp");
-  return t("cap.recipe.step.note");
+/** 计划步骤可能附带一次性授权令牌（后端 prepare 下发；契约类型以主协调者为准）。 */
+interface PlanStepWithToken {
+  authorizationId?: string | null;
+}
+
+function emptyDraft(): Draft {
+  return { name: "", description: "", enabled: true, projectId: "", steps: [] };
 }
 
 export default function RecipesSection() {
   const { t } = useLocale();
   const [recipes, setRecipes] = useState<CapabilityRecipeSummary[]>([]);
-  const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
-  const [servers, setServers] = useState<ExternalMcpServer[]>([]);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [argsDrafts, setArgsDrafts] = useState<Record<number, string>>({});
-  const [runs, setRuns] = useState<CapabilityRecipeRunPage | null>(null);
-  const [runDetail, setRunDetail] = useState<CapabilityRecipeRun | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [options, setOptions] = useState<CapabilityPickerOptions | null>(null);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [argsDrafts, setArgsDrafts] = useState<Record<number, string>>({});
+  const [issues, setIssues] = useState<ValidationIssue[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const [plan, setPlan] = useState<CapabilityRecipeRunPlan | null>(null);
+  const [prepareError, setPrepareError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [confirmQueue, setConfirmQueue] = useState<CapabilityRecipeRunPlanStep[]>([]);
+  const [confirmIndex, setConfirmIndex] = useState(0);
+  const [approvals, setApprovals] = useState<CapabilityRecipeApproval[]>([]);
+
+  const [runDetail, setRunDetail] = useState<CapabilityRecipeRun | null>(null);
+  const [runs, setRuns] = useState<CapabilityRecipeRunPage | null>(null);
+  const [runProjectId, setRunProjectId] = useState("");
+
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [runConfirmOpen, setRunConfirmOpen] = useState(false);
   const [exportText, setExportText] = useState<string | null>(null);
   const [includeSecretArgs, setIncludeSecretArgs] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
-      const [nextRecipes, nextKbs, nextServers] = await Promise.all([
+      const [nextRecipes, picked, projectResponse] = await Promise.all([
         capabilityRecipeList(),
-        capabilityKbList(),
-        capabilityMcpServersList(),
+        capabilityPickerOptions(null).catch(() => null),
+        workspaceProjectList().catch(() => ({ projects: [] })),
       ]);
       setRecipes(nextRecipes);
-      setKbs(nextKbs);
-      setServers(nextServers.filter((server) => server.enabled));
+      setOptions(picked);
+      setProjects(projectResponse.projects.map((project) => ({ id: project.id, name: project.name })));
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -84,29 +113,46 @@ export default function RecipesSection() {
     void load();
   }, [load]);
 
-  const allTools = useMemo(
-    () =>
-      servers.flatMap((server) =>
-        server.tools.map((tool) => ({ serverId: server.id, serverName: server.name, tool })),
-      ),
-    [servers],
+  // 运行中按步轮询单次运行；到达终态后停止。
+  const running = runDetail?.status === "running";
+  useEffect(() => {
+    if (!runDetail || !running) return;
+    const timer = setInterval(() => {
+      void capabilityRecipeRunGet(runDetail.id)
+        .then((next) => setRunDetail(next))
+        .catch(() => undefined);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [runDetail?.id, running]);
+
+  const projectName = useCallback(
+    (id: string) => projects.find((project) => project.id === id)?.name ?? null,
+    [projects],
   );
 
   async function openRecipe(id: string) {
     setBusy(true);
     setError(null);
     try {
-      const recipe = await capabilityRecipeGet(id);
+      const recipe: CapabilityRecipe = await capabilityRecipeGet(id);
       setDraft({
         id: recipe.id,
         name: recipe.name,
         description: recipe.description,
         enabled: recipe.enabled,
+        projectId: recipe.projectId ?? "",
         steps: recipe.steps,
       });
-      setRunDetail(null);
-      setRuns(await capabilityRecipeRuns(id, 0, 20));
       setArgsDrafts({});
+      setIssues([]);
+      setPlan(null);
+      setPrepareError(null);
+      setConfirmQueue([]);
+      setConfirmIndex(0);
+      setApprovals([]);
+      setRunProjectId(recipe.projectId ?? "");
+      setRuns(await capabilityRecipeRuns(id, 0, 20));
+      setRunDetail(null);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -115,57 +161,88 @@ export default function RecipesSection() {
   }
 
   function newRecipe() {
-    setDraft({ name: "", description: "", enabled: true, steps: [] });
+    setDraft(emptyDraft());
+    setArgsDrafts({});
+    setIssues([]);
+    setPlan(null);
+    setPrepareError(null);
+    setConfirmQueue([]);
     setRuns(null);
     setRunDetail(null);
-    setArgsDrafts({});
+    setRunProjectId("");
   }
 
-  function updateStep(index: number, patch: Record<string, unknown>) {
+  function updateStep(index: number, next: CapabilityRecipeStep) {
     setDraft((current) =>
-      current
-        ? {
-            ...current,
-            steps: current.steps.map((step, i) =>
-              i === index ? ({ ...step, ...patch } as CapabilityRecipeStep) : step,
-            ),
-          }
-        : current,
+      current ? { ...current, steps: current.steps.map((step, i) => (i === index ? next : step)) } : current,
+    );
+  }
+
+  function moveStep(index: number, delta: -1 | 1) {
+    setDraft((current) => {
+      if (!current) return current;
+      const target = index + delta;
+      if (target < 0 || target >= current.steps.length) return current;
+      const steps = [...current.steps];
+      [steps[index], steps[target]] = [steps[target], steps[index]];
+      return { ...current, steps };
+    });
+  }
+
+  function removeStep(index: number) {
+    setDraft((current) =>
+      current ? { ...current, steps: current.steps.filter((_, i) => i !== index) } : current,
     );
   }
 
   function addStep(type: CapabilityRecipeStep["type"]) {
     setDraft((current) => {
-      if (!current) return current;
-      const firstServer = servers[0];
-      const firstTool = firstServer?.tools[0];
+      if (!current || current.steps.length >= MAX_STEPS) return current;
+      const firstTool = options?.mcpTools[0];
       const step: CapabilityRecipeStep =
         type === "knowledge_search"
-          ? { type: "knowledge_search", kbIds: kbs[0] ? [kbs[0].id] : [], query: "", limit: DEFAULT_LIMIT }
+          ? { type: "knowledge_search", kbIds: [], query: "", limit: DEFAULT_LIMIT }
           : type === "mcp_tool"
             ? {
                 type: "mcp_tool",
-                serverId: firstServer?.id ?? "",
-                toolName: firstTool?.name ?? "",
+                serverId: firstTool?.serverId ?? "",
+                toolName: firstTool?.toolName ?? "",
                 args: {},
-                highRisk: firstTool?.highRisk ?? false,
+                highRisk: firstTool?.riskLevel === "high",
               }
             : { type: "save_note", title: "" };
       return { ...current, steps: [...current.steps, step] };
     });
   }
 
+  function resolveSteps(): CapabilityRecipeStep[] {
+    if (!draft) return [];
+    return draft.steps.map((step, index) => {
+      if (step.type !== "mcp_tool") return step;
+      const rawArgs = argsDrafts[index] ?? JSON.stringify(step.args ?? {}, null, 2);
+      try {
+        return { ...step, args: JSON.parse(rawArgs || "{}") };
+      } catch {
+        return step;
+      }
+    });
+  }
+
   async function save() {
     if (!draft) return;
+    const found = validateRecipe(t, draft.name, draft.steps, argsDrafts);
+    setIssues(found);
+    if (found.length > 0) return;
     setBusy(true);
     setError(null);
     try {
       const saved = await capabilityRecipeSave({
         id: draft.id,
-        name: draft.name,
+        name: draft.name.trim(),
         description: draft.description,
+        projectId: draft.projectId || null,
         enabled: draft.enabled,
-        steps: draft.steps,
+        steps: resolveSteps(),
       });
       setNotice(t("cap.recipe.saved"));
       await load();
@@ -174,51 +251,13 @@ export default function RecipesSection() {
         name: saved.name,
         description: saved.description,
         enabled: saved.enabled,
+        projectId: saved.projectId ?? "",
         steps: saved.steps,
       });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
-    }
-  }
-
-  function requestRun() {
-    if (!draft?.id) return;
-    const highRisk = draft.steps.some(
-      (step) =>
-        step.type === "mcp_tool" &&
-        (step.highRisk ||
-          allTools.find(
-            (item) => item.serverId === step.serverId && item.tool.name === step.toolName,
-          )?.tool.highRisk),
-    );
-    if (highRisk) {
-      setRunConfirmOpen(true);
-      return;
-    }
-    void run(false);
-  }
-
-  async function run(confirmed: boolean) {
-    if (!draft?.id) return;
-    setBusy(true);
-    setError(null);
-    setRunDetail(null);
-    try {
-      const result = await capabilityRecipeRun(draft.id, confirmed);
-      setRunDetail(result);
-      setRuns(await capabilityRecipeRuns(draft.id, 0, 20));
-      setNotice(
-        result.status === "succeeded"
-          ? t("cap.recipe.runSucceeded")
-          : t("cap.recipe.runFailed"),
-      );
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-      setRunConfirmOpen(false);
     }
   }
 
@@ -255,7 +294,7 @@ export default function RecipesSection() {
     }
   }
 
-  async function exportRecipe(includeSecrets = includeSecretArgs) {
+  async function exportRecipe(includeSecrets: boolean) {
     if (!draft?.id) return;
     setBusy(true);
     try {
@@ -292,20 +331,107 @@ export default function RecipesSection() {
     }
   }
 
+  /** 运行入口：先 prepare 做真实检查；阻断则禁止运行，需要确认的步骤逐个走确认。 */
+  async function startRun() {
+    if (!draft?.id || running) return;
+    setPreparing(true);
+    setPrepareError(null);
+    setError(null);
+    try {
+      const nextPlan = await capabilityRecipePrepareRun(draft.id, runProjectId || null);
+      setPlan(nextPlan);
+      if (nextPlan.blocked) return;
+      const toConfirm = nextPlan.steps.filter((step) => step.requiresConfirmation);
+      setApprovals([]);
+      setConfirmQueue(toConfirm);
+      setConfirmIndex(0);
+      if (toConfirm.length === 0) {
+        await executeRun([]);
+      }
+    } catch (e) {
+      setPrepareError(t("cap.recipe.prepareError", { error: errorMessage(e) }));
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function executeRun(approvals: CapabilityRecipeApproval[]) {
+    if (!draft?.id) return;
+    setBusy(true);
+    try {
+      const result = await capabilityRecipeRun(draft.id, runProjectId || null, approvals);
+      setRunDetail(result);
+      setRuns(await capabilityRecipeRuns(draft.id, 0, 20));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function approveCurrent() {
+    const step = confirmQueue[confirmIndex];
+    if (!step) return;
+    const token = (step as PlanStepWithToken).authorizationId ?? "";
+    const nextApprovals: CapabilityRecipeApproval[] = [
+      ...approvals,
+      { index: step.index, authorizationId: token },
+    ];
+    if (confirmIndex + 1 < confirmQueue.length) {
+      setApprovals(nextApprovals);
+      setConfirmIndex((i) => i + 1);
+    } else {
+      setConfirmQueue([]);
+      setConfirmIndex(0);
+      void executeRun(nextApprovals);
+    }
+  }
+
+  function cancelConfirm() {
+    setConfirmQueue([]);
+    setConfirmIndex(0);
+    setApprovals([]);
+  }
+
+  async function cancelRun() {
+    if (!runDetail) return;
+    setBusy(true);
+    try {
+      const result = await capabilityRecipeCancel(runDetail.id);
+      setRunDetail(result);
+      if (draft?.id) setRuns(await capabilityRecipeRuns(draft.id, 0, 20));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const currentConfirm = confirmQueue[confirmIndex] ?? null;
+  const confirmStep = currentConfirm && draft ? draft.steps[currentConfirm.index] : undefined;
+
+  const issuesByStep = new Map<number, string[]>();
+  for (const issue of issues) {
+    if (issue.stepIndex === null) continue;
+    const list = issuesByStep.get(issue.stepIndex) ?? [];
+    list.push(issue.message);
+    issuesByStep.set(issue.stepIndex, list);
+  }
+
   return (
-    <div className="cap-section">
+    <div className="cap-section rcp-section">
       <div className="cap-toolbar">
         <strong className="cap-card-title">{t("cap.recipe.listTitle")}</strong>
         <span className="cap-toolbar-spacer" />
         <button type="button" className="btn sm" onClick={() => setImportOpen(true)}>
-          <Upload size={13} /> {t("cap.recipe.import")}
+          <Upload size={13} aria-hidden="true" /> {t("cap.recipe.import")}
         </button>
         <button type="button" className="btn sm primary" onClick={newRecipe}>
-          <Plus size={13} /> {t("cap.recipe.new")}
+          <Plus size={13} aria-hidden="true" /> {t("cap.recipe.new")}
         </button>
       </div>
 
-      {notice ? <p className="cap-muted">{notice}</p> : null}
+      {notice ? <p className="cap-muted" role="status">{notice}</p> : null}
       {error ? (
         <div className="cap-warning" role="alert">
           <AlertTriangle size={13} aria-hidden="true" />
@@ -313,81 +439,57 @@ export default function RecipesSection() {
         </div>
       ) : null}
 
-      <div className="cap-split two">
+      <div className="cap-split rcp-split">
         <div className="cap-col">
           <div className="cap-col-head">
             <span>{t("cap.recipe.recipes")}</span>
             <span className="cap-muted">{recipes.length}</span>
           </div>
-          <div className="cap-list">
-            {recipes.map((recipe) => (
-              <button
-                key={recipe.id}
-                type="button"
-                className={`cap-list-item${recipe.id === draft?.id ? " active" : ""}`}
-                onClick={() => void openRecipe(recipe.id)}
-              >
-                <span className="cap-list-title">
-                  <span className="cap-ellipsis">{recipe.name}</span>
-                  {!recipe.enabled ? <span className="cap-muted">{t("cap.disabled")}</span> : null}
-                </span>
-                <span className="cap-list-meta">
-                  {t("cap.recipe.stepCount", { count: recipe.stepCount })}
-                  {recipe.lastRunStatus
-                    ? ` · ${t(`cap.recipe.status.${recipe.lastRunStatus}` as "cap.recipe.status.succeeded")}`
-                    : ""}
-                </span>
-              </button>
-            ))}
-          </div>
-          {recipes.length === 0 ? (
-            <EmptyState
-              title={t("cap.recipe.empty")}
-              hint={t("cap.recipe.emptyHint")}
-              icon={<Play size={18} />}
+          {loading ? (
+            <p className="cap-muted">{t("cap.ctx.optionsLoading")}</p>
+          ) : (
+            <RecipeList
+              t={t}
+              recipes={recipes}
+              selectedId={draft?.id ?? null}
+              busy={busy}
+              projectName={projectName}
+              onSelect={(id) => void openRecipe(id)}
             />
-          ) : null}
+          )}
         </div>
 
-        <div className="cap-col">
-          {draft ? (
-            <div className="cap-detail">
+        {draft ? (
+          <>
+            <div className="cap-col rcp-main-col">
               <div className="cap-toolbar">
-                <span className="cap-list-title">
+                <span className="cap-list-title cap-ellipsis">
                   {draft.id ? draft.name || t("cap.recipe.untitled") : t("cap.recipe.new")}
                 </span>
-                <span className="cap-toolbar-spacer" />
                 <Switch
                   checked={draft.enabled}
                   label={t("cap.enabled")}
                   onChange={(checked) => setDraft((current) => (current ? { ...current, enabled: checked } : current))}
                 />
+                <span className="cap-toolbar-spacer" />
                 <button
                   type="button"
                   className="btn sm primary"
-                  disabled={busy || !draft.name.trim() || draft.steps.length === 0}
+                  disabled={busy}
                   onClick={() => void save()}
                 >
                   {t("cap.save")}
                 </button>
                 {draft.id ? (
                   <>
-                    <button
-                      type="button"
-                      className="btn sm"
-                      disabled={busy || !draft.enabled}
-                      onClick={requestRun}
-                    >
-                      <Play size={12} /> {busy ? t("cap.recipe.running") : t("cap.recipe.run")}
-                    </button>
                     <button type="button" className="btn sm" disabled={busy} onClick={() => void duplicate()}>
-                      <Copy size={12} /> {t("cap.duplicate")}
+                      <Copy size={12} aria-hidden="true" /> {t("cap.duplicate")}
                     </button>
-                    <button type="button" className="btn sm" disabled={busy} onClick={() => void exportRecipe()}>
-                      <Download size={12} /> {t("cap.export")}
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => void exportRecipe(false)}>
+                      <Download size={12} aria-hidden="true" /> {t("cap.export")}
                     </button>
-                    <button type="button" className="btn sm" onClick={() => setDeleteOpen(true)}>
-                      <Trash2 size={12} /> {t("cap.delete")}
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => setDeleteOpen(true)}>
+                      <Trash2 size={12} aria-hidden="true" /> {t("cap.delete")}
                     </button>
                   </>
                 ) : null}
@@ -401,11 +503,8 @@ export default function RecipesSection() {
                       className="ws-input"
                       value={draft.name}
                       maxLength={80}
-                      onChange={(event) =>
-                        setDraft((current) =>
-                          current ? { ...current, name: event.target.value } : current,
-                        )
-                      }
+                      disabled={busy}
+                      onChange={(event) => setDraft((current) => (current ? { ...current, name: event.target.value } : current))}
                     />
                   </label>
                   <label>
@@ -415,11 +514,22 @@ export default function RecipesSection() {
                       rows={2}
                       maxLength={1000}
                       value={draft.description}
-                      onChange={(event) =>
-                        setDraft((current) =>
-                          current ? { ...current, description: event.target.value } : current,
-                        )
-                      }
+                      disabled={busy}
+                      onChange={(event) => setDraft((current) => (current ? { ...current, description: event.target.value } : current))}
+                    />
+                  </label>
+                  <label>
+                    {t("cap.recipe.newOwnerProject")}
+                    <Select
+                      value={draft.projectId}
+                      options={[
+                        { value: "", label: t("cap.recipe.noProject") },
+                        ...projects.map((project) => ({ value: project.id, label: project.name })),
+                      ]}
+                      onChange={(value) => setDraft((current) => (current ? { ...current, projectId: value } : current))}
+                      ariaLabel={t("cap.recipe.newOwnerProject")}
+                      block
+                      disabled={busy}
                     />
                   </label>
                 </div>
@@ -428,220 +538,73 @@ export default function RecipesSection() {
               <div className="cap-card">
                 <div className="cap-card-title">
                   <span>{t("cap.recipe.steps")}</span>
-                  <span className="cap-muted">{draft.steps.length}/20</span>
+                  <span className="cap-muted">{draft.steps.length}/{MAX_STEPS}</span>
                 </div>
                 {draft.steps.map((step, index) => (
-                  <div key={index} className="cap-step">
-                    <div className="cap-step-head">
-                      <strong>
-                        {index + 1}. {stepLabel(step.type, t)}
-                      </strong>
-                      <span className="cap-toolbar-spacer" />
-                      <button
-                        type="button"
-                        className="icon-btn sm"
-                        aria-label={t("cap.delete")}
-                        onClick={() =>
-                          setDraft((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  steps: current.steps.filter((_, i) => i !== index),
-                                }
-                              : current,
-                          )
-                        }
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                    {step.type === "knowledge_search" ? (
-                      <div className="cap-form">
-                        <label>
-                          {t("cap.recipe.query")}
-                          <input
-                            className="ws-input"
-                            value={step.query}
-                            onChange={(event) => updateStep(index, { query: event.target.value })}
-                          />
-                        </label>
-                        <label>
-                          {t("cap.recipe.kb")}
-                          <Select
-                            value={step.kbIds[0] ?? ""}
-                            options={kbs.map((kb) => ({ value: kb.id, label: kb.name }))}
-                            onChange={(value) => updateStep(index, { kbIds: [value] })}
-                            ariaLabel={t("cap.recipe.kb")}
-                            block
-                          />
-                        </label>
-                        <label>
-                          {t("cap.recipe.limit")}
-                          <input
-                            className="ws-input"
-                            type="number"
-                            min={1}
-                            max={20}
-                            value={step.limit}
-                            onChange={(event) =>
-                              updateStep(index, { limit: Number(event.target.value) || 1 })
-                            }
-                          />
-                        </label>
-                      </div>
-                    ) : null}
-                    {step.type === "mcp_tool" ? (
-                      <div className="cap-form">
-                        <label>
-                          {t("cap.recipe.tool")}
-                          <Select
-                            value={`${step.serverId}:${step.toolName}`}
-                            options={allTools.map((item) => ({
-                              value: `${item.serverId}:${item.tool.name}`,
-                              label: `${item.serverName} / ${item.tool.name}`,
-                            }))}
-                            onChange={(value) => {
-                              const [serverId, toolName] = value.split(":");
-                              const tool = allTools.find(
-                                (item) =>
-                                  item.serverId === serverId && item.tool.name === toolName,
-                              );
-                              updateStep(index, {
-                                serverId,
-                                toolName,
-                                highRisk: tool?.tool.highRisk ?? false,
-                              });
-                            }}
-                            ariaLabel={t("cap.recipe.tool")}
-                            block
-                          />
-                        </label>
-                        <label>
-                          {t("cap.recipe.argsJson")}
-                          <textarea
-                            className="ws-input cap-json"
-                            rows={4}
-                            value={
-                              argsDrafts[index] ?? JSON.stringify(step.args, null, 2)
-                            }
-                            onChange={(event) =>
-                              setArgsDrafts((current) => ({
-                                ...current,
-                                [index]: event.target.value,
-                              }))
-                            }
-                            onBlur={() => {
-                              const text = argsDrafts[index];
-                              if (text === undefined) return;
-                              try {
-                                const parsed = JSON.parse(text || "{}");
-                                updateStep(index, { args: parsed });
-                                setArgsDrafts((current) => {
-                                  const next = { ...current };
-                                  delete next[index];
-                                  return next;
-                                });
-                              } catch {
-                                setError(t("cap.recipe.argsInvalid"));
-                              }
-                            }}
-                          />
-                          <span className="cap-muted">{t("cap.recipe.argsSecretHint")}</span>
-                        </label>
-                        {step.highRisk ? (
-                          <div className="cap-warning">
-                            <AlertTriangle size={12} aria-hidden="true" />
-                            <span>{t("cap.recipe.highRiskHint")}</span>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {step.type === "save_note" ? (
-                      <label className="cap-form">
-                        {t("cap.recipe.noteTitle")}
-                        <input
-                          className="ws-input"
-                          value={step.title}
-                          maxLength={200}
-                          onChange={(event) => updateStep(index, { title: event.target.value })}
-                        />
-                      </label>
-                    ) : null}
-                  </div>
+                  <StepEditor
+                    key={index}
+                    t={t}
+                    step={step}
+                    index={index}
+                    total={draft.steps.length}
+                    options={options}
+                    argsText={argsDrafts[index]}
+                    disabled={busy || running}
+                    issues={issuesByStep.get(index) ?? []}
+                    onStepChange={updateStep}
+                    onArgsText={(i, text) => setArgsDrafts((current) => ({ ...current, [i]: text }))}
+                    onRemove={removeStep}
+                    onMove={moveStep}
+                  />
                 ))}
-                <div className="cap-inline">
-                  <button type="button" className="btn sm" onClick={() => addStep("knowledge_search")}>
-                    <Plus size={12} /> {t("cap.recipe.step.knowledge")}
-                  </button>
-                  <button type="button" className="btn sm" onClick={() => addStep("mcp_tool")}>
-                    <Plus size={12} /> {t("cap.recipe.step.mcp")}
-                  </button>
-                  <button type="button" className="btn sm" onClick={() => addStep("save_note")}>
-                    <Plus size={12} /> {t("cap.recipe.step.note")}
-                  </button>
-                </div>
-              </div>
-
-              {runs ? (
-                <div className="cap-card">
-                  <div className="cap-card-title">{t("cap.recipe.runs")}</div>
-                  {runs.items.length === 0 ? (
-                    <p className="cap-muted">{t("cap.recipe.noRuns")}</p>
-                  ) : (
-                    <div className="cap-sources">
-                      {runs.items.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className="cap-hit"
-                          onClick={() => void openRun(item.id)}
-                        >
-                          <span className="cap-list-title">
-                            {item.startedAt} ·{" "}
-                            {t(`cap.recipe.status.${item.status}` as "cap.recipe.status.succeeded")}
-                          </span>
-                          {item.error ? <span className="cap-danger">{item.error}</span> : null}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-
-              {runDetail ? (
-                <div className="cap-card">
-                  <div className="cap-card-title">
-                    <span>{t("cap.recipe.runDetail")}</span>
-                    <span className="cap-muted">
-                      {t(`cap.recipe.status.${runDetail.status}` as "cap.recipe.status.succeeded")}
-                    </span>
+                {draft.steps.length >= MAX_STEPS ? (
+                  <p className="cap-muted">{t("cap.recipe.stepCountMax")}</p>
+                ) : (
+                  <div className="cap-inline">
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => addStep("knowledge_search")}>
+                      <Plus size={12} aria-hidden="true" /> {t("cap.recipe.step.knowledge")}
+                    </button>
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => addStep("mcp_tool")}>
+                      <Plus size={12} aria-hidden="true" /> {t("cap.recipe.step.mcp")}
+                    </button>
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => addStep("save_note")}>
+                      <Plus size={12} aria-hidden="true" /> {t("cap.recipe.step.note")}
+                    </button>
                   </div>
-                  {runDetail.steps.map((step) => (
-                    <div key={step.index} className="cap-step">
-                      <div className="cap-step-head">
-                        <strong>
-                          {step.index + 1}. {step.stepType}
-                        </strong>
-                        <span className="cap-muted">
-                          {step.status} · {step.durationMs} ms
-                        </span>
-                      </div>
-                      {step.detail ? <span className="cap-danger">{step.detail}</span> : null}
-                      <pre className="cap-content">
-                        {JSON.stringify(step.output, null, 2)}
-                      </pre>
-                    </div>
-                  ))}
-                  {runDetail.error ? (
-                    <p className="cap-danger cap-muted">{runDetail.error}</p>
-                  ) : null}
-                </div>
-              ) : null}
+                )}
+                {issues.filter((issue) => issue.stepIndex === null).map((issue) => (
+                  <p key={issue.message} className="cap-danger" role="alert">
+                    {issue.message}
+                  </p>
+                ))}
+              </div>
             </div>
-          ) : (
+
+            <div className="cap-col rcp-checker-col">
+              <RunChecker
+                t={t}
+                scopeKind={draft.projectId ? "project" : "global"}
+                runProjectId={runProjectId}
+                projects={projects}
+                plan={plan}
+                prepareError={prepareError}
+                preparing={preparing}
+                runDetail={runDetail}
+                runs={runs}
+                running={running}
+                busy={busy}
+                onProjectChange={setRunProjectId}
+                onRunClick={() => void startRun()}
+                onCancelRun={() => void cancelRun()}
+                onOpenRun={openRun}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="cap-col">
             <EmptyState title={t("cap.recipe.select")} hint={t("cap.recipe.selectHint")} />
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <ConfirmDialog
@@ -657,15 +620,31 @@ export default function RecipesSection() {
       />
 
       <ConfirmDialog
-        open={runConfirmOpen}
-        title={t("cap.recipe.confirmTitle")}
-        detail={t("cap.recipe.confirmDetail")}
+        open={currentConfirm !== null}
+        title={t("cap.recipe.confirmStepTitle", { index: (currentConfirm?.index ?? 0) + 1 })}
+        detail={
+          confirmStep?.type === "mcp_tool" ? (
+            <>
+              <span>{t("cap.recipe.confirmStepTool", { server: confirmStep.serverId, tool: confirmStep.toolName })}</span>
+              <br />
+              <span>{t("cap.recipe.confirmStepArgs", { args: JSON.stringify(confirmStep.args ?? {}) })}</span>
+              {currentConfirm?.warnings.length ? (
+                <>
+                  <br />
+                  <span>{currentConfirm.warnings.join("；")}</span>
+                </>
+              ) : null}
+            </>
+          ) : (
+            currentConfirm?.label ?? ""
+          )
+        }
         danger
         busy={busy}
-        confirmLabel={t("cap.recipe.runAnyway")}
+        confirmLabel={t("cap.recipe.confirmStepApprove")}
         cancelLabel={t("common.cancel")}
-        onConfirm={() => void run(true)}
-        onCancel={() => setRunConfirmOpen(false)}
+        onConfirm={approveCurrent}
+        onCancel={cancelConfirm}
       />
 
       <Dialog

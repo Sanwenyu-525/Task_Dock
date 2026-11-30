@@ -1,0 +1,211 @@
+//! 文件预览：按后端返回的 kind/category 分支渲染，不伪造预览。
+//!
+//! - Markdown：阅读模式（安全 AST → React）/ 源码切换；
+//! - 脚本/代码：复用仓库既有语法高亮通道（codeHighlight + tokenRender），只读；
+//! - References：文本/Markdown 预览；Prompts：预览 + 复制；Assets：图片 data URL；
+//! - binary / unsupported / error：展示后端返回的真实原因，不渲染假内容；
+//! - 内容截断、加载、错误态完整可见。
+
+import { useEffect, useMemo, useState } from "react";
+import { Check, Copy, FileWarning, Loader2, Pencil } from "lucide-react";
+import { capabilitySkillFileContent } from "../../../lib/bridge";
+import { useLocale } from "../../../hooks/useLocale";
+import { copyText } from "../../../lib/clipboard";
+import { errorMessage } from "../../../lib/errors";
+import type {
+  SkillFileContent,
+  SkillFileNode,
+} from "../../../lib/contracts/models/capability-workspace";
+import MarkdownView from "../../files/preview/FileMarkdownView";
+import { parseMarkdown } from "../../files/preview/markdownParse";
+import { HIGHLIGHT_MAX_CHARS } from "../../files/preview/previewKind";
+import {
+  highlightLanguageOfName,
+  highlightSource,
+} from "../../files/preview/codeHighlight";
+import { renderTokens } from "../../files/preview/tokenRender";
+import { StatusBadge } from "../../ui";
+
+interface SkillFilePreviewProps {
+  installationId: string;
+  file: SkillFileNode | null;
+  editingDocument: boolean;
+  onRequestEditDocument: () => void;
+}
+
+type MarkdownMode = "reading" | "source";
+
+export default function SkillFilePreview({
+  installationId,
+  file,
+  editingDocument,
+  onRequestEditDocument,
+}: SkillFilePreviewProps) {
+  const { t } = useLocale();
+  const [content, setContent] = useState<SkillFileContent | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("reading");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!file) {
+      setContent(null);
+      setError(null);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    setContent(null);
+    setMarkdownMode("reading");
+    setCopied(false);
+    capabilitySkillFileContent(installationId, file.relativePath)
+      .then((next) => {
+        if (alive) setContent(next);
+      })
+      .catch((e: unknown) => {
+        if (alive) setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [installationId, file]);
+
+  const markdown = useMemo(() => {
+    if (!content || content.kind !== "markdown") return null;
+    return parseMarkdown(content.content);
+  }, [content]);
+
+  if (editingDocument) {
+    return null; // 编辑器由 DetailPane 承载。
+  }
+
+  if (!file) {
+    return (
+      <div className="sk-preview sk-preview-empty">
+        <p className="sk-tree-empty">{t("cap.skill.previewTitle")}</p>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="sk-preview sk-preview-state">
+        <Loader2 size={16} className="spin" aria-hidden="true" />
+        <span>{t("cap.skill.previewLoading")}</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="sk-preview sk-preview-state" role="alert">
+        <FileWarning size={16} className="sk-danger" />
+        <span>{t("cap.skill.previewError", { error })}</span>
+      </div>
+    );
+  }
+
+  if (!content) return null;
+
+  const isPrompt = file.category === "prompt";
+
+  return (
+    <div className="sk-preview">
+      <div className="sk-preview-head">
+        <span className="sk-preview-name" data-tip={file.relativePath}>{file.name}</span>
+        {content.truncated ? (
+          <StatusBadge tone="warning" size="sm">{t("cap.skill.previewTruncated")}</StatusBadge>
+        ) : null}
+        {file.category === "manifest" ? (
+          <button type="button" className="btn sm" onClick={onRequestEditDocument}>
+            <Pencil size={12} /> {t("cap.skill.editDoc")}
+          </button>
+        ) : null}
+      </div>
+
+      {content.kind === "image" ? (
+        <div className="sk-preview-media">
+          <img src={content.content} alt={file.name} className="sk-preview-img" />
+        </div>
+      ) : content.kind === "binary" || content.kind === "unsupported" || content.kind === "error" ? (
+        <div className="sk-preview-unsupported">
+          <FileWarning size={18} className="sk-danger" />
+          <p>{t("cap.skill.previewUnsupported")}</p>
+          {content.reason ? (
+            <p className="sk-preview-reason">{t("cap.skill.previewReason", { reason: content.reason })}</p>
+          ) : null}
+        </div>
+      ) : markdown ? (
+        <div className="sk-preview-md">
+          <div className="sk-preview-modes">
+            <button
+              type="button"
+              className={`sk-mode-btn${markdownMode === "reading" ? " active" : ""}`}
+              onClick={() => setMarkdownMode("reading")}
+            >
+              {t("cap.skill.viewReading")}
+            </button>
+            <button
+              type="button"
+              className={`sk-mode-btn${markdownMode === "source" ? " active" : ""}`}
+              onClick={() => setMarkdownMode("source")}
+            >
+              {t("cap.skill.viewSource")}
+            </button>
+          </div>
+          {markdownMode === "reading" ? (
+            <MarkdownView blocks={markdown.blocks} matches={[]} activeMatch={-1} onOpenLink={() => undefined} />
+          ) : (
+            <pre className="sk-preview-source">{content.content}</pre>
+          )}
+        </div>
+      ) : content.kind === "code" ? (
+        <CodeSource content={content.content} fileName={file.name} />
+      ) : (
+        <pre className="sk-preview-source">{content.content}</pre>
+      )}
+
+      {isPrompt ? (
+        <div className="sk-preview-prompt-actions">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={async () => {
+              await copyText(content.content);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            }}
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? t("cap.skill.copied") : t("cap.skill.copyPrompt")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CodeSource({ content, fileName }: { content: string; fileName: string }) {
+  const language = highlightLanguageOfName(fileName);
+  const result = useMemo(
+    () => highlightSource(content, language, HIGHLIGHT_MAX_CHARS),
+    [content, language],
+  );
+  if (result.degraded) {
+    return <pre className="sk-preview-source">{content}</pre>;
+  }
+  return (
+    <pre className="sk-preview-source sk-preview-code">
+      {result.lines.map((tokens, index) => (
+        <div key={index} className="sk-preview-line">
+          {renderTokens(tokens, 0, [], -1)}
+        </div>
+      ))}
+    </pre>
+  );
+}

@@ -55,6 +55,8 @@ pub struct ContextProfile {
     pub scope_kind: String,
     /// 原项目 id（仅 `orphaned` 有值），用于提示与重新绑定。
     pub orphan_project_id: Option<String>,
+    /// 显式默认 Profile：每项目（及全局作用域）最多一个；不按 `updated_at` 推断。
+    pub is_default: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -108,6 +110,119 @@ pub struct ContextBundle {
     pub total_chars: usize,
     pub truncated: bool,
     pub sources: Vec<BundleSource>,
+}
+
+// ── v118：任务绑定 / 选择器候选 / 装配预览 DTO ─────────────────────
+
+/// 任务级 Profile 绑定（`capability_context_task_bindings`，task_id 主键）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskBinding {
+    pub task_id: String,
+    pub profile_id: String,
+    pub project_id: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickerKbOption {
+    pub id: String,
+    pub name: String,
+    pub scope: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickerSkillOption {
+    pub id: String,
+    pub name: String,
+    pub scope: String,
+    pub risk_level: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickerMcpToolOption {
+    pub server_id: String,
+    pub server_name: String,
+    pub tool_name: String,
+    pub risk_level: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickerTaskOption {
+    pub id: String,
+    pub title: String,
+    pub status: String,
+}
+
+/// 搜索选择器数据源：知识 / Skill / MCP 工具 / 任务，按当前项目作用域返回真实资源。
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickerOptions {
+    pub knowledge_bases: Vec<PickerKbOption>,
+    pub skills: Vec<PickerSkillOption>,
+    pub mcp_tools: Vec<PickerMcpToolOption>,
+    pub tasks: Vec<PickerTaskOption>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextExclusion {
+    pub kind: String,
+    pub id: String,
+    pub label: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextBudgetSection {
+    pub kind: String,
+    pub chars: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextBudget {
+    pub max_chars: usize,
+    pub used_chars: usize,
+    pub truncated: bool,
+    pub sections: Vec<ContextBudgetSection>,
+}
+
+/// 装配预览返回体：真实装配结果 + 排除原因 + 预算 + 生成时间。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssemblyPreview {
+    pub profile_id: Option<String>,
+    pub profile_name: String,
+    pub project_id: Option<String>,
+    pub sections: Vec<BundleSection>,
+    pub sources: Vec<BundleSource>,
+    pub excluded: Vec<ContextExclusion>,
+    pub budget: ContextBudget,
+    pub generated_at: String,
+}
+
+/// 删除默认 Profile 后的回退提示；不静默按 `updated_at` 推断下一个默认。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultFallback {
+    /// `next_profile`：同作用域仍有可用 Profile，仅作为建议；`none`：需要重新创建/指定。
+    pub kind: String,
+    pub profile_id: Option<String>,
+    pub profile_name: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextDeleteReport {
+    pub deleted: bool,
+    pub fallback: Option<DefaultFallback>,
 }
 
 /// 显式上下文作用域：区分「全局」与「某项目」。
@@ -312,6 +427,7 @@ fn row_to_context(row: &rusqlite::Row<'_>) -> rusqlite::Result<ContextProfile> {
     let project_id: Option<String> = row.get(3)?;
     let raw_kind: String = row.get(7)?;
     let orphan_project_id: Option<String> = row.get(8)?;
+    let is_default: i64 = row.get(9)?;
     // 归一化：project_id 存在即项目归属；orphaned 标记或原项目 id 存在即孤儿；
     // 其余才是真正的全局 Context。任何情况下孤儿都不会被当成 Global。
     let scope_kind = if project_id.is_some() {
@@ -329,13 +445,14 @@ fn row_to_context(row: &rusqlite::Row<'_>) -> rusqlite::Result<ContextProfile> {
         config: serde_json::from_str(&raw).unwrap_or_default(),
         scope_kind,
         orphan_project_id,
+        is_default: is_default != 0,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
     })
 }
 
 const CONTEXT_COLUMNS: &str =
-    "id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id";
+    "id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default";
 
 fn read_context(conn: &Connection, id: &str) -> AppResult<ContextProfile> {
     conn.query_row(
@@ -453,13 +570,202 @@ pub fn orphan_to_global_impl(db: &Db, id: &str) -> AppResult<ContextProfile> {
     })
 }
 
-pub fn delete_impl(db: &Db, id: &str) -> AppResult<bool> {
-    db.with_conn(|conn| {
-        let n = conn.execute("DELETE FROM capability_contexts WHERE id=?1", [id])?;
-        if n == 0 {
-            return Err(AppError::NotFound(format!("上下文配置不存在: {id}")));
+/// 显式设置默认 Profile。
+///
+/// 事务内先把同一作用域（同项目 / 全局组）的旧默认置 0，再把目标置 1，
+/// 遵守 `idx_context_default_project` / `idx_context_default_global` 部分唯一索引。
+/// 孤儿 Profile（原项目已删除）必须先重新绑定项目，不能直接设为默认。
+pub fn set_default_impl(db: &Db, id: &str) -> AppResult<ContextProfile> {
+    db.with_transaction(|conn| {
+        let profile = read_context(conn, id)?;
+        if profile.scope_kind == "orphaned" {
+            return Err(AppError::Validation(
+                "所属项目已删除的上下文不能设为默认，请先重新绑定项目".into(),
+            ));
         }
-        Ok(true)
+        match profile.project_id.as_deref() {
+            Some(project) => conn.execute(
+                "UPDATE capability_contexts SET is_default=0 \
+                 WHERE project_id IS NOT NULL AND project_id=?1",
+                [project],
+            )?,
+            None => conn.execute(
+                "UPDATE capability_contexts SET is_default=0 WHERE project_id IS NULL",
+                [],
+            )?,
+        };
+        conn.execute(
+            "UPDATE capability_contexts SET is_default=1, updated_at=?2 WHERE id=?1",
+            params![id, now_iso()],
+        )?;
+        read_context(conn, id)
+    })
+}
+
+pub fn delete_impl(db: &Db, id: &str) -> AppResult<ContextDeleteReport> {
+    db.with_transaction(|conn| {
+        let profile = read_context(conn, id)?;
+        conn.execute("DELETE FROM capability_contexts WHERE id=?1", [id])?;
+        // 删除默认 Profile 必须给出明确回退提示；不按 updated_at 静默推断新默认。
+        let fallback = if profile.is_default {
+            let next: Option<(String, String)> = conn
+                .query_row(
+                    "SELECT id, name FROM capability_contexts \
+                     WHERE (?1 IS NULL OR project_id IS ?1) ORDER BY name LIMIT 1",
+                    params![profile.project_id],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            Some(match next {
+                Some((next_id, next_name)) => DefaultFallback {
+                    kind: "next_profile".into(),
+                    profile_id: Some(next_id),
+                    profile_name: Some(next_name),
+                    message: "默认上下文已删除；可在剩余上下文中重新指定默认项。".into(),
+                },
+                None => DefaultFallback {
+                    kind: "none".into(),
+                    profile_id: None,
+                    profile_name: None,
+                    message: "默认上下文已删除，当前项目没有其它可用上下文，请重新创建或指定。".into(),
+                },
+            })
+        } else {
+            None
+        };
+        Ok(ContextDeleteReport {
+            deleted: true,
+            fallback,
+        })
+    })
+}
+
+// ── 任务级绑定 ─────────────────────────────────────────────────────
+
+/// 读取任务绑定；Profile 已删除（级联清理）或无绑定返回 `None`。
+pub fn task_binding_get_impl(db: &Db, task_id: &str) -> AppResult<Option<TaskBinding>> {
+    db.with_read(|conn| {
+        let row = conn
+            .query_row(
+                "SELECT task_id, profile_id, project_id, updated_at \
+                 FROM capability_context_task_bindings WHERE task_id=?1",
+                [task_id],
+                |r| {
+                    Ok(TaskBinding {
+                        task_id: r.get(0)?,
+                        profile_id: r.get(1)?,
+                        project_id: r.get(2)?,
+                        updated_at: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    })
+}
+
+/// 写入任务级绑定。
+///
+/// 校验：任务存在；Profile 归属项目与任务所属项目一致；全局 Profile 只能绑定
+/// 未关联任何项目的全局任务。显式传入的 `project_id` 若与 Profile 归属不一致则拒绝。
+pub fn task_binding_set_impl(
+    db: &Db,
+    task_id: &str,
+    profile_id: &str,
+    project_id: Option<&str>,
+) -> AppResult<TaskBinding> {
+    let task_id = task_id.trim().to_string();
+    if task_id.is_empty() {
+        return Err(AppError::Validation("任务 id 不能为空".into()));
+    }
+    db.with_transaction(|conn| {
+        // 空串语义：解绑该任务上的上下文绑定（07 §2 修订）。
+        if profile_id.trim().is_empty() {
+            conn.execute(
+                "DELETE FROM capability_context_task_bindings WHERE task_id=?1",
+                [&task_id],
+            )?;
+            let now = now_iso();
+            return Ok(TaskBinding {
+                task_id,
+                profile_id: String::new(),
+                project_id: None,
+                updated_at: now,
+            });
+        }
+        let task_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks WHERE id=?1)",
+            [&task_id],
+            |r| r.get(0),
+        )?;
+        if !task_exists {
+            return Err(AppError::NotFound(format!("任务不存在: {task_id}")));
+        }
+        let profile = read_context(conn, profile_id)?;
+
+        // 任务当前关联的项目集合。
+        let linked: Vec<String> = {
+            let mut stmt = conn.prepare(
+                "SELECT project_id FROM workspace_task_links WHERE task_id=?1",
+            )?;
+            let rows = stmt.query_map([&task_id], |r| r.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+
+        match profile.project_id.as_deref() {
+            Some(profile_project) => {
+                if linked.is_empty() {
+                    return Err(AppError::Validation(
+                        "项目上下文只能绑定属于该项目的任务".into(),
+                    ));
+                }
+                if !linked.iter().any(|p| p == profile_project) {
+                    return Err(AppError::Validation(
+                        "任务所属项目与上下文归属项目不一致，拒绝绑定".into(),
+                    ));
+                }
+            }
+            None => {
+                if !linked.is_empty() {
+                    return Err(AppError::Validation(
+                        "全局上下文不能绑定项目私有任务".into(),
+                    ));
+                }
+            }
+        }
+        if let Some(requested) = project_id.map(str::trim).filter(|v| !v.is_empty()) {
+            match profile.project_id.as_deref() {
+                Some(profile_project) => {
+                    if profile_project != requested {
+                        return Err(AppError::Validation(
+                            "传入项目与上下文归属项目不一致".into(),
+                        ));
+                    }
+                }
+                None => {
+                    return Err(AppError::Validation(
+                        "全局上下文不能绑定到具体项目".into(),
+                    ));
+                }
+            }
+        }
+
+        let now = now_iso();
+        conn.execute(
+            "INSERT INTO capability_context_task_bindings \
+                (task_id, profile_id, project_id, updated_at) \
+             VALUES (?1,?2,?3,?4) \
+             ON CONFLICT(task_id) DO UPDATE SET \
+                profile_id=excluded.profile_id, project_id=excluded.project_id, \
+                updated_at=excluded.updated_at",
+            params![task_id, profile_id, profile.project_id, now],
+        )?;
+        Ok(TaskBinding {
+            task_id,
+            profile_id: profile_id.to_string(),
+            project_id: profile.project_id,
+            updated_at: now,
+        })
     })
 }
 
@@ -1008,6 +1314,466 @@ pub fn assemble_impl(
         total_chars: budget.used,
         truncated: budget.truncated,
         sources,
+    })
+}
+
+// ── 选择器候选（picker options）─────────────────────────────────────
+
+/// 按项目作用域返回真实可绑定资源候选；不返回跨项目私有资源，全局模板也不自动获得
+/// 项目资源。复用知识 / Skill / MCP 既有查询口径，不在本模块复制过滤规则。
+pub fn picker_options_impl(
+    db: &Db,
+    project_id: Option<&str>,
+) -> AppResult<PickerOptions> {
+    let scope = ContextScope::from_project(project_id);
+
+    // 知识库：项目视图返回本项目私有库 + 明确关联到本项目的全局库；全局视图只返回全局库。
+    let kb_scope = match scope {
+        ContextScope::Project(_) => Some("project"),
+        ContextScope::Global => Some("global"),
+    };
+    let knowledge_bases = super::knowledge::list_bases_scoped_impl(
+        db,
+        None,
+        None,
+        kb_scope,
+        scope.project_id(),
+    )?
+    .into_iter()
+    .map(|kb| PickerKbOption {
+        id: kb.id,
+        name: kb.name,
+        scope: kb.kind,
+    })
+    .collect();
+
+    // Skill：复用可见性口径；UI 选择器没有 Agent 身份，agent 级 Skill 不进入候选。
+    let access = super::skills::SkillAccessContext {
+        project_id: scope.project_id(),
+        workspace_id: scope.project_id(),
+        agent_row_id: None,
+    };
+    let skills = db.with_read(|conn| {
+        super::skills::list_applicable_conn(conn, &access)
+    })?
+    .into_iter()
+    .map(|skill| PickerSkillOption {
+        id: skill.id,
+        name: skill.name,
+        scope: skill.scope,
+        risk_level: skill.risk_level,
+    })
+    .collect();
+
+    // MCP 工具：只列已启用 Server 的已发现工具；禁用 Server 不进入候选。
+    let mut mcp_tools = Vec::new();
+    for server in super::external_mcp::list_servers_impl(db)? {
+        if !server.enabled {
+            continue;
+        }
+        for tool in server.tools {
+            mcp_tools.push(PickerMcpToolOption {
+                server_id: server.id.clone(),
+                server_name: server.name.clone(),
+                tool_name: tool.name,
+                risk_level: tool.risk_level,
+            });
+        }
+    }
+
+    // 任务：项目作用域只列关联到该项目的任务；全局作用域只列未关联项目的任务。
+    let tasks = db.with_read(|conn| {
+        let rows: Vec<PickerTaskOption> = match scope {
+            ContextScope::Project(project) => {
+                let mut stmt = conn.prepare(
+                    "SELECT t.id, t.title, t.status FROM tasks t \
+                     WHERE EXISTS(SELECT 1 FROM workspace_task_links l \
+                                  WHERE l.task_id=t.id AND l.project_id=?1) \
+                     ORDER BY t.updated_at DESC",
+                )?;
+                let rows = stmt
+                    .query_map([project], |r| {
+                        Ok(PickerTaskOption {
+                            id: r.get(0)?,
+                            title: r.get(1)?,
+                            status: r.get(2)?,
+                        })
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                rows
+            }
+            ContextScope::Global => {
+                let mut stmt = conn.prepare(
+                    "SELECT t.id, t.title, t.status FROM tasks t \
+                     WHERE NOT EXISTS(SELECT 1 FROM workspace_task_links l WHERE l.task_id=t.id) \
+                     ORDER BY t.updated_at DESC",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok(PickerTaskOption {
+                            id: r.get(0)?,
+                            title: r.get(1)?,
+                            status: r.get(2)?,
+                        })
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                rows
+            }
+        };
+        Ok::<_, AppError>(rows)
+    })?;
+
+    Ok(PickerOptions {
+        knowledge_bases,
+        skills,
+        mcp_tools,
+        tasks,
+    })
+}
+
+// ── 装配预览（preview）─────────────────────────────────────────────
+
+/// 检查单个绑定资源为何未进入装配包；返回 `None` 表示未发现排除原因。
+fn exclusion_for_kb(
+    conn: &Connection,
+    kb_id: &str,
+    scope: ContextScope<'_>,
+) -> AppResult<Option<ContextExclusion>> {
+    let row = conn
+        .query_row(
+            "SELECT kind, project_id, workspace_id FROM knowledge_bases WHERE id=?1",
+            [kb_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((kind, kb_project, kb_workspace)) = row else {
+        return Ok(Some(ContextExclusion {
+            kind: "knowledge".into(),
+            id: kb_id.into(),
+            label: kb_id.into(),
+            reason: "缺失：知识库不存在或已被删除".into(),
+        }));
+    };
+    let is_global = kind == "personal" && kb_project.is_none() && kb_workspace.is_none();
+    let allowed = match scope {
+        ContextScope::Global => is_global,
+        ContextScope::Project(project) => {
+            is_global || kb_project.as_deref() == Some(project) || kb_workspace.as_deref() == Some(project)
+        }
+    };
+    Ok(if allowed {
+        None
+    } else {
+        Some(ContextExclusion {
+            kind: "knowledge".into(),
+            id: kb_id.into(),
+            label: kb_id.into(),
+            reason: "不在作用域：该知识库不属于当前上下文作用域".into(),
+        })
+    })
+}
+
+fn exclusion_for_skill(
+    conn: &Connection,
+    skill_id: &str,
+    scope: ContextScope<'_>,
+) -> AppResult<Option<ContextExclusion>> {
+    let row = conn
+        .query_row(
+            "SELECT name, enabled, missing, scope, project_id, workspace_id, agent_id, access_status \
+             FROM capability_skills WHERE id=?1",
+            [skill_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)? != 0,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                    r.get::<_, String>(7)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((name, enabled, missing, skill_scope, skill_project, skill_workspace, skill_agent, access_status)) = row
+    else {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: skill_id.into(),
+            reason: "缺失：Skill 不存在或已被删除".into(),
+        }));
+    };
+    if !enabled {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: name,
+            reason: "未启用：Skill 已被停用".into(),
+        }));
+    }
+    if missing {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: name,
+            reason: "缺失：Skill 目录已丢失，无法纳入上下文".into(),
+        }));
+    }
+    if access_status == "permission_denied" {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: name,
+            reason: "权限不足：Skill 访问被拒绝，未纳入上下文".into(),
+        }));
+    }
+    // UI 预览没有真实 Agent 身份：agent 级 Skill 不纳入，并注明原因。
+    if skill_scope == "agent" {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: name,
+            reason: "UI 预览无 Agent 身份，agent 级 Skill 未纳入".into(),
+        }));
+    }
+    let access = super::skills::SkillAccessContext {
+        project_id: scope.project_id(),
+        workspace_id: scope.project_id(),
+        agent_row_id: None,
+    };
+    if !super::skills::is_applicable(
+        &skill_scope,
+        skill_project.as_deref(),
+        skill_workspace.as_deref(),
+        skill_agent.as_deref(),
+        &access,
+    ) {
+        return Ok(Some(ContextExclusion {
+            kind: "skill".into(),
+            id: skill_id.into(),
+            label: name,
+            reason: "不在作用域：Skill 不属于当前项目/全局作用域".into(),
+        }));
+    }
+    Ok(None)
+}
+
+fn exclusion_for_mcp_tool(
+    conn: &Connection,
+    tool_ref: &McpToolRef,
+) -> AppResult<Option<ContextExclusion>> {
+    let row = conn
+        .query_row(
+            "SELECT name, enabled, tools_json FROM external_mcp_servers WHERE id=?1",
+            [&tool_ref.server_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)? != 0,
+                    r.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((server_name, enabled, tools_json)) = row else {
+        return Ok(Some(ContextExclusion {
+            kind: "mcp".into(),
+            id: format!("{}:{}", tool_ref.server_id, tool_ref.tool_name),
+            label: tool_ref.tool_name.clone(),
+            reason: "缺失：外部 MCP Server 不存在".into(),
+        }));
+    };
+    if !enabled {
+        return Ok(Some(ContextExclusion {
+            kind: "mcp".into(),
+            id: format!("{}:{}", tool_ref.server_id, tool_ref.tool_name),
+            label: format!("{server_name} / {}", tool_ref.tool_name),
+            reason: "未启用：Server 已禁用，工具不可用".into(),
+        }));
+    }
+    let tools: Vec<serde_json::Value> = serde_json::from_str(&tools_json).unwrap_or_default();
+    let found = tools.iter().any(|t| {
+        t.get("name").and_then(|v| v.as_str()) == Some(tool_ref.tool_name.as_str())
+    });
+    Ok(if found {
+        None
+    } else {
+        Some(ContextExclusion {
+            kind: "mcp".into(),
+            id: format!("{}:{}", tool_ref.server_id, tool_ref.tool_name),
+            label: format!("{server_name} / {}", tool_ref.tool_name),
+            reason: "缺失：工具快照不存在（Server 可能已变更），请重新测试连接".into(),
+        })
+    })
+}
+
+fn exclusion_for_task(
+    conn: &Connection,
+    task_id: &str,
+    scope: ContextScope<'_>,
+) -> AppResult<Option<ContextExclusion>> {
+    let row = conn
+        .query_row(
+            "SELECT title FROM tasks WHERE id=?1",
+            [task_id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    let Some(title) = row else {
+        return Ok(Some(ContextExclusion {
+            kind: "task".into(),
+            id: task_id.into(),
+            label: task_id.into(),
+            reason: "缺失：任务不存在或已被删除".into(),
+        }));
+    };
+    let linked: Vec<String> = {
+        let mut stmt =
+            conn.prepare("SELECT project_id FROM workspace_task_links WHERE task_id=?1")?;
+        let rows = stmt.query_map([task_id], |r| r.get::<_, String>(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+    let allowed = match scope {
+        ContextScope::Global => linked.is_empty(),
+        ContextScope::Project(project) => linked.iter().any(|p| p == project),
+    };
+    Ok(if allowed {
+        None
+    } else {
+        Some(ContextExclusion {
+            kind: "task".into(),
+            id: task_id.into(),
+            label: title,
+            reason: "不在作用域：任务不属于当前上下文作用域".into(),
+        })
+    })
+}
+
+/// 装配预览：调用真实装配逻辑，返回 Profile 标识、段落、来源、排除原因与预算。
+///
+/// 预览不带 Agent 身份（agent 级 Skill 在此处标注排除）；`agent_access::context` 的
+/// Agent 会话上下文注入职责不在本模块内。
+pub fn preview_impl(
+    db: &Db,
+    id: Option<&str>,
+    project_id: Option<&str>,
+    query: Option<&str>,
+    max_chars: Option<usize>,
+) -> AppResult<AssemblyPreview> {
+    let id = id.map(str::trim).filter(|v| !v.is_empty());
+    let project_id = project_id.map(str::trim).filter(|v| !v.is_empty());
+
+    let profile = match id {
+        Some(id) => read_context_optional(db, id)?,
+        None => None,
+    };
+    let profile_id = profile.as_ref().map(|p| p.id.clone());
+    let profile_name = profile
+        .as_ref()
+        .map(|p| p.name.clone())
+        .unwrap_or_default();
+    let effective_project = profile
+        .as_ref()
+        .and_then(|p| p.project_id.clone())
+        .or_else(|| project_id.map(str::to_string));
+
+    // 真实装配；若装配被拒绝（孤儿化 / 跨项目漂移等），预览返回空装配并把拒绝原因列入排除项。
+    let assemble = assemble_impl(db, id, None, project_id, None, query, max_chars);
+    let (bundle, blocked_message) = match assemble {
+        Ok(bundle) => (bundle, None),
+        Err(err) => (
+            ContextBundle {
+                sections: Vec::new(),
+                total_chars: 0,
+                truncated: false,
+                sources: Vec::new(),
+            },
+            Some(truncate_chars(&err.to_string(), 500)),
+        ),
+    };
+
+    let scope = ContextScope::from_project(effective_project.as_deref());
+    let mut excluded = Vec::new();
+
+    if let Some(message) = blocked_message {
+        excluded.push(ContextExclusion {
+            kind: "assembly".into(),
+            id: String::new(),
+            label: "装配被拒绝".into(),
+            reason: message,
+        });
+    }
+
+    if let Some(profile) = &profile {
+        db.with_read(|conn| {
+            for kb_id in &profile.config.kb_ids {
+                if let Some(item) = exclusion_for_kb(conn, kb_id, scope)? {
+                    excluded.push(item);
+                }
+            }
+            for skill_id in &profile.config.skill_ids {
+                if let Some(item) = exclusion_for_skill(conn, skill_id, scope)? {
+                    excluded.push(item);
+                }
+            }
+            for tool_ref in &profile.config.mcp_tools {
+                if let Some(item) = exclusion_for_mcp_tool(conn, tool_ref)? {
+                    excluded.push(item);
+                }
+            }
+            for task_id in &profile.config.task_ids {
+                if let Some(item) = exclusion_for_task(conn, task_id, scope)? {
+                    excluded.push(item);
+                }
+            }
+            Ok::<_, AppError>(())
+        })?;
+    }
+
+    if bundle.truncated {
+        excluded.push(ContextExclusion {
+            kind: "budget".into(),
+            id: String::new(),
+            label: "上下文预算".into(),
+            reason: "部分内容因上下文预算上限被截断，未完整纳入装配包".into(),
+        });
+    }
+
+    let max = max_chars
+        .unwrap_or(12_000)
+        .clamp(200, MAX_CONTEXT_CHARS_LIMIT);
+    let budget = ContextBudget {
+        max_chars: max,
+        used_chars: bundle.total_chars,
+        truncated: bundle.truncated,
+        sections: bundle
+            .sections
+            .iter()
+            .map(|s| ContextBudgetSection {
+                kind: s.kind.clone(),
+                chars: s.chars,
+            })
+            .collect(),
+    };
+
+    Ok(AssemblyPreview {
+        profile_id,
+        profile_name,
+        project_id: effective_project,
+        sections: bundle.sections,
+        sources: bundle.sources,
+        excluded,
+        budget,
+        generated_at: now_iso(),
     })
 }
 
@@ -1632,5 +2398,203 @@ mod tests {
 
         // 非孤儿（包括本来就是全局的配置）不允许走这条恢复路径。
         assert!(orphan_to_global_impl(&db, &already_global.id).is_err());
+    }
+
+    #[test]
+    fn default_profile_is_unique_per_scope_and_replaces_previous() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        let save = |name: &str, project: Option<&str>| {
+            save_impl(
+                &db,
+                ContextInput {
+                    id: None,
+                    name: name.into(),
+                    description: String::new(),
+                    project_id: project.map(str::to_string),
+                    config: ContextConfig::default(),
+                },
+            )
+            .unwrap()
+        };
+        let a = save("A", Some("p1"));
+        let b = save("B", Some("p1"));
+        let global = save("全局", None);
+
+        let a_default = set_default_impl(&db, &a.id).unwrap();
+        assert!(a_default.is_default);
+
+        // 同项目第二个默认生效后，旧默认必须被置 0（部分唯一索引约束）。
+        let b_default = set_default_impl(&db, &b.id).unwrap();
+        assert!(b_default.is_default);
+        assert!(!get_impl(&db, &a.id).unwrap().is_default);
+
+        // 全局默认与项目默认互不影响。
+        let g_default = set_default_impl(&db, &global.id).unwrap();
+        assert!(g_default.is_default);
+        assert!(get_impl(&db, &b.id).unwrap().is_default);
+    }
+
+    #[test]
+    fn delete_default_profile_returns_explicit_fallback_hint() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        let a = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "A".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+        let b = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "B".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+        set_default_impl(&db, &a.id).unwrap();
+
+        let report = delete_impl(&db, &a.id).unwrap();
+        assert!(report.deleted);
+        let fallback = report.fallback.expect("删除默认上下文必须返回回退提示");
+        assert_eq!(fallback.kind, "next_profile");
+        assert_eq!(fallback.profile_name.as_deref(), Some("B"));
+
+        // 同作用域没有剩余 Profile：明确提示需要重新创建/指定，不按 updated_at 推断。
+        let report2 = delete_impl(&db, &b.id).unwrap();
+        assert_eq!(report2.fallback.expect("应仍有回退提示").kind, "none");
+    }
+
+    #[test]
+    fn task_binding_rejects_cross_project_and_global_mismatch() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        seed_project(&db, "p2", "项目二");
+        let pa = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "P1 上下文".into(),
+                description: String::new(),
+                project_id: Some("p1".into()),
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+        let pb = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "P2 上下文".into(),
+                description: String::new(),
+                project_id: Some("p2".into()),
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+        let global = save_impl(
+            &db,
+            ContextInput {
+                id: None,
+                name: "全局上下文".into(),
+                description: String::new(),
+                project_id: None,
+                config: ContextConfig::default(),
+            },
+        )
+        .unwrap();
+
+        seed_task(&db, "t1", Some("p1"));
+        seed_task(&db, "t2", Some("p2"));
+        seed_task(&db, "tg", None);
+
+        // 项目 P2 的 Profile 不能绑定 P1 任务。
+        assert!(task_binding_set_impl(&db, "t1", &pb.id, None).is_err());
+        // 全局 Profile 不能绑定项目任务。
+        assert!(task_binding_set_impl(&db, "t2", &global.id, None).is_err());
+
+        let binding = task_binding_set_impl(&db, "t1", &pa.id, None).unwrap();
+        assert_eq!(binding.project_id.as_deref(), Some("p1"));
+        let got = task_binding_get_impl(&db, "t1").unwrap().unwrap();
+        assert_eq!(got.profile_id, pa.id);
+
+        // 全局 Profile 绑定全局任务。
+        let global_binding = task_binding_set_impl(&db, "tg", &global.id, None).unwrap();
+        assert_eq!(global_binding.project_id, None);
+    }
+
+    #[test]
+    fn picker_options_are_scoped_to_project() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        seed_project(&db, "p2", "项目二");
+        let kb_p1 = project_kb(&db, "P1 库", "p1");
+        let kb_p2 = project_kb(&db, "P2 库", "p2");
+        let kb_global = knowledge::create_base_impl(
+            &db,
+            KnowledgeBaseInput {
+                name: "全局库".into(),
+                description: String::new(),
+                kind: "personal".into(),
+                project_id: None,
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
+
+        let project_opts = picker_options_impl(&db, Some("p1")).unwrap();
+        let project_ids: Vec<String> =
+            project_opts.knowledge_bases.iter().map(|k| k.id.clone()).collect();
+        assert!(project_ids.contains(&kb_p1));
+        assert!(project_ids.contains(&kb_global));
+        assert!(!project_ids.contains(&kb_p2), "不得返回其他项目私有库");
+
+        let global_opts = picker_options_impl(&db, None).unwrap();
+        let global_ids: Vec<String> =
+            global_opts.knowledge_bases.iter().map(|k| k.id.clone()).collect();
+        assert!(global_ids.contains(&kb_global));
+        assert!(!global_ids.contains(&kb_p1));
+        assert!(!global_ids.contains(&kb_p2));
+    }
+
+    #[test]
+    fn preview_reports_missing_resources_and_budget() {
+        let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
+        let now = now_iso();
+        let profile_id = uuid::Uuid::new_v4().to_string();
+        let config = serde_json::to_string(&ContextConfig {
+            kb_ids: vec!["missing-kb".into()],
+            task_ids: vec!["missing-task".into()],
+            ..Default::default()
+        })
+        .unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO capability_contexts(id,name,description,project_id,config_json,\
+                 created_at,updated_at,scope_kind) \
+                 VALUES(?1,'漂移上下文','',?2,?3,?4,?4,'project')",
+                params![profile_id, "p1", config, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+
+        let preview = preview_impl(&db, Some(&profile_id), Some("p1"), None, Some(200)).unwrap();
+        assert_eq!(preview.project_id.as_deref(), Some("p1"));
+        assert_eq!(preview.budget.max_chars, 200);
+        let reasons: Vec<String> = preview.excluded.iter().map(|e| e.reason.clone()).collect();
+        assert!(reasons.iter().any(|r| r.contains("缺失")), "应列出缺失资源: {reasons:?}");
+        assert!(preview.generated_at.len() >= 19);
     }
 }

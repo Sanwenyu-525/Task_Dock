@@ -1,0 +1,97 @@
+/*
+ * 项目上下文工作台（E2）域内样式。
+ * 颜色/间距/圆角全部走语义 Token；布局骨架复用 capability.css 的 .cap-col / .cap-card 基元。
+ * 编辑区与预览区各自独立滚动，不产生页面跳动。
+ */
+
+.ctx-section {
+  /* 三段式：Profile 列表 | 资源配置 | 装配预览 */
+}
+
+.ctx-split {
+  grid-template-columns: minmax(190px, 240px) minmax(280px, 1fr) minmax(280px, 360px);
+}
+
+.ctx-main-col,
+.ctx-preview-col {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ── 多选搜索选择器 ─────────────────────────────────────────── */
+
+.ctx-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.ctx-picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 3px var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.06));
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+}
+
+.ctx-chip-label {
+  max-width: 180px;
+}
+
+.ctx-chip-hint {
+  color: var(--text-tertiary);
+}
+
+/* ── 预览来源行 ────────────────────────────────────────────── */
+
+.ctx-source-line {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ctx-agent-note {
+  padding: 0 var(--space-1);
+}
+
+/* 任务级绑定：三项配置同排，避免占满整块高度；窄容器再退回单列。 */
+.capability-panel .cap-form.ctx-binding-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2-5);
+}
+
+.capability-panel .cap-form.ctx-binding-form > .cap-inline {
+  grid-column: 1 / -1;
+}
+
+/* 窄区降级：预览列折到主列下方，两列保留可滚动。 */
+@container cap-body (max-width: 1020px) {
+  .ctx-split {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  }
+  .ctx-preview-col {
+    grid-column: 1 / -1;
+  }
+}
+
+@container cap-body (max-width: 760px) {
+  .ctx-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .capability-panel .cap-form.ctx-binding-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

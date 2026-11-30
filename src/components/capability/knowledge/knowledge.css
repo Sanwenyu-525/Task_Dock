@@ -1,0 +1,167 @@
+/*
+ * 知识库工作台（D1）域内样式。
+ * 颜色/圆角/阴影全部走语义 Token；不新增字面 hex。
+ * 布局骨架复用 capability.css 的 .cap-col / .cap-list / .cap-card 等基元，
+ * 本文件只补知识库特有的分组、检索命中、导入报告与关联选择器样式。
+ */
+
+.knowledge-section {
+  display: grid;
+  grid-template-columns: minmax(190px, 230px) minmax(280px, 1fr) minmax(260px, 340px);
+  gap: var(--space-2-5);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* ── 左栏：统计与分组 ── */
+
+.kb-nav-stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2-5);
+}
+
+.kb-stat-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-micro);
+}
+
+.kb-stat-line strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.kb-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kb-nav-group-title {
+  padding: var(--space-1) var(--space-2) 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+}
+
+.kb-nav-recover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ── 中栏：检索命中 ── */
+
+.kb-hit-rank {
+  margin-left: auto;
+  font-size: var(--font-size-micro);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.kb-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.kb-mark {
+  background: var(--accent-soft, rgba(99, 102, 241, 0.18));
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ── 右栏：诊断与关联 ── */
+
+.kb-hash {
+  font-family: var(--font-mono, Consolas, monospace);
+  font-size: var(--font-size-micro);
+  overflow-wrap: anywhere;
+}
+
+.kb-link-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kb-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-2);
+}
+
+/* ── 导入报告 ── */
+
+.kb-import-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-raised);
+}
+
+.kb-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2-5);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.kb-import-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-import-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--space-1-5) 0;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.kb-import-item:first-of-type {
+  border-top: 0;
+}
+
+.kb-notice {
+  padding: 0 var(--space-2-5);
+}
+
+/* 窄区降级：中栏保留为主列，左右栏可由头部按钮折叠。 */
+@container cap-body (max-width: 1020px) {
+  .knowledge-section {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  }
+  .knowledge-section > .kb-detail {
+    grid-column: 1 / -1;
+  }
+}
+
+@container cap-body (max-width: 760px) {
+  .knowledge-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * 通用 `.cap-section` 用 flex 纵向堆叠，与 `.knowledge-section` 的 grid 骨架同权重
+ * 时由前者覆盖（2026-11-30 预览截图实测：三栏退化为三段纵向堆叠）。这里用同一
+ * 作用域提升选择器权重，只恢复知识库根节点的 grid，不改通用容器与其他工作台。
+ */
+:is(.capability-panel, .agent-access) .cap-section.knowledge-section {
+  display: grid;
+}

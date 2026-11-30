@@ -15,12 +15,17 @@
 //!   调用参数正文与返回正文；
 //! - Agent 读取知识必须持有 `knowledge.read` 能力（全局或知识库级）。
 
+pub mod adapters;
 pub mod commands;
 pub mod context;
 pub mod external_mcp;
 pub mod knowledge;
+pub mod mcp_auth;
 pub mod recipes;
 pub mod schema;
+pub mod skill_commands;
+pub mod skill_files;
+pub mod skill_scan;
 pub mod skills;
 pub mod steps;
 

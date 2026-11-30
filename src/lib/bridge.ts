@@ -302,13 +302,26 @@ import type {
   KnowledgeSearchPage,
   SkillSummary,
   SkillDetail,
-  SkillScanReport,
+  SkillAdapterInfo,
+  SkillScanRequest,
+  SkillScanReportV2,
+  SkillScanRunRecord,
+  SkillCustomRoot,
+  SkillFileQuery,
+  SkillFilePage,
+  SkillFileContent,
+  SkillDocument,
+  McpCallOutcome,
+  CapabilityContextProfile,
+  CapabilityContextTaskBinding,
+  CapabilityAssemblyPreview,
+  CapabilityPickerOptions,
+  CapabilityRecipeApproval,
+  CapabilityRecipeRunPlan,
   ExternalMcpServer,
   McpConnectionReport,
-  McpCallReport,
   McpCallPage,
   CapabilityContextConfig,
-  CapabilityContextProfile,
   CapabilityContextBundle,
   CapabilityRecipeStep,
   CapabilityRecipe,
@@ -3183,8 +3196,9 @@ export const capabilityKnowledgeLinkRemove = (
 export const capabilityKnowledgeLinks = (docId: string, projectId?: string) =>
   invoke<KnowledgeLink[]>("capability_knowledge_links", { docId, projectId });
 
-export const capabilitySkillScan = (extraRoots: string[] = []) =>
-  invoke<SkillScanReport>("capability_skill_scan", { extraRoots });
+/** 扫描入口（v118）：只传筛选条件，路径一律由后端 Adapter 解析。 */
+export const capabilitySkillScan = (request: SkillScanRequest) =>
+  invoke<SkillScanReportV2>("capability_skill_scan", { request });
 export const capabilitySkillList = (opts: {
   query?: string;
   scope?: string;
@@ -3245,12 +3259,23 @@ export const capabilityMcpServerSetAllowHighRisk = (id: string, allow: boolean) 
   invoke<ExternalMcpServer>("capability_mcp_server_set_allow_high_risk", { id, allow });
 export const capabilityMcpServerTest = (id: string) =>
   invoke<McpConnectionReport>("capability_mcp_server_test", { id });
+/**
+ * 外部 MCP 工具调用（v118 统一授权）：
+ * 不带 `authorizationId` 时后端返回 `confirmation_required`；High 风险每次都要新令牌。
+ * 前端布尔值、工具描述与 Recipe 的 `confirmed` 都不能作为授权依据。
+ */
 export const capabilityMcpServerCall = (
   id: string,
   toolName: string,
   argsJson: string,
-  confirmed: boolean,
-) => invoke<McpCallReport>("capability_mcp_server_call", { id, toolName, argsJson, confirmed });
+  authorizationId?: string | null,
+) =>
+  invoke<McpCallOutcome>("capability_mcp_server_call", {
+    id,
+    toolName,
+    argsJson,
+    authorizationId: authorizationId ?? null,
+  });
 export const capabilityMcpCalls = (serverId?: string, offset = 0, limit = 50) =>
   invoke<McpCallPage>("capability_mcp_calls", { serverId, offset, limit });
 
@@ -3301,8 +3326,27 @@ export const capabilityRecipeExport = (id: string, includeSecretArgs = false) =>
   invoke<string>("capability_recipe_export", { id, includeSecretArgs });
 export const capabilityRecipeImport = (json: string) =>
   invoke<CapabilityRecipe>("capability_recipe_import", { json });
-export const capabilityRecipeRun = (id: string, confirmed: boolean) =>
-  invoke<CapabilityRecipeRun>("capability_recipe_run", { id, confirmed });
+/**
+ * 能力配方准备运行（v118）：返回需要确认的步骤与阻断原因；不产生外部副作用。
+ * 全局模板必须显式传 projectId 才能读取项目私有资源。
+ */
+export const capabilityRecipePrepareRun = (id: string, projectId?: string | null) =>
+  invoke<CapabilityRecipeRunPlan>("capability_recipe_prepare_run", {
+    id,
+    projectId: projectId ?? null,
+  });
+
+/**
+ * 执行配方：只接受准备阶段下发的一次性令牌，不接受布尔确认。
+ * 已产生或可能产生外部副作用的失败步骤不自动重试。
+ */
+export const capabilityRecipeRun = (
+  id: string,
+  projectId: string | null,
+  approvals: CapabilityRecipeApproval[] = [],
+) => invoke<CapabilityRecipeRun>("capability_recipe_run", { id, projectId, approvals });
+export const capabilityRecipeCancel = (runId: string) =>
+  invoke<CapabilityRecipeRun>("capability_recipe_cancel", { runId });
 export const capabilityRecipeRuns = (recipeId?: string, offset = 0, limit = 50) =>
   invoke<CapabilityRecipeRunPage>("capability_recipe_runs", { recipeId, offset, limit });
 export const capabilityRecipeRunGet = (id: string) =>
@@ -3349,3 +3393,59 @@ export interface WorkspacePathCheckResult {
 /** 校验工作目录：语法 + 是否存在 / 是否目录 / 是否可访问。 */
 export const workspacePathCheck = (raw: string) =>
   invoke<WorkspacePathCheckResult>("workspace_path_check", { raw });
+
+// ── 能力中心 v118：Skill 发现 / 文件读取 / 上下文 / 配方 ─────────────
+
+/** 版本化 Agent Skill Adapter 注册表；安装检测与 Task Dock 授权分离。 */
+export const capabilitySkillAdapters = () =>
+  invoke<SkillAdapterInfo[]>("capability_skill_adapters", {});
+export const capabilitySkillScanRuns = (limit = 20) =>
+  invoke<SkillScanRunRecord[]>("capability_skill_scan_runs", { limit });
+
+/** 完整目录索引分页：不再截断前 60 个文件。 */
+export const capabilitySkillFiles = (query: SkillFileQuery) =>
+  invoke<SkillFilePage>("capability_skill_files", { query });
+/** 子文件读取：只接受 installationId + 授权范围内相对路径，拒绝绝对路径。 */
+export const capabilitySkillFileContent = (installationId: string, relativePath: string) =>
+  invoke<SkillFileContent>("capability_skill_file_content", { installationId, relativePath });
+/** SKILL.md 文档形态（正文 / Frontmatter 分离）。 */
+export const capabilitySkillDocument = (installationId: string) =>
+  invoke<SkillDocument>("capability_skill_document", { installationId });
+/** 保存必须传完整 raw 文本，后端保留原 Frontmatter，不许正文覆盖整文件。 */
+export const capabilitySkillSaveDocument = (installationId: string, rawContent: string) =>
+  invoke<SkillSummary>("capability_skill_save_document", { installationId, rawContent });
+
+export const capabilitySkillCustomRoots = () =>
+  invoke<SkillCustomRoot[]>("capability_skill_custom_roots", {});
+export const capabilitySkillCustomRootAdd = (path: string) =>
+  invoke<SkillCustomRoot>("capability_skill_custom_root_add", { path });
+export const capabilitySkillCustomRootRemove = (id: string) =>
+  invoke<boolean>("capability_skill_custom_root_remove", { id });
+export const capabilitySkillCustomRootSetEnabled = (id: string, enabled: boolean) =>
+  invoke<SkillCustomRoot>("capability_skill_custom_root_set_enabled", { id, enabled });
+
+/** 显式默认 Profile（每项目最多一个）。 */
+export const capabilityContextSetDefault = (id: string) =>
+  invoke<CapabilityContextProfile>("capability_context_set_default", { id });
+export const capabilityContextTaskBindingGet = (taskId: string) =>
+  invoke<CapabilityContextTaskBinding | null>("capability_context_task_binding_get", { taskId });
+export const capabilityContextTaskBindingSet = (
+  taskId: string,
+  profileId: string,
+  projectId?: string | null,
+) =>
+  invoke<CapabilityContextTaskBinding>("capability_context_task_binding_set", {
+    taskId,
+    profileId,
+    projectId: projectId ?? null,
+  });
+/** 选择器数据源：知识 / Skill / MCP 工具 / 任务，禁止手输数据库 ID。 */
+export const capabilityPickerOptions = (projectId?: string | null) =>
+  invoke<CapabilityPickerOptions>("capability_picker_options", { projectId: projectId ?? null });
+/** 真实后端装配预览：来源、预算、截断与排除原因。 */
+export const capabilityContextPreview = (opts: {
+  id?: string;
+  projectId?: string | null;
+  query?: string;
+  maxChars?: number;
+}) => invoke<CapabilityAssemblyPreview>("capability_context_preview", opts);

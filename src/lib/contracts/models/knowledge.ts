@@ -268,6 +268,8 @@ export interface CapabilityContextProfile {
   scopeKind?: "global" | "project" | "orphaned";
   /** 原项目 id（仅孤儿配置有值），用于提示重新绑定。 */
   orphanProjectId?: string | null;
+  /** 显式默认 Profile：每项目最多一个，全局作用域单独约束（v118 起不再按更新时间推断）。 */
+  isDefault?: boolean;
   config: CapabilityContextConfig;
   createdAt: string;
   updatedAt: string;

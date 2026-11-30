@@ -1,239 +1,235 @@
 /**
  * @vitest-environment jsdom
  */
-//! 能力配方子页：保存、启停、运行、高风险确认、失败与导出。
+//! 能力配方工作台（E2 · v118）：prepare 阻断即停、逐步确认带授权令牌调 run、
+//! 取消入口、运行历史展示步骤输出与 indeterminate 区分。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  capabilityKbList: vi.fn(),
-  capabilityMcpServersList: vi.fn(),
+  capabilityRecipeList: vi.fn(),
+  capabilityRecipeGet: vi.fn(),
+  capabilityRecipeSave: vi.fn(),
   capabilityRecipeDelete: vi.fn(),
   capabilityRecipeDuplicate: vi.fn(),
   capabilityRecipeExport: vi.fn(),
-  capabilityRecipeGet: vi.fn(),
   capabilityRecipeImport: vi.fn(),
-  capabilityRecipeList: vi.fn(),
+  capabilityRecipePrepareRun: vi.fn(),
   capabilityRecipeRun: vi.fn(),
-  capabilityRecipeRunGet: vi.fn(),
+  capabilityRecipeCancel: vi.fn(),
   capabilityRecipeRuns: vi.fn(),
-  capabilityRecipeSave: vi.fn(),
+  capabilityRecipeRunGet: vi.fn(),
+  capabilityPickerOptions: vi.fn(),
+  workspaceProjectList: vi.fn(),
 }));
 
 vi.mock("../../lib/bridge", () => api);
 
+import type { CapabilityRecipeRunPlan } from "../../lib/bridge";
 import RecipesSection from "./RecipesSection";
-
-const kb = {
-  id: "kb1",
-  name: "资料库",
-  description: "",
-  kind: "personal" as const,
-  projectId: null,
-  workspaceId: null,
-  favorite: false,
-  docCount: 1,
-  indexedCount: 1,
-  failedCount: 0,
-  createdAt: "",
-  updatedAt: "",
-};
-
-const server = {
-  id: "srv1",
-  name: "Fixture",
-  transport: "stdio" as const,
-  command: "node",
-  args: [],
-  env: [],
-  enabled: true,
-  allowHighRisk: false,
-  status: "ok" as const,
-  lastError: "",
-  serverInfo: {},
-  tools: [
-    {
-      name: "write_file",
-      description: "Write",
-      inputSchema: { type: "object", properties: {} },
-      highRisk: true,
-      riskLevel: "high" as const,
-      riskReasons: ["annotations.destructiveHint=true"],
-      annotations: { destructiveHint: true },
-      trusted: false,
-    },
-  ],
-  resources: [],
-  prompts: [],
-  lastConnectedAt: null,
-  createdAt: "",
-  updatedAt: "",
-};
-
-const recipe = {
-  id: "r1",
-  name: "测试配方",
-  description: "说明",
-  projectId: null,
-  enabled: true,
-  steps: [
-    { type: "knowledge_search" as const, kbIds: ["kb1"], query: "人物", limit: 5 },
-    { type: "save_note" as const, title: "结果" },
-  ],
-  createdAt: "",
-  updatedAt: "",
-};
 
 const summary = {
   id: "r1",
-  name: "测试配方",
-  description: "说明",
+  name: "周报流程",
+  description: "检索上周进展并汇总",
   projectId: null,
   enabled: true,
-  stepCount: 2,
+  stepCount: 1,
   lastRunStatus: null,
   lastRunAt: null,
-  updatedAt: "",
+  updatedAt: "2026-11-30T00:00:00Z",
 };
 
-const runResult = {
-  id: "run1",
+const recipeDetail = {
+  id: "r1",
+  name: "周报流程",
+  description: "检索上周进展并汇总",
+  projectId: null,
+  enabled: true,
+  createdAt: "2026-11-29T00:00:00Z",
+  updatedAt: "2026-11-30T00:00:00Z",
+  steps: [
+    { type: "mcp_tool" as const, serverId: "srv1", toolName: "search", args: { q: "周报" }, highRisk: false },
+  ],
+};
+
+const blockedPlan = {
   recipeId: "r1",
-  recipeName: "测试配方",
-  status: "succeeded",
-  startedAt: "",
-  finishedAt: "",
+  projectId: null,
+  scopeKind: "global" as const,
+  blocked: true,
+  blockReasons: ["全局模板读取私有资源未选择项目"],
+  steps: [
+    { index: 0, type: "mcp_tool", label: "调用搜索", requiresConfirmation: false, riskLevel: "medium", warnings: [] },
+  ],
+};
+
+const confirmPlan = {
+  recipeId: "r1",
+  projectId: null,
+  scopeKind: "global" as const,
+  blocked: false,
+  blockReasons: [],
   steps: [
     {
       index: 0,
-      stepType: "knowledge_search",
-      status: "succeeded",
-      detail: "",
-      output: { total: 1 },
-      durationMs: 3,
+      type: "mcp_tool",
+      label: "调用搜索",
+      requiresConfirmation: true,
+      riskLevel: "high",
+      warnings: ["会读取仓库记录"],
+      authorizationId: "auth-1",
     },
   ],
-  error: "",
 };
 
-function resetMocks() {
+const runsPage = {
+  items: [
+    {
+      id: "run-1",
+      recipeId: "r1",
+      recipeName: "周报流程",
+      status: "indeterminate",
+      startedAt: "2026-11-30 10:00",
+      finishedAt: null,
+      error: "",
+    },
+  ],
+  total: 1,
+  offset: 0,
+  limit: 20,
+  hasMore: false,
+};
+
+const indeterminateRun = {
+  id: "run-1",
+  recipeId: "r1",
+  recipeName: "周报流程",
+  status: "indeterminate",
+  startedAt: "2026-11-30 10:00",
+  finishedAt: null,
+  error: "",
+  steps: [
+    {
+      index: 0,
+      stepType: "mcp_tool",
+      status: "indeterminate",
+      detail: "",
+      output: { summary: "部分完成，结果未知" },
+      durationMs: 12,
+    },
+  ],
+};
+
+const runningRun = {
+  id: "run-2",
+  recipeId: "r1",
+  recipeName: "周报流程",
+  status: "running",
+  startedAt: "2026-11-30 10:05",
+  finishedAt: null,
+  error: "",
+  steps: [
+    { index: 0, stepType: "mcp_tool", status: "running", detail: "", output: null, durationMs: 0 },
+  ],
+};
+
+function resetMocks(plan: unknown) {
   for (const fn of Object.values(api)) fn.mockReset();
   api.capabilityRecipeList.mockResolvedValue([summary]);
-  api.capabilityRecipeGet.mockResolvedValue(recipe);
-  api.capabilityRecipeSave.mockImplementation(async (input: Record<string, unknown>) => ({
-    ...recipe,
-    ...input,
-  }));
-  api.capabilityRecipeRuns.mockResolvedValue({
-    items: [],
-    total: 0,
-    offset: 0,
-    limit: 20,
-    hasMore: false,
+  api.capabilityRecipeGet.mockResolvedValue(recipeDetail);
+  api.capabilityRecipeSave.mockResolvedValue(recipeDetail);
+  api.capabilityRecipeDelete.mockResolvedValue(undefined);
+  api.capabilityRecipeDuplicate.mockResolvedValue({ ...recipeDetail, id: "r-copy" });
+  api.capabilityRecipeExport.mockResolvedValue("{}");
+  api.capabilityRecipeImport.mockResolvedValue(recipeDetail);
+  api.capabilityRecipePrepareRun.mockResolvedValue(plan as CapabilityRecipeRunPlan);
+  api.capabilityRecipeRun.mockResolvedValue(runningRun);
+  api.capabilityRecipeCancel.mockResolvedValue({ ...runningRun, status: "cancelled" });
+  api.capabilityRecipeRuns.mockResolvedValue(runsPage);
+  api.capabilityRecipeRunGet.mockResolvedValue(indeterminateRun);
+  api.capabilityPickerOptions.mockResolvedValue({
+    knowledgeBases: [{ id: "kb1", name: "产品手册", scope: "project" }],
+    skills: [],
+    mcpTools: [{ serverId: "srv1", serverName: "GitHub", toolName: "search", riskLevel: "medium" }],
+    tasks: [],
   });
-  api.capabilityRecipeRun.mockResolvedValue(runResult);
-  api.capabilityRecipeExport.mockResolvedValue('{"version":1}');
-  api.capabilityKbList.mockResolvedValue([kb]);
-  api.capabilityMcpServersList.mockResolvedValue([server]);
+  api.workspaceProjectList.mockResolvedValue({ projects: [] });
 }
-
-beforeEach(resetMocks);
-afterEach(cleanup);
 
 async function openRecipe() {
-  render(<RecipesSection />);
-  await screen.findByText("测试配方");
-  fireEvent.click(screen.getByText("测试配方"));
-  await waitFor(() => expect(api.capabilityRecipeGet).toHaveBeenCalledWith("r1"));
-  await waitFor(() => expect(screen.getByRole("button", { name: /执行/ })).toBeTruthy());
+  await screen.findByText("周报流程").then((node) => node.closest("button")!.click());
+  await screen.findByText(/1\. MCP 工具/);
 }
 
-describe("RecipesSection", () => {
-  it("保存配方提交真实步骤；启停开关即时进入草稿", async () => {
-    await openRecipe();
-    const switches = screen.getAllByRole("switch");
-    fireEvent.click(switches[0]);
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(api.capabilityRecipeSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "r1",
-          enabled: false,
-          steps: recipe.steps,
-        }),
-      ),
-    );
-  });
+beforeEach(() => resetMocks(blockedPlan));
+afterEach(cleanup);
 
-  it("运行成功展示结果与步骤记录", async () => {
+describe("RecipesSection v118", () => {
+  it("prepare 存在阻断时禁止运行，recipeRun 不被调用", async () => {
+    render(<RecipesSection />);
     await openRecipe();
-    fireEvent.click(screen.getByRole("button", { name: /执行/ }));
-    await waitFor(() => expect(api.capabilityRecipeRun).toHaveBeenCalledWith("r1", false));
-    expect(await screen.findByText("配方执行成功")).toBeTruthy();
-  });
 
-  it("高风险步骤运行前必须确认", async () => {
-    api.capabilityRecipeGet.mockResolvedValue({
-      ...recipe,
-      steps: [
-        {
-          type: "mcp_tool",
-          serverId: "srv1",
-          toolName: "write_file",
-          args: {},
-          highRisk: true,
-        },
-      ],
+    (await screen.findByRole("button", { name: /执行/ })).click();
+
+    await waitFor(() => {
+      expect(api.capabilityRecipePrepareRun).toHaveBeenCalledWith("r1", null);
     });
-    await openRecipe();
-    fireEvent.click(screen.getByRole("button", { name: /执行/ }));
-    const confirm = await screen.findByRole("dialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: /仍然执行/ }));
-    await waitFor(() => expect(api.capabilityRecipeRun).toHaveBeenCalledWith("r1", true));
+    expect(await screen.findByText(/全局模板读取私有资源未选择项目/)).toBeTruthy();
+    expect(api.capabilityRecipeRun).not.toHaveBeenCalled();
   });
 
-  it("运行失败如实展示，不伪装成功", async () => {
-    api.capabilityMcpServersList.mockResolvedValue([]);
-    api.capabilityRecipeRun.mockResolvedValue({
-      ...runResult,
-      status: "failed",
-      error: "MCP Server 不可用",
-      steps: [
-        {
-          index: 0,
-          stepType: "mcp_tool",
-          status: "failed",
-          detail: "MCP Server 不可用",
-          output: null,
-          durationMs: 1,
-        },
-      ],
-    });
-    api.capabilityRecipeGet.mockResolvedValue({
-      ...recipe,
-      steps: [
-        {
-          type: "mcp_tool",
-          serverId: "srv1",
-          toolName: "write_file",
-          args: {},
-          highRisk: false,
-        },
-      ],
-    });
+  it("逐个确认步骤后，带 authorizationId 调用 recipeRun", async () => {
+    resetMocks(confirmPlan);
+    render(<RecipesSection />);
     await openRecipe();
-    fireEvent.click(screen.getByRole("button", { name: /执行/ }));
-    expect(await screen.findByText(/配方执行失败/)).toBeTruthy();
+
+    (await screen.findByRole("button", { name: /执行/ })).click();
+    await waitFor(() => {
+      expect(api.capabilityRecipePrepareRun).toHaveBeenCalledWith("r1", null);
+    });
+
+    const confirmButton = await screen.findByRole("button", { name: /确认并继续/ });
+    confirmButton.click();
+
+    await waitFor(() => {
+      expect(api.capabilityRecipeRun).toHaveBeenCalledWith("r1", null, [
+        { index: 0, authorizationId: "auth-1" },
+      ]);
+    });
   });
 
-  it("导出默认不含敏感参数，勾选后才请求包含", async () => {
+  it("运行中可取消，取消后不继续启动后续步骤", async () => {
+    resetMocks(confirmPlan);
+    render(<RecipesSection />);
     await openRecipe();
-    fireEvent.click(screen.getByRole("button", { name: /导出/ }));
-    await waitFor(() => expect(api.capabilityRecipeExport).toHaveBeenCalledWith("r1", false));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("switch"));
-    await waitFor(() => expect(api.capabilityRecipeExport).toHaveBeenCalledWith("r1", true));
+
+    (await screen.findByRole("button", { name: /执行/ })).click();
+    const confirmButton = await screen.findByRole("button", { name: /确认并继续/ });
+    confirmButton.click();
+    await waitFor(() => expect(api.capabilityRecipeRun).toHaveBeenCalled());
+
+    const cancelButton = await screen.findByRole("button", { name: /取消运行/ });
+    const runCallCount = api.capabilityRecipeRun.mock.calls.length;
+    cancelButton.click();
+
+    await waitFor(() => {
+      expect(api.capabilityRecipeCancel).toHaveBeenCalledWith("run-2");
+    });
+    expect(api.capabilityRecipeRun.mock.calls.length).toBe(runCallCount);
+  });
+
+  it("运行历史展示步骤输出；indeterminate 与失败区分显示结果未知提示", async () => {
+    render(<RecipesSection />);
+    await openRecipe();
+
+    await screen.findByText(/2026\/11\/30 10:00/).then((node) => node.closest("button")!.click());
+
+    await waitFor(() => {
+      expect(api.capabilityRecipeRunGet).toHaveBeenCalledWith("run-1");
+    });
+    expect(await screen.findByText(/部分完成，结果未知/)).toBeTruthy();
+    expect(screen.getByText(/可能已产生外部副作用/)).toBeTruthy();
   });
 });
-

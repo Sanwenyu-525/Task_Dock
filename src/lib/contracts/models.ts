@@ -28,4 +28,5 @@ export * from "./models/workbench-nav";
 export * from "./models/android";
 export * from "./models/file-workspace";
 export * from "./models/knowledge";
+export * from "./models/capability-workspace";
 export * from "./models/project-hub";

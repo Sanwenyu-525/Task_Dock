@@ -1,0 +1,177 @@
+//! 装配预览面板（右栏）：调用真实后端装配，展示 profile/项目身份、分节、来源、
+//! 预算占用、截断提示与被排除资源及逐条原因。
+//!
+//! 本面板只做预览展示，不自行拼装上下文；Agent 实际权限以 agent_access 为准。
+
+import { AlertTriangle, FileSearch } from "lucide-react";
+import { EmptyState, StatusBadge } from "../../ui";
+import type { CapabilityAssemblyPreview } from "../../../lib/bridge";
+import type { Translator } from "./shared";
+
+export interface AssemblyPreviewPanelProps {
+  t: Translator;
+  preview: CapabilityAssemblyPreview | null;
+  loading: boolean;
+  error: string | null;
+  query: string;
+  maxChars: string;
+  projectName: string | null;
+  onQueryChange: (value: string) => void;
+  onMaxCharsChange: (value: string) => void;
+  onRun: () => void;
+}
+
+export default function AssemblyPreviewPanel({
+  t,
+  preview,
+  loading,
+  error,
+  query,
+  maxChars,
+  projectName,
+  onQueryChange,
+  onMaxCharsChange,
+  onRun,
+}: AssemblyPreviewPanelProps) {
+  return (
+    <div className="cap-detail ctx-preview">
+      <div className="cap-card">
+        <div className="cap-card-title">{t("cap.ctx.previewTitle")}</div>
+        <div className="cap-inline">
+          <input
+            className="ws-input"
+            value={query}
+            placeholder={t("cap.ctx.queryPlaceholder")}
+            aria-label={t("cap.ctx.queryPlaceholder")}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+          <input
+            className="ws-input"
+            type="number"
+            min={200}
+            max={40000}
+            value={maxChars}
+            aria-label={t("cap.ctx.budget")}
+            onChange={(event) => onMaxCharsChange(event.target.value)}
+          />
+          <button type="button" className="btn sm" disabled={loading} onClick={onRun}>
+            {t("cap.ctx.previewRun")}
+          </button>
+        </div>
+      </div>
+
+      {loading ? <p className="cap-muted">{t("cap.ctx.previewLoading")}</p> : null}
+      {error ? (
+        <div className="cap-warning" role="alert">
+          <AlertTriangle size={13} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      {!loading && !error && !preview ? (
+        <EmptyState
+          title={t("cap.ctx.previewEmpty")}
+          icon={<FileSearch size={18} />}
+          size="sm"
+        />
+      ) : null}
+
+      {preview ? (
+        <>
+          <div className="cap-card">
+            <div className="cap-kv">
+              <dt>{t("cap.ctx.previewProfile", { name: preview.profileName || "—" })}</dt>
+              <dd>
+                {preview.projectId && projectName
+                  ? t("cap.ctx.previewProject", { project: projectName })
+                  : t("cap.ctx.previewNoProject")}
+              </dd>
+            </div>
+          </div>
+
+          <div className="cap-card">
+            <div className="cap-card-title">
+              <span>{t("cap.ctx.budgetTitle")}</span>
+              <span className="cap-muted">
+                {t("cap.ctx.budgetUsed", {
+                  used: preview.budget.usedChars,
+                  max: preview.budget.maxChars,
+                })}
+              </span>
+            </div>
+            {preview.budget.truncated ? (
+              <StatusBadge tone="warning" size="sm">
+                <AlertTriangle size={10} aria-hidden="true" /> {t("cap.ctx.budgetTruncated")}
+              </StatusBadge>
+            ) : null}
+            <div className="cap-sources">
+              {preview.budget.sections.map((section) => (
+                <span key={section.kind} className="cap-inline">
+                  <span>{section.kind}</span>
+                  <span className="cap-muted">
+                    {t("cap.ctx.sectionChars", { chars: section.chars })}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {preview.sections.length === 0 ? (
+            <p className="cap-muted">{t("cap.ctx.noSections")}</p>
+          ) : (
+            preview.sections.map((section) => (
+              <div key={section.kind} className="cap-card">
+                <div className="cap-card-title">
+                  <span>{section.title}</span>
+                  <span className="cap-muted">
+                    {t("cap.ctx.sectionChars", { chars: section.chars })}
+                  </span>
+                </div>
+                {section.items.map((item) => (
+                  <div key={`${section.kind}:${item.id}`} className="cap-source">
+                    <span className="cap-list-title cap-ellipsis">{item.title}</span>
+                    <span className="cap-muted">{item.source}</span>
+                    <pre className="cap-content">{item.excerpt}</pre>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+
+          <div className="cap-card">
+            <div className="cap-card-title">{t("cap.ctx.sources")}</div>
+            <div className="cap-sources">
+              {preview.sources.map((source) => (
+                <span key={`${source.kind}:${source.id}`} className="cap-source-line">
+                  {source.kind} · {source.label}
+                  {source.path ? ` · ${source.path}` : ""}
+                </span>
+              ))}
+              {preview.sources.length === 0 ? <span className="cap-muted">—</span> : null}
+            </div>
+          </div>
+
+          <div className="cap-card">
+            <div className="cap-card-title">{t("cap.ctx.excludedTitle")}</div>
+            {preview.excluded.length === 0 ? (
+              <p className="cap-muted">{t("cap.ctx.excludedEmpty")}</p>
+            ) : (
+              <div className="cap-sources">
+                {preview.excluded.map((item) => (
+                  <div key={`${item.kind}:${item.id}`} className="cap-source">
+                    <span className="cap-list-title cap-ellipsis">
+                      {item.kind} · {item.label}
+                    </span>
+                    <span className="cap-danger">
+                      {t("cap.ctx.excludedReason", { reason: item.reason })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

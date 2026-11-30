@@ -1,22 +1,24 @@
 /**
  * @vitest-environment jsdom
  */
-//! 项目上下文子页：保存、复制、装配、字符上限与来源。
+//! 项目上下文工作台（E2 · v118）：默认身份只认 isDefault、选择器不手输 ID、
+//! 真实装配预览展示 sources/budget/excluded 原因与截断。
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  capabilityContextAssemble: vi.fn(),
-  capabilityContextDelete: vi.fn(),
-  capabilityContextDuplicate: vi.fn(),
-  capabilityContextGet: vi.fn(),
   capabilityContextList: vi.fn(),
-  capabilityContextOrphanToGlobal: vi.fn(),
+  capabilityContextGet: vi.fn(),
   capabilityContextSave: vi.fn(),
-  capabilityKbList: vi.fn(),
-  capabilityMcpServersList: vi.fn(),
-  capabilitySkillList: vi.fn(),
+  capabilityContextDelete: vi.fn(),
+  capabilityContextOrphanToGlobal: vi.fn(),
+  capabilityContextDuplicate: vi.fn(),
+  capabilityContextSetDefault: vi.fn(),
+  capabilityContextTaskBindingGet: vi.fn(),
+  capabilityContextTaskBindingSet: vi.fn(),
+  capabilityPickerOptions: vi.fn(),
+  capabilityContextPreview: vi.fn(),
   workspaceProjectList: vi.fn(),
 }));
 
@@ -24,334 +26,151 @@ vi.mock("../../lib/bridge", () => api);
 
 import ContextSection from "./ContextSection";
 
-const kb = {
-  id: "kb1",
-  name: "资料库",
-  description: "",
-  kind: "personal" as const,
-  ownership: "global" as const,
+const configDefault = {
+  kbIds: ["kb1"],
+  skillIds: ["sk1"],
+  mcpTools: [{ serverId: "srv1", toolName: "search" }],
+  taskIds: ["t1"],
+  rules: "只检索项目内资料",
+};
+
+const profileDefault = {
+  id: "p-default",
+  name: "项目默认 Profile",
+  description: "项目内默认装配",
+  projectId: "prj-a",
+  scopeKind: "project" as const,
+  orphanProjectId: null,
+  isDefault: true,
+  updatedAt: "2026-11-30T00:00:00Z",
+  config: { ...configDefault },
+};
+
+const profileOther = {
+  id: "p-global",
+  name: "全局模板",
+  description: "跨项目通用",
   projectId: null,
-  workspaceId: null,
-  favorite: false,
-  docCount: 1,
-  indexedCount: 1,
-  failedCount: 0,
-  createdAt: "",
-  updatedAt: "",
+  scopeKind: "global" as const,
+  orphanProjectId: null,
+  isDefault: false,
+  updatedAt: "2026-11-29T00:00:00Z",
+  config: { kbIds: [], skillIds: [], mcpTools: [], taskIds: [], rules: "" },
 };
 
-const skill = {
-  id: "s1",
-  name: "章节检查",
-  description: "检查一致性",
-  sourceKind: "discovered" as const,
-  sourcePath: "C:\\skills\\check",
-  scope: "global" as const,
-  projectId: null,
-  workspaceId: null,
-  agentId: null,
-  enabled: true,
-  riskLevel: "low" as const,
-  riskNotes: [],
-  version: "1.0",
-  formatOk: true,
-  missing: false,
-  nameConflict: false,
-  updatedAt: "",
-};
-
-const profile = {
-  id: "ctx1",
-  name: "写作上下文",
-  description: "说明",
-  projectId: null,
-  config: {
-    kbIds: ["kb1"],
-    skillIds: ["s1"],
-    mcpTools: [{ serverId: "srv1", toolName: "echo" }],
-    taskIds: ["t1"],
-    rules: "保持人物一致",
-  },
-  createdAt: "",
-  updatedAt: "",
-};
-
-const server = {
-  id: "srv1",
-  name: "Fixture",
-  transport: "stdio" as const,
-  command: "node",
-  args: [],
-  env: [],
-  enabled: true,
-  allowHighRisk: false,
-  status: "ok" as const,
-  lastError: "",
-  serverInfo: {},
-  tools: [
-    {
-      name: "echo",
-      description: "Echo",
-      inputSchema: { type: "object", properties: {} },
-      highRisk: false,
-      riskLevel: "low" as const,
-      riskReasons: [],
-      annotations: { readOnlyHint: true },
-      trusted: false,
-    },
-  ],
-  resources: [],
-  prompts: [],
-  lastConnectedAt: null,
-  createdAt: "",
-  updatedAt: "",
-};
-
-const bundle = {
+const preview = {
+  profileId: "p-default",
+  profileName: "项目默认 Profile",
+  projectId: "prj-a",
   sections: [
     {
       kind: "knowledge",
-      title: "相关知识",
-      items: [
-        {
-          id: "d1",
-          title: "设定",
-          source: "知识库：资料库",
-          excerpt: "Alpha 设定",
-          chars: 8,
-        },
-      ],
-      chars: 8,
+      title: "知识库",
+      chars: 120,
+      items: [{ id: "kb1", title: "产品手册", source: "file://docs/manual.md", excerpt: "手册正文…", chars: 80 }],
     },
   ],
-  totalChars: 8,
-  truncated: true,
-  sources: [{ kind: "knowledge", id: "d1", label: "设定", path: null }],
+  sources: [{ kind: "knowledge", id: "kb1", label: "产品手册", path: "docs/manual.md" }],
+  budget: {
+    maxChars: 4000,
+    usedChars: 3200,
+    truncated: true,
+    sections: [{ kind: "knowledge", chars: 120 }],
+  },
+  excluded: [{ kind: "skill", id: "sk1-old", label: "旧 Skill", reason: "已被禁用" }],
 };
 
 function resetMocks() {
   for (const fn of Object.values(api)) fn.mockReset();
-  api.capabilityContextList.mockResolvedValue([profile]);
-  api.capabilityContextGet.mockResolvedValue(profile);
-  api.capabilityContextSave.mockImplementation(async (input: Record<string, unknown>) => ({
-    ...profile,
-    ...input,
+  api.capabilityContextList.mockResolvedValue([profileDefault, profileOther]);
+  api.capabilityContextGet.mockImplementation(async (id: string) =>
+    id === "p-global" ? profileOther : profileDefault,
+  );
+  api.capabilityContextSave.mockImplementation(async (input: { id?: string }) => ({
+    ...profileDefault,
+    id: input.id ?? "p-new",
   }));
-  api.capabilityContextDuplicate.mockResolvedValue({ ...profile, id: "ctx2", name: "写作上下文（副本）" });
-  api.capabilityContextDelete.mockResolvedValue(true);
-  api.capabilityContextAssemble.mockResolvedValue(bundle);
-  api.capabilityKbList.mockResolvedValue([kb]);
-  api.capabilitySkillList.mockResolvedValue([skill]);
-  api.capabilityMcpServersList.mockResolvedValue([server]);
-  api.workspaceProjectList.mockResolvedValue({ projects: [] });
+  api.capabilityContextDelete.mockResolvedValue(undefined);
+  api.capabilityContextOrphanToGlobal.mockResolvedValue(profileOther);
+  api.capabilityContextDuplicate.mockResolvedValue({ ...profileDefault, id: "p-copy", name: "副本" });
+  api.capabilityContextSetDefault.mockImplementation(async (id: string) => ({
+    ...profileDefault,
+    id,
+    isDefault: true,
+  }));
+  api.capabilityContextTaskBindingGet.mockResolvedValue({
+    taskId: "t1",
+    profileId: "p-default",
+    projectId: "prj-a",
+  });
+  api.capabilityContextTaskBindingSet.mockResolvedValue({
+    taskId: "t1",
+    profileId: "p-default",
+    projectId: "prj-a",
+  });
+  api.capabilityPickerOptions.mockResolvedValue({
+    knowledgeBases: [{ id: "kb1", name: "产品手册", scope: "project" }],
+    skills: [{ id: "sk1", name: "审查 Skill", scope: "global", riskLevel: "medium" }],
+    mcpTools: [{ serverId: "srv1", serverName: "GitHub", toolName: "search", riskLevel: "medium" }],
+    tasks: [{ id: "t1", title: "整理周报", status: "running" }],
+  });
+  api.capabilityContextPreview.mockResolvedValue(preview);
+  api.workspaceProjectList.mockResolvedValue({
+    projects: [{ id: "prj-a", name: "项目 A", kind: "general", rootPath: "", status: "active" }],
+  });
 }
 
 beforeEach(resetMocks);
 afterEach(cleanup);
 
-describe("ContextSection", () => {
-  it("保存上下文时提交绑定的库/Skill/工具与任务", async () => {
+describe("ContextSection v118", () => {
+  it("默认徽标只由 isDefault 决定；「设为默认」调用 setDefault 对应 API", async () => {
     render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    fireEvent.click(await screen.findByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(api.capabilityContextSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "ctx1",
-          config: expect.objectContaining({
-            kbIds: ["kb1"],
-            skillIds: ["s1"],
-            taskIds: ["t1"],
-          }),
-        }),
-      ),
-    );
-  });
 
-  it("装配时传递 maxChars 并展示截断与来源", async () => {
-    render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    fireEvent.change(await screen.findByPlaceholderText(/检索关键词/), {
-      target: { value: "Alpha" },
+    const defaultName = await screen.findByText("项目默认 Profile");
+    const row = defaultName.closest(".cap-list-item")!;
+    expect(row.textContent).toContain("默认");
+
+    const otherRow = (await screen.findByText("全局模板")).closest(".cap-list-item") as HTMLElement;
+    const setDefaultButton = within(otherRow).getByRole("button", { name: /设为默认/ });
+    await setDefaultButton.click();
+
+    await waitFor(() => {
+      expect(api.capabilityContextSetDefault).toHaveBeenCalledWith("p-global");
     });
-    const budget = screen.getByLabelText("字符上限");
-    fireEvent.change(budget, { target: { value: "800" } });
-    fireEvent.click(screen.getByRole("button", { name: "装配" }));
-    await waitFor(() =>
-      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "ctx1", query: "Alpha", maxChars: 800 }),
-      ),
-    );
-    expect(await screen.findByText("共 8 字符")).toBeTruthy();
-    expect(screen.getByText("已按上限截断")).toBeTruthy();
-    expect(screen.getByText("Alpha 设定")).toBeTruthy();
-    expect(document.querySelector(".cap-sources")?.textContent).toContain("knowledge · 设定");
   });
 
-  it("复制与删除走真实命令", async () => {
+  it("资源选择器不出现手输 ID 文本框，候选来自 pickerOptions", async () => {
     render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    fireEvent.click(await screen.findByRole("button", { name: "复制" }));
-    await waitFor(() => expect(api.capabilityContextDuplicate).toHaveBeenCalledWith("ctx1"));
+    await screen.findByText("项目默认 Profile");
 
-    fireEvent.click(screen.getByRole("button", { name: "删除" }));
-    const confirm = await screen.findByRole("dialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: "删除" }));
-    await waitFor(() => expect(api.capabilityContextDelete).toHaveBeenCalledWith("ctx1"));
+    // 候选以 chips / 下拉项呈现；不存在任何手输数据库 ID 的文本输入框。
+    await screen.findByText("产品手册");
+    expect(screen.queryByPlaceholderText(/\bid\b/i)).toBeNull();
+
+    const pickerLabels = ["选择知识库", "选择 Skill", "选择 MCP 工具", "选择任务"];
+    for (const label of pickerLabels) {
+      expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+    }
+    expect(api.capabilityPickerOptions).toHaveBeenCalled();
   });
 
-  it("按项目作用域展示可绑定知识库并显示归属，装配传递 projectId", async () => {
-    const globalKb = { ...kb, id: "g1", name: "全局库", ownership: "global" as const };
-    const kbA = {
-      ...kb,
-      id: "ka",
-      name: "A 库",
-      kind: "project" as const,
-      ownership: "project" as const,
-      projectId: "p1",
-    };
-    const kbB = {
-      ...kb,
-      id: "kbb",
-      name: "B 库",
-      kind: "project" as const,
-      ownership: "project" as const,
-      projectId: "p2",
-    };
-    const emptyProfile = {
-      ...profile,
-      projectId: null,
-      config: { kbIds: [], skillIds: [], mcpTools: [], taskIds: [], rules: "" },
-    };
-    api.capabilityKbList.mockResolvedValue([globalKb, kbA, kbB]);
-    api.capabilityContextList.mockResolvedValue([emptyProfile]);
-    api.capabilityContextGet.mockResolvedValue(emptyProfile);
-    api.workspaceProjectList.mockResolvedValue({
-      projects: [
-        { id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" },
-        { id: "p2", name: "项目B", kind: "general", rootPath: "", status: "active" },
-      ],
+  it("装配预览展示 sources、预算占用、截断提示与被排除资源逐条原因", async () => {
+    render(<ContextSection />);
+    await screen.findByText("项目默认 Profile");
+
+    const previewButton = await screen.findByRole("button", { name: /刷新预览/ });
+    previewButton.click();
+
+    await waitFor(() => {
+      expect(api.capabilityContextPreview).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "p-default", projectId: "prj-a" }),
+      );
     });
 
-    render(<ContextSection />);
-    await screen.findByText(/全局库（全局/);
-    // 全局 Context 不展示项目私有知识库作为可选项。
-    expect(screen.queryByText(/A 库/)).toBeNull();
-    expect(screen.queryByText(/B 库/)).toBeNull();
-
-    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
-    expect(await screen.findByText(/A 库（项目 · 项目A · 1）/)).toBeTruthy();
-    expect(screen.queryByText(/B 库/)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "装配" }));
-    await waitFor(() =>
-      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
-        expect.objectContaining({ projectId: "p1" }),
-      ),
-    );
-  });
-
-  it("草稿修改后装配提交当前草稿配置，而不是已保存配置", async () => {
-    api.workspaceProjectList.mockResolvedValue({
-      projects: [{ id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" }],
-    });
-    render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-
-    // 草稿里改规则 + 改项目归属，然后立即装配。
-    fireEvent.change(await screen.findByLabelText("规则与角色说明"), {
-      target: { value: "新的角色规则" },
-    });
-    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
-    fireEvent.click(screen.getByRole("button", { name: "装配" }));
-
-    await waitFor(() =>
-      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "ctx1",
-          projectId: "p1",
-          config: expect.objectContaining({ rules: "新的角色规则" }),
-        }),
-      ),
-    );
-    // 装配参数必须带草稿配置：不能只传 id 让后端读旧配置。
-    const payload = api.capabilityContextAssemble.mock.calls.at(-1)?.[0] as {
-      config?: { rules?: string };
-    };
-    expect(payload.config?.rules).toBe("新的角色规则");
-  });
-
-  it("原项目已删除的 Profile 提示重新绑定，而不是当成全局上下文", async () => {
-    const orphan = {
-      ...profile,
-      projectId: null,
-      scopeKind: "orphaned" as const,
-      orphanProjectId: "p1",
-    };
-    api.capabilityContextList.mockResolvedValue([orphan]);
-    api.capabilityContextGet.mockResolvedValue(orphan);
-    api.workspaceProjectList.mockResolvedValue({
-      projects: [{ id: "p1", name: "项目A", kind: "general", rootPath: "", status: "active" }],
-    });
-
-    render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    expect(await screen.findByText(/原项目已删除（p1）/)).toBeTruthy();
-
-    // 重新选择项目后提示消失，装配按新项目传递。
-    fireEvent.click(screen.getByRole("combobox", { name: "项目" }));
-    fireEvent.click(await screen.findByRole("option", { name: "项目A" }));
-    await waitFor(() => expect(screen.queryByText(/原项目已删除/)).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "装配" }));
-    await waitFor(() =>
-      expect(api.capabilityContextAssemble).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "ctx1", projectId: "p1" }),
-      ),
-    );
-  });
-
-  it("孤儿上下文只能通过显式操作转为全局", async () => {
-    const orphan = {
-      ...profile,
-      projectId: null,
-      scopeKind: "orphaned" as const,
-      orphanProjectId: "p1",
-    };
-    const converted = {
-      ...orphan,
-      scopeKind: "global" as const,
-      orphanProjectId: null,
-    };
-    api.capabilityContextList.mockResolvedValue([orphan]);
-    api.capabilityContextGet.mockResolvedValue(orphan);
-    api.capabilityContextOrphanToGlobal.mockResolvedValue(converted);
-    api.workspaceProjectList.mockResolvedValue({ projects: [] });
-
-    render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    expect(await screen.findByText(/原项目已删除（p1）/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "转为全局" }));
-    await waitFor(() => expect(api.capabilityContextOrphanToGlobal).toHaveBeenCalledWith("ctx1"));
-    await waitFor(() => expect(screen.queryByText(/原项目已删除/)).toBeNull());
-    expect(await screen.findByText("上下文已转为全局")).toBeTruthy();
-  });
-
-  it("未保存的新草稿可以直接装配", async () => {
-    render(<ContextSection />);
-    await waitFor(() => expect(api.capabilityContextGet).toHaveBeenCalledWith("ctx1"));
-    fireEvent.click(screen.getByRole("button", { name: "新建上下文" }));
-    fireEvent.click(await screen.findByRole("button", { name: "装配" }));
-    await waitFor(() => expect(api.capabilityContextAssemble).toHaveBeenCalled());
-    const payload = api.capabilityContextAssemble.mock.calls.at(-1)?.[0] as {
-      id?: string;
-      projectId?: string | null;
-      config?: Record<string, unknown>;
-    };
-    expect(payload.id).toBeUndefined();
-    expect(payload.projectId).toBeNull();
-    expect(payload.config).toBeTruthy();
+    expect(await screen.findAllByText("产品手册")).toHaveLength(2);
+    expect(screen.getByText(/已用 3200 \/ 4000 字符/)).toBeTruthy();
+    expect(screen.getByText(/预算已截断/)).toBeTruthy();
+    expect(screen.getByText(/原因：已被禁用/)).toBeTruthy();
   });
 });

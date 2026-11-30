@@ -1,0 +1,276 @@
+/*
+ * 外部 MCP 工作台（Client 端）样式。
+ * 作用域限定在能力中心 .capability-panel 内；颜色/圆角/间距全部走语义 Token，
+ * 不改动 capability.css 既有规则。
+ */
+
+.capability-panel .mcp-detail {
+  gap: var(--space-2);
+}
+
+.capability-panel .mcp-tabpanel {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+/* ── Tools：工具目录 + 调试器两栏 ─────────────────────────────────────── */
+
+.capability-panel .mcp-tools-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--space-2-5);
+  min-width: 0;
+  align-items: start;
+}
+
+.capability-panel .mcp-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.capability-panel .mcp-debugger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+/* ── 风险提示 ────────────────────────────────────────────────────────── */
+
+.capability-panel .mcp-risk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-raised);
+}
+
+.capability-panel .mcp-risk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.capability-panel .mcp-risk-reasons {
+  margin: 0;
+  padding-left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--font-size-micro);
+}
+
+.capability-panel .mcp-annotations {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.capability-panel .mcp-annotation-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 6px);
+  font-family: var(--font-mono, Consolas, monospace);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+/* ── 请求 / 响应面板 ─────────────────────────────────────────────────── */
+
+.capability-panel .mcp-request,
+.capability-panel .mcp-response {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.capability-panel .mcp-response {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.capability-panel .mcp-pane-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: wrap;
+}
+
+.capability-panel .mcp-mode-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 6px);
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.06));
+}
+
+.capability-panel .mcp-mode-switch button {
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: calc(var(--radius-card) - 8px);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.capability-panel .mcp-mode-switch button.is-active {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+/* ── 表单字段 ────────────────────────────────────────────────────────── */
+
+.capability-panel .mcp-form-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.capability-panel .mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+.capability-panel .mcp-field-label {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.capability-panel .mcp-required {
+  color: var(--status-danger);
+}
+
+.capability-panel .mcp-field-desc {
+  line-height: 1.5;
+}
+
+.capability-panel .mcp-field-error {
+  color: var(--status-danger);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.capability-panel .mcp-issues {
+  margin: 0;
+  padding-left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.capability-panel .mcp-json-editor {
+  min-height: 120px;
+}
+
+/* ── 确认面板 ────────────────────────────────────────────────────────── */
+
+.capability-panel .mcp-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--status-warning-border, var(--border-subtle));
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--status-warning-soft, rgba(245, 158, 11, 0.12));
+}
+
+/* ── 代码块 / 高亮 token ─────────────────────────────────────────────── */
+
+.capability-panel .mcp-code {
+  margin: 0;
+  padding: var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-sunken, rgba(127, 127, 127, 0.06));
+  font-family: var(--font-mono, Consolas, monospace);
+  font-size: var(--font-size-micro);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  overflow-x: auto;
+}
+
+.capability-panel .mcp-token-key { color: var(--code-key, var(--accent)); }
+.capability-panel .mcp-token-string { color: var(--code-string, var(--status-success)); }
+.capability-panel .mcp-token-number { color: var(--code-number, var(--status-warning)); }
+.capability-panel .mcp-token-boolean { color: var(--code-boolean, var(--status-danger)); }
+.capability-panel .mcp-token-keyword { color: var(--code-keyword, var(--accent)); }
+.capability-panel .mcp-token-property { color: var(--code-property, var(--text-secondary)); }
+.capability-panel .mcp-token-type { color: var(--code-type, var(--accent)); }
+.capability-panel .mcp-token-function { color: var(--code-function, var(--accent)); }
+.capability-panel .mcp-token-comment { color: var(--code-comment, var(--text-tertiary)); font-style: italic; }
+
+/* ── 概览 / 只读清单 / 历史 ──────────────────────────────────────────── */
+
+.capability-panel .mcp-overview,
+.capability-panel .mcp-readonly-tab,
+.capability-panel .mcp-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.capability-panel .mcp-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-card) - 4px);
+  background: var(--surface-raised);
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.capability-panel .mcp-history-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: var(--font-size-micro);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.capability-panel .mcp-history-meta {
+  margin-top: var(--space-1);
+}
+
+.capability-panel .mcp-disabled-banner strong {
+  color: var(--status-danger);
+}
+
+/* ── 窄屏：工具目录与调试器纵向堆叠 ───────────────────────────────────── */
+
+@container cap-body (max-width: 1020px) {
+  .capability-panel .mcp-tools-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

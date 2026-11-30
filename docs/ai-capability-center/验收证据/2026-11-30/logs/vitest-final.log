@@ -1,0 +1,38 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/Users/ASUS/AppData/Local/Temp/taskdock_cap_eval[39m
+
+ [32m✓[39m src/components/capability/ContextSection.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[33m 1186[2mms[22m[39m
+   [33m[2m✓[22m[39m ContextSection v118[2m > [22m默认徽标只由 isDefault 决定；「设为默认」调用 setDefault 对应 API [33m 689[2mms[22m[39m
+   [33m[2m✓[22m[39m ContextSection v118[2m > [22m装配预览展示 sources、预算占用、截断提示与被排除资源逐条原因 [33m 367[2mms[22m[39m
+ [32m✓[39m src/components/capability/AgentAccessSection.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[33m 1728[2mms[22m[39m
+   [33m[2m✓[22m[39m Agent 共享工作空间管理面[2m > [22m初始化失败时显示错误且不崩溃 [33m 406[2mms[22m[39m
+   [33m[2m✓[22m[39m Agent 共享工作空间管理面[2m > [22m冲突解决作用于选中项，且取值只能是 db/file/dismiss [33m 346[2mms[22m[39m
+ [32m✓[39m src/components/capability/RecipesSection.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 2207[2mms[22m[39m
+   [33m[2m✓[22m[39m RecipesSection v118[2m > [22mprepare 存在阻断时禁止运行，recipeRun 不被调用 [33m 834[2mms[22m[39m
+   [33m[2m✓[22m[39m RecipesSection v118[2m > [22m逐个确认步骤后，带 authorizationId 调用 recipeRun [33m 433[2mms[22m[39m
+   [33m[2m✓[22m[39m RecipesSection v118[2m > [22m运行中可取消，取消后不继续启动后续步骤 [33m 625[2mms[22m[39m
+   [33m[2m✓[22m[39m RecipesSection v118[2m > [22m运行历史展示步骤输出；indeterminate 与失败区分显示结果未知提示 [33m 314[2mms[22m[39m
+ [32m✓[39m src/components/capability/KnowledgeSection.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 3083[2mms[22m[39m
+   [33m[2m✓[22m[39m KnowledgeSection D1[2m > [22m统计口径同时标注当前视图与全局统计 [33m 359[2mms[22m[39m
+   [33m[2m✓[22m[39m KnowledgeSection D1[2m > [22m作用域切换把 scope/projectId 下推后端，不做前端过滤 [33m 814[2mms[22m[39m
+   [33m[2m✓[22m[39m KnowledgeSection D1[2m > [22m检索结果展示 rank、片段与来源，点击命中直接定位文档 [33m 514[2mms[22m[39m
+   [33m[2m✓[22m[39m KnowledgeSection D1[2m > [22m导入部分失败时逐条展示失败原因并提供重试入口，不只给 toast [33m 540[2mms[22m[39m
+ [32m✓[39m src/components/capability/McpServersSection.test.tsx [2m([22m[2m11 tests[22m[2m)[22m[33m 3324[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22m渲染双栏布局，不再出现中间空列 [33m 563[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22m详情分区可在概览/Tools/Resources/Prompts/历史之间切换 [33m 532[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22mSchema 表单按声明生成字段；必填缺失时阻止提交且不调用后端 [33m 382[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22mJSON 模式下非法 JSON 就地报错，不提交无效请求 [33m 316[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22mconfirmation_required：展示确认面板，确认后用 authorizationId 再次调用 [33m 352[2mms[22m[39m
+   [33m[2m✓[22m[39m McpServersSection 双栏工作台[2m > [22m新增 Server 保存真实参数；编辑未改参数时保留原值 [33m 349[2mms[22m[39m
+ [32m✓[39m src/components/capability/SkillsSection.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 5648[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22mAdapter 安装/接入/授权三态独立展示，未核实 Agent 明确标注 [33m 1061[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22m空态给出扫描目录 / 添加自定义目录 / 导入 Skill 三个可执行入口 [33m 464[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22m目录树可展开/折叠，面包屑随目录更新，超过 60 个文件通过分页继续加载 [33m 1292[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22m按 category 渲染对应预览分支：Markdown/脚本/参考/提示词/图片/不支持格式 [33m 1522[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22m发现型 Skill 编辑前弹确认，保存时传完整 rawContent [33m 860[2mms[22m[39m
+   [33m[2m✓[22m[39m SkillsSection v118[2m > [22mpartial 扫描展示部分成功与权限不足，不把 partial 根标记为全部丢失 [33m 446[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[32m43 passed[39m[22m[90m (43)[39m
+[2m   Start at [22m 00:41:36
+[2m   Duration [22m 43.12s[2m (transform 6.27s, setup 962ms, collect 57.04s, tests 17.18s, environment 151.60s, prepare 5.86s)[22m
