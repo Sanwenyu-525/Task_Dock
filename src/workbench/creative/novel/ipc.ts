@@ -9,10 +9,8 @@ import type {
   CharacterDraft,
   NovelChapterSummary,
   NovelCharacter,
-  NovelCharacterRelation,
   NovelEntityRef,
   NovelWorldviewEntry,
-  RelationType,
   WorldviewDraft,
   WorldviewKind,
 } from "./types";
@@ -146,40 +144,7 @@ export function novelCharacterDelete(id: string) {
 
 // ── 人物关系 ──────────────────────────────────────────────────────────
 
-export function novelCharacterRelationList(
-  projectId: string,
-  characterId?: string | null,
-) {
-  return creativeInvoke<{ relations: NovelCharacterRelation[] }>(
-    "novel_character_relation_list",
-    { projectId, characterId: characterId ?? null },
-  );
-}
-
-export function novelCharacterRelationSave(input: {
-  projectId: string;
-  fromCharacterId: string;
-  toCharacterId: string;
-  relationType: RelationType;
-  description: string;
-  id?: string | null;
-}) {
-  return creativeInvoke<{ relation: NovelCharacterRelation }>(
-    "novel_character_relation_save",
-    {
-      id: input.id ?? null,
-      projectId: input.projectId,
-      fromCharacterId: input.fromCharacterId,
-      toCharacterId: input.toCharacterId,
-      relationType: input.relationType,
-      description: input.description,
-    },
-  );
-}
-
-export function novelCharacterRelationDelete(id: string) {
-  return creativeInvoke<{ ok: true }>("novel_character_relation_delete", { id });
-}
+export { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterRelationDelete } from "./relationIpc";
 
 // ── 世界观设定 ────────────────────────────────────────────────────────
 

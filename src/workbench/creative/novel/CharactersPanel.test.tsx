@@ -1,3 +1,4 @@
+import { charA, charB, relation } from "./characterRelationFixtures";
 /**
  * @vitest-environment jsdom
  */
@@ -75,36 +76,6 @@ const base = {
   switchModule: vi.fn(),
 };
 
-const charA = {
-  id: "ca",
-  projectId: "p1",
-  name: "林雷",
-  aliases: "雷子",
-  intro: "简介",
-  appearance: "外貌",
-  background: "背景",
-  motivation: "动机",
-  faction: "阵营",
-  status: "active" as const,
-  notes: "",
-  tags: ["主角"],
-  sortOrder: 0,
-  createdAt: "2026-11-16T09:00:00+00:00",
-  updatedAt: "2026-11-16T09:00:00+00:00",
-};
-const charB = { ...charA, id: "cb", name: "艾米", status: "unknown" as const, tags: [] };
-const relation = {
-  id: "r1",
-  projectId: "p1",
-  fromCharacterId: "ca",
-  toCharacterId: "cb",
-  relationType: "friend" as const,
-  description: "挚友",
-  fromName: "林雷",
-  toName: "艾米",
-  createdAt: "2026-11-16T09:00:00+00:00",
-  updatedAt: "2026-11-16T09:00:00+00:00",
-};
 const chapter = {
   id: "ch1",
   projectId: "p1",
@@ -154,6 +125,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("CharactersPanel", () => {
+  it("外部关系更新保留新增描述，解除携带列表的新版本", async () => {
+    useAgentOperationsStore.setState({ recent: [] });
+    render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
+    fireEvent.click(await screen.findByText("林雷"));
+    await screen.findByText("好友 · 挚友");
+    fireEvent.change(screen.getByRole("textbox", { name: "关系描述" }), { target: { value: "未提交关系描述" } });
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [{ ...relation, revision: 2, description: "外部关系" }] });
+    act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-relation", projectId: "p1",
+      resourceKind: "novel.character_relation", status: "committed" } as AgentOperation] }));
+    await screen.findByText("好友 · 外部关系");
+    expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
+    api.novelCharacterRelationList.mockResolvedValue({ relations: [] });
+    fireEvent.click(screen.getByRole("button", { name: "解除关系" }));
+    await waitFor(() => expect(api.novelCharacterRelationDelete).toHaveBeenCalledWith("r1", 2));
+    await screen.findByText("还没有关系记录。可把当前人物与其他人物关联，关系会双向可查。");
+    expect(screen.getByDisplayValue("未提交关系描述")).toBeTruthy();
+  });
+
   it("外部提交刷新列表和干净详情，不覆盖未保存人物草稿", async () => {
     useAgentOperationsStore.setState({ recent: [] });
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);

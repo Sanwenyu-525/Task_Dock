@@ -99,6 +99,7 @@ export interface NovelCharacter {
 }
 
 export interface NovelCharacterRelation {
+  revision?: number;
   id: string;
   projectId: string;
   fromCharacterId: string;

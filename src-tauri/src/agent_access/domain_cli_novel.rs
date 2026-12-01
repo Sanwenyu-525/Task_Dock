@@ -16,6 +16,28 @@ pub(super) fn execute_novel(
     let project = required_project(args)?;
     let mut page = None;
     let value = match (sub, action.as_str()) {
+        ("relation", "delete-impact") => {
+            let id = required(args, "--relation-id")?;
+            novel::preview_relation_deletion(db, principal, &project, &id)?
+        }
+        ("relation", "delete") => {
+            let input = parse_payload::<novel::DeleteInput>(args, "novel.character_relation.delete")?;
+            novel::delete_relation(db, principal, &project, input, request_id, guard)?
+        }
+        ("relation", "list") => {
+            let character = take_flag(args, "--character-id");
+            let (rows, p) = novel::list_relations(db, principal, &project, character.as_deref(), limit, offset)?;
+            page = Some(p);
+            to_value(rows)?
+        }
+        ("relation", "get") => {
+            let id = required(args, "--relation-id")?;
+            novel::get_relation(db, principal, &project, &id)?
+        }
+        ("relation", "save") => {
+            let input = parse_payload::<novel::SaveRelationInput>(args, "novel.character_relation.save")?;
+            novel::save_relation(db, principal, &project, input, request_id, guard)?
+        }
         (_, "snapshot") => {
             let kind = novel::SnapshotKind::from_cli(sub).ok_or_else(|| usage("未知小说快照"))?;
             novel::read_project_snapshot(db, principal, &project, kind)?

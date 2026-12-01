@@ -55,6 +55,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
+        ("novel", "relation", Some("save")) => ("novel.character_relation.save", "novel.character_relation"),
+        ("novel", "relation", Some("delete")) => ("novel.character_relation.delete", "novel.character_relation"),
         ("novel", "volume", Some("delete")) => ("novel.volume.delete", "novel.volume"),
         ("novel", "character", Some("save")) => ("novel.character.save", "novel.character"),
         ("novel", "volume", Some("save")) => ("novel.volume.save", "novel.volume"),
@@ -92,6 +94,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.character_relation.save"
+            | "novel.character_relation.delete"
             | "novel.worldview.save"
             | "novel.volume.save"
             | "novel.chapter.save"

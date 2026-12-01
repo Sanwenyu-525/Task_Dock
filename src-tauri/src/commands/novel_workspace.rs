@@ -245,6 +245,7 @@ pub struct NovelCharacter {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharacterRelation {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub from_character_id: String,
@@ -932,202 +933,8 @@ pub fn novel_character_delete_impl(db: &Db, id: &str) -> AppResult<()> {
     })
 }
 
-// ── 人物关系 ─────────────────────────────────────────────────────────
-
-fn row_to_relation(
-    conn: &Connection,
-    row: &rusqlite::Row,
-) -> rusqlite::Result<NovelCharacterRelation> {
-    let from_id: String = row.get("from_character_id")?;
-    let to_id: String = row.get("to_character_id")?;
-    let from_name: String = conn
-        .query_row(
-            "SELECT name FROM novel_characters WHERE id = ?1",
-            params![from_id],
-            |r| r.get(0),
-        )
-        .unwrap_or_default();
-    let to_name: String = conn
-        .query_row(
-            "SELECT name FROM novel_characters WHERE id = ?1",
-            params![to_id],
-            |r| r.get(0),
-        )
-        .unwrap_or_default();
-    Ok(NovelCharacterRelation {
-        id: row.get("id")?,
-        project_id: row.get("project_id")?,
-        from_character_id: from_id,
-        to_character_id: to_id,
-        relation_type: row.get("relation_type")?,
-        description: row.get("description")?,
-        from_name,
-        to_name,
-        created_at: row.get("created_at")?,
-        updated_at: row.get("updated_at")?,
-    })
-}
-
-pub fn novel_character_relation_list_impl(
-    db: &Db,
-    project_id: &str,
-    character_id: Option<&str>,
-) -> AppResult<Vec<NovelCharacterRelation>> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        let mut sql = String::from(
-            "SELECT id, project_id, from_character_id, to_character_id, relation_type, description,
-                    created_at, updated_at
-             FROM novel_character_relations WHERE project_id = ?1",
-        );
-        if character_id.is_some() {
-            sql.push_str(" AND (from_character_id = ?2 OR to_character_id = ?2)");
-        }
-        sql.push_str(" ORDER BY created_at, id");
-        let mut stmt = conn.prepare(&sql)?;
-        let map_row = |row: &rusqlite::Row| row_to_relation(conn, row);
-        let rows = match character_id {
-            Some(cid) => stmt.query_map(params![project_id, cid], map_row)?,
-            None => stmt.query_map(params![project_id], map_row)?,
-        };
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row.map_err(AppError::from)?);
-        }
-        Ok(out)
-    })
-}
-
-pub fn novel_character_relation_save_impl(
-    db: &Db,
-    id: Option<String>,
-    project_id: String,
-    from_character_id: String,
-    to_character_id: String,
-    relation_type: String,
-    description: String,
-) -> AppResult<NovelCharacterRelation> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let from_character_id = from_character_id.trim().to_string();
-    let to_character_id = to_character_id.trim().to_string();
-    if from_character_id.is_empty() || to_character_id.is_empty() {
-        return Err(AppError::Validation("关系两端人物不能为空".into()));
-    }
-    if from_character_id == to_character_id {
-        return Err(AppError::Validation("人物不能与自己建立关系".into()));
-    }
-    let relation_type = validate_enum(&relation_type, "关系类型", RELATION_TYPES)?;
-    let description = validate_text(&description, "关系描述", MAX_RELATION_DESC_CHARS, true)?;
-    let id = id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let from_owner = owner_of_character(conn, &from_character_id)?;
-        let to_owner = owner_of_character(conn, &to_character_id)?;
-        if from_owner != project_id || to_owner != project_id {
-            return Err(AppError::Validation("关系人物不属于当前项目".into()));
-        }
-        let now = now_iso();
-        match id {
-            None => {
-                let exists: Option<i64> = conn
-                    .query_row(
-                        "SELECT 1 FROM novel_character_relations
-                         WHERE project_id = ?1 AND from_character_id = ?2
-                           AND to_character_id = ?3 AND relation_type = ?4",
-                        params![project_id, from_character_id, to_character_id, relation_type],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                if exists.is_some() {
-                    return Err(AppError::Conflict("该人物关系已存在".into()));
-                }
-                let id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_character_relations
-                     (id, project_id, from_character_id, to_character_id, relation_type,
-                      description, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                    params![
-                        id, project_id, from_character_id, to_character_id, relation_type,
-                        description, now
-                    ],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-            Some(id) => {
-                let existing: Option<String> = conn
-                    .query_row(
-                        "SELECT project_id FROM novel_character_relations WHERE id = ?1",
-                        params![id],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                let Some(owner) = existing else {
-                    return Err(AppError::NotFound("关系不存在或已被删除".into()));
-                };
-                if owner != project_id {
-                    return Err(AppError::Validation("关系不属于当前项目".into()));
-                }
-                // 改挂人物时复核两端归属。
-                let from_owner = owner_of_character(conn, &from_character_id)?;
-                let to_owner = owner_of_character(conn, &to_character_id)?;
-                if from_owner != project_id || to_owner != project_id {
-                    return Err(AppError::Validation("关系人物不属于当前项目".into()));
-                }
-                conn.execute(
-                    "UPDATE novel_character_relations
-                     SET from_character_id = ?2, to_character_id = ?3, relation_type = ?4,
-                         description = ?5, updated_at = ?6
-                     WHERE id = ?1 AND project_id = ?7",
-                    params![
-                        id, from_character_id, to_character_id, relation_type, description,
-                        now, project_id
-                    ],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-
-    db.with_read(|conn| {
-        conn.query_row(
-            "SELECT id, project_id, from_character_id, to_character_id, relation_type, description,
-                    created_at, updated_at
-             FROM novel_character_relations WHERE id = ?1",
-            params![saved_id],
-            |row| row_to_relation(conn, row),
-        )
-        .map_err(AppError::from)
-    })
-}
-
-pub fn novel_character_relation_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        let project_id: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_character_relations WHERE id = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(project_id) = project_id else {
-            return Err(AppError::NotFound("关系不存在或已被删除".into()));
-        };
-        ensure_novel_project(conn, &project_id, true)?;
-        // 解绑关系：不删除任何人物。
-        conn.execute(
-            "DELETE FROM novel_character_relations WHERE id = ?1",
-            params![id],
-        )?;
-        Ok(())
-    })
-}
+mod relations;
+pub use relations::{novel_character_relation_list_impl, novel_character_relation_save_impl, novel_character_relation_save_checked_impl, novel_character_relation_delete_impl, novel_character_relation_delete_checked_impl, novel_character_relation_save_in_conn, read_relation_in_project, relation_list_page_in_conn, delete_relation_in_project};
 
 // ── 世界观设定 ───────────────────────────────────────────────────────
 
@@ -2198,9 +2005,10 @@ pub fn novel_character_relation_save(
     to_character_id: String,
     relation_type: String,
     description: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelRelationSaved> {
     Ok(NovelRelationSaved {
-        relation: novel_character_relation_save_impl(
+        relation: novel_character_relation_save_checked_impl(
             &db,
             id,
             project_id,
@@ -2208,6 +2016,7 @@ pub fn novel_character_relation_save(
             to_character_id,
             relation_type,
             description,
+            expected_revision,
         )?,
     })
 }
@@ -2216,8 +2025,9 @@ pub fn novel_character_relation_save(
 pub fn novel_character_relation_delete(
     db: State<'_, Arc<Db>>,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelOk> {
-    novel_character_relation_delete_impl(&db, &id)?;
+    novel_character_relation_delete_checked_impl(&db, &id, expected_revision)?;
     Ok(NovelOk { ok: true })
 }
 

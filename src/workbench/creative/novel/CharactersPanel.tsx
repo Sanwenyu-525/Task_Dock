@@ -13,9 +13,6 @@ import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterDelete,
   novelCharacterList,
-  novelCharacterRelationDelete,
-  novelCharacterRelationList,
-  novelCharacterRelationSave,
   novelCharacterSave,
 } from "./ipc";
 import {
@@ -24,12 +21,12 @@ import {
   type CharacterDraft,
   type CharacterStatus,
   type NovelCharacter,
-  type NovelCharacterRelation,
   type NovelEntityRef,
   type RelationType,
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
+import { useCharacterRelations } from "./useCharacterRelations";
 import { refChapterLabel } from "./chapterLabels";
 import "./charactersProfile.css";
 
@@ -111,19 +108,18 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
 
-  const [relations, setRelations] = useState<NovelCharacterRelation[]>([]);
-  const [relationError, setRelationError] = useState<string | null>(null);
   const [entityRefs, setEntityRefs] = useState<NovelEntityRef[]>([]);
-  const [relationTarget, setRelationTarget] = useState<string | "">("");
-  const [relationType, setRelationType] = useState<RelationType>("friend");
-  const [relationDesc, setRelationDesc] = useState("");
-  const [relationBusy, setRelationBusy] = useState(false);
+  const relationCharacterId = characters.find((row) => row.id === selectedId && row.projectId === projectId)?.id ?? null;
+  const { relations, relationError, relationLoading, relationTarget, setRelationTarget,
+    relationType, setRelationType, relationDesc, setRelationDesc, relationBusy,
+    loadRelations, addRelation, removeRelation } = useCharacterRelations({
+      projectId, characterId: relationCharacterId, archived, onNotice,
+    });
 
   // 卸载保护：最先声明，确保卸载时两个代次都作废，在途回调不再写已卸载组件。
   const mountedRef = useRef(true);
   // 人物列表与关系列表各自独立代次，避免一条在途请求作废另一条。
   const characterListSeqRef = useRef(0);
-  const relationListSeqRef = useRef(0);
   // 「加载更多」独立代次：首屏刷新/切项目时作废旧分页在途响应。
   const moreSeqRef = useRef(0);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -136,7 +132,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     return () => {
       mountedRef.current = false;
       characterListSeqRef.current += 1;
-      relationListSeqRef.current += 1;
     };
   }, []);
 
@@ -150,11 +145,8 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   useEffect(() => {
     // 作废旧项目在途请求；清空与新项目无关的状态。
     characterListSeqRef.current += 1;
-    relationListSeqRef.current += 1;
     moreSeqRef.current += 1;
     setCharacters([]);
-    setRelations([]);
-    setRelationError(null);
     setEntityRefs([]);
     setSelectedId(null);
     setCreating(false);
@@ -163,8 +155,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setLoadError(null);
     setSaveError(null);
     setDeleteArmed(false);
-    setRelationTarget("");
-    setRelationDesc("");
     setTotal(null);
     setTruncated(false);
     setLoadingMore(false);
@@ -242,26 +232,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     }
   }, [characters.length, loading, loadingMore, truncated, projectId, search]);
 
-  const loadRelations = useCallback(
-    async (characterId: string) => {
-      const token = ++relationListSeqRef.current;
-      setRelationError(null);
-      try {
-        const result = await novelCharacterRelationList(projectId, characterId);
-        if (!mountedRef.current || token !== relationListSeqRef.current) return;
-        setRelations(result.relations ?? []);
-        setRelationError(null);
-      } catch (error) {
-        if (!mountedRef.current || token !== relationListSeqRef.current) return;
-        const message = errorText(error);
-        // 保留已加载关系，错误单独展示并可重试；不把失败伪装成「0 条关系」。
-        setRelationError(message);
-        onNotice("error", `关系读取失败：${message}`);
-      }
-    },
-    [projectId, onNotice],
-  );
-
   useEffect(() => {
     void loadCurrentCharacters();
   }, [loadCurrentCharacters]);
@@ -281,9 +251,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setBaseDraft(characterToDraft(character));
     setSaveError(null);
     setDeleteArmed(false);
-    setRelationError(null);
     setEntityRefs([]);
-    void loadRelations(character.id);
   }
 
   function resetDetail(openForCreate: boolean) {
@@ -291,13 +259,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     setCreating(openForCreate);
     setDraft(EMPTY_DRAFT);
     setBaseDraft(EMPTY_DRAFT);
-    setRelations([]);
-    setRelationError(null);
     setEntityRefs([]);
     setSaveError(null);
     setDeleteArmed(false);
-    setRelationTarget("");
-    setRelationDesc("");
   }
 
   function startNew() {
@@ -417,50 +381,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     } finally {
       setSaving(false);
       setDeleteArmed(false);
-    }
-  }
-
-  async function addRelation() {
-    if (!selectedId || archived || relationBusy) return;
-    if (!relationTarget) {
-      onNotice("error", "请选择关系对象");
-      return;
-    }
-    if (relationTarget === selectedId) {
-      onNotice("error", "人物不能与自己建立关系");
-      return;
-    }
-    setRelationBusy(true);
-    try {
-      await novelCharacterRelationSave({
-        projectId,
-        fromCharacterId: selectedId,
-        toCharacterId: relationTarget,
-        relationType,
-        description: relationDesc.trim(),
-      });
-      onNotice("ok", "关系已保存");
-      setRelationTarget("");
-      setRelationDesc("");
-      await loadRelations(selectedId);
-    } catch (error) {
-      onNotice("error", `保存关系失败：${errorText(error)}`);
-    } finally {
-      setRelationBusy(false);
-    }
-  }
-
-  async function removeRelation(id: string) {
-    if (archived || relationBusy) return;
-    setRelationBusy(true);
-    try {
-      await novelCharacterRelationDelete(id);
-      onNotice("ok", "关系已解除");
-      if (selectedId) await loadRelations(selectedId);
-    } catch (error) {
-      onNotice("error", `解除关系失败：${errorText(error)}`);
-    } finally {
-      setRelationBusy(false);
     }
   }
 
@@ -897,7 +817,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               <header className="novel-section-head">
                 <h3 className="novel-section-title">人物关系</h3>
                 <span className="novel-count">
-                  {relationError && relations.length === 0
+                  {relationLoading ? "读取中…" : relationError && relations.length === 0
                     ? "暂未提供"
                     : `${relations.length} 条`}
                 </span>
@@ -912,14 +832,14 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                     <button
                       type="button"
                       className="novel-btn-ghost"
-                      onClick={() => selectedId && void loadRelations(selectedId)}
+                      onClick={() => void loadRelations()}
                     >
                       重试
                     </button>
                   }
                 />
               )}
-              {!relationError && relations.length === 0 && (
+              {!relationLoading && !relationError && relations.length === 0 && (
                 <p className="novel-empty-hint">还没有关系记录。可把当前人物与其他人物关联，关系会双向可查。</p>
               )}
               {relations.length > 0 && (

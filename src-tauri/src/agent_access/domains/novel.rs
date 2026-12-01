@@ -7,10 +7,6 @@ use serde::Serialize;
 
 use crate::agent_access::store::WriteGuard;
 use crate::agent_access::{Page, Principal};
-use crate::commands::novel_workspace::{
-    novel_character_list_page_in_conn, novel_entity_ref_list_page_in_conn, novel_worldview_list_page_in_conn,
-    NovelCharacter, NovelEntityRef, NovelWorldviewEntry,
-};
 use crate::commands::project_workspace::{
     chapter_project_id, novel_chapter_list_page_in_conn, novel_chapter_save_content_in_conn,
     read_chapter_in_project, read_chapter_summary, read_chapter_summary_in_project,
@@ -137,55 +133,9 @@ pub fn read_chapter_content(
     })
 }
 
-pub fn list_characters(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    query: Option<&str>,
-    limit: Option<i64>,
-    offset: Option<i64>,
-) -> AppResult<(Vec<NovelCharacter>, Page)> {
-    let (limit, offset) = page_window(limit, offset);
-    read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let (rows, total) = novel_character_list_page_in_conn(conn, &project, query, (limit, offset))?;
-        Ok((rows, Page::new(limit, offset, total)))
-    })
-}
+mod queries;
+pub use queries::{list_characters, list_worldview, list_refs};
 
-pub fn list_worldview(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    kind: Option<&str>,
-    query: Option<&str>,
-    limit: Option<i64>,
-    offset: Option<i64>,
-) -> AppResult<(Vec<NovelWorldviewEntry>, Page)> {
-    let (limit, offset) = page_window(limit, offset);
-    read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let (rows, total) = novel_worldview_list_page_in_conn(conn, &project, kind, query, (limit, offset))?;
-        Ok((rows, Page::new(limit, offset, total)))
-    })
-}
-
-pub fn list_refs(
-    db: &Db,
-    principal: &Principal,
-    project_ref: &str,
-    entity_type: Option<&str>,
-    entity_id: Option<&str>,
-    limit: Option<i64>,
-    offset: Option<i64>,
-) -> AppResult<(Vec<NovelEntityRef>, Page)> {
-    let (limit, offset) = page_window(limit, offset);
-    read_snapshot(db, |conn| {
-        let project = resolve_authorized_project(conn, principal, project_ref, DomainKind::Novel, false)?;
-        let (rows, total) = novel_entity_ref_list_page_in_conn(conn, &project, entity_type, entity_id, (limit, offset))?;
-        Ok((rows, Page::new(limit, offset, total)))
-    })
-}
 
 /// 正文更新（REST / 独立调用）：入口已持有守卫，本函数负责唯一业务事务。
 pub fn update_chapter_content_with_guard(
@@ -618,3 +568,7 @@ mod tests {
 
 mod snapshots;
 pub use snapshots::{read_project_snapshot, SnapshotKind};
+mod relations;
+pub use relations::{get_relation, list_relations, save_relation, SaveRelationInput};
+mod relation_deletion;
+pub use relation_deletion::{preview_relation_deletion, delete_relation};

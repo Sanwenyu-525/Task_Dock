@@ -11,6 +11,10 @@ mod deletion_tests;
 mod overview_tests;
 #[path = "cli_novel_snapshot_tests.rs"]
 mod snapshot_tests;
+#[path = "cli_novel_relation_tests.rs"]
+mod relation_tests;
+#[path = "cli_novel_relation_delete_tests.rs"]
+mod relation_delete_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

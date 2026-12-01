@@ -6,6 +6,36 @@ use crate::mcp::permissions::Capability;
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
+        id: "novel.character_relation.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_relation",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_relation.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_relation",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.character_relation.list", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_relation",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_relation.get", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_relation",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_relation.save", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_relation",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
         id: "novel.story_planning.snapshot", domain: DomainKind::Novel,
         access: OperationAccess::Read, resource_kind: "novel.story_planning",
         permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],

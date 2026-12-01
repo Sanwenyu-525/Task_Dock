@@ -120,9 +120,9 @@
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_character_save` | `character save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
 | `novel_character_delete` | 待接通 |
-| `novel_character_relation_list` | 待接通 |
-| `novel_character_relation_save` | 待接通 |
-| `novel_character_relation_delete` | 待接通 |
+| `novel_character_relation_list` | `novel relation list/get`；真实 CLI 与隔离后端已验证 |
+| `novel_character_relation_save` | `novel relation save`；真实 CLI 与隔离后端已验证 |
+| `novel_character_relation_delete` | `novel relation delete-impact/delete`；真实 CLI 确认解除已验证 |
 | `novel_worldview_list` | 已有入口：`worldview list`（本轮未复验） |
 | `novel_worldview_get` | 新增 `worldview get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_worldview_save` | `worldview save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
@@ -235,3 +235,20 @@ Breaking Change: No（新增 CLI 入口、响应字段和可选 IPC 参数），
 后端日志：`novel-final-regression-20261130.log`、`novel-final-agent-access-rerun-20261130.log`、`novel-final-cli-build-rerun-20261130.log`、`novel-final-real-cli-20261130.log`。前端/规模/文档日志：`overview-ui-20261130.log`、`overview-ui-final-20261130.log`、`overview-snapshot-typecheck-20261130.log`、`novel-snapshots-all-size-final-20261130.log`、`novel-snapshots-docs-final-20261130.log`、`novel-review-development-docs-20261130.log`。均位于本地 `tmp/acceptance/novel-cli-completion/`，不提交用户数据或令牌。
 
 初始全组检查暴露的帮助文本契约问题已修复并复验；执行脚本误带测试 manifest 变量造成的 CLI 资源重复，在清除该变量后重建通过。原失败日志保留，不记为通过。真实进程由独立保留的已验证测试程序执行，其 SHA256 记在 `novel-final-tests-sha256.json`；前两阶段源码及清单亦保留以区分历史验证范围。
+
+### 人物关系链路（2026-12-01，CLI 已验证，原生联动待验）
+
+新增 CLI-only 操作 `novel.character_relation.list/get/save/delete_impact/delete`，源码共定义 33 项小说操作。本批三项既有业务入口经真实进程复验，业务覆盖增至 **30/79，仍有 49 项待接通**；新增五个命令不等于增加五项既有业务覆盖。通用项目/事项/关联/设置的联合验收及原生联动仍待完成，不能据此宣称完整小说工作空间已全部打通。
+
+- `novel relation list --project-id ID [--character-id ID]` 支持公共分页；`get --relation-id ID` 读取关系和版本。
+- `novel relation save --project-id ID --payload JSON` 创建须提供两端人物和关系类型；更新须提供 `id/expectedRevision`，未传字段保留。写入、版本、Operation、幂等响应同事务提交。
+- `novel relation delete-impact --project-id ID --relation-id ID` 返回目标、阶段摘要和 `previewHash`；`delete` 的 JSON 须带 `id/expectedRevision/previewHash/confirm:true`。指纹覆盖全部阶段内容，阶段同时间戳修改也会使旧预览失效；仅删除关系及阶段，不删除人物。
+- UI/CLI 共用连接内业务核心。IPC 保存/解除增加可选 `expectedRevision`，旧调用方兼容；界面解除使用当前列表版本，冲突后只回读，不自动重试。外部提交刷新保留关系草稿，隐藏时暂停，恢复补读；切换项目/人物、归档或卸载后，旧响应和旧处理器不得继续写入。
+
+最终使用 MSVC 工具链验证：解除专项 3 项、小说回归 143 项、Agent Access 回归 418 项通过；后两组各默认忽略 1 项真实进程专项，重建 CLI 后显式执行该专项 1 项通过。真实进程覆盖关系读写、UI 写入后的版本冲突、旧请求冻结重放、未确认/阶段变化拒绝解除、删除阶段但保留人物以及跨项目拒绝。
+
+后端日志为 `relation-delete-final-20261201.log`、`relation-novel-final-20261201.log`、`relation-agent-access-20261201.log`、`relation-cli-build-20261201.log`、`relation-real-cli-20261201.log`。测试程序和 CLI 的 SHA256 见 `relation-final-binary-sha256.json`。首次缺少测试守卫方法、误用默认 GNU 工具链、错误断言权限内部枚举的失败日志均保留；统一错误码断言和数据未变断言复验通过，不把失败算作通过。
+
+界面最终两文件 38 项通过，证据为 `relation-ui-final-lifecycle-20261201.log`，包含切换首帧、归档/卸载后的旧处理器、外部更新保留草稿及人物面板解除携带新版本。后端使用既有隔离快照，不能据此证明共享工作树其他模块或原生桌面通过。本批文件清单为本地 `relation-final-source-files.json`；共享父文件仅提交本批关系增量，其他任务的拆分保留在工作树。根因与验证范围见 [人物关系事务与隔离](../development/novel-relation-atomic-write.md)。Breaking Change: No；无数据库迁移或新增依赖。
+
+当前工作树全量 TypeScript 检查及 MSVC `cargo check --lib` 均通过，日志为 `relation-typecheck-final-lifecycle-20261201.log`、`relation-rust-worktree-check-20261201.log`；这证明当前源码的类型和编译兼容，不代替当前工作树全量测试。46 个相关源码文件的规模门禁及小说专题/开发记录文档严格检查通过，未为历史大文件增加净行数。日志均位于本地 `tmp/acceptance/novel-cli-completion/`。
