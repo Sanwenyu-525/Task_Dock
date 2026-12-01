@@ -932,6 +932,19 @@ mod tests {
         .unwrap()
     }
 
+    fn seed_project(db: &Db, id: &str, name: &str) {
+        let now = now_iso();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO workspace_projects(id,name,kind,root_path,dev_project_id,note,status,created_at,updated_at) \
+                 VALUES(?1,?2,'general','',NULL,'','active',?3,?3)",
+                params![id, name, now],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
+    }
+
     #[test]
     fn save_rejects_empty_or_unknown_step_fields() {
         let db = Db::open_in_memory().unwrap();
@@ -1159,12 +1172,13 @@ mod tests {
     #[test]
     fn global_template_cannot_read_project_kb_without_project_id() {
         let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
         let kb_project = super::super::knowledge::create_base_impl(
             &db,
             super::super::knowledge::KnowledgeBaseInput {
                 name: "项目库".into(),
                 description: String::new(),
-                kind: "personal".into(),
+                kind: "project".into(),
                 project_id: Some("p1".into()),
                 workspace_id: None,
             },
@@ -1194,6 +1208,7 @@ mod tests {
     #[test]
     fn project_recipe_rejects_cross_project_run() {
         let db = Db::open_in_memory().unwrap();
+        seed_project(&db, "p1", "项目一");
         let saved = save_impl(
             &db,
             RecipeInput {
@@ -1215,11 +1230,24 @@ mod tests {
     #[test]
     fn failure_stops_before_next_step_without_retry() {
         let db = Db::open_in_memory().unwrap();
+        // 保存时 KB 存在，运行前被删除，模拟资源漂移；运行必须落失败记录且不执行任何步骤。
+        let kb_id = super::super::knowledge::create_base_impl(
+            &db,
+            super::super::knowledge::KnowledgeBaseInput {
+                name: "会被删除的库".into(),
+                description: String::new(),
+                kind: "personal".into(),
+                project_id: None,
+                workspace_id: None,
+            },
+        )
+        .unwrap()
+        .id;
         let saved = recipe(
             &db,
             vec![
                 RecipeStep::KnowledgeSearch {
-                    kb_ids: vec!["missing-kb".into()],
+                    kb_ids: vec![kb_id.clone()],
                     query: "任意".into(),
                     limit: 1,
                 },
@@ -1228,10 +1256,15 @@ mod tests {
                 },
             ],
         );
+        db.with_conn(|conn| {
+            conn.execute("DELETE FROM knowledge_bases WHERE id=?1", [&kb_id])?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
         let run = run_impl(&db, &saved.id, None, Vec::new()).unwrap();
         assert_eq!(run.status, "failed");
-        assert_eq!(run.steps.len(), 1);
-        assert_eq!(run.steps[0].status, "failed");
+        assert_eq!(run.steps.len(), 0);
+        assert!(run.error.contains("知识库不存在"), "error={}", run.error);
     }
 
     #[test]

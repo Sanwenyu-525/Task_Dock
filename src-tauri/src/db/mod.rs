@@ -2399,6 +2399,9 @@ CREATE INDEX idx_component_scan_runs_source
   ON component_scan_runs(source_id, started_at DESC);
 "#,
     ),
+    // 能力中心（v118/v119，2026-11-30）：Skill 文件/来源/扫描域、MCP 确认、默认 Profile 与 Recipe 运行状态。
+    crate::capability::schema::MIGRATION_118,
+    crate::capability::schema::MIGRATION_119,
 ];
 
 /// 历史测试数据的保守回填（幂等）。

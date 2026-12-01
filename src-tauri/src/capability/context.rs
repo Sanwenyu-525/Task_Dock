@@ -607,15 +607,16 @@ pub fn delete_impl(db: &Db, id: &str) -> AppResult<ContextDeleteReport> {
         let profile = read_context(conn, id)?;
         conn.execute("DELETE FROM capability_contexts WHERE id=?1", [id])?;
         // 删除默认 Profile 必须给出明确回退提示；不按 updated_at 静默推断新默认。
+        // 删除非默认但已是最后一个 Profile 时，也要提示"当前作用域已无可用上下文"。
+        let next: Option<(String, String)> = conn
+            .query_row(
+                "SELECT id, name FROM capability_contexts \
+                 WHERE (?1 IS NULL OR project_id IS ?1) ORDER BY name LIMIT 1",
+                params![profile.project_id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
         let fallback = if profile.is_default {
-            let next: Option<(String, String)> = conn
-                .query_row(
-                    "SELECT id, name FROM capability_contexts \
-                     WHERE (?1 IS NULL OR project_id IS ?1) ORDER BY name LIMIT 1",
-                    params![profile.project_id],
-                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-                )
-                .optional()?;
             Some(match next {
                 Some((next_id, next_name)) => DefaultFallback {
                     kind: "next_profile".into(),
@@ -629,6 +630,13 @@ pub fn delete_impl(db: &Db, id: &str) -> AppResult<ContextDeleteReport> {
                     profile_name: None,
                     message: "默认上下文已删除，当前项目没有其它可用上下文，请重新创建或指定。".into(),
                 },
+            })
+        } else if next.is_none() {
+            Some(DefaultFallback {
+                kind: "none".into(),
+                profile_id: None,
+                profile_name: None,
+                message: "当前项目已没有可用上下文，请重新创建或指定。".into(),
             })
         } else {
             None
@@ -2551,6 +2559,30 @@ mod tests {
         )
         .unwrap()
         .id;
+
+        // 未关联任何项目的全局库不能进入项目选择器；显式关联文档后才可见。
+        let data = temp_dir("picker");
+        let file = data.join("global.md");
+        std::fs::write(&file, "全局共享内容").unwrap();
+        let (_, doc_id) = knowledge::import_file_impl(
+            &db,
+            &data,
+            &kb_global,
+            file.to_str().unwrap(),
+            "reference",
+            None,
+        )
+        .unwrap();
+        let doc_id = doc_id.expect("导入应返回文档 id");
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO knowledge_links(id,doc_id,target_kind,target_id,label,created_at) \
+                 VALUES('lk-picker-p1',?1,'project','p1','',?2)",
+                params![doc_id, now_iso()],
+            )?;
+            Ok::<_, AppError>(())
+        })
+        .unwrap();
 
         let project_opts = picker_options_impl(&db, Some("p1")).unwrap();
         let project_ids: Vec<String> =

@@ -207,7 +207,7 @@ struct IndexEntry {
     file_hash: String,
 }
 
-fn walk_dir(dir: &Path, depth: usize, out: &mut Vec<IndexEntry>) -> AppResult<()> {
+fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut Vec<IndexEntry>) -> AppResult<()> {
     if depth > MAX_INDEX_DEPTH || out.len() >= MAX_INDEX_FILES {
         return Ok(());
     }
@@ -238,7 +238,7 @@ fn walk_dir(dir: &Path, depth: usize, out: &mut Vec<IndexEntry>) -> AppResult<()
         }
         let path = entry.path();
         let rel = path
-            .strip_prefix(dir)
+            .strip_prefix(root)
             .map(|r| r.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|_| name.clone());
         let meta = entry.metadata().ok();
@@ -264,7 +264,7 @@ fn walk_dir(dir: &Path, depth: usize, out: &mut Vec<IndexEntry>) -> AppResult<()
                 category: "other".into(),
                 file_hash: String::new(),
             });
-            walk_dir(&path, depth + 1, out)?;
+            walk_dir(root, &path, depth + 1, out)?;
         } else if ft.is_file() {
             let size = meta.as_ref().map(|m| m.len() as i64).unwrap_or(0);
             let bytes = std::fs::read(&path).unwrap_or_default();
@@ -296,7 +296,7 @@ pub fn index_installation(
     dir: &Path,
 ) -> AppResult<IndexOutcome> {
     let mut entries: Vec<IndexEntry> = Vec::new();
-    walk_dir(dir, 0, &mut entries)?;
+    walk_dir(dir, dir, 0, &mut entries)?;
 
     conn.execute(
         "DELETE FROM capability_skill_files WHERE installation_id=?1",
@@ -439,12 +439,13 @@ pub fn list_files(db: &Db, query: &SkillFileQuery) -> AppResult<SkillFilePage> {
         matched.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
 
         let total = matched.len() as i64;
-        let page_len = matched.len();
         let page: Vec<_> = matched
             .into_iter()
             .skip(offset)
             .take(limit)
             .collect();
+        // has_more 必须基于本页实际返回条数，不能用匹配总数，否则第一页就会误判为最后一页。
+        let page_count = page.len();
 
         // 子节点计数。
         let child_count = |rel: &str| -> i64 {
@@ -478,7 +479,7 @@ pub fn list_files(db: &Db, query: &SkillFileQuery) -> AppResult<SkillFilePage> {
             total,
             offset,
             limit,
-            has_more: offset + page_len < total as usize,
+            has_more: offset + page_count < total as usize,
         })
     })
 }
@@ -1026,7 +1027,7 @@ mod tests {
         let counts: Vec<(String, i64)> = db
             .with_read(|conn| {
                 let mut stmt = conn.prepare(
-                    "SELECT category, COUNT(*) FROM capability_skill_files WHERE installation_id=?1 GROUP BY category",
+                    "SELECT category, COUNT(*) FROM capability_skill_files WHERE installation_id=?1 AND is_dir=0 GROUP BY category",
                 )?;
                 let rows = stmt.query_map([&id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
                 Ok::<_, AppError>(rows.collect::<Result<Vec<_>, _>>()?)

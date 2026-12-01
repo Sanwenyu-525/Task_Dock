@@ -235,6 +235,9 @@ fn upsert_candidate(
     };
     let raw_text = String::from_utf8_lossy(&raw).into_owned();
     let parsed = skill_files::parse_document(&raw_text);
+    if !parsed.parse_error.is_empty() {
+        stats.parse_failed += 1;
+    }
     let manifest_hash = super::content_hash(&raw);
 
     let existing: Option<(String, String, String)> = conn
@@ -290,7 +293,11 @@ fn upsert_candidate(
     };
 
     let format_ok = i64::from(parsed.has_frontmatter && parsed.parse_error.is_empty());
-    let access_status = if parsed.has_frontmatter { "ok" } else { "unreadable" };
+    let access_status = if parsed.has_frontmatter && parsed.parse_error.is_empty() {
+        "ok"
+    } else {
+        "unreadable"
+    };
 
     // 先确保安装行存在（文件索引表有外键依赖），再写索引、回写内容身份哈希。
     let installation_id = match &existing {
@@ -579,7 +586,8 @@ pub fn run_scan(
         stats.cancelled = 1;
         "cancelled"
     } else if root_results.iter().any(|r| {
-        !matches!(r.scan_status.as_str(), "complete")
+        // 可选根目录不存在不会让整次扫描变成 partial；真正的读取/权限/解析失败才降级。
+        !matches!(r.scan_status.as_str(), "complete" | "missing_root")
     }) {
         "partial"
     } else {
@@ -759,7 +767,7 @@ mod tests {
 
         write_skill(&root_a, "same-name", &md("same-name", "AAA"), &[]);
         write_skill(&root_b, "same-name", &md("same-name", "BBB"), &[]);
-        write_skill(&root_c, "copy", &md("copy", "AAA"), &[]);
+        write_skill(&root_c, "copy", &md("same-name", "AAA"), &[]);
 
         run_scan(&db, &data, &request(false, false, None), None).unwrap();
 
