@@ -3,6 +3,8 @@ use super::*;
 use std::process::Command;
 #[path = "cli_novel_relation_process.rs"]
 mod relation_process;
+#[path = "cli_novel_arc_process.rs"]
+mod arc_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -195,6 +197,7 @@ fn registered_objects_through_real_cli_processes() {
         invoke(args("other-novel"), 6);
     }
     relation_process::verify_relations(&db, &invoke);
+    arc_process::verify_arcs(&db, &invoke);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);

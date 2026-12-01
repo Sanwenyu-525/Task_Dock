@@ -64,12 +64,12 @@
 | 既有业务入口 | CLI 对应 / 当前进度 |
 |---|---|
 | `novel_character_arc_snapshot` | `arc snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_character_arc_save` | 待接通 |
-| `novel_character_arc_delete` | 待接通 |
-| `novel_character_arc_node_save` | 待接通 |
-| `novel_character_arc_node_delete` | 待接通 |
-| `novel_relation_stage_save` | 待接通 |
-| `novel_relation_stage_delete` | 待接通 |
+| `novel_character_arc_save` | `arc save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_delete` | `arc delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_node_save` | `arc-node save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_character_arc_node_delete` | `arc-node delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_relation_stage_save` | `relation-stage save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_relation_stage_delete` | `relation-stage delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_thread_save` | 待接通 |
 | `novel_story_thread_delete` | 待接通 |
@@ -252,3 +252,29 @@ Breaking Change: No（新增 CLI 入口、响应字段和可选 IPC 参数），
 界面最终两文件 38 项通过，证据为 `relation-ui-final-lifecycle-20261201.log`，包含切换首帧、归档/卸载后的旧处理器、外部更新保留草稿及人物面板解除携带新版本。后端使用既有隔离快照，不能据此证明共享工作树其他模块或原生桌面通过。本批文件清单为本地 `relation-final-source-files.json`；共享父文件仅提交本批关系增量，其他任务的拆分保留在工作树。根因与验证范围见 [人物关系事务与隔离](../development/novel-relation-atomic-write.md)。Breaking Change: No；无数据库迁移或新增依赖。
 
 当前工作树全量 TypeScript 检查及 MSVC `cargo check --lib` 均通过，日志为 `relation-typecheck-final-lifecycle-20261201.log`、`relation-rust-worktree-check-20261201.log`；这证明当前源码的类型和编译兼容，不代替当前工作树全量测试。46 个相关源码文件的规模门禁及小说专题/开发记录文档严格检查通过，未为历史大文件增加净行数。日志均位于本地 `tmp/acceptance/novel-cli-completion/`。
+
+### 人物弧光、节点与关系阶段（2026-12-01，CLI 已验证，原生联动待验）
+
+新增 12 项 CLI-only 操作，源码定义共 45 项；本批六项既有业务能力经真实进程复验，累计 **36/79，仍有 43 项待接通**。原生联动与通用项目/事项/关联/设置联合验收仍未完成，不据此宣称全部链路打通。
+
+三个命令组为 `arc`、`arc-node`、`relation-stage`，均支持 `get/save/delete-impact/delete`。读取与删除预览分别使用 `--arc-id`、`--node-id`、`--stage-id`，均须 `--project-id`。已有 `arc snapshot` 保留，并为三类记录增加 `revision`。
+
+保存复用原 IPC 的**完整 draft**语义，未提供的可选字段按原业务默认值处理，不作字段补丁；调用方应由读取结果构造完整表单，字段及默认值以 [三类 Draft 契约](../../src-tauri/src/commands/novel_arcs_threads.rs) 为准。更新须同时带 `id/expectedRevision`，创建不能带版本。节点另带 `arcId`，阶段另带 `relationId`；外层和 draft 的未知字段均拒绝。例如：
+
+```text
+taskdock novel arc save --project-id ID --payload '{"draft":{"characterId":"PERSON","title":"成长弧光"}}'
+taskdock novel arc-node save --project-id ID --payload '{"arcId":"ARC","draft":{"title":"关键选择"}}'
+taskdock novel relation-stage save --project-id ID --payload '{"relationId":"RELATION","draft":{"label":"结盟","relationType":"friend","isCurrent":true}}'
+```
+
+删除须先 `delete-impact`，再将目标 `id/revision` 与 `previewHash` 组成 `id/expectedRevision/previewHash/confirm:true` 的 JSON。弧光删除只级联其节点，不删除人物；节点和阶段删除保留父对象。指纹包含完整子节点内容，同条数、同时间戳的子节点修改也会使旧预览失效。
+
+节点写入推进节点及父弧光版本，改挂时推进新旧两个父对象；阶段写入推进阶段及父关系版本。设为当前阶段同时更新被替换阶段的时间与版本，整个变更与 Operation、幂等响应同事务。UI/CLI 共用连接内核心；旧 IPC 可省略新增的 `expectedRevision`，当前界面绑定开始编辑或打开确认框时的版本，冲突只回读，不自动重试。完整根因及边界见 [聚合版本开发记录](../development/novel-arc-aggregate-revision.md)。
+
+后端专项 8 项、隔离小说回归 151 项、Agent Access 回归 426 项通过，后两组各默认忽略 1 项真实进程专项。共享编译目录被其他任务占用时，仅停止本批等待中的 Cargo，改用已通过专项且记录 SHA256 的测试程序执行完整回归，没有停止对方进程。日志为 `arc-targeted-final-20261201.log`、`arc-novel-direct-20261201.log`、`arc-agent-access-direct-20261201.log`。CLI 重建后显式执行进程专项 1 项通过，覆盖三个命令组读写、UI 写入后的旧版本拒绝、当前阶段切换、旧响应冻结重放、三类预览/确认删除与级联。日志为 `arc-cli-build-direct-20261201.log`、`arc-real-cli-direct-20261201.log`，程序哈希见 `arc-final-binary-sha256.json`。
+
+界面最终七文件 81 项通过，覆盖确认删除携带原版本、冲突后显式放弃恢复、阶段离开保护、后台读取失败保留表单，以及弧光/节点/阶段/父关系删除后保留可复制草稿并阻止继续写入。节点编辑器记录所属弧光，首帧选中同步不能关闭刚打开的编辑器。证据为 `arc-ui-last-20261201.log`。
+
+本批前端隔离全量 TypeScript 检查通过（`arc-typecheck-valid-base-20261201.log`）；基于此前验证过的 `58dd49b` 前端快照、五项 `fe1fbba` 关系依赖及本批前端覆盖文件，清单见本地 `arc-ui-valid-base-58dd49b/manifest.json`。工作树此前全量检查被并行 `App.tsx` 三处 `t` 未定义阻断，相关文件更新后的全量复验通过，日志为 `arc-typecheck-worktree-recheck-20261201.log`。直接使用 HEAD 的首份快照也暴露导航/语言文件依赖未提交改动的基线问题，失败日志保留，未混入本批修复。
+
+36 个相关源码文件的规模门禁通过，无新增超限或历史大文件净增长。最初接线编译及节点首帧交互失败已修复复验，失败证据保留。后端采用固定基础提交加 52 项源码覆盖的冻结快照，前端另按独立清单验证；日志及清单均在本地 `tmp/acceptance/novel-cli-completion/`。当前工作树 MSVC `cargo check --lib` 在共享目录释放后复验通过（`arc-rust-worktree-check-20261201.log`），但编译与冻结快照测试不能替代当前工作树全量测试及原生验收。Breaking Change: No（新增 CLI、响应字段及可选 IPC 参数），无数据库迁移或新依赖；原生桌面联动未执行。

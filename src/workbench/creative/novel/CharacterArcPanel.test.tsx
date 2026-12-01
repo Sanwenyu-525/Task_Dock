@@ -27,6 +27,7 @@ vi.mock("./ipc", () => api);
 import type { CreativeModuleProps } from "../types";
 import type { NovelCharacter } from "./types";
 import { CharacterArcPanel } from "./CharacterArcPanel";
+import { arc } from "./arcCliFixtures";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
 
 function deferred<T>() {
@@ -59,23 +60,7 @@ function makeCharacter(index: number, name?: string): NovelCharacter {
 
 const manyCharacters = Array.from({ length: 250 }, (_, i) => makeCharacter(i + 1));
 
-const arc = {
-  id: "arc-1",
-  projectId: "p1",
-  characterId: "char-echo",
-  characterName: "沈砚",
-  title: "从复仇到守城",
-  premise: "只想杀仇人",
-  initialBelief: "血债必须血偿",
-  initialGoal: "找到仇人",
-  innerFlaw: "把所有人当工具",
-  keyChallenge: "仇人与全城只能救一个",
-  finalState: "放下私仇守城",
-  status: "in_progress" as const,
-  sortOrder: 0,
-  createdAt: "2026-11-27T09:00:00+00:00",
-  updatedAt: "2026-11-27T09:00:00+00:00",
-};
+
 
 function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProps {
   return {

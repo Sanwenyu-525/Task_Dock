@@ -6,6 +6,78 @@ use crate::mcp::permissions::Capability;
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
     DomainOperationDef {
+        id: "novel.character_arc.get", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_arc",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_arc.save", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_arc",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.character_arc.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_arc",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_arc.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_arc",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.character_arc_node.get", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_arc_node",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_arc_node.save", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_arc_node",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.character_arc_node.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.character_arc_node",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.character_arc_node.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.character_arc_node",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.relation_stage.get", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.relation_stage",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.relation_stage.save", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.relation_stage",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
+        id: "novel.relation_stage.delete_impact", domain: DomainKind::Novel,
+        access: OperationAccess::Read, resource_kind: "novel.relation_stage",
+        permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],
+        revision_required: false, request_id_required: false, max_payload_bytes: None,
+    },
+    DomainOperationDef {
+        id: "novel.relation_stage.delete", domain: DomainKind::Novel,
+        access: OperationAccess::Write, resource_kind: "novel.relation_stage",
+        permission: Capability::ProjectsWrite, interfaces: &[Interface::Cli],
+        revision_required: true, request_id_required: true, max_payload_bytes: Some(256 * 1024),
+    },
+    DomainOperationDef {
         id: "novel.character_relation.delete_impact", domain: DomainKind::Novel,
         access: OperationAccess::Read, resource_kind: "novel.character_relation",
         permission: Capability::ProjectsRead, interfaces: &[Interface::Cli],

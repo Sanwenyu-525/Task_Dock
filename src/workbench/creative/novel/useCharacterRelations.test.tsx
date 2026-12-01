@@ -57,6 +57,17 @@ it("缺少版本时只刷新，用户再次操作前不能自动解除", async (
   expect(api.novelCharacterRelationDelete).toHaveBeenCalledTimes(1);
 });
 
+it("关系阶段提交后回读父关系的新版本并保留新增草稿", async () => {
+  const { result } = renderHook(() => useCharacterRelations(props()));
+  await waitFor(() => expect(result.current.relations).toHaveLength(1));
+  act(() => result.current.setRelationDesc("关系草稿"));
+  api.novelCharacterRelationList.mockResolvedValue({ relations: [{ ...relation, revision: 2 }] });
+  act(() => useAgentOperationsStore.setState({ recent: [{ id: "stage-parent", projectId: "p1",
+    resourceKind: "novel.relation_stage", status: "committed" } as AgentOperation] }));
+  await waitFor(() => expect(result.current.relations[0].revision).toBe(2));
+  expect(result.current.relationDesc).toBe("关系草稿");
+});
+
 it("过期解除失败后回读新版本，保留草稿且不自动重试", async () => {
   const input = props();
   const { result } = renderHook(() => useCharacterRelations(input));

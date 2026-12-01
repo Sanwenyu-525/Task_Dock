@@ -5,7 +5,7 @@ import { novelCharacterRelationList, novelCharacterRelationSave, novelCharacterR
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import { errorText } from "./shared";
 
-const KINDS = ["novel.character_relation", "novel.character"];
+const KINDS = ["novel.character_relation", "novel.character", "novel.relation_stage"];
 type Props = Pick<CreativeModuleProps, "projectId" | "archived" | "onNotice"> & { characterId: string | null };
 
 /** 关系查询和草稿独立于人物档案；版本来自用户看到的列表，不自动以新版本重试解除。 */

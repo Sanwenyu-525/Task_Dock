@@ -5,7 +5,12 @@ pub fn character_arc_snapshot_impl(
     db: &Db,
     project_id: &str,
 ) -> AppResult<NovelCharacterArcSnapshot> {
-    db.with_read(|conn| character_arc_snapshot_in_conn(conn, project_id))
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = character_arc_snapshot_in_conn(&tx, project_id)?;
+        tx.commit()?;
+        Ok(result)
+    })
 }
 
 pub fn character_arc_snapshot_in_conn(

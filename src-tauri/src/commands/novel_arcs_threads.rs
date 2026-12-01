@@ -239,6 +239,7 @@ const MAX_LINKS_PER_THREAD: i64 = 100;
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharacterArc {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub character_id: String,
@@ -286,6 +287,7 @@ fn default_arc_status() -> String {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharacterArcNode {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub arc_id: String,
@@ -332,6 +334,7 @@ fn default_node_kind() -> String {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelRelationStage {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub relation_id: String,
@@ -665,641 +668,16 @@ fn thread_target_allowed(role: &str, target_type: &str) -> bool {
 
 // ── 人物弧光 ─────────────────────────────────────────────────────────
 
-fn map_arc(row: &Row<'_>) -> rusqlite::Result<NovelCharacterArc> {
-    Ok(NovelCharacterArc {
-        id: row.get("id")?,
-        project_id: row.get("project_id")?,
-        character_id: row.get("character_id")?,
-        character_name: row.get("character_name")?,
-        title: row.get("title")?,
-        premise: row.get("premise")?,
-        initial_belief: row.get("initial_belief")?,
-        initial_goal: row.get("initial_goal")?,
-        inner_flaw: row.get("inner_flaw")?,
-        key_challenge: row.get("key_challenge")?,
-        final_state: row.get("final_state")?,
-        status: row.get("status")?,
-        sort_order: row.get("sort_order")?,
-        created_at: row.get("created_at")?,
-        updated_at: row.get("updated_at")?,
-    })
-}
-
-fn read_arcs(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelCharacterArc>> {
-    let mut stmt = conn.prepare(
-        "SELECT a.id, a.project_id, a.character_id, COALESCE(c.name, '') AS character_name,
-                a.title, a.premise, a.initial_belief, a.initial_goal, a.inner_flaw,
-                a.key_challenge, a.final_state, a.status, a.sort_order,
-                a.created_at, a.updated_at
-         FROM novel_character_arcs a
-         LEFT JOIN novel_characters c
-           ON c.id = a.character_id AND c.project_id = a.project_id
-         WHERE a.project_id = ?1
-         ORDER BY a.character_id, a.sort_order, a.created_at, a.id",
-    )?;
-    let rows = stmt.query_map(params![project_id], map_arc)?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(AppError::from)?);
-    }
-    Ok(out)
-}
-
-fn map_arc_node(row: &Row<'_>) -> rusqlite::Result<NovelCharacterArcNode> {
-    Ok(NovelCharacterArcNode {
-        id: row.get("id")?,
-        project_id: row.get("project_id")?,
-        arc_id: row.get("arc_id")?,
-        title: row.get("title")?,
-        node_kind: row.get("node_kind")?,
-        description: row.get("description")?,
-        chapter_id: row.get("chapter_id")?,
-        scene_id: row.get("scene_id")?,
-        timeline_event_id: row.get("timeline_event_id")?,
-        outline_node_id: row.get("outline_node_id")?,
-        chapter_title: row.get("chapter_title")?,
-        scene_title: row.get("scene_title")?,
-        timeline_event_title: row.get("timeline_event_title")?,
-        outline_node_title: row.get("outline_node_title")?,
-        sort_order: row.get("sort_order")?,
-        created_at: row.get("created_at")?,
-        updated_at: row.get("updated_at")?,
-    })
-}
-
-fn read_arc_nodes(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelCharacterArcNode>> {
-    let mut stmt = conn.prepare(
-        "SELECT n.id, n.project_id, n.arc_id, n.title, n.node_kind, n.description,
-                n.chapter_id, n.scene_id, n.timeline_event_id, n.outline_node_id,
-                COALESCE(ch.title, '') AS chapter_title,
-                COALESCE(sc.title, '') AS scene_title,
-                COALESCE(ev.title, '') AS timeline_event_title,
-                COALESCE(outline_node.title, '') AS outline_node_title,
-                n.sort_order, n.created_at, n.updated_at
-         FROM novel_character_arc_nodes n
-         LEFT JOIN novel_chapters ch
-           ON ch.id = n.chapter_id AND ch.project_id = n.project_id
-         LEFT JOIN novel_scene_plans sc
-           ON sc.id = n.scene_id AND sc.project_id = n.project_id
-         LEFT JOIN novel_timeline_events ev
-           ON ev.id = n.timeline_event_id AND ev.project_id = n.project_id
-         LEFT JOIN novel_outline_nodes outline_node
-           ON outline_node.id = n.outline_node_id AND outline_node.project_id = n.project_id
-         WHERE n.project_id = ?1
-         ORDER BY n.arc_id, n.sort_order, n.created_at, n.id",
-    )?;
-    let rows = stmt.query_map(params![project_id], map_arc_node)?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(AppError::from)?);
-    }
-    Ok(out)
-}
-
-fn map_relation_stage(row: &Row<'_>) -> rusqlite::Result<NovelRelationStage> {
-    Ok(NovelRelationStage {
-        id: row.get("id")?,
-        project_id: row.get("project_id")?,
-        relation_id: row.get("relation_id")?,
-        from_name: row.get("from_name")?,
-        to_name: row.get("to_name")?,
-        label: row.get("label")?,
-        relation_type: row.get("relation_type")?,
-        change_reason: row.get("change_reason")?,
-        chapter_id: row.get("chapter_id")?,
-        scene_id: row.get("scene_id")?,
-        start_event_id: row.get("start_event_id")?,
-        end_event_id: row.get("end_event_id")?,
-        chapter_title: row.get("chapter_title")?,
-        scene_title: row.get("scene_title")?,
-        start_event_title: row.get("start_event_title")?,
-        end_event_title: row.get("end_event_title")?,
-        effective_from: row.get("effective_from")?,
-        effective_to: row.get("effective_to")?,
-        is_current: row.get::<_, i64>("is_current")? == 1,
-        sort_order: row.get("sort_order")?,
-        created_at: row.get("created_at")?,
-        updated_at: row.get("updated_at")?,
-    })
-}
-
-fn read_relation_stages(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelRelationStage>> {
-    let mut stmt = conn.prepare(
-        "SELECT s.id, s.project_id, s.relation_id,
-                COALESCE(fc.name, '') AS from_name, COALESCE(tc.name, '') AS to_name,
-                s.label, s.relation_type, s.change_reason,
-                s.chapter_id, s.scene_id, s.start_event_id, s.end_event_id,
-                COALESCE(ch.title, '') AS chapter_title,
-                COALESCE(sc.title, '') AS scene_title,
-                COALESCE(sev.title, '') AS start_event_title,
-                COALESCE(eev.title, '') AS end_event_title,
-                s.effective_from, s.effective_to, s.is_current, s.sort_order,
-                s.created_at, s.updated_at
-         FROM novel_relation_stages s
-         LEFT JOIN novel_character_relations r
-           ON r.id = s.relation_id AND r.project_id = s.project_id
-         LEFT JOIN novel_characters fc
-           ON fc.id = r.from_character_id AND fc.project_id = r.project_id
-         LEFT JOIN novel_characters tc
-           ON tc.id = r.to_character_id AND tc.project_id = r.project_id
-         LEFT JOIN novel_chapters ch
-           ON ch.id = s.chapter_id AND ch.project_id = s.project_id
-         LEFT JOIN novel_scene_plans sc
-           ON sc.id = s.scene_id AND sc.project_id = s.project_id
-         LEFT JOIN novel_timeline_events sev
-           ON sev.id = s.start_event_id AND sev.project_id = s.project_id
-         LEFT JOIN novel_timeline_events eev
-           ON eev.id = s.end_event_id AND eev.project_id = s.project_id
-         WHERE s.project_id = ?1
-         ORDER BY s.relation_id, s.sort_order, s.created_at, s.id",
-    )?;
-    let rows = stmt.query_map(params![project_id], map_relation_stage)?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(AppError::from)?);
-    }
-    Ok(out)
-}
-
-fn read_arc(conn: &Connection, project_id: &str, id: &str) -> AppResult<NovelCharacterArc> {
-    read_arcs(conn, project_id)?
-        .into_iter()
-        .find(|arc| arc.id == id)
-        .ok_or_else(|| AppError::NotFound("人物弧光不存在或已被删除".into()))
-}
-
-fn read_arc_node(
-    conn: &Connection,
-    project_id: &str,
-    id: &str,
-) -> AppResult<NovelCharacterArcNode> {
-    read_arc_nodes(conn, project_id)?
-        .into_iter()
-        .find(|node| node.id == id)
-        .ok_or_else(|| AppError::NotFound("弧光节点不存在或已被删除".into()))
-}
-
-fn read_relation_stage(
-    conn: &Connection,
-    project_id: &str,
-    id: &str,
-) -> AppResult<NovelRelationStage> {
-    read_relation_stages(conn, project_id)?
-        .into_iter()
-        .find(|stage| stage.id == id)
-        .ok_or_else(|| AppError::NotFound("关系阶段不存在或已被删除".into()))
-}
-
-
-pub fn character_arc_save_impl(
-    db: &Db,
-    project_id: &str,
-    id: Option<String>,
-    draft: NovelCharacterArcDraft,
-) -> AppResult<NovelCharacterArc> {
-    let character_id = validate_text(&draft.character_id, "人物", MAX_TITLE, false)?;
-    let title = validate_text(&draft.title, "弧光名称", MAX_TITLE, false)?;
-    let premise = validate_text(&draft.premise, "弧光概述", MAX_TEXT, true)?;
-    let initial_belief = validate_text(&draft.initial_belief, "初始信念", MAX_SHORT, true)?;
-    let initial_goal = validate_text(&draft.initial_goal, "初始目标", MAX_SHORT, true)?;
-    let inner_flaw = validate_text(&draft.inner_flaw, "内在缺陷", MAX_SHORT, true)?;
-    let key_challenge = validate_text(&draft.key_challenge, "关键挑战", MAX_SHORT, true)?;
-    let final_state = validate_text(&draft.final_state, "终局状态", MAX_SHORT, true)?;
-    let status = validate_enum(&draft.status, "弧光状态", ARC_STATUSES)?;
-    let sort_order = validate_sort_order(draft.sort_order, "弧光顺序")?;
-    let id = normalize_optional_id(id);
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        ensure_character(conn, project_id, &character_id)?;
-        let now = now_iso();
-        match id {
-            None => {
-                let count: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_character_arcs
-                     WHERE project_id = ?1 AND character_id = ?2",
-                    params![project_id, character_id],
-                    |r| r.get(0),
-                )?;
-                if count >= MAX_ARCS_PER_CHARACTER {
-                    return Err(AppError::Conflict(format!(
-                        "每个人物最多登记 {MAX_ARCS_PER_CHARACTER} 条弧光"
-                    )));
-                }
-                let new_id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_character_arcs
-                     (id, project_id, character_id, title, premise, initial_belief,
-                      initial_goal, inner_flaw, key_challenge, final_state, status,
-                      sort_order, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)",
-                    params![
-                        new_id,
-                        project_id,
-                        character_id,
-                        title,
-                        premise,
-                        initial_belief,
-                        initial_goal,
-                        inner_flaw,
-                        key_challenge,
-                        final_state,
-                        status,
-                        sort_order,
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let owner: Option<String> = conn
-                    .query_row(
-                        "SELECT project_id FROM novel_character_arcs WHERE id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(owner) = owner else {
-                    return Err(AppError::NotFound("人物弧光不存在或已被删除".into()));
-                };
-                if owner != project_id {
-                    return Err(AppError::Validation("人物弧光不属于当前项目".into()));
-                }
-                let changed = conn.execute(
-                    "UPDATE novel_character_arcs
-                     SET character_id = ?2, title = ?3, premise = ?4, initial_belief = ?5,
-                         initial_goal = ?6, inner_flaw = ?7, key_challenge = ?8,
-                         final_state = ?9, status = ?10, sort_order = ?11, updated_at = ?12
-                     WHERE id = ?1 AND project_id = ?13",
-                    params![
-                        id,
-                        character_id,
-                        title,
-                        premise,
-                        initial_belief,
-                        initial_goal,
-                        inner_flaw,
-                        key_challenge,
-                        final_state,
-                        status,
-                        sort_order,
-                        now,
-                        project_id
-                    ],
-                )?;
-                if changed == 0 {
-                    return Err(AppError::NotFound("人物弧光不存在或已被删除".into()));
-                }
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-
-    db.with_read(|conn| read_arc(conn, project_id, &saved_id))
-}
-
-pub fn character_arc_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let owner: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_character_arcs WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(owner) = owner else {
-            return Err(AppError::NotFound("人物弧光不存在或已被删除".into()));
-        };
-        if owner != project_id {
-            return Err(AppError::Validation("人物弧光不属于当前项目".into()));
-        }
-        conn.execute(
-            "DELETE FROM novel_character_arcs WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
-}
-
-pub fn character_arc_node_save_impl(
-    db: &Db,
-    project_id: &str,
-    arc_id: &str,
-    id: Option<String>,
-    draft: NovelCharacterArcNodeDraft,
-) -> AppResult<NovelCharacterArcNode> {
-    let title = validate_text(&draft.title, "节点标题", MAX_TITLE, false)?;
-    let node_kind = validate_enum(&draft.node_kind, "节点类型", ARC_NODE_KINDS)?;
-    let description = validate_text(&draft.description, "节点说明", MAX_TEXT, true)?;
-    let chapter_id = normalize_optional_id(draft.chapter_id);
-    let scene_id = normalize_optional_id(draft.scene_id);
-    let timeline_event_id = normalize_optional_id(draft.timeline_event_id);
-    let outline_node_id = normalize_optional_id(draft.outline_node_id);
-    let sort_order = validate_sort_order(draft.sort_order, "节点顺序")?;
-    let id = normalize_optional_id(id);
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let arc_owner: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_character_arcs WHERE id = ?1",
-                params![arc_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(arc_owner) = arc_owner else {
-            return Err(AppError::NotFound("人物弧光不存在或已被删除".into()));
-        };
-        if arc_owner != project_id {
-            return Err(AppError::Validation("人物弧光不属于当前项目".into()));
-        }
-        if let Some(chapter_id) = chapter_id.as_deref() {
-            ensure_chapter(conn, project_id, chapter_id)?;
-        }
-        if let Some(scene_id) = scene_id.as_deref() {
-            ensure_scene(conn, project_id, scene_id)?;
-        }
-        if let Some(event_id) = timeline_event_id.as_deref() {
-            ensure_timeline_event(conn, project_id, event_id)?;
-        }
-        if let Some(outline_id) = outline_node_id.as_deref() {
-            ensure_outline_node(conn, project_id, outline_id)?;
-        }
-        let now = now_iso();
-        match id {
-            None => {
-                let count: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_character_arc_nodes
-                     WHERE project_id = ?1 AND arc_id = ?2",
-                    params![project_id, arc_id],
-                    |r| r.get(0),
-                )?;
-                if count >= MAX_NODES_PER_ARC {
-                    return Err(AppError::Conflict(format!(
-                        "每条弧光最多登记 {MAX_NODES_PER_ARC} 个节点"
-                    )));
-                }
-                let new_id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_character_arc_nodes
-                     (id, project_id, arc_id, title, node_kind, description, chapter_id,
-                      scene_id, timeline_event_id, outline_node_id, sort_order,
-                      created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
-                    params![
-                        new_id,
-                        project_id,
-                        arc_id,
-                        title,
-                        node_kind,
-                        description,
-                        chapter_id,
-                        scene_id,
-                        timeline_event_id,
-                        outline_node_id,
-                        sort_order,
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let owner: Option<String> = conn
-                    .query_row(
-                        "SELECT project_id FROM novel_character_arc_nodes WHERE id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(owner) = owner else {
-                    return Err(AppError::NotFound("弧光节点不存在或已被删除".into()));
-                };
-                if owner != project_id {
-                    return Err(AppError::Validation("弧光节点不属于当前项目".into()));
-                }
-                let changed = conn.execute(
-                    "UPDATE novel_character_arc_nodes
-                     SET arc_id = ?2, title = ?3, node_kind = ?4, description = ?5,
-                         chapter_id = ?6, scene_id = ?7, timeline_event_id = ?8,
-                         outline_node_id = ?9, sort_order = ?10, updated_at = ?11
-                     WHERE id = ?1 AND project_id = ?12",
-                    params![
-                        id,
-                        arc_id,
-                        title,
-                        node_kind,
-                        description,
-                        chapter_id,
-                        scene_id,
-                        timeline_event_id,
-                        outline_node_id,
-                        sort_order,
-                        now,
-                        project_id
-                    ],
-                )?;
-                if changed == 0 {
-                    return Err(AppError::NotFound("弧光节点不存在或已被删除".into()));
-                }
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-
-    db.with_read(|conn| read_arc_node(conn, project_id, &saved_id))
-}
-
-pub fn character_arc_node_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let owner: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_character_arc_nodes WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(owner) = owner else {
-            return Err(AppError::NotFound("弧光节点不存在或已被删除".into()));
-        };
-        if owner != project_id {
-            return Err(AppError::Validation("弧光节点不属于当前项目".into()));
-        }
-        conn.execute(
-            "DELETE FROM novel_character_arc_nodes WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
-}
-
-pub fn relation_stage_save_impl(
-    db: &Db,
-    project_id: &str,
-    relation_id: &str,
-    id: Option<String>,
-    draft: NovelRelationStageDraft,
-) -> AppResult<NovelRelationStage> {
-    let label = validate_text(&draft.label, "阶段名称", MAX_TITLE, false)?;
-    let relation_type = validate_enum(&draft.relation_type, "阶段关系类型", RELATION_TYPES)?;
-    let change_reason = validate_text(&draft.change_reason, "变化原因", MAX_REASON, true)?;
-    let chapter_id = normalize_optional_id(draft.chapter_id);
-    let scene_id = normalize_optional_id(draft.scene_id);
-    let start_event_id = normalize_optional_id(draft.start_event_id);
-    let end_event_id = normalize_optional_id(draft.end_event_id);
-    let effective_from = validate_text(&draft.effective_from, "有效起点", MAX_SHORT, true)?;
-    let effective_to = validate_text(&draft.effective_to, "有效终点", MAX_SHORT, true)?;
-    let sort_order = validate_sort_order(draft.sort_order, "阶段顺序")?;
-    let id = normalize_optional_id(id);
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        ensure_relation(conn, project_id, relation_id)?;
-        if let Some(chapter_id) = chapter_id.as_deref() {
-            ensure_chapter(conn, project_id, chapter_id)?;
-        }
-        if let Some(scene_id) = scene_id.as_deref() {
-            ensure_scene(conn, project_id, scene_id)?;
-        }
-        if let Some(event_id) = start_event_id.as_deref() {
-            ensure_timeline_event(conn, project_id, event_id)?;
-        }
-        if let Some(event_id) = end_event_id.as_deref() {
-            ensure_timeline_event(conn, project_id, event_id)?;
-        }
-        let now = now_iso();
-        match id {
-            None => {
-                let count: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_relation_stages
-                     WHERE project_id = ?1 AND relation_id = ?2",
-                    params![project_id, relation_id],
-                    |r| r.get(0),
-                )?;
-                if count >= MAX_STAGES_PER_RELATION {
-                    return Err(AppError::Conflict(format!(
-                        "每条人物关系最多登记 {MAX_STAGES_PER_RELATION} 个阶段"
-                    )));
-                }
-                if draft.is_current {
-                    conn.execute(
-                        "UPDATE novel_relation_stages SET is_current = 0
-                         WHERE project_id = ?1 AND relation_id = ?2 AND is_current = 1",
-                        params![project_id, relation_id],
-                    )?;
-                }
-                let new_id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_relation_stages
-                     (id, project_id, relation_id, label, relation_type, change_reason,
-                      chapter_id, scene_id, start_event_id, end_event_id,
-                      effective_from, effective_to, is_current, sort_order,
-                      created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
-                    params![
-                        new_id,
-                        project_id,
-                        relation_id,
-                        label,
-                        relation_type,
-                        change_reason,
-                        chapter_id,
-                        scene_id,
-                        start_event_id,
-                        end_event_id,
-                        effective_from,
-                        effective_to,
-                        if draft.is_current { 1 } else { 0 },
-                        sort_order,
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let row: Option<(String, String)> = conn
-                    .query_row(
-                        "SELECT project_id, relation_id FROM novel_relation_stages WHERE id = ?1",
-                        params![id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let Some((owner, existing_relation)) = row else {
-                    return Err(AppError::NotFound("关系阶段不存在或已被删除".into()));
-                };
-                if owner != project_id {
-                    return Err(AppError::Validation("关系阶段不属于当前项目".into()));
-                }
-                if existing_relation != relation_id {
-                    return Err(AppError::Validation("关系阶段不能改挂到其他关系".into()));
-                }
-                if draft.is_current {
-                    conn.execute(
-                        "UPDATE novel_relation_stages SET is_current = 0
-                         WHERE project_id = ?1 AND relation_id = ?2
-                           AND is_current = 1 AND id <> ?3",
-                        params![project_id, relation_id, id],
-                    )?;
-                }
-                let changed = conn.execute(
-                    "UPDATE novel_relation_stages
-                     SET label = ?2, relation_type = ?3, change_reason = ?4,
-                         chapter_id = ?5, scene_id = ?6, start_event_id = ?7,
-                         end_event_id = ?8, effective_from = ?9, effective_to = ?10,
-                         is_current = ?11, sort_order = ?12, updated_at = ?13
-                     WHERE id = ?1 AND project_id = ?14",
-                    params![
-                        id,
-                        label,
-                        relation_type,
-                        change_reason,
-                        chapter_id,
-                        scene_id,
-                        start_event_id,
-                        end_event_id,
-                        effective_from,
-                        effective_to,
-                        if draft.is_current { 1 } else { 0 },
-                        sort_order,
-                        now,
-                        project_id
-                    ],
-                )?;
-                if changed == 0 {
-                    return Err(AppError::NotFound("关系阶段不存在或已被删除".into()));
-                }
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-
-    db.with_read(|conn| read_relation_stage(conn, project_id, &saved_id))
-}
-
-pub fn relation_stage_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let owner: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_relation_stages WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(owner) = owner else {
-            return Err(AppError::NotFound("关系阶段不存在或已被删除".into()));
-        };
-        if owner != project_id {
-            return Err(AppError::Validation("关系阶段不属于当前项目".into()));
-        }
-        conn.execute(
-            "DELETE FROM novel_relation_stages WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
-}
+mod arc_reads;
+pub use arc_reads::*;
+mod arc_write_support;
+use arc_write_support::*;
+mod arc_writes;
+pub use arc_writes::*;
+mod node_writes;
+pub use node_writes::*;
+mod stage_writes;
+pub use stage_writes::*;
 
 // ── Story Thread ────────────────────────────────────────────────────
 
@@ -1870,8 +1248,9 @@ pub fn novel_character_arc_save(
     project_id: String,
     id: Option<String>,
     draft: NovelCharacterArcDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelCharacterArc> {
-    character_arc_save_impl(&db, &project_id, id, draft)
+    character_arc_save_checked_impl(&db, &project_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1879,8 +1258,9 @@ pub fn novel_character_arc_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelArcOk> {
-    character_arc_delete_impl(&db, &project_id, &id)?;
+    character_arc_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
     Ok(NovelArcOk { ok: true })
 }
 
@@ -1891,8 +1271,9 @@ pub fn novel_character_arc_node_save(
     arc_id: String,
     id: Option<String>,
     draft: NovelCharacterArcNodeDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelCharacterArcNode> {
-    character_arc_node_save_impl(&db, &project_id, &arc_id, id, draft)
+    character_arc_node_save_checked_impl(&db, &project_id, &arc_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1900,8 +1281,9 @@ pub fn novel_character_arc_node_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelArcOk> {
-    character_arc_node_delete_impl(&db, &project_id, &id)?;
+    character_arc_node_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
     Ok(NovelArcOk { ok: true })
 }
 
@@ -1912,8 +1294,9 @@ pub fn novel_relation_stage_save(
     relation_id: String,
     id: Option<String>,
     draft: NovelRelationStageDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelRelationStage> {
-    relation_stage_save_impl(&db, &project_id, &relation_id, id, draft)
+    relation_stage_save_checked_impl(&db, &project_id, &relation_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1921,8 +1304,9 @@ pub fn novel_relation_stage_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelArcOk> {
-    relation_stage_delete_impl(&db, &project_id, &id)?;
+    relation_stage_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
     Ok(NovelArcOk { ok: true })
 }
 

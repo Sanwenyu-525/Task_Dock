@@ -55,6 +55,12 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
+        ("novel", "arc", Some("save")) => ("novel.character_arc.save", "novel.character_arc"),
+        ("novel", "arc", Some("delete")) => ("novel.character_arc.delete", "novel.character_arc"),
+        ("novel", "arc-node", Some("save")) => ("novel.character_arc_node.save", "novel.character_arc_node"),
+        ("novel", "arc-node", Some("delete")) => ("novel.character_arc_node.delete", "novel.character_arc_node"),
+        ("novel", "relation-stage", Some("save")) => ("novel.relation_stage.save", "novel.relation_stage"),
+        ("novel", "relation-stage", Some("delete")) => ("novel.relation_stage.delete", "novel.relation_stage"),
         ("novel", "relation", Some("save")) => ("novel.character_relation.save", "novel.character_relation"),
         ("novel", "relation", Some("delete")) => ("novel.character_relation.delete", "novel.character_relation"),
         ("novel", "volume", Some("delete")) => ("novel.volume.delete", "novel.volume"),
@@ -94,6 +100,12 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.character_arc.save"
+            | "novel.character_arc.delete"
+            | "novel.character_arc_node.save"
+            | "novel.character_arc_node.delete"
+            | "novel.relation_stage.save"
+            | "novel.relation_stage.delete"
             | "novel.character_relation.save"
             | "novel.character_relation.delete"
             | "novel.worldview.save"

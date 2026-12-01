@@ -42,16 +42,9 @@ import type {
 } from "./timelineScene";
 
 import type {
-  CharacterArcDraft,
-  CharacterArcNodeDraft,
-  NovelCharacterArc,
-  NovelCharacterArcNode,
-  NovelCharacterArcSnapshot,
-  NovelRelationStage,
   NovelStoryThread,
   NovelStoryThreadLink,
   NovelStoryThreadSnapshot,
-  RelationStageDraft,
   StoryThreadDraft,
   StoryThreadLinkDraft,
 } from "./arcsThreads";
@@ -564,64 +557,7 @@ export function novelSceneChapterImpact(projectId: string, chapterId: string) {
 
 // ── 人物弧光、关系阶段与 Story Thread（Phase 3，v106） ───────────────
 
-/** 一次拉取弧光、弧光节点与关系阶段；不含人物/关系主表。 */
-export function novelCharacterArcSnapshot(projectId: string) {
-  return creativeInvoke<NovelCharacterArcSnapshot>("novel_character_arc_snapshot", {
-    projectId,
-  });
-}
-
-export function novelCharacterArcSave(
-  projectId: string,
-  draft: CharacterArcDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelCharacterArc>("novel_character_arc_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelCharacterArcDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_character_arc_delete", { projectId, id });
-}
-
-export function novelCharacterArcNodeSave(
-  projectId: string,
-  arcId: string,
-  draft: CharacterArcNodeDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelCharacterArcNode>("novel_character_arc_node_save", {
-    projectId,
-    arcId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelCharacterArcNodeDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_character_arc_node_delete", { projectId, id });
-}
-
-export function novelRelationStageSave(
-  projectId: string,
-  relationId: string,
-  draft: RelationStageDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelRelationStage>("novel_relation_stage_save", {
-    projectId,
-    relationId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelRelationStageDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_relation_stage_delete", { projectId, id });
-}
+export { novelCharacterArcSnapshot, novelCharacterArcSave, novelCharacterArcDelete, novelCharacterArcNodeSave, novelCharacterArcNodeDelete, novelRelationStageSave, novelRelationStageDelete } from "./arcIpc";
 
 /** 一次拉取 Thread、关联、状态历史与提醒；关联 invalid 由后端标记。 */
 export function novelStoryThreadSnapshot(projectId: string) {

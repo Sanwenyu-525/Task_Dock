@@ -24,23 +24,15 @@ import {
 import { useModuleGuard } from "../../../lib/moduleGuard";
 import type { CreativeModuleProps } from "../types";
 import {
-  novelChapterList,
   novelCharacterArcDelete,
   novelCharacterArcNodeDelete,
   novelCharacterArcNodeSave,
   novelCharacterArcSave,
-  novelCharacterArcSnapshot,
   novelCharacterList,
-  novelCharacterRelationList,
   novelRelationStageDelete,
   novelRelationStageSave,
-  novelScenePlanningSnapshot,
-  novelStoryPlanningSnapshot,
-  novelTimelineSnapshot,
 } from "./ipc";
-import type { NovelChapterSummary, NovelCharacter, NovelCharacterRelation } from "./types";
-import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
-import type { NovelScenePlan, NovelTimelineEvent } from "./timelineScene";
+import type { NovelCharacter } from "./types";
 import type {
   ArcFieldErrors,
   ArcNodeKind,
@@ -86,139 +78,10 @@ const STAGE_TYPE_OPTIONS: SelectOption<StageRelationType>[] = STAGE_RELATION_TYP
   label: STAGE_RELATION_TYPE_LABELS[type],
 }));
 
-/** 辅助数据组：只影响各自的选择器，不参与整页成败。 */
-type ArcAuxErrors = {
-  relations: string | null;
-  chapters: string | null;
-  scenes: string | null;
-  events: string | null;
-  planning: string | null;
-};
-
-const NO_AUX_ERRORS: ArcAuxErrors = {
-  relations: null,
-  chapters: null,
-  scenes: null,
-  events: null,
-  planning: null,
-};
-
-type ArcData = {
-  arcs: NovelCharacterArc[];
-  nodes: NovelCharacterArcNode[];
-  stages: NovelRelationStage[];
-  /** 已挂弧光的人物 ID → 姓名（来自弧光快照，用于已选回显；不代表全量人物目录）。 */
-  characterNames: Record<string, string>;
-  relations: NovelCharacterRelation[];
-  chapters: NovelChapterSummary[];
-  scenes: NovelScenePlan[];
-  events: NovelTimelineEvent[];
-  plotlines: NovelPlotline[];
-  outlineNodes: NovelOutlineNode[];
-};
-
-type ArcDataState = ArcData & {
-  loading: boolean;
-  loadError: string | null;
-  auxErrors: ArcAuxErrors;
-  reload: () => Promise<void>;
-};
-
-/**
- * 读取顺序：核心弧光快照先结算并解除整页 loading；五路辅助数据用 allSettled
- * 逐组结算。失败组保留上一次成功数据并只记录该组错误，供对应选择器局部降级。
- */
-function useArcData(projectId: string) {
-  const [data, setData] = useState<ArcData>({
-    arcs: [],
-    nodes: [],
-    stages: [],
-    characterNames: {},
-    relations: [],
-    chapters: [],
-    scenes: [],
-    events: [],
-    plotlines: [],
-    outlineNodes: [],
-  });
-  const [auxErrors, setAuxErrors] = useState<ArcAuxErrors>(NO_AUX_ERRORS);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-    };
-  }, []);
-
-  async function load(showSpinner = false) {
-    const seq = ++seqRef.current;
-    if (showSpinner) setLoading(true);
-    setLoadError(null);
-
-    const corePromise = novelCharacterArcSnapshot(projectId);
-    const auxPromise = Promise.allSettled([
-      novelCharacterRelationList(projectId),
-      novelChapterList(projectId),
-      novelScenePlanningSnapshot(projectId),
-      novelTimelineSnapshot(projectId),
-      novelStoryPlanningSnapshot(projectId),
-    ] as const);
-
-    try {
-      const snapshot = await corePromise;
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      const characterNames: Record<string, string> = {};
-      for (const arc of snapshot.arcs) {
-        if (arc.characterId) characterNames[arc.characterId] = arc.characterName;
-      }
-      setData((prev) => ({
-        ...prev,
-        arcs: snapshot.arcs,
-        nodes: snapshot.nodes,
-        stages: snapshot.relationStages,
-        characterNames,
-      }));
-      setLoading(false);
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setLoadError(errorText(error));
-      setLoading(false);
-      return;
-    }
-
-    const [relations, chapters, scenes, timeline, planning] = await auxPromise;
-    if (!mountedRef.current || seq !== seqRef.current) return;
-    const nextErrors: ArcAuxErrors = {
-      relations: relations.status === "rejected" ? errorText(relations.reason) : null,
-      chapters: chapters.status === "rejected" ? errorText(chapters.reason) : null,
-      scenes: scenes.status === "rejected" ? errorText(scenes.reason) : null,
-      events: timeline.status === "rejected" ? errorText(timeline.reason) : null,
-      planning: planning.status === "rejected" ? errorText(planning.reason) : null,
-    };
-    setData((prev) => ({
-      ...prev,
-      relations: relations.status === "fulfilled" ? relations.value.relations : prev.relations,
-      chapters: chapters.status === "fulfilled" ? chapters.value.chapters : prev.chapters,
-      scenes: scenes.status === "fulfilled" ? scenes.value.scenes : prev.scenes,
-      events: timeline.status === "fulfilled" ? timeline.value.events : prev.events,
-      plotlines: planning.status === "fulfilled" ? planning.value.plotlines : prev.plotlines,
-      outlineNodes: planning.status === "fulfilled" ? planning.value.nodes : prev.outlineNodes,
-    }));
-    setAuxErrors(nextErrors);
-  }
-
-  useEffect(() => {
-    void load(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  return { ...data, auxErrors, loading, loadError, reload: () => load(false) };
-}
+import { useArcData, type ArcDataState } from "./useArcData";
+import { useArcWriteSession, requireArcRevision } from "./useArcWriteSession";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+const ARC_OPERATION_KINDS = ["novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.character", "novel.chapter", "novel.volume"];
 
 /** 人物候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
 const CHARACTER_CANDIDATE_LIMIT = 50;
@@ -1023,6 +886,17 @@ function RelationStagePanel({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NovelRelationStage | null>(null);
+  const writeSession = useArcWriteSession(projectId, archived);
+  const stageBase = useRef<{ id: string | null; revision?: number; draft: RelationStageDraft } | null>(null);
+  useModuleGuard({
+    id: `novel-relation-stages:${projectId}`, label: creating ? "新增关系阶段" : "编辑关系阶段",
+    dirty: Boolean(stageBase.current && !sameDraft(draft, stageBase.current.draft)),
+    discard: discardStageDraft,
+  });
+  useEffect(() => {
+    stageBase.current = null; setRelationId(""); setSelectedId(null); setCreating(false);
+    setDraft(emptyStageDraft()); setSaving(false); setSaveError(null); setDeleteTarget(null);
+  }, [projectId]);
 
   useEffect(() => {
     if (data.relations.length === 0) {
@@ -1052,18 +926,29 @@ function RelationStagePanel({
     [data.stages, relationId],
   );
   const selected = stages.find((stage) => stage.id === selectedId) ?? null;
+  function discardStageDraft() {
+    const target = selected ?? stages[0] ?? null;
+    const next = target ? stageDraftFrom(target) : emptyStageDraft();
+    stageBase.current = target ? { id: target.id, revision: target.revision, draft: next } : null;
+    setCreating(false); setSelectedId(target?.id ?? null); setDraft(next); setSaveError(null);
+  }
 
   useEffect(() => {
     if (creating) return;
     if (selectedId && !selected) return;
     const first = stages[0] ?? null;
     if (selected) {
-      setDraft(stageDraftFrom(selected));
+      if (stageBase.current?.id === selected.id && !sameDraft(draft, stageBase.current.draft)) return;
+      const next = stageDraftFrom(selected);
+      stageBase.current = { id: selected.id, revision: selected.revision, draft: next };
+      setDraft(next);
       return;
     }
     if (first) {
+      const next = stageDraftFrom(first);
+      stageBase.current = { id: first.id, revision: first.revision, draft: next };
       setSelectedId(first.id);
-      setDraft(stageDraftFrom(first));
+      setDraft(next);
       return;
     }
     setDraft(emptyStageDraft());
@@ -1126,41 +1011,52 @@ function RelationStagePanel({
     .join(" / ");
 
   async function saveStage() {
-    if (!relation) return;
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     setSaving(true);
     setSaveError(null);
     try {
+      if (!relation) throw new Error("所属关系已删除或不可用，草稿仍保留；请复制所需内容后放弃修改");
+      if (!creating && !selected) throw new Error("该阶段已删除，草稿仍保留；请复制所需内容后放弃修改");
       const saved = await novelRelationStageSave(
         projectId,
         relation.id,
         draft,
         creating ? null : selectedId,
+        creating ? undefined : requireArcRevision(stageBase.current?.id === selectedId ? stageBase.current.revision : undefined),
       );
+      if (!ticket.current()) return;
+      const next = stageDraftFrom(saved);
+      stageBase.current = { id: saved.id, revision: saved.revision, draft: next };
+      setDraft(next);
       onNotice("ok", creating ? "已新增关系阶段" : "已保存关系阶段");
       setCreating(false);
       setSelectedId(saved.id);
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
   async function deleteStage() {
     if (!deleteTarget) return;
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     setSaving(true);
     setSaveError(null);
     try {
-      await novelRelationStageDelete(projectId, deleteTarget.id);
+      await novelRelationStageDelete(projectId, deleteTarget.id, requireArcRevision(deleteTarget.revision));
+      if (!ticket.current()) return;
       onNotice("ok", `已删除关系阶段「${deleteTarget.label}」`);
       if (selectedId === deleteTarget.id) setSelectedId(null);
       setDeleteTarget(null);
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
@@ -1179,7 +1075,7 @@ function RelationStagePanel({
           onRetry={() => void data.reload()}
         />
       )}
-      {data.relations.length === 0 ? (
+      {data.relations.length === 0 && !(stageBase.current && !sameDraft(draft, stageBase.current.draft)) ? (
         relationsBroken ? null : (
           <EmptyState
             title="还没有人物关系"
@@ -1216,7 +1112,9 @@ function RelationStagePanel({
                 onClick={() => {
                   setCreating(true);
                   setSelectedId(null);
-                  setDraft(emptyStageDraft(stages.length));
+                  const next = emptyStageDraft(stages.length);
+                  stageBase.current = { id: null, draft: next };
+                  setDraft(next);
                 }}
               >
                 <Plus size={12} /> 新增阶段
@@ -1265,7 +1163,7 @@ function RelationStagePanel({
               </ul>
             )}
           </section>
-          {(selected || creating) && (
+          {(selected || creating || (stageBase.current && stageBase.current.id === selectedId && !sameDraft(draft, stageBase.current.draft))) && (
             <aside className="novel-stage-detail" aria-label="关系阶段详情">
               <header className="novel-arc-detail-head">
                 <div>
@@ -1412,6 +1310,11 @@ function RelationStagePanel({
                   >
                     {saving ? "保存中…" : creating ? "创建阶段" : "保存阶段"}
                   </button>
+                  {(creating || saveError || (stageBase.current && !sameDraft(draft, stageBase.current.draft))) && (
+                    <button type="button" className="novel-btn" disabled={saving} onClick={discardStageDraft}>
+                      {creating ? "取消新增" : "放弃修改"}
+                    </button>
+                  )}
                   {!creating && selected && (
                     <button
                       type="button"
@@ -1462,6 +1365,17 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteArcTarget, setDeleteArcTarget] = useState<NovelCharacterArc | null>(null);
   const [deleteNodeTarget, setDeleteNodeTarget] = useState<NovelCharacterArcNode | null>(null);
+  const writeSession = useArcWriteSession(projectId, archived);
+  const arcRevision = useRef<number | undefined>(undefined);
+  const nodeRevision = useRef<number | undefined>(undefined);
+  const nodeEditorArc = useRef<string | null>(null);
+  const selectedCache = useRef<NovelCharacterArc | null>(null);
+  useEffect(() => {
+    arcRevision.current = undefined; nodeRevision.current = undefined; nodeEditorArc.current = null; selectedCache.current = null;
+    setCharacterId(""); setSelectedId(null); setCreating(false); setEditing(false); setNodeTarget(null);
+    setDraft(emptyArcDraft("")); setBaseline(emptyArcDraft("")); setSaving(false); setSaveError(null);
+    setDeleteArcTarget(null); setDeleteNodeTarget(null);
+  }, [projectId]);
 
   useEffect(() => {
     const ids = Object.keys(data.characterNames);
@@ -1477,8 +1391,9 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
 
   // 渲染期兜底：状态默认值尚未由被动 effect 同步时，直接取首条弧光所属人物，
   // 避免行列表多等一次提交（首屏即出列表，不等二次渲染）。
+  const heldSelection = !creating && (editing || nodeTarget !== null) && selectedCache.current?.projectId === projectId ? selectedCache.current : null;
   const resolvedCharacterId =
-    characterId || data.arcs.find((arc) => arc.characterId)?.characterId || "";
+    heldSelection?.characterId || characterId || data.arcs.find((arc) => arc.characterId)?.characterId || "";
   const characterArcs = useMemo(
     () =>
       data.arcs
@@ -1488,11 +1403,13 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   );
   const selected = characterArcs.find((arc) => arc.id === selectedId) ?? null;
   // 渲染期兜底：被动 effect 同步 selectedId 之前，详情区直接落在首条弧光上，不等二次提交。
-  const resolvedSelected = selected ?? characterArcs[0] ?? null;
+  const liveSelected = selected ?? (!heldSelection ? characterArcs[0] : null) ?? null;
+  if (liveSelected) selectedCache.current = liveSelected;
+  const resolvedSelected = liveSelected ?? (heldSelection?.id === selectedId ? heldSelection : null) ?? characterArcs[0] ?? null;
   const resolvedSelectedId = resolvedSelected?.id ?? null;
   const characterName =
     data.characterNames[resolvedCharacterId] ??
-    characterSearch.state.items.find((item) => item.id === resolvedCharacterId)?.name ??
+    characterSearch.state.items.find((item) => item.id === resolvedCharacterId)?.name ?? heldSelection?.characterName ??
     null;
   const character = characterName ? { id: resolvedCharacterId, name: characterName } : null;
   const nodes = useMemo(
@@ -1515,6 +1432,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
         ? arcDraftFrom(first)
         : emptyArcDraft(characterId);
     if (!selected && first) setSelectedId(first.id);
+    arcRevision.current = selected?.revision ?? first?.revision;
     setDraft(next);
     setBaseline(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1523,12 +1441,15 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   // 节点编辑只跟随「当前弧光」变化：辅助数据刷新、人物状态同步等重渲染
   // 不得关闭正在填写的节点表单。
   useEffect(() => {
+    if (nodeEditorArc.current === resolvedSelectedId) return;
+    nodeEditorArc.current = null;
     setNodeTarget(null);
     setNodeDraft(emptyArcNodeDraft());
     setNodeBaseline(emptyArcNodeDraft());
   }, [resolvedSelectedId]);
 
   function startCreate() {
+    arcRevision.current = undefined;
     const targetCharacterId = resolvedCharacterId;
     if (!targetCharacterId) return;
     const next = emptyArcDraft(targetCharacterId, characterArcs.length);
@@ -1542,6 +1463,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   }
 
   function selectArc(arc: NovelCharacterArc) {
+    arcRevision.current = arc.revision;
     const next = arcDraftFrom(arc);
     setCreating(false);
     setEditing(false);
@@ -1556,6 +1478,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
 
   function startEdit() {
     if (!resolvedSelected) return;
+    arcRevision.current = resolvedSelected.revision;
     const next = arcDraftFrom(resolvedSelected);
     setCreating(false);
     setEditing(true);
@@ -1575,7 +1498,9 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   }
 
   function startAddNode() {
+    nodeRevision.current = undefined;
     if (!resolvedSelected) return;
+    nodeEditorArc.current = resolvedSelected.id;
     const next = emptyArcNodeDraft(nodes.length);
     setNodeTarget("new");
     setNodeDraft(next);
@@ -1583,6 +1508,8 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   }
 
   function openNode(node: NovelCharacterArcNode) {
+    nodeEditorArc.current = node.arcId;
+    nodeRevision.current = node.revision;
     const next = arcNodeDraftFrom(node);
     setNodeTarget(node.id);
     setNodeDraft(next);
@@ -1592,6 +1519,7 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
   const arcDirty = editing && !sameDraft(draft, baseline);
   const nodeDirty = nodeTarget !== null && !sameDraft(nodeDraft, nodeBaseline);
+  useProjectOperationRefresh(projectId, ARC_OPERATION_KINDS, () => { void data.reload(); }, arcDirty || nodeDirty || saving || data.loading);
 
   /**
    * 用户明确放弃未保存修改：恢复基线草稿并退出编辑/节点编辑；
@@ -1615,14 +1543,19 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
   });
 
   async function saveArc() {
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     setSaving(true);
     setSaveError(null);
     try {
+      if (!creating && !data.arcs.some((row) => row.id === resolvedSelected?.id)) throw new Error("该弧光已删除，草稿仍保留；请复制所需内容后取消编辑");
       const saved = await novelCharacterArcSave(
         projectId,
         draft,
-        creating ? null : selectedId,
+        creating ? null : resolvedSelected?.id,
+        creating ? undefined : requireArcRevision(arcRevision.current),
       );
+      if (!ticket.current()) return;
       const next = arcDraftFrom(saved);
       onNotice("ok", creating ? `已创建弧光「${saved.title}」` : `已保存弧光「${saved.title}」`);
       setCreating(false);
@@ -1632,20 +1565,23 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       setBaseline(next);
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
   async function deleteArc() {
     if (!deleteArcTarget) return;
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     const target = deleteArcTarget;
     setDeleteArcTarget(null);
     setSaving(true);
     setSaveError(null);
     try {
-      await novelCharacterArcDelete(projectId, target.id);
+      await novelCharacterArcDelete(projectId, target.id, requireArcRevision(target.revision));
+      if (!ticket.current()) return;
       onNotice("ok", `已删除弧光「${target.title}」`);
       if (selectedId === target.id) {
         setSelectedId(null);
@@ -1654,50 +1590,58 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
       }
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
   async function saveNode() {
     if (!resolvedSelected) return;
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     setSaving(true);
     setSaveError(null);
     try {
+      if (!data.arcs.some((row) => row.id === resolvedSelected.id) || (nodeTarget !== "new" && !data.nodes.some((row) => row.id === nodeTarget))) throw new Error("节点或所属弧光已删除，草稿仍保留；请复制所需内容后取消编辑");
       await novelCharacterArcNodeSave(
         projectId,
         resolvedSelected.id,
         nodeDraft,
         nodeTarget === "new" ? null : nodeTarget,
+        nodeTarget === "new" ? undefined : requireArcRevision(nodeRevision.current),
       );
+      if (!ticket.current()) return;
       onNotice("ok", nodeTarget === "new" ? "已新增弧光节点" : "已保存弧光节点");
       setNodeTarget(null);
       setNodeDraft(emptyArcNodeDraft());
       setNodeBaseline(emptyArcNodeDraft());
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
   async function deleteNode() {
     if (!deleteNodeTarget) return;
+    const ticket = data.scopeReady ? writeSession.begin() : null;
+    if (!ticket) return;
     const target = deleteNodeTarget;
     setDeleteNodeTarget(null);
     setSaving(true);
     setSaveError(null);
     try {
-      await novelCharacterArcNodeDelete(projectId, target.id);
+      await novelCharacterArcNodeDelete(projectId, target.id, requireArcRevision(target.revision));
+      if (!ticket.current()) return;
       onNotice("ok", `已删除节点「${target.title}」`);
       if (nodeTarget === target.id) setNodeTarget(null);
       await data.reload();
     } catch (error) {
-      setSaveError(errorText(error));
+      if (ticket.current()) { setSaveError(errorText(error)); await data.reload(); }
     } finally {
-      setSaving(false);
+      if (ticket.finish()) setSaving(false);
     }
   }
 
@@ -1705,6 +1649,10 @@ export function CharacterArcPanel({ projectId, archived, onNotice, switchModule 
 
   return (
     <div className="novel-planning-root novel-arc-root">
+      {data.refreshError && (
+        <WorkspaceState kind="stale-error" density="inline" title="人物弧光刷新失败"
+          hint={data.refreshError} action={<RetryButton onClick={() => void data.reload()} />} />
+      )}
       {archived && (
         <div className="novel-banner novel-banner-archived" role="status">
           项目已归档，人物弧光与关系阶段只读；恢复为进行中后才能新增、编辑或删除。

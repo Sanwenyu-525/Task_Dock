@@ -1,5 +1,7 @@
 //! 小说 CLI 静态分发，复用统一参数解析与领域用例。
 use super::*;
+#[path = "domain_cli_novel_arcs.rs"]
+mod arcs_cli;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_novel(
@@ -14,6 +16,11 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if action != "snapshot" {
+        if let Some(kind) = novel::ArcResourceKind::from_cli(sub) {
+            return arcs_cli::execute(db, principal, &project, kind, &action, args, request_id, guard);
+        }
+    }
     let mut page = None;
     let value = match (sub, action.as_str()) {
         ("relation", "delete-impact") => {
