@@ -55,7 +55,8 @@
 - `npm run styles:guard -- --files src/workbench/immersiveWorkspace.css,src/workbench/creative/novel/manuscript.css,src/components/ui/section-navigation.css,src/workbench/WorkspaceNavigation.tsx,src/workbench/ProjectWorkspacePanel.tsx,src/components/ui/SectionNavigation.tsx`：6 个文件，未新增字面值，通过。日志 `logs/styles-guard-current2.log`。
 - `npm run typecheck`：退出码 0，0 错误。日志 `logs/typecheck-current2.log`。
 - `npm run build`：退出码 0，`tsc --noEmit` 通过，Vite 构建成功（38.13s）。日志 `logs/build-current2.log`。
-- `npm run docs:check`：退出码 0，529 个 Markdown、1527 条本地链接、0 条断链、0 errors、63 warnings；34 条历史归档断链 warning 均不在本目录，链接检查通过。日志 `logs/docs-check-current2.log`。
+- 小说治理范围严格检查：`node scripts/docs-check.mjs --docs docs/novel-workspace --no-governance --strict` 退出 0，77 个 Markdown、113 条本地链接、0 条断链、0 errors、0 warnings。日志 `logs/docs-check-novel-scope.log`。
+- 全仓 `npm run docs:check`：13:14 曾通过 529 个 Markdown、1527 条本地链接、0 errors；13:34 再次执行时并行任务新增 `docs/component-library/13-V3.1纠偏与验收报告.md` / `14-…`，变为 531 个 Markdown、1589 条链接、17 条断链（全部在 `docs/component-library/`，不在本目录），Result ERRORS。因该目录归并行 Agent 且仍在补证据，本轮未修改其文档；全仓门禁当前为 FAIL，不能冒充本目录通过。日志 `logs/docs-check-final6.log`。
 
 ### 浏览器视觉回归
 
@@ -107,7 +108,7 @@
 ## 剩余风险
 
 - 原生证据来自当前工作树 Debug 壳，不是正式发布包；Release 构建、安装/升级与 OS 级 DPI 矩阵仍未执行。
-- 工作区并行修改会继续改变 `git status`、`docs:check` 的跨目录链接结果与构建状态；合入他人改动后需重新执行门禁。
+- 工作区并行修改会继续改变 `git status`、`docs:check` 的跨目录链接结果与构建状态；本轮全仓 `docs:check` 即被并行 `docs/component-library/13-V3.1…` / `14-…` 的未完成证据断链拖为 FAIL，本目录严格检查仍为 0 断链。合入他人改动后需重新执行门禁。
 - `docs/ai-capability-center` 下观察到并行任务产生的两个 GBK 乱码**空目录**（Git 不跟踪空目录），正确 UTF-8 目录仍有完整内容；不属于小说治理目录，本轮未删除/重命名。
 - 快速连续点击同一分组在极端情况下仍可能发起重复的模块位置保存请求；当前序号保证迟到结果不覆盖最新状态、不丢正文，后续可在导航层合并同一目标的在途事务。
 
