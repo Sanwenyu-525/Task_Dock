@@ -1,4 +1,4 @@
-# 文件工作区验收矩阵
+﻿# 文件工作区验收矩阵
 
 - 日期：2026-11-18
 - 阶段：**R9 校准**（Phase 1 基线 + Phase 2 批次 1 实现 + r8 验收记录，三个阶段明确区分）
@@ -1480,10 +1480,12 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 | N-R4-05 | Reminder/Notification → 工作台刷新 | **PASS** | `N-R4-B3-reminder-notification.png`：行动徽标 1→2→3，intervention 未混入通知 |
 | N-R4-06 | 工作台隐藏→重新显示补刷 | **PASS** | `N-R4-C2-hide-show.png/json`：隐藏 `snapshotRequests 5` 不变、`skippedHidden 0→5`、徽标 4 不变；恢复请求 5→6、徽标 4→5 |
 | N-R4-07 | 连续事件下无重复请求风暴 | **PASS** | `N-R4-C1-burst.png/json`：30 个 agent-changed，`coalesced 49→78`（+29），请求 4→5，不线性增长 |
-| N-R4-08 | 剪贴板真实选择并加入工作篮 | **BLOCKED** | `N-R4-H1-clipboard-blocked.json`：授权 `grant` 成功但锁屏会话 `observed_events=0`、`captured=0`；页面“监听中 / 还没有剪贴板记录” |
+| N-R4-08 | 剪贴板真实选择并加入工作篮 | **PASS（解锁后补测）** | `N-R4-H2-clipboard-added.png`、`N-R4-H2-clipboard-pass.json`：真实系统剪贴板写入后 `observed_events=1`、`captured=1`、`recorded=1`；剪贴板页勾选 1 条并点击“加入工作篮”，toast 显示“已加入工作篮 1 项”，工作篮“待处理 2”且出现该文本条目 |
 | N-R4-09 | 快速预览 Escape / Tab / 焦点归还 | **PASS** | `N-R4-E1-quick-preview.png`、`N-R4-E1-tab-escape.json`：Escape 关闭；18 Tab 在 12 个可聚焦元素内循环不逃逸；关闭后 activeElement=BODY（打开前入口亦为 BODY，文件行 `tabIndex=-1`） |
 | N-R4-10 | 明暗主题下检查器/预览/工作篮/常用目录 | **PASS** | `N-R4-F1..F8`：浅色检查器 394px、预览、工作篮、常用目录；深色对应场景 |
 | N-R4-11 | 720px 真实拖动边界与 DOM 强制布局分开判定 | **PASS（口径）** | `N-R4-D-max.json`：body 1412、窗格 876.8、真实拖动 394px、aria max 394；`N-R4-D2-dom-720.png` 仅 DOM 强制布局契约，未合并 PASS |
+
+> N-R4-08 的 `N-R4-H1-clipboard-blocked.json` 保留为锁屏期间的原始 BLOCKED 现场，不删除也不篡改；解锁后以 `N-R4-H2` 补测结果覆盖当前状态，两者时间与结论分开记录。
 
 ### 26.3 自动化与回归
 
@@ -1503,8 +1505,21 @@ v2（不操作指针、直接派发 `taskdock-fw-preview-request`）失败——
 - **P1 跨窗口实时刷新：PASS**。主窗口与工作台双 WebView、双 Store 的 Agent / 行动 /
   Reminder / Notification / ack / unack / 隐藏恢复均已原生验证，事件只作失效信号，
   各窗口本地查询。
-- **文件工作区整体：不标完整 PASS**。剪贴板真实采集在当前锁屏会话 `BLOCKED`；
-  文件域回归存在 1 个他人 `Popover.tsx` 契约失败；全量 Vitest 已收敛但 41 例失败，
-  失败归因于其他模块/共享样式/脚本与 selectGuard 动态加载，非本轮 P1 代码。
+- **文件工作区整体：仍不标完整 PASS**。P1 与剪贴板真实加入已 PASS；文件域回归仍存在
+  1 个他人 `Popover.tsx` 契约失败；全量 Vitest 已收敛但 41 例失败，失败归因于其他模块/
+  共享样式/脚本与 selectGuard 动态加载，非本轮 P1 代码。
 - 720px：绝对上限 720；本机 1412 body / 876.8 窗格真实上限 **394px**，DOM 强制 720
   仅布局契约，二者分开记录。
+
+### 26.5 锁屏解除后的剪贴板补测（2026-12-01 08:26）
+
+- 前置：Windows 会话已解锁，`LogonUI` 不存在；重新启动隔离 debug 实例，仍使用
+  `TASK_DOCK_DATA_DIR=C:\Users\ASUS\AppData\Local\Temp\r4\native-data`、
+  `WEBVIEW2_USER_DATA_FOLDER=C:\Users\ASUS\AppData\Local\Temp\r4\webview2`、CDP `19332`。
+- 真实写入：PowerShell `Set-Clipboard` 写入唯一文本 `TaskDock R4 clipboard probe 20261201-082649`；
+  剪贴板状态 `monitoring=true`、`paused=false`、`consent=granted`，`observed_events=1`、
+  `captured=1`、`recorded=1`、`max_capture_latency_ms=10`，页面出现真实条目。
+- 真实选择：工作台剪贴板页 `.clip-check` 指针点击选中该条；真实点击“加入工作篮”后
+  toast 显示“已加入工作篮 1 项”，工作篮页签从“待处理 1”变为“待处理 2”，并出现该文本条目。
+- 证据：`N-R4-H2-clipboard-added.png`、`N-R4-H2-clipboard-pass.json`；该结果将 N-R4-08
+  从锁屏时 `BLOCKED` 更新为当前 `PASS`，不改变其他 P1 结论。

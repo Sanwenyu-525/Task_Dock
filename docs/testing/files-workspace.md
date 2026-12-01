@@ -1,4 +1,4 @@
-# 文件工作区测试矩阵
+﻿# 文件工作区测试矩阵
 
 - 日期：2026-11-18
 - 阶段：Phase 1 开发前基线（**本轮未执行测试**）
@@ -1543,3 +1543,20 @@ ack/unack 消失与恢复、隐藏/恢复、请求次数、剪贴板真实加入
 `selectGuard` 8 例超时已单独诊断：真实 `WorkspacePanel` 动态加载在本机 jsdom 下
 超过 5s，且他人新增面包屑造成 `findByText("第一卷")` 多匹配；不是本轮跨窗口代码
 回归，未修改其超时或断言来制造通过。
+
+### 27.6 锁屏解除后的剪贴板原生补测（2026-12-01 08:26）
+
+- 环境：Windows 已解锁（无 `LogonUI`），复用隔离数据目录
+  `C:\Users\ASUS\AppData\Local\Temp\r4\native-data` 与 `webview2` 目录，debug `task-dock.exe`，
+  WebView2 CDP `127.0.0.1:19332`；主窗口 `http://localhost:1420/`、工作台
+  `http://localhost:1420/workspace.html` 均为真实 WebView2 页面。
+- 采集：PowerShell `Set-Clipboard` 写入唯一文本后，`clipboard_status.monitor` 返回
+  `observed_events=1`、`captured=1`、`recorded=1`、`max_capture_latency_ms=10`，
+  `consent=granted`、`monitoring=true`、`paused=false`；`clipboard_view` 返回同一文本条目。
+- 真实加入：在工作台“剪贴板”页用 CDP 指针点击 `.clip-check` 选中条目，再点击
+  “加入工作篮”；页面 toast“已加入工作篮 1 项”，右侧工作篮页签从“待处理 1”变为
+  “待处理 2”，列表出现该文本条目。未通过组件测试或内存 Store 替代。
+- 证据：`docs/screenshots/files-workspace-remediation-20261130/round4/N-R4-H2-clipboard-added.png`、
+  `N-R4-H2-clipboard-pass.json`。结论：N-R4-08 从锁屏时 `BLOCKED` 更新为当前 `PASS`。
+- 边界：本轮只证明“真实系统剪贴板 → 剪贴板历史 → 工作篮”这条链路；不重新验证
+  第三轮已通过的剪贴板 UI 细节，也不把该结果扩展到文件域其他失败项。

@@ -253,4 +253,5 @@
 - 原生 P1 PASS：Agent→快照、新增→上下文、ack→消失、unack→恢复、
   Reminder/Notification、隐藏暂停/恢复补刷、30 事件无风暴。
 - 720px：1412 body / 876.8 窗格真实上限 394px；720 仅 DOM 布局契约。
-  剪贴板真实采集在锁屏会话 `BLOCKED`，文件工作区整体不标完整 PASS。
+  剪贴板真实采集在锁屏期间 `BLOCKED`，解锁后补测 **PASS**（`N-R4-H2`：`observed_events=1`，
+  真实勾选并加入工作篮 1→2）；文件工作区整体仍因全量 41 例外部分失败不标完整 PASS。
