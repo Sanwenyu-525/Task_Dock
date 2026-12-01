@@ -19,19 +19,11 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
-import type { NovelChapterSummary } from "./types";
-import type { NovelScenePlan } from "./timelineScene";
-import {
-  novelChapterList,
-  novelManuscriptRevisionList,
-  novelReviewIssueDelete,
-  novelReviewIssueSave,
-  novelReviewRoundDelete,
-  novelReviewRoundSave,
-  novelReviewSnapshot,
-  novelScenePlanningSnapshot,
-  novelVolumeList,
-} from "./ipc";
+import { novelManuscriptRevisionList } from "./ipc";
+import { useReviewData } from "./useReviewData";
+import { useReviewActions } from "./useReviewActions";
+import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import type {
   IssueFieldErrors,
   NovelManuscriptRevision,
@@ -39,7 +31,6 @@ import type {
   NovelReviewIssueDraft,
   NovelReviewRound,
   NovelReviewRoundDraft,
-  NovelReviewSnapshot,
   ReviewIssueSeverity,
   ReviewIssueSource,
   ReviewIssueStatus,
@@ -63,7 +54,6 @@ import {
   canCreateIssue,
   emptyIssueDraft,
   emptyRoundDraft,
-  hasErrors,
   issueDraftFrom,
   issueIsOpen,
   issueLocationLabel,
@@ -72,10 +62,8 @@ import {
   roundDraftFrom,
   roundScopeText,
   roundStatusTransitions,
-  validateIssueDraft,
-  validateRoundDraft,
 } from "./revisionsReview";
-import { ArchivedBanner, Field, FormSection, LoadError, TagEditor, errorText } from "./shared";
+import { ArchivedBanner, Field, FormSection, LoadError, TagEditor } from "./shared";
 import "./reviewPanel.css";
 
 const ROUND_STATUS_OPTIONS: SelectOption<ReviewRoundStatus>[] = REVIEW_ROUND_STATUSES.map(
@@ -116,6 +104,8 @@ const STATUS_TONE: Record<ReviewIssueStatus, string> = {
 };
 
 /** 稳定的空轮次数组：首屏 snapshot 未到时不能每次渲染都新建引用，否则选中效应会反复写同一草稿。 */
+const REVIEW_OPERATION_KINDS = ["novel.review_round", "novel.review_issue", "novel.manuscript_revision", "novel.chapter", "novel.volume", "novel.scene"] as const;
+
 const EMPTY_ROUNDS: NovelReviewRound[] = [];
 
 function stamp(iso: string): string {
@@ -128,15 +118,10 @@ function roundStatusClass(status: ReviewRoundStatus): string {
 }
 
 export function ReviewPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
-  const [snapshot, setSnapshot] = useState<NovelReviewSnapshot | null>(null);
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [scenes, setScenes] = useState<NovelScenePlan[]>([]);
-  const [volumes, setVolumes] = useState<Array<{ id: string; title: string }>>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [auxError, setAuxError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const data = useReviewData(projectId);
+  const { snapshot, chapters, scenes, volumes, loading, loadError, auxError, load } = data;
+  const [roundBase, setRoundBase] = useState<NovelReviewRound | null>(null);
+  const [issueBase, setIssueBase] = useState<NovelReviewIssue | null>(null);
   const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [roundDraft, setRoundDraft] = useState<NovelReviewRoundDraft>(() => emptyRoundDraft());
   const [roundEditing, setRoundEditing] = useState(false);
@@ -152,91 +137,16 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   const [issueRevisions, setIssueRevisions] = useState<NovelManuscriptRevision[]>([]);
   const [revisionListError, setRevisionListError] = useState(false);
 
-  const mountedRef = useRef(true);
-  const seqRef = useRef(0);
-  /** 版本绑定列表的请求代次：与整页加载分离，避免互相作废。 */
   const revSeqRef = useRef(0);
-
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-      revSeqRef.current += 1;
-    };
-  }, []);
-
-  /**
-   * 核心（审校快照）与辅助（章节 / 场景 / 卷）分开加载。
-   *
-   * 快照决定轮次与问题，失败时报错并可重试；辅助数据只服务位置选择器，
-   * 用 allSettled 单独降级——不能因为卷列表读取失败就让整页变成错误页。
-   */
-  async function load(showSpinner = false) {
-    const seq = ++seqRef.current;
-    if (showSpinner) setLoading(true);
-    setLoadError(null);
-    setAuxError(null);
-    const [core, aux] = await Promise.all([
-      novelReviewSnapshot(projectId).then(
-        (value) => ({ ok: true as const, value }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      Promise.allSettled([
-        novelChapterList(projectId),
-        novelScenePlanningSnapshot(projectId),
-        novelVolumeList(projectId),
-      ]),
-    ]);
-    if (!mountedRef.current || seq !== seqRef.current) return;
-
-    if (core.ok) setSnapshot(core.value);
-    else setLoadError(errorText(core.error));
-
-    const [chapterResult, sceneResult, volumeResult] = aux;
-    const failed: string[] = [];
-    const failureNotes: string[] = [];
-    if (chapterResult.status === "fulfilled") setChapters(chapterResult.value.chapters);
-    else {
-      failed.push("章节");
-      failureNotes.push(errorText(chapterResult.reason));
-    }
-    if (sceneResult.status === "fulfilled") setScenes(sceneResult.value.scenes);
-    else {
-      failed.push("场景");
-      failureNotes.push(errorText(sceneResult.reason));
-    }
-    if (volumeResult.status === "fulfilled") {
-      setVolumes(volumeResult.value.volumes.map((volume) => ({ id: volume.id, title: volume.title })));
-    } else {
-      failed.push("卷");
-      failureNotes.push(errorText(volumeResult.reason));
-    }
-    setAuxError(
-      failed.length
-        ? `辅助数据（${failed.join("、")}）读取失败：${failureNotes.join("；")}。位置选择已降级；轮次与问题不受影响。`
-        : null,
-    );
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    // 项目切换：清空旧项目状态，避免加载期间把上一项目的轮次显示在新项目页。
-    seqRef.current += 1;
-    setSnapshot(null);
-    setChapters([]);
-    setScenes([]);
-    setVolumes([]);
-    setSelectedRoundId(null);
-    setSelectedIssueId(null);
-    setRoundEditing(false);
-    setIssueEditing(false);
-    setRoundDraft(emptyRoundDraft());
-    setIssueDraft(emptyIssueDraft(""));
-    setLoading(true);
-    void load(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+    revSeqRef.current += 1;
+    setSelectedRoundId(null); setSelectedIssueId(null);
+    setRoundEditing(false); setIssueEditing(false);
+    setRoundBase(null); setIssueBase(null);
+    setRoundDraft(emptyRoundDraft()); setIssueDraft(emptyIssueDraft(""));
+    setRoundDeleteTarget(null); setIssueDeleteTarget(null);
+    setRoundErrors({}); setIssueErrors({}); setIssueRevisions([]); setRevisionListError(false);
+  }, [projectId, data.epoch]);
 
   const rounds = snapshot?.rounds ?? EMPTY_ROUNDS;
   const selectedRound = rounds.find((round) => round.id === selectedRoundId) ?? null;
@@ -304,7 +214,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     if (!selectedIssue || issueEditing) return;
     setIssueDraft(issueDraftFrom(selectedIssue));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIssue?.id, issueEditing]);
+  }, [selectedIssue, issueEditing]);
 
   const chapterOptions = useMemo(
     () => chapters.map((chapter) => ({ value: chapter.id, label: chapter.title })),
@@ -388,13 +298,13 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     const seq = ++revSeqRef.current;
     novelManuscriptRevisionList(projectId, issueDraft.chapterId)
       .then((list) => {
-        if (!cancelled && mountedRef.current && seq === revSeqRef.current) {
+        if (!cancelled && data.current() && seq === revSeqRef.current) {
           setIssueRevisions(list.revisions);
           setRevisionListError(false);
         }
       })
       .catch(() => {
-        if (!cancelled && mountedRef.current && seq === revSeqRef.current) {
+        if (!cancelled && data.current() && seq === revSeqRef.current) {
           setIssueRevisions([]);
           setRevisionListError(true);
         }
@@ -402,9 +312,11 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     return () => {
       cancelled = true;
     };
-  }, [projectId, issueEditing, issueDraft.chapterId]);
+  }, [projectId, data.epoch, data.current, issueEditing, issueDraft.chapterId]);
 
   function selectRound(round: NovelReviewRound) {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     setSelectedRoundId(round.id);
     setRoundEditing(false);
     setRoundDraft(roundDraftFrom(round));
@@ -413,6 +325,9 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   }
 
   function startNewRound() {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
+    setRoundBase(null);
     setSelectedRoundId(null);
     setRoundEditing(true);
     setRoundDraft(emptyRoundDraft());
@@ -422,7 +337,10 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
 
   /** 选中轮次后进入编辑：状态流转、维度与范围调整都在这里完成。 */
   function startEditRound() {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedRound) return;
+    setRoundBase(selectedRound);
     setRoundEditing(true);
     setRoundDraft(roundDraftFrom(selectedRound));
     setRoundErrors({});
@@ -430,6 +348,8 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   }
 
   function startNewIssue() {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedRound || !canCreateIssue(selectedRound)) return;
     const draft = emptyIssueDraft(selectedRound.id);
     if (selectedRound.scopeKind === "scene") {
@@ -439,6 +359,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
     } else if (selectedRound.scopeKind === "chapter") {
       draft.chapterId = selectedRound.scopeChapterId;
     }
+    setIssueBase(null);
     setIssueEditing(true);
     setIssueDraft(draft);
     setIssueErrors({});
@@ -448,6 +369,8 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
 
   /** 选中问题只查看详情；进入编辑必须显式点「编辑问题」，避免列表点击丢详情。 */
   function selectIssue(issue: NovelReviewIssue) {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     setSelectedIssueId(issue.id);
     setIssueEditing(false);
     setIssueDraft(issueDraftFrom(issue));
@@ -456,105 +379,31 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   }
 
   function startEditIssue() {
+    if (busy || !data.current()) return;
+    if (roundEditing || issueEditing) { setActionError("请先保存或取消当前草稿"); return; }
     if (!selectedIssue) return;
+    setIssueBase(selectedIssue);
     setIssueEditing(true);
     setIssueDraft(issueDraftFrom(selectedIssue));
     setIssueErrors({});
     setActionError(null);
   }
 
-  async function saveRound() {
-    const errors = validateRoundDraft(roundDraft);
-    setRoundErrors(errors);
-    if (hasErrors(errors)) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const saved = await novelReviewRoundSave(
-        projectId,
-        roundDraft,
-        roundEditing && selectedRound ? selectedRound.id : null,
-      );
-      setSelectedRoundId(saved.id);
-      setRoundEditing(false);
-      await load();
-      onNotice("ok", `审校轮次「${saved.name}」已保存`);
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  async function deleteRound() {
-    if (!roundDeleteTarget) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await novelReviewRoundDelete(projectId, roundDeleteTarget.id);
-      setRoundDeleteTarget(null);
-      setSelectedRoundId(null);
-      setRoundEditing(false);
-      await load();
-      onNotice("ok", "审校轮次及其问题已删除");
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  async function saveIssue() {
-    const statusChanged = Boolean(
-      selectedIssue && selectedIssue.status !== issueDraft.status,
-    );
-    const errors = validateIssueDraft(issueDraft, { statusChanged });
-    setIssueErrors(errors);
-    if (hasErrors(errors)) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const saved = await novelReviewIssueSave(
-        projectId,
-        issueDraft,
-        selectedIssue ? selectedIssue.id : null,
-      );
-      setSelectedIssueId(saved.id);
-      setIssueEditing(false);
-      await load();
-      onNotice("ok", `审校问题「${saved.title}」已保存`);
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  async function deleteIssue() {
-    if (!issueDeleteTarget) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await novelReviewIssueDelete(projectId, issueDeleteTarget.id);
-      setIssueDeleteTarget(null);
-      setSelectedIssueId(null);
-      setIssueEditing(false);
-      await load();
-      onNotice("ok", "审校问题已删除");
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
+  const { busy, actionError, setActionError, saveRound, saveIssue, deleteRound, deleteIssue } = useReviewActions({
+    projectId, archived, onNotice, data, roundDraft, issueDraft, roundBase, issueBase,
+    roundDeleteTarget, issueDeleteTarget, setRoundErrors, setIssueErrors,
+    onRoundSaved: saved => { setSelectedRoundId(saved.id); setRoundEditing(false); setRoundBase(null); },
+    onIssueSaved: saved => { setSelectedIssueId(saved.id); setIssueEditing(false); setIssueBase(null); },
+    onRoundDeleted: () => { setRoundDeleteTarget(null); setSelectedRoundId(null); setRoundEditing(false); },
+    onIssueDeleted: () => { setIssueDeleteTarget(null); setSelectedIssueId(null); setIssueEditing(false); },
+  });
+  useProjectOperationRefresh(projectId, REVIEW_OPERATION_KINDS, () => { void load(); }, busy || loading);
+  useModuleGuard({ id: `novel-review:${projectId}`, label: "审校草稿", dirty: roundEditing || issueEditing || busy,
+    discard: () => { if (busy) return; setRoundEditing(false); setIssueEditing(false); setRoundDeleteTarget(null); setIssueDeleteTarget(null); },
+  });
+  const roundMissing = Boolean(roundBase && !rounds.some(row => row.id === roundBase.id));
+  const issueMissing = Boolean(issueBase && !snapshot?.issues.some(row => row.id === issueBase.id));
+  const parentMissing = issueEditing && !rounds.some(row => row.id === issueDraft.roundId);
 
   const summary = snapshot?.summary;
   const risks = summary ? reviewRiskNotes(summary) : [];
@@ -563,6 +412,9 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
   return (
     <div className="novel-review-shell">
       {archived && <ArchivedBanner />}
+      {(roundMissing || issueMissing || parentMissing) && (roundEditing || issueEditing) && (
+        <p className="novel-field-error" role="alert">编辑对象或所属轮次已删除，草稿已保留，请复制内容后取消编辑。</p>
+      )}
 
       <header className="novel-review-head">
         <div>
@@ -708,7 +560,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
               )}
 
               {roundEditing && (
-                <FormSection title={selectedRound ? "编辑轮次" : "新建审校轮次"}>
+                <FormSection title={roundBase ? "编辑轮次" : "新建审校轮次"}>
                   <Field label="轮次名称" htmlFor="review-round-name">
                     <input
                       id="review-round-name"
@@ -758,8 +610,8 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                         ariaLabel="轮次状态"
                         value={roundDraft.status}
                         options={
-                          selectedRound
-                            ? [selectedRound.status, ...roundStatusTransitions(selectedRound.status)].map(
+                          roundBase
+                            ? [roundBase.status, ...roundStatusTransitions(roundBase.status)].map(
                                 (item) => ({
                                   value: item,
                                   label: REVIEW_ROUND_STATUS_LABELS[item],
@@ -844,10 +696,10 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || busy}
+                      disabled={archived || busy || roundMissing}
                       onClick={() => void saveRound()}
                     >
-                      {busy ? "保存中…" : selectedRound ? "保存轮次" : "创建轮次"}
+                      {busy ? "保存中…" : roundBase ? "保存轮次" : "创建轮次"}
                     </button>
                     {selectedRound && (
                       <button
@@ -874,6 +726,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                       取消
                     </button>
                   </div>
+                  {actionError && <p className="novel-field-error">{actionError}</p>}
                 </FormSection>
               )}
 
@@ -1033,7 +886,7 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                 bodyClassName="novel-rv-detail-body"
               >
                 {issueEditing ? (
-                  <FormSection title={selectedIssue ? "编辑问题" : "记录审校问题"}>
+                  <FormSection title={issueBase ? "编辑问题" : "记录审校问题"}>
                     <Field label="问题标题" htmlFor="review-issue-title">
                       <input
                         id="review-issue-title"
@@ -1081,8 +934,8 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                           ariaLabel="问题状态"
                           value={issueDraft.status}
                           options={
-                            selectedIssue
-                              ? [selectedIssue.status, ...issueStatusTransitions(selectedIssue.status)].map(
+                            issueBase
+                              ? [issueBase.status, ...issueStatusTransitions(issueBase.status)].map(
                                   (item) => ({
                                     value: item,
                                     label: REVIEW_ISSUE_STATUS_LABELS[item],
@@ -1264,10 +1117,10 @@ export function ReviewPanel({ projectId, archived, onNotice }: CreativeModulePro
                       <button
                         type="button"
                         className="novel-btn novel-btn-primary"
-                        disabled={archived || busy}
+                        disabled={archived || busy || issueMissing || parentMissing}
                         onClick={() => void saveIssue()}
                       >
-                        {busy ? "保存中…" : selectedIssue ? "保存问题" : "记录问题"}
+                        {busy ? "保存中…" : issueBase ? "保存问题" : "记录问题"}
                       </button>
                       {selectedIssue && (
                         <button

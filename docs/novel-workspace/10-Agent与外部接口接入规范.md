@@ -88,10 +88,10 @@
 | `novel_manuscript_revision_restore` | `revision restore-impact/restore`；确认/版本/哈希/恢复前快照与真实 CLI 进程通过，原生待验 |
 | `novel_manuscript_revision_delete` | `revision delete-impact/delete`；保留最新及审校证据/真实 CLI 进程通过，原生待验 |
 | `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_review_round_save` | 待接通 |
-| `novel_review_round_delete` | 待接通 |
-| `novel_review_issue_save` | 待接通 |
-| `novel_review_issue_delete` | 待接通 |
+| `novel_review_round_save` | `review-round save`；聚合版本、范围收窄、原子响应与真实 CLI 进程通过，原生联动待验 |
+| `novel_review_round_delete` | `review-round delete-impact/delete`；完整问题/历史指纹、级联与冻结重放通过，原生联动待验 |
+| `novel_review_issue_save` | `review-issue save`；状态历史、共享版本、父轮次联动与真实 CLI 进程通过，原生联动待验 |
+| `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_brief_save` | 待接通 |
 | `novel_outline_node_save` | 待接通 |
@@ -309,3 +309,19 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 后端新增专项 9 项、隔离小说完整回归 167 项、Agent Access 完整回归 443 项通过；后两组各有 1 项真实进程专项默认忽略，重建本轮 CLI 后已显式执行该专项 1 项通过。覆盖正文 ABA/并发、三类写入的响应失败回滚、创建/恢复/删除冻结重放、最新快照保留与审校证据保留。历史清理核心不读取或改写当前正文，另有兼容回归。
 
 独立前端七文件 41 项及全量 TypeScript、工作树 MSVC `cargo check --lib`、32 个相关源码规模检查通过。工作树全量 TypeScript 被其他任务 `NavIcons.test.tsx` 未使用变量阻断；共享 IPC 仅提取本批补丁。稿件契约拆至 `manuscriptTypes.ts`，原 `revisionsReview.ts` 导出路径兼容，未压缩代码规避规模门禁。完整根因、证据与后续边界见 [开发记录](../development/novel-manuscript-cli.md)及 [ADR-NOVEL-010](ADR-NOVEL-010-正文快照、diff与修订审校模型.md)。Breaking Change: No；无新表、迁移或依赖，原生桌面联动未执行。
+
+### 审校轮次与问题（2026-12-02，CLI 已验证，原生联动待验）
+
+新增八项 CLI-only 操作：两组 `novel.review_round` / `novel.review_issue` 的 get/save/delete_impact/delete，源码定义共 66 项小说操作。补齐四项既有业务能力，累计 **49/79，仍有 30 项待接通**；辅助详情和删除预览不额外计数。通用项目/事项/关联/设置联合验收、旧入口补充复验和原生桌面联动仍待完成。
+
+- `novel review-round get --project-id ID --round-id ID` 返回轮次、其问题及状态历史；`novel review-issue get --project-id ID --issue-id ID` 只返回目标问题及自身历史。已有 `novel review snapshot --project-id ID` 保留，单问题读取不加载其他问题的正文。
+- `novel review-round save --project-id ID --payload JSON` 和 `novel review-issue save --project-id ID --payload JSON` 使用 `{id?,expectedRevision?,draft:{...}}`。创建省略 ID/版本，更新必须同时提供两者；draft 沿用既有完整表单字段，拒绝未知字段。大载荷可用 `--payload-file PATH`。
+- 问题保存/删除推进自身及所属轮次的聚合版本；轮次草稿须使用开始编辑时的版本。问题不能跨轮次移动，状态变化必须有原因，非人工来源必须有说明；实际写入身份由服务端记录。范围收窄不能遗留范围外的已定位问题，无关范围 ID 会清空。
+- 删除分别先执行 `novel review-round delete-impact --project-id ID --round-id ID` 或 `novel review-issue delete-impact --project-id ID --issue-id ID`，再执行对应 `delete --project-id ID --payload JSON`，载荷为 `{id,expectedRevision,previewHash,confirm:true}`，版本取预览 `target.revision`。
+- 删除指纹覆盖完整持久字段与状态历史，同时间戳变更也会使确认失效，不依赖当前正文。轮次删除级联问题/历史，问题删除只清理自身历史；正文和快照保留。业务、共享版本、Operation 和完整幂等响应同事务，注册 Agent 重复请求只重放原结果。
+- 删除快照、场景、章节或卷时，引用置空仍保留审校证据、状态与历史，并更新相关问题版本；同一次删除每个父轮次最多推进一次。只查询受影响引用，实际 CLI/UI 主体传入版本服务，外层失败时整体回滚。
+- 界面固定编辑/确认的 ID 和版本，外部更新不覆盖草稿，外部删除后保留可复制内容并禁写，不能把更新降级为新建。项目 A→B→A、卸载、归档及重复提交有守卫；表单接入模块离开保护并复用外部 Operation 刷新。
+
+后端新增专项 12 项、隔离小说完整回归 179 项、Agent Access 完整回归 455 项通过；后两组各有 1 项默认忽略的真实进程专项，重建 CLI 后已显式执行 1 项通过。真实进程覆盖两组创建/更新、版本冲突、UI 删除章节后的引用联动、问题与轮次删除、级联及跨进程冻结重放。
+
+独立前端五文件 31 项及全量 TypeScript、工作树 MSVC `cargo check --lib`、38 个相关源码规模检查通过。工作树全量 TypeScript 仍被其他任务 `NavIcons.test.tsx` 未使用变量阻断，未计为通过。共享 IPC/时间线根模块仅冻结本任务补丁。冻结清单、最终日志与根因见[开发记录](../development/novel-review-cli.md)及 [ADR-NOVEL-010 D5.1](ADR-NOVEL-010-正文快照、diff与修订审校模型.md#d51-审校-cli聚合版本与引用联动2026-12-02)。Breaking Change: No；无新表、迁移或依赖；本批原生桌面联动未执行。

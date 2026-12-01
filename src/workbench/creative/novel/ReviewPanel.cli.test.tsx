@@ -1,0 +1,119 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
+import type { AgentOperation } from "../../../lib/bridge";
+import { round, issue, props, snapshotOf } from "./reviewCliFixtures";
+const api = vi.hoisted(() => ({
+  novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelScenePlanningSnapshot: vi.fn(),
+  novelReviewSnapshot: vi.fn(), novelReviewRoundSave: vi.fn(), novelReviewRoundDelete: vi.fn(),
+  novelReviewIssueSave: vi.fn(), novelReviewIssueDelete: vi.fn(), novelManuscriptRevisionList: vi.fn(),
+}));
+vi.mock("./ipc", () => api);
+vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => true }));
+import { ReviewPanel } from "./ReviewPanel";
+function publish(id: string, kind = "novel.review_issue") {
+  act(() => useAgentOperationsStore.setState({ recent: [{ id, resourceKind: kind, projectId: "p1", status: "committed" } as AgentOperation] }));
+}
+async function loaded() { await screen.findByRole("button", { name: "编辑轮次" }); }
+function input(id: string) { return document.querySelector<HTMLInputElement>(id)!; }
+function change(id: string, value: string) { fireEvent.change(input(id), { target: { value } }); }
+beforeEach(() => {
+  vi.resetAllMocks(); useAgentOperationsStore.setState({ recent: [] });
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, issueCount: 1 }], [issue()]));
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "B 第一章", volumeId: null }] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+  api.novelVolumeList.mockResolvedValue({ volumes: [] });
+  api.novelManuscriptRevisionList.mockResolvedValue({ revisions: [] });
+  api.novelReviewRoundSave.mockResolvedValue(round);
+  api.novelReviewIssueSave.mockResolvedValue(issue());
+});
+afterEach(cleanup);
+
+it("外部更新保留轮次草稿，提交仍使用编辑时版本并显示冲突", async () => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" })); change("#review-round-name", "本地草稿");
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, revision: 2, name: "外部修改" }], [issue()]));
+  publish("external-round", "novel.review_round");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2));
+  expect(input("#review-round-name").value).toBe("本地草稿");
+  api.novelReviewRoundSave.mockRejectedValue(new Error("审校版本冲突"));
+  fireEvent.click(screen.getByRole("button", { name: "保存轮次" }));
+  await screen.findByText("审校版本冲突");
+  expect(api.novelReviewRoundSave.mock.calls[0].slice(2)).toEqual(["round-1", 1]);
+  expect(input("#review-round-name").value).toBe("本地草稿");
+});
+
+it("轮次被外部删除后保留编辑内容并禁止将更新降级为新建", async () => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" })); change("#review-round-name", "待复制的轮次");
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([], [])); publish("delete-round", "novel.review_round");
+  await screen.findByRole("alert");
+  expect(input("#review-round-name").value).toBe("待复制的轮次");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "保存轮次" }).disabled).toBe(true);
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("外部删除问题或其父轮次时保留问题草稿（父轮次=%s）", async parent => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(await screen.findByRole("button", { name: "编辑问题" })); change("#review-issue-title", "待复制的问题");
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf(parent ? [] : [round], [])); publish(`delete-issue-${parent}`);
+  await screen.findByRole("alert");
+  expect(input("#review-issue-title").value).toBe("待复制的问题");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "保存问题" }).disabled).toBe(true);
+  expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+});
+
+it("删除确认固定打开时版本，外部问题更新不能替换确认基线", async () => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  fireEvent.click(screen.getByRole("button", { name: "删除轮次" }));
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, revision: 5 }], [issue()])); publish("child-edited");
+  await waitFor(() => expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2));
+  api.novelReviewRoundDelete.mockRejectedValue(new Error("删除版本冲突"));
+  fireEvent.click(screen.getByRole("button", { name: "删除轮次及问题" }));
+  await screen.findByText("删除版本冲突");
+  expect(api.novelReviewRoundDelete).toHaveBeenCalledWith("p1", "round-1", 1);
+});
+
+it("缺少对象版本时禁止写入，保留草稿并提示刷新", async () => {
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...round, revision: undefined }], []));
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" })); change("#review-round-name", "保留内容");
+  fireEvent.click(screen.getByRole("button", { name: "保存轮次" }));
+  await screen.findByText("尚未读取对象版本，请刷新并重新选择后提交");
+  expect(api.novelReviewRoundSave).not.toHaveBeenCalled(); expect(input("#review-round-name").value).toBe("保留内容");
+});
+
+it("同一轮点击不会发起重复保存", async () => {
+  let resolve!: (value: typeof round) => void;
+  api.novelReviewRoundSave.mockReturnValue(new Promise(done => { resolve = done; }));
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  const button = screen.getByRole("button", { name: "保存轮次" });
+  act(() => { fireEvent.click(button); fireEvent.click(button); });
+  expect(api.novelReviewRoundSave).toHaveBeenCalledTimes(1);
+  await act(async () => { resolve(round); });
+});
+
+it("项目 A-B-A 后旧保存响应不会关闭新草稿或发出成功通知", async () => {
+  let resolve!: (value: typeof round) => void;
+  const p = props(); api.novelReviewRoundSave.mockReturnValue(new Promise(done => { resolve = done; }));
+  const view = render(<ReviewPanel {...p} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存轮次" }));
+  view.rerender(<ReviewPanel {...p} projectId="p2" />);
+  view.rerender(<ReviewPanel {...p} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "新建轮次" })); change("#review-round-name", "新会话草稿");
+  await act(async () => { resolve(round); });
+  expect(input("#review-round-name").value).toBe("新会话草稿");
+  expect(p.onNotice).not.toHaveBeenCalled();
+});
+
+it("刷新失败保留已加载表单与草稿", async () => {
+  render(<ReviewPanel {...props()} />); await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "编辑轮次" })); change("#review-round-name", "刷新失败也要保留");
+  api.novelReviewSnapshot.mockRejectedValue(new Error("暂时读不到")); publish("refresh-fail");
+  await screen.findByText("审校数据刷新失败，正在显示上次加载的结果");
+  expect(input("#review-round-name").value).toBe("刷新失败也要保留");
+});

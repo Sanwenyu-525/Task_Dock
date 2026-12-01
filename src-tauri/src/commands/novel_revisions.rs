@@ -293,6 +293,7 @@ pub struct NovelRevisionRestoreResult {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelReviewRound {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub round_no: i64,
@@ -353,6 +354,7 @@ fn default_round_status() -> String {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelReviewIssue {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub round_id: String,
@@ -655,6 +657,17 @@ pub use manuscript_diff::*;
 mod manuscript_writes;
 pub use manuscript_writes::*;
 
+mod review_reads;
+pub use review_reads::*;
+mod review_versions;
+pub use review_versions::*;
+mod review_round_writes;
+pub use review_round_writes::*;
+mod review_issue_writes;
+pub use review_issue_writes::*;
+mod review_references;
+pub use review_references::*;
+
 // ── 审校轮次与问题 ───────────────────────────────────────────────────
 
 fn parse_dimensions(raw: &str) -> Vec<String> {
@@ -712,354 +725,6 @@ fn scope_is_valid(
     }
 }
 
-fn read_rounds(
-    conn: &Connection,
-    project_id: &str,
-    chapters: &HashMap<String, String>,
-    scenes: &HashMap<String, (String, String)>,
-    volumes: &HashMap<String, String>,
-) -> AppResult<Vec<NovelReviewRound>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, project_id, round_no, name, goal, scope_kind, scope_volume_id,
-                scope_chapter_id, scope_scene_id, dimensions, status, started_at, ended_at,
-                created_at, updated_at
-         FROM novel_review_rounds WHERE project_id = ?1
-         ORDER BY round_no DESC, created_at DESC",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        let raw_dimensions: String = row.get(9)?;
-        Ok(NovelReviewRound {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            round_no: row.get(2)?,
-            name: row.get(3)?,
-            goal: row.get(4)?,
-            scope_kind: row.get(5)?,
-            scope_volume_id: row.get(6)?,
-            scope_chapter_id: row.get(7)?,
-            scope_scene_id: row.get(8)?,
-            scope_volume_title: String::new(),
-            scope_chapter_title: String::new(),
-            scope_scene_title: String::new(),
-            scope_valid: true,
-            dimensions: parse_dimensions(&raw_dimensions),
-            status: row.get(10)?,
-            started_at: row.get(11)?,
-            ended_at: row.get(12)?,
-            issue_count: 0,
-            unresolved_count: 0,
-            fixed_count: 0,
-            high_count: 0,
-            created_at: row.get(13)?,
-            updated_at: row.get(14)?,
-        })
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        let mut round = row?;
-        let scope = RoundScope {
-            kind: round.scope_kind.clone(),
-            volume_id: round.scope_volume_id.clone(),
-            chapter_id: round.scope_chapter_id.clone(),
-            scene_id: round.scope_scene_id.clone(),
-            status: round.status.clone(),
-        };
-        round.scope_valid = scope_is_valid(&scope, chapters, scenes, volumes);
-        round.scope_volume_title = round
-            .scope_volume_id
-            .as_deref()
-            .and_then(|id| volumes.get(id).cloned())
-            .unwrap_or_default();
-        round.scope_chapter_title = round
-            .scope_chapter_id
-            .as_deref()
-            .and_then(|id| chapters.get(id).cloned())
-            .unwrap_or_default();
-        round.scope_scene_title = round
-            .scope_scene_id
-            .as_deref()
-            .and_then(|id| scenes.get(id).map(|(_, title)| title.clone()))
-            .unwrap_or_default();
-        out.push(round);
-    }
-    Ok(out)
-}
-
-fn read_issues(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelReviewIssue>> {
-    let mut stmt = conn.prepare(
-        "SELECT i.id, i.project_id, i.round_id, r.name, i.issue_type, i.severity,
-                i.title, i.description, i.status, i.chapter_id, i.scene_id, i.revision_id,
-                i.evidence, i.suggested_action, i.source, i.source_detail, i.created_at, i.updated_at
-         FROM novel_review_issues i
-         JOIN novel_review_rounds r ON r.id = i.round_id AND r.project_id = i.project_id
-         WHERE i.project_id = ?1
-         ORDER BY i.created_at DESC, i.updated_at DESC, i.id",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        Ok(NovelReviewIssue {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            round_id: row.get(2)?,
-            round_name: row.get(3)?,
-            issue_type: row.get(4)?,
-            severity: row.get(5)?,
-            title: row.get(6)?,
-            description: row.get(7)?,
-            status: row.get(8)?,
-            chapter_id: row.get(9)?,
-            chapter_title: String::new(),
-            scene_id: row.get(10)?,
-            scene_title: String::new(),
-            revision_id: row.get(11)?,
-            revision_no: None,
-            location_state: "none".into(),
-            evidence: row.get(12)?,
-            suggested_action: row.get(13)?,
-            source: row.get(14)?,
-            source_detail: row.get(15)?,
-            created_at: row.get(16)?,
-            updated_at: row.get(17)?,
-        })
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row?);
-    }
-    Ok(out)
-}
-
-fn issue_location_state(
-    issue: &NovelReviewIssue,
-    current_hash_by_chapter: &HashMap<String, String>,
-    revision_map: &HashMap<String, (String, i64, String)>,
-) -> String {
-    let Some(chapter_id) = issue.chapter_id.as_deref() else {
-        return "none".into();
-    };
-    let Some(revision_id) = issue.revision_id.as_deref() else {
-        return "chapter".into();
-    };
-    let Some((revision_chapter, _, revision_hash)) = revision_map.get(revision_id) else {
-        return "stale".into();
-    };
-    if revision_chapter != chapter_id {
-        return "stale".into();
-    }
-    let current = current_hash_by_chapter.get(chapter_id);
-    if current.is_some_and(|hash| hash == revision_hash) {
-        "current".into()
-    } else {
-        "stale".into()
-    }
-}
-
-fn read_issue_history(
-    conn: &Connection,
-    project_id: &str,
-) -> AppResult<Vec<NovelReviewHistoryEntry>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, project_id, issue_id, from_status, to_status, reason, changed_at
-         FROM novel_review_issue_history WHERE project_id = ?1
-         ORDER BY changed_at, id",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        Ok(NovelReviewHistoryEntry {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            issue_id: row.get(2)?,
-            from_status: row.get(3)?,
-            to_status: row.get(4)?,
-            reason: row.get(5)?,
-            changed_at: row.get(6)?,
-        })
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row?);
-    }
-    Ok(out)
-}
-
-
-pub fn review_round_save_impl(
-    db: &Db,
-    project_id: &str,
-    id: Option<String>,
-    draft: NovelReviewRoundDraft,
-) -> AppResult<NovelReviewRound> {
-    let name = validate_text(&draft.name, "轮次名称", MAX_ROUND_NAME, false)?;
-    let goal = validate_text(&draft.goal, "轮次目标", MAX_GOAL, true)?;
-    let scope_kind = validate_enum(&draft.scope_kind, "审校范围", REVIEW_ROUND_SCOPES)?;
-    let status = validate_enum(&draft.status, "轮次状态", REVIEW_ROUND_STATUSES)?;
-    let dimensions = normalize_dimensions(draft.dimensions)?;
-    let id = normalize_optional_id(id);
-    let volume_id = normalize_optional_id(draft.scope_volume_id);
-    let chapter_id = normalize_optional_id(draft.scope_chapter_id);
-    let scene_id = normalize_optional_id(draft.scope_scene_id.clone());
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        match scope_kind.as_str() {
-            "book" => {}
-            "volume" => {
-                let Some(volume) = volume_id.as_deref() else {
-                    return Err(AppError::Validation("卷范围必须选择卷".into()));
-                };
-                ensure_volume(conn, project_id, volume)?;
-            }
-            "chapter" => {
-                let Some(chapter) = chapter_id.as_deref() else {
-                    return Err(AppError::Validation("章节范围必须选择章节".into()));
-                };
-                ensure_chapter(conn, project_id, chapter)?;
-            }
-            "scene" => {
-                let (Some(chapter), Some(scene)) = (chapter_id.as_deref(), scene_id.as_deref()) else {
-                    return Err(AppError::Validation("场景范围必须选择章节和场景".into()));
-                };
-                ensure_chapter(conn, project_id, chapter)?;
-                ensure_scene(conn, project_id, scene)?;
-                let scene_chapter: String = conn.query_row(
-                    "SELECT chapter_id FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2",
-                    params![scene, project_id],
-                    |row| row.get(0),
-                )?;
-                if scene_chapter != chapter {
-                    return Err(AppError::Validation("场景不属于所选章节".into()));
-                }
-            }
-            _ => unreachable!(),
-        }
-        let now = now_iso();
-        match id {
-            None => {
-                if !matches!(status.as_str(), "planned" | "active") {
-                    return Err(AppError::Validation(
-                        "新轮次只能以待开始或进行中创建".into(),
-                    ));
-                }
-                let count: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_review_rounds WHERE project_id = ?1",
-                    params![project_id],
-                    |row| row.get(0),
-                )?;
-                if count >= MAX_REVIEW_ROUNDS {
-                    return Err(AppError::Validation(format!(
-                        "每个项目最多 {MAX_REVIEW_ROUNDS} 个审校轮次"
-                    )));
-                }
-                let next_no: i64 = conn.query_row(
-                    "SELECT COALESCE(MAX(round_no), 0) + 1 FROM novel_review_rounds WHERE project_id = ?1",
-                    params![project_id],
-                    |row| row.get(0),
-                )?;
-                let new_id = uuid::Uuid::new_v4().to_string();
-                let started_at = if status == "active" { now.clone() } else { String::new() };
-                conn.execute(
-                    "INSERT INTO novel_review_rounds
-                     (id, project_id, round_no, name, goal, scope_kind, scope_volume_id,
-                      scope_chapter_id, scope_scene_id, dimensions, status, started_at, ended_at,
-                      created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, '', ?13, ?13)",
-                    params![
-                        new_id,
-                        project_id,
-                        next_no,
-                        name,
-                        goal,
-                        scope_kind,
-                        volume_id,
-                        chapter_id,
-                        scene_id,
-                        serde_json::to_string(&dimensions)?,
-                        status,
-                        started_at,
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let current = read_round_scope(conn, project_id, &id)?;
-                if !round_status_allowed(&current.status, &status) {
-                    return Err(AppError::Validation(format!(
-                        "审校轮次不能从 {} 直接变为 {}",
-                        current.status, status
-                    )));
-                }
-                let started_at: String = conn.query_row(
-                    "SELECT started_at FROM novel_review_rounds WHERE id = ?1 AND project_id = ?2",
-                    params![id, project_id],
-                    |row| row.get(0),
-                )?;
-                let ended_at: String = conn.query_row(
-                    "SELECT ended_at FROM novel_review_rounds WHERE id = ?1 AND project_id = ?2",
-                    params![id, project_id],
-                    |row| row.get(0),
-                )?;
-                let started_at = if started_at.is_empty() && status == "active" {
-                    now.clone()
-                } else {
-                    started_at
-                };
-                let ended_at = if ended_at.is_empty() && matches!(status.as_str(), "completed" | "cancelled") {
-                    now.clone()
-                } else {
-                    ended_at
-                };
-                conn.execute(
-                    "UPDATE novel_review_rounds
-                     SET name = ?2, goal = ?3, scope_kind = ?4, scope_volume_id = ?5,
-                         scope_chapter_id = ?6, scope_scene_id = ?7, dimensions = ?8,
-                         status = ?9, started_at = ?10, ended_at = ?11, updated_at = ?12
-                     WHERE id = ?1 AND project_id = ?13",
-                    params![
-                        id,
-                        name,
-                        goal,
-                        scope_kind,
-                        volume_id,
-                        chapter_id,
-                        scene_id,
-                        serde_json::to_string(&dimensions)?,
-                        status,
-                        started_at,
-                        ended_at,
-                        now,
-                        project_id
-                    ],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-    let snapshot = review_snapshot_impl(db, project_id)?;
-    snapshot
-        .rounds
-        .into_iter()
-        .find(|round| round.id == saved_id)
-        .ok_or_else(|| AppError::Validation("审校轮次保存后未能回读".into()))
-}
-
-pub fn review_round_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let exists: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM novel_review_rounds WHERE id = ?1 AND project_id = ?2)",
-            params![id, project_id],
-            |row| row.get(0),
-        )?;
-        if !exists {
-            return Err(AppError::NotFound("审校轮次不存在或已被删除".into()));
-        }
-        conn.execute(
-            "DELETE FROM novel_review_rounds WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
-}
-
 fn ensure_issue_in_round_scope(
     conn: &Connection,
     project_id: &str,
@@ -1114,244 +779,6 @@ fn ensure_issue_in_round_scope(
         _ => Err(AppError::Validation("审校范围无效".into())),
     }
 }
-
-pub fn review_issue_save_impl(
-    db: &Db,
-    project_id: &str,
-    id: Option<String>,
-    draft: NovelReviewIssueDraft,
-) -> AppResult<NovelReviewIssue> {
-    let round_id = validate_text(&draft.round_id, "审校轮次", MAX_TITLE, false)?;
-    let issue_type = validate_enum(&draft.issue_type, "问题类型", REVIEW_ISSUE_TYPES)?;
-    let severity = validate_enum(&draft.severity, "问题严重度", REVIEW_ISSUE_SEVERITIES)?;
-    let title = validate_text(&draft.title, "问题标题", MAX_TITLE, false)?;
-    let description = validate_text(&draft.description, "问题描述", MAX_BODY_FIELD, true)?;
-    let status = validate_enum(&draft.status, "问题状态", REVIEW_ISSUE_STATUSES)?;
-    let chapter_id = normalize_optional_id(draft.chapter_id);
-    let scene_id = normalize_optional_id(draft.scene_id);
-    let revision_id = normalize_optional_id(draft.revision_id);
-    let evidence = validate_text(&draft.evidence, "证据", MAX_BODY_FIELD, true)?;
-    let suggested_action =
-        validate_text(&draft.suggested_action, "建议处理", MAX_BODY_FIELD, true)?;
-    let source = validate_enum(&draft.source, "问题来源", REVIEW_ISSUE_SOURCES)?;
-    let source_detail = validate_text(&draft.source_detail, "来源说明", MAX_REASON, true)?;
-    if source != "human" && source_detail.is_empty() {
-        return Err(AppError::Validation("非人工问题必须填写来源说明".into()));
-    }
-    let status_reason = validate_text(&draft.status_reason, "状态变更原因", MAX_REASON, true)?;
-    let id = normalize_optional_id(id);
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let scope = read_round_scope(conn, project_id, &round_id)?;
-        if scene_id.is_some() && chapter_id.is_none() {
-            return Err(AppError::Validation("选择场景前必须先选择章节".into()));
-        }
-        if revision_id.is_some() && chapter_id.is_none() {
-            return Err(AppError::Validation("绑定正文版本前必须先选择章节".into()));
-        }
-        if let Some(chapter) = chapter_id.as_deref() {
-            ensure_chapter(conn, project_id, chapter)?;
-        }
-        if let Some(scene) = scene_id.as_deref() {
-            ensure_scene(conn, project_id, scene)?;
-            let scene_chapter: String = conn.query_row(
-                "SELECT chapter_id FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2",
-                params![scene, project_id],
-                |row| row.get(0),
-            )?;
-            if Some(scene_chapter.as_str()) != chapter_id.as_deref() {
-                return Err(AppError::Validation("场景不属于所选章节".into()));
-            }
-        }
-        if let Some(revision) = revision_id.as_deref() {
-            let revision_chapter: String = conn.query_row(
-                "SELECT chapter_id FROM novel_manuscript_revisions
-                 WHERE id = ?1 AND project_id = ?2",
-                params![revision, project_id],
-                |row| row.get(0),
-            )?;
-            if Some(revision_chapter.as_str()) != chapter_id.as_deref() {
-                return Err(AppError::Validation("正文版本不属于所选章节".into()));
-            }
-        }
-        ensure_issue_in_round_scope(
-            conn,
-            project_id,
-            &round_id,
-            chapter_id.as_deref(),
-            scene_id.as_deref(),
-        )?;
-        let now = now_iso();
-        match id {
-            None => {
-                if scope.status == "completed" || scope.status == "cancelled" {
-                    return Err(AppError::Validation(
-                        "审校轮次已结束，不能新建问题".into(),
-                    ));
-                }
-                if status != "open" {
-                    return Err(AppError::Validation("新问题必须以待确认状态创建".into()));
-                }
-                let total: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_review_issues WHERE project_id = ?1",
-                    params![project_id],
-                    |row| row.get(0),
-                )?;
-                if total >= MAX_REVIEW_ISSUES {
-                    return Err(AppError::Validation(format!(
-                        "每个项目最多 {MAX_REVIEW_ISSUES} 条审校问题"
-                    )));
-                }
-                let round_total: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM novel_review_issues
-                     WHERE project_id = ?1 AND round_id = ?2",
-                    params![project_id, round_id],
-                    |row| row.get(0),
-                )?;
-                if round_total >= MAX_REVIEW_ISSUES_PER_ROUND {
-                    return Err(AppError::Validation(format!(
-                        "每轮最多 {MAX_REVIEW_ISSUES_PER_ROUND} 条审校问题"
-                    )));
-                }
-                let new_id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_review_issues
-                     (id, project_id, round_id, issue_type, severity, title, description, status,
-                      chapter_id, scene_id, revision_id, evidence, suggested_action, source,
-                      source_detail, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'open', ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
-                    params![
-                        new_id,
-                        project_id,
-                        round_id,
-                        issue_type,
-                        severity,
-                        title,
-                        description,
-                        chapter_id,
-                        scene_id,
-                        revision_id,
-                        evidence,
-                        suggested_action,
-                        source,
-                        source_detail,
-                        now
-                    ],
-                )?;
-                conn.execute(
-                    "INSERT INTO novel_review_issue_history
-                     (id, project_id, issue_id, from_status, to_status, reason, changed_at)
-                     VALUES (?1, ?2, ?3, '', 'open', ?4, ?5)",
-                    params![
-                        uuid::Uuid::new_v4().to_string(),
-                        project_id,
-                        new_id,
-                        if status_reason.is_empty() {
-                            "创建问题"
-                        } else {
-                            status_reason.as_str()
-                        },
-                        now
-                    ],
-                )?;
-                Ok::<String, AppError>(new_id)
-            }
-            Some(id) => {
-                let current: (String, String) = conn
-                    .query_row(
-                        "SELECT round_id, status FROM novel_review_issues
-                         WHERE id = ?1 AND project_id = ?2",
-                        params![id, project_id],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .optional()?
-                    .ok_or_else(|| AppError::NotFound("审校问题不存在或已被删除".into()))?;
-                if current.0 != round_id {
-                    return Err(AppError::Validation("不能把问题移动到另一个审校轮次".into()));
-                }
-                if !issue_status_allowed(&current.1, &status) {
-                    return Err(AppError::Validation(format!(
-                        "问题状态不能从 {} 直接变为 {}",
-                        current.1, status
-                    )));
-                }
-                if current.1 != status && status_reason.is_empty() {
-                    return Err(AppError::Validation("问题状态变化必须填写原因".into()));
-                }
-                conn.execute(
-                    "UPDATE novel_review_issues
-                     SET issue_type = ?2, severity = ?3, title = ?4, description = ?5, status = ?6,
-                         chapter_id = ?7, scene_id = ?8, revision_id = ?9, evidence = ?10,
-                         suggested_action = ?11, source = ?12, source_detail = ?13, updated_at = ?14
-                     WHERE id = ?1 AND project_id = ?15",
-                    params![
-                        id,
-                        issue_type,
-                        severity,
-                        title,
-                        description,
-                        status,
-                        chapter_id,
-                        scene_id,
-                        revision_id,
-                        evidence,
-                        suggested_action,
-                        source,
-                        source_detail,
-                        now,
-                        project_id
-                    ],
-                )?;
-                if current.1 != status {
-                    conn.execute(
-                        "INSERT INTO novel_review_issue_history
-                         (id, project_id, issue_id, from_status, to_status, reason, changed_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                        params![
-                            uuid::Uuid::new_v4().to_string(),
-                            project_id,
-                            id,
-                            current.1,
-                            status,
-                            status_reason,
-                            now
-                        ],
-                    )?;
-                }
-                Ok::<String, AppError>(id)
-            }
-        }
-    })?;
-
-    let snapshot = review_snapshot_impl(db, project_id)?;
-    snapshot
-        .issues
-        .into_iter()
-        .find(|issue| issue.id == saved_id)
-        .ok_or_else(|| AppError::Validation("审校问题保存后未能回读".into()))
-}
-
-pub fn review_issue_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let exists: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM novel_review_issues WHERE id = ?1 AND project_id = ?2)",
-            params![id, project_id],
-            |row| row.get(0),
-        )?;
-        if !exists {
-            return Err(AppError::NotFound("审校问题不存在或已被删除".into()));
-        }
-        conn.execute(
-            "DELETE FROM novel_review_issues WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
-}
-
-// ── Tauri 命令 ───────────────────────────────────────────────────────
 
 #[tauri::command]
 pub fn novel_manuscript_revision_list(
@@ -1436,8 +863,9 @@ pub fn novel_review_round_save(
     project_id: String,
     id: Option<String>,
     draft: NovelReviewRoundDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelReviewRound> {
-    review_round_save_impl(&db, &project_id, id, draft)
+    review_round_save_checked_impl(&db, &project_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1445,8 +873,9 @@ pub fn novel_review_round_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    review_round_delete_impl(&db, &project_id, &id)?;
+    review_round_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 
@@ -1456,8 +885,9 @@ pub fn novel_review_issue_save(
     project_id: String,
     id: Option<String>,
     draft: NovelReviewIssueDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelReviewIssue> {
-    review_issue_save_impl(&db, &project_id, id, draft)
+    review_issue_save_checked_impl(&db, &project_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1465,8 +895,9 @@ pub fn novel_review_issue_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    review_issue_delete_impl(&db, &project_id, &id)?;
+    review_issue_delete_checked_impl(&db, &project_id, &id, expected_revision)?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 
@@ -1934,4 +1365,4 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{review_snapshot_impl, review_snapshot_in_conn};
+pub use snapshots::{review_snapshot_impl, review_snapshot_in_conn, review_snapshot_filtered_in_conn};

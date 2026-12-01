@@ -95,6 +95,7 @@ export const REVIEW_ISSUE_LOCATION_LABELS: Record<string, string> = {
 };
 
 export interface NovelReviewRound {
+  revision?: number;
   id: string;
   projectId: string;
   roundNo: number;
@@ -132,6 +133,7 @@ export interface NovelReviewRoundDraft {
 }
 
 export interface NovelReviewIssue {
+  revision?: number;
   id: string;
   projectId: string;
   roundId: string;

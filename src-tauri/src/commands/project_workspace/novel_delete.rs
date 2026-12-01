@@ -2,10 +2,20 @@
 use super::*;
 
 pub fn novel_volume_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| novel_volume_delete_in_conn(conn, id))
+    db.with_transaction(|conn| {
+        novel_volume_delete_in_conn(
+            conn,
+            id,
+            &crate::agent_access::Principal::local(crate::agent_access::Source::Ui),
+        )
+    })
 }
 
-pub(crate) fn novel_volume_delete_in_conn(conn: &Connection, id: &str) -> AppResult<()> {
+pub(crate) fn novel_volume_delete_in_conn(
+    conn: &Connection,
+    id: &str,
+    actor: &crate::agent_access::Principal,
+) -> AppResult<()> {
     (|| {
         let owner: Option<String> = conn
             .query_row(
@@ -18,21 +28,51 @@ pub(crate) fn novel_volume_delete_in_conn(conn: &Connection, id: &str) -> AppRes
             return Err(AppError::NotFound("卷不存在或已被删除".into()));
         };
         ensure_novel_project(conn, &owner, true)?;
+        let review_before = crate::commands::novel_revisions::capture_review_references(
+            conn,
+            &owner,
+            crate::commands::novel_revisions::ReviewReferenceTarget::Volume(id),
+        )?;
         // 章节由 v58 外键 ON DELETE CASCADE 一并删除。
         conn.execute("DELETE FROM novel_volumes WHERE id = ?1", params![id])?;
+        crate::commands::novel_revisions::finish_review_reference_changes(
+            conn,
+            review_before,
+            actor,
+        )?;
         Ok(())
     })()
 }
 
 pub fn novel_chapter_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| novel_chapter_delete_in_conn(conn, id))
+    db.with_transaction(|conn| {
+        novel_chapter_delete_in_conn(
+            conn,
+            id,
+            &crate::agent_access::Principal::local(crate::agent_access::Source::Ui),
+        )
+    })
 }
 
-pub(crate) fn novel_chapter_delete_in_conn(conn: &Connection, id: &str) -> AppResult<()> {
+pub(crate) fn novel_chapter_delete_in_conn(
+    conn: &Connection,
+    id: &str,
+    actor: &crate::agent_access::Principal,
+) -> AppResult<()> {
     (|| {
         let project_id = chapter_project_id(conn, id)?;
         ensure_novel_project(conn, &project_id, true)?;
+        let review_before = crate::commands::novel_revisions::capture_review_references(
+            conn,
+            &project_id,
+            crate::commands::novel_revisions::ReviewReferenceTarget::Chapter(id),
+        )?;
         conn.execute("DELETE FROM novel_chapters WHERE id = ?1", params![id])?;
+        crate::commands::novel_revisions::finish_review_reference_changes(
+            conn,
+            review_before,
+            actor,
+        )?;
         Ok(())
     })()
 }

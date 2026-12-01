@@ -9,6 +9,8 @@ mod arc_process;
 mod thread_process;
 #[path = "cli_novel_manuscript_process.rs"]
 mod manuscript_process;
+#[path = "cli_novel_review_process.rs"]
+mod review_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -204,6 +206,7 @@ fn registered_objects_through_real_cli_processes() {
     arc_process::verify_arcs(&db, &invoke);
     thread_process::verify_threads(&db, &invoke, &dir);
     let manuscript_chapter = manuscript_process::verify_manuscripts(&db, &invoke);
+    review_process::verify_reviews(&db, &invoke);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);

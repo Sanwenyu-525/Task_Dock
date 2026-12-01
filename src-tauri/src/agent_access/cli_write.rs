@@ -55,6 +55,10 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
+        ("novel", "review-round", Some("save")) => ("novel.review_round.save", "novel.review_round"),
+        ("novel", "review-round", Some("delete")) => ("novel.review_round.delete", "novel.review_round"),
+        ("novel", "review-issue", Some("save")) => ("novel.review_issue.save", "novel.review_issue"),
+        ("novel", "review-issue", Some("delete")) => ("novel.review_issue.delete", "novel.review_issue"),
         ("novel", "revision", Some("create")) => ("novel.manuscript_revision.create", "novel.manuscript_revision"),
         ("novel", "revision", Some("restore")) => ("novel.manuscript_revision.restore", "novel.chapter"),
         ("novel", "revision", Some("delete")) => ("novel.manuscript_revision.delete", "novel.manuscript_revision"),
@@ -109,6 +113,10 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.review_round.save"
+            | "novel.review_round.delete"
+            | "novel.review_issue.save"
+            | "novel.review_issue.delete"
             | "novel.manuscript_revision.delete"
             | "novel.story_thread.save"
             | "novel.story_thread.links_set"

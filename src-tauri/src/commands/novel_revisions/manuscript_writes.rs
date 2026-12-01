@@ -250,12 +250,18 @@ pub fn revision_delete_in_conn(
                 "不能删除当前最新的正文快照：它是对照当前正文的基线，请保留".into(),
             ));
         }
+        let review_before = capture_review_references(
+            conn,
+            project_id,
+            ReviewReferenceTarget::Manuscript(revision_id),
+        )?;
         conn.execute(
             "DELETE FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
             params![revision_id, project_id],
         )?;
         note_snapshot_write(conn, revision_id, &meta.created_at, "", expected, actor)?;
         note_history_write(conn, &chapter_id, actor)?;
+        finish_review_reference_changes(conn, review_before, actor)?;
         Ok(())
     }
 }

@@ -2,12 +2,26 @@
 use super::*;
 
 pub fn review_snapshot_impl(db: &Db, project_id: &str) -> AppResult<NovelReviewSnapshot> {
-    db.with_read(|conn| review_snapshot_in_conn(conn, project_id))
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = review_snapshot_in_conn(&tx, project_id)?;
+        tx.commit()?;
+        Ok(result)
+    })
 }
 
 pub fn review_snapshot_in_conn(
     conn: &Connection,
     project_id: &str,
+) -> AppResult<NovelReviewSnapshot> {
+    review_snapshot_filtered_in_conn(conn, project_id, None, None, true)
+}
+pub fn review_snapshot_filtered_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    round_filter: Option<&str>,
+    issue_filter: Option<&str>,
+    locations: bool,
 ) -> AppResult<NovelReviewSnapshot> {
     ensure_novel_project(conn, project_id, false)?;
     let chapters = {
@@ -76,8 +90,16 @@ pub fn review_snapshot_in_conn(
         }
         map
     };
-    let mut rounds = read_rounds(conn, project_id, &chapters, &scenes, &volumes)?;
-    let mut issues = read_issues(conn, project_id)?;
+    let mut rounds = read_rounds(
+        conn,
+        project_id,
+        &chapters,
+        &scenes,
+        &volumes,
+        round_filter,
+        issue_filter,
+    )?;
+    let mut issues = read_issues(conn, project_id, round_filter, issue_filter)?;
 
     let issue_chapters: HashSet<String> = issues
         .iter()
@@ -85,7 +107,7 @@ pub fn review_snapshot_in_conn(
         .filter_map(|issue| issue.chapter_id.clone())
         .collect();
     let mut current_hash_by_chapter = HashMap::new();
-    for chapter_id in issue_chapters {
+    for chapter_id in issue_chapters.into_iter().filter(|_| locations) {
         if !chapters.contains_key(&chapter_id) {
             continue;
         }
@@ -123,7 +145,7 @@ pub fn review_snapshot_in_conn(
         issue.location_state = issue_location_state(issue, &current_hash_by_chapter, &revision_map);
     }
 
-    let history = read_issue_history(conn, project_id)?;
+    let history = read_issue_history(conn, project_id, round_filter, issue_filter)?;
     let mut summary = NovelReviewSummary {
         rounds: rounds.len() as i64,
         active_rounds: rounds.iter().filter(|r| r.status == "active").count() as i64,

@@ -47,13 +47,6 @@ import type {
   NovelContinuityRunResult,
   NovelContinuitySnapshot,
 } from "./continuity";
-import type {
-  NovelReviewIssue,
-  NovelReviewIssueDraft,
-  NovelReviewRound,
-  NovelReviewRoundDraft,
-  NovelReviewSnapshot,
-} from "./revisionsReview";
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
@@ -552,41 +545,7 @@ export { novelStoryThreadSnapshot, novelStoryThreadSave, novelStoryThreadDelete,
 
 export { novelManuscriptRevisionList, novelManuscriptRevisionGet, novelManuscriptRevisionCreate, novelManuscriptRevisionDiff, novelManuscriptRevisionRestore, novelManuscriptRevisionDelete } from "./manuscriptIpc";
 
-export function novelReviewSnapshot(projectId: string) {
-  return creativeInvoke<NovelReviewSnapshot>("novel_review_snapshot", { projectId });
-}
-
-export function novelReviewRoundSave(
-  projectId: string,
-  draft: NovelReviewRoundDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelReviewRound>("novel_review_round_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelReviewRoundDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_review_round_delete", { projectId, id });
-}
-
-export function novelReviewIssueSave(
-  projectId: string,
-  draft: NovelReviewIssueDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelReviewIssue>("novel_review_issue_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelReviewIssueDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_review_issue_delete", { projectId, id });
-}
+export { novelReviewSnapshot, novelReviewRoundSave, novelReviewRoundDelete, novelReviewIssueSave, novelReviewIssueDelete } from "./reviewIpc";
 
 // ── 连续性检查（Phase 5，v112） ──────────────────────────────────────
 

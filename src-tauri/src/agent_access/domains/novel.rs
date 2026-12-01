@@ -482,6 +482,10 @@ mod tests {
 }
 
 mod snapshots;
+mod reviews;
+pub use reviews::{ReviewKind, SaveReviewInput, get_review, save_review};
+mod review_deletion;
+pub use review_deletion::{preview_review_deletion, delete_review};
 pub use snapshots::{read_project_snapshot, SnapshotKind};
 mod relations;
 pub use relations::{get_relation, list_relations, save_relation, SaveRelationInput};

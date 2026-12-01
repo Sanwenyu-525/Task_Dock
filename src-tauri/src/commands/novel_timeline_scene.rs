@@ -1630,21 +1630,8 @@ pub fn scene_save_impl(
     db.with_conn(|conn| read_scene(conn, &project_id, &saved_id))
 }
 
-pub fn scene_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    let project_id = project_id.trim();
-    let id = id.trim();
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let changed = conn.execute(
-            "DELETE FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        if changed == 0 {
-            return Err(AppError::NotFound("场景不存在".into()));
-        }
-        Ok(())
-    })
-}
+mod scene_delete;
+pub use scene_delete::{scene_delete_impl, scene_delete_in_conn};
 
 pub fn scene_reorder_impl(
     db: &Db,

@@ -6,6 +6,8 @@ mod arcs_cli;
 mod threads_cli;
 #[path = "domain_cli_novel_manuscripts.rs"]
 mod manuscripts_cli;
+#[path = "domain_cli_novel_reviews.rs"]
+mod reviews_cli;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_novel(
@@ -20,6 +22,9 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if let Some(kind) = novel::ReviewKind::from_cli(sub) {
+        return reviews_cli::execute(db, principal, &project, kind, &action, args, request_id, guard);
+    }
     if sub == "revision" {
         return manuscripts_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
     }

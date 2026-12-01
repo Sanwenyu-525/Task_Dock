@@ -166,8 +166,8 @@ pub fn delete_resource(
                 "",
             )?;
             match kind {
-                DeleteKind::Chapter => business::novel_chapter_delete_in_conn(conn, &input.id)?,
-                DeleteKind::Volume => business::novel_volume_delete_in_conn(conn, &input.id)?,
+                DeleteKind::Chapter => business::novel_chapter_delete_in_conn(conn, &input.id, p)?,
+                DeleteKind::Volume => business::novel_volume_delete_in_conn(conn, &input.id, p)?,
             }
             stacked.record_operation(conn, kind.resource(), &input.id)?;
             Ok(
