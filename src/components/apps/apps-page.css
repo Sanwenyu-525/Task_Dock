@@ -225,13 +225,18 @@
 
 .apps-result-title {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  /* 计数与标题同一行：第二行不再单独占高度，应用网格随之上移。
+     字体、字重与颜色保持原样，只改排布。 */
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .apps-result-title h3 {
   margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   font-size: 13.5px;
   font-weight: 650;
@@ -241,8 +246,10 @@
 }
 
 .apps-result-title span {
+  flex: 0 0 auto;
   font-size: var(--font-size-micro);
   color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 .apps-rail-hero {

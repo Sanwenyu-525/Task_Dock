@@ -37,3 +37,20 @@ describe("APPS-LAYOUT-01：应用网格在主区内独立滚动", () => {
     expect(body).toMatch(/padding-bottom:\s*var\(--space-[\w-]+\)/);
   });
 });
+
+describe("APPS-LAYOUT-02：结果标题与计数同行，网格上移补位", () => {
+  const title = declarationBlock(appsCss, ".apps-result-title");
+  const heading = declarationBlock(appsCss, ".apps-result-title h3");
+  const count = declarationBlock(appsCss, ".apps-result-title span");
+
+  it("标题与计数改为同一行基线对齐，不再占两行高度", () => {
+    expect(title).toMatch(/flex-direction:\s*row/);
+    expect(title).toMatch(/align-items:\s*baseline/);
+    expect(title).not.toMatch(/flex-direction:\s*column/);
+  });
+
+  it("计数字号与标题字号保持原样，只改排布", () => {
+    expect(heading).toMatch(/font-size:\s*13\.5px/);
+    expect(count).toMatch(/font-size:\s*var\(--font-size-micro\)/);
+  });
+});
