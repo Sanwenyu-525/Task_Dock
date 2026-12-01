@@ -12,7 +12,7 @@
 //! 快照正文只在按需预览时经 `novelManuscriptRevisionGet` 读取；删除只对非最新快照开放。
 //! 归档项目只读；快照、恢复等写入口在归档态置灰并说明原因。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Check,
@@ -36,25 +36,7 @@ import {
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import type { NovelChapterSummary } from "./types";
-import {
-  novelChapterList,
-  novelManuscriptRevisionCreate,
-  novelManuscriptRevisionDelete,
-  novelManuscriptRevisionDiff,
-  novelManuscriptRevisionGet,
-  novelManuscriptRevisionList,
-  novelManuscriptRevisionRestore,
-  novelReviewSnapshot,
-  novelVolumeList,
-} from "./ipc";
-import type {
-  NovelManuscriptRevision,
-  NovelManuscriptRevisionList,
-  NovelReviewIssue,
-  NovelReviewSnapshot,
-  NovelRevisionDiff,
-  RevisionSource,
-} from "./revisionsReview";
+import type { RevisionSource, NovelReviewIssue } from "./revisionsReview";
 import {
   REVISION_SOURCES,
   REVISION_SOURCE_LABELS,
@@ -65,8 +47,13 @@ import {
   revisionLabel,
   revisionSourceLabel,
 } from "./revisionsReview";
-import { ArchivedBanner, Field, LoadError, errorText } from "./shared";
+import { ArchivedBanner, Field, LoadError } from "./shared";
+import { useRevisionData } from "./useRevisionData";
+import { useRevisionActions } from "./useRevisionActions";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import "./revisionOverview.css";
+
+const REVISION_OPERATION_KINDS = ["novel.manuscript_revision", "novel.chapter", "novel.volume"] as const;
 
 const SOURCE_OPTIONS: SelectOption<RevisionSource>[] = REVISION_SOURCES.map((source) => ({
   value: source,
@@ -114,178 +101,23 @@ function groupByVolume(
 }
 
 export function RevisionPanel({ projectId, archived, onNotice, switchModule }: CreativeModuleProps) {
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [volumes, setVolumes] = useState<Array<{ id: string; title: string }>>([]);
-  const [snapshot, setSnapshot] = useState<NovelReviewSnapshot | null>(null);
-  const [chapterId, setChapterId] = useState("");
-  const [list, setList] = useState<NovelManuscriptRevisionList | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [compareId, setCompareId] = useState<string | null>(null);
-  const [diff, setDiff] = useState<NovelRevisionDiff | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [source, setSource] = useState<RevisionSource>("manual");
-  const [note, setNote] = useState("");
-  const [restoreTarget, setRestoreTarget] = useState<NovelManuscriptRevision | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelManuscriptRevision | null>(null);
-
-  // 本地展示态：改动高亮开关、差异定位下标、创建快照表单展开、卷树折叠集合。
+  const data = useRevisionData(projectId);
+  const actions = useRevisionActions({ projectId, archived, onNotice }, data);
+  const { chapters, volumes, snapshot, chapterId, list, selectedId, compareId, diff, loadError,
+    preview, previewOpen, previewLoading, previewError, setChapterId, setSelectedId, setCompareId,
+    setPreviewError, setPreviewOpen, loadInitial, loadVersions, togglePreview } = data;
+  const { source, note, createOpen, restoreTarget, deleteTarget, setSource, setNote, setCreateOpen,
+    setRestoreTarget, setDeleteTarget, createSnapshot, restore, deleteSnapshot } = actions;
+  const busy = data.busy || actions.busy;
+  const actionError = actions.actionError ?? data.actionError;
   const [highlightChanges, setHighlightChanges] = useState(true);
   const [diffView, setDiffView] = useState<"diff" | "all">("diff");
   const [focusIndex, setFocusIndex] = useState(0);
-  const [createOpen, setCreateOpen] = useState(false);
   const [collapsedVolumes, setCollapsedVolumes] = useState<Set<string>>(new Set());
-
-  // 快照全文预览：按需读取、按版本缓存；切换版本立即收起，避免显示旧版本正文。
-  const [preview, setPreview] = useState<{ id: string; content: string } | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const previewSeqRef = useRef(0);
-
-  const mountedRef = useRef(true);
-  const seqRef = useRef(0);
-  /** diff 请求代次独立于版本列表：切换章节时不能把列表请求当成 diff 的新代次。 */
-  const diffSeqRef = useRef(0);
-  /** 首屏（章节 / 卷 / 审校快照）请求代次：重试时只接受最新一次结果。 */
-  const initialSeqRef = useRef(0);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-      initialSeqRef.current += 1;
-      previewSeqRef.current += 1;
-      diffSeqRef.current += 1;
-    };
-  }, []);
-
-  /**
-   * 首屏并行拉取章节、卷与审校快照；不遍历章节正文。
-   *
-   * 错误页的重试必须复用这一整套加载：只重试 `loadVersions` 时 chapterId 仍为空，
-   * 会直接 return，用户永远走不出错误页。
-   */
-  const loadInitial = useCallback(async () => {
-    const seq = ++initialSeqRef.current;
-    try {
-      const [chapterResult, volumeResult, reviewResult] = await Promise.all([
-        novelChapterList(projectId),
-        novelVolumeList(projectId),
-        novelReviewSnapshot(projectId),
-      ]);
-      if (!mountedRef.current || seq !== initialSeqRef.current) return;
-      setChapters(chapterResult.chapters);
-      setVolumes(volumeResult.volumes.map((volume) => ({ id: volume.id, title: volume.title })));
-      setSnapshot(reviewResult);
-      setChapterId((current) => {
-        if (current && chapterResult.chapters.some((chapter) => chapter.id === current)) {
-          return current;
-        }
-        return chapterResult.chapters[0]?.id ?? "";
-      });
-      // 成功后才清除错误：重试期间保留错误页与重试入口，不闪成假空态。
-      setLoadError(null);
-    } catch (error) {
-      if (!mountedRef.current || seq !== initialSeqRef.current) return;
-      setLoadError(errorText(error));
-    }
-  }, [projectId]);
-
-  // 项目变化：旧项目的章节、快照与版本选择不得留在新项目页。
-  useEffect(() => {
-    // 作废上一个项目仍在途的首屏请求。
-    initialSeqRef.current += 1;
-    setChapters([]);
-    setVolumes([]);
-    setSnapshot(null);
-    setChapterId("");
-    setList(null);
-    setSelectedId(null);
-    setCompareId(null);
-    setDiff(null);
-    setLoadError(null);
-    setPreview(null);
-    setPreviewOpen(false);
-    setPreviewError(null);
-  }, [projectId]);
-
-  useEffect(() => {
-    void loadInitial();
-  }, [loadInitial]);
-
-  async function loadVersions(chapter: string, keepId: string | null = null) {
-    if (!chapter) {
-      setList(null);
-      setSelectedId(null);
-      setDiff(null);
-      return;
-    }
-    const seq = ++seqRef.current;
-    try {
-      const result = await novelManuscriptRevisionList(projectId, chapter);
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setList(result);
-      setLoadError(null);
-      const exists = keepId && result.revisions.some((revision) => revision.id === keepId);
-      setSelectedId(exists ? keepId : (result.revisions[0]?.id ?? null));
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      // 同一章节刷新失败时保留已有快照列表；切到另一章节失败则清空，
-      // 避免把上一章的版本行显示在新章节标题下。错误本身可重试。
-      setLoadError(errorText(error));
-      setList((current) => (current && current.chapter.id === chapter ? current : null));
-    }
-  }
-
-  useEffect(() => {
-    setCompareId(null);
-    setDiff(null);
-    setSelectedId(null);
-    setFocusIndex(0);
-    setCreateOpen(false);
-    void loadVersions(chapterId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapterId]);
-
-  useEffect(() => {
-    if (!selectedId || !chapterId) {
-      setDiff(null);
-      // 没有可对比版本时不能把上一版 diff 的 busy 留在页面上。
-      setBusy(false);
-      return;
-    }
-    let cancelled = false;
-    const seq = ++diffSeqRef.current;
-    setBusy(true);
-    novelManuscriptRevisionDiff(projectId, chapterId, selectedId, compareId)
-      .then((revisionDiff) => {
-        if (cancelled || !mountedRef.current || seq !== diffSeqRef.current) return;
-        setDiff(revisionDiff);
-      })
-      .catch((error) => {
-        if (!cancelled && mountedRef.current && seq === diffSeqRef.current) {
-          setActionError(errorText(error));
-          setDiff(null);
-        }
-      })
-      .finally(() => {
-        if (!cancelled && mountedRef.current && seq === diffSeqRef.current) setBusy(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, chapterId, selectedId, compareId]);
-
-  // 切换选中版本：作废在途预览并收起全文面板，避免标签与内容指向不同版本。
-  useEffect(() => {
-    previewSeqRef.current += 1;
-    setPreviewOpen(false);
-    setPreviewError(null);
-    setPreviewLoading(false);
-  }, [selectedId]);
+  useEffect(() => { setFocusIndex(0); }, [chapterId]);
+  useEffect(() => { setCollapsedVolumes(new Set()); }, [projectId]);
+  useProjectOperationRefresh(projectId, REVISION_OPERATION_KINDS, () => { void data.reload(); },
+    busy || createOpen || Boolean(restoreTarget) || Boolean(deleteTarget) || !data.initialLoaded);
 
   const revisionOptions = useMemo(
     () =>
@@ -334,100 +166,6 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
     });
   }
 
-  async function createSnapshot() {
-    if (!chapterId) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const saved = await novelManuscriptRevisionCreate(projectId, chapterId, { source, note });
-      await loadVersions(chapterId, saved.id);
-      setNote("");
-      setCreateOpen(false);
-      onNotice("ok", `已创建第 ${saved.revisionNo} 版快照`);
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  async function restore() {
-    if (!restoreTarget) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const result = await novelManuscriptRevisionRestore(
-        projectId,
-        restoreTarget.id,
-        list?.chapter.contentSha256 ?? "",
-      );
-      setRestoreTarget(null);
-      await loadVersions(chapterId, restoreTarget.id);
-      onNotice(
-        "ok",
-        `已恢复第 ${result.restoredFromRevisionNo} 版；恢复前正文已保存为自动快照`,
-      );
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  async function deleteSnapshot() {
-    if (!deleteTarget) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await novelManuscriptRevisionDelete(projectId, deleteTarget.id);
-      const keepId = selectedId === deleteTarget.id ? null : selectedId;
-      setDeleteTarget(null);
-      await loadVersions(chapterId, keepId);
-      onNotice("ok", `已删除第 ${deleteTarget.revisionNo} 版快照`);
-    } catch (error) {
-      const message = errorText(error);
-      setActionError(message);
-      onNotice("error", message);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
-
-  /**
-   * 全文预览：首次读取后按版本缓存；再次展开不再请求。
-   * 只读展示快照正文，不进入编辑态，也不改变当前 diff 选择。
-   */
-  async function togglePreview() {
-    if (!selected) return;
-    if (previewOpen) {
-      setPreviewOpen(false);
-      return;
-    }
-    if (preview && preview.id === selected.id) {
-      setPreviewOpen(true);
-      return;
-    }
-    const targetId = selected.id;
-    const seq = ++previewSeqRef.current;
-    setPreviewLoading(true);
-    setPreviewError(null);
-    try {
-      const detail = await novelManuscriptRevisionGet(projectId, targetId);
-      if (!mountedRef.current || seq !== previewSeqRef.current) return;
-      setPreview({ id: detail.id, content: detail.content });
-      setPreviewOpen(true);
-    } catch (error) {
-      if (!mountedRef.current || seq !== previewSeqRef.current) return;
-      setPreviewError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === previewSeqRef.current) setPreviewLoading(false);
-    }
-  }
-
   function gotoIssueReview() {
     if (switchModule) void switchModule("review");
   }
@@ -443,6 +181,8 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
       </div>
     );
   }
+
+  if (!data.initialLoaded) return <WorkspaceState kind="loading" title="正在读取稿件历史" />;
 
   const summary = snapshot?.summary;
   const stats = diff?.stats ?? { equal: 0, added: 0, removed: 0, changed: 0 };
@@ -716,8 +456,9 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
                         onChange={(value) => setSource(value as RevisionSource)}
                       />
                     </Field>
-                    <Field label="快照备注" hint="可选，说明这一版定稿在哪">
+                    <Field label="快照备注" htmlFor="revision-snapshot-note" hint="可选，说明这一版定稿在哪">
                       <input
+                        id="revision-snapshot-note"
                         className="novel-input"
                         value={note}
                         maxLength={1000}
@@ -1025,7 +766,7 @@ export function RevisionPanel({ projectId, archived, onNotice, switchModule }: C
         confirmLabel="删除快照"
         detail={
           deleteTarget
-            ? `“${revisionLabel(deleteTarget)}”会从本章版本列表删除；正文、最新快照与审校问题不受影响。最新快照作为对照基线不可删除。`
+            ? `“${revisionLabel(deleteTarget)}”会从本章版本列表删除；正文、最新快照、审校问题与证据保留，绑定此快照的引用将解除。最新快照作为对照基线不可删除。`
             : undefined
         }
         onCancel={() => setDeleteTarget(null)}

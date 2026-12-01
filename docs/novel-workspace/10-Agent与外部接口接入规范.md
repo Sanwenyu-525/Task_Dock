@@ -81,12 +81,12 @@
 | `novel_continuity_ai_import` | 待接通 |
 | `novel_chapter_delete_impact` | 新增 `chapter delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_volume_delete_impact` | 新增 `volume delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
-| `novel_manuscript_revision_list` | 待接通 |
-| `novel_manuscript_revision_get` | 待接通 |
-| `novel_manuscript_revision_create` | 待接通 |
-| `novel_manuscript_revision_diff` | 待接通 |
-| `novel_manuscript_revision_restore` | 待接通 |
-| `novel_manuscript_revision_delete` | 待接通 |
+| `novel_manuscript_revision_list` | `revision list`；分页/一致快照与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_get` | `revision get`；项目隔离/完整性与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_create` | `revision create`；正文版本/原子响应与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_diff` | `revision diff`；历史/当前正文对比与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_restore` | `revision restore-impact/restore`；确认/版本/哈希/恢复前快照与真实 CLI 进程通过，原生待验 |
+| `novel_manuscript_revision_delete` | `revision delete-impact/delete`；保留最新及审校证据/真实 CLI 进程通过，原生待验 |
 | `novel_review_snapshot` | `review snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_review_round_save` | 待接通 |
 | `novel_review_round_delete` | 待接通 |
@@ -293,3 +293,19 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 新增故事线专项 7 项、扩大后的隔离小说完整回归 158 项、Agent Access 完整回归 434 项通过。后两组各默认忽略的真实 CLI 专项已在重建本轮 CLI 后显式执行 1 项通过，包括 100 条各 500 字备注的文件载荷、回读、旧请求冻结重放、过期版本/确认/指纹负例及删除后保留目标；专项还覆盖正文/关联并发只允许一个同版本提交，以及只读/撤权后不能写入或重放。
 
 前端九文件 57 项在工作树和独立快照均通过，覆盖外部 Operation、冲突与删除后的草稿保留、分别保存、项目代次和共享写会话。独立快照全量 TypeScript、工作树 MSVC `cargo check --lib`、34 个相关源码规模检查通过；工作树全量 TypeScript 被其他任务新增的 `NavIcons.test.tsx` 未使用变量阻断。共享 IPC 中对方概览改动保留，只冻结和提交本批补丁。完整根因、兼容范围及验证边界见 [开发记录](../development/novel-story-thread-cli.md)。Breaking Change: No；无数据库迁移或新依赖。后端使用 `overview-snapshot-126f6c12/manifest.json` 冻结，前端使用 `thread-ui-valid-base-58dd49b/manifest.json`；本地日志均在 `tmp/acceptance/novel-cli-completion/`，原生桌面联动未执行。
+
+### 正文历史（2026-12-02，CLI 已验证，原生联动待验）
+
+新增八项 CLI-only 操作 `novel.manuscript_revision.list/get/create/diff/restore_impact/restore/delete_impact/delete`，源码共 58 项小说操作。本批补齐六项既有业务能力，累计 **45/79，仍有 34 项待接通**。通用项目/事项/关联/设置联合验收、旧入口补充复验和原生联动仍须完成。
+
+- `novel revision list --project-id ID --chapter-id ID [--limit N] [--offset N]` 返回本章当前哈希/正文版本/历史版本与分页历史元数据，不返回历史正文；历史序号 `revisionNo` 与乐观锁 `revision` 不同。
+- `novel revision get --project-id ID --revision-id ID` 按需读取单份历史正文并校验完整性。`novel revision diff --project-id ID --chapter-id ID --from-revision-id ID [--to-revision-id ID]` 比较同章两个快照，省略后者则比较当前正文，沿用既有行级 diff 上限。
+- `novel revision create --project-id ID --payload JSON` 使用 `{chapterId,expectedRevision,source?,note?}`，版本取 `list.chapter.revision` 或 `chapter get.revision`。只对当前正文创建 manual/milestone 快照，重复内容拒绝；不接收外部正文、序号或创建主体，不推进正文版本。
+- 恢复先执行 `novel revision restore-impact --project-id ID --revision-id ID`，再 `novel revision restore --project-id ID --payload JSON`，载荷为 `{id,expectedRevision,expectedContentSha256,previewHash,confirm:true}`。这里 `expectedRevision` **取预览的 chapter.revision**，哈希取 chapter.contentSha256；不能误用 target.revision。恢复同事务创建恢复前快照、写回正文、推进正文/历史版本并缓存完整响应，Operation 主资源为章节。
+- 删除先执行 `novel revision delete-impact --project-id ID --revision-id ID`，再 `novel revision delete --project-id ID --payload JSON`，载荷为 `{id,expectedRevision,previewHash,confirm:true}`，版本取 **target.revision**。预览包含最新快照、当前章节、历史版本与审校关联影响；最新快照不可删，其他快照删除后保留正文、审校问题和证据，只解除快照引用。
+- 预览指纹覆盖完整审校证据与实际快照校验值，同时间戳修改也使确认失效；损坏快照不能读取、对比或恢复，但非最新损坏快照可通过删除预览清理。注册 Agent 的旧恢复/删除请求只重放原成功响应，后续写作不受影响；`matchesCurrent` 等动态字段需重新 get/list 判断，不能把历史缓存响应当作当前状态。本机未注册身份不承诺跨进程幂等。
+- 创建/删除仅推进历史与快照记录版本，恢复同时推进正文版本，避免手动快照使正文自动保存误报冲突。UI 在打开备注表单/确认框时捕获基线，后台回读不替换；项目/章节切换、归档、卸载和同轮重复提交均有守卫。既有 IPC 新增版本参数可省略，当前界面缺少版本时禁止写入。
+
+后端新增专项 9 项、隔离小说完整回归 167 项、Agent Access 完整回归 443 项通过；后两组各有 1 项真实进程专项默认忽略，重建本轮 CLI 后已显式执行该专项 1 项通过。覆盖正文 ABA/并发、三类写入的响应失败回滚、创建/恢复/删除冻结重放、最新快照保留与审校证据保留。历史清理核心不读取或改写当前正文，另有兼容回归。
+
+独立前端七文件 41 项及全量 TypeScript、工作树 MSVC `cargo check --lib`、32 个相关源码规模检查通过。工作树全量 TypeScript 被其他任务 `NavIcons.test.tsx` 未使用变量阻断；共享 IPC 仅提取本批补丁。稿件契约拆至 `manuscriptTypes.ts`，原 `revisionsReview.ts` 导出路径兼容，未压缩代码规避规模门禁。完整根因、证据与后续边界见 [开发记录](../development/novel-manuscript-cli.md)及 [ADR-NOVEL-010](ADR-NOVEL-010-正文快照、diff与修订审校模型.md)。Breaking Change: No；无新表、迁移或依赖，原生桌面联动未执行。

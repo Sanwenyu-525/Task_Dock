@@ -21,7 +21,7 @@ use tauri::State;
 
 use crate::agents::now_iso;
 use crate::commands::project_workspace::{
-    novel_chapter_get_impl, novel_chapter_save_content_in_conn,
+    novel_chapter_save_content_in_conn,
 };
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
@@ -162,7 +162,7 @@ const REVIEW_ISSUE_STATUSES: &[&str] = &[
 ];
 const REVIEW_ISSUE_SOURCES: &[&str] = &["human", "ai_suggestion", "rule"];
 
-const MAX_REVISIONS_PER_CHAPTER: i64 = 500;
+pub const MAX_REVISIONS_PER_CHAPTER: i64 = 500;
 const MAX_REVIEW_ROUNDS: i64 = 200;
 const MAX_REVIEW_ISSUES: i64 = 5000;
 const MAX_REVIEW_ISSUES_PER_ROUND: i64 = 1000;
@@ -183,6 +183,7 @@ const MAX_DIFF_BYTES: usize = 1_000_000;
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelManuscriptRevision {
+    pub revision: i64,
     pub id: String,
     pub project_id: String,
     pub chapter_id: String,
@@ -200,6 +201,8 @@ pub struct NovelManuscriptRevision {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelRevisionChapterInfo {
+    pub revision: i64,
+    pub history_revision: i64,
     pub id: String,
     pub title: String,
     pub word_count: i64,
@@ -279,6 +282,8 @@ pub struct NovelRevisionDiff {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelRevisionRestoreResult {
+    pub revision: i64,
+    pub history_revision: i64,
     pub pre_restore_revision_id: String,
     pub restored_from_revision_id: String,
     pub restored_from_revision_no: i64,
@@ -561,7 +566,7 @@ fn ensure_scene(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> 
     }
 }
 
-fn content_hash(content: &str) -> String {
+pub fn content_hash(content: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
     hasher
@@ -641,619 +646,14 @@ fn issue_status_allowed(from: &str, to: &str) -> bool {
 
 // ── 正文快照 ─────────────────────────────────────────────────────────
 
-fn read_chapter_state(
-    conn: &Connection,
-    chapter_id: &str,
-) -> AppResult<(String, String, String, i64, String)> {
-    conn.query_row(
-        "SELECT project_id, title, content, word_count, updated_at
-         FROM novel_chapters WHERE id = ?1",
-        params![chapter_id],
-        |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-            ))
-        },
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound("章节不存在或已被删除".into()))
-}
-
-fn revision_meta_from_row(
-    row: &Row<'_>,
-    current_hash: &str,
-) -> rusqlite::Result<NovelManuscriptRevision> {
-    let hash: String = row.get("content_sha256")?;
-    Ok(NovelManuscriptRevision {
-        id: row.get("id")?,
-        project_id: row.get("project_id")?,
-        chapter_id: row.get("chapter_id")?,
-        revision_no: row.get("revision_no")?,
-        word_count: row.get("word_count")?,
-        char_count: row.get("char_count")?,
-        content_sha256: hash.clone(),
-        source: row.get("source")?,
-        note: row.get("note")?,
-        created_by: row.get("created_by")?,
-        created_at: row.get("created_at")?,
-        matches_current: hash == current_hash,
-    })
-}
-
-fn read_revision_meta(
-    conn: &Connection,
-    project_id: &str,
-    revision_id: &str,
-    current_hash: &str,
-) -> AppResult<NovelManuscriptRevision> {
-    conn.query_row(
-        "SELECT id, project_id, chapter_id, revision_no, word_count, char_count,
-                content_sha256, source, note, created_by, created_at
-         FROM novel_manuscript_revisions
-         WHERE id = ?1 AND project_id = ?2",
-        params![revision_id, project_id],
-        |row| revision_meta_from_row(row, current_hash),
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound("正文快照不存在或已被删除".into()))
-}
-
-fn insert_revision_record(
-    conn: &Connection,
-    project_id: &str,
-    chapter_id: &str,
-    content: &str,
-    source: &str,
-    note: &str,
-    allow_empty: bool,
-) -> AppResult<NovelManuscriptRevision> {
-    let source = validate_enum(source, "快照来源", REVISION_SOURCES)?;
-    let note = validate_text(note, "快照备注", MAX_NOTE, true)?;
-    if !allow_empty {
-        validate_snapshot_content(content)?;
-    } else if content.len() > MAX_SNAPSHOT_BYTES || content.contains('\0') {
-        return Err(AppError::Validation("当前正文无法创建快照".into()));
-    }
-    let count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM novel_manuscript_revisions WHERE project_id = ?1 AND chapter_id = ?2",
-        params![project_id, chapter_id],
-        |row| row.get(0),
-    )?;
-    if count >= MAX_REVISIONS_PER_CHAPTER {
-        return Err(AppError::Validation(format!(
-            "每章最多保留 {MAX_REVISIONS_PER_CHAPTER} 个快照，请先整理历史版本"
-        )));
-    }
-    let next_no: i64 = conn.query_row(
-        "SELECT COALESCE(MAX(revision_no), 0) + 1
-         FROM novel_manuscript_revisions WHERE project_id = ?1 AND chapter_id = ?2",
-        params![project_id, chapter_id],
-        |row| row.get(0),
-    )?;
-    let id = uuid::Uuid::new_v4().to_string();
-    let now = now_iso();
-    let hash = content_hash(content);
-    let word_count = count_words(content);
-    let char_count = count_chars(content);
-    conn.execute(
-        "INSERT INTO novel_manuscript_revisions
-         (id, project_id, chapter_id, revision_no, content, word_count, char_count,
-          content_sha256, source, note, created_by, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'author', ?11)",
-        params![
-            id, project_id, chapter_id, next_no, content, word_count, char_count, hash, source,
-            note, now
-        ],
-    )?;
-    // 快照创建时与当前正文一致是常态（手动/里程碑快照）；恢复前的 pre_restore
-    // 在被恢复内容写回前也与当前正文一致。必须如实返回，不能固定为 false。
-    let matches_current = conn
-        .query_row(
-            "SELECT content FROM novel_chapters WHERE id = ?1 AND project_id = ?2",
-            params![chapter_id, project_id],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()?
-        .is_some_and(|current| content_hash(&current) == hash);
-    Ok(NovelManuscriptRevision {
-        id,
-        project_id: project_id.to_string(),
-        chapter_id: chapter_id.to_string(),
-        revision_no: next_no,
-        word_count,
-        char_count,
-        content_sha256: hash,
-        source,
-        note,
-        created_by: "author".into(),
-        created_at: now,
-        matches_current,
-    })
-}
-
-pub fn revision_list_impl(
-    db: &Db,
-    project_id: &str,
-    chapter_id: &str,
-) -> AppResult<NovelManuscriptRevisionList> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        ensure_chapter(conn, project_id, chapter_id)?;
-        let (owner, title, content, word_count, updated_at) = read_chapter_state(conn, chapter_id)?;
-        if owner != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        let current_hash = content_hash(&content);
-        let char_count = count_chars(&content);
-        let revisions = {
-            let mut stmt = conn.prepare(
-                "SELECT id, project_id, chapter_id, revision_no, word_count, char_count,
-                        content_sha256, source, note, created_by, created_at
-                 FROM novel_manuscript_revisions
-                 WHERE project_id = ?1 AND chapter_id = ?2
-                 ORDER BY revision_no DESC, created_at DESC",
-            )?;
-            let rows = stmt.query_map(params![project_id, chapter_id], |row| {
-                revision_meta_from_row(row, &current_hash)
-            })?;
-            let mut out = Vec::new();
-            for row in rows {
-                out.push(row?);
-            }
-            out
-        };
-        Ok(NovelManuscriptRevisionList {
-            chapter: NovelRevisionChapterInfo {
-                id: chapter_id.to_string(),
-                title,
-                word_count,
-                char_count,
-                content_sha256: current_hash,
-                updated_at,
-                revision_count: revisions.len() as i64,
-            },
-            revisions,
-        })
-    })
-}
-
-pub fn revision_get_impl(
-    db: &Db,
-    project_id: &str,
-    revision_id: &str,
-) -> AppResult<NovelManuscriptRevisionDetail> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        let (chapter_id, content, hash) = conn
-            .query_row(
-                "SELECT chapter_id, content, content_sha256
-                 FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
-                params![revision_id, project_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                },
-            )
-            .optional()?
-            .ok_or_else(|| AppError::NotFound("正文快照不存在或已被删除".into()))?;
-        if content_hash(&content) != hash {
-            return Err(AppError::Validation(
-                "正文快照校验失败，内容可能已损坏，请从备份恢复".into(),
-            ));
-        }
-        let current: String = conn.query_row(
-            "SELECT content FROM novel_chapters WHERE id = ?1",
-            params![chapter_id],
-            |row| row.get(0),
-        )?;
-        let current_hash = content_hash(&current);
-        let meta = read_revision_meta(conn, project_id, revision_id, &current_hash)?;
-        Ok(NovelManuscriptRevisionDetail {
-            revision: meta,
-            content,
-        })
-    })
-}
-
-pub fn revision_create_impl(
-    db: &Db,
-    project_id: &str,
-    chapter_id: &str,
-    draft: NovelManuscriptRevisionDraft,
-) -> AppResult<NovelManuscriptRevision> {
-    let source = validate_enum(&draft.source, "快照来源", &["manual", "milestone"])?;
-    let note = validate_text(&draft.note, "快照备注", MAX_NOTE, true)?;
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        ensure_chapter(conn, project_id, chapter_id)?;
-        let (owner, _title, content, _word_count, _updated) = read_chapter_state(conn, chapter_id)?;
-        if owner != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        validate_snapshot_content(&content)?;
-        let latest: Option<String> = conn
-            .query_row(
-                "SELECT content_sha256 FROM novel_manuscript_revisions
-                 WHERE project_id = ?1 AND chapter_id = ?2
-                 ORDER BY revision_no DESC LIMIT 1",
-                params![project_id, chapter_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let current_hash = content_hash(&content);
-        if latest.as_deref() == Some(current_hash.as_str()) {
-            return Err(AppError::Validation(
-                "当前正文与最近快照内容一致，无需重复创建".into(),
-            ));
-        }
-        insert_revision_record(
-            conn, project_id, chapter_id, &content, &source, &note, false,
-        )
-    })
-}
-
-fn load_revision_endpoint(
-    conn: &Connection,
-    project_id: &str,
-    chapter_id: &str,
-    revision_id: Option<&str>,
-    current_chapter: &(String, String, String, i64, String),
-) -> AppResult<(NovelRevisionDiffEndpoint, String)> {
-    match revision_id {
-        Some(id) => {
-            let (rev_chapter, content, hash, source, revision_no) = conn
-                .query_row(
-                    "SELECT chapter_id, content, content_sha256, source, revision_no
-                     FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
-                    params![id, project_id],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, String>(2)?,
-                            row.get::<_, String>(3)?,
-                            row.get::<_, i64>(4)?,
-                        ))
-                    },
-                )
-                .optional()?
-                .ok_or_else(|| AppError::NotFound("正文快照不存在或已被删除".into()))?;
-            if rev_chapter != chapter_id {
-                return Err(AppError::Validation("两个版本不属于同一章节".into()));
-            }
-            if content_hash(&content) != hash {
-                return Err(AppError::Validation(
-                    "正文快照校验失败，内容可能已损坏，请从备份恢复".into(),
-                ));
-            }
-            Ok((
-                NovelRevisionDiffEndpoint {
-                    revision_id: Some(id.to_string()),
-                    revision_no: Some(revision_no),
-                    label: format!("第 {revision_no} 版（{source}）"),
-                    word_count: count_words(&content),
-                    char_count: count_chars(&content),
-                    content_sha256: hash,
-                },
-                content,
-            ))
-        }
-        None => {
-            let content = current_chapter.2.clone();
-            Ok((
-                NovelRevisionDiffEndpoint {
-                    revision_id: None,
-                    revision_no: None,
-                    label: "当前正文".into(),
-                    word_count: count_words(&content),
-                    char_count: count_chars(&content),
-                    content_sha256: content_hash(&content),
-                },
-                content,
-            ))
-        }
-    }
-}
-
-fn push_diff_row(
-    rows: &mut Vec<NovelRevisionDiffLine>,
-    kind: &str,
-    old_line: Option<i64>,
-    new_line: Option<i64>,
-    old_text: &str,
-    new_text: &str,
-) {
-    rows.push(NovelRevisionDiffLine {
-        kind: kind.into(),
-        old_line,
-        new_line,
-        old_text: old_text.into(),
-        new_text: new_text.into(),
-    });
-}
-
-fn line_diff(old: &str, new: &str) -> AppResult<Vec<NovelRevisionDiffLine>> {
-    if old.len() > MAX_DIFF_BYTES || new.len() > MAX_DIFF_BYTES {
-        return Err(AppError::Validation(
-            "正文超过 1 MB，暂不支持逐行对比".into(),
-        ));
-    }
-    let old_lines: Vec<&str> = old.split('\n').collect();
-    let new_lines: Vec<&str> = new.split('\n').collect();
-    if old_lines.len() > MAX_DIFF_LINES || new_lines.len() > MAX_DIFF_LINES {
-        return Err(AppError::Validation(format!(
-            "正文超过 {MAX_DIFF_LINES} 行，暂不支持逐行对比"
-        )));
-    }
-    let n = old_lines.len();
-    let m = new_lines.len();
-    let width = m + 1;
-    let mut dp = vec![0u16; (n + 1) * width];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
-            let idx = i * width + j;
-            dp[idx] = if old_lines[i] == new_lines[j] {
-                dp[(i + 1) * width + j + 1] + 1
-            } else {
-                dp[(i + 1) * width + j].max(dp[i * width + j + 1])
-            };
-        }
-    }
-    #[derive(Clone)]
-    enum DiffOp {
-        Equal(usize, usize),
-        Removed(usize),
-        Added(usize),
-    }
-    let mut ops = Vec::new();
-    let (mut i, mut j) = (0, 0);
-    while i < n && j < m {
-        if old_lines[i] == new_lines[j] {
-            ops.push(DiffOp::Equal(i, j));
-            i += 1;
-            j += 1;
-        } else if dp[(i + 1) * width + j] >= dp[i * width + j + 1] {
-            ops.push(DiffOp::Removed(i));
-            i += 1;
-        } else {
-            ops.push(DiffOp::Added(j));
-            j += 1;
-        }
-    }
-    while i < n {
-        ops.push(DiffOp::Removed(i));
-        i += 1;
-    }
-    while j < m {
-        ops.push(DiffOp::Added(j));
-        j += 1;
-    }
-
-    let mut rows = Vec::new();
-    let mut cursor = 0usize;
-    while cursor < ops.len() {
-        match ops[cursor] {
-            DiffOp::Equal(i, j) => {
-                push_diff_row(
-                    &mut rows,
-                    "equal",
-                    Some(i as i64 + 1),
-                    Some(j as i64 + 1),
-                    old_lines[i],
-                    new_lines[j],
-                );
-                cursor += 1;
-            }
-            _ => {
-                let mut removed = Vec::new();
-                let mut added = Vec::new();
-                while cursor < ops.len() && !matches!(ops[cursor], DiffOp::Equal(_, _)) {
-                    match ops[cursor] {
-                        DiffOp::Removed(i) => removed.push(i),
-                        DiffOp::Added(j) => added.push(j),
-                        DiffOp::Equal(_, _) => unreachable!(),
-                    }
-                    cursor += 1;
-                }
-                let paired = removed.len().min(added.len());
-                for k in 0..paired {
-                    let old_i = removed[k];
-                    let new_j = added[k];
-                    push_diff_row(
-                        &mut rows,
-                        "changed",
-                        Some(old_i as i64 + 1),
-                        Some(new_j as i64 + 1),
-                        old_lines[old_i],
-                        new_lines[new_j],
-                    );
-                }
-                for old_i in removed.iter().skip(paired) {
-                    push_diff_row(
-                        &mut rows,
-                        "removed",
-                        Some(*old_i as i64 + 1),
-                        None,
-                        old_lines[*old_i],
-                        "",
-                    );
-                }
-                for new_j in added.iter().skip(paired) {
-                    push_diff_row(
-                        &mut rows,
-                        "added",
-                        None,
-                        Some(*new_j as i64 + 1),
-                        "",
-                        new_lines[*new_j],
-                    );
-                }
-            }
-        }
-    }
-    Ok(rows)
-}
-
-pub fn revision_diff_impl(
-    db: &Db,
-    project_id: &str,
-    chapter_id: &str,
-    from_revision_id: &str,
-    to_revision_id: Option<&str>,
-) -> AppResult<NovelRevisionDiff> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        ensure_chapter(conn, project_id, chapter_id)?;
-        let current_state = read_chapter_state(conn, chapter_id)?;
-        if current_state.0 != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        let (from, from_content) = load_revision_endpoint(
-            conn,
-            project_id,
-            chapter_id,
-            Some(from_revision_id),
-            &current_state,
-        )?;
-        let (to, to_content) =
-            load_revision_endpoint(conn, project_id, chapter_id, to_revision_id, &current_state)?;
-        let lines = line_diff(&from_content, &to_content)?;
-        let mut stats = NovelRevisionDiffStats::default();
-        for line in &lines {
-            match line.kind.as_str() {
-                "equal" => stats.equal += 1,
-                "added" => stats.added += 1,
-                "removed" => stats.removed += 1,
-                "changed" => stats.changed += 1,
-                _ => {}
-            }
-        }
-        Ok(NovelRevisionDiff {
-            from,
-            to,
-            stats,
-            lines,
-        })
-    })
-}
-
-pub fn revision_restore_impl(
-    db: &Db,
-    project_id: &str,
-    revision_id: &str,
-    expected_content_sha256: &str,
-) -> AppResult<NovelRevisionRestoreResult> {
-    let expected = expected_content_sha256.trim().to_lowercase();
-    if expected.is_empty() {
-        return Err(AppError::Validation(
-            "缺少当前正文校验值，请刷新版本列表后重试".into(),
-        ));
-    }
-    let (chapter_id, restored_no, pre_restore_id) = db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let (chapter_id, content, hash, revision_no) = conn
-            .query_row(
-                "SELECT chapter_id, content, content_sha256, revision_no
-                 FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
-                params![revision_id, project_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                    ))
-                },
-            )
-            .optional()?
-            .ok_or_else(|| AppError::NotFound("正文快照不存在或已被删除".into()))?;
-        if content_hash(&content) != hash {
-            return Err(AppError::Validation(
-                "正文快照校验失败，内容可能已损坏，请从备份恢复".into(),
-            ));
-        }
-        let (owner, _title, current, _current_words, _updated) =
-            read_chapter_state(conn, &chapter_id)?;
-        if owner != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        if content_hash(&current) != expected {
-            return Err(AppError::Conflict(
-                "正文已被其他保存更新，请刷新版本列表后再恢复".into(),
-            ));
-        }
-        if content == current {
-            return Err(AppError::Validation(
-                "当前正文已与该快照一致，无需恢复".into(),
-            ));
-        }
-        let note = format!("恢复前自动快照（恢复自第 {revision_no} 版）");
-        let pre = insert_revision_record(
-            conn,
-            project_id,
-            &chapter_id,
-            &current,
-            "pre_restore",
-            &note,
-            true,
-        )?;
-        novel_chapter_save_content_in_conn(conn, &chapter_id, content.clone())?;
-        Ok::<_, AppError>((chapter_id, revision_no, pre.id))
-    })?;
-    let chapter = novel_chapter_get_impl(db, &chapter_id)?;
-    Ok(NovelRevisionRestoreResult {
-        pre_restore_revision_id: pre_restore_id,
-        restored_from_revision_id: revision_id.to_string(),
-        restored_from_revision_no: restored_no,
-        chapter: chapter.summary,
-    })
-}
-
-/// 删除手工整理历史版本：只为释放「每章最多 500 个快照」的空间。
-///
-/// - 只能删除非当前最新的快照（最高 `revision_no` 必须保留，作为「最近正文」基线）；
-/// - 归属与项目双重校验；删除后引用该快照的审校问题 `revision_id` 由外键置空，
-///   问题本身与证据保留；
-/// - 快照表本身仍禁止 UPDATE（触发器不变），删除是唯一清理方式。
-pub fn revision_delete_impl(db: &Db, project_id: &str, revision_id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let row: Option<(String, i64)> = conn
-            .query_row(
-                "SELECT chapter_id, revision_no FROM novel_manuscript_revisions
-                 WHERE id = ?1 AND project_id = ?2",
-                params![revision_id, project_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        let Some((chapter_id, revision_no)) = row else {
-            return Err(AppError::NotFound("正文快照不存在或已被删除".into()));
-        };
-        let latest: i64 = conn.query_row(
-            "SELECT COALESCE(MAX(revision_no), 0)
-             FROM novel_manuscript_revisions WHERE project_id = ?1 AND chapter_id = ?2",
-            params![project_id, chapter_id],
-            |row| row.get(0),
-        )?;
-        if revision_no >= latest {
-            return Err(AppError::Validation(
-                "不能删除当前最新的正文快照：它是对照当前正文的基线，请保留".into(),
-            ));
-        }
-        conn.execute(
-            "DELETE FROM novel_manuscript_revisions WHERE id = ?1 AND project_id = ?2",
-            params![revision_id, project_id],
-        )?;
-        Ok(())
-    })
-}
+mod manuscript_reads;
+pub use manuscript_reads::*;
+mod manuscript_records;
+pub use manuscript_records::*;
+mod manuscript_diff;
+pub use manuscript_diff::*;
+mod manuscript_writes;
+pub use manuscript_writes::*;
 
 // ── 审校轮次与问题 ───────────────────────────────────────────────────
 
@@ -1977,8 +1377,9 @@ pub fn novel_manuscript_revision_create(
     project_id: String,
     chapter_id: String,
     draft: NovelManuscriptRevisionDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelManuscriptRevision> {
-    revision_create_impl(&db, &project_id, &chapter_id, draft)
+    revision_create_checked_impl(&db, &project_id, &chapter_id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -2004,8 +1405,9 @@ pub fn novel_manuscript_revision_restore(
     project_id: String,
     revision_id: String,
     expected_content_sha256: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelRevisionRestoreResult> {
-    revision_restore_impl(&db, &project_id, &revision_id, &expected_content_sha256)
+    revision_restore_checked_impl(&db, &project_id, &revision_id, &expected_content_sha256, expected_revision)
 }
 
 #[tauri::command]
@@ -2013,8 +1415,10 @@ pub fn novel_manuscript_revision_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     revision_id: String,
+    expected_revision: Option<i64>,
+    expected_history_revision: Option<i64>,
 ) -> AppResult<NovelRevisionReviewOk> {
-    revision_delete_impl(&db, &project_id, &revision_id)?;
+    revision_delete_checked_impl(&db, &project_id, &revision_id, expected_revision, expected_history_revision)?;
     Ok(NovelRevisionReviewOk { ok: true })
 }
 
@@ -2068,6 +1472,7 @@ pub fn novel_review_issue_delete(
 
 #[cfg(test)]
 mod tests {
+    use crate::commands::project_workspace::novel_chapter_get_impl;
     use super::*;
     use crate::commands::project_workspace::{
         novel_chapter_save_content_impl, novel_chapter_save_impl, novel_volume_save_impl,

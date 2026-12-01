@@ -34,6 +34,10 @@ mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
 mod operations;
+mod manuscripts;
+pub use manuscripts::{list_manuscripts,get_manuscript,diff_manuscript,create_manuscript,CreateManuscriptInput};
+mod manuscript_actions;
+pub use manuscript_actions::{preview_manuscript_action,restore_manuscript,delete_manuscript,ManuscriptAction,RestoreManuscriptInput};
 mod threads;
 pub use threads::{get_thread, save_thread, set_thread_links, SaveThreadInput, SetThreadLinksInput};
 mod thread_deletion;

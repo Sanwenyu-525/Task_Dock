@@ -63,6 +63,16 @@ Phase 4 需要在不改变“Chapter 是唯一正文事实来源”的前提下�
 - 目标版本与当前正文相同则拒绝；恢复后旧快照全部保留，不物理删除目标版本。
 - 恢复成功返回 `preRestoreRevisionId`、目标版本与章节当前字数；界面选中被恢复版本。
 
+### D3.1 CLI 与共享版本增量（2026-12-02）
+
+UI 与 CLI 共用连接内快照核心；读取列表、详情和 diff 使用同一数据库快照，恢复返回的章节摘要也必须在恢复事务内读取。CLI 的业务、资源版本、Operation 与完整成功响应同事务提交，重复 requestId 只恢复原响应，不能再次恢复正文或解除引用。
+
+正文版本与历史列表版本分开：复用 `agent_resource_revisions` 的 `novel.chapter` 和 `novel.manuscript_history`，后者以章节 ID 标识。创建/删除历史只推进历史版本与相应 `novel.manuscript_revision` 记录版本，避免一次手动快照让正文自动保存误报冲突；恢复同时推进正文版本和历史版本。`revisionNo` 仍是历史序号，不替代乐观锁版本。
+
+CLI 创建快照要求当前正文 `expectedRevision`。恢复先预览，再明确确认，使用预览中的章节版本、正文哈希和指纹；删除使用快照记录版本与预览指纹。预览指纹包含相关审校问题完整证据，历史/证据变化必须重新确认。UI 新增版本参数均可选以保留旧调用，但当前界面绑定打开表单或确认框时的版本，后续读取不能替换旧确认基线。
+
+恢复的 Operation 主资源为 `novel.chapter`，使正文编辑器收到外部变更；创建/删除的主资源为 `novel.manuscript_revision`。恢复前快照记录实际服务端主体，既有 UI 保留 author 语义。无新表或迁移，完整 CLI 状态与验收边界见 [接入规范](10-Agent与外部接口接入规范.md)。
+
 ### D4 行级 LCS diff，限制输入规模并重算完整性
 
 - 以 `split('\n')` 为行单位做 LCS；连续删除与新增配对为 `changed`，其余为 `added / removed / equal`。

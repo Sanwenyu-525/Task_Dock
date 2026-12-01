@@ -84,6 +84,7 @@ function revision(overrides: Record<string, unknown> = {}) {
     projectId: "p1",
     chapterId: "ch1",
     revisionNo: 2,
+    revision: 1,
     wordCount: 92,
     charCount: 92,
     contentSha256: "abc",
@@ -144,6 +145,8 @@ beforeEach(() => {
   });
   api.novelManuscriptRevisionList.mockResolvedValue({
     chapter: {
+      revision: 7,
+      historyRevision: 3,
       id: "ch1",
       title: "B 第一章",
       wordCount: 92,
@@ -235,6 +238,8 @@ describe("RevisionPanel 快照列表与全文预览", () => {
   function listData() {
     return {
       chapter: {
+        revision: 7,
+        historyRevision: 3,
         id: "ch1",
         title: "B 第一章",
         wordCount: 92,
@@ -270,7 +275,7 @@ describe("RevisionPanel 快照列表与全文预览", () => {
     fireEvent.click(screen.getByRole("button", { name: "删除快照" }));
 
     await waitFor(() =>
-      expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1", "rev-1"),
+      expect(api.novelManuscriptRevisionDelete).toHaveBeenCalledWith("p1", "rev-1", 1, 3),
     );
   });
 

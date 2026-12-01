@@ -25,6 +25,10 @@ mod thread_tests;
 mod thread_delete_tests;
 #[path = "cli_novel_thread_policy_tests.rs"]
 mod thread_policy_tests;
+#[path = "cli_novel_manuscript_tests.rs"]
+mod manuscript_tests;
+#[path = "cli_novel_manuscript_action_tests.rs"]
+mod manuscript_action_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

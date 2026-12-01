@@ -4,6 +4,8 @@ use super::*;
 mod arcs_cli;
 #[path = "domain_cli_novel_threads.rs"]
 mod threads_cli;
+#[path = "domain_cli_novel_manuscripts.rs"]
+mod manuscripts_cli;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_novel(
@@ -18,6 +20,9 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "revision" {
+        return manuscripts_cli::execute(db, principal, &project, &action, args, request_id, limit, offset, guard);
+    }
     if sub == "thread" && action != "snapshot" {
         return threads_cli::execute(db, principal, &project, &action, args, request_id, guard);
     }

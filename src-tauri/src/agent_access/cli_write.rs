@@ -55,6 +55,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
+        ("novel", "revision", Some("create")) => ("novel.manuscript_revision.create", "novel.manuscript_revision"),
+        ("novel", "revision", Some("restore")) => ("novel.manuscript_revision.restore", "novel.chapter"),
+        ("novel", "revision", Some("delete")) => ("novel.manuscript_revision.delete", "novel.manuscript_revision"),
         ("novel", "thread", Some("save")) => ("novel.story_thread.save", "novel.story_thread"),
         ("novel", "thread", Some("links-set")) => ("novel.story_thread.links_set", "novel.story_thread"),
         ("novel", "thread", Some("delete")) => ("novel.story_thread.delete", "novel.story_thread"),
@@ -89,7 +92,10 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     };
     // 失败也要能落到具体资源上：领域写入的 ID 来自显式 flag，
     // 其他非创建类命令的位置参数才是目标 ID（不能把动作名当资源 ID）。
-    let target = if action == "novel.project_goal.save" {
+    let target = if action == "novel.manuscript_revision.restore" || action == "novel.manuscript_revision.create" {
+        // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
+        String::new()
+    } else if action == "novel.project_goal.save" {
         flag_value(args, "--project-id").unwrap_or_default()
     } else if action == "novel.chapter.content.update" {
         flag_value(args, "--chapter-id").unwrap_or_default()
@@ -103,6 +109,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.manuscript_revision.delete"
             | "novel.story_thread.save"
             | "novel.story_thread.links_set"
             | "novel.story_thread.delete"
