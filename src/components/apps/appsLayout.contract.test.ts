@@ -54,3 +54,13 @@ describe("APPS-LAYOUT-02：结果标题与计数同行，网格上移补位", ()
     expect(count).toMatch(/font-size:\s*var\(--font-size-micro\)/);
   });
 });
+
+describe("APPS-LAYOUT-03：左栏分组标题加大加粗", () => {
+  const railLabel = declarationBlock(appsCss, ".apps-rail-label");
+
+  it("视图/分类标题使用 caption 字号并加粗，不再是脚注级 10px/650", () => {
+    expect(railLabel).toMatch(/font-size:\s*var\(--font-size-caption\)/);
+    expect(railLabel).toMatch(/font-weight:\s*700/);
+    expect(railLabel).not.toMatch(/font-size:\s*var\(--font-size-10\)/);
+  });
+});

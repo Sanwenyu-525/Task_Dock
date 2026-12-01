@@ -65,6 +65,17 @@ const FILTERS: ReadonlyArray<{ id: AppFilter; labelKey: MessageKey }> = [
   { id: "running", labelKey: "apps.filter.running" },
 ];
 
+/** 后端保存的原始分类 key → 本地化文案 key；未知分类原样显示，不吞数据。 */
+const APP_CATEGORY_LABEL_KEYS: Record<string, MessageKey> = {
+  browser: "apps.category.browser",
+  im: "apps.category.im",
+  music: "apps.category.music",
+  dev: "apps.category.dev",
+  file: "apps.category.file",
+  uwp: "apps.category.uwp",
+  other: "apps.category.other",
+};
+
 /**
  * 只有名称真的被省略号截断时才给卡片挂 `data-tip`（值为应用名），
  * 未截断完全不挂：避免全局 tooltip 把 exe 路径浮层压在相邻卡片文字上。
@@ -81,6 +92,16 @@ function clearNameTip(el: HTMLButtonElement) {
 
 export default function AppsPanel() {
   const { t: tr } = useLocale();
+  /**
+   * 分类是后端保存的稳定英文 key（dev/browser/...），只用于筛选与排序；
+   * 展示必须经本地化映射，否则中文界面会直接露出原始英文 key。
+   */
+  const categoryLabel = (category: string | null | undefined) => {
+    const value = category?.trim();
+    if (!value) return "";
+    const key = APP_CATEGORY_LABEL_KEYS[value];
+    return key ? tr(key) : value;
+  };
   const showToast = useUiStore((s) => s.showToast);
   const requestAppConfig = useUiStore((s) => s.requestAppConfig);
   const setTab = useUiStore((s) => s.setTab);
@@ -1056,8 +1077,8 @@ export default function AppsPanel() {
                 <RefreshCw size={13} aria-hidden="true" />
               </button>
             </div>
-            <section className="apps-rail-section" aria-label="视图">
-              <p className="apps-rail-label">视图</p>
+            <section className="apps-rail-section" aria-label={tr("apps.rail.view")}>
+              <p className="apps-rail-label">{tr("apps.rail.view")}</p>
               <div className="apps-rail-nav">
                 {FILTERS.map((item) => (
                   <button
@@ -1075,9 +1096,9 @@ export default function AppsPanel() {
               </div>
             </section>
             {appCategories.length > 0 && (
-              <section className="apps-rail-section" aria-label="应用分类">
+              <section className="apps-rail-section" aria-label={tr("apps.rail.categories")}>
                 <p className="apps-rail-label">
-                  分类 <em>{appCategories.length}</em>
+                  {tr("apps.rail.categories")} <em>{appCategories.length}</em>
                 </p>
                 <div className="apps-rail-nav">
                   <button
@@ -1086,7 +1107,7 @@ export default function AppsPanel() {
                     aria-pressed={sceneCategory === null}
                     onClick={() => setSceneCategory(null)}
                   >
-                    <span>全部分类</span>
+                    <span>{tr("apps.category.all")}</span>
                     <em aria-hidden="true">{apps.length}</em>
                   </button>
                   {appCategories.map((entry) => (
@@ -1095,14 +1116,14 @@ export default function AppsPanel() {
                       type="button"
                       className={`apps-rail-item${sceneCategory === entry.category ? " is-active" : ""}`}
                       aria-pressed={sceneCategory === entry.category}
-                      aria-label={`分类：${entry.category}`}
+                      aria-label={tr("apps.category.filterAria", { category: categoryLabel(entry.category) })}
                       onClick={() =>
                         setSceneCategory((current) =>
                           current === entry.category ? null : entry.category,
                         )
                       }
                     >
-                      <span>{entry.category}</span>
+                      <span>{categoryLabel(entry.category)}</span>
                       <em aria-hidden="true">{entry.count}</em>
                     </button>
                   ))}
@@ -1126,11 +1147,11 @@ export default function AppsPanel() {
               <h3>
                 {query.trim()
                   ? `搜索「${query.trim()}」`
-                  : (sceneCategory ?? tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all"))}
+                  : (sceneCategory ? categoryLabel(sceneCategory) : tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all"))}
               </h3>
               <span>
                 {visibleApps.length} 个应用
-                {sceneCategory ? ` · 分类 ${sceneCategory}` : ""}
+                {sceneCategory ? tr("apps.result.categorySuffix", { category: categoryLabel(sceneCategory) }) : ""}
                 {filter !== "all"
                   ? ` · ${tr(FILTERS.find((item) => item.id === filter)?.labelKey ?? "apps.filter.all")}`
                   : ""}
@@ -1227,7 +1248,7 @@ export default function AppsPanel() {
                     : query.trim()
                       ? tr("apps.emptyQuery", { query: query.trim() })
                       : sceneCategory
-                        ? `分类「${sceneCategory}」下没有符合当前视图的应用。`
+                        ? tr("apps.emptyCategory", { category: categoryLabel(sceneCategory) })
                         : "调整左侧视图或分类后再试。"
             }
             action={
@@ -1297,7 +1318,7 @@ export default function AppsPanel() {
             />
             <div className="apps-rail-title">
               <strong>{selectedApp.display_name}</strong>
-              <span>{selectedApp.category || "未分类"}</span>
+              <span>{selectedApp.category ? categoryLabel(selectedApp.category) : tr("apps.category.uncategorized")}</span>
             </div>
           </div>
           <WorkbenchDetailFacts

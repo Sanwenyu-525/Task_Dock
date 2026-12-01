@@ -123,8 +123,10 @@
   gap: var(--space-2);
   margin: 0;
   padding: 0 7px;
-  font-size: var(--font-size-10);
-  font-weight: 650;
+  /* 2026-12-01：视图/分类是两级导航的分组标题，原 10px/650 太像脚注；
+     提到 caption 字号并加粗，保证在左栏里一眼可辨。 */
+  font-size: var(--font-size-caption);
+  font-weight: 700;
   letter-spacing: 0.07em;
   color: var(--color-text-muted);
   text-transform: uppercase;

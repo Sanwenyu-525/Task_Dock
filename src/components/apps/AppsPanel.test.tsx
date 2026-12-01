@@ -190,7 +190,10 @@ describe("AppsPanel 应用中心", () => {
     ]);
     render(<AppsPanel />);
 
-    fireEvent.click(screen.getByRole("button", { name: "分类：dev" }));
+    fireEvent.click(screen.getByRole("button", { name: "分类：开发" }));
+    // 后端保存的原始 key 仍用于筛选，但界面不能直接露出英文 key。
+    expect(screen.getByRole("button", { name: "分类：开发" }).textContent).toContain("开发");
+    expect(screen.queryByRole("button", { name: "分类：dev" })).toBeNull();
     expect(screen.getByText("Obsidian")).toBeTruthy();
     expect(screen.getByText("VS Code")).toBeTruthy();
     expect(screen.queryByText("Chrome")).toBeNull();
