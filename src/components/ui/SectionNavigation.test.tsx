@@ -23,12 +23,16 @@ function renderNav(overrides?: {
   onSelect?: (id: string) => void;
   items?: SectionNavItem[];
   orientation?: "horizontal" | "vertical";
+  activeRole?: "page" | "group";
+  id?: string;
 }) {
   const onSelect = overrides?.onSelect ?? vi.fn();
   const view = render(
     <SectionNavigation
+      id={overrides?.id}
       items={overrides?.items ?? ITEMS}
       activeId={overrides?.activeId ?? "overview"}
+      activeRole={overrides?.activeRole}
       onSelect={onSelect}
       aria-label="工作空间模块"
       orientation={overrides?.orientation}
@@ -99,6 +103,28 @@ describe("SectionNavigation", () => {
     for (const button of buttons) {
       expect(button.getAttribute("tabindex")).toBeNull();
     }
+  });
+
+  it("activeRole=group：分组只表达包含，不声明 aria-current；expanded 透传", () => {
+    renderNav({
+      activeRole: "group",
+      activeId: "writing",
+      items: [
+        { id: "overview", label: "概览" },
+        { id: "writing", label: "写作工作台", expanded: true },
+        { id: "review", label: "修订与审校", expanded: false },
+      ],
+    });
+    const writing = screen.getByRole("button", { name: "写作工作台" });
+    expect(writing.getAttribute("aria-current")).toBeNull();
+    expect(writing.getAttribute("data-active-group")).toBe("true");
+    expect(writing.className).toContain("is-group-active");
+    expect(writing.className).not.toContain("is-active");
+    expect(writing.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "修订与审校" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "概览" }).getAttribute("aria-expanded")).toBeNull();
   });
 });
 

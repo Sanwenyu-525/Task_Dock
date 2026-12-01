@@ -745,6 +745,14 @@ html[data-window-maximized="true"] .wb-root .resize-grips {
   padding: var(--space-4) var(--space-5);
 }
 
+/* 沉浸态工作空间（ADR-0013 / 2026-11-29 布局修复）：
+   本层不再承担整页滚动——否则 `.wb-project` 被内容撑高、专属侧栏跟着滚走。
+   高度交还给 `.wb-project-immersive`（固定行高的 Grid，侧栏与主列各自内部滚动）。
+   Global 模式不加这个属性，`.tab-content` 仍是页面滚动容器，结构不变。 */
+.wb-root[data-workspace-immersive="true"] .tab-content-workspace {
+  overflow: hidden;
+}
+
 /* 文件工作区是满幅工具页：页面画布直接铺到内容区边缘，不再由 `.tab-content`
    的 10px 内边距把「标题栏 + 文件浏览器」再包成一张外层卡片。
    滚动与内容高度由页面自身的 `.fw-root` / `.fw-workarea` 承担。 */

@@ -18,7 +18,19 @@ export interface SectionNavItem<T extends string = string> {
   id: T;
   label: string;
   icon?: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+  /**
+   * 主题化提示文案（走全局 `TooltipLayer`）。
+   *
+   * 只在「名称视觉隐藏」时传（如工作空间图标轨）：展开态名称已完整显示，
+   * 再弹同文案提示只是噪声；无障碍名称始终来自可访问文字，不依赖它。
+   */
+  tip?: string;
   disabled?: boolean;
+  /**
+   * 分组容器是否展开（仅分组导航传）。传 `undefined` 表示该节点不是分组，
+   * 不输出 `aria-expanded`，避免给普通模块页制造可折叠语义。
+   */
+  expanded?: boolean;
 }
 
 export interface SectionNavigationProps<T extends string = string> {
@@ -26,6 +38,13 @@ export interface SectionNavigationProps<T extends string = string> {
   activeId: T;
   onSelect: (id: T) => void;
   "aria-label": string;
+  /**
+   * 激活项的表达方式：
+   * - `page`（默认）：当前页面，`aria-current="page"` + 主选中面；
+   * - `group`：当前分组只是「包含当前页面」的容器，不声明 current、
+   *   不使用叶子选中底，交给二级导航表达唯一选中页。
+   */
+  activeRole?: "page" | "group";
   size?: "md" | "sm";
   /**
    * 轨道方向，默认 `horizontal`；所有既有调用方不传即保持原横向行为。
@@ -33,6 +52,8 @@ export interface SectionNavigationProps<T extends string = string> {
    */
   orientation?: SectionNavOrientation;
   className?: string;
+  /** 供分组按钮 `aria-controls` 指向二级导航。 */
+  id?: string;
 }
 
 export default function SectionNavigation<T extends string = string>({
@@ -41,18 +62,22 @@ export default function SectionNavigation<T extends string = string>({
   onSelect,
   size = "md",
   orientation = "horizontal",
+  activeRole = "page",
   className,
+  id,
   "aria-label": ariaLabel,
 }: SectionNavigationProps<T>) {
   const navRef = useRef<HTMLElement>(null);
 
-  // 溢出时保证当前模块可见：横向看 inline 轴，纵向看 block 轴；
+  // 溢出时保证当前模块（或当前分组）可见：横向看 inline 轴，纵向看 block 轴；
   // 两个方向都传 `nearest`，不会把整页滚到顶。
   useEffect(() => {
     navRef.current
-      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.querySelector<HTMLElement>(
+        '.section-nav-item.is-active, .section-nav-item.is-group-active',
+      )
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId, orientation]);
+  }, [activeId, orientation, activeRole]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
@@ -77,6 +102,7 @@ export default function SectionNavigation<T extends string = string>({
   return (
     <nav
       ref={navRef}
+      id={id}
       aria-label={ariaLabel}
       data-size={size}
       data-orientation={orientation}
@@ -86,14 +112,21 @@ export default function SectionNavigation<T extends string = string>({
       {items.map((item) => {
         const Icon = item.icon;
         const active = item.id === activeId;
+        const pageActive = active && activeRole === "page";
+        const groupActive = active && activeRole === "group";
         return (
           <button
             key={item.id}
             type="button"
             data-nav-item="true"
-            aria-current={active ? "page" : undefined}
+            aria-current={pageActive ? "page" : undefined}
+            aria-expanded={item.expanded === undefined ? undefined : item.expanded}
+            data-active-group={groupActive ? "true" : undefined}
+            data-tip={item.tip}
             disabled={item.disabled}
-            className={`section-nav-item${active ? " is-active" : ""}`}
+            className={`section-nav-item${pageActive ? " is-active" : ""}${
+              groupActive ? " is-group-active" : ""
+            }`}
             onClick={() => onSelect(item.id)}
           >
             {Icon ? (

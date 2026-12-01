@@ -12,15 +12,22 @@
 /* ── 两列：专属侧栏 + 内容 ───────────────────────────────────────────── */
 .wb-project.wb-project-immersive {
   display: grid;
-  /* 侧栏宽度按可用宽度分档（2026-11-28 治理）：
-     沉浸态隐藏了全局导航，若继续用 24% 比例，1280 窗口下侧栏要吃掉 223px，
-     主内容只剩约 663px；改为 16% 且保留 72px 图标轨下限、224px 上限，
-     同一窗口下主内容可回到约 770px。百分比仍取「项目面板」宽度，
-     不写视口断点（容器宽度才是真实可用宽度）。 */
-  grid-template-columns: clamp(72px, 16%, 224px) minmax(0, 1fr);
+  /* 宽度只有两档固定值（2026-11-29）：展开 216px / 图标轨 72px，由 Panel 通过
+     内联 `--ws-nav-width` 注入（TS 常量 WORKSPACE_NAV_WIDTH_*）。
+     旧实现用 `clamp(72px, 16%, 224px)` 取「项目面板」宽度：百分比会让侧栏与
+     主内容随窗口互相挤压（1280 下侧栏 223px，主内容只剩 663px）。 */
+  grid-template-columns: var(--ws-nav-width, 216px) minmax(0, 1fr);
+  /* 关键：隐式行是 auto，会被内容撑高——行高一旦跟着内容走，侧栏也被拉到
+     内容高度，内部滚动条永不触发（旧缺陷的真正成因）。这里把唯一一行钉成
+     容器剩余高度，侧栏与主列才在同一可视区内各自滚动。 */
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   gap: var(--space-3);
+  /* 高度必须来自外壳给定的确定高度：Grid 行拉伸后，侧栏与主列才能各自内部滚动。
+     没有这一步，`.wb-project` 会被内容撑高，导航跟着整页滚走。 */
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
   /* 沉浸态取消 `.wb-project` 的 1440px 阅读宽度封顶与居中：
      该封顶是给 Global 模式（左侧仍有全局导航）准备的；沉浸态下外壳已隐藏
      全局导航，1920 窗口实测面板被压到 1440px 并在 1616px 主列里居中，
@@ -29,14 +36,33 @@
   margin-inline: 0;
 }
 
-/* 内容列：仍是纵向 flex（与 .ui-page-frame 原行为一致，不加 gap，避免
-   改变既有页头/导航/内容的间距）。 */
+/* 展开/收起用网格列宽过渡：只改宽度，不重挂页面、不动滚动位置。
+   过渡期间文字在 128px 阈值处隐藏，因此后半个动画只剩图标轨收窄，不会抖动。 */
+@media (prefers-reduced-motion: no-preference) {
+  .wb-project.wb-project-immersive {
+    transition: grid-template-columns 160ms ease;
+  }
+}
+
+/* 内容列：纵向 flex（与 .ui-page-frame 原行为一致，不加 gap，避免改变既有
+   页头/导航/内容的间距）；沉浸态由它承担唯一页面滚动。 */
 .wb-project-main {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+}
+
+/* 主列是唯一页面滚动容器：内容再长也不推动侧栏（侧栏高度由 Grid 行固定）。
+   `overscroll-behavior` 防止滚到边界后把滚动传给外壳；横向溢出直接裁掉，
+   不允许出现第二条横向滚动条。 */
+.wb-project.wb-project-immersive > .wb-project-main {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 滚动条贴主列右缘，正文不贴边。 */
+  padding-inline-end: 2px;
 }
 
 /* 主列才是页内容器查询的测量对象：项目面板宽度包含侧栏，若用它做断点，
@@ -60,6 +86,10 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* 高度=Grid 行高；整体不滚动，只让中段列表滚。没有这条约束时，
+     列表会把底部操作挤出可视区（旧缺陷）。 */
+  height: 100%;
+  overflow: hidden;
   padding: var(--space-2-5) var(--space-2) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -77,7 +107,7 @@
   align-items: center;
   gap: var(--space-2);
   flex: 0 0 auto;
-  padding: 2px var(--space-1) var(--space-2-5);
+  padding: var(--space-1) var(--space-1) var(--space-2-5);
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--font-size-secondary);
   color: var(--text-secondary);
@@ -101,7 +131,10 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
+  /* 列表滚动必须发生在这里；body 自己不能再长出滚动条。 */
+  overflow: hidden;
   padding-top: var(--space-2);
 }
 
@@ -116,11 +149,33 @@
   border-radius: 0;
 }
 
-.ws-nav .section-nav-item.is-active {
+/* 唯一主选中样式（叶子和未分组模块共用）：低饱和强调底 + accent 文字/图标。
+   分组容器不得复用这一套，见下方 `data-contains-active`。 */
+.ws-nav .section-nav-item.is-active,
+.ws-nav .section-nav-item.is-active:hover {
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent);
   box-shadow: none;
+  font-weight: var(--font-weight-medium, 600);
+}
+
+.ws-nav .section-nav-item.is-active .section-nav-icon {
+  color: var(--accent);
+}
+
+/* 沉浸导航的选中底把 `box-shadow` 清成 none，特异性高于 SectionNavigation
+   自己的焦点规则。键盘焦点必须在这里再补一次，否则当前页/当前子项得到焦点时
+   看不到焦点环（2026-11-30 第二轮视觉验收发现）。 */
+.ws-nav .section-nav-item.is-active:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 按下与 Hover 分开：只有未选中项使用沉降底，选中项保持强调底。 */
+.ws-nav .section-nav-item:active:not(.is-active) {
+  background: var(--surface-sunken);
+  color: var(--text-primary);
 }
 
 /* 小说分组：一级入口与 SectionNavigation 项同密度；激活分组再展开二级子模块。 */
@@ -129,16 +184,31 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  gap: 2px;
+  gap: var(--space-1);
+  /* 焦点环是绘制在盒外的 box-shadow：滚动容器必须留出内边距，
+     并给 scrollIntoView 留余量，否则首/末项焦点环会被裁掉。
+     宽度仍由外层 216/72 决定，不改变选中态。 */
+  padding: var(--space-1);
+  scroll-padding: 4px 2px;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+/* 平铺导航同样可能被自身滚动容器裁掉首/末项焦点环。 */
+.ws-nav-list {
+  padding-block: var(--space-1);
+  scroll-padding-block: 4px;
 }
 
 .ws-nav-group {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* 分组是滚动容器里的「行」，不能被 flex 分配压缩：窗口变矮时只允许
+     `.ws-nav-groups` 出滚动条，不允许把某一组压成半行/裁掉子项。 */
+  flex: 0 0 auto;
 }
 
 .ws-nav-group-btn {
@@ -169,10 +239,49 @@
   box-shadow: var(--focus-ring);
 }
 
-.ws-nav-group-btn[aria-current="page"] {
+/* 单模块分组本身就是页面：与叶子共用唯一选中面。 */
+.ws-nav-group-btn[aria-current="page"],
+.ws-nav-group-btn[data-leaf-active="true"] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: var(--font-weight-medium, 600);
+}
+
+/* 悬停不能覆盖选中：选中项悬停仍是 accent-soft + accent（否则会看成“跑走了”）。 */
+.ws-nav-group-btn[aria-current="page"]:hover,
+.ws-nav-group-btn[data-leaf-active="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* 多子项分组「包含当前页面」：只提升文字与图标，不再铺第二块选中底。
+   这是与叶子选中态拉开层级的唯一表达；色调仍来自品牌 accent。 */
+.ws-nav-group-btn[data-contains-active="true"] {
+  background: transparent;
+  color: var(--accent);
+  font-weight: var(--font-weight-medium, 600);
+}
+
+.ws-nav-group-btn[data-contains-active="true"] .ws-nav-icon {
+  color: var(--accent);
+}
+
+.ws-nav-group-btn[data-contains-active="true"]:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+/* 按下：包含态/展开态用一档沉降底，与 hover 区分。 */
+.ws-nav-group-btn:active,
+.ws-nav-group-btn[data-contains-active="true"]:active {
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+}
+
+.ws-nav-group-btn[aria-current="page"]:active,
+.ws-nav-group-btn[data-leaf-active="true"]:active {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .ws-nav-icon {
@@ -187,27 +296,107 @@
   white-space: nowrap;
 }
 
-/* 二级子模块缩进，明确层级；宽度仍占满侧栏，点击区不缩水。 */
-.ws-nav .ws-nav-sub {
-  padding-inline-start: 12px;
+/* 展开指示：chevron 旋转只表达展开，不改变选中。展开态非当前分组用
+   次级文字色；当前分组由 accent 文字统一表达。 */
+.ws-nav-chevron {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  color: var(--text-tertiary);
+  transition: transform 0.12s ease, color 0.12s ease;
 }
 
+.ws-nav-group-btn[data-expanded="true"] .ws-nav-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
+/* 二级子模块缩进，明确层级；宽度仍占满侧栏，点击区不缩水。
+   二级只缩进，不另起一套选中视觉——与叶子共用上面的 accent-soft。 */
+.ws-nav .ws-nav-sub {
+  padding-inline-start: 12px;
+  flex: 0 0 auto;
+  /* 子列表自身不再滚动：整组过长由 `.ws-nav-groups` 统一滚动，避免嵌套滚动条。 */
+  overflow: visible;
+}
+
+/* 导航数据状态：loading / empty / error 必须在侧栏内可见、可恢复，
+   不允许用空白区域代替解释。复用 WorkspaceState 语义，只收窄内边距。 */
+.ws-nav-state,
+.ws-nav-status {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.ws-nav-status.is-error {
+  padding-bottom: var(--space-1);
+}
+
+.ws-nav-state .ws-state.ws-state--block {
+  align-items: stretch;
+  gap: var(--space-1-5);
+  padding: var(--space-3) var(--space-2-5);
+  text-align: start;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.ws-nav-state .ws-state__title,
+.ws-nav-status .ws-state__title {
+  font-size: var(--font-size-caption);
+}
+
+.ws-nav-state .ws-state__hint,
+.ws-nav-status .ws-state__hint {
+  font-size: var(--font-size-micro);
+}
+
+.ws-nav-state .ws-state__action,
+.ws-nav-status .ws-state__action {
+  justify-content: flex-start;
+  margin-top: var(--space-1);
+}
+
+/* ── 侧栏底部：布局入口 + 折叠开关 ─────────────────────────────────────
+   `flex: 0 0 auto` 是硬约束：导航列表再长也不能把这一行挤出可视区。 */
 .ws-nav-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   flex: 0 0 auto;
   padding-top: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
+.ws-nav-foot .ws-btn {
+  min-height: 28px;
+}
+
 .ws-nav-layout {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: flex-start;
 }
 
+.ws-nav-collapse {
+  flex: 0 0 auto;
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
 /* 侧栏收窄到放不下名称时只留图标轨（名称视觉隐藏但保留 accessible name）。
-   阈值 128px：1280 窗口实测侧栏 149px，常见 5–7 字模块名（72–84px）+ 图标
-   + 内边距仍放得下，此时不能提前收成图标轨；只有 800 窗口这类 121px 的档位
-   才会出现半截名称，才切换。 */
+   阈值 128px 与两档宽度绑定（2026-11-29）：
+   - 展开档 216px（内容盒 198px）→ 不命中，图标 + 文字；
+   - 图标轨 72px（内容盒 54px）→ 命中，只留图标。
+   阈值必须大于 `WORKSPACE_NAV_WIDTH_RAIL` 且小于 `WORKSPACE_NAV_WIDTH_EXPANDED`，
+   由 `workspaceNavLayout.contract.test.ts` 守卫；写反会出现「图标轨仍显示文字」
+   或「展开档也藏文字」。 */
 @container ws-nav (max-width: 128px) {
+  .ws-nav-head {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
   .ws-nav-head-label,
   .ws-nav-text,
   /* 未分组 Profile 走公共 SectionNavigation，标签类是 `.section-nav-text`；
@@ -235,6 +424,31 @@
 
   .ws-nav .ws-nav-sub {
     padding-inline-start: 0;
+  }
+
+  /* 图标轨不显示展开 chevron：宽度只够图标；展开状态仍由 aria-expanded
+     与当前分组 accent 图标表达，不靠装饰符。 */
+  .ws-nav-chevron {
+    display: none;
+  }
+
+  /* 图标轨下两个底部操作纵排：一行放不下两个 28px 命中区。
+     仍是图标按钮 + aria-label + data-tip，功能不缩减。 */
+  .ws-nav-foot {
+    flex-direction: column;
+    gap: var(--space-1-5);
+    padding-inline: 0;
+  }
+
+  .ws-nav-foot .ws-btn {
+    width: 100%;
+    min-height: 30px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .ws-nav-collapse {
+    width: 100%;
   }
 }
 
