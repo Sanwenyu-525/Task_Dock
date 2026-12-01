@@ -103,13 +103,13 @@
 - `src/workbench/workspaceModuleIcons.test.ts`：全部 Profile 模块/分组图标覆盖度，防止图标轨出现空白按钮。
 - `scripts/acceptance-workspace-nav.mjs`：可复用的真实浏览器导航/滚动验收脚本；生命周期为长期验收工具，不是一次性截图脚本，使用说明见文件头。
 
-9 个第二轮测试文件路径均已存在于 Git HEAD；第二轮复核曾精确提交 4 个长期资产。第三轮收口把导航实现与对应测试一并纳入：`src/workbench/WorkspaceNavigation.tsx`、`src/workbench/ProjectWorkspacePanel.tsx`、`src/workbench/ProjectWorkspacePanel.nav.test.tsx`、`src/workspace/useWorkspaceProjectContext.ts`、`src/workspace/useWorkspaceProjectContext.test.tsx`，以及本 README 与 01。当前工作树仍混有大量其他 Agent 改动，提交按精确路径进行，不整体提交工作区；干净 HEAD 是否可独立复现 202 例取决于并行文件的所有者后续合入，不能据此宣称已建立干净检出环境。
+9 个第二轮测试文件路径均已存在于 Git HEAD；第二轮复核曾精确提交 4 个长期资产。第三轮收口分两次精确提交（不包含其他并行改动）：第一次纳入导航实现与对应测试 `src/workbench/WorkspaceNavigation.tsx`、`src/workbench/ProjectWorkspacePanel.tsx`、`src/workbench/ProjectWorkspacePanel.nav.test.tsx`、`src/workspace/useWorkspaceProjectContext.ts`、`src/workspace/useWorkspaceProjectContext.test.tsx` 与本 README 和 01；第二次补入导航依赖的公共层 `SectionNavigation.tsx` / 测试 / `section-navigation.css`、`workspaceModuleIcons.tsx`、`immersiveWorkspace.css`、`workbench.css`（`activeRole`、`expanded`、`tip`、`aria-controls` 与 216/72px 两列布局）。当前工作树仍混有大量其他 Agent 改动，干净 HEAD 是否可独立复现 202 例还取决于小说正文面板等并行文件的所有者后续合入，因此标记 PARTIAL，不宣称干净检出环境已建立。
 
 ## 正式规范与验收报告边界
 
 - 本目录文档是正式规范；`tmp/acceptance/novel-nav-20261130/REPORT-ROUND2.md` 与本轮 `tmp/acceptance/novel-nav-final-20261201/REPORT-FINAL.md` 只是证据报告，不替代 01–05。
 - 二轮代码边界：未新增全局导航 Store、未重复实现折叠持久化、未重构正文保存业务。第三轮只在事务所有者层补异常出口（`switchModule` 捕获 → `false` + 提示）与导航层防御兜底（`selectGroupSafely`），并修复 `saveModule` 实例重读条件（`?? null`）；未改变正常切换、守卫、flush 与串行写链语义。
-- 当前工作区仍有大量其他 Agent 的未提交改动；第三轮只精确提交上述 5 个导航实现/测试文件与 2 份正式文档，没有提交整个工作区，也没有 reset/clean/批量 checkout。`npm run typecheck` / `npm run build` 的全仓失败来自并行 shelf/component-library 改动，不是本目录引入；本目录严格文档检查 0 断链。
+- 当前工作区仍有大量其他 Agent 的未提交改动；第三轮只精确提交上述 11 个导航实现/测试/样式文件与 2 份正式文档（分两次提交），没有提交整个工作区，也没有 reset/clean/批量 checkout。`npm run typecheck` / `npm run build` 的全仓失败来自并行 shelf/component-library 改动，不是本目录引入；本目录严格文档检查 0 断链。
 
 ## 剩余风险
 
