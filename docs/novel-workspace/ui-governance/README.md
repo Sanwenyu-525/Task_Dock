@@ -2,7 +2,7 @@
 
 版本：1.4.1  
 日期：2026-12-01  
-状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，阶段 B 四模块样板收尾整改已实施。导航状态模型、正文工作台空态与第二轮导航缺陷修复（分组切换回滚、错误来源归属、折叠并发、ARIA/焦点/键盘、216/72px 布局）已落地；2026-12-01 独立复核完成正式文档、测试资产与当前源码门禁。原生 WebView2 以既有 8559ddc Debug 壳加载当前 Vite 前端复验；当前 HEAD 壳重编译被并行源码阻塞，不等同于发布包验收；OS 级 DPI 矩阵未执行。  
+状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，阶段 B 四模块样板收尾整改已实施。导航状态模型、正文工作台空态与第二轮导航缺陷修复（分组切换回滚、错误来源归属、折叠并发、ARIA/焦点/键盘、216/72px 布局）已落地；2026-12-01 独立复核完成正式文档、测试资产与当前源码门禁。原生 WebView2 使用当前工作树重编译的 Debug 壳完成 21 张截图与 20/20 几何/状态断言；不是发布包验收，OS 级 DPI 矩阵未执行。  
 适用范围：Task Dock 五类工作空间的沉浸模式公共框架，首个试点为小说工作空间
 
 ## 治理原则
@@ -26,7 +26,7 @@
 | 第二轮缺陷修复（2026-11-30，独立复核 2026-12-01） | implemented | 01 §14 固化七组契约：`onSelectGroup: Promise<boolean>`、`confirmedExpandedRef` 与乐观展开回滚、`groupSwitchSeqRef` 丢弃迟到结果、导航只由项目实例驱动 `navStatus/navError/errorSource`、折叠草稿序号保护、收起移除 `aria-controls`、一级键盘与 `:focus-visible` 留白。实现文件：`WorkspaceNavigation.tsx`、`ProjectWorkspacePanel.tsx`、`useWorkspaceProjectContext.ts`、`workspaceContextScope.ts`、`immersiveWorkspace.css`、`section-navigation.css`、`SectionNavigation.tsx`。本轮未修改导航实现代码，只做独立复核 |
 | 当前源码门禁（2026-12-01） | implemented | 9 个测试文件 195/195 例通过；`styles:guard` 6 文件通过；`npm run typecheck` 0 错误；`npm run build` 成功；`docs:check` 结果见下文。日志均在 `tmp/acceptance/novel-nav-final-20261201/logs/` |
 | 浏览器视觉回归（2026-12-01） | implemented | 18 张 Edge/Chromium 截图来自本轮 `npm run build` 的 `dist/workbench-preview.html`；1440×900 与 1024×768 的展开/72px、父级展开/收起、同组切场景、切组成功/取消、正文 flush 失败回滚、一级/二级首末焦点环、1024 底部按钮均断言通过；`browser-current/metrics.json` 实测导航 216/72px |
-| 当前 HEAD 原生 WebView2（2026-12-01） | blocked / 当前前端已复验 | 当前 HEAD 壳重编译 `cargo build` 因并行任务 `src-tauri/src/component_library/mod.rs` 未闭合分隔符失败（exit 101），未修改他人源码；因此使用既有 8559ddc Debug 壳 + Vite 1420 当前工作树前端完成 21 张原生截图与 20/20 几何/状态断言。旧壳结果不得表述为当前 HEAD 原生产物，更不是发布包验收 |
+| 当前工作树原生 WebView2（2026-12-01） | implemented / Debug 壳 | 当前工作树 `cargo build` 退出 0（6m43s），Debug 壳页脚 `43d880e（构建时未提交） · debug · 12-01 13:18`；真实 WebView2 + Vite 1420 当前前端完成 21 张截图、20/20 几何/状态断言。不是发布包验收，OS 级 DPI 矩阵未执行 |
 | OS 级 DPI 矩阵 | not executed | 未做 OS 100/150/200% 真实 DPI 切换；不得伪造完成状态。当前原生证据只覆盖 DPR 1.25（OS DPI 120） |
 
 未完成项不折算为通过；历史阶段证据保留在原验收目录，不作为本轮当前源码结论。
@@ -48,7 +48,7 @@
 | `src/workbench/ProjectWorkspacePanel.nav.test.tsx` | 73 | passed |
 | **合计** | **195** | **9/9 文件，195/195 用例** |
 
-覆盖 NAV-GUARD-01…05、NAV-ARIA-01、NAV-KBD-01/02、NAV-COLLAPSE 4 例、NAV-ERROR-SOURCE 4 例、项目切换错误隔离、图标覆盖度、布局/焦点契约、正文布局与保存守卫。本轮导航源码快照 `55ae178` 实跑 9/9 文件、195/195 例通过，19.94s；日志 `tmp/acceptance/novel-nav-final-20261201/logs/tests-round2-current2.log`。
+覆盖 NAV-GUARD-01…05、NAV-ARIA-01、NAV-KBD-01/02、NAV-COLLAPSE 4 例、NAV-ERROR-SOURCE 4 例、项目切换错误隔离、图标覆盖度、布局/焦点契约、正文布局与保存守卫。提交后当前工作树实跑 9/9 文件、195/195 例通过，23.39s；日志 `tmp/acceptance/novel-nav-final-20261201/logs/tests-final.log`。
 
 ### 样式与全仓门禁
 
@@ -65,9 +65,9 @@
 
 ### 原生复验
 
-当前 HEAD 壳重编译：**ENVIRONMENT BLOCKED**。D 盘剩余 102.68 GB，已不再受 12 GB 构建阈值限制；`cargo build --manifest-path src-tauri/Cargo.toml` 在 2026-12-01 13:00 因并行任务正在修改 `src-tauri/src/component_library/mod.rs`（未闭合分隔符，exit 101）失败。未修改、未回退他人源码，因此没有当前 HEAD 的 `task-dock.exe`。
+当前工作树原生 Debug 壳：2026-12-01 13:14–13:21 执行 `cargo build --manifest-path src-tauri/Cargo.toml`，退出 0，`Finished dev profile ... in 6m 43s`；产物 `src-tauri/target/debug/task-dock.exe` 为 248,060,517 bytes，页脚 `43d880e（构建时未提交） · debug · 12-01 13:18`。首轮尝试曾因并行 Agent 正在写入 `src-tauri/src/component_library/mod.rs` 报未闭合分隔符（exit 101）；未修改他人源码，重试后成功，初错不是当前阻塞。
 
-当前前端原生复验（不是当前 HEAD 壳，也不是发布包）：使用既有 Debug 壳（页脚 `8559ddc（构建时未提交） · debug · 12-01 00:23`）加载 `http://localhost:1420/workspace.html` 的当前工作树前端，隔离数据目录 `tmp/debug/novel-nav-round2-native`，本轮实例 PID 144200（验收后仅关闭该实例，未触碰其余实例）。窗口由 Win32 调整到 1440×900 / 1024×768 CSS，DPR 1.25。
+原生复验：当前工作树 Debug 壳 + Vite 1420 当前前端，隔离数据目录 `tmp/debug/novel-nav-round2-native`，WebView2 目录 `.../webview2-currenthead`，CDP 9223。窗口由 Win32 调整到 1440×900 / 1024×768 CSS，DPR 1.25；本轮实例 PID 156788（验收后仅关闭该实例，未触碰其他实例）。
 
 21 张截图与 `metrics-1440.json`、`metrics-1024.json` 位于 `tmp/acceptance/novel-nav-final-20261201/native-current/`；`native-assert.mjs` 20/20 通过：
 
@@ -75,7 +75,7 @@
 - 一级/二级首末焦点 `:focus-visible=true`、焦点环完整、容器四向 padding 4px；
 - 1024×768 六张截图全部底部操作区完整（bottom=712≤768），216/72px 正常；重挂载后折叠偏好仍 72px、主题仍浅色；`aria-controls` 展开存在、收起移除。
 
-边界：旧 Debug 壳只能证明当前前端在真实 WebView2 中运行，不能替代“从当前 HEAD 重编译的原生产物”验收；未覆盖 OS 100/150/200% 真实 DPI 矩阵，也未在原生侧重跑导航 loading/error 三态（后者由 9 文件 195 例覆盖）。
+边界：这是 Debug 壳 + 当前工作树前端，不是正式发布包；未覆盖 OS 100/150/200% 真实 DPI 矩阵，也未在原生侧重跑导航 loading/error 三态（后者由 9 文件 195 例覆盖）。
 
 ## 文档组成
 
@@ -106,7 +106,7 @@
 
 ## 剩余风险
 
-- 当前 HEAD 原生产物与 Debug 壳验收必须分开表述；Debug 壳不是正式发布包。OS 级 DPI 矩阵仍未执行。
+- 原生证据来自当前工作树 Debug 壳，不是正式发布包；Release 构建、安装/升级与 OS 级 DPI 矩阵仍未执行。
 - 工作区并行修改会继续改变 `git status`、`docs:check` 的跨目录链接结果与构建状态；合入他人改动后需重新执行门禁。
 - `docs/ai-capability-center` 下观察到并行任务产生的两个 GBK 乱码**空目录**（Git 不跟踪空目录），正确 UTF-8 目录仍有完整内容；不属于小说治理目录，本轮未删除/重命名。
 - 快速连续点击同一分组在极端情况下仍可能发起重复的模块位置保存请求；当前序号保证迟到结果不覆盖最新状态、不丢正文，后续可在导航层合并同一目标的在途事务。
