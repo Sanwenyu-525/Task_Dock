@@ -2,6 +2,7 @@
 pub const USAGE: &str = r#"Task Dock Agent CLI
 
 用法:
+  领域写命令的 --payload JSON 可替换为 --payload-file PATH（UTF-8 JSON，二选一，大小上限不变）。
   taskdock status [--json]
   taskdock info [--json]
   taskdock project list [--json] [--limit N] [--offset N] [--kind 项目类型]
@@ -74,6 +75,11 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel relation-stage save --project-id ID --payload JSON
   taskdock novel relation-stage delete-impact --project-id ID --stage-id ID
   taskdock novel relation-stage delete --project-id ID --payload JSON
+  taskdock novel thread get --project-id ID --thread-id ID
+  taskdock novel thread save --project-id ID --payload JSON
+  taskdock novel thread links-set --project-id ID --payload JSON
+  taskdock novel thread delete-impact --project-id ID --thread-id ID
+  taskdock novel thread delete --project-id ID --payload JSON
   taskdock novel thread snapshot --project-id ID
   taskdock novel timeline snapshot --project-id ID
   taskdock novel scene snapshot --project-id ID

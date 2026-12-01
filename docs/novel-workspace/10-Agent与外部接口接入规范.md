@@ -71,9 +71,9 @@
 | `novel_relation_stage_save` | `relation-stage save`；隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_relation_stage_delete` | `relation-stage delete-impact/delete`；隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_story_thread_snapshot` | `thread snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_story_thread_save` | 待接通 |
-| `novel_story_thread_delete` | 待接通 |
-| `novel_story_thread_links_set` | 待接通 |
+| `novel_story_thread_save` | `thread save`；隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_story_thread_delete` | `thread delete-impact/delete`；完整关联/历史指纹与真实 CLI 确认删除通过，原生待验 |
+| `novel_story_thread_links_set` | `thread links-set`；共享版本、完整替换、长载荷文件与真实 CLI 进程通过，原生待验 |
 | `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_continuity_run` | 待接通 |
 | `novel_continuity_finding_update` | 待接通 |
@@ -278,3 +278,18 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 本批前端隔离全量 TypeScript 检查通过（`arc-typecheck-valid-base-20261201.log`）；基于此前验证过的 `58dd49b` 前端快照、五项 `fe1fbba` 关系依赖及本批前端覆盖文件，清单见本地 `arc-ui-valid-base-58dd49b/manifest.json`。工作树此前全量检查被并行 `App.tsx` 三处 `t` 未定义阻断，相关文件更新后的全量复验通过，日志为 `arc-typecheck-worktree-recheck-20261201.log`。直接使用 HEAD 的首份快照也暴露导航/语言文件依赖未提交改动的基线问题，失败日志保留，未混入本批修复。
 
 36 个相关源码文件的规模门禁通过，无新增超限或历史大文件净增长。最初接线编译及节点首帧交互失败已修复复验，失败证据保留。后端采用固定基础提交加 52 项源码覆盖的冻结快照，前端另按独立清单验证；日志及清单均在本地 `tmp/acceptance/novel-cli-completion/`。当前工作树 MSVC `cargo check --lib` 在共享目录释放后复验通过（`arc-rust-worktree-check-20261201.log`），但编译与冻结快照测试不能替代当前工作树全量测试及原生验收。Breaking Change: No（新增 CLI、响应字段及可选 IPC 参数），无数据库迁移或新依赖；原生桌面联动未执行。
+
+### 故事线（2026-12-01，CLI 已验证，原生联动待验）
+
+新增五项 CLI-only 操作 `novel.story_thread.get/save/links_set/delete_impact/delete`，源码共定义 50 项小说操作。本批补齐三项既有业务写入，累计 **39/79，仍有 40 项待接通**；辅助详情和删除预览不额外增加业务覆盖。通用项目/事项/关联/设置联合验收、原生联动仍未完成。
+
+- `novel thread get --project-id ID --thread-id ID` 返回条目、revision、关联、状态历史与提醒的一致快照。
+- `novel thread save --project-id ID --payload JSON` 使用 `{id?,expectedRevision?,draft}`；创建省略 id 和版本，更新同时提供两者。draft 是既有完整表单，支持 threadKind/title/description/status/importance/expectedPayoff/actualPayoff/statusReason，拒绝未知字段。
+- `novel thread links-set --project-id ID --payload JSON` 使用 `{id,expectedRevision,links}` 整体替换关联。每条关联只接受 role/targetType/targetId/note，沿用既有角色/目标匹配、项目归属、去重和 100 条上限；空列表明确清空。响应为完整详情，旧请求只恢复原响应，不重写后续关联。
+- 条目与关联共享同一版本。UI 和 CLI 任一修改都使旧版本失效，状态仅由作者显式保存改变；章节有正文、场景写完仅产生提醒。界面分别保存正文/关联时保留另一部分草稿；外部刷新、冲突或外部删除后可复制草稿，明确放弃才替换/清除。
+- `novel thread delete-impact --project-id ID --thread-id ID` 返回完整 target、关联/历史数量、`referencedTargetsDeleted:0` 与 previewHash。`novel thread delete --project-id ID --payload JSON` 使用 `{id,expectedRevision,previewHash,confirm:true}`；关联备注、历史原因同时间戳变更也会使预览失效。只删除条目及自己的关联/历史，保留引用目标。
+- 所有领域 JSON 写命令可改用 `--payload-file PATH`，与 `--payload` 互斥；UTF-8 文件读取仍遵守操作载荷上限。关联替换上限 1 MiB，保存/删除 256 KiB；注册 Agent 仍须全局 `--request-id`。文件名不进入幂等指纹，改内容重用同一 requestId 返回冲突。
+
+新增故事线专项 7 项、扩大后的隔离小说完整回归 158 项、Agent Access 完整回归 434 项通过。后两组各默认忽略的真实 CLI 专项已在重建本轮 CLI 后显式执行 1 项通过，包括 100 条各 500 字备注的文件载荷、回读、旧请求冻结重放、过期版本/确认/指纹负例及删除后保留目标；专项还覆盖正文/关联并发只允许一个同版本提交，以及只读/撤权后不能写入或重放。
+
+前端九文件 57 项在工作树和独立快照均通过，覆盖外部 Operation、冲突与删除后的草稿保留、分别保存、项目代次和共享写会话。独立快照全量 TypeScript、工作树 MSVC `cargo check --lib`、34 个相关源码规模检查通过；工作树全量 TypeScript 被其他任务新增的 `NavIcons.test.tsx` 未使用变量阻断。共享 IPC 中对方概览改动保留，只冻结和提交本批补丁。完整根因、兼容范围及验证边界见 [开发记录](../development/novel-story-thread-cli.md)。Breaking Change: No；无数据库迁移或新依赖。后端使用 `overview-snapshot-126f6c12/manifest.json` 冻结，前端使用 `thread-ui-valid-base-58dd49b/manifest.json`；本地日志均在 `tmp/acceptance/novel-cli-completion/`，原生桌面联动未执行。

@@ -56,6 +56,7 @@ function makeCharacter(index: number, name?: string): NovelCharacter {
 const manyCharacters = Array.from({ length: 250 }, (_, i) => makeCharacter(i + 1));
 
 const thread = {
+  revision: 1,
   id: "thread-1",
   projectId: "p1",
   threadKind: "foreshadow" as const,
@@ -291,7 +292,7 @@ describe("StoryThreadPanel · 核心/辅助分层与回收呈现（2026-11-29）
     fireEvent.click(screen.getByRole("button", { name: "移除失效关联" }));
     fireEvent.click(screen.getByRole("button", { name: "保存关联" }));
     await waitFor(() =>
-      expect(api.novelStoryThreadLinksSet).toHaveBeenCalledWith("p1", "thread-1", []),
+      expect(api.novelStoryThreadLinksSet).toHaveBeenCalledWith("p1", "thread-1", [], 1),
     );
   });
 

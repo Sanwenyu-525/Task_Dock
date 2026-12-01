@@ -21,6 +21,9 @@ use super::Principal;
 #[path = "domain_cli_novel.rs"]
 mod novel_cli;
 use novel_cli::execute_novel;
+#[path = "domain_cli_payload.rs"]
+mod payload;
+use payload::parse_payload;
 
 fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
     serde_json::to_value(value).map_err(|err| AppError::Validation(format!("结果序列化失败：{err}")))
@@ -272,19 +275,6 @@ pub fn execute(
         }
         _ => Err(usage("未知的命令组")),
     }
-}
-
-fn parse_payload<T: serde::de::DeserializeOwned>(
-    args: &mut Vec<String>,
-    operation: &str,
-) -> AppResult<T> {
-    let payload = required(args, "--payload")?;
-    if !args.is_empty() {
-        return Err(usage("写命令包含额外参数"));
-    }
-    registry::validate_payload_size(operation, payload.len())?;
-    serde_json::from_str(&payload)
-        .map_err(|_| AppError::Validation("--payload 不符合该操作的 JSON 参数契约".into()))
 }
 
 fn execute_domain(

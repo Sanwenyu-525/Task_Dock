@@ -55,6 +55,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
+        ("novel", "thread", Some("save")) => ("novel.story_thread.save", "novel.story_thread"),
+        ("novel", "thread", Some("links-set")) => ("novel.story_thread.links_set", "novel.story_thread"),
+        ("novel", "thread", Some("delete")) => ("novel.story_thread.delete", "novel.story_thread"),
         ("novel", "arc", Some("save")) => ("novel.character_arc.save", "novel.character_arc"),
         ("novel", "arc", Some("delete")) => ("novel.character_arc.delete", "novel.character_arc"),
         ("novel", "arc-node", Some("save")) => ("novel.character_arc_node.save", "novel.character_arc_node"),
@@ -100,6 +103,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.story_thread.save"
+            | "novel.story_thread.links_set"
+            | "novel.story_thread.delete"
             | "novel.character_arc.save"
             | "novel.character_arc.delete"
             | "novel.character_arc_node.save"

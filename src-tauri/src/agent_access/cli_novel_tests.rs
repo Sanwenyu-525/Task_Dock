@@ -19,6 +19,12 @@ mod relation_delete_tests;
 mod arc_tests;
 #[path = "cli_novel_arc_delete_tests.rs"]
 mod arc_delete_tests;
+#[path = "cli_novel_thread_tests.rs"]
+mod thread_tests;
+#[path = "cli_novel_thread_delete_tests.rs"]
+mod thread_delete_tests;
+#[path = "cli_novel_thread_policy_tests.rs"]
+mod thread_policy_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

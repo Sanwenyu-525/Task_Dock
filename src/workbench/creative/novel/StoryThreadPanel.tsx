@@ -9,19 +9,9 @@ import { AlertTriangle, Link2, Plus, Search, Trash2 } from "lucide-react";
 import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
-  novelChapterList,
   novelCharacterList,
-  novelScenePlanningSnapshot,
-  novelStoryPlanningSnapshot,
-  novelStoryThreadDelete,
-  novelStoryThreadLinksSet,
-  novelStoryThreadSave,
-  novelStoryThreadSnapshot,
-  novelTimelineSnapshot,
 } from "./ipc";
-import type { NovelChapterSummary, NovelCharacter } from "./types";
-import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
-import type { NovelScenePlan, NovelTimelineEvent } from "./timelineScene";
+import type { NovelCharacter } from "./types";
 import type {
   ArcFieldErrors,
   NovelStoryThread,
@@ -42,18 +32,20 @@ import {
   THREAD_STATUSES,
   THREAD_TARGET_TYPE_LABELS,
   THREAD_WARNING_LABELS,
-  emptyThreadDraft,
   filterStoryThreads,
   statusHistoryForThread,
-  threadDraftFrom,
   threadTargetTypesForRole,
   validateThreadDraft,
   warningsForThread,
 } from "./arcsThreads";
 import { Field, FormSection, LoadError, errorText } from "./shared";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useThreadEditor } from "./useThreadEditor";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
+import { useThreadData, THREAD_REF_GROUP_LABELS, type ThreadRefGroup, type ThreadDataState } from "./useThreadData";
+import type { ThreadRefErrors } from "./useThreadData";
 import "./storyThread.css";
 
+const THREAD_OPERATION_KINDS = ["novel.story_thread", "novel.chapter", "novel.volume", "novel.character"] as const;
 const THREAD_KIND_OPTIONS: SelectOption<ThreadKind>[] = THREAD_KINDS.map((kind) => ({
   value: kind,
   label: THREAD_KIND_LABELS[kind],
@@ -66,215 +58,6 @@ const IMPORTANCE_OPTIONS: SelectOption<string>[] = ["1", "2", "3", "4", "5"].map
   value,
   label: `${value} 级`,
 }));
-
-/** 草稿与基线是否一致：只用于「未保存修改」与模块级离开保护。 */
-function sameThreadDraft(a: StoryThreadDraft, b: StoryThreadDraft): boolean {
-  return (
-    a.threadKind === b.threadKind &&
-    a.title === b.title &&
-    a.description === b.description &&
-    a.status === b.status &&
-    a.importance === b.importance &&
-    a.expectedPayoff === b.expectedPayoff &&
-    a.actualPayoff === b.actualPayoff &&
-    a.statusReason === b.statusReason
-  );
-}
-
-/** 关联草稿按集合比较（勾选顺序不影响是否脏）。 */
-function sameThreadLinks(a: StoryThreadLinkDraft[], b: StoryThreadLinkDraft[]): boolean {
-  if (a.length !== b.length) return false;
-  const key = (link: StoryThreadLinkDraft) =>
-    `${link.role}|${link.targetType}|${link.targetId}|${link.note}`;
-  const keys = new Set(a.map(key));
-  return b.every((link) => keys.has(key(link)));
-}
-
-type ThreadCore = {
-  threads: NovelStoryThread[];
-  links: NovelStoryThreadSnapshot["links"];
-  statusHistory: NovelStoryThreadSnapshot["statusHistory"];
-  warnings: NovelStoryThreadSnapshot["warnings"];
-};
-
-/** 辅助数据故障组：只影响选择器候选，不影响条目快照本身。 */
-type ThreadRefGroup = "chapters" | "scenes" | "timeline" | "storyPlanning";
-type ThreadRefErrors = Record<ThreadRefGroup, string | null>;
-
-const THREAD_REF_GROUP_LABELS: Record<ThreadRefGroup, string> = {
-  chapters: "章节",
-  scenes: "场景规划",
-  timeline: "时间线事件",
-  storyPlanning: "剧情线 / 大纲",
-};
-
-function buildRefErrors(): ThreadRefErrors {
-  return { chapters: null, scenes: null, timeline: null, storyPlanning: null };
-}
-
-/**
- * 核心 / 辅助分层加载：
- * - 核心 = `novelStoryThreadSnapshot`（条目、关联、状态历史、提醒），独自决定页面级
- *   loading / error / ready；
- * - 辅助 = 章节 / 场景规划 / 时间线 / 故事规划四组，`Promise.allSettled` 逐组结算；
- *   失败只写入该组错误并保留旧数据，不拖垮条目快照与状态历史；
- * - 人物候选由编辑器内的服务端搜索自行加载（独立代次），不在此处重复请求；
- * - 切项目清空核心与辅助数据及错误态；过期请求不回写；卸载后不更新状态。
- */
-function useThreadData(projectId: string) {
-  const [core, setCore] = useState<ThreadCore>({
-    threads: [],
-    links: [],
-    statusHistory: [],
-    warnings: [],
-  });
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [scenes, setScenes] = useState<NovelScenePlan[]>([]);
-  const [events, setEvents] = useState<NovelTimelineEvent[]>([]);
-  const [plotlines, setPlotlines] = useState<NovelPlotline[]>([]);
-  const [outlineNodes, setOutlineNodes] = useState<NovelOutlineNode[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [refsLoading, setRefsLoading] = useState(true);
-  const [refErrors, setRefErrors] = useState<ThreadRefErrors>(buildRefErrors);
-  const coreSeqRef = useRef(0);
-  const refsSeqRef = useRef(0);
-  const mountedRef = useRef(true);
-  const projectRef = useRef(projectId);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      coreSeqRef.current += 1;
-      refsSeqRef.current += 1;
-    };
-  }, []);
-
-  async function loadCore(targetProject: string, showSpinner: boolean) {
-    const seq = ++coreSeqRef.current;
-    if (showSpinner) setLoading(true);
-    setLoadError(null);
-    try {
-      const snapshot = await novelStoryThreadSnapshot(targetProject);
-      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
-        return;
-      }
-      setCore({
-        threads: snapshot.threads,
-        links: snapshot.links,
-        statusHistory: snapshot.statusHistory,
-        warnings: snapshot.warnings,
-      });
-      setLoadError(null);
-      setLoaded(true);
-    } catch (error) {
-      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
-        return;
-      }
-      // 刷新失败保留已有条目与状态历史，只记录错误（由页面过期提示表达）。
-      setLoadError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === coreSeqRef.current) setLoading(false);
-    }
-  }
-
-  async function loadRefs(targetProject: string) {
-    const seq = ++refsSeqRef.current;
-    setRefsLoading(true);
-    const results = await Promise.allSettled([
-      novelChapterList(targetProject),
-      novelScenePlanningSnapshot(targetProject),
-      novelTimelineSnapshot(targetProject),
-      novelStoryPlanningSnapshot(targetProject),
-    ]);
-    if (!mountedRef.current || seq !== refsSeqRef.current || projectRef.current !== targetProject) {
-      return;
-    }
-    const [chapterResult, sceneResult, timelineResult, planningResult] = results;
-    const next = buildRefErrors();
-    if (chapterResult.status === "fulfilled") {
-      setChapters(chapterResult.value.chapters);
-    } else {
-      next.chapters = errorText(chapterResult.reason);
-    }
-    if (sceneResult.status === "fulfilled") {
-      setScenes(sceneResult.value.scenes);
-    } else {
-      next.scenes = errorText(sceneResult.reason);
-    }
-    if (timelineResult.status === "fulfilled") {
-      setEvents(timelineResult.value.events);
-    } else {
-      next.timeline = errorText(timelineResult.reason);
-    }
-    if (planningResult.status === "fulfilled") {
-      setPlotlines(planningResult.value.plotlines);
-      setOutlineNodes(planningResult.value.nodes);
-    } else {
-      next.storyPlanning = errorText(planningResult.reason);
-    }
-    setRefErrors(next);
-    setRefsLoading(false);
-  }
-
-  useEffect(() => {
-    projectRef.current = projectId;
-    coreSeqRef.current += 1;
-    refsSeqRef.current += 1;
-    setCore({ threads: [], links: [], statusHistory: [], warnings: [] });
-    setChapters([]);
-    setScenes([]);
-    setEvents([]);
-    setPlotlines([]);
-    setOutlineNodes([]);
-    setLoadError(null);
-    setLoaded(false);
-    setRefErrors(buildRefErrors());
-    setLoading(true);
-    setRefsLoading(true);
-    void loadCore(projectId, true);
-    void loadRefs(projectId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  return {
-    ...core,
-    chapters,
-    scenes,
-    events,
-    plotlines,
-    outlineNodes,
-    loading,
-    loaded,
-    loadError,
-    refsLoading,
-    refErrors,
-    /** 保存 / 删除后的统一刷新：核心与辅助互不阻塞。 */
-    reload: async () => {
-      await Promise.allSettled([loadCore(projectId, false), loadRefs(projectId)]);
-    },
-    reloadCore: () => loadCore(projectId, !loaded),
-    reloadRefs: () => loadRefs(projectId),
-  };
-}
-
-type ThreadDataState = ThreadCore & {
-  chapters: NovelChapterSummary[];
-  scenes: NovelScenePlan[];
-  events: NovelTimelineEvent[];
-  plotlines: NovelPlotline[];
-  outlineNodes: NovelOutlineNode[];
-  loading: boolean;
-  loaded: boolean;
-  loadError: string | null;
-  refsLoading: boolean;
-  refErrors: ThreadRefErrors;
-  reload: () => Promise<void>;
-  reloadCore: () => Promise<void>;
-  reloadRefs: () => Promise<void>;
-};
 
 /** 失败的辅助组（顺序稳定，供状态提示文案使用）。 */
 function failedThreadRefGroups(errors: ThreadRefErrors): ThreadRefGroup[] {
@@ -980,13 +763,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   const [status, setStatus] = useState<ThreadStatus | "all">("all");
   const [importance, setImportance] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<StoryThreadDraft>(() => emptyThreadDraft());
-  const [links, setLinks] = useState<StoryThreadLinkDraft[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelStoryThread | null>(null);
+
 
   const kindOptions = useMemo<SelectOption<ThreadKind | "all">[]>(
     () => [
@@ -1015,19 +792,10 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
   }, [data.threads, kind, status, importance, query]);
   const hasFilters =
     kind !== "all" || status !== "all" || importance !== "all" || query.trim() !== "";
-  const selected = data.threads.find((thread) => thread.id === selectedId) ?? null;
-  const selectedLinks = useMemo(
-    () =>
-      data.links
-        .filter((link) => link.threadId === selectedId)
-        .map((link) => ({
-          role: link.role,
-          targetType: link.targetType,
-          targetId: link.targetId,
-          note: link.note,
-        })),
-    [data.links, selectedId],
-  );
+  const editor = useThreadEditor({ projectId, archived, onNotice }, data, filtered);
+  const { selectedId, selected, creating, draft, links, saving, saveError, deleteTarget,
+    setDraft, setLinks, setDeleteTarget, startCreate, selectThread, saveThread, saveLinks, deleteThread } = editor;
+  useProjectOperationRefresh(projectId, THREAD_OPERATION_KINDS, () => { void data.reload(); }, saving || data.loading);
 
   /** 清除视图筛选条件：条目数据不变，选中项交给自动选择恢复。 */
   function clearFilters() {
@@ -1035,131 +803,10 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
     setStatus("all");
     setImportance("all");
     setQuery("");
-    setSelectedId(null);
-    setCreating(false);
-  }
-
-  useEffect(() => {
-    if (creating) return;
-    if (selectedId && !selected) return;
-    if (selected) {
-      setDraft(threadDraftFrom(selected));
-      setLinks(selectedLinks);
-      return;
-    }
-    if (!creating) {
-      const first = filtered[0] ?? null;
-      if (first) {
-        setSelectedId(first.id);
-        setDraft(threadDraftFrom(first));
-      } else {
-        setDraft(emptyThreadDraft());
-        setLinks([]);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selected?.updatedAt, selectedLinks, filtered, creating]);
-
-  function startCreate() {
-    setCreating(true);
-    setSelectedId(null);
-    setDraft(emptyThreadDraft());
-    setLinks([]);
-  }
-
-  function selectThread(thread: NovelStoryThread) {
-    setCreating(false);
-    setSelectedId(thread.id);
-    setDraft(threadDraftFrom(thread));
-  }
-
-  async function saveThread() {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const saved = await novelStoryThreadSave(
-        projectId,
-        draft,
-        creating ? null : selectedId,
-      );
-      onNotice("ok", creating ? `已创建「${saved.title}」` : `已保存「${saved.title}」`);
-      setCreating(false);
-      setSelectedId(saved.id);
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveLinks() {
-    if (!selected) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelStoryThreadLinksSet(projectId, selected.id, links);
-      onNotice("ok", `已保存「${selected.title}」位置与关联`);
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteThread() {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelStoryThreadDelete(projectId, target.id);
-      onNotice("ok", `已删除「${target.title}」`);
-      if (selectedId === target.id) {
-        setSelectedId(null);
-        setCreating(false);
-      }
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
+    editor.clearSelection();
   }
 
   const errors = validateThreadDraft(draft);
-
-  const baseThreadDraft = selected ? threadDraftFrom(selected) : emptyThreadDraft();
-  /** 新建条目：与空草稿不同或已勾选关联才算未保存；编辑条目：字段与关联任一变化即脏。 */
-  const threadDirty = creating
-    ? !sameThreadDraft(draft, emptyThreadDraft()) || links.length > 0
-    : Boolean(selected) &&
-      (!sameThreadDraft(draft, baseThreadDraft) || !sameThreadLinks(links, selectedLinks));
-
-  /** 放弃未保存修改：关闭新建或恢复当前条目的已保存字段与关联。 */
-  function discardThreadEdits() {
-    setSaveError(null);
-    if (creating) {
-      setCreating(false);
-      setSelectedId(null);
-      setDraft(emptyThreadDraft());
-      setLinks([]);
-      return;
-    }
-    if (selected) {
-      setDraft(threadDraftFrom(selected));
-      setLinks(selectedLinks);
-    }
-  }
-
-  useModuleGuard({
-    id: `novel-story-threads:${projectId}`,
-    label: "伏笔与线索编辑",
-    dirty: threadDirty && !archived,
-    discard: discardThreadEdits,
-  });
 
   // 页面级状态只由核心快照决定；辅助失败走行内降级，不升级为整页错误。
   const phase = data.loaded
@@ -1245,7 +892,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
               }
             />
           )}
-          {data.threads.length === 0 && !creating ? (
+          {data.threads.length === 0 && !creating && !selected ? (
             <EmptyState
               size="lg"
               framed
@@ -1275,8 +922,8 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                     disabled={saving}
                     onChange={(value) => {
                       setKind(value);
-                      setSelectedId(null);
-                      setCreating(false);
+                      editor.clearSelection();
+
                     }}
                   />
                 </Field>
@@ -1288,8 +935,8 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                     disabled={saving}
                     onChange={(value) => {
                       setStatus(value);
-                      setSelectedId(null);
-                      setCreating(false);
+                      editor.clearSelection();
+
                     }}
                   />
                 </Field>
@@ -1301,8 +948,8 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                     disabled={saving}
                     onChange={(value) => {
                       setImportance(value);
-                      setSelectedId(null);
-                      setCreating(false);
+                      editor.clearSelection();
+
                     }}
                   />
                 </Field>
@@ -1352,6 +999,11 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                     {saveError}
                   </div>
                 )}
+                {editor.missing && <WorkspaceState kind="stale-error" density="inline"
+                  title="条目已被删除，草稿仍保留"
+                  hint="可复制未保存内容；放弃草稿后可重新选择条目。" />}
+                {(editor.dirty || saveError || editor.missing) && <button type="button" className="novel-btn-ghost"
+                  disabled={saving} onClick={editor.discard}>放弃草稿并读取最新</button>}
                 {selected && !creating && <ThreadPayoff thread={selected} data={data} />}
                 <FormSection title="条目定义">
                   <ThreadFields
@@ -1365,7 +1017,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || saving}
+                      disabled={archived || saving || editor.missing}
                       onClick={() => void saveThread()}
                     >
                       {saving ? "保存中…" : creating ? "创建条目" : "保存条目"}
@@ -1374,7 +1026,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                       <button
                         type="button"
                         className="novel-btn novel-btn-danger"
-                        disabled={archived || saving}
+                        disabled={archived || saving || editor.missing}
                         onClick={() => setDeleteTarget(selected)}
                       >
                         删除条目
@@ -1392,7 +1044,7 @@ export function StoryThreadPanel({ projectId, archived, onNotice }: CreativeModu
                       setLinks={setLinks}
                       data={data}
                       archived={archived}
-                      saving={saving}
+                      saving={saving || editor.missing}
                       onSave={() => void saveLinks()}
                     />
                     <ThreadHistory thread={selected} data={data} />

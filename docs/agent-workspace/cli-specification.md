@@ -194,6 +194,8 @@ taskdock project create --name <名称> [--kind general] [--description ...] [--
 
 ## 专业工作空间
 
+专业领域写入中使用 `--payload JSON` 的命令，也接受 `--payload-file PATH`，二者互斥。文件必须是 UTF-8 JSON 普通文件，内容仍按操作注册的 `maxPayloadBytes` 限制读取；未声明大小时，文件输入上限为 1 MiB。该选项用于 Windows 命令行无法容纳的合法载荷，授权、版本与 requestId 幂等语义不变；同一内容换文件名仍是同一请求，改变内容重用 requestId 返回冲突。Breaking Change: No。
+
 `taskdock domain manifest --project-id ID --json` 可查询当前项目的领域能力。
 游戏、通用、开发命令见[功能矩阵](feature-matrix.md)。读取列表用 `--limit` 和 `--offset`。
 新增写命令用 `--payload JSON`，对象字段与 [REST 请求体](rest-api-specification.md)一致。

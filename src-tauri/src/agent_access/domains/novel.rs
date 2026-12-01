@@ -34,6 +34,10 @@ mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
 mod operations;
+mod threads;
+pub use threads::{get_thread, save_thread, set_thread_links, SaveThreadInput, SetThreadLinksInput};
+mod thread_deletion;
+pub use thread_deletion::{preview_thread_deletion, delete_thread};
 pub use operations::OPERATIONS;
 
 mod chapter_reads;

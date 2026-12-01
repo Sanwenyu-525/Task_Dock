@@ -5,6 +5,8 @@ use std::process::Command;
 mod relation_process;
 #[path = "cli_novel_arc_process.rs"]
 mod arc_process;
+#[path = "cli_novel_thread_process.rs"]
+mod thread_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -198,9 +200,13 @@ fn registered_objects_through_real_cli_processes() {
     }
     relation_process::verify_relations(&db, &invoke);
     arc_process::verify_arcs(&db, &invoke);
+    thread_process::verify_threads(&db, &invoke, &dir);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);
+    invoke(vec!["novel".into(),"thread".into(),"save".into(),"--project-id".into(),"cli-novel".into(),
+        "--payload".into(),json!({"draft":{"threadKind":"clue","title":"撤权后不能创建"}}).to_string(),
+        "--request-id".into(),"thread-revoked".into()],6);
     invoke(
         vec![
             "novel".into(),

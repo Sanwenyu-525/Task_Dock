@@ -29,7 +29,12 @@ pub fn story_thread_snapshot_impl(
     db: &Db,
     project_id: &str,
 ) -> AppResult<NovelStoryThreadSnapshot> {
-    db.with_read(|conn| story_thread_snapshot_in_conn(conn, project_id))
+    db.with_read(|conn| {
+        let tx = conn.unchecked_transaction()?;
+        let result = story_thread_snapshot_in_conn(&tx, project_id)?;
+        tx.commit()?;
+        Ok(result)
+    })
 }
 
 pub fn story_thread_snapshot_in_conn(

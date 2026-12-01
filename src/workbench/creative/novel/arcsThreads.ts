@@ -232,6 +232,7 @@ export interface NovelCharacterArcSnapshot {
 }
 
 export interface NovelStoryThread {
+  revision?: number;
   id: string;
   projectId: string;
   threadKind: ThreadKind;
