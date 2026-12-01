@@ -1,0 +1,350 @@
+
+running 116 tests
+test agent_access::cli::create_gate_tests::registered_agent_can_attach_existing_with_capability_and_grant ... ok
+test agent_access::cli::create_gate_tests::registered_agent_without_create_capability_is_rejected ... ok
+test agent_access::cli::create_gate_tests::registered_cli_novel_details_enforce_read_capability_and_project_scope ... ok
+test agent_access::cli::novel_tests::snapshot_tests::snapshots_allow_archive_but_require_read_capability ... ok
+test agent_access::domain_import::tests::game_review_rechecks_bound_agent_identity_capability_and_revocation ... ok
+test agent_access::domain_import::tests::missing_projects_write_capability_is_rejected ... ok
+test agent_access::permissions::tests::resolve_import_capability_maps_each_kind ... ok
+test agent_access::project_creation::tests::missing_projects_create_capability_is_rejected ... ok
+test agent_access::rest::project_patch_tests::agent_with_capability_and_grant_updates_project ... ok
+test agent_access::sync::tests::conflict_capability_follows_resource_family ... ok
+test agent_access::tests::conflict_capability_follows_resource_type ... ok
+test agent_access::tests::trusted_policy_allows_matching_capability ... ok
+test agent_access::tests_v82_context::default_context_omits_resources_without_capability ... ok
+test agent_access::tests_v82_context::project_capability_does_not_grant_tasks ... ok
+test agent_access::tests_v82_context::recent_requires_resource_read_capability ... ok
+test agent_access::tests_v82_handoff::handoff_create_requires_capability_and_project_grant_on_target_project ... ok
+test agent_access::tests_v82_handoff::handoff_discovery_requires_own_capability_and_live_identity ... ok
+test agent_access::tests_v82_import::import_kind_maps_to_write_capability ... ok
+test agent_access::tests_v82_import::missing_capability_is_rejected ... ok
+test capability::adapters::tests::codex_home_env_overrides_user_root_with_fallback ... ok
+test capability::adapters::tests::detection_only_and_unsupported_have_no_filesystem_roots ... ok
+test capability::adapters::tests::registry_separates_identity_registration_from_local_install ... ok
+test capability::context::tests::assemble_prefers_draft_config_over_saved_profile ... FAILED
+test capability::context::tests::assemble_respects_budget_and_sources ... ok
+test capability::context::tests::context_profile_rejects_cross_project_resources ... FAILED
+test capability::context::tests::default_profile_is_unique_per_scope_and_replaces_previous ... FAILED
+test capability::context::tests::delete_default_profile_returns_explicit_fallback_hint ... FAILED
+test capability::context::tests::deleted_project_leaves_context_orphaned_not_global ... FAILED
+test capability::context::tests::orphaned_profile_can_explicitly_become_global ... FAILED
+test capability::context::tests::picker_options_are_scoped_to_project ... FAILED
+test capability::context::tests::preview_reports_missing_resources_and_budget ... FAILED
+test capability::context::tests::project_assembly_limits_global_knowledge_to_linked_documents ... FAILED
+test capability::context::tests::save_validates_references_and_duplicate_is_independent ... FAILED
+test capability::context::tests::task_binding_rejects_cross_project_and_global_mismatch ... FAILED
+test capability::external_mcp::tests::allow_high_risk_flag_does_not_bypass_policy ... FAILED
+test capability::external_mcp::tests::call_requires_confirmation_for_high_risk_tools ... FAILED
+test capability::external_mcp::tests::child_env_configured_overrides_whitelist ... ok
+test capability::external_mcp::tests::child_env_excludes_parent_secrets_and_keeps_whitelist ... ok
+test capability::external_mcp::tests::disabled_server_cannot_be_tested ... ok
+test capability::external_mcp::tests::disabled_server_rejected_by_test_and_call_entries ... ok
+test capability::external_mcp::tests::env_values_are_encrypted_and_masked ... ok
+test capability::external_mcp::tests::failed_medium_call_does_not_write_trust_record ... FAILED
+test capability::external_mcp::tests::high_risk_detection_covers_write_and_read ... ok
+test capability::external_mcp::tests::high_risk_rejects_invalid_and_reused_token ... FAILED
+test capability::external_mcp::tests::legacy_server_falls_back_to_initialize ... ok
+test capability::external_mcp::tests::missing_command_reports_failure_without_panicking ... ok
+test capability::external_mcp::tests::modern_discovery_and_pagination ... ok
+test capability::external_mcp::tests::pagination_limit_is_enforced ... ok
+test capability::external_mcp::tests::recipe_subject_shares_same_policy_as_direct ... FAILED
+test capability::external_mcp::tests::saved_args_survive_read_back ... ok
+test capability::external_mcp::tests::slow_tool_times_out_kills_and_reconnects ... ok
+test capability::external_mcp::tests::tool_call_confirmation_risk_and_errors ... FAILED
+test capability::knowledge::tests::duplicate_content_is_not_inserted_twice ... ok
+test capability::knowledge::tests::file_link_path_cannot_escape_project_root ... ok
+test capability::knowledge::tests::folder_import_skips_binary_and_counts_supported ... ok
+test capability::knowledge::tests::import_into_missing_kb_leaves_no_managed_dir ... ok
+test capability::knowledge::tests::import_traversal_kb_id_rejected_without_fs_write ... ok
+test capability::knowledge::tests::imported_copy_is_removed_but_original_kept ... ok
+test capability::knowledge::tests::imported_reindex_reads_managed_copy_not_original ... ok
+test capability::knowledge::tests::knowledge_base_binding_is_real_or_rejected ... ok
+test capability::knowledge::tests::link_metadata_respects_project_scope ... ok
+test capability::knowledge::tests::links_require_existing_targets_and_are_bidirectional ... ok
+test capability::knowledge::tests::list_bases_scoped_separates_global_project_and_unowned ... ok
+test capability::knowledge::tests::note_import_reads_note_without_modifying_it ... ok
+test capability::knowledge::tests::project_scope_keeps_other_projects_documents_out ... ok
+test capability::knowledge::tests::rebuild_kb_reads_reference_sources ... ok
+test capability::knowledge::tests::reference_import_search_and_delete_never_touches_original ... ok
+test capability::knowledge::tests::reference_reindex_marks_missing_source_as_failed ... ok
+test capability::knowledge::tests::reference_reindex_reads_latest_source ... ok
+test capability::knowledge::tests::search_filters_by_kb_and_project ... ok
+test capability::knowledge::tests::unsupported_format_is_rejected_without_fake_success ... ok
+test capability::mcp_auth::tests::consume_rejects_expired_token ... FAILED
+test capability::mcp_auth::tests::consume_rejects_fingerprint_mismatch ... FAILED
+test capability::mcp_auth::tests::consume_rejects_subject_kind_mismatch ... FAILED
+test capability::mcp_auth::tests::consume_rejects_unknown_token ... FAILED
+test capability::mcp_auth::tests::fingerprint_is_key_order_insensitive ... ok
+test capability::mcp_auth::tests::issue_then_consume_valid_token_succeeds_once ... FAILED
+test capability::recipes::tests::cancel_marks_running_run_and_is_idempotent ... FAILED
+test capability::recipes::tests::disabled_recipe_cannot_run_and_failure_stops ... ok
+test capability::recipes::tests::disabled_server_step_is_blocked_in_plan ... ok
+test capability::recipes::tests::export_and_import_roundtrip ... ok
+test capability::recipes::tests::export_redacts_secret_args_by_default ... ok
+test capability::recipes::tests::failure_stops_before_next_step_without_retry ... FAILED
+test capability::recipes::tests::global_template_cannot_read_project_kb_without_project_id ... FAILED
+test capability::recipes::tests::knowledge_recipe_runs_and_records_steps ... ok
+test capability::recipes::tests::mcp_step_without_approval_is_held_before_call ... FAILED
+test capability::recipes::tests::project_recipe_rejects_cross_project_run ... FAILED
+test capability::recipes::tests::save_rejects_empty_or_unknown_step_fields ... ok
+test capability::schema::tests::migration_118_adds_skill_domain_and_authorization_tables ... FAILED
+test capability::schema::tests::migration_72_creates_capability_tables ... ok
+test capability::skill_files::tests::document_preserves_frontmatter_and_rejects_destroying_it ... FAILED
+test capability::skill_files::tests::indexes_categories_and_paginates_over_sixty_files_without_truncation ... FAILED
+test capability::skill_files::tests::invalid_import_source_is_rejected_and_staging_is_cleaned_up ... ok
+test capability::skill_files::tests::rejects_traversal_absolute_unc_and_symlink_escape ... FAILED
+test capability::skill_scan::tests::cancelled_scan_does_not_mark_existing_missing ... FAILED
+test capability::skill_scan::tests::claude_and_codex_project_rules_are_discovered_with_scope ... FAILED
+test capability::skill_scan::tests::complete_root_marks_missing_only_after_disappearance ... FAILED
+test capability::skill_scan::tests::parse_failed_keeps_row_without_pseudo_valid ... FAILED
+test capability::skill_scan::tests::same_name_different_content_coexist_and_package_groups_identical ... FAILED
+test capability::skill_scan::tests::scans_more_than_four_projects_without_cap ... FAILED
+test capability::skills::tests::discovered_skill_cannot_be_deleted ... ok
+test capability::skills::tests::import_copies_folder_and_supports_scope_and_delete ... ok
+test capability::skills::tests::name_conflict_is_flagged ... ok
+test capability::skills::tests::parses_frontmatter_and_fallback ... ok
+test capability::skills::tests::project_scope_requires_existing_project ... ok
+test capability::skills::tests::scan_marks_high_risk_scripts_without_executing ... ok
+test capability::skills::tests::scan_marks_missing_when_directory_disappears ... ok
+test capability::skills::tests::skill_visibility_respects_scope_and_state ... ok
+test capability::tests::managed_name_never_contains_path_parts ... ok
+test capability::tests::text_validation_rejects_empty_control_and_overlong ... ok
+test capability::tests::truncate_is_char_boundary_safe ... ok
+test clipboard::agent_bridge::tests::agent_capability_matrix_is_honest ... ok
+test mcp::tests::capability_grant_requires_known_capability_and_existing_resource ... ok
+test mcp::tests::task_tools_are_denied_by_default_and_unlocked_by_capability ... ok
+test mcp::tests::task_write_requires_global_capability_and_rejects_stale_version ... ok
+test mcp::tests::update_project_requires_projects_write_capability ... ok
+
+failures:
+
+---- capability::context::tests::assemble_prefers_draft_config_over_saved_profile stdout ----
+
+thread 'capability::context::tests::assemble_prefers_draft_config_over_saved_profile' (126612) panicked at src\capability\context.rs:2096:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- capability::context::tests::context_profile_rejects_cross_project_resources stdout ----
+
+thread 'capability::context::tests::context_profile_rejects_cross_project_resources' (9472) panicked at src\capability\context.rs:1933:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::default_profile_is_unique_per_scope_and_replaces_previous stdout ----
+
+thread 'capability::context::tests::default_profile_is_unique_per_scope_and_replaces_previous' (155216) panicked at src\capability\context.rs:2418:14:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::delete_default_profile_returns_explicit_fallback_hint stdout ----
+
+thread 'capability::context::tests::delete_default_profile_returns_explicit_fallback_hint' (150480) panicked at src\capability\context.rs:2452:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::deleted_project_leaves_context_orphaned_not_global stdout ----
+
+thread 'capability::context::tests::deleted_project_leaves_context_orphaned_not_global' (132932) panicked at src\capability\context.rs:2222:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::orphaned_profile_can_explicitly_become_global stdout ----
+
+thread 'capability::context::tests::orphaned_profile_can_explicitly_become_global' (156460) panicked at src\capability\context.rs:2352:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::picker_options_are_scoped_to_project stdout ----
+
+thread 'capability::context::tests::picker_options_are_scoped_to_project' (153440) panicked at src\capability\context.rs:2559:9:
+assertion failed: project_ids.contains(&kb_global)
+
+---- capability::context::tests::preview_reports_missing_resources_and_budget stdout ----
+
+thread 'capability::context::tests::preview_reports_missing_resources_and_budget' (156092) panicked at src\capability\context.rs:2593:89:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::project_assembly_limits_global_knowledge_to_linked_documents stdout ----
+
+thread 'capability::context::tests::project_assembly_limits_global_knowledge_to_linked_documents' (156080) panicked at src\capability\context.rs:2017:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::save_validates_references_and_duplicate_is_independent stdout ----
+
+thread 'capability::context::tests::save_validates_references_and_duplicate_is_independent' (155504) panicked at src\capability\context.rs:1821:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::context::tests::task_binding_rejects_cross_project_and_global_mismatch stdout ----
+
+thread 'capability::context::tests::task_binding_rejects_cross_project_and_global_mismatch' (150728) panicked at src\capability\context.rs:2492:10:
+called `Result::unwrap()` on an `Err` value: Db(SqlInputError { error: Error { code: Unknown, extended_code: 1 }, msg: "no such column: is_default", sql: "SELECT id, name, description, project_id, config_json, created_at, updated_at, scope_kind, orphan_project_id, is_default FROM capability_contexts WHERE id=?1", offset: 110 })
+
+---- capability::external_mcp::tests::allow_high_risk_flag_does_not_bypass_policy stdout ----
+
+thread 'capability::external_mcp::tests::allow_high_risk_flag_does_not_bypass_policy' (127352) panicked at src\capability\external_mcp.rs:2002:101:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::external_mcp::tests::call_requires_confirmation_for_high_risk_tools stdout ----
+
+thread 'capability::external_mcp::tests::call_requires_confirmation_for_high_risk_tools' (20068) panicked at src\capability\external_mcp.rs:1751:9:
+assertion failed: err.to_string().contains("确认")
+
+---- capability::external_mcp::tests::failed_medium_call_does_not_write_trust_record stdout ----
+
+thread 'capability::external_mcp::tests::failed_medium_call_does_not_write_trust_record' (129076) panicked at src\capability\external_mcp.rs:1982:99:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::external_mcp::tests::high_risk_rejects_invalid_and_reused_token stdout ----
+
+thread 'capability::external_mcp::tests::high_risk_rejects_invalid_and_reused_token' (103020) panicked at src\capability\external_mcp.rs:1897:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::external_mcp::tests::recipe_subject_shares_same_policy_as_direct stdout ----
+
+thread 'capability::external_mcp::tests::recipe_subject_shares_same_policy_as_direct' (137488) panicked at src\capability\external_mcp.rs:1926:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::external_mcp::tests::tool_call_confirmation_risk_and_errors stdout ----
+
+thread 'capability::external_mcp::tests::tool_call_confirmation_risk_and_errors' (58828) panicked at src\capability\external_mcp.rs:1843:95:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::mcp_auth::tests::consume_rejects_expired_token stdout ----
+
+thread 'capability::mcp_auth::tests::consume_rejects_expired_token' (154764) panicked at src\capability\mcp_auth.rs:262:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::mcp_auth::tests::consume_rejects_fingerprint_mismatch stdout ----
+
+thread 'capability::mcp_auth::tests::consume_rejects_fingerprint_mismatch' (152728) panicked at src\capability\mcp_auth.rs:279:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::mcp_auth::tests::consume_rejects_subject_kind_mismatch stdout ----
+
+thread 'capability::mcp_auth::tests::consume_rejects_subject_kind_mismatch' (146688) panicked at src\capability\mcp_auth.rs:316:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::mcp_auth::tests::consume_rejects_unknown_token stdout ----
+
+thread 'capability::mcp_auth::tests::consume_rejects_unknown_token' (135816) panicked at src\capability\mcp_auth.rs:242:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::mcp_auth::tests::issue_then_consume_valid_token_succeeds_once stdout ----
+
+thread 'capability::mcp_auth::tests::issue_then_consume_valid_token_succeeds_once' (122276) panicked at src\capability\mcp_auth.rs:223:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::recipes::tests::cancel_marks_running_run_and_is_idempotent stdout ----
+
+thread 'capability::recipes::tests::cancel_marks_running_run_and_is_idempotent' (140784) panicked at src\capability\recipes.rs:1257:51:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: ConstraintViolation, extended_code: 275 }, Some("CHECK constraint failed: status IN ('running','succeeded','failed')")))
+
+---- capability::recipes::tests::failure_stops_before_next_step_without_retry stdout ----
+
+thread 'capability::recipes::tests::failure_stops_before_next_step_without_retry' (154112) panicked at src\capability\recipes.rs:932:10:
+called `Result::unwrap()` on an `Err` value: NotFound("知识库不存在: missing-kb")
+
+---- capability::recipes::tests::global_template_cannot_read_project_kb_without_project_id stdout ----
+
+thread 'capability::recipes::tests::global_template_cannot_read_project_kb_without_project_id' (101924) panicked at src\capability\recipes.rs:1183:9:
+assertion failed: plan.blocked
+
+---- capability::recipes::tests::mcp_step_without_approval_is_held_before_call stdout ----
+
+thread 'capability::recipes::tests::mcp_step_without_approval_is_held_before_call' (154580) panicked at src\capability\recipes.rs:1149:59:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: external_mcp_confirmations")))
+
+---- capability::recipes::tests::project_recipe_rejects_cross_project_run stdout ----
+
+thread 'capability::recipes::tests::project_recipe_rejects_cross_project_run' (143932) panicked at src\capability\recipes.rs:1210:10:
+called `Result::unwrap()` on an `Err` value: Validation("项目不存在: p1")
+
+---- capability::schema::tests::migration_118_adds_skill_domain_and_authorization_tables stdout ----
+
+thread 'capability::schema::tests::migration_118_adds_skill_domain_and_authorization_tables' (56868) panicked at src\capability\schema.rs:423:17:
+assertion `left == right` failed: 缺少表 capability_skill_files
+  left: 0
+ right: 1
+
+---- capability::skill_files::tests::document_preserves_frontmatter_and_rejects_destroying_it stdout ----
+
+thread 'capability::skill_files::tests::document_preserves_frontmatter_and_rejects_destroying_it' (15008) panicked at src\capability\skill_files.rs:1002:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("table capability_skills has no column named adapter_id")))
+
+---- capability::skill_files::tests::indexes_categories_and_paginates_over_sixty_files_without_truncation stdout ----
+
+thread 'capability::skill_files::tests::indexes_categories_and_paginates_over_sixty_files_without_truncation' (150288) panicked at src\capability\skill_files.rs:1002:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("table capability_skills has no column named adapter_id")))
+
+---- capability::skill_files::tests::rejects_traversal_absolute_unc_and_symlink_escape stdout ----
+
+thread 'capability::skill_files::tests::rejects_traversal_absolute_unc_and_symlink_escape' (126612) panicked at src\capability\skill_files.rs:1002:10:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("table capability_skills has no column named adapter_id")))
+
+---- capability::skill_scan::tests::cancelled_scan_does_not_mark_existing_missing stdout ----
+
+thread 'capability::skill_scan::tests::cancelled_scan_does_not_mark_existing_missing' (146108) panicked at src\capability\skill_scan.rs:851:68:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+---- capability::skill_scan::tests::claude_and_codex_project_rules_are_discovered_with_scope stdout ----
+
+thread 'capability::skill_scan::tests::claude_and_codex_project_rules_are_discovered_with_scope' (14848) panicked at src\capability\skill_scan.rs:725:78:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+---- capability::skill_scan::tests::complete_root_marks_missing_only_after_disappearance stdout ----
+
+thread 'capability::skill_scan::tests::complete_root_marks_missing_only_after_disappearance' (10300) panicked at src\capability\skill_scan.rs:873:68:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+---- capability::skill_scan::tests::parse_failed_keeps_row_without_pseudo_valid stdout ----
+
+thread 'capability::skill_scan::tests::parse_failed_keeps_row_without_pseudo_valid' (153068) panicked at src\capability\skill_scan.rs:821:68:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+---- capability::skill_scan::tests::same_name_different_content_coexist_and_package_groups_identical stdout ----
+
+thread 'capability::skill_scan::tests::same_name_different_content_coexist_and_package_groups_identical' (154332) panicked at src\capability\skill_scan.rs:756:70:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+---- capability::skill_scan::tests::scans_more_than_four_projects_without_cap stdout ----
+
+thread 'capability::skill_scan::tests::scans_more_than_four_projects_without_cap' (102320) panicked at src\capability\skill_scan.rs:801:78:
+called `Result::unwrap()` on an `Err` value: Db(SqliteFailure(Error { code: Unknown, extended_code: 1 }, Some("no such table: capability_skill_custom_roots")))
+
+
+failures:
+    capability::context::tests::assemble_prefers_draft_config_over_saved_profile
+    capability::context::tests::context_profile_rejects_cross_project_resources
+    capability::context::tests::default_profile_is_unique_per_scope_and_replaces_previous
+    capability::context::tests::delete_default_profile_returns_explicit_fallback_hint
+    capability::context::tests::deleted_project_leaves_context_orphaned_not_global
+    capability::context::tests::orphaned_profile_can_explicitly_become_global
+    capability::context::tests::picker_options_are_scoped_to_project
+    capability::context::tests::preview_reports_missing_resources_and_budget
+    capability::context::tests::project_assembly_limits_global_knowledge_to_linked_documents
+    capability::context::tests::save_validates_references_and_duplicate_is_independent
+    capability::context::tests::task_binding_rejects_cross_project_and_global_mismatch
+    capability::external_mcp::tests::allow_high_risk_flag_does_not_bypass_policy
+    capability::external_mcp::tests::call_requires_confirmation_for_high_risk_tools
+    capability::external_mcp::tests::failed_medium_call_does_not_write_trust_record
+    capability::external_mcp::tests::high_risk_rejects_invalid_and_reused_token
+    capability::external_mcp::tests::recipe_subject_shares_same_policy_as_direct
+    capability::external_mcp::tests::tool_call_confirmation_risk_and_errors
+    capability::mcp_auth::tests::consume_rejects_expired_token
+    capability::mcp_auth::tests::consume_rejects_fingerprint_mismatch
+    capability::mcp_auth::tests::consume_rejects_subject_kind_mismatch
+    capability::mcp_auth::tests::consume_rejects_unknown_token
+    capability::mcp_auth::tests::issue_then_consume_valid_token_succeeds_once
+    capability::recipes::tests::cancel_marks_running_run_and_is_idempotent
+    capability::recipes::tests::failure_stops_before_next_step_without_retry
+    capability::recipes::tests::global_template_cannot_read_project_kb_without_project_id
+    capability::recipes::tests::mcp_step_without_approval_is_held_before_call
+    capability::recipes::tests::project_recipe_rejects_cross_project_run
+    capability::schema::tests::migration_118_adds_skill_domain_and_authorization_tables
+    capability::skill_files::tests::document_preserves_frontmatter_and_rejects_destroying_it
+    capability::skill_files::tests::indexes_categories_and_paginates_over_sixty_files_without_truncation
+    capability::skill_files::tests::rejects_traversal_absolute_unc_and_symlink_escape
+    capability::skill_scan::tests::cancelled_scan_does_not_mark_existing_missing
+    capability::skill_scan::tests::claude_and_codex_project_rules_are_discovered_with_scope
+    capability::skill_scan::tests::complete_root_marks_missing_only_after_disappearance
+    capability::skill_scan::tests::parse_failed_keeps_row_without_pseudo_valid
+    capability::skill_scan::tests::same_name_different_content_coexist_and_package_groups_identical
+    capability::skill_scan::tests::scans_more_than_four_projects_without_cap
+
+test result: FAILED. 79 passed; 37 failed; 0 ignored; 0 measured; 3510 filtered out; finished in 63.97s

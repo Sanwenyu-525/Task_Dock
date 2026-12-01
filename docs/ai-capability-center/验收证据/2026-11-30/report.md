@@ -4,6 +4,7 @@
 > 汇总时间：2026-11-30（Asia/Shanghai）\
 > 汇总范围：任务开始时已有的四份子任务日志，以及执行中新增的 E1 后端日志\
 > 核对基准：`main@8a725dd`（任务单基线 `b9c878d` 后前进）；v118 仍是工作区未提交修改
+> 当前结论：见第 10 节（2026-12-01 第五轮）；第 9.5/9.6 的“0 用例执行 / NOT VERIFIED”是 2026-11-30 00:35 的历史时点，已被 116/116 取代。
 
 ## 1. 本报告的性质
 
@@ -247,3 +248,65 @@ README 原先把本目录描述为“命令日志、截图与逐项验收结论�
 - **后端/P0/Recipe 状态：NOT VERIFIED（0 用例执行）**。
 - **能力中心整体：INCOMPLETE，不得判 PASS、已集成或已发布**。
 - 精确提交哈希与文件清单见本轮交付说明；迁移注册合并是提交后的明确动作。
+
+
+## 10. 能力中心整改第五轮：测试入口根因修复与 116/116（2026-12-01，追加，不覆盖前文）
+
+### 10.1 根因不是环境缺 DLL，而是测试目标缺 manifest
+
+`cargo test --lib` 生成的测试 exe 静态引用 `comctl32!TaskDialogIndirect`，系统 `comctl32.dll` v5 不含该导出，启动即报 `0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND`，0 用例执行。错误对话框原文为：
+
+`无法定位程序输入点 TaskDialogIndirect 于动态链接库 ...task_dock_lib-bfcab5485cff9e31.exe 上。`
+
+仓库已有 `132cd58 test(build): 支持 lib test 嵌入 Tauri manifest`：`build.rs` 在 `TASK_DOCK_TEST_MANIFEST=1` 时把 `tests.manifest` 链入测试目标。此前未设置该变量，才把“测试入口不存在”误记为环境阻塞。第一次重新链接遇到 `LNK1104`，是上一轮错误对话框进程仍锁住测试 exe；终止该进程后链接成功。**本任务未改 `build.rs`，只按既有开关重跑。**
+
+### 10.2 最终命令与真实结果
+
+| # | 命令（隔离副本） | 时间（UTC+8） | 退出码 | 结果 | 日志 |
+|---|---|---|---|---|---|
+| 1 | `TASK_DOCK_TEST_MANIFEST=1 cargo test --lib --no-run` | 12-01 | 0 | `Finished test profile` 1m41s；测试 exe 正常生成 | [`rust-test-build-round5.log`](logs/rust-test-build-round5.log) |
+| 2 | `task_dock_lib-....exe --list` | 12-01 | 0 | 列出 3626 个测试，其中 **116 个** `capability::` 用例；入口可加载 | [`rust-test-list-round5.log`](logs/rust-test-list-round5.log) |
+| 3 | 首次 `...exe capability --test-threads=1` | 12-01 | 101 | **79 通过 / 37 失败**；隔离副本 `db/mod.rs` 未注册 v118/v119，测试库缺列/缺表 | [`rust-test-capability-79-37.log`](logs/rust-test-capability-79-37.log) |
+| 4 | 隔离副本补 `MIGRATION_118`、`MIGRATION_119` 后重编译并重跑 | 12-01 | 101 | **107 通过 / 9 失败**；证明迁移注册是主因，P0/Policy/Schema 大部分用例已真实执行 | [`rust-test-capability-107-9.log`](logs/rust-test-capability-107-9.log) |
+| 5 | 修复剩余 9 个失败后重编译并重跑 | 12-01 | **0** | **116 通过 / 0 失败 / 0 ignored / 3510 filtered；71.36s** | [`rust-test-capability-116.log`](logs/rust-test-capability-116.log) |
+| 6 | `node scripts/docs-check.mjs --strict` | 12-01 | 1 | **4 个错误**：2 个在 `docs/architecture/DATABASE_ARCHITECTURE.md`（HEAD 迁移事实仍写 v117/115，而 `d3374df` 已到 v119/117）；2 个在未跟踪的 `docs/component-library/13-V3.1纠偏与验收报告.md`（`evidence-v31/` 目录缺失）。**本任务文档 0 错误** | [`docs-check-round5.log`](logs/docs-check-round5.log) |
+
+### 10.3 剩余 9 个失败：5 个真实代码缺陷 + 测试夹具/口径修正
+
+**真实代码缺陷（已修）**
+
+1. `skill_files::walk_dir` 用“当前递归目录”算相对路径，导致 `references/ref.md` 退化成 `ref.md`，分类变成 `other`；package hash 也丢失父目录，存在同名路径碰撞风险。改为以安装根计算相对路径。
+2. `list_files` 的 `has_more = offset + matched.len()` 把匹配总数当本页条数，65 个文件第一页就误判为最后一页，实际只返回 20 个。改为用本页实际 `page.len()`。
+3. `skill_scan` 只在读取 `SKILL.md` 失败时累加 `parse_failed`；`parse_document` 返回 `parse_error`（未闭合 frontmatter）时统计为 0，且 `access_status` 只看 `has_frontmatter` 仍记 `ok`。改为 parse_error 计数，且 `format_ok/access_status` 同时要求 parse_error 为空。
+4. 扫描整体状态把可选根目录的 `missing_root` 也算 `partial`。改为只有真正的读取/权限/解析失败才降级；`missing_root` 保留在根诊断和统计中。
+5. 删除“非默认但已是最后一个 Profile”时没有回退提示。改为剩余为 0 时返回 `kind:"none"`，与默认 Profile 删除语义一致。
+
+**测试夹具/口径修正（不改实现）**
+
+6. 项目选择器测试创建了未关联任何项目的全局库，却期望项目选择器包含它；按安全口径改为“导入文档并显式关联到 p1 后才可见”。
+7. 全局模板测试用 `kind:"personal"` + `project_id:"p1"` 创建“项目库”，域模型会规范化成全局库；改为 `kind:"project"` 并 seed `p1` 项目。
+8. 项目配方跨项目测试未 seed `p1` 项目，`save_impl` 的“项目不存在”校验先失败；补真实项目行后再验证运行归属。
+9. 运行时失败测试在保存阶段就引用不存在的 KB，`save_impl` 正确拒绝；改为“保存时 KB 存在、运行前删除”，验证运行落 `failed` 记录且执行 0 步。
+10. 同名 Skill 测试用不同 `name`/正文，package hash 必然不同；改为两处安装使用完全相同的 `SKILL.md` 字节。文件分类计数同时改为只统计文件（`is_dir=0`）。
+
+### 10.4 提交与迁移注册
+
+- 代码提交 `d3374df fix(capability): 修复 Skill 索引分页与扫描统计并补 116 用例验证`，5 文件，99 insertions / 22 deletions。
+- 该提交在 `src-tauri/src/db/mod.rs` 的内联 `MIGRATIONS` 末尾补入 `MIGRATION_118`、`MIGRATION_119` 两行，使提交后的 HEAD 不再是“有表定义但运行时不建表”的残缺态。
+- 并行的 DB 拆分任务工作树仍是 `mod migrations` 结构，`src-tauri/src/db/migrations.rs`（未跟踪）第 2395/2398 行已有同样两条注册；本任务不整文件提交他人重构，合并时必须保留这两行。
+
+### 10.5 仍未验证与不得宣称
+
+- **原生 Tauri/WebView2 未验**：10 张截图仍是通道 B（真实 React 组件 + IPC 夹具），不是原生窗口。
+- **真实 MCP 子进程未验**：116 个库用例覆盖策略分支、令牌、环境白名单与禁用拒绝，但没有启动真实 Server 做 Medium/Unknown/High 端到端确认。
+- **真实文件系统未验**：Skill 文件索引与知识路径用例使用临时目录；权限不足、超大目录、取消中断未做真机探针。
+- **集成链路未验**：Agent × Knowledge/Skill/Context、Recipe × MCP/Notes、项目切换、重启恢复均无执行记录。
+- **窄窗未全覆盖**：1024 仅 Skill；820 未截图。
+- **外部阻塞仍在**：全量 `tsc` 的 2 个错误在文件工作区 `WorkspaceFoldersDialog.tsx`；strict 文档检查 4 个错误，2 个是数据库架构文档的 HEAD 迁移事实未随 `d3374df` 更新（该文件属并行 DB 治理任务，工作区已被他人改写），2 个是未跟踪的组件库 `13-V3.1纠偏与验收报告.md` 指向缺失的 `evidence-v31/`；均非本任务文档。
+
+### 10.6 本轮判定
+
+- **后端领域逻辑（库级）**：**116/116 通过**，可判 `CONDITIONAL PASS`，范围限于进程内库测试。
+- **P0 安全**：策略/令牌/路径等分支已由库测试真实执行，但**没有真实子进程/真实文件系统端到端证据**，不得写“P0 端到端通过”。
+- **五工作台 UI**：仍为 `CONDITIONAL PASS`（jsdom 43/43 + 10 张通道 B 截图）。
+- **能力中心整体**：仍为 `CONDITIONAL / INCOMPLETE`，不得写成 PASS、已集成或已发布。
