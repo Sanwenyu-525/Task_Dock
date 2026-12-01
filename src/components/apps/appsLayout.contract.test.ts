@@ -1,0 +1,39 @@
+//! 应用中心布局契约（APPS-LAYOUT-01，2026-12-01）。
+//!
+//! jsdom 不做真实布局，因此这里只守卫 CSS 结构契约；「应用列表真的能滚到底、
+//! 最后一行完整可见」由真实窗口截图与 DOM 度量验证。
+//!
+//! 背景：`.apps-body` 是嵌套在 WorkspaceSplit 主区里的 `.page-scroll`，
+//! 共享规则 `.page-fill > .page-scroll` 只匹配页面根的直接子级；主区
+//! `overflow:hidden` 会把超出的磁贴直接裁掉，表现为应用列表无法滚动。
+
+import { describe, expect, it } from "vitest";
+import appsCss from "./apps-page.css?raw";
+
+/** 取选择器后第一个声明块（本文件守卫的选择器是平铺声明）。 */
+function declarationBlock(css: string, selector: string): string {
+  const index = css.indexOf(selector);
+  expect(index, `缺少选择器 ${selector}`).toBeGreaterThanOrEqual(0);
+  const start = css.indexOf("{", index);
+  const end = css.indexOf("}", start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return css.slice(start + 1, end);
+}
+
+describe("APPS-LAYOUT-01：应用网格在主区内独立滚动", () => {
+  const body = declarationBlock(appsCss, ".workspace-split__main .apps-body");
+
+  it("占满剩余高度并自行承接滚动，不依赖只覆盖直接子级的共享规则", () => {
+    expect(body).toMatch(/flex:\s*1 1 auto/);
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(body).toMatch(/overflow-x:\s*hidden/);
+    expect(body).toMatch(/overscroll-behavior:\s*contain/);
+    expect(body).not.toMatch(/overflow-y:\s*hidden/);
+  });
+
+  it("滚动终点留白用语义间距 Token，最后一行不贴死卡底边", () => {
+    expect(body).toMatch(/padding-bottom:\s*var\(--space-[\w-]+\)/);
+  });
+});

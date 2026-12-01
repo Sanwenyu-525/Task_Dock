@@ -314,6 +314,15 @@
 .workspace-split__main .apps-body {
   flex: 1 1 auto;
   min-height: 0;
+  /* 共享规则 `.page-fill > .page-scroll` 只匹配页面根的直接子级；本页内容区
+     嵌套在 `.workspace-split__main` 下，主区 `overflow:hidden` 会把超出的网格
+     直接裁掉且没有任何滚动条（应用列表无法滚动）。必须在本页自己声明滚动，
+     口径同 history-timeline / resource-page-body。 */
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  /* 滚动终点留白：滚到底时最后一行磁贴不贴死工作区卡底边。 */
+  padding-bottom: var(--space-2-5);
 }
 
 /* ── 卡片操作按钮命中区 ────────────────────────────────────────────
