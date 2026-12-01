@@ -1,8 +1,8 @@
 # 小说工作空间 UI 与沉浸式布局治理文档
 
-版本：1.4.1  
+版本：1.4.2  
 日期：2026-12-01  
-状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，阶段 B 四模块样板收尾整改已实施。导航状态模型、正文工作台空态与第二轮导航缺陷修复（分组切换回滚、错误来源归属、折叠并发、ARIA/焦点/键盘、216/72px 布局）已落地；2026-12-01 独立复核完成正式文档、测试资产与当前源码门禁。原生 WebView2 使用当前工作树重编译的 Debug 壳完成 21 张截图与 20/20 几何/状态断言；不是发布包验收，OS 级 DPI 矩阵未执行。  
+状态：治理基线；公共骨架、截图可见问题、原生 WebView2 走查与暗色主题/正文宽度切换已过，阶段 B 四模块样板收尾整改已实施。导航状态模型、正文工作台空态与第二轮导航缺陷修复（分组切换回滚、错误来源归属、折叠并发、ARIA/焦点/键盘、216/72px 布局）已落地；2026-12-01 独立复核完成正式文档、测试资产与当前源码门禁。同日第三轮收口补充分组事务异常兜底、实例重读后的导航恢复，并把错误态「默认入口降级」收敛为 01 §14.3 的正式契约（选择 A）。原生 WebView2 使用当前工作树重编译的 Debug 壳完成 21 张截图与 20/20 几何/状态断言；不是发布包验收，OS 级 DPI 矩阵未执行；第三轮未重跑原生（当前工作树并行 Rust 拆分不可编译）。  
 适用范围：Task Dock 五类工作空间的沉浸模式公共框架，首个试点为小说工作空间
 
 ## 治理原则
@@ -24,7 +24,8 @@
 | 导航图标与固定布局/滚动体系（2026-11-29） | implemented | 9 个一级分组与全量二级模块图标登记；侧栏只有 216/72px 两档；Grid 固定行高、头脚固定、`.ws-nav-groups` 独立滚动；`workspaceNavLayout.contract.test.ts` 与 `workspaceModuleIcons.test.ts` 固化结构契约。真实浏览器度量见本轮 `browser-current/metrics.json` |
 | 导航状态模型与正文工作台空态（2026-11-30） | implemented | 01 §12–§14 固化选中/展开分离、导航状态与错误来源、一级键盘与焦点留白；正文工作台空态矩阵与阅读宽度 700/900px 由 05 与 `NovelManuscriptPanel.layout.test.tsx` 覆盖 |
 | 第二轮缺陷修复（2026-11-30，独立复核 2026-12-01） | implemented | 01 §14 固化七组契约：`onSelectGroup: Promise<boolean>`、`confirmedExpandedRef` 与乐观展开回滚、`groupSwitchSeqRef` 丢弃迟到结果、导航只由项目实例驱动 `navStatus/navError/errorSource`、折叠草稿序号保护、收起移除 `aria-controls`、一级键盘与 `:focus-visible` 留白。实现文件：`WorkspaceNavigation.tsx`、`ProjectWorkspacePanel.tsx`、`useWorkspaceProjectContext.ts`、`workspaceContextScope.ts`、`immersiveWorkspace.css`、`section-navigation.css`、`SectionNavigation.tsx`。本轮未修改导航实现代码，只做独立复核 |
-| 当前源码门禁（2026-12-01） | implemented | 9 个测试文件 195/195 例通过；`styles:guard` 6 文件通过；`npm run typecheck` 0 错误；`npm run build` 成功；`docs:check` 结果见下文。日志均在 `tmp/acceptance/novel-nav-final-20261201/logs/` |
+| 第二轮独立复核门禁（2026-12-01，历史记录） | implemented | 9 个测试文件 195/195 例通过；`styles:guard` 6 文件通过；`npm run typecheck` 0 错误；`npm run build` 成功；`docs:check` 结果见下文。日志均在 `tmp/acceptance/novel-nav-final-20261201/logs/` |
+| 第三轮收口（2026-12-01） | implemented | 01 §14.1-8 与 §14.3-4/6/7 固化：分组事务在所有者层（`switchModule`）统一捕获意外异常并转 `false` + 可追踪提示，导航层兜底不产生未处理拒绝；修复 `saveModule` 在实例为空时因 `undefined !== null` 跳过重读的缺陷，重读成功恢复 `navStatus/navError` 且只清理实例归因的读取错误；错误态默认入口确认为真实模块的降级导航（契约选择 A）。新增 7 例：NAV-EXC-01/02、NAV-ERROR-DEGRADE 与导航恢复 4 例。本轮 9 文件 202/202 通过、`styles:guard` 通过、治理目录严格文档检查通过；`npm run typecheck` / `npm run build` 被并行 Agent 的 shelf/component-library 未完成改动阻塞（详见下文），本轮 5 个变更文件 0 诊断 |
 | 浏览器视觉回归（2026-12-01） | implemented | 18 张 Edge/Chromium 截图来自本轮 `npm run build` 的 `dist/workbench-preview.html`；1440×900 与 1024×768 的展开/72px、父级展开/收起、同组切场景、切组成功/取消、正文 flush 失败回滚、一级/二级首末焦点环、1024 底部按钮均断言通过；`browser-current/metrics.json` 实测导航 216/72px |
 | 当前工作树原生 WebView2（2026-12-01） | implemented / Debug 壳 | 当前工作树 `cargo build` 退出 0（6m43s），Debug 壳页脚 `43d880e（构建时未提交） · debug · 12-01 13:18`；真实 WebView2 + Vite 1420 当前前端完成 21 张截图、20/20 几何/状态断言。不是发布包验收，OS 级 DPI 矩阵未执行 |
 | OS 级 DPI 矩阵 | not executed | 未做 OS 100/150/200% 真实 DPI 切换；不得伪造完成状态。当前原生证据只覆盖 DPR 1.25（OS DPI 120） |
@@ -42,27 +43,30 @@
 | `src/workbench/workspaceModuleIcons.test.ts` | 7 | passed |
 | `src/components/ui/SectionNavigation.test.tsx` | 14 | passed |
 | `src/workspace/workspaceContextScope.test.tsx` | 4 | passed |
-| `src/workspace/useWorkspaceProjectContext.test.tsx` | 29 | passed |
+| `src/workspace/useWorkspaceProjectContext.test.tsx` | 33 | passed |
 | `src/workbench/NovelManuscriptPanel.layout.test.tsx` | 12 | passed |
 | `src/workbench/NovelManuscriptPanel.test.tsx` | 43 | passed |
-| `src/workbench/ProjectWorkspacePanel.nav.test.tsx` | 73 | passed |
-| **合计** | **195** | **9/9 文件，195/195 用例** |
+| `src/workbench/ProjectWorkspacePanel.nav.test.tsx` | 76 | passed |
+| **合计** | **202** | **9/9 文件，202/202 用例** |
 
-覆盖 NAV-GUARD-01…05、NAV-ARIA-01、NAV-KBD-01/02、NAV-COLLAPSE 4 例、NAV-ERROR-SOURCE 4 例、项目切换错误隔离、图标覆盖度、布局/焦点契约、正文布局与保存守卫。提交后当前工作树实跑 9/9 文件、195/195 例通过，23.39s；日志 `tmp/acceptance/novel-nav-final-20261201/logs/tests-final.log`。
+覆盖 NAV-GUARD-01…05、NAV-EXC-01/02、NAV-ARIA-01、NAV-KBD-01/02、NAV-COLLAPSE 4 例、NAV-ERROR-SOURCE 4 例、NAV-ERROR-DEGRADE、导航恢复 4 例、项目切换错误隔离、图标覆盖度、布局/焦点契约、正文布局与保存守卫。第三轮收口后当前工作树实跑 9/9 文件、202/202 例通过，22.88s；日志 `logs/round3-tests.log`。195/195 的第二轮记录保留在 `logs/tests-final.log`，不作为本轮结果。
 
 ### 样式与全仓门禁
 
-- `npm run styles:guard -- --files src/workbench/immersiveWorkspace.css,src/workbench/creative/novel/manuscript.css,src/components/ui/section-navigation.css,src/workbench/WorkspaceNavigation.tsx,src/workbench/ProjectWorkspacePanel.tsx,src/components/ui/SectionNavigation.tsx`：6 个文件，未新增字面值，通过。日志 `logs/styles-guard-current2.log`。
-- `npm run typecheck`：退出码 0，0 错误。日志 `logs/typecheck-current2.log`。
-- `npm run build`：退出码 0，`tsc --noEmit` 通过，Vite 构建成功（38.13s）。日志 `logs/build-current2.log`。
-- 小说治理范围严格检查：`node scripts/docs-check.mjs --docs docs/novel-workspace --no-governance --strict` 退出 0，77 个 Markdown、113 条本地链接、0 条断链、0 errors、0 warnings。日志 `logs/docs-check-novel-scope.log`。
-- 全仓 `npm run docs:check`：13:14 曾通过 529 个 Markdown、1527 条本地链接、0 errors；13:34 再次执行时并行任务新增 `docs/component-library/13-V3.1纠偏与验收报告.md` / `14-…`，变为 531 个 Markdown、1589 条链接、17 条断链（全部在 `docs/component-library/`，不在本目录），Result ERRORS。因该目录归并行 Agent 且仍在补证据，本轮未修改其文档；全仓门禁当前为 FAIL，不能冒充本目录通过。日志 `logs/docs-check-final6.log`。
+- `npm run styles:guard -- --files src/workbench/immersiveWorkspace.css,src/workbench/creative/novel/manuscript.css,src/components/ui/section-navigation.css,src/workbench/WorkspaceNavigation.tsx,src/workbench/ProjectWorkspacePanel.tsx,src/components/ui/SectionNavigation.tsx`：6 个文件，未新增字面值，通过。日志 `logs/round3-styles-guard.log`。
+- `npm run typecheck`：退出码 2，165 条错误全部位于并行 Agent 的 `src/components/shelf/*`、`src/components/component-library/preview/adapters/*`、`src/components/files/OperationQueueBar.test.tsx`；本轮 5 个变更文件（`WorkspaceNavigation.tsx`、`ProjectWorkspacePanel.tsx`、两个对应测试、`useWorkspaceProjectContext.ts` 及其测试）无诊断。日志 `logs/round3-typecheck.log`。
+- `npm run build`：退出码 2，在 `tsc --noEmit` 阶段被上述并行文件阻断，未进入 Vite 打包；不记为通过。日志 `logs/round3-build.log`。
+- 为浏览器复验执行 `npx vite build`（跳过类型检查）成功，35.43s；仅用于生成当前源码的预览产物，不替代构建门禁。日志 `logs/round3-vite-build.log`。
+- 小说治理范围严格检查：`node scripts/docs-check.mjs --docs docs/novel-workspace --no-governance --strict` 退出 0，77 个 Markdown、116 条本地链接、0 条断链、0 errors、0 warnings。日志 `logs/round3-docs-check-novel.log`。
+- 全仓 `npm run docs:check`：542 个 Markdown、1620 条本地链接、17 条断链（全部在并行 Agent 的 `docs/component-library/13-V3.1纠偏与验收报告.md` / `14-…` 证据目录），Result ERRORS；本目录严格检查仍为 0 断链。日志 `logs/round3-docs-check-global.log`。
 
 ### 浏览器视觉回归
 
 18 张截图与 `metrics.json` 位于 `tmp/acceptance/novel-nav-final-20261201/browser-current/`，来自本轮构建的 `dist/workbench-preview.html`（预览服务仅监听本轮使用的隔离端口）。
 
 关键实测：1440×900 展开 216px、72px 轨道 72px；父级收起仍 216px；1024×768 展开底部操作区 `bottom=712 ≤ 768`；正文唯一选中；切组取消恢复原分组；正文 flush 失败恢复写作分组且修订分组不展开；一级/二级首末焦点 `:focus-visible=true`，容器四向 `padding=4px`。浏览器只证明 Web 层，不能替代原生 WebView2。
+
+第三轮收口复验（2026-12-01，当前源码）：`npx vite build` + `make-preview` 后由隔离端口 4175 运行 `round3-browser-check.mjs`，18 张截图与 `metrics.json` 位于 `browser-round3/`，13 个断言快照全部通过：1440×900 明暗展开 216px、72px 轨道、1024×768 底部操作区 `bottom=712`、父级展开/收起与 `aria-controls` 移除、同组切场景、跨组切推进、未保存表单取消回滚、正文 flush 失败回滚、一级/二级焦点环。异常 rejection 与导航错误态降级没有可用的浏览器夹具（会抛异常的事务只存在于防御路径，错误态夹具未在本轮修改共享 `make-preview`），由 Vitest 的 NAV-EXC-01/02 与导航恢复 4 例覆盖。日志 `logs/round3-browser.log`。
 
 ### 原生复验
 
@@ -78,6 +82,8 @@
 
 边界：这是 Debug 壳 + 当前工作树前端，不是正式发布包；未覆盖 OS 100/150/200% 真实 DPI 矩阵，也未在原生侧重跑导航 loading/error 三态（后者由 9 文件 195 例覆盖）。
 
+第三轮收口未重跑原生：当前共享工作树存在并行 Agent 的 Rust 模块拆分中间态（`src-tauri/src/agents/tests.rs` 与 `agents/tests/`、`clipboard/platform.rs` 与 `platform/`、`commands/backup.rs` 与 `backup/`、`file_workspace/tests.rs` 与 `tests/`、`window_shape.rs` 与 `window_shape/` 同名模块并存），无法稳定编译；按规范不得清理或覆盖他人改动，故标记 `ENVIRONMENT BLOCKED`，不把 13:18 的历史 Debug 壳结果当作本轮原生结论。
+
 ## 文档组成
 
 1. [01-目标架构与布局契约](./01-目标架构与布局契约.md)：沉浸模式页面骨架、宽度策略、导航状态模型、滚动/焦点/键盘及第二轮导航事务契约（§12–§14）。
@@ -90,29 +96,30 @@
 
 ## 长期工程资产
 
-以下文件已随本轮交付 commit 进入 Git 跟踪（仅这 4 个文件；不包含其他并行改动）：
+以下 4 个第二轮长期资产已随当时交付 commit 进入 Git 跟踪（不包含其他并行改动）：
 
 - `src/workbench/creative/novel/manuscriptLayout.contract.test.ts`：正文阅读宽度与窄容器可读高度契约。
 - `src/workbench/workspaceNavLayout.contract.test.ts`：导航 216/72px、固定 Grid、独立滚动、焦点留白与禁止伪固定。
 - `src/workbench/workspaceModuleIcons.test.ts`：全部 Profile 模块/分组图标覆盖度，防止图标轨出现空白按钮。
 - `scripts/acceptance-workspace-nav.mjs`：可复用的真实浏览器导航/滚动验收脚本；生命周期为长期验收工具，不是一次性截图脚本，使用说明见文件头。
 
-9 个第二轮测试文件路径均已存在于 Git HEAD；本轮精确提交 4 个此前未跟踪资产。当前工作树 195/195 还依赖导航实现及 6 个已跟踪测试文件中的并行未提交改动，干净 HEAD 能找到全部测试文件但不能单独复现 195 例，需相关所有者合入后复验。临时截图和日志只保留在 `tmp/acceptance/`，不进入 Git。
+9 个第二轮测试文件路径均已存在于 Git HEAD；第二轮复核曾精确提交 4 个长期资产。第三轮收口把导航实现与对应测试一并纳入：`src/workbench/WorkspaceNavigation.tsx`、`src/workbench/ProjectWorkspacePanel.tsx`、`src/workbench/ProjectWorkspacePanel.nav.test.tsx`、`src/workspace/useWorkspaceProjectContext.ts`、`src/workspace/useWorkspaceProjectContext.test.tsx`，以及本 README 与 01。当前工作树仍混有大量其他 Agent 改动，提交按精确路径进行，不整体提交工作区；干净 HEAD 是否可独立复现 202 例取决于并行文件的所有者后续合入，不能据此宣称已建立干净检出环境。
 
 ## 正式规范与验收报告边界
 
 - 本目录文档是正式规范；`tmp/acceptance/novel-nav-20261130/REPORT-ROUND2.md` 与本轮 `tmp/acceptance/novel-nav-final-20261201/REPORT-FINAL.md` 只是证据报告，不替代 01–05。
-- 二轮代码边界：未新增全局导航 Store、未重复实现折叠持久化、未重构正文保存业务；导航实现代码本轮未改动。若后续新增会抛异常的分组切换实现，必须在调用层转为 `false` 并按 NAV-GUARD 回滚，不能留下未处理的 rejection。
-- 当前工作区仍有大量其他 Agent 的未提交改动；本轮只精确提交 4 个长期资产与 2 份正式文档（本 README 与 01），没有提交整个工作区，也没有 reset/clean/批量 checkout。9 个测试路径虽已在 HEAD，当前 195 例仍依赖 6 个已跟踪测试文件及导航实现的未提交并行改动；干净 HEAD 可通过路径核对找到文件，但不能据此宣称复现 195 例。
+- 二轮代码边界：未新增全局导航 Store、未重复实现折叠持久化、未重构正文保存业务。第三轮只在事务所有者层补异常出口（`switchModule` 捕获 → `false` + 提示）与导航层防御兜底（`selectGroupSafely`），并修复 `saveModule` 实例重读条件（`?? null`）；未改变正常切换、守卫、flush 与串行写链语义。
+- 当前工作区仍有大量其他 Agent 的未提交改动；第三轮只精确提交上述 5 个导航实现/测试文件与 2 份正式文档，没有提交整个工作区，也没有 reset/clean/批量 checkout。`npm run typecheck` / `npm run build` 的全仓失败来自并行 shelf/component-library 改动，不是本目录引入；本目录严格文档检查 0 断链。
 
 ## 剩余风险
 
-- 原生证据来自当前工作树 Debug 壳，不是正式发布包；Release 构建、安装/升级与 OS 级 DPI 矩阵仍未执行。
-- 工作区并行修改会继续改变 `git status`、`docs:check` 的跨目录链接结果与构建状态；本轮全仓 `docs:check` 即被并行 `docs/component-library/13-V3.1…` / `14-…` 的未完成证据断链拖为 FAIL，本目录严格检查仍为 0 断链。合入他人改动后需重新执行门禁。
+- 第二轮原生证据来自当时的 Debug 壳，不是正式发布包；Release 构建、安装/升级与 OS 级 DPI 矩阵仍未执行。第三轮未重跑原生：当前共享工作树存在并行 Rust 模块拆分中间态（同名 `x.rs` 与 `x/` 并存），无法稳定编译，标记 `ENVIRONMENT BLOCKED`。
+- 工作区并行修改会继续改变 `git status`、`docs:check` 的跨目录链接结果与构建状态；本轮全仓 `docs:check` 即被并行 `docs/component-library/13-V3.1…` / `14-…` 的未完成证据断链拖为 17 条 ERRORS，`typecheck` / `build` 被并行 shelf/component-library 未完成改动阻断；本目录严格检查为 0 断链、本轮 5 个源文件 0 诊断。合入他人改动后需重新执行全仓门禁。
 - `docs/ai-capability-center` 下观察到并行任务产生的两个 GBK 乱码**空目录**（Git 不跟踪空目录），正确 UTF-8 目录仍有完整内容；不属于小说治理目录，本轮未删除/重命名。
 - 快速连续点击同一分组在极端情况下仍可能发起重复的模块位置保存请求；当前序号保证迟到结果不覆盖最新状态、不丢正文，后续可在导航层合并同一目标的在途事务。
 
 ## 版本记录
 
+- 1.4.2（2026-12-01）：第三轮收口。01 §14.1-8 新增事务异常兜底契约；§14.3-4 把错误态「默认入口降级」定为契约选择 A，并新增 §14.3-6/7 的模块切换、持久化与恢复边界；README 更新 202/202 测试、门禁现状、浏览器复验与原生阻塞说明。
 - 1.4.1（2026-12-01）：独立复核重建正式文档；补齐 01 §14 第二轮导航契约；恢复 README 正式版本、测试资产与当前源码门禁证据；明确原生 Debug 壳边界。
 - 1.1.0（2026-11-29）：阶段 B 四模块样板收尾整改与治理基线。

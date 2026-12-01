@@ -12,6 +12,7 @@
 //! 为目标，切走后不写入新项目。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { openPath as openSystemPath } from "@tauri-apps/plugin-opener";
 import {
   FolderOpen,
@@ -40,6 +41,10 @@ import SectionNavigation from "../components/ui/SectionNavigation";
 import { ConfirmDialog, WorkspaceState } from "../components/ui";
 import { activeModuleGuard, type ModuleGuardEntry } from "../lib/moduleGuard";
 import WorkspaceNavigation from "./WorkspaceNavigation";
+import {
+  workspaceModuleIcon,
+  workspaceNavGroupIcon,
+} from "./workspaceModuleIcons";
 import { WorkbenchDetailFacts, WorkbenchPageDetail } from "./pageDetail";
 import {
   agentSnapshot,
@@ -64,6 +69,12 @@ import ProjectSettingsPanel from "./ProjectSettingsPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
 import { TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
+import {
+  WORKSPACE_NAV_WIDTH_EXPANDED,
+  WORKSPACE_NAV_WIDTH_RAIL,
+  setWorkbenchWorkspaceNavCollapsed,
+  useWorkbenchLayout,
+} from "../lib/workbenchLayout";
 import {
   CAPABILITY_STATE_LABEL,
   WORKSPACE_CAPABILITIES,
@@ -206,6 +217,39 @@ export default function ProjectWorkspacePanel({
   /** 非正文模块有未保存表单时的离开确认文案；null = 未在询问。 */
   const [moduleLeaveLabel, setModuleLeaveLabel] = useState<string | null>(null);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
+  /**
+   * 专属导航折叠（2026-11-29）：偏好落在 `workbench_layout.workspaceNavCollapsed`
+   * （复用工作台唯一的布局持久化），组件内只保留一次乐观草稿；写入失败回滚并提示。
+   */
+  const workbenchLayout = useWorkbenchLayout();
+  const [navCollapsedDraft, setNavCollapsedDraft] = useState<boolean | null>(null);
+  /** 最新一次折叠操作的乐观值；连续点击时不能被旧请求的回调清掉。 */
+  const navCollapsedDraftRef = useRef<boolean | null>(null);
+  /** 折叠写入请求序号：只有最新请求可以清除草稿或回滚界面。 */
+  const navCollapsedSeqRef = useRef(0);
+  const navCollapsed = navCollapsedDraft ?? workbenchLayout.workspaceNavCollapsed;
+  const toggleNavCollapsed = useCallback(() => {
+    const next = !(navCollapsedDraftRef.current ?? workbenchLayout.workspaceNavCollapsed);
+    const seq = ++navCollapsedSeqRef.current;
+    navCollapsedDraftRef.current = next;
+    setNavCollapsedDraft(next);
+    void setWorkbenchWorkspaceNavCollapsed(next)
+      .then(() => {
+        // 旧请求完成不能清除后发操作已经写入的乐观状态。
+        if (seq !== navCollapsedSeqRef.current) return;
+        navCollapsedDraftRef.current = null;
+        setNavCollapsedDraft(null);
+      })
+      .catch((error: unknown) => {
+        // 只有当前有效请求失败才回滚；过期失败不覆盖最新操作。
+        if (seq !== navCollapsedSeqRef.current) return;
+        navCollapsedDraftRef.current = null;
+        setNavCollapsedDraft(null);
+        onNotice("error", `导航折叠状态未保存：${errorMessage(error)}`);
+      });
+  }, [onNotice, workbenchLayout.workspaceNavCollapsed]);
+  /** 主列是沉浸态唯一页面滚动容器；模块切换时回到顶部，不继承上一页的位置。 */
+  const mainRef = useRef<HTMLDivElement | null>(null);
   /** 事项页右栏「写作节奏与全书目标」只读概览统计；失败不清零，保留重试入口。 */
   const [novelStats, setNovelStats] = useState<NovelOverviewStats | null>(null);
   const [novelStatsLoading, setNovelStatsLoading] = useState(false);
@@ -252,6 +296,14 @@ export default function ProjectWorkspacePanel({
     modules.find((module) => module.id === activeModule)?.label ?? activeModule;
   /** 被项目布局隐藏的模块数（只用于展示，不参与导航派生）。 */
   const hiddenModuleCount = Math.max(0, profile.modules.length - modules.length);
+
+  // 沉浸态：主列是唯一页面滚动容器；模块/项目切换时回到顶部，避免继承上一页位置。
+  // Global 模式的主列不滚动（滚动仍由 `.tab-content-workspace` 承担），这里不做处理。
+  useEffect(() => {
+    if (!immersiveMode) return;
+    const main = mainRef.current;
+    if (main) main.scrollTop = 0;
+  }, [immersiveMode, activeModule, selectedId]);
 
   // 展示层导航分组（只有小说声明；其他类型返回空数组，继续平铺导航）。
   const groupedNav = hasNavGroups(profile);
@@ -405,32 +457,58 @@ export default function ProjectWorkspacePanel({
     ctx.clearStaleNotice();
   }, [ctx.lastStaleNotice, ctx, onNotice]);
 
+  /**
+   * 模块切换事务（唯一所有者）。返回 `true` = 目标模块已成为当前页；
+   * `false` = 守卫取消、正文 flush 失败、被后发点击取代或事务意外异常。
+   *
+   * 异常出口：守卫/flush/保存任一环节意外 reject 时，在此统一转为 `false` 并
+   * 给出可追踪提示，调用方（分组导航、模块列表、跨模块请求）永远收到布尔结果，
+   * 不会产生未处理的 Promise rejection。保存阶段抛出时撤回乐观模块，使页面与
+   * 导航展开都回到最近确认的模块。
+   */
   const switchModule = useCallback(
     async (m: WorkspaceModuleId): Promise<boolean> => {
-      if (m !== activeModule) {
-        // 非正文模块的显式保存表单：切走会卸载内容区，脏数据必须先确认放弃。
-        if (!(await confirmModuleLeave())) return false;
-        // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
-        if (activeModule === "manuscript") {
-          const flush = manuscriptFlushRef.current;
-          if (flush && !(await flush())) return false;
+      let optimistic = false;
+      let seq = -1;
+      try {
+        if (m !== activeModule) {
+          // 非正文模块的显式保存表单：切走会卸载内容区，脏数据必须先确认放弃。
+          if (!(await confirmModuleLeave())) return false;
+          // 离开正文模块前必须先完成正文落盘；失败则不切换，保留原页面与草稿。
+          if (activeModule === "manuscript") {
+            const flush = manuscriptFlushRef.current;
+            if (flush && !(await flush())) return false;
+          }
         }
+        // 守卫/落盘期间组件可能已卸载：不再更新任何状态。
+        if (!mountedRef.current) return false;
+        seq = moduleClickSeqRef.current + 1;
+        moduleClickSeqRef.current = seq;
+        setLocalModule(m);
+        optimistic = true;
+        const result = await context.saveModule(m);
+        if (!mountedRef.current) return false;
+        if (moduleClickSeqRef.current !== seq) return false;
+        if (result === "failed") {
+          setModuleSaveFailed(true);
+          onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
+        } else if (result === "stale") {
+          setModuleSaveFailed(false);
+        } else {
+          setModuleSaveFailed(false);
+          setLocalModule(null);
+        }
+        return true;
+      } catch (e) {
+        // 卸载后不得继续 setState / 提示；后发点击已接管时不回滚最新界面。
+        if (!mountedRef.current) return false;
+        if (optimistic && seq === moduleClickSeqRef.current) {
+          setLocalModule(null);
+          setModuleSaveFailed(false);
+        }
+        onNotice("error", `模块切换失败：${errorMessage(e)}`);
+        return false;
       }
-      const seq = moduleClickSeqRef.current + 1;
-      moduleClickSeqRef.current = seq;
-      setLocalModule(m);
-      const result = await context.saveModule(m);
-      if (moduleClickSeqRef.current !== seq) return false;
-      if (result === "failed") {
-        setModuleSaveFailed(true);
-        onNotice("error", "模块位置未保存：下次打开会回到上次成功保存的模块");
-      } else if (result === "stale") {
-        setModuleSaveFailed(false);
-      } else {
-        setModuleSaveFailed(false);
-        setLocalModule(null);
-      }
-      return true;
     },
     [activeModule, confirmModuleLeave, context, onNotice],
   );
@@ -503,13 +581,15 @@ export default function ProjectWorkspacePanel({
    * 布局保存），不直接 setLocalModule。分组内上次停留的模块仍可见时优先回到它。
    */
   const switchGroup = useCallback(
-    (group: WorkspaceNavGroupView) => {
-      if (group.modules.some((m) => m.id === activeModule)) return;
+    async (group: WorkspaceNavGroupView): Promise<boolean> => {
+      if (group.modules.some((m) => m.id === activeModule)) return true;
       const remembered = lastGroupModuleRef.current[group.id];
       const target = group.modules.some((m) => m.id === remembered)
         ? (remembered as WorkspaceModuleId)
         : group.defaultModule;
-      void switchModule(target);
+      // 把 switchModule 的真实事务结果（守卫取消 / flush 失败 / 成功）交给导航层，
+      // 由导航决定保留还是回滚乐观展开；不能丢弃 Promise。
+      return switchModule(target);
     },
     [activeModule, switchModule],
   );
@@ -741,22 +821,50 @@ export default function ProjectWorkspacePanel({
       className={`wb-project ui-page-frame${immersiveMode ? " wb-project-immersive" : ""}${profile.kind === "development" ? " wb-project-dev" : ""}`}
       aria-label="项目工作空间"
       aria-busy={ctx.status === "loading"}
+      // 宽度只有两档固定值：Grid 只消费这个变量，不再用百分比列宽（见 06 §12）。
+      style={
+        immersiveMode
+          ? ({
+              "--ws-nav-width": `${navCollapsed ? WORKSPACE_NAV_WIDTH_RAIL : WORKSPACE_NAV_WIDTH_EXPANDED}px`,
+            } as CSSProperties)
+          : undefined
+      }
     >
       {/* 沉浸模式的专属侧栏：只换导航呈现，内容区仍是同一套业务分支。 */}
       {immersiveMode && (
         <WorkspaceNavigation
+          // 项目切换必须重置导航本地展开状态：同一分组/模块 ID 在新项目里
+          // 也应回到「当前分组已展开」，不能继承上一个项目的收起状态。
+          key={`${selectedId}:${profile.kind}`}
           profile={profile}
           modules={modules}
           activeModule={activeModule}
           groupedNav={groupedNav}
           navGroups={navGroups}
           activeGroup={activeGroup}
+          navStatus={
+            ctx.navStatus ??
+            (ctx.status === "loading"
+              ? "loading"
+              : ctx.status === "error"
+                ? "error"
+                : "ready")
+          }
+          navError={
+            ctx.navError ??
+            (ctx.navStatus === "error" || (!ctx.navStatus && ctx.status === "error")
+              ? ctx.error
+              : null)
+          }
+          onRetryNav={() => void context.reload()}
           onSelectModule={(module) => void switchModule(module)}
           onSelectGroup={switchGroup}
           onOpenLayoutEditor={() => setLayoutEditorOpen(true)}
+          collapsed={navCollapsed}
+          onToggleCollapsed={toggleNavCollapsed}
         />
       )}
-      <div className="wb-project-main">
+      <div className="wb-project-main" ref={mainRef}>
       <ProjectWorkspaceHeader
         project={project}
         profile={profile}
@@ -781,14 +889,34 @@ export default function ProjectWorkspacePanel({
             <SectionNavigation
               items={
                 groupedNav
-                  ? navGroups.map((group) => ({ id: group.id, label: group.label }))
-                  : modules.map((m) => ({ id: m.id, label: m.label }))
+                  ? navGroups.map((group) => ({
+                      id: group.id,
+                      label: group.label,
+                      icon: workspaceNavGroupIcon(group.id),
+                      // 只有多子项分组可折叠；单模块分组本身就是唯一页面。
+                      expanded:
+                        group.modules.length > 1
+                          ? group.id === activeGroup?.id
+                          : undefined,
+                    }))
+                  : modules.map((m) => ({
+                      id: m.id,
+                      label: m.label,
+                      icon: workspaceModuleIcon(m.id),
+                    }))
               }
               activeId={groupedNav ? activeGroup?.id ?? "" : activeModule}
+              // 当前分组只表达「包含当前页面」；二级条才是唯一选中页。
+              // 单模块分组没有二级条，仍按叶子页表达选中。
+              activeRole={
+                groupedNav && activeGroup && activeGroup.modules.length > 1
+                  ? "group"
+                  : "page"
+              }
               onSelect={(id) => {
                 if (groupedNav) {
                   const group = navGroups.find((g) => g.id === id);
-                  if (group) switchGroup(group);
+                  if (group) void switchGroup(group);
                 } else {
                   // id 来自上方 modules 列表，域就是 WorkspaceModuleId
                   void switchModule(id as WorkspaceModuleId);

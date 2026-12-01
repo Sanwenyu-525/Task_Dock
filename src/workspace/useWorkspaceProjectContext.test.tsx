@@ -315,6 +315,213 @@ describe("useWorkspaceProjectContext：项目切换不串数据", () => {
   });
 });
 
+describe("useWorkspaceProjectContext：读取失败来源归属（2026-11-30 第二轮）", () => {
+  it("项目实例读取失败：navStatus=error，navError 指向项目实例", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.resolve({ links: [] });
+      bucketFor("A").inst.reject(new Error("instance db down"));
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.errorSource).toBe("instance");
+    expect(result.current.navStatus).toBe("error");
+    expect(result.current.navError).toContain("项目实例读取失败");
+    expect(result.current.navError).toContain("instance db down");
+    expect(result.current.error).toContain("项目实例读取失败");
+  });
+
+  it("事项读取失败：导航仍为 ready，错误来源是事项而不是导航配置", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.resolve({ instance: instanceRow("A") });
+      bucketFor("A").links.resolve({ links: [] });
+      bucketFor("A").items.reject(new Error("items db down"));
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.errorSource).toBe("items");
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    expect(result.current.error).toContain("事项读取失败");
+    expect(result.current.error).not.toContain("导航配置");
+  });
+
+  it("任务关联读取失败：导航仍为 ready，错误来源是任务关联", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.resolve({ instance: instanceRow("A") });
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.reject(new Error("links db down"));
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.errorSource).toBe("links");
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    expect(result.current.error).toContain("任务关联读取失败");
+    expect(result.current.error).not.toContain("导航配置");
+  });
+
+  it("正常导航但其他项目数据失败：布局仍可用，不把错误归到导航", async () => {
+    const novel = WORKSPACE_PROFILES.novel;
+    const layoutJson = JSON.stringify({
+      version: 1,
+      activeModule: "manuscript",
+      moduleOrder: novel.modules.map((module) => module.id),
+      hiddenModules: [],
+    });
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", novel));
+    await act(async () => {
+      bucketFor("A").inst.resolve({ instance: instanceRow("A", layoutJson) });
+      bucketFor("A").links.resolve({ links: [] });
+      bucketFor("A").items.reject(new Error("items partial down"));
+      await flush();
+    });
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    expect(result.current.errorSource).toBe("items");
+    expect(result.current.layout.activeModule).toBe("manuscript");
+    expect(result.current.error).toContain("items partial down");
+  });
+});
+
+describe("useWorkspaceProjectContext：导航错误恢复（2026-12-01 第三轮）", () => {
+  it("实例首次失败、模块切换重读成功后导航恢复 ready 并清除实例错误", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("instance db down"));
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.resolve({ links: [] });
+      await flush();
+    });
+    expect(result.current.navStatus).toBe("error");
+    expect(result.current.errorSource).toBe("instance");
+    expect(result.current.error).toContain("项目实例读取失败");
+
+    // saveModule 会重新读取项目实例；这一次成功，导航应恢复可用。
+    bridge.workspaceInstanceGet.mockResolvedValueOnce({
+      instance: instanceRow("A"),
+    } as never);
+    bridge.workspaceInstanceSave.mockResolvedValueOnce({
+      instance: instanceRow("A"),
+    } as never);
+    await act(async () => {
+      expect(await result.current.saveModule("settings")).toBe("ok");
+      await flush();
+    });
+
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    // 实例归因的读取错误已失效：不再让顶部横幅声称「项目实例读取失败」。
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorSource).toBeNull();
+    expect(result.current.instance).not.toBeNull();
+  });
+
+  it("事项仍失败时导航恢复 ready，但事项错误与来源保持", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      // 事项先拒绝 → errorSource=items；实例随后拒绝 → 导航进入 error。
+      bucketFor("A").items.reject(new Error("items db down"));
+      bucketFor("A").links.resolve({ links: [] });
+      bucketFor("A").inst.reject(new Error("instance db down"));
+      await flush();
+    });
+    expect(result.current.errorSource).toBe("items");
+    expect(result.current.navStatus).toBe("error");
+    expect(result.current.navError).toContain("项目实例读取失败");
+
+    bridge.workspaceInstanceGet.mockResolvedValueOnce({
+      instance: instanceRow("A"),
+    } as never);
+    bridge.workspaceInstanceSave.mockResolvedValueOnce({
+      instance: instanceRow("A"),
+    } as never);
+    await act(async () => {
+      expect(await result.current.saveModule("settings")).toBe("ok");
+      await flush();
+    });
+
+    // 导航恢复，但事项读取失败是另一条通道的错误，不得被顺手清掉。
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    expect(result.current.errorSource).toBe("items");
+    expect(result.current.error).toContain("items db down");
+  });
+
+  it("项目 A 的迟到实例成功不会覆盖项目 B 的状态", async () => {
+    const { result, rerender } = renderHook(
+      ({ pid }: { pid: string }) => useWorkspaceProjectContext(pid, DEV),
+      { initialProps: { pid: "A" } },
+    );
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("A instance down"));
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.resolve({ links: [] });
+      await flush();
+    });
+    expect(result.current.navStatus).toBe("error");
+
+    // 让 A 的 saveModule 重读实例挂起，随后切换到 B。
+    const pendingInstance = deferred<{ instance: unknown }>();
+    bridge.workspaceInstanceGet.mockImplementationOnce(
+      () => pendingInstance.promise as never,
+    );
+    let saveResult: Promise<unknown> | undefined;
+    await act(async () => {
+      saveResult = result.current.saveModule("settings");
+      await flush();
+    });
+
+    rerender({ pid: "B" });
+    await act(async () => {
+      await flush();
+    });
+    expect(result.current.projectId).toBe("B");
+    expect(result.current.navStatus).toBe("loading");
+
+    await act(async () => {
+      pendingInstance.resolve({ instance: instanceRow("A") });
+      expect(await saveResult).toBe("stale");
+      await flush();
+    });
+
+    // B 仍在读取：A 的迟到成功不得写入 B 的实例或导航状态。
+    expect(result.current.projectId).toBe("B");
+    expect(result.current.navStatus).toBe("loading");
+    expect(result.current.instance).toBeNull();
+    expect(result.current.navError).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it("实例读取失败后 reload 重试成功，导航与页面恢复 ready", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("first down"));
+      bucketFor("A").items.resolve({ items: [] });
+      bucketFor("A").links.resolve({ links: [] });
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.navStatus).toBe("error");
+
+    bridge.workspaceInstanceGet.mockResolvedValueOnce({
+      instance: instanceRow("A"),
+    } as never);
+    await act(async () => {
+      await result.current.reload();
+      await flush();
+    });
+
+    expect(result.current.status).toBe("ready");
+    expect(result.current.navStatus).toBe("ready");
+    expect(result.current.navError).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+});
+
 describe("useWorkspaceProjectContext：布局持久化（P1-02 7.1）", () => {
   it("切换模块保留 moduleOrder / hiddenModules，不再写 \"{}\"", async () => {
     const layoutJson = JSON.stringify({

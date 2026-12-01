@@ -49,6 +49,10 @@ import {
 } from "./workspaceProfiles";
 
 export type WorkspaceLoadStatus = "idle" | "loading" | "ready" | "error";
+/** 导航只依赖项目实例/布局；事项、任务关联失败不算导航配置失败。 */
+export type WorkspaceNavLoadStatus = "loading" | "ready" | "error";
+/** 读取失败来源：用于把错误文案归到真实的数据通道，而不是笼统归给导航。 */
+export type WorkspaceLoadErrorSource = "instance" | "items" | "links" | "multiple";
 /** 异步写操作结果：ok=已落地并同步 UI；stale=目标项目已切走（结果丢弃）；failed=真实失败。 */
 export type WorkspaceActionResult = "ok" | "stale" | "failed";
 
@@ -63,6 +67,10 @@ interface ProjectContextState {
   status: WorkspaceLoadStatus;
   error: string | null;
   errorScope: WorkspaceErrorScope | null;
+  /** 导航状态只看项目实例读取，不被事项/任务关联失败污染。 */
+  navStatus: WorkspaceNavLoadStatus;
+  navError: string | null;
+  errorSource: WorkspaceLoadErrorSource | null;
   items: WorkspaceItem[];
   links: WorkspaceTaskLink[];
   instance: WorkspaceInstance | null;
@@ -73,6 +81,9 @@ const EMPTY: ProjectContextState = {
   status: "idle",
   error: null,
   errorScope: null,
+  navStatus: "loading",
+  navError: null,
+  errorSource: null,
   items: [],
   links: [],
   instance: null,
@@ -83,6 +94,12 @@ export interface WorkspaceProjectContext {
   status: WorkspaceLoadStatus;
   /** 读取失败（整页无数据，需要重试）。写入失败不会出现在这里。 */
   error: string | null;
+  /** 错误来源：项目实例/事项/任务关联；用于选择准确文案与恢复入口。 */
+  errorSource: WorkspaceLoadErrorSource | null;
+  /** 导航数据状态：只由项目实例读取结果决定。 */
+  navStatus: WorkspaceNavLoadStatus;
+  /** 导航错误（仅项目实例读取失败）；事项/任务关联失败时为 null。 */
+  navError: string | null;
   /** 最近一次写入失败的原因；操作级提示使用，不占顶部读取横幅。 */
   actionError: string | null;
   items: WorkspaceItem[];
@@ -107,6 +124,32 @@ export interface WorkspaceProjectContext {
 }
 
 const ITEM_STATUSES: WorkspaceItemStatus[] = ["todo", "doing", "blocked", "done", "archived"];
+
+type WorkspaceReadSource = Exclude<WorkspaceLoadErrorSource, "multiple">;
+
+class WorkspaceReadFailure extends Error {
+  readonly source: WorkspaceReadSource;
+  readonly cause: unknown;
+
+  constructor(source: WorkspaceReadSource, cause: unknown) {
+    super(errorMessage(cause));
+    this.name = "WorkspaceReadFailure";
+    this.source = source;
+    this.cause = cause;
+  }
+}
+
+const READ_SOURCE_LABEL: Record<WorkspaceReadSource, string> = {
+  instance: "项目实例",
+  items: "事项",
+  links: "任务关联",
+};
+
+function tagRead<T>(source: WorkspaceReadSource, promise: Promise<T>): Promise<T> {
+  return promise.catch((cause: unknown) => {
+    throw new WorkspaceReadFailure(source, cause);
+  });
+}
 
 /**
  * 项目上下文 hook。
@@ -146,40 +189,97 @@ export function useWorkspaceProjectContext(
 
   const loadInto = useCallback(
     async (pid: string, gen: number): Promise<void> => {
+      let instanceValue: WorkspaceInstance | null = null;
+      // 项目实例决定导航能否成立；事项/任务关联只是内容数据。三个请求仍并发，
+      // 任一失败会快速 reject，但错误会带上真实来源，不再笼统归因给导航。
+      const instancePromise = tagRead(
+        "instance",
+        workspaceInstanceGet(pid).then((payload) => {
+          // 命令契约要求返回 { instance }；返回空载荷时给出可读原因，
+          // 不让 `null.instance` 变成无从定位的 TypeError。
+          if (!payload || !payload.instance) throw new Error("项目实例返回为空");
+          instanceValue = payload.instance;
+          return payload;
+        }),
+      );
+      const itemsPromise = tagRead("items", workspaceItemList(pid));
+      const linksPromise = tagRead("links", workspaceTaskLinkList(pid));
       try {
         const [inst, items, links] = await Promise.all([
-          workspaceInstanceGet(pid),
-          workspaceItemList(pid),
-          workspaceTaskLinkList(pid),
+          instancePromise,
+          itemsPromise,
+          linksPromise,
         ]);
         if (!isCurrent(gen, pid)) return;
-        // 命令契约要求返回 { instance }；返回空载荷时给出可读原因，
-        // 不让 `null.instance` 变成无从定位的 TypeError。
-        if (!inst || !inst.instance) throw new Error("项目实例返回为空");
         setState({
           projectId: pid,
           status: "ready",
           error: null,
           errorScope: null,
+          navStatus: "ready",
+          navError: null,
+          errorSource: null,
           items: items.items,
           links: links.links,
           instance: inst.instance,
         });
       } catch (e) {
         if (!isCurrent(gen, pid)) return;
-        setState((s) =>
-          s.projectId === pid
-            ? { ...s, status: "error", error: errorMessage(e), errorScope: "load" }
-            : {
-                projectId: pid,
-                status: "error",
-                error: errorMessage(e),
-                errorScope: "load",
-                items: [],
-                links: [],
-                instance: null,
-              },
-        );
+        const source: WorkspaceReadSource =
+          e instanceof WorkspaceReadFailure ? e.source : "instance";
+        const detail =
+          e instanceof WorkspaceReadFailure ? errorMessage(e.cause) : errorMessage(e);
+        const isInstanceFailure = source === "instance";
+        const errorText = `${READ_SOURCE_LABEL[source]}读取失败：${detail}`;
+        const navError = isInstanceFailure ? errorText : null;
+        setState((s) => {
+          if (s.projectId !== pid) {
+            return {
+              projectId: pid,
+              status: "error",
+              error: errorText,
+              errorScope: "load",
+              navStatus: isInstanceFailure ? "error" : "loading",
+              navError,
+              errorSource: source,
+              items: [],
+              links: [],
+              instance: isInstanceFailure ? null : instanceValue,
+            };
+          }
+          return {
+            ...s,
+            status: "error",
+            error: errorText,
+            errorScope: "load",
+            navStatus: isInstanceFailure ? "error" : s.instance ? "ready" : "loading",
+            navError: isInstanceFailure ? navError : s.navError,
+            errorSource: source,
+            instance: isInstanceFailure ? null : s.instance ?? instanceValue,
+          };
+        });
+        // 事项/任务关联先失败时，项目实例可能仍在路上；实例成功后导航应转为
+        // ready，失败则补上准确的「项目实例读取失败」，而不是一直 loading。
+        if (!isInstanceFailure) {
+          void instancePromise
+            .then((inst) => {
+              if (!isCurrent(gen, pid)) return;
+              setState((s) =>
+                s.projectId === pid
+                  ? { ...s, instance: inst.instance, navStatus: "ready", navError: null }
+                  : s,
+              );
+            })
+            .catch((cause: unknown) => {
+              if (!isCurrent(gen, pid)) return;
+              const message = `项目实例读取失败：${errorMessage(cause)}`;
+              setState((s) =>
+                s.projectId === pid
+                  ? { ...s, navStatus: "error", navError: message }
+                  : s,
+              );
+            });
+        }
       }
     },
     [isCurrent],
@@ -195,7 +295,18 @@ export function useWorkspaceProjectContext(
       setState(EMPTY);
       return;
     }
-    setState({ projectId, status: "loading", error: null, errorScope: null, items: [], links: [], instance: null });
+    setState({
+      projectId,
+      status: "loading",
+      error: null,
+      errorScope: null,
+      navStatus: "loading",
+      navError: null,
+      errorSource: null,
+      items: [],
+      links: [],
+      instance: null,
+    });
     void loadInto(projectId, gen);
   }, [projectId, loadInto]);
 
@@ -218,7 +329,24 @@ export function useWorkspaceProjectContext(
         });
       } catch (e) {
         if (!isCurrent(gen, pid)) return;
-        setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e), errorScope: "load" } : s));
+        const errorSource: WorkspaceLoadErrorSource =
+          parts.items && parts.links ? "multiple" : parts.items ? "items" : "links";
+        const label =
+          errorSource === "items"
+            ? "事项"
+            : errorSource === "links"
+              ? "任务关联"
+              : "事项、任务关联";
+        setState((s) =>
+          s.projectId === pid
+            ? {
+                ...s,
+                error: `${label}读取失败：${errorMessage(e)}`,
+                errorSource,
+                errorScope: "load",
+              }
+            : s,
+        );
       }
     },
     [isCurrent],
@@ -268,7 +396,18 @@ export function useWorkspaceProjectContext(
   const reload = useCallback(async () => {
     const { pid, gen } = snapshot();
     if (!pid) return;
-    setState((s) => (s.projectId === pid ? { ...s, status: "loading", error: null } : s));
+    setState((s) =>
+      s.projectId === pid
+        ? {
+            ...s,
+            status: "loading",
+            error: null,
+            errorScope: null,
+            navStatus: s.instance ? "ready" : "loading",
+            navError: null,
+          }
+        : s,
+    );
     await loadInto(pid, gen);
   }, [loadInto, snapshot]);
 
@@ -280,19 +419,53 @@ export function useWorkspaceProjectContext(
       const run = async (): Promise<WorkspaceActionResult> => {
         // 只使用**该项目自己**的布局。项目切换那一帧 stateRef 可能还是旧项目：
         // 此时重新读服务端实例，绝不把 A 的布局写进 B。
+        // 注意 `instance?.layoutJson` 在实例为空时是 undefined，必须归一成 null，
+        // 否则实例读取失败的导航错误态下会跳过重读，永远无法恢复。
         let layoutJson =
-          stateRef.current.projectId === pid ? stateRef.current.instance?.layoutJson : null;
+          stateRef.current.projectId === pid
+            ? (stateRef.current.instance?.layoutJson ?? null)
+            : null;
         if (layoutJson === null) {
           try {
             const fetched = await workspaceInstanceGet(pid);
             if (!isCurrent(gen, pid)) return "stale";
             if (!fetched || !fetched.instance) throw new Error("项目实例返回为空");
             layoutJson = fetched.instance.layoutJson;
-            stateRef.current = { ...stateRef.current, instance: fetched.instance };
-            setState((s) => (s.projectId === pid ? { ...s, instance: fetched.instance } : s));
+            if (stateRef.current.projectId === pid) {
+              stateRef.current = { ...stateRef.current, instance: fetched.instance };
+            }
+            setState((s) => {
+              if (s.projectId !== pid) return s;
+              const next: ProjectContextState = {
+                ...s,
+                instance: fetched.instance,
+                // 实例已重新读到：导航重新可用。只清除归因于实例的旧读取错误，
+                // 事项/任务关联的错误（errorSource 非 instance）原样保留。
+                navStatus: "ready",
+                navError: null,
+              };
+              if (s.errorScope === "load" && s.errorSource === "instance") {
+                next.error = null;
+                next.errorScope = null;
+                next.errorSource = null;
+              }
+              return next;
+            });
           } catch (e) {
             if (!isCurrent(gen, pid)) return "stale";
-            setState((s) => (s.projectId === pid ? { ...s, error: errorMessage(e) } : s));
+            const message = `项目实例读取失败：${errorMessage(e)}`;
+            setState((s) =>
+              s.projectId === pid
+                ? {
+                    ...s,
+                    error: message,
+                    errorScope: "load",
+                    errorSource: "instance",
+                    navStatus: "error",
+                    navError: message,
+                  }
+                : s,
+            );
             return "failed";
           }
         }
@@ -468,6 +641,9 @@ export function useWorkspaceProjectContext(
     status: state.status,
     // 顶部横幅只认读取失败：写失败不该被写成「读取项目数据失败」。
     error: state.errorScope === "write" ? null : state.error,
+    errorSource: state.errorScope === "write" ? null : state.errorSource,
+    navStatus: state.navStatus,
+    navError: state.navError,
     actionError: state.errorScope === "write" ? state.error : null,
     items: state.items,
     links: state.links,
