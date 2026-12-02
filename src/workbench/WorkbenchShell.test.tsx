@@ -196,6 +196,15 @@ describe("WorkbenchShell", () => {
     expect(screen.getByText("新建任务", { selector: ".wb-quick-tile span" })).toBeTruthy();
   });
 
+  it("工作台首页使用统一的 HomeChartIcon（与「工作台」入口区分）", async () => {
+    render(<WorkbenchShell />);
+    expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
+
+    const nav = screen.getByRole("navigation", { name: "工作台功能导航" });
+    const home = within(nav).getByRole("button", { name: "工作台首页" });
+    expect(home.querySelector('[data-nav-icon="home-chart"]')).toBeTruthy();
+  });
+
   it("挂载先建立窗口级实时订阅，再执行一次 Agent 初始读取", async () => {
     render(<WorkbenchShell />);
     expect(await screen.findByRole("heading", { name: "工作台首页", level: 2 })).toBeTruthy();
@@ -521,6 +530,32 @@ describe("WorkbenchShell", () => {
       }),
     );
     expect(useUiStore.getState().roadmapFocusRequest).toBeNull();
+  });
+
+  it("ADR-0027：带项目的 roadmap 深链适配到工作空间项目管理层，不指向已退役的项目中枢", async () => {
+    render(<WorkbenchShell />);
+    await screen.findByRole("heading", { name: "工作台首页", level: 2 });
+    useUiStore.setState({ roadmapFocusRequest: null });
+
+    bridge.workbenchTakeNav.mockResolvedValueOnce({
+      requestId: 9154,
+      target: { tab: "roadmap", projectId: "p1", objectId: "f1" },
+    });
+    window.dispatchEvent(new Event("taskdock-workbench-nav-ping"));
+
+    await waitFor(() =>
+      expect(bridge.workbenchNavAck).toHaveBeenCalledWith({
+        requestId: 9154,
+        status: "succeeded",
+        error: null,
+      }),
+    );
+    // 旧深链不再打开 roadmap 页：路由落到工作空间，由公共「项目管理」模块承载。
+    await waitFor(() => expect(useUiStore.getState().tab).toBe("workspace"));
+    expect(useUiStore.getState().roadmapFocusRequest).toMatchObject({
+      projectId: "p1",
+      featureId: "f1",
+    });
   });
 
   it("apps + objectId=add：真实导航成功后写入添加弹层意图（P1-1）", async () => {

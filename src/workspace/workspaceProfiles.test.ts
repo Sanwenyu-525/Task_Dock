@@ -47,8 +47,10 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_PROFILES.development.modules.map((m) => m.label)).toContain("开发事项");
     expect(WORKSPACE_PROFILES.game.modules.map((m) => m.label)).toContain("制作事项");
     expect(WORKSPACE_PROFILES.ai_comic.modules.map((m) => m.label)).toContain("分镜");
+    // 2026-12-01（ADR-0027）：五种 Profile 共用公共「项目管理」模块，位于概览之后。
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.label)).toEqual([
       "概览",
+      "项目管理",
       "正文",
       "场景",
       "版本",
@@ -71,6 +73,7 @@ describe("Profile 注册中心", () => {
     ]);
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.id)).toEqual([
       "overview",
+      "projectManagement",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -328,6 +331,7 @@ describe("布局解析与模块顺序", () => {
     // 2026-11-28 导航收敛（P2）：worldview 之后不再有 location/faction/settingItem/settingAbility/historyEvent。
     expect(defaultLayout(novel).moduleOrder).toEqual([
       "overview",
+      "projectManagement",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -449,9 +453,12 @@ describe("布局解析与模块顺序", () => {
       activeModule: "overview",
     };
     const modules = resolveModuleOrder(dev, layout);
+    // 用户已保存的顺序保留；Profile 新增模块（这里是项目管理的公共模块）
+    // 按既有「追加」规则排在末尾，不重排用户布局（ADR-0027 §3.2）。
     expect(modules.map((m) => m.id)).toEqual([
       "links",
       "overview",
+      "projectManagement",
       "git",
       "agents",
       "builds",
@@ -460,7 +467,7 @@ describe("布局解析与模块顺序", () => {
     // 隐藏不存在的模块不影响其他模块
     expect(
       resolveModuleOrder(dev, { ...layout, hiddenModules: ["links"] }).map((m) => m.id),
-    ).toEqual(["overview", "items", "git", "agents", "builds", "settings"]);
+    ).toEqual(["overview", "projectManagement", "items", "git", "agents", "builds", "settings"]);
   });
 
   it("小说项目读取旧版布局：已有顺序/隐藏保留，缺失模块自动补齐", () => {
@@ -474,6 +481,7 @@ describe("布局解析与模块顺序", () => {
     expect(resolveModuleOrder(novel, legacy).map((m) => m.id)).toEqual([
       "items",
       "overview",
+      "projectManagement",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -497,6 +505,7 @@ describe("布局解析与模块顺序", () => {
     ).toEqual([
       "items",
       "overview",
+      "projectManagement",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -521,7 +530,7 @@ describe("布局解析与模块顺序", () => {
 describe("展示层导航分组（小说，2026-11-20）", () => {
   const novel = WORKSPACE_PROFILES.novel;
 
-  it("只有小说声明分组；十八个模块 ID 全都保留且只归属一个分组", () => {
+  it("只有小说声明分组；十九个模块 ID 全都保留且只归属一个分组", () => {
     expect(hasNavGroups(novel)).toBe(true);
     for (const kind of ["development", "game", "ai_comic", "general"] as const) {
       expect(hasNavGroups(WORKSPACE_PROFILES[kind])).toBe(false);
@@ -530,6 +539,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     // 但类型与 isModuleId 仍接受旧 id，见本节末尾的旧布局迁移用例）
     expect(novel.modules.map((m) => m.id)).toEqual([
       "overview",
+      "projectManagement",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -564,10 +574,11 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(findNavGroup(novel, "overview")?.label).toBe("概览");
   });
 
-  it("默认布局渲染九个一级入口，写作工作台、修订与审校与故事规划各有二级模块", () => {
+  it("默认布局渲染十个一级入口，写作工作台、修订与审校与故事规划各有二级模块", () => {
     const groups = resolveNavGroups(novel, defaultLayout(novel));
     expect(groups.map((g) => g.label)).toEqual([
       "概览",
+      "项目管理",
       "写作工作台",
       "修订与审校",
       "故事规划",
@@ -579,6 +590,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     ]);
     expect(groups.map((g) => g.id)).toEqual([
       "overview",
+      "projectManagement",
       "manuscript",
       "revision",
       "planning",
@@ -639,8 +651,9 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       "故事规划",
       "人物与世界观",
       "项目设置",
+      // moduleOrder 未覆盖的模块按 Profile 顺序追加；项目管理排在修订与审校之前
+      "项目管理",
       "修订与审校",
-      // moduleOrder 未覆盖的新组按默认顺序追加在末尾（用户排序优先，新增模块不抢占位置）
       "出版与交付",
       "项目推进",
     ]);
@@ -698,6 +711,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     };
     expect(resolveNavGroups(novel, settingHidden).map((g) => g.label)).toEqual([
       "概览",
+      "项目管理",
       "写作工作台",
       "修订与审校",
       "故事规划",
@@ -715,6 +729,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
       ),
     ).toEqual([
       "概览",
+      "项目管理",
       "写作工作台",
       "修订与审校",
       "故事规划",

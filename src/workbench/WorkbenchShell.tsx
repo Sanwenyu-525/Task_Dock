@@ -49,7 +49,6 @@ import {
   FolderOpen,
   GripVertical,
   Inbox,
-  LayoutDashboard,
   LayoutGrid,
   ListTodo,
   MoreHorizontal,
@@ -61,6 +60,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  Sparkles,
   X as CloseIcon,
 } from "lucide-react";
 
@@ -72,7 +72,7 @@ import TabLeaveGuard from "../components/TabLeaveGuard";
 import Toast from "../components/Toast";
 import TooltipLayer from "../components/ui/TooltipLayer";
 import WindowResizeGrips from "../components/WindowResizeGrips";
-import { ConfirmDialog, Dialog, DropdownMenu, Select } from "../components/ui";
+import { ConfirmDialog, Dialog, DropdownMenu, HomeChartIcon, Select } from "../components/ui";
 import type { DropdownMenuItem } from "../components/ui/DropdownMenu";
 import ClipboardDrawer from "../components/clipboard/ClipboardDrawer";
 import { WIDGET_SOURCES } from "../components/widgets/liveSources";
@@ -187,8 +187,12 @@ import { ProjectContextProvider } from "./ProjectContext";
 import { createActiveProjectWriter, type ActiveProjectWriter } from "../workspace/activeProjectWriter";
 import {
   buildCreatePayload,
+  cloneProjectDraft,
   createRequestId as projectHubRequestId,
   generateProjectDraft,
+  parseProjectIntent,
+  type ProjectCreatePayload,
+  type ProjectDraft,
 } from "../lib/projectHub";
 import { resolveWorkspaceProfile, WORKSPACE_PROFILES } from "../workspace/workspaceProfiles";
 import { pickFolder } from "../lib/filesWorkspace/folderPicker";
@@ -231,7 +235,12 @@ const DIRECTORY_MODE_OPTIONS: Array<{ value: ProjectDirectoryMode; label: string
   { value: "create_new", label: "创建新目录（父目录必须存在）" },
 ];
 
-type ProjectModuleRequest = { token: number; module: "overview" | "items" | "links" | "settings" };
+// 「切到工作空间某模块」的一次性请求。`projectManagement` 用于旧项目中枢深链
+// 与「项目管理」入口（ADR-0027）。
+type ProjectModuleRequest = {
+  token: number;
+  module: "overview" | "projectManagement" | "items" | "links" | "settings";
+};
 
 /** 单个功能的错误边界：一个页面渲染异常只影响自己的槽位。 */
 function RouteBoundary({
@@ -510,6 +519,22 @@ export default function WorkbenchShell() {
   const [createGoal, setCreateGoal] = useState("");
   const [createDirMode, setCreateDirMode] = useState<ProjectDirectoryMode>("metadata_only");
   const [createApplyTemplate, setCreateApplyTemplate] = useState(false);
+  /**
+   * 统一创建弹层的「想法 → 草案」状态（ADR-0027 §3.5）。
+   *
+   * 原先项目中枢另有一套自然语言创建弹层；现在只保留这一处入口：
+   * - `createIdea` 是用户原话，`parseProjectIntent` + `generateProjectDraft`
+   *   两个既有纯函数负责解析与生成，不在 UI 里另写规则；
+   * - `createDraft` 是可改的草案：名称/目标仍由主表单字段编辑（提交前同步进草案），
+   *   阶段内的功能与能力需求可以逐条取消，取消项不会落库；
+   * - 没有草案且没勾模板时，仍然只创建「项目 + 空计划」。
+   */
+  const [createIdea, setCreateIdea] = useState("");
+  const [createDraft, setCreateDraft] = useState<ProjectDraft | null>(null);
+  const [draftExcludedFeatures, setDraftExcludedFeatures] = useState<ReadonlySet<string>>(new Set());
+  const [draftExcludedCapabilities, setDraftExcludedCapabilities] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [createBusy, setCreateBusy] = useState(false);
   // §九 创建幂等：requestId 由「参数摘要」派生（见 submitCreateProject 内注释）。
   // 用 ref 而非 state：摘要变化不触发重渲染，只在提交时读取。
@@ -1044,6 +1069,109 @@ export default function WorkbenchShell() {
     }
   }, [goRoute]);
 
+  /**
+   * 生成草案（自然语言 → 可修改草案）。
+   *
+   * 只调用 `parseProjectIntent` / `generateProjectDraft` 两个既有纯函数：
+   * 解析规则与模板来源都留在 `src/lib/projectHub/`，UI 不复制业务规则。
+   * 名称/目标留空时用草案值预填，已填内容不覆盖用户输入。
+   */
+  const generateDraftFromIdea = useCallback(() => {
+    if (createBusy) return;
+    const text = createIdea.trim();
+    if (!text) {
+      showToast("先写一句你想完成什么，再生成草案", { kind: "error" });
+      return;
+    }
+    const intent = parseProjectIntent(text);
+    // 显式选择的类型优先：用户选了类型就不让文本关键词改掉它。
+    const draft = generateProjectDraft(
+      { ...intent, kind: createKind },
+      { name: createName.trim() || undefined },
+    );
+    setCreateDraft(draft);
+    setDraftExcludedFeatures(new Set());
+    setDraftExcludedCapabilities(new Set());
+    if (!createName.trim()) setCreateName(draft.name);
+    if (!createGoal.trim()) setCreateGoal(draft.goal);
+    showToast(
+      `草案已生成：${draft.phases.length} 阶段 / ${draft.phases.reduce((sum, p) => sum + p.features.length, 0)} 功能 / ${draft.capabilityRequirements.length} 能力需求`,
+      { kind: "success" },
+    );
+  }, [createBusy, createIdea, createKind, createName, createGoal, showToast]);
+
+  const clearCreateDraft = useCallback(() => {
+    setCreateDraft(null);
+    setDraftExcludedFeatures(new Set());
+    setDraftExcludedCapabilities(new Set());
+  }, []);
+
+  const toggleDraftFeature = useCallback((key: string) => {
+    setDraftExcludedFeatures((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const toggleDraftCapability = useCallback((key: string) => {
+    setDraftExcludedCapabilities((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  /**
+   * 提交载荷的唯一出口。
+   *
+   * 优先级：用户改过的草案 > 模板勾选 > 空计划。
+   * 草案里的名称/目标以主表单为准（表单是更强的用户意图）；
+   * 被取消的功能与能力需求在**复制出的草案**上过滤，不改原草案。
+   */
+  const resolveCreatePayload = useCallback((): ProjectCreatePayload | null => {
+    if (createDraft) {
+      const draft = cloneProjectDraft({
+        ...createDraft,
+        name: createName.trim() || createDraft.name,
+        goal: createGoal.trim() || createDraft.goal,
+      });
+      draft.phases = draft.phases.map((phase) => ({
+        ...phase,
+        features: phase.features.filter(
+          (feature) => !draftExcludedFeatures.has(`${phase.id}:${feature.id}`),
+        ),
+      }));
+      draft.capabilityRequirements = draft.capabilityRequirements.filter(
+        (requirement) => !draftExcludedCapabilities.has(requirement.key),
+      );
+      return buildCreatePayload(draft);
+    }
+    if (createApplyTemplate) {
+      // 模板只是「初始计划的默认值」，展开后与手动填写的字段走同一创建服务。
+      return buildCreatePayload(
+        generateProjectDraft(
+          {
+            raw: createGoal.trim() || createName,
+            title: createName,
+            titleSource: "user",
+            kind: createKind,
+            goals: [],
+            constraints: [],
+            uncertainties: [],
+            deliverables: [],
+            scopeNotes: [],
+            provider: "local",
+          },
+          { name: createName },
+        ),
+      );
+    }
+    return null;
+  }, [createDraft, createApplyTemplate, createName, createGoal, createKind, draftExcludedFeatures, draftExcludedCapabilities]);
+
   const openCreateProject = useCallback(() => {
     // 通用入口一律回到默认类型：Profile 快速创建预选过的类型不能泄漏到下一次
     // 「新建项目」，否则用户会以为类型被意外锁定。
@@ -1158,26 +1286,8 @@ export default function WorkbenchShell() {
     }
     setCreateBusy(true);
     try {
-      // 模板只是「初始计划的默认值」，展开后与手动填写的字段走同一创建服务。
-      const draft = createApplyTemplate
-        ? buildCreatePayload(
-            generateProjectDraft(
-              {
-                raw: createGoal.trim() || name,
-                title: name,
-                titleSource: "user",
-                kind: createKind,
-                goals: [],
-                constraints: [],
-                uncertainties: [],
-                deliverables: [],
-                scopeNotes: [],
-                provider: "local",
-              },
-              { name },
-            ),
-          )
-        : null;
+      // 唯一载荷出口：草案 / 模板 / 空计划都经同一转换点，再交给 projectCreate。
+      const payload = resolveCreatePayload();
       // §九 创建幂等状态机：requestId 由关键字段摘要派生。
       // - 摘要相同（失败/超时后原参数重试）→ 复用同一 requestId，后端幂等返回原项目，不产生重复；
       // - 摘要变化 → 生成新 requestId，避免带旧摘要撞 Conflict（旧实现的问题）；
@@ -1191,7 +1301,7 @@ export default function WorkbenchShell() {
         directoryMode: createDirMode,
         note: createNote.trim() || null,
         applyTemplate: createApplyTemplate,
-        draft,
+        payload,
       });
       const cached = createRequestIdRef.current;
       const requestId = cached?.digest === digest ? cached.requestId : projectHubRequestId();
@@ -1201,17 +1311,19 @@ export default function WorkbenchShell() {
         name,
         kind: createKind,
         goal: createGoal.trim(),
+        description: payload?.description ?? "",
+        targetDate: payload?.targetDate ?? null,
         rootPath: createDirMode === "metadata_only" ? null : root || null,
         directoryMode: createDirMode,
         devProjectId: null,
         note: createNote.trim() || null,
-        ...(draft
+        ...(payload
           ? {
-              goals: draft.goals,
-              phases: draft.phases,
-              features: draft.features,
-              tasks: draft.tasks,
-              capabilities: draft.capabilities,
+              goals: payload.goals,
+              phases: payload.phases,
+              features: payload.features,
+              tasks: payload.tasks,
+              capabilities: payload.capabilities,
             }
           : {}),
       });
@@ -1225,6 +1337,10 @@ export default function WorkbenchShell() {
       setCreateKind("general");
       setCreateDirMode("metadata_only");
       setCreateApplyTemplate(false);
+      setCreateIdea("");
+      setCreateDraft(null);
+      setDraftExcludedFeatures(new Set());
+      setDraftExcludedCapabilities(new Set());
       // 创建成功：清空幂等缓存，下一次创建（不同项目）必得新 requestId。
       createRequestIdRef.current = null;
       goRoute("workspace");
@@ -1253,7 +1369,7 @@ export default function WorkbenchShell() {
     createNote,
     createGoal,
     createDirMode,
-    createApplyTemplate,
+    resolveCreatePayload,
     refreshProjects,
     selectProject,
     goRoute,
@@ -1294,13 +1410,23 @@ export default function WorkbenchShell() {
       ackNav(request.requestId, "failed", t("workbench.navUnknown", { tab: String(target.tab) }));
       return;
     }
+    /**
+     * 旧「项目中枢」深链兼容（ADR-0027，2026-12-01）：
+     * `roadmap` 已经只承载系统级内置路线图与协作中心，带 `projectId` 的旧深链
+     * （项目中枢 / 规划编辑 / 功能定位）一律适配到项目工作空间的公共项目管理模块，
+     * 不静默丢弃 projectId，也不留一个指向已退役页面的空回执。
+     */
+    const hubDeepLink = target.tab === "roadmap" && !!normalizeProjectId(target.projectId);
+    const effectiveTab: Tab = hubDeepLink ? "workspace" : (target.tab as Tab);
     // 对象级定位必须真的有消费者：objectId 当前只承载三类**工作台窗口内**的
     // 一次性意图（规划功能聚焦 / 诊断操作链 / 应用页添加弹层），其余宁可明确
     // 拒绝，也不能悄悄丢掉 ID 却回执「已精确定位」。sub 只支持收集与暂存子页。
+    const objectSupported =
+      target.tab === "roadmap" ||
+      target.tab === "diagnostics" ||
+      (target.tab === "apps" && target.objectId === "add");
     const unsupported = target.objectId
-      ? target.tab !== "roadmap" &&
-        target.tab !== "diagnostics" &&
-        !(target.tab === "apps" && target.objectId === "add")
+      ? !objectSupported
         ? "工作台暂不支持对象级定位（objectId），请使用页面/项目/任务入口"
         : target.tab === "roadmap" && !target.projectId
           ? "规划功能定位需要项目上下文（projectId）"
@@ -1373,9 +1499,15 @@ export default function WorkbenchShell() {
      * 权威活跃项目；导航失败/取消不会走到这里，意图不残留。
      */
     const applyObjectIntent = () => {
+      const ui = useUiStore.getState();
+      // 旧项目中枢深链：先切到工作空间的公共项目管理模块，再交给
+      // PlanningWorkspace 消费对象定位（moduleRequest token 变化触发一次）。
+      if (hubDeepLink) {
+        moduleRequestSeq.current += 1;
+        setModuleRequest({ token: moduleRequestSeq.current, module: "projectManagement" });
+      }
       const objectId = target.objectId;
       if (!objectId) return;
-      const ui = useUiStore.getState();
       if (target.tab === "roadmap") {
         ui.requestRoadmapFocus({ projectId: targetProject as string, featureId: objectId });
       } else if (target.tab === "diagnostics") {
@@ -1452,7 +1584,7 @@ export default function WorkbenchShell() {
       ackNav(request.requestId, "succeeded");
     };
 
-    const result = setTab(target.tab as Tab, {
+    const result = setTab(effectiveTab, {
       onResolve: (resolution) => {
         void finish(resolution);
       },
@@ -2032,7 +2164,7 @@ export default function WorkbenchShell() {
       {
         key: "home",
         label: t("workbench.home"),
-        icon: <LayoutDashboard size={14} aria-hidden="true" />,
+        icon: <HomeChartIcon size={14} aria-hidden="true" />,
         onSelect: () => goRoute("home"),
       },
       // P1 Profile 专属快速创建：只有选中项目、能确定 Profile 时才出现；
@@ -2585,7 +2717,7 @@ export default function WorkbenchShell() {
             onClick={() => goRoute("home")}
           >
             <span className="wb-nav-icon">
-              <LayoutDashboard size={18} strokeWidth={1.75} aria-hidden="true" />
+              <HomeChartIcon size={18} strokeWidth={1.75} aria-hidden="true" />
             </span>
             <span className="wb-nav-label">{t("workbench.home")}</span>
           </button>
@@ -3516,14 +3648,121 @@ export default function WorkbenchShell() {
               <input
                 type="checkbox"
                 checked={createApplyTemplate}
+                disabled={createDraft !== null || createBusy}
                 onChange={(event) => setCreateApplyTemplate(event.target.checked)}
               />
               按项目类型生成初始阶段与功能
             </span>
             <span className="wb-create-hint">
-              模板只生成阶段/功能/能力的初始草案，全部随项目同事务落库；不勾选则只创建项目与空计划。
+              {createDraft
+                ? "已有草案：模板不会生效，提交时使用上面的草案（取消项不落库）。"
+                : "模板只生成阶段/功能/能力的初始草案，全部随项目同事务落库；不勾选则只创建项目与空计划。"}
             </span>
           </label>
+          <div className="field wb-create-idea">
+            <span>从想法生成草案（可选）</span>
+            <textarea
+              className="ws-textarea"
+              rows={3}
+              value={createIdea}
+              disabled={createBusy}
+              placeholder="例如：我要在六个月内完成一款 2D Roguelike 游戏的垂直切片。"
+              aria-label="项目想法"
+              onChange={(event) => setCreateIdea(event.target.value)}
+            />
+            <div className="wb-create-draft-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={createBusy || !createIdea.trim()}
+                onClick={generateDraftFromIdea}
+              >
+                <Sparkles size={13} aria-hidden="true" />
+                生成草案
+              </button>
+              {createDraft ? (
+                <button type="button" className="btn" disabled={createBusy} onClick={clearCreateDraft}>
+                  清除草案
+                </button>
+              ) : null}
+              <span className="wb-create-hint">
+                草案只生成阶段 / 功能 / 能力需求的初始值，确认前不写入数据库。
+              </span>
+            </div>
+          </div>
+          {createDraft ? (
+            <div className="wb-create-draft" aria-label="创建草案预览">
+              <div className="wb-create-draft-head">
+                <strong>草案预览</strong>
+                <span className="wb-create-hint">
+                  {createDraft.phases.length} 阶段 ·{" "}
+                  {createDraft.phases.reduce((sum, phase) => sum + phase.features.length, 0)} 功能 ·{" "}
+                  {createDraft.capabilityRequirements.length} 能力需求 · 类型{" "}
+                  {WORKSPACE_PROFILES[createDraft.kind]?.label ?? createDraft.kind}
+                </span>
+              </div>
+              {createDraft.phases.map((phase) => (
+                <div className="wb-create-draft-phase" key={phase.id}>
+                  <strong>{phase.title}</strong>
+                  {phase.features.length === 0 ? (
+                    <span className="wb-create-hint">该阶段没有功能草案。</span>
+                  ) : (
+                    <ul className="wb-create-draft-list">
+                      {phase.features.map((feature) => {
+                        const key = `${phase.id}:${feature.id}`;
+                        const excluded = draftExcludedFeatures.has(key);
+                        return (
+                          <li key={key}>
+                            <label className="wb-create-check">
+                              <input
+                                type="checkbox"
+                                checked={!excluded}
+                                disabled={createBusy}
+                                onChange={() => toggleDraftFeature(key)}
+                              />
+                              <span className={excluded ? "wb-create-draft-off" : undefined}>
+                                {feature.title}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              {createDraft.capabilityRequirements.length > 0 ? (
+                <div className="wb-create-draft-phase">
+                  <strong>能力需求</strong>
+                  <ul className="wb-create-draft-list">
+                    {createDraft.capabilityRequirements.map((requirement) => {
+                      const excluded = draftExcludedCapabilities.has(requirement.key);
+                      return (
+                        <li key={requirement.key}>
+                          <label className="wb-create-check">
+                            <input
+                              type="checkbox"
+                              checked={!excluded}
+                              disabled={createBusy}
+                              onChange={() => toggleDraftCapability(requirement.key)}
+                            />
+                            <span className={excluded ? "wb-create-draft-off" : undefined}>
+                              {requirement.name}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+              <p className="wb-create-hint">
+                本轮<b>不落库</b>：约束 {createDraft.constraints.length} 条、风险{" "}
+                {createDraft.risks.length} 条、不确定项 {createDraft.uncertainties.length} 条、工作空间路径建议。
+                它们只用于本次预览。
+              </p>
+            </div>
+          ) : null}
           <label className="field">
             <span>备注</span>
             <textarea

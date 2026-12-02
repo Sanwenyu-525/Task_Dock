@@ -315,3 +315,23 @@ flowchart TD
 - `src/components/agents/AgentPlanningLinks.tsx`
 - `src-tauri/src/commands/planning.rs`
 - `src-tauri/src/project_hub/service.rs`
+
+---
+
+## 12. 部分内容已由 ADR-0027 替代（2026-12-01）
+
+ADR-0027（项目工作空间作为唯一项目生命周期操作入口）**部分替代**本 ADR，替代范围仅限：
+
+- 第 1 节里「项目中枢（Project Hub）」作为**独立用户页面**的定位；
+- 项目中枢与专业工作空间之间的**页面信息架构**与 UI 职责分配（`roadmap` 页面不再承载用户项目中枢）；
+- 「项目中枢 + 规划编辑」两个入口并列的导航安排。
+
+**本 ADR 中以下决策继续有效，不被 ADR-0027 替代**：
+
+- 一个项目根身份（`workspace_projects.id`）与一个全局项目上下文；
+- Project ID / Plan ID 严格区分，计划属于项目根、不得把 `planId` 当 `projectId`；
+- 全局项目选择器唯一、`workspace_active_project` 唯一持久化语义；
+- 项目切换的 latest-wins 串行写入、代际隔离与迟到响应丢弃；
+- 跨页面导航、Agent 精确定位与多窗口同步契约。
+
+历史决策与当时的实现事实保留在本文件，不因后续 UI 收敛而改写。

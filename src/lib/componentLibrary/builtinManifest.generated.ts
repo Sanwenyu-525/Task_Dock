@@ -3,43 +3,42 @@
 // 事实源：scripts/component-library.config.mjs、TypeScript TypeChecker、全局样式与 Token。
 
 import type { BuiltinManifest } from "./manifestTypes";
-
 export const BUILTIN_MANIFEST: BuiltinManifest = {
   "meta": {
-    "generatedAt": "2026-11-30",
-    "sourceHash": "14ef23b4af75d682",
-    "inputHash": "fdd73e7dbb20f4c4",
-    "configHash": "f2891a5fe1463e65",
+    "generatedAt": "2026-12-01",
+    "sourceHash": "c901dc902c3b82a5",
+    "inputHash": "d37f560b701742b4",
+    "configHash": "4b3c54e0b20a0805",
     "scannerVersion": "ts-ast/2",
     "counts": {
-      "components": 25,
-      "assets": 670,
-      "reactComponents": 670,
-      "publicComponents": 25,
-      "hooks": 70,
+      "components": 31,
+      "assets": 685,
+      "reactComponents": 685,
+      "publicComponents": 31,
+      "hooks": 73,
       "tokens": 361,
       "styleAssets": 9,
-      "scannedFiles": 602
+      "scannedFiles": 622
     },
     "coverage": {
-      "scannedFiles": 602,
-      "assets": 670,
-      "reactComponents": 670,
-      "publicComponents": 25,
-      "moduleComponents": 478,
-      "privateComponents": 167,
-      "hooks": 70,
+      "scannedFiles": 622,
+      "assets": 685,
+      "reactComponents": 689,
+      "publicComponents": 31,
+      "moduleComponents": 482,
+      "privateComponents": 172,
+      "hooks": 73,
       "styleAssets": 9,
       "byModule": {
         "actions": 1,
         "agents": 23,
-        "apps": 2,
-        "capability": 39,
+        "apps": 5,
+        "capability": 41,
         "capsule": 38,
         "clipboard": 49,
         "collab": 17,
         "collection": 2,
-        "component-library": 14,
+        "component-library": 21,
         "components": 13,
         "context": 1,
         "creative": 130,
@@ -59,12 +58,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "notes": 3,
         "onboarding": 2,
         "resource": 32,
-        "roadmap": 31,
+        "roadmap": 27,
         "settings": 31,
         "shelf": 23,
         "tasks": 9,
         "transfer": 5,
-        "ui": 30,
+        "ui": 37,
         "vault": 14,
         "widgets": 15,
         "workbench": 40,
@@ -72,28 +71,41 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "workspace": 1
       },
       "byLayer": {
-        "business": 424,
-        "composite": 20,
-        "internal": 160,
-        "page": 56,
+        "business": 432,
+        "composite": 26,
+        "internal": 164,
+        "page": 57,
         "primitive": 10
+      },
+      "byCatalogScope": {
+        "engineering": 651,
+        "reusable": 38
+      },
+      "byReuseGroup": {
+        "business": 3,
+        "composite": 21,
+        "none": 651,
+        "public-ui": 11,
+        "workspace-shared": 3
       },
       "byPreview": {
         "display": 6,
-        "host-required": 353,
-        "interactive": 20,
-        "metadata-only": 291
+        "host-required": 253,
+        "interactive": 26,
+        "metadata-only": 404
       },
       "byParseStatus": {
-        "complete": 668,
+        "complete": 687,
         "partial": 2
       }
     },
     "exportedComponents": [
       "AgentIcon",
+      "AppsBoxIcon",
       "Checkbox",
       "CollapsibleSection",
       "Combobox",
+      "ComponentHiveIcon",
       "ConfirmDialog",
       "DataCard",
       "DatePicker",
@@ -101,6 +113,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "Dialog",
       "DropdownMenu",
       "EmptyState",
+      "HomeChartIcon",
       "NumberInput",
       "PageHeader",
       "PointerClickIcon",
@@ -113,6 +126,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "StatusBadge",
       "Switch",
       "Tooltip",
+      "WidgetCardsIcon",
+      "WorkbenchWindowIcon",
+      "WorkflowRouteIcon",
       "WorkspacePanel",
       "WorkspaceState"
     ]
@@ -131,10 +147,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "Agent 统一图标「智能体核心」。",
       "propsTypeName": "AgentIconProps",
       "props": [
@@ -258,15 +277,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchContextPane.tsx",
-          "line": 398
+          "line": 399
         }
       ],
       "usageCount": 17,
-      "dependencyModules": [
-        "react"
-      ],
-      "declarationHash": "3920820e7746882992adb040477b2ee6632e25a512e0f5037efb17b9abe49452",
-      "lineStart": 32
+      "dependencyModules": [],
+      "declarationHash": "433691c45a9f806b5aaa0d5b00742f359368ef424f98ae4f971aabf5bbbdee86",
+      "lineStart": 36
     },
     {
       "id": "taskdock:src/components/ui/CollapsibleSection.tsx#CollapsibleSection",
@@ -281,10 +298,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "可折叠分组（公共组件）：标题 + 可选图标/描述/徽标/右侧操作区 + 内容。",
       "propsTypeName": "CollapsibleSectionProps",
       "props": [
@@ -455,10 +475,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "可搜索下拉（Combobox）：输入关键字动态过滤，支持键盘全流程。",
       "propsTypeName": "ComboboxProps<T>",
       "props": [
@@ -670,15 +693,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/knowledge/LinkPickerField.tsx",
-          "line": 138
+          "line": 147
         },
         {
           "path": "src/components/capability/knowledge/ImportDialog.tsx",
-          "line": 256
+          "line": 274
         },
         {
           "path": "src/components/capability/knowledge/ImportDialog.tsx",
-          "line": 270
+          "line": 288
         },
         {
           "path": "src/components/capability/context/ResourcePicker.tsx",
@@ -700,9 +723,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 15,
       "dependencyModules": [
         "./Popover",
-        "./Select",
         "./overlay",
-        "@floating-ui/react",
         "lucide-react",
         "react"
       ],
@@ -722,10 +743,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "指标 / 数据卡（2026-11-29，UI 治理 §5.4）。",
       "propsTypeName": "DataCardProps",
       "props": [
@@ -884,9 +908,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 14,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d088d84dd1aebc0b5a87b5e112677f1e96ca6b505ee215872b89c533dd05fade",
       "lineStart": 33
     },
@@ -903,10 +925,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "纯日期选择器：只处理 `YYYY-MM-DD`，不携带时间与时区语义。",
       "propsTypeName": "DatePickerProps",
       "props": [
@@ -1036,10 +1061,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "日期时间选择器：日历 + 时间 + 可直接键入。",
       "propsTypeName": "DateTimePickerProps",
       "props": [
@@ -1197,10 +1225,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "危险操作确认框：主按钮用 danger 样式，默认聚焦在「取消」上。",
       "propsTypeName": "ConfirmDialogProps",
       "props": [
@@ -1307,15 +1338,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1431
+          "line": 1334
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1924
+          "line": 1872
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1937
+          "line": 1885
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -1363,7 +1394,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1172
+          "line": 1220
         },
         {
           "path": "src/components/files/WorkspaceFoldersDialog.tsx",
@@ -1374,13 +1405,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 325
         }
       ],
-      "usageCount": 66,
+      "usageCount": 67,
       "dependencyModules": [
         "../../i18n",
-        "./overlay",
-        "lucide-react",
-        "react",
-        "react-dom"
+        "lucide-react"
       ],
       "declarationHash": "88839ae6a8afb9b63a609cd2c65efaed851291e5f434fc34f790f3254ea717e1",
       "lineStart": 99
@@ -1398,10 +1426,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "模态对话框与确认框。",
       "propsTypeName": "DialogProps",
       "props": [
@@ -1525,7 +1556,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/BatchRenameDialog.tsx",
-          "line": 226
+          "line": 224
         },
         {
           "path": "src/components/files/FolderCompareDialog.tsx",
@@ -1533,7 +1564,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/QuickPreviewDialog.tsx",
-          "line": 226
+          "line": 231
         },
         {
           "path": "src/components/files/WorkspaceSearchDialog.tsx",
@@ -1553,19 +1584,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2908
+          "line": 3175
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2968
+          "line": 3235
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 3014
+          "line": 3281
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 3085
+          "line": 3352
         },
         {
           "path": "src/components/files/RecycleWorkspaceView.tsx",
@@ -1577,18 +1608,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3030
+          "line": 3055
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3188
+          "line": 3213
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3222
+          "line": 3247
         }
       ],
-      "usageCount": 59,
+      "usageCount": 61,
       "dependencyModules": [
         "../../i18n",
         "./overlay",
@@ -1612,10 +1643,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "操作菜单（DropdownMenu）：锚定触发器 + role=\"menu\" 列表。",
       "propsTypeName": "DropdownMenuProps",
       "props": [
@@ -1787,12 +1821,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/TitleBar.tsx",
-          "line": 62
-        },
-        {
           "path": "src/components/ui/SplitButton.tsx",
           "line": 89
+        },
+        {
+          "path": "src/components/TitleBar.tsx",
+          "line": 62
         },
         {
           "path": "src/components/tasks/TaskItem.tsx",
@@ -1808,70 +1842,69 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 237
+          "line": 270
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1846
+          "line": 1980
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2085
+          "line": 2245
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2184
+          "line": 2345
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2230
+          "line": 2391
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2259
+          "line": 2420
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2320
+          "line": 2481
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2710
+          "line": 2977
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2683
+          "line": 2708
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2705
+          "line": 2730
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2793
+          "line": 2818
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2853
+          "line": 2878
+        },
+        {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 451
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 910
+          "line": 934
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 972
-        },
-        {
-          "path": "src/components/clipboard/ClipboardWorkspace.Toolbar.tsx",
-          "line": 88
+          "line": 996
         }
       ],
-      "usageCount": 42,
+      "usageCount": 43,
       "dependencyModules": [
         "./Popover",
         "./overlay",
-        "./positioning",
         "lucide-react",
         "react"
       ],
@@ -1891,10 +1924,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "空状态基元（验收 UI-09）。",
       "propsTypeName": "EmptyStateProps",
       "props": [
@@ -1967,10 +2003,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "required": false,
           "description": "尺寸档位；默认 md，不改变既有调用方类名与视觉。",
           "values": [
-            "fill",
             "sm",
             "md",
-            "lg"
+            "lg",
+            "fill"
           ],
           "control": "select",
           "defaultValue": "\"md\""
@@ -2060,19 +2096,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 810
+          "line": 673
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1003
+          "line": 866
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1184
+          "line": 1080
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 635
+          "line": 555
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -2107,12 +2143,505 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1970
         }
       ],
-      "usageCount": 93,
-      "dependencyModules": [
-        "react"
-      ],
+      "usageCount": 100,
+      "dependencyModules": [],
       "declarationHash": "0748d6d303a11b7ace6e6ae4ea6f21dbcec65a7dfbdb30e756d0abb9d22fc46f",
       "lineStart": 40
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#AppsBoxIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#AppsBoxIcon",
+      "name": "AppsBoxIcon",
+      "exportName": "AppsBoxIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "应用：带紫色提手与内扣的工具箱，表达「应用入口 / 工具集合」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "1.75"
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "AppsBoxIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 94
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#ComponentHiveIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#ComponentHiveIcon",
+      "name": "ComponentHiveIcon",
+      "exportName": "ComponentHiveIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "组件库：三个等距模块的六边形簇，顶部模块使用强调色。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "18"
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "ComponentHiveIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 143
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#HomeChartIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#HomeChartIcon",
+      "name": "HomeChartIcon",
+      "exportName": "HomeChartIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作台首页：房屋轮廓 + 三根实心数据柱，表达「首页总览 / 仪表总控」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "HomeChartIcon"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 2034
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 2587
+        }
+      ],
+      "usageCount": 2,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 67
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WidgetCardsIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WidgetCardsIcon",
+      "name": "WidgetCardsIcon",
+      "exportName": "WidgetCardsIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "微件：前后两张卡片，前卡三根实心数据柱，后卡信息线。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WidgetCardsIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 169
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WorkbenchWindowIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WorkbenchWindowIcon",
+      "name": "WorkbenchWindowIcon",
+      "exportName": "WorkbenchWindowIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作台：窗口 + 标题栏 + 双工作区（填充块），表达「工作台主区」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WorkbenchWindowIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 79
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WorkflowRouteIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WorkflowRouteIcon",
+      "name": "WorkflowRouteIcon",
+      "exportName": "WorkflowRouteIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作流：S 形链路 + 两端空心节点，起点节点使用强调色。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WorkflowRouteIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 185
     },
     {
       "id": "taskdock:src/components/ui/NumberInput.tsx#NumberInput",
@@ -2127,10 +2656,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "数值输入：原生 number 输入（去系统外观）+ 自绘步进按钮。",
       "propsTypeName": "NumberInputProps",
       "props": [
@@ -2365,10 +2897,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "页面内容区标题区（2026-11-29，UI 治理 §7.1 / §5.4）。",
       "propsTypeName": "PageHeaderProps",
       "props": [
@@ -2466,13 +3001,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 387
+          "line": 536
         }
       ],
       "usageCount": 3,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "353de41da08ffd26e1c51b63beebd3aebf91d466263bc93e92a9791a21939bfd",
       "lineStart": 30
     },
@@ -2489,10 +3022,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "行动入口统一图标「Pointer Click（指针点击）」。",
       "propsTypeName": "PointerClickIconProps",
       "props": [
@@ -2551,9 +3087,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [],
       "usageCount": 0,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "00676aaff2705328f31b8a17e263e214413a4b803f8acbef5bc4a35acc1b6b99",
       "lineStart": 26
     },
@@ -2570,10 +3104,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "锚定式弹层：定位、翻转、边界收敛、外部点击关闭、Escape 交给全局弹层栈。",
       "propsTypeName": "PopoverProps",
       "props": [
@@ -2873,16 +3410,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/ui/DropdownMenu.tsx",
-          "line": 223
-        },
-        {
           "path": "src/components/ui/Select.tsx",
           "line": 206
         },
         {
           "path": "src/components/ui/Combobox.tsx",
           "line": 232
+        },
+        {
+          "path": "src/components/ui/DropdownMenu.tsx",
+          "line": 223
         },
         {
           "path": "src/components/ui/DateTimePicker.tsx",
@@ -2906,7 +3443,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2929
+          "line": 2954
         },
         {
           "path": "src/components/shelf/ShelfFilters.tsx",
@@ -2927,7 +3464,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 13,
       "dependencyModules": [
-        "../../lib/overlayStack",
         "./overlay",
         "./positioning",
         "@floating-ui/react",
@@ -2950,10 +3486,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "搜索输入（公共组件）：搜索图标 + 内嵌输入 + 清空按钮。",
       "propsTypeName": "SearchFieldProps",
       "props": [
@@ -3053,8 +3592,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "required": false,
           "description": "",
           "values": [
-            "compact",
-            "default"
+            "default",
+            "compact"
           ],
           "control": "select",
           "defaultValue": "\"default\""
@@ -3136,7 +3675,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/life/LifePanel.tsx",
-          "line": 807
+          "line": 808
         },
         {
           "path": "src/components/agents/AgentPanel.tsx",
@@ -3147,8 +3686,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1286
         },
         {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 333
+        },
+        {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1040
+          "line": 1076
         },
         {
           "path": "src/components/clipboard/ClipboardWorkspace.Toolbar.tsx",
@@ -3160,14 +3703,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 464
-        },
-        {
-          "path": "src/components/shelf/ShelfToolbar.tsx",
-          "line": 251
+          "line": 562
         }
       ],
-      "usageCount": 39,
+      "usageCount": 40,
       "dependencyModules": [
         "../../hooks/useImeComposition",
         "lucide-react",
@@ -3189,10 +3728,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "模块 / 页面级导航（<nav> + aria-current=\"page\"）。",
       "propsTypeName": "SectionNavigationProps<T>",
       "props": [
@@ -3297,24 +3839,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkspaceNavigation.tsx",
-          "line": 247
+          "line": 369
         },
         {
           "path": "src/workbench/WorkspaceNavigation.tsx",
-          "line": 268
+          "line": 390
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 841
+          "line": 889
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 895
+          "line": 943
         }
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "./section-navigation.css",
         "./sectionNavKeyboard",
         "react"
       ],
@@ -3334,10 +3875,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "页面内内容面板切换（WAI-ARIA Tabs，自动激活）。",
       "propsTypeName": "SectionTabsProps<T>",
       "props": [
@@ -3421,10 +3965,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 461
         },
         {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 371
-        },
-        {
           "path": "src/components/roadmap/PlanningCenterPanel.tsx",
           "line": 46
         },
@@ -3434,17 +3974,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 85
+          "line": 80
         },
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 431
+          "line": 580
         }
       ],
-      "usageCount": 6,
+      "usageCount": 5,
       "dependencyModules": [
         "../../lib/revealInScroller",
-        "./section-navigation.css",
         "./sectionNavKeyboard",
         "./useTabStrip",
         "react"
@@ -3465,10 +4004,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "单选下拉（Select-Only Combobox 模式）。",
       "propsTypeName": "SelectProps<T>",
       "props": [
@@ -3709,12 +4251,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 781
         }
       ],
-      "usageCount": 302,
+      "usageCount": 303,
       "dependencyModules": [
         "../../i18n",
         "./Popover",
         "./overlay",
-        "@floating-ui/react",
         "lucide-react",
         "react"
       ],
@@ -3734,10 +4275,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "全局「快捷 + 更多菜单」分裂按钮：左侧执行主操作，右侧独立展开菜单。",
       "propsTypeName": "SplitButtonProps",
       "props": [
@@ -3946,19 +4490,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2733
+          "line": 2758
         },
         {
           "path": "src/components/shelf/ShelfToolbar.tsx",
-          "line": 221
+          "line": 231
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "./DropdownMenu",
-        "./positioning",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "d40be3e58dfa4edaa1b5c074c31913136a4e8a68a51fd41ce43b9b755dc48e76",
       "lineStart": 44
@@ -3976,10 +4518,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "状态徽标（公共组件）：只负责「语义色 + 尺寸 + 图标」的视觉呈现。",
       "propsTypeName": "StatusBadgeProps",
       "props": [
@@ -4081,7 +4626,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 682
+          "line": 783
         },
         {
           "path": "src/components/roadmap/FeatureRoadmapPanel.tsx",
@@ -4136,10 +4681,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1095
         }
       ],
-      "usageCount": 71,
-      "dependencyModules": [
-        "react"
-      ],
+      "usageCount": 73,
+      "dependencyModules": [],
       "declarationHash": "282aee4cd3d6334acc749937d6b866d66606181720c5623d422a952a7cbe5666",
       "lineStart": 24
     },
@@ -4156,10 +4699,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "选择与开关控件。",
       "propsTypeName": "CheckboxProps",
       "props": [
@@ -4244,7 +4790,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/BatchRenameDialog.tsx",
-          "line": 318
+          "line": 316
         },
         {
           "path": "src/components/files/FolderCompareDialog.tsx",
@@ -4272,7 +4818,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/shelf/ShelfFileOpPanel.tsx",
-          "line": 461
+          "line": 456
         },
         {
           "path": "src/components/roadmap/PlanningFeatureCard.tsx",
@@ -4305,8 +4851,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 17,
       "dependencyModules": [
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "b6fe6e104bbbb5d40a29eb77ff70914ad52dd72f3e306e09a2655549225cc923",
       "lineStart": 19
@@ -4324,10 +4869,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "选择与开关控件。",
       "propsTypeName": "SwitchProps",
       "props": [
@@ -4484,10 +5032,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 72,
-      "dependencyModules": [
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "b6fe6e104bbbb5d40a29eb77ff70914ad52dd72f3e306e09a2655549225cc923",
       "lineStart": 56
     },
@@ -4504,9 +5049,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "控件提示（Tooltip）：悬停或键盘聚焦时出现，离开即消失。",
       "propsTypeName": "TooltipProps",
@@ -4584,7 +5132,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "./Popover",
-        "@floating-ui/react",
         "react"
       ],
       "declarationHash": "b1fc29d50940011e6793ce7a5808eb6c60216be2efd7b6007b964d2285862baf",
@@ -4603,10 +5150,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "业务页面面板外壳（2026-11-29，UI 治理 §5.4）。",
       "propsTypeName": "WorkspacePanelProps",
       "props": [
@@ -4728,19 +5278,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 723
+          "line": 586
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 998
+          "line": 861
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1772
+          "line": 1720
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1857
+          "line": 1805
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -4809,8 +5359,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 23,
       "dependencyModules": [
-        "./WorkspaceState",
-        "react"
+        "./WorkspaceState"
       ],
       "declarationHash": "e48d5b22bf1c0755074ad4eda1ad9d7b9b0c5c8da2cc0b5b46c81a5b3caba877",
       "lineStart": 44
@@ -4828,9 +5377,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作空间状态渲染统一入口（2026-11-28，UI 治理 02 §3）。",
       "propsTypeName": "WorkspaceStateProps",
@@ -4957,11 +5509,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 348
+          "line": 211
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 755
+          "line": 618
+        },
+        {
+          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+          "line": 641
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
@@ -4969,54 +5525,47 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 915
+          "line": 1653
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1714
+          "line": 1662
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1720
+          "line": 1668
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 518
+          "line": 438
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 526
+          "line": 446
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 543
+          "line": 463
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 604
+          "line": 524
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 612
+          "line": 532
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 655
+          "line": 575
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 906
-        },
-        {
-          "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
-          "line": 276
+          "line": 826
         }
       ],
-      "usageCount": 108,
-      "dependencyModules": [
-        "./workspace-state.css",
-        "react"
-      ],
+      "usageCount": 109,
+      "dependencyModules": [],
       "declarationHash": "9e64ceb600046a4d6da63632ccddcfb7e2a102b242e5440bd89fa5b6253e12db",
       "lineStart": 63
     }
@@ -5035,9 +5584,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 行动中心：按「需介入 / 通知 / 历史」三层展示。",
       "propsTypeName": null,
@@ -5070,7 +5622,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../lifecycle/ModuleRunControl",
         "../ui",
         "../ui/AgentIcon",
-        "./actions-workspace.css",
         "lucide-react",
         "react"
       ],
@@ -5092,9 +5643,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快照仅显示前 200 个实时会话；用户可通过有界 keyset 页面继续访问剩余会话。",
       "propsTypeName": "{ summary: AgentLiveSummary; snapshotSessionCount: number; sources: AgentSource[]; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; }",
@@ -5162,26 +5716,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
         "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
         "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 306,
@@ -5201,9 +5738,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ item: AgentHistorySession; sourceName: string; expanded: boolean; onToggle: () => void; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; }",
@@ -5280,26 +5820,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
         "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
         "../../lib/diagnostics",
-        "../../lib/errorReport",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 254,
@@ -5319,9 +5844,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ agent: TreeAgent; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; focusSessionId: string | null; focusRunId: string | null; /** 快照外会话的后端定位结果（仅命中对应真实分组时注入） */ focusPin?: { item: AgentHistorySession; agentId: string; instanceId: string | null } | null; /** 分组截断时的可操作出口：聚焦面板顶部搜索框（搜索可访问全部历史） */ onRequestSearchFocus: () => void; discovery?: DiscoveredAgent; onConnect?: () => void; onSelectAgent?: (agentId: string) => void; selected?: boolean; }",
@@ -5462,25 +5990,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
         "../../lib/errors",
         "../../lib/format",
         "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 1715,
@@ -5500,9 +6014,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ state: OnboardState; onDismiss: () => void; onRetryPreview: () => void; onInstall: () => void; onRetryVerify: () => void; onRollback: () => void; }",
@@ -5579,26 +6096,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
         "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2696,
@@ -5618,9 +6118,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": null,
@@ -5645,11 +6148,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/bridge",
         "../../lib/clipboard",
         "../../lib/collapsibleState",
-        "../../lib/diagnostics",
         "../../lib/errorReport",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
         "../../store/useAgentOnboardingStore",
         "../../store/useAgentsStore",
         "../../store/useSettingsStore",
@@ -5658,7 +6159,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../workbench/WorkbenchPageHeader",
         "../../workbench/WorkspaceSplit",
         "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "../capability/AgentAccessSection",
+        "../help/ContextHelpButton",
+        "../ui"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 430,
@@ -5678,9 +6181,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ run: TreeRun; onPendingToTasks: (items: string[]) => Promise<void>; }",
@@ -5729,26 +6235,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 185,
@@ -5768,9 +6256,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ onCreated: () => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void }",
@@ -5811,26 +6302,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
         "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
         "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
         "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2617,
@@ -5850,9 +6326,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ port: number; token: string; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; }",
@@ -5902,26 +6381,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
         "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 1629,
@@ -5941,9 +6403,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "历史搜索结果：后端搜索 + 分页，条目携带真实来源/实例标签，不伪造实例关系。",
       "propsTypeName": "{ state: AgentHistoryPageState<AgentHistorySession> & { query: string }; sources: AgentSource[]; instances: AgentInstance[]; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; focusSessionId: string | null; focusRunId: string | null; }",
@@ -6047,26 +6512,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2288,
@@ -6086,9 +6532,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "实时轮次溢出分页：只加载一页，翻页时替换旧页，避免扩展快照缓存。",
       "propsTypeName": "{ sessionId: string; enabled: boolean; onPendingToTasks: (items: string[]) => Promise<void>; }",
@@ -6142,26 +6591,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "../../hooks/useAgentHistory"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 214,
@@ -6181,9 +6611,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "轮次列表：实时轮次来自快照；历史轮次在展开时调用后端分页（准确 total + 游标）。",
       "propsTypeName": "{ sessionId: string; runs: TreeRun[]; liveRunCount?: number; focusRunId: string | null; onPendingToTasks: (items: string[]) => Promise<void>; }",
@@ -6252,25 +6685,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2502,
@@ -6290,9 +6706,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "会话列表：实时会话来自快照（保持事件驱动刷新），历史会话在展开时调用后端",
       "propsTypeName": "{ ownerKey: string; /** 真实来源 ID（历史查询的 sourceId） */ sourceId: string; /** 真实实例行 ID；null 表示「未关联实例」分组 */ instanceId: string | null; agentId: string; agentName: string; sessions: TreeSession[]; /** 后端历史分组 COUNT（不含实时会话）；未加载完成时为 undefined */ historyCount?: number; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>; focusSessionId: string | null; focusRunId: string | null; /** 后端按 ID 定位到的快照外会话（仅所属真实分组接收） */ pinnedSession?: AgentHistorySession | null; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; canResume: boolean; resumeNote: string; canFocus: boolean; }",
@@ -6473,25 +6892,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2063,
@@ -6511,9 +6913,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ agentId: string; agentName: string; session: TreeSession; expanded: Record<string, boolean>; setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>; searchHit?: boolean; /** 真实状态（历史条目用）；缺省沿用实时 liveState */ displayStatus?: string; /** 轮次总数（历史条目用后端 run_count）；缺省用快照内轮次数 */ runCount?: number; /** 搜索结果中的真实来源/实例标签 */ contextLabel?: string; focusRunId: string | null; onPendingToTasks: (items: string[]) => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; canResume: boolean; resumeNote: string; canFocus: boolean; }",
@@ -6675,26 +7080,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
         "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
         "../../lib/diagnostics",
-        "../../lib/errorReport",
-        "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "./AgentPlanningLinks",
+        "lucide-react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 2393,
@@ -6714,9 +7104,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 管理中心：运行监控（真实 Agent→实例→会话→轮次层级） 与 接入管理（自动发现、向导、通用桥接、自定义来源）两个分区。",
       "propsTypeName": "{ agent: DiscoveredAgent; onConnect: () => void; onVerify: () => Promise<void>; onUninstall: () => Promise<void>; onChanged: () => Promise<void>; showToast: (m: string, o?: { kind?: \"info\" | \"success\" | \"error\" }) => void; }",
@@ -6793,26 +7186,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useAgentHistory",
-        "../../hooks/useLocale",
-        "../../lib/agentTree",
         "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/collapsibleState",
-        "../../lib/diagnostics",
-        "../../lib/errorReport",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../store/useAgentOnboardingStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
-        "../../workbench/pageDetail",
-        "../capability/AgentAccessSection"
+        "../ui",
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "027ee1124ba0ff07cd9ff3d7df6b9ddb976568cfca578d82072d8763e3f8aa81",
       "lineStart": 1407,
@@ -6832,9 +7211,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ agentSource: string; sessionId: string; }",
@@ -6901,9 +7283,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "模拟控制台：无真实 Agent 环境下测试完整状态流（明确标注模拟）。",
       "propsTypeName": null,
@@ -6951,9 +7336,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源高亮：把「该资源正被 Agent 修改」贴在业务组件上，且不新增布局节点。",
       "propsTypeName": "AgentOperationHighlightProps",
@@ -7050,14 +7438,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/knowledge/DocListColumn.tsx",
-          "line": 223
+          "line": 330
         }
       ],
       "usageCount": 5,
       "dependencyModules": [
-        "../../../lib/bridge",
         "./AgentOperationIndicator",
-        "./operations.css",
         "./useResourceOperations",
         "react"
       ],
@@ -7079,9 +7465,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 操作指示器：一行内展示「谁正在改 / 改完了」。",
       "propsTypeName": "AgentOperationIndicatorProps",
@@ -7106,12 +7495,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "variant",
-          "type": "\"compact\" | \"inline\" | \"overlay\" | undefined",
+          "type": "\"inline\" | \"compact\" | \"overlay\" | undefined",
           "required": false,
           "description": "compact 只显示圆点与身份，不显示状态文字。",
           "values": [
-            "compact",
             "inline",
+            "compact",
             "overlay"
           ],
           "control": "select",
@@ -7148,9 +7537,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../lib/bridge",
-        "./labels",
-        "./operations.css"
+        "./labels"
       ],
       "declarationHash": "b6f0405e41db80cf276cc06c74baf97f576a399b3f31a044f3009b4caee83745",
       "lineStart": 19,
@@ -7170,9 +7557,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "操作时间线：活动面板与资源详情共用。",
       "propsTypeName": "AgentOperationTimelineProps",
@@ -7244,12 +7634,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../../store/useAgentOperationsStore",
         "../../../store/useUiStore",
         "./labels",
         "./locate",
-        "./operations.css",
         "react"
       ],
       "declarationHash": "816abfceb5481d344699514b302c7193efd78ab62b77cba4812b45a1caccdf92",
@@ -7270,9 +7658,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 工作时间统计视图（挂载到 Agent 面板「统计」子视图，见集成清单）。",
       "propsTypeName": null,
@@ -7297,13 +7688,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../i18n",
         "../../../i18n/errors",
-        "../../../i18n/format",
         "../../ui/Select",
         "./WorkTimeTrend",
         "./api",
-        "./stats.css",
         "lucide-react",
         "react"
       ],
@@ -7325,9 +7713,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 工作时间统计视图（挂载到 Agent 面板「统计」子视图，见集成清单）。",
       "propsTypeName": "{ s: SourceStats }",
@@ -7359,16 +7750,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "../../../i18n",
-        "../../../i18n/errors",
-        "../../../i18n/format",
-        "../../ui/Select",
-        "./WorkTimeTrend",
-        "./api",
-        "./stats.css",
-        "lucide-react",
-        "react"
+        "../../../hooks/useLocale"
       ],
       "declarationHash": "6e60dac4ff44bdbad8d665952affa723e192eea3f0a605d6b70e85742b5affe1",
       "lineStart": 132,
@@ -7388,9 +7770,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 工作时间统计视图（挂载到 Agent 面板「统计」子视图，见集成清单）。",
       "propsTypeName": "{ icon: ReactNode; label: string; value: string; hint?: string; tone?: \"exec\" | \"wait\" | \"error\" | \"muted\"; }",
@@ -7482,18 +7867,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "../../../hooks/useLocale",
-        "../../../i18n",
-        "../../../i18n/errors",
-        "../../../i18n/format",
-        "../../ui/Select",
-        "./WorkTimeTrend",
-        "./api",
-        "./stats.css",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "6e60dac4ff44bdbad8d665952affa723e192eea3f0a605d6b70e85742b5affe1",
       "lineStart": 107,
       "lineEnd": 107,
@@ -7512,9 +7886,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "轻量趋势图：纯 SVG 堆叠柱（执行/等待/未知），不引入图表库。",
       "propsTypeName": "{ points: TrendPoint[] }",
@@ -7548,8 +7925,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "./api"
+        "../../../hooks/useLocale"
       ],
       "declarationHash": "214e0b10118d88b83d5ca1ee8c9e40401295fdce110ab622e20ddd1515f09b6d",
       "lineStart": 18,
@@ -7569,9 +7945,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用中心（完整模式左侧导航「应用」，v0.10）。",
       "propsTypeName": null,
@@ -7592,11 +7971,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useMainUiVisible",
-        "../../i18n",
         "../../lib/appGridOrder",
         "../../lib/appSearch",
         "../../lib/errors",
-        "../../lib/nameTip",
         "../../lib/navigation",
         "../../lib/userPreferences",
         "../../store/useNavigationStore",
@@ -7608,12 +7985,277 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../ui",
         "../ui/AppIcon",
         "./TargetEditForm",
-        "./apps-page.css",
-        "./apps-ui.css"
+        "./browser/BrowserWorkspace",
+        "lucide-react",
+        "react"
       ],
-      "declarationHash": "f6961d95b535670fcc161bbc18bb8094380f6c8b36371ad221dac7648f2495f4",
-      "lineStart": 82,
-      "lineEnd": 82,
+      "declarationHash": "5e7c4f088d1a2ff7b24ce9e4cded6965c4cdf3516537b34291d1599375bbcef4",
+      "lineStart": 94,
+      "lineEnd": 94,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/apps/browser/BrowserWorkspace.tsx#BrowserWorkspace",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/apps/browser/BrowserWorkspace.tsx#BrowserWorkspace",
+      "name": "BrowserWorkspace",
+      "exportName": "BrowserWorkspace",
+      "exportKind": "default",
+      "modulePath": "src/components/apps/browser/BrowserWorkspace.tsx",
+      "moduleGroup": "apps",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "浏览器工作页：常用网址管理 + 外部浏览器启动。",
+      "propsTypeName": "Props",
+      "props": [
+        {
+          "name": "onBack",
+          "type": "() => void",
+          "required": true,
+          "description": "返回应用库（同一 apps 路由内的视图切换）。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "BrowserWorkspace",
+        "default"
+      ],
+      "exportNames": [
+        "BrowserWorkspace",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/apps/AppsPanel.tsx",
+          "line": 1025
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../../hooks/useLocale",
+        "../../../lib/clipboard",
+        "../../../lib/errors",
+        "../../../lib/navigation",
+        "../../../store/useNavigationStore",
+        "../../../store/useUiStore",
+        "../../../workbench/WorkbenchPageHeader",
+        "../../../workbench/WorkspaceSplit",
+        "../../ui",
+        "./WebsiteEditorDialog",
+        "./WebsiteFavicon",
+        "./browserModel",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "66f286078bd4cd9d3b8d4a9ac47aaec4a60b00c70609923c106ec513ce126fb9",
+      "lineStart": 61,
+      "lineEnd": 61,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/apps/browser/WebsiteEditorDialog.tsx#WebsiteEditorDialog",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/apps/browser/WebsiteEditorDialog.tsx#WebsiteEditorDialog",
+      "name": "WebsiteEditorDialog",
+      "exportName": "WebsiteEditorDialog",
+      "exportKind": "default",
+      "modulePath": "src/components/apps/browser/WebsiteEditorDialog.tsx",
+      "moduleGroup": "apps",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "添加 / 编辑网址弹层：URL、名称、打开方式。",
+      "propsTypeName": "Props",
+      "props": [
+        {
+          "name": "mode",
+          "type": "\"add\" | \"edit\"",
+          "required": true,
+          "description": "",
+          "values": [
+            "add",
+            "edit"
+          ],
+          "control": "select",
+          "defaultValue": null
+        },
+        {
+          "name": "target",
+          "type": "BrowserItem | null",
+          "required": true,
+          "description": "编辑时的目标；新增为 null。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "browsers",
+          "type": "readonly NavTarget[]",
+          "required": true,
+          "description": "浏览器候选（application + category=browser）。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onClose",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onSaved",
+          "type": "() => void | Promise<void>",
+          "required": true,
+          "description": "保存成功后由调用方刷新列表并关闭弹层。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WebsiteEditorDialog",
+        "default"
+      ],
+      "exportNames": [
+        "WebsiteEditorDialog",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 482
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../../hooks/useLocale",
+        "../../../lib/errors",
+        "../../../lib/navigation",
+        "../../ui",
+        "./browserModel",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "b5f8ba29e88186583c417596b3eeb0e146e6a2a28fe0b62b16b7dd22466dea29",
+      "lineStart": 36,
+      "lineEnd": 36,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/apps/browser/WebsiteFavicon.tsx#WebsiteFavicon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/apps/browser/WebsiteFavicon.tsx#WebsiteFavicon",
+      "name": "WebsiteFavicon",
+      "exportName": "WebsiteFavicon",
+      "exportKind": "default",
+      "modulePath": "src/components/apps/browser/WebsiteFavicon.tsx",
+      "moduleGroup": "apps",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "网站图标（真实 Favicon）：前端只负责状态与展示，网络与缓存全部在后端。",
+      "propsTypeName": "Props",
+      "props": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "refreshKey",
+          "type": "number | undefined",
+          "required": false,
+          "description": "手动「刷新图标」时递增；变化后强制绕过缓存并重新抓取。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "0"
+        },
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "视觉尺寸（CSS px）；默认 28。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "28"
+        },
+        {
+          "name": "onResult",
+          "type": "((ok: boolean) => void) | undefined",
+          "required": false,
+          "description": "手动刷新（refreshKey>0）的最终结果：成功/失败由调用方给出 Toast。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WebsiteFavicon",
+        "default"
+      ],
+      "exportNames": [
+        "WebsiteFavicon",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 395
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../../hooks/useLocale",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "6415ec81248a63395f6ce70bc0d2839941f19b83ba27ec08bed58ed5b55c0f55",
+      "lineStart": 100,
+      "lineEnd": 100,
       "unresolvedReason": null
     },
     {
@@ -7629,9 +8271,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "编辑已保存导航目标的页内表单（无弹窗）：应用中心与设置「应用与快捷方式」共用。",
       "propsTypeName": "Props",
@@ -7687,7 +8332,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1167
+          "line": 1203
         },
         {
           "path": "src/components/settings/AppManagement.tsx",
@@ -7720,9 +8365,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 共享工作空间管理面（v76）。",
       "propsTypeName": null,
@@ -7751,7 +8399,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/errors",
         "../agents/operations/AgentOperationTimeline",
         "../ui",
-        "./agent-access.css",
         "lucide-react",
         "react"
       ],
@@ -7773,9 +8420,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "知识与 AI 能力中心：统一工作台页面。",
       "propsTypeName": null,
@@ -7795,8 +8445,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../store/useUiStore",
         "../../workbench/WorkbenchPageHeader",
         "../ui",
         "./ContextSection",
@@ -7804,13 +8452,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./McpServersSection",
         "./RecipesSection",
         "./SkillsSection",
-        "./capability.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "66c58e517ea0b58ac205984fa23e8af0d06021fe3db2ac206a5acf7faeccfdcf",
-      "lineStart": 48,
-      "lineEnd": 48,
+      "declarationHash": "cc637a9f69354f6d293563685ee77d6c1f27aa065576e3432a87e866f373dcc1",
+      "lineStart": 46,
+      "lineEnd": 46,
       "unresolvedReason": null
     },
     {
@@ -7826,9 +8473,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "装配预览面板（右栏）：调用真实后端装配，展示 profile/项目身份、分节、来源、 预算占用、截断提示与被排除资源及逐条原因。",
       "propsTypeName": "AssemblyPreviewPanelProps",
@@ -7943,9 +8593,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
-        "./shared",
         "lucide-react"
       ],
       "declarationHash": "6e11f09b39d4272e9903cd535d389202304c2b57715fd8f732ca82ec56dddc9d",
@@ -7966,9 +8614,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "上下文 Profile 列表（左栏）。",
       "propsTypeName": "ProfileListProps",
@@ -8056,7 +8707,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./shared",
         "lucide-react"
@@ -8079,9 +8729,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源配置面板（中段）：基础信息 + 知识库 / Skill / MCP 工具 / 任务四类搜索选择器。",
       "propsTypeName": "ResourceConfigPanelProps",
@@ -8178,7 +8831,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./ResourcePicker",
         "./shared",
@@ -8202,9 +8854,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源多选搜索选择器（v118 契约 §6.3 / 00 §6.3）。",
       "propsTypeName": "ResourcePickerProps",
@@ -8336,9 +8991,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务级 Profile 绑定面板：任务候选用搜索选择器，绑定独立持久化；",
       "propsTypeName": "TaskBindingPanelProps",
@@ -8435,12 +9093,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
-        "./shared",
         "react"
       ],
-      "declarationHash": "5b08089e7f29afec3eb58cf51bcf3773e5cf6f2837933fb4767caccaeac5dc56",
+      "declarationHash": "f2bd5eaa1aba97c6f2451bf3515ba652536a8c059c406f8651cd185c0d2a30da",
       "lineStart": 23,
       "lineEnd": 23,
       "unresolvedReason": null
@@ -8458,9 +9114,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目上下文工作台（E2 · v118）：Profile 列表 + 资源配置 + 真实装配预览 + 任务级绑定。",
       "propsTypeName": null,
@@ -8479,7 +9138,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 71
+          "line": 66
         }
       ],
       "usageCount": 1,
@@ -8492,7 +9151,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./context/ProfileList",
         "./context/ResourceConfigPanel",
         "./context/TaskBindingPanel",
-        "./context/context.css",
         "./context/shared",
         "lucide-react",
         "react"
@@ -8515,11 +9173,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "右栏：文档阅读、索引诊断与关联来源追踪。",
+      "description": "右栏：文档工作区（内容预览 / 索引诊断 / 关联资源）。",
       "propsTypeName": "DocDetailColumnProps",
       "props": [
         {
@@ -8538,6 +9199,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "description": "",
           "values": null,
           "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "loading",
+          "type": "boolean",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "switch",
+          "defaultValue": null
+        },
+        {
+          "name": "error",
+          "type": "string | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
           "defaultValue": null
         },
         {
@@ -8577,16 +9256,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
-          "name": "collapsed",
-          "type": "boolean",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "switch",
-          "defaultValue": null
-        },
-        {
-          "name": "onToggleCollapse",
+          "name": "onClose",
           "type": "() => void",
           "required": true,
           "description": "",
@@ -8595,7 +9265,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
-          "name": "onClose",
+          "name": "onBackToList",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onRetry",
           "type": "() => void",
           "required": true,
           "description": "",
@@ -8638,6 +9317,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "onNotice",
+          "type": "((message: string) => void) | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
         }
       ],
       "propsExtends": null,
@@ -8654,20 +9342,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/KnowledgeSection.tsx",
-          "line": 543
+          "line": 751
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
+        "../formatTime",
+        "./KnowledgeChunkList",
+        "./KnowledgeDocumentReader",
         "./LinkPickerField",
         "./shared",
-        "lucide-react"
+        "lucide-react",
+        "react"
       ],
-      "declarationHash": "ab5db2f48d8d7ad549d7f7732a94352d0cec3149ef527e6ff74fc2827557b862",
-      "lineStart": 41,
-      "lineEnd": 41,
+      "declarationHash": "ba5174ea2e31a863353601768cdf00e32adb5f3640d2483237fe9e7588983d70",
+      "lineStart": 60,
+      "lineEnd": 60,
       "unresolvedReason": null
     },
     {
@@ -8683,11 +9374,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "中栏：文档列表与真实检索结果。",
+      "description": "中栏：文档列表与全文检索结果。",
       "propsTypeName": "DocListColumnProps",
       "props": [
         {
@@ -8736,7 +9430,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
-          "name": "loading",
+          "name": "docsLoading",
           "type": "boolean",
           "required": true,
           "description": "",
@@ -8745,7 +9439,61 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "docsMoreBusy",
+          "type": "boolean",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "switch",
+          "defaultValue": null
+        },
+        {
+          "name": "docsError",
+          "type": "string | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onRetryDocs",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
           "name": "activeDocId",
+          "type": "string | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "searchDraft",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onSearchDraftChange",
+          "type": "(value: string) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "activeSearchQuery",
           "type": "string | null",
           "required": true,
           "description": "",
@@ -8772,21 +9520,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
-          "name": "query",
-          "type": "string",
+          "name": "searchMoreBusy",
+          "type": "boolean",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "switch",
+          "defaultValue": null
+        },
+        {
+          "name": "searchError",
+          "type": "string | null",
           "required": true,
           "description": "",
           "values": null,
           "control": "text",
-          "defaultValue": null
-        },
-        {
-          "name": "onQueryChange",
-          "type": "(value: string) => void",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
           "defaultValue": null
         },
         {
@@ -8800,6 +9548,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "onClearSearch",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onLoadMoreSearch",
           "type": "() => void",
           "required": true,
           "description": "",
@@ -8917,6 +9674,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "onBackToNav",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
         }
       ],
       "propsExtends": null,
@@ -8933,20 +9699,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/KnowledgeSection.tsx",
-          "line": 513
+          "line": 709
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../agents/operations/AgentOperationHighlight",
         "../../ui",
+        "../formatTime",
         "./shared",
         "lucide-react"
       ],
-      "declarationHash": "95183afe2202cf9f1f539df938e9a4d66c101a13bd8f642979775637c8ad7cfa",
-      "lineStart": 58,
-      "lineEnd": 58,
+      "declarationHash": "055c5207d1e00ea47f3e602528ece621c40c571f3dce740566a7d7f1a30f0878",
+      "lineStart": 80,
+      "lineEnd": 80,
       "unresolvedReason": null
     },
     {
@@ -8962,9 +9728,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "导入对话框：文件 / 文件夹 / 笔记 / 收集箱 / 纯文本。",
       "propsTypeName": "ImportDialogProps",
@@ -9053,7 +9822,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/KnowledgeSection.tsx",
-          "line": 581
+          "line": 796
         }
       ],
       "usageCount": 1,
@@ -9062,11 +9831,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../lib/errors",
         "../../../lib/filesWorkspace/folderPicker",
         "../../ui",
-        "./shared",
         "@tauri-apps/plugin-dialog",
         "react"
       ],
-      "declarationHash": "a2c0e7701e380aed523a208f4a8ce3c09590aeb69d2b4aa99d9e72ee98699e0d",
+      "declarationHash": "509b051f04390034eff5a17761fe63808ab096a01c141e6144436970a122dbd4",
       "lineStart": 53,
       "lineEnd": 53,
       "unresolvedReason": null
@@ -9084,9 +9852,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "新建 / 编辑知识库对话框。",
       "propsTypeName": "KbEditDialogProps",
@@ -9111,12 +9882,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "mode",
-          "type": "\"create\" | \"edit\"",
+          "type": "\"edit\" | \"create\"",
           "required": true,
           "description": "",
           "values": [
-            "create",
-            "edit"
+            "edit",
+            "create"
           ],
           "control": "select",
           "defaultValue": null
@@ -9190,14 +9961,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/KnowledgeSection.tsx",
-          "line": 569
+          "line": 784
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
-        "./shared",
         "react"
       ],
       "declarationHash": "acd484156e2770d796c0aef8f66e673578c66fabcc514a643524ee7971a581a0",
@@ -9218,9 +9987,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "左栏：知识库作用域导航。",
       "propsTypeName": "KbNavColumnProps",
@@ -9321,6 +10093,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "error",
+          "type": "string | null",
+          "required": true,
+          "description": "列表加载失败；错误不得伪装成空库。",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onRetry",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
           "name": "busy",
           "type": "boolean",
           "required": true,
@@ -9398,19 +10188,180 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/KnowledgeSection.tsx",
-          "line": 493
+          "line": 674
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./shared",
         "lucide-react"
       ],
-      "declarationHash": "66956f307691676637a5459c3c7a7842f1c533a13313aa6f581de9307ad226b3",
-      "lineStart": 50,
-      "lineEnd": 50,
+      "declarationHash": "c43169a53fc7bf74b45e49f2638def3162ba056bec131640f2205e70aa96ae8c",
+      "lineStart": 54,
+      "lineEnd": 54,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/capability/knowledge/KnowledgeChunkList.tsx#KnowledgeChunkList",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/capability/knowledge/KnowledgeChunkList.tsx#KnowledgeChunkList",
+      "name": "KnowledgeChunkList",
+      "exportName": "KnowledgeChunkList",
+      "exportKind": "default",
+      "modulePath": "src/components/capability/knowledge/KnowledgeChunkList.tsx",
+      "moduleGroup": "capability",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "索引诊断：真实分块列表（只读、按需加载）。",
+      "propsTypeName": "KnowledgeChunkListProps",
+      "props": [
+        {
+          "name": "docId",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "projectId",
+          "type": "string | null | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "lastHitOffset",
+          "type": "number | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "KnowledgeChunkList",
+        "default"
+      ],
+      "exportNames": [
+        "KnowledgeChunkList",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/capability/knowledge/DocDetailColumn.tsx",
+          "line": 212
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../../hooks/useLocale",
+        "../../../lib/bridge",
+        "../../../lib/errors",
+        "react"
+      ],
+      "declarationHash": "bee01861a030aad225c538f9806eef5803c06c2903ace9d66159f6fd98353b2b",
+      "lineStart": 33,
+      "lineEnd": 33,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/capability/knowledge/KnowledgeDocumentReader.tsx#KnowledgeDocumentReader",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/capability/knowledge/KnowledgeDocumentReader.tsx#KnowledgeDocumentReader",
+      "name": "KnowledgeDocumentReader",
+      "exportName": "KnowledgeDocumentReader",
+      "exportKind": "default",
+      "modulePath": "src/components/capability/knowledge/KnowledgeDocumentReader.tsx",
+      "moduleGroup": "capability",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "知识库文档正文阅读器（纯展示）。",
+      "propsTypeName": "KnowledgeDocumentReaderProps",
+      "props": [
+        {
+          "name": "doc",
+          "type": "KnowledgeDocumentDetail",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onNotice",
+          "type": "((message: string) => void) | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "KnowledgeDocumentReader",
+        "default"
+      ],
+      "exportNames": [
+        "KnowledgeDocumentReader",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/capability/knowledge/DocDetailColumn.tsx",
+          "line": 166
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../../hooks/useLocale",
+        "../../../lib/errors",
+        "../../../lib/externalLinks",
+        "../../files/preview/CsvTableView",
+        "../../files/preview/FileMarkdownView",
+        "../../files/preview/JsonTreeView",
+        "../../files/preview/codeHighlight",
+        "../../files/preview/csvParse",
+        "../../files/preview/jsonTree",
+        "../../files/preview/markdownParse",
+        "../../files/preview/previewKind",
+        "../../files/preview/tokenRender",
+        "../../ui",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "f00b5c321dce34edd59a2be3faf5eec82f2de1f8064888e9d8b7de04a04d6517",
+      "lineStart": 54,
+      "lineEnd": 54,
       "unresolvedReason": null
     },
     {
@@ -9426,9 +10377,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "关联实体选择器。",
       "propsTypeName": "LinkPickerFieldProps",
@@ -9484,20 +10438,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/knowledge/DocDetailColumn.tsx",
-          "line": 186
+          "line": 248
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../lib/bridge",
+        "../../../lib/errors",
         "../../ui",
-        "./shared",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "a8233ff075844a63c544b39f9cd5a95104623033b6683ebf393ed116c239c930",
-      "lineStart": 55,
-      "lineEnd": 55,
+      "declarationHash": "086afee6b4ab1a4fa15e6207e815832ade9ff952352bdadf3f078ff096f85f92",
+      "lineStart": 56,
+      "lineEnd": 56,
       "unresolvedReason": null
     },
     {
@@ -9513,11 +10467,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "知识库专业工作台（v118 整改 / D1）。",
+      "description": "知识库专业工作台（v118 整改 / D1，2026-12-01 专项整改）。",
       "propsTypeName": null,
       "props": [],
       "propsExtends": null,
@@ -9534,7 +10491,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 65
+          "line": 60
         }
       ],
       "usageCount": 1,
@@ -9550,13 +10507,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./knowledge/ImportDialog",
         "./knowledge/KbEditDialog",
         "./knowledge/KbNavColumn",
-        "./knowledge/knowledge.css",
-        "./knowledge/shared",
         "react"
       ],
-      "declarationHash": "209c2144a56298d3f2da3fe4e2956d17548a683bb03feb9882ef560be8d3bab4",
-      "lineStart": 54,
-      "lineEnd": 54,
+      "declarationHash": "14773680b125d6d4180aa9800ac5ae1904e0f462c683d2c2ced9ccf838a83fe8",
+      "lineStart": 61,
+      "lineEnd": 61,
       "unresolvedReason": null
     },
     {
@@ -9572,9 +10527,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "只读代码/JSON 展示块：复用既有轻量高亮能力（codeHighlight），不引入新编辑器。",
       "propsTypeName": "JsonBlockProps",
@@ -9651,7 +10609,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/mcp/McpOverviewTab.tsx",
-          "line": 68
+          "line": 69
         },
         {
           "path": "src/components/capability/mcp/McpCallDebugger.tsx",
@@ -9681,9 +10639,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工具调试器：请求/响应分离的专业调用界面。",
       "propsTypeName": "McpCallDebuggerProps",
@@ -9764,9 +10725,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏：Server 详情。",
       "propsTypeName": "McpDetailPanelProps",
@@ -9901,9 +10865,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "调试与调用历史 Tab：分页展示成功/失败、耗时与错误；",
       "propsTypeName": "McpHistoryTabProps",
@@ -9956,14 +10923,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../ui",
+        "../formatTime",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "ef4aab4407ffbbb2415c35242244deabe27a6632fba65d01abcfd4b7ec60adeb",
-      "lineStart": 15,
-      "lineEnd": 15,
+      "declarationHash": "287bcd6ddf2f6385f050cc0d4bacb1cabd97482e7c98989145bd2713dec2aaee",
+      "lineStart": 16,
+      "lineEnd": 16,
       "unresolvedReason": null
     },
     {
@@ -9979,9 +10946,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览 Tab：Server 元信息、能力数量、最近连接与安全说明。",
       "propsTypeName": "McpOverviewTabProps",
@@ -10025,14 +10995,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
+        "../formatTime",
         "./JsonBlock",
         "./format",
         "lucide-react"
       ],
-      "declarationHash": "cefd3227adf75d170d48a0c8b7e622d5b92f683dc97326729f58758d8eee17c6",
-      "lineStart": 22,
-      "lineEnd": 22,
+      "declarationHash": "96591042bb0301c088a3c3dcbc678557f0f0c046cc9ad33beb36bd3fc35bc0b5",
+      "lineStart": 23,
+      "lineEnd": 23,
       "unresolvedReason": null
     },
     {
@@ -10048,9 +11018,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Prompts Tab：只展示 Server 声明的提示词清单。",
       "propsTypeName": "McpPromptsTabProps",
@@ -10085,7 +11058,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../../lib/clipboard",
         "./format",
         "lucide-react",
@@ -10109,9 +11081,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Resources Tab：只展示 Server 声明的资源清单。",
       "propsTypeName": "McpResourcesTabProps",
@@ -10146,7 +11121,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../../lib/clipboard",
         "lucide-react",
         "react"
@@ -10169,9 +11143,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "左栏：外部 MCP Server 列表（TaskDock 作为 Client）。",
       "propsTypeName": "McpServerListProps",
@@ -10242,7 +11219,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../ui",
         "lucide-react"
       ],
@@ -10264,9 +11240,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Tools Tab：左侧工具目录（风险标记），右侧工具调试器（请求/响应）。",
       "propsTypeName": "McpToolsTabProps",
@@ -10319,7 +11298,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../ui",
         "./McpCallDebugger",
         "react"
@@ -10342,9 +11320,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "MCP 子页：TaskDock MCP Server 总览（Server 端，只读）+ 外部 stdio MCP Server 工作台（Client 端）。",
       "propsTypeName": null,
@@ -10363,7 +11344,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 69
+          "line": 64
         }
       ],
       "usageCount": 1,
@@ -10376,7 +11357,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./mcp/McpDetailPanel",
         "./mcp/McpServerList",
         "./mcp/format",
-        "./mcp/mcp.css",
         "lucide-react",
         "react"
       ],
@@ -10398,9 +11378,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "配方步骤资源多选搜索选择器：候选来自 `capabilityPickerOptions`， 只允许从下拉项提交，不提供手输数据库 ID 的输入框。",
       "propsTypeName": "MultiPickerProps",
@@ -10480,7 +11463,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../ui",
-        "./shared",
         "lucide-react",
         "react"
       ],
@@ -10502,9 +11484,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "配方列表（左栏）：全局模板与项目配方分组展示；",
       "propsTypeName": "RecipeListProps",
@@ -10583,14 +11568,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
+        "../formatTime",
         "./shared",
         "lucide-react"
       ],
-      "declarationHash": "f9d2922b28f5bfa41a58de50cfb8128643231af96ddbd44a0508e0256b49b0c8",
-      "lineStart": 17,
-      "lineEnd": 17,
+      "declarationHash": "c9149293b08828d4b964dba4399297e5e450591e5929e5ab1661c2d7e6827b41",
+      "lineStart": 18,
+      "lineEnd": 18,
       "unresolvedReason": null
     },
     {
@@ -10606,9 +11591,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "配方运行检查器（右栏）：运行前准备检查、阻断原因、逐步确认摘要、 实时进度、取消入口与运行历史/步骤输出。",
       "propsTypeName": "RunCheckerProps",
@@ -10771,14 +11759,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
+        "../formatTime",
         "./shared",
         "lucide-react"
       ],
-      "declarationHash": "cb7850a0521427b645c977b29bfd9aa9d3b63bb2df9057500a7a23bd07ab348e",
-      "lineStart": 40,
-      "lineEnd": 40,
+      "declarationHash": "c6d624d86acd314f6f9190ecd819876c9cad8042112f9f358587216fee0ab33e",
+      "lineStart": 41,
+      "lineEnd": 41,
       "unresolvedReason": null
     },
     {
@@ -10794,9 +11782,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单个配方步骤的编排卡片：上移/下移/删除 + 三类步骤专属配置。",
       "propsTypeName": "StepEditorProps",
@@ -10929,7 +11920,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./MultiPicker",
         "./shared",
@@ -10953,9 +11943,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "能力配方工作台（E2 · v118）：分组列表 + 顺序步骤编排 + 步骤配置 + 运行检查器。",
       "propsTypeName": null,
@@ -10974,7 +11967,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 73
+          "line": 68
         }
       ],
       "usageCount": 1,
@@ -10986,12 +11979,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./recipes/RecipeList",
         "./recipes/RunChecker",
         "./recipes/StepEditor",
-        "./recipes/recipes.css",
         "./recipes/shared",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "245ad10854ee50078fcfb7c2d4d6e5506dc33fa1b46e85da43a485433a7f53a7",
+      "declarationHash": "81d23b71f99b9531cf4020cabc99ec29f1b668476be989bf22ec14fa6b0a96e6",
       "lineStart": 62,
       "lineEnd": 62,
       "unresolvedReason": null
@@ -11009,9 +12001,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏：概览 + 文件资源管理器 + 风险与来源 + 文件预览。",
       "propsTypeName": "{ text: string }",
@@ -11047,15 +12042,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../../lib/clipboard",
-        "../../../lib/contracts/models/capability-workspace",
-        "../../../lib/errors",
-        "../../ui",
-        "./SkillFilePreview",
-        "./SkillFileTree",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -11077,9 +12064,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏：概览 + 文件资源管理器 + 风险与来源 + 文件预览。",
       "propsTypeName": "SkillDetailPaneProps",
@@ -11124,8 +12114,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../hooks/useLocale",
         "../../../lib/bridge",
-        "../../../lib/clipboard",
-        "../../../lib/contracts/models/capability-workspace",
         "../../../lib/errors",
         "../../ui",
         "./SkillFilePreview",
@@ -11152,9 +12140,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件预览：按后端返回的 kind/category 分支渲染，不伪造预览。",
       "propsTypeName": "{ content: string; fileName: string }",
@@ -11195,18 +12186,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "../../../lib/bridge",
-        "../../../lib/clipboard",
-        "../../../lib/contracts/models/capability-workspace",
-        "../../../lib/errors",
-        "../../files/preview/FileMarkdownView",
         "../../files/preview/codeHighlight",
-        "../../files/preview/markdownParse",
         "../../files/preview/previewKind",
         "../../files/preview/tokenRender",
-        "../../ui",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "0fab1e03c4bb4c4bd266900181b158bc7d58a241052d5e76da5ccbfd6b8b529c",
@@ -11227,9 +12209,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件预览：按后端返回的 kind/category 分支渲染，不伪造预览。",
       "propsTypeName": "SkillFilePreviewProps",
@@ -11293,13 +12278,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../hooks/useLocale",
         "../../../lib/bridge",
         "../../../lib/clipboard",
-        "../../../lib/contracts/models/capability-workspace",
         "../../../lib/errors",
         "../../files/preview/FileMarkdownView",
-        "../../files/preview/codeHighlight",
         "../../files/preview/markdownParse",
-        "../../files/preview/previewKind",
-        "../../files/preview/tokenRender",
         "../../ui",
         "lucide-react",
         "react"
@@ -11322,9 +12303,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件资源管理器：完整多级目录树。",
       "propsTypeName": "SkillFileTreeProps",
@@ -11378,7 +12362,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../hooks/useLocale",
         "../../../lib/bridge",
-        "../../../lib/contracts/models/capability-workspace",
         "../../../lib/filesWorkspace/fileMeta",
         "../../files/preview/fileVisuals",
         "../../ui",
@@ -11404,9 +12387,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "中栏：Skill 搜索结果与安装实例列表。",
       "propsTypeName": "SkillInstanceListProps",
@@ -11603,7 +12589,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
         "../../ui",
         "./types",
         "lucide-react"
@@ -11626,9 +12611,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "左栏：Agent 与目录来源导航。",
       "propsTypeName": "SkillSourceNavProps",
@@ -11789,7 +12777,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/contracts/models/capability-workspace",
         "../../ui",
         "./types",
         "lucide-react"
@@ -11812,9 +12799,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "左栏：Agent 与目录来源导航。",
       "propsTypeName": "{ active: boolean; activeLabel: string; inactiveLabel: string; }",
@@ -11872,11 +12862,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "../../../lib/contracts/models/capability-workspace",
-        "../../ui",
-        "./types",
-        "lucide-react"
+        "../../ui"
       ],
       "declarationHash": "f2d245c86890d956b4cbe9cafe54d7463f21dd2c22c2109885772b63d587e695",
       "lineStart": 43,
@@ -11896,9 +12882,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Skill 专业工作台（v118 整改）。",
       "propsTypeName": null,
@@ -11917,20 +12906,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 67
+          "line": 62
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/bridge",
-        "../../lib/contracts/models/capability-workspace",
         "../../lib/errors",
         "../../lib/filesWorkspace/folderPicker",
         "./skills/SkillDetailPane",
         "./skills/SkillInstanceList",
         "./skills/SkillSourceNav",
-        "./skills/skills.css",
         "./skills/types",
         "react"
       ],
@@ -11952,9 +12939,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 面板（胶囊内，对照 `docs/design-refs/v07/停靠效果图/02-agents.png`）。",
       "propsTypeName": null,
@@ -12005,9 +12995,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用面板（胶囊内，对照 `docs/design-refs/v07/停靠效果图/04-apps.png`）。",
       "propsTypeName": null,
@@ -12027,7 +13020,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/appGridOrder",
         "../../lib/appSearch",
         "../../lib/errors",
@@ -12060,9 +13052,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分类胶囊外壳：轨道 + 功能面板。",
       "propsTypeName": null,
@@ -12081,7 +13076,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 482
+          "line": 510
         }
       ],
       "usageCount": 1,
@@ -12097,15 +13092,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useEdgeSnapStore",
         "../../store/useTasksStore",
         "../focus/FocusCapsuleBadge",
-        "./AgentsLite",
-        "./AppsLite",
         "./CapsuleLeaveGuard",
         "./CapsuleRail",
-        "./ClipboardLite",
         "./EdgeTab",
-        "./InboxLite",
         "./PanelResizeHandle",
-        "./PlanningLite"
+        "./panelClose",
+        "react"
       ],
       "declarationHash": "7deeae4d469cd11a03afad71c90278b9da7ca355146af975e45642392c6e22ce",
       "lineStart": 74,
@@ -12125,9 +13117,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "胶囊内的未保存草稿确认条。",
       "propsTypeName": null,
@@ -12173,9 +13168,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分类胶囊的左侧（或顶/底）轨道：Agent 总状态 + 五个分类入口 + 底部 26px 快捷区 （注册中心声明的直接入口，如「工作空间」／完整面板／极简标签）。",
       "propsTypeName": "{ edge: SnapEdge; status: RailStatus; /** 当前分类恒有值（折叠态也保留），高亮与否由 `expanded` 决定 */ active: CapsuleCategory; expanded: boolean; onSelect: (c: CapsuleCategory) => void; onCollapse: () => void; /** 可选：切到「完整面板」停靠形态（未启用吸附时缺省）。 */ onForm?: () => void; /** 可选：收起为极简标签（Edge Tab）；未启用吸附时缺省。 */ onTab?: () => void; /** 可选：胶囊肩部直接入口（如工作空间）点击回调。 */ onDirectEntry?: (id: string) => void; /** 直接入口的最近一次失败：折叠态也要能看到，因此画在按钮自身。 */ directEntryError?: { id: string; message: string } | null; }",
@@ -12303,10 +13301,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../i18n",
-        "../../lib/capsuleLayout",
-        "../../lib/capsuleModel",
-        "../../lib/dragCursorSession",
-        "../../lib/edgeSnap",
         "../../lib/navigationLayout",
         "../../lib/navigationRegistry",
         "../../store/useCapsuleStore",
@@ -12332,9 +13326,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "液态融合翼片的可见表面层。",
       "propsTypeName": "{ edge: SnapEdge }",
@@ -12374,7 +13371,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../lib/capsuleShape",
-        "../../lib/edgeSnap",
         "react"
       ],
       "declarationHash": "79226b488ab4de82e0a3e600d6a238dc6ecfb023eb8c5810c80d090256a76b0f",
@@ -12395,9 +13391,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：分段筛选条 + 搜索输入框。",
       "propsTypeName": "ClipboardLiteFilterBarProps",
@@ -12476,7 +13475,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../ui",
-        "./ClipboardLite.compute",
         "./PanelKit"
       ],
       "declarationHash": "72daa496edbc0d4a9af46596e2df74eddf6360d7c5432c475e0d374122ff5bc9",
@@ -12497,9 +13495,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：面板底栏（上限说明 + 进入完整剪贴板页入口）。",
       "propsTypeName": "ClipboardLiteFooterProps",
@@ -12554,9 +13555,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：列表内单个截图组行（封面栈 / 标题摘要 / 逐项粘贴 / 复制）。",
       "propsTypeName": "ClipboardLiteGroupRowProps",
@@ -12636,7 +13640,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../clipboard/Media",
         "./ClipboardLite.compute",
         "lucide-react"
@@ -12659,9 +13662,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：列表内单个条目行（缩略图 / 类型色块 / 标题摘要 / 复制 / 复制并切换）。",
       "propsTypeName": "ClipboardLiteItemRowProps",
@@ -12732,7 +13738,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../clipboard/Media",
         "./ClipboardLite.compute",
         "./ClipboardLiteViews",
@@ -12756,9 +13761,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：列表容器（错误条 / 各类空态 / 截图组行 / 条目行）。",
       "propsTypeName": "ClipboardLiteListBodyProps",
@@ -12955,13 +13963,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "./ClipboardLite.GroupRow",
         "./ClipboardLite.ItemRow",
-        "./ClipboardLiteViews",
         "./PanelKit",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "537244eafa07a1c7e9807a041bc294a3f09f3be0d7a2d07ba876b6ffdcf96e7e",
       "lineStart": 36,
@@ -12981,9 +13986,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：面板标题区（含暂停 / 恢复按钮）与监听状态行。",
       "propsTypeName": "ClipboardLitePanelHeadProps",
@@ -13090,7 +14098,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "./ClipboardLite.compute",
         "./PanelKit",
         "lucide-react"
       ],
@@ -13112,9 +14119,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "剪贴板面板（胶囊内，对照 `docs/design-refs/v07/停靠效果图/03-clipboard.png`）。",
       "propsTypeName": null,
@@ -13167,9 +14177,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ClipboardLite.tsx` 拆出：二级视图栈的渲染层（图片 / 文本 / 文件 / 截图组 / 复制切换）。",
       "propsTypeName": "ClipboardLiteViewStackProps",
@@ -13266,7 +14279,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "./ClipboardLiteViews",
         "./ClipboardTargetView"
       ],
@@ -13288,9 +14300,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件列表查看：只展示已有路径与数量，不做扫描、移动或删除。",
       "propsTypeName": "LiteViewProps & { item: ClipboardItem; onCopyItem: (id: string, what: string) => Promise<boolean>; }",
@@ -13349,7 +14364,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../ui/overlay",
         "./ClipboardLiteViews.Shell",
@@ -13376,9 +14390,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "截图组轻量预览：有界读取（limit 9 / imagesOnly），点缩略图再进原图预览。",
       "propsTypeName": "LiteViewProps & { group: ClipboardGroup; onCopyGroup: (id: string) => Promise<boolean>; onPasteGroup: (group: ClipboardGroup) => void; onOpenImage: (item: ClipboardItem, index: number, sequence: LiteImageSequence) => void; }",
@@ -13455,7 +14472,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
         "../clipboard/Media",
         "../ui/overlay",
@@ -13484,9 +14500,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardLiteViews 拆出：图片原图预览视图。",
       "propsTypeName": "LiteViewProps & { item: ClipboardItem; sequence?: LiteImageSequence; /** 当前快照里的组摘要：组内容在预览期间变化时刷新序列 */ liveGroup?: ClipboardGroup; /** 是否为当前最上层视图：下层视图不得抢键盘/弹层事件 */ active?: boolean; onCopyItem: (id: string, what: string) => Promise<boolean>; }",
@@ -13572,7 +14591,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../clipboard/Media",
         "../ui/overlay",
         "./ClipboardLiteViews.Shell",
@@ -13600,9 +14618,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "二级视图统一外壳：返回 → 简短标题 → 完整页入口，内容滚动，底部操作条。",
       "propsTypeName": "ClipboardLiteShellProps",
@@ -13704,8 +14725,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/dragCursorSession",
         "./PanelKit",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "9a10b2be4578a6fc2632fc4e7b98df32791165821ff96538cfbff27a3a1733b8",
       "lineStart": 25,
@@ -13725,9 +14745,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文本查看：按需读完整正文，超过上限只渲染前 N 字并给出全文入口。",
       "propsTypeName": "LiteViewProps & { item: ClipboardItem; onCopyItem: (id: string, what: string) => Promise<boolean>; }",
@@ -13814,9 +14837,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "胶囊内「复制并切换 / 粘贴到目标窗口」二级视图。",
       "propsTypeName": "{ item: ClipboardItem; active: boolean; onBack: () => void; }",
@@ -13869,7 +14895,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useClipboardCopySwitch",
-        "../../lib/bridge",
         "../../lib/dragCursorSession",
         "../../store/useClipboardStore",
         "../clipboard/CopySwitchTargetRow",
@@ -13897,9 +14922,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "完整面板停靠态的轻量「收缩为胶囊」入口。",
       "propsTypeName": "{ edge: SnapEdge }",
@@ -13933,16 +14961,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 485
+          "line": 513
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../i18n",
-        "../../lib/edgeSnap",
         "../../store/useEdgeSnapStore",
-        "./CapsuleRail",
-        "lucide-react"
+        "./CapsuleRail"
       ],
       "declarationHash": "766d55deadb4bcd5136ce499723cb3fec5440408731ce66b02850d48b07b4e4e",
       "lineStart": 21,
@@ -13962,9 +14988,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "结构化拖入状态行（胶囊「文件」子页）。",
       "propsTypeName": "DragStatusNoticeProps",
@@ -14080,9 +15109,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "极简吸附态（Edge Tab）：贴边细条，点击展开、沿边拖动、悬停提示、右键菜单。",
       "propsTypeName": "{ edge: SnapEdge; /** Agent 状态色（与轨道状态球同一语义，只驱动一条细指示线 + 悬停文案）。 */ tone: string; appear?: EdgeTabAppear; }",
@@ -14146,7 +15178,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../i18n",
         "../../lib/capsuleLayout",
         "../../lib/capsuleModel",
-        "../../lib/edgeSnap",
         "../../lib/edgeTabActions",
         "../../lib/edgeTabGesture",
         "../../store/useEdgeSnapStore",
@@ -14170,9 +15201,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱「文件」子页（胶囊内）——文件投递部分。",
       "propsTypeName": "{ target: ShelfDropTarget; over: boolean; op?: { total: number }; dragActive: boolean; /** 当前拖入内容不会变成真实文件：所有目录卡片都提前显示「不能投递」。 */ dirBlocked: boolean; first: boolean; last: boolean; confirming: boolean; onOpen: () => void; onEdit: () => void; onMove: (dir: \"up\" | \"down\") => void; onAskRemove: () => void; onCancelRemove: () => void; onConfirmRemove: () => void; }",
@@ -14322,23 +15356,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useShelfCollected",
-        "../../i18n",
-        "../../lib/bridge",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/pasteShortcut",
-        "../../store/useDropTargetsStore",
-        "../../store/useShelfStore",
-        "../shelf/DropTargetForm",
         "../ui",
-        "./DragStatusNotice",
-        "./InboxRecentShelf",
-        "./PanelKit",
-        "./actions",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "f84ebe8638b87183862c691f5282a3522b75640f8a661bd532c34ec1db864434",
       "lineStart": 1616,
@@ -14358,9 +15377,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱「文件」子页（胶囊内）——文件投递部分。",
       "propsTypeName": null,
@@ -14386,8 +15408,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useShelfCollected",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/dragPayload",
         "../../lib/errors",
         "../../lib/fileDrop",
@@ -14395,7 +15415,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useDropTargetsStore",
         "../../store/useShelfStore",
         "../shelf/DropTargetForm",
-        "../ui",
         "./DragStatusNotice",
         "./InboxRecentShelf",
         "./PanelKit",
@@ -14421,9 +15440,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱面板（胶囊内）。",
       "propsTypeName": null,
@@ -14444,7 +15466,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useQuickRecord",
-        "../../lib/bridge",
         "../../lib/clipboard",
         "../../lib/errors",
         "../../store/useCaptureStore",
@@ -14477,9 +15498,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱「文件」子页的最近暂存：把文件暂存架里最近几条搬进胶囊。",
       "propsTypeName": "InboxRecentShelfProps",
@@ -14587,13 +15611,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useShelfDragOut",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/errors",
         "../../lib/fileTypeUi",
         "../../store/useGlobalSearchStore",
         "../../store/useShelfStore",
-        "../shelf/shelf-ui.css",
         "../shelf/shelfDeleteFeedback",
         "../ui",
         "./actions",
@@ -14601,9 +15623,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "85516954fae4eb2ea2e96c7e4087cf8fa5a83034cf599c42491b5d340fe246a6",
-      "lineStart": 85,
-      "lineEnd": 85,
+      "declarationHash": "5c8c502ad7eff1edaf94e0516998c143dab9191786e5cc60e228b4aa11f2243c",
+      "lineStart": 86,
+      "lineEnd": 86,
       "unresolvedReason": null
     },
     {
@@ -14619,9 +15641,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工具面板「关闭」意图的轻量上下文。",
       "propsTypeName": "P",
@@ -14658,9 +15683,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工具面板「关闭」意图的轻量上下文。",
       "propsTypeName": "{ onClose: () => void; children: ReactNode; }",
@@ -14700,9 +15728,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "b082f52b43cac3cc5df19d2e369650475ad88937473b1696fd6022e72abe7f7d",
       "lineStart": 18,
       "lineEnd": 18,
@@ -14721,10 +15747,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "胶囊面板的通用外壳与基元（**纯展示**，不含业务逻辑）。",
       "propsTypeName": "{ icon: ReactNode; text: string; actionLabel?: string; onAction?: () => void; className?: string; }",
       "props": [
@@ -14866,13 +15895,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 32,
-      "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/dragCursorSession",
-        "./panelClose",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "06bb6fa75d9aed0f4e2ab45316f02d8a2d4ac0707250386107c3edd8c42a7e15",
       "lineStart": 148,
       "lineEnd": 148,
@@ -14891,9 +15914,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一的右上角关闭按钮（一级面板标题与本面板的二级页面共用）。",
       "propsTypeName": "{ label?: string }",
@@ -14934,10 +15960,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 3,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/dragCursorSession",
         "./panelClose",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "06bb6fa75d9aed0f4e2ab45316f02d8a2d4ac0707250386107c3edd8c42a7e15",
       "lineStart": 42,
@@ -14957,9 +15981,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "胶囊面板的通用外壳与基元（**纯展示**，不含业务逻辑）。",
       "propsTypeName": "{ title: string; sub?: ReactNode; actions?: ReactNode; /** * `stack`（默认）：标题在上、说明在下，六个面板既有结构不变； * `inline`：说明移到标题右侧同一行，用于标题区需要压缩高度、且说明只是 * 一句话补充的面板（当前只有应用面板）。窄窗下说明省略，不挤压标题。 */ layout?: \"stack\" | \"inline\"; }",
@@ -15047,9 +16074,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/dragCursorSession",
-        "./panelClose",
-        "lucide-react",
-        "react"
+        "./panelClose"
       ],
       "declarationHash": "06bb6fa75d9aed0f4e2ab45316f02d8a2d4ac0707250386107c3edd8c42a7e15",
       "lineStart": 61,
@@ -15069,9 +16094,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分段筛选。`role=\"tablist\"` + `aria-selected` 让读屏能读出当前筛选，",
       "propsTypeName": "{ label: string; options: readonly SegOption<T>[]; value: T; onChange: (v: T) => void; }",
@@ -15149,13 +16177,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/dragCursorSession",
-        "./panelClose",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "06bb6fa75d9aed0f4e2ab45316f02d8a2d4ac0707250386107c3edd8c42a7e15",
       "lineStart": 119,
       "lineEnd": 119,
@@ -15174,9 +16196,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工具面板宽度拖拽手柄。",
       "propsTypeName": "{ edge: SnapEdge }",
@@ -15217,7 +16242,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/capsuleLayout",
-        "../../lib/edgeSnap",
         "../../store/useEdgeSnapStore",
         "react"
       ],
@@ -15239,9 +16263,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "内置路线图行（只读）：目录条目没有步骤与里程碑，数据全部来自",
       "propsTypeName": "{ feature: FeatureEntry; open: boolean; onToggle: () => void; }",
@@ -15292,16 +16319,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/featureCatalog",
-        "../../store/usePlanningStore",
-        "../roadmap/PlanningBits",
-        "../ui",
-        "./PanelKit",
-        "./actions",
-        "lucide-react",
-        "react"
+        "./actions"
       ],
       "declarationHash": "c4b156e07b0650aeb46422ad1095f0475c3132c9d1b32429dacff72d9dfc3db8",
       "lineStart": 737,
@@ -15321,9 +16340,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心面板（胶囊内）：当前项目的功能列表、步骤勾选与完整入口。",
       "propsTypeName": "{ feature: PlanningFeature; /** 所属项目 id：完整规划入口按它下发一次性定位意图（功能详情直达该功能）。 */ projectId: string | null; open: boolean; busyStep: string | null; onToggle: () => void; onToggleStep: (step: PlanningStep) => Promise<void>; }",
@@ -15401,16 +16423,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
-        "../../lib/featureCatalog",
-        "../../store/usePlanningStore",
         "../roadmap/PlanningBits",
-        "../ui",
-        "./PanelKit",
         "./actions",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "c4b156e07b0650aeb46422ad1095f0475c3132c9d1b32429dacff72d9dfc3db8",
       "lineStart": 589,
@@ -15430,9 +16445,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心面板（胶囊内）：当前项目的功能列表、步骤勾选与完整入口。",
       "propsTypeName": null,
@@ -15452,8 +16470,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/featureCatalog",
         "../../store/usePlanningStore",
         "../roadmap/PlanningBits",
@@ -15481,9 +16497,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务面板（胶囊内，对照 `docs/design-refs/v07/停靠效果图/01-tasks.png`）。",
       "propsTypeName": null,
@@ -15534,9 +16553,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 AgentExportPanel 拆出：「Agent 兼容信息」折叠区块——探测状态、列表/空态、 单项能力展开、限制说明、探测时间与重试/重新探测入口。",
       "propsTypeName": "AgentExportCompatSectionProps",
@@ -15672,7 +16694,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../ui/AgentIcon",
         "../ui/CollapsibleSection",
         "../ui/StatusBadge",
@@ -15697,9 +16718,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 AgentExportPanel 拆出：导出成功后的本地文件包结果卡片 （目录 / Markdown 路径 / 文件汇总 / 告警）。",
       "propsTypeName": "AgentExportResultCardProps",
@@ -15742,7 +16766,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "lucide-react"
       ],
       "declarationHash": "49ae18b1db42ceb4bf8d15934e595996397ffdb80c6a5d16da47557c724a0087",
@@ -15763,9 +16786,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "剪贴板 → Agent 本地导入包：只写本地文件，不自动上传/发送。",
       "propsTypeName": "AgentExportPanelProps",
@@ -15851,9 +16877,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "首次/升级采集授权对话框。",
       "propsTypeName": "ClipboardConsentDialogProps",
@@ -15951,9 +16980,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "智能剪贴板抽屉：任务关联与紧凑模式下的临时面板。",
       "propsTypeName": null,
@@ -15972,11 +17004,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 470
+          "line": 498
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3365
+          "line": 3388
         }
       ],
       "usageCount": 2,
@@ -16002,9 +17034,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "business",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：演示剪贴板分组，无剪贴板读取/写入",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分组卡片：类型预览（截图封面/类型图标）、摘要、整组操作、详情与删除。",
       "propsTypeName": "{ group: ClipboardGroup; selected: boolean; linkMode: boolean; /** 已删除、正在播放退出动画 */ removing: boolean; /** 删除请求在途（后端尚未确认）：显示执行中并挡住重复操作 */ pending: boolean; /** 页面态密度；不传为抽屉/工具面板行布局。分组只在舒适态放大封面。 */ density?: ClipboardDensity; onSelect: () => void; onToggle: (flag: \"favorite\" | \"pinned\") => void; onCopyRich: () => void; onCopyFiles: () => void; onPaste: () => void; onDetail: () => void; onDelete: () => void; onLink: () => void; /** 点封面缩略图：进入现有大图预览，不打开分组详情 */ onOpenImage: (item: ClipboardItem) => void; }",
@@ -16168,8 +17203,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/clipboardDensity",
         "../../lib/clipboardUi",
         "../ui/DropdownMenu",
         "./Media",
@@ -16194,9 +17227,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardGroupDetail 拆出：任务/工作区/项目关联栏、导出给 Agent 面板， 以及末尾的危险操作区（删除分组及内容）。",
       "propsTypeName": "ClipboardGroupFooterPanelProps",
@@ -16248,12 +17284,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "./AgentExportPanel",
         "./ProjectLinkBar",
         "./TaskLinkBar",
         "./WorkspaceLinkBar",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "5210e8e0166df2d7c3610e7479dc487d59f25e45becd9b6e853f970d4b5818fb",
@@ -16274,9 +17308,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardGroupDetail 拆出：详情页头部（返回按钮、分组标题、置顶/收藏/删除分组操作）。",
       "propsTypeName": "ClipboardGroupDetailHeaderProps",
@@ -16346,9 +17383,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "462c92d85c5ce054e38be0595a58448f0c265457eb4505d923c8d278c9bf3b58",
       "lineStart": 17,
@@ -16368,9 +17403,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardGroupDetail 拆出：分组内容列表（双列网格 / 顺序列表两种布局）与每行的 勾选、上移/下移、移除、打开详情、预览大图入口。",
       "propsTypeName": "ClipboardGroupMemberListProps",
@@ -16512,13 +17550,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "./ClipboardGroupDetail.ShotThumb",
-        "./ClipboardGroupDetail.compute",
         "./Media",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "596b4948c19d2543f96fdc8bafb0b13407db0fa5a24eb4183ba5789a2fad1802",
       "lineStart": 29,
@@ -16538,9 +17573,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardGroupDetail 拆出：分组元信息、关联任务入口、整组复制预检提示、 主操作按钮行（复制富文本/文件、逐项粘贴、结束收集、重命名）、重命名内联编辑， 以及「整理与拆分」模式",
       "propsTypeName": "ClipboardGroupMetaActionsProps",
@@ -16718,9 +17756,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "e8b1b202109de31fec31a30c0342ae83ebdb4c645ca5bf53132d47dc2b7b11d4",
@@ -16741,9 +17777,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "卡片宽度跟随列宽，实测 125% 缩放下约 400+ CSS px / 520 设备像素，直接放大",
       "propsTypeName": "ShotThumbProps",
@@ -16843,9 +17882,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardGroupDetail 拆出：拆分选择条（已选数量、新分组名称输入、拆分提交与清除选择）。",
       "propsTypeName": "ClipboardGroupSplitBarProps",
@@ -16944,9 +17986,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分组详情：顺序、重命名、结束收集、整组复制与粘贴为主操作；",
       "propsTypeName": "{ groupId: string; linkTask: LinkTask; askConfirm: AskConfirm; onBack: () => void; onChanged: () => void; }",
@@ -17032,7 +18077,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ClipboardItemDetail",
         "./ImageLightbox",
         "./PastePanel",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -17054,9 +18098,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "business",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：演示 ClipboardItem，无剪贴板读取/写入",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "历史条目卡片：类型/预览/来源/时间 + 复制、收藏、置顶、删除、关联。",
       "propsTypeName": "{ item: ClipboardItem; selected: boolean; /** 右栏正在展示这条内容；与 `selected`（批量勾选）互不覆盖。 */ previewed?: boolean; linkMode: boolean; /** 已删除、正在播放退出动画：动画结束后才会从列表移除 */ removing: boolean; /** 删除请求在途（后端尚未确认）：显示执行中并挡住重复操作 */ pending: boolean; /** 页面密度；不传表示抽屉/工具面板的「行」布局（保持原行为）。 */ density?: ClipboardDensity; onSelect: () => void; onCopy: () => void; /** 打开「复制并切换到…」完整面板；不传则不显示跳转箭头 */ onCopySwitch?: () => void; onToggle: (flag: \"favorite\" | \"pinned\") => void; onDetail: () => void; /** 点卡片主体：在右栏显示所选内容预览（页面态）；不传时退回完整详情。 */ onPreview?: () => void; onDelete: () => void; onLink: () => void; /** 图片条目：点图片直接看大图（不传则只是展示） */ onOpenImage?: () => void; /** 链接条目：在浏览器中打开（显式用户操作，不自动访问） */ onOpenUrl?: () => void; }",
@@ -17238,8 +18285,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/clipboardDensity",
         "../../lib/clipboardUi",
         "../../lib/fileTypeUi",
         "../ui/DropdownMenu",
@@ -17265,9 +18310,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的富文本（HTML）专属分区：阅读/源码视图切换、 复制纯文本与复制富文本。",
       "propsTypeName": "HtmlBlockProps",
@@ -17340,7 +18388,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboard",
         "../../store/useUiStore",
         "./HtmlReader",
@@ -17364,9 +18411,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的标题/元信息/采集环境分区：标题行（编辑态与展示态）、 应用与时间等元信息、采集环境说明块。",
       "propsTypeName": "MetaSectionProps",
@@ -17463,7 +18513,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "lucide-react"
       ],
@@ -17485,9 +18534,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的图片文字识别分区：提取按钮、加载态、结果文本与 复制/搜索历史/设为标题操作、空结果与不可用/失败提示。",
       "propsTypeName": "OcrSectionProps",
@@ -17587,9 +18639,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的文件路径分区：路径清单、状态徽标、行内打开/定位/复制， 以及单文件顶部操作。",
       "propsTypeName": "PathBlockProps",
@@ -17692,9 +18747,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的纯文本专属分区：普通文本/代码阅读切换与复制代码。",
       "propsTypeName": "TextBlockProps",
@@ -17746,7 +18804,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboard",
         "../../store/useUiStore",
         "lucide-react"
@@ -17769,9 +18826,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "剪贴板条目详情：完整正文/图片/文件、类型专属预览与操作、收藏、置顶、 任务关联与 Agent 导出。",
       "propsTypeName": "{ itemId: string; linkTask: LinkTask; askConfirm: AskConfirm; onBack: () => void; onChanged: () => void; /** 在当前剪贴板历史里按关键词搜索；由列表容器提供，分组详情内没有搜索框时可缺省。 */ onSearchHistory?: (query: string) => void; }",
@@ -17893,9 +18953,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardItemDetail 拆出的 URL 专属分区：域名展示、系统浏览器打开、复制链接。",
       "propsTypeName": "UrlBlockProps",
@@ -17947,7 +19010,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboard",
         "../../store/useUiStore",
         "lucide-react"
@@ -17970,9 +19032,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "完整模式的「剪贴板」页面：左侧导航第 4 个入口。",
       "propsTypeName": null,
@@ -18014,9 +19079,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：页面/抽屉底部状态条（监听状态、条目与分组计数、 图片缓存体积）与「清空历史 / 剪贴板设置」入口。",
       "propsTypeName": "ClipboardWorkspaceFooterProps",
@@ -18134,9 +19202,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：页头（抽屉头 / WorkbenchPageHeader）、监听状态徽标， 以及状态读取失败、配置异常、旧版本升级暂停、任务关联四条顶部横幅。",
       "propsTypeName": "ClipboardWorkspaceHeaderProps",
@@ -18323,10 +19394,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../workbench/WorkbenchPageHeader",
         "../help/ContextHelpButton",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "88ea97ae352560b42ba67d2a9393f4e6fb75e6deafa0b59bb8565108e13005b2",
@@ -18347,9 +19416,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：主列表区（分组网格 / 条目列表、加载与错误/空态、 「加载更多」按钮）。",
       "propsTypeName": "ClipboardWorkspaceItemListProps",
@@ -18732,12 +19804,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/clipboardDensity",
         "../ui/EmptyState",
         "./ClipboardGroupCard",
         "./ClipboardItemCard",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "075cbf64bdb250e6cb1ffa3c90b523961c0811989c6e3fa279ebdbc7cde8ab29",
@@ -18758,9 +19827,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：页面/抽屉共用的主体编排布局。",
       "propsTypeName": "ClipboardWorkspaceLayoutProps",
@@ -19843,13 +20915,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/clipboardDensity",
-        "../../lib/clipboardUi",
-        "../../store/useClipboardStore",
-        "../../workbench/ProjectContext",
         "../../workbench/WorkspaceSplit",
-        "../ui/useTabStrip",
         "./ClipboardGroupDetail",
         "./ClipboardItemDetail",
         "./ClipboardWorkspace.Footer",
@@ -19860,9 +20926,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ClipboardWorkspace.Sidebar",
         "./ClipboardWorkspace.Toolbar",
         "./CopySwitchPanel",
-        "./PastePanel",
-        "./types",
-        "react"
+        "./PastePanel"
       ],
       "declarationHash": "24efe8d365a1bd8c40dc11552b5cedfd8dab2471e85725e74088ad5fe76b59c6",
       "lineStart": 164,
@@ -19882,9 +20946,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：宽窗口/外壳宿主下的右栏「所选内容预览」面板。",
       "propsTypeName": "ClipboardWorkspaceRailDetailProps",
@@ -19999,7 +21066,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/fileTypeUi",
         "../../workbench/pageDetail",
@@ -20024,9 +21090,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：列表底部的三条选择操作条——批量管理空态提示条、 已选条目操作条（复制/逐项粘贴/建组/删除）、已选分组操作条（合并）。",
       "propsTypeName": "ClipboardWorkspaceSelectBarsProps",
@@ -20234,7 +21303,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "lucide-react"
       ],
       "declarationHash": "216fda85f7667787de594296542c9716f6f72dc2279f9409b6f2f645a8ee5d49",
@@ -20255,9 +21323,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：页面态左侧筛选导航栏（历史/分组 tab、内容类型、 时间与来源高级筛选、仅看收藏、重置筛选与加载计数提示）。",
       "propsTypeName": "ClipboardWorkspaceSidebarProps",
@@ -20429,11 +21500,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "../../store/useClipboardStore",
         "../ui/DropdownMenu",
-        "../ui/useTabStrip",
         "./ClipboardWorkspace.filterOptions",
         "lucide-react"
       ],
@@ -20455,9 +21523,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 ClipboardWorkspace 拆出：主内容上方的工具条（搜索框、项目范围、排序、收藏、 侧栏收纳、视图密度、批量管理/加入工作篮/清理规则入口）。",
       "propsTypeName": "ClipboardWorkspaceToolbarProps",
@@ -20686,8 +21757,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../lib/clipboardDensity",
-        "../../store/useClipboardStore",
-        "../../workbench/ProjectContext",
         "../ui/DropdownMenu",
         "../ui/SearchField",
         "./ClipboardWorkspace.filterOptions",
@@ -20711,9 +21780,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "智能剪贴板工作区：**页面与抽屉共用同一份业务逻辑**。",
       "propsTypeName": "ClipboardWorkspaceProps",
@@ -20811,9 +21883,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "「复制并切换 / 粘贴到目标窗口」完整面板。",
       "propsTypeName": "{ item: ClipboardItem; onBack: () => void; }",
@@ -20857,7 +21932,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useClipboardCopySwitch",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "./CopySwitchTargetRow",
         "lucide-react"
@@ -20880,9 +21954,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "「复制并切换 / 粘贴到目标窗口」目标行：完整面板与胶囊共用的唯一展示实现。",
       "propsTypeName": "CopySwitchTargetRowProps",
@@ -20898,12 +21975,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "variant",
-          "type": "\"full\" | \"compact\"",
+          "type": "\"compact\" | \"full\"",
           "required": true,
           "description": "",
           "values": [
-            "full",
-            "compact"
+            "compact",
+            "full"
           ],
           "control": "select",
           "defaultValue": null
@@ -20971,7 +22048,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../clipboard/TargetIcon",
         "lucide-react"
@@ -20994,9 +22070,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "HTML 富文本只读预览（白名单 React 渲染器）。",
       "propsTypeName": "{ html: string }",
@@ -21033,9 +22112,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "03166a43c0e4a76b1d8e63ffad507248fad49f7e7d5a3a47eed9f6e95ae35821",
       "lineStart": 174,
       "lineEnd": 174,
@@ -21054,9 +22131,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片灯箱的舞台区块：加载/缺失/失败/就绪状态提示、预览图片与分组切换箭头。",
       "propsTypeName": "ImageLightboxCanvasProps",
@@ -21221,10 +22301,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "./ImageLightbox.math",
-        "./Media",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "b489fb850da141557a380855371a91f32970d81ffc39335301507d86988b507b",
       "lineStart": 29,
@@ -21244,9 +22321,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片灯箱的底部工具栏：分组序号 / 列表错误 / 图片信息展示，以及缩放、 适应窗口、实际尺寸、复制原图、另存为、关闭等操作按钮。",
       "propsTypeName": "ImageLightboxToolbarProps",
@@ -21456,11 +22536,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "./ImageLightbox.math",
-        "./ImageLightbox.useZoomPan",
-        "./Media",
         "lucide-react"
       ],
       "declarationHash": "8d36ba40feff6ded5daed050e679e0dfdeb31f16b7424fe7b9d594f287f7d6f6",
@@ -21481,9 +22557,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片大图预览层（灯箱）。",
       "propsTypeName": "{ /** 打开预览的那一条（单图模式下的唯一一张） */ item: ClipboardItem; /** * 同一分组内按真实顺序排列的图片序列（只含图片）。缺省 = 单图模式，不显示切换控件； * 混合分组由调用方先过滤出图片，这里不再改变顺序。 * * 分组图片较多时调用方按页追加，`items` 只是已加载部分；真实总数由 `total` 给出， * 箭头与序号都以 `total` 为准，不能停在已加载页的末尾。 */ items?: ClipboardItem[]; /** 分组图片真实总数（≥ items.length）；缺省视为 items.length。 */ total?: number; /** * 分组真实序列是否已就绪。首屏未返回时 `items` 只是「点击的那张封面」占位， * 其中的索引不是正式位置；此标记为 false 时方向键只累积相对位移， * 等真实序列到达再换算，避免从错误序号起步。 */ sequenceReady?: boolean; /** 已加载序列不足时请求下一页（调用方追加后 items 增长）；缺省不加载。 */ onNeedMore?: () => void; /** 下一页在途：序号旁显示加载态，不切换或清空当前图片。 */ listLoading?: boolean; /** 分组图片列表读取失败：在工具栏内给出准确错误，不伪装成单图。 */ listError?: string; /** 应用内覆盖确认通道；缺省时「目标已存在」一律按拒绝覆盖处理（绝不写盘）。 */ askConfirm?: AskConfirm; onClose: () => void; }",
@@ -21597,7 +22676,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../ui/overlay",
         "./ImageLightbox.Canvas",
@@ -21606,7 +22684,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ImageLightbox.useSaveActions",
         "./ImageLightbox.useZoomPan",
         "./Media",
-        "./types",
         "react",
         "react-dom"
       ],
@@ -21628,9 +22705,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "大图预览（工作台卡片主视觉）：640px 预览规格 + 192px 缩略图兜底。",
       "propsTypeName": "{ itemId: string; hasThumb: boolean; enabled: boolean; onOpen?: () => void; label?: string; }",
@@ -21660,7 +22740,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "description": "",
           "values": null,
           "control": "switch",
-          "defaultValue": "true"
+          "defaultValue": null
         },
         {
           "name": "onOpen",
@@ -21702,9 +22782,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/bridge",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "a56da440657b3c18e39b51afa89bedc8eb8c1761f09baa4311146805a6cc850c",
       "lineStart": 405,
@@ -21724,9 +22802,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "原图预览（详情面板）；提供 onOpen 时整图成为进入灯箱的按钮。",
       "propsTypeName": "{ itemId: string; onOpen?: () => void; }",
@@ -21766,11 +22847,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "a56da440657b3c18e39b51afa89bedc8eb8c1761f09baa4311146805a6cc850c",
       "lineStart": 457,
       "lineEnd": 457,
@@ -21789,9 +22866,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "缩略图；提供 onOpen 时整块成为「直接打开大图」的按钮（不必先进详情）。",
       "propsTypeName": "{ itemId: string; hasThumb: boolean; size?: number; onOpen?: () => void; enabled?: boolean; openLabel?: string; }",
@@ -21892,9 +22972,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 7,
       "dependencyModules": [
-        "../../lib/bridge",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "a56da440657b3c18e39b51afa89bedc8eb8c1761f09baa4311146805a6cc850c",
       "lineStart": 345,
@@ -21914,9 +22992,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "逐项粘贴面板的说明区块：顶部一句话提示 + 可展开的「操作说明」。",
       "propsTypeName": "PastePanelHelpIntroProps",
@@ -21986,9 +23067,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "逐项粘贴面板的任务状态卡片：进度条、暂停/不确定/持久化失败提示、逐项状态 chip、 不确定项处置、取消与继续入口。",
       "propsTypeName": "PastePanelJobCardProps",
@@ -22132,9 +23216,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "逐项粘贴面板的恢复/冲突提示区： - 其他分组正在运行的任务警告（可代为取消）；",
       "propsTypeName": "PastePanelRecoveryBarProps",
@@ -22236,9 +23323,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "./PastePanel.helpers",
         "lucide-react"
       ],
       "declarationHash": "591559fb50f096ef50980c43cf88771460201199e3d2eb06c6dd8e8ab98de9d6",
@@ -22259,9 +23344,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "逐项粘贴面板的目标窗口选择区：区块标题 + 刷新/重试 + 可见窗口单选列表。",
       "propsTypeName": "PastePanelTargetListProps",
@@ -22399,13 +23487,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../ui/radioGroup",
-        "./PastePanel.helpers",
         "./TargetIcon",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "a81f0e841d98a042aa38d1a9cff9a07c9e0b7abb94232c1c61f181fb4707f214",
       "lineStart": 40,
@@ -22425,9 +23510,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "逐项粘贴面板：显式选择目标窗口 → 逐条写入剪贴板并发送 Ctrl+V。",
       "propsTypeName": "{ /** 分组模式：粘贴整个分组（与 itemIds 二选一） */ groupId?: string; groupName?: string; /** 多选模式：按传入顺序逐项粘贴，不依赖永久分组 */ itemIds?: string[]; onBack: () => void; }",
@@ -22506,7 +23594,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./PastePanel.JobCard",
         "./PastePanel.RecoveryBar",
         "./PastePanel.TargetList",
-        "./PastePanel.helpers",
         "./PastePanel.usePanelInit",
         "lucide-react",
         "react"
@@ -22529,9 +23616,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从剪贴板详情把条目/分组关联到项目根（显式操作，不自动绑定）。",
       "propsTypeName": "{ targetType: \"item\" | \"group\"; targetId: string; }",
@@ -22605,9 +23695,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标窗口的真实应用图标（16–20px）。",
       "propsTypeName": "{ hwnd: number; pid: number; exePath: string; size?: number; }",
@@ -22676,7 +23769,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../lib/bridge",
         "lucide-react",
         "react"
       ],
@@ -22698,9 +23790,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从剪贴板详情手动关联任务（不自动绑定）。",
       "propsTypeName": "{ targetType: \"item\" | \"group\"; targetId: string; }",
@@ -22775,9 +23870,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从剪贴板详情把条目/分组关联到工作现场（显式操作，不自动绑定）。",
       "propsTypeName": "{ targetType: \"item\" | \"group\"; targetId: string; }",
@@ -22851,9 +23949,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "协作中心主面板（规划中心第三个数据源）。",
       "propsTypeName": "{ projectId: string; onGenerated: (job: AiJob) => Promise<void>; jobs: AiJob[]; setError: (v: string) => void; }",
@@ -22912,15 +24013,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/collab",
         "../../lib/errors",
         "../ui",
-        "./VisualViewer",
-        "./collab.css",
-        "./editors/graph-types",
-        "./editors/prototype-types",
-        "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
       ],
@@ -22942,9 +24037,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "协作中心主面板（规划中心第三个数据源）。",
       "propsTypeName": null,
@@ -22973,7 +24071,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/errors",
         "../ui",
         "./VisualViewer",
-        "./collab.css",
         "./editors/graph-types",
         "./editors/prototype-types",
         "@tauri-apps/plugin-dialog",
@@ -22998,9 +24095,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "协作中心主面板（规划中心第三个数据源）。",
       "propsTypeName": "{ detail: IssueDetail; onCreatePlan: () => void; onRefresh: () => Promise<void>; setError: (v: string) => void; }",
@@ -23059,14 +24159,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/collab",
         "../../lib/errors",
         "../ui",
-        "./VisualViewer",
-        "./collab.css",
-        "./editors/graph-types",
-        "./editors/prototype-types",
         "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
@@ -23089,9 +24184,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "协作中心主面板（规划中心第三个数据源）。",
       "propsTypeName": "{ detail: PlanDetail; progress: PlanProgress | null; onRefresh: (id: string) => Promise<void>; onVisual: (id: string) => Promise<void>; setError: (v: string) => void; }",
@@ -23159,15 +24257,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/collab",
         "../../lib/errors",
         "../ui",
-        "./VisualViewer",
-        "./collab.css",
-        "./editors/graph-types",
-        "./editors/prototype-types",
-        "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
       ],
@@ -23189,9 +24281,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "只读标注层：无 pointer 事件、无选中态、无草稿。",
       "propsTypeName": "{ width: number; height: number; annotations: Annotation[]; className?: string; }",
@@ -23251,10 +24346,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "./annotation-types",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "4d54341358d00d6e66d7d0b1a7cc7f7b6edb56f965c1c49aaaad77e5a28d91f3",
       "lineStart": 104,
       "lineEnd": 104,
@@ -23273,9 +24365,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "标注只读渲染层：预览模式使用，不注册任何指针/编辑回调，也不产生写入操作。",
       "propsTypeName": "{ annotation: Annotation; selected?: boolean; onSelect?: () => void; /** 编辑态拖动起点；只读渲染不传，保证预览不产生任何交互。 */ onPointerDown?: (event: ReactPointerEvent) => void; }",
@@ -23341,10 +24436,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 3,
-      "dependencyModules": [
-        "./annotation-types",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "4d54341358d00d6e66d7d0b1a7cc7f7b6edb56f965c1c49aaaad77e5a28d91f3",
       "lineStart": 11,
       "lineEnd": 11,
@@ -23363,9 +24455,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "受控图片：只接受平台资产 ID（`va_…`），通过后端 `collab_asset_read` 取内容。",
       "propsTypeName": "AssetImageProps",
@@ -23466,9 +24561,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图表可视化编辑器（flowchart / architecture / dataflow）。",
       "propsTypeName": "GraphEditorProps",
@@ -23524,7 +24622,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../lib/errors",
         "../../ui/Select",
         "./GraphPreview",
-        "./graph-editor.css",
         "./graph-types",
         "lucide-react",
         "react"
@@ -23547,9 +24644,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图表只读渲染（预览/查看器共用）。",
       "propsTypeName": "{ graph: GraphContent }",
@@ -23609,9 +24709,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片导入与标注编辑器。",
       "propsTypeName": "ImageAnnotatorProps",
@@ -23669,7 +24772,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./AnnotationRenderer",
         "./AssetImage",
         "./annotation-types",
-        "./image-annotator.css",
         "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
@@ -23692,9 +24794,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片文档的只读渲染器（预览模式）。",
       "propsTypeName": "{ doc: VisualDocument }",
@@ -23728,11 +24833,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/collab",
         "./AnnotationRenderer",
         "./AssetImage",
         "./annotation-types",
-        "./image-annotator.css",
         "lucide-react",
         "react"
       ],
@@ -23754,9 +24857,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "交互式原型编辑器。",
       "propsTypeName": "PrototypeEditorProps",
@@ -23814,7 +24920,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./PrototypePageManager",
         "./PrototypePropertiesPanel",
         "./PrototypeRenderer",
-        "./prototype-editor.css",
         "./prototype-types",
         "@tauri-apps/plugin-dialog",
         "lucide-react",
@@ -23838,9 +24943,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "原型交互模拟：预览态只推进会话状态，不修改文档。",
       "propsTypeName": "{ docId?: string; content: ProtoContent; serverBacked?: boolean; }",
@@ -23922,9 +25030,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "原型页面管理：新增、切换、重命名、删除。",
       "propsTypeName": "PrototypePageManagerProps",
@@ -24003,7 +25114,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "./prototype-types",
         "lucide-react"
       ],
       "declarationHash": "ffb1cae6335ddccd813e360b5d0155b369b6bc7e6326f7084f6a0a8cfb4c424e",
@@ -24024,9 +25134,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "原型属性面板：按组件类型动态显示字段。",
       "propsTypeName": "PrototypePropertiesPanelProps",
@@ -24123,7 +25236,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/collab",
         "../../ui/Select",
         "./prototype-types",
         "lucide-react"
@@ -24146,9 +25258,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "原型纯渲染：只按白名单组件映射 React 元素，不执行 HTML/JS。",
       "propsTypeName": "PrototypeRendererProps",
@@ -24214,8 +25329,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "./AssetImage",
-        "./prototype-types",
-        "react"
+        "./prototype-types"
       ],
       "declarationHash": "baeb003a43e705fce2d04e68da7d46222743e40f936e64f63cb7510f2d106cc6",
       "lineStart": 40,
@@ -24235,9 +25349,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "协作中心 · 统一可视化工作台。",
       "propsTypeName": "{ doc: VisualDocument; onUpdate?: (doc: VisualDocument) => void; }",
@@ -24312,9 +25429,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "「收集与暂存」合并入口容器（v0.8）。",
       "propsTypeName": null,
@@ -24342,7 +25462,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../notes/NotesPanel",
         "../shelf/ShelfPanel",
         "./CollectionRail",
-        "./collection-page.css",
         "lucide-react"
       ],
       "declarationHash": "2eed0ba222b2882839676e18691cac12ed4071953ea2b2387555bcc0bf2957b4",
@@ -24363,9 +25482,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "「收集与暂存 · 文件暂存」左侧导航（原右列信息栏，2026-11-22 精修）。",
       "propsTypeName": null,
@@ -24390,7 +25512,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../store/useDropTargetsStore",
         "../../store/useShelfStore",
@@ -24415,9 +25536,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "紧凑模式：快速添加 + 最近待办 + 活跃 Agent（实时状态，含失联提示）。",
       "propsTypeName": null,
@@ -24436,7 +25560,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 455
+          "line": 483
         }
       ],
       "usageCount": 1,
@@ -24470,9 +25594,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库 V3 资产工作台：浏览、筛选、树形、专注模式与虚拟化目录。",
       "propsTypeName": "{ asset: CatalogAsset; selected: boolean; onOpen: () => void; }",
@@ -24517,123 +25644,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 161
+          "line": 166
         },
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 647
+          "line": 614
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../i18n",
-        "../ui",
         "./ComponentPreview",
-        "./StorybookPreviewPanel",
         "./StyleAssetPreview",
-        "./catalogModel",
-        "./preview/PreviewWorkbench",
-        "./preview/registry",
-        "lucide-react",
-        "react"
+        "./preview/registry"
       ],
-      "declarationHash": "4145c474d1d5ea8c98ff275d35fa0b58f1a694354d939c9e4c8726e27794301e",
-      "lineStart": 59,
-      "lineEnd": 59,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#AssetDetail",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#AssetDetail",
-      "name": "AssetDetail",
-      "exportName": "AssetDetail",
-      "exportKind": "named",
-      "modulePath": "src/components/component-library/CatalogWorkbench.tsx",
-      "moduleGroup": "component-library",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "internal",
-      "visibility": "private",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "组件库 V3 资产工作台：浏览、筛选、树形、专注模式与虚拟化目录。",
-      "propsTypeName": "{ asset: CatalogAsset; focused: boolean; onBack: () => void; onCopy: (value: string, successMessage: string) => void; }",
-      "props": [
-        {
-          "name": "asset",
-          "type": "CatalogAsset",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        },
-        {
-          "name": "focused",
-          "type": "boolean",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "switch",
-          "defaultValue": null
-        },
-        {
-          "name": "onBack",
-          "type": "() => void",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        },
-        {
-          "name": "onCopy",
-          "type": "(value: string, successMessage: string) => void",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "AssetDetail"
-      ],
-      "exportNames": [
-        "AssetDetail"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 603
-        },
-        {
-          "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 675
-        }
-      ],
-      "usageCount": 2,
-      "dependencyModules": [
-        "../../i18n",
-        "../ui",
-        "./ComponentPreview",
-        "./StorybookPreviewPanel",
-        "./StyleAssetPreview",
-        "./catalogModel",
-        "./preview/PreviewWorkbench",
-        "./preview/registry",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "4145c474d1d5ea8c98ff275d35fa0b58f1a694354d939c9e4c8726e27794301e",
-      "lineStart": 232,
-      "lineEnd": 232,
+      "declarationHash": "94fe190cdbc3f5f3a54451a9a18df35968934ad18daa245f09ff5dc6de40d474",
+      "lineStart": 54,
+      "lineEnd": 54,
       "unresolvedReason": null
     },
     {
@@ -24649,9 +25676,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库 V3 资产工作台：浏览、筛选、树形、专注模式与虚拟化目录。",
       "propsTypeName": "CatalogWorkbenchProps",
@@ -24664,6 +25694,32 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "scope",
+          "type": "\"reusable\" | \"engineering\" | undefined",
+          "required": false,
+          "description": "",
+          "values": [
+            "reusable",
+            "engineering"
+          ],
+          "control": "select",
+          "defaultValue": "\"reusable\""
+        },
+        {
+          "name": "defaultView",
+          "type": "CatalogView | undefined",
+          "required": false,
+          "description": "",
+          "values": [
+            "group",
+            "grid",
+            "list",
+            "tree"
+          ],
+          "control": "select",
+          "defaultValue": "\"grid\""
         },
         {
           "name": "onNotice",
@@ -24689,33 +25745,29 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 500
+          "line": 658
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../i18n",
         "../ui",
-        "./ComponentPreview",
-        "./StorybookPreviewPanel",
-        "./StyleAssetPreview",
-        "./catalogModel",
-        "./preview/PreviewWorkbench",
-        "./preview/registry",
+        "./FocusWorkbench",
+        "./VirtualRows",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "4145c474d1d5ea8c98ff275d35fa0b58f1a694354d939c9e4c8726e27794301e",
-      "lineStart": 396,
-      "lineEnd": 396,
+      "declarationHash": "94fe190cdbc3f5f3a54451a9a18df35968934ad18daa245f09ff5dc6de40d474",
+      "lineStart": 373,
+      "lineEnd": 373,
       "unresolvedReason": null
     },
     {
-      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#TreeView",
+      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#GroupView",
       "sourceKey": "builtin",
-      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#TreeView",
-      "name": "TreeView",
-      "exportName": "TreeView",
+      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#GroupView",
+      "name": "GroupView",
+      "exportName": "GroupView",
       "exportKind": "named",
       "modulePath": "src/components/component-library/CatalogWorkbench.tsx",
       "moduleGroup": "component-library",
@@ -24723,9 +25775,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库 V3 资产工作台：浏览、筛选、树形、专注模式与虚拟化目录。",
       "propsTypeName": "{ assets: CatalogAsset[]; selectedKey: string | null; onOpen: (asset: CatalogAsset) => void; }",
@@ -24762,58 +25817,50 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "parseStatus": "complete",
       "hasJSDoc": true,
       "aliases": [
-        "TreeView"
+        "GroupView"
       ],
       "exportNames": [
-        "TreeView"
+        "GroupView"
       ],
       "usageLocations": [
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 591
-        },
-        {
-          "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 670
+          "line": 649
         }
       ],
-      "usageCount": 2,
+      "usageCount": 1,
       "dependencyModules": [
         "../../i18n",
-        "../ui",
-        "./ComponentPreview",
-        "./StorybookPreviewPanel",
-        "./StyleAssetPreview",
-        "./catalogModel",
-        "./preview/PreviewWorkbench",
-        "./preview/registry",
-        "lucide-react",
+        "./VirtualRows",
         "react"
       ],
-      "declarationHash": "4145c474d1d5ea8c98ff275d35fa0b58f1a694354d939c9e4c8726e27794301e",
-      "lineStart": 170,
-      "lineEnd": 170,
+      "declarationHash": "94fe190cdbc3f5f3a54451a9a18df35968934ad18daa245f09ff5dc6de40d474",
+      "lineStart": 296,
+      "lineEnd": 296,
       "unresolvedReason": null
     },
     {
-      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#VirtualAssetGrid",
+      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#TreeView",
       "sourceKey": "builtin",
-      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#VirtualAssetGrid",
-      "name": "VirtualAssetGrid",
-      "exportName": "VirtualAssetGrid",
+      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#TreeView",
+      "name": "TreeView",
+      "exportName": "TreeView",
       "exportKind": "named",
       "modulePath": "src/components/component-library/CatalogWorkbench.tsx",
       "moduleGroup": "component-library",
       "assetType": "react-component",
       "isReactComponent": true,
-      "layer": "internal",
+      "layer": "page",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "大于阈值才启用窗口化；小目录仍用普通网格，避免布局跳动。",
-      "propsTypeName": "{ assets: CatalogAsset[]; selectedKey: string | null; onOpen: (asset: CatalogAsset) => void; }",
+      "description": "组件库 V3 资产工作台：浏览、筛选、树形、专注模式与虚拟化目录。",
+      "propsTypeName": "{ assets: CatalogAsset[]; selectedKey: string | null; onOpen: (asset: CatalogAsset) => void; initialScrollTop?: number; onScrollTopChange?: (top: number) => void; }",
       "props": [
         {
           "name": "assets",
@@ -24841,6 +25888,120 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "initialScrollTop",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": "0"
+        },
+        {
+          "name": "onScrollTopChange",
+          "type": "((top: number) => void) | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "TreeView"
+      ],
+      "exportNames": [
+        "TreeView"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/CatalogWorkbench.tsx",
+          "line": 641
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../i18n",
+        "./VirtualRows",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "94fe190cdbc3f5f3a54451a9a18df35968934ad18daa245f09ff5dc6de40d474",
+      "lineStart": 180,
+      "lineEnd": 180,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/CatalogWorkbench.tsx#VirtualAssetGrid",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/CatalogWorkbench.tsx#VirtualAssetGrid",
+      "name": "VirtualAssetGrid",
+      "exportName": "VirtualAssetGrid",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/CatalogWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "大于阈值才启用窗口化；小目录仍用普通网格，避免布局跳动。",
+      "propsTypeName": "{ assets: CatalogAsset[]; selectedKey: string | null; onOpen: (asset: CatalogAsset) => void; initialScrollTop?: number; onScrollTopChange?: (top: number) => void; }",
+      "props": [
+        {
+          "name": "assets",
+          "type": "CatalogAsset[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "selectedKey",
+          "type": "string | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onOpen",
+          "type": "(asset: CatalogAsset) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "initialScrollTop",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": "0"
+        },
+        {
+          "name": "onScrollTopChange",
+          "type": "((top: number) => void) | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
         }
       ],
       "propsExtends": null,
@@ -24855,25 +26016,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 643
+          "line": 604
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../i18n",
-        "../ui",
-        "./ComponentPreview",
-        "./StorybookPreviewPanel",
-        "./StyleAssetPreview",
-        "./catalogModel",
-        "./preview/PreviewWorkbench",
-        "./preview/registry",
-        "lucide-react",
         "react"
       ],
-      "declarationHash": "4145c474d1d5ea8c98ff275d35fa0b58f1a694354d939c9e4c8726e27794301e",
-      "lineStart": 102,
-      "lineEnd": 102,
+      "declarationHash": "94fe190cdbc3f5f3a54451a9a18df35968934ad18daa245f09ff5dc6de40d474",
+      "lineStart": 97,
+      "lineEnd": 97,
       "unresolvedReason": null
     },
     {
@@ -24889,9 +26041,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库工作台：内置组件目录 + 本地项目扫描 + 设计规范浏览。",
       "propsTypeName": null,
@@ -24913,25 +26068,22 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../i18n",
         "../../lib/componentLibrary/builtinManifest.generated",
         "../../lib/componentLibrary/ipc",
-        "../../lib/componentLibrary/manifestTypes",
         "../../lib/componentLibrary/scanner",
         "../../lib/filesWorkspace/folderPicker",
         "../../workbench/ProjectContext",
         "../ui/Dialog",
         "../ui/EmptyState",
         "../ui/PageHeader",
-        "../ui/SearchField",
         "../ui/SectionTabs",
         "../ui/Select",
         "./CatalogWorkbench",
         "./catalogModel",
-        "./component-library.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "02df2189412f7ecb54901052326ac7d4638ff1b24d9a6b42e5abf73d5d9c4498",
-      "lineStart": 199,
-      "lineEnd": 199,
+      "declarationHash": "7fe9a9a7629077d7c4a902183b72b1b4df6281a8ae6e02c5bc3887d969329ee8",
+      "lineStart": 226,
+      "lineEnd": 226,
       "unresolvedReason": null
     },
     {
@@ -24945,11 +26097,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "component-library",
       "assetType": "react-component",
       "isReactComponent": true,
-      "layer": "internal",
-      "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库工作台：内置组件目录 + 本地项目扫描 + 设计规范浏览。",
       "propsTypeName": "{ progress: ScanProgress; onCancel?: () => void }",
@@ -24985,33 +26140,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 452
+          "line": 606
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../i18n",
-        "../../lib/componentLibrary/builtinManifest.generated",
-        "../../lib/componentLibrary/ipc",
-        "../../lib/componentLibrary/manifestTypes",
-        "../../lib/componentLibrary/scanner",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../workbench/ProjectContext",
-        "../ui/Dialog",
-        "../ui/EmptyState",
-        "../ui/PageHeader",
-        "../ui/SearchField",
-        "../ui/SectionTabs",
-        "../ui/Select",
-        "./CatalogWorkbench",
-        "./catalogModel",
-        "./component-library.css",
-        "lucide-react",
-        "react"
+        "../../i18n"
       ],
-      "declarationHash": "02df2189412f7ecb54901052326ac7d4638ff1b24d9a6b42e5abf73d5d9c4498",
-      "lineStart": 64,
-      "lineEnd": 64,
+      "declarationHash": "7fe9a9a7629077d7c4a902183b72b1b4df6281a8ae6e02c5bc3887d969329ee8",
+      "lineStart": 85,
+      "lineEnd": 85,
       "unresolvedReason": null
     },
     {
@@ -25027,9 +26165,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "组件库工作台：内置组件目录 + 本地项目扫描 + 设计规范浏览。",
       "propsTypeName": "{ tokens: TokenItem[]; sourceLabel: string; onCopy: (value: string) => Promise<boolean>; }",
@@ -25074,33 +26215,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 471
+          "line": 633
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../i18n",
-        "../../lib/componentLibrary/builtinManifest.generated",
-        "../../lib/componentLibrary/ipc",
-        "../../lib/componentLibrary/manifestTypes",
-        "../../lib/componentLibrary/scanner",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../workbench/ProjectContext",
-        "../ui/Dialog",
         "../ui/EmptyState",
-        "../ui/PageHeader",
         "../ui/SearchField",
-        "../ui/SectionTabs",
-        "../ui/Select",
-        "./CatalogWorkbench",
-        "./catalogModel",
-        "./component-library.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "02df2189412f7ecb54901052326ac7d4638ff1b24d9a6b42e5abf73d5d9c4498",
-      "lineStart": 87,
-      "lineEnd": 87,
+      "declarationHash": "7fe9a9a7629077d7c4a902183b72b1b4df6281a8ae6e02c5bc3887d969329ee8",
+      "lineStart": 114,
+      "lineEnd": 114,
       "unresolvedReason": null
     },
     {
@@ -25116,9 +26244,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "真实组件预览容器（卡片 / 单场景详情）。",
       "propsTypeName": "ComponentPreviewProps",
@@ -25198,19 +26329,543 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 81
+          "line": 76
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/componentLibrary/manifestTypes",
-        "./preview/PreviewHost",
         "./preview/PreviewStage",
         "./preview/registry"
       ],
-      "declarationHash": "cab817af0bdb776180e788e47904f83657057a3b9408a4158361f99648b5667e",
+      "declarationHash": "76c9ddb6928374199801ed896aaab3768ef79320188299f3fd9d99993b371fac",
       "lineStart": 19,
       "lineEnd": 19,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#FocusTree",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#FocusTree",
+      "name": "FocusTree",
+      "exportName": "FocusTree",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ assets: CatalogAsset[]; selectedKey: string | null; onSelect: (asset: CatalogAsset) => void; }",
+      "props": [
+        {
+          "name": "assets",
+          "type": "CatalogAsset[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "selectedKey",
+          "type": "string | null",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onSelect",
+          "type": "(asset: CatalogAsset) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "FocusTree"
+      ],
+      "exportNames": [
+        "FocusTree"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 317
+        },
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 664
+        }
+      ],
+      "usageCount": 2,
+      "dependencyModules": [
+        "../../i18n",
+        "./VirtualRows",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 373,
+      "lineEnd": 373,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#FocusWorkbench",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#FocusWorkbench",
+      "name": "FocusWorkbench",
+      "exportName": "FocusWorkbench",
+      "exportKind": "default",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ asset: CatalogAsset; assets: CatalogAsset[]; selectedKey: string; onSelect: (asset: CatalogAsset) => void; onBack: () => void; onCopy: (value: string, successMessage: string) => void; }",
+      "props": [
+        {
+          "name": "asset",
+          "type": "CatalogAsset",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "assets",
+          "type": "CatalogAsset[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "selectedKey",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onSelect",
+          "type": "(asset: CatalogAsset) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onBack",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onCopy",
+          "type": "(value: string, successMessage: string) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "FocusWorkbench",
+        "default"
+      ],
+      "exportNames": [
+        "FocusWorkbench",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/CatalogWorkbench.tsx",
+          "line": 551
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "./preview/registry"
+      ],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 479,
+      "lineEnd": 479,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#MetadataFocusWorkbench",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#MetadataFocusWorkbench",
+      "name": "MetadataFocusWorkbench",
+      "exportName": "MetadataFocusWorkbench",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ asset: CatalogAsset; assets: CatalogAsset[]; selectedKey: string; onSelect: (asset: CatalogAsset) => void; onBack: () => void; }",
+      "props": [
+        {
+          "name": "asset",
+          "type": "CatalogAsset",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "assets",
+          "type": "CatalogAsset[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "selectedKey",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onSelect",
+          "type": "(asset: CatalogAsset) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onBack",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "MetadataFocusWorkbench"
+      ],
+      "exportNames": [
+        "MetadataFocusWorkbench"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 511
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../i18n",
+        "../ui",
+        "./StorybookPreviewPanel",
+        "./StyleAssetPreview",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 256,
+      "lineEnd": 256,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#MetadataInspector",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#MetadataInspector",
+      "name": "MetadataInspector",
+      "exportName": "MetadataInspector",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ asset: CatalogAsset }",
+      "props": [
+        {
+          "name": "asset",
+          "type": "CatalogAsset",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "MetadataInspector"
+      ],
+      "exportNames": [
+        "MetadataInspector"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 364
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../i18n",
+        "react"
+      ],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 183,
+      "lineEnd": 183,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#MetadataProps",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#MetadataProps",
+      "name": "MetadataProps",
+      "exportName": "MetadataProps",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ asset: CatalogAsset }",
+      "props": [
+        {
+          "name": "asset",
+          "type": "CatalogAsset",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "MetadataProps"
+      ],
+      "exportNames": [
+        "MetadataProps"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 210
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 139,
+      "lineEnd": 139,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/FocusWorkbench.tsx#ReactFocusWorkbench",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/FocusWorkbench.tsx#ReactFocusWorkbench",
+      "name": "ReactFocusWorkbench",
+      "exportName": "ReactFocusWorkbench",
+      "exportKind": "named",
+      "modulePath": "src/components/component-library/FocusWorkbench.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "专注模式工作台：Header + Component Tree + Preview Canvas + Inspector。",
+      "propsTypeName": "{ asset: CatalogAsset; assets: CatalogAsset[]; selectedKey: string; onSelect: (asset: CatalogAsset) => void; onBack: () => void; onCopy: (value: string, successMessage: string) => void; builtin: BuiltinComponentMeta; entry: PreviewEntry; }",
+      "props": [
+        {
+          "name": "asset",
+          "type": "CatalogAsset",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "assets",
+          "type": "CatalogAsset[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "selectedKey",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "onSelect",
+          "type": "(asset: CatalogAsset) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onBack",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onCopy",
+          "type": "(value: string, successMessage: string) => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "builtin",
+          "type": "BuiltinComponentMeta",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "entry",
+          "type": "PreviewRegistryEntry",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "ReactFocusWorkbench"
+      ],
+      "exportNames": [
+        "ReactFocusWorkbench"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 498
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../i18n",
+        "../ui",
+        "./PropsPlayground",
+        "./catalogModel",
+        "./preview/FullPreview",
+        "./preview/PreviewHost",
+        "./preview/PreviewStage",
+        "./preview/usePreviewSession",
+        "lucide-react",
+        "react"
+      ],
+      "declarationHash": "e0e20fd1f8c61a33f522cb24815a545c62f96142107ef59178fbfab08c0e9c71",
+      "lineStart": 521,
+      "lineEnd": 521,
       "unresolvedReason": null
     },
     {
@@ -25226,9 +26881,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Props Playground：按 Manifest 的控件类型生成受控表单。",
       "propsTypeName": "{ prop: ComponentPropMeta; value: unknown; bounds: NumberRange; onChange: (next: unknown) => void; }",
@@ -25287,8 +26945,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/componentLibrary/manifestTypes",
-        "../../lib/componentLibrary/previewState",
         "../ui"
       ],
       "declarationHash": "f4e6409442d5766a2e9d95df58f756e982db9ca2746b3e64f512f71e529be873",
@@ -25309,9 +26965,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Props Playground：按 Manifest 的控件类型生成受控表单。",
       "propsTypeName": "PropsPlaygroundProps",
@@ -25382,12 +27041,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "PropsPlayground",
         "default"
       ],
-      "usageLocations": [],
-      "usageCount": 0,
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 735
+        }
+      ],
+      "usageCount": 1,
       "dependencyModules": [
-        "../../lib/componentLibrary/manifestTypes",
-        "../../lib/componentLibrary/previewState",
-        "../ui"
+        "../../lib/componentLibrary/previewState"
       ],
       "declarationHash": "f4e6409442d5766a2e9d95df58f756e982db9ca2746b3e64f512f71e529be873",
       "lineStart": 76,
@@ -25407,9 +27069,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "用户已有 Storybook 的连接面板。",
       "propsTypeName": "{ sourceId: string; componentName: string; modulePath: string; }",
@@ -25455,8 +27120,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 287
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 340
         }
       ],
       "usageCount": 1,
@@ -25485,9 +27150,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "用户已有 Storybook 的连接面板。",
       "propsTypeName": "{ story: StorybookMatch; onOpen: () => void }",
@@ -25532,11 +27200,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/componentLibrary/storybook",
-        "../ui/SearchField",
-        "../ui/StatusBadge",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "64eea87e43340a464070e94fed2e4b0406ebdb6543992d9dde5a4da52a6b8e5a",
       "lineStart": 213,
@@ -25556,9 +27220,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "样式型组件预览：真实 HTML + 真实公共 CSS，不复制任何 Button/Input 样式。",
       "propsTypeName": "StyleAssetPreviewProps",
@@ -25604,23 +27271,165 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 83
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 334
         },
         {
           "path": "src/components/component-library/CatalogWorkbench.tsx",
-          "line": 281
+          "line": 78
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../i18n",
-        "../../lib/componentLibrary/manifestTypes",
         "react"
       ],
       "declarationHash": "536ab136ad084d729d6df1d26e6aaa71e7ab102f43880b5dfaf65cbec27910aa",
       "lineStart": 27,
       "lineEnd": 27,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/component-library/VirtualRows.tsx#VirtualRows",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/component-library/VirtualRows.tsx#VirtualRows",
+      "name": "VirtualRows",
+      "exportName": "VirtualRows",
+      "exportKind": "default",
+      "modulePath": "src/components/component-library/VirtualRows.tsx",
+      "moduleGroup": "component-library",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "固定行高虚拟列表：浏览列表、树形目录和分组视图共用。",
+      "propsTypeName": "{ items: T[]; rowHeight: number; renderRow: (item: T, index: number) => ReactNode; label: string; className?: string; maxHeight?: number; threshold?: number; initialScrollTop?: number; onScrollTopChange?: (top: number) => void; }",
+      "props": [
+        {
+          "name": "items",
+          "type": "T[]",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "rowHeight",
+          "type": "number",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "renderRow",
+          "type": "(item: T, index: number) => ReactNode",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "maxHeight",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "threshold",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": "30"
+        },
+        {
+          "name": "initialScrollTop",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "number",
+          "defaultValue": "0"
+        },
+        {
+          "name": "onScrollTopChange",
+          "type": "((top: number) => void) | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "VirtualRows",
+        "default"
+      ],
+      "exportNames": [
+        "VirtualRows",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/component-library/FocusWorkbench.tsx",
+          "line": 449
+        },
+        {
+          "path": "src/components/component-library/CatalogWorkbench.tsx",
+          "line": 266
+        },
+        {
+          "path": "src/components/component-library/CatalogWorkbench.tsx",
+          "line": 347
+        },
+        {
+          "path": "src/components/component-library/CatalogWorkbench.tsx",
+          "line": 619
+        }
+      ],
+      "usageCount": 4,
+      "dependencyModules": [
+        "react"
+      ],
+      "declarationHash": "bbae6b28f706c8a1950e89250e9ef23bdfc06b8b525971d1954394168349e8ff",
+      "lineStart": 8,
+      "lineEnd": 8,
       "unresolvedReason": null
     },
     {
@@ -25636,9 +27445,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务上下文抽屉：把一个任务的现场 / Agent / 关联目标 / 剪贴板 / 动作 汇到同一处。",
       "propsTypeName": null,
@@ -25657,11 +27469,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 472
+          "line": 500
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3364
+          "line": 3387
         }
       ],
       "usageCount": 2,
@@ -25705,9 +27517,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "模式视图的延迟首次挂载容器。",
       "propsTypeName": "Props",
@@ -25745,15 +27560,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 449
+          "line": 477
         },
         {
           "path": "src/App.tsx",
-          "line": 454
+          "line": 482
         },
         {
           "path": "src/App.tsx",
-          "line": 466
+          "line": 494
         }
       ],
       "usageCount": 3,
@@ -25778,9 +27593,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "验收工作台区块（dev workbench Round 1）。",
       "propsTypeName": null,
@@ -25805,7 +27623,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/acceptanceStatus",
         "../../lib/bridge",
         "../../lib/clipboard",
@@ -25834,9 +27651,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务交接包区块（dev workbench Round 1；",
       "propsTypeName": null,
@@ -25891,9 +27711,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发现场区块（dev workbench Round 1）：当前项目 + 只读 Git 摘要。",
       "propsTypeName": null,
@@ -25918,7 +27741,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/errors",
         "../../store/useSettingsStore",
@@ -25945,9 +27767,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "诊断中心：完整模式左侧导航的独立页面入口（默认隐藏，用户可在「导航自定义」开启）。",
       "propsTypeName": null,
@@ -25968,7 +27793,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useMainUiVisible",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/diagnostics",
         "../../lib/errors",
@@ -25980,7 +27804,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./FeatureLoadSection",
         "./PerformanceSection",
         "./SecurityAuditSection",
-        "./diagnostics-workspace.css",
         "lucide-react",
         "react"
       ],
@@ -26002,9 +27825,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "导出前预览确认对话框。",
       "propsTypeName": "ExportPreviewDialogProps",
@@ -26090,9 +27916,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "诊断中心「按需加载」分区：页面代码加载与实例生命周期的实时视图。",
       "propsTypeName": null,
@@ -26139,9 +27968,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "性能分析视图：进程生命周期内的有界聚合指标。",
       "propsTypeName": "PerformanceSectionProps",
@@ -26176,7 +28008,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/errors",
         "lucide-react",
@@ -26200,9 +28031,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全审计视图：多源审计事件统一查询、筛选、分页与用户显式清理。",
       "propsTypeName": "SecurityAuditSectionProps",
@@ -26237,7 +28071,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/errors",
         "../../store/useUiStore",
@@ -26263,9 +28096,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "渲染异常兜底（React Error Boundary），主窗口与独立小窗口共用。",
       "propsTypeName": null,
@@ -26352,9 +28188,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "页面级按需加载视图：代码按需 import、首次加载占位、失败重试、实例缓存策略。",
       "propsTypeName": "FeatureViewProps<P>",
@@ -26432,7 +28271,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/featureRegistry",
         "../../lib/featureRuntime",
         "lucide-react",
         "react"
@@ -26455,9 +28293,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "批量重命名对话框：实时预览 -> 非法名/重复/已存在目标拦截 -> 后端逐项执行。",
       "propsTypeName": "Props",
@@ -26495,7 +28336,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3536
+          "line": 3561
         }
       ],
       "usageCount": 1,
@@ -26507,7 +28348,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/filesWorkspace/batchRename",
         "../../lib/filesWorkspace/dirCache",
         "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/operationQueue",
         "../../lib/filesWorkspace/pathUtils",
         "../../lib/filesWorkspace/transfer",
         "../../store/useUiStore",
@@ -26516,9 +28356,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "1113b6a11fc0eb2f414164637792e3e72b57058acf6a387d3300591256970254",
-      "lineStart": 47,
-      "lineEnd": 47,
+      "declarationHash": "b0990092c9d8d77256d998afb508d6276ebe7c99d71064ddf619649245d0d7d9",
+      "lineStart": 46,
+      "lineEnd": 46,
       "unresolvedReason": null
     },
     {
@@ -26534,9 +28374,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件窗格底部常驻摘要：单选显示名称/类型/大小/修改时间，多选显示数量、 文件/目录独立计数与「已知大小」。",
       "propsTypeName": "Props",
@@ -26592,14 +28435,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2881
+          "line": 3148
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/filesWorkspace/contracts",
         "../../lib/filesWorkspace/fileMeta",
         "lucide-react"
       ],
@@ -26621,9 +28462,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "重复文件查找：大小预筛 + 显式哈希确认；",
       "propsTypeName": "Props",
@@ -26688,13 +28532,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3556
+          "line": 3585
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/filesWorkspace/workspaceSearch",
         "../ui",
         "lucide-react",
@@ -26718,9 +28561,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "行/卡片右上角的悬停删除按钮：pointerdown/双击不外泄，不破坏选择/框选/拖拽。",
       "propsTypeName": "{ entry: FsEntry; label: string; onDelete: (entry: FsEntry) => void; }",
@@ -26765,32 +28611,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FileList.tsx",
-          "line": 461
+          "line": 514
         },
         {
           "path": "src/components/files/FileList.tsx",
-          "line": 539
+          "line": 603
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/filesWorkspace/columnWidths",
-        "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/transfer",
-        "../../store/useFilesWorkspaceStore",
-        "./preview/thumbnails",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
-      "declarationHash": "9c86490ccfb890fd3d14dc0985abd31a44b254e11813815bc7846666ca94f26c",
-      "lineStart": 366,
-      "lineEnd": 366,
+      "declarationHash": "29bbd3729c6378424d689ef2fece1136e4fed68faf59b5e12277eaef9d2309bc",
+      "lineStart": 419,
+      "lineEnd": 419,
       "unresolvedReason": null
     },
     {
@@ -26806,9 +28640,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "reusable",
+      "reuseGroup": "business",
+      "catalogOrigin": "configured",
       "previewCapability": "interactive",
       "previewReason": "受控宿主：内存演示数据，无文件系统/Store 写入",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件列表/网格（虚拟化渲染 + 选择 + 缩略图占位）。",
       "propsTypeName": "FileListProps",
@@ -26961,6 +28798,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "thumbnailEpoch",
+          "type": "number | undefined",
+          "required": false,
+          "description": "缩略图显式失效代次：手动刷新成功后由调用方递增，强制已挂载卡片重新解码",
+          "values": null,
+          "control": "number",
+          "defaultValue": "0"
+        },
+        {
           "name": "onEntryPointerDown",
           "type": "(e: PointerEvent<Element>, entry: FsEntry, index: number) => void",
           "required": true,
@@ -27092,28 +28938,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2506
+          "line": 2781
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/filesWorkspace/columnWidths",
-        "../../lib/filesWorkspace/fileMeta",
         "../../lib/filesWorkspace/interactions",
         "../../lib/filesWorkspace/marqueeSelection",
         "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
         "../../lib/filesWorkspace/transfer",
         "../../store/useFilesWorkspaceStore",
-        "./preview/thumbnails",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "9c86490ccfb890fd3d14dc0985abd31a44b254e11813815bc7846666ca94f26c",
-      "lineStart": 609,
-      "lineEnd": 609,
+      "declarationHash": "29bbd3729c6378424d689ef2fece1136e4fed68faf59b5e12277eaef9d2309bc",
+      "lineStart": 678,
+      "lineEnd": 678,
       "unresolvedReason": null
     },
     {
@@ -27129,9 +28971,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件列表/网格（虚拟化渲染 + 选择 + 缩略图占位）。",
       "propsTypeName": "P",
@@ -27148,28 +28993,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FileList.tsx",
-          "line": 1289
+          "line": 1420
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/filesWorkspace/columnWidths",
         "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/transfer",
-        "../../store/useFilesWorkspaceStore",
         "./preview/thumbnails",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "9c86490ccfb890fd3d14dc0985abd31a44b254e11813815bc7846666ca94f26c",
-      "lineStart": 467,
-      "lineEnd": 467,
+      "declarationHash": "29bbd3729c6378424d689ef2fece1136e4fed68faf59b5e12277eaef9d2309bc",
+      "lineStart": 520,
+      "lineEnd": 520,
       "unresolvedReason": null
     },
     {
@@ -27185,9 +29021,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件列表/网格（虚拟化渲染 + 选择 + 缩略图占位）。",
       "propsTypeName": "P",
@@ -27204,28 +29043,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FileList.tsx",
-          "line": 1250
+          "line": 1381
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/filesWorkspace/columnWidths",
         "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/transfer",
-        "../../store/useFilesWorkspaceStore",
-        "./preview/thumbnails",
-        "lucide-react",
         "react"
       ],
-      "declarationHash": "9c86490ccfb890fd3d14dc0985abd31a44b254e11813815bc7846666ca94f26c",
-      "lineStart": 393,
-      "lineEnd": 393,
+      "declarationHash": "29bbd3729c6378424d689ef2fece1136e4fed68faf59b5e12277eaef9d2309bc",
+      "lineStart": 446,
+      "lineEnd": 446,
       "unresolvedReason": null
     },
     {
@@ -27241,9 +29069,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "拖拽落点预览：细边框 + 半透明方向区域 + 小标签，替代原先 5px 紫色粗条。",
       "propsTypeName": "{ zone: FwDropZone }",
@@ -27270,39 +29101,25 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1939
+          "line": 2073
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2893
+          "line": 3160
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/diagnostics",
-        "../../lib/errors",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/folderPicker",
         "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
-        "../../lib/filesWorkspace/model",
         "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewRevision",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/selectionSummary",
         "../../lib/filesWorkspace/transfer",
-        "../../lib/filesWorkspace/volumeCache",
-        "../../store/useFilesWorkspaceStore"
+        "lucide-react",
+        "react"
       ],
-      "declarationHash": "d1a0a0e4d1156fcbe27acdead4425c52fe62c2bdca072d09282b9d93e759bed9",
-      "lineStart": 318,
-      "lineEnd": 318,
+      "declarationHash": "d9f8e6df5335eb0d8cad630c7d1cf7e1b18dabe2ec146664fef280acb558d15a",
+      "lineStart": 351,
+      "lineEnd": 351,
       "unresolvedReason": null
     },
     {
@@ -27318,9 +29135,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "布局编辑模式的区域把手：拖动交换位置（指针），方向键微调最近一层分割比例（键盘）。",
       "propsTypeName": "{ paneId: string; onPointerDown: (e: ReactPointerEvent) => void; }",
@@ -27356,39 +29176,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1838
+          "line": 1972
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1961
+          "line": 2121
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/diagnostics",
-        "../../lib/errors",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
         "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewRevision",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/selectionSummary",
-        "../../lib/filesWorkspace/transfer",
-        "../../lib/filesWorkspace/volumeCache",
-        "../../store/useFilesWorkspaceStore"
+        "../../store/useFilesWorkspaceStore",
+        "lucide-react"
       ],
-      "declarationHash": "d1a0a0e4d1156fcbe27acdead4425c52fe62c2bdca072d09282b9d93e759bed9",
-      "lineStart": 267,
-      "lineEnd": 267,
+      "declarationHash": "d9f8e6df5335eb0d8cad630c7d1cf7e1b18dabe2ec146664fef280acb558d15a",
+      "lineStart": 300,
+      "lineEnd": 300,
       "unresolvedReason": null
     },
     {
@@ -27404,9 +29208,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区单分栏：标签栏 / 导航工具栏 / 面包屑 / 列表 / 状态条 / 右键菜单。",
       "propsTypeName": "Props",
@@ -27513,24 +29320,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/diagnostics",
         "../../lib/errors",
         "../../lib/filesWorkspace/dirCache",
+        "../../lib/filesWorkspace/events",
         "../../lib/filesWorkspace/fileJobs",
         "../../lib/filesWorkspace/fileMeta",
+        "../../lib/filesWorkspace/fileSearchSession",
         "../../lib/filesWorkspace/folderPicker",
         "../../lib/filesWorkspace/interactions",
         "../../lib/filesWorkspace/marqueeSelection",
         "../../lib/filesWorkspace/model",
+        "../../lib/filesWorkspace/paneSearch",
         "../../lib/filesWorkspace/pathUtils",
         "../../lib/filesWorkspace/previewLayout",
         "../../lib/filesWorkspace/previewRevision",
         "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/selectionSummary",
-        "../../lib/filesWorkspace/transfer",
-        "../../lib/filesWorkspace/volumeCache",
-        "../../store/useFilesWorkspaceStore"
+        "../../lib/filesWorkspace/selectionSummary"
       ],
-      "declarationHash": "d1a0a0e4d1156fcbe27acdead4425c52fe62c2bdca072d09282b9d93e759bed9",
-      "lineStart": 388,
-      "lineEnd": 388,
+      "declarationHash": "d9f8e6df5335eb0d8cad630c7d1cf7e1b18dabe2ec146664fef280acb558d15a",
+      "lineStart": 421,
+      "lineEnd": 421,
       "unresolvedReason": null
     },
     {
@@ -27546,9 +29353,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "自由定位菜单：复用 DropdownMenu 基元，用零尺寸固定定位触发器自动展开。",
       "propsTypeName": "{ x: number; y: number; items: ReadonlyArray<{ key: string; label: string; icon?: React.ReactNode; disabled?: boolean; danger?: boolean; radio?: boolean; checked?: boolean; onSelect?: () => void; }>; menuLabel: string; onClose: () => void; }",
@@ -27611,39 +29421,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1930
+          "line": 2064
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2897
+          "line": 3164
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/clipboard",
-        "../../lib/diagnostics",
-        "../../lib/errors",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/fileMeta",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/marqueeSelection",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewRevision",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/selectionSummary",
-        "../../lib/filesWorkspace/transfer",
-        "../../lib/filesWorkspace/volumeCache",
-        "../../store/useFilesWorkspaceStore"
+        "../ui/DropdownMenu",
+        "react"
       ],
-      "declarationHash": "d1a0a0e4d1156fcbe27acdead4425c52fe62c2bdca072d09282b9d93e759bed9",
-      "lineStart": 196,
-      "lineEnd": 196,
+      "declarationHash": "d9f8e6df5335eb0d8cad630c7d1cf7e1b18dabe2ec146664fef280acb558d15a",
+      "lineStart": 229,
+      "lineEnd": 229,
       "unresolvedReason": null
     },
     {
@@ -27659,9 +29451,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右侧文件检查器：预览 / 详细信息双视图 + 快捷操作 + 可拖拽宽度。",
       "propsTypeName": "FilePreviewPaneProps",
@@ -27748,6 +29543,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "onOpenWindow",
+          "type": "((target: FilePreviewTarget) => void) | undefined",
+          "required": false,
+          "description": "在独立预览弹窗中打开当前目标；面板本身保持选中与布局不变。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
           "name": "onCommitWidth",
           "type": "(width: number) => void",
           "required": true,
@@ -27780,7 +29584,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 1180
+          "line": 1207
         }
       ],
       "usageCount": 1,
@@ -27792,10 +29596,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/filesWorkspace/fileMeta",
         "../../lib/filesWorkspace/pathUtils",
         "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
         "../../lib/filesWorkspace/previewRevision",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../locales/zh-CN",
         "../../store/useFilesWorkspaceStore",
         "../../store/useUiStore",
         "./preview/FileInfoHeader",
@@ -27803,9 +29604,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "342d747e56aa32cf3a8fc9198f238bf82fab9d916ad04db4e5b103158ebc4bbe",
-      "lineStart": 139,
-      "lineEnd": 139,
+      "declarationHash": "50cd60ff75bd82e1efab88f13acd11a682fa01c27a27a720eba79d9f086321ee",
+      "lineStart": 142,
+      "lineEnd": 142,
       "unresolvedReason": null
     },
     {
@@ -27821,9 +29622,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目录行（打开文件夹对话框 / 空窗格共用）：整行可点，固定按钮独立可点。",
       "propsTypeName": "{ path: string; name?: string; pinned: boolean; onOpen: () => void; onPin?: () => void; }",
@@ -27886,47 +29690,30 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3118
+          "line": 3143
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3136
+          "line": 3161
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3153
+          "line": 3178
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3170
+          "line": 3195
         }
       ],
       "usageCount": 4,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
         "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "lucide-react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 674,
-      "lineEnd": 674,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 670,
+      "lineEnd": 670,
       "unresolvedReason": null
     },
     {
@@ -27942,9 +29729,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区主面板：顶部工具栏 + 递归分割树渲染 + 布局抽屉 + 协作接入。",
       "propsTypeName": "P",
@@ -27961,35 +29751,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 280
+          "line": 276
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 199,
-      "lineEnd": 199,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 195,
+      "lineEnd": 195,
       "unresolvedReason": null
     },
     {
@@ -28005,9 +29776,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区主面板：顶部工具栏 + 递归分割树渲染 + 布局抽屉 + 协作接入。",
       "propsTypeName": "PanelProps",
@@ -28043,23 +29817,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/dragPayload",
         "../../lib/errors",
         "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
         "../../lib/filesWorkspace/dirCache",
+        "../../lib/filesWorkspace/events",
         "../../lib/filesWorkspace/fileJobs",
         "../../lib/filesWorkspace/folderPicker",
         "../../lib/filesWorkspace/interactions",
         "../../lib/filesWorkspace/model",
         "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
         "../../lib/filesWorkspace/pathUtils",
         "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
         "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "../../lib/filesWorkspace/searchSources",
+        "../../lib/filesWorkspace/transfer",
+        "../../lib/windowHost"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 710,
-      "lineEnd": 710,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 706,
+      "lineEnd": 706,
       "unresolvedReason": null
     },
     {
@@ -28075,9 +29849,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "剪切状态横幅（FW-FILE-004）：剪切后全局可见的「已剪切 N 项 + 取消剪切」入口。",
       "propsTypeName": null,
@@ -28094,35 +29871,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3566
+          "line": 3595
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
         "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "lucide-react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 3673,
-      "lineEnd": 3673,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 3702,
+      "lineEnd": 3702,
       "unresolvedReason": null
     },
     {
@@ -28138,9 +29898,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "拖拽 ghost：显示操作类型/数量/允许与否，独立订阅拖拽状态（不牵动面板树）。",
       "propsTypeName": null,
@@ -28157,35 +29920,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3567
+          "line": 3596
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
         "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
         "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "../../store/useFilesWorkspaceStore",
+        "react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 3573,
-      "lineEnd": 3573,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 3602,
+      "lineEnd": 3602,
       "unresolvedReason": null
     },
     {
@@ -28201,9 +29949,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区主面板：顶部工具栏 + 递归分割树渲染 + 布局抽屉 + 协作接入。",
       "propsTypeName": "P",
@@ -28220,35 +29971,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2896
+          "line": 2921
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 200,
-      "lineEnd": 200,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 196,
+      "lineEnd": 196,
       "unresolvedReason": null
     },
     {
@@ -28264,9 +29996,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区主面板：顶部工具栏 + 递归分割树渲染 + 布局抽屉 + 协作接入。",
       "propsTypeName": "SplitRenderProps",
@@ -28374,47 +30109,29 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 555
+          "line": 551
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 647
+          "line": 643
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2899
+          "line": 2924
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2912
+          "line": 2937
         }
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "../../store/useFilesWorkspaceStore",
+        "react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 263,
-      "lineEnd": 263,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 259,
+      "lineEnd": 259,
       "unresolvedReason": null
     },
     {
@@ -28430,9 +30147,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区主面板：顶部工具栏 + 递归分割树渲染 + 布局抽屉 + 协作接入。",
       "propsTypeName": "SplitRenderProps & { node: Extract<SplitNode, { type: \"split\" }> }",
@@ -28540,35 +30260,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 295
+          "line": 291
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/crossTab/fileKinds",
-        "../../lib/diagnostics",
-        "../../lib/dragPayload",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/filesWorkspace/contracts",
-        "../../lib/filesWorkspace/dirCache",
-        "../../lib/filesWorkspace/fileJobs",
-        "../../lib/filesWorkspace/folderPicker",
-        "../../lib/filesWorkspace/interactions",
-        "../../lib/filesWorkspace/model",
-        "../../lib/filesWorkspace/operationPreview",
-        "../../lib/filesWorkspace/operationQueue",
-        "../../lib/filesWorkspace/pathUtils",
-        "../../lib/filesWorkspace/persist",
-        "../../lib/filesWorkspace/previewLayout",
-        "../../lib/filesWorkspace/previewSelection",
-        "../../lib/filesWorkspace/reveal"
+        "../../store/useFilesWorkspaceStore",
+        "../ui/PointerMenu",
+        "react"
       ],
-      "declarationHash": "0f336e51d9f44f25cd8ad26378044d2cf3a6c47e1207fc1df21a47719dfde116",
-      "lineStart": 359,
-      "lineEnd": 359,
+      "declarationHash": "82a50a578807764e825f25cc6ee00c47ccef9c1aad1998aeb4199bfe7c729392",
+      "lineStart": 355,
+      "lineEnd": 355,
       "unresolvedReason": null
     },
     {
@@ -28584,9 +30288,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件夹对比：两层可解释差异 + 用户显式哈希 + 确认后才复制（默认不删除）。",
       "propsTypeName": "Props",
@@ -28633,7 +30340,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3537
+          "line": 3562
         }
       ],
       "usageCount": 1,
@@ -28665,9 +30372,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件操作预演确认框：只展示后端只读统计，不执行任何文件操作。",
       "propsTypeName": "Props",
@@ -28696,13 +30406,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3525
+          "line": 3550
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/filesWorkspace/fileMeta",
         "../../lib/filesWorkspace/pathUtils",
         "../ui/Dialog",
@@ -28727,9 +30436,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件操作队列条：统一展示「后端任务」与「前端 IPC 批次」两种来源。",
       "propsTypeName": "OperationQueueBarProps",
@@ -28758,7 +30470,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3563
+          "line": 3592
         }
       ],
       "usageCount": 1,
@@ -28772,7 +30484,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "89731a36cd469d73202ed0929ce6ad42cac290b5ea6b11aad8ba22dbd0f21e93",
+      "declarationHash": "a2aa245f382c761a648b8749cf1ae10608dd6a66280efc9c7f11d25b5af81454",
       "lineStart": 80,
       "lineEnd": 80,
       "unresolvedReason": null
@@ -28790,9 +30502,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "CSV / TSV 表格视图（纯展示）。",
       "propsTypeName": "CsvTableViewProps",
@@ -28831,9 +30546,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         {
           "path": "src/components/files/preview/FileTextPreview.tsx",
           "line": 546
+        },
+        {
+          "path": "src/components/capability/knowledge/KnowledgeDocumentReader.tsx",
+          "line": 219
         }
       ],
-      "usageCount": 1,
+      "usageCount": 2,
       "dependencyModules": [
         "../../../i18n",
         "./csvParse",
@@ -28857,9 +30576,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "只负责一个具体 URL 的 `<audio>`：卸载（含 URL 变化）时停止并清源。",
       "propsTypeName": "AudioElementProps",
@@ -28954,12 +30676,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "./PreviewState",
-        "./mediaLifecycle",
-        "./useMediaPreviewUrl",
-        "lucide-react",
-        "react"
+        "./mediaLifecycle"
       ],
       "declarationHash": "8f261c533116e6f3a1e2e7dace0bb72f37cb4fc6436d833069be2fad508a1be8",
       "lineStart": 35,
@@ -28979,9 +30696,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "音频预览：TaskDock 视觉规范的自定义控制条（播放/暂停、进度、音量、时长）， 而不是把浏览器默认 `<audio>` 直接摆进对话框。",
       "propsTypeName": "Props",
@@ -29067,9 +30787,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图片预览：原始字节 → Blob URL（保留 GIF 动画、不注入 SVG 源码）， 解码失败或超大图回退到 Windows Shell 解码（PNG data URL）。",
       "propsTypeName": "Props",
@@ -29161,9 +30884,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件信息头部（弹窗与右侧检查器共用的唯一实现）。",
       "propsTypeName": "FileInfoHeaderProps",
@@ -29222,16 +30948,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/QuickPreviewDialog.tsx",
-          "line": 281
+          "line": 292
         },
         {
           "path": "src/components/files/FilePreviewPane.tsx",
-          "line": 611
+          "line": 615
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../../lib/filesWorkspace/fileMeta",
         "./fileVisuals",
         "./previewKind"
@@ -29254,9 +30979,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Markdown 阅读模式渲染（纯展示）。",
       "propsTypeName": "MarkdownViewProps",
@@ -29316,20 +31044,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/notes/NoteEditor.tsx",
-          "line": 430
+          "line": 457
+        },
+        {
+          "path": "src/components/capability/knowledge/KnowledgeDocumentReader.tsx",
+          "line": 191
         },
         {
           "path": "src/components/capability/skills/SkillFilePreview.tsx",
           "line": 162
         }
       ],
-      "usageCount": 3,
+      "usageCount": 4,
       "dependencyModules": [
-        "../../../i18n",
-        "./codeHighlight",
-        "./markdownParse",
-        "./textSearch",
-        "./tokenRender",
         "react"
       ],
       "declarationHash": "bca49c7eb14488104da456c1e51f636dff64d1bcef106d72224ffdccd15501de",
@@ -29350,9 +31077,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "PDF 预览：本地 pdfjs-dist（随包打包，禁止 CDN / 禁止上传）， `fs_read_binary` 读取原始字节 → 逐页渲染到 canvas。",
       "propsTypeName": "Props",
@@ -29421,7 +31151,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./mediaToken",
         "./previewKind",
         "lucide-react",
-        "pdfjs-dist",
         "pdfjs-dist/build/pdf.worker.min.mjs?url",
         "react"
       ],
@@ -29443,9 +31172,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一文件预览内容：类型判定只看 `previewKind`，各类型渲染复用既有组件。",
       "propsTypeName": "FilePreviewContentProps",
@@ -29495,18 +31227,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/QuickPreviewDialog.tsx",
-          "line": 304
+          "line": 315
         },
         {
           "path": "src/components/files/FilePreviewPane.tsx",
-          "line": 509
+          "line": 513
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../../hooks/useLocale",
         "../../../lib/filesWorkspace/previewRevision",
-        "../../../lib/filesWorkspace/previewSelection",
         "../../ErrorBoundary",
         "./FileAudioPreview",
         "./FileImagePreview",
@@ -29535,9 +31266,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文本 / 代码 / Markdown 预览：唯一文本渲染通道。",
       "propsTypeName": "Props",
@@ -29658,9 +31392,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "视频预览：保留浏览器原生控制条（播放/暂停/进度/音量/全屏）， 失败时给出可操作的错误态（编码不支持 / 文件被占用）。",
       "propsTypeName": "Props",
@@ -29746,9 +31483,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "只负责一个具体 URL 的 `<video>`：卸载（含 URL 变化）时停止并清源。",
       "propsTypeName": "VideoElementProps",
@@ -29816,12 +31556,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../hooks/useLocale",
-        "./PreviewState",
-        "./mediaLifecycle",
-        "./previewKind",
-        "./useMediaPreviewUrl",
-        "react"
+        "./mediaLifecycle"
       ],
       "declarationHash": "00e71c3590c12914e4319fe95afe0827a595a14fe84d94f57bf66872a3909694",
       "lineStart": 31,
@@ -29841,9 +31576,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "JSON 树形视图（纯展示）。",
       "propsTypeName": "RowProps",
@@ -29907,9 +31645,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../../i18n",
-        "./jsonTree",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "7f8358e23dda676e2cfdf1788e0a8e2167c0cf19e62aec749342c3cf326dd04c",
       "lineStart": 50,
@@ -29929,9 +31665,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "JSON 树形视图（纯展示）。",
       "propsTypeName": "JsonTreeViewProps",
@@ -29961,13 +31700,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         {
           "path": "src/components/files/preview/FileTextPreview.tsx",
           "line": 548
+        },
+        {
+          "path": "src/components/capability/knowledge/KnowledgeDocumentReader.tsx",
+          "line": 203
         }
       ],
-      "usageCount": 1,
+      "usageCount": 2,
       "dependencyModules": [
         "../../../i18n",
         "./jsonTree",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "7f8358e23dda676e2cfdf1788e0a8e2167c0cf19e62aec749342c3cf326dd04c",
@@ -29988,9 +31730,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "预览状态占位（加载 / 错误 / 不支持）：统一各类型预览的空态视觉， 避免每个组件各写一套「转圈 / 红字 / 灰字」。",
       "propsTypeName": "{ title: string; detail?: string | null; hint: string; onRetry?: () => void; retryLabel?: string; }",
@@ -30082,7 +31827,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 7,
       "dependencyModules": [
-        "./preview.css",
         "lucide-react"
       ],
       "declarationHash": "93b7c141d35f6e51faeb4ae665705c3e7bb32efd68ab7576a7d8713e79487720",
@@ -30103,9 +31847,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "预览状态占位（加载 / 错误 / 不支持）：统一各类型预览的空态视觉， 避免每个组件各写一套「转圈 / 红字 / 灰字」。",
       "propsTypeName": "{ label: string }",
@@ -30149,7 +31896,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "./preview.css",
         "lucide-react"
       ],
       "declarationHash": "93b7c141d35f6e51faeb4ae665705c3e7bb32efd68ab7576a7d8713e79487720",
@@ -30170,9 +31916,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "预览状态占位（加载 / 错误 / 不支持）：统一各类型预览的空态视觉， 避免每个组件各写一套「转圈 / 红字 / 灰字」。",
       "propsTypeName": "{ hint: string }",
@@ -30203,12 +31952,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/QuickPreviewDialog.tsx",
-          "line": 312
+          "line": 323
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "./preview.css",
         "lucide-react"
       ],
       "declarationHash": "93b7c141d35f6e51faeb4ae665705c3e7bb32efd68ab7576a7d8713e79487720",
@@ -30229,9 +31977,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快速预览弹窗：文件信息头部 + 内容（含类型工具栏）+ 底部导航。",
       "propsTypeName": "Props",
@@ -30253,6 +32004,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "onReturnToPanel",
+          "type": "(() => void) | undefined",
+          "required": false,
+          "description": "返回右侧面板预览：只有「从面板放大打开」时才提供。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
         }
       ],
       "propsExtends": null,
@@ -30269,7 +32029,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3542
+          "line": 3567
         }
       ],
       "usageCount": 1,
@@ -30289,9 +32049,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "1a52bed8f941d19831f2fc2955c419a66f5f90f400d525d439f7148224f7a578",
-      "lineStart": 58,
-      "lineEnd": 58,
+      "declarationHash": "26d0f1718abe2053c50720860b65e1f8e96a6b26054f585e634872504dc11f11",
+      "lineStart": 63,
+      "lineEnd": 63,
       "unresolvedReason": null
     },
     {
@@ -30307,9 +32067,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "固定定位菜单：复用 DropdownMenu 的零尺寸触发器，避免自造浮层。",
       "propsTypeName": "{ x: number; y: number; items: ReadonlyArray<{ key: string; label: string; icon?: ReactNode; disabled?: boolean; danger?: boolean; onSelect?: () => void; }>; menuLabel: string; onClose: () => void; }",
@@ -30377,17 +32140,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../i18n/messages",
-        "../../lib/bridge",
-        "../../lib/diagnostics",
-        "../../lib/errors",
-        "../../lib/filesWorkspace/fileMeta",
-        "../../store/useUiStore",
-        "../ui",
-        "../ui/PointerMenu",
-        "./recycle.css",
-        "react"
+        "../ui/PointerMenu"
       ],
       "declarationHash": "39ffc9dc60e9c15890613d536a0390a38c65ce00e653ecdd37b232456a92bde4",
       "lineStart": 129,
@@ -30407,9 +32160,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件工作区内的「回收站」数据源视图（v68）。",
       "propsTypeName": null,
@@ -30429,15 +32185,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n/messages",
         "../../lib/bridge",
         "../../lib/diagnostics",
         "../../lib/errors",
         "../../lib/filesWorkspace/fileMeta",
         "../../store/useUiStore",
         "../ui",
-        "../ui/PointerMenu",
-        "./recycle.css",
         "react"
       ],
       "declarationHash": "39ffc9dc60e9c15890613d536a0390a38c65ce00e653ecdd37b232456a92bde4",
@@ -30458,9 +32211,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "顶栏垃圾桶拖放目标：只负责「文件拖拽经过时把落点登记为 trash」。",
       "propsTypeName": "Props",
@@ -30489,7 +32245,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2664
+          "line": 2689
         }
       ],
       "usageCount": 1,
@@ -30517,9 +32273,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作区目录注册表：查看、登记、编辑、打开与移除用户级目录（不是磁盘固定目录设置）。",
       "propsTypeName": "Props",
@@ -30584,7 +32343,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3549
+          "line": 3578
         }
       ],
       "usageCount": 1,
@@ -30617,9 +32376,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "多目录联合搜索：只扫描用户勾选的已打开窗格，提供深度、类别、扩展名与时间筛选， 结果可跳转到对应窗格目录。",
       "propsTypeName": "Props",
@@ -30675,7 +32437,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3543
+          "line": 3572
         }
       ],
       "usageCount": 1,
@@ -30708,9 +32470,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "胶囊专注徽标：只展示当前状态与剩余时间，不承载任何控制。",
       "propsTypeName": "{ active: FocusSessionView }",
@@ -30746,13 +32511,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/sharedClock",
-        "../../store/useFocusStore",
-        "./focus.css",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "5bee1ef85b774fb4f15bab6907291ef6a577774a241705a8b2760bd4c32c3882",
       "lineStart": 33,
@@ -30772,9 +32531,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "胶囊专注徽标：只展示当前状态与剩余时间，不承载任何控制。",
       "propsTypeName": "FocusCapsuleBadgeProps",
@@ -30818,11 +32580,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/sharedClock",
         "../../store/useFocusStore",
-        "./focus.css",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "5bee1ef85b774fb4f15bab6907291ef6a577774a241705a8b2760bd4c32c3882",
@@ -30843,9 +32602,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "专注与休息工作台：倒计时、会话控制、任务关联、今日统计、历史与偏好。",
       "propsTypeName": null,
@@ -30871,14 +32633,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useMainUiVisible",
-        "../../i18n",
-        "../../i18n/format",
         "../../lib/bridge",
         "../../lib/sharedClock",
         "../../store/useFocusStore",
         "../../store/useUiStore",
         "../ui",
-        "./focus.css",
         "lucide-react",
         "react"
       ],
@@ -30900,9 +32659,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "完整模式：左侧垂直导航 + 任务 / Agent / 应用 / 微件 / 行动 / 剪贴板 / 收集与暂存 / 工作流 / 历史 / 规划中心 / 帮助 / 诊断中心 / 资源管理 / 设置 **十四",
       "propsTypeName": null,
@@ -30921,7 +32683,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 467
+          "line": 495
         }
       ],
       "usageCount": 1,
@@ -30934,8 +32696,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../lib/navigationLayout",
         "../lib/navigationRegistry",
         "../lib/settingsSections",
-        "../lib/windowHost",
-        "../lib/workbenchLayout",
         "../store/useActionsStore",
         "../store/useCaptureStore",
         "../store/useSettingsStore",
@@ -30943,9 +32703,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../store/useUiStore",
         "./ErrorBoundary",
         "./TabLeaveGuard",
-        "./capsule/CapsuleRail",
-        "./feature/FeatureView",
-        "./tasks/TasksPanel"
+        "./tasks/TasksPanel",
+        "./ui",
+        "./workbench/WorkbenchHandoff",
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "1f9daf2d70fe75e4781506965421e9f6de986f527eb925936b419fd5a34d5e30",
       "lineStart": 138,
@@ -30965,9 +32727,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "主窗口页面槽位（按需加载 + 稳定实例）。",
       "propsTypeName": "{ id: string; feature: PageFeatureId; active: boolean; label: string; children: (Panel: ComponentType<Record<string, never>>) => ReactNode; }",
@@ -31074,26 +32839,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 5,
       "dependencyModules": [
-        "../hooks/useLocale",
-        "../hooks/useMainUiVisible",
-        "../lib/featureRegistry",
-        "../lib/featureRuntime",
-        "../lib/navVisibility",
-        "../lib/navigationLayout",
-        "../lib/navigationRegistry",
-        "../lib/settingsSections",
         "../lib/windowHost",
-        "../lib/workbenchLayout",
-        "../store/useActionsStore",
-        "../store/useCaptureStore",
-        "../store/useSettingsStore",
-        "../store/useTasksStore",
-        "../store/useUiStore",
         "./ErrorBoundary",
-        "./TabLeaveGuard",
-        "./capsule/CapsuleRail",
-        "./feature/FeatureView",
-        "./tasks/TasksPanel"
+        "./feature/FeatureView"
       ],
       "declarationHash": "1f9daf2d70fe75e4781506965421e9f6de986f527eb925936b419fd5a34d5e30",
       "lineStart": 105,
@@ -31113,9 +32861,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "命令面板分组：全局搜索弹窗内「命令」能力层的渲染组件。",
       "propsTypeName": "P",
@@ -31160,9 +32911,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "全局搜索面板：Ctrl+Shift+F 唤起的统一检索入口。",
       "propsTypeName": "GlobalSearchDialogProps",
@@ -31207,11 +32961,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 475
+          "line": 503
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3358
+          "line": 3381
         }
       ],
       "usageCount": 2,
@@ -31249,9 +33003,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "句式命令分组：全局搜索弹窗内的确定性短语层。",
       "propsTypeName": "P",
@@ -31274,9 +33031,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/commandPhrases",
-        "../../lib/format",
         "lucide-react",
         "react"
       ],
@@ -31298,9 +33052,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "句式命令分组：全局搜索弹窗内的确定性短语层。",
       "propsTypeName": "RowsProps & { phrase: PhraseQuery }",
@@ -31369,11 +33126,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/commandPhrases",
         "../../lib/format",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "66693d5367fc089ba58f4ec4d792ebe3e4d4aced1ffd69c7f42d382bb26b9109",
       "lineStart": 129,
@@ -31393,9 +33147,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "句式命令分组：全局搜索弹窗内的确定性短语层。",
       "propsTypeName": "RowsProps & { phrase: PhraseWriteResolution; armedId: string | null; executing: boolean; }",
@@ -31482,11 +33239,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/commandPhrases",
-        "../../lib/format",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "66693d5367fc089ba58f4ec4d792ebe3e4d4aced1ffd69c7f42d382bb26b9109",
       "lineStart": 188,
@@ -31506,9 +33259,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "全局搜索结果列表：分类分组渲染 + 关键词高亮 + 键盘选中态。",
       "propsTypeName": "P",
@@ -31551,9 +33307,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "上下文帮助按钮（可复用基元）：? 图标 + 轻量 Popover。",
       "propsTypeName": "ContextHelpButtonProps",
@@ -31651,8 +33410,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../store/useUiStore",
         "../ui",
-        "./help-center.css",
-        "@floating-ui/react",
         "lucide-react",
         "react"
       ],
@@ -31674,9 +33431,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文章正文渲染：结构化 section → 纯 React（无 markdown 解析器）。",
       "propsTypeName": "HelpArticleBodyProps",
@@ -31724,7 +33484,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../help/registry",
         "../../help/statusMeta",
-        "../../help/types",
         "../../hooks/useLocale",
         "../ui",
         "react"
@@ -31747,9 +33506,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "帮助中心主面板（完整模式第 13 个视觉入口的宿主页面）。",
       "propsTypeName": "{ article: HelpArticle; locale: ReturnType<typeof useLocale>[\"locale\"]; active: boolean; onOpen: (id: string) => void; }",
@@ -31811,23 +33573,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../help/categories",
-        "../../help/recent",
         "../../help/registry",
         "../../help/statusMeta",
-        "../../help/types",
         "../../hooks/useLocale",
-        "../../lib/navigationLayout",
-        "../../lib/navigationRegistry",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../onboarding/ReopenOnboardingButton",
-        "../ui",
-        "./HelpArticleBody",
-        "./HelpFeatureLink",
-        "./help-center.css",
-        "lucide-react",
-        "react"
+        "../ui"
       ],
       "declarationHash": "5d3d7219d9c0aef10ef8cc9bae17e975208d8e8b433b6bb95d7ba0c69b3ba50e",
       "lineStart": 303,
@@ -31847,9 +33596,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "帮助中心主面板（完整模式第 13 个视觉入口的宿主页面）。",
       "propsTypeName": null,
@@ -31871,8 +33623,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../help/categories",
         "../../help/recent",
         "../../help/registry",
-        "../../help/statusMeta",
-        "../../help/types",
         "../../hooks/useLocale",
         "../../lib/navigationLayout",
         "../../lib/navigationRegistry",
@@ -31882,7 +33632,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../ui",
         "./HelpArticleBody",
         "./HelpFeatureLink",
-        "./help-center.css",
         "lucide-react",
         "react"
       ],
@@ -31904,9 +33653,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "相关功能跳转行：功能标题 + 状态徽标 +（可用时）跳转按钮。",
       "propsTypeName": "HelpFeatureLinkProps",
@@ -31950,7 +33702,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n/messages",
         "../../lib/featureCatalog",
         "../../lib/navigationLayout",
         "../../lib/navigationRegistry",
@@ -31977,9 +33728,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "历史面板：通知 + Agent 事件统一时间轴。",
       "propsTypeName": null,
@@ -32000,7 +33754,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useMainUiVisible",
-        "../../i18n",
         "../../lib/bridge",
         "../../lib/format",
         "../../lib/historyGroup",
@@ -32011,7 +33764,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../workbench/WorkspaceSplit",
         "../../workbench/pageDetail",
         "../ui",
-        "./history-page.css",
         "lucide-react",
         "react"
       ],
@@ -32033,9 +33785,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱条目的图片附件：缩略图行 + 多图大图浏览。",
       "propsTypeName": "CaptureAttachmentStripProps",
@@ -32076,25 +33831,26 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 697
+          "line": 798
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 834
+          "line": 942
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "../../capture/captureUtils",
+        "../../hooks/useLocale",
         "../../lib/bridge",
         "../../store/useUiStore",
         "../ui/Dialog",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "6d5bd34148093c63488bcc5f9d51ed184db75b5aaaa06a61f5bdfd6b90f60db0",
-      "lineStart": 96,
-      "lineEnd": 96,
+      "declarationHash": "bb5bf3e77c0ed55fa4959d8d862a9846716d74dbcdbca00ba0f252de46974cb0",
+      "lineStart": 97,
+      "lineEnd": 97,
       "unresolvedReason": null
     },
     {
@@ -32110,9 +33866,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "收集箱（CaptureInboxPanel，v0.7） 快速捕获的落地页：默认展示未处理条目，可切换全部；",
       "propsTypeName": null,
@@ -32136,6 +33895,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
+        "../../hooks/useLocale",
         "../../lib/bridge",
         "../../lib/clipboard",
         "../../lib/errors",
@@ -32149,15 +33909,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../workbench/pageDetail",
         "../global-search/locate",
         "../ui",
-        "../ui/AgentIcon",
         "./CaptureAttachmentStrip",
-        "./inbox-workspace.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "0a5bb89c2d02ea059b3000dbf50a4612a099c9f61c612cbf6458d3c1a2863b75",
-      "lineStart": 86,
-      "lineEnd": 86,
+      "declarationHash": "36b597b00f4b6c3c531e9eae7ae793f930a054a5bff3c01b1009bef1df3fed70",
+      "lineStart": 58,
+      "lineEnd": 58,
       "unresolvedReason": null
     },
     {
@@ -32173,9 +33931,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "桌面端「生活」页：购买记录、购买历史、生活待办、票据资料。",
       "propsTypeName": null,
@@ -32202,13 +33963,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useUiStore",
         "../shelf/ShelfImageLightbox",
         "../ui",
-        "./life-ui.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "bca68d77c86c336a237546a862d5b84d2f8ac665c1fc538a945793663c0c8302",
-      "lineStart": 271,
-      "lineEnd": 271,
+      "declarationHash": "92daa0bb0a1434102d2ec80a9c4cdd7b717b7fc9cc4ce26f3fd60e6da17e54cd",
+      "lineStart": 272,
+      "lineEnd": 272,
       "unresolvedReason": null
     },
     {
@@ -32224,9 +33984,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "模块级暂停/恢复按钮（完整页标题栏与资源管理共用）。",
       "propsTypeName": "Props",
@@ -32320,9 +34083,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "极简悬浮窗口：全局待办数、下一次到期、Agent 实时状态（均不依赖当前筛选）。",
       "propsTypeName": null,
@@ -32341,7 +34107,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 450
+          "line": 478
         }
       ],
       "usageCount": 1,
@@ -32354,7 +34120,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../store/useTasksStore",
         "../store/useUiStore",
         "./capsule/actions",
-        "./minimal-view.css",
         "lucide-react"
       ],
       "declarationHash": "e06e5615f37ab72c43e411e8c71e3ad33c1fac547d1163086e969525bc72e5b7",
@@ -32375,9 +34140,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "手机配对弹层（全局唯一实例）。",
       "propsTypeName": null,
@@ -32396,11 +34164,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 477
+          "line": 505
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3363
+          "line": 3386
         }
       ],
       "usageCount": 2,
@@ -32408,7 +34176,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../i18n/errors",
         "../../lib/bridge",
-        "../../lib/format",
         "../../lib/mobilePairing",
         "../../lib/qr",
         "../../lib/windowHost",
@@ -32436,9 +34203,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "手机互传：桌面端的独立功能页（左侧导航入口）。",
       "propsTypeName": null,
@@ -32461,7 +34231,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../workbench/WorkbenchPageHeader",
         "../settings/MobileSyncSection",
         "./VirtualDisplaySection",
-        "./mobile-page.css",
         "lucide-react",
         "react"
       ],
@@ -32483,9 +34252,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "高级设置与诊断：默认折叠，不与主操作争夺注意力。",
       "propsTypeName": "AdvancedSectionProps",
@@ -32672,7 +34444,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./format",
         "lucide-react"
@@ -32695,9 +34466,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Android 应用选择器：按需展开全部应用，默认只展示当前选中、最近使用与收藏。",
       "propsTypeName": "{ app: VdApp }",
@@ -32729,9 +34503,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
-        "../../ui",
-        "./format",
         "lucide-react",
         "react"
       ],
@@ -32753,9 +34524,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Android 应用选择器：按需展开全部应用，默认只展示当前选中、最近使用与收藏。",
       "propsTypeName": "AppPickerProps",
@@ -32960,7 +34734,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./format",
         "lucide-react",
@@ -32984,9 +34757,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Android 应用选择器：按需展开全部应用，默认只展示当前选中、最近使用与收藏。",
       "propsTypeName": "{ app: VdApp; selected: boolean; disabled: boolean; favorite: boolean; onSelect: (packageName: string) => void; onToggleFavorite: (packageName: string) => void; t: Translate; compact?: boolean; }",
@@ -33093,11 +34869,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "../../../lib/bridge",
-        "../../ui",
-        "./format",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "2d291a2269d0da79b49ae226119b0902c441eb648edca797d765a92d1e8f4d9a",
       "lineStart": 68,
@@ -33117,9 +34889,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投屏面板第一层：设备连接卡片 + 工具链状态。",
       "propsTypeName": "DeviceToolsProps",
@@ -33261,7 +35036,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./format",
         "lucide-react",
@@ -33285,9 +35059,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投屏模式选择：两张完整语义卡片，不依赖颜色区分。",
       "propsTypeName": "ModePickerProps",
@@ -33369,8 +35146,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
-        "./format",
         "lucide-react"
       ],
       "declarationHash": "3994c124e67494116c7d68a98ba62d7e1b121f79e940faedd1a55f6af0b88257",
@@ -33391,9 +35166,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "二级操作区：截屏（原「更多」面板里的重复项，提升为一级）与「更多」。",
       "propsTypeName": "ProjectionActionsProps",
@@ -33462,9 +35240,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../../hooks/useLocale",
-        "./ProjectionTooltip",
         "./projection-actions",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "4872c3e15912c2583506064ba6bf323c74a939dbd1ae889d44f0db1cdef753d2",
@@ -33485,9 +35261,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "「更多」面板：会话信息（连接信息）+ 会话诊断 + 结束投屏。",
       "propsTypeName": "ProjectionMoreMenuProps",
@@ -33574,9 +35353,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../../hooks/useLocale",
-        "../../../../lib/bridge",
         "../format",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "31d5a639fd94e7591111b057e0ad4a6270c8c990a9b3f497f077aabe8b52fd8a",
@@ -33597,9 +35374,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "一级手机导航：返回 / Home / 最近任务。",
       "propsTypeName": "ProjectionNavigationProps",
@@ -33651,7 +35431,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../../hooks/useLocale",
         "./ProjectionTooltip",
-        "./types",
         "lucide-react"
       ],
       "declarationHash": "cd05c6e47548fe0160b1c4c08facf82739a30f63605b9f77417d16778a861ca9",
@@ -33672,9 +35451,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投屏控制栏组合根：一级导航（返回/Home/最近任务）+ 截屏 + 更多。",
       "propsTypeName": "ProjectionToolbarProps",
@@ -33795,10 +35577,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../../hooks/useLocale",
         "./ProjectionActions",
-        "./ProjectionNavigation",
-        "./ProjectionTooltip",
-        "./types",
-        "react"
+        "./ProjectionNavigation"
       ],
       "declarationHash": "25cb86d78f4c38be7334e8e256ea3bc98396bf5cb1be78648b3959da64a90aaf",
       "lineStart": 47,
@@ -33818,9 +35597,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投屏控制栏 Tooltip（任务六）。",
       "propsTypeName": "P",
@@ -33837,7 +35619,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "./projection-sizes",
         "react"
       ],
       "declarationHash": "15610714dce606850e4e23ef64acac87edae806aa02058e9eaea93f6e582c26b",
@@ -33858,9 +35639,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Tooltip 层 + 提供者。显示/隐藏各只有一个定时器（可取消），",
       "propsTypeName": "ProjectionTooltipLayerProps",
@@ -33944,9 +35728,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "触发器：把 hover/focus 事件换算成触发矩形并上报（disabled 按钮同样生效）。",
       "propsTypeName": "{ content: string; children: ReactNode; disabled?: boolean; }",
@@ -33991,7 +35778,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "./projection-sizes",
         "react"
       ],
       "declarationHash": "15610714dce606850e4e23ef64acac87edae806aa02058e9eaea93f6e582c26b",
@@ -34012,9 +35798,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "TaskDock 投屏控制栏（独立窗口内容）。",
       "propsTypeName": "ProjectionToolbarProps",
@@ -34088,14 +35877,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "busyAction",
-          "type": "\"screenshot\" | ProjectionNavigationAction | \"close\" | null | undefined",
+          "type": "ProjectionNavigationAction | \"screenshot\" | \"close\" | null | undefined",
           "required": false,
           "description": "正在执行动作（截图/关闭等）：只禁用对应按钮，不整栏阻塞。",
           "values": [
-            "screenshot",
             "home",
             "back",
             "recents",
+            "screenshot",
             "close"
           ],
           "control": "select",
@@ -34180,9 +35969,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/bridge",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "e80c0e5efb4de90563251757050822d725092a3a80529a24a5f087c0f77fda02",
       "lineStart": 62,
@@ -34202,9 +35989,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "截图预览：先确认文件可读/可显示，再允许加入暂存架或另存。",
       "propsTypeName": "ScreenshotPreviewProps",
@@ -34292,7 +36082,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../../lib/format",
         "../../ui",
         "./format",
@@ -34318,9 +36107,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "正在运行的投屏会话区：概览、卡片、状态与操作。",
       "propsTypeName": "SessionListProps",
@@ -34453,7 +36245,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../ui",
         "./format",
         "lucide-react"
@@ -34476,9 +36267,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Android 屏幕与控制（ADB + scrcpy）。",
       "propsTypeName": null,
@@ -34504,13 +36298,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useMainUiVisible",
-        "../../i18n/errors",
         "../../lib/bridge",
         "../../lib/clipboard",
         "../../store/useUiStore",
         "../../store/useVirtualDisplayStore",
         "../ui",
-        "./virtual-display.css",
         "./virtual-display/advanced-section",
         "./virtual-display/app-picker",
         "./virtual-display/device-tools",
@@ -34521,7 +36313,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./virtual-display/session-list",
         "@tauri-apps/api/event",
         "@tauri-apps/plugin-dialog",
-        "lucide-react"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "5f8b33a56a150faa51193ea9c33fb21438b3d0107f1622c9742d1915e1802560",
       "lineStart": 82,
@@ -34541,9 +36334,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用选择器：从已安装软件 / 当前窗口 / 手动登记中选择关联目标。",
       "propsTypeName": "Props",
@@ -34624,7 +36420,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1001
+          "line": 1029
         },
         {
           "path": "src/components/settings/AppManagement.tsx",
@@ -34638,7 +36434,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 4,
       "dependencyModules": [
         "../../lib/appSearch",
-        "../../lib/bridge",
         "../../lib/errorReport",
         "../../lib/errors",
         "../../lib/nameTip",
@@ -34649,7 +36444,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useUiStore",
         "../ui",
         "../ui/AppIcon",
-        "./appPicker.css",
         "lucide-react",
         "react"
       ],
@@ -34671,9 +36465,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "手动登记：EXE / 网址 / 目录（后端逐项安全校验，非法输入直接报错）。",
       "propsTypeName": "{ onSaved: (t: NavTarget, msg: string) => Promise<void> | void; }",
@@ -34709,20 +36506,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/appSearch",
-        "../../lib/bridge",
         "../../lib/errorReport",
-        "../../lib/errors",
-        "../../lib/nameTip",
         "../../lib/navigation",
-        "../../store/useAgentsStore",
-        "../../store/useNavigationStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../ui",
-        "../ui/AppIcon",
-        "./appPicker.css",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "ab803175de9b9fd084a205d31cbaf2a1cc360dc94a60459fedf43f3ff9ec9501",
@@ -34743,9 +36528,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单个目标图标按钮（任务卡直列；也用于菜单内条目左侧）。",
       "propsTypeName": "{ link: TaskNavLink; size?: number; }",
@@ -34798,10 +36586,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "../../lib/navigation",
-        "../ui/AgentIcon",
-        "lucide-react",
-        "react"
+        "../../lib/navigation"
       ],
       "declarationHash": "7db0f8367e2a5dfb01d7ae8e190e48a25a80307b9e8d2879552ea7554d60a11d",
       "lineStart": 25,
@@ -34821,9 +36606,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标快捷菜单：任务卡多目标时的弹出选择（键盘可操作）。",
       "propsTypeName": "Props",
@@ -34885,7 +36673,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../lib/navigation",
-        "../ui/AgentIcon",
         "lucide-react",
         "react"
       ],
@@ -34907,9 +36694,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标快捷菜单：任务卡多目标时的弹出选择（键盘可操作）。",
       "propsTypeName": "{ type: NavigationTargetType; size?: number }",
@@ -34936,7 +36726,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "description": "",
           "values": null,
           "control": "number",
-          "defaultValue": "18"
+          "defaultValue": "12"
         }
       ],
       "propsExtends": null,
@@ -34956,10 +36746,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/navigation",
         "../ui/AgentIcon",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "7db0f8367e2a5dfb01d7ae8e190e48a25a80307b9e8d2879552ea7554d60a11d",
       "lineStart": 9,
@@ -34979,9 +36767,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务工作区启动器：批量打开任务关联的一组目标（应用/网页/目录/Agent 会话）。",
       "propsTypeName": null,
@@ -35000,12 +36791,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 474
+          "line": 502
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
         "../../lib/navigation",
         "../../lib/workspace",
@@ -35034,9 +36824,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单条笔记编辑器：标题 / 正文 / 保存状态 / 置顶收藏 / 模板 / 关联 / 删除。",
       "propsTypeName": null,
@@ -35064,17 +36857,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../i18n/format",
         "../../lib/errors",
         "../../lib/externalLinks",
-        "../../store/useCaptureStore",
+        "../../store/useGlobalSearchStore",
         "../../store/useNotesStore",
         "../../store/useUiStore",
         "../files/preview/FileMarkdownView",
         "../files/preview/markdownParse",
-        "../files/preview/preview.css",
         "../ui",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "74f06ee37ae51655dfdd4c89f7ec3d167253d8368f37c7e43eca0ad0be19421a",
+      "declarationHash": "bb164ccb9e680e6973424b8d3a0a141e0576e1f57d92fe34ce987a4c3f24ffe5",
       "lineStart": 67,
       "lineEnd": 67,
       "unresolvedReason": null
@@ -35092,9 +36884,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单条笔记编辑器：标题 / 正文 / 保存状态 / 置顶收藏 / 模板 / 关联 / 删除。",
       "propsTypeName": "{ state: SaveState; text: string }",
@@ -35135,26 +36930,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/notes/NoteEditor.tsx",
-          "line": 269
+          "line": 296
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../i18n/format",
-        "../../lib/errors",
-        "../../lib/externalLinks",
-        "../../store/useCaptureStore",
-        "../../store/useNotesStore",
-        "../../store/useUiStore",
-        "../files/preview/FileMarkdownView",
-        "../files/preview/markdownParse",
-        "../files/preview/preview.css",
-        "../ui",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
-      "declarationHash": "74f06ee37ae51655dfdd4c89f7ec3d167253d8368f37c7e43eca0ad0be19421a",
+      "declarationHash": "bb164ccb9e680e6973424b8d3a0a141e0576e1f57d92fe34ce987a4c3f24ffe5",
       "lineStart": 48,
       "lineEnd": 48,
       "unresolvedReason": null
@@ -35172,9 +36955,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快速笔记面板：左侧列表（搜索 / 筛选 / 新建）+ 右侧编辑器。",
       "propsTypeName": null,
@@ -35207,7 +36993,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../global-search/locate",
         "../ui",
         "./NoteEditor",
-        "./notes.css",
         "lucide-react",
         "react"
       ],
@@ -35229,9 +37014,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "首次使用引导（页内卡片形态，非全屏 Modal）。",
       "propsTypeName": null,
@@ -35250,13 +37038,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 480
+          "line": 508
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n/messages",
         "../../lib/edgeSnap",
         "../../lib/windowMode",
         "../../store/useEdgeSnapStore",
@@ -35264,7 +37051,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useSettingsStore",
         "../../store/useUiStore",
         "../ui/overlay",
-        "./onboarding.css",
         "lucide-react",
         "react"
       ],
@@ -35286,9 +37072,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置与帮助中心共用的「重新打开新手引导」入口。",
       "propsTypeName": "ReopenOnboardingButtonProps",
@@ -35327,8 +37116,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../store/useOnboardingStore",
-        "./onboarding.css"
+        "../../store/useOnboardingStore"
       ],
       "declarationHash": "726109395bbb77edb2934fe97936c34101f725b7c32f393cbd2bcc276c4bad94",
       "lineStart": 11,
@@ -35348,9 +37136,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "图例色块：与 StackedBar 使用同一调色板序号。",
       "propsTypeName": "{ colorIndex: number }",
@@ -35385,11 +37176,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 221,
       "lineEnd": 221,
@@ -35408,9 +37195,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "迷你条：进程行的 CPU 用；neutral 表示不参与压力配色（CPU 单次采样不下结论）。",
       "propsTypeName": "{ percent: number | null; tone?: PressureLevel | \"neutral\"; ariaLabel: string; }",
@@ -35485,11 +37275,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 158,
       "lineEnd": 158,
@@ -35508,9 +37294,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "占比条：分段宽度只由调用方给定的分母决定（绝不自行换算系统容量）。",
       "propsTypeName": "{ slices: StackedSlice[]; ariaLabel: string; emptyLabel: string; }",
@@ -35563,11 +37352,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 192,
       "lineEnd": 192,
@@ -35586,9 +37371,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源短时趋势折线：静态 SVG，无动画；缺失点断开，不把不可读画成 0%。",
       "propsTypeName": "TrendSparklineProps",
@@ -35691,11 +37479,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 326,
       "lineEnd": 326,
@@ -35714,9 +37498,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "横向使用率条：磁盘/内存的页面级复用，也可用于单行指标。",
       "propsTypeName": "UsageBarProps",
@@ -35813,11 +37600,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 131,
       "lineEnd": 131,
@@ -35836,9 +37619,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源管理图表基元：环形使用率、横向进度条、占比条、迷你条。",
       "propsTypeName": "UsageRingProps",
@@ -35937,11 +37723,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../i18n",
-        "../../lib/resourceMetrics",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "645ebc72ef6ce64d9d3017b93619b0c1ece973d695e2f366ef303c33a48d52fd",
       "lineStart": 69,
       "lineEnd": 69,
@@ -35960,9 +37742,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "磁盘空间分析（只读）：选目录 → 统计直接子目录占用与最大文件。",
       "propsTypeName": "DiskSpaceAnalyzerProps",
@@ -36036,9 +37821,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "磁盘分区 · 应用数据占用分布（只读）。",
       "propsTypeName": "DiskStoragePanelProps",
@@ -36091,7 +37879,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/asyncResource",
         "../../lib/bridge",
         "../../lib/clipboardUi",
@@ -36118,9 +37905,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "内存分区：系统/应用内存口径 + 可回收缓存与真实释放。",
       "propsTypeName": "MemorySegmentProps",
@@ -36218,7 +38008,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../i18n/errors",
         "../../lib/asyncResource",
         "../../lib/bridge",
@@ -36246,9 +38035,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 关注摘要（默认一行，按需展开明细）。",
       "propsTypeName": "AttentionBarProps",
@@ -36301,7 +38093,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "./OverviewSegment.model",
         "lucide-react"
       ],
       "declarationHash": "1c5c7493588a5c6c6c77ae85b6d3beb772313cbccce0723f6ac6e2e310401712",
@@ -36322,9 +38113,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 环形主卡（磁盘 / 内存两张复用）。",
       "propsTypeName": "ChartCardProps",
@@ -36488,8 +38282,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/resourceMetrics",
-        "./OverviewSegment.model",
         "./charts",
         "lucide-react"
       ],
@@ -36511,9 +38303,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 应用指标条（缓存 / 可清理量 / 应用内存 / CPU）。",
       "propsTypeName": "MetricGridProps",
@@ -36629,9 +38424,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "./anchors",
         "./charts",
         "lucide-react"
       ],
@@ -36653,9 +38446,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 四张等权摘要卡（磁盘 / 内存 / CPU / 应用缓存）。",
       "propsTypeName": "SummaryGridProps",
@@ -36789,9 +38585,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
-        "../../lib/clipboardUi",
-        "../../lib/resourceMetrics"
+        "../../lib/clipboardUi"
       ],
       "declarationHash": "6f8b50d62ee8bd093f997b2edfb43df1cd286d3798c35e08584a37df12a3d1d3",
       "lineStart": 26,
@@ -36811,9 +38605,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 短时趋势（磁盘 / 内存两条迷你趋势线）。",
       "propsTypeName": "TrendSectionProps",
@@ -36965,9 +38762,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useResourceTrend",
         "../../lib/resourceMetrics",
-        "./OverviewSegment.model",
         "./charts"
       ],
       "declarationHash": "9cd7d7c8f6991a3859cf3cc33cef9da4370ac910fa42ad7a321179c69ef607b7",
@@ -36988,9 +38783,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源管理 · 概览分区（资源仪表盘）。",
       "propsTypeName": "OverviewSegmentProps",
@@ -37112,10 +38910,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useResourceTrend",
-        "../../lib/bridge",
         "../../lib/resourceFreshness",
-        "../settings/ResourceCleanupSection",
         "./OverviewSegment.AttentionBar",
         "./OverviewSegment.ChartCard",
         "./OverviewSegment.MetricGrid",
@@ -37123,7 +38918,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./OverviewSegment.TrendSection",
         "./OverviewSegment.VolumeStrip",
         "./OverviewSegment.useOverviewModel",
-        "./anchors",
         "./charts",
         "react"
       ],
@@ -37145,9 +38939,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "概览分区 · 多卷紧凑卷条（并列展示各卷只读使用率）。",
       "propsTypeName": "VolumeStripProps",
@@ -37182,7 +38979,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "./OverviewSegment.useOverviewModel",
         "./charts"
       ],
       "declarationHash": "5f7e86db7534c293b6b54049546f9687488723b70a51b4937a04cfe7ff01e4c3",
@@ -37203,9 +38999,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "进程诊断：本应用进程指标 + 按需展开的开发相关进程列表。",
       "propsTypeName": "ProcessDiagnosticsProps",
@@ -37303,13 +39102,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "../../lib/format",
-        "../../lib/resourceMetrics",
         "../../lib/resourceTime",
-        "./charts",
         "lucide-react",
         "react"
       ],
@@ -37331,9 +39125,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "进程行：默认两级；占用条与归属依据只在展开后出现。",
       "propsTypeName": "{ row: ResourceProcessRow; maxMemory: number; expanded: boolean; onToggle: () => void; }",
@@ -37393,15 +39190,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "../../lib/format",
         "../../lib/resourceMetrics",
-        "../../lib/resourceTime",
         "./charts",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "5ffc473353b4c8604b47459cc169ad8c69cdc8ac3fde6f02976ffbe4762822c9",
       "lineStart": 80,
@@ -37421,9 +39213,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏性能摘要：只读、与概览同源。缺失字段显示「不可用」，不做趋势外推。",
       "propsTypeName": "ResourceManagementPanelDetailProps",
@@ -37491,7 +39286,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/resourceFreshness",
         "../../lib/resourceMetrics",
@@ -37515,9 +39309,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "磁盘分区：容量 → 清理 → 分析 → 占用。",
       "propsTypeName": "ResourceManagementPanelDiskSegmentProps",
@@ -37606,12 +39403,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../settings/ResourceCleanupSection",
         "./DiskSpaceAnalyzer",
         "./DiskStoragePanel",
         "./ResourceManagementPanel.DiskVolumes",
-        "./ResourceManagementPanel.segments",
         "./ResourceSection",
         "./UserJunkSection",
         "lucide-react",
@@ -37635,9 +39430,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "所有逻辑卷：只读展示每个卷的容量与使用率。",
       "propsTypeName": "ResourceManagementPanelDiskVolumesProps",
@@ -37681,7 +39479,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/resourceMetrics",
         "./charts",
@@ -37705,9 +39502,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ResourceManagementPanel.tsx` 拆出：页面级页头（图标 + 标题 + 副标题 + 动作区）。",
       "propsTypeName": "ResourceManagementPanelHeadProps",
@@ -37788,9 +39588,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 `ResourceManagementPanel.tsx` 拆出：左侧分区导航 rail（tablist + 五个分区 Tab）。",
       "propsTypeName": "ResourceManagementPanelTabsProps",
@@ -37849,8 +39652,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "./ResourceManagementPanel.segments",
-        "react"
+        "./ResourceManagementPanel.segments"
       ],
       "declarationHash": "b8a5d4da5158b464f403a79b8ace17e7d42b982fab87d36d2cf8369a3fdbad90",
       "lineStart": 23,
@@ -37870,9 +39672,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源管理：完整面板的一级页面（默认可见，可隐藏/排序）。",
       "propsTypeName": null,
@@ -37899,7 +39704,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/resourceFreshness",
         "../../store/useLifecycleStore",
         "../../workbench/WorkspaceSplit",
-        "../settings/ResourceCleanupSection",
         "./MemorySegment",
         "./OverviewSegment",
         "./ProcessDiagnostics",
@@ -37909,7 +39713,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ResourceManagementPanel.Tabs",
         "./ResourceManagementPanel.segments",
         "./RuntimeModulesSection",
-        "./resource-workspace.css",
         "react"
       ],
       "declarationHash": "e201672c4e0715c74f6a0b720aba1ba52e8100b45fd6cdc75a1964c445c27409",
@@ -37930,9 +39733,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源页专用折叠区块：折叠时**保留**子树（`hidden`），不卸载。",
       "propsTypeName": "ResourceSectionProps",
@@ -38054,9 +39860,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源管理 → 功能运行：集中查看/暂停各模块的后台生命周期。",
       "propsTypeName": "{ active?: boolean }",
@@ -38091,8 +39900,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/lifecycle",
         "../../lib/lifecycleCatalog",
         "../../store/useLifecycleStore",
@@ -38119,9 +39926,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 UserJunkSection 拆出的操作条：扫描/重扫按钮、清理按钮与已选摘要。",
       "propsTypeName": "UserJunkActionsBarProps",
@@ -38228,7 +40038,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "lucide-react"
       ],
@@ -38250,9 +40059,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 UserJunkSection 拆出的扫描类别勾选列表：临时文件/崩溃转储等类别的行、勾选框与状态统计。",
       "propsTypeName": "UserJunkCategoryListProps",
@@ -38323,7 +40135,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../ui",
         "./UserJunkSection.junkModel"
@@ -38346,9 +40157,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 UserJunkSection 拆出的二次确认面板：列出待清理类别、预计释放量与取消/确认按钮。",
       "propsTypeName": "UserJunkConfirmPanelProps",
@@ -38419,7 +40233,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "./UserJunkSection.junkModel",
         "lucide-react"
@@ -38442,9 +40255,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 UserJunkSection 拆出的回收站入口行：只读本地索引统计与跳转入口，不触发递归扫描。",
       "propsTypeName": "UserJunkRecycleEntryProps",
@@ -38479,7 +40295,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../store/useUiStore",
         "lucide-react"
@@ -38502,9 +40317,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "从 UserJunkSection 拆出的清理结果面板：总体成功/部分/失败摘要与逐类别结果明细。",
       "propsTypeName": "UserJunkResultPanelProps",
@@ -38539,8 +40357,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "./UserJunkSection.junkModel"
       ],
@@ -38562,9 +40378,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "用户级磁盘垃圾清理：回收站、用户/系统临时文件、崩溃转储。",
       "propsTypeName": "UserJunkSectionProps",
@@ -38624,9 +40443,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ featureId: string }",
@@ -38686,9 +40508,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心「功能列表/功能详情」视图。",
       "propsTypeName": "FeatureListViewProps",
@@ -38758,7 +40583,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
@@ -38786,9 +40610,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单张功能卡片（导出以便测试用独立夹具覆盖四类状态中的每一种，",
       "propsTypeName": "{ feature: FeatureEntry; expanded: boolean; onToggle: () => void; }",
@@ -38840,8 +40667,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/featureCatalog",
         "../ui",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "967961260e77ad3885b71fb6aaae1465d7771a6a2386eac043cd061f8021cb5a",
       "lineStart": 64,
@@ -38861,9 +40687,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中面板（v0.7）：统一功能目录的展示层。",
       "propsTypeName": null,
@@ -38889,7 +40718,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/featureCatalog",
         "../ui",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "967961260e77ad3885b71fb6aaae1465d7771a6a2386eac043cd061f8021cb5a",
@@ -38910,9 +40738,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心「里程碑」视图。",
       "propsTypeName": "MilestonesViewProps",
@@ -38946,7 +40777,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
@@ -38973,9 +40803,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心四视图共用的小型展示件：进度条、功能状态徽标。",
       "propsTypeName": "{ status: PlanningFeatureStatus }",
@@ -39039,9 +40872,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心四视图共用的小型展示件：进度条、功能状态徽标。",
       "propsTypeName": "{ value: number; large?: boolean; }",
@@ -39105,10 +40941,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 7,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../ui"
-      ],
+      "dependencyModules": [],
       "declarationHash": "3c28d87274ee3a674101ec8b33758a014eaf571168578e08717aedc6cabbc1c9",
       "lineStart": 22,
       "lineEnd": 22,
@@ -39127,9 +40960,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心（v0.7）：「我的项目」与「内置路线图」双数据源入口。",
       "propsTypeName": null,
@@ -39155,8 +40991,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../ui",
         "./FeatureRoadmapPanel",
         "./PlanningWorkspace",
-        "./ProjectHubPanel",
-        "./planning-page.css",
         "lucide-react",
         "react"
       ],
@@ -39178,9 +41012,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "三个编辑器共用的页面内骨架（只做布局，不做业务）。",
       "propsTypeName": "EditorShellProps",
@@ -39319,13 +41156,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/tabGuard",
-        "../../store/usePlanningStore",
-        "../../store/useUiStore",
-        "../ui",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "6d5e65fde2355b63b362810bf6fa95ae9d0c526486aea5931d883346a67ec595",
       "lineStart": 64,
@@ -39345,9 +41177,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "功能新建/编辑。名称与描述、验收标准都在这里维护；",
       "propsTypeName": "FeatureEditorViewProps",
@@ -39406,8 +41241,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/tabGuard",
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
@@ -39432,9 +41265,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "里程碑新建/编辑（名称、描述、目标日期）。",
       "propsTypeName": "MilestoneEditorViewProps",
@@ -39484,8 +41320,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/tabGuard",
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
@@ -39510,9 +41344,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心表单的页面内编辑态：项目、功能、里程碑的新建/编辑。",
       "propsTypeName": "ProjectEditorViewProps",
@@ -39553,8 +41390,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/tabGuard",
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
@@ -39579,9 +41414,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心功能卡片：状态/优先级/里程碑/目标日期展示 + 展开详情（步骤清单、 状态修改、进度历史、开发日志、编辑与删除）。",
       "propsTypeName": "{ a: PlanningActivity }",
@@ -39618,15 +41456,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../lib/bridge",
-        "../../lib/format",
-        "../../store/usePlanningStore",
-        "../../store/useUiStore",
-        "../agents/operations/AgentOperationHighlight",
-        "../ui",
-        "./FeatureAgentLinks",
-        "./PlanningBits",
-        "lucide-react",
-        "react"
+        "../../lib/format"
       ],
       "declarationHash": "2f8a366c7d48f6f3253b2ab09f3dfbd86f350703b42c930f47897288f9bd2d4a",
       "lineStart": 54,
@@ -39646,9 +41476,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心功能卡片：状态/优先级/里程碑/目标日期展示 + 展开详情（步骤清单、 状态修改、进度历史、开发日志、编辑与删除）。",
       "propsTypeName": "{ feature: PlanningFeature; expanded: boolean; leaving: boolean; onToggle: () => void; /** 请求删除：由列表层统一弹确认并处理离开动画，卡片不直接删 */ onDelete: () => void; /** 请求编辑名称/描述/验收标准等基础信息 */ onEdit: () => void; }",
@@ -39754,9 +41587,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心「功能看板」视图。",
       "propsTypeName": "{ feature: PlanningFeature; busy: boolean; onOpen: () => void; onStatusChange: (status: PlanningFeatureStatus) => void; }",
@@ -39819,14 +41655,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../store/usePlanningStore",
-        "../../store/useUiStore",
         "../ui",
         "./PlanningBits",
         "./PlanningFeatureCard",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "0126d09263f2b7cb6be9a1fe17dbef492c42eaf00482316d3d94b4531da2eb89",
       "lineStart": 53,
@@ -39846,9 +41678,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划中心「功能看板」视图。",
       "propsTypeName": "PlanningKanbanProps",
@@ -39895,8 +41730,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/usePlanningStore",
         "../../store/useUiStore",
         "../ui",
-        "./PlanningBits",
-        "./PlanningFeatureCard",
         "lucide-react",
         "react"
       ],
@@ -39918,9 +41751,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划工作区（ADR-0010）：全局项目根上下文内的计划编辑视图。",
       "propsTypeName": "{ initialPlanId?: string | null }",
@@ -39948,15 +41784,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 470
-        },
-        {
           "path": "src/components/roadmap/PlanningCenterPanel.tsx",
           "line": 68
         }
       ],
-      "usageCount": 2,
+      "usageCount": 1,
       "dependencyModules": [
         "../../lib/bridge",
         "../../store/useGlobalSearchStore",
@@ -39967,7 +41799,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./MilestonesView",
         "./PlanningKanban",
         "./ProjectsView",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "042a835d69250a3cc08c1bf155753c828fc9475b28c78f5c398caabeb10645f8",
@@ -39988,9 +41819,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ data: ComicOverviewStats }",
@@ -40022,17 +41856,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
+        "./projectHubDomainAdapter"
       ],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 309,
@@ -40052,9 +41876,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ data: DwsDevelopmentSummary }",
@@ -40085,19 +41912,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 453,
       "lineEnd": 453,
@@ -40116,9 +41931,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ label: string; value: string; tone?: Tone }",
@@ -40235,19 +42053,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 17,
-      "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 244,
       "lineEnd": 244,
@@ -40266,9 +42072,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ label: string; value: string; hint?: string | null; tone?: Tone; }",
@@ -40402,19 +42211,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 19,
-      "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 224,
       "lineEnd": 224,
@@ -40433,9 +42230,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ data: GameOverviewStats }",
@@ -40467,17 +42267,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
         "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
+        "./projectHubDomainAdapter"
       ],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 381,
@@ -40497,9 +42288,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ data: GeneralStats }",
@@ -40531,17 +42325,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
+        "./projectHubDomainAdapter"
       ],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 523,
@@ -40561,9 +42345,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ data: NovelOverviewStats }",
@@ -40595,17 +42382,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
+        "./projectHubDomainAdapter"
       ],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 259,
@@ -40625,9 +42402,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "ProjectHubDomainSummaryProps",
@@ -40680,22 +42460,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "ProjectHubDomainSummary",
         "default"
       ],
-      "usageLocations": [
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 387
-        }
-      ],
-      "usageCount": 1,
+      "usageLocations": [],
+      "usageCount": 0,
       "dependencyModules": [
         "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
         "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
         "./projectHubDomainAdapter",
         "lucide-react",
         "react"
@@ -40718,9 +42487,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目中枢「专业工作进展」：一个统一外壳 + 五种领域内容（2026-11-23）。",
       "propsTypeName": "{ tone: Tone }",
@@ -40755,362 +42527,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../workbench/creative/comic/types",
-        "../../workbench/creative/development/types",
-        "../../workbench/creative/game/GameContentDialog",
-        "../../workbench/creative/game/types",
-        "../../workbench/creative/general/ipc",
-        "../../workbench/creative/novel/types",
-        "./projectHubDomainAdapter",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1077267f9a87cacadf2239f72ef37f73a75669684d95ebb748eb429d1bec8a56",
       "lineStart": 253,
       "lineEnd": 253,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/roadmap/ProjectHubPanel.tsx#CreateProjectDialog",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/roadmap/ProjectHubPanel.tsx#CreateProjectDialog",
-      "name": "CreateProjectDialog",
-      "exportName": "CreateProjectDialog",
-      "exportKind": "named",
-      "modulePath": "src/components/roadmap/ProjectHubPanel.tsx",
-      "moduleGroup": "roadmap",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "internal",
-      "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "项目中枢（v78）：项目总览 / 目标与规划 / 功能与看板 / 能力 / 项目资源 / 执行。",
-      "propsTypeName": "{ mode: CreateMode; onModeChange: (mode: CreateMode) => void; onClose: () => void; onCreate: (input: ProjectHubCreateInput) => Promise<void>; }",
-      "props": [
-        {
-          "name": "mode",
-          "type": "CreateMode",
-          "required": true,
-          "description": "",
-          "values": [
-            "template",
-            "manual",
-            "intent"
-          ],
-          "control": "select",
-          "defaultValue": null
-        },
-        {
-          "name": "onModeChange",
-          "type": "(mode: CreateMode) => void",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        },
-        {
-          "name": "onClose",
-          "type": "() => void",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        },
-        {
-          "name": "onCreate",
-          "type": "(input: ProjectHubCreateInput) => Promise<void>",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "CreateProjectDialog"
-      ],
-      "exportNames": [
-        "CreateProjectDialog"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 649
-        }
-      ],
-      "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../store/useUiStore",
-        "../../workbench/ProjectContext",
-        "../ui",
-        "../ui/Dialog",
-        "./PlanningWorkspace",
-        "./ProjectHubDomainSummary",
-        "./project-hub.css",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "b88a2dccbe2e6763bc8889825974779c1ae566aaa6c73b39be024fa1a77e6bb3",
-      "lineStart": 861,
-      "lineEnd": 861,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/roadmap/ProjectHubPanel.tsx#Metric",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/roadmap/ProjectHubPanel.tsx#Metric",
-      "name": "Metric",
-      "exportName": "Metric",
-      "exportKind": "named",
-      "modulePath": "src/components/roadmap/ProjectHubPanel.tsx",
-      "moduleGroup": "roadmap",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "internal",
-      "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "项目中枢（v78）：项目总览 / 目标与规划 / 功能与看板 / 能力 / 项目资源 / 执行。",
-      "propsTypeName": "{ label: string; value: string; hint: string }",
-      "props": [
-        {
-          "name": "label",
-          "type": "string",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "text",
-          "defaultValue": null
-        },
-        {
-          "name": "value",
-          "type": "string",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "text",
-          "defaultValue": null
-        },
-        {
-          "name": "hint",
-          "type": "string",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "text",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "Metric"
-      ],
-      "exportNames": [
-        "Metric"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 343
-        },
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 348
-        },
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 353
-        },
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 358
-        },
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 363
-        },
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 368
-        }
-      ],
-      "usageCount": 6,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../store/useUiStore",
-        "../../workbench/ProjectContext",
-        "../ui",
-        "../ui/Dialog",
-        "./PlanningWorkspace",
-        "./ProjectHubDomainSummary",
-        "./project-hub.css",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "b88a2dccbe2e6763bc8889825974779c1ae566aaa6c73b39be024fa1a77e6bb3",
-      "lineStart": 664,
-      "lineEnd": 664,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/roadmap/ProjectHubPanel.tsx#ProjectHubPanel",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/roadmap/ProjectHubPanel.tsx#ProjectHubPanel",
-      "name": "ProjectHubPanel",
-      "exportName": "ProjectHubPanel",
-      "exportKind": "default",
-      "modulePath": "src/components/roadmap/ProjectHubPanel.tsx",
-      "moduleGroup": "roadmap",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "business",
-      "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "项目中枢（v78）：项目总览 / 目标与规划 / 功能与看板 / 能力 / 项目资源 / 执行。",
-      "propsTypeName": "ProjectHubPanelProps",
-      "props": [
-        {
-          "name": "onOpenPlanning",
-          "type": "((planId: string | null) => void) | undefined",
-          "required": false,
-          "description": "打开既有规划编辑器（兼容深链）：传入当前 active 计划 ID。",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "ProjectHubPanel",
-        "default"
-      ],
-      "exportNames": [
-        "ProjectHubPanel",
-        "default"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/roadmap/PlanningCenterPanel.tsx",
-          "line": 66
-        }
-      ],
-      "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../store/useUiStore",
-        "../../workbench/ProjectContext",
-        "../ui",
-        "../ui/Dialog",
-        "./PlanningWorkspace",
-        "./ProjectHubDomainSummary",
-        "./project-hub.css",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "b88a2dccbe2e6763bc8889825974779c1ae566aaa6c73b39be024fa1a77e6bb3",
-      "lineStart": 128,
-      "lineEnd": 128,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/roadmap/ProjectHubPanel.tsx#ResourceView",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/roadmap/ProjectHubPanel.tsx#ResourceView",
-      "name": "ResourceView",
-      "exportName": "ResourceView",
-      "exportKind": "named",
-      "modulePath": "src/components/roadmap/ProjectHubPanel.tsx",
-      "moduleGroup": "roadmap",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "page",
-      "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "项目资源视图：真实查询、绑定、解除绑定与可用性校验。",
-      "propsTypeName": "{ projectId: string; capabilities: ProjectHubSnapshot[\"capabilities\"]; }",
-      "props": [
-        {
-          "name": "projectId",
-          "type": "string",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "text",
-          "defaultValue": null
-        },
-        {
-          "name": "capabilities",
-          "type": "ProjectHubCapability[]",
-          "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "ResourceView"
-      ],
-      "exportNames": [
-        "ResourceView"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 613
-        }
-      ],
-      "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/projectHub",
-        "../../lib/projectHub/types",
-        "../../store/useUiStore",
-        "../../workbench/ProjectContext",
-        "../ui",
-        "../ui/Dialog",
-        "./PlanningWorkspace",
-        "./ProjectHubDomainSummary",
-        "./project-hub.css",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "b88a2dccbe2e6763bc8889825974779c1ae566aaa6c73b39be024fa1a77e6bb3",
-      "lineStart": 690,
-      "lineEnd": 690,
       "unresolvedReason": null
     },
     {
@@ -41126,9 +42546,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规划「项目总览」视图（ADR-0010）：只展示**当前全局项目**的计划与统计。",
       "propsTypeName": "ProjectsViewProps",
@@ -41201,9 +42624,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用与快捷方式管理：导航偏好、已保存目标（含失效清理）、默认浏览器、导航记录。",
       "propsTypeName": "{ /** 由外层页面接管「添加应用」子页面（避免在设置页内部再叠一层弹窗）。 */ onRequestAdd?: () => void; }",
@@ -41238,7 +42664,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/errors",
         "../../lib/navigation",
         "../../store/useNavigationStore",
@@ -41268,9 +42693,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "音频设置三页：统一提示音 / 语音播报 / 本地语音缓存（2026-11-20 设置中心重构）。",
       "propsTypeName": null,
@@ -41288,19 +42716,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/audioNotification",
         "../../lib/audioPreview",
-        "../../lib/bridge",
-        "../../lib/clipboardUi",
-        "../../lib/errors",
-        "../../lib/settingsSections",
         "../../store/useSettingsStore",
         "../../store/useUiStore",
         "../ui",
         "./SettingsPageLayout",
-        "./VoicePackManager",
-        "./VoicePicker",
         "lucide-react",
         "react"
       ],
@@ -41322,9 +42743,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "音频设置三页：统一提示音 / 语音播报 / 本地语音缓存（2026-11-20 设置中心重构）。",
       "propsTypeName": null,
@@ -41342,9 +42766,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/audioNotification",
-        "../../lib/audioPreview",
         "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/errors",
@@ -41353,8 +42774,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useUiStore",
         "../ui",
         "./SettingsPageLayout",
-        "./VoicePackManager",
-        "./VoicePicker",
         "lucide-react",
         "react"
       ],
@@ -41376,9 +42795,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "音频设置三页：统一提示音 / 语音播报 / 本地语音缓存（2026-11-20 设置中心重构）。",
       "propsTypeName": null,
@@ -41396,15 +42818,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/audioNotification",
-        "../../lib/audioPreview",
         "../../lib/bridge",
-        "../../lib/clipboardUi",
         "../../lib/errors",
-        "../../lib/settingsSections",
         "../../store/useSettingsStore",
-        "../../store/useUiStore",
         "../ui",
         "./SettingsPageLayout",
         "./VoicePackManager",
@@ -41430,9 +42846,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置页「诊断与日志」：状态与入口。",
       "propsTypeName": null,
@@ -41457,7 +42876,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n/messages",
         "../../lib/bridge",
         "../../lib/diagnostics",
         "../../store/useUiStore",
@@ -41482,9 +42900,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": null,
@@ -41509,12 +42930,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../i18n",
         "../../../store/useHotkeysStore",
         "../../../store/useUiStore",
         "../../ui",
         "./accelerator",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -41536,9 +42955,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "MCP 访问管理 + Agent 身份 + 审计记录（2026-11-20 第二阶段重排）。",
       "propsTypeName": null,
@@ -41563,14 +42985,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../i18n/errors",
         "../../lib/bridge",
         "../../store/useSettingsStore",
         "../help/ContextHelpButton",
         "../ui",
         "./SettingsGroup",
-        "./mcp-access.css",
         "lucide-react",
         "react"
       ],
@@ -41592,9 +43012,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "手机互传页（左侧导航）：局域网配对状态、已授权设备与撤销。",
       "propsTypeName": null,
@@ -41624,7 +43047,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/bridge",
         "../../lib/clipboard",
         "../../lib/clipboardUi",
-        "../../lib/format",
         "../../lib/mobilePairing",
         "../../store/useGlobalSearchStore",
         "../../store/useSettingsStore",
@@ -41654,9 +43076,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "导航实时预览（2026-11-20 设置中心重构）。",
       "propsTypeName": "{ surface: NavSurface }",
@@ -41715,9 +43140,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "可选回调：界面切换事务**成功落库并切换后**通知外部（2026-11-20 设置中心重构）。",
       "propsTypeName": "{ onSurfaceSettled?: (surface: NavSurface) => void; }",
@@ -41783,9 +43211,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 接入页（2026-11-20 第二阶段：按职责分组）。",
       "propsTypeName": null,
@@ -41835,9 +43266,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "外观与主题页（自 SettingsPanel「外观与主题」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -41885,9 +43319,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用管理页（自 SettingsPanel「应用与快捷方式」分组原样迁移，2026-11-20）。",
       "propsTypeName": "{ onRequestAdd: () => void; }",
@@ -41944,9 +43381,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "智能剪贴板页（自 SettingsPanel「智能剪贴板」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -41998,9 +43438,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "数据与备份页（2026-11-20 第二阶段：按业务分组重排，行为不变）。",
       "propsTypeName": null,
@@ -42020,7 +43463,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../i18n",
         "../../../lib/bridge",
         "../../../lib/clipboardUi",
         "../../../lib/format",
@@ -42053,9 +43495,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发者选项页（自 SettingsPanel「开发者选项」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42099,9 +43544,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "诊断与日志页（原「诊断与日志」分组内容直出，2026-11-20）。",
       "propsTypeName": null,
@@ -42143,9 +43591,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "性能诊断页（自 SettingsPanel「性能诊断」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42193,9 +43644,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "功能管理页（自 SettingsPanel「功能管理」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42238,9 +43692,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "帮助与教程页（自 SettingsPanel「帮助」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42284,9 +43741,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "导航自定义页（2026-11-20 设置中心重构的核心页面）。",
       "propsTypeName": null,
@@ -42306,7 +43766,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../lib/navigationRegistry",
         "../NavigationPreview",
         "../NavigationVisibilitySection",
         "../SettingsPageLayout",
@@ -42331,9 +43790,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "通知设置页（自 SettingsPanel「通知」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42376,9 +43838,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "资源清理页（自 SettingsPanel「资源管理」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42420,9 +43885,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "窗口与快捷键页（自 SettingsPanel「窗口与快捷键」分组原样迁移，2026-11-20）。",
       "propsTypeName": null,
@@ -42468,9 +43936,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "ResourceCleanupSectionProps",
@@ -42514,11 +43985,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../i18n/errors",
         "../../lib/bridge",
         "../../lib/clipboardUi",
-        "../../lib/errors",
         "../../lib/settingsSections",
         "../ui",
         "lucide-react",
@@ -42542,9 +44010,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置分组基元（2026-11-20 设置中心第二阶段）。",
       "propsTypeName": "Props",
@@ -42662,9 +44133,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 11,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "629b44bc795375f37be9bec8dc7c8d01421e81df57aff09d2ea8c19ef5751d08",
       "lineStart": 28,
       "lineEnd": 28,
@@ -42683,9 +44152,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置中心树形二级导航（2026-11-20 重构）。",
       "propsTypeName": "SettingsNavigationProps",
@@ -42760,9 +44232,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useSettingsResponsiveLayout",
         "../../lib/settingsCategories",
-        "../../lib/settingsSections",
         "../ui",
         "react"
       ],
@@ -42784,9 +44254,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置子页面统一骨架（2026-11-20 设置中心重构）。",
       "propsTypeName": "Props",
@@ -42934,7 +44407,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 17,
       "dependencyModules": [
-        "../ui/AgentIcon",
         "react"
       ],
       "declarationHash": "e4fd2fe4fab78469c1d87ada98158eb1bb31ac0fa9a20a360a125f5e96052f44",
@@ -42955,9 +44427,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "设置中心：组合层（2026-11-20 设置中心重构）。",
       "propsTypeName": null,
@@ -42989,13 +44464,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../workbench/pageDetail",
         "../navigation/AppPicker",
         "../ui",
-        "./AudioSettings",
         "./SettingsNavigation",
-        "./pages/AgentSettingsPage",
-        "./pages/AppearanceSettingsPage",
         "./pages/AppsSettingsPage",
-        "./pages/ClipboardSettingsPage",
-        "./pages/DataBackupSettingsPage"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "cb8b1d3cb770616d0b808bc8d0404c8208ff71510cd655448c34cc4329c3a44b",
       "lineStart": 84,
@@ -43015,9 +44487,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": null,
@@ -43042,13 +44517,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/audioNotification",
         "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../store/useSettingsStore",
         "../ui",
-        "./VoicePackManager.css",
         "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
@@ -43071,9 +44544,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一音色选择器（设置页「语音播报」分组内）。",
       "propsTypeName": "VoicePickerProps",
@@ -43182,7 +44658,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/audioNotification",
         "../../lib/audioPreview",
-        "../../lib/bridge",
         "../../store/useUiStore",
         "../ui",
         "lucide-react",
@@ -43206,9 +44681,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投递目标的新增 / 编辑表单（工具面板与完整面板共用）。",
       "propsTypeName": "{ /** null=新增；否则为编辑已有目标（只提交表单字段，保留 id/排序/可见性） */ target: ShelfDropTarget | null; variant: DropTargetFormVariant; onDone: (msg?: string) => void; onError: (msg: string) => void; /** 与外部底栏联动：底栏按钮用 `form={formId}` 提交 */ formId?: string; /** 胶囊底栏统一提供保存/取消时，隐藏表单内重复按钮 */ hideActions?: boolean; onBusyChange?: (busy: boolean) => void; /** 字段相对初始值是否变化：目标管理用它区分「打开表单」与「真的有未保存修改」。 */ onDirtyChange?: (dirty: boolean) => void; }",
@@ -43316,7 +44794,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
         "../../store/useDropTargetsStore",
         "@tauri-apps/plugin-dialog",
@@ -43341,9 +44818,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投递目标管理（完整面板内的独立内容视图 + 真实文件投递区）。",
       "propsTypeName": "{ onClose: () => void; /** 把「有未保存表单」上报给工作区：外部定位需要先确认才能切换视图。 */ onDirtyChange?: (dirty: boolean) => void; /** 拖入会话进行中（由 ShelfWorkspace 消费者透传）：驱动落点提示条。 */ dragActive?: boolean; /** 当前悬停命中的目标卡片 id：卡片用强调色内描边表达投递落点。 */ overTargetId?: string | null; /** 当前拖入内容不能变成真实文件（链接/文本/未识别）：提示条如实说明不能投递。 */ dropBlocked?: boolean; }",
@@ -43407,19 +44887,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2603
+          "path": "src/components/shelf/shelfDependencies.production.tsx",
+          "line": 179
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
         "../../store/useDropTargetsStore",
         "../../store/useUiStore",
         "../ui/Dialog",
         "./DropTargetForm",
-        "./shelfDeliver",
         "lucide-react",
         "react"
       ],
@@ -43441,9 +44919,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标入口已移除但结果仍重要（有失败/部分完成）的孤儿报告：不丢关键信息。",
       "propsTypeName": "{ report: ShelfDropReport; name: string }",
@@ -43484,13 +44965,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/errors",
         "../../store/useDropTargetsStore",
         "../../store/useUiStore",
-        "../ui/Dialog",
-        "./DropTargetForm",
-        "./shelfDeliver",
         "lucide-react",
         "react"
       ],
@@ -43512,9 +44988,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标卡片下方的最近投递结果：计数、逐项原因与恢复建议、可操作出口。",
       "propsTypeName": "{ report: ShelfDropReport; target: ShelfDropTarget }",
@@ -43555,12 +45034,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
         "../../store/useDropTargetsStore",
         "../../store/useUiStore",
-        "../ui/Dialog",
-        "./DropTargetForm",
         "./shelfDeliver",
         "lucide-react",
         "react"
@@ -43583,9 +45059,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "投递目标管理（完整面板内的独立内容视图 + 真实文件投递区）。",
       "propsTypeName": "{ target: ShelfDropTarget; first: boolean; last: boolean; confirming: boolean; /** 拖入悬停命中本卡片：强调色内描边表达投递落点（样式层不挡命中）。 */ over: boolean; onOpen: () => void; onEdit: () => void; onMove: (dir: \"up\" | \"down\") => void; onToggleVisible: () => void; onMode: (mode: DropTargetOpMode) => void; onConflict: (conflict: ShelfConflictStrategy) => void; onAskRemove: () => void; onCancelRemove: () => void; onConfirmRemove: () => void; }",
@@ -43734,15 +45213,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/errors",
-        "../../store/useDropTargetsStore",
-        "../../store/useUiStore",
-        "../ui/Dialog",
-        "./DropTargetForm",
-        "./shelfDeliver",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "4ea6764f265c7ba2cc5954d719dc5a14ae5545fc97f57e4056f26c50ed75dd03",
       "lineStart": 323,
@@ -43762,9 +45233,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "批量关联项目/任务：复用 ShelfDetail 同一套关联表与选择器， 只做「选择目标 → 一次提交」，不新建项目/任务体系。",
       "propsTypeName": "ShelfBatchLinkDialogProps",
@@ -43797,6 +45271,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "store",
+          "type": "StoreApi<ShelfState>",
+          "required": true,
+          "description": "注入 Store：生产为全局 useShelfStore，预览为内存 Store。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "relations",
+          "type": "ShelfRelationProvider",
+          "required": true,
+          "description": "项目/任务查询：生产走真实 IPC，预览为演示数据。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
           "name": "onDone",
           "type": "((report: ShelfBatchLinkReport) => void) | undefined",
           "required": false,
@@ -43820,22 +45312,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3123
+          "line": 3137
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
-        "../../store/useShelfStore",
         "../../store/useUiStore",
         "../ui",
         "lucide-react",
-        "react"
+        "react",
+        "zustand"
       ],
-      "declarationHash": "adf0f22c770210ea038750180913ee2f9fbd93b023721eb222affdbac9191d49",
-      "lineStart": 37,
-      "lineEnd": 37,
+      "declarationHash": "1a68b487c45c9273337bb65109a9df42b777adafca11356a8f9d2c53906431a8",
+      "lineStart": 40,
+      "lineEnd": 40,
       "unresolvedReason": null
     },
     {
@@ -43851,9 +45342,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存条目右键菜单（轻量，不使用原生菜单）。",
       "propsTypeName": "{ open: boolean; x: number; y: number; label: string; items: ShelfContextAction[]; onClose: () => void; }",
@@ -43927,14 +45421,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3138
+          "line": 3165
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../ui/PointerMenu",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "73f713ae5a00dd5a39602f54b82e290d97902fb1338f8bf500941d46b85ab835",
       "lineStart": 31,
@@ -43954,9 +45447,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架详情子视图：安全预览（图片灯箱 / 文本只读 / 链接 / 元数据）、 任务关联管理（增删、幂等）、备注编辑与条目操作。",
       "propsTypeName": "{ item: ShelfItem; onClose: () => void; /** 打开「移动原文件到… / 复制到…」内嵌面板（由工作区复用同一面板） */ onFileOp?: (op: \"move\" | \"copy\") => void; /** 失效引用条目重新选择外部路径 */ onRelocate?: () => void; }",
@@ -44011,15 +45507,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2534
-        },
-        {
-          "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3102
+          "path": "src/components/shelf/shelfDependencies.production.tsx",
+          "line": 311
         }
       ],
-      "usageCount": 2,
+      "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/bridge",
@@ -44035,7 +45527,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "f6bbb8155831355f517d9b6c27d1901a1bbef7f0292ed8aaf05f4b7d2ccf88ce",
+      "declarationHash": "09161e86ec52ba90e5ac8233e2b0f1452f51853817630864f1275998a7290ef8",
       "lineStart": 45,
       "lineEnd": 45,
       "unresolvedReason": null
@@ -44053,9 +45545,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情头部缩略图：优先缩略图，点击进入灯箱看原图。",
       "propsTypeName": "{ id: string; name: string }",
@@ -44096,23 +45591,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
         "../../lib/bridge",
-        "../../lib/clipboardUi",
-        "../../lib/fileTypeUi",
-        "../../store/useShelfStore",
-        "../../store/useUiStore",
-        "../clipboard/HtmlReader",
-        "../ui",
-        "./ShelfImageLightbox",
-        "./ShelfTagDialog",
-        "./shelfDeleteFeedback",
-        "lucide-react",
         "react"
       ],
-      "declarationHash": "f6bbb8155831355f517d9b6c27d1901a1bbef7f0292ed8aaf05f4b7d2ccf88ce",
-      "lineStart": 849,
-      "lineEnd": 849,
+      "declarationHash": "09161e86ec52ba90e5ac8233e2b0f1452f51853817630864f1275998a7290ef8",
+      "lineStart": 855,
+      "lineEnd": 855,
       "unresolvedReason": null
     },
     {
@@ -44128,9 +45612,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "重复内容检测结果：同内容 / 同路径 / 相似图片 / 同名不同内容。",
       "propsTypeName": "ShelfDuplicateDialogProps",
@@ -44154,72 +45641,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
-          "name": "onClose",
-          "type": "() => void",
+          "name": "store",
+          "type": "StoreApi<ShelfState>",
           "required": true,
-          "description": "",
-          "values": null,
-          "control": "readonly",
-          "defaultValue": null
-        }
-      ],
-      "propsExtends": null,
-      "parseStatus": "complete",
-      "hasJSDoc": true,
-      "aliases": [
-        "ShelfDuplicateDialog",
-        "default"
-      ],
-      "exportNames": [
-        "ShelfDuplicateDialog",
-        "default"
-      ],
-      "usageLocations": [
-        {
-          "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3129
-        }
-      ],
-      "usageCount": 1,
-      "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/clipboardUi",
-        "../../lib/errors",
-        "../../store/useShelfStore",
-        "../ui/Dialog",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "718092693287aa397931d8c5367cfef6bed20546288b8867a090a2d7ec334ff9",
-      "lineStart": 27,
-      "lineEnd": 27,
-      "unresolvedReason": null
-    },
-    {
-      "id": "taskdock:src/components/shelf/ShelfFileOpPanel.tsx#ShelfFileOpPanel",
-      "sourceKey": "builtin",
-      "stableKey": "src/components/shelf/ShelfFileOpPanel.tsx#ShelfFileOpPanel",
-      "name": "ShelfFileOpPanel",
-      "exportName": "ShelfFileOpPanel",
-      "exportKind": "default",
-      "modulePath": "src/components/shelf/ShelfFileOpPanel.tsx",
-      "moduleGroup": "shelf",
-      "assetType": "react-component",
-      "isReactComponent": true,
-      "layer": "business",
-      "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
-      "categoryOrigin": "detected",
-      "description": "文件操作内嵌面板：移动原文件 / 复制 / 导出托管副本。",
-      "propsTypeName": "{ request: ShelfFileOpRequest; onClose: () => void; }",
-      "props": [
-        {
-          "name": "request",
-          "type": "ShelfFileOpRequest",
-          "required": true,
-          "description": "",
+          "description": "注入 Store：生产为全局 useShelfStore，预览为内存 Store。",
           "values": null,
           "control": "readonly",
           "defaultValue": null
@@ -44238,6 +45663,97 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "parseStatus": "complete",
       "hasJSDoc": true,
       "aliases": [
+        "ShelfDuplicateDialog",
+        "default"
+      ],
+      "exportNames": [
+        "ShelfDuplicateDialog",
+        "default"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/shelf/ShelfWorkspace.tsx",
+          "line": 3150
+        }
+      ],
+      "usageCount": 1,
+      "dependencyModules": [
+        "../../lib/clipboardUi",
+        "../../lib/errors",
+        "../ui/Dialog",
+        "lucide-react",
+        "react",
+        "zustand"
+      ],
+      "declarationHash": "433e451697e45445a8724992428eaec1890275a2dc760e9793e06131b6588c4d",
+      "lineStart": 31,
+      "lineEnd": 31,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/shelf/ShelfFileOpPanel.tsx#ShelfFileOpPanel",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/shelf/ShelfFileOpPanel.tsx#ShelfFileOpPanel",
+      "name": "ShelfFileOpPanel",
+      "exportName": "ShelfFileOpPanel",
+      "exportKind": "default",
+      "modulePath": "src/components/shelf/ShelfFileOpPanel.tsx",
+      "moduleGroup": "shelf",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "business",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "文件操作内嵌面板：移动原文件 / 复制 / 导出托管副本。",
+      "propsTypeName": "{ request: ShelfFileOpRequest; onClose: () => void; /** 注入 Store：生产为全局 useShelfStore，预览为内存 Store。 */ store: StoreApi<ShelfState>; /** 文件能力：生产走 bridge，预览只改演示目录。 */ files: Pick<ShelfFileOperations, \"recentDirectories\" | \"pickDirectory\">; }",
+      "props": [
+        {
+          "name": "request",
+          "type": "ShelfFileOpRequest",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onClose",
+          "type": "() => void",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "store",
+          "type": "StoreApi<ShelfState>",
+          "required": true,
+          "description": "注入 Store：生产为全局 useShelfStore，预览为内存 Store。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "files",
+          "type": "Pick<ShelfFileOperations, \"recentDirectories\" | \"pickDirectory\">",
+          "required": true,
+          "description": "文件能力：生产走 bridge，预览只改演示目录。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
         "ShelfFileOpPanel",
         "default"
       ],
@@ -44248,23 +45764,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2785
+          "line": 2792
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
-        "../../store/useShelfStore",
         "../../store/useUiStore",
         "../ui",
-        "@tauri-apps/plugin-dialog",
         "lucide-react",
-        "react"
+        "react",
+        "zustand"
       ],
-      "declarationHash": "c2bb503e45a9b7fc86dd6d61eb92dee3712e37f293d0abb9217abe2719265d18",
-      "lineStart": 43,
-      "lineEnd": 43,
+      "declarationHash": "6d42edf0122efb490cbe2de186e0bb2311938d72ff2c43b4dbe3348d7d988582",
+      "lineStart": 42,
+      "lineEnd": 42,
       "unresolvedReason": null
     },
     {
@@ -44280,9 +45794,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架筛选浮层：类型、分组、只看收藏与清除。",
       "propsTypeName": "{ active: boolean; children: ReactNode; onClick: () => void; label?: string; }",
@@ -44353,11 +45870,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../ui",
-        "../ui/Popover",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "4c4c6460f37caa2c02a1f598bd85463d38410fe27e4f21014e6c011472a1a95e",
       "lineStart": 21,
@@ -44377,9 +45890,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架筛选浮层：类型、分组、只看收藏与清除。",
       "propsTypeName": "ShelfFiltersProps",
@@ -44514,16 +46030,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfToolbar.tsx",
-          "line": 338
+          "line": 349
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../ui",
-        "../ui/Popover",
-        "lucide-react",
-        "react"
+        "../ui/Popover"
       ],
       "declarationHash": "4c4c6460f37caa2c02a1f598bd85463d38410fe27e4f21014e6c011472a1a95e",
       "lineStart": 61,
@@ -44543,9 +46056,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架图片大图预览层（灯箱）。",
       "propsTypeName": "ShelfImageLightboxProps",
@@ -44573,6 +46089,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "type": "ShelfItem[] | undefined",
           "required": false,
           "description": "当前筛选/排序下的图片序列（包含 item）；缺省为单图模式。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "imageSource",
+          "type": "ShelfImageProvider",
+          "required": true,
+          "description": "图片读取实现；预览注入演示图片，不直接调用文件桥。",
           "values": null,
           "control": "readonly",
           "defaultValue": null
@@ -44655,29 +46180,27 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/life/LifePanel.tsx",
-          "line": 1490
+          "line": 1491
         },
         {
           "path": "src/components/shelf/ShelfDetail.tsx",
-          "line": 808
+          "line": 809
         },
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3158
+          "line": 3185
         }
       ],
       "usageCount": 3,
       "dependencyModules": [
-        "../../lib/bridge",
         "../ui/overlay",
-        "./shelf-ui.css",
         "lucide-react",
         "react",
         "react-dom"
       ],
-      "declarationHash": "965dd14d4556744b3ed7ec74db5b8ccff71be90fd38e359f9ce0fc4a713ad442",
-      "lineStart": 55,
-      "lineEnd": 55,
+      "declarationHash": "c95f33a5318ccbd9e43cb251fbf8bf95fb74a630c0a2b52b3ad93bcd2f7f0652",
+      "lineStart": 58,
+      "lineEnd": 58,
       "unresolvedReason": null
     },
     {
@@ -44693,12 +46216,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架条目卡：缩略图/类型图标、名称截断、大小、来源、时间、失效徽标、 多选复选与条目菜单（打开/定位/复制/收藏/置顶/分组/删除）。",
-      "propsTypeName": "{ item: ShelfItem; selected: boolean; /** 键盘焦点位置（与选中态分离，焦点必须有可见指示）。 */ focused?: boolean; layout?: \"list\" | \"grid\"; /** folder-card = 「固定文件夹」分区的大卡：无复选、居中大图标、底部名称/计数/时间。 */ variant?: \"default\" | \"folder-card\"; /** 文件夹卡片的「N 项」：由列表内同目录条目数得出，未传时按 0。 */ childCount?: number; thumbUrl: string | null; menuItems: DropdownMenuItem[]; onOpen: () => void; onToggleSelect: () => void; onPreview: () => void; /** 图片缩略图单击：直接打开灯箱（不再先进入详情）。 */ onPreviewImage?: () => void; onSelectOnly?: () => void; onSelectToggle?: () => void; onSelectRange?: () => void; /** 右键：按当前选择集合打开上下文菜单（未选中条目会先改为单选）。 */ onContextMenu?: (event: MouseEvent<HTMLElement>) => void; /** Alt+左键按下：应用内拖动到垃圾桶（父级负责手势与命中）。 */ onInternalDragStart?: (event: PointerEvent<HTMLElement>) => void; /** 父级的拖拽收尾 click 抑制（Alt 内部拖动成功后不要误触选择）。 */ isClickSuppressed?: () => boolean; /** 只有 file/image/folder 且文件存在时为 true。 */ dragEnabled?: boolean; /** 正在被拖入内容悬停（仅文件夹条目）：显示可放入的落点形态。 */ dropInto?: boolean; /** 由父级决定拖单条还是整个多选集。 */ resolveDragIds?: () => string[]; onDragSettled?: (result: ShelfDragOutResult, ids: string[]) => void; onDragError?: (message: string) => void; }",
+      "propsTypeName": "{ item: ShelfItem; selected: boolean; /** 键盘焦点位置（与选中态分离，焦点必须有可见指示）。 */ focused?: boolean; layout?: \"list\" | \"grid\"; /** folder-card = 「固定文件夹」分区的大卡：无复选、居中大图标、底部名称/计数/时间。 */ variant?: \"default\" | \"folder-card\"; /** 文件夹卡片的「N 项」：由列表内同目录条目数得出，未传时按 0。 */ childCount?: number; thumbUrl: string | null; menuItems: DropdownMenuItem[]; /** 图片读取实现；预览注入演示图片，不直接调用文件桥。 */ imageSource: ShelfImageProvider; /** 原生拖出实现；预览的 nativeDragOut 为 false，不会进入 OLE 流程。 */ dragOut: (ids: string[]) => Promise<ShelfDragOutResult>; onOpen: () => void; onToggleSelect: () => void; onPreview: () => void; /** 图片缩略图单击：直接打开灯箱（不再先进入详情）。 */ onPreviewImage?: () => void; onSelectOnly?: () => void; onSelectToggle?: () => void; onSelectRange?: () => void; /** 右键：按当前选择集合打开上下文菜单（未选中条目会先改为单选）。 */ onContextMenu?: (event: MouseEvent<HTMLElement>) => void; /** Alt+左键按下：应用内拖动到垃圾桶（父级负责手势与命中）。 */ onInternalDragStart?: (event: PointerEvent<HTMLElement>) => void; /** 父级的拖拽收尾 click 抑制（Alt 内部拖动成功后不要误触选择）。 */ isClickSuppressed?: () => boolean; /** 只有 file/image/folder 且文件存在时为 true。 */ dragEnabled?: boolean; /** 正在被拖入内容悬停（仅文件夹条目）：显示可放入的落点形态。 */ dropInto?: boolean; /** 由父级决定拖单条还是整个多选集。 */ resolveDragIds?: () => string[]; onDragSettled?: (result: ShelfDragOutResult, ids: string[]) => void; onDragError?: (message: string) => void; }",
       "props": [
         {
           "name": "item",
@@ -44774,6 +46300,24 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "type": "DropdownMenuItem[]",
           "required": true,
           "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "imageSource",
+          "type": "ShelfImageProvider",
+          "required": true,
+          "description": "图片读取实现；预览注入演示图片，不直接调用文件桥。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "dragOut",
+          "type": "(ids: string[]) => Promise<ShelfDragOutResult>",
+          "required": true,
+          "description": "原生拖出实现；预览的 nativeDragOut 为 false，不会进入 OLE 流程。",
           "values": null,
           "control": "readonly",
           "defaultValue": null
@@ -44928,24 +46472,22 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2493
+          "line": 2489
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../hooks/useShelfDragOut",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/fileTypeUi",
         "../ui",
-        "../ui/DropdownMenu",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "6e39f7c798af9dfcc810e66c45cdb627ea13001bbac8252dc2d3b3cc4f2bd9de",
-      "lineStart": 47,
-      "lineEnd": 47,
+      "declarationHash": "4d5c8133283c301511a50fd216335bca3c424ea5f1dfbe4127361313f4668f70",
+      "lineStart": 44,
+      "lineEnd": 44,
       "unresolvedReason": null
     },
     {
@@ -44961,13 +46503,26 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "workspace-shared",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：内存 Shelf Store 快照，关闭自动加载与真实 IPC，卸载恢复",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "完整模式的「暂存架」页面：左侧导航入口外壳。",
-      "propsTypeName": null,
-      "props": [],
+      "propsTypeName": "ShelfPanelProps",
+      "props": [
+        {
+          "name": "dependencies",
+          "type": "ShelfDependencies | undefined",
+          "required": false,
+          "description": "预览注入的内存依赖；生产缺省不传。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
       "propsExtends": null,
       "parseStatus": "complete",
       "hasJSDoc": true,
@@ -44988,11 +46543,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../store/useUiStore",
-        "./ShelfWorkspace"
+        "./ShelfWorkspace",
+        "./shelfDependencies.production",
+        "react"
       ],
-      "declarationHash": "390532f07efddef1184ebc215b770cc74778d8c8b8a4b4c8c9b14f01cd6df7f0",
-      "lineStart": 7,
-      "lineEnd": 7,
+      "declarationHash": "f84ad7cf1171412ff0ac5f924c092d91f135ef1d79e3426a382f8670f9742153",
+      "lineStart": 19,
+      "lineEnd": 19,
       "unresolvedReason": null
     },
     {
@@ -45008,9 +46565,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "外部文件拖入垃圾桶的确认框。",
       "propsTypeName": "{ open: boolean; preview: ShelfRecyclePreview | null; busy: boolean; onConfirm: () => void; onCancel: () => void; }",
@@ -45075,12 +46635,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3187
+          "line": 3217
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../ui",
         "lucide-react"
@@ -45103,9 +46662,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "可选收集规则（P3）：默认关闭、可预览、可冲突提示。",
       "propsTypeName": "ShelfRulesDialogProps",
@@ -45142,8 +46704,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3134
+          "path": "src/components/shelf/shelfDependencies.production.tsx",
+          "line": 251
         }
       ],
       "usageCount": 1,
@@ -45175,9 +46737,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "批量标签：添加/移除，最近标签一键复用。",
       "propsTypeName": "ShelfTagDialogProps",
@@ -45196,6 +46761,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "type": "string[]",
           "required": true,
           "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "store",
+          "type": "StoreApi<ShelfState>",
+          "required": true,
+          "description": "注入 Store：生产为全局 useShelfStore，预览为内存 Store。",
           "values": null,
           "control": "readonly",
           "defaultValue": null
@@ -45233,22 +46807,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 3128
+          "line": 3144
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../lib/errors",
-        "../../store/useShelfStore",
         "../../store/useUiStore",
         "../ui/Dialog",
         "lucide-react",
-        "react"
+        "react",
+        "zustand"
       ],
-      "declarationHash": "d9d468ec6f79d3c27224dfa245ea5d3bd0479ce1b17276f28c3888f6916a819f",
-      "lineStart": 28,
-      "lineEnd": 28,
+      "declarationHash": "7329a0563d36b3692e73c70f062bad17a003880d7861bcc55f6eff0d79d117b0",
+      "lineStart": 32,
+      "lineEnd": 32,
       "unresolvedReason": null
     },
     {
@@ -45264,9 +46837,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "暂存架单行工具条：添加、粘贴当前剪贴板、搜索、筛选、更多。",
       "propsTypeName": "ShelfToolbarProps",
@@ -45486,6 +47062,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "defaultValue": null
         },
         {
+          "name": "targetsEditable",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "预览环境没有生产目标管理：菜单项禁用并说明原因。",
+          "values": null,
+          "control": "switch",
+          "defaultValue": "true"
+        },
+        {
           "name": "onOpenCleanup",
           "type": "() => void",
           "required": true,
@@ -45511,6 +47096,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "rulesEditable",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "预览环境不读写生产收集规则。",
+          "values": null,
+          "control": "switch",
+          "defaultValue": "true"
         },
         {
           "name": "onClearShelf",
@@ -45642,24 +47236,21 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2615
+          "line": 2613
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../store/useUiStore",
         "../ui",
-        "../ui/DropdownMenu",
         "./ShelfFilters",
-        "./shelf-ui.css",
         "./shelfAddActions",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "43ed71a838ed198400ac2fba87d70b327a9583d75424e3c99b50c331b16ba8d1",
-      "lineStart": 68,
-      "lineEnd": 68,
+      "declarationHash": "d8e8eccbb10d3beb06e431ffb63323443e330fd98924ffb7e04a1a32eb9e498e",
+      "lineStart": 72,
+      "lineEnd": 72,
       "unresolvedReason": null
     },
     {
@@ -45675,12 +47266,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
-      "description": "空间占用与过期清理面板（自动清理默认关闭；设置走统一 settings 通道）。",
-      "propsTypeName": "{ stats: ReturnType<typeof useShelfStore.getState>[\"stats\"]; preview: CleanupPreview | null; busy: boolean; onPreview: () => void; onRun: () => void; onClose: () => void; }",
+      "description": "文件暂存架工作区：顶部添加入口（文件/文件夹/链接/文本/从剪贴板）、 搜索与类型/分组筛选、条目列表、多选操作栏、空间占用与清理设置。",
+      "propsTypeName": "{ stats: ShelfState[\"stats\"]; preview: CleanupPreview | null; busy: boolean; onPreview: () => void; onRun: () => void; onClose: () => void; system: ShelfDependencies[\"system\"]; }",
       "props": [
         {
           "name": "stats",
@@ -45735,6 +47329,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "values": null,
           "control": "readonly",
           "defaultValue": null
+        },
+        {
+          "name": "system",
+          "type": "ShelfSystemProvider",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
         }
       ],
       "propsExtends": null,
@@ -45749,35 +47352,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2676
+          "line": 2682
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useMainUiVisible",
-        "../../hooks/useShelfCollected",
-        "../../hooks/useShelfInternalDrag",
-        "../../hooks/useShelfMarquee",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
-        "../../lib/dragPayload",
-        "../../lib/edgeSnap",
         "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/pasteShortcut",
-        "../../store/useDropTargetsStore",
-        "../../store/useEdgeSnapStore",
-        "../../store/useGlobalSearchStore",
-        "../../store/useShelfStore",
         "../../store/useUiStore",
-        "../../workbench/pageDetail",
-        "../ui",
-        "./DropTargetManager",
-        "./ShelfBatchLinkDialog"
+        "lucide-react",
+        "react"
       ],
-      "declarationHash": "4efde53fa35937b489d4e61c3e9abd8a283bdcce44c2503418915157c86be644",
-      "lineStart": 3358,
-      "lineEnd": 3358,
+      "declarationHash": "5fa223ed2176eac8beaaa2d77d57ac381de66ac78f0cca473c30bc5b627ab727",
+      "lineStart": 3387,
+      "lineEnd": 3387,
       "unresolvedReason": null
     },
     {
@@ -45793,9 +47381,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分区头：固定文件夹 / 文件两区共用；计数由当前筛选结果得出，与侧栏同源。",
       "propsTypeName": "{ icon: ReactNode; title: string; description: string; count: number; action?: ReactNode; }",
@@ -45858,39 +47449,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2819
+          "line": 2831
         },
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2832
+          "line": 2844
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../hooks/useMainUiVisible",
-        "../../hooks/useShelfCollected",
-        "../../hooks/useShelfInternalDrag",
-        "../../hooks/useShelfMarquee",
-        "../../lib/bridge",
-        "../../lib/clipboardUi",
-        "../../lib/dragPayload",
-        "../../lib/edgeSnap",
-        "../../lib/errors",
-        "../../lib/fileDrop",
-        "../../lib/pasteShortcut",
-        "../../store/useDropTargetsStore",
-        "../../store/useEdgeSnapStore",
-        "../../store/useGlobalSearchStore",
-        "../../store/useShelfStore",
-        "../../store/useUiStore",
-        "../../workbench/pageDetail",
-        "../ui",
-        "./DropTargetManager",
-        "./ShelfBatchLinkDialog"
-      ],
-      "declarationHash": "4efde53fa35937b489d4e61c3e9abd8a283bdcce44c2503418915157c86be644",
-      "lineStart": 250,
-      "lineEnd": 250,
+      "dependencyModules": [],
+      "declarationHash": "5fa223ed2176eac8beaaa2d77d57ac381de66ac78f0cca473c30bc5b627ab727",
+      "lineStart": 233,
+      "lineEnd": 233,
       "unresolvedReason": null
     },
     {
@@ -45906,12 +47476,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "文件暂存架工作区：顶部添加入口（文件/文件夹/链接/文本/从剪贴板）、 搜索与类型/分组筛选、条目列表、多选操作栏、空间占用与清理设置。",
-      "propsTypeName": "{ active: boolean }",
+      "propsTypeName": "ShelfWorkspaceProps",
       "props": [
         {
           "name": "active",
@@ -45920,6 +47493,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "description": "",
           "values": null,
           "control": "switch",
+          "defaultValue": null
+        },
+        {
+          "name": "dependencies",
+          "type": "ShelfDependencies",
+          "required": true,
+          "description": "生产/预览统一依赖装配；预览不会拿到任何生产 bridge 引用。",
+          "values": null,
+          "control": "readonly",
           "defaultValue": null
         }
       ],
@@ -45937,35 +47519,35 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/shelf/ShelfPanel.tsx",
-          "line": 9
+          "line": 26
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useMainUiVisible",
-        "../../hooks/useShelfCollected",
         "../../hooks/useShelfInternalDrag",
         "../../hooks/useShelfMarquee",
-        "../../lib/bridge",
         "../../lib/clipboardUi",
         "../../lib/dragPayload",
         "../../lib/edgeSnap",
         "../../lib/errors",
         "../../lib/fileDrop",
-        "../../lib/pasteShortcut",
-        "../../store/useDropTargetsStore",
         "../../store/useEdgeSnapStore",
-        "../../store/useGlobalSearchStore",
-        "../../store/useShelfStore",
         "../../store/useUiStore",
         "../../workbench/pageDetail",
         "../ui",
-        "./DropTargetManager",
-        "./ShelfBatchLinkDialog"
+        "./ShelfBatchLinkDialog",
+        "./ShelfContextMenu",
+        "./ShelfDuplicateDialog",
+        "./ShelfFileOpPanel",
+        "./ShelfImageLightbox",
+        "./ShelfItemCard",
+        "./ShelfRecycleDialog",
+        "./ShelfTagDialog"
       ],
-      "declarationHash": "4efde53fa35937b489d4e61c3e9abd8a283bdcce44c2503418915157c86be644",
-      "lineStart": 291,
-      "lineEnd": 291,
+      "declarationHash": "5fa223ed2176eac8beaaa2d77d57ac381de66ac78f0cca473c30bc5b627ab727",
+      "lineStart": 280,
+      "lineEnd": 280,
       "unresolvedReason": null
     },
     {
@@ -45981,9 +47563,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "吸附反馈视觉层（拖拽候选提示 / 停靠细线 / 已吸附反馈）。",
       "propsTypeName": null,
@@ -46002,7 +47587,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 489
+          "line": 517
         }
       ],
       "usageCount": 1,
@@ -46030,9 +47615,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "全局未保存离开确认条。",
       "propsTypeName": null,
@@ -46055,7 +47643,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3075
+          "line": 3098
         }
       ],
       "usageCount": 2,
@@ -46082,9 +47670,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "进行中的提醒（倒计时面板）：智能日程提醒 2.0。",
       "propsTypeName": "ActiveRemindersProps",
@@ -46122,13 +47713,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useMainUiVisible",
         "../../i18n/errors",
         "../../lib/bridge",
-        "../../lib/format",
-        "../../lib/sharedClock",
         "../../lib/subscriptions",
         "../../store/useTasksStore",
         "../../store/useUiStore",
-        "../ui",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "b55a3067f4885cfdcc2401055396171b2b8a1afeaee926104590b957842a6d5f",
@@ -46149,9 +47736,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "可见且有数据时才挂载的提醒视图：共享时钟的唯一订阅点。",
       "propsTypeName": "{ items: ActiveReminder[]; expanded: boolean; onToggleExpanded: () => void; busyTaskId: string | null; onSnooze: (item: ActiveReminder, minutes: number) => void; onCancel: (item: ActiveReminder) => void; }",
@@ -46229,15 +47819,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useMainUiVisible",
-        "../../i18n/errors",
-        "../../lib/bridge",
         "../../lib/format",
         "../../lib/sharedClock",
-        "../../lib/subscriptions",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../ui",
         "lucide-react",
         "react"
       ],
@@ -46259,9 +47842,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "倒计时行：只消费父级传入的 `now`，自身不订阅时钟。",
       "propsTypeName": "{ items: ActiveReminder[]; now: number; busyTaskId: string | null; onSnooze: (item: ActiveReminder, minutes: number) => void; onCancel: (item: ActiveReminder) => void; }",
@@ -46330,17 +47916,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../hooks/useMainUiVisible",
-        "../../i18n/errors",
-        "../../lib/bridge",
         "../../lib/format",
-        "../../lib/sharedClock",
-        "../../lib/subscriptions",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
         "../ui",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "b55a3067f4885cfdcc2401055396171b2b8a1afeaee926104590b957842a6d5f",
       "lineStart": 45,
@@ -46360,9 +47938,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": null,
@@ -46387,10 +47968,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../hooks/useLocale",
-        "../../../i18n",
         "../../../i18n/errors",
         "../../../i18n/format",
-        "./analytics.css",
         "./api",
         "lucide-react",
         "react"
@@ -46413,9 +47992,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快速录入：中文自然语言解析 + 创建前确认。",
       "propsTypeName": "Props",
@@ -46482,9 +48064,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快速提醒：任务页轻量快捷入口（智能日程提醒 2.0）。",
       "propsTypeName": "QuickReminderProps",
@@ -46555,9 +48140,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务编辑器（页面内编辑态）：标题 / 描述 / 优先级 / 分类 / 标签 / 截止与提醒 / 重复规则 / 关联目标 / 关联 Agent 会话 / 关联剪贴板。",
       "propsTypeName": "TaskEditorViewProps",
@@ -46645,9 +48233,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单个任务条目：完成（带撤销反馈）、双击或按钮编辑、元信息展示、关联目标跳转。",
       "propsTypeName": "Props",
@@ -46767,9 +48358,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务面板：紧凑概览 → 快速添加 → 日期筛选/工具 → 搜索/状态/排序 → 提醒摘要 → 列表。",
       "propsTypeName": null,
@@ -46794,7 +48388,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../i18n/format",
         "../../lib/commandPhrases",
         "../../lib/format",
@@ -46812,7 +48405,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../ui",
         "./ActiveReminders",
         "./QuickAdd",
-        "./QuickReminder"
+        "./QuickReminder",
+        "./TaskEditorView"
       ],
       "declarationHash": "fe98eb3d00837da4f94bb65c604cf5c19d932a461aa965928b4fad34e1edd167",
       "lineStart": 105,
@@ -46832,9 +48426,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "标题栏菜单按钮：图标 + 下拉箭头，菜单本体由统一的 DropdownMenu 承载。",
       "propsTypeName": "{ label: string; icon: typeof Sun; items: DropdownMenuItem[]; className?: string; }",
@@ -46905,20 +48502,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "../lib/bridge",
-        "../lib/dragCursorSession",
-        "../lib/mobilePairing",
-        "../lib/theme",
-        "../lib/windowMode",
-        "../lib/workbenchNav",
-        "../store/useEdgeSnapStore",
-        "../store/useSettingsStore",
-        "../store/useTransferStore",
-        "../store/useUiStore",
         "./ui/DropdownMenu",
-        "@tauri-apps/api/window",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "a4cdae7d2d8796bc1abb296e06e622fcf533b03be70880b3d21fc56f7e98f508",
       "lineStart": 49,
@@ -46938,9 +48523,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "标题栏：品牌 + 界面形态/明暗/视觉预设菜单 + 停靠形态菜单 + 窗口操作。",
       "propsTypeName": "{ inert?: boolean }",
@@ -46969,13 +48557,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 444
+          "line": 472
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../lib/bridge",
-        "../lib/dragCursorSession",
         "../lib/mobilePairing",
         "../lib/theme",
         "../lib/windowMode",
@@ -46984,7 +48571,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../store/useSettingsStore",
         "../store/useTransferStore",
         "../store/useUiStore",
-        "./ui/DropdownMenu",
         "@tauri-apps/api/window",
         "lucide-react",
         "react"
@@ -47007,13 +48593,35 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：挂载期间替换 Toast 快照，卸载恢复",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "轻量 Toast 队列：info/success/warning/error 四态 + 可选操作按钮（如「撤销」）。",
-      "propsTypeName": null,
-      "props": [],
+      "propsTypeName": "ToastProps",
+      "props": [
+        {
+          "name": "toasts",
+          "type": "readonly ToastData[] | undefined",
+          "required": false,
+          "description": "受控预览快照；生产不传，继续读取全局 Store。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onDismiss",
+          "type": "((id: number) => void) | undefined",
+          "required": false,
+          "description": "受控预览关闭回调；生产不传，继续调用 Store。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
       "propsExtends": null,
       "parseStatus": "complete",
       "hasJSDoc": true,
@@ -47028,22 +48636,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 490
+          "line": 518
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3366
+          "line": 3389
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../store/useUiStore",
-        "lucide-react",
-        "react"
+        "../store/useUiStore"
       ],
-      "declarationHash": "fb372fac008fd522a5e8988fed7d66c2899fd1554c7b6eca513cad22e2cdb0df",
-      "lineStart": 88,
-      "lineEnd": 88,
+      "declarationHash": "760aabc9c97f3fdd064eb6c5bc1cf436c96fb51b06d69d33decc08f5d455bbee",
+      "lineStart": 94,
+      "lineEnd": 94,
       "unresolvedReason": null
     },
     {
@@ -47059,16 +48665,28 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "轻量 Toast 队列：info/success/warning/error 四态 + 可选操作按钮（如「撤销」）。",
-      "propsTypeName": "{ toast: ToastData }",
+      "propsTypeName": "{ toast: ToastData; onDismiss: (id: number) => void }",
       "props": [
         {
           "name": "toast",
           "type": "ToastData",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "onDismiss",
+          "type": "(id: number) => void",
           "required": true,
           "description": "",
           "values": null,
@@ -47088,16 +48706,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/Toast.tsx",
-          "line": 95
+          "line": 104
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../store/useUiStore",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "fb372fac008fd522a5e8988fed7d66c2899fd1554c7b6eca513cad22e2cdb0df",
+      "declarationHash": "760aabc9c97f3fdd064eb6c5bc1cf436c96fb51b06d69d33decc08f5d455bbee",
       "lineStart": 26,
       "lineEnd": 26,
       "unresolvedReason": null
@@ -47115,9 +48732,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一发送入口：菜单项全部来自 `ActionRegistry`，页面不硬编码任何一条。",
       "propsTypeName": "SendToMenuProps",
@@ -47241,7 +48861,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/crossTab/actionRegistry",
         "../../lib/crossTab/modules/tray",
-        "../../lib/crossTab/types",
         "../ui/DropdownMenu",
         "./ActionDispatcher",
         "lucide-react",
@@ -47265,9 +48884,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "目标目录选择器：选择 / 校验 / 明确不可用原因。",
       "propsTypeName": "TargetPickerProps",
@@ -47350,7 +48972,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/crossTab/transferClient",
         "../../lib/errors",
         "../../lib/filesWorkspace/folderPicker",
-        "./ActionDispatcher",
         "lucide-react",
         "react"
       ],
@@ -47372,9 +48993,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "发送预览与确认：预览参数快照 + 执行一致性。",
       "propsTypeName": "TransferConfirmDialogProps",
@@ -47474,11 +49098,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/crossTab/previewSnapshot",
         "../../lib/crossTab/transferClient",
-        "../../lib/crossTab/types",
         "../../lib/errors",
         "../../store/useTransferStore",
         "../ui",
-        "./ActionDispatcher",
         "lucide-react",
         "react"
       ],
@@ -47500,9 +49122,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作篮抽屉：主窗口与窄/未固定工作台共用。",
       "propsTypeName": "TransferDrawerProps",
@@ -47534,11 +49159,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 471
+          "line": 499
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3306
+          "line": 3329
         }
       ],
       "usageCount": 2,
@@ -47565,9 +49190,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "全局工作篮面板（工作台固定列 / 主窗口与窄窗抽屉共用）。",
       "propsTypeName": "TransferPanelProps",
@@ -47624,7 +49252,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3260
+          "line": 3283
         }
       ],
       "usageCount": 2,
@@ -47632,7 +49260,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/bridge",
         "../../lib/clipboard",
-        "../../lib/contracts/models",
         "../../lib/crossTab/actionRegistry",
         "../../lib/crossTab/addResult",
         "../../lib/crossTab/fileKinds",
@@ -47640,15 +49267,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/crossTab/modules/tasks",
         "../../lib/crossTab/modules/tray",
         "../../lib/crossTab/transferClient",
-        "../../lib/crossTab/types",
         "../../lib/errors",
         "../../store/useFilesWorkspaceStore",
         "../../store/useTransferStore",
         "../../store/useUiStore",
         "../capsule/actions",
         "../ui",
-        "./ActionDispatcher",
-        "./SendToMenu"
+        "./SendToMenu",
+        "./TargetPicker",
+        "./TransferConfirmDialog",
+        "lucide-react"
       ],
       "declarationHash": "1a15d12b77f1d7cec65ea432ca4c5f36a03a739ddb5696dc4ae092876a049b93",
       "lineStart": 134,
@@ -47668,10 +49296,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "Agent 统一图标「智能体核心」。",
       "propsTypeName": "AgentIconProps",
       "props": [
@@ -47799,16 +49430,14 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchContextPane.tsx",
-          "line": 398
+          "line": 399
         }
       ],
       "usageCount": 17,
-      "dependencyModules": [
-        "react"
-      ],
-      "declarationHash": "3920820e7746882992adb040477b2ee6632e25a512e0f5037efb17b9abe49452",
-      "lineStart": 32,
-      "lineEnd": 32,
+      "dependencyModules": [],
+      "declarationHash": "433691c45a9f806b5aaa0d5b00742f359368ef424f98ae4f971aabf5bbbdee86",
+      "lineStart": 36,
+      "lineEnd": 36,
       "unresolvedReason": null
     },
     {
@@ -47824,9 +49453,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "应用真实图标；后端按需提取并缓存，加载中/失败时使用统一的字母回退。",
       "propsTypeName": "AppIconProps",
@@ -47921,11 +49553,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 888
+          "line": 912
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1292
+          "line": 1328
         },
         {
           "path": "src/components/capsule/AppsLite.tsx",
@@ -47959,9 +49591,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "日历网格：月份头（上月/下月）+ 周标题 + 七列日期 + 键盘导航。",
       "propsTypeName": "CalendarGridProps",
@@ -48054,7 +49689,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/datetime",
         "lucide-react",
         "react"
@@ -48077,10 +49711,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "可折叠分组（公共组件）：标题 + 可选图标/描述/徽标/右侧操作区 + 内容。",
       "propsTypeName": "CollapsibleSectionProps",
       "props": [
@@ -48257,10 +49894,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "可搜索下拉（Combobox）：输入关键字动态过滤，支持键盘全流程。",
       "propsTypeName": "ComboboxProps<T>",
       "props": [
@@ -48476,15 +50116,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/knowledge/LinkPickerField.tsx",
-          "line": 138
+          "line": 147
         },
         {
           "path": "src/components/capability/knowledge/ImportDialog.tsx",
-          "line": 256
+          "line": 274
         },
         {
           "path": "src/components/capability/knowledge/ImportDialog.tsx",
-          "line": 270
+          "line": 288
         },
         {
           "path": "src/components/capability/context/ResourcePicker.tsx",
@@ -48506,9 +50146,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 15,
       "dependencyModules": [
         "./Popover",
-        "./Select",
         "./overlay",
-        "@floating-ui/react",
         "lucide-react",
         "react"
       ],
@@ -48530,10 +50168,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "指标 / 数据卡（2026-11-29，UI 治理 §5.4）。",
       "propsTypeName": "DataCardProps",
       "props": [
@@ -48696,9 +50337,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 14,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d088d84dd1aebc0b5a87b5e112677f1e96ca6b505ee215872b89c533dd05fade",
       "lineStart": 33,
       "lineEnd": 33,
@@ -48717,10 +50356,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "纯日期选择器：只处理 `YYYY-MM-DD`，不携带时间与时区语义。",
       "propsTypeName": "DatePickerProps",
       "props": [
@@ -48856,10 +50498,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "日期时间选择器：日历 + 时间 + 可直接键入。",
       "propsTypeName": "DateTimePickerProps",
       "props": [
@@ -49023,10 +50668,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "危险操作确认框：主按钮用 danger 样式，默认聚焦在「取消」上。",
       "propsTypeName": "ConfirmDialogProps",
       "props": [
@@ -49136,15 +50784,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1431
+          "line": 1334
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1924
+          "line": 1872
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1937
+          "line": 1885
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -49192,7 +50840,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1172
+          "line": 1220
         },
         {
           "path": "src/components/files/WorkspaceFoldersDialog.tsx",
@@ -49203,13 +50851,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 325
         }
       ],
-      "usageCount": 66,
+      "usageCount": 67,
       "dependencyModules": [
         "../../i18n",
-        "./overlay",
-        "lucide-react",
-        "react",
-        "react-dom"
+        "lucide-react"
       ],
       "declarationHash": "88839ae6a8afb9b63a609cd2c65efaed851291e5f434fc34f790f3254ea717e1",
       "lineStart": 99,
@@ -49229,10 +50874,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "模态对话框与确认框。",
       "propsTypeName": "DialogProps",
       "props": [
@@ -49359,7 +51007,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/BatchRenameDialog.tsx",
-          "line": 226
+          "line": 224
         },
         {
           "path": "src/components/files/FolderCompareDialog.tsx",
@@ -49367,7 +51015,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/QuickPreviewDialog.tsx",
-          "line": 226
+          "line": 231
         },
         {
           "path": "src/components/files/WorkspaceSearchDialog.tsx",
@@ -49387,19 +51035,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2908
+          "line": 3175
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2968
+          "line": 3235
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 3014
+          "line": 3281
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 3085
+          "line": 3352
         },
         {
           "path": "src/components/files/RecycleWorkspaceView.tsx",
@@ -49411,18 +51059,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3030
+          "line": 3055
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3188
+          "line": 3213
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 3222
+          "line": 3247
         }
       ],
-      "usageCount": 59,
+      "usageCount": 61,
       "dependencyModules": [
         "../../i18n",
         "./overlay",
@@ -49448,10 +51096,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "操作菜单（DropdownMenu）：锚定触发器 + role=\"menu\" 列表。",
       "propsTypeName": "DropdownMenuProps",
       "props": [
@@ -49627,12 +51278,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/TitleBar.tsx",
-          "line": 62
-        },
-        {
           "path": "src/components/ui/SplitButton.tsx",
           "line": 89
+        },
+        {
+          "path": "src/components/TitleBar.tsx",
+          "line": 62
         },
         {
           "path": "src/components/tasks/TaskItem.tsx",
@@ -49648,70 +51299,69 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 237
+          "line": 270
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 1846
+          "line": 1980
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2085
+          "line": 2245
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2184
+          "line": 2345
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2230
+          "line": 2391
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2259
+          "line": 2420
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2320
+          "line": 2481
         },
         {
           "path": "src/components/files/FilePane.tsx",
-          "line": 2710
+          "line": 2977
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2683
+          "line": 2708
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2705
+          "line": 2730
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2793
+          "line": 2818
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2853
+          "line": 2878
+        },
+        {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 451
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 910
+          "line": 934
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 972
-        },
-        {
-          "path": "src/components/clipboard/ClipboardWorkspace.Toolbar.tsx",
-          "line": 88
+          "line": 996
         }
       ],
-      "usageCount": 42,
+      "usageCount": 43,
       "dependencyModules": [
         "./Popover",
         "./overlay",
-        "./positioning",
         "lucide-react",
         "react"
       ],
@@ -49733,10 +51383,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "空状态基元（验收 UI-09）。",
       "propsTypeName": "EmptyStateProps",
       "props": [
@@ -49809,10 +51462,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "required": false,
           "description": "尺寸档位；默认 md，不改变既有调用方类名与视觉。",
           "values": [
-            "fill",
             "sm",
             "md",
-            "lg"
+            "lg",
+            "fill"
           ],
           "control": "select",
           "defaultValue": "\"md\""
@@ -49906,19 +51559,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 810
+          "line": 673
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1003
+          "line": 866
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1184
+          "line": 1080
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 635
+          "line": 555
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -49953,13 +51606,665 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1970
         }
       ],
-      "usageCount": 93,
-      "dependencyModules": [
-        "react"
-      ],
+      "usageCount": 100,
+      "dependencyModules": [],
       "declarationHash": "0748d6d303a11b7ace6e6ae4ea6f21dbcec65a7dfbdb30e756d0abb9d22fc46f",
       "lineStart": 40,
       "lineEnd": 40,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#AppsBoxIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#AppsBoxIcon",
+      "name": "AppsBoxIcon",
+      "exportName": "AppsBoxIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "应用：带紫色提手与内扣的工具箱，表达「应用入口 / 工具集合」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "1.75"
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "AppsBoxIcon"
+      ],
+      "exportNames": [
+        "AppsBoxIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 94,
+      "lineEnd": 94,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#ComponentHiveIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#ComponentHiveIcon",
+      "name": "ComponentHiveIcon",
+      "exportName": "ComponentHiveIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "组件库：三个等距模块的六边形簇，顶部模块使用强调色。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "18"
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "ComponentHiveIcon"
+      ],
+      "exportNames": [
+        "ComponentHiveIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 143,
+      "lineEnd": 143,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#HomeChartIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#HomeChartIcon",
+      "name": "HomeChartIcon",
+      "exportName": "HomeChartIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作台首页：房屋轮廓 + 三根实心数据柱，表达「首页总览 / 仪表总控」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "HomeChartIcon"
+      ],
+      "exportNames": [
+        "HomeChartIcon"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 2034
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 2587
+        }
+      ],
+      "usageCount": 2,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 67,
+      "lineEnd": 67,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#IconFrame",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#IconFrame",
+      "name": "IconFrame",
+      "exportName": "IconFrame",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "internal",
+      "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "左侧导航重设计图标（2026-12-01 图标提案）。",
+      "propsTypeName": "NavIconProps & { token: string; children: ReactNode }",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "18"
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": "1.75"
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "children",
+          "type": "ReactNode",
+          "required": true,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "IconFrame"
+      ],
+      "exportNames": [
+        "IconFrame"
+      ],
+      "usageLocations": [
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 69
+        },
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 81
+        },
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 96
+        },
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 152
+        },
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 171
+        },
+        {
+          "path": "src/components/ui/NavIcons.tsx",
+          "line": 187
+        }
+      ],
+      "usageCount": 6,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 35,
+      "lineEnd": 35,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WidgetCardsIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WidgetCardsIcon",
+      "name": "WidgetCardsIcon",
+      "exportName": "WidgetCardsIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "微件：前后两张卡片，前卡三根实心数据柱，后卡信息线。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WidgetCardsIcon"
+      ],
+      "exportNames": [
+        "WidgetCardsIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 169,
+      "lineEnd": 169,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WorkbenchWindowIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WorkbenchWindowIcon",
+      "name": "WorkbenchWindowIcon",
+      "exportName": "WorkbenchWindowIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作台：窗口 + 标题栏 + 双工作区（填充块），表达「工作台主区」。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WorkbenchWindowIcon"
+      ],
+      "exportNames": [
+        "WorkbenchWindowIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 79,
+      "lineEnd": 79,
+      "unresolvedReason": null
+    },
+    {
+      "id": "taskdock:src/components/ui/NavIcons.tsx#WorkflowRouteIcon",
+      "sourceKey": "builtin",
+      "stableKey": "src/components/ui/NavIcons.tsx#WorkflowRouteIcon",
+      "name": "WorkflowRouteIcon",
+      "exportName": "WorkflowRouteIcon",
+      "exportKind": "named",
+      "modulePath": "src/components/ui/NavIcons.tsx",
+      "moduleGroup": "ui",
+      "assetType": "react-component",
+      "isReactComponent": true,
+      "layer": "composite",
+      "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "未登记静态预览白名单",
+      "category": "unknown",
+      "categoryOrigin": "detected",
+      "description": "工作流：S 形链路 + 两端空心节点，起点节点使用强调色。",
+      "propsTypeName": "NavIconProps",
+      "props": [
+        {
+          "name": "size",
+          "type": "number | undefined",
+          "required": false,
+          "description": "图标边长（px）。宽高同值，保持 1:1 等比缩放。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number | undefined",
+          "required": false,
+          "description": "线宽。",
+          "values": null,
+          "control": "number",
+          "defaultValue": null
+        },
+        {
+          "name": "className",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "text",
+          "defaultValue": null
+        },
+        {
+          "name": "style",
+          "type": "CSSProperties | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        },
+        {
+          "name": "aria-hidden",
+          "type": "boolean | \"true\" | \"false\" | undefined",
+          "required": false,
+          "description": "",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
+      "propsExtends": null,
+      "parseStatus": "complete",
+      "hasJSDoc": true,
+      "aliases": [
+        "WorkflowRouteIcon"
+      ],
+      "exportNames": [
+        "WorkflowRouteIcon"
+      ],
+      "usageLocations": [],
+      "usageCount": 0,
+      "dependencyModules": [],
+      "declarationHash": "d80d8a33d2e1f3cbc0cc46beed96f28a35d3ee3c57bc6ff0da80ba6cae0263f3",
+      "lineStart": 185,
+      "lineEnd": 185,
       "unresolvedReason": null
     },
     {
@@ -49975,10 +52280,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "数值输入：原生 number 输入（去系统外观）+ 自绘步进按钮。",
       "propsTypeName": "NumberInputProps",
       "props": [
@@ -50219,9 +52527,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "预览宿主的 Portal 目标。生产页面为 null，弹层仍挂到 body/对话框遮罩；",
       "propsTypeName": "P",
@@ -50238,7 +52549,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../../lib/overlayStack",
         "react"
       ],
       "declarationHash": "2e3ef09d02c64d76fb630eb74bcb24b3bb572fe78891446de700e273f4fcf713",
@@ -50259,10 +52569,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "页面内容区标题区（2026-11-29，UI 治理 §7.1 / §5.4）。",
       "propsTypeName": "PageHeaderProps",
       "props": [
@@ -50364,13 +52677,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 387
+          "line": 536
         }
       ],
       "usageCount": 3,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "353de41da08ffd26e1c51b63beebd3aebf91d466263bc93e92a9791a21939bfd",
       "lineStart": 30,
       "lineEnd": 30,
@@ -50389,10 +52700,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "行动入口统一图标「Pointer Click（指针点击）」。",
       "propsTypeName": "PointerClickIconProps",
       "props": [
@@ -50455,9 +52769,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [],
       "usageCount": 0,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "00676aaff2705328f31b8a17e263e214413a4b803f8acbef5bc4a35acc1b6b99",
       "lineStart": 26,
       "lineEnd": 26,
@@ -50476,9 +52788,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "指针右键菜单基元：以鼠标坐标（而不是元素）为锚点的弹层。",
       "propsTypeName": "PointerMenuProps",
@@ -50610,7 +52925,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 624
+          "line": 620
         },
         {
           "path": "src/components/shelf/ShelfContextMenu.tsx",
@@ -50642,10 +52957,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "锚定式弹层：定位、翻转、边界收敛、外部点击关闭、Escape 交给全局弹层栈。",
       "propsTypeName": "PopoverProps",
       "props": [
@@ -50949,16 +53267,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [
         {
-          "path": "src/components/ui/DropdownMenu.tsx",
-          "line": 223
-        },
-        {
           "path": "src/components/ui/Select.tsx",
           "line": 206
         },
         {
           "path": "src/components/ui/Combobox.tsx",
           "line": 232
+        },
+        {
+          "path": "src/components/ui/DropdownMenu.tsx",
+          "line": 223
         },
         {
           "path": "src/components/ui/DateTimePicker.tsx",
@@ -50982,7 +53300,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2929
+          "line": 2954
         },
         {
           "path": "src/components/shelf/ShelfFilters.tsx",
@@ -51003,7 +53321,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 13,
       "dependencyModules": [
-        "../../lib/overlayStack",
         "./overlay",
         "./positioning",
         "@floating-ui/react",
@@ -51028,10 +53345,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "搜索输入（公共组件）：搜索图标 + 内嵌输入 + 清空按钮。",
       "propsTypeName": "SearchFieldProps",
       "props": [
@@ -51131,8 +53451,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "required": false,
           "description": "",
           "values": [
-            "compact",
-            "default"
+            "default",
+            "compact"
           ],
           "control": "select",
           "defaultValue": "\"default\""
@@ -51218,7 +53538,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/life/LifePanel.tsx",
-          "line": 807
+          "line": 808
         },
         {
           "path": "src/components/agents/AgentPanel.tsx",
@@ -51229,8 +53549,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1286
         },
         {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 333
+        },
+        {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1040
+          "line": 1076
         },
         {
           "path": "src/components/clipboard/ClipboardWorkspace.Toolbar.tsx",
@@ -51242,14 +53566,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 464
-        },
-        {
-          "path": "src/components/shelf/ShelfToolbar.tsx",
-          "line": 251
+          "line": 562
         }
       ],
-      "usageCount": 39,
+      "usageCount": 40,
       "dependencyModules": [
         "../../hooks/useImeComposition",
         "lucide-react",
@@ -51273,10 +53593,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "模块 / 页面级导航（<nav> + aria-current=\"page\"）。",
       "propsTypeName": "SectionNavigationProps<T>",
       "props": [
@@ -51385,24 +53708,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkspaceNavigation.tsx",
-          "line": 247
+          "line": 369
         },
         {
           "path": "src/workbench/WorkspaceNavigation.tsx",
-          "line": 268
+          "line": 390
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 841
+          "line": 889
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 895
+          "line": 943
         }
       ],
       "usageCount": 4,
       "dependencyModules": [
-        "./section-navigation.css",
         "./sectionNavKeyboard",
         "react"
       ],
@@ -51424,10 +53746,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "页面内内容面板切换（WAI-ARIA Tabs，自动激活）。",
       "propsTypeName": "SectionTabsProps<T>",
       "props": [
@@ -51515,10 +53840,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 461
         },
         {
-          "path": "src/components/roadmap/ProjectHubPanel.tsx",
-          "line": 371
-        },
-        {
           "path": "src/components/roadmap/PlanningCenterPanel.tsx",
           "line": 46
         },
@@ -51528,17 +53849,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 85
+          "line": 80
         },
         {
           "path": "src/components/component-library/ComponentLibraryPanel.tsx",
-          "line": 431
+          "line": 580
         }
       ],
-      "usageCount": 6,
+      "usageCount": 5,
       "dependencyModules": [
         "../../lib/revealInScroller",
-        "./section-navigation.css",
         "./sectionNavKeyboard",
         "./useTabStrip",
         "react"
@@ -51561,10 +53881,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "单选下拉（Select-Only Combobox 模式）。",
       "propsTypeName": "SelectProps<T>",
       "props": [
@@ -51809,12 +54132,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 781
         }
       ],
-      "usageCount": 302,
+      "usageCount": 303,
       "dependencyModules": [
         "../../i18n",
         "./Popover",
         "./overlay",
-        "@floating-ui/react",
         "lucide-react",
         "react"
       ],
@@ -51836,10 +54158,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "全局「快捷 + 更多菜单」分裂按钮：左侧执行主操作，右侧独立展开菜单。",
       "propsTypeName": "SplitButtonProps",
       "props": [
@@ -52052,19 +54377,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/files/FilesWorkspacePanel.tsx",
-          "line": 2733
+          "line": 2758
         },
         {
           "path": "src/components/shelf/ShelfToolbar.tsx",
-          "line": 221
+          "line": 231
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
         "./DropdownMenu",
-        "./positioning",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "d40be3e58dfa4edaa1b5c074c31913136a4e8a68a51fd41ce43b9b755dc48e76",
       "lineStart": 44,
@@ -52084,10 +54407,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "状态徽标（公共组件）：只负责「语义色 + 尺寸 + 图标」的视觉呈现。",
       "propsTypeName": "StatusBadgeProps",
       "props": [
@@ -52193,7 +54519,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 682
+          "line": 783
         },
         {
           "path": "src/components/roadmap/FeatureRoadmapPanel.tsx",
@@ -52248,10 +54574,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 1095
         }
       ],
-      "usageCount": 71,
-      "dependencyModules": [
-        "react"
-      ],
+      "usageCount": 73,
+      "dependencyModules": [],
       "declarationHash": "282aee4cd3d6334acc749937d6b866d66606181720c5623d422a952a7cbe5666",
       "lineStart": 24,
       "lineEnd": 24,
@@ -52270,10 +54594,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "选择与开关控件。",
       "propsTypeName": "CheckboxProps",
       "props": [
@@ -52361,7 +54688,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/files/BatchRenameDialog.tsx",
-          "line": 318
+          "line": 316
         },
         {
           "path": "src/components/files/FolderCompareDialog.tsx",
@@ -52389,7 +54716,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/shelf/ShelfFileOpPanel.tsx",
-          "line": 461
+          "line": 456
         },
         {
           "path": "src/components/roadmap/PlanningFeatureCard.tsx",
@@ -52422,8 +54749,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 17,
       "dependencyModules": [
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "b6fe6e104bbbb5d40a29eb77ff70914ad52dd72f3e306e09a2655549225cc923",
       "lineStart": 19,
@@ -52443,10 +54769,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "primitive",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "public-ui",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
       "category": "basic",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "选择与开关控件。",
       "propsTypeName": "SwitchProps",
       "props": [
@@ -52606,10 +54935,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 72,
-      "dependencyModules": [
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "b6fe6e104bbbb5d40a29eb77ff70914ad52dd72f3e306e09a2655549225cc923",
       "lineStart": 56,
       "lineEnd": 56,
@@ -52628,9 +54954,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "interactive",
       "previewReason": null,
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "控件提示（Tooltip）：悬停或键盘聚焦时出现，离开即消失。",
       "propsTypeName": "TooltipProps",
@@ -52712,7 +55041,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "./Popover",
-        "@floating-ui/react",
         "react"
       ],
       "declarationHash": "b1fc29d50940011e6793ce7a5808eb6c60216be2efd7b6007b964d2285862baf",
@@ -52733,9 +55061,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "全局控件提示层：**一个**实例承载全应用的控件提示。",
       "propsTypeName": null,
@@ -52754,11 +55085,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 491
+          "line": 519
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3367
+          "line": 3390
         },
         {
           "path": "src/capture/main.tsx",
@@ -52776,8 +55107,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 5,
       "dependencyModules": [
         "./Popover",
-        "./positioning",
-        "@floating-ui/react",
         "react"
       ],
       "declarationHash": "3de785392274caa273751b26ca709145441187973731426128083978cd9c7c3d",
@@ -52798,10 +55127,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
       "category": "composite",
-      "categoryOrigin": "detected",
+      "categoryOrigin": "configured",
       "description": "业务页面面板外壳（2026-11-29，UI 治理 §5.4）。",
       "propsTypeName": "WorkspacePanelProps",
       "props": [
@@ -52927,19 +55259,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 723
+          "line": 586
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 998
+          "line": 861
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1772
+          "line": 1720
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1857
+          "line": 1805
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -53008,8 +55340,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 23,
       "dependencyModules": [
-        "./WorkspaceState",
-        "react"
+        "./WorkspaceState"
       ],
       "declarationHash": "e48d5b22bf1c0755074ad4eda1ad9d7b9b0c5c8da2cc0b5b46c81a5b3caba877",
       "lineStart": 44,
@@ -53029,9 +55360,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "composite",
       "visibility": "public",
+      "catalogScope": "reusable",
+      "reuseGroup": "composite",
+      "catalogOrigin": "detected",
       "previewCapability": "display",
       "previewReason": null,
-      "category": "composite",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作空间状态渲染统一入口（2026-11-28，UI 治理 02 §3）。",
       "propsTypeName": "WorkspaceStateProps",
@@ -53162,11 +55496,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 348
+          "line": 211
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 755
+          "line": 618
+        },
+        {
+          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+          "line": 641
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
@@ -53174,54 +55512,47 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 915
+          "line": 1653
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1714
+          "line": 1662
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1720
+          "line": 1668
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 518
+          "line": 438
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 526
+          "line": 446
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 543
+          "line": 463
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 604
+          "line": 524
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 612
+          "line": 532
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 655
+          "line": 575
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 906
-        },
-        {
-          "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
-          "line": 276
+          "line": 826
         }
       ],
-      "usageCount": 108,
-      "dependencyModules": [
-        "./workspace-state.css",
-        "react"
-      ],
+      "usageCount": 109,
+      "dependencyModules": [],
       "declarationHash": "9e64ceb600046a4d6da63632ccddcfb7e2a102b242e5440bd89fa5b6253e12db",
       "lineStart": 63,
       "lineEnd": 63,
@@ -53240,9 +55571,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ onNotice: (message: string) => void; onError: (message: string) => void; onImported: () => void; }",
@@ -53294,10 +55628,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
-        "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -53319,9 +55649,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ title: string; rows: VaultCategory[]; active?: string; onSelect: (id: string) => void; }",
@@ -53383,16 +55716,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../lib/errors",
-        "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
-        "../ui",
-        "./vault-ui.css",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "76dbeebab91052b201e3942682f5e04ae8d5655b830ac9f405116db0419c36b1",
       "lineStart": 952,
       "lineEnd": 952,
@@ -53411,9 +55735,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; onClose: () => void; onDeleted: () => void; onError: (message: string) => void; }",
@@ -53474,10 +55801,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -53499,9 +55823,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ onNotice: (message: string) => void }",
@@ -53535,10 +55862,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -53560,9 +55884,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; onClose: () => void; onDone: () => void; onError: (message: string) => void; }",
@@ -53623,11 +55950,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "76dbeebab91052b201e3942682f5e04ae8d5655b830ac9f405116db0419c36b1",
@@ -53648,9 +55971,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; initial: VaultRecordDetail | null; categories: VaultCategory[]; tags: VaultCategory[]; disabled: boolean; onClose: () => void; onSaved: () => void; }",
@@ -53737,11 +56063,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../lib/errors",
-        "../../lib/vault",
-        "../../lib/windowHost",
         "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -53763,9 +56086,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; onClose: () => void; onDone: () => void; }",
@@ -53817,10 +56143,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -53842,9 +56165,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; onClose: () => void; onDone: () => void; onError: (message: string) => void; }",
@@ -53905,11 +56231,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "76dbeebab91052b201e3942682f5e04ae8d5655b830ac9f405116db0419c36b1",
@@ -53930,9 +56252,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ draft: VaultLockSettings; setDraft: (next: VaultLockSettings) => void; categories: VaultCategory[]; tags: VaultCategory[]; onNotice: (message: string) => void; onError: (message: string) => void; onDeleted: () => void; onSave: () => Promise<void>; }",
@@ -54029,10 +56354,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
-        "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -54054,9 +56376,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ recoveryMode: boolean }",
@@ -54093,7 +56418,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../lib/windowHost",
         "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -54115,9 +56439,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ startupError?: string }",
@@ -54151,10 +56478,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
         "../../store/useVaultStore",
-        "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -54176,9 +56500,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ startupError?: string }",
@@ -54212,10 +56539,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../lib/errors",
         "../../lib/vault",
-        "../../lib/windowHost",
         "../../store/useVaultStore",
-        "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -54237,9 +56561,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": null,
@@ -54258,12 +56585,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../../lib/errors",
-        "../../lib/vault",
-        "../../lib/windowHost",
         "../../store/useVaultStore",
-        "../ui",
-        "./vault-ui.css",
         "lucide-react",
         "react"
       ],
@@ -54285,9 +56607,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "安全保险箱完整面板（P1）。",
       "propsTypeName": "{ open: boolean; onClose: () => void; onDeleted: () => void; }",
@@ -54338,12 +56663,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../lib/errors",
-        "../../lib/vault",
-        "../../lib/windowHost",
         "../../store/useVaultStore",
         "../ui",
-        "./vault-ui.css",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "76dbeebab91052b201e3942682f5e04ae8d5655b830ac9f405116db0419c36b1",
@@ -54364,9 +56685,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 状态微件：复用 useAgentsStore 的快照与事件刷新，无独立扫描/轮询。",
       "propsTypeName": "AgentStatusWidgetProps",
@@ -54440,9 +56764,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "依赖 A（专注计时）/ C（效率统计）的微件。",
       "propsTypeName": "{ source?: EfficiencySource }",
@@ -54479,10 +56806,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/format",
-        "../../lib/sharedClock",
-        "../../lib/widgets/selectors",
-        "../../lib/widgets/sources",
         "./useWidgetSource",
         "lucide-react"
       ],
@@ -54504,9 +56827,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "依赖 A（专注计时）/ C（效率统计）的微件。",
       "propsTypeName": "{ endsAt: string }",
@@ -54541,10 +56867,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/format",
         "../../lib/sharedClock",
-        "../../lib/widgets/selectors",
-        "../../lib/widgets/sources",
-        "./useWidgetSource",
-        "lucide-react"
+        "../../lib/widgets/selectors"
       ],
       "declarationHash": "1cbe5df3b4a54c40cbc2665da9ad66bbbe11e75f9461dbd326dff33e9aabb06d",
       "lineStart": 25,
@@ -54564,9 +56887,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "依赖 A（专注计时）/ C（效率统计）的微件。",
       "propsTypeName": "{ source?: FocusSource }",
@@ -54603,10 +56929,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/format",
-        "../../lib/sharedClock",
-        "../../lib/widgets/selectors",
-        "../../lib/widgets/sources",
         "./useWidgetSource",
         "lucide-react"
       ],
@@ -54628,9 +56950,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "依赖 A（专注计时）/ C（效率统计）的微件。",
       "propsTypeName": "{ title: string; hint: string }",
@@ -54675,12 +57000,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../lib/format",
-        "../../lib/sharedClock",
-        "../../lib/widgets/selectors",
-        "../../lib/widgets/sources",
-        "./useWidgetSource",
         "lucide-react"
       ],
       "declarationHash": "1cbe5df3b4a54c40cbc2665da9ad66bbbe11e75f9461dbd326dff33e9aabb06d",
@@ -54701,9 +57020,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "下一条提醒微件：复用任务提醒调度读接口与 reminder 事件，不新建后台提醒系统。",
       "propsTypeName": "{ remindAt: string }",
@@ -54736,14 +57058,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/format",
         "../../lib/sharedClock",
-        "../../lib/subscriptions",
-        "../../lib/widgets/selectors",
-        "../capsule/actions",
-        "lucide-react",
-        "react"
+        "../../lib/widgets/selectors"
       ],
       "declarationHash": "6dfb19f918f6671e53497f98e10628d4f2a33287da3e72ba6369e71693f743a5",
       "lineStart": 20,
@@ -54763,9 +57080,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "下一条提醒微件：复用任务提醒调度读接口与 reminder 事件，不新建后台提醒系统。",
       "propsTypeName": null,
@@ -54789,14 +57109,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../hooks/useLocale",
         "../../lib/bridge",
-        "../../lib/format",
-        "../../lib/sharedClock",
         "../../lib/subscriptions",
-        "../../lib/widgets/selectors",
         "../capsule/actions",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "6dfb19f918f6671e53497f98e10628d4f2a33287da3e72ba6369e71693f743a5",
@@ -54817,9 +57132,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "纯展示体：主窗口面板与独立桌面窗口共用，数据与刷新由调用方提供。",
       "propsTypeName": "ReminderBodyProps",
@@ -54883,14 +57201,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/format",
-        "../../lib/sharedClock",
-        "../../lib/subscriptions",
-        "../../lib/widgets/selectors",
-        "../capsule/actions",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "6dfb19f918f6671e53497f98e10628d4f2a33287da3e72ba6369e71693f743a5",
       "lineStart": 53,
@@ -54910,9 +57222,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "快捷操作微件：只做「跳到现有功能」的入口，不复制任何业务写入逻辑。",
       "propsTypeName": "QuickActionsWidgetProps",
@@ -54950,10 +57265,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../hooks/useLocale",
-        "../../store/useUiStore",
-        "../capsule/actions",
-        "lucide-react"
+        "../../hooks/useLocale"
       ],
       "declarationHash": "193d1a63fa06a55f5c8ccce60d209462f7d106a1d1c64d626eb7cc06bf2487b8",
       "lineStart": 33,
@@ -54973,9 +57285,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "今日任务微件：只读展示，数据与任务页共用 useTasksStore.tasks / stats。",
       "propsTypeName": "TodayTasksWidgetProps",
@@ -55032,9 +57347,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../lib/bridge",
         "../../lib/format",
-        "../../lib/widgets/model",
         "../../lib/widgets/selectors",
         "../../store/useTasksStore",
         "../../store/useUiStore",
@@ -55059,9 +57372,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ item: WidgetItem; sources: WidgetSources }",
@@ -55104,8 +57420,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/widgets/model",
-        "../../lib/widgets/sources",
         "./AgentStatusWidget",
         "./DependencyWidgets",
         "./NextReminderWidget",
@@ -55130,9 +57444,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "微件卡片外壳：工作台主管理入口。",
       "propsTypeName": "WidgetCardProps",
@@ -55347,10 +57664,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/widgets/model",
-        "../../lib/widgets/sources",
-        "../../store/useWidgetsStore",
         "../ui",
         "./WidgetBody",
         "lucide-react",
@@ -55374,9 +57688,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "微件库：只负责「添加」，不承担已启用微件的管理。",
       "propsTypeName": "WidgetLibraryProps",
@@ -55439,7 +57756,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/widgets/model",
-        "../../lib/widgets/sources",
         "lucide-react"
       ],
       "declarationHash": "fb80fe5ccc1a3a0b6c7738ace421ccd50b77882c82151f013f74881641030069",
@@ -55460,9 +57776,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏微件配置：与卡片内联配置互斥（有宿主时卡片只负责选中，右栏负责表单）。",
       "propsTypeName": "{ item: WidgetItem; index: number; total: number; onClose: () => void; onSize: (id: string, size: WidgetSize) => void; onConfig: (id: string, patch: WidgetConfig) => void; onMoveBy: (id: string, delta: -1 | 1) => void; onDesktop: (id: string, patch: { visible?: boolean; topmost?: boolean }) => void; onResetPosition: (id: string) => void; onDisable: (id: string) => void; }",
@@ -55577,26 +57896,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/widgets/model",
-        "../../lib/widgets/sources",
-        "../../store/useUiStore",
-        "../../store/useWidgetsStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/WorkspaceSplit",
         "../../workbench/pageDetail",
         "../ui",
-        "./WidgetCard",
-        "./WidgetLibrary",
-        "./widgets-card.css",
-        "./widgets-config.css",
-        "./widgets-content.css",
-        "./widgets-elements.css",
-        "./widgets-library.css",
-        "./widgets-shell.css",
-        "@tauri-apps/api/core",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
-      "declarationHash": "7e70eab2b0f4613888fb36c00364646bdb0109fee571e3fb1a666aecf86b9b86",
+      "declarationHash": "a858e46fffa1a3694f9baa176bdf4876858ab9e34cc362305c103d28ffdb5641",
       "lineStart": 556,
       "lineEnd": 556,
       "unresolvedReason": null
@@ -55614,9 +57918,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "微件面板（管理中心）。",
       "propsTypeName": "WidgetsPanelProps",
@@ -55647,7 +57954,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../hooks/useLocale",
         "../../lib/widgets/model",
-        "../../lib/widgets/sources",
         "../../store/useUiStore",
         "../../store/useWidgetsStore",
         "../../workbench/WorkbenchPageHeader",
@@ -55656,17 +57962,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../ui",
         "./WidgetCard",
         "./WidgetLibrary",
-        "./widgets-card.css",
-        "./widgets-config.css",
-        "./widgets-content.css",
-        "./widgets-elements.css",
-        "./widgets-library.css",
-        "./widgets-shell.css",
         "@tauri-apps/api/core",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "7e70eab2b0f4613888fb36c00364646bdb0109fee571e3fb1a666aecf86b9b86",
+      "declarationHash": "a858e46fffa1a3694f9baa176bdf4876858ab9e34cc362305c103d28ffdb5641",
       "lineStart": 56,
       "lineEnd": 56,
       "unresolvedReason": null
@@ -55684,9 +57984,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": null,
@@ -55705,11 +58008,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/App.tsx",
-          "line": 488
+          "line": 516
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3356
+          "line": 3379
         }
       ],
       "usageCount": 2,
@@ -55734,9 +58037,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。",
       "propsTypeName": null,
@@ -55759,25 +58065,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
         "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../lib/subscriptions",
-        "../../store/useActionsStore",
         "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
         "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 794,
@@ -55797,9 +58090,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。",
       "propsTypeName": "{ currentId: string | null }",
@@ -55832,25 +58128,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
         "../../lib/bridge",
         "../../lib/errors",
         "../../lib/format",
         "../../lib/navigation",
-        "../../lib/subscriptions",
         "../../store/useActionsStore",
         "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
         "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
-        "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 908,
@@ -55870,9 +58156,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "空态：从最近待办里一键设为当前（显式选择，不自动推断）。",
       "propsTypeName": "{ onPick: (id: string) => void }",
@@ -55905,25 +58194,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
         "../../lib/bridge",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../lib/subscriptions",
-        "../../store/useActionsStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
         "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
-        "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 734,
@@ -55943,9 +58219,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。",
       "propsTypeName": "{ currentId: string | null; onClear: () => void; onPick: (id: string) => void; restores: Record<string, RestoreState>; onRestore: (snap: SnapshotSummary) => Promise<void>; refreshTick: number; restoringAny: boolean; /** 把 task_context 已读取的现场快照上报给满宽「工作现场」，避免重复 IPC。 */ onSnapshots: (snaps: SnapshotSummary[]) => void; }",
@@ -56041,25 +58320,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
         "../../lib/bridge",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
         "../../lib/subscriptions",
-        "../../store/useActionsStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
         "../../store/useTasksStore",
         "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
         "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
         "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 358,
@@ -56079,9 +58349,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。",
       "propsTypeName": null,
@@ -56101,25 +58374,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
         "../../lib/bridge",
         "../../lib/errors",
-        "../../lib/format",
-        "../../lib/navigation",
         "../../lib/subscriptions",
-        "../../store/useActionsStore",
-        "../../store/useAgentsStore",
         "../../store/useSettingsStore",
-        "../../store/useTasksStore",
         "../../store/useUiStore",
         "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
         "../devwork/DevAcceptanceSection",
         "../devwork/DevHandoffSection",
         "../devwork/DevProjectContext",
-        "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 129,
@@ -56139,9 +58404,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作台（2026-11）：以「当前开发任务」为核心的任务优先布局。",
       "propsTypeName": "{ excludeId: string | null; restores: Record<string, RestoreState>; onRestore: (snap: SnapshotSummary) => Promise<void>; refreshTick: number; }",
@@ -56201,25 +58469,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
         "../../lib/bridge",
         "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../lib/subscriptions",
-        "../../store/useActionsStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
         "../../store/useTasksStore",
         "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
-        "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react",
+        "react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 1167,
@@ -56239,9 +58495,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "当前任务已保存的窗口组合。数据由区域 A 的 `task_context` 一次读取后上报，",
       "propsTypeName": "{ currentId: string | null; snaps: SnapshotSummary[]; restores: Record<string, RestoreState>; onRestore: (snap: SnapshotSummary) => Promise<void>; restoringAny: boolean; }",
@@ -56310,25 +58569,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../hooks/useLocale",
-        "../../i18n",
-        "../../lib/agentTree",
-        "../../lib/bridge",
-        "../../lib/errors",
         "../../lib/format",
-        "../../lib/navigation",
-        "../../lib/subscriptions",
-        "../../store/useActionsStore",
-        "../../store/useAgentsStore",
-        "../../store/useSettingsStore",
-        "../../store/useTasksStore",
-        "../../store/useUiStore",
-        "../../workbench/WorkbenchPageHeader",
-        "../../workbench/pageDetail",
-        "../devwork/DevAcceptanceSection",
-        "../devwork/DevHandoffSection",
-        "../devwork/DevProjectContext",
-        "../ui/AgentIcon",
-        "./devWorkbenchPanel.css"
+        "lucide-react"
       ],
       "declarationHash": "e14195794e832859408696a52f4a035459a8a89210ac65b8f6734eb262741089",
       "lineStart": 1082,
@@ -56348,9 +58590,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Phase D：主窗口旧完整面板的兼容入口。",
       "propsTypeName": "Props",
@@ -56412,7 +58657,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../hooks/useLocale",
         "../../lib/errors",
         "../../lib/navigationRegistry",
-        "../../lib/workbenchLayout",
         "../../lib/workbenchNav",
         "../ui",
         "lucide-react",
@@ -56436,9 +58680,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ onBack: () => void }",
@@ -56467,7 +58714,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/workflows/WorkflowsPanel.tsx",
-          "line": 339
+          "line": 338
         }
       ],
       "usageCount": 1,
@@ -56480,7 +58727,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useScenarioStore",
         "../help/ContextHelpButton",
         "../ui",
-        "./scenario-workspace.css",
         "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
@@ -56503,9 +58749,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "步骤参数表单（展开态）。",
       "propsTypeName": "{ step: EditorStep; targetOptions: (types: NavTarget[\"target_type\"][]) => { value: string; label: string }[]; snapshotOptions: { value: string; label: string }[]; scenarioOptions: { value: string; label: string }[]; targetsLoading: boolean; snapshotsLoading: boolean; scenariosLoading: boolean; onChange: (params: WorkflowStepParams) => void; }",
@@ -56600,15 +58849,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../lib/navigation",
-        "../../lib/tabGuard",
-        "../../store/useWorkflowsStore",
-        "../help/ContextHelpButton",
-        "../ui",
-        "./templates",
-        "lucide-react",
-        "react"
+        "../ui"
       ],
       "declarationHash": "baf908c6442ff675b169aa3c5c74a853d2e93a8b7f8e11c9f703cca5a29c2d03",
       "lineStart": 603,
@@ -56628,9 +58869,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作流编辑器（页面内编辑态）：名称 / 描述 + 步骤编排（增删改、上下移、单步启停、失败策略）。",
       "propsTypeName": "WorkflowEditorViewProps",
@@ -56686,7 +58930,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/workflows/WorkflowsPanel.tsx",
-          "line": 321
+          "line": 320
         }
       ],
       "usageCount": 1,
@@ -56697,7 +58941,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../store/useWorkflowsStore",
         "../help/ContextHelpButton",
         "../ui",
-        "./templates",
         "lucide-react",
         "react"
       ],
@@ -56719,9 +58962,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作流运行历史（主内容区页内二级视图，不再使用 Dialog）。",
       "propsTypeName": "{ workflow: Workflow; onBack: () => void; }",
@@ -56759,7 +59005,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/workflows/WorkflowsPanel.tsx",
-          "line": 337
+          "line": 336
         }
       ],
       "usageCount": 1,
@@ -56789,9 +59035,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "enter_scene 步骤的逐项回执清单；无 items（旧记录/未执行）返回 null 退回 detail 文案。",
       "propsTypeName": "{ step: WorkflowRunStep }",
@@ -56827,12 +59076,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../lib/bridge",
-        "../../store/useWorkflowsStore",
-        "./display",
-        "./receipt",
-        "lucide-react",
-        "react"
+        "./receipt"
       ],
       "declarationHash": "38fc031af5dab4c062eac981c0171eebd84c435c71e2d975e751b259d934e84b",
       "lineStart": 32,
@@ -56852,9 +59096,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作流运行详情（主内容区页内视图，不再使用 Dialog）。",
       "propsTypeName": "{ workflow: WorkflowDetail; /** 已跟踪的运行 ID；null = 尚未启动 */ runId: string | null; onStarted: (runId: string) => void; onBack: () => void; }",
@@ -56910,15 +59157,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/components/workflows/WorkflowsPanel.tsx",
-          "line": 328
+          "line": 327
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../lib/bridge",
         "../../store/useWorkflowsStore",
         "./display",
-        "./receipt",
         "lucide-react",
         "react"
       ],
@@ -56940,9 +59185,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "一键工作流面板：工作流卡片列表 + 新建/模板入口 + 页内编辑/运行/历史。",
       "propsTypeName": null,
@@ -56974,13 +59222,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./WorkflowRunView",
         "./display",
         "./templates",
-        "./workflows-page.css",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "801cffe45ef80bf5cc1795eeab8fa55f0d98cf1bb3cbd58c7202cedc93914ded",
-      "lineStart": 69,
-      "lineEnd": 69,
+      "declarationHash": "dbdc751e789741215ed7a1d036c9b9c2ecae82a5f0ef72fed3617a86516d9c06",
+      "lineStart": 68,
+      "lineEnd": 68,
       "unresolvedReason": null
     },
     {
@@ -56996,9 +59243,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": null,
@@ -57043,9 +59293,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "素材与产物版本模块（C4）：本地图片/视频路径导入、关联镜头/角色/场景、 候选/采用/拒收状态、修改意见、多版本共存；",
       "propsTypeName": "CreativeModuleProps",
@@ -57188,7 +59441,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/clipboard",
-        "../types",
         "./MediaPreview",
         "./ipc",
         "./shared",
@@ -57216,9 +59468,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "角色与场景参考模块（C3）：角色设定、场景设定、参考图路径引用；",
       "propsTypeName": "CreativeModuleProps",
@@ -57359,14 +59614,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../types",
         "./MediaPreview",
         "./ipc",
         "./shared",
         "./types",
         "./workspaceUI",
         "@tauri-apps/plugin-dialog",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "d05578c2bf9beb28284526e469b408db951bff13ab16683df6c649592eaa09a2",
@@ -57387,9 +59640,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "参考图字段：缩略图 + 路径 + 选择/预览/清除；缺失只提醒，不自动清空路径。",
       "propsTypeName": "ReferenceImageFieldProps",
@@ -57488,13 +59744,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../types",
         "./MediaPreview",
-        "./ipc",
-        "./shared",
-        "./types",
-        "./workspaceUI",
-        "@tauri-apps/plugin-dialog",
         "lucide-react",
         "react"
       ],
@@ -57516,9 +59766,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "漫剧工作空间概览：只做真实数据的生产控制台。",
       "propsTypeName": "CreativeModuleProps",
@@ -57659,7 +59912,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../types",
         "./ipc",
         "./shared",
         "./shotStats",
@@ -57686,9 +59938,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单区读取失败的内联提示；只替换失败区域，不让整个控制台变成错误页。",
       "propsTypeName": "{ label: string; onRetry: () => void; }",
@@ -57744,16 +59999,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 5,
-      "dependencyModules": [
-        "../types",
-        "./ipc",
-        "./shared",
-        "./shotStats",
-        "./types",
-        "./workspaceUI",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "c6f7892065a5ed5113794b2e78167ad1e003bf49fb818c47814fc77ba8c81f04",
       "lineStart": 117,
       "lineEnd": 117,
@@ -57772,9 +60018,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "剧集与剧本模块（C1 / C3）：剧集列表、编号、标题、简介、剧本正文、状态、进度、 出场角色关联与排序；",
       "propsTypeName": "CreativeModuleProps",
@@ -57916,7 +60165,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./MediaPreview",
         "./episodeCharacters",
         "./ipc",
@@ -57945,9 +60193,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情大图：只在真正打开详情/对比时挂载，避免「一次解码整页原图」。",
       "propsTypeName": "MediaPreviewProps",
@@ -58023,11 +60274,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 4,
       "dependencyModules": [
         "../../../components/files/preview/FileImagePreview",
-        "../../../components/files/preview/thumbnails",
         "../../../lib/filesWorkspace/pathUtils",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "b6e9c7a80b33e17b298707538656d481858914ab3521ebf0d0d6e40594db35c5",
       "lineStart": 74,
@@ -58047,9 +60295,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "列表/卡片缩略图：图片按需解码；视频、缺失文件、解码失败都回落占位图标。",
       "propsTypeName": "MediaThumbProps",
@@ -58136,10 +60387,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 7,
       "dependencyModules": [
-        "../../../components/files/preview/FileImagePreview",
         "../../../components/files/preview/thumbnails",
-        "../../../lib/filesWorkspace/pathUtils",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -58161,9 +60409,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "提示词与 Skill 模块（C3 / v96）：提示词模板、不可变版本、纯文本渲染预览、 Skill 内容快照与「声明版本 vs 实际内容版本」区分。",
       "propsTypeName": "CreativeModuleProps",
@@ -58306,7 +60557,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/clipboard",
-        "../types",
         "./ipc",
         "./shared",
         "./types",
@@ -58332,9 +60582,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "归档项目只读横幅：说明为什么写入口置灰。",
       "propsTypeName": null,
@@ -58371,9 +60624,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 5,
-      "dependencyModules": [
-        "../../../lib/errors"
-      ],
+      "dependencyModules": [],
       "declarationHash": "87ba54e9559f0fd8f0dd012d208354e4c89b4464b33bd6b605f474e3f84dfbcc",
       "lineStart": 13,
       "lineEnd": 13,
@@ -58392,9 +60643,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "表单字段外壳：标签 + 控件。",
       "propsTypeName": "{ label: string; htmlFor?: string; children: React.ReactNode; hint?: string; }",
@@ -58528,9 +60782,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 55,
-      "dependencyModules": [
-        "../../../lib/errors"
-      ],
+      "dependencyModules": [],
       "declarationHash": "87ba54e9559f0fd8f0dd012d208354e4c89b4464b33bd6b605f474e3f84dfbcc",
       "lineStart": 34,
       "lineEnd": 34,
@@ -58549,9 +60801,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "列表加载失败：可见错误 + 明确重试入口（不静默吞错）。",
       "propsTypeName": "{ message: string; onRetry: () => void }",
@@ -58607,9 +60862,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 5,
-      "dependencyModules": [
-        "../../../lib/errors"
-      ],
+      "dependencyModules": [],
       "declarationHash": "87ba54e9559f0fd8f0dd012d208354e4c89b4464b33bd6b605f474e3f84dfbcc",
       "lineStart": 22,
       "lineEnd": 22,
@@ -58628,9 +60881,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "分镜模块（C2）：每集多个镜头，字段含编号、描述、角色、场景、台词、景别、运镜、 预计时长、状态、备注；",
       "propsTypeName": "CreativeModuleProps",
@@ -58773,7 +61029,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/filesWorkspace/pathUtils",
-        "../types",
         "./MediaPreview",
         "./episodeCharacters",
         "./ipc",
@@ -58800,9 +61055,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一的次要空态：说明下一步做什么，不留大片无意义空白。",
       "propsTypeName": "{ title: string; hint?: string; action?: ReactNode; }",
@@ -58879,9 +61137,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 8,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 117,
       "lineEnd": 117,
@@ -58900,9 +61156,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "紧凑指标，只用于真实统计，不承载装饰性数字；传 onClick 时成为真实模块入口。",
       "propsTypeName": "{ label: string; value: ReactNode; suffix?: string; onClick?: () => void; }",
@@ -59012,9 +61271,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 14,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 136,
       "lineEnd": 136,
@@ -59033,9 +61290,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "一块有边界的生产面板；滚动只发生在 body 内。",
       "propsTypeName": "{ title?: ReactNode; meta?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; muted?: boolean; ariaLabel?: string; }",
@@ -59165,9 +61425,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 10,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 51,
       "lineEnd": 51,
@@ -59186,9 +61444,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作区主体网格。右侧检查器只在真正需要时出现。",
       "propsTypeName": "{ sidebar?: ReactNode; children: ReactNode; inspector?: ReactNode; className?: string; }",
@@ -59250,9 +61511,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 92,
       "lineEnd": 92,
@@ -59271,9 +61530,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "页面级工作区：标题区固定，主体区域独立占满剩余高度。",
       "propsTypeName": "{ children: ReactNode; className?: string; }",
@@ -59333,9 +61595,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 9,
       "lineEnd": 9,
@@ -59354,9 +61614,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作区标题：eyebrow 是对象类型，title 是当前对象，meta 是关键状态。",
       "propsTypeName": "{ eyebrow: string; title: string; meta?: ReactNode; actions?: ReactNode; description?: ReactNode; }",
@@ -59443,9 +61706,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "39f208cdf98daa037725fdffc5113f4e3339c3a3615f78b5a1c7b235f99cb7e4",
       "lineStart": 24,
       "lineEnd": 24,
@@ -59464,9 +61725,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "专业模块挂载点（2026-11-16，集成负责人独占）：壳层与五条线的唯一接触面。",
       "propsTypeName": "CreativeModuleHostProps",
@@ -59651,7 +61915,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1069
+          "line": 1117
         }
       ],
       "usageCount": 1,
@@ -59679,9 +61943,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "Agent 接续（2026-11-28 按效果图重构）。",
       "propsTypeName": "CreativeModuleProps",
@@ -59825,8 +62092,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../lib/errors",
-        "../types",
-        "./d1.css",
         "./ipc",
         "./types",
         "./ui",
@@ -59851,9 +62116,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "构建与验收（2026-11-28 按效果图重构）。",
       "propsTypeName": "CreativeModuleProps",
@@ -59998,8 +62266,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui/Select",
         "../../../lib/errors",
-        "../types",
-        "./d1.css",
         "./ipc",
         "./types",
         "./ui",
@@ -60024,9 +62290,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "仓库与风险（2026-11-28 按效果图重构）。",
       "propsTypeName": "CreativeModuleProps",
@@ -60170,10 +62439,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../lib/errors",
-        "../types",
-        "./d1.css",
         "./ipc",
-        "./types",
         "./ui",
         "lucide-react",
         "react"
@@ -60196,9 +62462,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发事项（2026-11-28 按效果图重构）：五泳道看板 + 右侧事项详情栏。",
       "propsTypeName": "DevPageProps",
@@ -60454,15 +62723,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1030
+          "line": 1078
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "../../../lib/bridge",
-        "./d1.css",
-        "./pageProps",
         "./ui",
         "lucide-react",
         "react"
@@ -60485,9 +62751,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作空间概览（2026-11-28 按效果图重构）。",
       "propsTypeName": "DevPageProps",
@@ -60743,15 +63012,13 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 928
+          "line": 976
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../lib/errors",
-        "./d1.css",
         "./ipc",
-        "./pageProps",
         "./types",
         "./ui",
         "lucide-react",
@@ -60775,9 +63042,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "卡片：标题 + 右侧动作 + 内容。",
       "propsTypeName": "{ title?: ReactNode; icon?: IconComponent; actions?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; ariaLabel?: string; headExtra?: ReactNode; pad?: \"tight\" | \"none\"; }",
@@ -60959,12 +63229,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 35,
-      "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 187,
       "lineEnd": 187,
@@ -60983,9 +63248,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "通用徽标 / 标签。",
       "propsTypeName": "{ children: ReactNode; tone?: D1Tone; icon?: IconComponent; size?: \"sm\"; plain?: boolean; title?: string; }",
@@ -61014,7 +63282,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
             "violet"
           ],
           "control": "select",
-          "defaultValue": "\"brand\""
+          "defaultValue": "\"neutral\""
         },
         {
           "name": "icon",
@@ -61145,12 +63413,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 51,
-      "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 231,
       "lineEnd": 231,
@@ -61169,9 +63432,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情面板：沉浸模式下投送到外壳右栏（与原型一致：右栏即事项详情），",
       "propsTypeName": "{ code: ReactNode; meta?: ReactNode; onClose?: () => void; label?: string; children: ReactNode; }",
@@ -61239,10 +63505,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
+        "../../pageDetail"
       ],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 289,
@@ -61262,9 +63525,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "开发工作空间（D1）共享展示原件（2026-11-28）。",
       "propsTypeName": "{ children: ReactNode; actions?: ReactNode }",
@@ -61380,12 +63646,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 32,
-      "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 275,
       "lineEnd": 275,
@@ -61404,9 +63665,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "带主色的轻量说明条（原型里的紫色提示条）。",
       "propsTypeName": "{ children: ReactNode; tone?: D1Tone; icon?: IconComponent; actions?: ReactNode; }",
@@ -61548,12 +63812,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 32,
-      "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 255,
       "lineEnd": 255,
@@ -61572,9 +63831,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "指标卡：图标方块 + 标签 + 数值。",
       "propsTypeName": "{ icon: IconComponent; label: string; value: ReactNode; tone?: D1Tone; note?: ReactNode; size?: \"sm\"; ariaLabel?: string; }",
@@ -61595,7 +63857,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "description": "",
           "values": null,
           "control": "text",
-          "defaultValue": "\"详情\""
+          "defaultValue": null
         },
         {
           "name": "value",
@@ -61731,12 +63993,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 17,
-      "dependencyModules": [
-        "../../../components/ui/AgentIcon",
-        "../../../lib/bridge",
-        "../../pageDetail",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "d2981e2b68935bc128d7a922344abcacc02331979fb67c04667d6e50b466778e",
       "lineStart": 155,
       "lineEnd": 155,
@@ -61755,9 +64012,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W5b：对象级验收决定、门禁、阻断、豁免与发布引用（对象详情内嵌区）。",
       "propsTypeName": "GameAcceptanceSectionProps",
@@ -61837,7 +64097,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "../../../lib/bridge",
         "../../../lib/errors",
         "./ipc",
         "./types",
@@ -61862,9 +64121,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "游戏线「资源」模块（G1，2026-11-16）：引擎识别 + 制作事项 + 游戏资源关联。",
       "propsTypeName": "CreativeModuleProps",
@@ -62009,9 +64271,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui/Select",
         "../../../i18n/format",
-        "../../../lib/bridge",
         "../../../lib/errors",
-        "../types",
         "./common",
         "./ipc",
         "./types",
@@ -62037,9 +64297,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "游戏线「构建与测试」模块（G1，2026-11-16）：构建记录 + 测试记录。",
       "propsTypeName": "CreativeModuleProps",
@@ -62184,9 +64447,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui/Select",
         "../../../i18n/format",
-        "../../../lib/bridge",
         "../../../lib/errors",
-        "../types",
         "./ipc",
         "./types",
         "lucide-react",
@@ -62210,9 +64471,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "游戏内容对象目录（M0，2026-11-26）：概览内嵌入口打开的受控对话框。",
       "propsTypeName": "GameContentDialogProps",
@@ -62274,14 +64538,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/bridge",
         "../../../lib/errors",
         "./GameAcceptanceSection",
         "./GameHandoffSection",
         "./GamePlaytestSection",
         "./GameQualitySection",
         "./common",
-        "./game-content.css",
         "./ipc",
         "./types",
         "lucide-react",
@@ -62305,9 +64567,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6 新建交接包表单；",
       "propsTypeName": "GameHandoffCreateFormProps",
@@ -62432,11 +64697,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "../../../lib/bridge",
-        "./handoffModel",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "c45cbbb8f74123bf93e923eb656f9362cade01361df77f210860c73d8d731961",
       "lineStart": 24,
@@ -62456,9 +64717,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6 成果回执表单；",
       "propsTypeName": "GameHandoffDeliveryFormProps",
@@ -62538,10 +64802,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "./handoffModel",
         "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "3cc3a0a68bd48dc9f85185ae34890657f2c088a84f31fb49bf3be5d2f3fe68e7",
       "lineStart": 21,
@@ -62561,9 +64823,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6 交接详情摘要：状态、时效警告、目标/边界、验收标准与授权引用。",
       "propsTypeName": "GameHandoffDetailSummaryProps",
@@ -62637,9 +64902,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6 成果回执只读列表；",
       "propsTypeName": "GameHandoffReportListProps",
@@ -62694,9 +64962,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6：对象级 Agent 交接、成果回执与独立核验（对象详情内嵌区）。",
       "propsTypeName": "GameHandoffSectionProps",
@@ -62784,7 +65055,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../lib/bridge",
         "../../../lib/errors",
         "./GameHandoffCreateForm",
         "./GameHandoffDeliveryForm",
@@ -62815,9 +65085,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W6 独立核验表单；",
       "propsTypeName": "GameHandoffVerifyFormProps",
@@ -62897,10 +65170,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "./handoffModel",
         "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "8d352fa7d9d411de240b6db2512fb8aa0d071164f52cfc199d3707028dea7e4d",
       "lineStart": 24,
@@ -62920,9 +65191,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W4b：试玩会话与观察（对象详情内嵌区）。",
       "propsTypeName": "GamePlaytestSectionProps",
@@ -63011,7 +65285,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "../../../lib/bridge",
         "../../../lib/errors",
         "./common",
         "./ipc",
@@ -63037,9 +65310,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "W5a：对象测试用例与只追加运行（对象详情内嵌区）。",
       "propsTypeName": "GameQualitySectionProps",
@@ -63128,7 +65404,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui/Select",
-        "../../../lib/bridge",
         "../../../lib/errors",
         "./common",
         "./ipc",
@@ -63154,9 +65429,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "通用线「materials」模块（U1 D3）：把文件、文件夹、链接、笔记关联到项目。",
       "propsTypeName": "CreativeModuleProps",
@@ -63301,8 +65579,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui/Select",
         "../../../lib/errors",
-        "../types",
-        "./general.css",
         "./ipc",
         "lucide-react",
         "react"
@@ -63325,9 +65601,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "通用线「milestones」模块（U1 D2 + D4）：阶段/里程碑管理与真实进度交付汇总。",
       "propsTypeName": "CreativeModuleProps",
@@ -63472,8 +65751,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui/Select",
         "../../../lib/errors",
-        "../types",
-        "./general.css",
         "./ipc",
         "./templates",
         "lucide-react",
@@ -63497,9 +65774,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "专业模块渲染边界（2026-11-29）。",
       "propsTypeName": null,
@@ -63544,9 +65824,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "规则/能力条目 · 只读详情视图（原型校准，2026-11-27；",
       "propsTypeName": "SettingDetailProps",
@@ -63715,7 +65998,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "./EntityDetailLayout",
         "./RefSection",
-        "./abilityDetail.css",
         "./chapterLabels",
         "./settingDetailProps",
         "./types",
@@ -63739,9 +66021,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "本章资料面板（2026-11-23）：以章节为中心管理人物、地点与其他世界观引用。",
       "propsTypeName": "ChapterContextPanelProps",
@@ -63819,7 +66104,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./chapterRefOps",
         "./ipc",
         "./shared",
@@ -63845,9 +66129,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "{ draft: CharacterArcDraft; setDraft: (draft: CharacterArcDraft) => void; archived: boolean; saving: boolean; errors: ArcFieldErrors; }",
@@ -63910,27 +66197,17 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1789
+          "line": 1737
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./shared"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 358,
-      "lineEnd": 358,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 221,
+      "lineEnd": 221,
       "unresolvedReason": null
     },
     {
@@ -63946,9 +66223,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "成长轨迹主体：成长阶段（起点 / 转折 / 终点）+ 关键事件时间线。",
       "propsTypeName": "{ arc: NovelCharacterArc; nodes: NovelCharacterArcNode[]; archived: boolean; onAddNode: () => void; onSelectNode: (node: NovelCharacterArcNode) => void; onDeleteNode: (node: NovelCharacterArcNode) => void; }",
@@ -64020,27 +66300,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1888
+          "line": 1836
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
         "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 865,
-      "lineEnd": 865,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 728,
+      "lineEnd": 728,
       "unresolvedReason": null
     },
     {
@@ -64056,9 +66328,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "{ characterId: string; onCharacterChange: (id: string) => void; characterNames: Record<string, string>; search: { keyword: string; onKeywordChange: (value: string) => void; state: CharacterCandidateState; onRetry: () => void; }; arcs: NovelCharacterArc[]; selectedId: string | null; onSelect: (arc: NovelCharacterArc) => void; onCreate: () => void; onDelete: (arc: NovelCharacterArc) => void; archived: boolean; busy: boolean; }",
@@ -64175,27 +66450,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1747
+          "line": 1695
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
         "./arcsThreads",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 684,
-      "lineEnd": 684,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 547,
+      "lineEnd": 547,
       "unresolvedReason": null
     },
     {
@@ -64211,9 +66478,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "整页级空态：无人物弧光 / 未选人物 / 选中人物无弧光。",
       "propsTypeName": "{ title: string; hint: ReactNode; action?: ReactNode; secondaryAction?: ReactNode; }",
@@ -64267,31 +66537,20 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1819
+          "line": 1767
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1842
+          "line": 1790
         }
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "../../../components/ui"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 986,
-      "lineEnd": 986,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 849,
+      "lineEnd": 849,
       "unresolvedReason": null
     },
     {
@@ -64307,9 +66566,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "辅助数据失败的行内说明：语义为 stale-error（保留已加载数据）。",
       "propsTypeName": "{ label: string; message: string; onRetry: () => void; stale: boolean; }",
@@ -64363,27 +66625,16 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1175
+          "line": 1071
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "../../../components/ui"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 336,
-      "lineEnd": 336,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 199,
+      "lineEnd": 199,
       "unresolvedReason": null
     },
     {
@@ -64399,9 +66650,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "CreativeModuleProps",
@@ -64543,21 +66797,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
+        "../../../hooks/useProjectOperationRefresh",
         "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
         "./arcsThreads",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
+        "./useArcData",
+        "./useArcWriteSession",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 1448,
-      "lineEnd": 1448,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 1351,
+      "lineEnd": 1351,
       "unresolvedReason": null
     },
     {
@@ -64573,9 +66825,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "{ selectedArc: NovelCharacterArc; nodes: NovelCharacterArcNode[]; nodeTarget: \"new\" | string | null; setNodeTarget: (value: \"new\" | string | null) => void; draft: CharacterArcNodeDraft; setDraft: (draft: CharacterArcNodeDraft) => void; data: ArcDataState; archived: boolean; saving: boolean; onSave: () => void; onDelete: (node: NovelCharacterArcNode) => void; }",
@@ -64692,27 +66947,19 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1897
+          "line": 1845
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
         "./arcsThreads",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 468,
-      "lineEnd": 468,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 331,
+      "lineEnd": 331,
       "unresolvedReason": null
     },
     {
@@ -64728,9 +66975,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "{ projectId: string; data: ArcDataState; archived: boolean; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -64784,27 +67034,23 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1915
+          "line": 1863
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
         "./arcsThreads",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
+        "./useArcWriteSession",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 1008,
-      "lineEnd": 1008,
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 871,
+      "lineEnd": 871,
       "unresolvedReason": null
     },
     {
@@ -64820,9 +67066,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「人物弧光 / 关系阶段」模块。",
       "propsTypeName": "{ onClick: () => void; disabled?: boolean }",
@@ -64858,39 +67107,30 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 353
+          "line": 216
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 575
+          "line": 438
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1280
+          "line": 1178
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1724
+          "line": 1654
+        },
+        {
+          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+          "line": 1672
         }
       ],
-      "usageCount": 4,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcThreads.css",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "7465154bea9f52d4d03985a8435c16b75adf38f29f1ba6aaa32395fe96ce9f94",
-      "lineStart": 327,
-      "lineEnd": 327,
+      "usageCount": 5,
+      "dependencyModules": [],
+      "declarationHash": "7fb44468e0c3daef4d9c5fe774d23f44bd458c901d5c2dda0d64e220550eafa6",
+      "lineStart": 190,
+      "lineEnd": 190,
       "unresolvedReason": null
     },
     {
@@ -64906,9 +67146,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "人物档案模块（A1/A3/A4）：新建/编辑/删除人物、人物关系双向可查、章节引用。",
       "propsTypeName": "CreativeModuleProps",
@@ -65053,19 +67296,18 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../hooks/useProjectOperationRefresh",
         "../../../lib/moduleGuard",
         "../../WorkspaceSplit",
-        "../types",
         "./RefSection",
         "./chapterLabels",
-        "./charactersProfile.css",
         "./ipc",
         "./shared",
         "./types",
+        "./useCharacterRelations",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "5561fbbb23f61ce40004ddec94f7ffd268b44892cd61f1a253982c3865a4b376",
-      "lineStart": 94,
-      "lineEnd": 94,
+      "declarationHash": "443bafe4da8a123d5e04147c9c0d35f4961f6a6a35eb6a06c5ac1e2c15cddd1a",
+      "lineStart": 91,
+      "lineEnd": 91,
       "unresolvedReason": null
     },
     {
@@ -65081,9 +67323,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 5「连续性检查」模块。",
       "propsTypeName": "CreativeModuleProps",
@@ -65225,13 +67470,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./continuity",
-        "./continuityDetail.css",
         "./ipc",
         "./shared",
-        "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -65253,9 +67494,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 5「连续性检查」模块。",
       "propsTypeName": "DetailProps",
@@ -65342,13 +67586,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./continuity",
-        "./continuityDetail.css",
-        "./ipc",
         "./shared",
-        "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -65370,9 +67609,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 5「连续性检查」模块。",
       "propsTypeName": "{ item: NovelContinuityEvidence }",
@@ -65404,16 +67646,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./continuity",
-        "./continuityDetail.css",
-        "./ipc",
-        "./shared",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "28802f73f16e7d3a44e852e58bcce944c71d365f7a36825d6e095ddf5932ee66",
       "lineStart": 130,
@@ -65433,9 +67666,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 5「连续性检查」模块。",
       "propsTypeName": "{ finding: NovelContinuityFinding; selected: boolean; onSelect: () => void; }",
@@ -65485,16 +67721,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./continuity",
-        "./continuityDetail.css",
-        "./ipc",
-        "./shared",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./continuity"
       ],
       "declarationHash": "28802f73f16e7d3a44e852e58bcce944c71d365f7a36825d6e095ddf5932ee66",
       "lineStart": 139,
@@ -65514,9 +67741,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "出场 / 关联章节行：按章节去重并保持全书顺序（排序由 settingDetailProps 负责）。",
       "propsTypeName": "{ chapters: ChapterRefGroup[] }",
@@ -65555,12 +67785,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 3,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 165,
       "lineEnd": 165,
@@ -65579,9 +67804,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情卡片：标题区 + 内容区；纯布局，不决定内容真假。",
       "propsTypeName": "EntityDetailCardProps",
@@ -65724,12 +67952,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 37,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 114,
       "lineEnd": 114,
@@ -65748,9 +67971,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "五类详情共用头部：类型图标 + 名称/类型 + 元信息 + 编辑入口 + 归档只读说明。",
       "propsTypeName": "EntityDetailHeaderProps",
@@ -65865,10 +68091,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 6,
       "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 48,
@@ -65888,9 +68111,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "主栏 + 右栏；窄容器（ui-page ≤1100）右栏落到主栏下方。",
       "propsTypeName": "EntityDetailLayoutProps",
@@ -65950,12 +68176,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 25,
       "lineEnd": 25,
@@ -65974,9 +68195,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单个字段行；`placeholder` 时未传 children 自动写「暂未提供」。",
       "propsTypeName": "EntityFieldProps",
@@ -66110,12 +68334,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 45,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 150,
       "lineEnd": 150,
@@ -66134,9 +68353,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "字段表：字段名 + 取值；五类详情共享同一列宽与断点。",
       "propsTypeName": "{ children: ReactNode }",
@@ -66195,12 +68417,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 8,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 136,
       "lineEnd": 136,
@@ -66219,9 +68436,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "头部元信息项：图标 + 文案；文案中的无字段取值由调用方用占位 span 标注。",
       "propsTypeName": "{ icon?: ReactNode; children: ReactNode }",
@@ -66321,12 +68541,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 16,
-      "dependencyModules": [
-        "./entityDetail.css",
-        "./settingDetailProps",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "82f6d5f2490e9eed7e637071ca956ea499240556aebbd6f4e4df75c18a4a0922",
       "lineStart": 95,
       "lineEnd": 95,
@@ -66345,9 +68560,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "历史事件条目 · 只读详情视图（原型校准，2026-11-27；",
       "propsTypeName": "SettingDetailProps",
@@ -66516,7 +68734,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "./EntityDetailLayout",
         "./RefSection",
-        "./eventDetail.css",
         "./settingDetailProps",
         "./types",
         "lucide-react"
@@ -66539,9 +68756,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "势力/组织详情只读视图（kind=faction；",
       "propsTypeName": "SettingDetailProps",
@@ -66710,7 +68930,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "./EntityDetailLayout",
         "./RefSection",
-        "./factionDetail.css",
         "./settingDetailProps",
         "./types",
         "lucide-react"
@@ -66733,9 +68952,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "成员头像卡：本地无头像字段，首字占位 + 语义色块，不写真假照片。",
       "propsTypeName": "{ member: NovelCharacter }",
@@ -66766,14 +68988,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "./EntityDetailLayout",
-        "./RefSection",
-        "./factionDetail.css",
-        "./settingDetailProps",
-        "./types",
-        "lucide-react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "e58f2f947df2f589f061ce1e14f5810332bb9b8ab552acd65d92c3c146b4ca89",
       "lineStart": 266,
       "lineEnd": 266,
@@ -66792,9 +69007,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "物品/道具条目 · 只读详情视图（原型校准，2026-11-27；",
       "propsTypeName": "SettingDetailProps",
@@ -66986,9 +69204,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间概览（第五轮，按 2026-11-27 概览效果图重构）。",
       "propsTypeName": "{ kind: ActivityKind }",
@@ -67025,19 +69246,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui/DataCard",
-        "../../../components/ui/EmptyState",
-        "../../../hooks/useProjectOperationRefresh",
-        "../../../i18n/format",
-        "./ipc",
-        "./novelOverview.css",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "./useNovelGoalEditor",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "a0734ce62e25193842c3ad34c1e2cdf0f7d24f641069ab2d89fa2c6013daaec9",
       "lineStart": 195,
@@ -67057,9 +69266,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间概览（第五轮，按 2026-11-27 概览效果图重构）。",
       "propsTypeName": "NovelOverviewSummaryProps",
@@ -67154,7 +69366,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 719
+          "line": 761
         }
       ],
       "usageCount": 1,
@@ -67164,10 +69376,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../hooks/useProjectOperationRefresh",
         "../../../i18n/format",
         "./ipc",
-        "./novelOverview.css",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
         "./types",
         "./useNovelGoalEditor",
         "lucide-react",
@@ -67191,9 +69400,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说「项目推进 / 项目总览」面板。",
       "propsTypeName": "CreativeModuleProps",
@@ -67336,11 +69548,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../i18n/format",
-        "../types",
         "./ipc",
-        "./projectProgress.css",
         "./shared",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -67362,9 +69571,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说「出版与交付 / 出版总览」面板。",
       "propsTypeName": "PublishOverviewPanelProps",
@@ -67516,12 +69728,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../i18n/format",
-        "../types",
         "./ipc",
-        "./publishOverview.css",
-        "./revisionsReview",
         "./shared",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -67543,9 +69751,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "章节引用区块：人物 / 设定 关联到真实章节，可查看、可解绑。",
       "propsTypeName": "RefSectionProps",
@@ -67629,7 +69840,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 990
+          "line": 910
         },
         {
           "path": "src/workbench/creative/novel/FactionDetailView.tsx",
@@ -67664,7 +69875,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../hooks/useProjectOperationRefresh",
-        "../types",
         "./chapterLabels",
         "./ipc",
         "./shared",
@@ -67689,9 +69899,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 4「修订与审校」模块。",
       "propsTypeName": "CreativeModuleProps",
@@ -67833,13 +70046,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./ipc",
-        "./reviewPanel.css",
         "./revisionsReview",
         "./shared",
-        "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -67861,9 +70070,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 4「修订总览」模块。",
       "propsTypeName": "{ issue: NovelReviewIssue; onOpen: () => void }",
@@ -67904,15 +70116,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./revisionOverview.css",
         "./revisionsReview",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "7ab2e7994555cfa94386adfcc24cf31c6938b71bf5dd6f1fd19cb12ee8f000dc",
       "lineStart": 1038,
@@ -67932,9 +70137,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 4「修订总览」模块。",
       "propsTypeName": "CreativeModuleProps",
@@ -68076,12 +70284,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./ipc",
-        "./revisionOverview.css",
         "./revisionsReview",
         "./shared",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -68103,9 +70308,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": null,
@@ -68126,19 +70334,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 90,
       "lineEnd": 90,
@@ -68157,9 +70353,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "多选候选选择器：已选以标签回显，新增走服务端关键词搜索。",
       "propsTypeName": "{ projectId: string; source: CandidateSource; kind: WorldviewKind | null; disabled: boolean; selected: Array<{ id: string; name: string }>; onToggle: (row: CandidateRow) => void; searchPlaceholder: string; searchAriaLabel: string; emptyHint: string; }",
@@ -68274,15 +70473,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
@@ -68303,9 +70494,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单选候选选择器：当前已选回显名称，其余走服务端关键词搜索。",
       "propsTypeName": "{ projectId: string; source: CandidateSource; kind: WorldviewKind | null; disabled: boolean; selectedId: string | null; selectedName: string | null; onPick: (row: CandidateRow) => void; onClear: () => void; searchPlaceholder: string; searchAriaLabel: string; }",
@@ -68433,15 +70627,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
@@ -68462,9 +70648,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": null,
@@ -68545,19 +70734,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 16,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 375,
       "lineEnd": 375,
@@ -68576,9 +70753,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": "{ selected: NovelScenePlan | null; draft: ScenePlanDraft; links: SceneLinkDraft[]; events: NovelTimelineEvent[]; chapter: NovelChapterSummary | null; characters: NovelCharacter[]; plotlines: NovelPlotline[]; nodes: NovelOutlineNode[]; availability: SceneAuxAvailability; }",
@@ -68683,16 +70863,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
-        "./shared",
-        "./storyPlanning",
         "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 1075,
@@ -68712,9 +70884,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": "{ projectId: string; draft: ScenePlanDraft; setDraft: (draft: ScenePlanDraft) => void; errors: TimelineFieldErrors; archived: boolean; saving: boolean; chapter: NovelChapterSummary | null; characters: NovelCharacter[]; locations: NovelWorldviewEntry[]; availability: Pick<SceneAuxAvailability, \"characters\" | \"locations\">; }",
@@ -68828,16 +71003,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 704,
@@ -68857,9 +71024,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": "{ projectId: string; selected: NovelScenePlan | null; draftLinks: SceneLinkDraft[]; setDraftLinks: (links: SceneLinkDraft[]) => void; archived: boolean; saving: boolean; characters: NovelCharacter[]; plotlines: NovelPlotline[]; nodes: NovelOutlineNode[]; events: NovelTimelineEvent[]; availability: SceneAuxAvailability; }",
@@ -68982,16 +71152,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
         "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./timelineScene"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 941,
@@ -69011,9 +71173,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": "CreativeModuleProps",
@@ -69156,13 +71321,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
-        "./sceneBoard.css",
         "./shared",
-        "./storyPlanning",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -69184,9 +71345,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「场景规划」模块：章节内场景列表 + 计划字段 + 关联。",
       "propsTypeName": "{ chapters: NovelChapterSummary[]; volumes: SceneVolume[]; characters: NovelCharacter[]; scenesByChapter: Map<string, NovelScenePlan[]>; chapterId: string; selectedId: string | null; query: string; archived: boolean; busy: boolean; onSelectChapter: (chapterId: string) => void; onSelectScene: (scene: NovelScenePlan) => void; onClearQuery: () => void; onMove: (scene: NovelScenePlan, direction: -1 | 1) => void; onDelete: (scene: NovelScenePlan) => void; }",
@@ -69336,14 +71500,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
-        "./shared",
-        "./storyPlanning",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -69365,9 +71522,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "已选对象回显：即使不在当前搜索结果里，名称也保留，不因候选被过滤而静默清空。",
       "propsTypeName": "{ selected: Array<{ id: string; name: string }>; disabled: boolean; emptyHint: string; onRemove: (id: string) => void; }",
@@ -69430,17 +71590,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./sceneBoard.css",
-        "./shared",
-        "./storyPlanning",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "c38f2e738542336bbca398b0441dcc663d650b147324db03eec1034966180c8d",
       "lineStart": 508,
@@ -69460,9 +71610,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "DetailPanelProps",
@@ -69593,14 +71746,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 1203,
@@ -69620,9 +71766,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "{ node: GraphNode; x: number; y: number; radius: number; selected: boolean; onSelect: (id: string) => void; }",
@@ -69702,16 +71851,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 1030,
       "lineEnd": 1030,
@@ -69730,9 +71870,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "GraphStageProps",
@@ -69791,14 +71934,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
+        "../../../components/ui"
       ],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 949,
@@ -69818,9 +71954,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "{ node: GraphNode; size?: number }",
@@ -69880,16 +72019,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 924,
       "lineEnd": 924,
@@ -69908,9 +72038,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "{ edges: GraphEdge[]; nodeById: Map<string, GraphNode>; onSelect: (id: string) => void; }",
@@ -69960,14 +72093,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
+        "../../../components/ui"
       ],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 1118,
@@ -69987,9 +72113,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "{ node: GraphNode }",
@@ -70024,16 +72153,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 933,
       "lineEnd": 933,
@@ -70052,9 +72172,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "CreativeModuleProps",
@@ -70196,12 +72319,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 0,
       "dependencyModules": [
         "../../../components/ui",
-        "../types",
         "./ipc",
-        "./settingsGraph.css",
         "./shared",
         "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
@@ -70222,9 +72342,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说工作空间「设定关系总览」模块面板（三栏：导航/筛选 · 关系图 · 选中详情）。",
       "propsTypeName": "{ nodes: GraphNode[]; selectedId: string | null; onSelect: (id: string) => void; }",
@@ -70273,16 +72396,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../types",
-        "./ipc",
-        "./settingsGraph.css",
-        "./shared",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "5309118096f2330966b4fd9938ce183c30d2a1afe395bd29082d81694c0ff654",
       "lineStart": 1076,
       "lineEnd": 1076,
@@ -70301,9 +72415,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "归档项目只读横幅：说明为什么写入口置灰。",
       "propsTypeName": null,
@@ -70320,7 +72437,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 627
+          "line": 547
         },
         {
           "path": "src/workbench/creative/novel/ReviewPanel.tsx",
@@ -70344,10 +72461,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 6,
-      "dependencyModules": [
-        "../../../lib/errors",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "8aa368d6755ba319f0fb504b7dd5e987dc464239b6b2804ce7febd548809a247",
       "lineStart": 14,
       "lineEnd": 14,
@@ -70366,9 +72480,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "表单字段外壳：标签 + 控件。",
       "propsTypeName": "{ label: string; htmlFor?: string; children: React.ReactNode; hint?: string; }",
@@ -70422,35 +72539,43 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 374
+          "line": 237
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 385
+          "line": 248
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 394
+          "line": 257
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 407
+          "line": 270
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 418
+          "line": 281
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 427
+          "line": 290
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 436
+          "line": 299
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 445
+          "line": 308
+        },
+        {
+          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+          "line": 317
+        },
+        {
+          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
+          "line": 442
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
@@ -70458,54 +72583,43 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 579
+          "line": 463
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 591
+          "line": 474
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 600
+          "line": 484
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 611
+          "line": 494
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 621
+          "line": 506
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 631
+          "line": 519
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 643
+          "line": 603
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 656
+          "line": 1088
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 740
-        },
-        {
-          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1192
-        },
-        {
-          "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1283
+          "line": 1181
         }
       ],
       "usageCount": 131,
-      "dependencyModules": [
-        "../../../lib/errors",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "8aa368d6755ba319f0fb504b7dd5e987dc464239b6b2804ce7febd548809a247",
       "lineStart": 108,
       "lineEnd": 108,
@@ -70524,9 +72638,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "表单分组：基础资料 / 人物设定等，标题 + 可选说明 + 字段区。",
       "propsTypeName": "{ title: string; description?: string; children: React.ReactNode; }",
@@ -70571,31 +72688,31 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 578
+          "line": 441
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1276
+          "line": 1174
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 1788
+          "line": 1736
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 733
+          "line": 653
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 797
+          "line": 717
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 836
+          "line": 756
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 851
+          "line": 771
         },
         {
           "path": "src/workbench/creative/novel/ReviewPanel.tsx",
@@ -70651,10 +72768,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 23,
-      "dependencyModules": [
-        "../../../lib/errors",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "8aa368d6755ba319f0fb504b7dd5e987dc464239b6b2804ce7febd548809a247",
       "lineStart": 87,
       "lineEnd": 87,
@@ -70673,9 +72787,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "列表加载失败：可见错误 + 明确重试入口（不静默吞错）。",
       "propsTypeName": "{ message: string; onRetry: () => void }",
@@ -70719,7 +72836,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharacterArcPanel.tsx",
-          "line": 758
+          "line": 621
         },
         {
           "path": "src/workbench/creative/novel/RefSection.tsx",
@@ -70731,7 +72848,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 515
+          "line": 435
         },
         {
           "path": "src/workbench/creative/novel/ContinuityPanel.tsx",
@@ -70787,10 +72904,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 19,
-      "dependencyModules": [
-        "../../../lib/errors",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "8aa368d6755ba319f0fb504b7dd5e987dc464239b6b2804ce7febd548809a247",
       "lineStart": 23,
       "lineEnd": 23,
@@ -70809,9 +72923,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "标签编辑器：逗号/顿号/分号分隔输入，去重，上限 20 个。",
       "propsTypeName": "{ tags: string[]; onChange: (tags: string[]) => void; disabled: boolean; placeholder?: string; }",
@@ -70865,7 +72982,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 779
+          "line": 699
         },
         {
           "path": "src/workbench/creative/novel/ReviewPanel.tsx",
@@ -70886,7 +73003,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 5,
       "dependencyModules": [
-        "../../../lib/errors",
         "react"
       ],
       "declarationHash": "8aa368d6755ba319f0fb504b7dd5e987dc464239b6b2804ce7febd548809a247",
@@ -70907,9 +73023,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。",
       "propsTypeName": "{ projectId: string; brief: NovelStoryBrief | null; projectName: string; archived: boolean; onSaved: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -70988,14 +73107,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
         "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -71017,9 +73131,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。",
       "propsTypeName": "{ projectId: string; snapshot: NovelStoryPlanningSnapshot; chapters: NovelChapterSummary[]; archived: boolean; refresh: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; onGoPlotlines: () => void; }",
@@ -71107,14 +73224,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
         "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -71136,9 +73248,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。",
       "propsTypeName": "{ projectId: string; snapshot: NovelStoryPlanningSnapshot; archived: boolean; refresh: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -71208,14 +73323,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
         "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -71237,9 +73347,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "右栏「核心定位」只读概览行：值来自草稿，空值给空态引导，不编造内容。",
       "propsTypeName": "{ label: string; value: string }",
@@ -71335,20 +73448,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 15,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "ea337db0e91ba4393f6d53267535c3d5a82d49cf5a16b26997fbdbdfe6530ecc",
       "lineStart": 258,
       "lineEnd": 258,
@@ -71367,9 +73467,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。",
       "propsTypeName": null,
@@ -71390,20 +73493,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "ea337db0e91ba4393f6d53267535c3d5a82d49cf5a16b26997fbdbdfe6530ecc",
       "lineStart": 88,
       "lineEnd": 88,
@@ -71422,9 +73512,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 1「故事规划」模块：企划 / 大纲 / 剧情线三个页签。",
       "propsTypeName": "CreativeModuleProps",
@@ -71565,17 +73658,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./storyPlanning.css",
-        "./storyPlanningBrief.css",
-        "./storyPlanningOutline.css",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "ea337db0e91ba4393f6d53267535c3d5a82d49cf5a16b26997fbdbdfe6530ecc",
@@ -71596,9 +73680,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "CreativeModuleProps",
@@ -71741,14 +73828,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./arcsThreads",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -71770,9 +73852,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "{ draft: StoryThreadDraft; setDraft: (draft: StoryThreadDraft) => void; archived: boolean; saving: boolean; errors: ArcFieldErrors; }",
@@ -71841,17 +73926,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./shared"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 406,
@@ -71871,9 +73946,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "{ thread: NovelStoryThread; data: ThreadDataState }",
@@ -71914,18 +73992,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./arcsThreads"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 780,
@@ -71945,9 +74012,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "{ projectId: string; thread: NovelStoryThread | null; links: StoryThreadLinkDraft[]; setLinks: (links: StoryThreadLinkDraft[]) => void; data: ThreadDataState; archived: boolean; saving: boolean; onSave: () => void; }",
@@ -72043,17 +74113,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./arcsThreads",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 515,
@@ -72073,9 +74135,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "{ threads: NovelStoryThread[]; total: number; hasFilters: boolean; selectedId: string | null; onSelect: (thread: NovelStoryThread) => void; onCreate: () => void; onDelete: (thread: NovelStoryThread) => void; onClearFilters: () => void; archived: boolean; busy: boolean; }",
@@ -72189,17 +74254,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 874,
@@ -72219,9 +74275,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "回收状态摘要：状态、重要度、设置位置与预计/实际回收（文本 + 已关联位置）。",
       "propsTypeName": "{ thread: NovelStoryThread; data: ThreadDataState; }",
@@ -72262,18 +74321,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./arcsThreads"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 815,
@@ -72293,9 +74341,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 3「伏笔与线索 / Story Thread」模块。",
       "propsTypeName": "{ thread: NovelStoryThread; data: ThreadDataState; }",
@@ -72336,18 +74387,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./arcsThreads",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./storyThread.css",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "254652e36e266dc4b981f55a3075f40f181af3000d52931174814e7fa48ee996",
       "lineStart": 750,
@@ -72367,9 +74408,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": null,
@@ -72390,22 +74434,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
       "lineStart": 149,
       "lineEnd": 149,
@@ -72424,9 +74453,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "多选候选选择器：已选以标签回显，新增走服务端关键词搜索。",
       "propsTypeName": "{ projectId: string; source: CandidateSource; kind: WorldviewKind | null; disabled: boolean; selected: Array<{ id: string; name: string }>; onToggle: (row: CandidateRow) => void; searchPlaceholder: string; searchAriaLabel: string; emptyHint: string; }",
@@ -72545,18 +74577,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 2,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
@@ -72577,9 +74598,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单选候选选择器：当前已选回显名称，其余走服务端关键词搜索。",
       "propsTypeName": "{ projectId: string; source: CandidateSource; kind: WorldviewKind | null; disabled: boolean; selectedId: string | null; selectedName: string | null; onPick: (row: CandidateRow) => void; onClear: () => void; searchPlaceholder: string; searchAriaLabel: string; }",
@@ -72703,18 +74727,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
@@ -72735,9 +74748,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "已选对象回显：即使不在当前搜索结果里，名称也保留，不因候选被过滤而静默清空。",
       "propsTypeName": "{ selected: Array<{ id: string; name: string }>; disabled: boolean; emptyHint: string; onRemove: (id: string) => void; }",
@@ -72800,20 +74816,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 2,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
       "lineStart": 328,
@@ -72833,9 +74836,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "事件看板：时间轴按关联分组铺卡片；泳道按剧情线/人物关联展开；列表是窄窗替代。",
       "propsTypeName": "{ snapshot: TimelineSnapshot; selectedId: string | null; onSelect: (id: string) => void; onCreate: () => void; chapters: NovelChapterSummary[]; characters: NovelCharacter[]; plotlines: NovelPlotline[]; worldviews: NovelWorldviewEntry[]; characterTruncated: boolean; worldviewTruncated: boolean; refErrors: TimelineRefErrors; archived: boolean; }",
@@ -72967,17 +74973,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
         "./timelineData",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -72999,9 +74996,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情编辑：事件详情 / 时间关系 / 参与方 / 叙事呈现四个页签；关联等依赖已保存事件。",
       "propsTypeName": "{ projectId: string; selected: NovelTimelineEvent | null; creating: boolean; draft: TimelineEventDraft; setDraft: (draft: TimelineEventDraft) => void; archived: boolean; saving: boolean; saveError: string | null; onSave: () => void; onDelete: () => void; events: NovelTimelineEvent[]; locations: NovelWorldviewEntry[]; chapters: NovelChapterSummary[]; scenes: NovelScenePlan[]; characters: NovelCharacter[]; worldviews: NovelWorldviewEntry[]; plotlines: NovelPlotline[]; nodes: NovelOutlineNode[]; refErrors: TimelineRefErrors; snapshot: TimelineSnapshot; refresh: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -73222,18 +75222,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
         "./timelineData",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -73255,9 +75247,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情页只读摘要轨：时间关系 / 参与方 / 出场记录，全部派生自已加载快照；编辑跳对应页签。",
       "propsTypeName": "{ selected: NovelTimelineEvent; relations: NovelTimelineRelation[]; presentations: NovelEventPresentation[]; links: NovelEventLink[]; events: NovelTimelineEvent[]; characters: NovelCharacter[]; plotlines: NovelPlotline[]; worldviews: NovelWorldviewEntry[]; nodes: NovelOutlineNode[]; chapters: NovelChapterSummary[]; scenes: NovelScenePlan[]; onJump: (tab: DetailTab) => void; }",
@@ -73389,19 +75384,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
-        "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
         "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "lucide-react"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
       "lineStart": 1756,
@@ -73421,9 +75405,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": "{ projectId: string; draft: TimelineEventDraft; setDraft: (draft: TimelineEventDraft) => void; errors: TimelineFieldErrors; archived: boolean; saving: boolean; events: NovelTimelineEvent[]; locations: NovelWorldviewEntry[]; /** 世界观辅助组不可用：地点已选值以 ID 短码回显，不静默清空（05 §3.2）。 */ worldviewsUnavailable: boolean; }",
@@ -73528,19 +75515,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
-        "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./timelineData"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
       "lineStart": 1004,
@@ -73560,9 +75536,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": "{ projectId: string; selected: NovelTimelineEvent | null; draftLinks: EventLinkDraft[]; setDraftLinks: (links: EventLinkDraft[]) => void; archived: boolean; saving: boolean; characters: NovelCharacter[]; worldviews: NovelWorldviewEntry[]; plotlines: NovelPlotline[]; nodes: NovelOutlineNode[]; refErrors: TimelineRefErrors; }",
@@ -73684,20 +75663,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
-        "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
         "./timelineData",
         "./timelineScene",
-        "./types",
-        "lucide-react",
-        "react"
+        "./types"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
       "lineStart": 1195,
@@ -73717,9 +75686,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": "CreativeModuleProps",
@@ -73862,17 +75834,10 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "dependencyModules": [
         "../../../components/ui",
         "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
         "./timelineData",
         "./timelineScene",
-        "./types",
-        "lucide-react",
         "react"
       ],
       "declarationHash": "ab2e85659ca8834c30a80211922c797b702bd109ce20f8ad7a91c251ef1d4057",
@@ -73893,9 +75858,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": "{ projectId: string; selected: NovelTimelineEvent | null; presentations: NovelEventPresentation[]; chapters: NovelChapterSummary[]; scenes: NovelScenePlan[]; archived: boolean; saving: boolean; refresh: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -74000,17 +75968,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -74032,9 +75992,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说 Phase 2「故事时间线」模块：事件分组时间轴 / 并行泳道 / 列表 + 详情。",
       "propsTypeName": "{ projectId: string; selected: NovelTimelineEvent | null; relations: NovelTimelineRelation[]; events: NovelTimelineEvent[]; archived: boolean; saving: boolean; refresh: () => Promise<void>; onNotice: CreativeModuleProps[\"onNotice\"]; }",
@@ -74130,17 +76093,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../../components/ui",
-        "../../../lib/moduleGuard",
-        "../types",
         "./ipc",
         "./shared",
-        "./storyPlanning",
-        "./timeline.css",
-        "./timelineAxis.css",
-        "./timelineCards.css",
-        "./timelineData",
         "./timelineScene",
-        "./types",
         "lucide-react",
         "react"
       ],
@@ -74162,9 +76117,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "世界观设定模块（A2/A3/A4）：地点 / 势力 / 事件 / 道具 / 能力规则 / 自定义， 类型、名称、标签可查询筛选；",
       "propsTypeName": "WorldviewPanelProps",
@@ -74334,7 +76292,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../../../hooks/useProjectOperationRefresh",
         "../../../lib/moduleGuard",
         "../../WorkspaceSplit",
-        "../types",
         "./AbilityDetailView",
         "./EntityDetailLayout",
         "./EventDetailView",
@@ -74342,11 +76299,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ItemDetailView",
         "./RefSection",
         "./ipc",
-        "./locationDetail.css",
-        "./settingDetailProps",
         "./shared",
         "./types",
-        "./worldviewOverview.css",
         "lucide-react",
         "react"
       ],
@@ -74368,9 +76322,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "通用工作空间事项页（小说 / 漫剧 / 游戏 / 通用）：快速添加、按阶段分组的事项清单， 右栏「阶段工作量 / 待推进 / 小说写作节奏」概览。",
       "propsTypeName": "GenericItemsPanelProps",
@@ -74554,7 +76511,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1032
+          "line": 1080
         }
       ],
       "usageCount": 1,
@@ -74562,9 +76519,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../components/ui",
         "../components/ui/EmptyState",
         "../components/ui/Select",
-        "../lib/contracts/models",
-        "../workspace/useWorkspaceProjectContext",
-        "./creative/novel/types",
         "./projectPanelText",
         "lucide-react",
         "react"
@@ -74587,9 +76541,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "正文模块「删除章节 / 删除卷」确认对话框（2026-11-29 从 `NovelManuscriptPanel` 拆出）。",
       "propsTypeName": "ManuscriptDeleteDialogProps",
@@ -74699,7 +76656,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../components/ui",
-        "../lib/bridge",
         "lucide-react"
       ],
       "declarationHash": "23b5593cc31a8d2a8c5aa12bb8182e38d4077210b63a5f6bce291d4d130ba68d",
@@ -74720,9 +76676,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "小说「正文」模块（B1，v58）：卷 → 章两级树 + 纯文本编辑器。",
       "propsTypeName": "NovelManuscriptPanelProps",
@@ -74796,7 +76755,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1054
+          "line": 1102
         }
       ],
       "usageCount": 1,
@@ -74809,10 +76768,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./WorkspaceSplit",
         "./creative/novel/ChapterContextPanel",
         "./creative/novel/chapterLabels",
-        "./creative/novel/manuscript.css",
         "./creative/novel/types",
         "./manuscriptDiagnostics",
-        "./manuscriptEditor.css",
         "lucide-react",
         "react"
       ],
@@ -74834,9 +76791,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "外壳下发的详情栏宿主节点；`null` = 右栏不可用（已关闭 / 窄窗降级 / 不在工作台）。",
       "propsTypeName": "P",
@@ -74853,9 +76813,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../lib/windowHost",
-        "react",
-        "react-dom"
+        "react"
       ],
       "declarationHash": "1e90e3c8d15796812b2e80369184a51f08f208939dfb0e1cf18d5d44f531305b",
       "lineStart": 27,
@@ -74875,9 +76833,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情栏空态：页面支持详情但当前没有选择对象时使用。",
       "propsTypeName": "{ icon?: ReactNode; text: ReactNode }",
@@ -74912,11 +76873,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageLocations": [],
       "usageCount": 0,
-      "dependencyModules": [
-        "../lib/windowHost",
-        "react",
-        "react-dom"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1e90e3c8d15796812b2e80369184a51f08f208939dfb0e1cf18d5d44f531305b",
       "lineStart": 99,
       "lineEnd": 99,
@@ -74935,9 +76892,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "详情栏事实表：统一的标签列宽度与行距，避免每页各写一套 dl 网格。",
       "propsTypeName": "{ rows: DetailFact[] }",
@@ -74972,11 +76932,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1140
+          "line": 1188
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1303
+          "line": 1339
         },
         {
           "path": "src/components/clipboard/ClipboardWorkspace.RailDetail.tsx",
@@ -74984,11 +76944,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 824
+          "line": 927
         },
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2559
+          "line": 2557
         },
         {
           "path": "src/components/history/HistoryPanel.tsx",
@@ -75012,11 +76972,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         }
       ],
       "usageCount": 12,
-      "dependencyModules": [
-        "../lib/windowHost",
-        "react",
-        "react-dom"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1e90e3c8d15796812b2e80369184a51f08f208939dfb0e1cf18d5d44f531305b",
       "lineStart": 83,
       "lineEnd": 83,
@@ -75035,9 +76991,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "页面级右侧详情栏共享契约（2026-11-15）。",
       "propsTypeName": "{ host: HTMLElement | null; children: ReactNode; }",
@@ -75077,15 +77036,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3072
+          "line": 3095
         }
       ],
       "usageCount": 2,
-      "dependencyModules": [
-        "../lib/windowHost",
-        "react",
-        "react-dom"
-      ],
+      "dependencyModules": [],
       "declarationHash": "1e90e3c8d15796812b2e80369184a51f08f208939dfb0e1cf18d5d44f531305b",
       "lineStart": 29,
       "lineEnd": 29,
@@ -75104,9 +77059,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "页面详情卡：投送到外壳右栏。同一页面可以投送多张卡（按渲染顺序堆叠），",
       "propsTypeName": "PageDetailProps",
@@ -75163,7 +77121,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1125
+          "line": 1173
         },
         {
           "path": "src/components/agents/AgentPanel.tsx",
@@ -75171,7 +77129,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1277
+          "line": 1313
         },
         {
           "path": "src/components/widgets/WidgetsPanel.tsx",
@@ -75187,15 +77145,15 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 807
+          "line": 908
         },
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2533
+          "line": 2531
         },
         {
           "path": "src/components/shelf/ShelfWorkspace.tsx",
-          "line": 2543
+          "line": 2541
         },
         {
           "path": "src/components/history/HistoryPanel.tsx",
@@ -75229,7 +77187,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 19,
       "dependencyModules": [
         "../lib/windowHost",
-        "react",
         "react-dom"
       ],
       "declarationHash": "1e90e3c8d15796812b2e80369184a51f08f208939dfb0e1cf18d5d44f531305b",
@@ -75250,9 +77207,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一项目上下文（ADR-0010）：把 WorkbenchShell 已有的项目根状态与方法 暴露给路由页面的轻量消费契约。",
       "propsTypeName": "P",
@@ -75269,7 +77229,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [],
       "usageCount": 0,
       "dependencyModules": [
-        "../lib/bridge",
         "react"
       ],
       "declarationHash": "2f5b05a0292faaff57ce75bbace9ba839f0df4fc267736900a6a5505fcb1e578",
@@ -75290,9 +77249,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一项目上下文（ADR-0010）：把 WorkbenchShell 已有的项目根状态与方法 暴露给路由页面的轻量消费契约。",
       "propsTypeName": "{ value: ProjectContextValue; children: ReactNode; }",
@@ -75328,14 +77290,11 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3074
+          "line": 3097
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../lib/bridge",
-        "react"
-      ],
+      "dependencyModules": [],
       "declarationHash": "2f5b05a0292faaff57ce75bbace9ba839f0df4fc267736900a6a5505fcb1e578",
       "lineStart": 36,
       "lineEnd": 36,
@@ -75354,9 +77313,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目概览的通用卡片渲染（项目信息 / 事项 / 关联任务 / 开发项目 / Git / Agent / 验收入口 / 剧集进度 / 未接入能力）。",
       "propsTypeName": "ProjectOverviewCardsProps",
@@ -75502,14 +77464,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1004
+          "line": 1052
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../i18n/format",
-        "../lib/bridge",
-        "../workspace/useWorkspaceProjectContext",
         "../workspace/workspaceProfiles",
         "./projectPanelText",
         "lucide-react",
@@ -75533,9 +77493,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目设置页（按效果图 7a45af4d 的版式：左列 项目信息/能力与范围/成员与权限， 右列 仓库与目录配置/工作空间配置/数据与安全/项目资源/项目管理）。",
       "propsTypeName": "ProjectSettingsPanelProps",
@@ -75654,7 +77617,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1106
+          "line": 1154
         }
       ],
       "usageCount": 1,
@@ -75666,7 +77629,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../lib/moduleGuard",
         "../workspace/ProjectWorkspaceExtras",
         "../workspace/workspaceProfiles",
-        "./ProjectSettingsPanel.css",
         "./projectPanelText",
         "lucide-react",
         "react"
@@ -75689,9 +77651,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "任务关联页（按效果图 50d02ef6 的版式：说明条 + 双指标 + 双列表格 + 关联规则）。",
       "propsTypeName": "ProjectTaskLinksPanelProps",
@@ -75797,7 +77762,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 1093
+          "line": 1141
         }
       ],
       "usageCount": 1,
@@ -75805,9 +77770,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../components/ui",
         "../components/ui/DataCard",
         "../components/ui/EmptyState",
-        "../lib/contracts/models",
-        "../workspace/useWorkspaceProjectContext",
-        "./ProjectTaskLinksPanel.css",
         "./projectPanelText",
         "lucide-react",
         "react"
@@ -75830,9 +77792,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目工作空间的空态（尚无项目）：页头 + 引导文案 + 新建项目入口。",
       "propsTypeName": "ProjectWorkspaceEmptyProps",
@@ -75861,7 +77826,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 740
+          "line": 782
         }
       ],
       "usageCount": 1,
@@ -75887,9 +77852,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目工作空间的页头（项目名 / 类型与状态 / 目标与工作目录 / 开发工作台入口） 与只读提示条（已归档、读取失败）。",
       "propsTypeName": "ProjectWorkspaceHeaderProps",
@@ -75981,14 +77949,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 820
+          "line": 868
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../lib/bridge",
         "../workspace/workspaceProfileIcons",
-        "../workspace/workspaceProfiles",
         "./WorkbenchPageHeader",
         "lucide-react"
       ],
@@ -76010,9 +77976,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "项目工作空间内容面板（U0）：从旧 `WorkspaceApp` 迁移出的**内容区**。",
       "propsTypeName": "ProjectWorkspacePanelProps",
@@ -76168,9 +78137,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "./ProjectTaskLinksPanel",
         "./ProjectWorkspaceEmpty",
         "./ProjectWorkspaceHeader",
-        "./ProjectWorkspacePanel.css"
+        "./WorkspaceNavigation"
       ],
-      "declarationHash": "5745548f8777f3029615aea4643a3156506ec9c18093f5f2883a1baa2d5d8ff1",
+      "declarationHash": "bb6b634cdabf73abe7f7931fd1585d41244d81d2601eba680014f2e105477d4c",
       "lineStart": 182,
       "lineEnd": 182,
       "unresolvedReason": null
@@ -76188,9 +78157,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "host-required",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "底部状态栏「包信息」：一行给人和截图里的 AI 读的构建标识 + 一份可复制的结构化描述。",
       "propsTypeName": "WorkbenchBuildStatusProps",
@@ -76246,7 +78218,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3343
+          "line": 3366
         }
       ],
       "usageCount": 1,
@@ -76275,9 +78247,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台右侧上下文栏（U0）：当前任务 / 项目 / 开发项目 / Agent / 需要处理的 真实状态。",
       "propsTypeName": "{ text: string }",
@@ -76304,28 +78279,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchContextPane.tsx",
-          "line": 444
+          "line": 445
         }
       ],
       "usageCount": 1,
-      "dependencyModules": [
-        "../components/ui/AgentIcon",
-        "../hooks/useLocale",
-        "../i18n/format",
-        "../lib/bridge",
-        "../lib/commandPhrases",
-        "../lib/errors",
-        "../store/useActionsStore",
-        "../store/useAgentsStore",
-        "../store/useSettingsStore",
-        "../store/useTasksStore",
-        "../workspace/useWorkspaceProjectContext",
-        "../workspace/workspaceProfiles",
-        "@tauri-apps/plugin-opener",
-        "lucide-react",
-        "react"
-      ],
-      "declarationHash": "c7a1a37f8eeba2604b6cd667a518441d7687ff472e54eb33dcceac33bf18c696",
+      "dependencyModules": [],
+      "declarationHash": "f1847101f7250152918b8e6dc6aa636edce57a90c2528e1c74fcee993bb685f2",
       "lineStart": 80,
       "lineEnd": 80,
       "unresolvedReason": null
@@ -76343,9 +78302,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台右侧上下文栏（U0）：当前任务 / 项目 / 开发项目 / Agent / 需要处理的 真实状态。",
       "propsTypeName": "Props",
@@ -76437,7 +78399,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3290
+          "line": 3313
         }
       ],
       "usageCount": 1,
@@ -76458,7 +78420,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "lucide-react",
         "react"
       ],
-      "declarationHash": "c7a1a37f8eeba2604b6cd667a518441d7687ff472e54eb33dcceac33bf18c696",
+      "declarationHash": "f1847101f7250152918b8e6dc6aa636edce57a90c2528e1c74fcee993bb685f2",
       "lineStart": 83,
       "lineEnd": 83,
       "unresolvedReason": null
@@ -76476,9 +78438,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台首页（U0）v2：不依赖任何项目即可使用的入口页。",
       "propsTypeName": "Props",
@@ -76552,7 +78517,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3078
+          "line": 3101
         }
       ],
       "usageCount": 1,
@@ -76560,10 +78525,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../components/ui/AgentIcon",
         "../hooks/useLocale",
         "../i18n/format",
-        "../i18n/messages",
         "../lib/bridge",
-        "../lib/nameTip",
-        "../lib/workbenchLayout",
         "../store/useActionsStore",
         "../store/useAgentsStore",
         "../store/useTasksStore",
@@ -76591,9 +78553,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一大型工作台的页面级页头（2026-11-15）。",
       "propsTypeName": "Props",
@@ -76677,8 +78642,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 985
         },
         {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 284
+        },
+        {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1007
+          "line": 1035
         },
         {
           "path": "src/components/widgets/WidgetsPanel.tsx",
@@ -76702,7 +78671,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/workflows/WorkflowsPanel.tsx",
-          "line": 343
+          "line": 342
         },
         {
           "path": "src/components/history/HistoryPanel.tsx",
@@ -76714,7 +78683,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/capability/CapabilityCenterPanel.tsx",
-          "line": 79
+          "line": 74
         },
         {
           "path": "src/components/settings/SettingsPanel.tsx",
@@ -76733,11 +78702,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 29
         }
       ],
-      "usageCount": 19,
-      "dependencyModules": [
-        "../components/ui/AgentIcon",
-        "react"
-      ],
+      "usageCount": 20,
+      "dependencyModules": [],
       "declarationHash": "ae8fd6ed83bfbf1eff549f3d02cc43fb04d4bbefd35603d2f6bcea8613c53700",
       "lineStart": 20,
       "lineEnd": 20,
@@ -76756,9 +78722,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ /** 测试注入点；不传时取当前 WebView 窗口。 */ window?: WorkbenchPinHandle | null; }",
@@ -76787,7 +78756,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3020
+          "line": 3043
         }
       ],
       "usageCount": 1,
@@ -76813,9 +78782,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台自绘标题栏的「视觉主题」菜单（2026-11-15）。",
       "propsTypeName": null,
@@ -76834,7 +78806,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3019
+          "line": 3042
         }
       ],
       "usageCount": 1,
@@ -76861,9 +78833,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "单个功能的错误边界：一个页面渲染异常只影响自己的槽位。",
       "propsTypeName": "{ id: string; label?: string; /** 页面重新进入时变化 → 自动清除旧错误并重试一次（不跨页面残留）。 */ resetKey?: unknown; children: ReactNode; }",
@@ -76922,28 +78897,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../../assets/branding/icons/01-flat-2d/128x128.png",
-        "../components/ErrorBoundary",
-        "../components/TabLeaveGuard",
-        "../components/Toast",
-        "../components/WindowResizeGrips",
-        "../components/clipboard/ClipboardDrawer",
-        "../components/context/TaskContextDrawer",
-        "../components/feature/FeatureView",
-        "../components/global-search/GlobalSearchDialog",
-        "../components/mobile/MobilePairingDialog",
-        "../components/transfer/TransferDrawer",
-        "../components/transfer/TransferPanel",
-        "../components/ui",
-        "../components/ui/DropdownMenu",
-        "../components/ui/TooltipLayer",
-        "../components/widgets/liveSources",
-        "../hooks/useLocale",
-        "../hooks/useNavDragSort",
-        "../hooks/useNavOrderDraft",
-        "../lib/bridge"
+        "../components/ErrorBoundary"
       ],
-      "declarationHash": "571404a846534382455e69f13ede1cd88ff38407648602c22b6604d4124df393",
+      "declarationHash": "60d7e546ae9759e68586e62e8cabd4937864c966faf1d9f53dca412e8ce54f64",
       "lineStart": 236,
       "lineEnd": 236,
       "unresolvedReason": null
@@ -76961,9 +78917,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "internal",
       "visibility": "private",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "功能槽位：复用主面板的 `.tab-content-*` 页面骨架（页面内部滚动/贴顶筛选等",
       "propsTypeName": "{ id: string; /** 注册表中的功能 ID（`page:<tab>`）；字面量联合，拼错直接编译失败。 */ feature: PageFeatureId; active: boolean; label: string; children: (Panel: ComponentType<P>) => ReactNode; }",
@@ -77049,23 +79008,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3100
-        },
-        {
-          "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3125
-        },
-        {
-          "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3134
-        },
-        {
-          "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3138
-        },
-        {
-          "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3142
+          "line": 3123
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
@@ -77073,85 +79016,83 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3152
+          "line": 3157
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3156
+          "line": 3161
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3160
+          "line": 3165
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3164
+          "line": 3171
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3173
+          "line": 3175
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3177
+          "line": 3179
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3186
+          "line": 3183
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3190
+          "line": 3187
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3194
+          "line": 3196
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3198
+          "line": 3200
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3202
+          "line": 3209
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3206
+          "line": 3213
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3215
+          "line": 3217
         },
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3219
+          "line": 3221
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 3225
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 3229
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 3238
+        },
+        {
+          "path": "src/workbench/WorkbenchShell.tsx",
+          "line": 3242
         }
       ],
       "usageCount": 22,
       "dependencyModules": [
-        "../../assets/branding/icons/01-flat-2d/128x128.png",
-        "../components/ErrorBoundary",
-        "../components/TabLeaveGuard",
-        "../components/Toast",
-        "../components/WindowResizeGrips",
-        "../components/clipboard/ClipboardDrawer",
-        "../components/context/TaskContextDrawer",
         "../components/feature/FeatureView",
-        "../components/global-search/GlobalSearchDialog",
-        "../components/mobile/MobilePairingDialog",
-        "../components/transfer/TransferDrawer",
-        "../components/transfer/TransferPanel",
-        "../components/ui",
-        "../components/ui/DropdownMenu",
-        "../components/ui/TooltipLayer",
-        "../components/widgets/liveSources",
-        "../hooks/useLocale",
-        "../hooks/useNavDragSort",
-        "../hooks/useNavOrderDraft",
-        "../lib/bridge"
+        "../lib/windowHost"
       ],
-      "declarationHash": "571404a846534382455e69f13ede1cd88ff38407648602c22b6604d4124df393",
+      "declarationHash": "60d7e546ae9759e68586e62e8cabd4937864c966faf1d9f53dca412e8ce54f64",
       "lineStart": 272,
       "lineEnd": 272,
       "unresolvedReason": null
@@ -77169,9 +79110,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "page",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "previewReason": "组件声明依赖 Store/IPC/文件系统，需受控宿主适配器",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "统一大型完整工作台外壳（U0）。",
       "propsTypeName": null,
@@ -77196,27 +79140,27 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageCount": 1,
       "dependencyModules": [
         "../../assets/branding/icons/01-flat-2d/128x128.png",
-        "../components/ErrorBoundary",
         "../components/TabLeaveGuard",
         "../components/Toast",
         "../components/WindowResizeGrips",
         "../components/clipboard/ClipboardDrawer",
         "../components/context/TaskContextDrawer",
-        "../components/feature/FeatureView",
         "../components/global-search/GlobalSearchDialog",
         "../components/mobile/MobilePairingDialog",
         "../components/transfer/TransferDrawer",
         "../components/transfer/TransferPanel",
         "../components/ui",
-        "../components/ui/DropdownMenu",
         "../components/ui/TooltipLayer",
         "../components/widgets/liveSources",
         "../hooks/useLocale",
         "../hooks/useNavDragSort",
         "../hooks/useNavOrderDraft",
-        "../lib/bridge"
+        "../lib/bridge",
+        "../lib/closeTrace",
+        "../lib/crossTab/initialize",
+        "../lib/crossTab/panelState"
       ],
-      "declarationHash": "571404a846534382455e69f13ede1cd88ff38407648602c22b6604d4124df393",
+      "declarationHash": "60d7e546ae9759e68586e62e8cabd4937864c966faf1d9f53dca412e8ce54f64",
       "lineStart": 373,
       "lineEnd": 373,
       "unresolvedReason": null
@@ -77234,13 +79178,26 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "workspace-shared",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：演示主题菜单项，不写设置",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台自绘标题栏的「明暗主题」菜单（2026-11-15）。",
-      "propsTypeName": null,
-      "props": [],
+      "propsTypeName": "WorkbenchThemeMenuProps",
+      "props": [
+        {
+          "name": "preview",
+          "type": "WorkbenchThemeMenuPreview | undefined",
+          "required": false,
+          "description": "仅组件库预览使用；生产不传，仍然读写真实设置。",
+          "values": null,
+          "control": "readonly",
+          "defaultValue": null
+        }
+      ],
       "propsExtends": null,
       "parseStatus": "complete",
       "hasJSDoc": true,
@@ -77255,7 +79212,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3016
+          "line": 3039
         }
       ],
       "usageCount": 1,
@@ -77264,9 +79221,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../hooks/useLocale",
         "./workbenchTitlebarItems"
       ],
-      "declarationHash": "44acf978d56d45f9bf38183d0b82690be552881688a4d07ad69483aba6e4e283",
-      "lineStart": 17,
-      "lineEnd": 17,
+      "declarationHash": "8a245c50ef629481f0782a6833e43a4efc596e509d8cf812d557207800f5eedd",
+      "lineStart": 30,
+      "lineEnd": 30,
       "unresolvedReason": null
     },
     {
@@ -77282,9 +79239,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "视觉主题的表意图标（与 `WorkbenchPresetMenu` 触发器一致）。",
       "propsTypeName": "P",
@@ -77306,12 +79266,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       ],
       "usageCount": 1,
       "dependencyModules": [
-        "../components/ui",
-        "../hooks/useLocale",
-        "../lib/errors",
-        "../lib/theme",
-        "../store/useSettingsStore",
-        "../store/useUiStore",
         "lucide-react"
       ],
       "declarationHash": "c82a7b07a75281634358516ff9ff3323aa2c0031e453905f02498a1f701a6492",
@@ -77332,9 +79286,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "工作台顶栏的「更多工具」收纳菜单（2026-11-16）。",
       "propsTypeName": null,
@@ -77353,7 +79310,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3022
+          "line": 3045
         }
       ],
       "usageCount": 1,
@@ -77382,9 +79339,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "host-required",
-      "previewReason": "依赖 Store/IPC/文件系统，需受控宿主适配器",
-      "category": "business",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "previewReason": "模块内部组件，未登记预览",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "",
       "propsTypeName": "{ /** 测试注入点；不传时取当前 WebView 窗口。 */ window?: WorkbenchWindowHandle | null; /** 统一关闭协调器状态：saving / retrying-close / closed 一律不可再点。 */ closeState?: WorkbenchCloseState; /** 协调器给出的失败/超时提示（展示在 tooltip，不吞掉原因）。 */ closeMessage?: string | null; /** * 关闭链路是否就绪（P0 2026-11-22）：close_window 策略 = 关闭协调器安装 * 成功；quit_app 策略 = app-before-exit 与 app-exit-blocked 监听都已注册。 * 未就绪且没有重试入口时按钮 disabled；有 `onRetrySetup` 时按钮保持可点， * 点击只会重新注册监听，绝不绕过保护直接关闭。 */ closeReady?: boolean; /** * quit_app 策略下监听注册失败后的显式重试入口（P1 2026-11-22）： * 传入后未就绪按钮可点，点击执行重试而不是关闭窗口。 */ onRetrySetup?: () => void; /** * quit_app 策略下退出请求已发出：退出握手/管线排空期间按钮保持 busy， * 退出被取消（app-exit-blocked）后由外壳复位，恢复可重试。 */ quitBusy?: boolean; /** X 按钮统一入口；不传时退化为直接 `win.close()`（仅预览/旧调用）。 */ onRequestClose?: () => void; }",
@@ -77473,7 +79433,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/WorkbenchShell.tsx",
-          "line": 3024
+          "line": 3047
         }
       ],
       "usageCount": 1,
@@ -77481,8 +79441,6 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         "../hooks/useLocale",
         "../lib/diagnostics",
         "../lib/errors",
-        "./workbenchCloseGuard",
-        "@tauri-apps/api/window",
         "lucide-react",
         "react"
       ],
@@ -77504,9 +79462,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
-      "previewCapability": "metadata-only",
-      "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "catalogScope": "reusable",
+      "reuseGroup": "workspace-shared",
+      "catalogOrigin": "configured",
+      "previewCapability": "interactive",
+      "previewReason": "受控宿主：纯 Props 演示工作空间导航",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "沉浸模式专属导航（沉浸式工作空间 P0 / ADR-0013）。",
       "propsTypeName": "WorkspaceNavigationProps",
@@ -77640,9 +79601,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "name": "onSelectGroup",
-          "type": "(group: WorkspaceNavGroupView) => void",
+          "type": "(group: WorkspaceNavGroupView) => Promise<boolean>",
           "required": true,
-          "description": "",
+          "description": "一级分组切换事务：true = 目标页面已成为当前页面（或本来就在当前组），",
           "values": null,
           "control": "readonly",
           "defaultValue": null
@@ -77689,22 +79650,22 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "usageLocations": [
         {
           "path": "src/workbench/ProjectWorkspacePanel.tsx",
-          "line": 793
+          "line": 835
         }
       ],
       "usageCount": 1,
       "dependencyModules": [
         "../components/ui/SectionNavigation",
         "../components/ui/WorkspaceState",
+        "../components/ui/sectionNavKeyboard",
         "../workspace/workspaceProfileIcons",
-        "../workspace/workspaceProfiles",
         "./workspaceModuleIcons",
         "lucide-react",
         "react"
       ],
-      "declarationHash": "6fed80b34180af8439f33486f6984d849221fd7e4c5695257759d48b442434dd",
-      "lineStart": 63,
-      "lineEnd": 63,
+      "declarationHash": "cd76fec83c76440dfe0a81fc26f6cdedd0ef61cc4ef76ee5908522d87cd7ecc3",
+      "lineStart": 72,
+      "lineEnd": 72,
       "unresolvedReason": null
     },
     {
@@ -77720,9 +79681,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "isReactComponent": true,
       "layer": "business",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "previewReason": "模块内部组件，未登记预览",
-      "category": "business",
+      "category": "unknown",
       "categoryOrigin": "detected",
       "description": "页面级工作区分栏：左侧导航/筛选 + 主工作区。",
       "propsTypeName": "WorkspaceSplitProps",
@@ -77809,7 +79773,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/workbench/creative/novel/CharactersPanel.tsx",
-          "line": 479
+          "line": 399
         },
         {
           "path": "src/workbench/creative/novel/WorldviewPanel.tsx",
@@ -77820,8 +79784,12 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 999
         },
         {
+          "path": "src/components/apps/browser/BrowserWorkspace.tsx",
+          "line": 304
+        },
+        {
           "path": "src/components/apps/AppsPanel.tsx",
-          "line": 1029
+          "line": 1065
         },
         {
           "path": "src/components/widgets/WidgetsPanel.tsx",
@@ -77837,7 +79805,7 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
         },
         {
           "path": "src/components/inbox/CaptureInboxPanel.tsx",
-          "line": 501
+          "line": 599
         },
         {
           "path": "src/components/collection/CollectionPanel.tsx",
@@ -77852,9 +79820,8 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
           "line": 219
         }
       ],
-      "usageCount": 12,
+      "usageCount": 13,
       "dependencyModules": [
-        "./workspaceSplit.css",
         "react"
       ],
       "declarationHash": "8eb116bc86cefc9c91ba85eb38c661299e6f4090551781bad27703e7863053c5",
@@ -77872,6 +79839,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "transfer",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77884,6 +79854,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77896,9 +79869,57 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "agents",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "供非 React 宿主（如 <tr>）判断是否需要加类名时复用同一查询。"
+    },
+    {
+      "id": "taskdock:src/workbench/creative/novel/useArcData.ts#useArcData",
+      "name": "useArcData",
+      "modulePath": "src/workbench/creative/novel/useArcData.ts",
+      "assetType": "hook",
+      "moduleGroup": "creative",
+      "layer": "internal",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "parseStatus": "partial",
+      "description": ""
+    },
+    {
+      "id": "taskdock:src/workbench/creative/novel/useArcWriteSession.ts#useArcWriteSession",
+      "name": "useArcWriteSession",
+      "modulePath": "src/workbench/creative/novel/useArcWriteSession.ts",
+      "assetType": "hook",
+      "moduleGroup": "creative",
+      "layer": "internal",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "parseStatus": "partial",
+      "description": "项目切换、卸载和同轮重复提交的同步守卫，不自动重试任何写入。"
+    },
+    {
+      "id": "taskdock:src/workbench/creative/novel/useCharacterRelations.ts#useCharacterRelations",
+      "name": "useCharacterRelations",
+      "modulePath": "src/workbench/creative/novel/useCharacterRelations.ts",
+      "assetType": "hook",
+      "moduleGroup": "creative",
+      "layer": "internal",
+      "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
+      "previewCapability": "metadata-only",
+      "parseStatus": "partial",
+      "description": "关系查询和草稿独立于人物档案；版本来自用户看到的列表，不自动以新版本重试解除。"
     },
     {
       "id": "taskdock:src/components/clipboard/ClipboardWorkspace.useMonitor.ts#useClipboardMonitor",
@@ -77908,6 +79929,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77920,6 +79944,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77932,6 +79959,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77944,6 +79974,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77956,6 +79989,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77968,6 +80004,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77980,6 +80019,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -77992,6 +80034,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "打开时记住当前焦点，关闭时归还（用于菜单/弹层这类非模态层）。"
@@ -78004,6 +80049,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "打开时记住当前焦点，关闭时归还（用于菜单/弹层这类非模态层）。"
@@ -78016,6 +80064,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "把 Tab 焦点圈在 root 内。返回卸载函数。"
@@ -78028,6 +80079,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "把 Tab 焦点圈在 root 内。返回卸载函数。"
@@ -78040,6 +80094,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "解析并渲染富文本。解析失败返回 null（调用方回退源码/纯文本视图）。"
@@ -78052,6 +80109,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78064,6 +80124,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78076,6 +80139,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "一次性可见性观察：进入视口（含预加载余量）后返回 true 并断开观察。"
@@ -78088,6 +80154,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78100,6 +80169,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "resource",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78112,6 +80184,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "原图加载状态机；多个消费者共享同一次 IPC。"
@@ -78124,6 +80199,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78136,6 +80214,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "files",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78148,6 +80229,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78160,6 +80244,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "creative",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "目标草稿独立于外部统计刷新；事务提交只使用开始编辑时的版本。"
@@ -78172,6 +80259,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78184,6 +80274,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "可选读取项目上下文：给「可能不在 ProjectContextProvider 内」的浮层（如剪贴板抽屉）用。"
@@ -78196,6 +80289,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "把当前组件注册为弹层栈的一层。"
@@ -78208,6 +80304,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "把当前组件注册为弹层栈的一层。"
@@ -78220,6 +80319,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78232,6 +80334,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "resource",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78244,6 +80349,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "当前面板的关闭动作；不在胶囊工具面板内时为 null。"
@@ -78256,6 +80364,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78268,6 +80379,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78280,6 +80394,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78292,6 +80409,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78304,6 +80424,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78316,6 +80439,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "640px 预览规格加载（按需、去重、LRU）。"
@@ -78328,6 +80454,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78340,6 +80469,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78352,6 +80484,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "订阅后端布局广播 + 视口尺寸。Session 无关（控制栏窗口本身即绑定）。"
@@ -78364,6 +80499,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "订阅后端布局广播 + 视口尺寸。Session 无关（控制栏窗口本身即绑定）。"
@@ -78376,6 +80514,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "当前窗口 label（`vd-toolbar-<id>`）；浏览器预览回退查询参数。"
@@ -78388,6 +80529,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "当前窗口 label（`vd-toolbar-<id>`）；浏览器预览回退查询参数。"
@@ -78400,6 +80544,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "会话能力：加载一次 + 会话状态变化时重算；组件卸载不关闭投屏会话。"
@@ -78412,6 +80559,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "会话能力：加载一次 + 会话状态变化时重算；组件卸载不关闭投屏会话。"
@@ -78424,6 +80574,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "mobile",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78436,6 +80589,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78448,6 +80604,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78460,6 +80619,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "agents",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78472,6 +80634,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78484,6 +80649,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78496,6 +80664,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78508,6 +80679,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78520,6 +80694,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78532,6 +80709,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78544,6 +80724,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78556,6 +80739,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "files",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "组件卸载时停止其挂载的媒体元素。"
@@ -78568,6 +80754,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78580,6 +80769,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "ui",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78592,6 +80784,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "files",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78604,6 +80799,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78616,6 +80814,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "缩略图 data URL；无缩略图返回 null。"
@@ -78628,6 +80829,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "creative",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "数据加载 hook：切项目重置；核心与辅助各自带序号，过期结果一律不写入。"
@@ -78640,6 +80844,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "tasks",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "监听 `.tasks-views` 的横向滚动状态与尺寸变化，并处理："
@@ -78652,6 +80859,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "capsule",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78664,6 +80874,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "widgets",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78676,6 +80889,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": "读取详情栏宿主（页面一般不需要直接用，用 `WorkbenchPageDetail` 即可）。"
@@ -78688,6 +80904,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "workbench",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""
@@ -78700,6 +80919,9 @@ export const BUILTIN_MANIFEST: BuiltinManifest = {
       "moduleGroup": "clipboard",
       "layer": "internal",
       "visibility": "module",
+      "catalogScope": "engineering",
+      "reuseGroup": "none",
+      "catalogOrigin": "detected",
       "previewCapability": "metadata-only",
       "parseStatus": "partial",
       "description": ""

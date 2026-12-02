@@ -1,37 +1,39 @@
-//! 项目设置页（按效果图 7a45af4d 的版式：左列 项目信息/能力与范围/成员与权限，
-//! 右列 仓库与目录配置/工作空间配置/数据与安全/项目资源/项目管理）。
+//! 项目设置页：左主区 项目信息 / 项目目标资料 / 工作空间能力 / 成员与权限 /
+//! 仓库与目录 / 数据与安全 / 项目资源；右辅助区 只读归属说明 / 项目生命周期。
 //!
 //! 从 ProjectWorkspacePanel 拆出：编辑/归档/删除的状态与写操作由本组件自持有，
 //! 父级只提供项目、能力声明与「保存后刷新 / 切换守卫」回调。颜色只用语义 Token。
 //!
 //! 2026-11-29 UI 治理：
-//! - 左主区按「项目信息 → 工作空间能力 → 成员与权限 → 仓库与目录 → 数据与安全
-//!   → 项目资源」分组；右辅助区只放「只读配置说明」与「项目管理」；
+//! - 左主区按「项目信息 → 项目目标资料 → 工作空间能力 → 成员与权限 → 仓库与目录
+//!   → 数据与安全 → 项目资源」分组；右辅助区只放「只读配置说明」与「生命周期」；
 //! - 只读 / 未接入配置显式标注原因，不渲染可点击的假入口；
+//! - 成员与权限：本机单用户，无账号/角色/权限接口，不摆演示成员；
 //! - 项目信息编辑注册 `useModuleGuard`：字段与基线不同即视为未保存，
 //!   放弃修改时恢复基线并退出编辑。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Code2,
   FolderKanban,
   FolderOpen,
   GitBranch,
   Pencil,
-  Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 
-import { CollapsibleSection, Select } from "../components/ui";
+import { CollapsibleSection, ConfirmDialog, DatePicker, Select, WorkspaceState } from "../components/ui";
 import { useModuleGuard } from "../lib/moduleGuard";
 import type { DevProject, WorkspaceKind, WorkspaceProject } from "../lib/bridge";
 import {
+  planningUpdateProjectRoot,
+  projectHubGetProject,
   workspaceProjectDelete,
   workspaceProjectSave,
   workspaceProjectSetStatus,
+  type ProjectHubProjectSummary,
 } from "../lib/bridge";
 import { errorMessage } from "../lib/errors";
 import { pickFolder } from "../lib/filesWorkspace/folderPicker";
@@ -83,13 +85,65 @@ export default function ProjectSettingsPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * 项目根目标资料（ADR-0027 §3.4）：目标 / 描述 / 目标日期属于
+   * `workspace_projects`，`WorkspaceProject` 不携带它们，因此单独读一次项目根快照，
+   * 用 `ProjectRootPatch` + 项目根 revision 写回。**不与上面的 `workspace_project_save`
+   * 合并成一次保存**：两个命令各自成事务，合并按钮会造成「部分保存后显示整体成功」。
+   */
+  const [rootInfo, setRootInfo] = useState<ProjectHubProjectSummary | null>(null);
+  const [rootInfoLoading, setRootInfoLoading] = useState(false);
+  const [rootInfoError, setRootInfoError] = useState<string | null>(null);
+  const [editingRoot, setEditingRoot] = useState(false);
+  const [editGoal, setEditGoal] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editTargetDate, setEditTargetDate] = useState("");
+  const [rootBusy, setRootBusy] = useState(false);
+  /** 目标资料保存失败的页内错误位；草稿保留，不清空。 */
+  const [rootSaveError, setRootSaveError] = useState<string | null>(null);
+  /** 手动重试：重读项目根快照。 */
+  const [rootReloadKey, setRootReloadKey] = useState(0);
+  const rootSeq = useRef(0);
+
   // 归档后立刻收起编辑表单：归档期间不允许再保存项目元数据。
   useEffect(() => {
     if (archived) {
       setEditing(false);
+      setEditingRoot(false);
       setConfirmDelete(false);
     }
   }, [archived]);
+
+  /** 项目根快照：目标 / 描述 / 目标日期 + 根 revision（乐观并发令牌）。 */
+  const loadRootInfo = useCallback(
+    async (id: string) => {
+      const seq = ++rootSeq.current;
+      setEditingRoot(false);
+      setRootSaveError(null);
+      setRootInfo(null);
+      setRootInfoError(null);
+      setRootInfoLoading(true);
+      try {
+        const snapshot = await projectHubGetProject(id);
+        if (seq !== rootSeq.current) return;
+        if (snapshot.project.id !== id) {
+          setRootInfoError("项目根快照与当前项目不一致，请重试");
+          return;
+        }
+        setRootInfo(snapshot.project);
+      } catch (cause) {
+        if (seq !== rootSeq.current) return;
+        setRootInfoError(errorMessage(cause));
+      } finally {
+        if (seq === rootSeq.current) setRootInfoLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadRootInfo(project.id);
+  }, [project.id, rootReloadKey, loadRootInfo]);
 
   /** 能力卡的真实状态计数（来自声明式能力清单，不写死）。 */
   const capabilityStats = useMemo(() => {
@@ -172,6 +226,87 @@ export default function ProjectSettingsPanel({
     }
   }, [project, editName, editKind, editRoot, editDev, editNote, onProjectsChanged, isCurrentProject, onReloadContext, onNotice]);
 
+  const startEditRoot = useCallback(() => {
+    if (project.status === "archived") {
+      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目目标资料");
+      return;
+    }
+    const base = rootInfo;
+    if (!base) {
+      onNotice("error", "项目根资料尚未读取完成，请稍后重试");
+      return;
+    }
+    setEditGoal(base.goal);
+    setEditDescription(base.description);
+    setEditTargetDate(base.targetDate ?? "");
+    setRootSaveError(null);
+    setEditingRoot(true);
+  }, [project.status, rootInfo, onNotice]);
+
+  const saveRoot = useCallback(async () => {
+    if (project.status === "archived") {
+      onNotice("error", "项目已归档：请先恢复为进行中，再编辑项目目标资料");
+      return;
+    }
+    const base = rootInfo;
+    if (!base) {
+      onNotice("error", "项目根资料尚未读取完成，无法保存");
+      return;
+    }
+    setRootBusy(true);
+    setRootSaveError(null);
+    try {
+      // 只写项目根字段，revision 用项目根 revision（不是计划 revision）。
+      await planningUpdateProjectRoot(project.id, {
+        goal: editGoal.trim(),
+        description: editDescription.trim(),
+        target_date: editTargetDate.trim() ? editTargetDate.trim() : null,
+        expected_project_revision: base.revision,
+      });
+      // 写成功后重读快照，用后端权威值刷新 revision 与展示。
+      const snapshot = await projectHubGetProject(project.id);
+      if (snapshot.project.id === project.id) setRootInfo(snapshot.project);
+      setEditingRoot(false);
+      if (!isCurrentProject()) {
+        onNotice("info", "上一项目的目标资料已保存；当前已切换到其他项目");
+        return;
+      }
+      await onReloadContext();
+      onNotice("ok", "项目目标资料已保存");
+    } catch (e) {
+      // 冲突或校验失败都不能装作已保存：保留草稿；尽力重读快照刷新 revision，
+      // 避免拿着旧 revision 反复提交；页内保留错误位，不只打 toast。
+      const message = errorMessage(e);
+      setRootSaveError(message);
+      try {
+        const refreshed = await projectHubGetProject(project.id);
+        if (refreshed.project.id === project.id) setRootInfo(refreshed.project);
+      } catch {
+        // 重读失败不覆盖已有快照，也不打断当前错误提示。
+      }
+      onNotice("error", `保存项目目标资料失败：${message}`);
+    } finally {
+      setRootBusy(false);
+    }
+  }, [project.id, project.status, rootInfo, editGoal, editDescription, editTargetDate, isCurrentProject, onReloadContext, onNotice]);
+
+  const rootEditDirty =
+    editingRoot &&
+    rootInfo !== null &&
+    (editGoal !== rootInfo.goal ||
+      editDescription !== rootInfo.description ||
+      editTargetDate !== (rootInfo.targetDate ?? ""));
+
+  const discardRootEdit = useCallback(() => {
+    if (rootInfo) {
+      setEditGoal(rootInfo.goal);
+      setEditDescription(rootInfo.description);
+      setEditTargetDate(rootInfo.targetDate ?? "");
+    }
+    setRootSaveError(null);
+    setEditingRoot(false);
+  }, [rootInfo]);
+
   const archiveToggle = useCallback(async () => {
     const next = project.status === "archived" ? "active" : "archived";
     try {
@@ -205,12 +340,13 @@ export default function ProjectSettingsPanel({
 
   /** 编辑草稿与当前项目基线是否不同：只用于模块级未保存离开保护。 */
   const editDirty =
-    editing &&
-    (editName !== project.name ||
-      editKind !== project.kind ||
-      editRoot !== project.rootPath ||
-      editDev !== (project.devProjectId ?? "") ||
-      editNote !== project.note);
+    (editing &&
+      (editName !== project.name ||
+        editKind !== project.kind ||
+        editRoot !== project.rootPath ||
+        editDev !== (project.devProjectId ?? "") ||
+        editNote !== project.note)) ||
+    rootEditDirty;
 
   /** 用户明确放弃未保存修改：恢复基线字段并退出编辑态。 */
   function discardEdits() {
@@ -220,6 +356,7 @@ export default function ProjectSettingsPanel({
     setEditDev(project.devProjectId ?? "");
     setEditNote(project.note);
     setEditing(false);
+    discardRootEdit();
     setConfirmDelete(false);
   }
 
@@ -281,7 +418,7 @@ export default function ProjectSettingsPanel({
                         <span className="ws-path ws-path-clamp" data-tip={project.rootPath}>
                           {project.rootPath}
                         </span>
-                        {project.rootExists && (
+                        {project.rootExists ? (
                           <button
                             type="button"
                             className="ws-btn ws-settings-inline-btn"
@@ -289,6 +426,10 @@ export default function ProjectSettingsPanel({
                           >
                             <FolderOpen size={12} /> 打开目录
                           </button>
+                        ) : (
+                          <span className="ws-settings-path-invalid" data-tone="warn">
+                            目录不存在或不可读
+                          </span>
                         )}
                       </>
                     ) : (
@@ -394,6 +535,132 @@ export default function ProjectSettingsPanel({
           )}
         </section>
 
+        <section className="ws-card ws-settings-root" aria-label="项目目标资料">
+          <header className="ws-card-head">
+            <div className="ws-settings-info-title">
+              <h3>项目目标资料</h3>
+              <span className="ws-meta">
+                项目根字段（`workspace_projects`）：目标、描述、目标日期。写入走
+                `planning_update_project_root`，并携带项目根 revision；与上面的项目信息保存是两次独立事务。
+              </span>
+            </div>
+            {!editingRoot && (
+              <button
+                type="button"
+                className="ws-btn ws-settings-edit"
+                onClick={startEditRoot}
+                disabled={archived || rootInfoLoading || !rootInfo}
+                data-tip={
+                  archived
+                    ? "项目已归档，恢复后可编辑目标资料"
+                    : rootInfoLoading
+                      ? "正在读取项目根资料"
+                      : undefined
+                }
+              >
+                <Pencil size={12} /> 编辑目标资料
+              </button>
+            )}
+          </header>
+
+          {rootInfoLoading && !rootInfo ? (
+            <WorkspaceState
+              kind="loading"
+              density="inline"
+              title="正在读取项目目标资料"
+              testId="settings-root-loading"
+            />
+          ) : rootInfoError ? (
+            <WorkspaceState
+              kind="error"
+              title="项目目标资料读取失败"
+              hint={rootInfoError}
+              action={
+                <button
+                  type="button"
+                  className="ws-btn"
+                  onClick={() => setRootReloadKey((n) => n + 1)}
+                >
+                  重试
+                </button>
+              }
+              testId="settings-root-load-error"
+            />
+          ) : !editingRoot ? (
+            <div className="ws-fact-list ws-settings-facts">
+              <div className="ws-fact">
+                <span>项目目标</span>
+                {rootInfo?.goal ? <strong>{rootInfo.goal}</strong> : <span className="ws-meta">未填写项目目标。</span>}
+              </div>
+              <div className="ws-fact">
+                <span>目标日期</span>
+                {rootInfo?.targetDate ? (
+                  <strong>{rootInfo.targetDate}</strong>
+                ) : (
+                  <span className="ws-meta">未设置目标日期。</span>
+                )}
+              </div>
+              <div className="ws-fact ws-fact-note">
+                <span>项目描述</span>
+                {rootInfo?.description ? (
+                  <p className="ws-note-text">{rootInfo.description}</p>
+                ) : (
+                  <span className="ws-meta">未填写描述。</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="ws-settings-edit-form">
+              <textarea
+                className="ws-textarea"
+                placeholder="项目目标（一句话说明这个项目要在何时交付什么）"
+                aria-label="项目目标"
+                value={editGoal}
+                onChange={(e) => setEditGoal(e.target.value)}
+              />
+              <div className="ws-gap" />
+              <textarea
+                className="ws-textarea"
+                placeholder="项目描述"
+                aria-label="项目描述"
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+              />
+              <div className="ws-gap" />
+              <div className="ws-fact">
+                <span>目标日期</span>
+                <DatePicker
+                  value={editTargetDate}
+                  onChange={setEditTargetDate}
+                  ariaLabel="目标日期"
+                  placeholder="未设置（YYYY-MM-DD）"
+                />
+              </div>
+              <div className="ws-form-actions">
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-primary"
+                  disabled={rootBusy}
+                  onClick={() => void saveRoot()}
+                >
+                  <CheckCircle2 size={12} /> 保存目标资料
+                </button>
+                <button type="button" className="ws-btn" onClick={discardRootEdit}>
+                  取消
+                </button>
+              </div>
+              {rootSaveError ? (
+                <p className="ws-settings-form-error" role="alert" data-tone="error">
+                  保存失败：{rootSaveError}。若提示版本冲突，请以最新内容重新确认后再保存；当前填写内容已保留。
+                </p>
+              ) : null}
+              <div className="ws-meta">
+                保存携带项目根 revision {rootInfo?.revision ?? "—"}；若在别处已修改，会按冲突拒绝并保留这里的草稿。
+              </div>
+            </div>
+          )}
+        </section>
+
         <section className="ws-card ws-settings-cap" aria-label="工作空间能力">
           <header className="ws-card-head">
             <div className="ws-settings-info-title">
@@ -419,9 +686,6 @@ export default function ProjectSettingsPanel({
                 </span>
               );
             })}
-            <span className="ws-settings-cap-chip" data-state="dashed" data-tip="自定义能力尚未接入">
-              <Plus size={13} aria-hidden="true" /> 自定义能力（0）
-            </span>
           </div>
           <div className="ws-meta ws-settings-cap-foot">
             可用 {capabilityStats.available} · 受限 {capabilityStats.limited} · 计划中{" "}
@@ -468,49 +732,23 @@ export default function ProjectSettingsPanel({
           </CollapsibleSection>
         </section>
 
-        {/* 成员与权限：本机单用户是事实，角色/权限矩阵未接入，不摆演示成员。 */}
+        {/* 成员与权限：本机单用户是事实；当前系统没有账号/角色/权限接口，不摆演示成员。 */}
         <section className="ws-card ws-settings-members" aria-label="成员与权限">
           <header className="ws-card-head">
             <div className="ws-settings-info-title">
               <h3>成员与权限</h3>
-              <span className="ws-meta">本机单用户项目；成员邀请与角色权限依赖账号体系。</span>
+              <span className="ws-meta">
+                本机单用户运行模式；成员邀请、角色分工与权限矩阵依赖账号体系，当前未接入。
+              </span>
             </div>
             <span className="ws-badge ws-badge-soft">单用户</span>
           </header>
-          <div className="ws-settings-member-table" role="table" aria-label="项目成员与权限">
-            <div className="ws-settings-member-head" role="row" aria-hidden="true">
-              <span>成员</span>
-              <span>角色</span>
-              <span>主要职责</span>
-              <span>权限范围</span>
-            </div>
-            <div className="ws-settings-member-row" role="row">
-              <span className="ws-settings-member-name">
-                <span className="ws-settings-member-avatar" aria-hidden="true">
-                  我
-                </span>
-                <strong>我（项目负责人）</strong>
-              </span>
-              <span>
-                <span className="ws-badge ws-badge-available">负责人</span>
-              </span>
-              <span className="ws-meta">项目规划、事项拆分、验收结论</span>
-              <span className="ws-meta">管理 / 编辑</span>
-            </div>
-            <div className="ws-settings-member-row" data-muted="true" role="row">
-              <span className="ws-settings-member-name">
-                <span className="ws-settings-member-avatar" aria-hidden="true">
-                  —
-                </span>
-                <strong>其他成员</strong>
-              </span>
-              <span>
-                <span className="ws-badge ws-badge-soft">未接入</span>
-              </span>
-              <span className="ws-meta">没有账号体系与成员接口，多角色分工不在本页伪造。</span>
-              <span className="ws-meta">未接入</span>
-            </div>
-          </div>
+          <WorkspaceState
+            kind="unavailable"
+            title="暂无成员与权限模型"
+            hint="本项目由当前本机用户独占管理；这里不展示虚构成员、角色、职责或权限范围。多成员协作与账号体系属于后续版本，本页不提供伪造入口。"
+            testId="settings-members-single-user"
+          />
         </section>
 
         {/* 仓库与目录配置：只列已登记开发项目，分支/Worktree 清单未接入就如实说明。 */}
@@ -525,7 +763,7 @@ export default function ProjectSettingsPanel({
                 type="button"
                 className="ws-btn"
                 disabled
-                data-tip="添加仓库需要 dev_project 写接口，本轮未接入"
+                data-tip="P2-B：附加仓库管理需要 dev_project 写接口，本阶段未接入"
               >
                 添加仓库
               </button>
@@ -533,12 +771,17 @@ export default function ProjectSettingsPanel({
                 type="button"
                 className="ws-btn"
                 disabled
-                data-tip="Worktree 清单需要新的只读接口，本轮未接入"
+                data-tip="P2-B：Worktree 管理需要新的读写接口，本阶段未接入"
               >
                 管理 Worktree
               </button>
             </div>
           </header>
+          {profile.kind === "development" ? (
+            <p className="ws-meta" data-testid="settings-dev-extra-repos-p2b">
+              附加仓库管理（添加/移除主仓库之外的仓库）规划在 P2-B；本阶段只读展示已登记开发项目，不提供可点击的假入口。
+            </p>
+          ) : null}
           {devProjects.length === 0 ? (
             <div className="ws-meta">
               还没有登记开发项目；在上方「项目信息 → 关联开发项目」中选择或新建。
@@ -659,11 +902,11 @@ export default function ProjectSettingsPanel({
           </div>
         </section>
 
-        <section className="ws-card ws-settings-danger" aria-label="项目管理" data-mode="editable">
+        <section className="ws-card ws-settings-danger" aria-label="项目生命周期" data-mode="editable">
           <header className="ws-card-head">
             <div className="ws-settings-info-title">
-              <h3>项目管理</h3>
-              <span className="ws-meta">归档或删除项目，建议在项目完成或不再维护时使用。</span>
+              <h3>项目生命周期</h3>
+              <span className="ws-meta">归档、恢复或永久删除项目；建议在项目完成或不再维护时使用。</span>
             </div>
             <span className="ws-badge ws-badge-soft">可写</span>
           </header>
@@ -686,32 +929,29 @@ export default function ProjectSettingsPanel({
                 <Trash2 size={17} />
               </span>
               <div className="ws-settings-danger-copy">
-                <strong>删除项目</strong>
+                <strong>永久删除项目</strong>
                 <p>永久删除项目及其配置；不影响已关联资源的原始文件，但此操作不可恢复。</p>
               </div>
-              {!confirmDelete ? (
-                <button type="button" className="ws-btn ws-btn-danger" onClick={() => setConfirmDelete(true)}>
-                  <Trash2 size={12} /> 删除项目
-                </button>
-              ) : (
-                <div className="ws-confirm" role="alertdialog" aria-label="确认删除项目">
-                  <AlertCircle size={14} />
-                  <span>删除后不可恢复；项目下的事项、任务关联与各专业模块数据将一并删除。</span>
-                  <button
-                    type="button"
-                    className="ws-btn ws-btn-danger"
-                    disabled={busy}
-                    onClick={() => void deleteProject()}
-                  >
-                    确认删除
-                  </button>
-                  <button type="button" className="ws-btn" onClick={() => setConfirmDelete(false)}>
-                    取消
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                className="ws-btn ws-btn-danger"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 size={12} /> 删除项目
+              </button>
             </div>
           </div>
+          <ConfirmDialog
+            open={confirmDelete}
+            title="永久删除项目？"
+            danger
+            confirmLabel="永久删除"
+            detail="删除后不可恢复：项目下的事项、任务关联与各专业模块数据将一并删除；已关联资源的原始外部文件、全局任务与共享资源不受影响。"
+            busy={busy}
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={() => void deleteProject()}
+          />
         </section>
       </aside>
     </div>

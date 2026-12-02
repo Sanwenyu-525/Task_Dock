@@ -22,6 +22,39 @@ import { WorkbenchDetailHostProvider } from "./pageDetail";
 
 const bridge = vi.hoisted(() => ({
   agentSnapshot: vi.fn(),
+  // A2：开发概览会读取 Project Hub 快照；默认返回与入参 projectId 一致的空白快照，
+  // 避免测试环境因缺失桥接函数产生未处理 rejection。
+  projectHubGetProject: vi.fn(async (projectId: string) => ({
+    project: {
+      id: projectId,
+      name: "测试项目",
+      kind: "development",
+      status: "active",
+      description: "",
+      goal: "",
+      targetDate: null,
+      activePlanId: null,
+      createdAt: "",
+      updatedAt: "",
+      revision: 1,
+      phaseCount: 0,
+      taskCount: 0,
+      completedTaskCount: 0,
+      capabilityCount: 0,
+      capabilityGapCount: 0,
+      deliverableCount: 0,
+    },
+    planId: null,
+    goals: [],
+    phases: [],
+    milestones: [],
+    features: [],
+    capabilities: [],
+    tasks: [],
+    deliverables: [],
+    events: [],
+    risks: [],
+  })),
 }));
 
 const flushStore = vi.hoisted(() => ({
@@ -444,11 +477,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("小说工作空间导航分组（页内导航语义）", () => {
-  it("一级导航固定九个入口，且不再使用 Tabs 语义", async () => {
+  it("一级导航固定十个入口，且不再使用 Tabs 语义", async () => {
     renderPanel();
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
+        // 2026-12-01（ADR-0027）：项目管理成为公共一级入口，紧跟概览
+        "项目管理",
         "写作工作台",
         "修订与审校",
         "故事规划",
@@ -479,25 +514,26 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
 
   it("一级键盘：方向键/Home/End 只移动焦点并循环，不切换模块", async () => {
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(9));
+    await waitFor(() => expect(primaryItems()).toHaveLength(10));
     const nav = primaryNav();
-    // 2026-11-27 追加「出版与交付 / 项目推进」两个一级入口，末尾仍是「项目设置」。
-    const [overview, manuscript, revision, planning, setting] = primaryItems();
+    // 顺序由 resolveNavGroups 决定：概览 → 项目管理 → 写作工作台 → 修订与审校 → … → 项目设置。
+    const overview = within(nav).getByRole("button", { name: "概览" });
+    const management = within(nav).getByRole("button", { name: "项目管理" });
+    const manuscript = within(nav).getByRole("button", { name: "写作工作台" });
+    const revision = within(nav).getByRole("button", { name: "修订与审校" });
     const settings = within(nav).getByRole("button", { name: "项目设置" });
 
     overview.focus();
     fireEvent.keyDown(nav, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(management);
+    fireEvent.keyDown(nav, { key: "ArrowRight" });
     expect(document.activeElement).toBe(manuscript);
     fireEvent.keyDown(nav, { key: "ArrowRight" });
     expect(document.activeElement).toBe(revision);
-    fireEvent.keyDown(nav, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(planning);
-    fireEvent.keyDown(nav, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(setting);
     fireEvent.keyDown(nav, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(planning);
+    expect(document.activeElement).toBe(manuscript);
     fireEvent.keyDown(nav, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(revision);
+    expect(document.activeElement).toBe(management);
     fireEvent.keyDown(nav, { key: "Home" });
     expect(document.activeElement).toBe(overview);
     fireEvent.keyDown(nav, { key: "End" });
@@ -547,7 +583,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
   it("Space 真正激活当前按钮，且不触发重复模块切换", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(9));
+    await waitFor(() => expect(primaryItems()).toHaveLength(10));
     const setting = within(primaryNav()).getByRole("button", { name: "人物与世界观" });
     setting.focus();
     expect(document.activeElement).toBe(setting);
@@ -566,14 +602,20 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     const user = userEvent.setup();
     // 归档等场景可能出现禁用入口：这里直接把「正文」置灰验证 moveNavFocus 的过滤。
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(9));
-    const [overview, manuscript, revision] = primaryItems();
-    const settings = within(primaryNav()).getByRole("button", { name: "项目设置" });
+    await waitFor(() => expect(primaryItems()).toHaveLength(10));
+    const nav = primaryNav();
+    const overview = within(nav).getByRole("button", { name: "概览" });
+    const management = within(nav).getByRole("button", { name: "项目管理" });
+    const manuscript = within(nav).getByRole("button", { name: "写作工作台" });
+    const revision = within(nav).getByRole("button", { name: "修订与审校" });
+    const settings = within(nav).getByRole("button", { name: "项目设置" });
     (manuscript as HTMLButtonElement).disabled = true;
 
     overview.focus();
     await user.keyboard("{ArrowRight}");
-    // 跳过禁用的「正文」，直接落到「修订与审校」。
+    expect(document.activeElement).toBe(management);
+    await user.keyboard("{ArrowRight}");
+    // 跳过禁用的「正文」，落到「修订与审校」。
     expect(document.activeElement).toBe(revision);
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(overview);
@@ -652,6 +694,7 @@ describe("小说工作空间导航分组（页内导航语义）", () => {
     await waitFor(() =>
       expect(primaryItems().map((item) => item.textContent)).toEqual([
         "概览",
+        "项目管理",
         "写作工作台",
         "修订与审校",
         "故事规划",
@@ -744,10 +787,11 @@ describe("沉浸模式专属导航", () => {
     expect(within(aside).getByText("小说工作空间")).toBeTruthy();
     // 横向一级模块条整体收起，不出现双导航。
     expect(screen.queryByRole("navigation", { name: "工作空间模块" })).toBeNull();
-    // 一级分组仍固定在九个入口，默认概览。
+    // 一级分组仍固定在十个入口，默认概览。
     const groups = within(sidebar()).getByRole("navigation", { name: "工作空间分组" });
     expect(within(groups).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "概览",
+      "项目管理",
       "写作工作台",
       "修订与审校",
       "故事规划",
@@ -904,7 +948,7 @@ describe("沉浸模式专属导航", () => {
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
 
     expect(within(aside).getByRole("navigation", { name: "工作空间分组" })).toBeTruthy();
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
     expect(screen.getByTestId("workspace-nav-loading")).toBeTruthy();
     expect(within(screen.getByTestId("workspace-nav-loading")).getByText("正在读取项目数据…")).toBeTruthy();
     // 加载中不能把导航换成空白骨架。
@@ -918,7 +962,7 @@ describe("沉浸模式专属导航", () => {
     const error = await screen.findByTestId("workspace-nav-error");
     expect(within(error).getByText("项目工作空间数据读取失败")).toBeTruthy();
     expect(within(error).getByText("layout boom")).toBeTruthy();
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
 
     fireEvent.click(within(error).getByRole("button", { name: "重试" }));
     await waitFor(() => expect(reloadApi.calls).toBe(1));
@@ -1027,6 +1071,8 @@ describe("沉浸模式专属导航", () => {
         "概览",
         "写作工作台",
         "推进",
+        // moduleOrder 未覆盖的新组按默认顺序追加在末尾
+        "项目管理",
         "修订与审校",
         "故事规划",
         // moduleOrder 未覆盖的新组按默认顺序追加在末尾
@@ -1117,7 +1163,7 @@ describe("沉浸模式专属导航", () => {
     const groupButtons = within(groups)
       .getAllByRole("button")
       .filter((button) => button.hasAttribute("data-nav-group"));
-    expect(groupButtons).toHaveLength(9);
+    expect(groupButtons).toHaveLength(10);
     // 每个一级入口都必须有图标（缺图标 + 隐藏文字 = 空白按钮）。
     for (const button of groupButtons) expect(button.querySelector("svg")).not.toBeNull();
     // 展开态不弹重复提示。
@@ -1502,15 +1548,17 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
     const columns = Array.from(settings!.children);
     expect(columns).toHaveLength(2);
 
-    // 左主区：项目信息 → 能力 → 成员 → 仓库 → 数据与安全 → 项目资源。
+    // 左主区：项目信息 → 项目目标资料 → 能力 → 成员 → 仓库 → 数据与安全 → 项目资源。
     expect(columns[0].className).toContain("ws-settings-main");
     const left = Array.from(columns[0].children);
     expect(left[0].className).toContain("ws-settings-info");
-    expect(left[1].className).toContain("ws-settings-cap");
-    expect(left[2].className).toContain("ws-settings-members");
-    expect(left[3].className).toContain("ws-settings-repos");
-    expect(left[4].className).toContain("ws-settings-security");
-    expect(left[5].getAttribute("data-testid")).toBe("resources-stub");
+    // 2026-12-01（ADR-0027）：项目根字段（目标/描述/目标日期）并入设置页，紧跟项目信息。
+    expect(left[1].className).toContain("ws-settings-root");
+    expect(left[2].className).toContain("ws-settings-cap");
+    expect(left[3].className).toContain("ws-settings-members");
+    expect(left[4].className).toContain("ws-settings-repos");
+    expect(left[5].className).toContain("ws-settings-security");
+    expect(left[6].getAttribute("data-testid")).toBe("resources-stub");
 
     // 右辅助区：只读工作空间配置 + 可写项目管理。
     expect(columns[1].className).toContain("ws-settings-aside");
@@ -1594,7 +1642,7 @@ describe("导航分组切换事务回滚（NAV-GUARD）", () => {
   it("NAV-GUARD-01：其他分组被未保存守卫取消后，恢复原分组展开", async () => {
     installDirtyGuard();
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     const setting = groupButton("人物与世界观");
     const revision = groupButton("修订与审校");
@@ -1619,7 +1667,7 @@ describe("导航分组切换事务回滚（NAV-GUARD）", () => {
   it("NAV-GUARD-02：正文 flush 失败后，原分组展开与当前页保持", async () => {
     renderPanel({ immersiveMode: true, layout: novelLayout("manuscript") });
     await screen.findByTestId("manuscript-stub");
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     flushStore.flush = vi.fn(async () => false);
     const manuscript = groupButton("写作工作台");
@@ -1641,7 +1689,7 @@ describe("导航分组切换事务回滚（NAV-GUARD）", () => {
   it("NAV-GUARD-03：确认放弃并成功切换后，新分组保持展开", async () => {
     installDirtyGuard();
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(groupButton("修订与审校"));
     const dialog = await screen.findByRole("dialog", { name: "放弃未保存的修改？" });
@@ -1655,7 +1703,7 @@ describe("导航分组切换事务回滚（NAV-GUARD）", () => {
 
   it("NAV-GUARD-04：快速连续切组，迟到请求不得覆盖最新展开", async () => {
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     let releaseFirst!: () => void;
     saveGate.blockModule = "storyPlanning";
@@ -1684,7 +1732,7 @@ describe("导航分组切换事务回滚（NAV-GUARD）", () => {
   it("NAV-GUARD-05：成功切换后当前叶子唯一，当前页与展开分组一致", async () => {
     installDirtyGuard();
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(groupButton("修订与审校"));
     const dialog = await screen.findByRole("dialog", { name: "放弃未保存的修改？" });
@@ -1737,7 +1785,7 @@ describe("导航事务异常兜底（NAV-EXC）", () => {
         layout: novelLayout("worldview"),
         onNotice: (kind, text) => notices.push([kind, text]),
       });
-      await waitFor(() => expect(groupButtons()).toHaveLength(9));
+      await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
       saveGate.rejectNextModule = "revisions";
       fireEvent.click(groupButton("修订与审校"));
@@ -1761,7 +1809,7 @@ describe("导航事务异常兜底（NAV-EXC）", () => {
   it("NAV-EXC-02：单模块分组 rejection 不留未处理拒绝，后续正常切换仍可用", async () => {
     const unhandled = await collectUnhandled(async () => {
       renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-      await waitFor(() => expect(groupButtons()).toHaveLength(9));
+      await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
       saveGate.rejectNextModule = "overview";
       fireEvent.click(groupButton("概览"));
@@ -1786,7 +1834,7 @@ describe("导航 ARIA 与一级键盘（第二轮）", () => {
 
   it("NAV-ARIA-01：二级卸载时移除 aria-controls，展开后恢复真实引用", async () => {
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     const setting = groupButton("人物与世界观");
     expect(setting.getAttribute("aria-expanded")).toBe("true");
@@ -1807,7 +1855,7 @@ describe("导航 ARIA 与一级键盘（第二轮）", () => {
 
   it("NAV-KBD-01：一级分组 ↑/↓/Home/End 只移动焦点，不切模块", async () => {
     renderPanel({ immersiveMode: true, layout: novelLayout("worldview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
     const groups = groupButtons();
 
     groups[0].focus();
@@ -1834,7 +1882,7 @@ describe("导航 ARIA 与一级键盘（第二轮）", () => {
 
   it("NAV-KBD-02：一级分组点击仍由鼠标/键盘激活，键盘移动本身不展开", async () => {
     renderPanel({ immersiveMode: true, layout: novelLayout("overview") });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     const setting = groupButton("人物与世界观");
     setting.focus();
@@ -1855,7 +1903,7 @@ describe("导航折叠并发保护（NAV-COLLAPSE）", () => {
     const writes = deferNavCollapseWrites();
     renderPanel({ immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(within(aside).getByRole("button", { name: "收起导航" }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -1881,7 +1929,7 @@ describe("导航折叠并发保护（NAV-COLLAPSE）", () => {
     const writes = deferNavCollapseWrites();
     renderPanel({ immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(within(aside).getByRole("button", { name: "收起导航" }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -1911,7 +1959,7 @@ describe("导航折叠并发保护（NAV-COLLAPSE）", () => {
       onNotice: (_kind, text) => notices.push(text),
     });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(within(aside).getByRole("button", { name: "收起导航" }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -1937,7 +1985,7 @@ describe("导航折叠并发保护（NAV-COLLAPSE）", () => {
     const writes = deferNavCollapseWrites();
     const view = renderPanel({ immersiveMode: true });
     const aside = await screen.findByRole("complementary", { name: "项目专属导航" });
-    await waitFor(() => expect(groupButtons()).toHaveLength(9));
+    await waitFor(() => expect(groupButtons()).toHaveLength(10));
 
     fireEvent.click(within(aside).getByRole("button", { name: "收起导航" }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -1989,7 +2037,7 @@ describe("导航错误来源归属（NAV-ERROR-SOURCE）", () => {
     await screen.findByRole("complementary", { name: "项目专属导航" });
 
     expect(screen.getByRole("navigation", { name: "工作空间分组" })).toBeTruthy();
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
     expect(screen.queryByTestId("workspace-nav-error")).toBeNull();
     expect(screen.getByText(/事项读取失败：items db unavailable/)).toBeTruthy();
     expect(screen.queryByText(/导航配置读取失败/)).toBeNull();
@@ -2006,7 +2054,7 @@ describe("导航错误来源归属（NAV-ERROR-SOURCE）", () => {
     await screen.findByRole("complementary", { name: "项目专属导航" });
 
     expect(screen.getByRole("navigation", { name: "工作空间分组" })).toBeTruthy();
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
     expect(screen.queryByTestId("workspace-nav-error")).toBeNull();
     expect(screen.getByText(/任务关联读取失败：links db unavailable/)).toBeTruthy();
   });
@@ -2021,7 +2069,7 @@ describe("导航错误来源归属（NAV-ERROR-SOURCE）", () => {
     });
     await screen.findByRole("complementary", { name: "项目专属导航" });
 
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
     expect(screen.queryByTestId("workspace-nav-error")).toBeNull();
     expect(screen.queryByText(/打开导航布局/)).toBeNull();
     expect(screen.getByText(/事项读取失败：部分事项未加载/)).toBeTruthy();
@@ -2039,7 +2087,7 @@ describe("导航错误来源归属（NAV-ERROR-SOURCE）", () => {
       error: "项目实例读取失败：db unavailable",
     });
     await screen.findByRole("complementary", { name: "项目专属导航" });
-    expect(groupButtons()).toHaveLength(9);
+    expect(groupButtons()).toHaveLength(10);
 
     fireEvent.click(groupButton("故事规划"));
     await waitFor(() => expect(moduleApi.saveModule).toHaveBeenCalledWith("storyPlanning"));
@@ -2092,7 +2140,7 @@ describe("模块级未保存离开保护", () => {
       discard,
     });
     renderPanel();
-    await waitFor(() => expect(primaryItems()).toHaveLength(9));
+    await waitFor(() => expect(primaryItems()).toHaveLength(10));
 
     fireEvent.click(within(primaryNav()).getByRole("button", { name: "人物与世界观" }));
     const dialog = await screen.findByRole("dialog", { name: "放弃未保存的修改？" });

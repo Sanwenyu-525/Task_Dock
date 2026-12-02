@@ -527,14 +527,31 @@ src-tauri/src/commands/backup.rs           # BACKUP_TABLES / EXTENDED_TABLES 登
 
 | 类型 | 模块顺序 |
 |---|---|
-| 小说 | 概览 → 正文 → 设定（人物 · 世界观）→ 推进（写作事项 · 任务关联）→ 项目设置（展示层五入口；底层模块 ID 仍是七个，见 §14） |
-| 游戏 | 概览 → 制作事项 → 游戏资源 → 构建与测试 → 任务关联 → 设置 |
-| AI 漫剧 | 概览 → 剧集 → 分镜 → 角色与场景 → 素材与产物 → 任务关联 → 设置 |
-| 通用 | 概览 → 阶段与里程碑 → 项目资料 → 事项 → 任务关联 → 设置 |
-| 开发 | 概览 → 开发事项 → 仓库与风险 → Agent 接续 → 构建与验收 → 任务关联 → 设置 |
+| 小说 | 概览 → 项目管理 → 正文 → 设定（人物 · 世界观）→ 推进（写作事项 · 任务关联）→ 项目设置（展示层九入口；底层模块 ID 见 §14 与 §12.2.1） |
+| 游戏 | 概览 → 项目管理 → 制作事项 → 游戏资源 → 构建与测试 → 任务关联 → 设置 |
+| AI 漫剧 | 概览 → 项目管理 → 剧集 → 分镜 → 角色与场景 → 素材与产物 → 任务关联 → 设置 |
+| 通用 | 概览 → 项目管理 → 阶段与里程碑 → 项目资料 → 事项 → 任务关联 → 设置 |
+| 开发 | 概览 → 项目管理 → 开发事项 → 仓库与风险 → Agent 接续 → 构建与验收 → 任务关联 → 设置 |
 
 新增模块 ID 必须同时进入 `WorkspaceModuleId` 与 `isModuleId()`，否则布局持久化会把它当非法值
 剔除（`workspaceProfiles.test.ts` 有专项断言锁定这一点）。
+
+#### 12.2.1 公共「项目管理」模块（2026-12-01，ADR-0027）
+
+`projectManagement` 是五种 Profile 共用的公共业务模块，由壳层自己渲染
+（在 `ProjectWorkspacePanel` 的 `BUILTIN_MODULES` 中，不交给 `CreativeModuleHost`）：
+
+| 子视图 | 数据来源 | 能力边界 |
+|---|---|---|
+| 目标与计划 | 项目根目标/描述/目标日期（快照）、`project_goals` 摘要、active plan 与功能看板摘要；编辑复用 `PlanningWorkspace` | 只读摘要 + 复用既有计划编辑器，不建第二套功能存储 |
+| 能力与资源 | `project_capability_requirements`、`capability_resource_links`（`projectHubResource*` 五条 bridge） | 真实绑定/解绑/校验；共享资源只解绑不删本体 |
+| 交付与验收 | `project_deliverables` 快照读取 | **只读**：当前没有交付物写入 API，不渲染新增/验收按钮 |
+
+同一项目的 `workspace_resource_links`（笔记 / Agent 会话 / 外部产物）仍由
+`ProjectResourcesCard` 与项目设置维护，**不并入**能力资源关系。
+
+模块默认位置是概览之后、专业模块之前；`moduleOrder` / `hiddenModules` 与旧布局 JSON
+照常生效（旧布局没有该 ID 时由 `resolveModuleOrder` 追加，不会被吞掉）。
 
 ### 12.3 能力状态必须诚实（四态闸门不变）
 

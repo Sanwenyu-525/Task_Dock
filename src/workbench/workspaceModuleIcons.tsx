@@ -51,6 +51,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Sparkles,
+  Target,
   TrendingUp,
   Users,
   WandSparkles,
@@ -80,6 +81,8 @@ export const WORKSPACE_DEFAULT_ICON: WorkspaceModuleIconComponent = LayoutGrid;
 export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIconComponent> = {
   // 通用
   overview: LayoutDashboard,
+  // 公共项目管理（ADR-0027）：目标与计划 / 能力与资源 / 交付与验收
+  projectManagement: Target,
   items: ClipboardList,
   links: Link,
   settings: Settings2,
@@ -124,6 +127,7 @@ export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIc
  */
 export const WORKSPACE_NAV_GROUP_ICONS: Record<string, WorkspaceModuleIconComponent> = {
   overview: LayoutDashboard,
+  projectManagement: Target,
   manuscript: PenLine,
   revision: FileCheck2,
   planning: MapIcon,

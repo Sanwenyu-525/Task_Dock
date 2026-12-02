@@ -1,0 +1,427 @@
+/* 项目工作空间「项目管理」公共模块（ADR-0027）。
+ *
+ * 只做布局与节奏：颜色、间距、字号、圆角全部走语义 Token；共享基元复用
+ * ws-* 类，本文件不另造色阶。响应式只使用页面宿主容器查询
+ * （`container-name: ui-page`），不写视口 `@media` 断点。
+ */
+
+.pm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── 顶部上下文区：真实摘要 + 刷新 ─────────────────────────────────── */
+
+.pm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pm-head-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-head-title h2 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.pm-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-head-meta .ws-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pm-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── 区块与列表基元 ───────────────────────────────────────────────── */
+
+.pm-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pm-section h3,
+.pm-cap-list-pane h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pm-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pm-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-list.warn li {
+  color: var(--text-secondary);
+}
+
+/* ── 目标与计划：阶段轨迹 + 阶段详情（从属关系，不平铺同级）────────── */
+
+.pm-phases-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pm-phase-track {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-phase-track-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pm-phase-track-item:hover {
+  border-color: color-mix(in srgb, var(--ws-accent) 45%, var(--border-subtle));
+}
+
+.pm-phase-track-item.is-active {
+  border-color: var(--ws-accent);
+  background: var(--accent-soft);
+}
+
+.pm-phase-track-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-phase-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+
+.pm-phase-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pm-phase-detail-head h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-phase-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-phase-group h5 {
+  margin: 0;
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pm-embed {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.pm-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pm-board-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-board-col h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* ── 能力与资源：左侧能力清单 + 右侧关联详情 ──────────────────────── */
+
+.pm-capability-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pm-cap-list-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-cap-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-cap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pm-cap:hover {
+  border-color: color-mix(in srgb, var(--ws-accent) 45%, var(--border-subtle));
+}
+
+.pm-cap.is-active {
+  border-color: var(--ws-accent);
+  background: var(--accent-soft);
+}
+
+.pm-cap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-cap-detail-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-cap-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-cap-detail-head h4 {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pm-resource-list li {
+  align-items: center;
+}
+
+.pm-bind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pm-bind .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pm-bind .field > span {
+  font-size: var(--font-size-micro);
+  color: var(--text-secondary);
+}
+
+/* ── 交付与验收：宽屏语义表格，窄屏带字段名的信息卡 ───────────────── */
+
+.pm-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.pm-delivery-row {
+  display: grid;
+  grid-template-columns:
+    minmax(160px, 2fr) minmax(90px, 1fr) minmax(90px, 1fr)
+    minmax(120px, 1.2fr) minmax(160px, 1.6fr) minmax(100px, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-1-5) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.pm-delivery-head {
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.pm-delivery-head [role="columnheader"] {
+  min-width: 0;
+}
+
+.pm-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 响应式：容器查询（宿主 ui-page）─────────────────────────────── */
+
+/* 中宽：看板两列，避免窄列挤压文本。 */
+@container ui-page (max-width: 1180px) {
+  .pm-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 中等宽度：侧栏清单折叠到详情上方，主任务详情优先。 */
+@container ui-page (max-width: 879px) {
+  .pm-phases-grid,
+  .pm-capability-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pm-bind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 窄容器：交付台账由语义表格降级为带字段名的信息卡。 */
+@container ui-page (max-width: 760px) {
+  .pm-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pm-delivery-head {
+    display: none;
+  }
+
+  .pm-delivery-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2-5);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .pm-delivery-row [role="cell"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .pm-delivery-row [role="cell"]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    font-size: var(--font-size-micro);
+    color: var(--text-secondary);
+  }
+}

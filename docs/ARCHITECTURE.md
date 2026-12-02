@@ -530,8 +530,13 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   | UNKNOWN_ERROR | unknown | error | false | 未归类（含旧格式兜底） |
 - 历史面板：默认加载 100 条，`list_agent_events(before=...)` keyset 分页加载更早事件，
   刷新增量合并；新通知/事件 500ms 防抖刷新。
-- 规划中心（v0.7）：roadmap Tab 升级为双数据源入口
-  （`components/roadmap/PlanningCenterPanel.tsx`，Tab 身份/快捷键不变）：
+- 规划中心（v0.7；2026-12-01 按 ADR-0027 收敛）：roadmap Tab 保留 Tab 身份/快捷键，
+  但只承载**系统级**内容（`components/roadmap/PlanningCenterPanel.tsx`）：
+  - 用户项目的生命周期操作统一在**项目工作空间**的公共 `projectManagement` 模块
+    （`src/workbench/ProjectManagementPanel.tsx`）：目标与计划（复用 `PlanningWorkspace`）、
+    能力与资源（`capability_resource_links`）、交付与验收（`project_deliverables` 只读）。
+  - `roadmap` 只保留「内置路线图」与「协作中心」；旧带 `projectId`/`objectId` 的深链
+    在工作台导航层适配到 workspace 的该模块，不丢定位参数。
   - 「我的项目」：用户自建多项目（SQLite `planning_*` 五表，见数据模型），
     `store/usePlanningStore.ts` 统一管理（每类列表带请求代际防乱序，变更命令返回
     后端权威实体就地替换，无轮询）；视图层 `ProjectsView`（项目切换/概览统计/
@@ -542,8 +547,16 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
     百分比）；项目进度 = 已完成功能/总功能（无功能显示空态，不显示 0%）；功能状态
     与进度相互独立，不由完成率推断。功能状态变化与步骤勾选在后端同一事务写入
     `planning_activity`（status_change / step_done / note 三类显式区分）。
-  - 「内置路线图」：Task Dock 自身 62 项功能规划 / 7 个展示分区（`lib/featureCatalog.ts` 静态目录）
+  - 「内置路线图」：Task Dock 自身功能规划 / 展示分区（`lib/featureCatalog.ts` 静态目录）
     经 `FeatureRoadmapPanel` 原样只读展示，不入库、不被用户项目编辑覆盖。
+  - `src-tauri/src/project_hub/` 仍是项目领域服务（Project Root / Plan 解析、创建事务、
+    能力需求、资源关联、交付物、事件）。UI 退役不删除该模块、数据表或 Agent Access 调用链。
+  - 外部 Agent（MCP Server 入站）权限边界（ADR-0028）：`readonly` 只限制写，读取项目私有
+    项目/任务/知识/Skill/上下文同样要求项目 Grant；`context.read`、`tasks.read`、
+    `knowledge.read`、`skills.read` 不得互相替代。`disabled`/`revoked` 的
+    `tools/list`/`resources/list`/`prompts/list` 返回空集，读取与业务工具统一 `-32002`；
+    无 `workspace.read` 的 manifest 剔除本机路径。权限编辑唯一入口是设置页
+    「Agent → MCP 访问管理」，Agent 页与能力中心只读展示/跳转。
 - 任务编辑交互（2026-11-04，模态清理第二批）：原 `TaskEditor.tsx`（`modal-mask` + Dialog）
   删除，改为 `src/components/tasks/TaskEditorView.tsx` 的**页面内编辑态**；`TasksPanel.tsx`
   在主内容区做列表 ↔ 编辑切换，与工作流/规划中心共用同一交互语言：
@@ -959,11 +972,16 @@ Agent 逻辑不写入 UI，Adapter 只产生事件、不感知存储。
   `pointer-events`、24px 以上命中区与悬停显隐规则不变；分节标题仍压成 1px 分隔线
   （此前 `display:none` 会让分隔线规则失效，已移除）。后端 `settings` 的 `navWidth`
   校验下限同步从 96 调到 72，旧配置 96 仍按合法宽度加载，不强制迁移。
-  Agent 统一图标 `AgentIcon` 由旧 Orbit Core 改为 Lucide `Bot` 机器人（`data-agent-icon="robot"`），
-  全项目 Agent 入口/胶囊/面板同步生效，仍只使用 `currentColor`，默认 18px / stroke 1.75。
+  Agent 统一图标 `AgentIcon` 为自绘「六边形内核 + AI 字标」（`data-agent-icon="core"`）：
+  六边形跟随 `currentColor`，字标使用主题 Token `--icon-accent`，默认 18px / stroke 1.75，
+  全项目 Agent 入口/胶囊/工作面板同步生效。左侧导航七枚核心图标（工作台首页/工作台/应用/
+  组件库/Agent/微件/工作流）由 `components/ui/NavIcons.tsx`（六枚）+ `AgentIcon` 提供，
+  入口映射统一由 `navigationRegistry` 持有；2026-12-01 按图标提案重设计，并完成 14–24px
+  尺寸与浅色/深色主题验收。
   测试：`WorkbenchShell.dragSort.test.tsx`（含整行拖拽面、纵向 6px 主导阈值、横向/触屏
   不误触、× 独立、跨组标题、尺寸/网格/DOM 语义、隐藏、180/200/280/320px 宽态与窗口
-  700px + 320px 导航）、`AgentIcon.test.tsx`（机器人几何与默认属性）、
+  700px + 320px 导航）、`AgentIcon.test.tsx`（六边形 + AI 字标与强调色 Token）、
+  `NavIcons.test.tsx`（六枚图标统一契约与 `--icon-accent`）、
   `navVisibility.test.ts`（38 项，含重复段不批量改写与 movedId 边界）、
   `useNavOrderDraft.test.tsx`（6 项）、`navOrderIntent.test.ts`（11 项）。
 - 设置页信息架构（2026-11-06，一级分类 + 查找定位）：设置页从「十几个分组纵向堆叠」

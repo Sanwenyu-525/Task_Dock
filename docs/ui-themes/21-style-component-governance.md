@@ -116,7 +116,7 @@ flowchart TD
 
 | 禁止 | 原因 | 例外/替代 |
 |---|---|---|
-| 原生 `<select>` | 无法适配两套预设与深色；系统弹层不遵守主题与键盘契约 | `Select` / `Combobox`。现状残留 **1 处**（`ProjectHubPanel.tsx` L1017），迁移任务处理 |
+| 原生 `<select>` | 无法适配两套预设与深色；系统弹层不遵守主题与键盘契约 | `Select` / `Combobox`。现状残留 **0 处**：最后一处 `ProjectHubPanel.tsx` 已随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 退役删除（2026-12-01） |
 | 裸 `z-index` 数字 | 层序分散后浮层会被关进内容面板、被模态遮罩压住 | `--z-*` 刻度；`--z-toast` 低于菜单是有意设计 |
 | 用 `title` 做控件提示 | 原生提示是 OS 样式，不适配预设/深色，且会与 `data-tip` 双气泡 | `data-tip` + `aria-label`；**文本截断提示保留 `title` 是允许的** |
 | 重复焦点环 | 容器与内层 input 各画一次会出现双层同心边 | 容器 `:focus-within` 单层；内层 `.input-embedded` 不写 outline/shadow |
@@ -164,7 +164,7 @@ flowchart TD
 | P2 | 带 fallback 的 `--danger`（47）/`--warning`（40）/`--success`（7）不随主题变化 | 替换为 `--color-error/warning/success` 并删除 fallback |
 | P2 | 别名覆盖不完整：`--border` / `--card-radius` / `--surface` | 逐页迁移到 `--color-border-*` / `--radius-card` / `--color-bg-*`，再删旧名；`--surface-2` 已完成 |
 | P2 | 全仓 CSS 1,165 处 hex（全局层 845 / 页面 CSS 320）、40 处裸数字 `z-index` | 迁移清单按页面拆分；新代码禁止增加 |
-| P2 | `ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017） | 迁移到 `Select` / `Combobox` |
+| P2 | ~~`ProjectHubPanel.tsx` 1 处原生 `<select>`（L1017）~~ | 已随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 删除该组件（2026-12-01），原生 select 清零 |
 | P2 | 5 个基元缺独立测试：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`、`Tooltip`、`CalendarGrid` | 按 [19 §5.4](19-ui-component-library.md) 逐个补齐，优先 Dialog 与 Toggle；`EmptyState` 已有测试 |
 | P2 | `context-menu` / `tab-hint` 未加载 tokens / styles-ui，未纳入六入口契约 | 评估是否补齐核心四层；补齐会改变观感，需单独立项（[18 §10.4](18-theme-token-and-webview-contract.md)） |
 | P3 | `14-enterprise-design-system.md` 的 `--elev-*` 取值、`08/09` 的 Escape 优先级过期 | 在各自归属章节更正，并在 17/18/20 保留「源码为准」的说明 |

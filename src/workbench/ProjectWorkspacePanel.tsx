@@ -29,6 +29,9 @@ import { NovelOverviewSummary } from "./creative/novel/NovelOverviewSummary";
 import { novelOverviewStats } from "./creative/novel/ipc";
 import type { NovelOverviewStats } from "./creative/novel/types";
 import CreativeModuleHost from "./creative/CreativeModuleHost";
+import ProjectManagementPanel from "./ProjectManagementPanel";
+// 专业工作进展：ADR-0027 之后它只服务「游戏 / 通用」这两类没有原生专业概览的 Profile。
+import ProjectHubDomainSummary from "../components/roadmap/ProjectHubDomainSummary";
 import OverviewPanel from "./creative/development/OverviewPanel";
 import ItemsPanel from "./creative/development/ItemsPanel";
 import type { DevPageProps } from "./creative/development/pageProps";
@@ -67,6 +70,8 @@ import ProjectWorkspaceEmpty from "./ProjectWorkspaceEmpty";
 import ProjectWorkspaceHeader from "./ProjectWorkspaceHeader";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
+import { dwsDevelopmentSummary } from "./creative/development/ipc";
+import type { DwsTaskRef } from "./creative/development/types";
 import { TASK_LINK_SUBJECT } from "./projectPanelText";
 import { ProjectProgressCard } from "../workspace/ProjectWorkspaceExtras";
 import {
@@ -98,6 +103,9 @@ import "./immersiveWorkspace.css";
  */
 const BUILTIN_MODULES = new Set<WorkspaceModuleId>([
   "overview",
+  // 公共项目管理（ADR-0027）：五种 Profile 共用，壳层自己渲染，
+  // 不进入专业领域注册表（CreativeModuleHost）。
+  "projectManagement",
   "manuscript",
   "items",
   "links",
@@ -296,6 +304,37 @@ export default function ProjectWorkspacePanel({
     modules.find((module) => module.id === activeModule)?.label ?? activeModule;
   /** 被项目布局隐藏的模块数（只用于展示，不参与导航派生）。 */
   const hiddenModuleCount = Math.max(0, profile.modules.length - modules.length);
+  /** D1 任务关联页的统一三来源任务（计划 + 工作空间 + D1 证据），只在开发项目 links 页读取。 */
+  const [devSourceTasks, setDevSourceTasks] = useState<DwsTaskRef[]>([]);
+  const [devSourceStatus, setDevSourceStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [devSourceError, setDevSourceError] = useState<string | null>(null);
+  const [devSourceReloadKey, setDevSourceReloadKey] = useState(0);
+  const devSourceSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (profile.kind !== "development" || activeModule !== "links" || !selectedId) {
+      setDevSourceTasks([]);
+      setDevSourceStatus("idle");
+      setDevSourceError(null);
+      return;
+    }
+    const seq = ++devSourceSeqRef.current;
+    setDevSourceTasks([]);
+    setDevSourceStatus("loading");
+    setDevSourceError(null);
+    void dwsDevelopmentSummary(selectedId)
+      .then(({ summary }) => {
+        if (seq !== devSourceSeqRef.current) return;
+        setDevSourceTasks(summary.tasks ?? []);
+        setDevSourceStatus("ready");
+      })
+      .catch((error: unknown) => {
+        if (seq !== devSourceSeqRef.current) return;
+        setDevSourceTasks([]);
+        setDevSourceStatus("error");
+        setDevSourceError(errorMessage(error));
+      });
+  }, [activeModule, profile.kind, selectedId, devSourceReloadKey]);
 
   // 沉浸态：主列是唯一页面滚动容器；模块/项目切换时回到顶部，避免继承上一页位置。
   // Global 模式的主列不滚动（滚动仍由 `.tab-content-workspace` 承担），这里不做处理。
@@ -625,6 +664,37 @@ export default function ProjectWorkspacePanel({
     [selectedId, archived, context, onNotice],
   );
 
+  const saveItem = useCallback(
+    async (input: Parameters<typeof context.saveItem>[0]) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再保存事项");
+        return "failed" as const;
+      }
+      const result = await context.saveItem(input);
+      if (result === "failed") onNotice("error", "保存事项失败，内容仍保留在编辑区");
+      if (result === "stale") onNotice("info", "项目已切换，本次修改未提交");
+      return result;
+    },
+    [archived, context, onNotice],
+  );
+
+  const updateItem = useCallback(
+    async (
+      item: Parameters<typeof context.updateItem>[0],
+      patch: Parameters<typeof context.updateItem>[1],
+    ) => {
+      if (archived) {
+        onNotice("error", "项目已归档：请先恢复为进行中，再编辑事项");
+        return "failed" as const;
+      }
+      const result = await context.updateItem(item, patch);
+      if (result === "failed") onNotice("error", "更新事项失败，草稿仍保留");
+      if (result === "stale") onNotice("info", "项目已切换，本次修改未提交");
+      return result;
+    },
+    [archived, context, onNotice],
+  );
+
   const cycleItemStatus = useCallback(
     async (item: Parameters<typeof context.cycleItemStatus>[0]) => {
       if (archived) {
@@ -810,6 +880,9 @@ export default function ProjectWorkspacePanel({
       await openFolder(path);
     },
     addItem: ctx.addItem,
+    saveItem,
+    updateItem,
+    actionError: ctx.actionError,
     cycleItemStatus: ctx.cycleItemStatus,
     removeItem: ctx.removeItem,
   };
@@ -1068,8 +1141,29 @@ export default function ProjectWorkspacePanel({
                 );
               })}
             </div>
+            {/* 专业工作进展（ADR-0027 Phase 2）：只在**没有原生专业概览**的
+                Profile 补这一块（游戏 / 通用）。小说、开发、漫剧各自已有概览统计，
+                再挂一次就是同一统计被两个组件重复请求和重复展示。
+                组件自身带项目代际与归属校验，切项目不会残留上一个项目的数据。 */}
+            {project && (profile.kind === "game" || profile.kind === "general") ? (
+              <ProjectHubDomainSummary
+                projectId={project.id}
+                projectKind={profile.kind}
+                projectArchived={project.status === "archived"}
+              />
+            ) : null}
           </>
         ))}
+
+      {activeModule === "projectManagement" && project && (
+        <ProjectManagementPanel
+          key={project.id}
+          project={project}
+          archived={project.status === "archived"}
+          onNotice={onNotice}
+          onSwitchModule={(id) => void switchModule(id)}
+        />
+      )}
 
       {activeModule === "items" &&
         (profile.kind === "development" ? (
@@ -1138,6 +1232,9 @@ export default function ProjectWorkspacePanel({
       {activeModule === "links" && selectedId && (
         <ProjectTaskLinksPanel
           links={ctx.links}
+          sourceTasks={profile.kind === "development" ? devSourceTasks : undefined}
+          sourceStatus={profile.kind === "development" ? devSourceStatus : undefined}
+          sourceError={profile.kind === "development" ? devSourceError : undefined}
           picker={picker}
           status={ctx.status}
           error={ctx.error}
@@ -1145,7 +1242,10 @@ export default function ProjectWorkspacePanel({
           subjectLabel={TASK_LINK_SUBJECT[profile.kind]}
           onAddLink={addTaskLink}
           onRemoveLink={removeTaskLink}
-          onRetry={() => void context.reload()}
+          onRetry={() => {
+            void context.reload();
+            if (profile.kind === "development") setDevSourceReloadKey((key) => key + 1);
+          }}
         />
       )}
       {activeModule === "settings" && project && (

@@ -11,6 +11,8 @@ const bridge = vi.hoisted(() => ({
   workspaceProjectSave: vi.fn(),
   workspaceProjectSetStatus: vi.fn(),
   workspaceProjectDelete: vi.fn(),
+  projectHubGetProject: vi.fn(),
+  planningUpdateProjectRoot: vi.fn(),
 }));
 
 const picker = vi.hoisted(() => ({ pickFolder: vi.fn() }));
@@ -22,11 +24,34 @@ vi.mock("../workspace/ProjectWorkspaceExtras", () => ({
 }));
 
 import { activeModuleGuard, dirtyModuleGuard } from "../lib/moduleGuard";
-import type { DevProject, WorkspaceProject } from "../lib/bridge";
+import type { DevProject, ProjectHubProjectSummary, WorkspaceProject } from "../lib/bridge";
 import { WORKSPACE_PROFILES } from "../workspace/workspaceProfiles";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
 
 const STAMP = "2026-11-27T09:00:00+00:00";
+
+function makeRootSnapshot(over: Partial<ProjectHubProjectSummary> = {}): ProjectHubProjectSummary {
+  return {
+    id: "p1",
+    name: "小说 A",
+    kind: "novel",
+    status: "active",
+    description: "一部长篇小说的设定稿",
+    goal: "写完第一卷",
+    targetDate: "2026-12-31",
+    activePlanId: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    revision: 7,
+    phaseCount: 0,
+    taskCount: 0,
+    completedTaskCount: 0,
+    capabilityCount: 0,
+    capabilityGapCount: 0,
+    deliverableCount: 0,
+    ...over,
+  };
+}
 
 function makeProject(over: Partial<WorkspaceProject> = {}): WorkspaceProject {
   return {
@@ -83,6 +108,8 @@ beforeEach(() => {
   bridge.workspaceProjectSave.mockResolvedValue({ project: makeProject() });
   bridge.workspaceProjectSetStatus.mockResolvedValue(undefined);
   bridge.workspaceProjectDelete.mockResolvedValue(undefined);
+  bridge.projectHubGetProject.mockResolvedValue({ project: makeRootSnapshot() });
+  bridge.planningUpdateProjectRoot.mockResolvedValue({});
   picker.pickFolder.mockResolvedValue({ status: "cancelled" });
 });
 
@@ -102,11 +129,13 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
     const mainChildren = Array.from(columns[0].children);
     const mainSections = mainChildren.map((node) => node.className);
     expect(mainSections[0]).toContain("ws-settings-info");
-    expect(mainSections[1]).toContain("ws-settings-cap");
-    expect(mainSections[2]).toContain("ws-settings-members");
-    expect(mainSections[3]).toContain("ws-settings-repos");
-    expect(mainSections[4]).toContain("ws-settings-security");
-    expect(mainChildren[5].getAttribute("data-testid")).toBe("resources-stub");
+    // 2026-12-01（ADR-0027）：项目根字段并入设置页，紧跟项目信息。
+    expect(mainSections[1]).toContain("ws-settings-root");
+    expect(mainSections[2]).toContain("ws-settings-cap");
+    expect(mainSections[3]).toContain("ws-settings-members");
+    expect(mainSections[4]).toContain("ws-settings-repos");
+    expect(mainSections[5]).toContain("ws-settings-security");
+    expect(mainChildren[6].getAttribute("data-testid")).toBe("resources-stub");
 
     const aside = Array.from(columns[1].children);
     expect(aside[1].className).toContain("ws-settings-workspace");
@@ -133,11 +162,15 @@ describe("ProjectSettingsPanel · 分组与只读边界", () => {
     expect(screen.getByText(/分支同步与 Worktree 清单需要新的只读接口/)).toBeTruthy();
   });
 
-  it("归档项目禁用项目信息编辑，但保留恢复与删除入口", () => {
+  it("归档项目禁用项目信息与目标资料编辑，但保留恢复与删除入口", async () => {
     const project = makeProject({ status: "archived" });
     render(<ProjectSettingsPanel {...props({ project, archived: true })} />);
+    await screen.findByText("写完第一卷");
 
     expect((screen.getByRole("button", { name: "编辑" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "编辑目标资料" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(
       (screen.getByRole("button", { name: "恢复为进行中" }) as HTMLButtonElement).disabled,
     ).toBe(false);
@@ -209,5 +242,127 @@ describe("ProjectSettingsPanel · 编辑守卫与写操作", () => {
       expect(bridge.workspaceProjectSetStatus).toHaveBeenCalledWith("p1", "archived");
     });
     expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("已归档"));
+  });
+});
+
+describe("ProjectSettingsPanel · 项目目标资料", () => {
+  it("展示目标/描述/目标日期，保存携带项目根 revision 并提示成功", async () => {
+    const onNotice = vi.fn();
+    render(<ProjectSettingsPanel {...props({ onNotice })} />);
+    await screen.findByText("写完第一卷");
+
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    fireEvent.change(screen.getByLabelText("项目目标"), {
+      target: { value: "完成第一卷交付" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+
+    await waitFor(() => {
+      expect(bridge.planningUpdateProjectRoot).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({
+          goal: "完成第一卷交付",
+          expected_project_revision: 7,
+        }),
+      );
+    });
+    await waitFor(() => {
+      expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("目标资料已保存"));
+    });
+  });
+
+  it("保存失败时页内可见错误、草稿保留，不静默覆盖", async () => {
+    bridge.planningUpdateProjectRoot.mockRejectedValueOnce(
+      new Error("revision 冲突：项目根已被其他修改更新"),
+    );
+    const onNotice = vi.fn();
+    render(<ProjectSettingsPanel {...props({ onNotice })} />);
+    await screen.findByText("写完第一卷");
+
+    fireEvent.click(screen.getByRole("button", { name: "编辑目标资料" }));
+    const goalInput = screen.getByLabelText("项目目标") as HTMLTextAreaElement;
+    fireEvent.change(goalInput, { target: { value: "改坏的目标草稿" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存目标资料" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("revision 冲突");
+    expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("revision 冲突"));
+    // 草稿未被清空，也没有退出编辑态。
+    expect((screen.getByLabelText("项目目标") as HTMLTextAreaElement).value).toBe("改坏的目标草稿");
+  });
+
+  it("首次读取失败显示错误与重试，重试后恢复展示", async () => {
+    bridge.projectHubGetProject.mockRejectedValueOnce(new Error("读取失败"));
+    render(<ProjectSettingsPanel {...props()} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("读取失败");
+    expect(screen.queryByText("写完第一卷")).toBeNull();
+
+    bridge.projectHubGetProject.mockResolvedValue({ project: makeRootSnapshot() });
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("写完第一卷");
+  });
+});
+
+describe("ProjectSettingsPanel · 成员与仓库目录", () => {
+  it("不渲染虚构成员/角色/权限，只说明本机单用户模式", async () => {
+    render(<ProjectSettingsPanel {...props()} />);
+    await screen.findByText("写完第一卷");
+
+    expect(screen.getByTestId("settings-members-single-user")).toBeTruthy();
+    expect(screen.queryByText("负责人")).toBeNull();
+    expect(screen.queryByText("管理 / 编辑")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("工作目录失效时如实标注，不提供打开入口", () => {
+    const project = makeProject({ rootExists: false });
+    render(<ProjectSettingsPanel {...props({ project })} />);
+
+    expect(screen.getByText("目录不存在或不可读")).toBeTruthy();
+    const infoSection = document.querySelector<HTMLElement>(".ws-settings-info")!;
+    expect(within(infoSection).queryByRole("button", { name: "打开目录" })).toBeNull();
+  });
+});
+
+describe("ProjectSettingsPanel · 项目生命周期", () => {
+  it("永久删除先弹确认框；取消不调删除接口，确认后才调用", async () => {
+    render(<ProjectSettingsPanel {...props()} />);
+    await screen.findByText("写完第一卷");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
+    const dialog = await screen.findByRole("dialog", { name: "永久删除项目？" });
+    expect(within(dialog).getByText(/不可恢复/)).toBeTruthy();
+
+    within(dialog).getByRole("button", { name: "取消" }).click();
+    await waitFor(() => {
+      expect(bridge.workspaceProjectDelete).not.toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
+    await screen.findByRole("dialog", { name: "永久删除项目？" });
+    screen.getByRole("button", { name: "永久删除" }).click();
+
+    await waitFor(() => {
+      expect(bridge.workspaceProjectDelete).toHaveBeenCalledWith("p1");
+    });
+  });
+
+  it("删除失败时错误可见且确认框保持打开，目标不被误删", async () => {
+    bridge.workspaceProjectDelete.mockRejectedValueOnce(new Error("删除失败：项目被占用"));
+    const onNotice = vi.fn();
+    render(<ProjectSettingsPanel {...props({ onNotice })} />);
+    await screen.findByText("写完第一卷");
+
+    fireEvent.click(screen.getByRole("button", { name: "删除项目" }));
+    await screen.findByRole("dialog", { name: "永久删除项目？" });
+    screen.getByRole("button", { name: "永久删除" }).click();
+
+    await waitFor(() => {
+      expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("项目被占用"));
+    });
+    expect(screen.getByRole("dialog", { name: "永久删除项目？" })).toBeTruthy();
   });
 });

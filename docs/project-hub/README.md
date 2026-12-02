@@ -36,6 +36,14 @@
 > 三个领域职责边界（中枢=生命周期、规划=计划编辑、工作空间=生产现场）见
 > `docs/adr/0010-unified-project-context-and-lifecycle-workbench.md`。
 
+> **状态更新（2026-12-01，ADR-0027：独立 UI 退役）**：项目中枢**不再是独立用户页面**。
+> 项目生命周期操作已收敛到项目工作空间的公共「项目管理」模块（目标与计划 / 能力与资源 /
+> 交付与验收），`roadmap` 页面只保留 Task Dock 内置路线图与协作中心。本目录文档转为
+> **历史设计 + 领域服务参考**：`src-tauri/src/project_hub/`（service / resources / creation /
+> schema）、`project_*` 数据表、`project_hub_*` 兼容命令与 Agent Access 调用链**全部保留**，
+> 退役的只是 `src/components/roadmap/ProjectHubPanel.tsx` 及其专属样式/测试。
+> 决策与边界见 [`docs/adr/0027-project-workspace-single-lifecycle-entry.md`](../adr/0027-project-workspace-single-lifecycle-entry.md)。
+
 > **状态更新（2026-11-21，第三轮：一致性修复）**：资源关联项目化（迁移 v89）、计划删除弱引用清理、
 > 多计划任务按 active 计划归属、项目中枢内嵌规划编辑、进度口径统一、Agent Access 迁出能力中心。
 > 验收与证据见 `09-一致性修复验收-2026-11-21.md`；其中计划删除暂无 UI 入口，仅服务层验证。
@@ -48,6 +56,10 @@
 > （2026-11-20），证据 `tmp/acceptance/project-identity-convergence/`。
 
 ## 1. 一句话
+
+> **现行口径（2026-12-01 起）**：本节描述的是 2026-11-18 的设计定位。项目中枢作为**独立页面**
+> 的定位已由 ADR-0027 部分替代——用户入口改为项目工作空间的「项目管理」模块；下文「规划中心
+> （`roadmap`）」一行仅作历史说明，`roadmap` 现已只承载内置路线图与协作中心。
 
 TaskDock 的项目中枢是**目标驱动的项目执行体系**：用户说出想完成什么，系统生成可修改的规划，
 分析能力缺口，组织任务与工作空间，承接产出与反馈，直到交付。

@@ -11,6 +11,7 @@ import { useCallback, useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PlanningCenterPanel from "./PlanningCenterPanel";
+import PlanningWorkspace from "./PlanningWorkspace";
 import { ProjectContextProvider, type ProjectContextValue } from "../../workbench/ProjectContext";
 import type { WorkspaceProject } from "../../lib/bridge";
 import { usePlanningStore } from "../../store/usePlanningStore";
@@ -174,6 +175,11 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+// 日期用例固定到 2026-11：`DatePicker` 打开时按「当前月」渲染，
+// 否则真实月份一旦走过 11 月，硬编码的 2026-11-20 就不再可见（与本模块逻辑无关）。
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // 全量套件并行时本机负载高：所有显式等待放宽超时，避免偶发抖动
 const WAIT = { timeout: 15000 };
@@ -202,7 +208,11 @@ function PlanningHarness({
   };
   return (
     <ProjectContextProvider value={value}>
-      {children ?? <PlanningCenterPanel />}
+      {/* 2026-12-01（ADR-0027）：roadmap 页只承载系统级内置路线图与协作中心，
+          用户项目的计划编辑已迁到工作空间「项目管理」模块。本文件大部分用例
+          测的是 `PlanningWorkspace` 本身，因此默认直接挂载它；需要测页面壳时
+          显式传 `children={<PlanningCenterPanel />}`。 */}
+      {children ?? <PlanningWorkspace />}
       {projectId ? (
         <button onClick={() => setProjectId(projectId === "root-a" ? "root-b" : "root-a")}>
           switch-project
@@ -233,10 +243,16 @@ function wsProject(id: string): WorkspaceProject {
   };
 }
 
+/** 只冻结 `Date`，不冻结 setTimeout：`userEvent` 的点击节奏仍走真实计时器。 */
+function freezeCalendarToNovember2026() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-15T09:00:00+08:00"));
+}
+
 /**
  * 项目根 → activePlanId 的快照解析（PlanningWorkspace 挂载即解析）。
- * 注意：同一个 mock 也服务默认挂载的项目中枢 Tab（ProjectHubPanel 渲染完整
- * 快照），必须返回 ProjectHubSnapshot 全形状，缺数组会让进度推导崩溃。
+ * 注意：快照 mock 必须返回 ProjectHubSnapshot 全形状（项目中枢 UI 已随
+ * ADR-0027 退役，但计划编辑器与资源视图仍消费这份快照），缺数组会让进度推导崩溃。
  */
 function mockPlanResolve(mapping: Record<string, string | null>) {
   bridge.projectHubGetProject.mockImplementation(async (rootId: string) => ({
@@ -280,8 +296,6 @@ async function renderWithProjects() {
   mockPlanResolve({ "root-a": "p1", "root-b": "p2" });
   const user = userEvent.setup();
   render(<PlanningHarness />);
-  // 默认入口是项目中枢；旧规划编辑器用例显式切到「规划编辑」。
-  await user.click(screen.getByRole("tab", { name: "规划编辑" }));
   await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
   return user;
 }
@@ -293,7 +307,11 @@ async function goToFeatures(user: ReturnType<typeof userEvent.setup>) {
 describe("数据源与视图导航", () => {
   it("提供规划中心对应的上下文教程入口", () => {
     bridge.planningListProjects.mockResolvedValue([]);
-    render(<PlanningHarness />);
+    render(
+      <PlanningHarness>
+        <PlanningCenterPanel />
+      </PlanningHarness>,
+    );
 
     expect(
       screen.getByRole("button", { name: "查看帮助：规划中心：管理项目与内置路线图" }),
@@ -302,10 +320,7 @@ describe("数据源与视图导航", () => {
 
   it("全局无项目时显示明确空态，不自动选项目、不显示 0% 进度", async () => {
     bridge.planningListProjects.mockResolvedValue([]);
-    const user = userEvent.setup();
     render(<PlanningHarness initialProjectId={null} />);
-    expect(screen.getByRole("tab", { name: "项目中枢" })).toBeTruthy();
-    await user.click(screen.getByRole("tab", { name: "规划编辑" }));
     expect(await screen.findByText(/尚未选择项目/, {}, WAIT)).toBeTruthy();
     // 全局没有项目：不自动选第一个，也不发计划数据请求（ADR-0010 §5.5）
     expect(bridge.planningListFeatures).not.toHaveBeenCalled();
@@ -317,10 +332,28 @@ describe("数据源与视图导航", () => {
     expect(screen.getByRole("tab", { name: "里程碑" })).toBeTruthy();
   });
 
+  it("roadmap 页只保留系统级入口：默认内置路线图，项目中枢与规划编辑已退役", () => {
+    bridge.planningListProjects.mockResolvedValue([]);
+    render(
+      <PlanningHarness>
+        <PlanningCenterPanel />
+      </PlanningHarness>,
+    );
+    expect(screen.getByRole("tab", { name: "内置路线图" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "协作中心" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "项目中枢" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "规划编辑" })).toBeNull();
+    expect(screen.getByText("核心效率功能")).toBeTruthy();
+  });
+
   it("切到内置路线图后渲染 Task Dock 既有目录与七个分区", async () => {
     const user = userEvent.setup();
     bridge.planningListProjects.mockResolvedValue([]);
-    render(<PlanningHarness />);
+    render(
+      <PlanningHarness>
+        <PlanningCenterPanel />
+      </PlanningHarness>,
+    );
     await user.click(screen.getByRole("tab", { name: "内置路线图" }));
     expect(screen.getByText("核心效率功能")).toBeTruthy();
     // 新增分区必须在真实面板可见（不能只改数据、页面无法展示）
@@ -330,12 +363,17 @@ describe("数据源与视图导航", () => {
     expect(screen.queryByText(/创建你的第一个项目/)).toBeNull();
   });
 
-  it("内置路线图与规划编辑互不影响：切回后总览恢复", async () => {
-    const user = await renderWithProjects();
+  it("内置路线图与协作中心互不影响：切回后目录恢复", async () => {
+    bridge.planningListProjects.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(
+      <PlanningHarness>
+        <PlanningCenterPanel />
+      </PlanningHarness>,
+    );
+    await user.click(screen.getByRole("tab", { name: "协作中心" }));
     await user.click(screen.getByRole("tab", { name: "内置路线图" }));
     expect(screen.getByText("核心效率功能")).toBeTruthy();
-    await user.click(screen.getByRole("tab", { name: "规划编辑" }));
-    await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
   });
 });
 
@@ -366,13 +404,14 @@ describe("项目总览", () => {
     await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
   });
 
-  it("规划编辑不再提供第二套项目创建入口（创建统一走顶栏/项目中枢，ADR-0010）", async () => {
+  it("规划编辑不提供项目创建入口（创建统一走顶栏与工作空间入口，ADR-0010 / ADR-0027）", async () => {
     await renderWithProjects();
     expect(screen.queryByRole("button", { name: /新建项目/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "新建项目" })).toBeNull();
   });
 
   it("项目目标日期：选择后标记未保存并随保存提交", async () => {
+    freezeCalendarToNovember2026();
     const user = await renderWithProjects();
     await user.click(screen.getByRole("button", { name: "编辑计划" }));
     const editor = await screen.findByRole("region", { name: "编辑计划" }, WAIT);
@@ -559,6 +598,7 @@ describe("功能列表与详情", () => {
   });
 
   it("功能目标日期：选择后标记未保存并随保存提交", async () => {
+    freezeCalendarToNovember2026();
     const user = await renderWithProjects();
     await goToFeatures(user);
     await user.click(screen.getByRole("button", { name: /^登录系统（/ }));
@@ -581,6 +621,7 @@ describe("功能列表与详情", () => {
   });
 
   it("详情快捷编辑日期失败：沿用现有错误提示，已保存值不变", async () => {
+    freezeCalendarToNovember2026();
     const user = await renderWithProjects();
     await goToFeatures(user);
     await user.click(screen.getByRole("button", { name: /^登录系统（/ }));
@@ -685,7 +726,6 @@ describe("功能列表与详情", () => {
     mockPlanResolve({ "root-a": "p1" });
     const user = userEvent.setup();
     render(<PlanningHarness />);
-    await user.click(screen.getByRole("tab", { name: "规划编辑" }));
     await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
     await goToFeatures(user);
     await waitFor(() => expect(screen.getByText(/功能列表加载失败/)).toBeTruthy(), WAIT);
@@ -766,7 +806,6 @@ describe("里程碑", () => {
     mockPlanResolve({ "root-a": "p1" });
     const user = userEvent.setup();
     render(<PlanningHarness />);
-    await user.click(screen.getByRole("tab", { name: "规划编辑" }));
     await waitFor(() => expect(screen.getAllByText("我的应用").length).toBeGreaterThan(0), WAIT);
     return user;
   }
@@ -802,6 +841,7 @@ describe("里程碑", () => {
   });
 
   it("里程碑目标日期：选择后随创建提交", async () => {
+    freezeCalendarToNovember2026();
     const user = await renderMilestoneProject();
     await user.click(screen.getByRole("tab", { name: "里程碑" }));
     await user.click(screen.getByRole("button", { name: /新建里程碑/ }));

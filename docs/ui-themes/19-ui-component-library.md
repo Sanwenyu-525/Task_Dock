@@ -12,7 +12,7 @@ flowchart TD
         A1["输入与表单<br/>Select / Combobox / NumberInput / SearchField / DatePicker / DateTimePicker / Checkbox / Switch"]
         A2["弹层与菜单<br/>Popover / DropdownMenu / SplitButton / Dialog / ConfirmDialog / Tooltip / PointerMenu / CalendarGrid"]
         A3["导航与状态<br/>SectionTabs / SectionNavigation / StatusBadge / EmptyState / WorkspaceState / CollapsibleSection"]
-        A4["图标<br/>AgentIcon / PointerClickIcon / AppIcon"]
+        A4["图标<br/>AgentIcon / NavIcons（6） / PointerClickIcon / AppIcon"]
     end
     subgraph L2["外壳层 src/workbench"]
         B1["WorkbenchShell（窗口外壳，无 Props）"]
@@ -69,7 +69,8 @@ flowchart TD
 | 页面结构 | `PageHeader` | ✓ | `PageHeaderProps` | 页面唯一主标题 + 主/次操作 |
 | | `WorkspacePanel` | ✓ | `WorkspacePanelProps` + `WorkspacePanelState` | 业务页面面板壳：标题/工具栏/三态 |
 | | `DataCard` | ✓ | `DataCardProps` + `DataCardTone` | 指标卡，见 §3.D |
-| 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | — |
+| 图标 | `AgentIcon` | ✓ | `AgentIconProps` + `IconComponent` | 六边形 + AI 字标；全局 Agent 唯一图标 |
+| | `NavIcons`（6 枚具名图标） | ✓ | `NavIconProps` | 七枚导航图标中的六枚，见 §3.E |
 | | `PointerClickIcon` | ✓ | `PointerClickIconProps` | 仅导航注册表使用 |
 | | `AppIcon` | ✗ | `AppIconProps` | 按路径引入 |
 | Hook/基础设施 | `overlay.ts` | ✓（3 个 Hook） | — | `scrollIntoViewIfNeeded` 未进 index |
@@ -80,10 +81,10 @@ flowchart TD
 
 | 口径 | 数量 | 明细 |
 |---|---|---|
-| 值导出（可运行时引用） | **31** | 25 个 React 组件 + 5 个 Hook + 1 个纯函数 |
-| 类型导出 | **43** | 各组件 `XxxProps`、枚举/联合类型与 Hook 类型 |
-| 源码模块 | **33** | 含 `index.ts`；27 个 `.tsx`，其中 23 个公开组件模块（`Dialog.tsx` 含 2 个、`Toggle.tsx` 含 2 个）、4 个未进统一出口 |
-| React 组件名 | **29** | 公开 25 + 内部 4（`AppIcon` / `CalendarGrid` / `PointerMenu` / `TooltipLayer`） |
+| 值导出（可运行时引用） | **37** | 31 个 React 组件 + 5 个 Hook + 1 个纯函数 |
+| 类型导出 | **44** | 各组件 `XxxProps`、枚举/联合类型与 Hook 类型（含 `NavIconProps`） |
+| 源码模块 | **34** | 含 `index.ts`；28 个 `.tsx`，其中 24 个公开组件模块（`Dialog.tsx` 含 2 个、`Toggle.tsx` 含 2 个、`NavIcons.tsx` 含 6 个）、4 个未进统一出口 |
+| React 组件名 | **35** | 公开 31 + 内部 4（`AppIcon` / `CalendarGrid` / `PointerMenu` / `TooltipLayer`） |
 | Hook | **5** | `useOverlayLayer` / `useFocusTrap` / `useFocusRestore` / `useTabStrip` / `useRovingRadioGroup` |
 | 纯函数 | **1（公开）** | `radioTabIndex`；`positioning.ts`、`sectionNavKeyboard.ts` 的函数只在模块内导出，属内部契约 |
 | 历史实现未进统一出口 | **4 个组件 + 3 个模块级工具** | 组件见上行；`positioning.ts`、`overlay.ts` 的 `scrollIntoViewIfNeeded` / `focusableWithin` / `findOverlayPortal`、`sectionNavKeyboard.ts` 按路径引入 |
@@ -100,7 +101,7 @@ flowchart TD
 - Props：`value: T | "" | null | undefined`、`options: readonly SelectOption<T>[]`（`value/label/disabled/icon/hint`）、`onChange(value: T)`、`placeholder`、`disabled`、`ariaLabel`、`id`、`className`、`triggerClassName`、`size: "sm" | "md"`、`align: "start" | "center" | "end" | "auto"`（默认 `start`）、`placement?: Placement`、`block?: boolean`、`menuMinWidth?: number`。
 - 依赖：`Popover`、`overlayStack`、`positioning`。
 - 适用：所有单选枚举（筛选、排序、设置项）。不适用：需要输入过滤（用 `Combobox`）、多选（无对应基元，需业务组合）。
-- 重复实现：全仓 JSX 使用文件约 77 个；原生 `<select>` 仅剩 3 处历史残留（`ProjectHubPanel.tsx` L804/L819/L1019），属**待迁移**。**[源码]**
+- 重复实现：全仓 JSX 使用文件约 77 个；原生 `<select>` 现存 **0 处**（最后 3 处随 `ProjectHubPanel.tsx` 于 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 退役删除，2026-12-01）。**[源码]**
 
 #### Combobox
 - 路径/导出：`src/components/ui/Combobox.tsx` · index ✓
@@ -277,9 +278,32 @@ flowchart TD
 
 | 组件 | 路径/导出 | Props | 约束 |
 |---|---|---|---|
-| `AgentIcon` | `AgentIcon.tsx` · index ✓ | `size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 表示 Agent 的位置只用它，禁止复制 SVG |
+| `AgentIcon` | `AgentIcon.tsx` · index ✓ | `size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 六边形 + AI 字标；表示 Agent 的位置只用它，禁止复制 SVG |
+| `NavIcons`（`HomeChartIcon` / `WorkbenchWindowIcon` / `AppsBoxIcon` / `ComponentHiveIcon` / `WidgetCardsIcon` / `WorkflowRouteIcon`） | `NavIcons.tsx` · index ✓ | `NavIconProps`：`size`（默认 18）、`strokeWidth`（默认 1.75）、`className`、`style`、`aria-hidden`（默认 true） | 七枚导航核心图标中的六枚；入口映射只由 `navigationRegistry` 声明 |
 | `PointerClickIcon` | `PointerClickIcon.tsx` · index ✓ | 同上 | 仅用于「行动」导航入口；由 `navigationRegistry` 引用 |
 | `AppIcon` | `AppIcon.tsx` · index ✗ | `targetId?`、`appKey?`、`exePath?`、`name`（必填）、`size?`、`enabled?`、`className?` | 统一应用图标解析，不要在页面里自取 exe 图标 |
+
+**2026-12-01 导航核心图标映射**：
+
+| 入口 | 图标组件 | 视觉结构 | 局部强调 |
+|---|---|---|---|
+| 工作台首页 | `HomeChartIcon` | 房屋轮廓 + 3 根数据柱 | 最高柱 |
+| 工作台 | `WorkbenchWindowIcon` | 窗口 + 标题栏 + 双工作区 | 右侧工作区 |
+| 应用 | `AppsBoxIcon` | 圆角容器 + 提手 | 提手 |
+| 组件库 | `ComponentHiveIcon` | 3 个等距立方体模块簇（小尺寸简化为模块轮廓） | 顶部模块 |
+| Agent | `AgentIcon` | 六边形 + AI 字标 | AI 字标 |
+| 微件 | `WidgetCardsIcon` | 前后双卡片 + 迷你图表 | 较高数据柱 |
+| 工作流 | `WorkflowRouteIcon` | S 形路径 + 2 个节点 | 起点节点 |
+
+实现约束：
+
+- 24×24 viewBox，主体 `fill="none"` + `stroke="currentColor"`，圆角线帽/线接；
+- 局部强调只使用主题 Token `--icon-accent`，不新增颜色变量，深浅主题自动切换；
+- 无背景底板、渐变、固定品牌色；不使用 Emoji / PNG；
+- 14 / 16 / 18 / 20 / 24px 均已检查，重点保证 16 / 18px；组件默认 18px / stroke 1.75，与现有导航 Lucide 图标一致；
+- 组件库在 `< 22px` 只保留三个模块轮廓，`≥ 22px` 才展开立方体顶面与内棱，避免 18px 导航糊成一团；
+- 选中态由 `.wb-nav-item.active .wb-nav-icon { color: var(--accent) }` 驱动，强调色 Token 与选中色同源，不出现图标自带固定色；
+- 视觉证据：`evidence/2026-12-01-nav-icons/`（`compare-icons-light.png`、`compare-icons-dark.png`、`size-matrix-light.png`、`size-matrix-dark.png`、`sidebar-light.png`、`sidebar-dark.png`、`workspace-light.png`、`workspace-dark.png`、`compact-light.png`、`compact-dark.png`）。
 
 ### F. 工作台外壳（`src/workbench/`）
 
@@ -330,7 +354,7 @@ flowchart TD
 
 **重复/遗留实现清单（2026-11-29 重新统计）**：
 
-1. 原生 `<select>` **1 处**：`src/components/roadmap/ProjectHubPanel.tsx` L1017，违反「禁止原生 select」条款，待迁移（旧文档记录 3 处，已随页面改动减少）。
+1. 原生 `<select>` **0 处**：最后一处 `src/components/roadmap/ProjectHubPanel.tsx`（L1017）随 [ADR-0027](../adr/0027-project-workspace-single-lifecycle-entry.md) 删除组件而消失（2026-12-01），原「禁止原生 select」条款全仓无例外。
 2. 旧族 `.modal` 2 处（`AppPicker`、`WorkspaceLauncher`），共用 `--dialog-*` 但未走 `Dialog`，属兼容现状；新代码不得再新增 `.modal` 变体。
 3. 自建 `role="menu"` **3 处 / 3 文件**：`ProjectionMoreMenu`（贴边工具栏保留特殊实现）、`TargetMenu`（自建菜单键盘索引）、`context-menu/ContextMenuApp`（独立右键窗口宿主）。`FilesWorkspacePanel` / `RecycleWorkspaceView` / `ShelfContextMenu` 已改用 `PointerMenu`，不再计入重复实现。
 4. 提示：`data-tip` 约 **754 处 / 204 文件**，`Tooltip` 组件 0 处直接使用，说明统一提示层策略已落地；原生 `title` 属性约 **260 处**，其中大部分是截断文案提示（允许），抽查时需区分「控件提示」与「截断说明」。
@@ -347,7 +371,7 @@ flowchart TD
 
 ### 5.2 Props 类型
 
-1. 公共组件必须导出 `XxxProps`（25 个公开组件的 Props 类型均已从 `ui/index.ts` 导出，`EmptyStateProps` 亦在其中）；调用方只依赖统一出口。
+1. 公共组件必须导出 `XxxProps`（31 个公开组件的 Props 类型均已从 `ui/index.ts` 导出，`EmptyStateProps` 亦在其中）；调用方只依赖统一出口。
 2. 泛型组件（`Select<T>` / `Combobox<T>` / `SectionTabs<T>`）必须把 `T extends string` 传给 item 类型与回调。
 3. 新增 prop 必须有默认值并保持旧调用行为；破坏性改名走「旧 prop 标记 `@deprecated` + 新 prop 双写一个版本」再删除（示例：`matchWidth` → `widthMode`）。
 4. 不允许把业务状态枚举塞进基元 Props（如 `tone` 只能取五种语义 tone，业务状态映射在业务层）。
@@ -362,13 +386,13 @@ flowchart TD
 1. 新公共组件必须至少覆盖：结构、ARIA、禁用态、`sm/md` 尺寸、明暗或主题 Token 取值。
 2. 弹层类必须覆盖：定位（边界/翻转）、Escape 只关一层、焦点进入与归还、外部点击关闭。
 3. 导航类必须覆盖键盘契约（方向键、Home/End、Tab 不被劫持）。
-4. 现有 **23 个测试文件**（2026-11-29 实点，旧文档写 20 个）；**缺口**：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`（`Toggle.tsx`）、`Tooltip`、`CalendarGrid` 没有独立测试文件（部分行为被 `Popover.dialog.test.tsx` / `Popover.edge.test.tsx` / `overlayEscape.test.tsx` 间接覆盖）。`EmptyState` **已有** `EmptyState.test.tsx`，不再列为缺口；`Popover` 由 `Popover.edge/dialog` 两个专项文件覆盖；`PointerClickIcon` 为纯图标（无交互），随 `navigationRegistry` 页面回归。**[源码]**
+4. 现有 **24 个测试文件**（2026-12-01 实点，旧文档写 23 个）；**缺口**：`Dialog/ConfirmDialog`、`NumberInput`、`Checkbox/Switch`（`Toggle.tsx`）、`Tooltip`、`CalendarGrid` 没有独立测试文件（部分行为被 `Popover.dialog.test.tsx` / `Popover.edge.test.tsx` / `overlayEscape.test.tsx` 间接覆盖）。`EmptyState` **已有** `EmptyState.test.tsx`，不再列为缺口；`Popover` 由 `Popover.edge/dialog` 两个专项文件覆盖；`PointerClickIcon` 为纯图标（无交互），随 `navigationRegistry` 页面回归。**[源码]**
 
-当前 23 个测试文件与覆盖对象：
+当前 24 个测试文件与覆盖对象：
 
 | 测试文件 | 覆盖 |
 |---|---|
-| `AgentIcon.test.tsx` / `AppIcon.test.tsx` | 图标尺寸与回退 |
+| `AgentIcon.test.tsx` / `NavIcons.test.tsx` / `AppIcon.test.tsx` | 图标几何、统一契约、强调色 Token 与回退 |
 | `Combobox.test.tsx` / `Select.test.tsx` | 键盘、禁用项、过滤 |
 | `DatePicker.test.tsx` / `DateTimePicker.test.tsx` | 日期语义与清空 |
 | `DropdownMenu.test.tsx` | `menu` 语义、分隔线、单选组 |
@@ -412,3 +436,4 @@ flowchart TD
 - 2026-11-28（后续）：补导出 `EmptyStateProps`，§2 矩阵与 §5.2 同步。
 - 2026-11-29（第二轮复核）：按当前源码新增 `WorkspaceState`（11 状态、真实 Props、ARIA、共置 CSS、6 个业务文件）与 `SplitButton`（真实 Props、变体/尺寸、`DropdownMenu` 依赖、2 个业务文件）条目；修正 `EmptyState` 真实 Props 并删除「`EmptyStateProps` 未导出」；以 `ui/index.ts` 为唯一出口重统计为 28 个值导出（22 组件 + 5 Hook + 1 纯函数）/ 37 个类型 / 30 个模块 / 26 个组件名；测试清单更新为 23 个文件并移除 EmptyState 缺口；使用热度与重复实现按当日源码重算（原生 `<select>` 1 处、自建 `role=menu` 3 处/3 文件）。
 - 2026-11-29（统计复核 + 补漏）：AST 复核为 31 个值导出（25 组件 + 5 Hook + 1 纯函数）/ 43 个类型 / 33 个模块 / 29 个组件名；补 `PageHeader`、`WorkspacePanel`、`DataCard` 的矩阵行与明细（旧版矩阵漏记，导致 22/37 的旧计数偏低）。上一轮数字作废。
+- 2026-12-01：新增 `NavIcons.tsx`（6 枚导航核心图标）并由 `ui/index.ts` 统一导出；`AgentIcon` 改为「六边形 + AI 字标」并以 `--icon-accent` 作核心强调；§3.E 增补七入口映射、SVG/主题约束与验收证据路径。计数更新为 37 个值导出（31 组件 + 5 Hook + 1 纯函数）/ 44 个类型 / 34 个模块 / 35 个组件名；测试文件 24 个。
