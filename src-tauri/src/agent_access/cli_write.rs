@@ -58,6 +58,9 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "continuity", Some("ai-import")) => ("novel.continuity.ai_import", "novel.continuity"),
         ("novel", "continuity-finding", Some("update")) => ("novel.continuity_finding.update", "novel.continuity_finding"),
         ("novel", "continuity-finding", Some("delete")) => ("novel.continuity_finding.delete", "novel.continuity_finding"),
+        ("novel", "plotline", Some("save")) => ("novel.plotline.save", "novel.plotlines"),
+        ("novel", "plotline", Some("delete")) => ("novel.plotline.delete", "novel.plotlines"),
+        ("novel", "plotline", Some("reorder")) => ("novel.plotline.reorder", "novel.plotlines"),
         ("novel", "brief", Some("save")) => ("novel.story_brief.save", "novel.story_brief"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
         ("novel", "review-round", Some("save")) => ("novel.review_round.save", "novel.review_round"),
@@ -104,7 +107,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     let target = if action == "novel.manuscript_revision.restore" || action == "novel.manuscript_revision.create" {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
-    } else if matches!(action, "novel.story_brief.save" | "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
+    } else if matches!(action, "novel.plotline.save" | "novel.plotline.delete" | "novel.plotline.reorder" | "novel.story_brief.save" | "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
         flag_value(args, "--project-id").unwrap_or_default()
     } else if action == "novel.chapter.content.update" {
         flag_value(args, "--chapter-id").unwrap_or_default()

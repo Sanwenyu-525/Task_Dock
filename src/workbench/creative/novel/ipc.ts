@@ -18,9 +18,7 @@ import type {
   NovelNodePlotlineLink,
   NovelOutlineNode,
   OutlineNodeDraft,
-  NovelPlotline,
   NovelStoryPlanningSnapshot,
-  PlotlineDraft,
 } from "./storyPlanning";
 import type {
   EventLinkDraft,
@@ -368,28 +366,7 @@ export function novelOutlineReorder(
   });
 }
 
-export function novelPlotlineSave(
-  projectId: string,
-  draft: PlotlineDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelPlotline>("novel_plotline_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelPlotlineDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_plotline_delete", { projectId, id });
-}
-
-export function novelPlotlineReorder(projectId: string, orderedIds: string[]) {
-  return creativeInvoke<NovelPlotline[]>("novel_plotline_reorder", {
-    projectId,
-    orderedIds,
-  });
-}
+export { novelPlotlineSave, novelPlotlineDelete, novelPlotlineDeleteImpact, novelPlotlineReorder } from "./plotlineIpc";
 
 export function novelOutlineNodePlotlinesSet(
   projectId: string,

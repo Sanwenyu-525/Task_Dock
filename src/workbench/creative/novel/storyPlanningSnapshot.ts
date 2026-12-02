@@ -1,6 +1,7 @@
 import type { NovelStoryBrief, NovelOutlineNode, NovelPlotline, NovelNodePlotlineLink } from "./storyPlanning";
 
 export interface NovelStoryPlanningSnapshot {
+  plotlineRevision?: number;
   briefRevision?: number;
   brief: NovelStoryBrief | null;
   nodes: NovelOutlineNode[];

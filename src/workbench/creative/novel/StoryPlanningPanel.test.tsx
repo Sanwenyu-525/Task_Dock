@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   novelOutlineReorder: vi.fn(),
   novelPlotlineSave: vi.fn(),
   novelPlotlineDelete: vi.fn(),
+  novelPlotlineDeleteImpact: vi.fn(),
   novelPlotlineReorder: vi.fn(),
   novelOutlineNodePlotlinesSet: vi.fn(),
   novelChapterList: vi.fn(),
@@ -102,6 +103,7 @@ function snapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): NovelSto
   return {
     brief,
     briefRevision: 1,
+    plotlineRevision: 1,
     nodes: [rootNode, childNode],
     plotlines: [plotline],
     nodePlotlines: [
@@ -353,6 +355,7 @@ describe("StoryPlanningPanel", () => {
         "p1",
         expect.objectContaining({ name: "失踪真相", kind: "main", status: "planned" }),
         null,
+        1,
       ),
     );
   });

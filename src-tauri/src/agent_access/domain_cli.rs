@@ -32,7 +32,7 @@ fn to_value<T: Serialize>(value: T) -> AppResult<Value> {
 fn usage(detail: &str) -> AppError {
     AppError::Validation(format!(
         "{detail}；用法：taskdock domain <manifest|ops> --project-id ID \
-         | taskdock novel <volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|arc|thread|timeline|scene|continuity|continuity-finding|review> <action> --project-id ID \
+         | taskdock novel <volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|arc|thread|timeline|scene|continuity|continuity-finding|review> <action> --project-id ID \
          | taskdock comic <episode|shot|media|character|scene|prompt|skill|generation> <action> --project-id ID \
          | taskdock game <facts|asset|build|test|handoff|delivery> <action> --project-id ID \
          | taskdock general <milestone|material|stats> <action> --project-id ID \
@@ -50,7 +50,7 @@ mod tests {
         let message = usage("测试").to_string();
         for (group, subs) in [
             ("domain", "manifest|ops"),
-            ("novel", "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|arc|thread|timeline|scene|continuity|continuity-finding|review"),
+            ("novel", "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|arc|thread|timeline|scene|continuity|continuity-finding|review"),
             ("comic", "episode|shot|media|character|scene|prompt|skill|generation"),
             ("game", "facts|asset|build|test|handoff|delivery"),
             ("general", "milestone|material|stats"),

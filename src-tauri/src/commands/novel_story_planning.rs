@@ -232,8 +232,8 @@ pub struct NovelPlotline {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelPlotlineDraft {
     pub name: String,
     pub kind: String,
@@ -258,6 +258,7 @@ pub struct NovelNodePlotlineLink {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelStoryPlanningSnapshot {
+    pub plotline_revision: i64,
     pub brief_revision: i64,
     pub brief: Option<NovelStoryBrief>,
     pub nodes: Vec<NovelOutlineNode>,
@@ -890,228 +891,17 @@ pub fn outline_reorder_impl(
     })
 }
 
-pub fn outline_node_delete_impl(
-    db: &Db,
-    project_id: &str,
-    node_id: &str,
-    cascade_children: bool,
-) -> AppResult<()> {
-    let project_id = project_id.trim().to_string();
-    let node_id = node_id.trim().to_string();
-    if project_id.is_empty() || node_id.is_empty() {
-        return Err(AppError::Validation("项目与节点 ID 不能为空".to_string()));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_node_in_project(conn, &project_id, &node_id)?;
-        let children: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_outline_nodes
-             WHERE project_id = ?1 AND parent_id = ?2",
-            params![project_id, node_id],
-            |row| row.get(0),
-        )?;
-        if children > 0 && !cascade_children {
-            return Err(AppError::Validation(format!(
-                "该节点有 {children} 个子节点，请确认级联删除后再试"
-            )));
-        }
-        conn.execute(
-            "DELETE FROM novel_outline_nodes WHERE id = ?1 AND project_id = ?2",
-            params![node_id, project_id],
-        )?;
-        Ok(())
-    })
-}
+
 
 // ── 剧情线 ──────────────────────────────────────────────────────────
 
-pub fn plotline_save_impl(
-    db: &Db,
-    project_id: &str,
-    id: Option<String>,
-    draft: NovelPlotlineDraft,
-) -> AppResult<NovelPlotline> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
-    }
-    let name = validate_text(&draft.name, "剧情线名称", MAX_TITLE_CHARS, false)?;
-    let core_question =
-        validate_text(&draft.core_question, "核心问题", MAX_SHORT_TEXT_CHARS, true)?;
-    let summary = validate_text(&draft.summary, "剧情线摘要", MAX_LONG_TEXT_CHARS, true)?;
-    let kind = validate_enum(&draft.kind, "剧情线类型", PLOTLINE_KINDS)?;
-    let status = validate_enum(&draft.status, "剧情线状态", PLOTLINE_STATUSES)?;
-    let sort_order = validate_sort_order(draft.sort_order)?;
-    let id = id.map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
 
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let now = now_iso();
-        let saved_id = match id {
-            None => {
-                let new_id = uuid::Uuid::new_v4().to_string();
-                let order = if sort_order == 0 {
-                    next_plotline_order(conn, &project_id)?
-                } else {
-                    sort_order
-                };
-                conn.execute(
-                    "INSERT INTO novel_plotlines
-                     (id, project_id, name, kind, core_question, summary, status,
-                      sort_order, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-                    params![
-                        new_id,
-                        project_id,
-                        name,
-                        kind,
-                        core_question,
-                        summary,
-                        status,
-                        order,
-                        now
-                    ],
-                )?;
-                new_id
-            }
-            Some(plotline_id) => {
-                let current = read_plotline(conn, &project_id, &plotline_id)?;
-                let order = if sort_order == 0 {
-                    current.sort_order
-                } else {
-                    sort_order
-                };
-                conn.execute(
-                    "UPDATE novel_plotlines
-                     SET name = ?2, kind = ?3, core_question = ?4, summary = ?5,
-                         status = ?6, sort_order = ?7, updated_at = ?8
-                     WHERE id = ?1 AND project_id = ?9",
-                    params![
-                        plotline_id,
-                        name,
-                        kind,
-                        core_question,
-                        summary,
-                        status,
-                        order,
-                        now,
-                        project_id
-                    ],
-                )?;
-                plotline_id
-            }
-        };
-        read_plotline(conn, &project_id, &saved_id)
-    })
-}
 
-pub fn plotline_delete_impl(db: &Db, project_id: &str, plotline_id: &str) -> AppResult<()> {
-    let project_id = project_id.trim().to_string();
-    let plotline_id = plotline_id.trim().to_string();
-    if project_id.is_empty() || plotline_id.is_empty() {
-        return Err(AppError::Validation("项目与剧情线 ID 不能为空".to_string()));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_plotline_in_project(conn, &project_id, &plotline_id)?;
-        conn.execute(
-            "DELETE FROM novel_plotlines WHERE id = ?1 AND project_id = ?2",
-            params![plotline_id, project_id],
-        )?;
-        Ok(())
-    })
-}
 
-pub fn plotline_reorder_impl(
-    db: &Db,
-    project_id: &str,
-    ordered_ids: Vec<String>,
-) -> AppResult<Vec<NovelPlotline>> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let current: Vec<String> = query_plotlines(conn, &project_id)?
-            .into_iter()
-            .map(|plotline| plotline.id)
-            .collect();
-        if ordered_ids.len() != current.len() {
-            return Err(AppError::Validation(
-                "重排必须提交完整的剧情线列表".to_string(),
-            ));
-        }
-        let current_set: HashSet<&String> = current.iter().collect();
-        let ordered_set: HashSet<&String> = ordered_ids.iter().collect();
-        if ordered_set.len() != ordered_ids.len() || ordered_set != current_set {
-            return Err(AppError::Validation(
-                "重排 ID 集合与当前剧情线不一致".to_string(),
-            ));
-        }
-        for (position, id) in ordered_ids.iter().enumerate() {
-            conn.execute(
-                "UPDATE novel_plotlines SET sort_order = ?2 WHERE id = ?1 AND project_id = ?3",
-                params![id, position as i64, project_id],
-            )?;
-        }
-        query_plotlines(conn, &project_id)
-    })
-}
 
-pub fn node_plotlines_set_impl(
-    db: &Db,
-    project_id: &str,
-    node_id: &str,
-    plotline_ids: Vec<String>,
-) -> AppResult<Vec<NovelNodePlotlineLink>> {
-    let project_id = project_id.trim().to_string();
-    let node_id = node_id.trim().to_string();
-    if project_id.is_empty() || node_id.is_empty() {
-        return Err(AppError::Validation("项目与节点 ID 不能为空".to_string()));
-    }
-    if plotline_ids.len() > MAX_NODE_PLOTLINES {
-        return Err(AppError::Validation(format!(
-            "一个节点最多关联 {MAX_NODE_PLOTLINES} 条剧情线"
-        )));
-    }
-    let unique: Vec<String> = plotline_ids
-        .into_iter()
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
 
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_node_in_project(conn, &project_id, &node_id)?;
-        for plotline_id in &unique {
-            ensure_plotline_in_project(conn, &project_id, plotline_id)?;
-        }
-        conn.execute(
-            "DELETE FROM novel_outline_node_plotlines
-             WHERE project_id = ?1 AND node_id = ?2",
-            params![project_id, node_id],
-        )?;
-        let now = now_iso();
-        for plotline_id in &unique {
-            conn.execute(
-                "INSERT INTO novel_outline_node_plotlines
-                 (id, project_id, node_id, plotline_id, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    node_id,
-                    plotline_id,
-                    now
-                ],
-            )?;
-        }
-        query_links(conn, &project_id)
-    })
-}
+
+
 
 // ── Tauri 薄包装 ────────────────────────────────────────────────────
 
@@ -1119,8 +909,9 @@ pub fn node_plotlines_set_impl(
 pub fn novel_story_planning_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<NovelStoryPlanningSnapshot> {
-    story_planning_snapshot_impl(&db, &project_id)
+    plotline_delete_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    story_planning_read_impl(&db, &project_id, plotline_delete_id.as_deref())
 }
 
 #[tauri::command]
@@ -1181,8 +972,9 @@ pub fn novel_plotline_save(
     project_id: String,
     id: Option<String>,
     draft: NovelPlotlineDraft,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelPlotline> {
-    plotline_save_impl(&db, &project_id, id, draft)
+    plotline_save_checked_impl(&db, &project_id, id, draft, expected_revision)
 }
 
 #[tauri::command]
@@ -1190,8 +982,10 @@ pub fn novel_plotline_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelOk> {
-    plotline_delete_impl(&db, &project_id, &id)?;
+    plotline_delete_checked_impl(&db, &project_id, &id, expected_revision, preview_hash.as_deref())?;
     Ok(NovelOk { ok: true })
 }
 
@@ -1200,8 +994,9 @@ pub fn novel_plotline_reorder(
     db: State<'_, Arc<Db>>,
     project_id: String,
     ordered_ids: Vec<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelPlotline>> {
-    plotline_reorder_impl(&db, &project_id, ordered_ids)
+    plotline_reorder_checked_impl(&db, &project_id, ordered_ids, expected_revision)
 }
 
 #[tauri::command]
@@ -1576,7 +1371,20 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{story_planning_snapshot_impl, story_planning_snapshot_in_conn};
+pub use snapshots::{story_planning_read_impl, story_planning_snapshot_impl, story_planning_snapshot_in_conn};
 
 mod brief;
 pub use brief::{read_story_brief_in_conn, story_brief_save_impl, story_brief_save_checked_impl, story_brief_save_in_conn, story_brief_revision_in_conn};
+
+mod plotline_versions;
+use plotline_versions::{check_plotline_expected, touch_plotlines};
+pub use plotline_versions::plotline_revision_in_conn;
+mod plotline_writes;
+pub use plotline_writes::{plotline_save_impl, plotline_save_checked_impl, plotline_save_in_conn, plotline_delete_impl, plotline_delete_checked_impl, plotline_delete_in_conn, plotline_reorder_impl, plotline_reorder_checked_impl, plotline_reorder_in_conn};
+mod plotline_reads;
+pub use plotline_reads::{read_plotline_in_conn, plotline_delete_impact_in_conn};
+
+mod node_plotlines;
+pub use node_plotlines::{node_plotlines_set_impl, node_plotlines_set_in_conn};
+mod outline_deletion;
+pub use outline_deletion::{outline_node_delete_impl, outline_node_delete_in_conn};

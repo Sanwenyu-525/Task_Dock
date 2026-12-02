@@ -98,9 +98,9 @@
 | `novel_outline_node_delete` | 待接通 |
 | `novel_outline_node_move` | 待接通 |
 | `novel_outline_reorder` | 待接通 |
-| `novel_plotline_save` | 待接通 |
-| `novel_plotline_delete` | 待接通 |
-| `novel_plotline_reorder` | 待接通 |
+| `novel_plotline_save` | `plotline get/save`；共享聚合版本、Unicode长度与真实进程通过，原生待验 |
+| `novel_plotline_delete` | `plotline delete-impact/delete`；完整关联指纹、显式确认与弱引用保留通过，原生待验 |
+| `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
 | `novel_outline_node_plotlines_set` | 待接通 |
 | `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_timeline_event_save` | 待接通 |
@@ -356,3 +356,23 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 新增两项操作，源码定义共74项；本批新增一项既有业务覆盖，累计 **54/79，仍有25项待接通**。定向后端6项、隔离全小说198项、Agent Access 474项、显式真实进程专项1项及前端六文件36项通过；独立TypeScript通过。大纲/剧情线的其余8项、时间线、场景、删除和引用写入继续开发；通用联合、旧读取正例补充与原生桌面联动尚未完成。
 
 Breaking Change: No。新增CLI与快照字段、可选IPC版本参数；无迁移、新依赖或部署变化。旧内部 impl 可省略版本，当前 UI 缺少版本时禁止编辑。背景与验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
+
+## 剧情线 CLI（2026-12-02）
+
+新增 CLI-only 操作 `novel.plotline.get/save/delete_impact/delete/reorder`；五个辅助/写入口对应既有保存、删除、排序三项业务，不额外扩展 MCP/REST/import。本批三项既有业务经真实进程验证，累计 **57/79，仍有22项待接通**；源码Operation定义共79项，与业务基准不是同一计数口径。
+
+- `novel planning snapshot --project-id ID` 返回 `plotlineRevision`；`novel plotline get --project-id ID --plotline-id ID` 定向读取剧情线，并以 `revision` 返回同一个项目级版本。不同剧情线不持有独立并发版本。
+- `novel plotline save --project-id ID --payload JSON` 输入 `{id?,expectedRevision,draft}`。draft 完整替换，必填 name/kind/status/sortOrder；coreQuestion/summary 省略会清空，不是局部补丁。sortOrder=0 沿用既有语义：创建自动追加，编辑保留原顺序；明确排到第一位请使用 reorder。
+- `novel plotline reorder --project-id ID --payload JSON` 输入 `{expectedRevision,orderedIds}`，必须提交本项目完整、无重复的剧情线ID列表；缺项、重复、外项目或并发变化整批拒绝。返回 `{projectId,plotlines,revision}`。
+- `novel plotline delete-impact --project-id ID --plotline-id ID` 返回 target、previewHash 和两类影响：删除的节点关联、保留并标失效的伏笔弱引用。节点、正文、伏笔实体与原始关联证据保留。
+- `novel plotline delete --project-id ID --payload JSON` 输入 `{id,expectedRevision,previewHash,confirm:true}`。指纹覆盖完整剧情线、节点关联与伏笔弱引用的持久化字段；即使时间戳不变、聚合版本尚未变，关联变化也须重新预览确认。
+
+写入均需要 requestId；save/delete 载荷上限256 KiB，reorder 上限1 MiB，支持 `--payload-file`。保存、排序、删除、版本、Operation和冻结响应同事务；注册Agent重复请求返回原响应，不重新执行。本机人类CLI沿用公共管线，不提供注册Agent的跨进程冻结重放；旧版本重试按冲突拒绝，不自动重试。Operation 指针均为 `novel.plotlines/<projectId>`，revision为本次提交的聚合版本；具体剧情线ID由保存/删除响应及幂等结果保留，不把项目聚合版本误记成单条资源版本。
+
+版本存于现有 `agent_resource_revisions`，资源 `novel.plotlines/<projectId>`。当前UI与CLI的剧情线写入、节点关联替换，以及大纲级联删除造成关联减少均推进版本。代价是同项目其他剧情线的改动也可能产生冲突，需重新读取；企划版本独立。保留的伏笔弱引用不被隐式编辑，也不因目标删除推进伏笔业务版本。
+
+UI持有草稿起始版本，外部刷新/删除保留可复制草稿；缺版本、旧版本禁止写入，显式放弃才采用新基线。有未保存内容或写入中先保存/放弃再切内部页签或选择其他剧情线。删除先读取完整预览再确认，外部刷新关闭旧确认。规划快照及删除预览在同一个SQLite读事务内读取，避免内容和版本来自不同提交。
+
+Breaking Change: No。默认IPC响应与旧impl保留；save/reorder增加可选expectedRevision；既有 `novel_plotline_delete` 增加可选 `expectedRevision/previewHash`，仍返回 `{ok:true}`；只读 `novel_story_planning_snapshot` 增加可选 `plotlineDeleteId` 返回定向删除预览，不传时保持原快照形状。无新IPC登记、数据库迁移或依赖。实现与证据见[开发记录](../development/novel-story-planning-cli.md)，取舍更新既有 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
+
+本批最终验证：后端定向10项、隔离全小说208项、Agent Access 484项、显式真实CLI专项1项、前端十文件63项与独立TypeScript通过；当前工作树Rust检查通过。另以本机CLI验证保存/创建/排序/删除四条Operation的聚合指针、项目归属与提交版本，以及只读拒绝无版本变化。本机人类旧请求按冲突拒绝，注册Agent跨进程重放单独通过。全仓TypeScript仍有其他任务NavIcons.test.tsx未使用变量阻断，原生桌面、旧读取补充与通用联合验收尚未完成。证据范围及后续大纲用例见[开发记录](../development/novel-story-planning-cli.md)。

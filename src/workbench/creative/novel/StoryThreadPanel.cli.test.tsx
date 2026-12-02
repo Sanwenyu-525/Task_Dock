@@ -12,8 +12,8 @@ const thread={id:"t1",projectId:"p1",threadKind:"clue",title:"钥匙",descriptio
   expectedPayoff:"",actualPayoff:"",createdAt:"2026-12-01",updatedAt:"2026-12-01",revision:1};
 const props={projectId:"p1",projectName:"小说",kind:"novel" as const,archived:false,rootPath:null,rootExists:false,devProjectId:null,onNotice:vi.fn(),switchModule:vi.fn()};
 function snapshot(threads=[thread]) {return {threads,links:[],statusHistory:[],warnings:[]};}
-function publish(id:string) {
-  act(()=>useAgentOperationsStore.setState({recent:[{id,resourceKind:"novel.story_thread",projectId:"p1",status:"committed"} as AgentOperation]}));
+function publish(id:string,resourceKind="novel.story_thread") {
+  act(()=>useAgentOperationsStore.setState({recent:[{id,resourceKind,projectId:"p1",status:"committed"} as AgentOperation]}));
 }
 beforeEach(()=>{
   vi.resetAllMocks();useAgentOperationsStore.setState({recent:[]});
@@ -50,4 +50,20 @@ it("CLI 删除后保留可复制草稿，保存被禁用，用户可明确放弃
   fireEvent.click(screen.getByRole("button",{name:"放弃草稿并读取最新"}));
   await screen.findByText("还没有伏笔与线索");
   expect(api.novelStoryThreadSave).not.toHaveBeenCalled();
+});
+
+it("CLI剧情线删除刷新伏笔弱引用，保留原始证据与未保存草稿",async()=>{
+  const link={id:"link-plot",projectId:"p1",threadId:"t1",role:"related",targetType:"plotline",targetId:"plot-1",targetName:"主线",invalid:false,note:"原始证据",createdAt:"t"};
+  api.novelStoryThreadSnapshot.mockResolvedValue({...snapshot(),links:[link]});
+  api.novelStoryPlanningSnapshot.mockResolvedValue({plotlines:[{id:"plot-1",name:"主线"}],nodes:[]});
+  render(<StoryThreadPanel {...props}/>);
+  await screen.findByRole("heading",{name:"钥匙"});
+  fireEvent.change(screen.getByLabelText("条目标题"),{target:{value:"伏笔草稿"}});
+  api.novelStoryThreadSnapshot.mockResolvedValue({...snapshot(),links:[{...link,invalid:true,targetName:"已删除剧情线"}]});
+  api.novelStoryPlanningSnapshot.mockResolvedValue({plotlines:[],nodes:[]});
+  publish("plotline-cli-delete","novel.plotlines");
+  await screen.findByText("1 条关联的目标已不存在");
+  expect((screen.getByLabelText("条目标题") as HTMLInputElement).value).toBe("伏笔草稿");
+  expect(api.novelStoryThreadSave).not.toHaveBeenCalled();
+  expect(api.novelStoryThreadLinksSet).not.toHaveBeenCalled();
 });

@@ -1,5 +1,9 @@
 //! 小说 CLI 分发的注册 Agent 写入闭环，使用真实业务事务与内存数据库。
 use super::*;
+#[path = "cli_novel_plotline_tests.rs"]
+mod plotline_tests;
+#[path = "cli_novel_plotline_safety_tests.rs"]
+mod plotline_safety_tests;
 #[path = "cli_novel_brief_tests.rs"]
 mod brief_tests;
 

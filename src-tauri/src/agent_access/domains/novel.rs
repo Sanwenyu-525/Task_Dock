@@ -33,6 +33,10 @@ pub use structure::{get_volume, list_volumes, save_volume, save_chapter, SaveVol
 mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
+mod plotlines;
+pub use plotlines::{get_plotline, save_plotline, reorder_plotlines, SavePlotlineInput, ReorderPlotlinesInput};
+mod plotline_deletion;
+pub use plotline_deletion::{preview_plotline_deletion, delete_plotline};
 mod brief;
 pub use brief::{get_brief, save_brief, SaveBriefInput};
 mod operations;

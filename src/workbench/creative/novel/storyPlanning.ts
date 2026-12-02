@@ -447,11 +447,11 @@ export function validatePlotlineDraft(draft: PlotlineDraft): PlotlineValidation 
   const errors: FieldErrors<keyof PlotlineDraft> = {};
   const name = draft.name.trim();
   if (!name) errors.name = "剧情线名称不能为空";
-  if (name.length > 200) errors.name = "剧情线名称最多 200 字";
-  if ((draft.coreQuestion ?? "").trim().length > 2_000) {
+  if (Array.from(name).length > 200) errors.name = "剧情线名称最多 200 字";
+  if (Array.from((draft.coreQuestion ?? "").trim()).length > 2_000) {
     errors.coreQuestion = "核心问题最多 2000 字";
   }
-  if ((draft.summary ?? "").trim().length > 20_000) {
+  if (Array.from((draft.summary ?? "").trim()).length > 20_000) {
     errors.summary = "剧情线摘要最多 20000 字";
   }
   if (!PLOTLINE_KINDS.includes(draft.kind)) errors.kind = "剧情线类型不合法";

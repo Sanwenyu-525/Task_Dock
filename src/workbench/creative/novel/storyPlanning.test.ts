@@ -5,6 +5,8 @@ import {
   moveOutlineNode,
   reorderOutlineSiblings,
   validateOutlineNodeDraft,
+  validatePlotlineDraft,
+  type PlotlineDraft,
   validateStoryBriefDraft,
   type NovelOutlineNode,
   type OutlineNodeDraft,
@@ -242,5 +244,23 @@ describe("validateOutlineNodeDraft", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors.parentId).toBeTruthy();
+  });
+});
+
+describe("剧情线 Unicode 字符数与Rust业务一致", () => {
+  const draft: PlotlineDraft = {name:"🙂".repeat(200),kind:"main",status:"planned",sortOrder:0,coreQuestion:"🙂".repeat(2_000),summary:"🙂".repeat(20_000)};
+  it("接受CLI可保存的200/2000/20000个Unicode字符并保持内容", () => {
+    const result=validatePlotlineDraft(draft);
+    expect(result.ok).toBe(true);
+    if(result.ok) expect(result.value).toEqual(draft);
+  });
+  it("每个字段超出一个字符就拒绝", () => {
+    const result=validatePlotlineDraft({...draft,name:draft.name+"🙂",coreQuestion:draft.coreQuestion+"🙂",summary:draft.summary+"🙂"});
+    expect(result.ok).toBe(false);
+    if(!result.ok) {
+      expect(result.errors.name).toBeTruthy();
+      expect(result.errors.coreQuestion).toBeTruthy();
+      expect(result.errors.summary).toBeTruthy();
+    }
   });
 });

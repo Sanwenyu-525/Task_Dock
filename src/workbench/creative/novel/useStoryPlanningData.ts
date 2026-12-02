@@ -6,7 +6,7 @@ import type { NovelStoryPlanningSnapshot } from "./storyPlanning";
 import type { NovelChapterSummary } from "./types";
 import { errorText } from "./shared";
 
-const KINDS = ["novel.story_brief"] as const;
+const KINDS = ["novel.story_brief", "novel.plotlines", "novel.story_thread"] as const;
 type Data = { projectId: string; snapshot: NovelStoryPlanningSnapshot; chapters: NovelChapterSummary[] };
 export function useStoryPlanningData(projectId: string, onNotice: CreativeModuleProps["onNotice"]) {
   const scopeRef = useRef({ projectId, epoch: 0, seq: 0, active: true });

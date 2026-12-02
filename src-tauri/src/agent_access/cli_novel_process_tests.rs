@@ -1,6 +1,8 @@
 //! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
 use super::*;
 use std::process::Command;
+#[path = "cli_novel_plotline_process.rs"]
+mod plotline_process;
 #[path = "cli_novel_brief_process.rs"]
 mod brief_process;
 #[path = "cli_novel_relation_process.rs"]
@@ -207,6 +209,7 @@ fn registered_objects_through_real_cli_processes() {
         invoke(args("other-novel"), 6);
     }
     brief_process::verify_brief(&db, &invoke, &dir);
+    plotline_process::verify_plotlines(&db, &invoke, &dir);
     relation_process::verify_relations(&db, &invoke);
     arc_process::verify_arcs(&db, &invoke);
     thread_process::verify_threads(&db, &invoke, &dir);
@@ -217,6 +220,7 @@ fn registered_objects_through_real_cli_processes() {
     invoke(vec!["novel".into(),"continuity-finding".into(),"get".into(),"--project-id".into(),"cli-novel".into(),"--finding-id".into(),continuity_finding],6);
     invoke(vec!["novel".into(),"continuity".into(),"ai-import".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("continuity-ai.json").to_str().unwrap().into(),"--request-id".into(),"continuity-process-import".into()],6);
     invoke(vec!["novel".into(), "brief".into(), "save".into(), "--project-id".into(), "cli-novel".into(), "--payload-file".into(), dir.join("brief-large.json").to_str().unwrap().into(), "--request-id".into(), "brief-process-create".into()], 6);
+    invoke(vec!["novel".into(),"plotline".into(),"save".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("plotline-large.json").to_str().unwrap().into(),"--request-id".into(),"plotline-process-create".into()],6);
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);
     invoke(vec!["novel".into(),"revision".into(),"list".into(),"--project-id".into(),"cli-novel".into(),
