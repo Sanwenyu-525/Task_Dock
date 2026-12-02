@@ -7,16 +7,12 @@
 //! - 大纲父链循环、跨项目父节点、章节弱引用都由后端事务校验，前端只做即时提示；
 //! - 大纲与正文互不覆盖：节点只保存计划字段，不写 `novel_chapters.content`。
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   BookOpenText,
-  CalendarClock,
-  Info,
   ListTree,
-  PenLine,
   Plus,
   Route,
-  Target,
   Trash2,
 } from "lucide-react";
 import {
@@ -28,7 +24,6 @@ import {
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
 import {
-  novelChapterList,
   novelOutlineNodeDelete,
   novelOutlineNodeMove,
   novelOutlineNodePlotlinesSet,
@@ -37,8 +32,6 @@ import {
   novelPlotlineDelete,
   novelPlotlineReorder,
   novelPlotlineSave,
-  novelStoryBriefSave,
-  novelStoryPlanningSnapshot,
 } from "./ipc";
 import type { NovelChapterSummary } from "./types";
 import {
@@ -50,29 +43,25 @@ import {
   PLOTLINE_KIND_LABELS,
   PLOTLINE_STATUSES,
   PLOTLINE_STATUS_LABELS,
-  STORY_BRIEF_STATUSES,
-  STORY_BRIEF_STATUS_LABELS,
   buildOutlineTree,
   canMoveOutlineNode,
   validateOutlineNodeDraft,
   validatePlotlineDraft,
-  validateStoryBriefDraft,
   type NovelOutlineNode,
   type OutlineNodeDraft,
   type NovelPlotline,
-  type NovelStoryBrief,
   type NovelStoryPlanningSnapshot,
   type OutlineNodeKind,
   type OutlineNodeStatus,
   type PlotlineDraft,
   type PlotlineKind,
   type PlotlineStatus,
-  type StoryBriefDraft,
-  type StoryBriefStatus,
   type FieldErrors,
 } from "./storyPlanning";
-import { Field, LoadError, TagEditor, errorText } from "./shared";
+import { Field, LoadError, errorText } from "./shared";
 import { useModuleGuard } from "../../../lib/moduleGuard";
+import { BriefForm } from "./StoryBriefForm";
+import { useStoryPlanningData } from "./useStoryPlanningData";
 import "./storyPlanning.css";
 import "./storyPlanningBrief.css";
 import "./storyPlanningOutline.css";
@@ -108,45 +97,6 @@ const PLOTLINE_STATUS_OPTIONS: SelectOption<PlotlineStatus>[] = PLOTLINE_STATUSE
   value,
   label: PLOTLINE_STATUS_LABELS[value],
 }));
-const BRIEF_STATUS_OPTIONS: SelectOption<StoryBriefStatus>[] = STORY_BRIEF_STATUSES.map(
-  (value) => ({ value, label: STORY_BRIEF_STATUS_LABELS[value] }),
-);
-
-function briefDraft(brief: NovelStoryBrief | null, projectName: string): StoryBriefDraft {
-  if (brief) {
-    return {
-      title: brief.title,
-      genre: brief.genre,
-      audience: brief.audience,
-      premise: brief.premise,
-      logline: brief.logline,
-      theme: brief.theme,
-      synopsis: brief.synopsis,
-      tone: brief.tone,
-      povStrategy: brief.povStrategy,
-      tense: brief.tense,
-      plannedDeadline: brief.plannedDeadline,
-      constraints: brief.constraints,
-      status: brief.status,
-    };
-  }
-  return {
-    title: projectName,
-    genre: [],
-    audience: "",
-    premise: "",
-    logline: "",
-    theme: "",
-    synopsis: "",
-    tone: "",
-    povStrategy: "",
-    tense: "",
-    plannedDeadline: null,
-    constraints: [],
-    status: "draft",
-  };
-}
-
 function nodeDraft(node: NovelOutlineNode): OutlineNodeDraft {
   return {
     parentId: node.parentId,
@@ -171,26 +121,6 @@ function plotlineDraft(plotline: NovelPlotline): PlotlineDraft {
 }
 
 /** 草稿与基线是否完全一致：只用于「是否存在未保存修改」与模块级离开保护。 */
-function sameBriefDraft(a: StoryBriefDraft, b: StoryBriefDraft): boolean {
-  return (
-    a.title === b.title &&
-    a.audience === b.audience &&
-    a.premise === b.premise &&
-    a.logline === b.logline &&
-    a.theme === b.theme &&
-    a.synopsis === b.synopsis &&
-    a.tone === b.tone &&
-    a.povStrategy === b.povStrategy &&
-    a.tense === b.tense &&
-    a.plannedDeadline === b.plannedDeadline &&
-    a.status === b.status &&
-    a.genre.length === b.genre.length &&
-    a.genre.every((value, index) => value === b.genre[index]) &&
-    a.constraints.length === b.constraints.length &&
-    a.constraints.every((value, index) => value === b.constraints[index])
-  );
-}
-
 function sameOutlineNodeDraft(a: OutlineNodeDraft | null, b: OutlineNodeDraft | null): boolean {
   if (!a || !b) return a === b;
   return (
@@ -253,469 +183,6 @@ function descendantIds(nodes: NovelOutlineNode[], nodeId: string): Set<string> {
 }
 
 // ── 企划表单 ────────────────────────────────────────────────────────
-
-/** 右栏「核心定位」只读概览行：值来自草稿，空值给空态引导，不编造内容。 */
-function SpbMetaRow({ label, value }: { label: string; value: string }) {
-  const empty = value.trim().length === 0;
-  return (
-    <div className="novel-spb-meta-row">
-      <dt className="novel-spb-meta-label">{label}</dt>
-      <dd className={`novel-spb-meta-value${empty ? " is-empty" : ""}`}>
-        {empty ? "未填写" : value}
-      </dd>
-    </div>
-  );
-}
-
-/**
- * 字段说明：只陈述字段用途与 `validateStoryBriefDraft` 的校验上限，
- * 不生成推荐题材 / 参考作品等伪内容。
- */
-const BRIEF_HELP: Array<{ label: string; text: string }> = [
-  { label: "作品名称", text: "必填，最多 200 字；可与项目名不同。" },
-  { label: "作品类型", text: "逗号分隔，最多 20 项，每项最多 50 字。" },
-  { label: "目标读者", text: "选填，最多 200 字。" },
-  { label: "核心卖点", text: "选填，最多 1000 字；建议写清主角、目标、冲突与代价。" },
-  { label: "一句话故事", text: "选填，最多 1000 字；用一句话讲完整个故事。" },
-  { label: "故事主题", text: "选填，最多 1000 字。" },
-  { label: "基调 / 风格", text: "选填，最多 200 字。" },
-  { label: "叙事视角", text: "选填，最多 200 字，例如第一人称、多视角。" },
-  { label: "叙事时态", text: "选填，最多 200 字，例如过去时、现在时。" },
-  { label: "故事梗概", text: "选填，最多 100000 字；摘要不会写进章节正文。" },
-  { label: "计划完成日期", text: "选填，格式 YYYY-MM-DD。" },
-  { label: "创作约束", text: "逗号分隔，最多 50 项，每项最多 200 字。" },
-];
-
-function BriefForm({
-  projectId,
-  brief,
-  projectName,
-  archived,
-  onSaved,
-  onNotice,
-}: {
-  projectId: string;
-  brief: NovelStoryBrief | null;
-  projectName: string;
-  archived: boolean;
-  onSaved: () => Promise<void>;
-  onNotice: CreativeModuleProps["onNotice"];
-}) {
-  const baseline = useMemo(() => briefDraft(brief, projectName), [brief, projectName]);
-  const [draft, setDraft] = useState<StoryBriefDraft>(baseline);
-  const [errors, setErrors] = useState<FieldErrors<keyof StoryBriefDraft>>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  /** 有已保存企划时默认查看态；没有企划时先给创建引导，显式进入编辑后再展示表单。 */
-  const [editing, setEditing] = useState(false);
-
-  useEffect(() => {
-    setDraft(baseline);
-    setErrors({});
-  }, [baseline]);
-
-  const dirty = editing && !sameBriefDraft(draft, baseline);
-
-  /**
-   * 放弃未保存修改：恢复基线草稿并退出编辑态。
-   * 由 `useModuleGuard` 在模块 / 项目切换确认后调用，也用于「取消」按钮。
-   */
-  function discardEdits() {
-    setDraft(baseline);
-    setErrors({});
-    setSaveError(null);
-    setEditing(false);
-  }
-
-  useModuleGuard({
-    id: `novel-story-planning-brief:${projectId}`,
-    label: "故事企划编辑",
-    dirty: dirty && !archived,
-    discard: discardEdits,
-  });
-
-  async function save() {
-    const result = validateStoryBriefDraft(draft);
-    if (!result.ok) {
-      setErrors(result.errors);
-      setSaveError("请先修正标红字段");
-      return;
-    }
-    setErrors({});
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelStoryBriefSave(projectId, result.value);
-      onNotice("ok", "故事企划已保存");
-      setEditing(false);
-      await onSaved();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!brief && !editing) {
-    return (
-      <div className="novel-planning-body novel-spb-body">
-        <EmptyState
-          size="lg"
-          framed={!archived}
-          icon={<BookOpenText size={22} />}
-          title="还没有故事企划"
-          hint="故事企划保存创作定位与约束：书名、类型、目标读者，以及核心卖点、主题、基调、视角与时态。它不写正文，也不会覆盖章节内容。"
-          action={
-            archived ? undefined : (
-              <button
-                type="button"
-                className="novel-btn"
-                onClick={() => setEditing(true)}
-              >
-                <PenLine size={14} /> 创建企划
-              </button>
-            )
-          }
-        />
-        {archived && (
-          <p className="novel-meta">项目已归档，恢复为进行中后才能创建企划。</p>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="novel-planning-body novel-spb-body">
-      <div className="novel-planning-lead novel-spb-lead">
-        <div>
-          <h2>故事企划</h2>
-          <p className="novel-meta">
-            创作定位与约束，不是正文；目标字数只保存在项目设置里，企划不建第二个目标值。
-          </p>
-        </div>
-        <span className="novel-spb-mode" data-mode={editing ? "edit" : "view"}>
-          {editing ? (brief ? "编辑中" : "新建中") : "只读查看"}
-        </span>
-      </div>
-      {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
-
-      <div className="novel-spb-grid">
-        <div className="novel-spb-main">
-          <section className="novel-spb-card" aria-label="基础信息">
-            <header className="novel-spb-card-head">
-              <Info size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>基础信息</h3>
-                <p className="novel-meta">书名、类型与目标读者；仅「作品名称」为必填。</p>
-              </div>
-            </header>
-            {editing ? (
-              <div className="novel-spb-card-body">
-                <div className="novel-spb-row">
-                  <Field label="作品名称（必填）" htmlFor="story-title" hint="最多 200 字">
-                    <input
-                      id="story-title"
-                      className="novel-input"
-                      value={draft.title}
-                      required
-                      aria-required="true"
-                      disabled={archived || saving}
-                      aria-invalid={Boolean(errors.title)}
-                      onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                    />
-                    {errors.title && <span className="novel-field-error">{errors.title}</span>}
-                  </Field>
-                  <Field label="作品类型" hint="逗号分隔，最多 20 项">
-                    <TagEditor
-                      tags={draft.genre}
-                      disabled={archived || saving}
-                      placeholder="例如：奇幻，成长，悬疑"
-                      onChange={(genre) => setDraft({ ...draft, genre })}
-                    />
-                  </Field>
-                </div>
-                <div className="novel-spb-row">
-                  <Field label="目标读者" htmlFor="story-audience" hint="选填，最多 200 字">
-                    <input
-                      id="story-audience"
-                      className="novel-input"
-                      value={draft.audience}
-                      disabled={archived || saving}
-                      onChange={(event) => setDraft({ ...draft, audience: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="作品状态">
-                    <Select
-                      ariaLabel="作品状态"
-                      value={draft.status}
-                      options={BRIEF_STATUS_OPTIONS}
-                      disabled={archived || saving}
-                      onChange={(status) => setDraft({ ...draft, status })}
-                    />
-                  </Field>
-                </div>
-              </div>
-            ) : (
-              <dl className="novel-spb-meta-list">
-                <SpbMetaRow label="作品名称" value={brief?.title ?? ""} />
-                <SpbMetaRow label="作品类型" value={(brief?.genre ?? []).join(" / ")} />
-                <SpbMetaRow label="目标读者" value={brief?.audience ?? ""} />
-                <SpbMetaRow
-                  label="作品状态"
-                  value={brief ? STORY_BRIEF_STATUS_LABELS[brief.status] : ""}
-                />
-              </dl>
-            )}
-          </section>
-
-          <section className="novel-spb-card" aria-label="核心定位">
-            <header className="novel-spb-card-head">
-              <Target size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>核心定位</h3>
-                <p className="novel-meta">这个故事讲什么、怎么写；全部选填，可先留空再补充。</p>
-              </div>
-            </header>
-            {editing ? (
-              <div className="novel-spb-card-body">
-                <div className="novel-spb-row">
-                  <Field label="故事主题" htmlFor="story-theme" hint="选填，最多 1000 字">
-                    <input
-                      id="story-theme"
-                      className="novel-input"
-                      value={draft.theme}
-                      disabled={archived || saving}
-                      onChange={(event) => setDraft({ ...draft, theme: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="基调 / 风格" htmlFor="story-tone" hint="选填，最多 200 字">
-                    <input
-                      id="story-tone"
-                      className="novel-input"
-                      value={draft.tone}
-                      disabled={archived || saving}
-                      onChange={(event) => setDraft({ ...draft, tone: event.target.value })}
-                    />
-                  </Field>
-                </div>
-                <div className="novel-spb-row">
-                  <Field label="叙事视角" htmlFor="story-pov" hint="选填，最多 200 字">
-                    <input
-                      id="story-pov"
-                      className="novel-input"
-                      value={draft.povStrategy}
-                      disabled={archived || saving}
-                      onChange={(event) => setDraft({ ...draft, povStrategy: event.target.value })}
-                    />
-                  </Field>
-                  <Field label="叙事时态" htmlFor="story-tense" hint="选填，最多 200 字">
-                    <input
-                      id="story-tense"
-                      className="novel-input"
-                      value={draft.tense}
-                      disabled={archived || saving}
-                      onChange={(event) => setDraft({ ...draft, tense: event.target.value })}
-                    />
-                  </Field>
-                </div>
-                <Field
-                  label="核心卖点"
-                  htmlFor="story-premise"
-                  hint="选填，最多 1000 字：主角、目标、冲突与代价"
-                >
-                  <textarea
-                    id="story-premise"
-                    className="novel-textarea"
-                    value={draft.premise}
-                    disabled={archived || saving}
-                    onChange={(event) => setDraft({ ...draft, premise: event.target.value })}
-                  />
-                </Field>
-                <Field
-                  label="一句话故事（Logline）"
-                  htmlFor="story-logline"
-                  hint="选填，最多 1000 字"
-                >
-                  <input
-                    id="story-logline"
-                    className="novel-input"
-                    value={draft.logline}
-                    disabled={archived || saving}
-                    onChange={(event) => setDraft({ ...draft, logline: event.target.value })}
-                  />
-                  <span className="novel-spb-counter">{draft.logline.length} 字</span>
-                </Field>
-              </div>
-            ) : (
-              <dl className="novel-spb-meta-list">
-                <SpbMetaRow label="核心卖点" value={brief?.premise ?? ""} />
-                <SpbMetaRow label="一句话故事" value={brief?.logline ?? ""} />
-                <SpbMetaRow label="故事主题" value={brief?.theme ?? ""} />
-                <SpbMetaRow label="基调 / 风格" value={brief?.tone ?? ""} />
-                <SpbMetaRow label="叙事视角" value={brief?.povStrategy ?? ""} />
-                <SpbMetaRow label="叙事时态" value={brief?.tense ?? ""} />
-              </dl>
-            )}
-          </section>
-
-          <section className="novel-spb-card" aria-label="故事梗概">
-            <header className="novel-spb-card-head">
-              <BookOpenText size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>故事梗概</h3>
-                <p className="novel-meta">选填；摘要是计划用文本，不写进章节正文。</p>
-              </div>
-            </header>
-            {editing ? (
-              <div className="novel-spb-card-body">
-                <Field label="故事梗概（简要）" htmlFor="story-synopsis" hint="最多 100000 字">
-                  <textarea
-                    id="story-synopsis"
-                    className="novel-textarea"
-                    value={draft.synopsis}
-                    disabled={archived || saving}
-                    onChange={(event) => setDraft({ ...draft, synopsis: event.target.value })}
-                  />
-                  <span className="novel-spb-counter">{draft.synopsis.length} 字</span>
-                </Field>
-              </div>
-            ) : (
-              <div className="novel-spb-card-body">
-                <p className={`novel-spb-readonly${(brief?.synopsis ?? "").trim() ? "" : " is-empty"}`}>
-                  {(brief?.synopsis ?? "").trim() || "未填写"}
-                </p>
-                <span className="novel-spb-counter">{(brief?.synopsis ?? "").length} 字</span>
-              </div>
-            )}
-          </section>
-
-          <section className="novel-spb-card" aria-label="计划与约束">
-            <header className="novel-spb-card-head">
-              <CalendarClock size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>计划与约束</h3>
-                <p className="novel-meta">时间计划与创作红线；与项目目标字数分开保存。</p>
-              </div>
-            </header>
-            {editing ? (
-              <div className="novel-spb-card-body">
-                <Field label="计划完成日期" htmlFor="story-deadline" hint="选填，YYYY-MM-DD">
-                  <input
-                    id="story-deadline"
-                    type="date"
-                    className="novel-input"
-                    value={draft.plannedDeadline ?? ""}
-                    disabled={archived || saving}
-                    onChange={(event) =>
-                      setDraft({ ...draft, plannedDeadline: event.target.value || null })
-                    }
-                  />
-                  {errors.plannedDeadline && (
-                    <span className="novel-field-error">{errors.plannedDeadline}</span>
-                  )}
-                </Field>
-                <Field label="创作约束" hint="最多 50 项，例如「不写穿越」「每章不超过 3000 字」">
-                  <TagEditor
-                    tags={draft.constraints}
-                    disabled={archived || saving}
-                    placeholder="用逗号分隔"
-                    onChange={(constraints) => setDraft({ ...draft, constraints })}
-                  />
-                </Field>
-              </div>
-            ) : (
-              <dl className="novel-spb-meta-list">
-                <SpbMetaRow label="计划完成日期" value={brief?.plannedDeadline ?? ""} />
-                <SpbMetaRow label="创作约束" value={(brief?.constraints ?? []).join(" / ")} />
-              </dl>
-            )}
-          </section>
-        </div>
-
-        <aside className="novel-spb-aside" aria-label="填写帮助">
-          <section className="novel-spb-card" aria-label="当前定位概览">
-            <header className="novel-spb-card-head">
-              <Target size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>当前定位概览</h3>
-                <p className="novel-meta">随草稿实时更新；空字段显示「未填写」。</p>
-              </div>
-            </header>
-            <dl className="novel-spb-meta-list">
-              <SpbMetaRow label="核心卖点" value={draft.premise} />
-              <SpbMetaRow label="一句话故事" value={draft.logline} />
-              <SpbMetaRow label="故事主题" value={draft.theme} />
-            </dl>
-          </section>
-
-          <section className="novel-spb-card" aria-label="字段说明">
-            <header className="novel-spb-card-head">
-              <Info size={15} />
-              <div className="novel-spb-card-heading">
-                <h3>字段说明</h3>
-                <p className="novel-meta">只解释本页字段用途与校验上限，不自动推荐内容。</p>
-              </div>
-            </header>
-            <dl className="novel-spb-help">
-              {BRIEF_HELP.map((item) => (
-                <div key={item.label} className="novel-spb-help-row">
-                  <dt>{item.label}</dt>
-                  <dd>{item.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        </aside>
-      </div>
-
-      <div className="novel-form-actions novel-spb-footer">
-        {editing ? (
-          <>
-            <button
-              type="button"
-              className="novel-btn"
-              disabled={archived || saving}
-              onClick={() => void save()}
-            >
-              {saving ? "保存中…" : "保存企划"}
-            </button>
-            <button
-              type="button"
-              className="novel-btn-ghost"
-              disabled={saving}
-              onClick={discardEdits}
-            >
-              取消
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="novel-btn"
-            disabled={archived}
-            data-tip={archived ? "项目已归档，恢复为进行中后才能修改" : undefined}
-            onClick={() => setEditing(true)}
-          >
-            <PenLine size={14} /> 编辑企划
-          </button>
-        )}
-        <span
-          className="novel-spb-save-state"
-          data-state={editing ? (dirty ? "dirty" : "clean") : "saved"}
-          role="status"
-        >
-          {editing
-            ? dirty
-              ? "有未保存修改"
-              : "当前内容与已保存版本一致"
-            : brief
-              ? `已保存 · 上次保存：${brief.updatedAt.replace("T", " ").slice(0, 19)}`
-              : "尚未创建企划"}
-        </span>
-      </div>
-    </div>
-  );
-}
 
 // ── 大纲 ────────────────────────────────────────────────────────────
 
@@ -1605,70 +1072,10 @@ function PlotlineBoard({
 // ── 主面板 ──────────────────────────────────────────────────────────
 
 export function StoryPlanningPanel({ projectId, projectName, archived, onNotice }: CreativeModuleProps) {
+  const [briefDirty, setBriefDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>("brief");
-  const [snapshot, setSnapshot] = useState<NovelStoryPlanningSnapshot | null>(null);
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      seqRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    setSnapshot(null);
-    setChapters([]);
-    setTab("brief");
-  }, [projectId]);
-
-  const load = async () => {
-    const seq = ++seqRef.current;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [planning, chapterResult] = await Promise.all([
-        novelStoryPlanningSnapshot(projectId),
-        novelChapterList(projectId),
-      ]);
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setSnapshot(planning);
-      setChapters(chapterResult.chapters);
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setLoadError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === seqRef.current) setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  async function refresh() {
-    const seq = ++seqRef.current;
-    try {
-      const [planning, chapterResult] = await Promise.all([
-        novelStoryPlanningSnapshot(projectId),
-        novelChapterList(projectId),
-      ]);
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setSnapshot(planning);
-      setChapters(chapterResult.chapters);
-      setLoadError(null);
-    } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      setLoadError(errorText(error));
-      onNotice("error", errorText(error));
-    }
-  }
+  const { snapshot, chapters, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
+  useEffect(() => { setTab("brief"); setBriefDirty(false); }, [projectId]);
 
   return (
     <div className="novel-planning-root novel-sp-root">
@@ -1678,6 +1085,8 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
             key={item.id}
             type="button"
             role="tab"
+            disabled={briefDirty && item.id !== "brief"}
+            data-tip={briefDirty && item.id !== "brief" ? "请先保存或取消企划修改" : undefined}
             aria-selected={tab === item.id}
             className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
             onClick={() => setTab(item.id)}
@@ -1705,16 +1114,19 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
 
       {snapshot && (
         <>
-          {tab === "brief" && (
+          <div hidden={tab !== "brief"}>
             <BriefForm
+              key={projectId}
               projectId={projectId}
               brief={snapshot.brief}
+              revision={snapshot.briefRevision}
+              onDirtyChange={setBriefDirty}
               projectName={projectName}
               archived={archived}
               onSaved={refresh}
               onNotice={onNotice}
             />
-          )}
+          </div>
           {tab === "outline" && (
             <OutlineBoard
               projectId={projectId}

@@ -93,7 +93,7 @@
 | `novel_review_issue_save` | `review-issue save`；状态历史、共享版本、父轮次联动与真实 CLI 进程通过，原生联动待验 |
 | `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_story_brief_save` | 待接通 |
+| `novel_story_brief_save` | `brief get/save`；UI/CLI共享版本、冻结重放、长梗概文件与真实进程通过，原生待验 |
 | `novel_outline_node_save` | 待接通 |
 | `novel_outline_node_delete` | 待接通 |
 | `novel_outline_node_move` | 待接通 |
@@ -342,3 +342,17 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 新增后端专项13项、隔离小说完整回归192项、Agent Access 完整回归468项通过；后两组各有1项默认忽略的真实进程专项，重建 CLI 后显式执行1项通过。真实进程覆盖超过256 KiB且超过 Windows argv 长度的20条×9条不同角色证据导入、跨进程重放、状态冲突、连接内 UI impl 处理后的 CLI 回读、完整指纹删除、撤权拒绝重放，并确认正文未改写；不将 UI impl 调用冒充原生交互。
 
 独立前端五文件28项、全量 TypeScript、当前工作树 MSVC `cargo check --lib`、38个相关源码规模检查通过。全仓 TypeScript 仍被其他任务 `NavIcons.test.tsx` 未使用变量阻断，未计为通过。连续性根入口和 IPC 只冻结本任务补丁，保留其他未提交拆分及概览改动。既有59项 CLI-only 声明的权限/版本/请求要求已静态核对，7项多接口声明保留，未扩展 MCP/REST。证据和后续范围见[开发记录](../development/novel-continuity-cli.md)及 [ADR-NOVEL-011 D4.1](ADR-NOVEL-011-连续性检查Finding与证据模型.md#d41-cli共享版本与原子响应2026-12-02)。Breaking Change: No；无表、迁移或依赖变化；原生、联合验收和大数据 UI 压力未执行。
+
+## 企划读写 CLI（2026-12-02）
+
+新增 CLI-only 操作 `novel.story_brief.get/save`；不扩展 MCP/REST/import。既有企划保存是完整替换，CLI 使用 `{expectedRevision,draft}`，draft 沿用 IPC 字段；至少提供 `title` 与 `status`，省略的可选字段恢复为空/默认值，不是局部补丁。未知字段拒绝。
+
+- `novel planning snapshot --project-id ID` 新增顶层 `briefRevision`，无企划时也可读取稳定版本0；不要把重复请求返回的旧版本当作当前快照。
+- `novel brief get --project-id ID` 定向读取已保存企划与 `revision`，不会加载大纲树；无企划时使用 planning snapshot 获取创建基线。
+- `novel brief save --project-id ID --payload JSON --request-id ID` 完整保存，必须携带从 snapshot/get 读取的版本。可使用 `--payload-file`，最大1 MiB，梗概仍按既有业务限制最多100000字；不写章节正文或目标字数。
+- 资源类型 `novel.story_brief`，resourceId 为项目ID；CLI 与 UI 共用业务事务，所有保存均推进版本，同时间戳也可发现冲突。写入、版本、Operation 与冻结响应同事务；重复 requestId 不重新保存，撤权后不能读取或重放。
+- UI 保留编辑起始版本和草稿，外部 Operation 更新后不重置草稿；旧稿不能覆盖新版，可保留草稿重新读取并显式取消后编辑最新版本。未保存/保存中的企划先保存或取消再切内部页签，防止共用离开守卫被其他页签覆盖；归档后草稿仍受离开保护。
+
+新增两项操作，源码定义共74项；本批新增一项既有业务覆盖，累计 **54/79，仍有25项待接通**。定向后端6项、隔离全小说198项、Agent Access 474项、显式真实进程专项1项及前端六文件36项通过；独立TypeScript通过。大纲/剧情线的其余8项、时间线、场景、删除和引用写入继续开发；通用联合、旧读取正例补充与原生桌面联动尚未完成。
+
+Breaking Change: No。新增CLI与快照字段、可选IPC版本参数；无迁移、新依赖或部署变化。旧内部 impl 可省略版本，当前 UI 缺少版本时禁止编辑。背景与验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。

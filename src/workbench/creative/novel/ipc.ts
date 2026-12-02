@@ -19,10 +19,8 @@ import type {
   NovelOutlineNode,
   OutlineNodeDraft,
   NovelPlotline,
-  NovelStoryBrief,
   NovelStoryPlanningSnapshot,
   PlotlineDraft,
-  StoryBriefDraft,
 } from "./storyPlanning";
 import type {
   EventLinkDraft,
@@ -318,9 +316,7 @@ export function novelStoryPlanningSnapshot(projectId: string) {
   });
 }
 
-export function novelStoryBriefSave(projectId: string, draft: StoryBriefDraft) {
-  return creativeInvoke<NovelStoryBrief>("novel_story_brief_save", { projectId, draft });
-}
+export { novelStoryBriefSave } from "./storyBriefIpc";
 
 export function novelOutlineNodeSave(
   projectId: string,

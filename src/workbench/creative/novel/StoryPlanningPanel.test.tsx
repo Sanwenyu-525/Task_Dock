@@ -101,6 +101,7 @@ const plotline: NovelPlotline = {
 function snapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): NovelStoryPlanningSnapshot {
   return {
     brief,
+    briefRevision: 1,
     nodes: [rootNode, childNode],
     plotlines: [plotline],
     nodePlotlines: [
@@ -175,6 +176,7 @@ describe("StoryPlanningPanel", () => {
       expect(api.novelStoryBriefSave).toHaveBeenCalledWith(
         "p1",
         expect.objectContaining({ title: "长夜之后 2", status: "draft" }),
+        1,
       ),
     );
     await waitFor(() => expect(api.novelStoryPlanningSnapshot).toHaveBeenCalledTimes(2));

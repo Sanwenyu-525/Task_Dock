@@ -43,6 +43,11 @@ pub(super) fn execute_novel(
     }
     let mut page = None;
     let value = match (sub, action.as_str()) {
+        ("brief", "get") => novel::get_brief(db, principal, &project)?,
+        ("brief", "save") => {
+            let input = parse_payload::<novel::SaveBriefInput>(args, "novel.story_brief.save")?;
+            novel::save_brief(db, principal, &project, input, request_id, guard)?
+        }
         ("relation", "delete-impact") => {
             let id = required(args, "--relation-id")?;
             novel::preview_relation_deletion(db, principal, &project, &id)?

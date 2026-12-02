@@ -138,3 +138,13 @@ FOREIGN KEY (plotline_id, project_id)
 - 删除带子节点的大纲节点必须显式确认；确认后在同一事务内级联删除子节点，正文与人物不受影响。
 - `node_kind=chapter_ref` Phase 1 允许承载子节点，后续按真实使用情况再收紧。
 - Phase 1 不注册 Agent operation；AI 辅助写企划/大纲延后。
+
+## 企划 CLI 与共享版本（2026-12-02）
+
+Phase 1 的“不注册 Agent operation”是当时的接入边界。当前为企划新增 CLI-only `novel.story_brief.get/save`，复用公共 Agent Access 身份、授权、幂等与审计；其余规划写入仍按接入清单推进，不默认开放 MCP/REST/import。
+
+企划与项目一对一，以项目ID和资源类型 `novel.story_brief` 复用现有版本表，不新增聚合表。创建和覆盖都要求客户端明确提交读取版本；规划快照始终给出 `briefRevision`，空企划为0。UI/CLI 共享连接内保存核心，业务、版本和CLI完整响应同事务。旧内部impl保留兼容，当前UI提交编辑起始版本，避免旧稿覆盖外部新企划；版本逐次推进，不依赖时间戳精度。
+
+选择完整替换以保持既有企划表单语义，不另造局部更新协议；代价是CLI调用方须先读取并完整构造draft，省略字段会清空。已有大纲、剧情线、章节正文和目标字数不随企划保存改变。UI外部刷新保留本地草稿，冲突需显式读取、核对、取消后重编；不自动合并或强制覆盖。未保存企划先保存或取消再切内部页签，沿用只有当前页签生效的离开守卫，避免引入另一套全局草稿管理。
+
+接口与实际验证由[接入规范](10-Agent与外部接口接入规范.md)和[开发记录](../development/novel-story-planning-cli.md)维护，本决策不代表全规划或原生链路验收完成。Breaking Change: No，无迁移。

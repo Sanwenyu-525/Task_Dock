@@ -154,12 +154,7 @@ export interface NovelNodePlotlineLink {
 }
 
 /** 故事规划页一次加载的完整快照；不包含章节正文。 */
-export interface NovelStoryPlanningSnapshot {
-  brief: NovelStoryBrief | null;
-  nodes: NovelOutlineNode[];
-  plotlines: NovelPlotline[];
-  nodePlotlines: NovelNodePlotlineLink[];
-}
+export type { NovelStoryPlanningSnapshot } from "./storyPlanningSnapshot";
 
 export interface OutlineTreeNode {
   node: NovelOutlineNode;

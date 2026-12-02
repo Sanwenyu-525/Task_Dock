@@ -18,6 +18,7 @@ pub fn story_planning_snapshot_in_conn(
     }
     ensure_novel_project(conn, project_id, false)?;
     Ok(NovelStoryPlanningSnapshot {
+        brief_revision: story_brief_revision_in_conn(conn, project_id)?,
         brief: read_brief(conn, project_id)?,
         nodes: query_nodes(conn, project_id)?,
         plotlines: query_plotlines(conn, project_id)?,

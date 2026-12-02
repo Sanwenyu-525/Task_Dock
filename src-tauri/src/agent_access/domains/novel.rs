@@ -33,6 +33,8 @@ pub use structure::{get_volume, list_volumes, save_volume, save_chapter, SaveVol
 mod overview;
 pub use overview::{overview_stats, save_goal, SaveGoalInput};
 
+mod brief;
+pub use brief::{get_brief, save_brief, SaveBriefInput};
 mod operations;
 mod manuscripts;
 pub use manuscripts::{list_manuscripts,get_manuscript,diff_manuscript,create_manuscript,CreateManuscriptInput};
