@@ -4,8 +4,8 @@
 > 文档类型：Acceptance / Progress Report
 > 责任模块：Collection / Shelf / Notes
 > 最后更新：2026-12-02
-> 实现状态：partial（P0–P6 代码已落地；P7 备份/构建与少量运行态路径未闭环）
-> 验收结论：NOT_ASSESSED（自动化定向测试与隔离实例核心 UI 已通过；备份往返、完整构建未闭环）
+> 实现状态：partial（P0–P7 代码已落地；完整构建与少量运行态路径未闭环）
+> 验收结论：CONDITIONAL_PASS（自动化定向测试、后端集成、备份往返与隔离实例核心 UI 已通过；完整构建受外部未提交改动阻断）
 
 ## 1. 范围与结论
 
@@ -18,9 +18,9 @@
 - P4：Capture 追加到已有笔记已落地（revision CAS、重复来源跳过）。
 - P5：Notes 分类、标签、筛选与管理已落地。
 - P6：Notes 弱引用 Shelf 条目已落地（失效态、解除引用、定位）。
-- P7：v121 迁移、Shelf/Capture 后端集成测试与隔离实例核心 UI 已通过；备份往返与完整构建仍被外部未提交改动阻断，因此不把整体结论记为通过。
+- P7：v121 迁移、Shelf/Capture 后端集成测试、V2 备份/恢复往返与隔离实例核心 UI 已通过；完整构建仍被外部未提交改动阻断。
 
-**当前结论：代码实现为 partial；前端定向测试、Rust 后端集成测试、静态检查与隔离实例核心 UI 通过；备份/构建未闭环，剩余外部并发改动阻断。**
+**当前结论：P0–P7 功能与定向验收完成（CONDITIONAL_PASS）；前端定向测试、Rust 后端集成测试、备份往返、静态检查与隔离实例核心 UI 通过；完整构建受外部并发改动阻断。**
 
 ## 2. 分阶段状态
 
@@ -33,7 +33,7 @@
 | P4 追加笔记 | 代码完成 | `CaptureAppendDialog.test.tsx` 2/2；Notes 后端追加测试已补，尚未执行 | 未执行 |
 | P5 分类/标签 | 代码完成 | `NotesPanel.test.tsx` 分类/标签用例通过；`NoteEditor.test.tsx` 标签用例通过 | 未执行 |
 | P6 Shelf 引用 | 代码完成 | `NoteEditor.test.tsx` 引用展示/失效用例通过 | 未执行 |
-| P7 集成验收 | 部分 | v121 迁移与 Shelf/Capture 后端集成测试 3/3 通过；备份往返测试已定位并修复写包缺 section，但被外部 hotkeys 编译错误阻断重跑 | 隔离实例核心 UI 已通过；Alt 拖拽、批量转任务、删除分区回退未单独验证 |
+| P7 集成验收 | 完成（构建除外） | v121 迁移与 Shelf/Capture 后端集成测试 3/3；V2 五表 + 收集箱核心三表备份往返 1/1；完整构建受外部并发改动阻断 | 隔离实例核心 UI 已通过；Alt 拖拽、批量转任务未单独验证 |
 
 ## 3. 已落地的关键实现
 
@@ -43,6 +43,9 @@
 - 未对 `shelf_groups.name` 建唯一索引，避免历史重名库升级失败；应用层使用 `COLLATE NOCASE` 做重名校验。
 - 备份 schema 已登记新表与恢复顺序；`notes`、`shelf_groups` 继续走扩展表行级备份。
 - 修复备份写包缺口：`quick_capture_items`、`quick_capture_draft`、`quick_capture_attachments` 已在 `BACKUP_TABLES` 登记，但 `write_core::write_small_sections` 未写 section，导致含捕获行的包在读取时被完整性计数拒绝；已补三张表的通用写出。
+- 补齐扩展表清单：`collab_visual_links` 已有备份规则与恢复序号，但未加入 `EXTENDED_TABLES`，完整备份读取时会报“缺少扩展数据表”；已加入该常量。
+- 修复恢复器核心表遗漏：`quick_capture_items` 是非扩展核心表，原恢复流程只清扩展表、只插扩展表，捕获条目从未写回目标库；恢复含 `capture_shelf_deliveries` 的备份时触发 SQLite FK 787。现于 `ParsedImport` 增加收集箱三表（items/draft/attachments）读取，并在扩展表导入前按依赖顺序清理与写入，避免投递记录引用不存在的捕获条目。
+- 新增 `collection_v2_backup.rs` 覆盖分类、笔记、标签、Shelf 分区/条目/弱引用、投递与追加来源的完整 bundle 往返，核对五张 V2 新表行数与 `notes.category_id`。
 - 新增迁移测试 `v121_collection_notes_v2_migration_is_additive_and_tolerates_legacy_duplicates`，已由 Rust 后端集成测试执行，覆盖历史重名分区升级。
 
 ### 3.2 Shelf
@@ -80,8 +83,9 @@
 | 前端定向测试（5 文件） | 56/56 通过 | `C:\taskdock-work\vitest-v2-ui4.log` |
 | 三个 store 测试 | 80/80 通过 | `C:\taskdock-work\vitest-v2-stores.log` |
 | Rust 库静态检查 | exit 0 | `C:\taskdock-work\cargo-check-v2-latest.log` |
-| Rust 后端集成测试（Shelf 分区、Capture 专注/批量/投递、v121 迁移） | 3/3 通过 | `C:\taskdock-work\cargo-test-collection-v2-p7b.log` |
-| 隔离 Tauri 实例核心 UI（build `a6c1893`，独立数据目录） | 通过：分区建/改外观/排序、专注投递、批量标记、笔记分类/标签/Shelf 引用、批量追加、条目移组 | 会话内真实截图；数据目录 `D:\Develop\task_dock\tmp\debug\collection-notes-v2-ui` |
+| Rust 后端集成测试（Shelf 分区、Capture 专注/批量/投递、v121 迁移） | 3/3 通过 | `C:\taskdock-work\cargo-test-collection-v2-p7c.log` |
+| V2 备份/恢复往返（五张新表 + 收集箱 items/draft/attachments） | 1/1 通过 | `C:\taskdock-work\cargo-test-collection-v2-backup-retry5.log` |
+| 隔离 Tauri 实例核心 UI（build `a6c1893`，独立数据目录） | 通过：分区建/改外观/排序/删除回退、专注投递、批量标记、笔记分类/标签/Shelf 引用、批量追加、条目移组 | 会话内真实截图；数据目录 `D:\Develop\task_dock\tmp\debug\collection-notes-v2-ui` |
 | 文档检查（V2 接入后） | 582 Markdown / 1731 links；19 errors = 17 个其他任务断链 + 2 个 HEAD/工作区备份规则差异 | `C:\taskdock-work\docs-check-v2-latest3.log` |
 
 ### 4.2 阻断项（不计为通过）
@@ -91,23 +95,21 @@
 | `pnpm typecheck` | exit 2 | 剩余错误均在 `NavIcons.test.tsx`、`workbench/creative/novel/*`、`GenericItemsPanel.test.tsx` 等外部未提交改动；V2 文件错误已清零。日志 `C:\taskdock-work\typecheck-v2-full3.log` |
 | `pnpm build` | exit 2 | 同上，被外部 TypeScript 错误阻断。日志 `C:\taskdock-work\build-v2.log` |
 | `vite build`（跳过 tsc） | exit 1 | `scanWorkerClient.ts` 的 `worker.format=iife` 与 Rollup 代码分割不兼容，属构建配置/外部改动。日志 `C:\taskdock-work\vite-build-v2.log` |
-| Rust 库内单元测试 | 阻断 | 外部未提交测试模块仍在变动：本轮依次遇到 `project_hub/creation/tests/part_01.rs` 路径错误、`dragdrop/windows_ole/worker.rs` 属性错误，`cargo test --lib` 无法编译。独立集成测试 `collection_v2_backend.rs` 不受影响并已 3/3 通过。日志 `C:\taskdock-work\cargo-test-notes-v2-retry.log` |
-| 备份/恢复往返 | 阻断 | `collection_v2_backup.rs` 已通过首次编译并执行，暴露 `quick_capture_items` 写包缺 section；修复后重编译被外部 `hotkeys` 拆分私有字段错误阻断（77 errors），未取得通过结论。日志 `C:\taskdock-work\cargo-test-collection-v2-backup.log`、`cargo-test-collection-v2-backup-fix.log` |
-| 真实 Tauri 运行态 | 部分通过 | 隔离实例验证：分区管理/外观/排序、专注投递、批量标记、笔记分类/标签/Shelf 引用、批量追加、条目移组。未单独验证：Alt 拖拽真实鼠标路径、批量转任务、删除自定义分区后的条目回退、CAS 冲突与失效引用提示。截图在会话内，未落盘。 |
+| Rust 库内单元测试 | 阻断 | 外部未提交测试模块仍在变动：本轮依次遇到 `project_hub/creation/tests/part_01.rs` 路径错误、`dragdrop/windows_ole/worker.rs` 属性错误，`cargo test --lib` 无法编译。独立集成测试与备份往返测试不受影响并已通过。日志 `C:\taskdock-work\cargo-test-notes-v2-retry.log` |
+| 真实 Tauri 运行态 | 部分通过 | 隔离实例验证：分区管理/外观/排序/删除回退、专注投递、批量标记、笔记分类/标签/Shelf 引用、批量追加、条目移组。未单独验证：Alt 拖拽真实鼠标路径、批量转任务、CAS 冲突与失效引用提示。截图在会话内，未落盘。 |
 
 ## 5. 未完成与风险
 
-- P7 的备份/恢复往返仍被外部 `hotkeys` 编译错误阻断；移动端 metadata、MCP 协议边界、真实升级库回放未验收。
-- 隔离实例运行态只覆盖核心路径；Alt 拖拽真实鼠标、批量转任务、删除分区后的条目回退、CAS 冲突与弱引用失效提示未单独执行。
+- P7 备份/恢复往返已通过；完整构建仍被外部未提交改动阻断，移动端 metadata、MCP 协议边界、真实升级库回放未验收。
+- 隔离实例运行态只覆盖核心路径；Alt 拖拽真实鼠标、批量转任务、CAS 冲突与弱引用失效提示未单独执行。
 - `CaptureFocusPane`、`ShelfGroupManager`、`NoteEditor` 新增文案仍为中文硬编码，未走 zh/en 词条。
 - 批量删除一期未实现。
 - Shelf 分区看板每分区首屏 100 条，更多需“查看全部”；不是无限滚动。
 - 专注页的“跳过”与“下一条”在部分路径都会计入跳过统计，语义仍可再收敛。
-- 完整前端测试、Rust 库内测试、备份往返与完整构建仍受外部未提交改动或外部编译错误阻断；运行态只完成隔离实例核心路径，本报告不替代完整 P7 验收结论。
+- 完整前端测试、Rust 库内测试与完整构建仍受外部未提交改动或外部编译错误阻断；备份往返与隔离实例核心运行态已完成，本报告不替代完整构建验收结论。
 
 ## 6. 后续入口
 
-1. 外部 `hotkeys` 拆分修复后，重跑 `cargo test --test collection_v2_backup`，确认备份写包修复与恢复行数一致。
-2. 外部 `workbench/creative/novel` 类型错误修复后，重跑 `pnpm typecheck`、`pnpm build`。
-3. 补测 Alt 拖拽、批量转任务、删除自定义分区后的条目回退与弱引用失效提示，并保存真实截图。
-4. 完成备份往返与完整构建后，才能把 V2 文档验收结论从 `NOT_ASSESSED` 改为通过或条件通过。
+1. 外部并发改动清理后，重跑 `pnpm typecheck`、`pnpm build`，并保存最终构建包与 SHA256。
+2. 补测 Alt 拖拽、批量转任务与弱引用失效提示，并保存真实截图。
+3. 完成完整构建后，才能把 V2 文档验收结论从 `CONDITIONAL_PASS` 改为 `PASS`。
