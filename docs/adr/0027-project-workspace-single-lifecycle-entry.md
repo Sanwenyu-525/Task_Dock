@@ -7,7 +7,7 @@
 | 决策范围 | 项目工作空间、项目生命周期 UI、规划入口、项目创建、项目能力与资源、项目交付视图、roadmap 路由 |
 | 替代关系 | **部分替代 [ADR-0010](0010-unified-project-context-and-lifecycle-workbench.md)**：仅替代其项目中枢独立 UI 定位、页面信息架构和 UI 职责分配；不替代全局项目上下文、Project ID / Plan ID 契约、跨页面导航、并发和数据所有权底层约束 |
 | 关联决策 | [0008](0008-unified-project-identity-and-creation.md)（统一项目身份与创建服务）、[0010](0010-unified-project-context-and-lifecycle-workbench.md)（统一项目上下文与生命周期工作台）、[0011](0011-project-plan-dual-aggregate.md)（Project Root 与 Plan 双聚合）、[0013](0013-immersive-workspace-p0.md)（沉浸式工作空间） |
-| 当前实现状态 | 架构决策已确认；本文件不代表 UI 迁移、测试或发布已经完成 |
+| 当前实现状态 | **已实现并提交（2026-12-02）**：UI 迁移、文档同步与定向测试完成；门禁证据与未验证项见 §13 |
 | 事实基准 | 2026-12-01 当前工作树源码；实现状态以实施 Agent 后续实际复核为准 |
 
 ---
@@ -529,3 +529,43 @@ WorkbenchShell
 `project_hub` 保留为项目领域服务与数据模型。PlanningWorkspace 保留并迁入工作空间项目管理模块。roadmap 路由保留为系统级内置路线图与协作入口。项目身份、计划身份、任务、事项、专业数据和两类资源关联继续保持各自明确的数据所有权。
 
 该决策的完成标志不是 `ProjectHubPanel.tsx` 被删除，而是用户在工作空间内可以完整完成原本需要项目中枢承担的、当前已经真实实现的项目管理操作，并且所有底层调用方和数据契约没有回归。
+
+## 13. 实施记录（2026-12-02）
+
+### 13.1 已实现
+
+- 新增公共「项目管理」模块（`src/workbench/ProjectManagementPanel.tsx`）：目标与计划、能力与资源、交付与验收三个子视图；计划编辑复用按需加载的 `PlanningWorkspace`。
+- 五类 Profile 均接入「项目管理」模块，并处理默认布局、已保存布局追加、导航分组与图标。
+- 项目设置补齐项目根目标、描述、目标日期编辑；使用项目根 revision，与 `workspace_project_save` 保持两次独立事务。
+- 项目创建保留 WorkbenchShell 唯一入口，新增「想法 → 草案」生成、阶段/功能/能力勾选与模板互斥。
+- 工作空间概览仅对游戏/通用挂载 `ProjectHubDomainSummary`，小说/开发/漫剧使用各专业原生概览，避免重复请求与重复指标。
+- 项目事件摘要（`project_events`）在「目标与计划」内按最近 6 条只读展示；交付物在「交付与验收」只读展示，不伪造写入入口。
+- `PlanningCenterPanel` 仅保留内置路线图与协作中心；带 `projectId` 的旧 roadmap 深链适配到工作空间项目管理模块并保留 `objectId` 功能定位。
+- `ProjectHubPanel.tsx`、其专属测试与 `project-hub.css` 已删除；`src-tauri/src/project_hub/`、`project_*` 数据表、bridge 类型与命令均保留。
+
+### 13.2 定向验证（2026-12-02）
+
+| 范围 | 结果 |
+|---|---|
+| `ProjectWorkspacePanel.nav` / `ProjectSettingsPanel` / `ProjectManagementPanel` / `workspaceProfiles` | 123 passed |
+| `WorkbenchShell.test`（含 roadmap 深链用例） | 49 passed |
+| `src/components/roadmap`（串行） | 93 passed |
+| `src/lib/componentLibrary` + `PlanningCenterPanel` | 70 passed |
+| `src/lib/projectHub` + `ProjectSettingsPanel` | 147 passed |
+| `styles:guard --files` | 通过（无新增字面值） |
+| `arch:boundary` | 违规 0 |
+| `docs:check` | 本次文档 0 错误（仓库既有断链为 report 模式噪声） |
+
+### 13.3 未验证 / 环境阻塞
+
+- `npm run typecheck` 被同工作树他人正在重写的 `src/workbench/creative/novel/NovelOverviewSummary.test.tsx` 两条 `TS1128` 阻塞；本次涉及文件无类型错误。
+- `npm run build` 因上述 typecheck 未执行。
+- `cargo test` 未执行：本次 Rust 侧零改动。
+- `WorkbenchShell.selectGuard.test.tsx` 的 8 例 5s 超时为 `docs/testing/files-workspace.md` §27.5 已记录的既有本机 jsdom 动态加载问题；未修改其超时或断言。
+- 全量并行 Vitest 在本机会因负载出现成批 5s 超时，未作为结论；关键套件均以串行/单文件方式通过。
+
+### 13.4 实施取舍
+
+- `ProjectHubDomainSummary` 未删除：它仍是游戏/通用概览的唯一专业摘要来源；小说/开发/漫剧已有原生概览，因此只在 `profile.kind === "game" || "general"` 时挂载。
+- 旧导航协议（`WorkbenchNavTarget`）只有 `projectId` / `objectId`，没有独立 `planId` / `milestoneId` 字段；深链按项目根的 active plan 解析计划，`objectId` 作为功能定位交给 `PlanningWorkspace` 消费。旧协议本身的这一限制未在本轮扩展。
+- 交付物写入、结构化 `project_goals` CRUD、独立新建计划入口均未在本轮补齐，保持与 §3.2 / §3.4 / §11 的边界一致。

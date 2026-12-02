@@ -1,7 +1,7 @@
 //! 规划「项目总览」视图（ADR-0010）：只展示**当前全局项目**的计划与统计。
 //!
 //! - 全局项目来自 ProjectContext；本视图不跨项目切换、不提供第二套选择器，
-//!   也不在规划页内创建新项目（创建统一走顶栏/项目中枢）；
+//!   也不在规划页内创建新项目（创建统一走顶栏；项目生命周期入口在项目工作空间）；
 //! - 计划列表按 `workspace_project_id` 归属过滤：planning_list_projects 返回的是
 //!   每个项目的当前激活计划，未关联到当前项目的记录（孤儿/其他项目）不展示；
 //! - 无计划 → 「当前项目尚无可用计划」空态；无项目 → 由 PlanningWorkspace 兜底；
@@ -155,7 +155,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
           titleAs="h3"
           title="尚未选择项目"
           icon={<LayoutDashboard size={22} aria-hidden="true" />}
-          hint={<p>使用顶栏的项目选择器选择项目，或到项目中枢创建。</p>}
+          hint={<p>使用顶栏的项目选择器选择项目；项目生命周期入口在项目工作空间。</p>}
         />
       </div>
     );
@@ -173,7 +173,7 @@ export default function ProjectsView({ onOpenFeatures, onOpenMilestones }: Proje
             <>
               <p>当前项目「{selectedProject?.name ?? projectId}」还没有激活的计划。</p>
               <p className="planning-empty-sub">
-                可以在项目中枢为项目创建计划；创建后回到这里开始规划功能与里程碑。
+                新建项目会自动创建初始计划；当前没有独立的新建计划入口。
               </p>
             </>
           }

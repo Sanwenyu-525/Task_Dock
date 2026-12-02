@@ -197,7 +197,7 @@ flowchart TD
 - 职责：页面内容面板切换（WAI-ARIA Tabs，自动激活），选中块由全局 `useTabStrip` 绘制。
 - Props：`items: readonly SectionTabItem<T>[]`（`id/label/icon?/disabled?`）、`activeId`、`onChange`、`"aria-label"`、`idPrefix`（稳定 ID 基：`${idPrefix}-tab-${id}` / `${idPrefix}-panel-${id}`）、`size`、`className`。
 - 适用：页面内同层内容面板。不适用：模块/页面导航（`SectionNavigation`）、分段控件（筛选器语义）。
-- 使用：4 个文件（能力中心、Agent 接入、项目中枢、项目工作台等已迁移页面）。
+- 使用：能力中心、Agent 接入、项目工作空间的「项目管理」等已迁移页面。
 
 #### SectionNavigation
 - 路径/导出：`src/components/ui/SectionNavigation.tsx` · index ✓

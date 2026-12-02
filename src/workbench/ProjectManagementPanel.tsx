@@ -497,7 +497,16 @@ function PlanView({
     );
   }
 
-  const { project: root, goals, phases: allPhases, milestones: allMilestones, features: allFeatures, planId, risks } = snapshot;
+  const {
+    project: root,
+    goals,
+    phases: allPhases,
+    milestones: allMilestones,
+    features: allFeatures,
+    events,
+    planId,
+    risks,
+  } = snapshot;
   const hasPlan = Boolean(root.activePlanId && planId);
 
   return (
@@ -602,7 +611,7 @@ function PlanView({
           <WorkspaceState
             kind="prerequisite"
             title="项目还没有可用的计划"
-            hint="项目根没有 active 计划时不会自动挑选其他计划。请在「项目设置」或新建项目时创建计划，再回来编辑阶段与功能。"
+            hint="项目根没有 active 计划时不会自动挑选其他计划。新建项目会自动创建初始计划；当前没有独立的新建计划入口。"
             testId="pm-plan-no-plan"
           />
         ) : planMode === "edit" ? (
@@ -760,6 +769,25 @@ function PlanView({
           </p>
         </section>
       ) : null}
+
+      {events.length === 0 ? null : (
+        <section className="pm-section" aria-label="最近活动">
+          <h3>最近活动</h3>
+          <p className="ws-meta">
+            项目事件来自同一份 `project_events` 快照，不是第二套活动日志；只展示最近 6 条。
+          </p>
+          <ul className="pm-list">
+            {events.slice(0, 6).map((event) => (
+              <li key={event.id}>
+                <span className="ws-flex" title={event.summary}>
+                  {event.summary || event.kind}
+                </span>
+                <span className="ws-meta">{event.createdAt.slice(0, 10)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <p className="ws-meta">
         最近更新：{formatLocalizedDateTime(root.updatedAt)} · 项目根 revision {root.revision}
@@ -1251,7 +1279,7 @@ function DeliveryView({
       </h3>
       {/* 诚实边界：没有写入服务就不摆按钮。 */}
       <p className="ws-meta">
-        当前只读：项目中枢只提供交付物读取，没有新增 / 上传 / 验收 / 拒绝的写入命令。
+        当前只读：后端只提供交付物读取，没有新增 / 上传 / 验收 / 拒绝的写入命令。
         补齐写入能力属于独立功能任务（服务、事务、权限与测试），不在本次页面收敛里夹带。
       </p>
 

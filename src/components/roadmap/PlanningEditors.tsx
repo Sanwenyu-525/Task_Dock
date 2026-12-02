@@ -135,7 +135,7 @@ function EditorShell({
 }
 
 export interface ProjectEditorViewProps {
-  /** 编辑目标计划（ADR-0010：不再承担「新建项目」入口，创建统一走顶栏/项目中枢）。 */
+  /** 编辑目标计划（ADR-0010 / ADR-0027：不再承担「新建项目」入口，创建统一走顶栏）。 */
   plan: PlanningPlan;
   onClose: () => void;
 }

@@ -4,7 +4,7 @@
 //!   绝不反向改写全局项目；
 //! - 计划（planning_projects.id）是本组件的工作对象：进入时按项目根快照解析
 //!   activePlanId 并 selectPlan；没有 active 计划显示明确空态；
-//! - 不再维护跨项目选择器，也不自动选中任何项目/计划（空态引导用户去顶栏/项目中枢）；
+//! - 不再维护跨项目选择器，也不自动选中任何项目/计划（空态引导用户去顶栏选择项目）；
 //! - 视图：项目总览 / 功能列表·详情 / 功能看板 / 里程碑；跳转状态只存在于本组件，
 //!   不写进 Store；
 //! - 精确定位意图（useUiStore.roadmapFocusRequest / 全局搜索 pendingLocate）：
@@ -497,7 +497,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         <div className="page-scroll planning-view-body">
           <div className="planning-empty-features" role="note">
             <p>尚未选择项目。规划围绕全局项目展开：请使用顶栏的项目选择器选择项目，
-              或到项目中枢创建。</p>
+              项目生命周期入口统一在项目工作空间。</p>
           </div>
         </div>
       </div>
@@ -516,7 +516,7 @@ export default function PlanningWorkspace({ initialPlanId }: { initialPlanId?: s
         </div>
         <div className="page-scroll planning-view-body">
           <div className="planning-empty-features" role="note">
-            <p>当前项目尚无可用计划。可以在项目中枢为新项目创建计划后再回来编辑。</p>
+            <p>当前项目尚无可用计划。新建项目会自动创建初始计划；当前没有独立的新建计划入口。</p>
           </div>
         </div>
       </div>
