@@ -21,6 +21,14 @@
 | [NOTE_TESTING](NOTE_TESTING.md) | 测试分层、场景、命令、证据 |
 | [ACCEPTANCE_MATRIX](ACCEPTANCE_MATRIX.md) | 验收项、状态、证据、未覆盖 |
 
+### 1.1 V2 实施进展（Proposed，partial）
+
+- [分类与标签](CATEGORIES_AND_TAGS.md)
+- [引用文件暂存资料](SHELF_REFERENCES.md)
+- [捕获追加到已有笔记](../collection/CAPTURE_TO_NOTE_APPEND.md)
+
+上述文档仍为 Proposed 目标设计；其中分类、标签与 Shelf 弱引用已按 V2 落地（partial），笔记附件仍未实施。实施证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
+
 ## 2. 三条硬边界
 
 1. **单一存储**：笔记只存在 `notes` 表；不新建第二套 DB/JSON/IndexedDB 笔记库。
@@ -48,13 +56,13 @@
 - 编辑器正文/代码字体、阅读宽度/行距、编辑/预览、安全 Markdown 渲染。
 - 保存状态、关联属性、长文阅读、滚动优化。
 - 来源追踪展示（`source_capture_id` → 收集箱定位）。
+- V2：笔记分类/标签的创建、管理、筛选、编辑器 metadata（不递增正文 revision）；Shelf 弱引用建立/失效/解除。
 - 加载更多/错误重试/空态。
 
 ### 3.3 明确不做（future）
 
 | 项 | 原因 |
 |---|---|
-| 标签、分类、文件夹 | 需要新表/迁移与筛选 UI，超出本轮数据模型范围 |
 | `project_id` 项目关联 | 当前无可靠「项目」实体映射；不得把 workspace 当 project |
 | 笔记附件 | 需要文件存储/备份/清理生命周期，ADR 未定 |
 | 笔记间双向链接/图谱 | 需要关系表与渲染，本轮不引入 |

@@ -1,5 +1,8 @@
 # 文件暂存架（File Shelf）
 
+> 目标设计（Proposed，partial）：[自定义分区与跨分区拖拽](GROUPS_AND_DRAG.md)、
+> [分区级投递](GROUP_DELIVERY.md)。分区 CRUD、外观/排序、跨分区拖拽与投递已落地；真实运行态验收未完成，证据见 [V2 进展报告](../acceptance/collection-notes-v2-2026-12-02/report.md)。
+>
 > v0.8 新增模块。用户**主动**收纳临时资料的空间：文件、图片、截图、文档、文件夹、
 > 网页链接与文本片段；支持查看、整理、多选、删除、过期清理与任务关联。
 > 模块代码：`src-tauri/src/shelf/`（逻辑）+ `src-tauri/src/commands/shelf.rs`（命令）
