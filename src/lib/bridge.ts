@@ -2488,8 +2488,26 @@ export const workspaceProjectSave = (input: {
  * 与项目中枢/CLI/MCP/REST 共用后端 Project Creation Service：同一校验、同一事务、
  * 同一幂等摘要。目录模式必须显式传递，不能靠「路径不存在」推断。
  */
+/** 把前端平铺的初始计划字段收口成 `project_create` 命令的 `initialPlan` 包。 */
+export function toProjectCreateCommandInput(input: ProjectCreateInput) {
+  const {
+    goals = [],
+    phases = [],
+    features = [],
+    tasks = [],
+    capabilities = [],
+    ...rest
+  } = input;
+  return {
+    ...rest,
+    initialPlan: { goals, phases, features, tasks, capabilities },
+  };
+}
+
 export const projectCreate = (input: ProjectCreateInput) =>
-  invoke<ProjectCreateResult>("project_create", { input });
+  invoke<ProjectCreateResult>("project_create", {
+    input: toProjectCreateCommandInput(input),
+  });
 
 export const workspaceProjectSetStatus = (id: string, status: WorkspaceProjectStatus) =>
   invoke<{ project: WorkspaceProject }>("workspace_project_set_status", { id, status });

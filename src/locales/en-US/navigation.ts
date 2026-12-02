@@ -93,9 +93,9 @@ export const messages = {
     "In-app: switch to the Workflows page in the quick tools panel",
   "hotkeys.action.switchTabHistory.label": "Switch to History",
   "hotkeys.action.switchTabHistory.description": "In-app: switch to the History page in the quick tools panel",
-  "hotkeys.action.switchTabRoadmap.label": "Switch to Planning",
+  "hotkeys.action.switchTabRoadmap.label": "Switch to Roadmap & Collaboration",
   "hotkeys.action.switchTabRoadmap.description":
-    "In-app: switch to the Planning page in the quick tools panel",
+    "In-app: switch to the Roadmap & Collaboration page in the quick tools panel",
   "hotkeys.action.switchTabSettings.label": "Switch to Settings",
   "hotkeys.action.switchTabSettings.description":
     "In-app: switch to the Settings page in the quick tools panel",
@@ -139,7 +139,7 @@ export const messages = {
   "nav.inbox": "Inbox",
   "nav.workflows": "Workflows",
   "nav.history": "History",
-  "nav.roadmap": "Project Hub",
+  "nav.roadmap": "Roadmap & Collaboration",
   "nav.help": "Help",
   "nav.diagnostics": "Diagnostics",
   "nav.resource": "Resources",

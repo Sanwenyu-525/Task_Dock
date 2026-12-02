@@ -394,11 +394,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   {
     id: "roadmap",
     kind: "page",
-    // 完整面板与胶囊工具面板双入口：重型编辑仍在完整规划中心，胶囊只提供
-    // 当前项目的轻量视图（功能列表 / 步骤勾选 / 跳转完整页）。
+    // 完整面板与胶囊工具面板双入口：ADR-0027 之后本页只承载 Task Dock
+    // 内置路线图与协作中心；用户项目生命周期入口在项目工作空间。
     surfaces: ["left", "capsule"],
     labelKey: "nav.roadmap",
-    label: "项目中枢",
+    label: "路线图与协作",
     icon: Milestone,
     tabs: ["roadmap"],
     group: "planning",

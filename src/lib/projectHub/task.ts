@@ -199,7 +199,7 @@ export function detectProjectExecutionRisks(input: ExecutionRiskInput): ProjectR
       title: "尚未关联工作空间根目录",
       detail: "任务与交付物无法落到实际执行环境。",
       sourceId: input.workspace?.id ?? null,
-      suggestion: "在项目中枢的「执行」中关联或创建工作空间。",
+      suggestion: "在项目工作空间的「项目管理 → 目标与计划」中确认计划与执行环境。",
     });
   }
 

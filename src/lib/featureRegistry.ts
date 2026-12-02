@@ -208,7 +208,7 @@ export const FEATURE_DEFINITIONS = [
   },
   {
     id: "page:roadmap",
-    label: "规划中心",
+    label: "路线图与协作",
     load: () => import("../components/roadmap/PlanningCenterPanel"),
     tier: "heavy",
     instance: "keep",

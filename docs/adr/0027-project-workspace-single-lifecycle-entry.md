@@ -542,6 +542,8 @@ WorkbenchShell
 - 项目事件摘要（`project_events`）在「目标与计划」内按最近 6 条只读展示；交付物在「交付与验收」只读展示，不伪造写入入口。
 - `PlanningCenterPanel` 仅保留内置路线图与协作中心；带 `projectId` 的旧 roadmap 深链适配到工作空间项目管理模块并保留 `objectId` 功能定位。
 - `ProjectHubPanel.tsx`、其专属测试与 `project-hub.css` 已删除；`src-tauri/src/project_hub/`、`project_*` 数据表、bridge 类型与命令均保留。
+- 验收中发现并修复：`projectCreate` bridge 将平铺的 `goals/phases/features/tasks/capabilities` 收口到命令要求的 `initialPlan`，避免草案阶段/功能被 serde 忽略；新增 `projectCreate.test.ts` 回归。
+- 验收中完成导航改名：左栏、页头、hotkey 文案与 `featureRegistry` 统一为「路线图与协作」，不再显示退役的「项目中枢」。
 
 ### 13.2 定向验证（2026-12-02）
 
@@ -552,13 +554,14 @@ WorkbenchShell
 | `src/components/roadmap`（串行） | 93 passed |
 | `src/lib/componentLibrary` + `PlanningCenterPanel` | 70 passed |
 | `src/lib/projectHub` + `ProjectSettingsPanel` | 147 passed |
+| 验收修复后回归：`projectCreate` / 项目管理 / WorkbenchShell / 项目导航 / 五类 Profile | 168 passed（5 files） |
 | `styles:guard --files` | 通过（无新增字面值） |
 | `arch:boundary` | 违规 0 |
 | `docs:check` | 本次文档 0 错误（仓库既有断链为 report 模式噪声） |
 
 ### 13.3 未验证 / 环境阻塞
 
-- `npm run typecheck` 被同工作树他人正在重写的 `src/workbench/creative/novel/NovelOverviewSummary.test.tsx` 两条 `TS1128` 阻塞；本次涉及文件无类型错误。
+- `npm run typecheck` 仍被同工作树他人未跟踪的 `src/components/ui/NavIcons.test.tsx` 一条 `TS6133` 阻塞；本次涉及文件无类型错误。
 - `npm run build` 因上述 typecheck 未执行。
 - `cargo test` 未执行：本次 Rust 侧零改动。
 - `WorkbenchShell.selectGuard.test.tsx` 的 8 例 5s 超时为 `docs/testing/files-workspace.md` §27.5 已记录的既有本机 jsdom 动态加载问题；未修改其超时或断言。
@@ -569,3 +572,16 @@ WorkbenchShell
 - `ProjectHubDomainSummary` 未删除：它仍是游戏/通用概览的唯一专业摘要来源；小说/开发/漫剧已有原生概览，因此只在 `profile.kind === "game" || "general"` 时挂载。
 - 旧导航协议（`WorkbenchNavTarget`）只有 `projectId` / `objectId`，没有独立 `planId` / `milestoneId` 字段；深链按项目根的 active plan 解析计划，`objectId` 作为功能定位交给 `PlanningWorkspace` 消费。旧协议本身的这一限制未在本轮扩展。
 - 交付物写入、结构化 `project_goals` CRUD、独立新建计划入口均未在本轮补齐，保持与 §3.2 / §3.4 / §11 的边界一致。
+
+### 13.5 真实 Dev UI 验收（2026-12-02）
+
+在隔离数据目录 `tmp/debug/adr-0027-cdp2` 启动 `target-dev-prio/debug/task-dock.exe`，通过 WebView2 CDP 操作真实窗口：
+
+- 用「新建项目 → 填入想法 → 生成草案 → 确认」创建「ADR-0027 草案验收」；第一次暴露出草案未落库（预览 4 阶段/4 功能，界面与库均为 0）。修复 `projectCreate` 的 `initialPlan` 收口后重新创建，界面显示「阶段 4 · 里程碑 4 · 功能 4」，库中 `planning_milestones=8`、`planning_features=4`、`project_goals=1`。
+- 工作空间导航包含「项目管理」；三视图可切换，目标与计划展示根目标/描述/目标日期、结构化目标、4 阶段、最近活动。
+- 项目设置「编辑目标资料」保存目标与目标日期（`workspace_projects.target_date=2026-12-31`，项目根 revision 3），与项目信息保存分离。
+- 能力与资源在无能力需求、无可用知识库的隔离库中显示真实空态与“不可关联”原因；交付与验收显示只读边界与空交付物，无写入按钮。
+- 路线图页左栏与页头均为「路线图与协作」，仅「内置路线图 / 协作中心」两个 tab，已无「项目中枢」tab。
+- 截图：`tmp/acceptance/adr-0027/pm-plan.png`、`pm-settings.png`、`pm-capability.png`、`pm-delivery.png`、`roadmap.png`。
+
+本轮未覆盖：能力资源真实绑定/解绑/校验（隔离库无知识库资源）、交付物非空台账、旧 roadmap 深链的真实窗口触发（仅单测覆盖）、Global/Immersive 与窄窗口、构建包。原因与阻塞见 §13.3。
