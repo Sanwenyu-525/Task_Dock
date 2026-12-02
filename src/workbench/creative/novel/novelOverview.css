@@ -279,7 +279,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -449,17 +449,18 @@
 /* ── 左主区两列 ─────────────────────────────────────────────────── */
 .novel-ov-row {
   display: grid;
-  gap: var(--card-gap, var(--space-3-5));
-  align-items: start;
+  grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
   min-width: 0;
 }
 
-.novel-ov-row--top {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
-}
-
+/* 两列分界线必须和上方五张指标卡的第二条 gutter 重合：
+   959px 主栏下为「卷数」右缘 678px /「总章节」左缘 690px。
+   卡片按行等高，避免短卡下方留出整块空白。 */
+.novel-ov-row--top,
 .novel-ov-row--bottom {
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.77fr) minmax(0, 1fr);
 }
 
 /* ── 继续创作（主卡：明确的主操作）──────────────────────────────── */
@@ -477,6 +478,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  flex: 1 1 auto;
   flex-wrap: wrap;
   min-width: 0;
   padding: 2px 0 1px;
