@@ -1,0 +1,159 @@
+//! SQLite 迁移表与原子应用：版本号 = PRAGMA user_version。
+//!
+//! 本文件只承载迁移 SQL 事实与按序应用逻辑；连接池、设置读写与备份分别见
+//! `db/mod.rs`、`db/settings.rs`、`commands/backup`。
+
+use rusqlite::Connection;
+
+use crate::error::{AppError, AppResult};
+
+/// v121：收集与暂存 V2 的持久化结构。
+///
+/// 只追加表 / 列并回填既有来源关系，不删除、不改写用户正文：
+/// - 暂存分区外观（图标 / 颜色），分区名唯一性由应用层校验（历史库可能已有重名，
+///   迁移期不能因唯一索引让整库启动失败）；
+/// - 笔记分类（单选）、标签（多选，`NOCASE`）、收集来源关系与暂存引用（弱引用）；
+/// - 收集箱 → 分区投递的幂等记录。
+const MIGRATION_121: &str = r#"
+ALTER TABLE shelf_groups ADD COLUMN icon_key TEXT NOT NULL DEFAULT 'folder';
+ALTER TABLE shelf_groups ADD COLUMN color_token TEXT NOT NULL DEFAULT 'neutral';
+CREATE INDEX idx_shelf_groups_name ON shelf_groups(name COLLATE NOCASE);
+
+CREATE TABLE note_categories (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL COLLATE NOCASE,
+  color_token TEXT NOT NULL DEFAULT 'neutral',
+  icon_key TEXT NOT NULL DEFAULT 'tag',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_note_categories_name ON note_categories(name COLLATE NOCASE);
+
+ALTER TABLE notes ADD COLUMN category_id TEXT
+  REFERENCES note_categories(id) ON DELETE SET NULL;
+CREATE INDEX idx_notes_category ON notes(category_id, updated_at DESC)
+  WHERE category_id IS NOT NULL;
+
+CREATE TABLE note_tags (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL COLLATE NOCASE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (note_id, tag)
+);
+CREATE INDEX idx_note_tags_tag ON note_tags(tag COLLATE NOCASE, note_id);
+
+CREATE TABLE note_capture_sources (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  capture_id TEXT NOT NULL,
+  relation_kind TEXT NOT NULL
+    CHECK (relation_kind IN ('converted_from','appended')),
+  position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (note_id, capture_id)
+);
+CREATE UNIQUE INDEX idx_note_capture_sources_position
+  ON note_capture_sources(note_id, position);
+CREATE INDEX idx_note_capture_sources_capture
+  ON note_capture_sources(capture_id);
+
+INSERT INTO note_capture_sources
+  (note_id, capture_id, relation_kind, position, created_at)
+SELECT id, source_capture_id, 'converted_from', 0, created_at
+FROM notes
+WHERE source_capture_id IS NOT NULL AND source_capture_id <> '';
+
+CREATE TABLE note_shelf_links (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  shelf_item_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (note_id, shelf_item_id)
+);
+CREATE INDEX idx_note_shelf_links_shelf ON note_shelf_links(shelf_item_id);
+
+CREATE TABLE capture_shelf_deliveries (
+  capture_id TEXT NOT NULL REFERENCES quick_capture_items(id) ON DELETE CASCADE,
+  group_id TEXT NOT NULL REFERENCES shelf_groups(id) ON DELETE CASCADE,
+  shelf_item_id TEXT REFERENCES shelf_items(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  delivery_count INTEGER NOT NULL DEFAULT 1 CHECK (delivery_count >= 1),
+  PRIMARY KEY (capture_id, group_id)
+);
+CREATE INDEX idx_capture_shelf_deliveries_group
+  ON capture_shelf_deliveries(group_id, updated_at DESC);
+"#;
+
+/// 迁移列表：按顺序应用，版本号 = PRAGMA user_version。
+mod part_01;
+mod part_02;
+mod part_03;
+pub(crate) use part_01::MIGRATIONS_PART_01;
+pub(crate) use part_02::MIGRATIONS_PART_02;
+pub(crate) use part_03::MIGRATIONS_PART_03;
+
+pub(crate) const MIGRATIONS: MigrationTable = MigrationTable;
+
+pub(crate) struct MigrationTable;
+
+impl MigrationTable {
+    pub(crate) fn as_slice(&self) -> &'static [(i64, &'static str)] {
+        static TABLE: std::sync::LazyLock<Vec<(i64, &'static str)>> =
+            std::sync::LazyLock::new(|| {
+                let mut table = Vec::new();
+                table.extend_from_slice(MIGRATIONS_PART_01);
+                table.extend_from_slice(MIGRATIONS_PART_02);
+                table.extend_from_slice(MIGRATIONS_PART_03);
+                table
+            });
+        TABLE.as_slice()
+    }
+}
+
+impl std::ops::Deref for MigrationTable {
+    type Target = [(i64, &'static str)];
+
+    fn deref(&self) -> &'static Self::Target {
+        self.as_slice()
+    }
+}
+
+/// 测试专用：迁移列表只读访问（用于构造历史 schema 夹具，生产代码不暴露迁移文本）。
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn migrations_for_test() -> &'static [(i64, &'static str)] {
+    MIGRATIONS.as_slice()
+}
+
+/// 按序应用迁移：每一步迁移 SQL 与 user_version 更新在同一个事务内原子提交。
+///
+/// 修复缺陷：此前 execute_batch 与 pragma_update 是两条独立语句，迁移中途失败
+/// （磁盘满/进程被杀）会留下「半套 DDL + 旧 user_version」，下次启动重放迁移
+/// 必然撞「table already exists」，数据库永久打不开。原子化后失败整体回滚，
+/// user_version 不变，可安全重试。
+pub fn apply_migrations(
+    conn: &Connection,
+    current: i64,
+    migrations: &[(i64, &str)],
+) -> AppResult<()> {
+    for (version, sql) in migrations {
+        if *version > current {
+            conn.execute_batch("BEGIN IMMEDIATE")?;
+            let applied = conn
+                .execute_batch(sql)
+                .and_then(|_| conn.pragma_update(None, "user_version", *version));
+            match applied {
+                Ok(()) => {
+                    conn.execute_batch("COMMIT")?;
+                    tracing::info!("数据库迁移至 v{}", version);
+                }
+                Err(e) => {
+                    // 回滚失败的迁移：schema 与 user_version 均保持迁移前状态
+                    let _ = conn.execute_batch("ROLLBACK");
+                    return Err(AppError::from(e));
+                }
+            }
+        }
+    }
+    Ok(())
+}
