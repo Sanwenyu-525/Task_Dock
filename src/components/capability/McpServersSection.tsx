@@ -21,6 +21,7 @@ import {
 } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
+import { requestSettingsSectionReveal } from "../../lib/settingsSections";
 import { useUiStore } from "../../store/useUiStore";
 import { ConfirmDialog, Dialog, EmptyState, StatusBadge, Switch } from "../ui";
 import McpServerList from "./mcp/McpServerList";
@@ -235,7 +236,10 @@ export default function McpServersSection() {
           <button
             type="button"
             className="btn sm"
-            onClick={() => useUiStore.getState().setTab("settings")}
+            onClick={() => {
+              requestSettingsSectionReveal("agent");
+              useUiStore.getState().setTab("settings");
+            }}
           >
             <Settings2 size={12} /> {t("cap.mcp.openSettings")}
           </button>

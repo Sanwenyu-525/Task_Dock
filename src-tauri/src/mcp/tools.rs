@@ -12,8 +12,10 @@
 //!   同一 activity 留痕），绝不直接拼 SQL 写 planning 表；
 //! - 写工具**强制** `expected_revision`（乐观并发，防止多客户端后写无声覆盖），
 //!   冲突返回明确错误（携带当前 revision）；
-//! - 授权：readonly 是显式的全项目只读模式；project_rw 的读取和写入都限于 grant
-//!   项目（create_project 例外：创建后自动授予该项目，便于同一 Agent 继续推进）；
+//! - 授权：`readonly` 与 `project_rw` 读取项目私有数据都 require 项目 Grant；
+//!   readonly 只限制写，不构成跨项目读取例外。项目清单另需 `projects.read`，
+//!   且只返回已授权的项目根（create_project 例外：创建后自动授予该项目）；
+//! - disabled/revoked 身份在 `run_tool_call` 入口统一拒绝，不再依赖各工具自查；
 //! - `taskdock_update_feature` 拒绝 status='completed'（验收完成由用户判定）；
 //!   `taskdock_submit_for_review` 只能置 'review'；
 //! - 有意偏离说明：`taskdock_add_progress_note` 与 link/unlink 只追加 activity
@@ -90,7 +92,7 @@ pub fn tool_defs() -> &'static [ToolDef] {
         let mut defs = vec![
         ToolDef {
             name: "taskdock_list_projects",
-            description: "列出 Task Dock 规划中心的用户项目（项目根读模型）。身份约定：projectId=id=项目根 workspace_projects.id；planId=计划 planning_projects.id。每行含 projectId/name/kind/lifecycleStatus(active|archived)/revision(项目根并发版本)/activePlanId/planCount(全部计划，含归档)。不含 Task Dock 内置路线图。",
+            description: "列出 Task Dock 规划中心的用户项目（项目根读模型）。需要 projects.read（全局或项目级），且只返回已持有项目 Grant 的项目根；readonly 与 project_rw 一致。身份约定：projectId=id=项目根 workspace_projects.id；planId=计划 planning_projects.id。每行含 projectId/name/kind/lifecycleStatus(active|archived)/revision(项目根并发版本)/activePlanId/planCount(全部计划，含归档)。不含 Task Dock 内置路线图。",
             input_schema: schema(
                 json!({
                     "include_archived": { "type": "boolean", "description": "是否包含 archived 生命周期项目，默认包含" },
@@ -537,15 +539,10 @@ fn ensure_can_read(agent: &McpAgentRow) -> Result<(), ToolError> {
     }
 }
 
-/// project_rw 的读取也限制在显式项目授权内；readonly 是用户显式选择的全项目只读模式。
-///
-/// 授权判定走 `agent_access::permissions::ensure_project_grant`：入参兼容计划 ID，
-/// 内部先解析项目根再查 grant（v91 起授权键是项目根）。
+/// 读取项目私有数据必须同时满足：scope 可读 + `projects.read` + 项目 Grant。
+/// `readonly` 只限制写，不再构成跨项目读取例外（与 `ensure_project_grant` 同一语义）。
 fn ensure_can_read_project(ctx: &ToolCtx, project_id: &str) -> Result<(), ToolError> {
     ensure_can_read(&ctx.agent)?;
-    if ctx.agent.scope == auth::McpScope::ReadOnly {
-        return Ok(());
-    }
     ctx.db
         .with_conn(|conn| {
             crate::agent_access::permissions::ensure_project_grant(
@@ -590,18 +587,17 @@ fn ensure_projects_write(
     }
 }
 
-/// 本 Agent 持有的项目授权集合。v91 起 `mcp_agent_grants.project_id`
-/// 恒为项目根 ID，直接供 `taskdock_list_projects` 按根过滤。
-fn granted_project_ids(ctx: &ToolCtx) -> AppResult<std::collections::HashSet<String>> {
+/// 是否至少持有一次某能力的授权（全局或任意资源级）。
+/// 用于区分「没有能力」与「有能力但当前没有可读项目」：前者拒绝，后者返回空列表。
+fn has_any_capability(ctx: &ToolCtx, capability: crate::mcp::permissions::Capability) -> AppResult<bool> {
     ctx.db.with_read(|conn| {
-        let mut stmt =
-            conn.prepare("SELECT project_id FROM mcp_agent_grants WHERE agent_row_id = ?1")?;
-        let rows = stmt.query_map(rusqlite::params![ctx.agent.row_id], |r| r.get(0))?;
-        let mut ids = std::collections::HashSet::new();
-        for row in rows {
-            ids.insert(row?);
-        }
-        Ok(ids)
+        let n: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM mcp_agent_capabilities
+             WHERE agent_row_id=?1 AND capability=?2",
+            rusqlite::params![ctx.agent.row_id, capability.as_str()],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
     })
 }
 
@@ -867,6 +863,21 @@ fn call(
         // ── 读工具（scope ∈ {readonly, project_rw}）────────────────
         "taskdock_list_projects" => {
             ensure_can_read(agent)?;
+            // 项目清单是资源发现入口：只认 `projects.read`（全局或项目级），
+            // 不能用 tasks.read / knowledge.read 等其他能力替代。
+            if !has_any_capability(ctx, crate::mcp::permissions::Capability::ProjectsRead)? {
+                return Err(ToolError::Authz(
+                    "权限不足：需要 projects.read。请在 Task Dock「设置 → MCP 接入」中授予能力与项目"
+                        .into(),
+                ));
+            }
+            let principal = Principal::agent(
+                ctx.agent.row_id.clone(),
+                ctx.agent.agent_id.clone(),
+                Source::Mcp,
+            );
+            let reads = crate::agent_access::permissions::authorized_reads(&db, &principal)
+                .map_err(ToolError::Failed)?;
             let include_archived = args
                 .get("include_archived")
                 .and_then(|v| v.as_bool())
@@ -900,16 +911,14 @@ fn call(
                 }
                 Ok::<_, AppError>(out)
             })?;
-            if agent.scope == auth::McpScope::ProjectRw {
-                // 行已是项目根（双聚合契约），与授权键（恒为项目根）直接比对。
-                let granted = granted_project_ids(ctx)?;
-                rows.retain(|row| {
-                    row["projectId"]
-                        .as_str()
-                        .map(|id| granted.contains(id))
-                        .unwrap_or(false)
-                });
-            }
+            // 全局 `projects.read` 只表示「有能力读」，具体可读项目仍由项目 Grant 收口：
+            // 与 REST/CLI 的 `authorized_reads` 完全一致，readonly 不再返回全部项目。
+            rows.retain(|row| {
+                row["projectId"]
+                    .as_str()
+                    .map(|id| reads.projects.allows(id))
+                    .unwrap_or(false)
+            });
             Ok(outcome(
                 Value::Array(rows),
                 "project",
@@ -1791,6 +1800,24 @@ pub fn run_tool_call(
         });
     };
     let ctx = refreshed_context(ctx)?;
+    // 统一执行边界：disabled/revoked 身份不得调用任何业务工具。
+    // 放在这里而不是各工具内，避免新增工具遗忘 scope 校验。
+    if ctx.agent.scope == auth::McpScope::Disabled {
+        // 拒绝也写审计：disabled/revoked 尝试同样属于安全事件。审计写入失败时
+        // 用统一错误返回，不静默吞掉。
+        let request_id = request_id_of(args);
+        audit_tool_failure(
+            &ctx,
+            name,
+            &request_id,
+            &ToolError::Authz("Agent 已被禁用或撤销".into()),
+        )?;
+        return Err(ToolRpcError {
+            code: crate::mcp::protocol::ERR_FORBIDDEN,
+            message: "Agent 已被禁用或撤销".into(),
+            data: Value::Null,
+        });
+    }
     let request_id = request_id_of(args);
 
     if def.write {

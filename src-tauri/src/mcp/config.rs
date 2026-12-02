@@ -50,15 +50,27 @@ fn escape_json(s: &str) -> String {
 }
 
 /// 客户端配置文件位置说明（纯文字，不可粘贴执行）。
+///
+/// 默认推荐**用户级/本机级**配置：项目级配置文件可能随仓库或项目共享，
+/// 会把内联的 Agent Token 暴露给其他协作者；且不保证所有客户端都会展开
+/// 启动环境变量。需要共享时，应改用客户端自身的安全凭据机制，而不是共享本片段。
 pub fn config_hint(client: &str) -> AppResult<&'static str> {
     match client {
         "claude-code" => Ok(
-            "写入项目根目录的 .mcp.json（团队共享），或用 `claude mcp add` 写入用户级配置。",
+            "优先使用用户级配置（`claude mcp add --scope user` 或本机用户配置）。避免写入项目根 .mcp.json：该文件常随仓库共享，可能泄露内联 Token；客户端也不保证展开本地环境变量。",
         ),
-        "codex" => Ok("追加到 ~/.codex/config.toml（Windows 为 %USERPROFILE%\\.codex\\config.toml）。"),
-        "cursor" => Ok("写入 ~/.cursor/mcp.json（全局）或项目内 .cursor/mcp.json。"),
-        "trae" => Ok("在 Trae 设置 → MCP → 手动添加 JSON 中粘贴。"),
-        "generic" => Ok("任何接受标准 MCP 服务端配置的客户端均可使用。"),
+        "codex" => Ok(
+            "写入用户级 ~/.codex/config.toml（Windows 为 %USERPROFILE%\\.codex\\config.toml）；不要提交到仓库或放入共享项目配置：内联 Token 会随配置泄露。",
+        ),
+        "cursor" => Ok(
+            "优先写入用户级 ~/.cursor/mcp.json；项目内 .cursor/mcp.json 会随项目共享，可能泄露 Token，仅在确认团队凭据策略后使用。",
+        ),
+        "trae" => Ok(
+            "在 Trae 的用户级设置 → MCP → 手动添加 JSON 中粘贴；不要把含 Token 的片段写入共享项目配置。",
+        ),
+        "generic" => Ok(
+            "任何接受标准 MCP 服务端配置的客户端均可使用；优先放入用户级配置，避免随项目共享 Token。",
+        ),
         other => Err(AppError::Validation(format!(
             "未知客户端: {other}（允许 {}）",
             CLIENTS.join(" | ")
@@ -183,5 +195,23 @@ mod tests {
             assert!(!hint.contains("mcpServers"));
             assert!(!hint.contains("[mcp_servers"));
         }
+    }
+
+    #[test]
+    fn hints_prefer_user_scope_and_warn_about_shared_project_config() {
+        for client in CLIENTS {
+            let hint = config_hint(client).unwrap();
+            assert!(
+                hint.contains("用户级") || hint.contains("用户") || hint.contains("本机"),
+                "{client} 必须优先推荐用户级/本机配置: {hint}"
+            );
+            assert!(
+                hint.contains("Token") || hint.contains("凭据"),
+                "{client} 必须说明共享配置的 Token 风险: {hint}"
+            );
+        }
+        let claude = config_hint("claude-code").unwrap();
+        assert!(claude.contains(".mcp.json") && claude.contains("共享"), "{claude}");
+        assert!(claude.contains("环境变量"), "{claude}");
     }
 }

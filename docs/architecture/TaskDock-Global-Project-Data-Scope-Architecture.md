@@ -647,6 +647,10 @@ MCP 知识工具（`taskdock_list_knowledge_bases` / `taskdock_search_knowledge`
     项目私有库仍要项目 Grant。Agent 接入 UI（设置 → MCP 接入）已显式说明该范围。
 -   **`readonly` 不代表可越过项目隔离**：只读 Agent 读取项目私有库同样需要项目 Grant；
     该语义由 `knowledge_readonly_requires_project_grant` 测试固定，不再作为全局只读例外。
+-   **2026-12-01 起扩展到全部 MCP 项目私有资源**：项目清单、任务详情/任务上下文、
+    项目/工作区 Skill、项目上下文装配都使用同一「Capability + 项目 Grant」判定；
+    `agent_access::permissions::ensure_project_grant()` 与 `authorized_reads()` 已移除
+    readonly 例外。`disabled` 身份的发现方法返回空集，读取与业务工具统一拒绝。
 -   **`workspace` 类型知识库按项目归属处理**：`workspace_id` 复用 `workspace_projects.id`，
     与 `project` 类型共用同一项目 Grant 判定；`workspaceLegacy` 只是历史字段命名，
     不代表无主或全局。
@@ -698,9 +702,14 @@ EffectiveContext(projectId) =
     （`global|project|orphaned`）与 `orphan_project_id` 决定上下文归属；
     `project_id` 存在即项目归属，`orphaned` 标记保留原项目 id，其余才是全局。
     孤儿 Profile 不能被 Agent 装配，也不能复制成全局副本；重新绑定项目后恢复可用。
--   MCP `taskdock_get_task_context` 必须把 Profile 的 `project_id` 传到装配层，
-    并对 `project_rw` 调用 `agent_access::permissions::ensure_project_grant()`；
+-   MCP `taskdock_get_task_context` 入口先验 `context.read`，再按目标任务真实归属验
+    `tasks.read`（全局或任务级）；同时把 Profile 的 `project_id` 传到装配层，并对
+    **`readonly` 与 `project_rw` 都**调用 `agent_access::permissions::ensure_project_grant()`；
     选取 Profile 时按 `project_id` 精确匹配，孤儿行（`project_id` 为空）不会被自动选中。
+-   **第三轮收口（2026-12-01）**：任务上下文的知识候选逐个过 `kb_access`，Skill 需
+    `skills.read` + 作用域/项目 Grant，Profile 中越权或失效的 `kb_ids/skill_ids/task_ids`
+    在装配前剔除并写入 `omittedKinds`；不得回退成「全部知识库」或「全部 Skill」。
+    无 `workspace.read` 时 `taskdock://manifest` 返回剔除本机路径的版本。
 
 开发时必须补齐后端校验，不能只在 UI 中隐藏不可选项。
 
@@ -718,6 +727,10 @@ EffectiveContext(projectId) =
     上下文；无 Agent 身份的预览不得假装已通过 Agent 级校验。
 -   MCP 工具配置、项目 grant 和 capability 继续按 ADR-0008
     的授权模型执行。
+-   `readonly` 只限制写，**不是**项目读取豁免：项目私有任务/知识/Skill/项目清单
+    在 `readonly` 下同样要求项目 Grant；`project_rw` 读写均受 Grant 限制。
+-   `disabled`/`revoked` 身份的 `tools/list`、`resources/list`、`prompts/list`
+    必须为空集，读取类方法与业务工具统一拒绝；发现边界与业务权限边界分开表达。
 
 ### 10.4 授权与可见性分离
 
@@ -727,6 +740,11 @@ EffectiveContext(projectId) =
 2.  scope；
 3.  capability；
 4.  项目 grant。
+
+`readonly` 只作用于第 2 层（禁止写），不能跳过第 3、4 层。第 3 层的资源范围
+（项目清单、知识库、任务）与第 4 层的项目 Grant 是“与”关系；任何一层缺失都 fail-closed。
+Capability 之间不得互相替代（例如 `knowledge.read` 不能代替 `context.read`，
+`projects.write` 不能代替 `projects.read`）。
 
 项目关联只表示"该项目引用了资源"，不代表 Agent
 有权读取、导出或修改该资源。

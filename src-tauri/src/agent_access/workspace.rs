@@ -326,6 +326,19 @@ pub fn manifest(db: &Db) -> AppResult<Value> {
     manifest_value(db, &row)
 }
 
+/// 无 `workspace.read` 时可见的 manifest：保留协议/能力/接口声明，剔除本机绝对路径。
+/// 本地路径属于用户环境信息，不能因为 Agent 能读 manifest 就默认暴露。
+pub fn manifest_value_redacted(db: &Db, row: &WorkspaceRow) -> AppResult<Value> {
+    let mut value = manifest_value(db, row)?;
+    if let Some(obj) = value.as_object_mut() {
+        obj.remove("root_path");
+        if let Some(filesystem) = obj.get_mut("filesystem").and_then(Value::as_object_mut) {
+            filesystem.remove("import_dirs");
+        }
+    }
+    Ok(value)
+}
+
 pub fn manifest_value(db: &Db, row: &WorkspaceRow) -> AppResult<Value> {
     let settings = Settings::load(db);
     Ok(json!({

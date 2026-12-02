@@ -697,7 +697,28 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
     let json_text = |value: Value| -> AppResult<String> { Ok(serde_json::to_string_pretty(&value)?) };
     match uri {
         "taskdock://manifest" => {
-            let value = workspace::manifest(db)?;
+            // manifest 本身是发现入口，不要求 workspace.read；但本机绝对路径只在
+            // 持有 workspace.read 时返回，否则返回剔除 root_path/import_dirs 的版本。
+            let row = workspace::active(db)?.ok_or_else(|| {
+                crate::error::AppError::NotFound(
+                    "Agent 工作空间尚未初始化（请先执行 taskdock sync init）".into(),
+                )
+            })?;
+            let can_read_paths = match crate::agent_access::permissions::require(
+                db,
+                principal,
+                crate::mcp::permissions::Capability::WorkspaceRead,
+                "",
+            ) {
+                Ok(()) => true,
+                Err(crate::error::AppError::Agent(_)) | Err(crate::error::AppError::Forbidden(_)) => false,
+                Err(err) => return Err(err),
+            };
+            let value = if can_read_paths {
+                workspace::manifest_value(db, &row)?
+            } else {
+                workspace::manifest_value_redacted(db, &row)?
+            };
             Ok(text("application/json", json_text(value)?))
         }
         "taskdock://projects" => {

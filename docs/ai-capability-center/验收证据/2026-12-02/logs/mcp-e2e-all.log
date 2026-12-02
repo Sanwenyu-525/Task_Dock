@@ -1,0 +1,963 @@
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+warning: unused import: `OptionalExtension`
+  --> src\agent_access\project_creation.rs:13:28
+   |
+13 | use rusqlite::{Connection, OptionalExtension};
+   |                            ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PathBuf`
+  --> src\recycle\scan.rs:17:23
+   |
+17 | use std::path::{Path, PathBuf};
+   |                       ^^^^^^^
+
+warning: unused import: `SystemTime`
+  --> src\recycle\scan.rs:19:26
+   |
+19 | use std::time::{Instant, SystemTime, UNIX_EPOCH};
+   |                          ^^^^^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:341:13
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:341:29
+    |
+341 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1931:45
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1931:51
+     |
+1931 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:208:17
+    |
+208 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:246:9
+    |
+246 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+   --> src\commands\scenario.rs:985:40
+    |
+985 |     let mut item_ref: Option<String> = None;
+    |                                        ^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:670:13
+    |
+670 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:798:13
+    |
+798 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::layout_cache`
+   --> src\commands\projection_window.rs:531:5
+    |
+531 |     pub fn layout_cache(&self, session_id: &str) -> LayoutCache {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `ProjectionWindowRegistry::layout_cache` is reachable at visibility `pub`
+    |
+note: but type `LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::set_layout_cache`
+   --> src\commands\projection_window.rs:540:5
+    |
+540 |     pub fn set_layout_cache(&self, session_id: &str, cache: LayoutCache) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method `ProjectionWindowRegistry::set_layout_cache` is reachable at visibility `pub`
+    |
+note: but type `LayoutCache` is only usable at visibility `pub(self)`
+   --> src\commands\projection_window.rs:206:1
+    |
+206 | struct LayoutCache {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `ScanTask` is more private than the item `prepare_scan_impl_with_task`
+   --> src\component_library\mod.rs:824:1
+    |
+824 | / pub fn prepare_scan_impl_with_task(
+825 | |     db: &Db,
+826 | |     source_id: &str,
+827 | |     project_id: Option<&str>,
+828 | |     scan_id: &str,
+829 | |     task: Option<&ScanTask>,
+830 | | ) -> AppResult<ScanPrepareResult> {
+    | |_________________________________^ function `prepare_scan_impl_with_task` is reachable at visibility `pub`
+    |
+note: but type `ScanTask` is only usable at visibility `pub(self)`
+   --> src\component_library\mod.rs:235:1
+    |
+235 | struct ScanTask {
+    | ^^^^^^^^^^^^^^^
+
+warning: type `creation::Prepared` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `creation::Prepared` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:303:1
+     |
+ 303 | struct Prepared {
+     | ^^^^^^^^^^^^^^^
+
+warning: type `DirectoryPlan` is more private than the item `creation::create_in_conn`
+    --> src\project_hub\creation.rs:1354:1
+     |
+1354 | / pub fn create_in_conn(
+1355 | |     conn: &Connection,
+1356 | |     prepared: &Prepared,
+1357 | |     directory: &DirectoryPlan,
+1358 | | ) -> AppResult<ProjectCreateResult> {
+     | |___________________________________^ function `creation::create_in_conn` is reachable at visibility `pub`
+     |
+note: but type `DirectoryPlan` is only usable at visibility `pub(self)`
+    --> src\project_hub\creation.rs:577:1
+     |
+ 577 | struct DirectoryPlan {
+     | ^^^^^^^^^^^^^^^^^^^^
+
+warning: type `PathOutcome` is more private than the item `journal_failed`
+   --> src\shelf\fsops\drop.rs:131:1
+    |
+131 | pub(crate) fn journal_failed(e: &AppError, prefix: &str) -> PathOutcome {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `journal_failed` is reachable at visibility `pub(crate)`
+    |
+note: but type `PathOutcome` is only usable at visibility `pub(self)`
+   --> src\shelf\fsops\drop.rs:22:1
+    |
+ 22 | struct PathOutcome {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `PathOutcome` is more private than the item `copy_path_core`
+   --> src\shelf\fsops\drop.rs:142:1
+    |
+142 | / pub(crate) fn copy_path_core(
+143 | |     db: &Db,
+144 | |     journal_item: &str,
+145 | |     src: &Path,
+...   |
+148 | |     strategy: ConflictStrategy,
+149 | | ) -> PathOutcome {
+    | |________________^ function `copy_path_core` is reachable at visibility `pub(crate)`
+    |
+note: but type `PathOutcome` is only usable at visibility `pub(self)`
+   --> src\shelf\fsops\drop.rs:22:1
+    |
+ 22 | struct PathOutcome {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `PathOutcome` is more private than the item `move_path_core`
+   --> src\shelf\fsops\drop.rs:200:1
+    |
+200 | / pub(crate) fn move_path_core(
+201 | |     db: &Db,
+202 | |     journal_item: &str,
+203 | |     src: &Path,
+...   |
+207 | |     rewrite: &dyn Fn(&Path, &Path) -> AppResult<()>,
+208 | | ) -> PathOutcome {
+    | |________________^ function `move_path_core` is reachable at visibility `pub(crate)`
+    |
+note: but type `PathOutcome` is only usable at visibility `pub(self)`
+   --> src\shelf\fsops\drop.rs:22:1
+    |
+ 22 | struct PathOutcome {
+    | ^^^^^^^^^^^^^^^^^^
+
+warning: type `PathOutcome` is more private than the item `run_drop_one`
+    --> src\shelf\fsops\drop.rs:1274:1
+     |
+1274 | / pub(crate) fn run_drop_one(
+1275 | |     db: &Db,
+1276 | |     journal_item: &str,
+1277 | |     src: &Path,
+...    |
+1280 | |     move_mode: bool,
+1281 | | ) -> PathOutcome {
+     | |________________^ function `run_drop_one` is reachable at visibility `pub(crate)`
+     |
+note: but type `PathOutcome` is only usable at visibility `pub(self)`
+    --> src\shelf\fsops\drop.rs:22:1
+     |
+  22 | struct PathOutcome {
+     | ^^^^^^^^^^^^^^^^^^
+
+warning: function `execute` is never used
+   --> src\agent_access\cli.rs:400:4
+    |
+400 | fn execute(
+    |    ^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: field `port` is never read
+ --> src\agent_access\rest\lifecycle.rs:6:5
+  |
+5 | pub(crate) struct RunningRest {
+  |                   ----------- field in this struct
+6 |     port: u16,
+  |     ^^^^
+
+warning: function `active_task_count` is never used
+   --> src\agent_access\rest\lifecycle.rs:166:15
+    |
+166 | pub(crate) fn active_task_count() -> usize {
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: function `start` is never used
+   --> src\agent_access\rest\lifecycle.rs:312:8
+    |
+312 | pub fn start(db: Arc<Db>, port: u16) -> AppResult<RestStatus> {
+    |        ^^^^^
+
+warning: function `stop` is never used
+   --> src\agent_access\rest\lifecycle.rs:414:8
+    |
+414 | pub fn stop() -> AppResult<()> {
+    |        ^^^^
+
+warning: field `port` is never read
+  --> src\agent_access\rest\state.rs:12:16
+   |
+10 | pub(crate) struct RestState {
+   |                   --------- field in this struct
+11 |     pub(crate) db: Arc<Db>,
+12 |     pub(crate) port: u16,
+   |                ^^^^
+
+warning: field `removed_files` is never read
+   --> src\audio\voice_packs.rs:124:9
+    |
+123 | pub(crate) struct CleanupReport {
+    |                   ------------- field in this struct
+124 |     pub removed_files: u64,
+    |         ^^^^^^^^^^^^^
+    |
+    = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: function `is_minimized` is never used
+    --> src\commands\projection_window.rs:1491:12
+     |
+1491 |     pub fn is_minimized(hwnd: isize) -> bool {
+     |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+    --> src\commands\projection_window.rs:1511:12
+     |
+1511 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+     |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+    --> src\commands\projection_window.rs:1876:12
+     |
+1876 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `export` is never used
+   --> src\diagnostics\query.rs:909:8
+    |
+909 | pub fn export(
+    |        ^^^^^^
+
+warning: function `export_with_options` is never used
+   --> src\diagnostics\query.rs:922:8
+    |
+922 | pub fn export_with_options(
+    |        ^^^^^^^^^^^^^^^^^^^
+
+warning: function `path_is_under` is never used
+  --> src\file_workspace\transfer.rs:88:8
+   |
+88 | pub fn path_is_under(path: &Path, root: &Path) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `tmp_display_name` is never used
+   --> src\file_workspace\transfer.rs:277:15
+    |
+277 | pub(crate) fn tmp_display_name(tmp: &Path) -> String {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:659:15
+    |
+659 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: field `source_kind` is never read
+   --> src\capability\skill_files.rs:356:9
+    |
+352 | struct InstallRow {
+    |        ---------- field in this struct
+...
+356 |     pub source_kind: String,
+    |         ^^^^^^^^^^^
+
+warning: function `walk_dir` is never used
+   --> src\component_library\mod.rs:568:4
+    |
+568 | fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut WalkOutcome) {
+    |    ^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:608:4
+    |
+608 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: field `status` is never read
+    --> src\project_hub\service.rs:1781:5
+     |
+1774 | struct PlanRow {
+     |        ------- field in this struct
+...
+1781 |     status: String,
+     |     ^^^^^^
+
+warning: function `frame_key` is never used
+   --> src\project_workspace_window.rs:118:4
+    |
+118 | fn frame_key(radius: f64, width: u32, height: u32, scale: f64, maximized: bool) -> u64 {
+    |    ^^^^^^^^^
+
+warning: function `enqueue_workbench_nav` is never used
+   --> src\project_workspace_window.rs:395:4
+    |
+395 | fn enqueue_workbench_nav(
+    |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `take_pending_workbench_nav` is never used
+   --> src\project_workspace_window.rs:413:4
+    |
+413 | fn take_pending_workbench_nav() -> Option<WorkbenchNavRequest> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `clear_workbench_nav_queue` is never used
+   --> src\project_workspace_window.rs:490:4
+    |
+490 | fn clear_workbench_nav_queue() {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1248:8
+     |
+1248 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1259:4
+     |
+1259 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `sid_bytes_to_string` is never used
+    --> src\resource_cleanup\user_junk.rs:1307:4
+     |
+1307 | fn sid_bytes_to_string(bytes: &[u8]) -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `MAX_DROP_FAILURE_EVENTS` is never used
+    --> src\shelf\fsops\drop.rs:1003:11
+     |
+1003 | pub const MAX_DROP_FAILURE_EVENTS: usize = crate::diagnostics::batch::MAX_FAILURE_DETAIL_EVENTS;
+     |           ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `be32` is never used
+   --> src\shelf\url_image.rs:105:4
+    |
+105 | fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    |    ^^^^
+
+warning: fields `label`, `is_dir`, and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+115 |     path: String,
+116 |     is_dir: bool,
+    |     ^^^^^^
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:342:30
+    |
+342 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:343:34
+    |
+343 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:344:34
+    |
+344 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: unused `BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:170:14
+    |
+170 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+170 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib) generated 68 warnings (run `cargo fix --lib -p task-dock` to apply 17 suggestions)
+warning: unused imports: `CloudDevice` and `DecideOutcome`
+ --> src\bin\..\personal_hub\cloud\mod.rs:7:17
+  |
+7 | pub use types::{CloudDevice, CreatedInvitation, DecideOutcome, PendingPairingRequest};
+  |                 ^^^^^^^^^^^                     ^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `AllocateAndInitializeSid`, `FreeSid`, `SECURITY_NT_AUTHORITY`, and `SID_IDENTIFIER_AUTHORITY`
+  --> src\bin\..\personal_hub\ipc\named_pipe.rs:28:26
+   |
+28 |     AddAccessAllowedAce, AllocateAndInitializeSid, EqualSid, FreeSid, GetAce, GetAclInformation,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^            ^^^^^^^
+...
+32 |     PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SECURITY_NT_AUTHORITY,
+   |                                                                           ^^^^^^^^^^^^^^^^^^^^^
+33 |     SID, SID_IDENTIFIER_AUTHORITY, TOKEN_QUERY, TOKEN_USER, TokenUser, ACL_SIZE_INFORMATION,
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PipeHealth` and `pipe_request`
+ --> src\bin\..\personal_hub\ipc\mod.rs:6:22
+  |
+6 | pub use named_pipe::{pipe_request, NamedPipeServer, PipeHandler, PipeHealth};
+  |                      ^^^^^^^^^^^^                                ^^^^^^^^^^
+
+warning: unused import: `api::HubApi`
+  --> src\bin\..\personal_hub\mod.rs:30:9
+   |
+30 | pub use api::HubApi;
+   |         ^^^^^^^^^^^
+
+warning: unused imports: `ControlPlane` and `HttpControlPlane`
+  --> src\bin\..\personal_hub\mod.rs:31:17
+   |
+31 | pub use cloud::{ControlPlane, HttpControlPlane};
+   |                 ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DeviceManager`, `DeviceRegistration`, `PAIRED_CAPABILITIES`, and `PairedDevice`
+  --> src\bin\..\personal_hub\mod.rs:32:19
+   |
+32 | pub use devices::{DeviceManager, DeviceRegistration, PairedDevice, PAIRED_CAPABILITIES};
+   |                   ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `HubError` and `HubResult`
+  --> src\bin\..\personal_hub\mod.rs:33:17
+   |
+33 | pub use error::{HubError, HubResult};
+   |                 ^^^^^^^^  ^^^^^^^^^
+
+warning: unused import: `health::HealthMonitor`
+  --> src\bin\..\personal_hub\mod.rs:34:9
+   |
+34 | pub use health::HealthMonitor;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `DeviceIdentity`, `IdentityManager`, and `Signature`
+  --> src\bin\..\personal_hub\mod.rs:35:20
+   |
+35 | pub use identity::{DeviceIdentity, IdentityManager, Signature};
+   |                    ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^^^^
+
+warning: unused imports: `InvitationClaims`, `PairingDecision`, `PairingInvitation`, and `PairingManager`
+  --> src\bin\..\personal_hub\mod.rs:36:19
+   |
+36 | pub use pairing::{InvitationClaims, PairingDecision, PairingInvitation, PairingManager};
+   |                   ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused import: `store::HubStore`
+  --> src\bin\..\personal_hub\mod.rs:38:9
+   |
+38 | pub use store::HubStore;
+   |         ^^^^^^^^^^^^^^^
+
+warning: unused imports: `ComponentHealth`, `HealthReport`, `HubState`, `HubStatus`, and `RecoveryResult`
+  --> src\bin\..\personal_hub\mod.rs:40:5
+   |
+40 |     ComponentHealth, HealthReport, HubConfig, HubState, HubStatus, RecoveryResult, StopReason,
+   |     ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^             ^^^^^^^^  ^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: associated items `open`, `identity`, `devices`, and `pairing` are never used
+   --> src\bin\..\personal_hub\api.rs:35:12
+    |
+ 32 | impl HubApi {
+    | ----------- associated items in this implementation
+...
+ 35 |     pub fn open(config: &HubConfig) -> HubResult<Arc<Self>> {
+    |            ^^^^
+...
+ 97 |     pub fn identity(&self) -> &Arc<IdentityManager> {
+    |            ^^^^^^^^
+...
+101 |     pub fn devices(&self) -> &Arc<DeviceManager> {
+    |            ^^^^^^^
+...
+105 |     pub fn pairing(&self) -> &Arc<PairingManager> {
+    |            ^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `b64url_decode` is never used
+  --> src\bin\..\personal_hub\crypto\mod.rs:37:8
+   |
+37 | pub fn b64url_decode(value: &str) -> HubResult<Vec<u8>> {
+   |        ^^^^^^^^^^^^^
+
+warning: function `verify_ed25519` is never used
+  --> src\bin\..\personal_hub\crypto\mod.rs:59:8
+   |
+59 | pub fn verify_ed25519(public_key: &[u8], payload: &[u8], signature: &[u8]) -> HubResult<()> {
+   |        ^^^^^^^^^^^^^^
+
+warning: method `is_revoked` is never used
+  --> src\bin\..\personal_hub\devices.rs:55:12
+   |
+54 | impl PairedDevice {
+   | ----------------- method in this implementation
+55 |     pub fn is_revoked(&self) -> bool {
+   |            ^^^^^^^^^^
+
+warning: methods `verify_device_signature` and `audit_denied` are never used
+   --> src\bin\..\personal_hub\devices.rs:184:12
+    |
+ 78 | impl DeviceManager {
+    | ------------------ methods in this implementation
+...
+184 |     pub fn verify_device_signature(
+    |            ^^^^^^^^^^^^^^^^^^^^^^^
+...
+212 |     fn audit_denied(
+    |        ^^^^^^^^^^^^
+
+warning: variants `LocalAuthRequired` and `LocalAuthFailed` are never constructed
+  --> src\bin\..\personal_hub\error.rs:25:5
+   |
+10 | pub enum HubError {
+   |          -------- variants in this enum
+...
+25 |     LocalAuthRequired,
+   |     ^^^^^^^^^^^^^^^^^
+...
+29 |     LocalAuthFailed(String),
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: `HubError` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: field `threshold` is never read
+  --> src\bin\..\personal_hub\health.rs:10:5
+   |
+ 8 | pub struct HealthMonitor {
+   |            ------------- field in this struct
+ 9 |     consecutive_failures: u32,
+10 |     threshold: u32,
+   |     ^^^^^^^^^
+   |
+   = note: `HealthMonitor` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: methods `record_success`, `record_failure`, `is_degraded`, `consecutive_failures`, and `last_check_succeeded` are never used
+  --> src\bin\..\personal_hub\health.rs:23:12
+   |
+14 | impl HealthMonitor {
+   | ------------------ methods in this implementation
+...
+23 |     pub fn record_success(&mut self) {
+   |            ^^^^^^^^^^^^^^
+...
+28 |     pub fn record_failure(&mut self) {
+   |            ^^^^^^^^^^^^^^
+...
+33 |     pub fn is_degraded(&self) -> bool {
+   |            ^^^^^^^^^^^
+...
+37 |     pub fn consecutive_failures(&self) -> u32 {
+   |            ^^^^^^^^^^^^^^^^^^^^
+...
+46 |     pub fn last_check_succeeded(&self) -> bool {
+   |            ^^^^^^^^^^^^^^^^^^^^
+
+warning: method `as_bytes` is never used
+  --> src\bin\..\personal_hub\identity.rs:29:12
+   |
+28 | impl Signature {
+   | -------------- method in this implementation
+29 |     pub fn as_bytes(&self) -> &[u8; 64] {
+   |            ^^^^^^^^
+
+warning: method `public_key_bytes` is never used
+  --> src\bin\..\personal_hub\identity.rs:50:12
+   |
+49 | impl DeviceIdentity {
+   | ------------------- method in this implementation
+50 |     pub fn public_key_bytes(&self) -> HubResult<Vec<u8>> {
+   |            ^^^^^^^^^^^^^^^^
+
+warning: method `verify_peer_signature` is never used
+   --> src\bin\..\personal_hub\identity.rs:122:12
+    |
+ 66 | impl IdentityManager {
+    | -------------------- method in this implementation
+...
+122 |     pub fn verify_peer_signature(
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `acl_buf` is never read
+   --> src\bin\..\personal_hub\ipc\named_pipe.rs:120:5
+    |
+117 | struct SingleSidSecurity {
+    |        ----------------- field in this struct
+...
+120 |     acl_buf: Vec<u64>,
+    |     ^^^^^^^
+
+warning: struct `PipeHealth` is never constructed
+   --> src\bin\..\personal_hub\ipc\named_pipe.rs:281:12
+    |
+281 | pub struct PipeHealth {
+    |            ^^^^^^^^^^
+
+warning: associated items `start`, `pipe_name`, and `health` are never used
+   --> src\bin\..\personal_hub\ipc\named_pipe.rs:290:12
+    |
+288 | impl NamedPipeServer {
+    | -------------------- associated items in this implementation
+289 |     /// 创建 Named Pipe 服务端并启动 accept 线程（P1 无处理器入口）。
+290 |     pub fn start(pipe_name: &str) -> HubResult<Self> {
+    |            ^^^^^
+...
+356 |     pub fn pipe_name(&self) -> &str {
+    |            ^^^^^^^^^
+...
+380 |     pub fn health(&self) -> PipeHealth {
+    |            ^^^^^^
+
+warning: function `pipe_request` is never used
+   --> src\bin\..\personal_hub\ipc\named_pipe.rs:554:8
+    |
+554 | pub fn pipe_request(pipe_name: &str, command: &str) -> HubResult<String> {
+    |        ^^^^^^^^^^^^
+
+warning: struct `InvitationClaims` is never constructed
+  --> src\bin\..\personal_hub\pairing.rs:56:12
+   |
+56 | pub struct InvitationClaims {
+   |            ^^^^^^^^^^^^^^^^
+
+warning: struct `QrEnvelope` is never constructed
+  --> src\bin\..\personal_hub\pairing.rs:75:8
+   |
+75 | struct QrEnvelope {
+   |        ^^^^^^^^^^
+
+warning: methods `control_plane_url`, `render_qr_payload`, `validate_invitation`, `revoke_invitation`, and `decode_qr_payload` are never used
+   --> src\bin\..\personal_hub\pairing.rs:116:12
+    |
+ 98 | impl PairingManager {
+    | ------------------- methods in this implementation
+...
+116 |     pub fn control_plane_url(&self) -> Option<String> {
+    |            ^^^^^^^^^^^^^^^^^
+...
+182 |     pub fn render_qr_payload(&self, invitation: &PairingInvitation) -> HubResult<String> {
+    |            ^^^^^^^^^^^^^^^^^
+...
+195 |     pub fn validate_invitation(
+    |            ^^^^^^^^^^^^^^^^^^^
+...
+469 |     pub fn revoke_invitation(&self, invitation_id: &str) -> HubResult<()> {
+    |            ^^^^^^^^^^^^^^^^^
+...
+543 |     fn decode_qr_payload(&self, payload: &str) -> HubResult<QrEnvelope> {
+    |        ^^^^^^^^^^^^^^^^^
+
+warning: function `canonical_signed_fields` is never used
+   --> src\bin\..\personal_hub\pairing.rs:584:4
+    |
+584 | fn canonical_signed_fields(envelope: &QrEnvelope) -> HubResult<String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `get_status`, `run_health_check`, and `recover_after_failure` are never used
+   --> src\bin\..\personal_hub\service.rs:140:12
+    |
+ 40 | impl PersonalHubService {
+    | ----------------------- methods in this implementation
+...
+140 |     pub fn get_status(&self) -> HubResult<HubStatus> {
+    |            ^^^^^^^^^^
+...
+145 |     pub fn run_health_check(&self) -> HubResult<HealthReport> {
+    |            ^^^^^^^^^^^^^^^^
+...
+192 |     pub fn recover_after_failure(&self) -> HubResult<RecoveryResult> {
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `INVITATION_CONSUMED` is never used
+  --> src\bin\..\personal_hub\store.rs:84:11
+   |
+84 | pub const INVITATION_CONSUMED: &str = "consumed";
+   |           ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `INVITATION_EXPIRED` is never used
+  --> src\bin\..\personal_hub\store.rs:85:11
+   |
+85 | pub const INVITATION_EXPIRED: &str = "expired";
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: constant `INVITATION_REVOKED` is never used
+  --> src\bin\..\personal_hub\store.rs:86:11
+   |
+86 | pub const INVITATION_REVOKED: &str = "revoked";
+   |           ^^^^^^^^^^^^^^^^^^
+
+warning: field `path` is never read
+   --> src\bin\..\personal_hub\store.rs:132:5
+    |
+130 | pub struct HubStore {
+    |            -------- field in this struct
+131 |     conn: Mutex<Connection>,
+132 |     path: PathBuf,
+    |     ^^^^
+
+warning: associated items `open_default`, `path`, `get_invitation`, and `transition_invitation` are never used
+   --> src\bin\..\personal_hub\store.rs:158:12
+    |
+135 | impl HubStore {
+    | ------------- associated items in this implementation
+...
+158 |     pub fn open_default() -> HubResult<Arc<Self>> {
+    |            ^^^^^^^^^^^^
+...
+163 |     pub fn path(&self) -> &Path {
+    |            ^^^^
+...
+354 |     pub fn get_invitation(&self, invitation_id: &str) -> HubResult<Option<StoredInvitation>> {
+    |            ^^^^^^^^^^^^^^
+...
+380 |     pub fn transition_invitation(
+    |            ^^^^^^^^^^^^^^^^^^^^^
+
+warning: variants `SessionLogoff` and `Failure` are never constructed
+  --> src\bin\..\personal_hub\types.rs:52:5
+   |
+48 | pub enum StopReason {
+   |          ---------- variants in this enum
+...
+52 |     SessionLogoff,
+   |     ^^^^^^^^^^^^^
+53 |     /// 进程内故障导致停止。
+54 |     Failure(String),
+   |     ^^^^^^^
+   |
+   = note: `StopReason` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: method `is_running` is never used
+  --> src\bin\..\personal_hub\types.rs:75:12
+   |
+65 | impl HubStatus {
+   | -------------- method in this implementation
+...
+75 |     pub fn is_running(&self) -> bool {
+   |            ^^^^^^^^^^
+
+warning: struct `ComponentHealth` is never constructed
+  --> src\bin\..\personal_hub\types.rs:81:12
+   |
+81 | pub struct ComponentHealth {
+   |            ^^^^^^^^^^^^^^^
+
+warning: struct `HealthReport` is never constructed
+  --> src\bin\..\personal_hub\types.rs:90:12
+   |
+90 | pub struct HealthReport {
+   |            ^^^^^^^^^^^^
+
+warning: struct `RecoveryResult` is never constructed
+  --> src\bin\..\personal_hub\types.rs:98:12
+   |
+98 | pub struct RecoveryResult {
+   |            ^^^^^^^^^^^^^^
+
+warning: `task-dock` (bin "taskdock-personal-hub") generated 42 warnings (run `cargo fix --bin "taskdock-personal-hub" -p task-dock` to apply 12 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29m 44s
+     Running tests\mcp_e2e.rs (target\debug\deps\mcp_e2e-cc1e0f9fb2c7aaf5.exe)
+
+running 4 tests
+test stdio_returns_unavailable_when_task_dock_not_running ... ok
+test stdio_without_agent_token_reports_authorization_error ... ok
+test disabled_agent_sees_empty_discovery_and_is_denied ... ok
+test stdio_end_to_end_handshake_read_write_conflict_audit_reconnect ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s
+
+EXIT=0

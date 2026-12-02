@@ -602,6 +602,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 权限/配置风险等错误说明：用危险色，避免与普通提示混淆。 */
+.settings-panel .setting-note.settings-error {
+  color: var(--danger, #dc2626);
+}
+
 /* 备份/审计指标：第二列（值）允许换行，长计数与路径不再被省略号吞掉。 */
 .settings-panel .backup-item > span {
   min-width: 0;

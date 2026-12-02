@@ -19,6 +19,7 @@ import {
   KeyRound,
   RefreshCw,
   ScanLine,
+  Settings2,
   Shield,
 } from "lucide-react";
 import {
@@ -29,7 +30,6 @@ import {
   agentAccessConflicts,
   agentAccessContext,
   agentAccessExport,
-  agentAccessGrant,
   agentAccessHandoffs,
   agentAccessHandoffDetail,
   agentAccessHandoffTransition,
@@ -43,7 +43,6 @@ import {
   agentAccessPermissions,
   agentAccessResolveConflict,
   agentAccessReports,
-  agentAccessRevoke,
   agentAccessScan,
   agentAccessStatus,
   agentAccessSyncStatus,
@@ -53,6 +52,8 @@ import {
 } from "../../lib/bridge";
 import { errorMessage } from "../../lib/errors";
 import { useLocale } from "../../hooks/useLocale";
+import { requestSettingsSectionReveal } from "../../lib/settingsSections";
+import { useUiStore } from "../../store/useUiStore";
 import { EmptyState, SectionTabs, Select } from "../ui";
 import "./agent-access.css";
 
@@ -142,8 +143,10 @@ export default function AgentAccessSection() {
   const [agentQuery, setAgentQuery] = useState<string>("");
   const [selectedAgent, setSelectedAgent] = useState<string>("");
   const [permissions, setPermissions] = useState<AgentAccessData>({});
-  const [capability, setCapability] = useState<string>("tasks.read");
-  const [resourceId, setResourceId] = useState<string>("");
+  const [permissionsFor, setPermissionsFor] = useState<string>("");
+  const [permissionsLoading, setPermissionsLoading] = useState(false);
+  const [permissionsError, setPermissionsError] = useState<string | null>(null);
+  const [permissionsNonce, setPermissionsNonce] = useState(0);
   const [handoffFilter, setHandoffFilter] = useState<string>("all");
   const [detail, setDetail] = useState<Row | null>(null);
   const [detailRevision, setDetailRevision] = useState<number>(0);
@@ -244,18 +247,40 @@ export default function AgentAccessSection() {
   }, [tab, loadTab]);
 
   useEffect(() => {
-    if (tab !== "permissions" || !selectedAgent) return;
+    if (tab !== "permissions" || !selectedAgent) {
+      setPermissions({});
+      setPermissionsFor("");
+      setPermissionsLoading(false);
+      setPermissionsError(null);
+      return;
+    }
+    let cancelled = false;
+    setPermissions({});
+    setPermissionsFor("");
+    setPermissionsLoading(true);
+    setPermissionsError(null);
     void agentAccessPermissions(selectedAgent)
-      .then((value) => setPermissions(value))
-      .catch((e) => setError(errorMessage(e)));
-  }, [tab, selectedAgent]);
+      .then((value) => {
+        if (cancelled) return;
+        setPermissions(value);
+        setPermissionsFor(selectedAgent);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        // 加载失败不能渲染成「空授权」：清空并显式报错，等待重试。
+        setPermissions({});
+        setPermissionsFor("");
+        setPermissionsError(errorMessage(e));
+      })
+      .finally(() => {
+        if (!cancelled) setPermissionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, selectedAgent, permissionsNonce]);
 
-  const capabilityOptions = useMemo(() => {
-    const items = Array.isArray(permissions.capabilities) ? permissions.capabilities : [];
-    return items.map((item) => ({ value: text(item), label: text(item) }));
-  }, [permissions]);
-
-  const grants = asRows(permissions.grants);
+  const grants = permissionsFor === selectedAgent ? asRows(permissions.grants) : [];
 
   const run = async (action: () => Promise<unknown>, doneKey: string) => {
     setBusy(true);
@@ -427,6 +452,12 @@ export default function AgentAccessSection() {
   const canAccept = handoffStatus === "pending";
   const canReject = handoffStatus === "pending";
   const canComplete = handoffStatus === "accepted";
+
+  /** 权限编辑的唯一权威入口在「设置 → Agent → MCP 访问管理」。 */
+  function openMcpAccess() {
+    requestSettingsSectionReveal("agent");
+    useUiStore.getState().setTab("settings");
+  }
   const pendingReviewCount = importRequests.filter(
     (item) => text(pick(item, "status")) === "pending",
   ).length;
@@ -1085,39 +1116,27 @@ export default function AgentAccessSection() {
               <p className="cap-muted">{t("agent.empty.selectAgent")}</p>
             ) : (
               <>
+                <p className="cap-muted">{t("agent.permissions.readonlyHint")}</p>
                 <div className="agent-access-form">
-                  <Select
-                    value={capability}
-                    onChange={(value) => setCapability(value)}
-                    options={capabilityOptions}
-                    size="sm"
-                    ariaLabel={t("agent.field.capability")}
-                  />
-                  <input
-                    className="agent-access-input"
-                    value={resourceId}
-                    onChange={(event) => setResourceId(event.target.value)}
-                    placeholder={t("agent.ph.resource")}
-                    aria-label={t("agent.ph.resource")}
-                  />
+                  <button type="button" className="btn sm primary" onClick={openMcpAccess}>
+                    <Settings2 size={13} /> {t("agent.permissions.openMcpAccess")}
+                  </button>
                   <button
                     type="button"
-                    className="btn sm primary"
-                    disabled={busy || !capability}
-                    onClick={() =>
-                      void run(
-                        () => agentAccessGrant(selectedAgent, capability, resourceId),
-                        "agent.msg.granted",
-                      )
-                    }
+                    className="btn sm"
+                    disabled={permissionsLoading}
+                    onClick={() => setPermissionsNonce((value) => value + 1)}
                   >
-                    {t("agent.btn.grant")}
+                    <RefreshCw size={13} /> {t("agent.permissions.retry")}
                   </button>
                 </div>
-                {WRITE_CAPABILITIES.has(capability) ? (
-                  <p className="cap-muted agent-access-warning">{t("agent.hint.writeGrant")}</p>
-                ) : null}
-                {grants.length === 0 ? (
+                {permissionsError ? (
+                  <p className="cap-muted agent-access-warning" role="alert">
+                    {t("agent.permissions.loadFailed")}: {permissionsError}
+                  </p>
+                ) : permissionsLoading ? (
+                  <p className="cap-muted">{t("agent.permissions.loading")}</p>
+                ) : grants.length === 0 ? (
                   <p className="cap-muted">{t("agent.empty.grants")}</p>
                 ) : (
                   CAPABILITY_FAMILIES.map((family) => {
@@ -1136,23 +1155,6 @@ export default function AgentAccessSection() {
                                   {cap}
                                 </span>
                                 <span className="cap-muted">{scope || "global"}</span>
-                                <button
-                                  type="button"
-                                  className="btn sm"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    const target = `${cap} · ${scope || "global"}`;
-                                    if (!window.confirm(`${t("agent.hint.confirmRevoke")}\n${target}`)) {
-                                      return;
-                                    }
-                                    void run(
-                                      () => agentAccessRevoke(selectedAgent, cap, scope),
-                                      "agent.msg.revoked",
-                                    );
-                                  }}
-                                >
-                                  {t("agent.btn.revoke")}
-                                </button>
                               </li>
                             );
                           })}

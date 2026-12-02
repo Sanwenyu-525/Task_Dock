@@ -1,0 +1,5 @@
+
+> task-dock@0.5.0 typecheck
+> tsc --noEmit
+
+src/components/ui/NavIcons.test.tsx(49,46): error TS6133: 'token' is declared but its value is never read.

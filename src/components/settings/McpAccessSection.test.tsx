@@ -259,6 +259,19 @@ describe("McpAccessSection", () => {
     expect(mocks.setScope).not.toHaveBeenCalled();
   });
 
+  it("能力加载失败时展示错误而不是全部未勾选的空授权", async () => {
+    mocks.capabilities.mockRejectedValueOnce(new Error("db unavailable"));
+    render(<McpAccessSection />);
+    await screen.findByRole("heading", { name: "Codex" });
+    fireEvent.click(screen.getByRole("button", { name: "settings.mcpAccess.agents.manage" }));
+    await waitFor(() => expect(mocks.capabilities).toHaveBeenCalledWith(AGENT.id));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("db unavailable");
+    // 不能把失败渲染成「全部未勾选」或「无授权」的空态。
+    expect(screen.queryByText("settings.mcpAccess.capabilities.empty")).toBeNull();
+    expect(screen.queryByLabelText("settings.mcpAccess.capabilities.tasksRead")).toBeNull();
+  });
+
   it("adds and removes workspace roots with explicit confirmation of the path", async () => {
     render(<McpAccessSection />);
     await screen.findByRole("heading", { name: "Codex" });

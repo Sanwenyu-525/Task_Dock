@@ -98,8 +98,9 @@ pub fn handle_request_value(
     handle_request_value_with(body, call_tool, None)
 }
 
-/// `extras` 处理 `resources/*` 与 `prompts/*`：由 bridge 注入（需要 DB 与身份）；
-/// 旧调用方传 `None` 时这些方法按 METHOD_NOT_FOUND 处理。
+/// `extras` 处理 `tools/list`、`resources/*` 与 `prompts/*`：由 bridge 注入
+/// （需要 DB 与身份，用于 disabled 身份的发现边界）。旧调用方传 `None` 时
+/// `tools/list` 返回完整注册表，resources/prompts 按 METHOD_NOT_FOUND 处理。
 pub fn handle_request_value_with(
     body: &Value,
     call_tool: &dyn Fn(&str, &Value) -> Result<Value, bridge::ToolRpcError>,
@@ -147,6 +148,14 @@ pub fn handle_request_value_with(
         }
         "ping" => Some(success(id, json!({}))),
         "tools/list" => {
+            // bridge 注入时由身份边界决定可见性（disabled → 空列表）；
+            // 协议单测/无身份调用保持返回完整注册表。
+            if let Some(handler) = extras {
+                return Some(match handler(method, &params) {
+                    Ok(result) => success(id, result),
+                    Err(e) => error_with_data(id, e.code, &e.message, e.data),
+                });
+            }
             let tools: Vec<Value> = crate::mcp::tools::tool_defs()
                 .iter()
                 .map(|t| {

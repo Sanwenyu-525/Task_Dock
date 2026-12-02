@@ -313,12 +313,37 @@ async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Respons
                 message: format!("{e}"),
                 data: Value::Null,
             };
+            // disabled/revoked 身份的发现边界：列表返回空集（不暴露工具/资源/提示词
+            // 名称），读取类方法统一拒绝。discovery 与业务执行边界分开表达。
+            if ctx.agent.scope == auth::McpScope::Disabled {
+                return match method {
+                    "tools/list" => Ok(json!({ "tools": [] })),
+                    "resources/list" => Ok(json!({ "resources": [] })),
+                    "prompts/list" => Ok(json!({ "prompts": [] })),
+                    _ => Err(crate::mcp::bridge::ToolRpcError {
+                        code: crate::mcp::protocol::ERR_FORBIDDEN,
+                        message: "Agent 已被禁用或撤销".into(),
+                        data: Value::Null,
+                    }),
+                };
+            }
             let principal = Principal::agent(
                 ctx.agent.row_id.clone(),
                 ctx.agent.agent_id.clone(),
                 Source::Mcp,
             );
             match method {
+                // 工具目录与协议注册表保持一致；disabled 已在上面单独短路为空集。
+                "tools/list" => Ok(json!({
+                    "tools": crate::mcp::tools::tool_defs()
+                        .iter()
+                        .map(|tool| json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "inputSchema": tool.input_schema,
+                        }))
+                        .collect::<Vec<_>>()
+                })),
                 "resources/list" => Ok(json!({
                     "resources": crate::agent_access::mcp_tools::resources()
                 })),

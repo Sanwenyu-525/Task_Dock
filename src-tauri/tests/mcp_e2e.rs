@@ -160,6 +160,8 @@ async fn stdio_end_to_end_handshake_read_write_conflict_audit_reconnect() {
     // v92 统一授权：project_rw 只是 scope，项目根元数据写还需要显式 projects.write 能力；
     // 项目级 grant 在「用户授权该项目」步骤中授予（先拒绝、后放行的断言依赖这个顺序）。
     task_dock_lib::mcp::permissions::grant(&db, &created.info.id, "projects.write", "").unwrap();
+    // 项目清单是资源发现入口：只认 projects.read；项目 Grant 仍决定可见集合。
+    task_dock_lib::mcp::permissions::grant(&db, &created.info.id, "projects.read", "").unwrap();
     // 测试夹具：模拟「用户自己建的项目」（命令层路径已由单测覆盖）。
     // v91 起 grant/授权锚定项目根：必须先建 workspace_projects 根，再建同 ID 计划，
     // 否则 grant_project 会因「项目不存在」失败。
@@ -368,6 +370,64 @@ async fn stdio_returns_unavailable_when_task_dock_not_running() {
         resp2["error"]["code"], -32000,
         "未启用也应明确报错: {resp2}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn disabled_agent_sees_empty_discovery_and_is_denied() {
+    let dir = std::env::temp_dir().join(format!("td-mcp-e2e-disabled-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = std::sync::Arc::new(task_dock_lib::db::Db::open(&dir.join("task-dock.db")).unwrap());
+    let bridge = task_dock_lib::mcp::bridge::start(db.clone(), std::sync::Arc::new(|_| {}))
+        .await
+        .unwrap();
+    task_dock_lib::mcp::write_transport_config(&dir, bridge.port, &bridge.token, true).unwrap();
+
+    let created = task_dock_lib::mcp::auth::create_agent(&db, "disabled-agent", "已禁用").unwrap();
+    task_dock_lib::mcp::auth::set_agent_scope(&db, &created.info.id, "disabled").unwrap();
+
+    let mut s = StdioSession::spawn(&dir, Some(&created.token));
+    let init = s.request(
+        "initialize",
+        json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}),
+    );
+    assert!(init.get("result").is_some(), "initialize 不应被 scope 阻断: {init}");
+    s.notify("notifications/initialized");
+
+    let tools = s.request("tools/list", json!({}));
+    assert_eq!(
+        tools["result"]["tools"].as_array().unwrap().len(),
+        0,
+        "disabled 不得暴露工具目录: {tools}"
+    );
+    let resources = s.request("resources/list", json!({}));
+    assert_eq!(
+        resources["result"]["resources"].as_array().unwrap().len(),
+        0,
+        "disabled 不得暴露资源目录: {resources}"
+    );
+    let prompts = s.request("prompts/list", json!({}));
+    assert_eq!(
+        prompts["result"]["prompts"].as_array().unwrap().len(),
+        0,
+        "disabled 不得暴露提示词目录: {prompts}"
+    );
+
+    let resource = s.request("resources/read", json!({"uri":"taskdock://manifest"}));
+    assert_eq!(
+        resource["error"]["code"], -32002,
+        "disabled 读取资源必须拒绝: {resource}"
+    );
+    let denied = s.request(
+        "tools/call",
+        json!({"name":"taskdock_list_projects","arguments":{}}),
+    );
+    assert_eq!(
+        denied["error"]["code"], -32002,
+        "disabled 不得执行业务工具: {denied}"
+    );
+
+    let _ = bridge.stop().await;
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

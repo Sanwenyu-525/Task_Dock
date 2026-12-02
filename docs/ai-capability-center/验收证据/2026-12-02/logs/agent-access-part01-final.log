@@ -1,0 +1,20 @@
+
+running 15 tests
+test agent_access::tests_domain::part_01::agent_reads_ui_writes_and_agent_writes_revisions ... ok
+test agent_access::tests_domain::part_01::manifest_does_not_leak_kind_before_project_authorization ... ok
+test agent_access::tests_domain::part_01::manifest_maps_five_kinds_and_separates_comic_kind_from_domain ... ok
+test agent_access::tests_domain::part_01::manifest_operations_match_the_owning_domain_only ... ok
+test agent_access::tests_domain::part_01::manifest_rejects_other_project_grant ... ok
+test agent_access::tests_domain::part_01::manifest_requires_project_grant_for_project_rw_agent ... ok
+test agent_access::tests_domain::part_01::mcp_domain_write_does_not_deadlock_with_outer_transaction ... ok
+test agent_access::tests_domain::part_01::mcp_same_request_id_replays_without_second_operation_or_write ... ok
+test agent_access::tests_domain::part_01::mcp_stale_revision_fails_without_partial_write ... ok
+test agent_access::tests_domain::part_01::mcp_write_has_one_operation_with_true_resource_and_project ... ok
+test agent_access::tests_domain::part_01::novel_and_comic_reference_reads_do_not_reenter_the_database_lock ... ok
+test agent_access::tests_domain::part_01::novel_reference_labels_omit_unowned_and_mismatched_entity_names ... ok
+test agent_access::tests_domain::part_01::readonly_and_disabled_revoked_scope_rules_hold_for_manifest ... ok
+test agent_access::tests_domain::part_01::reference_lists_page_beyond_desktop_limits_with_filtered_totals ... ok
+test agent_access::tests_domain::part_01::two_agents_concurrent_same_revision_only_one_commits ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 3652 filtered out; finished in 18.85s
+

@@ -254,5 +254,18 @@ describe("Agent 共享工作空间管理面", () => {
     expect(screen.getByText("agent-b")).toBeTruthy();
     const group = screen.getByText("任务");
     expect(within(group.parentElement as HTMLElement).getByText("tasks.read")).toBeTruthy();
+    // 权限页只读展示：唯一编辑入口指向设置页，不在本页重复授权/撤销表单。
+    expect(screen.getByRole("button", { name: /前往 MCP 访问管理/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "撤销" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "授权" })).toBeNull();
+  });
+
+  it("权限加载失败时不渲染成空授权", async () => {
+    api.agentAccessPermissions.mockRejectedValueOnce(new Error("数据库不可用"));
+    render(<AgentAccessSection />);
+    fireEvent.click(screen.getByRole("tab", { name: /权限/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(screen.getByRole("alert").textContent).toContain("数据库不可用");
+    expect(screen.queryByText("该 Agent 尚无能力授权")).toBeNull();
   });
 });

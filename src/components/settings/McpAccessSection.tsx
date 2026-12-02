@@ -136,6 +136,7 @@ export default function McpAccessSection() {
   const [secretBusy, setSecretBusy] = useState(false);
   const [capabilities, setCapabilities] = useState<Record<string, McpCapabilityGrant[]>>({});
   const [roots, setRoots] = useState<Record<string, McpWorkspaceRoot[]>>({});
+  const [capErrors, setCapErrors] = useState<Record<string, string | null>>({});
   const [expandedAgent, setExpandedAgent] = useState<string | null>(null);
   const [capBusy, setCapBusy] = useState<string | null>(null);
   const [rootDraft, setRootDraft] = useState("");
@@ -151,6 +152,7 @@ export default function McpAccessSection() {
   const mounted = useRef(false);
   const requestId = useRef(0);
   const auditRequestId = useRef(0);
+  const capRequestId = useRef(0);
   const secretSession = useRef(0);
   const copyTimer = useRef<number | null>(null);
 
@@ -357,26 +359,51 @@ export default function McpAccessSection() {
     }
   }
 
-  async function openAgentPanel(agent: McpAgentInfo) {
-    if (expandedAgent === agent.id) {
-      setExpandedAgent(null);
-      return;
-    }
-    setExpandedAgent(agent.id);
+  async function loadAgentPanel(agent: McpAgentInfo) {
+    const request = ++capRequestId.current;
     setRootDraft("");
     setCapBusy(agent.id);
+    setCapErrors((current) => ({ ...current, [agent.id]: null }));
     try {
       const [caps, nextRoots] = await Promise.all([
         agentMcpCapabilities(agent.id),
         agentMcpWorkspaceRoots(agent.id),
       ]);
+      // 切换 Agent 时旧请求不得覆盖新 Agent 的授权状态；只有最后一次请求生效。
+      if (!mounted.current || request !== capRequestId.current) return;
       setCapabilities((current) => ({ ...current, [agent.id]: asList(caps) }));
       setRoots((current) => ({ ...current, [agent.id]: asList(nextRoots) }));
     } catch (reason) {
-      setError(localizedErrorMessage(reason));
+      if (!mounted.current || request !== capRequestId.current) return;
+      // 加载失败不能显示成「全部未勾选」：清掉该 Agent 的旧数据并保留错误态。
+      setCapabilities((current) => {
+        const next = { ...current };
+        delete next[agent.id];
+        return next;
+      });
+      setRoots((current) => {
+        const next = { ...current };
+        delete next[agent.id];
+        return next;
+      });
+      setCapErrors((current) => ({
+        ...current,
+        [agent.id]: localizedErrorMessage(reason),
+      }));
     } finally {
-      setCapBusy(null);
+      if (mounted.current && request === capRequestId.current) setCapBusy(null);
     }
+  }
+
+  async function openAgentPanel(agent: McpAgentInfo) {
+    if (expandedAgent === agent.id) {
+      capRequestId.current += 1;
+      setExpandedAgent(null);
+      setCapBusy(null);
+      return;
+    }
+    setExpandedAgent(agent.id);
+    await loadAgentPanel(agent);
   }
 
   async function toggleCapability(agent: McpAgentInfo, capability: McpCapability) {
@@ -700,6 +727,11 @@ export default function McpAccessSection() {
                         {t("settings.mcpAccess.configHint", { hint })}
                       </p>
                     )}
+                    {snippet && (
+                      <p className="setting-note settings-error" role="note">
+                        {t("settings.mcpAccess.configRisk")}
+                      </p>
+                    )}
                   </>
                 )}
                 <div className="settings-actions-row">
@@ -861,87 +893,117 @@ export default function McpAccessSection() {
 
                   {expandedAgent === agent.id && (
                     <div id={`mcp-agent-panel-${agent.id}`} className="settings-identity-panel">
-                      <div className="settings-subgroup">
-                        <h6 className="settings-subgroup-title">
-                          {t("settings.mcpAccess.capabilities.title")}
-                        </h6>
-                        <p className="setting-note">{t("settings.mcpAccess.capabilities.hint")}</p>
-                        <p className="setting-note">
-                          {t("settings.mcpAccess.capabilities.knowledgeReadScope")}
-                        </p>
-                        {capBusy === agent.id && !agentCaps ? (
-                          <p className="setting-note">
-                            {t("settings.mcpAccess.capabilities.loading")}
+                      {capErrors[agent.id] ? (
+                        <div className="settings-subgroup" role="alert">
+                          <p className="setting-note settings-error">
+                            {t("settings.mcpAccess.capabilities.loadFailed")}:{" "}
+                            {capErrors[agent.id]}
                           </p>
-                        ) : (
-                          <div
-                            className="settings-checkbox-grid"
-                            role="group"
-                            aria-label={t("settings.mcpAccess.capabilities.title")}
-                          >
-                            {CAPABILITIES.map((item) => (
-                              <label key={item.id}>
-                                <input
-                                  type="checkbox"
-                                  checked={hasGlobalCapability(agentCaps, item.id)}
-                                  disabled={capBusy === agent.id}
-                                  onChange={() => void toggleCapability(agent, item.id)}
-                                />
-                                <span>{t(item.label)}</span>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                        {agentCaps && agentCaps.length === 0 && (
-                          <p className="setting-note">{t("settings.mcpAccess.capabilities.empty")}</p>
-                        )}
-                      </div>
-
-                      <div className="settings-subgroup">
-                        <h6 className="settings-subgroup-title">
-                          {t("settings.mcpAccess.workspace.title")}
-                        </h6>
-                        <p className="setting-note">{t("settings.mcpAccess.workspace.hint")}</p>
-                        {agentRoots && agentRoots.length > 0 ? (
-                          <ul className="settings-root-list">
-                            {agentRoots.map((root) => (
-                              <li key={root.id}>
-                                <code dir="ltr">{root.rootPath}</code>
-                                <button
-                                  type="button"
-                                  className="btn sm"
-                                  disabled={capBusy === agent.id}
-                                  onClick={() => void removeRoot(agent, root.id)}
-                                >
-                                  {t("settings.mcpAccess.workspace.remove")}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="setting-note">{t("settings.mcpAccess.workspace.empty")}</p>
-                        )}
-                        <div className="settings-inline-form">
-                          <label className="settings-field">
-                            <span>{t("settings.mcpAccess.workspace.title")}</span>
-                            <input
-                              className="ui-input"
-                              value={rootDraft}
-                              placeholder={t("settings.mcpAccess.workspace.placeholder")}
-                              onChange={(event) => setRootDraft(event.target.value)}
-                              autoComplete="off"
-                            />
-                          </label>
+                          <p className="setting-note">
+                            {t("settings.mcpAccess.capabilities.loadFailedHint")}
+                          </p>
                           <button
                             type="button"
                             className="btn sm"
-                            disabled={capBusy === agent.id || !rootDraft.trim()}
-                            onClick={() => void addRoot(agent)}
+                            disabled={capBusy === agent.id}
+                            onClick={() => void loadAgentPanel(agent)}
                           >
-                            {t("settings.mcpAccess.workspace.add")}
+                            {t("settings.mcpAccess.capabilities.retry")}
                           </button>
                         </div>
-                      </div>
+                      ) : (
+                        <>
+                          <div className="settings-subgroup">
+                            <h6 className="settings-subgroup-title">
+                              {t("settings.mcpAccess.capabilities.title")}
+                            </h6>
+                            <p className="setting-note">
+                              {t("settings.mcpAccess.capabilities.hint")}
+                            </p>
+                            <p className="setting-note">
+                              {t("settings.mcpAccess.capabilities.knowledgeReadScope")}
+                            </p>
+                            {capBusy === agent.id && !agentCaps ? (
+                              <p className="setting-note">
+                                {t("settings.mcpAccess.capabilities.loading")}
+                              </p>
+                            ) : (
+                              <div
+                                className="settings-checkbox-grid"
+                                role="group"
+                                aria-label={t("settings.mcpAccess.capabilities.title")}
+                              >
+                                {CAPABILITIES.map((item) => (
+                                  <label key={item.id}>
+                                    <input
+                                      type="checkbox"
+                                      checked={hasGlobalCapability(agentCaps, item.id)}
+                                      disabled={capBusy === agent.id}
+                                      onChange={() => void toggleCapability(agent, item.id)}
+                                    />
+                                    <span>{t(item.label)}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                            {agentCaps && agentCaps.length === 0 && (
+                              <p className="setting-note">
+                                {t("settings.mcpAccess.capabilities.empty")}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="settings-subgroup">
+                            <h6 className="settings-subgroup-title">
+                              {t("settings.mcpAccess.workspace.title")}
+                            </h6>
+                            <p className="setting-note">
+                              {t("settings.mcpAccess.workspace.hint")}
+                            </p>
+                            {agentRoots && agentRoots.length > 0 ? (
+                              <ul className="settings-root-list">
+                                {agentRoots.map((root) => (
+                                  <li key={root.id}>
+                                    <code dir="ltr">{root.rootPath}</code>
+                                    <button
+                                      type="button"
+                                      className="btn sm"
+                                      disabled={capBusy === agent.id}
+                                      onClick={() => void removeRoot(agent, root.id)}
+                                    >
+                                      {t("settings.mcpAccess.workspace.remove")}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="setting-note">
+                                {t("settings.mcpAccess.workspace.empty")}
+                              </p>
+                            )}
+                            <div className="settings-inline-form">
+                              <label className="settings-field">
+                                <span>{t("settings.mcpAccess.workspace.title")}</span>
+                                <input
+                                  className="ui-input"
+                                  value={rootDraft}
+                                  placeholder={t("settings.mcpAccess.workspace.placeholder")}
+                                  onChange={(event) => setRootDraft(event.target.value)}
+                                  autoComplete="off"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="btn sm"
+                                disabled={capBusy === agent.id || !rootDraft.trim()}
+                                onClick={() => void addRoot(agent)}
+                              >
+                                {t("settings.mcpAccess.workspace.add")}
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </article>

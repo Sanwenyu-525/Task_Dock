@@ -1,0 +1,489 @@
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+warning: unused import: `crate::commands::novel_revisions as business`
+ --> src\agent_access\cli_novel_manuscript_tests.rs:4:5
+  |
+4 | use crate::commands::novel_revisions as business;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:19:5
+   |
+19 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:26:67
+   |
+26 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Mutex`
+ --> src\agent_access\tests_domain.rs:4:22
+  |
+4 | use std::sync::{Arc, Mutex};
+  |                      ^^^^^
+
+warning: unused import: `development`
+  --> src\agent_access\tests_domain.rs:18:29
+   |
+18 | use super::domains::{comic, development, manifest, novel, registry};
+   |                             ^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:76:9
+   |
+76 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `crate::clipboard::CapturedImage`
+ --> src\clipboard\store\tests\mod.rs:4:5
+  |
+4 | use crate::clipboard::CapturedImage;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window.rs:30:56
+   |
+30 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused import: `crate::mcp::auth::McpScope`
+  --> src\mcp\knowledge_tools.rs:21:5
+   |
+21 | use crate::mcp::auth::McpScope;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+    --> src\mobile_sync\server.rs:1371:9
+     |
+1371 |     use std::path::PathBuf;
+     |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HWND`
+    --> src\navigation\window_manager.rs:1570:46
+     |
+1570 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^
+
+warning: unused imports: `HWND`, `LPARAM`, and `WPARAM`
+    --> src\navigation\window_manager.rs:1773:46
+     |
+1773 |         use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+     |                                              ^^^^  ^^^^^^  ^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:399:5
+    |
+399 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+400 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+error[E0624]: method `record` is private
+   --> src\agents\tests\part_03.rs:347:20
+    |
+347 |             digest.record(&ev, &out);
+    |                    ^^^^^^ private method
+    |
+   ::: src\agents\hub.rs:93:5
+    |
+ 93 |     fn record(&mut self, ev: &AgentEvent, outcome: &IngestOutcome) {
+    |     -------------------------------------------------------------- private method defined here
+
+error[E0616]: field `events` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:376:23
+    |
+376 |     assert_eq!(digest.events, 4);
+    |                       ^^^^^^ private field
+
+error[E0616]: field `sessions` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:377:23
+    |
+377 |     assert_eq!(digest.sessions.len(), 1);
+    |                       ^^^^^^^^ private field
+
+error[E0616]: field `completed` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:378:23
+    |
+378 |     assert_eq!(digest.completed, 1);
+    |                       ^^^^^^^^^ private field
+
+error[E0616]: field `waiting` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:379:23
+    |
+379 |     assert_eq!(digest.waiting, 1);
+    |                       ^^^^^^^ private field
+
+error[E0616]: field `failed` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:380:23
+    |
+380 |     assert_eq!(digest.failed, 1);
+    |                       ^^^^^^ private field
+
+error[E0616]: field `since` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:381:23
+    |
+381 |     assert_eq!(digest.since.as_deref(), Some("2026-11-07T01:20:00+00:00"));
+    |                       ^^^^^ private field
+
+error[E0616]: field `until` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:382:23
+    |
+382 |     assert_eq!(digest.until.as_deref(), Some("2026-11-07T01:23:00+00:00"));
+    |                       ^^^^^ private field
+
+error[E0624]: method `text` is private
+   --> src\agents\tests\part_03.rs:384:32
+    |
+384 |     let (title, body) = digest.text(&["WorkBuddy".to_string()]);
+    |                                ^^^^ private method
+    |
+   ::: src\agents\hub.rs:131:5
+    |
+131 |     fn text(&self, source_names: &[String]) -> (String, String) {
+    |     ----------------------------------------------------------- private method defined here
+
+error[E0624]: method `take_if_quiet` is private
+   --> src\agents\tests\part_03.rs:394:10
+    |
+394 |         .take_if_quiet(std::time::Duration::from_secs(60))
+    |          ^^^^^^^^^^^^^ private method
+    |
+   ::: src\agents\hub.rs:120:5
+    |
+120 |     fn take_if_quiet(&mut self, quiet: std::time::Duration) -> Option<BackfillDigest> {
+    |     --------------------------------------------------------------------------------- private method defined here
+
+error[E0624]: method `take_if_quiet` is private
+   --> src\agents\tests\part_03.rs:397:10
+    |
+397 |         .take_if_quiet(std::time::Duration::ZERO)
+    |          ^^^^^^^^^^^^^ private method
+    |
+   ::: src\agents\hub.rs:120:5
+    |
+120 |     fn take_if_quiet(&mut self, quiet: std::time::Duration) -> Option<BackfillDigest> {
+    |     --------------------------------------------------------------------------------- private method defined here
+
+error[E0624]: method `take_if_quiet` is private
+   --> src\agents\tests\part_03.rs:401:16
+    |
+401 |         digest.take_if_quiet(std::time::Duration::ZERO).is_none(),
+    |                ^^^^^^^^^^^^^ private method
+    |
+   ::: src\agents\hub.rs:120:5
+    |
+120 |     fn take_if_quiet(&mut self, quiet: std::time::Duration) -> Option<BackfillDigest> {
+    |     --------------------------------------------------------------------------------- private method defined here
+
+error[E0616]: field `events` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:410:12
+    |
+410 |     digest.events = 12;
+    |            ^^^^^^ private field
+
+error[E0616]: field `sessions` of struct `hub::BackfillDigest` is private
+   --> src\agents\tests\part_03.rs:411:12
+    |
+411 |     digest.sessions.insert("sess".into());
+    |            ^^^^^^^^ private field
+
+error[E0624]: method `text` is private
+   --> src\agents\tests\part_03.rs:412:32
+    |
+412 |     let (title, body) = digest.text(&[]);
+    |                                ^^^^ private method
+    |
+   ::: src\agents\hub.rs:131:5
+    |
+131 |     fn text(&self, source_names: &[String]) -> (String, String) {
+    |     ----------------------------------------------------------- private method defined here
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_01.rs:17:17
+   |
+17 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_01.rs:57:35
+   |
+57 |     make_pre_voice_bundle(&source.bundle);
+   |                                   ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_01.rs:69:17
+   |
+69 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:115:78
+    |
+115 |     let (bundle, sha, bytes) = rebuild_bundle_with_voice(&source_db, &source.bundle);
+    |                                                                              ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:142:79
+    |
+142 |     let (bundle, sha, _bytes) = rebuild_bundle_with_voice(&source_db, &source.bundle);
+    |                                                                               ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:321:17
+    |
+321 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:337:17
+    |
+337 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:352:43
+    |
+352 |     let mut bytes = std::fs::read(&source.bundle).unwrap();
+    |                                           ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:355:28
+    |
+355 |     std::fs::write(&source.bundle, &bytes).unwrap();
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:361:17
+    |
+361 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:383:17
+    |
+383 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_01.rs:414:17
+    |
+414 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_02.rs:18:17
+   |
+18 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_02.rs:40:17
+   |
+40 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_02.rs:65:17
+   |
+65 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_02.rs:87:28
+   |
+87 |     rewrite_bundle(&source.bundle, |values| {
+   |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_02.rs:95:17
+   |
+95 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:107:28
+    |
+107 |     rewrite_bundle(&source.bundle, |values| {
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:121:17
+    |
+121 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:142:17
+    |
+142 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:169:17
+    |
+169 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:197:17
+    |
+197 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:223:17
+    |
+223 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:256:17
+    |
+256 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:298:17
+    |
+298 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:324:28
+    |
+324 |     rewrite_bundle(&source.bundle, |values| {
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_02.rs:360:17
+    |
+360 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:10:28
+   |
+10 |     rewrite_bundle(&source.bundle, |values| {
+   |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:23:46
+   |
+23 |         let mut lines = bundle_lines(&source.bundle);
+   |                                              ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:42:36
+   |
+42 |         write_bundle_lines(&source.bundle, &lines);
+   |                                    ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:52:17
+   |
+52 |         &source.bundle,
+   |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:78:28
+   |
+78 |     rewrite_bundle(&source.bundle, |values| {
+   |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+  --> src\commands\restore\tests\part_03.rs:91:48
+   |
+91 |     let bundle_settings = bundle_lines(&source.bundle)
+   |                                                ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:116:17
+    |
+116 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:139:28
+    |
+139 |     rewrite_bundle(&source.bundle, |values| {
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:161:17
+    |
+161 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:180:28
+    |
+180 |     rewrite_bundle(&source.bundle, |values| {
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:196:17
+    |
+196 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:207:28
+    |
+207 |     rewrite_bundle(&source.bundle, |values| {
+    |                            ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:220:17
+    |
+220 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:241:17
+    |
+241 |         &source.bundle,
+    |                 ^^^^^^ private field
+
+error[E0616]: field `bundle` of struct `commands::restore::tests::common::BundleSource` is private
+   --> src\commands\restore\tests\part_03.rs:325:54
+    |
+325 |     let read = backup::read_bundle_data_only(&source.bundle, &rows_dir).unwrap();
+    |                                                      ^^^^^^ private field
+
+warning: `task-dock` (lib test) generated 16 warnings
+error: could not compile `task-dock` (lib test) due to 57 previous errors; 16 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `C:\Users\ASUS\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe --crate-name task_dock_lib --edition=2021 src\lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=line-tables-only --test --check-cfg cfg(docsrs,test) --check-cfg "cfg(feature, values())" -C metadata=bacad48366321fc0 -C extra-filename=-6dc492a133db1493 --out-dir D:\Develop\task_dock\src-tauri\target\debug\deps -L dependency=D:\Develop\task_dock\src-tauri\target\debug\deps --extern aes_gcm=D:\Develop\task_dock\src-tauri\target\debug\deps\libaes_gcm-8764b20fafd712cd.rlib --extern argon2=D:\Develop\task_dock\src-tauri\target\debug\deps\libargon2-5b96b4aa595e5df7.rlib --extern base32=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase32-e36a87781fdd0f15.rlib --extern base64=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase64-310fcf894b4fa0e9.rlib --extern bytes=D:\Develop\task_dock\src-tauri\target\debug\deps\libbytes-0e2de250d6907bc0.rlib --extern chrono=D:\Develop\task_dock\src-tauri\target\debug\deps\libchrono-3fca7b342cc987df.rlib --extern ed25519_dalek=D:\Develop\task_dock\src-tauri\target\debug\deps\libed25519_dalek-5ac7a2b5db38c941.rlib --extern hkdf=D:\Develop\task_dock\src-tauri\target\debug\deps\libhkdf-0ea08a2c94d94569.rlib --extern hmac=D:\Develop\task_dock\src-tauri\target\debug\deps\libhmac-7906225d811140e2.rlib --extern http_body_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhttp_body_util-5ce4f2caecda0cdc.rlib --extern hyper=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper-d31693d0443c08aa.rlib --extern hyper_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper_util-c172ad4ac7633b68.rlib --extern lnk=D:\Develop\task_dock\src-tauri\target\debug\deps\liblnk-9e87b06276e639a1.rlib --extern native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libnative_tls-f425d6aae3835ea9.rlib --extern parking_lot=D:\Develop\task_dock\src-tauri\target\debug\deps\libparking_lot-3ed0d7471b7c64c3.rlib --extern percent_encoding=D:\Develop\task_dock\src-tauri\target\debug\deps\libpercent_encoding-95cdb10e8c797c51.rlib --extern png=D:\Develop\task_dock\src-tauri\target\debug\deps\libpng-70c4c8b57fad6cbd.rlib --extern rand=D:\Develop\task_dock\src-tauri\target\debug\deps\librand-1b63dc34514e56d4.rlib --extern regex=D:\Develop\task_dock\src-tauri\target\debug\deps\libregex-06d2c8251be9134e.rlib --extern reqwest=D:\Develop\task_dock\src-tauri\target\debug\deps\libreqwest-fd6fd1fb24860850.rlib --extern rsa=D:\Develop\task_dock\src-tauri\target\debug\deps\librsa-86913e44b42969de.rlib --extern rusqlite=D:\Develop\task_dock\src-tauri\target\debug\deps\librusqlite-09f4f926a3373270.rlib --extern serde=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde-9da6290f347b6f57.rlib --extern serde_json=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde_json-7865f278770ee68c.rlib --extern sha2=D:\Develop\task_dock\src-tauri\target\debug\deps\libsha2-cf63a0cf1268b7eb.rlib --extern symphonia=D:\Develop\task_dock\src-tauri\target\debug\deps\libsymphonia-afde275552a50013.rlib --extern tauri=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri-b0cf7a58888f0999.rlib --extern tauri_plugin_autostart=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_autostart-06ec504e903c32fb.rlib --extern tauri_plugin_dialog=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_dialog-e91f775f90fa728c.rlib --extern tauri_plugin_global_shortcut=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_global_shortcut-1500a2bee1097efe.rlib --extern tauri_plugin_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_notification-b1fd3e7ed8107462.rlib --extern tauri_plugin_opener=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_opener-6be378b94155f41b.rlib --extern tauri_plugin_single_instance=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_single_instance-a4652cb2c9f24a22.rlib --extern tauri_winrt_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_winrt_notification-6bd8b2e62f4b03f7.rlib --extern thiserror=D:\Develop\task_dock\src-tauri\target\debug\deps\libthiserror-e6b0e42766c4c0dc.rlib --extern tiny_http=D:\Develop\task_dock\src-tauri\target\debug\deps\libtiny_http-5aff63fe1aaa0221.rlib --extern tokio=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio-80ccfea43086d0a4.rlib --extern tokio_native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio_native_tls-7a77973581e3faf9.rlib --extern tracing=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing-e554ccbc079b89ab.rlib --extern tracing_subscriber=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing_subscriber-c87585da14b8a695.rlib --extern unicode_normalization=D:\Develop\task_dock\src-tauri\target\debug\deps\libunicode_normalization-94a4144a6f47d003.rlib --extern uuid=D:\Develop\task_dock\src-tauri\target\debug\deps\libuuid-2179599cd9ee83a9.rlib --extern window_vibrancy=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindow_vibrancy-18983b07dd53e41c.rlib --extern windows=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows-5a413a795a10bc45.rlib --extern windows_core=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_core-c11ee2b85cc73b6f.rlib --extern windows_future=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_future-b02306c3c1ef7925.rlib --extern windows_sys=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_sys-25d651855b9cefa8.rlib --extern winreg=D:\Develop\task_dock\src-tauri\target\debug\deps\libwinreg-9a3b60fe3f13112f.rlib --extern x509_cert=D:\Develop\task_dock\src-tauri\target\debug\deps\libx509_cert-72a6e00430bfdeeb.rlib --extern xsalsa20poly1305=D:\Develop\task_dock\src-tauri\target\debug\deps\libxsalsa20poly1305-2c7d471b99d68032.rlib --extern zeroize=D:\Develop\task_dock\src-tauri\target\debug\deps\libzeroize-a4967b4ccffe1745.rlib -L native=D:\Develop\task_dock\src-tauri\target\debug\build\libsqlite3-sys-79a80ea8a533d45d\out -L native=D:\Develop\task_dock\src-tauri\target\debug\build\webview2-com-sys-f8c8b68c11eea8f4\out\x64 -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.53.1\lib -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.52.6\lib -C link-arg=/NODEFAULTLIB:libvcruntimed.lib -C link-arg=/NODEFAULTLIB:vcruntime.lib -C link-arg=/NODEFAULTLIB:vcruntimed.lib -C link-arg=/NODEFAULTLIB:libcmtd.lib -C link-arg=/NODEFAULTLIB:msvcrt.lib -C link-arg=/NODEFAULTLIB:msvcrtd.lib -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/NODEFAULTLIB:libucrtd.lib -C link-arg=/DEFAULTLIB:libcmt.lib -C link-arg=/DEFAULTLIB:libvcruntime.lib -C link-arg=/DEFAULTLIB:ucrt.lib --cfg desktop --cfg dev --check-cfg cfg(desktop) --check-cfg cfg(mobile) --check-cfg cfg(dev)` (exit code: 0xffffffff)
+EXIT=101

@@ -1,0 +1,72 @@
+    Blocking waiting for file lock on build directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+src\agent_access\project_creation.rs:13:28: warning: unused import: `OptionalExtension`
+src\agent_access\projection.rs:14:75: warning: unused import: `list_projects_impl`
+src\agent_access\service.rs:19:5: warning: unused import: `load_project_tx`
+src\agent_access\service.rs:26:67: warning: unused import: `toggle_task_inner`
+src\clipboard\store\mod.rs:76:9: warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+src\command_phrases.rs:10:24: warning: unused import: `Datelike`
+src\commands\projection_window.rs:30:56: warning: unused import: `dpi_scale`
+src\mcp\knowledge_tools.rs:21:5: warning: unused import: `crate::mcp::auth::McpScope`
+src\recycle\scan.rs:17:23: warning: unused import: `PathBuf`
+src\recycle\scan.rs:19:26: warning: unused import: `SystemTime`
+src\workflows\engine.rs:399:5: warning: unused doc comment
+src\workflows\store.rs:11:5: warning: unused import: `std::sync::Arc`
+src\agent_access\store.rs:341:13: warning: variable does not need to be mutable
+src\agent_access\store.rs:341:29: warning: unused variable: `clauses`: help: if this is intentional, prefix it with an underscore: `_clauses`
+src\agent_access\store.rs:1931:45: warning: unused variable: `kind`: help: if this is intentional, prefix it with an underscore: `_kind`
+src\agent_access\store.rs:1931:51: warning: unused variable: `id`: help: if this is intentional, prefix it with an underscore: `_id`
+src\clipboard\secure_migration.rs:208:17: warning: value assigned to `report` is never read
+src\commands\projection_layout.rs:246:9: warning: unused variable: `scale`: help: if this is intentional, prefix it with an underscore: `_scale`
+src\commands\scenario.rs:985:40: warning: value assigned to `item_ref` is never read
+src\quick_capture\store.rs:671:13: warning: variable does not need to be mutable
+src\quick_capture\store.rs:817:13: warning: variable does not need to be mutable
+src\commands\projection_window.rs:531:5: warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::layout_cache`: method `ProjectionWindowRegistry::layout_cache` is reachable at visibility `pub`
+src\commands\projection_window.rs:540:5: warning: type `LayoutCache` is more private than the item `ProjectionWindowRegistry::set_layout_cache`: method `ProjectionWindowRegistry::set_layout_cache` is reachable at visibility `pub`
+src\component_library\mod.rs:824:1: warning: type `ScanTask` is more private than the item `prepare_scan_impl_with_task`: function `prepare_scan_impl_with_task` is reachable at visibility `pub`
+src\project_hub\creation.rs:1354:1: warning: type `creation::Prepared` is more private than the item `creation::create_in_conn`: function `creation::create_in_conn` is reachable at visibility `pub`
+src\project_hub\creation.rs:1354:1: warning: type `DirectoryPlan` is more private than the item `creation::create_in_conn`: function `creation::create_in_conn` is reachable at visibility `pub`
+src\shelf\fsops\drop.rs:131:1: warning: type `PathOutcome` is more private than the item `journal_failed`: function `journal_failed` is reachable at visibility `pub(crate)`
+src\shelf\fsops\drop.rs:142:1: warning: type `PathOutcome` is more private than the item `copy_path_core`: function `copy_path_core` is reachable at visibility `pub(crate)`
+src\shelf\fsops\drop.rs:200:1: warning: type `PathOutcome` is more private than the item `move_path_core`: function `move_path_core` is reachable at visibility `pub(crate)`
+src\shelf\fsops\drop.rs:1274:1: warning: type `PathOutcome` is more private than the item `run_drop_one`: function `run_drop_one` is reachable at visibility `pub(crate)`
+src\agent_access\cli.rs:400:4: warning: function `execute` is never used
+src\agent_access\projection.rs:112:4: warning: function `project_markdown` is never used
+src\agent_access\rest\lifecycle.rs:6:5: warning: field `port` is never read
+src\agent_access\rest\lifecycle.rs:166:15: warning: function `active_task_count` is never used
+src\agent_access\rest\lifecycle.rs:312:8: warning: function `start` is never used
+src\agent_access\rest\lifecycle.rs:414:8: warning: function `stop` is never used
+src\agent_access\rest\state.rs:12:16: warning: field `port` is never read
+src\audio\voice_packs.rs:124:9: warning: field `removed_files` is never read
+src\commands\projection_window.rs:1491:12: warning: function `is_minimized` is never used
+src\commands\projection_window.rs:1511:12: warning: function `parent_of` is never used
+src\commands\projection_window.rs:1876:12: warning: function `get_projection_window_icon` is never used
+src\diagnostics\query.rs:909:8: warning: function `export` is never used
+src\diagnostics\query.rs:922:8: warning: function `export_with_options` is never used
+src\file_workspace\transfer.rs:88:8: warning: function `path_is_under` is never used
+src\file_workspace\transfer.rs:277:15: warning: function `tmp_display_name` is never used
+src\mcp\task_tools.rs:659:15: warning: function `count_pending` is never used
+src\capability\skill_files.rs:356:9: warning: field `source_kind` is never read
+src\component_library\mod.rs:568:4: warning: function `walk_dir` is never used
+src\mobile_sync\life_sync.rs:608:4: warning: function `optional_text` is never used
+src\project_hub\service.rs:1781:5: warning: field `status` is never read
+src\project_workspace_window\nav.rs:68:15: warning: function `frame_key` is never used
+src\project_workspace_window\nav.rs:348:15: warning: function `enqueue_workbench_nav` is never used
+src\project_workspace_window\nav.rs:366:15: warning: function `take_pending_workbench_nav` is never used
+src\project_workspace_window\nav.rs:443:15: warning: function `clear_workbench_nav_queue` is never used
+src\resource_cleanup\user_junk.rs:1248:8: warning: struct `TokenGuard` is never constructed
+src\resource_cleanup\user_junk.rs:1259:4: warning: function `current_user_sid` is never used
+src\resource_cleanup\user_junk.rs:1307:4: warning: function `sid_bytes_to_string` is never used
+src\shelf\fsops\drop.rs:1003:11: warning: constant `MAX_DROP_FAILURE_EVENTS` is never used
+src\shelf\url_image.rs:105:4: warning: function `be32` is never used
+src\transfer\execute.rs:114:5: warning: fields `label`, `is_dir`, and `size` are never read
+src\clipboard\secure_migration.rs:76:9: warning: structure field `pendingBefore` should have a snake case name: help: convert the identifier to snake case: `pending_before`
+src\clipboard\secure_migration.rs:77:9: warning: structure field `encryptedItems` should have a snake case name: help: convert the identifier to snake case: `encrypted_items`
+src\clipboard\secure_migration.rs:78:9: warning: structure field `verifiedItems` should have a snake case name: help: convert the identifier to snake case: `verified_items`
+src\clipboard\secure_migration.rs:80:9: warning: structure field `walCheckpointed` should have a snake case name: help: convert the identifier to snake case: `wal_checkpointed`
+src\commands\file_workspace.rs:342:30: warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe: not FFI-safe
+src\commands\file_workspace.rs:343:34: warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe: not FFI-safe
+src\commands\file_workspace.rs:344:34: warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe: not FFI-safe
+src\file_workspace\thumbnail.rs:170:14: warning: unused `BOOL` that must be used
+warning: `task-dock` (lib) generated 68 warnings (run `cargo fix --lib -p task-dock` to apply 17 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4m 34s

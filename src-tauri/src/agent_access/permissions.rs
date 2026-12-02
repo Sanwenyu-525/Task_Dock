@@ -172,9 +172,9 @@ pub(crate) fn require_agent_in_conn(
     }
     // 统一授权第三层（v92）：项目型能力还要求该项目根上有显式授权（mcp_agent_grants）。
     // capability 描述「会什么」，grant 描述「能动哪个项目」；缺一不可。
-    // 计划 ID 入参先解析到项目根；readonly 是用户显式选择的全局只读，不逐项目要 grant
-    // （与 MCP 读路径一致）。授权按项目根判定，不能跨项目继承。
-    if capability_scoped_by_project(capability) && !resource_id.is_empty() && scope != McpScope::ReadOnly {
+    // 计划 ID 入参先解析到项目根；`readonly` 只表示「不写」，同样不能越过项目隔离
+    // （与 MCP 读路径、知识库 `kb_access` 一致）。授权按项目根判定，不能跨项目继承。
+    if capability_scoped_by_project(capability) && !resource_id.is_empty() {
         let root = crate::project_hub::service::resolve_project_root(conn, resource_id)?
             .ok_or_else(|| forbidden(format!("项目不存在: {resource_id}")))?;
         if !crate::mcp::auth::has_project_grant(conn, row_id, &root)? {
@@ -408,18 +408,18 @@ pub fn resolve_project_root(conn: &Connection, id: &str) -> AppResult<Option<Str
 /// 解析并校验项目根授权（MCP 工具层与统一 `require` 共用的 grant 判定）。
 ///
 /// 输入可以是项目根 ID 或计划 ID（入参兼容）；返回解析出的项目根。
-/// readonly 主体不做逐项目 grant 校验（全局只读模式）。
+/// **`scope` 不参与 grant 放行**：`readonly` 与 `project_rw` 读取项目私有数据都
+/// 必须先持有项目 Grant；`readonly` 只限制写，不构成跨项目读取例外。
+/// 参数保留是为兼容既有调用方签名，避免在调用链上复制 scope 分支。
 pub fn ensure_project_grant(
     conn: &Connection,
     row_id: &str,
     project_or_plan_id: &str,
-    scope: McpScope,
+    _scope: McpScope,
 ) -> AppResult<String> {
     let root = crate::project_hub::service::resolve_project_root(conn, project_or_plan_id)?
         .ok_or_else(|| forbidden(format!("项目不存在: {project_or_plan_id}")))?;
-    if scope != McpScope::ReadOnly
-        && !crate::mcp::auth::has_project_grant(conn, row_id, &root)?
-    {
+    if !crate::mcp::auth::has_project_grant(conn, row_id, &root)? {
         return Err(forbidden(format!(
             "未授权项目: {root}（请在 Task Dock「设置 → MCP 接入」中授予该项目）"
         )));
@@ -627,17 +627,16 @@ pub fn authorized_reads(db: &Db, principal: &Principal) -> AppResult<AuthorizedR
                         slot.ids.insert(resource_id);
                     }
                 }
-                // 统一授权（v92）：project_rw 的项目型读取还要求项目根授权（mcp_agent_grants）。
-                // 与 `require` 的 grant 层同一规则；readonly 是用户显式选择的全局只读，不受影响。
-                if scope == McpScope::ProjectRw {
-                    let granted = granted_project_roots(conn, row_id)?;
-                    for slot in [&mut out.projects, &mut out.plans, &mut out.decisions, &mut out.handoffs] {
-                        if slot.global {
-                            slot.global = false;
-                            slot.ids = granted.clone();
-                        } else {
-                            slot.ids.retain(|id| granted.contains(id));
-                        }
+                // 统一授权（v92）：项目型读取还要求项目根授权（mcp_agent_grants）。
+                // `readonly` 与 `project_rw` 同一规则：全局读能力不能代替项目 Grant，
+                // 否则「全局只读」会重新变成跨项目读取例外。
+                let granted = granted_project_roots(conn, row_id)?;
+                for slot in [&mut out.projects, &mut out.plans, &mut out.decisions, &mut out.handoffs] {
+                    if slot.global {
+                        slot.global = false;
+                        slot.ids = granted.clone();
+                    } else {
+                        slot.ids.retain(|id| granted.contains(id));
                     }
                 }
                 Ok(out)

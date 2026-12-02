@@ -117,7 +117,7 @@ fn has_kb_grant(conn: &Connection, agent_row_id: &str, kb_id: &str) -> crate::er
 /// 单库可读判定（列表 / 搜索 / 详情共用同一实现）。
 ///
 /// 返回 `None` 表示不可读；`Some(label)` 描述命中哪一层授权，便于列表展示来源。
-fn kb_access<'a>(
+pub(crate) fn kb_access<'a>(
     conn: &Connection,
     ctx: &ToolCtx,
     kb_id: &str,
@@ -162,7 +162,7 @@ fn kb_name(conn: &rusqlite::Connection, kb_id: &str) -> crate::error::AppResult<
 }
 
 /// 当前 Agent 可读的知识库 ID 集合（搜索默认范围）。
-fn visible_kb_ids(ctx: &ToolCtx) -> Result<Vec<String>, ToolError> {
+pub(crate) fn visible_kb_ids(ctx: &ToolCtx) -> Result<Vec<String>, ToolError> {
     ctx.db
         .with_read(|conn| {
             let mut stmt = conn.prepare(

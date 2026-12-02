@@ -214,18 +214,90 @@ pub(crate) fn has_task_read(
     permissions::has(conn, agent_row_id, Capability::TasksRead, task_id)
 }
 
+/// 全局任务列表按项目 Grant 收口：项目私有任务只要仍归属未授权项目，就不出现在
+/// 任何列表/到期提醒中；无项目关联的全局任务不受影响。
+fn retain_task_project_access(db: &Db, ctx: &ToolCtx, tasks: &mut Vec<Task>) {
+    if let Ok(rows) = db.with_read(|conn| {
+        let mut allowed = Vec::with_capacity(tasks.len());
+        for task in tasks.iter() {
+            allowed.push(task_projects_granted(conn, &ctx.agent.row_id, &task.id)?);
+        }
+        Ok::<_, AppError>(allowed)
+    }) {
+        let mut keep = rows.into_iter();
+        tasks.retain(|_| keep.next().unwrap_or(false));
+    } else {
+        // 数据库错误 fail-closed：宁可返回空列表，也不放行未确认归属的任务。
+        tasks.clear();
+    }
+}
+
 fn ensure_read_one(ctx: &ToolCtx, task_id: &str) -> Result<(), ToolError> {
     let allowed = ctx
         .db
-        .with_read(|conn| has_task_read(conn, &ctx.agent.row_id, task_id))
+        .with_read(|conn| is_task_readable(conn, &ctx.agent.row_id, task_id))
         .map_err(ToolError::Failed)?;
     if allowed {
         Ok(())
     } else {
         Err(ToolError::Authz(format!(
-            "未授权读取任务 {task_id}（缺少 tasks.read 全局或该任务授权）"
+            "未授权读取任务 {task_id}（缺少 tasks.read 全局/该任务授权，或缺少所属项目 Grant）"
         )))
     }
+}
+
+/// 任务关联的项目根（去重、按创建顺序），并标记是否存在无法解析的历史关联。
+/// 无法解析的关联必须按不可读处理：不能因为项目行消失就绕过 Grant。
+fn task_project_roots(conn: &Connection, task_id: &str) -> Result<(Vec<String>, bool), AppError> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT l.project_id FROM workspace_task_links l \
+         WHERE l.task_id=?1 ORDER BY l.project_id",
+    )?;
+    let rows = stmt.query_map([task_id], |r| r.get::<_, String>(0))?;
+    let mut roots = Vec::new();
+    let mut unresolved = false;
+    for row in rows {
+        match crate::project_hub::service::resolve_project_root(conn, &row?)? {
+            Some(root) => {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+            None => unresolved = true,
+        }
+    }
+    Ok((roots, unresolved))
+}
+
+/// 项目私有任务的内容读取必须覆盖**全部**关联项目 Grant：
+/// 只要任务仍归属某个未授权项目，就不能读取其内容（避免经过已授权项目侧漏）。
+pub(crate) fn task_projects_granted(
+    conn: &Connection,
+    agent_row_id: &str,
+    task_id: &str,
+) -> Result<bool, AppError> {
+    let (roots, unresolved) = task_project_roots(conn, task_id)?;
+    if unresolved {
+        // 项目行已消失的历史关联无法核验 Grant：按不可读处理（fail-closed）。
+        return Ok(false);
+    }
+    for root in roots {
+        if !crate::mcp::auth::has_project_grant(conn, agent_row_id, &root)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// 连接级「任务是否可读」：tasks.read（全局或任务级）与项目 Grant 缺一不可。
+/// 供任务工具与 `taskdock_get_task_context` 共用，避免两处判定漂移。
+pub(crate) fn is_task_readable(
+    conn: &Connection,
+    agent_row_id: &str,
+    task_id: &str,
+) -> Result<bool, AppError> {
+    Ok(has_task_read(conn, agent_row_id, task_id)?
+        && task_projects_granted(conn, agent_row_id, task_id)?)
 }
 
 fn ensure_write_one(ctx: &ToolCtx, conn: &Connection, task_id: &str) -> Result<(), ToolError> {
@@ -412,6 +484,7 @@ pub(crate) fn call(
             ensure_read_global(ctx)?;
             let filter = filter_from_args(args)?;
             let mut tasks = list_tasks_inner(db, filter).map_err(ToolError::Failed)?;
+            retain_task_project_access(db, ctx, &mut tasks);
             for task in tasks.iter_mut() {
                 attach_revision(db, task).map_err(ToolError::Failed)?;
             }
@@ -451,6 +524,7 @@ pub(crate) fn call(
                 },
             )
             .map_err(ToolError::Failed)?;
+            retain_task_project_access(db, ctx, &mut tasks);
             for task in tasks.iter_mut() {
                 attach_revision(db, task).map_err(ToolError::Failed)?;
             }

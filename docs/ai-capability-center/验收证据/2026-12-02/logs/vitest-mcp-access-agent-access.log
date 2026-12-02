@@ -1,0 +1,15 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mD:/Develop/task_dock[39m
+
+ [32m✓[39m src/components/settings/McpAccessSection.test.tsx [2m([22m[2m15 tests[22m[2m)[22m[33m 2561[2mms[22m[39m
+   [33m[2m✓[22m[39m McpAccessSection[2m > [22mdisplays actual running status even when the enable setting is false [33m 359[2mms[22m[39m
+   [33m[2m✓[22m[39m McpAccessSection[2m > [22mcreates a one-time token, copies it, and clears it when the create state closes [33m 429[2mms[22m[39m
+ [32m✓[39m src/components/capability/AgentAccessSection.test.tsx [2m([22m[2m10 tests[22m[2m)[22m[33m 1906[2mms[22m[39m
+   [33m[2m✓[22m[39m Agent 共享工作空间管理面[2m > [22m初始化失败时显示错误且不崩溃 [33m 384[2mms[22m[39m
+   [33m[2m✓[22m[39m Agent 共享工作空间管理面[2m > [22m冲突解决作用于选中项，且取值只能是 db/file/dismiss [33m 313[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m25 passed[39m[22m[90m (25)[39m
+[2m   Start at [22m 23:07:54
+[2m   Duration [22m 42.61s[2m (transform 3.38s, setup 145ms, collect 12.93s, tests 4.47s, environment 23.52s, prepare 715ms)[22m
+
