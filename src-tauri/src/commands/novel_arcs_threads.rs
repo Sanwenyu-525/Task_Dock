@@ -617,18 +617,7 @@ fn ensure_timeline_event(conn: &Connection, project_id: &str, id: &str) -> AppRe
     }
 }
 
-fn ensure_outline_node(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM novel_outline_nodes WHERE id = ?1 AND project_id = ?2)",
-        params![id, project_id],
-        |r| r.get(0),
-    )?;
-    if exists {
-        Ok(())
-    } else {
-        Err(AppError::Validation("大纲节点不属于当前小说项目".into()))
-    }
-}
+
 
 fn ensure_plotline(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
     let exists: bool = conn.query_row(
@@ -1415,3 +1404,7 @@ mod tests {
 
 mod snapshots;
 pub use snapshots::{character_arc_snapshot_impl, character_arc_snapshot_in_conn, story_thread_snapshot_impl, story_thread_snapshot_in_conn};
+
+mod arc_outline_references;
+use arc_outline_references::ensure_outline_node;
+pub use arc_outline_references::{capture_arc_outline_references, finish_arc_outline_references};

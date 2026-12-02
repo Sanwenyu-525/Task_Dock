@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   novelStoryBriefSave: vi.fn(),
   novelOutlineNodeSave: vi.fn(),
   novelOutlineNodeDelete: vi.fn(),
+  novelOutlineNodeDeleteImpact: vi.fn(),
   novelOutlineNodeMove: vi.fn(),
   novelOutlineReorder: vi.fn(),
   novelPlotlineSave: vi.fn(),
@@ -103,6 +104,7 @@ function snapshot(overrides: Partial<NovelStoryPlanningSnapshot> = {}): NovelSto
   return {
     brief,
     briefRevision: 1,
+    outlineRevision: 1,
     plotlineRevision: 1,
     nodes: [rootNode, childNode],
     plotlines: [plotline],
@@ -137,7 +139,7 @@ beforeEach(() => {
     ],
   });
   api.novelStoryBriefSave.mockResolvedValue(brief);
-  api.novelOutlineNodeSave.mockResolvedValue(childNode);
+  api.novelOutlineNodeSave.mockResolvedValue({ ...childNode, revision: 2, plotlineIds: ["pl1"] });
   api.novelOutlineNodePlotlinesSet.mockResolvedValue([]);
   api.novelPlotlineSave.mockResolvedValue(plotline);
   api.novelPlotlineDelete.mockResolvedValue({ ok: true });
@@ -263,9 +265,11 @@ describe("StoryPlanningPanel", () => {
         "p1",
         expect.objectContaining({ title: "第一章计划", summary: "开场冲突" }),
         "n2",
+        1,
+        ["pl1"],
       ),
     );
-    expect(api.novelOutlineNodePlotlinesSet).toHaveBeenCalledWith("p1", "n2", ["pl1"]);
+    expect(api.novelOutlineNodePlotlinesSet).not.toHaveBeenCalled();
   });
 
   it("大纲页：从顶层节点新建子节点，父级与初始排序正确", async () => {
@@ -283,6 +287,8 @@ describe("StoryPlanningPanel", () => {
         "p1",
         expect.objectContaining({ parentId: "n1", title: "第二章计划", sortOrder: 1 }),
         null,
+        1,
+        [],
       ),
     );
   });

@@ -53,3 +53,17 @@
 剧情线最终证据位于本地 `tmp/acceptance/novel-cli-completion/`：`plotline-targeted-read-preview-final-20261202.log`、`plotline-read-preview-novel-20261202.log`、`plotline-read-preview-agent_access-20261202.log`、`plotline-read-preview-real-cli-20261202.log`、`plotline-ui-unicode-final-20261202.log`、`plotline-typecheck-unicode-final-20261202.log`、`plotline-rust-read-preview-final-20261202.log`、`plotline-size-staged-validated-20261202.log`。二进制SHA256为 `plotline-read-preview-binary-sha256.json`；本机Operation/只读/发现专项为 `plotline-local-operation-validated-20261202.json`、`plotline-domain-ops-validated-20261202.json`。本机人类CLI沿用无跨进程冻结重放的公共边界，旧版本请求返回冲突；注册Agent冻结重放通过另一真实进程专项覆盖，不混淆两种身份。
 
 全仓TypeScript仍被其他任务 `NavIcons.test.tsx` 第49行未使用token阻断，未计为通过。此前9/207/483和前端43/44/60/61项均为分阶段验证，最终以只读预览、Operation及Unicode修复后的10/208/484/63项日志为准。原生桌面、通用项目/事项/关联/设置联合验收、旧读取补充仍未完成；大纲草稿与双IPC保存、弧光弱引用版本及章/场景移动范围继续按上述待核对项推进，不宣称完整小说链路已全部打通。
+
+## 大纲五类写入与引用版本保护（2026-12-02）
+
+已实现七个CLI-only操作，对应既有保存、删除、移动、重排和节点剧情线关联五类业务。根因复核确认：旧大纲快照刷新会重建编辑草稿，节点与关联分别提交会出现半成功；子树删除虽由FK解除弧光引用，却不推进弧光节点/父弧光业务版本。上述待核对项在本批修复；章节/场景移动对审校与连续性范围的联合核对仍保留为后续工作。
+
+提取连接内节点保存/排序核心和独立编辑Hook，UI节点与关联一次事务提交。大纲聚合版本保护整树与关联，章节/卷/剧情线删除造成弱引用变化同步推进版本；子树删除对弧光节点及父弧光分别去重推进版本，保留文字和正文。删除预览指纹覆盖完整子树、关联和弧光引用；所有业务、版本、Operation和冻结响应失败均回滚。修正公共幂等管线的小说聚合失败Operation指针，使用项目ID而非实体ID；不改变权限、请求ID或缓存机制。
+
+CLI移动只回单节点、重排只回完整ID顺序，防止将大纲长摘要整树写入幂等缓存。空重排也验证父级。UI外部更新/删除保留可复制草稿，关联修改也锁住选择与内部页签，缺版本/旧版本禁写，明确放弃后采用新基线；删除成功但刷新失败不会复活已删子树。只读快照提供定向预览，避免新参数在旧后端被忽略时误触删除。大纲标题/摘要按Unicode码点计数，修正合法emoji内容被JS UTF-16长度误拒绝的问题。
+
+最终后端定向12项、隔离全小说220项、Agent Access496项、显式真实CLI进程专项1项、前端十一文件69项与独立TypeScript通过；当前工作树MSVC Rust检查通过。本机CLI补验五类Operation的项目聚合指针、归属、提交版本及只读拒绝无版本变化。新增五项业务，累计62/79，剩余17项；Operation定义86项，与业务基准分开计数。隔离源保留manifest与精确文件列表；另一任务已结束的故事规划界面布局改动保留在工作树，冻结/暂存仅纳入本批功能差异。无数据库迁移或新增依赖，Breaking Change: No。原生桌面、通用联合、旧读取补充和其余小说写入尚未验收。
+
+本批证据位于本地 `tmp/acceptance/novel-cli-completion/`：`outline-targeted-20261202.log`、`outline-agent-access-20261202.log`、`outline-novel-final-20261202.log`、`outline-real-cli-validated-20261202.log`、`outline-ui-validated-20261202.log`、`outline-typecheck-isolated-validated-20261202.log`、`outline-rust-worktree-20261202.log`、`outline-local-operation-validated-20261202.json`。冻结源与精确暂存文件记录于manifest/JSON，二进制SHA256见 `outline-final-binary-sha256.json`。首次真实进程用例错误预期未确认删除退出2，公共约定实际为4；仅修正测试断言后重编测试并重跑通过，未修改业务或沿用失败结论。
+
+文档影响检查：更新接入规范、既有ADR与本记录；无需求模型、数据库、依赖、部署或README启动方式变化。文档链接与npm命令的严格检查通过（`outline-docs-novel-links-20261202.log`、`outline-docs-development-links-20261202.log`）；完整治理检查被其他任务的迁移表拆分/解析器不匹配阻断（`database_fact_source_error: 未找到 MIGRATIONS 闭合`），未记为通过。全仓TypeScript只剩其他任务 `NavIcons.test.tsx:49` 未使用token（`outline-typecheck-worktree-validated-20261202.log`），本批独立检查通过。安装、原生交互、通用联合、旧读取补充及其余17项写入仍未完成。

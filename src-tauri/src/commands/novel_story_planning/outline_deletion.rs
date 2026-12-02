@@ -6,8 +6,41 @@ pub fn outline_node_delete_impl(
     node: &str,
     cascade: bool,
 ) -> AppResult<()> {
+    outline_delete_checked_impl(db, project, node, cascade, None, None)
+}
+pub fn outline_delete_checked_impl(
+    db: &Db,
+    project: &str,
+    node: &str,
+    cascade: bool,
+    expected: Option<i64>,
+    hash: Option<&str>,
+) -> AppResult<()> {
     let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
-    db.with_transaction(|conn| outline_node_delete_in_conn(conn, project, node, cascade, &actor))
+    db.with_transaction(|conn| {
+        outline_delete_checked_in_conn(conn, project, node, cascade, expected, hash, &actor)
+    })
+}
+pub fn outline_delete_checked_in_conn(
+    conn: &Connection,
+    project: &str,
+    node: &str,
+    cascade: bool,
+    expected: Option<i64>,
+    hash: Option<&str>,
+    actor: &crate::agent_access::Principal,
+) -> AppResult<()> {
+    ensure_novel_project(conn, project, true)?;
+    check_outline_expected(conn, project, expected)?;
+    if let Some(hash) = hash {
+        let current = outline_delete_impact_in_conn(conn, project, node)?;
+        if current["previewHash"].as_str() != Some(hash) {
+            return Err(AppError::Conflict(
+                "大纲子树、关联或弧光引用已变化，请重新预览并确认".into(),
+            ));
+        }
+    }
+    outline_node_delete_in_conn(conn, project, node, cascade, actor)
 }
 pub fn outline_node_delete_in_conn(
     conn: &Connection,
@@ -39,10 +72,16 @@ pub fn outline_node_delete_in_conn(
             "该节点有 {children} 个子节点，请确认级联删除后再试"
         )));
     }
+    let refs = crate::commands::novel_arcs_threads::capture_arc_outline_references(
+        conn,
+        &project_id,
+        &node_id,
+    )?;
     conn.execute(
         "DELETE FROM novel_outline_nodes WHERE id = ?1 AND project_id = ?2",
         params![node_id, project_id],
     )?;
+    crate::commands::novel_arcs_threads::finish_arc_outline_references(conn, refs, actor)?;
     let after: i64 = conn.query_row(
         "SELECT COUNT(*) FROM novel_outline_node_plotlines WHERE project_id=?1",
         [&project_id],
@@ -51,5 +90,6 @@ pub fn outline_node_delete_in_conn(
     if before != after {
         touch_plotlines(conn, &project_id, actor)?;
     }
+    touch_outline(conn, &project_id, actor)?;
     Ok(())
 }

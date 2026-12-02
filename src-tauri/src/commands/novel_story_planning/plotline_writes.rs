@@ -214,10 +214,14 @@ pub fn plotline_delete_in_conn(
         }
     }
     ensure_plotline_in_project(conn, &project_id, &plotline_id)?;
+    let has_links: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM novel_outline_node_plotlines WHERE project_id=?1 AND plotline_id=?2)", params![project_id,plotline_id], |r|r.get(0))?;
     conn.execute(
         "DELETE FROM novel_plotlines WHERE id = ?1 AND project_id = ?2",
         params![plotline_id, project_id],
     )?;
     touch_plotlines(conn, &project_id, actor)?;
+    if has_links {
+        touch_outline(conn, &project_id, actor)?;
+    }
     Ok(())
 }

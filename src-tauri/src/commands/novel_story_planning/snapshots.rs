@@ -57,6 +57,7 @@ pub fn story_planning_snapshot_in_conn(
     }
     ensure_novel_project(conn, project_id, false)?;
     Ok(NovelStoryPlanningSnapshot {
+        outline_revision: outline_revision_in_conn(conn, project_id)?,
         plotline_revision: plotline_revision_in_conn(conn, project_id)?,
         brief_revision: story_brief_revision_in_conn(conn, project_id)?,
         brief: read_brief(conn, project_id)?,
@@ -77,4 +78,13 @@ pub fn story_planning_read_impl(db: &Db, project: &str, plotline_delete_id: Opti
         });
     }
     Ok(serde_json::json!(story_planning_snapshot_impl(db, project)?))
+}
+
+/// 两种预览均走只读入口；不支持的新参数在旧后端也不能触发删除。
+pub fn story_planning_read_with_outline_impl(db: &Db, project: &str, plotline: Option<&str>, outline: Option<&str>) -> AppResult<serde_json::Value> {
+    if plotline.is_some() && outline.is_some() {return Err(AppError::Validation("一次只能请求一种删除预览".into()));}
+    if let Some(id)=outline {
+        return db.with_read(|conn| {let tx=conn.unchecked_transaction()?;let value=outline_delete_impact_in_conn(&tx,project,id)?;tx.commit()?;Ok(value)});
+    }
+    story_planning_read_impl(db,project,plotline)
 }

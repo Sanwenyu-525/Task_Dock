@@ -9,12 +9,36 @@ pub fn node_plotlines_set_impl(
     let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
     db.with_transaction(|conn| node_plotlines_set_in_conn(conn, project, node, ids, &actor))
 }
+pub fn node_plotlines_set_checked_impl(
+    db: &Db,
+    project: &str,
+    node: &str,
+    ids: Vec<String>,
+    expected: Option<i64>,
+) -> AppResult<Vec<NovelNodePlotlineLink>> {
+    let actor = crate::agent_access::Principal::local(crate::agent_access::Source::Ui);
+    db.with_transaction(|conn| {
+        check_outline_expected(conn, project, expected)?;
+        node_plotlines_set_in_conn(conn, project, node, ids, &actor)
+    })
+}
 pub fn node_plotlines_set_in_conn(
+    conn: &Connection,
+    project: &str,
+    node: &str,
+    ids: Vec<String>,
+    actor: &crate::agent_access::Principal,
+) -> AppResult<Vec<NovelNodePlotlineLink>> {
+    let result = replace_node_plotlines_data(conn, project, node, ids)?;
+    touch_plotlines(conn, project, actor)?;
+    touch_outline(conn, project, actor)?;
+    Ok(result)
+}
+pub(super) fn replace_node_plotlines_data(
     conn: &Connection,
     project_id: &str,
     node_id: &str,
     plotline_ids: Vec<String>,
-    actor: &crate::agent_access::Principal,
 ) -> AppResult<Vec<NovelNodePlotlineLink>> {
     let project_id = project_id.trim().to_string();
     let node_id = node_id.trim().to_string();
@@ -60,6 +84,5 @@ pub fn node_plotlines_set_in_conn(
             ],
         )?;
     }
-    touch_plotlines(conn, &project_id, actor)?;
     query_links(conn, &project_id)
 }

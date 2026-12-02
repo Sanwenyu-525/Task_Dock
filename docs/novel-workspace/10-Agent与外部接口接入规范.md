@@ -94,14 +94,14 @@
 | `novel_review_issue_delete` | `review-issue delete-impact/delete`；确认、历史清理、父版本与真实 CLI 进程通过，原生联动待验 |
 | `novel_story_planning_snapshot` | `planning snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_story_brief_save` | `brief get/save`；UI/CLI共享版本、冻结重放、长梗概文件与真实进程通过，原生待验 |
-| `novel_outline_node_save` | 待接通 |
-| `novel_outline_node_delete` | 待接通 |
-| `novel_outline_node_move` | 待接通 |
-| `novel_outline_reorder` | 待接通 |
+| `novel_outline_node_save` | `outline save`；原子关联、版本、隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_outline_node_delete` | `outline delete-impact/delete`；子树/弧光影响与真实 CLI 进程通过，原生待验 |
+| `novel_outline_node_move` | `outline move`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
+| `novel_outline_reorder` | `outline reorder`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_plotline_save` | `plotline get/save`；共享聚合版本、Unicode长度与真实进程通过，原生待验 |
 | `novel_plotline_delete` | `plotline delete-impact/delete`；完整关联指纹、显式确认与弱引用保留通过，原生待验 |
 | `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
-| `novel_outline_node_plotlines_set` | 待接通 |
+| `novel_outline_node_plotlines_set` | `outline plotlines-set`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_timeline_event_save` | 待接通 |
 | `novel_timeline_event_delete` | 待接通 |
@@ -376,3 +376,21 @@ UI持有草稿起始版本，外部刷新/删除保留可复制草稿；缺版�
 Breaking Change: No。默认IPC响应与旧impl保留；save/reorder增加可选expectedRevision；既有 `novel_plotline_delete` 增加可选 `expectedRevision/previewHash`，仍返回 `{ok:true}`；只读 `novel_story_planning_snapshot` 增加可选 `plotlineDeleteId` 返回定向删除预览，不传时保持原快照形状。无新IPC登记、数据库迁移或依赖。实现与证据见[开发记录](../development/novel-story-planning-cli.md)，取舍更新既有 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
 
 本批最终验证：后端定向10项、隔离全小说208项、Agent Access 484项、显式真实CLI专项1项、前端十文件63项与独立TypeScript通过；当前工作树Rust检查通过。另以本机CLI验证保存/创建/排序/删除四条Operation的聚合指针、项目归属与提交版本，以及只读拒绝无版本变化。本机人类旧请求按冲突拒绝，注册Agent跨进程重放单独通过。全仓TypeScript仍有其他任务NavIcons.test.tsx未使用变量阻断，原生桌面、旧读取补充与通用联合验收尚未完成。证据范围及后续大纲用例见[开发记录](../development/novel-story-planning-cli.md)。
+
+## 大纲 CLI 与跨模块引用（2026-12-02）
+
+新增 CLI-only `novel.outline_node.get/save/move/plotlines_set/delete_impact/delete` 和 `novel.outline.reorder`，对应既有五项写业务；Operation 定义共86项。本批五项业务经真实CLI进程验证，累计 **62/79，仍有17项待接通**；不额外开放 MCP/REST/import。
+
+- `novel planning snapshot --project-id ID` 增加 `outlineRevision`；`novel outline get --project-id ID --node-id ID` 返回单节点、`plotlineIds` 及同一个项目级 `revision`。
+- `novel outline save --project-id ID --payload JSON` 输入 `{id?,expectedRevision,draft,plotlineIds?}`，draft 使用现有节点完整字段；省略关联保留原集合，数组为完整替换，空数组清空。内容与关联同事务，不需要再调用第二次保存。
+- `novel outline move` 输入 `{id,expectedRevision,parentId?,sortOrder}`；`novel outline reorder` 输入 `{expectedRevision,parentId?,orderedIds}`，要求该父级下完整、无重复的同级集合。空集合也校验父级归属。移动返回单节点详情；排序只返回项目、父级、ID顺序与版本，不把整棵树放入冻结响应。
+- `novel outline plotlines-set` 输入 `{id,expectedRevision,plotlineIds}`，单独完整替换关联集合；与节点保存共享大纲版本，同时推进剧情线聚合版本。
+- `novel outline delete-impact --project-id ID --node-id ID` 返回子树、将移除的剧情线关联、将解除的弧光引用及确认指纹；`novel outline delete` 输入 `{id,expectedRevision,previewHash,confirm:true,cascadeChildren?}`。有后代必须额外明确 `cascadeChildren:true`。指纹覆盖子树完整字段、关联持久化行、弧光引用与版本，即使时间戳未变化也能检测影响变化。
+
+五类写入需要 requestId；reorder 最大1 MiB，其他写入256 KiB，支持 `--payload-file`。授权、归档、业务、聚合版本、Operation及完整响应缓存同事务；注册Agent支持跨进程冻结重放，本机人类CLI沿用公共管线的冲突语义。Operation 指针固定为 `novel.outline/<projectId>`，失败记录也不再误用节点ID作为聚合资源ID。
+
+大纲采用项目级版本以保护整树父链和完整同级重排，代价是不同节点的并发写也可能冲突。章节/卷删除清空目标章节引用、剧情线删除移除节点关联时也推进大纲版本。大纲删除解除弧光引用时，弧光节点版本各推进一次，同一父弧光只推进一次；章节正文与弧光文字保留。UI订阅相关Operation刷新，外部变化保留未保存草稿，只有显式放弃才换基线；仅修改关联也参与离开保护。写入中、缺版本及旧版本禁止覆盖，删除确认在快照变化后失效。
+
+Breaking Change: No。旧impl保持兼容，IPC增加可选版本/指纹参数，保存结果追加 `revision/plotlineIds`；只读快照增加可选 `outlineDeleteId` 定向预览，与 `plotlineDeleteId` 互斥，不传时仍返回规划快照。旧后端忽略新参数也只会读取，前端校验预览形状后才允许确认。无数据库迁移、新依赖或部署变化。验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
+
+本批验证：后端定向12项、隔离全小说220项、Agent Access496项、显式真实CLI进程专项1项、前端十一文件69项与独立TypeScript通过；当前工作树Rust检查通过。本机CLI补验五类写Operation的聚合指针、提交版本及只读拒绝无变更。全仓TypeScript仍受其他任务NavIcons测试未使用变量阻断；文档链接/命令严格检查通过，完整治理检查受迁移解析器阻断。原生、通用联合及旧读取补充尚未完成，证据见[开发记录](../development/novel-story-planning-cli.md)。

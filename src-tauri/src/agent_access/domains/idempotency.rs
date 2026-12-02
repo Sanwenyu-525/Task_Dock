@@ -180,14 +180,16 @@ where
             .with_read(|conn| crate::agent_access::permissions::resolve_project_root(conn, project_id))
             .ok()
             .flatten();
-        let target = match operation_id {
+        let target = if matches!(def.resource_kind, "novel.outline" | "novel.plotlines" | "novel.story_brief" | "novel.continuity" | "novel.project_goal") {
+            project_root.as_deref().or(Some(project_id))
+        } else { match operation_id {
             "novel.chapter.content.update" => payload["chapterId"].as_str(),
             "comic.media.update" | "comic.media.adopt" => payload["mediaId"].as_str(),
             "general.milestone.save" | "general.material.save" | "game.asset.save" | "game.facts.confirm" => {
                 payload["input"]["id"].as_str()
             }
             _ => payload["input"]["id"].as_str(),
-        };
+        }};
         operations::try_start(
             db,
             principal,

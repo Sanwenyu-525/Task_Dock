@@ -204,8 +204,8 @@ pub struct NovelOutlineNode {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelOutlineNodeDraft {
     pub parent_id: Option<String>,
     pub node_kind: String,
@@ -258,6 +258,7 @@ pub struct NovelNodePlotlineLink {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelStoryPlanningSnapshot {
+    pub outline_revision: i64,
     pub plotline_revision: i64,
     pub brief_revision: i64,
     pub brief: Option<NovelStoryBrief>,
@@ -717,188 +718,11 @@ fn next_plotline_order(conn: &Connection, project_id: &str) -> AppResult<i64> {
 
 // ── Outline 节点 ────────────────────────────────────────────────────
 
-pub fn outline_node_save_impl(
-    db: &Db,
-    project_id: &str,
-    id: Option<String>,
-    draft: NovelOutlineNodeDraft,
-) -> AppResult<NovelOutlineNode> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
-    }
-    let title = validate_text(&draft.title, "节点标题", MAX_TITLE_CHARS, false)?;
-    let summary = validate_text(&draft.summary, "节点摘要", MAX_LONG_TEXT_CHARS, true)?;
-    let kind = validate_enum(&draft.node_kind, "节点类型", OUTLINE_NODE_KINDS)?;
-    let status = validate_enum(&draft.status, "节点状态", OUTLINE_NODE_STATUSES)?;
-    let sort_order = validate_sort_order(draft.sort_order)?;
-    let id = id.map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
 
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_parent(conn, &project_id, id.as_deref(), draft.parent_id.as_deref())?;
-        ensure_target_chapter(conn, &project_id, draft.target_chapter_id.as_deref())?;
-        let now = now_iso();
 
-        let saved_id = match id {
-            None => {
-                let parent = draft.parent_id.as_deref();
-                if sibling_count(conn, &project_id, parent)? >= MAX_SIBLINGS {
-                    return Err(AppError::Validation(format!(
-                        "同一分组最多 {MAX_SIBLINGS} 个节点"
-                    )));
-                }
-                let new_id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_outline_nodes
-                     (id, project_id, parent_id, node_kind, title, summary, status,
-                      target_chapter_id, sort_order, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
-                    params![
-                        new_id,
-                        project_id,
-                        draft.parent_id,
-                        kind,
-                        title,
-                        summary,
-                        status,
-                        draft.target_chapter_id,
-                        sort_order,
-                        now
-                    ],
-                )?;
-                place_node_at(
-                    conn,
-                    &project_id,
-                    &new_id,
-                    draft.parent_id.as_deref(),
-                    sort_order,
-                )?;
-                new_id
-            }
-            Some(node_id) => {
-                let current = read_node(conn, &project_id, &node_id)?;
-                conn.execute(
-                    "UPDATE novel_outline_nodes
-                     SET node_kind = ?2, title = ?3, summary = ?4, status = ?5,
-                         target_chapter_id = ?6, updated_at = ?7
-                     WHERE id = ?1 AND project_id = ?8",
-                    params![
-                        node_id,
-                        kind,
-                        title,
-                        summary,
-                        status,
-                        draft.target_chapter_id,
-                        now,
-                        project_id
-                    ],
-                )?;
-                if current.parent_id != draft.parent_id || current.sort_order != sort_order {
-                    let old_parent = current.parent_id.clone();
-                    conn.execute(
-                        "UPDATE novel_outline_nodes
-                         SET parent_id = ?2, updated_at = ?3
-                         WHERE id = ?1 AND project_id = ?4",
-                        params![node_id, draft.parent_id, now, project_id],
-                    )?;
-                    if old_parent != draft.parent_id {
-                        renumber_siblings(conn, &project_id, old_parent.as_deref())?;
-                    }
-                    place_node_at(
-                        conn,
-                        &project_id,
-                        &node_id,
-                        draft.parent_id.as_deref(),
-                        sort_order,
-                    )?;
-                }
-                node_id
-            }
-        };
-        read_node(conn, &project_id, &saved_id)
-    })
-}
 
-pub fn outline_node_move_impl(
-    db: &Db,
-    project_id: &str,
-    node_id: &str,
-    parent_id: Option<String>,
-    sort_order: i64,
-) -> AppResult<Vec<NovelOutlineNode>> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
-    }
-    let node_id = node_id.trim().to_string();
-    let sort_order = validate_sort_order(sort_order)?;
 
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_node_in_project(conn, &project_id, &node_id)?;
-        ensure_parent(conn, &project_id, Some(&node_id), parent_id.as_deref())?;
-        let old_parent: Option<String> = conn.query_row(
-            "SELECT parent_id FROM novel_outline_nodes WHERE id = ?1 AND project_id = ?2",
-            params![node_id, project_id],
-            |row| row.get(0),
-        )?;
-        let now = now_iso();
-        conn.execute(
-            "UPDATE novel_outline_nodes SET parent_id = ?2, updated_at = ?3
-             WHERE id = ?1 AND project_id = ?4",
-            params![node_id, parent_id, now, project_id],
-        )?;
-        if old_parent != parent_id {
-            renumber_siblings(conn, &project_id, old_parent.as_deref())?;
-        }
-        place_node_at(conn, &project_id, &node_id, parent_id.as_deref(), sort_order)?;
-        query_nodes(conn, &project_id)
-    })
-}
 
-pub fn outline_reorder_impl(
-    db: &Db,
-    project_id: &str,
-    parent_id: Option<String>,
-    ordered_ids: Vec<String>,
-) -> AppResult<Vec<NovelOutlineNode>> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
-    }
-
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let current = sibling_ids(conn, &project_id, parent_id.as_deref(), None)?;
-        if current.len() as i64 > MAX_SIBLINGS {
-            return Err(AppError::Validation(format!(
-                "同一分组最多 {MAX_SIBLINGS} 个节点"
-            )));
-        }
-        if ordered_ids.len() != current.len() {
-            return Err(AppError::Validation(
-                "重排必须提交完整的分组".to_string(),
-            ));
-        }
-        let current_set: HashSet<&String> = current.iter().collect();
-        let ordered_set: HashSet<&String> = ordered_ids.iter().collect();
-        if ordered_set.len() != ordered_ids.len()
-            || ordered_set != current_set
-        {
-            return Err(AppError::Validation(
-                "重排 ID 集合与当前分组不一致".to_string(),
-            ));
-        }
-        for (position, id) in ordered_ids.iter().enumerate() {
-            conn.execute(
-                "UPDATE novel_outline_nodes SET sort_order = ?2 WHERE id = ?1 AND project_id = ?3",
-                params![id, position as i64, project_id],
-            )?;
-        }
-        query_nodes(conn, &project_id)
-    })
-}
 
 
 
@@ -919,8 +743,9 @@ pub fn novel_story_planning_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
     plotline_delete_id: Option<String>,
+    outline_delete_id: Option<String>,
 ) -> AppResult<serde_json::Value> {
-    story_planning_read_impl(&db, &project_id, plotline_delete_id.as_deref())
+    story_planning_read_with_outline_impl(&db, &project_id, plotline_delete_id.as_deref(), outline_delete_id.as_deref())
 }
 
 /// 概览轻量入口：brief + 大纲/剧情线计数，不加载完整快照。
@@ -948,8 +773,10 @@ pub fn novel_outline_node_save(
     project_id: String,
     id: Option<String>,
     draft: NovelOutlineNodeDraft,
-) -> AppResult<NovelOutlineNode> {
-    outline_node_save_impl(&db, &project_id, id, draft)
+    expected_revision: Option<i64>,
+    plotline_ids: Option<Vec<String>>,
+) -> AppResult<serde_json::Value> {
+    outline_save_checked_impl(&db, &project_id, id, draft, expected_revision, plotline_ids)
 }
 
 #[tauri::command]
@@ -958,8 +785,10 @@ pub fn novel_outline_node_delete(
     project_id: String,
     id: String,
     cascade_children: bool,
+    expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelOk> {
-    outline_node_delete_impl(&db, &project_id, &id, cascade_children)?;
+    outline_delete_checked_impl(&db, &project_id, &id, cascade_children, expected_revision, preview_hash.as_deref())?;
     Ok(NovelOk { ok: true })
 }
 
@@ -970,8 +799,9 @@ pub fn novel_outline_node_move(
     node_id: String,
     parent_id: Option<String>,
     sort_order: i64,
+    expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelOutlineNode>> {
-    outline_node_move_impl(&db, &project_id, &node_id, parent_id, sort_order)
+    outline_move_checked_impl(&db, &project_id, &node_id, parent_id, sort_order, expected_revision)
 }
 
 #[tauri::command]
@@ -980,8 +810,9 @@ pub fn novel_outline_reorder(
     project_id: String,
     parent_id: Option<String>,
     ordered_ids: Vec<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelOutlineNode>> {
-    outline_reorder_impl(&db, &project_id, parent_id, ordered_ids)
+    outline_reorder_checked_impl(&db, &project_id, parent_id, ordered_ids, expected_revision)
 }
 
 #[tauri::command]
@@ -1023,8 +854,9 @@ pub fn novel_outline_node_plotlines_set(
     project_id: String,
     node_id: String,
     plotline_ids: Vec<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelNodePlotlineLink>> {
-    node_plotlines_set_impl(&db, &project_id, &node_id, plotline_ids)
+    node_plotlines_set_checked_impl(&db, &project_id, &node_id, plotline_ids, expected_revision)
 }
 
 // ── 自测 ────────────────────────────────────────────────────────────
@@ -1390,7 +1222,7 @@ mod tests {
 
 mod snapshots;
 pub use snapshots::{
-    story_planning_read_impl,
+    story_planning_read_impl, story_planning_read_with_outline_impl,
     story_planning_snapshot_impl, story_planning_snapshot_in_conn, story_planning_summary_impl,
     story_planning_summary_in_conn,
 };
@@ -1407,6 +1239,17 @@ mod plotline_reads;
 pub use plotline_reads::{read_plotline_in_conn, plotline_delete_impact_in_conn};
 
 mod node_plotlines;
-pub use node_plotlines::{node_plotlines_set_impl, node_plotlines_set_in_conn};
+use node_plotlines::replace_node_plotlines_data;
+pub use node_plotlines::{node_plotlines_set_impl, node_plotlines_set_in_conn, node_plotlines_set_checked_impl};
 mod outline_deletion;
-pub use outline_deletion::{outline_node_delete_impl, outline_node_delete_in_conn};
+pub use outline_deletion::{outline_node_delete_impl, outline_node_delete_in_conn, outline_delete_checked_impl, outline_delete_checked_in_conn};
+
+mod outline_versions;
+use outline_versions::{check_outline_expected, touch_outline, normalize_outline_ref};
+pub use outline_versions::{outline_revision_in_conn, note_outline_reference_delete, OutlineReferenceTarget};
+mod outline_writes;
+pub use outline_writes::{outline_node_save_impl, outline_node_save_in_conn, outline_save_in_conn, outline_save_checked_impl};
+mod outline_order;
+pub use outline_order::{outline_node_move_impl, outline_node_move_in_conn, outline_move_checked_impl, outline_reorder_impl, outline_reorder_in_conn, outline_reorder_checked_impl};
+mod outline_reads;
+pub use outline_reads::{outline_node_detail_in_conn, outline_delete_impact_in_conn};

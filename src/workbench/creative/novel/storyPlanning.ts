@@ -492,8 +492,8 @@ export function validateOutlineNodeDraft(
   const errors: FieldErrors<keyof OutlineNodeDraft> = {};
   const title = draft.title.trim();
   if (!title) errors.title = "标题不能为空";
-  if (title.length > 200) errors.title = "标题最多 200 字";
-  if (draft.summary.trim().length > 20_000) errors.summary = "摘要最多 20000 字";
+  if (Array.from(title).length > 200) errors.title = "标题最多 200 字";
+  if (Array.from(draft.summary.trim()).length > 20_000) errors.summary = "摘要最多 20000 字";
 
   if (!OUTLINE_NODE_KINDS.includes(draft.nodeKind)) {
     errors.nodeKind = "节点类型不合法";

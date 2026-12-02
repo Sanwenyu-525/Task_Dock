@@ -15,9 +15,6 @@ import type {
   WorldviewKind,
 } from "./types";
 import type {
-  NovelNodePlotlineLink,
-  NovelOutlineNode,
-  OutlineNodeDraft,
   NovelStoryPlanningSnapshot,
   NovelStoryPlanningSummary,
 } from "./storyPlanning";
@@ -332,69 +329,10 @@ export function novelStoryPlanningSummary(projectId: string) {
 
 export { novelStoryBriefSave } from "./storyBriefIpc";
 
-export function novelOutlineNodeSave(
-  projectId: string,
-  draft: OutlineNodeDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelOutlineNode>("novel_outline_node_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelOutlineNodeDelete(
-  projectId: string,
-  id: string,
-  cascadeChildren: boolean,
-) {
-  return creativeInvoke<{ ok: true }>("novel_outline_node_delete", {
-    projectId,
-    id,
-    cascadeChildren,
-  });
-}
-
-export function novelOutlineNodeMove(
-  projectId: string,
-  nodeId: string,
-  parentId: string | null,
-  sortOrder: number,
-) {
-  return creativeInvoke<NovelOutlineNode[]>("novel_outline_node_move", {
-    projectId,
-    nodeId,
-    parentId,
-    sortOrder,
-  });
-}
-
-export function novelOutlineReorder(
-  projectId: string,
-  parentId: string | null,
-  orderedIds: string[],
-) {
-  return creativeInvoke<NovelOutlineNode[]>("novel_outline_reorder", {
-    projectId,
-    parentId,
-    orderedIds,
-  });
-}
+export { novelOutlineNodeSave, novelOutlineNodeDelete, novelOutlineNodeDeleteImpact, novelOutlineNodeMove, novelOutlineReorder, novelOutlineNodePlotlinesSet } from "./outlineIpc";
 
 export { novelPlotlineSave, novelPlotlineDelete, novelPlotlineDeleteImpact, novelPlotlineReorder } from "./plotlineIpc";
 
-export function novelOutlineNodePlotlinesSet(
-  projectId: string,
-  nodeId: string,
-  plotlineIds: string[],
-) {
-  return creativeInvoke<NovelNodePlotlineLink[]>("novel_outline_node_plotlines_set", {
-    projectId,
-    nodeId,
-    plotlineIds,
-  });
-}
 
 // ── 故事时间线与场景规划（Phase 2，v103） ─────────────────────────────
 

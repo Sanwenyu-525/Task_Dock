@@ -23,13 +23,6 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
-import {
-  novelOutlineNodeDelete,
-  novelOutlineNodeMove,
-  novelOutlineNodePlotlinesSet,
-  novelOutlineNodeSave,
-  novelOutlineReorder,
-} from "./ipc";
 import type { NovelChapterSummary } from "./types";
 import {
   OUTLINE_NODE_KINDS,
@@ -38,17 +31,13 @@ import {
   OUTLINE_NODE_STATUS_LABELS,
   PLOTLINE_KIND_LABELS,
   buildOutlineTree,
-  canMoveOutlineNode,
-  validateOutlineNodeDraft,
   type NovelOutlineNode,
-  type OutlineNodeDraft,
   type NovelStoryPlanningSnapshot,
   type OutlineNodeKind,
   type OutlineNodeStatus,
-  type FieldErrors,
 } from "./storyPlanning";
-import { Field, LoadError, errorText } from "./shared";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { Field, LoadError } from "./shared";
+import { useOutlineEditor } from "./useOutlineEditor";
 import { PlotlineBoard } from "./PlotlineBoard";
 import { BriefForm } from "./StoryBriefForm";
 import { useStoryPlanningData } from "./useStoryPlanningData";
@@ -79,50 +68,6 @@ const KIND_OPTIONS: SelectOption<OutlineNodeKind>[] = OUTLINE_NODE_KINDS.map((va
 const NODE_STATUS_OPTIONS: SelectOption<OutlineNodeStatus>[] = OUTLINE_NODE_STATUSES.map(
   (value) => ({ value, label: OUTLINE_NODE_STATUS_LABELS[value] }),
 );
-function nodeDraft(node: NovelOutlineNode): OutlineNodeDraft {
-  return {
-    parentId: node.parentId,
-    nodeKind: node.nodeKind,
-    title: node.title,
-    summary: node.summary,
-    status: node.status,
-    targetChapterId: node.targetChapterId,
-    sortOrder: node.sortOrder,
-  };
-}
-
-/** 草稿与基线是否完全一致：只用于「是否存在未保存修改」与模块级离开保护。 */
-function sameOutlineNodeDraft(a: OutlineNodeDraft | null, b: OutlineNodeDraft | null): boolean {
-  if (!a || !b) return a === b;
-  return (
-    a.parentId === b.parentId &&
-    a.nodeKind === b.nodeKind &&
-    a.title === b.title &&
-    a.summary === b.summary &&
-    a.status === b.status &&
-    a.targetChapterId === b.targetChapterId &&
-    a.sortOrder === b.sortOrder
-  );
-}
-
-function countDescendants(nodes: NovelOutlineNode[], nodeId: string): number {
-  const children = new Map<string, string[]>();
-  for (const node of nodes) {
-    if (!node.parentId) continue;
-    const list = children.get(node.parentId) ?? [];
-    list.push(node.id);
-    children.set(node.parentId, list);
-  }
-  let count = 0;
-  const stack = [...(children.get(nodeId) ?? [])];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    count += 1;
-    stack.push(...(children.get(current) ?? []));
-  }
-  return count;
-}
-
 function descendantIds(nodes: NovelOutlineNode[], nodeId: string): Set<string> {
   const children = new Map<string, string[]>();
   for (const node of nodes) {
@@ -153,6 +98,7 @@ function OutlineBoard({
   refresh,
   onNotice,
   onGoPlotlines,
+  onDirtyChange,
 }: {
   projectId: string;
   snapshot: NovelStoryPlanningSnapshot;
@@ -161,8 +107,14 @@ function OutlineBoard({
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
   onGoPlotlines: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const nodes = snapshot.nodes;
+  const { nodes, selected, selectedId, creating, draft, setDraft, plotlineIds, setPlotlineIds,
+    errors, saving, saveError, deleteTarget, cancelDelete, select, startNew, save, moveNode,
+    reorder, askDelete, confirmDelete, discardOutlineEdits, dirty, conflict, missingVersion } =
+    useOutlineEditor({ projectId, snapshot, archived, refresh, onNotice, onDirtyChange });
+  const blocked = archived || saving || missingVersion;
+  const actionBlocked = blocked || dirty || conflict;
   const plotlines = snapshot.plotlines;
   const [query, setQuery] = useState("");
 
@@ -195,185 +147,7 @@ function OutlineBoard({
     );
   }, [nodes, query]);
   const tree = useMemo(() => buildOutlineTree(visibleNodes), [visibleNodes]);
-  const [selectedId, setSelectedId] = useState<string | null>(nodes[0]?.id ?? null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<OutlineNodeDraft | null>(null);
-  const [errors, setErrors] = useState<FieldErrors<keyof OutlineNodeDraft>>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [plotlineIds, setPlotlineIds] = useState<string[]>([]);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelOutlineNode | null>(null);
-
-  const selected = nodes.find((node) => node.id === selectedId) ?? null;
-
-  useEffect(() => {
-    if (creating) return;
-    if (selectedId && nodes.some((node) => node.id === selectedId)) {
-      const node = nodes.find((item) => item.id === selectedId)!;
-      setDraft(nodeDraft(node));
-      setPlotlineIds(
-        snapshot.nodePlotlines
-          .filter((link) => link.nodeId === node.id)
-          .map((link) => link.plotlineId),
-      );
-      return;
-    }
-    const first = nodes[0] ?? null;
-    setSelectedId(first?.id ?? null);
-    setDraft(first ? nodeDraft(first) : null);
-    setPlotlineIds(
-      first
-        ? snapshot.nodePlotlines
-            .filter((link) => link.nodeId === first.id)
-            .map((link) => link.plotlineId)
-        : [],
-    );
-    setCreating(false);
-  }, [nodes, snapshot.nodePlotlines, selectedId, creating]);
-
-  function select(node: NovelOutlineNode) {
-    setCreating(false);
-    setSelectedId(node.id);
-    setDraft(nodeDraft(node));
-    setPlotlineIds(
-      snapshot.nodePlotlines
-        .filter((link) => link.nodeId === node.id)
-        .map((link) => link.plotlineId),
-    );
-    setErrors({});
-    setSaveError(null);
-  }
-
-  function startNew(parentId: string | null) {
-    const siblings = nodes.filter((node) => node.parentId === parentId);
-    setCreating(true);
-    setSelectedId(null);
-    setErrors({});
-    setSaveError(null);
-    setPlotlineIds([]);
-    setDraft({
-      parentId,
-      nodeKind: "beat",
-      title: "",
-      summary: "",
-      status: "planned",
-      targetChapterId: null,
-      sortOrder: siblings.length,
-    });
-  }
-
-  async function save() {
-    if (!draft) return;
-    const result = validateOutlineNodeDraft(draft, creating ? undefined : selectedId ?? undefined);
-    if (!result.ok) {
-      setErrors(result.errors);
-      setSaveError("请先修正标红字段");
-      return;
-    }
-    setSaving(true);
-    setSaveError(null);
-    setErrors({});
-    try {
-      const saved = await novelOutlineNodeSave(projectId, result.value, creating ? null : selectedId);
-      await novelOutlineNodePlotlinesSet(projectId, saved.id, plotlineIds);
-      onNotice("ok", creating ? "大纲节点已创建" : "大纲节点已保存");
-      setCreating(false);
-      setSelectedId(saved.id);
-      await refresh();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function moveNode(nodeId: string, parentId: string | null, sortOrder: number) {
-    const result = canMoveOutlineNode(nodes, nodeId, parentId);
-    if (!result.ok) {
-      const reason =
-        result.reason === "cycle"
-          ? "不能移动到自己的子节点下"
-          : result.reason === "self-parent"
-            ? "节点不能以自身为父级"
-            : "目标父级无效";
-      onNotice("error", reason);
-      return;
-    }
-    try {
-      await novelOutlineNodeMove(projectId, nodeId, parentId, sortOrder);
-      onNotice("ok", "大纲顺序已更新");
-      setSelectedId(nodeId);
-      await refresh();
-    } catch (error) {
-      onNotice("error", errorText(error));
-    }
-  }
-
-  async function reorder(parentId: string | null, orderedIds: string[]) {
-    if (archived) return;
-    try {
-      await novelOutlineReorder(projectId, parentId, orderedIds);
-      onNotice("ok", "同级顺序已保存");
-      await refresh();
-    } catch (error) {
-      onNotice("error", errorText(error));
-    }
-  }
-
-  async function confirmDelete() {
-    if (!deleteTarget) return;
-    try {
-      await novelOutlineNodeDelete(projectId, deleteTarget.id, true);
-      onNotice("ok", "大纲节点及其子节点已删除");
-      setDeleteTarget(null);
-      setSelectedId(null);
-      await refresh();
-    } catch (error) {
-      onNotice("error", errorText(error));
-    }
-  }
-
-  const baseNodeDraft = selected ? nodeDraft(selected) : null;
-  /** 新建节点只有填过内容才算未保存；编辑节点按与已保存基线比较。 */
-  const outlineDirty = creating
-    ? Boolean(draft && (draft.title.trim() || draft.summary.trim()))
-    : Boolean(draft) && !sameOutlineNodeDraft(draft, baseNodeDraft);
-
-  /** 放弃未保存修改：关闭新建或恢复当前节点的已保存草稿。 */
-  function discardOutlineEdits() {
-    setErrors({});
-    setSaveError(null);
-    if (creating) {
-      setCreating(false);
-      const first = nodes[0] ?? null;
-      setSelectedId(first?.id ?? null);
-      setDraft(first ? nodeDraft(first) : null);
-      setPlotlineIds(
-        first
-          ? snapshot.nodePlotlines
-              .filter((link) => link.nodeId === first.id)
-              .map((link) => link.plotlineId)
-          : [],
-      );
-      return;
-    }
-    if (selected) {
-      setDraft(nodeDraft(selected));
-      setPlotlineIds(
-        snapshot.nodePlotlines
-          .filter((link) => link.nodeId === selected.id)
-          .map((link) => link.plotlineId),
-      );
-    }
-  }
-
-  useModuleGuard({
-    id: `novel-story-planning-outline:${projectId}`,
-    label: "大纲节点编辑",
-    dirty: outlineDirty && !archived,
-    discard: discardOutlineEdits,
-  });
 
   const parentOptions: SelectOption<string>[] = useMemo(() => {
     const excluded = selectedId ? descendantIds(nodes, selectedId) : new Set<string>();
@@ -396,7 +170,7 @@ function OutlineBoard({
     [chapters],
   );
 
-  const hasEditor = creating || Boolean(selected);
+  const hasEditor = Boolean(draft);
 
   function renderNode(node: NovelOutlineNode, depth: number) {
     const childCount = nodes.filter((item) => item.parentId === node.id).length;
@@ -406,11 +180,11 @@ function OutlineBoard({
         <div
           className={`novel-planning-node${node.id === selectedId ? " is-active" : ""}`}
           style={{ paddingLeft: `${8 + depth * 16}px` }}
-          draggable={!archived}
+          draggable={!actionBlocked}
           onDragStart={() => setDragId(node.id)}
           onDragEnd={() => setDragId(null)}
           onDragOver={(event) => {
-            if (!archived && dragId && dragId !== node.id) event.preventDefault();
+            if (!actionBlocked && dragId && dragId !== node.id) event.preventDefault();
           }}
           onDrop={(event) => {
             event.preventDefault();
@@ -419,7 +193,7 @@ function OutlineBoard({
             setDragId(null);
           }}
         >
-          <button type="button" className="novel-planning-node-main" onClick={() => select(node)}>
+          <button type="button" className="novel-planning-node-main" disabled={saving || dirty || conflict} onClick={() => select(node)}>
             <span className="novel-planning-node-head">
               <span className="novel-planning-node-title">{node.title}</span>
               {childCount > 0 && <span className="novel-meta">{childCount} 子项</span>}
@@ -454,7 +228,7 @@ function OutlineBoard({
         <button
           type="button"
           className="novel-btn"
-          disabled={archived}
+          disabled={actionBlocked}
           onClick={() => startNew(null)}
         >
           <Plus size={14} /> 添加节点
@@ -469,9 +243,13 @@ function OutlineBoard({
           {tree.cycleIds.length > 0 && <span>有 {tree.cycleIds.length} 个节点处于父链循环，暂不渲染。</span>}
         </div>
       )}
+      {(conflict || missingVersion) && <div className="novel-banner novel-banner-warning" role="status">
+        {missingVersion ? "缺少大纲版本，请重新读取后再修改。" : "大纲已更新，当前草稿已保留；请先复制需要的文字，再放弃修改以载入最新版本。"}
+        <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void refresh()}>重新读取大纲</button>
+      </div>}
       {saveError && <div className="novel-banner novel-banner-error" role="alert">{saveError}</div>}
 
-      {nodes.length === 0 && !creating ? (
+      {nodes.length === 0 && !draft ? (
         <EmptyState
           size="lg"
           framed
@@ -488,7 +266,7 @@ function OutlineBoard({
             <button
               type="button"
               className="novel-btn"
-              disabled={archived}
+              disabled={actionBlocked}
               onClick={() => startNew(null)}
             >
               <Plus size={14} /> 创建第一个大纲节点
@@ -498,7 +276,7 @@ function OutlineBoard({
             <button
               type="button"
               className="novel-btn-ghost"
-              disabled={archived}
+              disabled={actionBlocked}
               onClick={onGoPlotlines}
             >
               <Plus size={14} /> 新建剧情线
@@ -611,7 +389,8 @@ function OutlineBoard({
                 </p>
               )}
               <div className="novel-form-actions">
-                <button type="button" className="novel-btn" disabled={archived || saving} onClick={() => void save()}>
+                  <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardOutlineEdits}>放弃修改</button>
+                <button type="button" className="novel-btn" disabled={blocked || conflict} onClick={() => void save()}>
                   {saving ? "保存中…" : creating ? "创建节点" : "保存节点"}
                 </button>
                 {!creating && selected && (
@@ -619,7 +398,7 @@ function OutlineBoard({
                     <button
                       type="button"
                       className="novel-btn-ghost"
-                      disabled={archived || saving}
+                      disabled={actionBlocked}
                       onClick={() => startNew(selected.id)}
                     >
                       新建子节点
@@ -627,8 +406,8 @@ function OutlineBoard({
                     <button
                       type="button"
                       className="novel-btn-ghost is-danger"
-                      disabled={archived || saving}
-                      onClick={() => setDeleteTarget(selected)}
+                      disabled={actionBlocked}
+                      onClick={() => void askDelete(selected.id)}
                     >
                       <Trash2 size={14} /> 删除
                     </button>
@@ -640,7 +419,7 @@ function OutlineBoard({
                   <button
                     type="button"
                     className="novel-btn-ghost"
-                    disabled={archived || saving}
+                    disabled={actionBlocked}
                     onClick={() => {
                       const siblings = nodes
                         .filter((node) => node.parentId === selected.parentId)
@@ -657,7 +436,7 @@ function OutlineBoard({
                   <button
                     type="button"
                     className="novel-btn-ghost"
-                    disabled={archived || saving}
+                    disabled={actionBlocked}
                     onClick={() => {
                       const siblings = nodes
                         .filter((node) => node.parentId === selected.parentId)
@@ -678,16 +457,16 @@ function OutlineBoard({
         </div>
       )}
       <ConfirmDialog
-        open={Boolean(deleteTarget)}
+        open={Boolean(deleteTarget) && !saving}
         title="删除大纲节点？"
         danger
         confirmLabel="级联删除"
         detail={
           deleteTarget
-            ? `“${deleteTarget.title}”及其 ${countDescendants(nodes, deleteTarget.id)} 个子节点会一起删除；正文与人物不受影响。`
+            ? `“${deleteTarget.target.title}”及其 ${deleteTarget.impact.descendants} 个子节点会一起删除；将移除 ${deleteTarget.impact.nodeLinksRemoved} 条剧情线关联，并解除 ${deleteTarget.impact.arcNodesDetached} 个弧光节点的引用；章节正文与弧光文字保留。`
             : undefined
         }
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={cancelDelete}
         onConfirm={() => void confirmDelete()}
       />
     </div>
@@ -715,9 +494,10 @@ function treeCycleChildren(
 export function StoryPlanningPanel({ projectId, projectName, archived, onNotice }: CreativeModuleProps) {
   const [plotlineDirty, setPlotlineDirty] = useState(false);
   const [briefDirty, setBriefDirty] = useState(false);
+  const [outlineDirty, setOutlineDirty] = useState(false);
   const [tab, setTab] = useState<PlanningTab>("brief");
   const { snapshot, chapters, loading, loadError, load, refresh } = useStoryPlanningData(projectId, onNotice);
-  useEffect(() => { setTab("brief"); setBriefDirty(false); setPlotlineDirty(false); }, [projectId]);
+  useEffect(() => { setTab("brief"); setBriefDirty(false); setPlotlineDirty(false); setOutlineDirty(false); }, [projectId]);
 
   return (
     <div className="novel-planning-root novel-sp-root">
@@ -727,8 +507,8 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
             key={item.id}
             type="button"
             role="tab"
-            disabled={(briefDirty || plotlineDirty) && item.id !== tab}
-            data-tip={(briefDirty || plotlineDirty) && item.id !== tab ? "请先保存或放弃当前修改" : undefined}
+            disabled={(briefDirty || plotlineDirty || outlineDirty) && item.id !== tab}
+            data-tip={(briefDirty || plotlineDirty || outlineDirty) && item.id !== tab ? "请先保存或放弃当前修改" : undefined}
             aria-selected={tab === item.id}
             className={`novel-planning-tab${tab === item.id ? " is-active" : ""}`}
             onClick={() => setTab(item.id)}
@@ -771,6 +551,8 @@ export function StoryPlanningPanel({ projectId, projectName, archived, onNotice 
           </div>
           {tab === "outline" && (
             <OutlineBoard
+              key={projectId}
+              onDirtyChange={setOutlineDirty}
               projectId={projectId}
               snapshot={snapshot}
               chapters={chapters}
