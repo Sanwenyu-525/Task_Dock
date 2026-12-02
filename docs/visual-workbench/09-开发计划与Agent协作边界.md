@@ -18,6 +18,25 @@
 
 先检查最大 migration、planning_projects.workspace_project_id、collab 旧数据孤儿、项目/计划删除级联和备份路径。再增加 root scope 与 visual links。必须使用 distinct-ID 测试。
 
+### 2.1 实施记录（2026-12-02）
+
+已落地：
+
+- **迁移 122**：`collab_visual_assets` 补 `workspace_project_id` 并按 `planning_projects` 回填；新建 `collab_visual_links`，唯一键 `(document_id,target_kind,target_id,relation)`，关系限定 `related/evidence_for/illustrates/implements`。
+- **双 ID 模型**：`VisualDocument/VisualAsset` 同时保留计划容器 `project_id` 与项目根 `workspace_project_id`；旧入口 `create_document(project_id)` 自动反查根，新入口 `create_document_in_workspace(workspace, planningHint)` 校验双 ID 同根。
+- **作用域**：根解析要求 `active_plan_id` 非空且属于本根；归档项目可读、写操作统一 `Forbidden`；Agent 授权按 `mcp_agent_grants.project_id = 项目根` 判定。
+- **业务 links**：`list/add/remove`，目标白名单 `issue/collab_plan/task/planning_feature/workspace_item`，逐类校验存在且同根；重复关联幂等；删除先校验根再写审计。
+- **备份**：`collab_visual_links` 已登记 core/all（restore order 788，依赖 `collab_visual_docs`）。
+- 服务方法：`resolve_visual_scope`、`create/get/list_visual_in_workspace`、`visual_links/add/remove`；本轮不新增 IPC 命令，留给 P0-B。
+
+验证：
+
+- `cargo check --lib` exit 0（独立 target，仅既有 warning）。
+- `cargo test --test visual_workbench_p0` 4/4 通过（真实内存库、distinct workspace/plan ID）：归档只读、双 ID 与跨计划聚合、links 幂等/跨根拒绝、Agent 根授权。
+- 全仓 lib 单测仍被并行任务的测试夹具编译错误阻断（`agent_access`、`resource_cleanup` 等模块的私有字段），未能执行；新增的 5 个单元测试与上述集成测试场景一致。
+
+暂缓：`resource_refs_json`（03 要求与集成负责人确认，尚无结论）、`collab_ai_jobs` 新建时补根列、IPC 注册（P0-B）。
+
 ## 3. P0-B 工作空间入口
 
 - `visuals` 在五种 Profile 都注册；

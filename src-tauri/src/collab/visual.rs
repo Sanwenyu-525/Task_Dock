@@ -10,17 +10,20 @@ use serde_json::{json, Map, Value};
 
 use crate::error::{AppError, AppResult};
 
-use super::actor::{assert_project_scope, write_audit, Actor, ActorKind, Capability};
+use super::actor::{
+    assert_project_scope, assert_workspace_scope, resolve_planning_scope, resolve_workspace_scope,
+    write_audit, Actor, ActorKind, Capability,
+};
 use super::model::{
     page_args, DiffItem, ExportResult, Page, RendererCapability, VisualDiff, VisualDocument,
-    VisualInput, VisualPatch, VisualVersion, AUTHORING_MODES, MAX_DESCRIPTION, MAX_TITLE,
-    VISUAL_KINDS,
+    VisualInput, VisualPatch, VisualScope, VisualVersion, AUTHORING_MODES, MAX_DESCRIPTION,
+    MAX_TITLE, VISUAL_KINDS,
 };
 use super::util::{new_id, now_iso, validate_enum, validate_text};
 
-const COLS: &str = "id, project_id, plan_id, title, description, kind, authoring_mode, \
-schema_version, source_format, source_content, renderer, preview_asset, status, version, revision, \
-created_by, updated_by, created_at, updated_at";
+const COLS: &str = "id, project_id, workspace_project_id, plan_id, title, description, kind, \
+authoring_mode, schema_version, source_format, source_content, renderer, preview_asset, status, \
+version, revision, created_by, updated_by, created_at, updated_at";
 
 const MAX_NODES: usize = 200;
 const MAX_EDGES: usize = 400;
@@ -42,36 +45,31 @@ const STYLE_KEYS: &[&str] = &[
     "border",
 ];
 const EVENT_KEYS: &[&str] = &["onClick", "onChange", "onSubmit"];
-const ACTIONS: &[&str] = &[
-    "navigate",
-    "openModal",
-    "closeModal",
-    "toggle",
-    "setValue",
-];
+const ACTIONS: &[&str] = &["navigate", "openModal", "closeModal", "toggle", "setValue"];
 const ASSET_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
 
 pub(crate) fn map_doc_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VisualDocument> {
     Ok(VisualDocument {
         id: r.get(0)?,
         project_id: r.get(1)?,
-        plan_id: r.get(2)?,
-        title: r.get(3)?,
-        description: r.get(4)?,
-        kind: r.get(5)?,
-        authoring_mode: r.get(6)?,
-        schema_version: r.get(7)?,
-        source_format: r.get(8)?,
-        source_content: r.get(9)?,
-        renderer: r.get(10)?,
-        preview_asset: r.get(11)?,
-        status: r.get(12)?,
-        version: r.get(13)?,
-        revision: r.get(14)?,
-        created_by: r.get(15)?,
-        updated_by: r.get(16)?,
-        created_at: r.get(17)?,
-        updated_at: r.get(18)?,
+        workspace_project_id: r.get(2)?,
+        plan_id: r.get(3)?,
+        title: r.get(4)?,
+        description: r.get(5)?,
+        kind: r.get(6)?,
+        authoring_mode: r.get(7)?,
+        schema_version: r.get(8)?,
+        source_format: r.get(9)?,
+        source_content: r.get(10)?,
+        renderer: r.get(11)?,
+        preview_asset: r.get(12)?,
+        status: r.get(13)?,
+        version: r.get(14)?,
+        revision: r.get(15)?,
+        created_by: r.get(16)?,
+        updated_by: r.get(17)?,
+        created_at: r.get(18)?,
+        updated_at: r.get(19)?,
     })
 }
 
@@ -94,23 +92,68 @@ pub fn renderer_for(kind: &str) -> AppResult<&'static str> {
         "bug_annotation" => "image-annotation",
         "static_image" => "image",
         "diff" => "diff-view",
-        _ => {
-            return Err(AppError::Validation(format!(
-                "不支持的可视化类型：{kind}"
-            )))
-        }
+        _ => return Err(AppError::Validation(format!("不支持的可视化类型：{kind}"))),
     })
 }
 
 pub fn list_renderers() -> Vec<RendererCapability> {
     vec![
-        cap("flowchart", "graph-svg", true, true, &["json", "svg"], "业务流程/任务流程"),
-        cap("architecture", "graph-svg", true, true, &["json", "svg"], "系统结构与模块关系"),
-        cap("dataflow", "graph-svg", true, true, &["json", "svg"], "数据传递与调用"),
-        cap("prototype", "prototype-react", true, true, &["json"], "交互式 UI 原型"),
-        cap("bug_annotation", "image-annotation", true, false, &["json"], "Bug 截图标注"),
-        cap("static_image", "image", false, false, &["json"], "UI 效果图/概念图"),
-        cap("diff", "diff-view", false, false, &["json"], "版本差异（只读）"),
+        cap(
+            "flowchart",
+            "graph-svg",
+            true,
+            true,
+            &["json", "svg"],
+            "业务流程/任务流程",
+        ),
+        cap(
+            "architecture",
+            "graph-svg",
+            true,
+            true,
+            &["json", "svg"],
+            "系统结构与模块关系",
+        ),
+        cap(
+            "dataflow",
+            "graph-svg",
+            true,
+            true,
+            &["json", "svg"],
+            "数据传递与调用",
+        ),
+        cap(
+            "prototype",
+            "prototype-react",
+            true,
+            true,
+            &["json"],
+            "交互式 UI 原型",
+        ),
+        cap(
+            "bug_annotation",
+            "image-annotation",
+            true,
+            false,
+            &["json"],
+            "Bug 截图标注",
+        ),
+        cap(
+            "static_image",
+            "image",
+            false,
+            false,
+            &["json"],
+            "UI 效果图/概念图",
+        ),
+        cap(
+            "diff",
+            "diff-view",
+            false,
+            false,
+            &["json"],
+            "版本差异（只读）",
+        ),
     ]
 }
 
@@ -262,9 +305,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         return Err(AppError::Validation("至少需要一个节点".to_string()));
     }
     if nodes.len() > MAX_NODES {
-        return Err(AppError::Validation(format!(
-            "节点数超过 {MAX_NODES} 上限"
-        )));
+        return Err(AppError::Validation(format!("节点数超过 {MAX_NODES} 上限")));
     }
     let direction = obj
         .get("layout")
@@ -292,10 +333,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         if !ids.insert(id.to_string()) {
             return Err(AppError::Validation(format!("节点 id 重复：{id}")));
         }
-        let label = node_obj
-            .get("label")
-            .and_then(|v| v.as_str())
-            .unwrap_or(id);
+        let label = node_obj.get("label").and_then(|v| v.as_str()).unwrap_or(id);
         let label = validate_text(label, "节点标题", 200, true)?;
         let nkind = node_obj
             .get("kind")
@@ -336,9 +374,7 @@ fn normalize_graph(kind: &str, value: Value) -> AppResult<String> {
         .cloned()
         .unwrap_or_default();
     if edges.len() > MAX_EDGES {
-        return Err(AppError::Validation(format!(
-            "连线数超过 {MAX_EDGES} 上限"
-        )));
+        return Err(AppError::Validation(format!("连线数超过 {MAX_EDGES} 上限")));
     }
     let mut out_edges = Vec::new();
     let mut edge_ids = BTreeSet::new();
@@ -411,9 +447,7 @@ fn normalize_prototype(value: Value) -> AppResult<String> {
         return Err(AppError::Validation("至少需要一个页面".to_string()));
     }
     if pages.len() > MAX_PAGES {
-        return Err(AppError::Validation(format!(
-            "页面数超过 {MAX_PAGES} 上限"
-        )));
+        return Err(AppError::Validation(format!("页面数超过 {MAX_PAGES} 上限")));
     }
     let mut page_ids = BTreeSet::new();
     let mut all_pages = Vec::new();
@@ -585,14 +619,15 @@ fn normalize_component(comp: &Value, ids: &mut BTreeSet<String>) -> AppResult<Va
         let action = validate_enum(action, ACTIONS, "事件动作")?;
         let target = e.get("target").and_then(|x| x.as_str()).unwrap_or("");
         if action != "closeModal" && action != "toggle" && target.is_empty() {
-            return Err(AppError::Validation(format!(
-                "事件 {action} 需要 target"
-            )));
+            return Err(AppError::Validation(format!("事件 {action} 需要 target")));
         }
         let mut ev = Map::new();
         ev.insert("action".to_string(), Value::String(action));
         if !target.is_empty() {
-            ev.insert("target".to_string(), Value::String(validate_text(target, "事件目标", 200, true)?));
+            ev.insert(
+                "target".to_string(),
+                Value::String(validate_text(target, "事件目标", 200, true)?),
+            );
         }
         if let Some(value) = e.get("value") {
             scan_value(value)?;
@@ -652,7 +687,9 @@ fn validate_style_value(value: &str) -> AppResult<()> {
     }
     let lower = v.to_ascii_lowercase();
     let ok = (v.starts_with("var(--") && v.ends_with(')'))
-        || (v.starts_with('#') && (v.len() == 4 || v.len() == 7) && v[1..].chars().all(|c| c.is_ascii_hexdigit()))
+        || (v.starts_with('#')
+            && (v.len() == 4 || v.len() == 7)
+            && v[1..].chars().all(|c| c.is_ascii_hexdigit()))
         || v.ends_with("px") && v[..v.len() - 2].parse::<f64>().is_ok()
         || v.parse::<f64>().is_ok()
         || matches!(
@@ -726,7 +763,9 @@ fn normalize_annotation(value: Value) -> AppResult<String> {
             false,
         )?;
         let severity = validate_enum(
-            o.get("severity").and_then(|v| v.as_str()).unwrap_or("medium"),
+            o.get("severity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("medium"),
             &["low", "medium", "high", "critical"],
             "严重程度",
         )?;
@@ -807,7 +846,11 @@ fn parse_mermaid(source: &str) -> AppResult<Value> {
         let lower = line.to_ascii_lowercase();
         if lower.starts_with("graph ") || lower.starts_with("flowchart ") {
             let d = line.split_whitespace().nth(1).unwrap_or("TD");
-            direction = if d.eq_ignore_ascii_case("LR") { "LR" } else { "TB" };
+            direction = if d.eq_ignore_ascii_case("LR") {
+                "LR"
+            } else {
+                "TB"
+            };
             continue;
         }
         let parts: Vec<&str> = line.split("-->").collect();
@@ -823,7 +866,9 @@ fn parse_mermaid(source: &str) -> AppResult<Value> {
         edges.push(json!({"from": left.0, "to": right.0, "label": ""}));
     }
     if nodes.is_empty() {
-        return Err(AppError::Validation("Mermaid 内容为空或没有连线".to_string()));
+        return Err(AppError::Validation(
+            "Mermaid 内容为空或没有连线".to_string(),
+        ));
     }
     let list: Vec<Value> = nodes
         .into_iter()
@@ -847,7 +892,10 @@ fn parse_mermaid_node(raw: &str) -> AppResult<(String, String)> {
     if id.is_empty() {
         return Err(AppError::Validation("Mermaid 节点 id 为空".to_string()));
     }
-    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+    if !id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
         return Err(AppError::Validation(format!("Mermaid 节点 id 非法：{id}")));
     }
     Ok((id.to_string(), label.to_string()))
@@ -861,12 +909,51 @@ pub fn create_document(
     project_id: &str,
     input: &VisualInput,
 ) -> AppResult<VisualDocument> {
+    let scope = resolve_planning_scope(conn, project_id)?;
+    create_document_at(conn, actor, &scope, Some(project_id), input)
+}
+
+/// 新工作空间入口：项目根 → 活跃计划；`planning_project_id` 仅作为旧参数兼容校验。
+pub fn create_document_in_workspace(
+    conn: &Connection,
+    actor: &Actor,
+    workspace_project_id: &str,
+    planning_project_id: Option<&str>,
+    input: &VisualInput,
+) -> AppResult<VisualDocument> {
+    let scope = resolve_workspace_scope(conn, workspace_project_id)?;
+    create_document_at(conn, actor, &scope, planning_project_id, input)
+}
+
+fn create_document_at(
+    conn: &Connection,
+    actor: &Actor,
+    scope: &VisualScope,
+    expected_planning: Option<&str>,
+    input: &VisualInput,
+) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
-    assert_project_scope(conn, actor, project_id)?;
+    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    scope.ensure_writable()?;
+
+    // 双 ID 同时出现时，旧计划必须属于同一项目根，避免前端把两个项目拼在一起。
+    if let Some(planning) = expected_planning {
+        let resolved = resolve_planning_scope(conn, planning)?;
+        if resolved.workspace_project_id != scope.workspace_project_id {
+            return Err(AppError::Conflict(
+                "旧计划 ID 与项目根不属于同一项目".to_string(),
+            ));
+        }
+    }
+
     let kind = validate_enum(&input.kind, VISUAL_KINDS, "可视化类型")?;
     let title = validate_text(&input.title, "标题", MAX_TITLE, true)?;
     let description = validate_text(&input.description, "描述", MAX_DESCRIPTION, false)?;
-    let format = validate_enum(&input.source_format, &["json", "mermaid", "image", "svg"], "内容格式")?;
+    let format = validate_enum(
+        &input.source_format,
+        &["json", "mermaid", "image", "svg"],
+        "内容格式",
+    )?;
     let content = if input.source_content.trim().is_empty() {
         "{}".to_string()
     } else {
@@ -883,8 +970,18 @@ pub fn create_document(
                 |r| r.get(0),
             )
             .optional()?;
-        if plan_project.as_deref() != Some(project_id) {
-            return Err(AppError::Forbidden("关联方案不存在或不属于该项目".to_string()));
+        let plan_project = plan_project
+            .ok_or_else(|| AppError::Forbidden("关联方案不存在或不属于该项目".to_string()))?;
+        if let Some(expected) = expected_planning {
+            if plan_project != expected {
+                return Err(AppError::Forbidden(
+                    "关联方案不存在或不属于该项目".to_string(),
+                ));
+            }
+        }
+        let plan_scope = resolve_planning_scope(conn, &plan_project)?;
+        if plan_scope.workspace_project_id != scope.workspace_project_id {
+            return Err(AppError::Forbidden("关联方案不属于该项目根".to_string()));
         }
     }
     if let Some(asset) = &input.preview_asset {
@@ -895,7 +992,10 @@ pub fn create_document(
     let authoring_mode = resolve_authoring_mode(actor, input.authoring_mode.as_deref())?;
     let doc = VisualDocument {
         id: new_id("vd"),
-        project_id: project_id.to_string(),
+        project_id: expected_planning
+            .unwrap_or(&scope.planning_project_id)
+            .to_string(),
+        workspace_project_id: scope.workspace_project_id.clone(),
         plan_id: input.plan_id.clone(),
         title,
         description,
@@ -915,12 +1015,13 @@ pub fn create_document(
         updated_at: now.clone(),
     };
     conn.execute(
-        &format!("INSERT INTO collab_visual_docs ({COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)"),
+        &format!("INSERT INTO collab_visual_docs ({COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)"),
         rusqlite::params![
-            doc.id, doc.project_id, doc.plan_id, doc.title, doc.description, doc.kind,
-            doc.authoring_mode, doc.schema_version, doc.source_format, doc.source_content,
-            doc.renderer, doc.preview_asset, doc.status, doc.version, doc.revision,
-            doc.created_by, doc.updated_by, doc.created_at, doc.updated_at
+            doc.id, doc.project_id, doc.workspace_project_id, doc.plan_id, doc.title,
+            doc.description, doc.kind, doc.authoring_mode, doc.schema_version,
+            doc.source_format, doc.source_content, doc.renderer, doc.preview_asset,
+            doc.status, doc.version, doc.revision, doc.created_by, doc.updated_by,
+            doc.created_at, doc.updated_at
         ],
     )?;
     if let Some(plan_id) = &doc.plan_id {
@@ -933,7 +1034,7 @@ pub fn create_document(
     write_version(conn, &doc, actor, &authoring_mode, None, "创建")?;
     write_audit(
         conn,
-        project_id,
+        &doc.project_id,
         "visual",
         &doc.id,
         "create",
@@ -943,6 +1044,45 @@ pub fn create_document(
         json!({"kind": doc.kind, "title": doc.title}),
     )?;
     Ok(doc)
+}
+
+pub(crate) fn document_scope(
+    conn: &Connection,
+    doc: &VisualDocument,
+) -> AppResult<Option<VisualScope>> {
+    if !doc.workspace_project_id.trim().is_empty() {
+        return Ok(Some(resolve_workspace_scope(
+            conn,
+            &doc.workspace_project_id,
+        )?));
+    }
+    // 旧库兜底：按计划容器现算项目根；无法映射时保留旧语义（不冒充其他项目）。
+    match resolve_planning_scope(conn, &doc.project_id) {
+        Ok(scope) => Ok(Some(scope)),
+        Err(AppError::Validation(_)) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn assert_document_access(
+    conn: &Connection,
+    actor: &Actor,
+    doc: &VisualDocument,
+    write: bool,
+) -> AppResult<()> {
+    match document_scope(conn, doc)? {
+        Some(scope) => {
+            assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+            if write {
+                scope.ensure_writable()?;
+            }
+            Ok(())
+        }
+        None => {
+            assert_project_scope(conn, actor, &doc.project_id)?;
+            Ok(())
+        }
+    }
 }
 
 pub fn update_document(
@@ -955,7 +1095,7 @@ pub fn update_document(
 ) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
     let current = load_document(conn, id)?;
-    assert_project_scope(conn, actor, &current.project_id)?;
+    assert_document_access(conn, actor, &current, true)?;
 
     let mut next = current.clone();
     if let Some(v) = &patch.title {
@@ -1001,7 +1141,11 @@ pub fn update_document(
         None => match actor.kind {
             ActorKind::Agent => "agent_authored".to_string(),
             // 人工修改 AI/Agent 内容 → 混合创作；其余保持原来源。
-            _ if matches!(current.authoring_mode.as_str(), "ai_generated" | "agent_authored") => {
+            _ if matches!(
+                current.authoring_mode.as_str(),
+                "ai_generated" | "agent_authored"
+            ) =>
+            {
                 "ai_assisted".to_string()
             }
             _ => current.authoring_mode.clone(),
@@ -1133,8 +1277,29 @@ pub fn load_document(conn: &Connection, id: &str) -> AppResult<VisualDocument> {
 pub fn get_document(conn: &Connection, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualRead)?;
     let doc = load_document(conn, id)?;
-    assert_project_scope(conn, actor, &doc.project_id)?;
+    assert_document_access(conn, actor, &doc, false)?;
     Ok(doc)
+}
+
+/// 新工作空间入口：按项目根读取单文档，跨根一律拒绝。
+pub fn get_document_in_workspace(
+    conn: &Connection,
+    actor: &Actor,
+    workspace_project_id: &str,
+    id: &str,
+) -> AppResult<VisualDocument> {
+    actor.require(Capability::VisualRead)?;
+    let scope = resolve_workspace_scope(conn, workspace_project_id)?;
+    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    let doc = load_document(conn, id)?;
+    let doc_scope = document_scope(conn, &doc)?;
+    match doc_scope {
+        Some(doc_scope) if doc_scope.workspace_project_id == scope.workspace_project_id => Ok(doc),
+        Some(_) => Err(AppError::Forbidden("可视化文档不属于该项目".to_string())),
+        None => Err(AppError::NotFound(
+            "可视化文档不存在或尚未映射到项目".to_string(),
+        )),
+    }
 }
 
 pub fn list_documents(
@@ -1185,7 +1350,66 @@ pub fn list_documents(
     Ok(Page::new(items, total, page, size))
 }
 
-// ── 版本 ─────────────────────────────────────────────────────────────────
+/// 新工作空间入口：按项目根聚合其下所有计划的文档。
+///
+/// 旧行 `workspace_project_id=''` 时按 `project_id` 现算归属，避免 v78 回填遗漏导致
+/// 工作空间列表“看得见项目、看不见文档”。
+pub fn list_documents_in_workspace(
+    conn: &Connection,
+    actor: &Actor,
+    workspace_project_id: &str,
+    kind: Option<&str>,
+    page: Option<i64>,
+    page_size: Option<i64>,
+) -> AppResult<Page<VisualDocument>> {
+    actor.require(Capability::VisualRead)?;
+    let scope = resolve_workspace_scope(conn, workspace_project_id)?;
+    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    let (page, size, offset) = page_args(page, page_size);
+    let scope_sql = "workspace_project_id=?1 OR (workspace_project_id='' AND project_id IN \
+                     (SELECT id FROM planning_projects WHERE workspace_project_id=?1))";
+    let total: i64 = match kind {
+        Some(k) => {
+            validate_enum(k, VISUAL_KINDS, "可视化类型")?;
+            conn.query_row(
+                &format!("SELECT COUNT(*) FROM collab_visual_docs WHERE ({scope_sql}) AND kind=?2"),
+                rusqlite::params![workspace_project_id, k],
+                |r| r.get(0),
+            )?
+        }
+        None => conn.query_row(
+            &format!("SELECT COUNT(*) FROM collab_visual_docs WHERE {scope_sql}"),
+            rusqlite::params![workspace_project_id],
+            |r| r.get(0),
+        )?,
+    };
+    let sql = match kind {
+        Some(_) => format!(
+            "SELECT {COLS} FROM collab_visual_docs WHERE ({scope_sql}) AND kind=?2 \
+             ORDER BY updated_at DESC LIMIT ?3 OFFSET ?4"
+        ),
+        None => format!(
+            "SELECT {COLS} FROM collab_visual_docs WHERE {scope_sql} \
+             ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3"
+        ),
+    };
+    let mut stmt = conn.prepare(&sql)?;
+    let items = match kind {
+        Some(k) => stmt
+            .query_map(
+                rusqlite::params![workspace_project_id, k, size, offset],
+                map_doc_row,
+            )?
+            .collect::<Result<Vec<_>, _>>()?,
+        None => stmt
+            .query_map(
+                rusqlite::params![workspace_project_id, size, offset],
+                map_doc_row,
+            )?
+            .collect::<Result<Vec<_>, _>>()?,
+    };
+    Ok(Page::new(items, total, page, size))
+}
 
 fn snapshot(doc: &VisualDocument, ai_job_id: Option<&str>) -> String {
     let mut value = json!({
@@ -1246,7 +1470,7 @@ pub fn list_versions(
 ) -> AppResult<Page<VisualVersion>> {
     actor.require(Capability::VisualRead)?;
     let doc = load_document(conn, document_id)?;
-    assert_project_scope(conn, actor, &doc.project_id)?;
+    assert_document_access(conn, actor, &doc, false)?;
     let (page, size, offset) = page_args(page, page_size);
     let total: i64 = conn.query_row(
         "SELECT COUNT(*) FROM collab_visual_versions WHERE document_id=?1",
@@ -1309,7 +1533,7 @@ pub fn restore_version(
 ) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
     let current = load_document(conn, document_id)?;
-    assert_project_scope(conn, actor, &current.project_id)?;
+    assert_document_access(conn, actor, &current, true)?;
     if current.revision != expected_revision {
         return Err(AppError::Conflict(format!(
             "版本冲突：当前 revision={}",
@@ -1430,7 +1654,7 @@ pub fn compare_versions(
 ) -> AppResult<VisualDiff> {
     actor.require(Capability::VisualRead)?;
     let doc = load_document(conn, document_id)?;
-    assert_project_scope(conn, actor, &doc.project_id)?;
+    assert_document_access(conn, actor, &doc, false)?;
     let left = get_version(conn, document_id, source_version)?;
     let right = get_version(conn, document_id, target_version)?;
     Ok(diff_snapshots(&doc.kind, &left.snapshot, &right.snapshot))
@@ -1460,8 +1684,14 @@ pub fn diff_snapshots(kind: &str, left: &str, right: &str) -> VisualDiff {
         }
         "prototype" => diff_prototype(&l, &r, &mut items),
         _ => {
-            let lc = l.get("sourceContent").and_then(|v| v.as_str()).unwrap_or("");
-            let rc = r.get("sourceContent").and_then(|v| v.as_str()).unwrap_or("");
+            let lc = l
+                .get("sourceContent")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let rc = r
+                .get("sourceContent")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             if lc != rc {
                 items.push(DiffItem {
                     path: "sourceContent".to_string(),
@@ -1518,8 +1748,16 @@ fn content_obj(snapshot: &Value) -> Value {
 fn diff_graph(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
     let lg = content_obj(left);
     let rg = content_obj(right);
-    let ln = lg.get("nodes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    let rn = rg.get("nodes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let ln = lg
+        .get("nodes")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let rn = rg
+        .get("nodes")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
     let mut lmap = BTreeMap::new();
     for n in &ln {
         if let Some(id) = n.get("id").and_then(|v| v.as_str()) {
@@ -1537,7 +1775,10 @@ fn diff_graph(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
             None => items.push(DiffItem {
                 path: format!("node:{id}"),
                 change: "removed".to_string(),
-                before: node.get("label").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                before: node
+                    .get("label")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 after: None,
             }),
             Some(other) => {
@@ -1560,12 +1801,23 @@ fn diff_graph(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
                 path: format!("node:{id}"),
                 change: "added".to_string(),
                 before: None,
-                after: node.get("label").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                after: node
+                    .get("label")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
             });
         }
     }
-    let le = lg.get("edges").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    let re = rg.get("edges").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let le = lg
+        .get("edges")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let re = rg
+        .get("edges")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
     let mut l_edges: BTreeSet<String> = BTreeSet::new();
     for e in &le {
         l_edges.insert(format!(
@@ -1603,8 +1855,16 @@ fn diff_graph(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
 fn diff_prototype(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
     let lp = content_obj(left);
     let rp = content_obj(right);
-    let lpages = lp.get("pages").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    let rpages = rp.get("pages").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let lpages = lp
+        .get("pages")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let rpages = rp
+        .get("pages")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
     let lmap: BTreeMap<String, Value> = lp_pages(&lpages).into_iter().collect();
     let rmap: BTreeMap<String, Value> = lp_pages(&rpages).into_iter().collect();
     for id in lmap.keys() {
@@ -1629,10 +1889,22 @@ fn diff_prototype(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
     }
     let keys: Vec<String> = lmap.keys().cloned().collect();
     for page_id in keys {
-        let Some(lpage) = lmap.get(&page_id).cloned() else { continue };
-        let Some(rpage) = rmap.get(&page_id).cloned() else { continue };
-        let lc = lpage.get("components").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-        let rc = rpage.get("components").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let Some(lpage) = lmap.get(&page_id).cloned() else {
+            continue;
+        };
+        let Some(rpage) = rmap.get(&page_id).cloned() else {
+            continue;
+        };
+        let lc = lpage
+            .get("components")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let rc = rpage
+            .get("components")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let mut lcomps = BTreeMap::new();
         for c in &lc {
             if let Some(id) = c.get("id").and_then(|v| v.as_str()) {
@@ -1650,7 +1922,10 @@ fn diff_prototype(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
                 None => items.push(DiffItem {
                     path: format!("page:{page_id}/component:{cid}"),
                     change: "removed".to_string(),
-                    before: comp.get("type").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    before: comp
+                        .get("type")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
                     after: None,
                 }),
                 Some(other) => {
@@ -1673,7 +1948,10 @@ fn diff_prototype(left: &Value, right: &Value, items: &mut Vec<DiffItem>) {
                     path: format!("page:{page_id}/component:{cid}"),
                     change: "added".to_string(),
                     before: None,
-                    after: comp.get("type").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    after: comp
+                        .get("type")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
                 });
             }
         }
@@ -1796,9 +2074,15 @@ pub fn render_svg(doc: &VisualDocument) -> AppResult<String> {
     let max_layer = per_layer.keys().copied().max().unwrap_or(0);
     let max_rows = per_layer.values().map(|v| v.len()).max().unwrap_or(1);
     let (width, height) = if direction == "LR" {
-        ((max_layer + 1) as f64 * gap_x + 40.0, max_rows as f64 * gap_y + 40.0)
+        (
+            (max_layer + 1) as f64 * gap_x + 40.0,
+            max_rows as f64 * gap_y + 40.0,
+        )
     } else {
-        (max_rows as f64 * 200.0 + 40.0, (max_layer + 1) as f64 * gap_y + 40.0)
+        (
+            max_rows as f64 * 200.0 + 40.0,
+            (max_layer + 1) as f64 * gap_y + 40.0,
+        )
     };
 
     let mut positions: BTreeMap<String, (f64, f64)> = BTreeMap::new();
@@ -1823,10 +2107,26 @@ pub fn render_svg(doc: &VisualDocument) -> AppResult<String> {
         let to = e.get("to").and_then(|v| v.as_str()).unwrap_or("");
         let (fx, fy) = positions.get(from).copied().unwrap_or((0.0, 0.0));
         let (tx, ty) = positions.get(to).copied().unwrap_or((0.0, 0.0));
-        let x1 = if direction == "LR" { fx + node_w } else { fx + node_w / 2.0 };
-        let y1 = if direction == "LR" { fy + node_h / 2.0 } else { fy + node_h };
-        let x2 = if direction == "LR" { tx } else { tx + node_w / 2.0 };
-        let y2 = if direction == "LR" { ty + node_h / 2.0 } else { ty };
+        let x1 = if direction == "LR" {
+            fx + node_w
+        } else {
+            fx + node_w / 2.0
+        };
+        let y1 = if direction == "LR" {
+            fy + node_h / 2.0
+        } else {
+            fy + node_h
+        };
+        let x2 = if direction == "LR" {
+            tx
+        } else {
+            tx + node_w / 2.0
+        };
+        let y2 = if direction == "LR" {
+            ty + node_h / 2.0
+        } else {
+            ty
+        };
         svg.push_str(&format!(
             "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" stroke=\"#8c959f\" marker-end=\"url(#arrow)\"/>\n"
         ));
@@ -1866,7 +2166,7 @@ fn escape_xml(text: &str) -> String {
 pub fn delete_document(conn: &Connection, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
     actor.require(Capability::VisualWrite)?;
     let doc = load_document(conn, id)?;
-    assert_project_scope(conn, actor, &doc.project_id)?;
+    assert_document_access(conn, actor, &doc, true)?;
     if doc.status == "archived" {
         return Ok(doc);
     }

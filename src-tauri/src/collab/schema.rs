@@ -238,3 +238,47 @@ WHERE link.target_kind = 'task'
 GROUP BY owner.id, link.target_id;
 "#,
 );
+
+/// v122：可视化跨工作空间 P0。
+///
+/// 1) `collab_visual_assets` 补齐项目根并回填（v78 只覆盖了 docs/jobs 等表）；
+/// 2) 新增 `collab_visual_links`：文档与需求/方案/任务/功能/工作项的显式关联，
+///    目标归属由服务层校验，表只保证同项目内唯一。
+pub const MIGRATION_122: (i64, &str) = (
+    122,
+    r#"
+ALTER TABLE collab_visual_assets ADD COLUMN workspace_project_id TEXT NOT NULL DEFAULT '';
+
+UPDATE collab_visual_assets
+SET workspace_project_id = COALESCE((
+  SELECT plan.workspace_project_id FROM planning_projects plan
+  WHERE plan.id = collab_visual_assets.project_id
+), '')
+WHERE workspace_project_id = '';
+
+CREATE INDEX idx_collab_visual_assets_workspace
+  ON collab_visual_assets(workspace_project_id, status, created_at);
+
+CREATE TABLE collab_visual_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  workspace_project_id TEXT NOT NULL
+    REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES collab_visual_docs(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL CHECK (
+    target_kind IN ('issue','collab_plan','task','planning_feature','workspace_item')
+  ),
+  target_id TEXT NOT NULL,
+  relation TEXT NOT NULL DEFAULT 'related' CHECK (
+    relation IN ('related','evidence_for','illustrates','implements')
+  ),
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE (document_id, target_kind, target_id, relation)
+);
+
+CREATE INDEX idx_collab_visual_links_target
+  ON collab_visual_links(target_kind, target_id);
+CREATE INDEX idx_collab_visual_links_workspace
+  ON collab_visual_links(workspace_project_id, document_id);
+"#,
+);

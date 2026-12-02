@@ -10,7 +10,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{AppError, AppResult};
 
-use super::actor::{assert_project_scope, write_audit, Actor, Capability};
+use super::actor::{
+    assert_project_scope, assert_workspace_scope, resolve_planning_scope, resolve_workspace_scope,
+    write_audit, Actor, Capability,
+};
 use super::model::{
     AssetContent, VisualAsset, VisualAssetInput, MAX_VISUAL_ASSET_BYTES,
     MAX_VISUAL_ASSET_READ_BYTES, VISUAL_ASSET_EXTS,
@@ -20,8 +23,8 @@ use super::util::{
     validate_text,
 };
 
-const COLS: &str = "id, project_id, document_id, title, path, sha256, size_bytes, mime, ext, \
-status, meta_json, created_by, source, created_at";
+const COLS: &str = "id, project_id, workspace_project_id, document_id, title, path, sha256, \
+size_bytes, mime, ext, status, meta_json, created_by, source, created_at";
 
 fn mime_for(ext: &str) -> &'static str {
     match ext {
@@ -37,18 +40,19 @@ fn map_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VisualAsset> {
     Ok(VisualAsset {
         id: r.get(0)?,
         project_id: r.get(1)?,
-        document_id: r.get(2)?,
-        title: r.get(3)?,
-        path: r.get(4)?,
-        sha256: r.get(5)?,
-        size_bytes: r.get(6)?,
-        mime: r.get(7)?,
-        ext: r.get(8)?,
-        status: r.get(9)?,
-        meta_json: r.get(10)?,
-        created_by: r.get(11)?,
-        source: r.get(12)?,
-        created_at: r.get(13)?,
+        workspace_project_id: r.get(2)?,
+        document_id: r.get(3)?,
+        title: r.get(4)?,
+        path: r.get(5)?,
+        sha256: r.get(6)?,
+        size_bytes: r.get(7)?,
+        mime: r.get(8)?,
+        ext: r.get(9)?,
+        status: r.get(10)?,
+        meta_json: r.get(11)?,
+        created_by: r.get(12)?,
+        source: r.get(13)?,
+        created_at: r.get(14)?,
     })
 }
 
@@ -60,6 +64,25 @@ fn load_asset(conn: &Connection, id: &str) -> AppResult<VisualAsset> {
     )
     .optional()?
     .ok_or_else(|| AppError::NotFound("可视化资产不存在".to_string()))
+}
+
+/// 资产归属：优先项目根；旧行的根为空时退回计划容器校验。
+fn assert_asset_access(
+    conn: &Connection,
+    actor: &Actor,
+    asset: &VisualAsset,
+    write: bool,
+) -> AppResult<()> {
+    if !asset.workspace_project_id.trim().is_empty() {
+        let scope = resolve_workspace_scope(conn, &asset.workspace_project_id)?;
+        assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+        if write {
+            scope.ensure_writable()?;
+        }
+        Ok(())
+    } else {
+        assert_project_scope(conn, actor, &asset.project_id)
+    }
 }
 
 fn find_by_hash(conn: &Connection, project_id: &str, sha: &str) -> AppResult<Option<VisualAsset>> {
@@ -83,22 +106,37 @@ fn assert_document_scope(
     conn: &Connection,
     document_id: Option<&str>,
     project_id: &str,
+    workspace_id: &str,
 ) -> AppResult<()> {
     let Some(document_id) = document_id else {
         return Ok(());
     };
-    let owner: Option<String> = conn
+    let owner: Option<(String, String)> = conn
         .query_row(
-            "SELECT project_id FROM collab_visual_docs WHERE id=?1",
+            "SELECT project_id, COALESCE(workspace_project_id,'') \
+             FROM collab_visual_docs WHERE id=?1",
             rusqlite::params![document_id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    match owner.as_deref() {
-        Some(owner) if owner == project_id => Ok(()),
-        Some(_) => Err(AppError::Forbidden("可视化文档不属于该项目".to_string())),
-        None => Err(AppError::NotFound("可视化文档不存在".to_string())),
+    let (owner_plan, owner_workspace) =
+        owner.ok_or_else(|| AppError::NotFound("可视化文档不存在".to_string()))?;
+    if owner_plan == project_id {
+        return Ok(());
     }
+    if !workspace_id.is_empty() {
+        if owner_workspace == workspace_id {
+            return Ok(());
+        }
+        if owner_workspace.is_empty() {
+            if let Ok(scope) = resolve_planning_scope(conn, &owner_plan) {
+                if scope.workspace_project_id == workspace_id {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Err(AppError::Forbidden("可视化文档不属于该项目".to_string()))
 }
 
 fn validate_source_file(path: &Path) -> AppResult<(u64, String)> {
@@ -154,8 +192,16 @@ pub fn import_asset(
     input: &VisualAssetInput,
 ) -> AppResult<VisualAsset> {
     actor.require(Capability::VisualWrite)?;
+    let scope = resolve_planning_scope(conn, project_id)?;
+    scope.ensure_writable()?;
     assert_project_scope(conn, actor, project_id)?;
-    assert_document_scope(conn, input.document_id.as_deref(), project_id)?;
+    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    assert_document_scope(
+        conn,
+        input.document_id.as_deref(),
+        project_id,
+        &scope.workspace_project_id,
+    )?;
 
     let source = input.path.trim();
     if source.is_empty() {
@@ -188,7 +234,8 @@ pub fn import_asset(
             )?;
             return load_asset(conn, &existing.id);
         }
-        if existing.status == "archived" || (existing.document_id.is_none() && input.document_id.is_some())
+        if existing.status == "archived"
+            || (existing.document_id.is_none() && input.document_id.is_some())
         {
             conn.execute(
                 "UPDATE collab_visual_assets SET status='active', document_id=COALESCE(document_id, ?2)
@@ -215,6 +262,7 @@ pub fn import_asset(
     let row = VisualAsset {
         id: new_id("va"),
         project_id: project_id.to_string(),
+        workspace_project_id: scope.workspace_project_id.clone(),
         document_id: input.document_id.clone(),
         title,
         path: dest.to_string_lossy().to_string(),
@@ -229,11 +277,11 @@ pub fn import_asset(
         created_at: now_iso(),
     };
     conn.execute(
-        &format!("INSERT INTO collab_visual_assets ({COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)"),
+        &format!("INSERT INTO collab_visual_assets ({COLS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)"),
         rusqlite::params![
-            row.id, row.project_id, row.document_id, row.title, row.path, row.sha256,
-            row.size_bytes, row.mime, row.ext, row.status, row.meta_json, row.created_by,
-            row.source, row.created_at
+            row.id, row.project_id, row.workspace_project_id, row.document_id, row.title,
+            row.path, row.sha256, row.size_bytes, row.mime, row.ext, row.status,
+            row.meta_json, row.created_by, row.source, row.created_at
         ],
     )?;
     write_audit(
@@ -258,7 +306,9 @@ pub fn list_assets(
 ) -> AppResult<Vec<VisualAsset>> {
     actor.require(Capability::VisualRead)?;
     assert_project_scope(conn, actor, project_id)?;
-    assert_document_scope(conn, document_id, project_id)?;
+    let scope = resolve_planning_scope(conn, project_id)?;
+    assert_workspace_scope(conn, actor, &scope.workspace_project_id)?;
+    assert_document_scope(conn, document_id, project_id, &scope.workspace_project_id)?;
     let mut out = Vec::new();
     if let Some(document_id) = document_id {
         let mut stmt = conn.prepare(&format!(
@@ -286,17 +336,13 @@ pub fn list_assets(
 pub fn read_asset(conn: &Connection, actor: &Actor, asset_id: &str) -> AppResult<AssetContent> {
     actor.require(Capability::VisualRead)?;
     let asset = load_asset(conn, asset_id)?;
-    assert_project_scope(conn, actor, &asset.project_id)?;
+    assert_asset_access(conn, actor, &asset, false)?;
     if asset.status == "missing" || asset.path.trim().is_empty() {
         return Err(AppError::NotFound(
             "图片文件未随备份恢复或已丢失，请重新导入该图片".to_string(),
         ));
     }
-    let path = assert_file_in_root(
-        Path::new(&asset.path),
-        &collab_assets_root(),
-        "可视化资产",
-    )?;
+    let path = assert_file_in_root(Path::new(&asset.path), &collab_assets_root(), "可视化资产")?;
     let meta = std::fs::metadata(&path)?;
     if meta.len() > MAX_VISUAL_ASSET_READ_BYTES {
         return Err(AppError::Validation(
@@ -315,7 +361,7 @@ pub fn read_asset(conn: &Connection, actor: &Actor, asset_id: &str) -> AppResult
 pub fn archive_asset(conn: &Connection, actor: &Actor, asset_id: &str) -> AppResult<VisualAsset> {
     actor.require(Capability::VisualWrite)?;
     let asset = load_asset(conn, asset_id)?;
-    assert_project_scope(conn, actor, &asset.project_id)?;
+    assert_asset_access(conn, actor, &asset, true)?;
     if asset.status == "archived" {
         return Ok(asset);
     }

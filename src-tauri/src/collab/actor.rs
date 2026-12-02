@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::error::{AppError, AppResult};
 use crate::mcp::auth::McpScope;
 
+use super::model::VisualScope;
 use super::util::{new_id, now_iso};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +176,154 @@ pub fn project_exists(conn: &Connection, project_id: &str) -> AppResult<bool> {
         )
         .optional()?;
     Ok(exists.is_some())
+}
+
+/// 解析项目根（新工作空间入口的唯一入口）。
+///
+/// 规则：
+/// - 根必须存在于 `workspace_projects`；
+/// - 必须已选择活跃计划 `active_plan_id`，且该计划确实属于本根；
+/// - 归档状态随解析结果返回，写操作由 `VisualScope::ensure_writable` 拒绝。
+pub fn resolve_workspace_scope(
+    conn: &Connection,
+    workspace_project_id: &str,
+) -> AppResult<VisualScope> {
+    let row: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT status, active_plan_id FROM workspace_projects WHERE id=?1",
+            rusqlite::params![workspace_project_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let (status, active_plan) = row.ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
+    let active_plan = active_plan
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| {
+            AppError::Validation("项目尚未选择活跃计划，无法定位可视化数据".to_string())
+        })?;
+    let owner: Option<String> = conn
+        .query_row(
+            "SELECT workspace_project_id FROM planning_projects WHERE id=?1",
+            rusqlite::params![active_plan],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match owner.as_deref() {
+        Some(owner) if owner == workspace_project_id => {}
+        Some(_) => {
+            return Err(AppError::Conflict(
+                "项目活跃计划不属于该项目根，请先修复项目结构".to_string(),
+            ))
+        }
+        None => {
+            return Err(AppError::Conflict(
+                "项目活跃计划不存在，请先修复项目结构".to_string(),
+            ))
+        }
+    }
+    Ok(VisualScope {
+        workspace_project_id: workspace_project_id.to_string(),
+        planning_project_id: active_plan,
+        archived: status == "archived",
+    })
+}
+
+/// 解析旧计划 ID（`planning_projects.id`）对应的项目根。
+///
+/// 兼容旧 IPC/MCP 调用：`project_id` 仍是计划容器，但返回的 scope 同时带项目根。
+pub fn resolve_planning_scope(
+    conn: &Connection,
+    planning_project_id: &str,
+) -> AppResult<VisualScope> {
+    let owner: Option<String> = conn
+        .query_row(
+            "SELECT workspace_project_id FROM planning_projects WHERE id=?1",
+            rusqlite::params![planning_project_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let owner = owner.ok_or_else(|| AppError::NotFound("项目不存在".to_string()))?;
+    if owner.trim().is_empty() {
+        return Err(AppError::Validation(
+            "该计划尚未映射到项目根，请先完成项目结构迁移".to_string(),
+        ));
+    }
+    let status: Option<String> = conn
+        .query_row(
+            "SELECT status FROM workspace_projects WHERE id=?1",
+            rusqlite::params![owner],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let status =
+        status.ok_or_else(|| AppError::NotFound("项目根不存在，请先修复项目结构".to_string()))?;
+
+    // 若根已选择活跃计划，它也必须属于同一根，避免两个聚合互相指向。
+    let active: Option<String> = conn
+        .query_row(
+            "SELECT active_plan_id FROM workspace_projects WHERE id=?1",
+            rusqlite::params![owner],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten()
+        .filter(|v| !v.trim().is_empty());
+    if let Some(active) = active {
+        let active_owner: Option<String> = conn
+            .query_row(
+                "SELECT workspace_project_id FROM planning_projects WHERE id=?1",
+                rusqlite::params![active],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if active_owner.as_deref() != Some(owner.as_str()) {
+            return Err(AppError::Conflict(
+                "项目活跃计划与当前计划不属于同一项目根".to_string(),
+            ));
+        }
+    }
+
+    Ok(VisualScope {
+        workspace_project_id: owner,
+        planning_project_id: planning_project_id.to_string(),
+        archived: status == "archived",
+    })
+}
+
+/// 项目根授权：UI 直接通过；Agent 必须在 `mcp_agent_grants.project_id`（项目根）命中。
+pub fn assert_workspace_scope(
+    conn: &Connection,
+    actor: &Actor,
+    workspace_project_id: &str,
+) -> AppResult<()> {
+    let exists: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM workspace_projects WHERE id=?1",
+            rusqlite::params![workspace_project_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if exists.is_none() {
+        return Err(AppError::NotFound("项目不存在".to_string()));
+    }
+    if actor.kind != ActorKind::Agent {
+        return Ok(());
+    }
+    let row = actor
+        .agent_row_id
+        .as_deref()
+        .ok_or_else(|| AppError::Forbidden("Agent 身份缺少行 ID".to_string()))?;
+    let granted: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM mcp_agent_grants WHERE agent_row_id=?1 AND project_id=?2 LIMIT 1",
+            rusqlite::params![row, workspace_project_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if granted.is_none() {
+        return Err(AppError::Forbidden("无权访问该项目".to_string()));
+    }
+    Ok(())
 }
 
 /// 写审计行（必须在业务事务内调用；失败则整组回滚）。

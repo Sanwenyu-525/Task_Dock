@@ -21,6 +21,7 @@ pub mod schema;
 pub mod service;
 pub mod util;
 pub mod visual;
+pub mod visual_links;
 
 #[cfg(test)]
 mod tests;

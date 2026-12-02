@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::error::AppResult;
 
-use super::actor::{self, Actor};
+use super::actor::{self, Actor, Capability};
 use super::ai;
 use super::assets;
 use super::context;
@@ -18,6 +18,7 @@ use super::model::*;
 use super::plan;
 use super::prototype;
 use super::visual;
+use super::visual_links;
 
 pub struct Core<'a> {
     pub conn: &'a Connection,
@@ -87,7 +88,12 @@ impl<'a> Core<'a> {
         issue::list_issues(self.conn, actor, project_id, filter)
     }
 
-    pub fn archive_issue(&self, actor: &Actor, id: &str, expected_revision: i64) -> AppResult<Issue> {
+    pub fn archive_issue(
+        &self,
+        actor: &Actor,
+        id: &str,
+        expected_revision: i64,
+    ) -> AppResult<Issue> {
         issue::archive_issue(self.conn, actor, id, expected_revision)
     }
 
@@ -241,7 +247,12 @@ impl<'a> Core<'a> {
         plan::review_plan(self.conn, actor, id, expected_revision, decision, note)
     }
 
-    pub fn link_visual(&self, actor: &Actor, plan_id: &str, document_id: &str) -> AppResult<PlanDetail> {
+    pub fn link_visual(
+        &self,
+        actor: &Actor,
+        plan_id: &str,
+        document_id: &str,
+    ) -> AppResult<PlanDetail> {
         plan::link_visual(self.conn, actor, plan_id, document_id)
     }
 
@@ -293,6 +304,87 @@ impl<'a> Core<'a> {
         visual::list_documents(self.conn, actor, project_id, kind, page, page_size)
     }
 
+    // ── 可视化（项目根入口，P0） ──
+    pub fn resolve_visual_scope(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+    ) -> AppResult<VisualScope> {
+        actor.require(Capability::VisualRead)?;
+        let scope = actor::resolve_workspace_scope(self.conn, workspace_project_id)?;
+        actor::assert_workspace_scope(self.conn, actor, &scope.workspace_project_id)?;
+        Ok(scope)
+    }
+
+    pub fn create_visual_in_workspace(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        planning_project_id: Option<&str>,
+        input: &VisualInput,
+    ) -> AppResult<VisualDocument> {
+        visual::create_document_in_workspace(
+            self.conn,
+            actor,
+            workspace_project_id,
+            planning_project_id,
+            input,
+        )
+    }
+
+    pub fn get_visual_in_workspace(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        id: &str,
+    ) -> AppResult<VisualDocument> {
+        visual::get_document_in_workspace(self.conn, actor, workspace_project_id, id)
+    }
+
+    pub fn list_visuals_in_workspace(
+        &self,
+        actor: &Actor,
+        workspace_project_id: &str,
+        kind: Option<&str>,
+        page: Option<i64>,
+        page_size: Option<i64>,
+    ) -> AppResult<Page<VisualDocument>> {
+        visual::list_documents_in_workspace(
+            self.conn,
+            actor,
+            workspace_project_id,
+            kind,
+            page,
+            page_size,
+        )
+    }
+
+    pub fn visual_links(&self, actor: &Actor, document_id: &str) -> AppResult<Vec<VisualLink>> {
+        visual_links::list_links(self.conn, actor, document_id)
+    }
+
+    pub fn add_visual_link(
+        &self,
+        actor: &Actor,
+        document_id: &str,
+        target_kind: &str,
+        target_id: &str,
+        relation: Option<&str>,
+    ) -> AppResult<VisualLink> {
+        visual_links::add_link(
+            self.conn,
+            actor,
+            document_id,
+            target_kind,
+            target_id,
+            relation,
+        )
+    }
+
+    pub fn remove_visual_link(&self, actor: &Actor, link_id: &str) -> AppResult<VisualLink> {
+        visual_links::remove_link(self.conn, actor, link_id)
+    }
+
     pub fn delete_visual(&self, actor: &Actor, id: &str) -> AppResult<VisualDocument> {
         visual::delete_document(self.conn, actor, id)
     }
@@ -307,7 +399,12 @@ impl<'a> Core<'a> {
         visual::list_versions(self.conn, actor, id, page, page_size)
     }
 
-    pub fn visual_version(&self, actor: &Actor, id: &str, version: i64) -> AppResult<VisualVersion> {
+    pub fn visual_version(
+        &self,
+        actor: &Actor,
+        id: &str,
+        version: i64,
+    ) -> AppResult<VisualVersion> {
         visual::get_document(self.conn, actor, id)?;
         visual::get_version(self.conn, id, version)
     }
@@ -332,12 +429,7 @@ impl<'a> Core<'a> {
         visual::compare_versions(self.conn, actor, id, from, to)
     }
 
-    pub fn export_visual(
-        &self,
-        actor: &Actor,
-        id: &str,
-        format: &str,
-    ) -> AppResult<ExportResult> {
+    pub fn export_visual(&self, actor: &Actor, id: &str, format: &str) -> AppResult<ExportResult> {
         visual::export_document(self.conn, actor, id, format)
     }
 
@@ -420,7 +512,9 @@ impl<'a> Core<'a> {
         kind: &str,
         prompt: &str,
     ) -> AppResult<AiJob> {
-        ai::generate_visual(self.conn, actor, project_id, plan_id, issue_id, kind, prompt)
+        ai::generate_visual(
+            self.conn, actor, project_id, plan_id, issue_id, kind, prompt,
+        )
     }
 
     pub fn propose_visual_modification(
@@ -431,7 +525,14 @@ impl<'a> Core<'a> {
         instruction: &str,
         selection: &[String],
     ) -> AppResult<AiProposal> {
-        ai::propose_modification(self.conn, actor, document_id, page_id, instruction, selection)
+        ai::propose_modification(
+            self.conn,
+            actor,
+            document_id,
+            page_id,
+            instruction,
+            selection,
+        )
     }
 
     pub fn create_image_job(

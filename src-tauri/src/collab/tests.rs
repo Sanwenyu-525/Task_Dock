@@ -133,7 +133,9 @@ fn stale_revision_is_rejected() {
     let db = setup();
     let actor = Actor::ui();
     let created = db
-        .with_transaction(|conn| Core::new(conn).create_issue(&actor, PROJECT, &feature_input("并发")))
+        .with_transaction(|conn| {
+            Core::new(conn).create_issue(&actor, PROJECT, &feature_input("并发"))
+        })
         .expect("创建");
 
     let err = db
@@ -198,7 +200,9 @@ fn plan_requires_review_and_can_create_tasks() {
     let db = setup();
     let ui = Actor::ui();
     let issue = db
-        .with_transaction(|conn| Core::new(conn).create_issue(&ui, PROJECT, &feature_input("规划审批")))
+        .with_transaction(|conn| {
+            Core::new(conn).create_issue(&ui, PROJECT, &feature_input("规划审批"))
+        })
         .expect("issue");
 
     let plan = db
@@ -264,7 +268,9 @@ fn plan_requires_review_and_can_create_tasks() {
     let linked = crate::commands::project_workspace::workspace_task_link_list_impl(&db, PROJECT)
         .expect("project tasks");
     assert_eq!(linked.len(), tasks.created.len());
-    assert!(linked.iter().all(|item| tasks.created.contains(&item.task_id)));
+    assert!(linked
+        .iter()
+        .all(|item| tasks.created.contains(&item.task_id)));
 
     let progress = db
         .with_conn(|conn| Core::new(conn).plan_progress(&ui, &plan.id))
@@ -540,8 +546,7 @@ fn ai_generation_records_real_provider_and_no_fake_image() {
         .with_conn(|conn| Core::new(conn).get_visual(&ui, job.document_id.as_deref().unwrap()))
         .expect("文档");
     assert_eq!(doc.kind, "prototype");
-    let content: serde_json::Value =
-        serde_json::from_str(&doc.source_content).expect("原型 JSON");
+    let content: serde_json::Value = serde_json::from_str(&doc.source_content).expect("原型 JSON");
     let pages = content
         .get("pages")
         .and_then(|v| v.as_array())
@@ -556,7 +561,10 @@ fn ai_generation_records_real_provider_and_no_fake_image() {
         {
             let x = comp.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
             let w = comp.get("w").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            assert!(x + w <= 320.0, "默认原型必须能在 320px 预览宽度内放下：{comp}");
+            assert!(
+                x + w <= 320.0,
+                "默认原型必须能在 320px 预览宽度内放下：{comp}"
+            );
         }
     }
     assert!(
@@ -819,8 +827,7 @@ fn prototype_page_ops_are_atomic() {
         })
         .expect("删除页面");
     assert_eq!(renamed.version, 3);
-    let remaining: serde_json::Value =
-        serde_json::from_str(&renamed.source_content).expect("JSON");
+    let remaining: serde_json::Value = serde_json::from_str(&renamed.source_content).expect("JSON");
     assert_eq!(remaining["pages"].as_array().expect("pages").len(), 1);
 }
 
@@ -903,11 +910,17 @@ fn prototype_patch_updates_and_removes_object_fields() {
     let comp = &parsed["pages"][0]["components"][0];
     assert_eq!(comp["props"]["label"], "继续");
     assert_eq!(comp["props"]["disabled"], true);
-    assert!(comp["props"].get("variant").is_none(), "props 字段必须可删除");
+    assert!(
+        comp["props"].get("variant").is_none(),
+        "props 字段必须可删除"
+    );
     assert!(comp["style"].get("bg").is_none(), "style 字段必须可删除");
     assert_eq!(comp["style"]["radius"], "4px");
     assert_eq!(comp["style"]["fontSize"], "13px", "未提及的字段保持原值");
-    assert!(comp["events"].get("onChange").is_none(), "events 字段必须可删除");
+    assert!(
+        comp["events"].get("onChange").is_none(),
+        "events 字段必须可删除"
+    );
     assert_eq!(comp["events"]["onClick"]["target"], "page-1");
     assert_eq!(comp["x"], 24.0);
 
@@ -1179,7 +1192,14 @@ fn mcp_patch_tool_matches_backend_capabilities() {
         .expect("op enum");
     let ops: Vec<&str> = ops.iter().filter_map(|v| v.as_str()).collect();
     for expected in [
-        "add", "update", "remove", "move", "style", "events", "page_add", "page_remove",
+        "add",
+        "update",
+        "remove",
+        "move",
+        "style",
+        "events",
+        "page_add",
+        "page_remove",
         "page_rename",
     ] {
         assert!(ops.contains(&expected), "MCP schema 缺少操作：{expected}");
@@ -1380,7 +1400,10 @@ fn authoring_mode_tracks_ai_and_manual_edits() {
         .iter()
         .filter_map(|n| n.get("label").and_then(|v| v.as_str()))
         .collect();
-    assert!(labels.contains(&"审阅方案"), "用户指令必须进入生成结果：{labels:?}");
+    assert!(
+        labels.contains(&"审阅方案"),
+        "用户指令必须进入生成结果：{labels:?}"
+    );
 
     let versions = db
         .with_conn(|conn| Core::new(conn).visual_versions(&ui, &doc_id, Some(1), Some(10)))
@@ -1411,13 +1434,7 @@ fn authoring_mode_tracks_ai_and_manual_edits() {
     // AI 修改提案：只返回候选，不生成版本；确认后应用才生成新版本。
     let proposal = db
         .with_transaction(|conn| {
-            Core::new(conn).propose_visual_modification(
-                &ui,
-                &doc_id,
-                None,
-                "复核 -> 归档",
-                &[],
-            )
+            Core::new(conn).propose_visual_modification(&ui, &doc_id, None, "复核 -> 归档", &[])
         })
         .expect("AI 提案");
     let after_proposal = db
@@ -1536,7 +1553,10 @@ fn mcp_tools_are_stable_and_share_core() {
     assert!(names.contains(&"taskdock_collab_create_bug"));
     assert!(names.contains(&"taskdock_collab_create_visualization"));
     assert!(names.contains(&"taskdock_collab_generate_visualization"));
-    assert!(!names.contains(&"taskdock_collab_approve_plan"), "Agent 不得直接审批");
+    assert!(
+        !names.contains(&"taskdock_collab_approve_plan"),
+        "Agent 不得直接审批"
+    );
 
     let created = db
         .with_transaction(|conn| {
@@ -1554,18 +1574,25 @@ fn mcp_tools_are_stable_and_share_core() {
                 Some(conn),
             )
             .expect("工具必须由 collab 接管")
-                .map_err(|e| match e {
-                    crate::mcp::tools::ToolError::Authz(msg) => AppError::Forbidden(msg),
-                    crate::mcp::tools::ToolError::Failed(err) => err,
-                })
+            .map_err(|e| match e {
+                crate::mcp::tools::ToolError::Authz(msg) => AppError::Forbidden(msg),
+                crate::mcp::tools::ToolError::Failed(err) => err,
+            })
         })
         .expect("写工具成功");
-    let issue_id = created.value["issue"]["id"].as_str().expect("issue id").to_string();
+    let issue_id = created.value["issue"]["id"]
+        .as_str()
+        .expect("issue id")
+        .to_string();
 
     let mut labels = std::collections::BTreeSet::new();
     for def in &defs {
         assert!(labels.insert(def.name), "MCP 工具名重复：{}", def.name);
-        assert!(!def.description.is_empty(), "工具描述不能为空：{}", def.name);
+        assert!(
+            !def.description.is_empty(),
+            "工具描述不能为空：{}",
+            def.name
+        );
     }
 
     // 读工具走 ctx.db.with_conn（不在外部事务内），验证同一 Core 读取。
@@ -1604,14 +1631,304 @@ fn mcp_tools_are_stable_and_share_core() {
                 Some(conn),
             )
             .expect("工具必须由 collab 接管")
-                .map_err(|e| match e {
-                    crate::mcp::tools::ToolError::Authz(msg) => AppError::Forbidden(msg),
-                    crate::mcp::tools::ToolError::Failed(err) => err,
-                })
+            .map_err(|e| match e {
+                crate::mcp::tools::ToolError::Authz(msg) => AppError::Forbidden(msg),
+                crate::mcp::tools::ToolError::Failed(err) => err,
+            })
         })
         .expect("Agent 创建可视化");
     assert_eq!(created_visual.value["authoringMode"], "agent_authored");
     assert_eq!(created_visual.value["version"], 1);
+}
+
+#[test]
+fn visual_workspace_scope_resolves_active_plan_and_blocks_archived_writes() {
+    let db = setup_visual_workspace();
+    let ui = Actor::ui();
+    let scope = db
+        .with_conn(|conn| Core::new(conn).resolve_visual_scope(&ui, WS))
+        .expect("解析项目根");
+    assert_eq!(scope.workspace_project_id, WS);
+    assert_eq!(scope.planning_project_id, WS_PLAN);
+    assert!(!scope.archived);
+
+    let input = graphic_input("作用域");
+    let readable = db
+        .with_transaction(|conn| Core::new(conn).create_visual_in_workspace(&ui, WS, None, &input))
+        .expect("归档前创建");
+    db.with_transaction(|conn| {
+        conn.execute(
+            "UPDATE workspace_projects SET status='archived' WHERE id=?1",
+            rusqlite::params![WS],
+        )?;
+        Ok(())
+    })
+    .expect("归档");
+    let err = db
+        .with_transaction(|conn| Core::new(conn).create_visual_in_workspace(&ui, WS, None, &input))
+        .expect_err("归档后禁止写入");
+    assert!(matches!(err, AppError::Forbidden(_)), "实际：{err:?}");
+
+    let scope = db
+        .with_conn(|conn| Core::new(conn).resolve_visual_scope(&ui, WS))
+        .expect("归档仍可解析");
+    assert!(scope.archived);
+    let loaded = db
+        .with_conn(|conn| Core::new(conn).get_visual_in_workspace(&ui, WS, &readable.id))
+        .expect("归档项目仍可读");
+    assert_eq!(loaded.id, readable.id);
+}
+
+#[test]
+fn visual_plan_without_project_root_is_rejected() {
+    let db = Db::open_in_memory().expect("内存库");
+    db.with_transaction(|conn: &Connection| {
+        conn.execute(
+            "INSERT INTO planning_projects
+             (id, name, description, status, created_at, updated_at, workspace_project_id, is_active)
+             VALUES ('orphan-plan', '孤儿计划', '', 'planning',
+                     '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '', 0)",
+            [],
+        )?;
+        Ok(())
+    })
+    .expect("孤儿计划");
+    let ui = Actor::ui();
+    let err = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual(&ui, "orphan-plan", &graphic_input("无根"))
+        })
+        .expect_err("无根计划必须拒绝");
+    assert!(matches!(err, AppError::Validation(_)), "实际：{err:?}");
+}
+
+#[test]
+fn visual_workspace_create_keeps_two_ids_and_lists_across_plans() {
+    let db = setup_visual_workspace();
+    let ui = Actor::ui();
+
+    // 旧入口：计划 ID 与项目根必须同时正确，不能被合并成同一个值。
+    let legacy = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual(&ui, WS_PLAN, &graphic_input("旧入口"))
+        })
+        .expect("旧入口创建");
+    assert_eq!(legacy.project_id, WS_PLAN);
+    assert_eq!(legacy.workspace_project_id, WS);
+    assert_ne!(legacy.project_id, legacy.workspace_project_id);
+
+    // 新入口：项目根 + 可选旧计划；跨计划仍聚合到同一项目根。
+    let via_workspace = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual_in_workspace(
+                &ui,
+                WS,
+                Some(WS_PLAN2),
+                &graphic_input("新入口"),
+            )
+        })
+        .expect("工作空间入口创建");
+    assert_eq!(via_workspace.project_id, WS_PLAN2);
+    assert_eq!(via_workspace.workspace_project_id, WS);
+
+    let page = db
+        .with_conn(|conn| Core::new(conn).list_visuals_in_workspace(&ui, WS, None, None, None))
+        .expect("项目根列表");
+    assert_eq!(page.items.len(), 2, "同一项目根下两个计划应聚合");
+    assert!(page.items.iter().all(|doc| doc.workspace_project_id == WS));
+
+    let loaded = db
+        .with_conn(|conn| Core::new(conn).get_visual_in_workspace(&ui, WS, &via_workspace.id))
+        .expect("按项目根读取");
+    assert_eq!(loaded.id, via_workspace.id);
+
+    // 旧计划 ID 与项目根不一致时必须拒绝。
+    let err = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual_in_workspace(
+                &ui,
+                WS2,
+                Some(WS_PLAN),
+                &graphic_input("错配"),
+            )
+        })
+        .expect_err("跨根双 ID 必须拒绝");
+    assert!(matches!(err, AppError::Conflict(_)), "实际：{err:?}");
+}
+
+#[test]
+fn visual_links_are_scoped_idempotent_and_removable() {
+    let db = setup_visual_workspace();
+    let ui = Actor::ui();
+    let issue = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_issue(&ui, WS_PLAN, &feature_input("可视化关联"))
+        })
+        .expect("需求");
+    let doc = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual_in_workspace(&ui, WS, None, &graphic_input("关联图"))
+        })
+        .expect("文档");
+
+    let link = db
+        .with_transaction(|conn| {
+            Core::new(conn).add_visual_link(
+                &ui,
+                &doc.id,
+                "issue",
+                &issue.issue.id,
+                Some("implements"),
+            )
+        })
+        .expect("新增关联");
+    assert_eq!(link.workspace_project_id, WS);
+
+    let replay = db
+        .with_transaction(|conn| {
+            Core::new(conn).add_visual_link(
+                &ui,
+                &doc.id,
+                "issue",
+                &issue.issue.id,
+                Some("implements"),
+            )
+        })
+        .expect("幂等");
+    assert_eq!(replay.id, link.id, "重复关联必须返回既有行");
+
+    // 另一个项目根的需求不能被本根文档引用。
+    let other = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_issue(&ui, WS2_PLAN, &feature_input("外部需求"))
+        })
+        .expect("外部需求");
+    let err = db
+        .with_transaction(|conn| {
+            Core::new(conn).add_visual_link(&ui, &doc.id, "issue", &other.issue.id, None)
+        })
+        .expect_err("跨项目关联必须拒绝");
+    assert!(matches!(err, AppError::Forbidden(_)), "实际：{err:?}");
+
+    let links = db
+        .with_conn(|conn| Core::new(conn).visual_links(&ui, &doc.id))
+        .expect("关联列表");
+    assert_eq!(links.len(), 1);
+
+    let removed = db
+        .with_transaction(|conn| Core::new(conn).remove_visual_link(&ui, &link.id))
+        .expect("删除关联");
+    assert_eq!(removed.id, link.id);
+    let links = db
+        .with_conn(|conn| Core::new(conn).visual_links(&ui, &doc.id))
+        .expect("删除后列表");
+    assert!(links.is_empty());
+}
+
+#[test]
+fn visual_workspace_agent_grant_is_checked_on_project_root() {
+    let db = setup_visual_workspace();
+    let granted = mcp_row("vw-granted", McpScope::ProjectRw);
+    let denied = mcp_row("vw-denied", McpScope::ProjectRw);
+    insert_agent_grant(&db, &granted, WS);
+    insert_agent_grant(&db, &denied, WS2);
+
+    let granted_actor = Actor::agent(&granted, "mcp");
+    let doc = db
+        .with_transaction(|conn| {
+            Core::new(conn).create_visual_in_workspace(
+                &granted_actor,
+                WS,
+                None,
+                &graphic_input("授权项目"),
+            )
+        })
+        .expect("授权项目可写");
+    assert_eq!(doc.workspace_project_id, WS);
+
+    let denied_actor = Actor::agent(&denied, "mcp");
+    let err = db
+        .with_transaction(|conn| {
+            Core::new(conn).get_visual_in_workspace(&denied_actor, WS, &doc.id)
+        })
+        .expect_err("未授权项目必须拒绝");
+    assert!(matches!(err, AppError::Forbidden(_)), "实际：{err:?}");
+}
+
+fn graphic_input(title: &str) -> VisualInput {
+    VisualInput {
+        title: title.to_string(),
+        description: String::new(),
+        kind: "flowchart".to_string(),
+        source_format: "mermaid".to_string(),
+        source_content: "graph TD\n A[开始] --> B[结束]".to_string(),
+        plan_id: None,
+        preview_asset: None,
+        authoring_mode: None,
+    }
+}
+
+const WS: &str = "ws-visual-p0";
+const WS_PLAN: &str = "plan-visual-p0";
+const WS_PLAN2: &str = "plan-visual-p0-b";
+const WS2: &str = "ws-visual-p0-other";
+const WS2_PLAN: &str = "plan-visual-p0-other";
+
+fn setup_visual_workspace() -> Db {
+    let db = Db::open_in_memory().expect("内存库");
+    db.with_transaction(|conn: &Connection| {
+        for (workspace, plan_a, plan_b) in [(WS, WS_PLAN, WS_PLAN2), (WS2, WS2_PLAN, WS2_PLAN)] {
+            conn.execute(
+                "INSERT INTO workspace_projects
+                 (id, name, kind, status, created_at, updated_at, description, goal)
+                 VALUES (?1, ?1, 'general', 'active', '2026-01-01T00:00:00Z',
+                         '2026-01-01T00:00:00Z', '', '')",
+                rusqlite::params![workspace],
+            )?;
+            conn.execute(
+                "INSERT INTO planning_projects
+                 (id, name, description, status, created_at, updated_at,
+                  workspace_project_id, is_active)
+                 VALUES (?1, ?1, '测试计划', 'in_progress', '2026-01-01T00:00:00Z',
+                         '2026-01-01T00:00:00Z', ?2, 1)",
+                rusqlite::params![plan_a, workspace],
+            )?;
+            if plan_b != plan_a {
+                conn.execute(
+                    "INSERT INTO planning_projects
+                     (id, name, description, status, created_at, updated_at,
+                      workspace_project_id, is_active)
+                     VALUES (?1, ?1, '测试计划 B', 'planning', '2026-01-01T00:00:00Z',
+                             '2026-01-01T00:00:00Z', ?2, 0)",
+                    rusqlite::params![plan_b, workspace],
+                )?;
+            }
+            conn.execute(
+                "UPDATE workspace_projects SET active_plan_id=?2 WHERE id=?1",
+                rusqlite::params![workspace, plan_a],
+            )?;
+        }
+        Ok(())
+    })
+    .expect("项目结构");
+    db
+}
+
+fn insert_agent_grant(db: &Db, row: &McpAgentRow, project_id: &str) {
+    db.with_transaction(|conn| {
+        conn.execute(
+            "INSERT INTO mcp_agents (id, agent_id, display_name, token_hash, scope, created_at, updated_at)
+             VALUES (?1,?2,?3,'hash','project_rw','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            rusqlite::params![row.row_id, row.agent_id, row.display_name],
+        )?;
+        conn.execute(
+            "INSERT INTO mcp_agent_grants (id, agent_row_id, project_id, created_at)
+             VALUES (?1,?2,?3,'2026-01-01T00:00:00Z')",
+            rusqlite::params![format!("g-{}", row.row_id), row.row_id, project_id],
+        )?;
+        Ok(())
+    })
+    .expect("agent");
 }
 
 #[test]
@@ -1633,26 +1950,52 @@ fn managed_project_mcp_lifecycle_requires_human_review_and_finished_handoff() {
     let make_agent = |id| {
         let agent = mcp_row(id, McpScope::ProjectRw);
         insert_agent(&db, &agent, false);
-        for cap in ["projects.read", "projects.create", "projects.write", "tasks.read",
-                    "tasks.write", "handoffs.read", "handoffs.write"] {
+        for cap in [
+            "projects.read",
+            "projects.create",
+            "projects.write",
+            "tasks.read",
+            "tasks.write",
+            "handoffs.read",
+            "handoffs.write",
+        ] {
             crate::mcp::permissions::grant(&db, &agent.row_id, cap, "").expect("capability");
         }
-        ToolCtx { db: db.clone(), agent, emit: Arc::new(|_| {}) }
+        ToolCtx {
+            db: db.clone(),
+            agent,
+            emit: Arc::new(|_| {}),
+        }
     };
     let sender = make_agent("owner");
     let recipient = make_agent("recipient");
-    let project = call(&sender, "taskdock_create_project", json!({
-        "name": "Managed project", "requestId": "project-1"
-    })).unwrap();
+    let project = call(
+        &sender,
+        "taskdock_create_project",
+        json!({
+            "name": "Managed project", "requestId": "project-1"
+        }),
+    )
+    .unwrap();
     let root = project["projectId"].as_str().unwrap();
     let plan_id = project["activePlanId"].as_str().unwrap();
     assert_ne!(root, plan_id);
     let close_args = json!({ "project_id": root });
-    assert!(call(&recipient, "taskdock_get_project_closeout", close_args.clone()).is_err());
+    assert!(call(
+        &recipient,
+        "taskdock_get_project_closeout",
+        close_args.clone()
+    )
+    .is_err());
 
-    let milestone = call(&sender, "taskdock_save_milestone", json!({
-        "plan_id": plan_id, "name": "Milestone", "requestId": "milestone-1"
-    })).unwrap();
+    let milestone = call(
+        &sender,
+        "taskdock_save_milestone",
+        json!({
+            "plan_id": plan_id, "name": "Milestone", "requestId": "milestone-1"
+        }),
+    )
+    .unwrap();
     let edit = json!({
         "plan_id": plan_id, "milestone_id": milestone["id"], "name": "Updated",
         "expected_revision": milestone["revision"]
@@ -1660,59 +2003,123 @@ fn managed_project_mcp_lifecycle_requires_human_review_and_finished_handoff() {
     assert!(call(&sender, "taskdock_save_milestone", edit.clone()).is_ok());
     assert!(call(&sender, "taskdock_save_milestone", edit).is_err());
 
-    let issue = call(&sender, "taskdock_collab_create_issue", json!({
-        "project_id": plan_id, "kind": "feature", "title": "Managed requirement",
-        "description": "Implement and verify"
-    })).unwrap();
+    let issue = call(
+        &sender,
+        "taskdock_collab_create_issue",
+        json!({
+            "project_id": plan_id, "kind": "feature", "title": "Managed requirement",
+            "description": "Implement and verify"
+        }),
+    )
+    .unwrap();
     let issue_id = issue["issue"]["id"].as_str().unwrap();
-    let plan = call(&sender, "taskdock_collab_create_plan", json!({ "issue_id": issue_id })).unwrap();
+    let plan = call(
+        &sender,
+        "taskdock_collab_create_plan",
+        json!({ "issue_id": issue_id }),
+    )
+    .unwrap();
     let scheme = plan["id"].as_str().unwrap();
-    let submitted = call(&sender, "taskdock_collab_submit_plan", json!({
-        "plan_id": scheme, "expected_revision": plan["revision"]
-    })).unwrap();
+    let submitted = call(
+        &sender,
+        "taskdock_collab_submit_plan",
+        json!({
+            "plan_id": scheme, "expected_revision": plan["revision"]
+        }),
+    )
+    .unwrap();
 
-    let split = || call(&sender, "taskdock_collab_create_tasks_from_plan", json!({ "plan_id": scheme }));
+    let split = || {
+        call(
+            &sender,
+            "taskdock_collab_create_tasks_from_plan",
+            json!({ "plan_id": scheme }),
+        )
+    };
     assert!(split().is_err());
     let ui = Actor::ui();
-    let human_review = |revision, decision, note| db.with_transaction(|conn| {
-        Core::new(conn).review_plan(&ui, scheme, revision, decision, note)
-    }).unwrap();
+    let human_review = |revision, decision, note| {
+        db.with_transaction(|conn| {
+            Core::new(conn).review_plan(&ui, scheme, revision, decision, note)
+        })
+        .unwrap()
+    };
     let returned = human_review(
-        submitted["revision"].as_i64().unwrap(), "request_changes", Some("Refine"),
+        submitted["revision"].as_i64().unwrap(),
+        "request_changes",
+        Some("Refine"),
     );
-    let submitted = call(&sender, "taskdock_collab_submit_plan", json!({
-        "plan_id": scheme, "expected_revision": returned.revision
-    })).unwrap();
+    let submitted = call(
+        &sender,
+        "taskdock_collab_submit_plan",
+        json!({
+            "plan_id": scheme, "expected_revision": returned.revision
+        }),
+    )
+    .unwrap();
     human_review(submitted["revision"].as_i64().unwrap(), "approve", None);
     let generated = split().unwrap();
     assert_eq!(split().unwrap()["created"], json!([]));
 
-    let tasks = call(&sender, "taskdock_list_tasks", json!({ "project_id": root })).unwrap();
+    let tasks = call(
+        &sender,
+        "taskdock_list_tasks",
+        json!({ "project_id": root }),
+    )
+    .unwrap();
     let tasks = tasks["items"].as_array().unwrap();
     assert!(!tasks.is_empty());
-    assert!(tasks.iter().all(|task| generated["created"].as_array().unwrap().contains(&task["id"])));
-    let request_acceptance = || call(&sender, "taskdock_collab_submit_plan", json!({
-        "plan_id": scheme, "expected_revision": generated["plan"]["revision"], "stage": "acceptance"
-    }));
+    assert!(tasks.iter().all(|task| generated["created"]
+        .as_array()
+        .unwrap()
+        .contains(&task["id"])));
+    let request_acceptance = || {
+        call(
+            &sender,
+            "taskdock_collab_submit_plan",
+            json!({
+                "plan_id": scheme, "expected_revision": generated["plan"]["revision"], "stage": "acceptance"
+            }),
+        )
+    };
     assert!(request_acceptance().is_err());
     for task in tasks {
-        call(&sender, "taskdock_complete_task", json!({
-            "task_id": task["id"], "expected_revision": task["revision"]
-        })).unwrap();
+        call(
+            &sender,
+            "taskdock_complete_task",
+            json!({
+                "task_id": task["id"], "expected_revision": task["revision"]
+            }),
+        )
+        .unwrap();
     }
     let accepting = request_acceptance().unwrap();
-    let accepted = PlanPatch { status: Some("completed".into()), ..Default::default() };
+    let accepted = PlanPatch {
+        status: Some("completed".into()),
+        ..Default::default()
+    };
     let accepting_revision = accepting["revision"].as_i64().unwrap();
     let external = Actor::agent(&sender.agent, "mcp");
-    assert!(db.with_transaction(|conn| {
-        Core::new(conn).update_plan(&external, scheme, accepting_revision, &accepted)
-    }).is_err());
-    let returned = human_review(accepting_revision, "request_changes", Some("Add verification"));
+    assert!(db
+        .with_transaction(|conn| {
+            Core::new(conn).update_plan(&external, scheme, accepting_revision, &accepted)
+        })
+        .is_err());
+    let returned = human_review(
+        accepting_revision,
+        "request_changes",
+        Some("Add verification"),
+    );
     assert_eq!(returned.status, "developing");
     assert_eq!(returned.review_note, "Add verification");
-    let resubmitted = call(&sender, "taskdock_collab_submit_plan", json!({
-        "plan_id": scheme, "expected_revision": returned.revision, "stage": "acceptance"
-    })).unwrap();
+    let resubmitted = call(
+        &sender,
+        "taskdock_collab_submit_plan",
+        json!({
+            "plan_id": scheme, "expected_revision": returned.revision, "stage": "acceptance"
+        }),
+    )
+    .unwrap();
     let accepted = human_review(resubmitted["revision"].as_i64().unwrap(), "approve", None);
     assert_eq!(accepted.status, "completed");
     call(&sender, "taskdock_collab_update_issue", json!({
@@ -1727,21 +2134,43 @@ fn managed_project_mcp_lifecycle_requires_human_review_and_finished_handoff() {
     let status = call(&sender, "taskdock_get_project_closeout", close_args.clone()).unwrap();
     assert_eq!(status["pending_handoffs"], 1);
     assert_eq!(status["ready"], false);
-    let close = || call(&sender, "taskdock_close_project", json!({
-        "project_id": root, "expected_revision": status["revision"], "requestId": "close"
-    }));
+    let close = || {
+        call(
+            &sender,
+            "taskdock_close_project",
+            json!({
+                "project_id": root, "expected_revision": status["revision"], "requestId": "close"
+            }),
+        )
+    };
     assert!(close().is_err());
-    let accept_args = json!({ "handoff_id": id, "base_revision": handoff["revision"], "action": "accept" });
+    let accept_args =
+        json!({ "handoff_id": id, "base_revision": handoff["revision"], "action": "accept" });
     assert!(call(&sender, "taskdock_transition_handoff", accept_args.clone()).is_err());
     let handoff = call(&recipient, "taskdock_transition_handoff", accept_args).unwrap();
-    call(&recipient, "taskdock_submit_work_report", json!({
-        "handoff_id": id, "summary": "Release evidence", "result": "completed"
-    })).unwrap();
-    let reports = call(&sender, "taskdock_list_work_reports", json!({ "handoff_id": id })).unwrap();
+    call(
+        &recipient,
+        "taskdock_submit_work_report",
+        json!({
+            "handoff_id": id, "summary": "Release evidence", "result": "completed"
+        }),
+    )
+    .unwrap();
+    let reports = call(
+        &sender,
+        "taskdock_list_work_reports",
+        json!({ "handoff_id": id }),
+    )
+    .unwrap();
     assert_eq!(reports["items"].as_array().unwrap().len(), 1);
-    call(&recipient, "taskdock_transition_handoff", json!({
-        "handoff_id": id, "base_revision": handoff["revision"], "action": "complete"
-    })).unwrap();
+    call(
+        &recipient,
+        "taskdock_transition_handoff",
+        json!({
+            "handoff_id": id, "base_revision": handoff["revision"], "action": "complete"
+        }),
+    )
+    .unwrap();
     let archived = close().unwrap();
     assert_eq!(archived["status"], "archived");
     assert_eq!(close().unwrap()["revision"], archived["revision"]);

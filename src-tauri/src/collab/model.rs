@@ -378,11 +378,39 @@ pub struct PlanProgress {
     pub orphan: i64,
 }
 
+/// 可视化工作空间作用域（只读解析结果）。
+///
+/// `workspace_project_id` 是唯一项目根；`planning_project_id` 是本次实际使用的计划容器
+/// （工作空间入口取 active_plan，旧接口则取调用方传入的计划 ID）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualScope {
+    pub workspace_project_id: String,
+    pub planning_project_id: String,
+    pub archived: bool,
+}
+
+impl VisualScope {
+    /// 归档项目只读；写操作在进入业务逻辑前统一拒绝。
+    pub fn ensure_writable(&self) -> crate::error::AppResult<()> {
+        if self.archived {
+            Err(crate::error::AppError::Forbidden(
+                "项目已归档，只能查看，不能修改可视化".to_string(),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisualDocument {
     pub id: String,
+    /// 旧语义：计划容器 `planning_projects.id`。
     pub project_id: String,
+    /// 新语义：项目根 `workspace_projects.id`；旧数据由 v78/v122 回填。
+    pub workspace_project_id: String,
     pub plan_id: Option<String>,
     pub title: String,
     pub description: String,
@@ -469,7 +497,10 @@ pub struct VisualVersion {
 #[serde(rename_all = "camelCase")]
 pub struct VisualAsset {
     pub id: String,
+    /// 旧语义：计划容器 `planning_projects.id`。
     pub project_id: String,
+    /// 新语义：项目根 `workspace_projects.id`；v122 回填，旧库可能仍为空。
+    pub workspace_project_id: String,
     pub document_id: Option<String>,
     pub title: String,
     pub path: String,
@@ -492,6 +523,22 @@ pub struct VisualAssetInput {
     pub title: String,
     #[serde(default)]
     pub document_id: Option<String>,
+}
+
+/// 可视化文档 → 业务实体的显式关联（白名单，不存任意 JSON）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualLink {
+    pub id: String,
+    pub workspace_project_id: String,
+    pub document_id: String,
+    /// issue / collab_plan / task / planning_feature / workspace_item
+    pub target_kind: String,
+    pub target_id: String,
+    /// implements / illustrates / evidence_for / related
+    pub relation: String,
+    pub created_by: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
