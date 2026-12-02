@@ -32,6 +32,9 @@ export type WorkspaceModuleId =
   // 目标与计划 / 能力与资源 / 交付与验收三个子视图由壳层自己渲染，
   // 不交给 CreativeModuleHost，也不进入任何专业领域注册表。
   | "projectManagement"
+  // 2026-12-02（Visual Workbench P0）：五种 Profile 共用的可视化工作台。
+  // 不进入任何专业 CreativeModuleHost 桶，由工作空间壳直接装配。
+  | "visuals"
   | "manuscript"
   | "items"
   | "links"
@@ -638,6 +641,7 @@ export interface WorkspaceProfile {
 const DEV_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
+  { id: "visuals", label: "可视化" },
   { id: "items", label: "开发事项" },
   // D1：开发项目关联 / Git 风险 / Agent 接续 / 构建验收追溯
   { id: "git", label: "仓库与风险" },
@@ -650,6 +654,7 @@ const DEV_MODULES: WorkspaceModule[] = [
 const GAME_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
+  { id: "visuals", label: "可视化" },
   { id: "items", label: "制作事项" },
   // G1：资源关联与构建/测试记录
   { id: "assets", label: "游戏资源" },
@@ -661,6 +666,7 @@ const GAME_MODULES: WorkspaceModule[] = [
 const COMIC_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
+  { id: "visuals", label: "可视化" },
   // C1：剧集（剧本）→ 分镜 → 角色与场景 → 素材与产物版本
   { id: "episodes", label: "剧集" },
   { id: "shots", label: "分镜" },
@@ -675,6 +681,7 @@ const COMIC_MODULES: WorkspaceModule[] = [
 const GENERAL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
+  { id: "visuals", label: "可视化" },
   // U1：阶段/里程碑（含进度与交付）→ 项目资料 → 事项
   { id: "milestones", label: "阶段与里程碑" },
   { id: "materials", label: "项目资料" },
@@ -687,6 +694,7 @@ const GENERAL_MODULES: WorkspaceModule[] = [
 const NOVEL_MODULES: WorkspaceModule[] = [
   { id: "overview", label: "概览" },
   { id: "projectManagement", label: "项目管理" },
+  { id: "visuals", label: "可视化" },
   { id: "manuscript", label: "正文" },
   { id: "scenePlanning", label: "场景" },
   { id: "revisions", label: "版本" },
@@ -721,7 +729,7 @@ const NOVEL_NAV_GROUPS: WorkspaceNavGroup[] = [
   { id: "overview", label: "概览", modules: ["overview"] },
   // 2026-12-01（ADR-0027）：项目生命周期（目标与计划 / 能力与资源 / 交付与验收）
   // 独立成组。它是所有 Profile 共用的公共模块，不归入写作或推进。
-  { id: "projectManagement", label: "项目管理", modules: ["projectManagement"] },
+  { id: "projectManagement", label: "项目管理", modules: ["projectManagement", "visuals"] },
   { id: "manuscript", label: "写作工作台", modules: ["manuscript", "scenePlanning"] },
   { id: "revision", label: "修订与审校", modules: ["revisions", "review", "continuity"] },
   { id: "planning", label: "故事规划", modules: ["storyPlanning", "timeline", "threads"] },
@@ -1007,6 +1015,7 @@ function isModuleId(value: unknown): value is WorkspaceModuleId {
   return (
     value === "overview" ||
     value === "projectManagement" ||
+    value === "visuals" ||
     value === "manuscript" ||
     value === "items" ||
     value === "links" ||

@@ -51,6 +51,7 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.label)).toEqual([
       "概览",
       "项目管理",
+      "可视化",
       "正文",
       "场景",
       "版本",
@@ -74,6 +75,7 @@ describe("Profile 注册中心", () => {
     expect(WORKSPACE_PROFILES.novel.modules.map((m) => m.id)).toEqual([
       "overview",
       "projectManagement",
+      "visuals",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -332,6 +334,7 @@ describe("布局解析与模块顺序", () => {
     expect(defaultLayout(novel).moduleOrder).toEqual([
       "overview",
       "projectManagement",
+      "visuals",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -459,6 +462,7 @@ describe("布局解析与模块顺序", () => {
       "links",
       "overview",
       "projectManagement",
+      "visuals",
       "git",
       "agents",
       "builds",
@@ -467,7 +471,7 @@ describe("布局解析与模块顺序", () => {
     // 隐藏不存在的模块不影响其他模块
     expect(
       resolveModuleOrder(dev, { ...layout, hiddenModules: ["links"] }).map((m) => m.id),
-    ).toEqual(["overview", "projectManagement", "items", "git", "agents", "builds", "settings"]);
+    ).toEqual(["overview", "projectManagement", "visuals", "items", "git", "agents", "builds", "settings"]);
   });
 
   it("小说项目读取旧版布局：已有顺序/隐藏保留，缺失模块自动补齐", () => {
@@ -482,6 +486,7 @@ describe("布局解析与模块顺序", () => {
       "items",
       "overview",
       "projectManagement",
+      "visuals",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -506,6 +511,7 @@ describe("布局解析与模块顺序", () => {
       "items",
       "overview",
       "projectManagement",
+      "visuals",
       "manuscript",
       "scenePlanning",
       "revisions",
@@ -530,7 +536,7 @@ describe("布局解析与模块顺序", () => {
 describe("展示层导航分组（小说，2026-11-20）", () => {
   const novel = WORKSPACE_PROFILES.novel;
 
-  it("只有小说声明分组；十九个模块 ID 全都保留且只归属一个分组", () => {
+  it("只有小说声明分组；二十个模块 ID 全都保留且只归属一个分组", () => {
     expect(hasNavGroups(novel)).toBe(true);
     for (const kind of ["development", "game", "ai_comic", "general"] as const) {
       expect(hasNavGroups(WORKSPACE_PROFILES[kind])).toBe(false);
@@ -540,6 +546,7 @@ describe("展示层导航分组（小说，2026-11-20）", () => {
     expect(novel.modules.map((m) => m.id)).toEqual([
       "overview",
       "projectManagement",
+      "visuals",
       "manuscript",
       "scenePlanning",
       "revisions",

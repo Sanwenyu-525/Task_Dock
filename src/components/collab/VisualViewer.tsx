@@ -64,9 +64,12 @@ function toneForStatus(status: string) {
 export default function VisualViewer({
   doc,
   onUpdate,
+  readOnly = false,
 }: {
   doc: VisualDocument;
   onUpdate?: (doc: VisualDocument) => void;
+  /** 归档项目只读：隐藏编辑/恢复，仅保留预览、版本查看与导出。 */
+  readOnly?: boolean;
 }) {
   const [tab, setTab] = useState<"preview" | "edit" | "versions">("preview");
   const [versions, setVersions] = useState<VisualVersion[]>([]);
@@ -85,7 +88,11 @@ export default function VisualViewer({
     setVersions([]);
     setDiff(null);
     setError("");
-  }, [doc.id]);
+  }, [doc.id, readOnly]);
+
+  useEffect(() => {
+    if (readOnly && tab === "edit") setTab("preview");
+  }, [readOnly, tab]);
 
   const loadVersions = async () => {
     setBusy(true);
@@ -177,9 +184,11 @@ export default function VisualViewer({
           <button className={`btn ghost small ${tab === "preview" ? "is-active" : ""}`} onClick={() => setTab("preview")}>
             <Eye size={14} /> 预览
           </button>
-          <button className={`btn ghost small ${tab === "edit" ? "is-active" : ""}`} onClick={() => setTab("edit")}>
-            <Pencil size={14} /> 编辑
-          </button>
+          {!readOnly && (
+            <button className={`btn ghost small ${tab === "edit" ? "is-active" : ""}`} onClick={() => setTab("edit")}>
+              <Pencil size={14} /> 编辑
+            </button>
+          )}
           <button className={`btn ghost small ${tab === "versions" ? "is-active" : ""}`} onClick={openVersions}>
             <History size={14} /> 版本
           </button>
@@ -280,7 +289,7 @@ export default function VisualViewer({
                 <span className="collab-version-summary">{v.changeSummary || "无说明"}</span>
                 <span className="collab-muted">{AUTHORING_LABEL[v.authoringMode] ?? v.authoringMode}</span>
                 <span className="collab-muted">{v.createdAt.slice(0, 19).replace("T", " ")}</span>
-                <button className="btn ghost small" onClick={() => void restore(v.version)} disabled={busy || v.version === doc.version}>
+                <button className="btn ghost small" onClick={() => void restore(v.version)} disabled={busy || readOnly || v.version === doc.version}>
                   恢复
                 </button>
               </div>

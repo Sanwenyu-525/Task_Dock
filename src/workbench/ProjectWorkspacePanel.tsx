@@ -69,6 +69,7 @@ import ProjectOverviewCards, { type AgentSummary } from "./ProjectOverviewCards"
 import ProjectWorkspaceEmpty from "./ProjectWorkspaceEmpty";
 import ProjectWorkspaceHeader from "./ProjectWorkspaceHeader";
 import ProjectSettingsPanel from "./ProjectSettingsPanel";
+import VisualWorkbenchPanel from "../components/visual-workbench/VisualWorkbenchPanel";
 import ProjectTaskLinksPanel from "./ProjectTaskLinksPanel";
 import { dwsDevelopmentSummary } from "./creative/development/ipc";
 import type { DwsTaskRef } from "./creative/development/types";
@@ -106,6 +107,8 @@ const BUILTIN_MODULES = new Set<WorkspaceModuleId>([
   // 公共项目管理（ADR-0027）：五种 Profile 共用，壳层自己渲染，
   // 不进入专业领域注册表（CreativeModuleHost）。
   "projectManagement",
+  // Visual Workbench P0：五种 Profile 共用；不进入 CreativeModuleHost。
+  "visuals",
   "manuscript",
   "items",
   "links",
@@ -1162,6 +1165,14 @@ export default function ProjectWorkspacePanel({
           archived={project.status === "archived"}
           onNotice={onNotice}
           onSwitchModule={(id) => void switchModule(id)}
+        />
+      )}
+
+      {activeModule === "visuals" && project && (
+        <VisualWorkbenchPanel
+          key={project.id}
+          workspaceProjectId={project.id}
+          projectName={project.name}
         />
       )}
 

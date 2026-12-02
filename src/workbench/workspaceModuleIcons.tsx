@@ -56,6 +56,7 @@ import {
   Users,
   WandSparkles,
   Waypoints,
+  Workflow,
 } from "lucide-react";
 import AgentIcon from "../components/ui/AgentIcon";
 import type { WorkspaceModuleId } from "../workspace/workspaceProfiles";
@@ -83,6 +84,8 @@ export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIc
   overview: LayoutDashboard,
   // 公共项目管理（ADR-0027）：目标与计划 / 能力与资源 / 交付与验收
   projectManagement: Target,
+  // Visual Workbench P0：五种 Profile 共用
+  visuals: Workflow,
   items: ClipboardList,
   links: Link,
   settings: Settings2,
@@ -128,6 +131,7 @@ export const WORKSPACE_MODULE_ICONS: Record<WorkspaceModuleId, WorkspaceModuleIc
 export const WORKSPACE_NAV_GROUP_ICONS: Record<string, WorkspaceModuleIconComponent> = {
   overview: LayoutDashboard,
   projectManagement: Target,
+  visuals: Workflow,
   manuscript: PenLine,
   revision: FileCheck2,
   planning: MapIcon,

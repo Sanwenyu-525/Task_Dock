@@ -1,0 +1,99 @@
+import { ChevronLeft, LayoutTemplate, Loader2, Palette, WandSparkles } from "lucide-react";
+import { EmptyState, Select } from "../ui";
+import type { VisualDocument } from "../../lib/collab";
+import { CREATE_OPTIONS, KIND_LABEL, formatTime } from "./visual-workbench-model";
+
+export interface VisualCanvasSidebarProps {
+  documents: VisualDocument[];
+  filteredDocuments: VisualDocument[];
+  selected: VisualDocument | null;
+  loading: boolean;
+  search: string;
+  kindFilter: string;
+  onSearch: (value: string) => void;
+  onKindFilter: (value: string) => void;
+  onSelect: (id: string) => void;
+  onCollapse: () => void;
+}
+
+export default function VisualCanvasSidebar({
+  documents,
+  filteredDocuments,
+  selected,
+  loading,
+  search,
+  kindFilter,
+  onSearch,
+  onKindFilter,
+  onSelect,
+  onCollapse,
+}: VisualCanvasSidebarProps) {
+  return (
+    <aside className="vwb-side vwb-left" aria-label="画布与资源">
+      <div className="vwb-side-head">
+        <strong>我的画布</strong>
+        <span className="vwb-muted">{filteredDocuments.length}</span>
+        <button
+          className="btn ghost small"
+          onClick={onCollapse}
+          aria-label="折叠画布栏"
+        >
+          <ChevronLeft size={14} />
+        </button>
+      </div>
+      <input
+        className="input small"
+        value={search}
+        onChange={(event) => onSearch(event.target.value)}
+        placeholder="搜索标题、说明或类型"
+        aria-label="搜索画布"
+      />
+      <Select
+        size="sm"
+        value={kindFilter}
+        onChange={onKindFilter}
+        options={[{ value: "", label: "全部类型" }, ...CREATE_OPTIONS]}
+        ariaLabel="按类型筛选"
+      />
+      <div className="vwb-doc-list">
+        {loading ? (
+          <div className="vwb-loading">
+            <Loader2 size={16} className="spin" /> 加载画布…
+          </div>
+        ) : filteredDocuments.length ? (
+          filteredDocuments.map((doc) => (
+            <button
+              key={doc.id}
+              className={`vwb-doc${selected?.id === doc.id ? " is-selected" : ""}`}
+              onClick={() => onSelect(doc.id)}
+              aria-current={selected?.id === doc.id ? "page" : undefined}
+            >
+              <span className="vwb-doc-title">{doc.title}</span>
+              <span className="vwb-doc-meta">
+                {KIND_LABEL[doc.kind] ?? doc.kind} · v{doc.version}
+              </span>
+              <span className="vwb-doc-meta">更新 {formatTime(doc.updatedAt)}</span>
+            </button>
+          ))
+        ) : (
+          <EmptyState
+            size="sm"
+            title={documents.length ? "没有匹配的画布" : "还没有画布"}
+            hint={documents.length ? "换个关键词或类型筛选。" : "新建流程图、架构图或原型开始。"}
+          />
+        )}
+      </div>
+      <div className="vwb-resource-nav" aria-label="资源入口（P1）">
+        <button className="vwb-resource" disabled data-tip="模板库将在 P1 接入">
+          <LayoutTemplate size={14} /> 模板库
+        </button>
+        <button className="vwb-resource" disabled data-tip="样式库将在 P1 接入">
+          <Palette size={14} /> 样式库
+        </button>
+        <button className="vwb-resource" disabled data-tip="提示词配方将在 P1 接入">
+          <WandSparkles size={14} /> 提示词配方
+        </button>
+      </div>
+    </aside>
+  );
+}

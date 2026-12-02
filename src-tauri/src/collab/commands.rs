@@ -446,6 +446,102 @@ pub fn collab_visual_export(
 }
 
 #[tauri::command]
+pub fn collab_visual_scope(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+) -> AppResult<VisualScope> {
+    let actor = Actor::ui();
+    ui_call(&db, |core| {
+        core.resolve_visual_scope(&actor, &workspace_project_id)
+    })
+}
+
+#[tauri::command]
+pub fn collab_visual_workspace_create(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    planning_project_id: Option<String>,
+    input: VisualInput,
+) -> AppResult<VisualDocument> {
+    let actor = Actor::ui();
+    ui_write(&db, |core| {
+        core.create_visual_in_workspace(
+            &actor,
+            &workspace_project_id,
+            planning_project_id.as_deref(),
+            &input,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn collab_visual_workspace_get(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    id: String,
+) -> AppResult<VisualDocument> {
+    let actor = Actor::ui();
+    ui_call(&db, |core| {
+        core.get_visual_in_workspace(&actor, &workspace_project_id, &id)
+    })
+}
+
+#[tauri::command]
+pub fn collab_visual_workspace_list(
+    db: State<'_, Arc<Db>>,
+    workspace_project_id: String,
+    kind: Option<String>,
+    page: Option<i64>,
+    page_size: Option<i64>,
+) -> AppResult<Page<VisualDocument>> {
+    let actor = Actor::ui();
+    ui_call(&db, |core| {
+        core.list_visuals_in_workspace(
+            &actor,
+            &workspace_project_id,
+            kind.as_deref(),
+            page,
+            page_size,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn collab_visual_links(
+    db: State<'_, Arc<Db>>,
+    document_id: String,
+) -> AppResult<Vec<VisualLink>> {
+    let actor = Actor::ui();
+    ui_call(&db, |core| core.visual_links(&actor, &document_id))
+}
+
+#[tauri::command]
+pub fn collab_visual_link_add(
+    db: State<'_, Arc<Db>>,
+    document_id: String,
+    target_kind: String,
+    target_id: String,
+    relation: Option<String>,
+) -> AppResult<VisualLink> {
+    let actor = Actor::ui();
+    ui_write(&db, |core| {
+        core.add_visual_link(
+            &actor,
+            &document_id,
+            &target_kind,
+            &target_id,
+            relation.as_deref(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn collab_visual_link_remove(db: State<'_, Arc<Db>>, link_id: String) -> AppResult<VisualLink> {
+    let actor = Actor::ui();
+    ui_write(&db, |core| core.remove_visual_link(&actor, &link_id))
+}
+
+#[tauri::command]
 pub fn collab_renderers(db: State<'_, Arc<Db>>) -> AppResult<Value> {
     ui_call(&db, |core| Ok(core.renderers()))
 }

@@ -199,6 +199,8 @@ export const CREATABLE_VISUAL_KINDS: Exclude<VisualKind, "diff">[] = [
 export interface VisualDocument {
   id: string;
   projectId: string;
+  /** 项目根；旧文档/旧测试夹具可能没有，由后端按 projectId 反查。 */
+  workspaceProjectId?: string;
   planId: string | null;
   title: string;
   description: string;
@@ -233,6 +235,8 @@ export interface VisualVersion {
 export interface VisualAsset {
   id: string;
   projectId: string;
+  /** 项目根；旧资产/旧测试夹具可能没有，由后端反查。 */
+  workspaceProjectId?: string;
   documentId: string | null;
   title: string;
   path: string;
@@ -464,6 +468,75 @@ export const collabPlanProgress = (id: string) => invoke<PlanProgress>("collab_p
 
 export const collabVisualList = (projectId: string, kind?: string, page = 1, pageSize = 20) =>
   invoke<Page<VisualDocument>>("collab_visual_list", { projectId, kind, page, pageSize });
+
+/** 工作空间可视化作用域：workspace root → active planning project。 */
+export interface VisualScope {
+  workspaceProjectId: string;
+  planningProjectId: string;
+  archived: boolean;
+}
+
+export const collabVisualScope = (workspaceProjectId: string) =>
+  invoke<VisualScope>("collab_visual_scope", { workspaceProjectId });
+
+export const collabVisualWorkspaceCreate = (
+  workspaceProjectId: string,
+  input: {
+    title: string;
+    description?: string;
+    kind: VisualKind;
+    sourceFormat?: string;
+    sourceContent?: string;
+    planId?: string | null;
+    authoringMode?: AuthoringMode;
+  },
+  planningProjectId?: string,
+) =>
+  invoke<VisualDocument>("collab_visual_workspace_create", {
+    workspaceProjectId,
+    planningProjectId,
+    input,
+  });
+
+export const collabVisualWorkspaceGet = (workspaceProjectId: string, id: string) =>
+  invoke<VisualDocument>("collab_visual_workspace_get", { workspaceProjectId, id });
+
+export const collabVisualWorkspaceList = (
+  workspaceProjectId: string,
+  kind?: string,
+  page = 1,
+  pageSize = 50,
+) =>
+  invoke<Page<VisualDocument>>("collab_visual_workspace_list", {
+    workspaceProjectId,
+    kind,
+    page,
+    pageSize,
+  });
+
+export interface VisualLink {
+  id: string;
+  workspaceProjectId: string;
+  documentId: string;
+  targetKind: "issue" | "collab_plan" | "task" | "planning_feature" | "workspace_item";
+  targetId: string;
+  relation: "related" | "evidence_for" | "illustrates" | "implements";
+  createdBy: string;
+  createdAt: string;
+}
+
+export const collabVisualLinks = (documentId: string) =>
+  invoke<VisualLink[]>("collab_visual_links", { documentId });
+
+export const collabVisualLinkAdd = (
+  documentId: string,
+  targetKind: VisualLink["targetKind"],
+  targetId: string,
+  relation: VisualLink["relation"] = "related",
+) => invoke<VisualLink>("collab_visual_link_add", { documentId, targetKind, targetId, relation });
+
+export const collabVisualLinkRemove = (linkId: string) =>
+  invoke<VisualLink>("collab_visual_link_remove", { linkId });
 
 export const collabVisualGet = (id: string) => invoke<VisualDocument>("collab_visual_get", { id });
 

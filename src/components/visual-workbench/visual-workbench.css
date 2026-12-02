@@ -1,0 +1,415 @@
+/*
+ * Visual Workbench P0 样式。
+ * 主画布优先：左右栏固定、可折叠，窄容器先收起属性栏，再收起画布栏。
+ * 只使用语义 Token，跟随深浅主题。
+ */
+
+.vwb {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  padding: var(--space-3);
+  gap: var(--space-2);
+  background: var(--surface-base);
+  container-type: inline-size;
+  container-name: vwb;
+}
+
+.vwb-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+
+.vwb-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.vwb-title strong {
+  font-size: var(--font-size-title-sm);
+}
+
+.vwb-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-left: auto;
+}
+
+.vwb-muted {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
+.vwb-error,
+.vwb-archived {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  font-size: var(--font-size-caption);
+  flex: 0 0 auto;
+}
+
+.vwb-error {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+
+.vwb-archived {
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
+.vwb-error span {
+  flex: 1;
+  min-width: 0;
+}
+
+.vwb-grid {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 260px;
+  gap: var(--space-2);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.vwb-grid.is-left-collapsed {
+  grid-template-columns: 34px minmax(0, 1fr) 260px;
+}
+
+.vwb-grid.is-right-collapsed {
+  grid-template-columns: 240px minmax(0, 1fr) 34px;
+}
+
+.vwb-grid.is-left-collapsed.is-right-collapsed {
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+}
+
+.vwb-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  overflow: auto;
+}
+
+.vwb-side-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 28px;
+}
+
+.vwb-side-head strong {
+  font-size: var(--font-size-body-sm);
+}
+
+.vwb-side-head > .vwb-muted {
+  margin-left: auto;
+}
+
+.vwb-doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 120px;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+
+.vwb-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vwb-doc:hover {
+  background: var(--surface-hover);
+}
+
+.vwb-doc.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vwb-doc-title {
+  font-size: var(--font-size-body-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vwb-doc-meta {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vwb-loading,
+.vwb-main-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  min-height: 120px;
+}
+
+.vwb-resource-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vwb-resource {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-1-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-tertiary);
+  text-align: left;
+  cursor: not-allowed;
+}
+
+.vwb-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-base);
+  overflow: hidden;
+}
+
+.vwb-main > .collab-visual-viewer {
+  height: 100%;
+  min-height: 0;
+}
+
+.vwb-main .collab-visual-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.vwb-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 80px;
+  padding: var(--space-2) 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  writing-mode: vertical-rl;
+  cursor: pointer;
+}
+
+.vwb-rail:hover {
+  background: var(--surface-hover);
+}
+
+.vwb-props {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-caption);
+}
+
+.vwb-props dt {
+  color: var(--text-tertiary);
+}
+
+.vwb-props dd {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.vwb-links-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vwb-links-head strong {
+  font-size: var(--font-size-body-sm);
+}
+
+.vwb-links-head .vwb-muted {
+  margin-left: auto;
+}
+
+.vwb-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.vwb-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.vwb-link-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--font-size-caption);
+}
+
+.vwb-link-target {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vwb-link-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.vwb-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.vwb-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-body-sm);
+}
+
+.vwb-dialog p {
+  margin: 0;
+}
+
+/*
+ * 窄容器：属性栏自动收起（组件未折叠时只剩左栏 + 主区两列，不留空列）；
+ * 已在 JSX 中折叠属性栏时保留 34px 竖轨，可手动展开。
+ */
+@container vwb (max-width: 1120px) {
+  .vwb-grid:not(.is-right-collapsed) {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .vwb-grid.is-right-collapsed {
+    grid-template-columns: 220px minmax(0, 1fr) 34px;
+  }
+
+  .vwb-grid.is-left-collapsed.is-right-collapsed {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+  }
+
+  .vwb-right:not(.vwb-rail) {
+    display: none;
+  }
+}
+
+/* 更窄：画布栏压缩到 150–190px；属性栏仍自动收起。 */
+@container vwb (max-width: 760px) {
+  .vwb-grid:not(.is-left-collapsed):not(.is-right-collapsed) {
+    grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
+  }
+
+  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .vwb-grid:not(.is-left-collapsed).is-right-collapsed {
+    grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) 34px;
+  }
+
+  .vwb-grid.is-left-collapsed.is-right-collapsed {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+  }
+}
+
+/* 320–520px：画布栏自动隐藏，主区独占；已折叠时仍保留 34px 竖轨。 */
+@container vwb (max-width: 520px) {
+  .vwb-grid:not(.is-left-collapsed):not(.is-right-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vwb-grid:not(.is-left-collapsed).is-right-collapsed {
+    grid-template-columns: minmax(0, 1fr) 34px;
+  }
+
+  .vwb-grid.is-left-collapsed:not(.is-right-collapsed) {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .vwb-grid.is-left-collapsed.is-right-collapsed {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+  }
+
+  .vwb-left:not(.vwb-rail) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vwb-doc,
+  .vwb-rail {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+}

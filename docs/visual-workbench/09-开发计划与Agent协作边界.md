@@ -47,6 +47,32 @@
 
 不得把 CollabPanel 整体挂进工作空间，不得复制 VisualDocument 表。
 
+### 3.1 实施记录（2026-12-02）
+
+已落地：
+
+- **IPC**：新增 `collab_visual_scope`、`collab_visual_workspace_create/get/list`、`collab_visual_links`、`collab_visual_link_add/remove`，并在 `lib.rs` 注册；参数只收当前 `workspaceProjectId`（create 可带 planning 提示，后端校验同根）。
+- **前端桥接**：`src/lib/collab.ts` 增加同名函数与 `VisualScope/VisualLink` 类型；`VisualDocument/VisualAsset` 增加可选 `workspaceProjectId`，兼容旧夹具。
+- **五 Profile 入口**：`visuals` 进入 `WorkspaceModuleId` 与五套模块表；小说归入「项目管理」分组（一级入口仍为 10 个，模块由 19 增至 20），图标使用 `Workflow`。
+- **工作空间壳**：`ProjectWorkspacePanel` 把 `visuals` 列为内置模块，按 `project.id` key 挂载 `VisualWorkbenchPanel`，项目切换即重挂，不进入 `CreativeModuleHost`。
+- **VisualWorkbenchPanel**：只接收 `workspaceProjectId/projectName`；先 `collab_visual_scope` 解析 root→active plan，再走工作区列表/读取/关联；generation/select/list 三个序号防止 A→B 迟到覆盖。左侧画布列表 + 类型筛选/搜索，中间复用 `VisualViewer`，右侧类型/状态/版本/来源与业务 links 增删；模板库/样式库/提示词配方保持 P1 禁用。面板拆为 `VisualCanvasSidebar` / `VisualPropertiesPanel` / `VisualCreateDialog` / `visual-workbench-model` 四个子文件，主文件只保留状态与作用域编排，均低于 500 行。
+- **归档只读**：`scope.archived` 时禁用新建/导入/关联写操作，显示只读条；`VisualViewer` 新增 `readOnly`，隐藏编辑入口、禁用恢复、tab 固定 preview。
+- **窄容器**：1120px 以下自动收起属性栏且不留空列；760px 以下压缩画布栏；520px 以下画布栏让位主区，已折叠时保留 34px 竖轨。
+
+验证：
+
+- `cargo check --lib` exit 0（仅既有 warning）。
+- `npx vitest run src/workspace/workspaceProfiles.test.ts src/workbench/workspaceModuleIcons.test.ts src/workbench/ProjectWorkspacePanel.nav.test.tsx src/components/visual-workbench/VisualWorkbenchPanel.test.tsx` → 4 files / 116 tests 全通过（`%TEMP%\td-vwb-vitest6.log`）。新增 5 个组件用例覆盖 scope A→B、列表/详情走工作区 API、A→B 迟到响应、归档只读、新建使用 planning hint、links 增删。
+- `npm run typecheck`：P0-B 文件无错误；全仓仍有并行任务 `useOutlineEditor.test.tsx` 1 个类型错误与既有 `NavIcons.test.tsx` 未使用变量 1 个，未计入本轮结论（`%TEMP%\td-vwb-tsc5.log`）。
+- `node scripts/architecture/size-guard-staged.mjs`：新增文件均 ≤500 行（主面板 424、测试 245、CSS 415）；6 个历史 >500 行文件因必要接线净增长（`lib.rs` +7、`ProjectWorkspacePanel` +11、`workspaceProfiles` +9、测试 +7、`collab/commands.rs` +96、`collab.ts` +73），无新增/跨阈值文件。仓库未启用 pre-commit hook，本项作为债务报告记录（`%TEMP%\td-vwb-size2.log`）。
+
+遗留（进入 P0-C/P1）：
+
+- 资产导入仍复用旧 planning 入口 `collabVisualAssetImport(scope.planningProjectId, …)` 后再走工作区创建，尚无工作区级资产导入 API。
+- CollabPanel Issue/Plan 详情跳转到工作空间 `visuals` 并定位 `documentId` 尚未接，保留旧 planning 视图。
+- 窄容器下被自动隐藏的左右栏没有浮层/抽屉重开入口；P0 先保证主画布不被挤压。
+
+
 ## 4. P0-C 旧入口兼容
 
 协作中心保留 Issue/Bug/Plan/审批/任务拆解。Issue/Plan 详情保留画布链接。新工作台功能等价前不移除旧 visuals 视图；之后改为兼容跳转，不维护第二编辑器。
