@@ -19,6 +19,7 @@ import type {
   NovelOutlineNode,
   OutlineNodeDraft,
   NovelStoryPlanningSnapshot,
+  NovelStoryPlanningSummary,
 } from "./storyPlanning";
 import type {
   EventLinkDraft,
@@ -293,6 +294,14 @@ export function novelChapterList(projectId: string) {
   );
 }
 
+/** 概览最近编辑：按 updatedAt 取最近章节，limit 由后端 clamp 1–100。 */
+export function novelChapterRecentList(projectId: string, limit = 20) {
+  return creativeInvoke<{ chapters: NovelChapterSummary[]; truncated: boolean }>(
+    "novel_chapter_recent_list",
+    { projectId, limit },
+  );
+}
+
 /** 复用 v58 既有命令：卷列表（只用于拼 `卷名 / 章名` 标签）。 */
 export function novelVolumeList(projectId: string) {
   return creativeInvoke<{
@@ -310,6 +319,13 @@ export { novelOverviewStats, novelProjectGoalSave } from "./overviewIpc";
 /** 一次拉取企划、大纲树、剧情线与节点关联；不含章节正文。 */
 export function novelStoryPlanningSnapshot(projectId: string) {
   return creativeInvoke<NovelStoryPlanningSnapshot>("novel_story_planning_snapshot", {
+    projectId,
+  });
+}
+
+/** 概览轻量入口：brief + 大纲/剧情线计数，不返回树与关联明细。 */
+export function novelStoryPlanningSummary(projectId: string) {
+  return creativeInvoke<NovelStoryPlanningSummary>("novel_story_planning_summary", {
     projectId,
   });
 }
@@ -385,6 +401,14 @@ export function novelOutlineNodePlotlinesSet(
 /** 一次拉取事件、关系、叙事呈现与事件关联；不含正文。 */
 export function novelTimelineSnapshot(projectId: string) {
   return creativeInvoke<NovelTimelineSnapshot>("novel_timeline_snapshot", { projectId });
+}
+
+/** 概览轻量入口：只返回最近更新事件，不读取关系/展示/事件关联。 */
+export function novelTimelineRecentEvents(projectId: string, limit = 20) {
+  return creativeInvoke<NovelTimelineEvent[]>("novel_timeline_recent_events", {
+    projectId,
+    limit,
+  });
 }
 
 export function novelTimelineEventSave(

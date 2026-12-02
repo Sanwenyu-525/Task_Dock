@@ -5,6 +5,42 @@ pub fn timeline_snapshot_impl(db: &Db, project_id: &str) -> AppResult<NovelTimel
     db.with_conn(|conn| timeline_snapshot_in_conn(conn, project_id))
 }
 
+/// 概览最近编辑专用：只取最近更新事件的标题/时间，不加载关系、展示与事件关联。
+pub fn recent_timeline_events_impl(
+    db: &Db,
+    project_id: &str,
+    limit: Option<u32>,
+) -> AppResult<Vec<NovelTimelineEvent>> {
+    db.with_read(|conn| recent_timeline_events_in_conn(conn, project_id, limit))
+}
+
+pub fn recent_timeline_events_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    limit: Option<u32>,
+) -> AppResult<Vec<NovelTimelineEvent>> {
+    let project_id = project_id.trim();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
+    }
+    ensure_novel_project(conn, project_id, false)?;
+    let limit = limit.unwrap_or(20).clamp(1, 50);
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, title, summary, time_kind, start_value, end_value,
+                time_precision, calendar_ref, relative_anchor_event_id, relative_offset,
+                location_id, status, created_at, updated_at
+         FROM novel_timeline_events WHERE project_id = ?1
+         ORDER BY updated_at DESC, created_at DESC, id
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![project_id, i64::from(limit)], map_event)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
 pub fn timeline_snapshot_in_conn(
     conn: &Connection,
     project_id: &str,

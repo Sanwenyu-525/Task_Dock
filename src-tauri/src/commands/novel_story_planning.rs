@@ -266,6 +266,15 @@ pub struct NovelStoryPlanningSnapshot {
     pub node_plotlines: Vec<NovelNodePlotlineLink>,
 }
 
+/// 概览用摘要：不含大纲节点/剧情线/关联明细，避免为了标题与空项目判断加载整棵树。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NovelStoryPlanningSummary {
+    pub brief: Option<NovelStoryBrief>,
+    pub outline_nodes: i64,
+    pub plotlines: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelOk {
@@ -914,6 +923,15 @@ pub fn novel_story_planning_snapshot(
     story_planning_read_impl(&db, &project_id, plotline_delete_id.as_deref())
 }
 
+/// 概览轻量入口：brief + 大纲/剧情线计数，不加载完整快照。
+#[tauri::command]
+pub fn novel_story_planning_summary(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+) -> AppResult<NovelStoryPlanningSummary> {
+    story_planning_summary_impl(&db, &project_id)
+}
+
 #[tauri::command]
 pub fn novel_story_brief_save(
     db: State<'_, Arc<Db>>,
@@ -1371,7 +1389,11 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{story_planning_read_impl, story_planning_snapshot_impl, story_planning_snapshot_in_conn};
+pub use snapshots::{
+    story_planning_read_impl,
+    story_planning_snapshot_impl, story_planning_snapshot_in_conn, story_planning_summary_impl,
+    story_planning_summary_in_conn,
+};
 
 mod brief;
 pub use brief::{read_story_brief_in_conn, story_brief_save_impl, story_brief_save_checked_impl, story_brief_save_in_conn, story_brief_revision_in_conn};

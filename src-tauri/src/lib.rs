@@ -2165,6 +2165,7 @@ pub fn run() {
             commands::project_workspace::novel_volume_save,
             commands::project_workspace::novel_volume_delete,
             commands::project_workspace::novel_chapter_list,
+            commands::project_workspace::novel_chapter_recent_list,
             commands::project_workspace::novel_chapter_get,
             commands::project_workspace::novel_chapter_save,
             commands::project_workspace::novel_chapter_save_content,
@@ -2190,6 +2191,7 @@ pub fn run() {
             commands::novel_workspace::novel_project_goal_save,
             // 小说 Phase 1（v102）：故事企划 / 大纲树 / 剧情线 / 节点关联
             commands::novel_story_planning::novel_story_planning_snapshot,
+            commands::novel_story_planning::novel_story_planning_summary,
             commands::novel_story_planning::novel_story_brief_save,
             commands::novel_story_planning::novel_outline_node_save,
             commands::novel_story_planning::novel_outline_node_delete,
@@ -2200,6 +2202,7 @@ pub fn run() {
             commands::novel_story_planning::novel_plotline_reorder,
             commands::novel_story_planning::novel_outline_node_plotlines_set,
             commands::novel_timeline_scene::novel_timeline_snapshot,
+            commands::novel_timeline_scene::novel_timeline_recent_events,
             commands::novel_timeline_scene::novel_timeline_event_save,
             commands::novel_timeline_scene::novel_timeline_event_delete,
             commands::novel_timeline_scene::novel_timeline_relation_save,

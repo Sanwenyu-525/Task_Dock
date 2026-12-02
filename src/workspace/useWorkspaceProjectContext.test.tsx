@@ -316,6 +316,105 @@ describe("useWorkspaceProjectContext：项目切换不串数据", () => {
 });
 
 describe("useWorkspaceProjectContext：读取失败来源归属（2026-11-30 第二轮）", () => {
+  it("事项成功、任务关联失败：事项数据保留，错误只归到关联通道", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.resolve({ instance: instanceRow("A") });
+      bucketFor("A").items.resolve({ items: [itemRow("A", "A-事项")] });
+      bucketFor("A").links.reject(new Error("links db down"));
+      await flush();
+    });
+    expect(result.current.itemsStatus).toBe("ready");
+    expect(result.current.items.map((i) => i.title)).toEqual(["A-事项"]);
+    expect(result.current.itemsError).toBeNull();
+    expect(result.current.linksStatus).toBe("error");
+    expect(result.current.linksError).toContain("任务关联读取失败");
+    expect(result.current.errorSource).toBe("links");
+    expect(result.current.error).not.toContain("事项读取失败");
+  });
+
+  it("事项失败、任务关联成功：关联数据保留，错误只归到事项通道", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.resolve({ instance: instanceRow("A") });
+      bucketFor("A").items.reject(new Error("items db down"));
+      bucketFor("A").links.resolve({ links: [linkRow("A", "t-a")] });
+      await flush();
+    });
+    expect(result.current.linksStatus).toBe("ready");
+    expect(result.current.links.map((l) => l.taskId)).toEqual(["t-a"]);
+    expect(result.current.linksError).toBeNull();
+    expect(result.current.itemsStatus).toBe("error");
+    expect(result.current.itemsError).toContain("事项读取失败");
+    expect(result.current.errorSource).toBe("items");
+    expect(result.current.error).not.toContain("任务关联读取失败");
+  });
+
+  it("实例读取失败：不把事项通道写成失败，事项成功数据仍保留", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("instance db down"));
+      bucketFor("A").items.resolve({ items: [itemRow("A", "A-事项")] });
+      bucketFor("A").links.resolve({ links: [] });
+      await flush();
+    });
+    expect(result.current.instanceStatus).toBe("error");
+    expect(result.current.instanceError).toContain("项目实例读取失败");
+    expect(result.current.itemsStatus).toBe("ready");
+    expect(result.current.itemsError).toBeNull();
+    expect(result.current.linksStatus).toBe("ready");
+    expect(result.current.linksError).toBeNull();
+    expect(result.current.items.map((i) => i.title)).toEqual(["A-事项"]);
+  });
+
+  it("多路失败：分别记录三条通道错误，整体来源为 multiple", async () => {
+    const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("instance down"));
+      bucketFor("A").items.reject(new Error("items down"));
+      bucketFor("A").links.reject(new Error("links down"));
+      await flush();
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.instanceStatus).toBe("error");
+    expect(result.current.itemsStatus).toBe("error");
+    expect(result.current.linksStatus).toBe("error");
+    expect(result.current.errorSource).toBe("multiple");
+    expect(result.current.error).toContain("项目实例读取失败");
+    expect(result.current.error).toContain("事项读取失败");
+    expect(result.current.error).toContain("任务关联读取失败");
+  });
+
+  it("项目切换时旧请求的迟到成功不会污染新项目的通道状态", async () => {
+    const { result, rerender } = renderHook(
+      ({ pid }: { pid: string }) => useWorkspaceProjectContext(pid, DEV),
+      { initialProps: { pid: "A" } },
+    );
+    rerender({ pid: "B" });
+    await act(async () => {
+      bucketFor("B").inst.resolve({ instance: instanceRow("B") });
+      bucketFor("B").items.resolve({ items: [itemRow("B", "B-事项")] });
+      bucketFor("B").links.resolve({ links: [linkRow("B", "t-b")] });
+      await flush();
+    });
+    expect(result.current.projectId).toBe("B");
+    expect(result.current.itemsStatus).toBe("ready");
+    expect(result.current.linksStatus).toBe("ready");
+
+    await act(async () => {
+      bucketFor("A").inst.reject(new Error("A instance late"));
+      bucketFor("A").items.reject(new Error("A items late"));
+      bucketFor("A").links.reject(new Error("A links late"));
+      await flush();
+    });
+    expect(result.current.projectId).toBe("B");
+    expect(result.current.itemsStatus).toBe("ready");
+    expect(result.current.linksStatus).toBe("ready");
+    expect(result.current.itemsError).toBeNull();
+    expect(result.current.linksError).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
   it("项目实例读取失败：navStatus=error，navError 指向项目实例", async () => {
     const { result } = renderHook(() => useWorkspaceProjectContext("A", DEV));
     await act(async () => {
@@ -429,7 +528,7 @@ describe("useWorkspaceProjectContext：导航错误恢复（2026-12-01 第三轮
       bucketFor("A").inst.reject(new Error("instance db down"));
       await flush();
     });
-    expect(result.current.errorSource).toBe("items");
+    expect(result.current.errorSource).toBe("multiple");
     expect(result.current.navStatus).toBe("error");
     expect(result.current.navError).toContain("项目实例读取失败");
 

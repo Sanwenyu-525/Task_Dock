@@ -1789,6 +1789,16 @@ pub fn novel_timeline_snapshot(
     timeline_snapshot_impl(&db, &project_id)
 }
 
+/// 概览轻量入口：只返回最近更新的事件，不读关系 / 展示 / 事件关联。
+#[tauri::command]
+pub fn novel_timeline_recent_events(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    limit: Option<u32>,
+) -> AppResult<Vec<NovelTimelineEvent>> {
+    recent_timeline_events_impl(&db, &project_id, limit)
+}
+
 #[tauri::command]
 pub fn novel_timeline_event_save(
     db: State<'_, Arc<Db>>,
@@ -2778,4 +2788,7 @@ mod tests {
 }
 
 mod snapshots;
-pub use snapshots::{timeline_snapshot_impl, timeline_snapshot_in_conn, scene_planning_snapshot_impl, scene_planning_snapshot_in_conn};
+pub use snapshots::{
+    recent_timeline_events_impl, recent_timeline_events_in_conn, scene_planning_snapshot_impl,
+    scene_planning_snapshot_in_conn, timeline_snapshot_impl, timeline_snapshot_in_conn,
+};

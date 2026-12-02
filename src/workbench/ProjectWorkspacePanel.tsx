@@ -764,12 +764,10 @@ export default function ProjectWorkspacePanel({
             projectNote={project.note}
             archived={project.status === "archived"}
             items={ctx.items}
-            itemsStatus={ctx.status}
-            onOpenManuscript={(chapterId) => {
-              // 先暂存目标章节，再走统一模块切换（沿用正文 flush 与布局保存）。
-              setPendingManuscriptChapterId(chapterId ?? null);
-              void switchModule("manuscript");
-            }}
+            itemsStatus={ctx.itemsStatus}
+            itemsError={ctx.itemsError}
+            onReloadItems={() => void ctx.reload()}
+            onOpenManuscript={(chapterId) => openManuscriptChapter(chapterId ?? null)}
             onOpenModule={(moduleId) => void switchModule(moduleId)}
           />
         )}

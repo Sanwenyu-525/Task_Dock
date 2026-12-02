@@ -13,6 +13,40 @@ pub fn story_planning_snapshot_impl(
     })
 }
 
+/// 概览专用的轻量摘要：只读 brief 与两张表的行数，不加载大纲树、剧情线明细及节点关联。
+pub fn story_planning_summary_impl(
+    db: &Db,
+    project_id: &str,
+) -> AppResult<NovelStoryPlanningSummary> {
+    db.with_read(|conn| story_planning_summary_in_conn(conn, project_id))
+}
+
+pub fn story_planning_summary_in_conn(
+    conn: &Connection,
+    project_id: &str,
+) -> AppResult<NovelStoryPlanningSummary> {
+    let project_id = project_id.trim();
+    if project_id.is_empty() {
+        return Err(AppError::Validation("项目 ID 不能为空".to_string()));
+    }
+    ensure_novel_project(conn, project_id, false)?;
+    let outline_nodes = conn.query_row(
+        "SELECT COUNT(*) FROM novel_outline_nodes WHERE project_id = ?1",
+        params![project_id],
+        |row| row.get::<_, i64>(0),
+    )?;
+    let plotlines = conn.query_row(
+        "SELECT COUNT(*) FROM novel_plotlines WHERE project_id = ?1",
+        params![project_id],
+        |row| row.get::<_, i64>(0),
+    )?;
+    Ok(NovelStoryPlanningSummary {
+        brief: read_brief(conn, project_id)?,
+        outline_nodes,
+        plotlines,
+    })
+}
+
 pub fn story_planning_snapshot_in_conn(
     conn: &Connection,
     project_id: &str,

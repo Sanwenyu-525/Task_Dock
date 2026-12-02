@@ -1434,6 +1434,50 @@ pub fn novel_chapter_list_checked_impl(
     })
 }
 
+/// 概览最近编辑专用：按 `updated_at` 取最近章节，不依赖 sortOrder 的前 5000 条。
+/// 返回复用 `NovelChapterList`；`truncated=true` 表示项目总章节数大于本次 limit。
+pub fn novel_chapter_recent_list_impl(
+    db: &Db,
+    project_id: &str,
+    limit: Option<u32>,
+) -> AppResult<NovelChapterList> {
+    db.with_read(|conn| novel_chapter_recent_list_in_conn(conn, project_id, limit))
+}
+
+pub(crate) fn novel_chapter_recent_list_in_conn(
+    conn: &Connection,
+    project_id: &str,
+    limit: Option<u32>,
+) -> AppResult<NovelChapterList> {
+    let project_id = project_id.trim();
+    ensure_novel_project(conn, project_id, false)?;
+    let limit = limit.unwrap_or(20).clamp(1, 100);
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM novel_chapters WHERE project_id = ?1",
+        params![project_id],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, volume_id, title, word_count, sort_order,
+                created_at, updated_at, content_sha256
+         FROM novel_chapters WHERE project_id = ?1
+         ORDER BY updated_at DESC, created_at DESC, id
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(
+        params![project_id, i64::from(limit)],
+        row_to_chapter_summary,
+    )?;
+    let mut chapters = Vec::new();
+    for row in rows {
+        chapters.push(row.map_err(AppError::from)?);
+    }
+    Ok(NovelChapterList {
+        truncated: total > i64::from(limit),
+        chapters,
+    })
+}
+
 /// 章节分页读取（Agent 领域入口共用；调用方持有读连接，禁止再开 `db.with_read`）。
 ///
 /// 返回 `(当前页, 真实总数)`；列表项仍不含正文。
@@ -1888,6 +1932,16 @@ pub fn novel_chapter_list(
         chapters,
         truncated,
     })
+}
+
+/// 概览轻量入口：按最近更新时间取章节摘要，不读正文。
+#[tauri::command]
+pub fn novel_chapter_recent_list(
+    db: State<'_, Arc<Db>>,
+    project_id: String,
+    limit: Option<u32>,
+) -> AppResult<NovelChapterList> {
+    novel_chapter_recent_list_impl(&db, &project_id, limit)
 }
 
 #[tauri::command]

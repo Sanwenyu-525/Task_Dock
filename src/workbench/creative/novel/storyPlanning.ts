@@ -156,6 +156,13 @@ export interface NovelNodePlotlineLink {
 /** 故事规划页一次加载的完整快照；不包含章节正文。 */
 export type { NovelStoryPlanningSnapshot } from "./storyPlanningSnapshot";
 
+/** 概览专用轻量摘要：不加载大纲树、剧情线与节点关联明细。 */
+export interface NovelStoryPlanningSummary {
+  brief: NovelStoryBrief | null;
+  outlineNodes: number;
+  plotlines: number;
+}
+
 export interface OutlineTreeNode {
   node: NovelOutlineNode;
   depth: number;

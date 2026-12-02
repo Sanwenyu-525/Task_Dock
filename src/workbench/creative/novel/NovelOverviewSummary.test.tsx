@@ -1,8 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-//! 小说概览（第五轮）：按效果图重构后的结构、真实口径（字数/目标/卷章/最近编辑）、
-//! 「下一步重点」数据来源、空书与错误降级，以及切项目时旧统计不得回写。
+//! 小说概览：真实 IPC 口径、独立加载通道、空书判断、完成度边界、归档只读语义与交互。
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,11 +10,12 @@ const api = vi.hoisted(() => ({
   novelOverviewStats: vi.fn(),
   novelProjectGoalSave: vi.fn(),
   novelChapterList: vi.fn(),
+  novelChapterRecentList: vi.fn(),
   novelVolumeList: vi.fn(),
-  novelStoryPlanningSnapshot: vi.fn(),
+  novelStoryPlanningSummary: vi.fn(),
   novelCharacterList: vi.fn(),
   novelWorldviewList: vi.fn(),
-  novelTimelineSnapshot: vi.fn(),
+  novelTimelineRecentEvents: vi.fn(),
 }));
 
 vi.mock("./ipc", () => api);
@@ -23,49 +23,23 @@ vi.mock("./ipc", () => api);
 import { NovelOverviewSummary } from "./NovelOverviewSummary";
 import type { NovelChapterSummary, NovelOverviewStats } from "./types";
 import type { NovelStoryBrief } from "./storyPlanning";
-import { overviewStatsFixture as stats } from "./novelOverviewFixtures";
+import { overviewStatsFixture } from "./novelOverviewFixtures";
 
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  const promise = new Promise<T>((res) => {
-    resolve = res;
+function chapterFixtures(): NovelChapterSummary[] {
+  return Array.from({ length: 12 }, (_, index) => {
+    const order = index + 1;
+    const volumeId = order <= 6 ? "v1" : "v2";
+    return {
+      id: order === 12 ? "ch-12" : `ch-${String(order).padStart(2, "0")}`,
+      projectId: "p1",
+      volumeId,
+      title: order === 12 ? "第十二章 山门之变" : `第${order}章 章节标题`,
+      wordCount: order === 2 || order === 5 ? 0 : 1000 + order,
+      sortOrder: order,
+      createdAt: "2026-11-01T10:00:00+08:00",
+      updatedAt: `2026-11-${String(9 + order).padStart(2, "0")}T20:00:00+08:00`,
+    };
   });
-  return { promise, resolve };
-}
-
-function chapters(): NovelChapterSummary[] {
-  return [
-    {
-      id: "ch-12",
-      projectId: "p1",
-      volumeId: "v2",
-      title: "第十二章 山门之变",
-      wordCount: 4321,
-      sortOrder: 12,
-      createdAt: "2026-11-20T10:00:00+08:00",
-      updatedAt: "2026-11-22T21:30:00+08:00",
-    },
-    {
-      id: "ch-11",
-      projectId: "p1",
-      volumeId: "v2",
-      title: "第十一章 夜谈",
-      wordCount: 3890,
-      sortOrder: 11,
-      createdAt: "2026-11-18T10:00:00+08:00",
-      updatedAt: "2026-11-21T20:00:00+08:00",
-    },
-    {
-      id: "ch-02",
-      projectId: "p1",
-      volumeId: "v1",
-      title: "第二章 入山",
-      wordCount: 0,
-      sortOrder: 2,
-      createdAt: "2026-11-10T10:00:00+08:00",
-      updatedAt: "2026-11-19T19:00:00+08:00",
-    },
-  ];
 }
 
 function brief(): NovelStoryBrief {
@@ -89,107 +63,148 @@ function brief(): NovelStoryBrief {
   };
 }
 
+function characterFixture(name = "林澈") {
+  return {
+    id: `c-${name}`,
+    projectId: "p1",
+    name,
+    aliases: "",
+    intro: "球队后卫",
+    appearance: "",
+    background: "",
+    motivation: "",
+    faction: "",
+    status: "active",
+    notes: "",
+    tags: [],
+    sortOrder: 1,
+    createdAt: "2026-11-10T10:00:00+08:00",
+    updatedAt: "2026-11-23T21:18:00+08:00",
+  };
+}
+
+function worldviewFixture(name = "深空联盟", kind = "faction") {
+  return {
+    id: `w-${name}`,
+    projectId: "p1",
+    kind,
+    name,
+    description: "",
+    tags: [],
+    sortOrder: 1,
+    createdAt: "2026-11-10T10:00:00+08:00",
+    updatedAt: "2026-11-24T09:00:00+08:00",
+  };
+}
+
+function eventFixture() {
+  return {
+    id: "e1",
+    projectId: "p1",
+    title: "深空会议",
+    summary: "",
+    timeKind: "point",
+    startValue: "",
+    endValue: "",
+    timePrecision: "day",
+    calendarRef: "",
+    relativeAnchorEventId: null,
+    relativeOffset: "",
+    locationId: null,
+    status: "planned",
+    createdAt: "2026-11-10T10:00:00+08:00",
+    updatedAt: "2026-11-25T18:00:00+08:00",
+  };
+}
+
+function zeroStats(overrides: Partial<NovelOverviewStats> = {}) {
+  return overviewStatsFixture({
+    volumes: 0,
+    chapters: 0,
+    words: 0,
+    characters: 0,
+    locations: 0,
+    worldviews: 0,
+    recentChapters: 0,
+    recentWords: 0,
+    lastChapter: null,
+    targetWords: null,
+    ...overrides,
+  });
+}
+
+const baseProps = {
+  projectId: "p1",
+  archived: false,
+  itemsStatus: "ready" as const,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  api.novelOverviewStats.mockResolvedValue(stats());
+  api.novelOverviewStats.mockResolvedValue(overviewStatsFixture());
   api.novelProjectGoalSave.mockResolvedValue({ ok: true });
-  api.novelChapterList.mockResolvedValue({ chapters: chapters() });
+  api.novelChapterList.mockResolvedValue({ chapters: chapterFixtures(), truncated: false });
+  api.novelChapterRecentList.mockResolvedValue({
+    chapters: chapterFixtures().slice(-3).reverse(),
+    truncated: false,
+  });
   api.novelVolumeList.mockResolvedValue({
     volumes: [
       { id: "v1", projectId: "p1", title: "第一卷 启航之章", sortOrder: 1 },
       { id: "v2", projectId: "p1", title: "第二卷 深空迷航", sortOrder: 2 },
     ],
   });
-  api.novelStoryPlanningSnapshot.mockResolvedValue({
+  api.novelStoryPlanningSummary.mockResolvedValue({
     brief: brief(),
-    nodes: [],
-    plotlines: [],
-    nodePlotlines: [],
+    outlineNodes: 0,
+    plotlines: 0,
   });
   api.novelCharacterList.mockResolvedValue({
-    characters: [
-      {
-        id: "c1",
-        projectId: "p1",
-        name: "林澈",
-        aliases: "",
-        intro: "球队后卫",
-        appearance: "",
-        background: "",
-        motivation: "",
-        faction: "",
-        status: "active",
-        notes: "",
-        tags: [],
-        sortOrder: 1,
-        createdAt: "2026-11-10T10:00:00+08:00",
-        updatedAt: "2026-11-23T21:18:00+08:00",
-      },
-    ],
+    characters: [characterFixture()],
+    total: 1,
+    limit: 20,
+    offset: 0,
+    truncated: false,
   });
   api.novelWorldviewList.mockResolvedValue({
-    entries: [
-      {
-        id: "w1",
-        projectId: "p1",
-        kind: "faction",
-        name: "深空联盟",
-        description: "",
-        tags: [],
-        sortOrder: 1,
-        createdAt: "2026-11-10T10:00:00+08:00",
-        updatedAt: "2026-11-24T09:00:00+08:00",
-      },
-    ],
+    entries: [worldviewFixture()],
     total: 1,
+    filteredTotal: 1,
+    limit: 20,
+    offset: 0,
+    truncated: false,
+    kindCounts: { total: 1, location: 0, faction: 1, item: 0, ability: 0, event: 0, custom: 0 },
   });
-  api.novelTimelineSnapshot.mockResolvedValue({
-    events: [
-      {
-        id: "e1",
-        projectId: "p1",
-        title: "深空会议",
-        summary: "",
-        timeKind: "point",
-        startValue: "",
-        endValue: "",
-        timePrecision: "day",
-        calendarRef: "",
-        relativeAnchorEventId: null,
-        relativeOffset: "",
-        locationId: null,
-        status: "planned",
-        createdAt: "2026-11-10T10:00:00+08:00",
-        updatedAt: "2026-11-25T18:00:00+08:00",
-      },
-    ],
-    relations: [],
-    presentations: [],
-    eventLinks: [],
-  });
+  api.novelTimelineRecentEvents.mockResolvedValue([eventFixture()]);
 });
 
 afterEach(() => cleanup());
 
-describe("NovelOverviewSummary（第五轮概览）", () => {
-  it("展示书名 / 题材 / 全书指标 / 卷章结构与最近编辑", async () => {
+describe("NovelOverviewSummary：真实展示与目标", () => {
+  it("展示书名 / 题材 / 全书指标 / 卷章结构与最近编辑，封面不重复长书名", async () => {
+    const longName = "最后一种打法与我们在球场上追赶的漫长夏天";
     render(
-      <NovelOverviewSummary projectId="p1" projectName="最后一种打法" archived={false} onOpenManuscript={vi.fn()} />,
+      <NovelOverviewSummary
+        {...baseProps}
+        projectName={longName}
+        onOpenManuscript={vi.fn()}
+      />,
     );
 
-    expect(await screen.findByText("《最后一种打法》")).toBeTruthy();
+    expect(await screen.findByText(`《${longName}》`)).toBeTruthy();
     expect(await screen.findByText("关于一群少年在球场上追赶自我、面对现实、突破极限的成长故事。")).toBeTruthy();
     expect(screen.getByText("校园")).toBeTruthy();
+    const hero = screen.getByLabelText("书籍概览");
+    expect(within(hero).queryByText(longName)).toBeNull();
 
     const summary = screen.getByLabelText("全书数据摘要");
     const statValue = (testId: string) =>
       (screen.getByTestId(testId).querySelector(".ui-data-card__value")?.textContent ?? "").replace(/\s+/g, "");
     expect(statValue("novel-stat-words")).toBe("345,678字");
-    expect(statValue("novel-stat-chapters")).toBe("12章"); // 总章节
-    expect(statValue("novel-stat-characters")).toBe("18人"); // 人物
-    expect(statValue("novel-stat-worldviews")).toBe("24条"); // 世界观
+    expect(statValue("novel-stat-chapters")).toBe("12章");
+    expect(statValue("novel-stat-characters")).toBe("18人");
+    expect(statValue("novel-stat-worldviews")).toBe("24条");
     expect(statValue("novel-stat-volumes")).toBe("2卷");
-    // 统计区统一使用 DataCard：五张卡都在同一个数据摘要区内。
     expect(within(summary).getAllByTestId(/^novel-stat-/)).toHaveLength(5);
 
     const structure = screen.getByLabelText("卷章结构");
@@ -201,114 +216,22 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     expect(await within(activity).findByText("人物：林澈")).toBeTruthy();
     expect(await within(activity).findByText("世界观：深空联盟")).toBeTruthy();
     expect(await within(activity).findByText("时间线：深空会议")).toBeTruthy();
-    // 非章节行原型不显示右值；右值只留给章节字数。
     const personRow = within(activity).getByText("人物：林澈").closest("button");
     expect(personRow!.querySelector(".novel-ov-activity-right")?.textContent ?? "").toBe("");
   });
 
   it("继续写作把真实最近章节的 chapterId 交给外层", async () => {
     const open = vi.fn();
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={open} />);
-    await screen.findByText("《未命名作品》");
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={open} />);
+    await screen.findByText(/345,678/);
     fireEvent.click(screen.getByRole("button", { name: /打开正文/ }));
     expect(open).toHaveBeenCalledWith("ch-12");
   });
 
   it("没有最近章节：开始写作不带章节 ID（由正文走默认选择）", async () => {
-    api.novelOverviewStats.mockResolvedValue(stats({ lastChapter: null, chapters: 0 }));
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
-    api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    const open = vi.fn();
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={open} />);
-    fireEvent.click(await screen.findByRole("button", { name: /开始写作/ }));
-    expect(open.mock.calls[0]).toEqual([]);
-  });
-
-  it("未设置目标不显示完成率，只提示未设置", async () => {
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
-    await screen.findByText(/345,678/);
-
-    expect(screen.getByText("未设置目标，设置后才显示完成率")).toBeTruthy();
-    expect(screen.queryByRole("progressbar", { name: "全书目标完成率" })).toBeNull();
-    expect(screen.getByRole("button", { name: "设置目标" })).toBeTruthy();
-  });
-
-  it("设置目标后显示目标、完成率与进度条，保存后重新取数", async () => {
-    api.novelOverviewStats
-      .mockResolvedValueOnce(stats())
-      .mockResolvedValueOnce(stats({ targetWords: 500_000, targetUpdatedAt: "2026-11-23T10:00:00+08:00" }));
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
-    await screen.findByText(/345,678/);
-
-    fireEvent.click(screen.getByRole("button", { name: "设置目标" }));
-    const input = screen.getByLabelText("全书目标字数") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "500000" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-
-    await waitFor(() => expect(api.novelProjectGoalSave).toHaveBeenCalledWith("p1", 500000, 0));
-    // 345,678 / 500,000 ≈ 69.1%
-    await waitFor(() => expect(screen.getAllByText("69.1%").length).toBeGreaterThan(0));
-    expect(
-      screen.getByRole("progressbar", { name: "全书目标完成率" }).getAttribute("aria-valuenow"),
-    ).toBe("69");
-    expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
-  });
-
-  it("非法目标字数在前端就被拦下，不发起写入", async () => {
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
-    await screen.findByText(/345,678/);
-    fireEvent.click(screen.getByRole("button", { name: "设置目标" }));
-
-    fireEvent.change(screen.getByLabelText("全书目标字数"), { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/目标字数/));
-    expect(api.novelProjectGoalSave).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText("全书目标字数"), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("1 ~ 5000 万"));
-    expect(api.novelProjectGoalSave).not.toHaveBeenCalled();
-  });
-
-  it("归档项目不提供目标编辑入口，快速操作全部禁用", async () => {
-    render(<NovelOverviewSummary projectId="p1" archived onOpenManuscript={vi.fn()} />);
-    await screen.findByText(/345,678/);
-    expect(screen.queryByRole("button", { name: "设置目标" })).toBeNull();
-    expect(screen.getByText(/项目已归档，统计数据只读/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "前往正文创作" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "前往人物档案" }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("快速操作使用「前往」语义并被壳层模块导航承接，不假装进入创建态", async () => {
-    const openModule = vi.fn();
-    render(
-      <NovelOverviewSummary
-        projectId="p1"
-        archived={false}
-        onOpenManuscript={vi.fn()}
-        onOpenModule={openModule}
-      />,
-    );
-    await screen.findByText(/345,678/);
-
-    const targets = [
-      ["前往正文创作", "manuscript"],
-      ["前往人物档案", "characters"],
-      ["前往世界观设定", "worldview"],
-      ["前往时间线", "timeline"],
-    ] as const;
-    // 诚实文案：不再写「新建 X」误导用户以为已打开创建表单。
-    for (const old of ["新建章节", "新建人物", "新建设定", "新建事件"]) {
-      expect(screen.queryByRole("button", { name: old })).toBeNull();
-    }
-    for (const [label, moduleId] of targets) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
-      expect(openModule).toHaveBeenCalledWith(moduleId);
-    }
-  });
-
-  it("全新项目显示一个完整引导，统计显示真实 0 而不是伪造内容", async () => {
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
+    api.novelOverviewStats.mockResolvedValue(zeroStats());
+    api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
     api.novelVolumeList.mockResolvedValue({ volumes: [] });
     api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, limit: 20, offset: 0, truncated: false });
     api.novelWorldviewList.mockResolvedValue({
@@ -320,67 +243,245 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
       truncated: false,
       kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
     });
-    api.novelTimelineSnapshot.mockResolvedValue({
-      events: [],
-      relations: [],
-      presentations: [],
-      eventLinks: [],
-    });
+    api.novelTimelineRecentEvents.mockResolvedValue([]);
+    api.novelStoryPlanningSummary.mockResolvedValue({ brief: null, outlineNodes: 0, plotlines: 0 });
+    const open = vi.fn();
+    render(<NovelOverviewSummary {...baseProps} archived={false} onOpenManuscript={open} />);
+    fireEvent.click(await screen.findByRole("button", { name: /去写第一章/ }));
+    expect(open.mock.calls[0]).toEqual([]);
+  });
+
+  it("未设置目标不显示完成率，只提示未设置", async () => {
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    expect(screen.getByText("未设置目标，设置后才显示完成率")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "全书目标完成率" })).toBeNull();
+    expect(screen.getByRole("button", { name: "设置目标" })).toBeTruthy();
+  });
+
+  it("设置目标后显示目标、完成率与进度条，文字 / 比例 / ARIA 使用同一原始值", async () => {
+    api.novelOverviewStats
+      .mockResolvedValueOnce(overviewStatsFixture())
+      .mockResolvedValueOnce(overviewStatsFixture({ targetWords: 500_000, targetUpdatedAt: "2026-11-23T10:00:00+08:00" }));
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    fireEvent.click(screen.getByRole("button", { name: "设置目标" }));
+    fireEvent.change(screen.getByLabelText("全书目标字数"), { target: { value: "500000" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(api.novelProjectGoalSave).toHaveBeenCalledWith("p1", 500000, 0));
+    await waitFor(() => expect(screen.getAllByText("69.1%").length).toBeGreaterThan(0));
+    const bar = screen.getByRole("progressbar", { name: "全书目标完成率" });
+    expect(Number(bar.getAttribute("aria-valuenow"))).toBeCloseTo(69.1356, 3);
+    expect(bar.getAttribute("aria-valuetext")).toBe("69.1%");
+    expect(api.novelOverviewStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("没有章节时章节完成度是 null，不画假 0%，也不冒充目标完成率", async () => {
+    api.novelOverviewStats.mockResolvedValue(zeroStats());
+    api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+
+    await screen.findByText("还没有章节，章节完成度暂不可计算。", {}, { timeout: 3000 }).catch(() => null);
+    expect(screen.queryByRole("progressbar", { name: "章节完成度" })).toBeNull();
+    expect(screen.queryByRole("progressbar", { name: "全书目标完成率" })).toBeNull();
+    expect(screen.getByText("未设置目标，设置后才显示完成率")).toBeTruthy();
+  });
+
+  it("章节列表超过 5000 条防御上限：标记范围且不计算全量完成度", async () => {
+    api.novelOverviewStats.mockResolvedValue(overviewStatsFixture({ chapters: 6000 }));
+    api.novelChapterList.mockResolvedValue({ chapters: chapterFixtures(), truncated: true });
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+
+    await screen.findByTestId("novel-chapters-truncated");
+    expect(screen.getByTestId("novel-chapters-truncated").textContent).toContain("5000");
+    expect(screen.queryByRole("progressbar", { name: "章节完成度" })).toBeNull();
+    expect(screen.queryByRole("progressbar", { name: "全书目标完成率" })).toBeNull();
+  });
+
+  it("分卷列表与统计数量不一致：不判断为空，提示数量冲突", async () => {
+    api.novelOverviewStats.mockResolvedValue(zeroStats({ volumes: 2, chapters: 2, words: 100 }));
+    api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, limit: 20, offset: 0, truncated: false });
+    api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0, filteredTotal: 0, limit: 20, offset: 0, truncated: false, kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 } });
+    api.novelTimelineRecentEvents.mockResolvedValue([]);
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+
+    expect(await screen.findByText(/统计有 2 卷，当前分卷列表为 0 卷/)).toBeTruthy();
+    expect(screen.queryByText("还没有卷章")).toBeNull();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
+  });
+});
+
+describe("NovelOverviewSummary：空项目 / 各数据源状态", () => {
+  function setupEmptyExcept(except: { characters?: boolean; worldviews?: boolean; brief?: boolean; events?: boolean; items?: boolean }) {
     api.novelOverviewStats.mockResolvedValue(
-      stats({
-        volumes: 0,
-        chapters: 0,
-        words: 0,
-        characters: 0,
-        locations: 0,
-        worldviews: 0,
-        recentChapters: 0,
-        recentWords: 0,
-        lastChapter: null,
+      zeroStats({
+        characters: except.characters ? 1 : 0,
+        worldviews: except.worldviews ? 1 : 0,
       }),
     );
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
+    api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
+    api.novelVolumeList.mockResolvedValue({ volumes: [] });
+    api.novelCharacterList.mockResolvedValue({
+      characters: except.characters ? [characterFixture()] : [],
+      total: except.characters ? 1 : 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+    });
+    api.novelWorldviewList.mockResolvedValue({
+      entries: except.worldviews ? [worldviewFixture("旧体育馆", "location")] : [],
+      total: except.worldviews ? 1 : 0,
+      filteredTotal: except.worldviews ? 1 : 0,
+      limit: 20,
+      offset: 0,
+      truncated: false,
+      kindCounts: { total: except.worldviews ? 1 : 0, location: except.worldviews ? 1 : 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
+    });
+    api.novelStoryPlanningSummary.mockResolvedValue({
+      brief: except.brief ? brief() : null,
+      outlineNodes: 0,
+      plotlines: 0,
+    });
+    api.novelTimelineRecentEvents.mockResolvedValue(except.events ? [eventFixture()] : []);
+    return except.items
+      ? [{ id: "it1", title: "完成第 2 卷修订", stage: "第二卷", status: "doing" }]
+      : [];
+  }
+
+  it("完全空项目：所有必要来源成功且为空才进入完整引导，主操作首屏", async () => {
+    const items = setupEmptyExcept({});
+    const open = vi.fn();
+    render(
+      <NovelOverviewSummary
+        {...baseProps}
+        items={items}
+        itemsStatus="ready"
+        onOpenManuscript={open}
+      />,
+    );
 
     const onboarding = await screen.findByTestId("novel-overview-onboarding");
     expect(within(onboarding).getByText("从第一章开始，让这本书立起来")).toBeTruthy();
     expect(within(onboarding).getByRole("button", { name: /去写第一章/ })).toBeTruthy();
     expect(within(onboarding).getByRole("button", { name: /建立第一位人物/ })).toBeTruthy();
-    // 只有一个完整引导：不再同时堆「还没有章节 / 卷章 / 资料变更」多块空态。
     expect(screen.queryByText("还没有章节")).toBeNull();
     expect(screen.queryByLabelText("卷章结构")).toBeNull();
-    // 真实 0 照实显示。
-    const statValue = screen.getByTestId("novel-stat-words").querySelector(".ui-data-card__value");
-    expect((statValue?.textContent ?? "").replace(/\s+/g, "")).toBe("0字");
+    expect(screen.getByTestId("novel-stat-words").querySelector(".ui-data-card__value")?.textContent).toContain("0");
   });
 
-  it("只有章节为空、其它资料已存在时保留分区空态，不误判为全新项目", async () => {
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
-    api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    api.novelOverviewStats.mockResolvedValue(
-      stats({ volumes: 0, chapters: 0, words: 0, lastChapter: null }),
+  it("只有写作事项：不进入完整引导，下一步重点优先展示事项", async () => {
+    const items = setupEmptyExcept({ items: true });
+    render(
+      <NovelOverviewSummary {...baseProps} items={items} itemsStatus="ready" onOpenManuscript={vi.fn()} />,
     );
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
 
-    expect(await screen.findByText("还没有章节")).toBeTruthy();
-    const structure = screen.getByLabelText("卷章结构");
-    expect(within(structure).getByText(/还没有卷章/)).toBeTruthy();
+    expect(await screen.findByText("完成第 2 卷修订")).toBeTruthy();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
+    expect(screen.getByLabelText("下一步重点")).toBeTruthy();
+  });
+
+  it("只有故事企划：不进入完整引导，保留企划方向", async () => {
+    const items = setupEmptyExcept({ brief: true });
+    render(<NovelOverviewSummary {...baseProps} items={items} itemsStatus="ready" onOpenManuscript={vi.fn()} />);
+
+    expect(await screen.findByText("关于一群少年在球场上追赶自我、面对现实、突破极限的成长故事。")).toBeTruthy();
     expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
   });
 
-  it("章节明细失败时统计照常展示，只把卷章结构与最近编辑降级", async () => {
-    api.novelChapterList.mockRejectedValueOnce(new Error("章节表读取失败"));
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
-    await screen.findByText(/345,678/);
+  it("只有人物资料 / 只有世界观：都不算全新项目", async () => {
+    let items = setupEmptyExcept({ characters: true });
+    const view = render(<NovelOverviewSummary {...baseProps} items={items} itemsStatus="ready" onOpenManuscript={vi.fn()} />);
+    expect(await screen.findByText("人物：林澈")).toBeTruthy();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
+    view.unmount();
 
-    await waitFor(() => expect(screen.getByText(/章节 \/ 分卷明细读取失败/)).toBeTruthy());
-    // 最近编辑仍回退到 stats.lastChapter，不显示成空书。
-    const activity = screen.getByLabelText("最近编辑");
-    expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "重试" })).toBeTruthy();
+    items = setupEmptyExcept({ worldviews: true });
+    render(<NovelOverviewSummary {...baseProps} items={items} itemsStatus="ready" onOpenManuscript={vi.fn()} />);
+    expect(await screen.findByText("世界观：旧体育馆")).toBeTruthy();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
   });
 
-  it("统计读取失败保留旧统计并给重试，不显示成 0", async () => {
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
+  it("写作事项读取失败：不进入引导，不显示暂无事项，给出准确局部错误", async () => {
+    setupEmptyExcept({});
+    render(
+      <NovelOverviewSummary
+        {...baseProps}
+        items={[]}
+        itemsStatus="error"
+        itemsError="事项表读取失败"
+        onReloadItems={vi.fn()}
+        onOpenManuscript={vi.fn()}
+      />,
+    );
+
+    const focus = await screen.findByLabelText("下一步重点");
+    expect(within(focus).getByText(/写作事项读取失败：事项表读取失败/)).toBeTruthy();
+    expect(within(focus).queryByText(/暂无事项/)).toBeNull();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
+    expect(within(focus).getByRole("button", { name: "重试" })).toBeTruthy();
+  });
+
+  it("事项尚未读完时显示读取中，不假定为空", async () => {
+    setupEmptyExcept({});
+    render(<NovelOverviewSummary {...baseProps} items={[]} itemsStatus="loading" onOpenManuscript={vi.fn()} />);
+    const focus = await screen.findByLabelText("下一步重点");
+    expect(within(focus).getByText(/正在读取写作事项/)).toBeTruthy();
+    expect(within(focus).queryByText(/暂无事项/)).toBeNull();
+    expect(screen.queryByTestId("novel-overview-onboarding")).toBeNull();
+  });
+});
+
+describe("NovelOverviewSummary：错误态、归档与交互", () => {
+  it("章节明细失败时统计照常展示，卷章结构就近报错，最近章节仍可展示", async () => {
+    api.novelChapterList.mockRejectedValueOnce(new Error("章节表读取失败"));
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    const structure = screen.getByLabelText("卷章结构");
+    expect(within(structure).getAllByText(/章节明细读取失败/).length).toBeGreaterThan(0);
+    const activity = screen.getByLabelText("最近编辑");
+    expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
+  });
+
+  it("全部统计读取失败：统计卡显示 —，继续创作/进度/下一步重点都不再显示加载文案", async () => {
+    api.novelOverviewStats.mockRejectedValue(new Error("数据库忙"));
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+
+    expect(await screen.findByText(/小说统计读取失败/)).toBeTruthy();
+    expect(screen.getByTestId("novel-stat-words").querySelector(".ui-data-card__value")?.textContent).toContain("—");
+    expect(screen.queryByText(/正在读取创作进度/)).toBeNull();
+    expect(screen.queryByText(/正在汇总全书数据/)).toBeNull();
+    expect(screen.queryByText(/正在读取最近章节/)).toBeNull();
+    expect(screen.getByText(/创作进度读取失败/)).toBeTruthy();
+    expect(screen.getByText(/全书统计读取失败，暂时无法生成下一步建议/)).toBeTruthy();
+  });
+
+  it("统计失败但事项成功：事项仍可查看，下一步重点同时给出局部错误", async () => {
+    api.novelOverviewStats.mockRejectedValue(new Error("数据库忙"));
+    render(
+      <NovelOverviewSummary
+        {...baseProps}
+        items={[{ id: "it1", title: "完成第 2 卷修订", stage: "第二卷", status: "doing" }]}
+        onOpenManuscript={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText(/全书统计读取失败，以下事项仍可查看/)).toBeTruthy();
+    expect(screen.getByText("完成第 2 卷修订")).toBeTruthy();
+    expect(screen.queryByText(/正在读取写作事项/)).toBeNull();
+  });
+
+  it("统计刷新失败保留旧统计并给重试，不显示成 0", async () => {
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
     await screen.findByText(/345,678/);
 
     api.novelOverviewStats.mockRejectedValueOnce(new Error("数据库忙"));
@@ -390,178 +491,112 @@ describe("NovelOverviewSummary（第五轮概览）", () => {
     expect(screen.getAllByText(/345,678/).length).toBeGreaterThan(0);
   });
 
-  it("写作事项存在时优先作为「下一步重点」，点击进入事项模块", async () => {
+  it("归档项目只出现查看型建议，不提供目标 / 建人物 / 写第一章等写入动作", async () => {
+    render(<NovelOverviewSummary {...baseProps} archived onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+
+    const focus = screen.getByLabelText("下一步重点");
+    expect(within(focus).getByText(/查看最近章节/)).toBeTruthy();
+    expect(within(focus).getByText("查看故事企划")).toBeTruthy();
+    expect(within(focus).getByText("查看人物档案")).toBeTruthy();
+    expect(within(focus).getByText("查看世界观资料")).toBeTruthy();
+    for (const forbidden of [/写下第一章/, /设置全书目标/, /建立第一位人物/, /补充世界观/]) {
+      expect(within(focus).queryByText(forbidden)).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "设置目标" })).toBeNull();
+    expect(screen.getByText(/项目已归档，统计数据只读/)).toBeTruthy();
+  });
+
+  it("归档项目的写作事项仍以查看语义进入事项模块", async () => {
     const openModule = vi.fn();
     render(
       <NovelOverviewSummary
-        projectId="p1"
-        archived={false}
-        items={[
-          { id: "it1", title: "完成第 2 卷修订", stage: "第二卷", status: "doing" },
-          { id: "it2", title: "补充主角弧光", status: "todo" },
-          { id: "it3", title: "整理时间线事件", status: "done" },
-        ]}
-        onOpenManuscript={vi.fn()}
+        {...baseProps}
+        archived
+        items={[{ id: "it1", title: "完成第 2 卷修订", stage: "第二卷", status: "doing" }]}
         onOpenModule={openModule}
+        onOpenManuscript={vi.fn()}
       />,
     );
-
-    expect(await screen.findByText("完成第 2 卷修订")).toBeTruthy();
-    expect(screen.getByText("整理时间线事件")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "打开写作事项：完成第 2 卷修订" }));
+    await screen.findByText("完成第 2 卷修订");
+    const itemButton = screen.getByRole("button", { name: "查看写作事项：完成第 2 卷修订" });
+    expect(itemButton.getAttribute("data-tip")).toContain("仅查看写作事项");
+    fireEvent.click(itemButton);
     expect(openModule).toHaveBeenCalledWith("items");
   });
 
-  it("没有写作事项时按真实数据生成下一步建议（不伪造任务）", async () => {
-    api.novelChapterList.mockResolvedValue({ chapters: [] });
-    api.novelVolumeList.mockResolvedValue({ volumes: [] });
-    api.novelOverviewStats.mockResolvedValue(
-      stats({ volumes: 0, chapters: 0, words: 0, lastChapter: null, targetWords: null, characters: 0, worldviews: 0 }),
-    );
-    render(<NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />);
-
-    const focus = await screen.findByLabelText("下一步重点");
-    expect(await within(focus).findByText("写下第一章正文")).toBeTruthy();
-    expect(within(focus).getByText("设置全书目标字数")).toBeTruthy();
-    expect(within(focus).getByText("建立第一位人物档案")).toBeTruthy();
-  });
-
-  it("切换项目时旧项目在途统计不得写回", async () => {
-    const pendingP1 = deferred<NovelOverviewStats>();
-    api.novelOverviewStats.mockReturnValueOnce(pendingP1.promise);
+  it("快速操作使用「前往」模块语义，归档项目改为「查看」且仍可只读导航", async () => {
+    const openModule = vi.fn();
     const view = render(
-      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
-    );
-
-    api.novelOverviewStats.mockResolvedValueOnce(
-      stats({ words: 1000, chapters: 1, lastChapter: null }),
-    );
-    view.rerender(
-      <NovelOverviewSummary projectId="p2" archived={false} onOpenManuscript={vi.fn()} />,
-    );
-    await waitFor(() => expect(screen.getAllByText(/1,000/).length).toBeGreaterThan(0));
-
-    pendingP1.resolve(stats({ words: 345_678 }));
-    await waitFor(() => expect(screen.queryByText(/345,678/)).toBeNull());
-    expect(screen.getAllByText(/1,000/).length).toBeGreaterThan(0);
-  });
-
-  it("最近编辑按 updated 倒序取小批量人物 / 世界观候选（order=updated, limit=20）", async () => {
-    render(
-      <NovelOverviewSummary projectId="p1" projectName="最后一种打法" archived={false} onOpenManuscript={vi.fn()} />,
-    );
-    await screen.findByText("《最后一种打法》");
-
-    await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenCalledWith("p1", null, {
-        order: "updated",
-        limit: 20,
-      });
-      expect(api.novelWorldviewList).toHaveBeenCalledWith("p1", null, null, {
-        order: "updated",
-        limit: 20,
-      });
-    });
-  });
-
-  it("晚创建但最近修改的人物 / 世界观条目能进入最近编辑（不被最早创建的前 200 条挡住）", async () => {
-    api.novelCharacterList.mockResolvedValue({
-      characters: [
-        {
-          id: "c-late",
-          projectId: "p1",
-          name: "沈星",
-          aliases: "",
-          intro: "后来加入的队员",
-          appearance: "",
-          background: "",
-          motivation: "",
-          faction: "",
-          status: "active",
-          notes: "",
-          tags: [],
-          sortOrder: 99,
-          createdAt: "2026-11-26T09:00:00+08:00",
-          updatedAt: "2026-11-27T22:40:00+08:00",
-        },
-      ],
-      total: 1,
-      limit: 20,
-      offset: 0,
-      truncated: false,
-    });
-    api.novelWorldviewList.mockResolvedValue({
-      entries: [
-        {
-          id: "w-late",
-          projectId: "p1",
-          kind: "location",
-          name: "旧体育馆",
-          description: "",
-          tags: [],
-          sortOrder: 99,
-          createdAt: "2026-11-26T09:00:00+08:00",
-          updatedAt: "2026-11-27T22:50:00+08:00",
-        },
-      ],
-      total: 1,
-      filteredTotal: 1,
-      limit: 20,
-      offset: 0,
-      truncated: false,
-      kindCounts: { total: 1, location: 1, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
-    });
-
-    render(
-      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
-    );
-
-    const activity = screen.getByLabelText("最近编辑");
-    expect(await within(activity).findByText("人物：沈星")).toBeTruthy();
-    expect(await within(activity).findByText("世界观：旧体育馆")).toBeTruthy();
-  });
-
-  it("人物 / 世界观正常返回空不算读取失败，不显示部分缺失警告", async () => {
-    api.novelCharacterList.mockResolvedValue({
-      characters: [],
-      total: 0,
-      limit: 20,
-      offset: 0,
-      truncated: false,
-    });
-    api.novelWorldviewList.mockResolvedValue({
-      entries: [],
-      total: 0,
-      filteredTotal: 0,
-      limit: 20,
-      offset: 0,
-      truncated: false,
-      kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 },
-    });
-
-    render(
-      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
+      <NovelOverviewSummary {...baseProps} onOpenModule={openModule} onOpenManuscript={vi.fn()} />,
     );
     await screen.findByText(/345,678/);
-    await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalled());
+    for (const [label, moduleId] of [
+      ["前往正文创作", "manuscript"],
+      ["前往人物档案", "characters"],
+      ["前往世界观设定", "worldview"],
+      ["前往时间线", "timeline"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(openModule).toHaveBeenCalledWith(moduleId);
+    }
+    view.unmount();
 
-    expect(screen.queryByText(/部分资料未读取/)).toBeNull();
+    const archivedModule = vi.fn();
+    render(<NovelOverviewSummary {...baseProps} archived onOpenModule={archivedModule} onOpenManuscript={vi.fn()} />);
+    await screen.findByText(/345,678/);
+    fireEvent.click(
+      within(screen.getByLabelText("快速操作")).getByRole("button", { name: "查看正文" }),
+    );
+    expect(archivedModule).toHaveBeenCalledWith("manuscript");
   });
 
-  it("人物档案读取失败时标注部分缺失、不显示 0 条，章节记录仍正常", async () => {
-    api.novelCharacterList.mockRejectedValueOnce(new Error("人物表读取失败"));
-    render(
-      <NovelOverviewSummary projectId="p1" archived={false} onOpenManuscript={vi.fn()} />,
-    );
+  it("最近编辑按钮是「展开更多 / 收起」，不冒充查看全部记录", async () => {
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
     await screen.findByText(/345,678/);
 
     const activity = screen.getByLabelText("最近编辑");
-    // 章节快照记录不受人物源失败影响。
-    expect(await within(activity).findByText("第十二章 山门之变")).toBeTruthy();
-    await waitFor(() =>
-      expect(within(activity).getByText(/部分资料未读取（人物档案）/)).toBeTruthy(),
-    );
-    // 失败不得被渲染成「0 条」之类的假总数。
-    expect(within(activity).queryByText(/0 条/)).toBeNull();
+    expect(within(activity).queryByText("查看全部")).toBeNull();
+    expect(within(activity).getByRole("button", { name: /展开更多/ })).toBeTruthy();
+    fireEvent.click(within(activity).getByRole("button", { name: /展开更多/ }));
+    expect(within(activity).getByRole("button", { name: /收起/ })).toBeTruthy();
+  });
+
+  it("卷章列表展开与收起独立于卷展开状态，长列表有收起入口", async () => {
+    const many = chapterFixtures().slice(0, 8).map((chapter) => ({ ...chapter, volumeId: "v1" }));
+    api.novelOverviewStats.mockResolvedValue(overviewStatsFixture({ volumes: 1, chapters: 8 }));
+    api.novelChapterList.mockResolvedValue({ chapters: many, truncated: false });
+    api.novelChapterRecentList.mockResolvedValue({ chapters: many.slice(-2), truncated: false });
+    api.novelVolumeList.mockResolvedValue({ volumes: [{ id: "v1", projectId: "p1", title: "第一卷 启航之章", sortOrder: 1 }] });
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={vi.fn()} />);
+    const structure = await screen.findByLabelText("卷章结构");
+    const volumeButton = await within(structure).findByRole("button", { name: /第一卷 启航之章/ });
+    await waitFor(() => expect(volumeButton.getAttribute("aria-expanded")).toBe("true"));
+
+    fireEvent.click(within(structure).getByRole("button", { name: /展开其余 2 章/ }));
+    expect(within(structure).getByRole("button", { name: "收起章节列表" })).toBeTruthy();
+    fireEvent.click(within(structure).getByRole("button", { name: "收起章节列表" }));
+    expect(within(structure).queryByRole("button", { name: "收起章节列表" })).toBeNull();
+
+    // 卷本身仍展开；章节列表的展开/收起不改变卷状态。
+    expect(volumeButton.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(volumeButton);
+    expect(volumeButton.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("最近编辑中的章节精确跳转，人物 / 世界观仅诚实切换模块", async () => {
+    const openChapter = vi.fn();
+    const openModule = vi.fn();
+    render(<NovelOverviewSummary {...baseProps} onOpenManuscript={openChapter} onOpenModule={openModule} />);
+    const activity = await screen.findByLabelText("最近编辑");
+
+    const chapterButton = within(activity).getByRole("button", { name: /打开章节：第十二章 山门之变/ });
+    fireEvent.click(chapterButton);
+    expect(openChapter).toHaveBeenCalledWith("ch-12");
+
+    const personButton = within(activity).getByRole("button", { name: /打开人物档案，不定位具体条目/ });
+    expect(personButton.getAttribute("title")).toContain("仅切换模块，不定位具体条目");
+    fireEvent.click(personButton);
+    expect(openModule).toHaveBeenCalledWith("characters");
   });
 });

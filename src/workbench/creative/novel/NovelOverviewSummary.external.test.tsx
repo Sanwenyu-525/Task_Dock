@@ -6,8 +6,9 @@ import type { AgentOperation } from "../../../lib/bridge";
 import { overviewStatsFixture } from "./novelOverviewFixtures";
 
 const api = vi.hoisted(() => ({ novelOverviewStats: vi.fn(), novelProjectGoalSave: vi.fn(),
-  novelChapterList: vi.fn(), novelVolumeList: vi.fn(), novelStoryPlanningSnapshot: vi.fn(),
-  novelCharacterList: vi.fn(), novelWorldviewList: vi.fn(), novelTimelineSnapshot: vi.fn() }));
+  novelChapterList: vi.fn(), novelChapterRecentList: vi.fn(), novelVolumeList: vi.fn(),
+  novelStoryPlanningSummary: vi.fn(), novelCharacterList: vi.fn(), novelWorldviewList: vi.fn(),
+  novelTimelineRecentEvents: vi.fn() }));
 const visibility = vi.hoisted(() => ({ visible: true }));
 vi.mock("./ipc", () => api);
 vi.mock("../../../hooks/useMainUiVisible", () => ({ useFullViewVisible: () => visibility.visible }));
@@ -17,7 +18,8 @@ function stats(revision = 1, targetWords: number | null = 100000) {
   return overviewStatsFixture({ volumes: 0, chapters: 0, words: 0, characters: 0, locations: 0, worldviews: 0,
     recentChapters: 0, recentWords: 0, lastChapter: null, targetWords, targetUpdatedAt: null, goalRevision: revision });
 }
-const props = { projectId: "p1", projectName: "书名", projectNote: "", archived: false, onOpenManuscript: vi.fn() };
+const props = { projectId: "p1", projectName: "书名", projectNote: "", archived: false,
+  itemsStatus: "ready" as const, onOpenManuscript: vi.fn() };
 let operationId = 0;
 function publish(kind = "novel.project_goal", projectId = "p1", status: AgentOperation["status"] = "committed") {
   act(() => useAgentOperationsStore.setState({ recent: [{ id: `overview-${++operationId}`,
@@ -28,12 +30,13 @@ beforeEach(() => {
   useAgentOperationsStore.setState({ recent: [] });
   api.novelOverviewStats.mockResolvedValue(stats());
   api.novelProjectGoalSave.mockResolvedValue({ ok: true });
-  api.novelChapterList.mockResolvedValue({ chapters: [] });
+  api.novelChapterList.mockResolvedValue({ chapters: [], truncated: false });
+  api.novelChapterRecentList.mockResolvedValue({ chapters: [], truncated: false });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
-  api.novelStoryPlanningSnapshot.mockResolvedValue({ brief: null, nodes: [], plotlines: [] });
-  api.novelCharacterList.mockResolvedValue({ characters: [] });
-  api.novelWorldviewList.mockResolvedValue({ entries: [] });
-  api.novelTimelineSnapshot.mockResolvedValue({ events: [] });
+  api.novelStoryPlanningSummary.mockResolvedValue({ brief: null, outlineNodes: 0, plotlines: 0 });
+  api.novelCharacterList.mockResolvedValue({ characters: [], total: 0, limit: 20, offset: 0, truncated: false });
+  api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0, filteredTotal: 0, limit: 20, offset: 0, truncated: false, kindCounts: { total: 0, location: 0, faction: 0, item: 0, ability: 0, event: 0, custom: 0 } });
+  api.novelTimelineRecentEvents.mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 

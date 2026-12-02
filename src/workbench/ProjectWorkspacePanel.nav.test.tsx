@@ -278,6 +278,15 @@ function resetContext(layout: WorkspaceLayoutConfig, overrides?: Record<string, 
     projectId: "p1",
     status: "ready",
     error: null,
+    errorScope: null,
+    errorSource: null,
+    navError: null,
+    instanceStatus: "ready",
+    itemsStatus: "ready",
+    linksStatus: "ready",
+    instanceError: null,
+    itemsError: null,
+    linksError: null,
     items: [item],
     links: [link],
     instance: null,
@@ -1514,6 +1523,29 @@ describe("开发工作空间（D1）文案、空态与设置顺序", () => {
 
     // DOM 顺序即视觉与键盘顺序；旧的小屏 order 重排不得回归。
     expect(panelStyles).not.toMatch(/\.ws-settings-(?:info|cap|danger)[^{]*\{[^}]*[;{\s]order\s*:/);
+  });
+});
+
+describe("小说概览：事项状态按独立通道接入（P1）", () => {
+  it("Panel 传 itemsStatus / itemsError 给概览，不用整体 ctx.status 冒充事项状态", async () => {
+    renderPanel({
+      immersiveMode: true,
+      context: {
+        status: "ready",
+        error: null,
+        itemsStatus: "error",
+        itemsError: "事项读取失败：事项表读取失败",
+        items: [item],
+        links: [link],
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("下一步重点")).toBeTruthy(),
+    );
+    const focus = screen.getByLabelText("下一步重点");
+    expect(within(focus).getAllByText(/写作事项读取失败/).length).toBeGreaterThan(0);
+    // 旧实现会把整体 ctx.status=ready 或无来源状态传进来，导致这里落成「暂无事项」。
+    expect(within(focus).queryByText(/暂无事项/)).toBeNull();
   });
 });
 

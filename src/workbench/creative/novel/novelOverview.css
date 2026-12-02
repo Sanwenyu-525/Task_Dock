@@ -97,7 +97,8 @@
   z-index: var(--z-content);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  align-items: center;
   flex: 0 0 auto;
   width: 84px;
   height: 116px;
@@ -114,6 +115,15 @@
   overflow: hidden;
 }
 
+.novel-ov-cover::after {
+  content: "NOVEL";
+  margin-top: var(--space-1-5);
+  color: color-mix(in srgb, var(--accent) 72%, var(--text-tertiary));
+  font-size: var(--font-size-10);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
 .novel-ov-cover-spine {
   position: absolute;
   inset: 0 auto 0 0;
@@ -127,21 +137,10 @@
 
 .novel-ov-cover-mark {
   font-family: ui-serif, "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
-  font-size: 31px;
+  font-size: 34px;
   line-height: 1.05;
   font-weight: 600;
   color: var(--accent);
-}
-
-.novel-ov-cover-title {
-  font-size: var(--font-size-10);
-  line-height: 1.45;
-  color: var(--text-secondary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
 }
 
 .novel-ov-hero-body {
@@ -164,11 +163,16 @@
 
 .novel-ov-title {
   margin: 0;
+  min-width: 0;
   font-size: var(--font-size-page-title);
   line-height: 1.25;
   font-weight: var(--font-weight-page-title, 650);
   color: var(--text-primary);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .novel-ov-status {
@@ -241,7 +245,8 @@
 }
 
 /* ── 提示 / 错误 ─────────────────────────────────────────────────── */
-.novel-ov-error {
+.novel-ov-error,
+.novel-ov-local-error {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -254,6 +259,18 @@
   color: var(--color-error);
   font-size: var(--font-size-micro, 11px);
   line-height: 1.5;
+  min-width: 0;
+}
+
+.novel-ov-local-error {
+  border-left-width: 3px;
+  border-radius: var(--radius-xs) var(--radius-sm) var(--radius-sm) var(--radius-xs);
+  padding: var(--space-2) var(--space-2-5);
+  background: color-mix(in srgb, var(--color-error-bg) 74%, var(--surface-raised));
+}
+
+.novel-ov-local-error > span {
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -289,6 +306,7 @@
 .novel-ov-onboarding .empty-state {
   flex: 0 1 auto;
   width: 100%;
+  padding-block: var(--space-4);
 }
 
 /* ── 卡片骨架 ───────────────────────────────────────────────────── */
@@ -484,6 +502,13 @@
   min-width: 0;
 }
 
+.novel-ov-continue-main .novel-ov-chip {
+  align-self: flex-start;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-raised));
+  color: var(--accent);
+}
+
 .novel-ov-continue-title {
   color: var(--text-primary);
   font-size: var(--font-size-card-title);
@@ -525,6 +550,10 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 78%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-sunken) 34%, var(--surface-raised));
 }
 
 .novel-ov-overall-head {
@@ -605,6 +634,15 @@
 
 .novel-ov-bar--volume {
   height: 5px;
+}
+
+.novel-ov-bar[data-empty="true"] {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--border-subtle) 55%, transparent) 0 6px,
+    transparent 6px 10px
+  );
+  opacity: 0.72;
 }
 
 .novel-ov-vp-percent {
@@ -800,6 +838,7 @@
 
 .novel-ov-chapter[data-current="true"] {
   background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .novel-ov-chapter-dot {
@@ -839,7 +878,10 @@
 }
 
 .novel-ov-more {
-  margin: var(--space-1) 0 0 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: var(--space-1) 0 0;
   padding: var(--space-1) var(--space-1-5);
   border: 0;
   border-radius: var(--radius-xs);
@@ -960,6 +1002,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.novel-ov-activity-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.novel-ov-activity-row:disabled .novel-ov-activity-icon,
+.novel-ov-activity-row:disabled .novel-ov-activity-main,
+.novel-ov-activity-row:disabled .novel-ov-activity-right {
+  filter: saturate(0.65);
 }
 
 .novel-ov-activity-right {
