@@ -11,6 +11,8 @@ mod thread_process;
 mod manuscript_process;
 #[path = "cli_novel_review_process.rs"]
 mod review_process;
+#[path = "cli_novel_continuity_process.rs"]
+mod continuity_process;
 
 #[test]
 #[ignore = "需要 TASKDOCK_TEST_CLI_BIN 指向本轮构建的 taskdock 可执行文件"]
@@ -207,7 +209,10 @@ fn registered_objects_through_real_cli_processes() {
     thread_process::verify_threads(&db, &invoke, &dir);
     let manuscript_chapter = manuscript_process::verify_manuscripts(&db, &invoke);
     review_process::verify_reviews(&db, &invoke);
+    let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
+    invoke(vec!["novel".into(),"continuity-finding".into(),"get".into(),"--project-id".into(),"cli-novel".into(),"--finding-id".into(),continuity_finding],6);
+    invoke(vec!["novel".into(),"continuity".into(),"ai-import".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("continuity-ai.json").to_str().unwrap().into(),"--request-id".into(),"continuity-process-import".into()],6);
     invoke(overview_args("cli-novel"), 6);
     invoke(goal_args(400000, 3, "goal-denied"), 6);
     invoke(vec!["novel".into(),"revision".into(),"list".into(),"--project-id".into(),"cli-novel".into(),

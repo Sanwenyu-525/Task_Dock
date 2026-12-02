@@ -1859,180 +1859,6 @@ fn selected_rules(rule_ids: &[String]) -> AppResult<Vec<&'static RuleDef>> {
     Ok(out)
 }
 
-pub fn continuity_run_impl(
-    db: &Db,
-    project_id: &str,
-    scope_kind: &str,
-    scope_id: Option<&str>,
-    rule_ids: Vec<String>,
-) -> AppResult<NovelContinuityRunResult> {
-    let scope_kind = validate_enum(scope_kind, "检查范围", CONTINUITY_SCOPES)?;
-    let scope_id = normalize_optional_id(scope_id.map(|value| value.to_string()));
-    let selected = selected_rules(&rule_ids)?;
-    let started_at = now_iso();
-    db.with_transaction(|conn| {
-        ensure_project(conn, project_id, true)?;
-        let data = load_data(conn, project_id)?;
-        let scope_name = scope_name(&data, &scope_kind, scope_id.as_deref())?;
-        let candidates = build_candidates(&data, &selected);
-        let mut scoped: Vec<Candidate> = candidates
-            .into_iter()
-            .filter(|candidate| {
-                scope_matches(
-                    &scope_kind,
-                    scope_id.as_deref(),
-                    candidate.scope_chapter_id.as_deref(),
-                    candidate.scope_scene_id.as_deref(),
-                )
-            })
-            .collect();
-        scoped.sort_by(|left, right| left.fingerprint.cmp(&right.fingerprint));
-        scoped.dedup_by(|left, right| left.fingerprint == right.fingerprint);
-
-        let existing_count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_continuity_findings WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )?;
-        let existing_match_count = conn
-            .prepare("SELECT fingerprint FROM novel_continuity_findings WHERE project_id = ?1")?
-            .query_map(params![project_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let existing_set: HashSet<String> = existing_match_count.into_iter().collect();
-        let new_candidates = scoped
-            .iter()
-            .filter(|candidate| !existing_set.contains(&candidate.fingerprint))
-            .count() as i64;
-        if existing_count + new_candidates > MAX_FINDINGS {
-            return Err(AppError::Validation(format!(
-                "每个项目最多保留 {MAX_FINDINGS} 条连续性 Finding，请先清理低价值结果"
-            )));
-        }
-
-        let run_id = uuid::Uuid::new_v4().to_string();
-        let mut created_count = 0i64;
-        let mut refreshed_count = 0i64;
-        let mut matched = HashSet::new();
-        for candidate in &scoped {
-            match upsert_candidate(conn, project_id, candidate, &started_at)? {
-                UpsertOutcome::Created => created_count += 1,
-                UpsertOutcome::Refreshed => refreshed_count += 1,
-            }
-            matched.insert(candidate.fingerprint.clone());
-        }
-
-        let mut stale_count = 0i64;
-        let mut stmt = conn.prepare(
-            "SELECT id, status, fingerprint, rule_id, scope_chapter_id, scope_scene_id
-             FROM novel_continuity_findings WHERE project_id = ?1",
-        )?;
-        let rows = stmt.query_map(params![project_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, Option<String>>(4)?,
-                row.get::<_, Option<String>>(5)?,
-            ))
-        })?;
-        let selected_rule_ids: HashSet<&str> = selected.iter().map(|rule| rule.id).collect();
-        let mut stale_targets = Vec::new();
-        for row in rows {
-            let (id, status, fp, rule_id, chapter_id, scene_id) = row?;
-            if matched.contains(&fp)
-                || !selected_rule_ids.contains(rule_id.as_str())
-                || !matches!(status.as_str(), "new" | "accepted")
-                || !scope_matches(
-                    &scope_kind,
-                    scope_id.as_deref(),
-                    chapter_id.as_deref(),
-                    scene_id.as_deref(),
-                )
-            {
-                continue;
-            }
-            stale_targets.push((id, status));
-        }
-        for (finding_id, old_status) in stale_targets {
-            conn.execute(
-                "UPDATE novel_continuity_findings
-                 SET status = 'stale', status_reason = ?1, updated_at = ?2
-                 WHERE id = ?3 AND project_id = ?4",
-                params![
-                    "本轮检查未再检出，需重新核实",
-                    started_at,
-                    finding_id,
-                    project_id
-                ],
-            )?;
-            append_history(
-                conn,
-                project_id,
-                &finding_id,
-                &old_status,
-                "stale",
-                "本轮检查未再检出，需重新核实",
-                &started_at,
-            )?;
-            stale_count += 1;
-        }
-
-        let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_continuity_findings WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )?;
-        let ended_at = now_iso();
-        let selected_ids: Vec<String> = selected.iter().map(|rule| rule.id.to_string()).collect();
-        let source = rule_source_label(&selected);
-        prune_runs(conn, project_id)?;
-        conn.execute(
-            "INSERT INTO novel_continuity_runs
-                (id, project_id, scope_kind, scope_id, scope_name, rule_ids_json, source,
-                 status, findings_total, new_count, stale_count, error, started_at, ended_at,
-                 created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'completed', ?8, ?9, ?10, '', ?11, ?12, ?11)",
-            params![
-                run_id,
-                project_id,
-                scope_kind,
-                scope_id,
-                scope_name,
-                serde_json::to_string(&selected_ids).unwrap_or_else(|_| "[]".into()),
-                source,
-                total,
-                created_count,
-                stale_count,
-                started_at,
-                ended_at,
-            ],
-        )?;
-        let run = NovelContinuityRun {
-            id: run_id,
-            project_id: project_id.to_string(),
-            scope_kind,
-            scope_id,
-            scope_name,
-            rule_ids: selected_ids,
-            source: source.into(),
-            status: "completed".into(),
-            findings_total: total,
-            new_count: created_count,
-            stale_count,
-            error: String::new(),
-            started_at: started_at.clone(),
-            ended_at,
-            created_at: started_at,
-        };
-        Ok(NovelContinuityRunResult {
-            run,
-            created_count,
-            refreshed_count,
-            stale_count,
-        })
-    })
-}
 
 fn validate_status_transition(from: &str, to: &str) -> AppResult<()> {
     let allowed = match from {
@@ -2052,73 +1878,6 @@ fn validate_status_transition(from: &str, to: &str) -> AppResult<()> {
     }
 }
 
-pub fn finding_update_impl(
-    db: &Db,
-    project_id: &str,
-    finding_id: &str,
-    status: &str,
-    reason: &str,
-) -> AppResult<()> {
-    let status = validate_enum(status, "Finding 状态", CONTINUITY_STATUSES)?;
-    let reason = validate_text(reason, "状态原因", MAX_REASON, false)?;
-    let now = now_iso();
-    db.with_transaction(|conn| {
-        ensure_project(conn, project_id, true)?;
-        let current: Option<String> = conn
-            .query_row(
-                "SELECT status FROM novel_continuity_findings
-                 WHERE id = ?1 AND project_id = ?2",
-                params![finding_id, project_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(current) = current else {
-            return Err(AppError::NotFound("连续性 Finding 不存在".into()));
-        };
-        validate_status_transition(&current, &status)?;
-        conn.execute(
-            "UPDATE novel_continuity_findings
-             SET status = ?1, status_reason = ?2, updated_at = ?3
-             WHERE id = ?4 AND project_id = ?5",
-            params![status, reason, now, finding_id, project_id],
-        )?;
-        append_history(
-            conn, project_id, finding_id, &current, &status, &reason, &now,
-        )?;
-        Ok(())
-    })
-}
-
-/// 删除已归档的 Finding，释放「最多 500 条」上限。
-///
-/// 只允许 dismissed / fixed / stale 三种终态：new / accepted 仍在处理中，
-/// 删除会丢失待办与证据，必须由作者先改状态。证据与状态历史由外键级联删除。
-pub fn finding_delete_impl(db: &Db, project_id: &str, finding_id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        ensure_project(conn, project_id, true)?;
-        let status: Option<String> = conn
-            .query_row(
-                "SELECT status FROM novel_continuity_findings
-                 WHERE id = ?1 AND project_id = ?2",
-                params![finding_id, project_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(status) = status else {
-            return Err(AppError::NotFound("连续性 Finding 不存在".into()));
-        };
-        if !matches!(status.as_str(), "dismissed" | "fixed" | "stale") {
-            return Err(AppError::Validation(format!(
-                "只能删除已驳回、已修复或已失效的连续性 Finding（当前 {status}）；请先处理该 Finding"
-            )));
-        }
-        conn.execute(
-            "DELETE FROM novel_continuity_findings WHERE id = ?1 AND project_id = ?2",
-            params![finding_id, project_id],
-        )?;
-        Ok(())
-    })
-}
 
 fn ai_candidate_to_candidate(
     data: &ContinuityData,
@@ -2221,112 +1980,29 @@ fn ai_candidate_to_candidate(
     })
 }
 
-pub fn ai_import_impl(
-    db: &Db,
-    project_id: &str,
-    candidates: Vec<NovelContinuityAiCandidate>,
-) -> AppResult<NovelContinuityRunResult> {
-    if candidates.is_empty() {
-        return Err(AppError::Validation("至少提供一条 AI 建议".into()));
-    }
-    if candidates.len() > 20 {
-        return Err(AppError::Validation("单次最多导入 20 条 AI 建议".into()));
-    }
-    let started_at = now_iso();
-    db.with_transaction(|conn| {
-        ensure_project(conn, project_id, true)?;
-        let data = load_data(conn, project_id)?;
-        let normalized: Vec<Candidate> = candidates
-            .iter()
-            .map(|candidate| ai_candidate_to_candidate(&data, candidate))
-            .collect::<AppResult<Vec<_>>>()?;
-        let existing_count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_continuity_findings WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )?;
-        let existing_set: HashSet<String> = conn
-            .prepare("SELECT fingerprint FROM novel_continuity_findings WHERE project_id = ?1")?
-            .query_map(params![project_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-            .into_iter()
-            .collect();
-        let new_count = normalized
-            .iter()
-            .filter(|candidate| !existing_set.contains(&candidate.fingerprint))
-            .count() as i64;
-        if existing_count + new_count > MAX_FINDINGS {
-            return Err(AppError::Validation(format!(
-                "每个项目最多保留 {MAX_FINDINGS} 条连续性 Finding"
-            )));
-        }
-        let run_id = uuid::Uuid::new_v4().to_string();
-        let mut created_count = 0i64;
-        let mut refreshed_count = 0i64;
-        for candidate in &normalized {
-            match upsert_candidate(conn, project_id, candidate, &started_at)? {
-                UpsertOutcome::Created => created_count += 1,
-                UpsertOutcome::Refreshed => refreshed_count += 1,
-            }
-        }
-        let total: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_continuity_findings WHERE project_id = ?1",
-            params![project_id],
-            |row| row.get(0),
-        )?;
-        let ended_at = now_iso();
-        prune_runs(conn, project_id)?;
-        conn.execute(
-            "INSERT INTO novel_continuity_runs
-                (id, project_id, scope_kind, scope_id, scope_name, rule_ids_json, source,
-                 status, findings_total, new_count, stale_count, error, started_at, ended_at,
-                 created_at)
-             VALUES (?1, ?2, 'book', NULL, '全书', ?3, 'ai_suggestion', 'completed',
-                     ?4, ?5, 0, '', ?6, ?7, ?6)",
-            params![
-                run_id,
-                project_id,
-                serde_json::to_string(&[AI_RULE_ID]).unwrap_or_else(|_| "[]".into()),
-                total,
-                created_count,
-                started_at,
-                ended_at,
-            ],
-        )?;
-        let run = NovelContinuityRun {
-            id: run_id,
-            project_id: project_id.to_string(),
-            scope_kind: "book".into(),
-            scope_id: None,
-            scope_name: "全书".into(),
-            rule_ids: vec![AI_RULE_ID.into()],
-            source: "ai_suggestion".into(),
-            status: "completed".into(),
-            findings_total: total,
-            new_count: created_count,
-            stale_count: 0,
-            error: String::new(),
-            started_at: started_at.clone(),
-            ended_at,
-            created_at: started_at,
-        };
-        Ok(NovelContinuityRunResult {
-            run,
-            created_count,
-            refreshed_count,
-            stale_count: 0,
-        })
-    })
-}
 
 // ── Tauri 命令 ───────────────────────────────────────────────────────
+
+mod finding_reads;
+pub use finding_reads::{continuity_versioned_snapshot_impl, continuity_versioned_snapshot_in_conn, read_versioned_finding, VersionedContinuityFinding, VersionedContinuitySnapshot};
+mod references;
+pub use references::{capture_continuity_references, finish_continuity_reference_changes, ContinuityReferenceTarget};
+mod versions;
+use versions::*;
+pub use versions::continuity_revision_in_conn;
+mod run_writes;
+pub use run_writes::{continuity_run_impl, continuity_run_checked_impl, continuity_run_in_conn};
+mod ai_writes;
+pub use ai_writes::{ai_import_impl, ai_import_checked_impl, ai_import_in_conn};
+mod finding_writes;
+pub use finding_writes::{finding_update_impl, finding_update_checked_impl, finding_update_in_conn, finding_delete_impl, finding_delete_checked_impl, finding_delete_in_conn};
 
 #[tauri::command]
 pub fn novel_continuity_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<NovelContinuitySnapshot> {
-    continuity_snapshot_impl(&db, &project_id)
+) -> AppResult<VersionedContinuitySnapshot> {
+    continuity_versioned_snapshot_impl(&db, &project_id)
 }
 
 #[tauri::command]
@@ -2336,8 +2012,9 @@ pub fn novel_continuity_run(
     scope_kind: String,
     scope_id: Option<String>,
     rule_ids: Vec<String>,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelContinuityRunResult> {
-    continuity_run_impl(&db, &project_id, &scope_kind, scope_id.as_deref(), rule_ids)
+    continuity_run_checked_impl(&db, &project_id, &scope_kind, scope_id.as_deref(), rule_ids, expected_revision)
 }
 
 #[tauri::command]
@@ -2347,8 +2024,9 @@ pub fn novel_continuity_finding_update(
     finding_id: String,
     status: String,
     reason: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelContinuityOk> {
-    finding_update_impl(&db, &project_id, &finding_id, &status, &reason)?;
+    finding_update_checked_impl(&db, &project_id, &finding_id, &status, &reason, expected_revision)?;
     Ok(NovelContinuityOk { ok: true })
 }
 
@@ -2357,8 +2035,9 @@ pub fn novel_continuity_finding_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     finding_id: String,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelContinuityOk> {
-    finding_delete_impl(&db, &project_id, &finding_id)?;
+    finding_delete_checked_impl(&db, &project_id, &finding_id, expected_revision)?;
     Ok(NovelContinuityOk { ok: true })
 }
 
@@ -2367,8 +2046,9 @@ pub fn novel_continuity_ai_import(
     db: State<'_, Arc<Db>>,
     project_id: String,
     candidates: Vec<NovelContinuityAiCandidate>,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelContinuityRunResult> {
-    ai_import_impl(&db, &project_id, candidates)
+    ai_import_checked_impl(&db, &project_id, candidates, expected_revision)
 }
 
 #[cfg(test)]

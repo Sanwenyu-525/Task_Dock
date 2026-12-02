@@ -9,7 +9,7 @@
 //! 各自独立呈现；核心快照失败与辅助（章节/场景）失败分开处理，辅助失败只降级
 //! 范围选择器。证据保持「章节/场景/版本/对象」粒度，不伪造行内锚点。
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -34,21 +34,14 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
-import type { NovelChapterSummary } from "./types";
-import type { NovelScenePlan } from "./timelineScene";
-import {
-  novelChapterList,
-  novelContinuityFindingDelete,
-  novelContinuityFindingUpdate,
-  novelContinuityRun,
-  novelContinuitySnapshot,
-  novelScenePlanningSnapshot,
-} from "./ipc";
+import { useContinuityData } from "./useContinuityData";
+import { useContinuityActions } from "./useContinuityActions";
+import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import {
   CONTINUITY_FILTERS,
   CONTINUITY_SCOPE_LABELS,
   CONTINUITY_SCOPES,
-  CONTINUITY_STATUS_LABELS,
   CONTINUITY_STATUS_TONES,
   confidenceText,
   continuityActions,
@@ -65,10 +58,11 @@ import {
   type ContinuityStatus,
   type NovelContinuityEvidence,
   type NovelContinuityFinding,
-  type NovelContinuitySnapshot,
 } from "./continuity";
-import { Field, LoadError, errorText } from "./shared";
+import { Field, LoadError } from "./shared";
 import "./continuityDetail.css";
+
+const CONTINUITY_OPERATION_KINDS = ["novel.continuity", "novel.continuity_finding", "novel.chapter", "novel.volume", "novel.scene"] as const;
 
 const SCOPE_OPTIONS: SelectOption<ContinuityScope>[] = CONTINUITY_SCOPES.map((scope) => ({
   value: scope,
@@ -176,15 +170,17 @@ interface DetailProps {
   archived: boolean;
   busy: boolean;
   onSelect: (id: string) => void;
+  reason: string;
+  onReasonChange: (value: string) => void;
+  onDiscardReason: () => void;
+  writeBlocked: boolean;
   onAction: (status: ContinuityStatus, reason: string) => Promise<void>;
   onDelete: (finding: NovelContinuityFinding) => void;
 }
 
-function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelete }: DetailProps) {
-  const [reason, setReason] = useState("");
+function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelete, reason, onReasonChange, onDiscardReason, writeBlocked }: DetailProps) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    setReason("");
     setError(null);
   }, [finding.id]);
 
@@ -215,7 +211,7 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
     <div className="novel-cnt-detail">
       <div className="novel-cnt-toolbar">
         <span className="novel-cnt-index" role="status">
-          问题 {index + 1} / {filtered.length}
+          {index < 0 ? "草稿记录" : `问题 ${index + 1} / ${filtered.length}`}
         </span>
         <div className="novel-cnt-nav">
           <button
@@ -394,11 +390,11 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
           </section>
         )}
 
-        {finding.status === "fixed" ? (
+        {finding.status === "fixed" && !reason ? (
           <div className="novel-continuity-terminal" role="status">
             <CheckCircle2 size={14} /> 已修复为终态；如再次检出，只刷新最近检出时间，状态不会自动回退。
           </div>
-        ) : archived ? (
+        ) : archived && !reason ? (
           <div className="novel-banner novel-banner-archived" role="status">
             项目已归档，连续性 Finding 只读；恢复为进行中后才能处理。
           </div>
@@ -412,7 +408,9 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
                 value={reason}
                 maxLength={500}
                 placeholder="例如：确认是场景有意跨地点；或已补充实际回收位置。"
-                onChange={(event) => setReason(event.target.value)}
+                disabled={busy}
+                readOnly={archived}
+                onChange={(event) => { setError(null); onReasonChange(event.target.value); }}
               />
             </Field>
             {error ? (
@@ -420,6 +418,7 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
                 <AlertTriangle size={14} /> {error}
               </p>
             ) : null}
+            {reason && <button type="button" className="novel-btn novel-btn-ghost" disabled={busy} onClick={() => { setError(null); onDiscardReason(); }}>放弃原因草稿</button>}
             <div className="novel-continuity-action-buttons">
               {continuityActions(finding.status).map((action) => (
                 <button
@@ -428,7 +427,7 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
                   className={`novel-btn ${
                     action.to === "dismissed" ? "novel-btn-ghost" : "novel-btn-primary"
                   }`}
-                  disabled={busy}
+                  disabled={busy || archived || writeBlocked}
                   onClick={() => void act(action.to)}
                 >
                   {action.label}
@@ -443,7 +442,7 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
             <button
               type="button"
               className="novel-btn novel-btn-danger"
-              disabled={busy}
+              disabled={busy || writeBlocked}
               onClick={() => onDelete(finding)}
             >
               <Trash2 size={12} /> 删除这条已处理问题
@@ -463,119 +462,40 @@ function Detail({ finding, filtered, archived, busy, onSelect, onAction, onDelet
 }
 
 export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModuleProps) {
-  const [snapshot, setSnapshot] = useState<NovelContinuitySnapshot | null>(null);
-  const [chapters, setChapters] = useState<NovelChapterSummary[]>([]);
-  const [scenes, setScenes] = useState<NovelScenePlan[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [auxError, setAuxError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const data = useContinuityData(projectId);
+  const { snapshot, chapters, scenes, loading, loadError, auxError, loadAll } = data;
+  const [reasonDraft, setReasonDraft] = useState<{ target: NovelContinuityFinding; value: string; epoch: number } | null>(null);
+  const reasonView = reasonDraft?.epoch === data.epoch ? reasonDraft : null;
+  const reasonDirty = Boolean(reasonView?.value.length);
   const [scopeKind, setScopeKind] = useState<ContinuityScope>("book");
   const [scopeId, setScopeId] = useState("");
   const [selectedRules, setSelectedRules] = useState<string[]>([]);
   const [filter, setFilter] = useState<ContinuityFilter>("open");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NovelContinuityFinding | null>(null);
-  const mountedRef = useRef(true);
   const rulesInitializedRef = useRef(false);
-  /** 首屏/重试请求代次：只接受最新一次结果。 */
-  const loadSeqRef = useRef(0);
-
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      loadSeqRef.current += 1;
-    };
-  }, []);
-
-  /**
-   * 首屏与错误重试共用完整加载：核心快照决定整页三态；章节 / 场景只是范围
-   * 选择器的辅助数据，用 allSettled 单独降级，任一失败不拖垮 Finding 与证据。
-   * 重试不整窗 reload，筛选与规则选择都留在原处；规则选择只在首次成功时初始化。
-   */
-  const loadAll = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    setLoading(true);
-    setLoadError(null);
-    setAuxError(null);
-    const [core, aux] = await Promise.all([
-      novelContinuitySnapshot(projectId).then(
-        (value) => ({ ok: true as const, value }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ),
-      Promise.allSettled([novelChapterList(projectId), novelScenePlanningSnapshot(projectId)]),
-    ]);
-    if (!mountedRef.current || seq !== loadSeqRef.current) return;
-
-    if (core.ok) {
-      const nextSnapshot = core.value;
-      setSnapshot(nextSnapshot);
-      setSelectedId((current) =>
-        current && nextSnapshot.findings.some((finding) => finding.id === current)
-          ? current
-          : (nextSnapshot.findings[0]?.id ?? null),
-      );
-      if (!rulesInitializedRef.current) {
-        setSelectedRules(nextSnapshot.rules.map((rule) => rule.id));
-        rulesInitializedRef.current = true;
-      }
-    } else {
-      setLoadError(errorText(core.error));
-    }
-
-    const [chapterResult, sceneResult] = aux;
-    const failed: string[] = [];
-    const failureNotes: string[] = [];
-    if (chapterResult.status === "fulfilled") {
-      const chapterList = chapterResult.value.chapters;
-      setChapters(chapterList);
-      setScopeId((current) =>
-        current && chapterList.some((chapter) => chapter.id === current)
-          ? current
-          : (chapterList[0]?.id ?? ""),
-      );
-    } else {
-      failed.push("章节");
-      failureNotes.push(errorText(chapterResult.reason));
-    }
-    if (sceneResult.status === "fulfilled") setScenes(sceneResult.value.scenes);
-    else {
-      failed.push("场景");
-      failureNotes.push(errorText(sceneResult.reason));
-    }
-    setAuxError(
-      failed.length
-        ? `${failed.join("、")}列表读取失败：${failureNotes.join("；")}。范围选择已降级；Finding 与证据不受影响。`
-        : null,
-    );
-    setLoading(false);
-  }, [projectId]);
-
+    setSelectedId(null); setScopeKind("book"); setScopeId(""); setSelectedRules([]); setFilter("open");
+    setDeleteTarget(null); setReasonDraft(null); rulesInitializedRef.current = false;
+  }, [projectId, data.epoch]);
   useEffect(() => {
-    // 项目变化：先丢弃旧项目快照，避免失败时把旧数据留在新项目页。
-    loadSeqRef.current += 1;
-    setSnapshot(null);
-    setChapters([]);
-    setScenes([]);
-    setSelectedId(null);
-    setScopeId("");
-    setFilter("open");
-    rulesInitializedRef.current = false;
-    void loadAll();
-  }, [loadAll]);
+    if (snapshot && !rulesInitializedRef.current) {
+      setSelectedRules(snapshot.rules.map(rule => rule.id)); rulesInitializedRef.current = true;
+    }
+  }, [snapshot]);
 
   const filtered = useMemo(
     () => filterFindings(snapshot?.findings ?? [], filter),
     [snapshot, filter],
   );
-  const selected = snapshot?.findings.find((finding) => finding.id === selectedId) ?? null;
+  const liveSelected = snapshot?.findings.find((finding) => finding.id === selectedId) ?? null;
+  const selected = liveSelected ?? reasonView?.target ?? null;
+  const missing = Boolean(reasonView && !snapshot?.findings.some(row => row.id === reasonView.target.id));
   const groups = useMemo(() => groupFindings(filtered), [filtered]);
   const hasRun = Boolean(snapshot?.summary.lastRunAt) || (snapshot?.runs.length ?? 0) > 0;
 
   useEffect(() => {
+    if (reasonView) return;
     if (filtered.length === 0) {
       if (selectedId !== null) setSelectedId(null);
       return;
@@ -583,9 +503,9 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
     if (!filtered.some((finding) => finding.id === selectedId)) {
       setSelectedId(filtered[0].id);
     }
-  }, [filtered, selectedId]);
+  }, [filtered, selectedId, reasonView]);
 
-  const scopeOptions: SelectOption<string>[] =
+  const scopeOptions: SelectOption<string>[] = useMemo(() =>
     scopeKind === "chapter"
       ? chapters.map((chapter) => ({ value: chapter.id, label: chapter.title }))
       : scopeKind === "scene"
@@ -595,7 +515,10 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
               chapters.find((chapter) => chapter.id === scene.chapterId)?.title ?? "未分章"
             }`,
           }))
-        : [];
+        : [], [scopeKind, chapters, scenes]);
+  useEffect(() => {
+    setScopeId(current => scopeKind === "book" ? "" : scopeOptions.some(option => option.value === current) ? current : scopeOptions[0]?.value ?? "");
+  }, [scopeKind, scopeOptions]);
 
   const scopeText =
     scopeKind === "book"
@@ -603,88 +526,29 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
       : scopeOptions.find((option) => option.value === scopeId)?.label ??
         CONTINUITY_SCOPE_LABELS[scopeKind];
 
-  async function reloadSnapshot(keepSelection: string | null = selectedId) {
-    const seq = ++loadSeqRef.current;
-    const next = await novelContinuitySnapshot(projectId);
-    // 项目切换或更新的加载已开始时丢弃这次结果，避免旧项目 Finding 写回新页面。
-    if (!mountedRef.current || seq !== loadSeqRef.current) return;
-    setSnapshot(next);
-    setSelectedId((current) =>
-      next.findings.some((finding) => finding.id === (keepSelection ?? current))
-        ? (keepSelection ?? current)
-        : (next.findings[0]?.id ?? null),
-    );
-    if (!rulesInitializedRef.current) {
-      setSelectedRules(next.rules.map((rule) => rule.id));
-      rulesInitializedRef.current = true;
-    }
+  const { busy, running, actionError, setActionError, runCheck, updateFinding, deleteFinding } = useContinuityActions({
+    projectId, archived, onNotice, data, scopeKind, scopeId, selectedRules, reasonTarget: reasonView?.target ?? null, deleteTarget,
+    onUpdated: id => { setReasonDraft(null); setSelectedId(id); },
+    onDeleted: id => { setDeleteTarget(null); setSelectedId(null); setReasonDraft(current => current?.target.id === id ? null : current); },
+  });
+  function changeReason(value: string) {
+    if (busy || !data.current() || !selected) return;
+    setReasonDraft(value ? { target: reasonView?.target ?? selected, value, epoch: data.epoch } : null);
   }
-
-  async function runCheck() {
-    if (!snapshot) return;
-    if (selectedRules.length === 0) {
-      setActionError("至少选择一条检查规则。");
-      return;
-    }
-    if (scopeKind !== "book" && !scopeId) {
-      setActionError(`请选择要检查的${CONTINUITY_SCOPE_LABELS[scopeKind]}。`);
-      return;
-    }
-    setBusy(true);
-    setRunning(true);
-    setActionError(null);
-    try {
-      const result = await novelContinuityRun(
-        projectId,
-        scopeKind,
-        scopeKind === "book" ? null : scopeId,
-        selectedRules,
-      );
-      await reloadSnapshot(null);
-      onNotice(
-        "ok",
-        `检查完成：新增 ${result.createdCount}，刷新 ${result.refreshedCount}，转待复核 ${result.staleCount}。`,
-      );
-    } catch (error) {
-      setActionError(errorText(error));
-    } finally {
-      if (mountedRef.current) {
-        setRunning(false);
-        setBusy(false);
-      }
-    }
+  function selectFinding(id: string) {
+    if (busy || !data.current()) return;
+    if (reasonDirty) { setActionError("请先处理或放弃当前原因草稿。"); return; }
+    setSelectedId(id); setActionError(null);
   }
-
-  async function updateFinding(status: ContinuityStatus, reason: string) {
-    if (!selected) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await novelContinuityFindingUpdate(projectId, selected.id, status, reason);
-      await reloadSnapshot(selected.id);
-      onNotice("ok", `已更新为「${CONTINUITY_STATUS_LABELS[status]}」。`);
-    } catch (error) {
-      setActionError(errorText(error));
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
+  function selectFilter(value: ContinuityFilter) {
+    if (busy || !data.current()) return;
+    if (reasonDirty) { setActionError("请先处理或放弃当前原因草稿。"); return; }
+    setFilter(value);
   }
-
-  async function deleteFinding() {
-    if (!deleteTarget) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      await novelContinuityFindingDelete(projectId, deleteTarget.id);
-      setDeleteTarget(null);
-      await reloadSnapshot(null);
-      onNotice("ok", "已删除这条已处理问题及其证据与状态历史。");
-    } catch (error) {
-      setActionError(errorText(error));
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }
+  useProjectOperationRefresh(projectId, CONTINUITY_OPERATION_KINDS, () => { void loadAll(false); }, busy || loading);
+  useModuleGuard({ id: `novel-continuity:${projectId}`, label: "连续性处理原因", dirty: reasonDirty || busy,
+    discard: () => { if (!busy) { setReasonDraft(null); setDeleteTarget(null); } },
+  });
 
   return (
     <section className="novel-review-shell novel-continuity novel-cnt-root" aria-label="连续性检查">
@@ -705,6 +569,8 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
           项目已归档；可以查看历史 Finding，但不能运行检查或改变状态。
         </div>
       )}
+
+      {missing && <p className="novel-review-error" role="alert">Finding 已删除，原因草稿已保留，请复制后放弃草稿。</p>}
 
       {loading && !snapshot ? (
         <WorkspaceState
@@ -855,7 +721,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                   <button
                     type="button"
                     className="novel-btn novel-btn-primary"
-                    disabled={archived || busy || selectedRules.length === 0}
+                    disabled={archived || busy || reasonDirty || selectedRules.length === 0}
                     onClick={() => void runCheck()}
                   >
                     <Play size={13} /> {running ? "检查中…" : "运行检查"}
@@ -889,7 +755,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                         type="button"
                         className={`novel-filter-chip${filter === item.id ? " is-active" : ""}`}
                         aria-pressed={filter === item.id}
-                        onClick={() => setFilter(item.id)}
+                        onClick={() => selectFilter(item.id)}
                       >
                         {item.label}
                       </button>
@@ -914,7 +780,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                     <button
                       type="button"
                       className="novel-btn novel-btn-primary"
-                      disabled={archived || busy || selectedRules.length === 0}
+                      disabled={archived || busy || reasonDirty || selectedRules.length === 0}
                       onClick={() => void runCheck()}
                     >
                       <Play size={13} /> 运行检查
@@ -970,7 +836,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                         <button
                           type="button"
                           className="novel-btn"
-                          onClick={() => setFilter("all")}
+                          onClick={() => selectFilter("all")}
                         >
                           显示全部
                         </button>
@@ -986,7 +852,7 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                           <FindingRow
                             finding={finding}
                             selected={finding.id === selectedId}
-                            onSelect={() => setSelectedId(finding.id)}
+                            onSelect={() => selectFinding(finding.id)}
                           />
                         </li>
                       );
@@ -1037,7 +903,11 @@ export function ContinuityPanel({ projectId, archived, onNotice }: CreativeModul
                   filtered={filtered}
                   archived={archived}
                   busy={busy}
-                  onSelect={setSelectedId}
+                  onSelect={selectFinding}
+                  reason={reasonView?.value ?? ""}
+                  onReasonChange={changeReason}
+                  onDiscardReason={() => setReasonDraft(null)}
+                  writeBlocked={missing}
                   onAction={updateFinding}
                   onDelete={setDeleteTarget}
                 />

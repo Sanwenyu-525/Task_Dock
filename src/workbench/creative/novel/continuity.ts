@@ -93,6 +93,7 @@ export interface NovelContinuityHistoryEntry {
 }
 
 export interface NovelContinuityFinding {
+  revision?: number;
   id: string;
   projectId: string;
   ruleId: string;
@@ -154,6 +155,7 @@ export interface NovelContinuitySummary {
 }
 
 export interface NovelContinuitySnapshot {
+  revision?: number;
   findings: NovelContinuityFinding[];
   runs: NovelContinuityRun[];
   summary: NovelContinuitySummary;

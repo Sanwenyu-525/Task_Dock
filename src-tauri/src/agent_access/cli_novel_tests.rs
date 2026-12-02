@@ -35,6 +35,12 @@ mod review_tests;
 mod review_reference_tests;
 #[path = "cli_novel_review_transaction_tests.rs"]
 mod review_transaction_tests;
+#[path = "cli_novel_continuity_tests.rs"]
+mod continuity_tests;
+#[path = "cli_novel_continuity_safety_tests.rs"]
+mod continuity_safety_tests;
+#[path = "cli_novel_continuity_reference_tests.rs"]
+mod continuity_reference_tests;
 
 fn fixture(suffix: &str) -> (Db, Principal) {
     let db = Db::open_in_memory().unwrap();

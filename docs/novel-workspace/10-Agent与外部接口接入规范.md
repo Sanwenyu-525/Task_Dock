@@ -75,10 +75,10 @@
 | `novel_story_thread_delete` | `thread delete-impact/delete`；完整关联/历史指纹与真实 CLI 确认删除通过，原生待验 |
 | `novel_story_thread_links_set` | `thread links-set`；共享版本、完整替换、长载荷文件与真实 CLI 进程通过，原生待验 |
 | `novel_continuity_snapshot` | `continuity snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_continuity_run` | 待接通 |
-| `novel_continuity_finding_update` | 待接通 |
-| `novel_continuity_finding_delete` | 待接通 |
-| `novel_continuity_ai_import` | 待接通 |
+| `novel_continuity_run` | `continuity run`；聚合版本、规则/范围、失效与重新检出及真实 CLI 进程通过，原生联动待验 |
+| `novel_continuity_finding_update` | `continuity-finding update`；版本、状态历史、原因与真实 CLI 进程通过，原生联动待验 |
+| `novel_continuity_finding_delete` | `continuity-finding delete-impact/delete`；终态限制、完整证据/历史指纹与冻结重放通过，原生联动待验 |
+| `novel_continuity_ai_import` | `continuity ai-import`；整批校验、规范化去重、容量与20条大载荷文件的真实进程导入通过，原生联动待验 |
 | `novel_chapter_delete_impact` | 新增 `chapter delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_volume_delete_impact` | 新增 `volume delete-impact`；确认/版本/预览哈希与响应原子提交通过自动化及真实 CLI 进程，原生联动待验 |
 | `novel_manuscript_revision_list` | `revision list`；分页/一致快照与真实 CLI 进程通过，原生待验 |
@@ -325,3 +325,20 @@ taskdock novel relation-stage save --project-id ID --payload '{"relationId":"REL
 后端新增专项 12 项、隔离小说完整回归 179 项、Agent Access 完整回归 455 项通过；后两组各有 1 项默认忽略的真实进程专项，重建 CLI 后已显式执行 1 项通过。真实进程覆盖两组创建/更新、版本冲突、UI 删除章节后的引用联动、问题与轮次删除、级联及跨进程冻结重放。
 
 独立前端五文件 31 项及全量 TypeScript、工作树 MSVC `cargo check --lib`、38 个相关源码规模检查通过。工作树全量 TypeScript 仍被其他任务 `NavIcons.test.tsx` 未使用变量阻断，未计为通过。共享 IPC/时间线根模块仅冻结本任务补丁。冻结清单、最终日志与根因见[开发记录](../development/novel-review-cli.md)及 [ADR-NOVEL-010 D5.1](ADR-NOVEL-010-正文快照、diff与修订审校模型.md#d51-审校-cli聚合版本与引用联动2026-12-02)。Breaking Change: No；无新表、迁移或依赖；本批原生桌面联动未执行。
+
+### 连续性检查（2026-12-02，CLI 已验证，原生联动待验）
+
+新增六项 CLI-only 操作 `novel.continuity.run/ai_import` 与 `novel.continuity_finding.get/update/delete_impact/delete`，源码定义共72项小说操作。补齐四项既有业务，累计 **53/79，仍有26项待接通**；详情和删除预览不额外计数。旧读取入口补充复验、通用项目/事项/关联/设置联合验收与原生桌面联动仍须完成，不据此宣称完整链路全部打通。
+
+- `novel continuity snapshot --project-id ID` 保留，新增聚合 `revision` 和各 Finding 的 `revision`；一致读取规则、结果、证据/历史和最近运行。`novel continuity-finding get --project-id ID --finding-id ID` 定向读取单条，不读取其他 Finding 或章节正文。
+- `novel continuity run --project-id ID --payload JSON` 使用 `{expectedRevision,scopeKind,scopeId?,ruleIds?}`，版本取快照顶层 `revision`。全书 `book` 不接受非空 scopeId，章/场景必须提供本项目有效 ID；空 ruleIds 表示全部现有规则。运行只产生 Finding，不改正文、人物、设定或时间线。
+- `novel continuity ai-import --project-id ID --payload JSON` 使用 `{expectedRevision,candidates:[...]}`，版本同样取快照顶层。候选沿用既有 title/explanation/severity/confidence/targetType/targetId 与可选范围/evidence 字段，拒绝未知字段及跨项目目标/证据；来源由服务端固定为 ai_suggestion，不接受伪造来源或状态，不调用模型。
+- 单批最多20条 AI 建议，CLI 导入上限2 MiB；大载荷用 `--payload-file PATH`。指纹基于规范化后的目标和标题，同批同指纹保留最后一项，容量和结果按唯一 Finding 计算，避免空白变体绕过去重或重复项误占500条预算。
+- `novel continuity-finding update --project-id ID --payload JSON` 使用 `{id,expectedRevision,status,reason}`，版本取单条 Finding。状态流转与必填原因沿用原规则；已修复是终态，重新检出不自动回退人工结论。运行/导入刷新证据、失效/重新检出会推进相应 Finding 和聚合版本；人工处理也使旧运行请求失效。
+- 删除先 `novel continuity-finding delete-impact --project-id ID --finding-id ID`，再 `delete --project-id ID --payload JSON`，载荷为 `{id,expectedRevision,previewHash,confirm:true}`，版本取预览 `target.revision`。只允许 dismissed/fixed/stale；指纹覆盖完整持久字段、证据和历史，同时间戳变更也须重新确认。删除只清理该 Finding/证据/历史，正式对象保留。
+- 业务、共享版本、运行记录裁剪、Operation 和冻结响应同事务，失败整体回滚；注册 Agent 重复请求不再次运行、导入或删除，旧成功响应不能替代当前快照。全书携带矛盾范围 ID 提前返回参数错误，不静默扩大范围。
+- 卷/章/场景删除导致范围置空时保留判断、证据和历史，更新受影响 Finding 的版本，一次删除只推进一次聚合版本。界面固定原因和确认的版本，刷新/外部删除/终态变化不丢草稿；复用 Operation 刷新与模块离开保护，项目代次和写会话保护 A→B→A、归档、卸载与重复提交。
+
+新增后端专项13项、隔离小说完整回归192项、Agent Access 完整回归468项通过；后两组各有1项默认忽略的真实进程专项，重建 CLI 后显式执行1项通过。真实进程覆盖超过256 KiB且超过 Windows argv 长度的20条×9条不同角色证据导入、跨进程重放、状态冲突、连接内 UI impl 处理后的 CLI 回读、完整指纹删除、撤权拒绝重放，并确认正文未改写；不将 UI impl 调用冒充原生交互。
+
+独立前端五文件28项、全量 TypeScript、当前工作树 MSVC `cargo check --lib`、38个相关源码规模检查通过。全仓 TypeScript 仍被其他任务 `NavIcons.test.tsx` 未使用变量阻断，未计为通过。连续性根入口和 IPC 只冻结本任务补丁，保留其他未提交拆分及概览改动。既有59项 CLI-only 声明的权限/版本/请求要求已静态核对，7项多接口声明保留，未扩展 MCP/REST。证据和后续范围见[开发记录](../development/novel-continuity-cli.md)及 [ADR-NOVEL-011 D4.1](ADR-NOVEL-011-连续性检查Finding与证据模型.md#d41-cli共享版本与原子响应2026-12-02)。Breaking Change: No；无表、迁移或依赖变化；原生、联合验收和大数据 UI 压力未执行。

@@ -100,6 +100,12 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel timeline snapshot --project-id ID
   taskdock novel scene snapshot --project-id ID
   taskdock novel continuity snapshot --project-id ID
+  taskdock novel continuity run --project-id ID --payload JSON
+  taskdock novel continuity ai-import --project-id ID --payload JSON
+  taskdock novel continuity-finding get --project-id ID --finding-id ID
+  taskdock novel continuity-finding update --project-id ID --payload JSON
+  taskdock novel continuity-finding delete-impact --project-id ID --finding-id ID
+  taskdock novel continuity-finding delete --project-id ID --payload JSON
   taskdock novel review snapshot --project-id ID
   taskdock novel overview stats --project-id ID
   taskdock novel goal save --project-id ID --payload JSON
@@ -178,7 +184,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|arc|thread|timeline|scene|continuity|review",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|arc|thread|timeline|scene|continuity|continuity-finding|review",
         "小说领域：卷/章节/人物/世界观/引用",
     ),
     (

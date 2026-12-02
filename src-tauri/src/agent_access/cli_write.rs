@@ -54,6 +54,10 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             ("novel.chapter.content.update", "novel.chapter")
         }
         ("novel", "chapter", Some("delete")) => ("novel.chapter.delete", "novel.chapter"),
+        ("novel", "continuity", Some("run")) => ("novel.continuity.run", "novel.continuity"),
+        ("novel", "continuity", Some("ai-import")) => ("novel.continuity.ai_import", "novel.continuity"),
+        ("novel", "continuity-finding", Some("update")) => ("novel.continuity_finding.update", "novel.continuity_finding"),
+        ("novel", "continuity-finding", Some("delete")) => ("novel.continuity_finding.delete", "novel.continuity_finding"),
         ("novel", "goal", Some("save")) => ("novel.project_goal.save", "novel.project_goal"),
         ("novel", "review-round", Some("save")) => ("novel.review_round.save", "novel.review_round"),
         ("novel", "review-round", Some("delete")) => ("novel.review_round.delete", "novel.review_round"),
@@ -99,7 +103,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     let target = if action == "novel.manuscript_revision.restore" || action == "novel.manuscript_revision.create" {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
-    } else if action == "novel.project_goal.save" {
+    } else if matches!(action, "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
         flag_value(args, "--project-id").unwrap_or_default()
     } else if action == "novel.chapter.content.update" {
         flag_value(args, "--chapter-id").unwrap_or_default()
@@ -113,6 +117,8 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
             | "game.facts.confirm"
             | "development.item.save"
             | "novel.character.save"
+            | "novel.continuity_finding.update"
+            | "novel.continuity_finding.delete"
             | "novel.review_round.save"
             | "novel.review_round.delete"
             | "novel.review_issue.save"

@@ -21,6 +21,11 @@ pub fn scene_delete_in_conn(
         project_id,
         crate::commands::novel_revisions::ReviewReferenceTarget::Scene(id),
     )?;
+    let continuity_before = crate::commands::novel_continuity::capture_continuity_references(
+        conn,
+        project_id,
+        crate::commands::novel_continuity::ContinuityReferenceTarget::Scene(id),
+    )?;
     let changed = conn.execute(
         "DELETE FROM novel_scene_plans WHERE id=?1 AND project_id=?2",
         params![id, project_id],
@@ -29,5 +34,10 @@ pub fn scene_delete_in_conn(
         return Err(AppError::NotFound("场景不存在".into()));
     }
     crate::commands::novel_revisions::finish_review_reference_changes(conn, before, actor)?;
+    crate::commands::novel_continuity::finish_continuity_reference_changes(
+        conn,
+        continuity_before,
+        actor,
+    )?;
     Ok(())
 }

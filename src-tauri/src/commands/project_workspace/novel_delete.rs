@@ -34,7 +34,17 @@ pub(crate) fn novel_volume_delete_in_conn(
             crate::commands::novel_revisions::ReviewReferenceTarget::Volume(id),
         )?;
         // 章节由 v58 外键 ON DELETE CASCADE 一并删除。
+        let continuity_before = crate::commands::novel_continuity::capture_continuity_references(
+            conn,
+            &owner,
+            crate::commands::novel_continuity::ContinuityReferenceTarget::Volume(id),
+        )?;
         conn.execute("DELETE FROM novel_volumes WHERE id = ?1", params![id])?;
+        crate::commands::novel_continuity::finish_continuity_reference_changes(
+            conn,
+            continuity_before,
+            actor,
+        )?;
         crate::commands::novel_revisions::finish_review_reference_changes(
             conn,
             review_before,
@@ -67,7 +77,17 @@ pub(crate) fn novel_chapter_delete_in_conn(
             &project_id,
             crate::commands::novel_revisions::ReviewReferenceTarget::Chapter(id),
         )?;
+        let continuity_before = crate::commands::novel_continuity::capture_continuity_references(
+            conn,
+            &project_id,
+            crate::commands::novel_continuity::ContinuityReferenceTarget::Chapter(id),
+        )?;
         conn.execute("DELETE FROM novel_chapters WHERE id = ?1", params![id])?;
+        crate::commands::novel_continuity::finish_continuity_reference_changes(
+            conn,
+            continuity_before,
+            actor,
+        )?;
         crate::commands::novel_revisions::finish_review_reference_changes(
             conn,
             review_before,

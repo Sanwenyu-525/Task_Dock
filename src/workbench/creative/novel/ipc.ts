@@ -41,12 +41,6 @@ import type {
   TimelineRelationDraft,
 } from "./timelineScene";
 
-import type {
-  ContinuityScope,
-  ContinuityStatus,
-  NovelContinuityRunResult,
-  NovelContinuitySnapshot,
-} from "./continuity";
 
 // ── 人物 ─────────────────────────────────────────────────────────────
 
@@ -549,47 +543,4 @@ export { novelReviewSnapshot, novelReviewRoundSave, novelReviewRoundDelete, nove
 
 // ── 连续性检查（Phase 5，v112） ──────────────────────────────────────
 
-/** 拉取 Finding、最近运行、摘要与规则元数据；不返回正文。 */
-export function novelContinuitySnapshot(projectId: string) {
-  return creativeInvoke<NovelContinuitySnapshot>("novel_continuity_snapshot", {
-    projectId,
-  });
-}
-
-/** 显式运行规则；`ruleIds` 为空表示全部确定性/启发式规则。 */
-export function novelContinuityRun(
-  projectId: string,
-  scopeKind: ContinuityScope,
-  scopeId: string | null,
-  ruleIds: string[],
-) {
-  return creativeInvoke<NovelContinuityRunResult>("novel_continuity_run", {
-    projectId,
-    scopeKind,
-    scopeId,
-    ruleIds,
-  });
-}
-
-/** 作者确认/驳回/修复；状态原因由后端强制校验并写入历史。 */
-export function novelContinuityFindingUpdate(
-  projectId: string,
-  findingId: string,
-  status: ContinuityStatus,
-  reason: string,
-) {
-  return creativeInvoke<{ ok: true }>("novel_continuity_finding_update", {
-    projectId,
-    findingId,
-    status,
-    reason,
-  });
-}
-
-/** 删除已驳回/已修复/已失效的 Finding，释放「最多 500 条」上限；处理中不可删。 */
-export function novelContinuityFindingDelete(projectId: string, findingId: string) {
-  return creativeInvoke<{ ok: true }>("novel_continuity_finding_delete", {
-    projectId,
-    findingId,
-  });
-}
+export { novelContinuitySnapshot, novelContinuityRun, novelContinuityFindingUpdate, novelContinuityFindingDelete } from "./continuityIpc";

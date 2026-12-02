@@ -8,6 +8,8 @@ mod threads_cli;
 mod manuscripts_cli;
 #[path = "domain_cli_novel_reviews.rs"]
 mod reviews_cli;
+#[path = "domain_cli_novel_continuity.rs"]
+mod continuity_cli;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn execute_novel(
@@ -22,6 +24,9 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "continuity-finding" || (sub == "continuity" && action != "snapshot") {
+        return continuity_cli::execute(db, principal, &project, sub, &action, args, request_id, guard);
+    }
     if let Some(kind) = novel::ReviewKind::from_cli(sub) {
         return reviews_cli::execute(db, principal, &project, kind, &action, args, request_id, guard);
     }

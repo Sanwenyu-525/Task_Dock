@@ -17,118 +17,8 @@ const api = vi.hoisted(() => ({
 
 vi.mock("./ipc", () => api);
 
-import type { CreativeModuleProps } from "../types";
 import { ContinuityPanel } from "./ContinuityPanel";
-import type { NovelContinuityFinding, NovelContinuitySnapshot } from "./continuity";
-
-function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProps {
-  return {
-    projectId: "p1",
-    projectName: "小说 A",
-    kind: "novel" as const,
-    archived: false,
-    rootPath: null,
-    rootExists: false,
-    devProjectId: null,
-    onNotice: vi.fn(),
-    switchModule: vi.fn(),
-    ...overrides,
-  };
-}
-
-function finding(overrides: Partial<NovelContinuityFinding> = {}): NovelContinuityFinding {
-  return {
-    id: "f1",
-    projectId: "p1",
-    ruleId: "thread.resolved_without_actual",
-    ruleVersion: 1,
-    ruleTitle: "已回收线索缺少实际位置",
-    source: "deterministic",
-    severity: "high",
-    confidence: 0.95,
-    title: "线索「铜钥匙」已标记回收但没有实际位置",
-    explanation: "Story Thread 状态为 resolved，但没有指向现存章节或场景的实际回收关联。",
-    targetType: "thread",
-    targetId: "t1",
-    targetLabel: "铜钥匙",
-    scopeChapterId: null,
-    scopeSceneId: null,
-    scopeChapterTitle: "",
-    scopeSceneTitle: "",
-    status: "new",
-    fingerprint: "fp",
-    firstSeenAt: "2026-11-27T12:00:00+08:00",
-    lastSeenAt: "2026-11-27T12:00:00+08:00",
-    statusReason: "规则检出",
-    createdAt: "2026-11-27T12:00:00+08:00",
-    updatedAt: "2026-11-27T12:00:00+08:00",
-    evidence: [
-      {
-        id: "e1",
-        projectId: "p1",
-        findingId: "f1",
-        refType: "thread",
-        refId: "t1",
-        role: "thread",
-        label: "铜钥匙",
-        excerpt: "",
-        createdAt: "2026-11-27T12:00:00+08:00",
-      },
-    ],
-    history: [
-      {
-        id: "h1",
-        projectId: "p1",
-        findingId: "f1",
-        fromStatus: "",
-        toStatus: "new",
-        reason: "规则检出",
-        changedAt: "2026-11-27T12:00:00+08:00",
-      },
-    ],
-    ...overrides,
-  };
-}
-
-function snapshot(findings: NovelContinuityFinding[] = []): NovelContinuitySnapshot {
-  return {
-    findings,
-    runs: [],
-    summary: {
-      total: findings.length,
-      newCount: findings.filter((item) => item.status === "new").length,
-      accepted: findings.filter((item) => item.status === "accepted").length,
-      dismissed: findings.filter((item) => item.status === "dismissed").length,
-      fixed: findings.filter((item) => item.status === "fixed").length,
-      stale: findings.filter((item) => item.status === "stale").length,
-      high: findings.filter((item) => item.severity === "high").length,
-      medium: findings.filter((item) => item.severity === "medium").length,
-      low: findings.filter((item) => item.severity === "low").length,
-      lastRunAt: findings.length ? "2026-11-27T12:00:00+08:00" : "",
-      lastRunScope: findings.length ? "全书" : "",
-    },
-    rules: [
-      {
-        id: "thread.resolved_without_actual",
-        version: 1,
-        title: "已回收线索缺少实际位置",
-        source: "deterministic",
-        severity: "high",
-        confidence: 0.95,
-        description: "Story Thread 状态为 resolved，但没有有效的实际回收位置。",
-      },
-      {
-        id: "thread.no_setup_position",
-        version: 1,
-        title: "线索没有设置位置",
-        source: "heuristic",
-        severity: "low",
-        confidence: 0.4,
-        description: "未回收线索没有任何有效 setup 关联。",
-      },
-    ],
-  } as unknown as NovelContinuitySnapshot;
-}
+import { props, finding, snapshot } from "./continuityCliFixtures";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -223,6 +113,7 @@ describe("ContinuityPanel", () => {
       "f1",
       "accepted",
       "作者确认这条线索确实已回收，补上实际位置。",
+      1,
     ]);
     expect(screen.getAllByText("已接受").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "标记已修复" })).toBeTruthy();
@@ -378,7 +269,7 @@ describe("ContinuityPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "删除问题" }));
 
     await waitFor(() =>
-      expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f-dismissed"),
+      expect(api.novelContinuityFindingDelete).toHaveBeenCalledWith("p1", "f-dismissed", 1),
     );
   });
 

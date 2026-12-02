@@ -64,7 +64,7 @@ pub fn read_project_snapshot(
                 )?
             ),
             SnapshotKind::Continuity => json!(
-                crate::commands::novel_continuity::continuity_snapshot_in_conn(conn, &project)?
+                crate::commands::novel_continuity::continuity_versioned_snapshot_in_conn(conn, &project)?
             ),
             SnapshotKind::Review => json!(
                 crate::commands::novel_revisions::review_snapshot_in_conn(conn, &project)?
