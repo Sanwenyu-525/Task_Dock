@@ -2489,7 +2489,7 @@ pub fn run() {
             collab::commands::collab_asset_read,
             collab::commands::collab_renderers,
             collab::visual_resources::commands::collab_visual_resources_list,
-            collab::visual_resources::commands::collab_visual_resource_get,
+            collab::visual_resources::commands::collab_visual_resource_get, collab::visual_resources::commands::collab_visual_apply_style,
             collab::commands::collab_prototype_state,
             collab::commands::collab_prototype_dispatch,
             collab::commands::collab_prototype_patch,

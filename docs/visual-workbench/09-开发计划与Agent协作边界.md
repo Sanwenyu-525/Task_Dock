@@ -137,6 +137,19 @@
 - 拆分后单测复跑受共享 `target` 目录锁阻塞，未执行；不以拆分前结果冒充。
 
 本轮未涉及：资源引用落库与版本快照、自定义 global/project 资源、模板输出 DSL、样式应用 UI。
+### 5.6 应用固定样式版本（2026-12-03）
+
+- 新增 `style_apply` 服务与 `collab_visual_apply_style` IPC：输入样式 ID、固定版本与 `expectedRevision`，只允许图类画布，且必须与样式 `compatibleKinds` 匹配。
+- 应用时把 `{id,version,sha256}` 写入 `sourceContent.stylePreset`，再走统一更新事务；权限、归档、revision 冲突和版本快照沿用 `update_document`，不新增字段或迁移。
+- 显式缺失版本返回 `RESOURCE_VERSION_NOT_FOUND`，不会自动替换最新；样式 token 由 `visual_render` 在执行时解析。
+
+验证（共享工作树存在并行未提交编译错误，以下在独立 HEAD 副本执行）：
+
+- `cargo check --lib` exit 0（`%TEMP%\td-style-ipc-check2.log`）。
+- `cargo test --test visual_style_apply` → 2/2 通过（`%TEMP%\td-style-current-it2.log`），覆盖固定版本写入与版本快照、错误版本不产生新版本。
+- 共享工作树 `cargo check` 被并行 `shelf/group_delivery.rs`、`notes/store.rs` 等未提交代码阻断，未记为本轮失败。
+
+下一步：前端样式选择入口与资源引用落库；本轮不修改现有资源库页面。
 ## 6. Agent 文件所有权
 
 ### Agent A：Rust 数据模型、项目作用域与关联

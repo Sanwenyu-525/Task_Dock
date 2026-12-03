@@ -7,6 +7,7 @@
 
 pub mod commands;
 mod manifest;
+pub mod style_apply;
 pub mod style_tokens;
 mod templates;
 
