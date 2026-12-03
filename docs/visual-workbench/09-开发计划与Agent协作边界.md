@@ -103,6 +103,25 @@
 
 先冻结 Schema 和资源 ID → 内置 manifest → Catalog service → Renderer Token → 模板输出 DSL → Prompt Recipe → 文档 resource refs → UI → MCP list/get。不要先做页面再补后端版本。
 
+### 5.1 实施记录（2026-12-03）
+
+已完成 P1 第一阶段（Schema/ID 冻结 + 内置 manifest + 只读 Catalog）：
+
+- **资源模型**：`VisualResourceSummary` / `VisualResource` 使用 camelCase 序列化，包含 `kind/name/version/contentSha256/scope/workspaceProjectId/compatibleKinds/status/tags`；kind 固定为 `style_preset|template|prompt_recipe|component_pack`，scope 固定为 `builtin|global|project`。
+- **Built-in manifest**：20 项冻结资源——5 个样式预设、9 个模板、6 个提示词配方；模板内容为真实 GraphContent/ProtoContent，用后端 `normalize_content` 校验；每个资源计算内容 SHA-256，版本统一 `1.0.0`。
+- **Catalog**：`visual_resources::list` 支持 kind / compatibleKind / 关键字 / scope 过滤；`get` 缺省当前版本，显式版本不存在返回 `RESOURCE_VERSION_NOT_FOUND`，未知 ID 返回 `RESOURCE_NOT_FOUND`。P1 只返回 builtin；project/global 请求返回空，不伪造资源。
+- **IPC/桥接**：新增 `collab_visual_resources_list`、`collab_visual_resource_get`；前端 `src/lib/collabResources.ts` 提供同名类型与函数，不复制 manifest。
+- **测试**：6 个 Rust 单测覆盖数量/ID 唯一、模板 normalize、SHA 格式、过滤、显式版本失败、配方契约。
+
+验证：
+
+- `cargo check --lib` exit 0（`%TEMP%\td-p1-check2.log`）。
+- `cargo test --lib collab::visual_resources::tests -- --nocapture` → 6/6 通过（`%TEMP%\td-p1-test1.log`）。
+- `tsc --noEmit`：`collabResources.ts` 无错误；当时全仓 9 个错误均来自并行小说任务与既有 `NavIcons.test.tsx`（`%TEMP%\td-p1-tsc1.log`）。
+
+尚未实施：资源持久化（自定义 global/project）、`resource_refs_json` 迁移、Renderer Token 执行、资源库 UI、MCP list/get。下一步按 05 的资源优先级继续，不先做页面。
+
+
 ## 6. Agent 文件所有权
 
 ### Agent A：Rust 数据模型、项目作用域与关联
