@@ -171,6 +171,10 @@ export interface ProjectWorkspacePanelProps {
   onCreateProject: () => void;
   /** 外部请求切到某模块（如右栏「项目设置」）；token 变化触发一次。 */
   moduleRequest?: { token: number; module: WorkspaceModuleId } | null;
+  /** 协作中心一次性定位：切到 visuals 后由 VisualWorkbenchPanel 打开该文档。 */
+  visualDocumentRequest?: { token: number; documentId: string } | null;
+  /** 定位请求处理完毕（成功或失败）后通知 shell 清空。 */
+  onVisualDocumentConsumed?: (token: number) => void;
   onNotice: (kind: ProjectPanelNoticeKind, text: string) => void;
   /**
    * 向统一工作台注册「项目切换离开前」守卫：正文模块有脏稿时，项目选择必须先
@@ -200,6 +204,8 @@ export default function ProjectWorkspacePanel({
   onOpenDevWorkbench,
   onCreateProject,
   moduleRequest = null,
+  visualDocumentRequest = null,
+  onVisualDocumentConsumed,
   onNotice,
   registerProjectLeaveGuard,
   registerCloseModule,
@@ -1173,6 +1179,8 @@ export default function ProjectWorkspacePanel({
           key={project.id}
           workspaceProjectId={project.id}
           projectName={project.name}
+          focusDocumentRequest={visualDocumentRequest}
+          onFocusConsumed={onVisualDocumentConsumed}
         />
       )}
 

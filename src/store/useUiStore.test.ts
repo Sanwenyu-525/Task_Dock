@@ -13,7 +13,12 @@ import { registerTabGuard } from "../lib/tabGuard";
 const NOW = 1_000_000;
 
 function reset() {
-  useUiStore.setState({ toast: null, toasts: [], helpReturnTab: null });
+  useUiStore.setState({
+    toast: null,
+    toasts: [],
+    helpReturnTab: null,
+    workspaceVisualFocusRequest: null,
+  });
 }
 
 function messages() {
@@ -186,4 +191,26 @@ it("同名任务的撤销回调分别保留，带码错误与无代码错误互�
   showToast("失败", { code: "A" });
   showToast("失败");
   expect(messages()).toEqual(["失败", "失败"]);
+});
+
+describe("useUiStore · 协作中心跳转工作空间可视化", () => {
+  it("请求只消费一次，token 跨消费继续递增", () => {
+    useUiStore.getState().requestWorkspaceVisualFocus("WS-1", "DOC-1");
+    const firstRequest = useUiStore.getState().workspaceVisualFocusRequest;
+    const first = useUiStore.getState().consumeWorkspaceVisualFocus();
+    expect(first).toEqual({ workspaceProjectId: "WS-1", documentId: "DOC-1" });
+    expect(useUiStore.getState().workspaceVisualFocusRequest).toBeNull();
+    expect(useUiStore.getState().consumeWorkspaceVisualFocus()).toBeNull();
+
+    useUiStore.getState().requestWorkspaceVisualFocus("WS-2", "DOC-2");
+    expect(useUiStore.getState().workspaceVisualFocusRequest?.token).toBe(
+      (firstRequest?.token ?? 0) + 1,
+    );
+  });
+
+  it("超过 15s 未消费即作废，避免很久以后跳到旧文档", () => {
+    useUiStore.getState().requestWorkspaceVisualFocus("WS-1", "DOC-1");
+    vi.advanceTimersByTime(15_001);
+    expect(useUiStore.getState().consumeWorkspaceVisualFocus()).toBeNull();
+  });
 });

@@ -10,6 +10,14 @@ const folderPicker = vi.hoisted(() => ({
   pickFolder: vi.fn(),
 }));
 
+const workspacePanel = vi.hoisted(() => ({
+  props: null as null | {
+    project?: { id: string } | null;
+    moduleRequest?: { module: string } | null;
+    visualDocumentRequest?: { token: number; documentId: string } | null;
+  },
+}));
+
 vi.mock("../lib/filesWorkspace/folderPicker", () => ({
   pickFolder: folderPicker.pickFolder,
 }));
@@ -75,7 +83,12 @@ vi.mock("../components/settings/SettingsPanel", () => ({ default: () => null }))
 vi.mock("../components/help/HelpCenterPanel", () => ({ default: () => null }));
 vi.mock("../components/diagnostics/DiagnosticsCenterPanel", () => ({ default: () => null }));
 vi.mock("../components/resource/ResourceManagementPanel", () => ({ default: () => null }));
-vi.mock("./ProjectWorkspacePanel", () => ({ default: () => null }));
+vi.mock("./ProjectWorkspacePanel", () => ({
+  default: (props: typeof workspacePanel.props) => {
+    workspacePanel.props = props;
+    return null;
+  },
+}));
 vi.mock("../components/global-search/GlobalSearchDialog", () => ({
   GlobalSearchDialog: () => null,
 }));
@@ -167,7 +180,9 @@ beforeEach(() => {
     tab: "tasks",
     pendingTab: null,
     context: { open: false, task: null },
+    workspaceVisualFocusRequest: null,
   });
+  workspacePanel.props = null;
   useGlobalSearchStore.setState({
     open: false,
     query: "",
@@ -1245,5 +1260,42 @@ describe("WorkbenchShell 快速捕获事件（P1-01）", () => {
 
     view.unmount();
     await waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("协作中心 → 工作空间可视化（P0-C）", () => {
+  const PROJECTS = [
+    {
+      id: "WS-A",
+      name: "项目 A",
+      kind: "novel",
+      status: "active",
+      itemCount: 0,
+      taskLinkCount: 0,
+      workspace_project_id: null,
+    },
+    {
+      id: "WS-B",
+      name: "项目 B",
+      kind: "novel",
+      status: "active",
+      itemCount: 0,
+      taskLinkCount: 0,
+      workspace_project_id: null,
+    },
+  ];
+
+  it("一次性请求切到目标项目根、打开 workspace 路由并携带 documentId", async () => {
+    bridge.workspaceProjectList.mockResolvedValue({ projects: PROJECTS });
+    render(<WorkbenchShell />);
+    await waitFor(() => expect(bridge.workspaceProjectList).toHaveBeenCalled());
+
+    useUiStore.getState().requestWorkspaceVisualFocus("WS-B", "DOC-9");
+
+    await waitFor(() => expect(useUiStore.getState().tab).toBe("workspace"));
+    await waitFor(() => expect(workspacePanel.props?.project?.id).toBe("WS-B"));
+    expect(workspacePanel.props?.moduleRequest?.module).toBe("visuals");
+    expect(workspacePanel.props?.visualDocumentRequest?.documentId).toBe("DOC-9");
+    expect(bridge.workspaceSetActiveProject).toHaveBeenCalledWith("WS-B");
   });
 });

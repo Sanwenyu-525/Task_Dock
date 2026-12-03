@@ -121,6 +121,11 @@ const TOAST_DEDUP_MS = 2000;
 export const CLIPBOARD_PASTE_REQUEST_TTL_MS = 15_000;
 /** 规划中心精确定位意图的有效期：导航事务完成后立即消费，过期即作废。 */
 export const ROADMAP_FOCUS_REQUEST_TTL_MS = 15_000;
+/** 协作中心跳转工作空间可视化的一次性意图有效期（P0-C）。 */
+export const WORKSPACE_VISUAL_FOCUS_TTL_MS = 15_000;
+
+/** 请求 token 必须跨消费继续递增：面板按 token 去重，不能被清空后复用。 */
+let workspaceVisualFocusToken = 0;
 
 /**
  * 跨 Tab 切换的待决导航：编辑中有未保存改动时只记录目标，等用户明确选择。
@@ -282,6 +287,23 @@ export const useUiStore = create<{
     projectId: string;
     featureId?: string;
     milestoneId?: string;
+  } | null;
+  /**
+   * 协作中心 → 项目工作空间「可视化」的一次性对象跳转（P0-C）。
+   * 携带项目根 workspaceProjectId 与 documentId；由 WorkbenchShell 消费并切换项目/路由，
+   * VisualWorkbenchPanel 只负责定位那一个文档。
+   */
+  workspaceVisualFocusRequest: {
+    token: number;
+    workspaceProjectId: string;
+    documentId: string;
+    expiresAt: number;
+  } | null;
+  requestWorkspaceVisualFocus: (workspaceProjectId: string, documentId: string) => void;
+  /** 取走一次性跳转意图并清除；没有、已消费或已过期时返回 null。 */
+  consumeWorkspaceVisualFocus: () => {
+    workspaceProjectId: string;
+    documentId: string;
   } | null;
 }>((set, get) => ({
   tab: "tasks",
@@ -501,6 +523,26 @@ export const useUiStore = create<{
       projectId: request.projectId,
       featureId: request.featureId,
       milestoneId: request.milestoneId,
+    };
+  },
+  workspaceVisualFocusRequest: null,
+  requestWorkspaceVisualFocus: (workspaceProjectId, documentId) =>
+    set(() => ({
+      workspaceVisualFocusRequest: {
+        token: (workspaceVisualFocusToken += 1),
+        workspaceProjectId,
+        documentId,
+        expiresAt: Date.now() + WORKSPACE_VISUAL_FOCUS_TTL_MS,
+      },
+    })),
+  consumeWorkspaceVisualFocus: () => {
+    const request = get().workspaceVisualFocusRequest;
+    if (!request) return null;
+    set({ workspaceVisualFocusRequest: null });
+    if (Date.now() > request.expiresAt) return null;
+    return {
+      workspaceProjectId: request.workspaceProjectId,
+      documentId: request.documentId,
     };
   },
 }));

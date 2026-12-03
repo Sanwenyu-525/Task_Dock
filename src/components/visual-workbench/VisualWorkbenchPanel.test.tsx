@@ -180,6 +180,33 @@ describe("VisualWorkbenchPanel · 工作空间入口", () => {
     expect(screen.queryByRole("button", { name: "添加关联" })).toBeNull();
   });
 
+  it("协作中心一次性定位：文档不在首屏列表时按 ID 直接打开，且 token 只消费一次", async () => {
+    bridge.collabVisualScope.mockResolvedValue(scope("B"));
+    bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [], total: 0 });
+    bridge.collabVisualWorkspaceGet.mockResolvedValue(doc("D-FOCUS", "被引用的画布"));
+    const { rerender } = render(
+      <VisualWorkbenchPanel
+        workspaceProjectId="A"
+        focusDocumentRequest={{ token: 1, documentId: "D-FOCUS" }}
+      />,
+    );
+
+    expect(await screen.findByTestId("visual-viewer")).toHaveProperty(
+      "textContent",
+      "被引用的画布:editable",
+    );
+    expect(bridge.collabVisualWorkspaceGet).toHaveBeenCalledWith("A", "D-FOCUS");
+    expect(bridge.collabVisualWorkspaceGet).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <VisualWorkbenchPanel
+        workspaceProjectId="A"
+        focusDocumentRequest={{ token: 1, documentId: "D-FOCUS" }}
+      />,
+    );
+    await waitFor(() => expect(bridge.collabVisualWorkspaceGet).toHaveBeenCalledTimes(1));
+  });
+
   it("新建画布：使用 scope 解析出的 planningProjectId，而不是让 UI 再选项目", async () => {
     bridge.collabVisualScope.mockResolvedValue(scope("B"));
     bridge.collabVisualWorkspaceList.mockResolvedValue({ items: [], total: 0 });

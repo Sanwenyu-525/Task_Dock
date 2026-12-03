@@ -69,13 +69,35 @@
 遗留（进入 P0-C/P1）：
 
 - 资产导入仍复用旧 planning 入口 `collabVisualAssetImport(scope.planningProjectId, …)` 后再走工作区创建，尚无工作区级资产导入 API。
-- CollabPanel Issue/Plan 详情跳转到工作空间 `visuals` 并定位 `documentId` 尚未接，保留旧 planning 视图。
+- CollabPanel Issue/Plan 详情到工作空间 `visuals` 的一次性跳转与 `documentId` 定位已在 P0-C 接通。
 - 窄容器下被自动隐藏的左右栏没有浮层/抽屉重开入口；P0 先保证主画布不被挤压。
 
 
 ## 4. P0-C 旧入口兼容
 
 协作中心保留 Issue/Bug/Plan/审批/任务拆解。Issue/Plan 详情保留画布链接。新工作台功能等价前不移除旧 visuals 视图；之后改为兼容跳转，不维护第二编辑器。
+
+### 4.1 实施记录（2026-12-03）
+
+已落地：
+
+- **一次性跳转请求**：`useUiStore` 新增 `requestWorkspaceVisualFocus/consumeWorkspaceVisualFocus`，携带 `workspaceProjectId + documentId`，15s TTL；token 模块级单调递增，消费清空后仍不复用。
+- **壳层消费**：`WorkbenchShell` 等待项目列表就绪后消费请求，先 `selectProject(root)` 再切 `workspace` 路由，发 `moduleRequest(visuals)`，并把 `documentId` 作为 `visualDocumentRequest` 传给 `ProjectWorkspacePanel`。
+- **工作台定位**：`VisualWorkbenchPanel` 等 scope 与首批列表落定后消费 token；文档不在前 100 条时按 ID 直接读取并插入列表，成功/失败都回调壳层清空请求。`selectSeq/generation` 继续防 A→B 迟到覆盖。
+- **CollabPanel 入口**：Plan 详情画布 chip 与 Issue 详情 `targetKind=visual` 链接均改为“在工作空间打开”；旧 visuals 列表保留用于兼容旧文档/AI 生成，点击记录发跳转请求，不再内嵌 `VisualViewer`，第二编辑器已移除。
+- **失败策略**：计划没有 `workspace_project_id` 时明确报错；壳层切页被未保存草稿阻塞时清空请求并提示，不静默打开其他项目。
+
+验证：
+
+- `npx vitest run src/components/visual-workbench/VisualWorkbenchPanel.test.tsx src/store/useUiStore.test.ts src/workspace/workspaceProfiles.test.ts src/workbench/ProjectWorkspacePanel.nav.test.tsx src/workbench/WorkbenchShell.test.tsx` → 5 files / 172 tests 全通过（`%TEMP%\td-vwc-vitest-final.log`）。新增壳层用例覆盖“请求切项目根 + workspace 路由 + documentId”，store 用例覆盖单次消费与 token 跨消费递增，工作台用例覆盖列表外文档按 ID 打开。
+- `tsc --noEmit`：P0-C 文件无错误；仅剩既有 `NavIcons.test.tsx` 未使用变量 1 个（`%TEMP%\td-vwc-tsc-final.log`）。
+- `size-guard-staged`：无新增/跨阈值文件；5 个历史 >500 行文件因必要接线净增长（`WorkbenchShell` +41、`CollabPanel` +26、`ProjectWorkspacePanel` +8、`WorkbenchShell.test` +52、`useUiStore` +42），仓库未启用 pre-commit hook，记录为债务（`%TEMP%\td-vwc-size.log`）。
+- **Runtime 桌面窗口跳转未执行**，本轮结论限于类型、store 与组件测试。
+
+遗留：
+
+- 旧 visuals 视图仍保留列表、新建/导入与 AI 生成入口；编辑器已移除，后续可整体收敛为单个“打开工作空间”落地页。
+- 工作区级资产导入 API 仍未实现，旧导入仍走 planning 资产入口。
 
 ## 5. P1 资源目录
 

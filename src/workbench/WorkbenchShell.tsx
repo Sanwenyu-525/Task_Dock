@@ -34,6 +34,7 @@ import {
   type ReactNode,
 } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { AgentOperationWindowFeedback } from "../components/agents/operations/AgentOperationWindowFeedback";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { createAppExitHandler } from "./workbenchExitGuard";
@@ -239,7 +240,7 @@ const DIRECTORY_MODE_OPTIONS: Array<{ value: ProjectDirectoryMode; label: string
 // 与「项目管理」入口（ADR-0027）。
 type ProjectModuleRequest = {
   token: number;
-  module: "overview" | "projectManagement" | "items" | "links" | "settings";
+  module: "overview" | "projectManagement" | "visuals" | "items" | "links" | "settings";
 };
 
 /** 单个功能的错误边界：一个页面渲染异常只影响自己的槽位。 */
@@ -389,6 +390,7 @@ export default function WorkbenchShell() {
 
   const tab = useUiStore((s) => s.tab);
   const setTab = useUiStore((s) => s.setTab);
+  const workspaceVisualFocus = useUiStore((s) => s.workspaceVisualFocusRequest);
   const setCollectionSub = useUiStore((s) => s.setCollectionSub);
   const bumpQuickAdd = useUiStore((s) => s.bumpQuickAdd);
   const showToast = useUiStore((s) => s.showToast);
@@ -440,6 +442,12 @@ export default function WorkbenchShell() {
   /** 首次项目列表读取的真实错误：启动门据此显示原因与重试，而不是无限 loading。 */
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 协作中心一次性跳转：路由就绪后交给 VisualWorkbenchPanel 定位文档。 */
+  const [workspaceVisualTarget, setWorkspaceVisualTarget] = useState<{
+    token: number;
+    documentId: string;
+  } | null>(null);
+  const visualFocusSeq = useRef(0);
   const [devProjects, setDevProjects] = useState<DevProject[]>([]);
   const selectedIdRef = useRef<string | null>(selectedId);
   selectedIdRef.current = selectedId;
@@ -930,9 +938,35 @@ export default function WorkbenchShell() {
     [setTab],
   );
 
+  /**
+   * 协作中心 → 工作空间可视化（P0-C）：一次性请求，先切项目根与路由，再把
+   * documentId 交给 VisualWorkbenchPanel。请求在项目列表就绪前不消费，
+   * 避免 workspaceProjectId 尚未出现在 projects 时误判失败。
+   */
+  useEffect(() => {
+    if (!workspaceVisualFocus) return;
+    if (!projects.some((item) => item.id === workspaceVisualFocus.workspaceProjectId)) return;
+    const request = useUiStore.getState().consumeWorkspaceVisualFocus();
+    if (!request) return;
+    const seq = ++visualFocusSeq.current;
+    void (async () => {
+      const ok = await selectProject(request.workspaceProjectId);
+      if (!ok || seq !== visualFocusSeq.current) return;
+      moduleRequestSeq.current += 1;
+      const token = moduleRequestSeq.current;
+      setModuleRequest({ token, module: "visuals" });
+      setWorkspaceVisualTarget({ token, documentId: request.documentId });
+      const result = goRoute("workspace");
+      if (result === "blocked") {
+        setModuleRequest(null);
+        setWorkspaceVisualTarget(null);
+        showToast("当前有未保存内容，暂时无法打开可视化工作台", { kind: "warning" });
+      }
+    })();
+  }, [workspaceVisualFocus, projects, selectProject, goRoute, showToast]);
+
   const openEntry = useCallback(
-    (entry: NavEntry): TabSwitchResult => {
-      if (entry.tabs.length > 1) {
+    (entry: NavEntry): TabSwitchResult => {      if (entry.tabs.length > 1) {
         const sub = useUiStore.getState().collectionSub;
         if (sub === "notes") {
           const result = goRoute(entry.tabs[0]);
@@ -2707,6 +2741,7 @@ export default function WorkbenchShell() {
       data-nav-compact={navLabelsCompact ? "true" : undefined}
       data-workspace-immersive={effectiveImmersive ? "true" : undefined}
     >
+      <AgentOperationWindowFeedback />
       <nav ref={navRef} className="wb-nav" aria-label={t("workbench.navAria")}>
         <div className="wb-nav-items" ref={navListRef}>
           <button
@@ -3273,6 +3308,12 @@ export default function WorkbenchShell() {
                   registerProjectLeaveGuard={registerWorkspaceLeaveGuard}
                   registerCloseModule={registerCloseModule}
                   moduleRequest={moduleRequest}
+                  visualDocumentRequest={workspaceVisualTarget}
+                  onVisualDocumentConsumed={(token) =>
+                    setWorkspaceVisualTarget((current) =>
+                      current?.token === token ? null : current,
+                    )
+                  }
                   immersiveMode={effectiveImmersive}
                 />
               )}

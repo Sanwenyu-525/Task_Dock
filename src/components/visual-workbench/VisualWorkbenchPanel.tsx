@@ -36,11 +36,17 @@ import "./visual-workbench.css";
 export interface VisualWorkbenchPanelProps {
   workspaceProjectId: string;
   projectName?: string;
+  /** 协作中心一次性对象定位；token 变化时只消费一次。 */
+  focusDocumentRequest?: { token: number; documentId: string } | null;
+  /** 定位请求处理完毕（成功或失败）后通知壳层清空，避免下次进入重复打开。 */
+  onFocusConsumed?: (token: number) => void;
 }
 
 export default function VisualWorkbenchPanel({
   workspaceProjectId,
   projectName,
+  focusDocumentRequest = null,
+  onFocusConsumed,
 }: VisualWorkbenchPanelProps) {
   const [scope, setScope] = useState<VisualScope | null>(null);
   const [documents, setDocuments] = useState<VisualDocument[]>([]);
@@ -64,6 +70,7 @@ export default function VisualWorkbenchPanel({
   const generation = useRef(0);
   const selectSeq = useRef(0);
   const listSeq = useRef(0);
+  const consumedFocus = useRef(0);
 
   const archived = scope?.archived === true;
 
@@ -134,6 +141,9 @@ export default function VisualWorkbenchPanel({
       const doc = await collabVisualWorkspaceGet(workspaceProjectId, id);
       if (seq !== selectSeq.current) return;
       setSelected(doc);
+      setDocuments((current) =>
+        current.some((item) => item.id === doc.id) ? current : [doc, ...current],
+      );
       const nextLinks = await collabVisualLinks(doc.id);
       if (seq !== selectSeq.current) return;
       setLinks(nextLinks);
@@ -141,6 +151,22 @@ export default function VisualWorkbenchPanel({
       if (seq === selectSeq.current) setError(errorMessage(e));
     }
   };
+
+  /**
+   * 协作中心一次性定位：等 scope 与首批列表落定后消费 token。
+   * 文档可能不在前 100 条内，仍按 ID 直接读取；selectSeq 与项目 generation
+   * 共同保证 A→B 迟到响应不会覆盖当前项目。
+   */
+  useEffect(() => {
+    if (!focusDocumentRequest || loading || !scope) return;
+    if (consumedFocus.current === focusDocumentRequest.token) return;
+    consumedFocus.current = focusDocumentRequest.token;
+    void selectDocument(focusDocumentRequest.documentId).finally(() => {
+      onFocusConsumed?.(focusDocumentRequest.token);
+    });
+    // selectDocument 每次渲染重建；token 才是唯一消费信号。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusDocumentRequest?.token, loading, scope?.workspaceProjectId]);
 
   const createDocument = async (template: "blank" | "sample") => {
     if (!scope || archived || busy) return;

@@ -44,7 +44,6 @@ import {
   collabPlanUpdate,
   collabVisualAssetImport,
   collabVisualCreate,
-  collabVisualGet,
   collabVisualList,
   CREATABLE_VISUAL_KINDS,
   type AiJob,
@@ -60,8 +59,8 @@ import {
   type VisualKind,
 } from "../../lib/collab";
 import { errorMessage } from "../../lib/errors";
+import { useUiStore } from "../../store/useUiStore";
 import { Dialog, EmptyState, Select, StatusBadge } from "../ui";
-import VisualViewer from "./VisualViewer";
 import { graphTemplate, type GraphKind } from "./editors/graph-types";
 import { emptyPrototype, prototypeTemplate } from "./editors/prototype-types";
 import "./collab.css";
@@ -177,6 +176,7 @@ const EMPTY_DRAFT: IssueDraft = {
 };
 
 export default function CollabPanel() {
+  const requestWorkspaceVisualFocus = useUiStore((s) => s.requestWorkspaceVisualFocus);
   const [projects, setProjects] = useState<PlanningProject[]>([]);
   const [projectId, setProjectId] = useState("");
   const [view, setView] = useState<View>("issues");
@@ -279,13 +279,24 @@ export default function CollabPanel() {
     }
   };
 
+  /**
+   * 兼容跳转：旧视图不再内嵌第二套编辑器。用当前计划解析项目根，
+   * 发一次性请求让 WorkbenchShell 切项目/路由，并在工作空间定位文档。
+   * 旧计划没有 workspace_project_id 时明确报错，不静默打开其他项目。
+   */
+  const openVisualInWorkspace = (documentId: string) => {
+    const root = projects.find((item) => item.id === projectId)?.workspace_project_id;
+    if (!root) {
+      setError("当前计划尚未关联项目根，无法打开工作空间可视化。");
+      return;
+    }
+    requestWorkspaceVisualFocus(root, documentId);
+  };
+
   const openVisual = async (doc: VisualDocument) => {
     setError("");
-    try {
-      setSelectedVisual(await collabVisualGet(doc.id));
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    setSelectedVisual(doc);
+    openVisualInWorkspace(doc.id);
   };
 
   const submitIssue = async () => {
@@ -409,6 +420,7 @@ export default function CollabPanel() {
       await reload();
       setSelectedVisual(doc);
       setView("visuals");
+      openVisualInWorkspace(doc.id);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -451,6 +463,7 @@ export default function CollabPanel() {
       await reload();
       setSelectedVisual(doc);
       setView("visuals");
+      openVisualInWorkspace(doc.id);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -711,6 +724,9 @@ export default function CollabPanel() {
                     </button>
                   </div>
                 </div>
+                <div className="collab-muted">
+                  编辑与版本已迁到项目工作空间「可视化」；点击下方记录会切换项目并定位该画布。
+                </div>
                 <div className="collab-visual-filters">
                   <Select
                     value={visualFilter}
@@ -787,6 +803,7 @@ export default function CollabPanel() {
                   setSelectedIssue(await collabIssueGet(selectedIssue.issue.id));
                   await reload();
                 }}
+                onVisual={openVisualInWorkspace}
                 setError={setError}
               />
             ) : selectedPlan ? (
@@ -795,18 +812,9 @@ export default function CollabPanel() {
                 progress={progress}
                 onRefresh={refreshPlan}
                 onVisual={async (id) => {
-                  const doc = await collabVisualGet(id);
-                  setSelectedVisual(doc);
+                  openVisualInWorkspace(id);
                 }}
                 setError={setError}
-              />
-            ) : selectedVisual ? (
-              <VisualViewer
-                doc={selectedVisual}
-                onUpdate={(next) => {
-                  setSelectedVisual(next);
-                  void reload();
-                }}
               />
             ) : (
               <div className="collab-detail-empty">
@@ -815,9 +823,7 @@ export default function CollabPanel() {
                     projectId={projectId}
                     onGenerated={async (job) => {
                       await reload();
-                      if (job.documentId) {
-                        setSelectedVisual(await collabVisualGet(job.documentId));
-                      }
+                      if (job.documentId) openVisualInWorkspace(job.documentId);
                     }}
                     jobs={jobs}
                     setError={setError}
@@ -830,7 +836,7 @@ export default function CollabPanel() {
                       ? "查看详情、附证据、生成方案。"
                       : view === "plans"
                         ? "查看方案、提交审批、拆解任务。"
-                        : "预览流程图/原型，切换版本并对比。"
+                        : "可视化文档已迁到项目工作空间；点击左侧记录直接打开工作台。"
                   }
                   icon={view === "bugs" ? <Bug size={20} /> : <Workflow size={20} />}
                 />
@@ -1005,11 +1011,13 @@ function IssueDetailView({
   detail,
   onCreatePlan,
   onRefresh,
+  onVisual,
   setError,
 }: {
   detail: IssueDetail;
   onCreatePlan: () => void;
   onRefresh: () => Promise<void>;
+  onVisual: (documentId: string) => void;
   setError: (v: string) => void;
 }) {
   const issue = detail.issue;
@@ -1018,6 +1026,7 @@ function IssueDetailView({
   const [resolution, setResolution] = useState("");
   const [verifyId, setVerifyId] = useState("");
   const [busy, setBusy] = useState(false);
+  const visualLinks = detail.links.filter((link) => link.targetKind === "visual");
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -1141,6 +1150,23 @@ function IssueDetailView({
         <div className="collab-section">
           <strong>验收要求</strong>
           <p>{issue.acceptance}</p>
+        </div>
+      ) : null}
+
+      {visualLinks.length ? (
+        <div className="collab-section">
+          <strong>关联可视化（{visualLinks.length}）</strong>
+          <div className="collab-chip-list">
+            {visualLinks.map((link) => (
+              <button
+                key={link.id}
+                className="btn ghost small"
+                onClick={() => onVisual(link.targetId)}
+              >
+                画布 {link.targetId} · 在工作空间打开
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
 
