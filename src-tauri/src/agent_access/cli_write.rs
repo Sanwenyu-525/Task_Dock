@@ -73,6 +73,12 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
         ("novel", "plotline", Some("save")) => ("novel.plotline.save", "novel.plotlines"),
         ("novel", "plotline", Some("delete")) => ("novel.plotline.delete", "novel.plotlines"),
         ("novel", "plotline", Some("reorder")) => ("novel.plotline.reorder", "novel.plotlines"),
+        ("novel", "character", Some("delete")) => ("novel.character.delete", "novel.character"),
+        ("novel", "worldview", Some("delete")) => ("novel.worldview.delete", "novel.worldview"),
+        ("novel", "ref", Some("add")) => ("novel.ref.add", "novel.entity_refs"),
+        ("novel", "ref", Some("update")) => ("novel.ref.update", "novel.entity_refs"),
+        ("novel", "ref", Some("delete")) => ("novel.ref.delete", "novel.entity_refs"),
+        ("novel", "ref", Some("reorder")) => ("novel.ref.reorder", "novel.entity_refs"),
         ("novel", "scene", Some("save")) => ("novel.scene.save", "novel.scene"),
         ("novel", "scene", Some("delete")) => ("novel.scene.delete", "novel.scene"),
         ("novel", "scene", Some("reorder")) => ("novel.scene.reorder", "novel.scene"),
@@ -123,7 +129,7 @@ pub(super) fn classify_cli_write(args: &[String]) -> Option<(&'static str, &'sta
     let target = if action == "novel.manuscript_revision.restore" || action == "novel.manuscript_revision.create" {
         // 目标章节/新快照 ID 由同事务业务结果填写，不能把输入快照 ID 当作章节 ID。
         String::new()
-    } else if action.starts_with("novel.scene.") || action.starts_with("novel.outline") || action.starts_with("novel.timeline_event.") || action.starts_with("novel.timeline_relation.") || action.starts_with("novel.event_presentation.") || matches!(action, "novel.plotline.save" | "novel.plotline.delete" | "novel.plotline.reorder" | "novel.story_brief.save" | "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
+    } else if action.starts_with("novel.ref.") || action.starts_with("novel.scene.") || action.starts_with("novel.outline") || action.starts_with("novel.timeline_event.") || action.starts_with("novel.timeline_relation.") || action.starts_with("novel.event_presentation.") || matches!(action, "novel.plotline.save" | "novel.plotline.delete" | "novel.plotline.reorder" | "novel.story_brief.save" | "novel.project_goal.save" | "novel.continuity.run" | "novel.continuity.ai_import") {
         flag_value(args, "--project-id").unwrap_or_default()
     } else if action == "novel.chapter.content.update" {
         flag_value(args, "--chapter-id").unwrap_or_default()

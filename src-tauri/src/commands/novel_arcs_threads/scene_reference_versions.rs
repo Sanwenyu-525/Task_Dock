@@ -12,22 +12,40 @@ pub struct SceneReferenceVersion {
     pub revision: i64,
     updated_at: String,
 }
+pub enum LocationReferenceTarget<'a> {
+    Scene(&'a str),
+    Chapter(&'a str),
+    Volume(&'a str),
+}
 pub fn capture_scene_reference_versions(
     conn: &Connection,
     project: &str,
     scene: &str,
 ) -> AppResult<Vec<SceneReferenceVersion>> {
+    capture_location_reference_versions(conn, project, LocationReferenceTarget::Scene(scene))
+}
+pub fn capture_location_reference_versions(
+    conn: &Connection,
+    project: &str,
+    target: LocationReferenceTarget<'_>,
+) -> AppResult<Vec<SceneReferenceVersion>> {
+    let (id,condition)=match target {
+        LocationReferenceTarget::Scene(id)=>(id,"{a}.scene_id=?2"),
+        LocationReferenceTarget::Chapter(id)=>(id,"({a}.chapter_id=?2 OR {a}.scene_id IN(SELECT id FROM novel_scene_plans WHERE project_id=?1 AND chapter_id=?2))"),
+        LocationReferenceTarget::Volume(id)=>(id,"({a}.chapter_id IN(SELECT id FROM novel_chapters WHERE project_id=?1 AND volume_id=?2) OR {a}.scene_id IN(SELECT s.id FROM novel_scene_plans s JOIN novel_chapters c ON c.id=s.chapter_id AND c.project_id=s.project_id WHERE s.project_id=?1 AND c.volume_id=?2))"),
+    };
     let queries = [
-        ("novel.character_arc_node", "SELECT id,updated_at FROM novel_character_arc_nodes WHERE project_id=?1 AND scene_id=?2 ORDER BY id"),
-        ("novel.character_arc", "SELECT DISTINCT a.id,a.updated_at FROM novel_character_arcs a JOIN novel_character_arc_nodes n ON n.arc_id=a.id AND n.project_id=a.project_id WHERE n.project_id=?1 AND n.scene_id=?2 ORDER BY a.id"),
-        ("novel.relation_stage", "SELECT id,updated_at FROM novel_relation_stages WHERE project_id=?1 AND scene_id=?2 ORDER BY id"),
-        ("novel.character_relation", "SELECT DISTINCT r.id,r.updated_at FROM novel_character_relations r JOIN novel_relation_stages s ON s.relation_id=r.id AND s.project_id=r.project_id WHERE s.project_id=?1 AND s.scene_id=?2 ORDER BY r.id"),
-        ("novel.story_thread", "SELECT DISTINCT t.id,t.updated_at FROM novel_story_threads t JOIN novel_story_thread_status_history h ON h.thread_id=t.id AND h.project_id=t.project_id WHERE h.project_id=?1 AND h.scene_id=?2 ORDER BY t.id"),
+        ("novel.character_arc_node", "n", "SELECT n.id,n.updated_at FROM novel_character_arc_nodes n WHERE n.project_id=?1 AND {condition} ORDER BY n.id"),
+        ("novel.character_arc", "n", "SELECT DISTINCT a.id,a.updated_at FROM novel_character_arcs a JOIN novel_character_arc_nodes n ON n.arc_id=a.id AND n.project_id=a.project_id WHERE n.project_id=?1 AND {condition} ORDER BY a.id"),
+        ("novel.relation_stage", "s", "SELECT s.id,s.updated_at FROM novel_relation_stages s WHERE s.project_id=?1 AND {condition} ORDER BY s.id"),
+        ("novel.character_relation", "s", "SELECT DISTINCT r.id,r.updated_at FROM novel_character_relations r JOIN novel_relation_stages s ON s.relation_id=r.id AND s.project_id=r.project_id WHERE s.project_id=?1 AND {condition} ORDER BY r.id"),
+        ("novel.story_thread", "h", "SELECT DISTINCT t.id,t.updated_at FROM novel_story_threads t JOIN novel_story_thread_status_history h ON h.thread_id=t.id AND h.project_id=t.project_id WHERE h.project_id=?1 AND {condition} ORDER BY t.id"),
     ];
     let mut values = Vec::new();
-    for (kind, sql) in queries {
-        let mut stmt = conn.prepare(sql)?;
-        let rows = stmt.query_map(params![project, scene], |r| {
+    for (kind, alias, template) in queries {
+        let sql = template.replace("{condition}", &condition.replace("{a}", alias));
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![project, id], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })?;
         for row in rows {

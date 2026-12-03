@@ -45,7 +45,7 @@ interface RefSectionProps {
 const APPEARANCE_OPTIONS: SelectOption<AppearanceType>[] = APPEARANCE_TYPE_ORDER.map(
   (value) => ({ value, label: APPEARANCE_TYPE_LABELS[value] }),
 );
-const EXTERNAL_KINDS = ["novel.chapter", "novel.volume"];
+const EXTERNAL_KINDS = ["novel.chapter", "novel.volume", "novel.entity_refs", "novel.character", "novel.worldview"];
 
 export function RefSection({
   projectId,
@@ -57,6 +57,7 @@ export function RefSection({
   onRefsChange,
 }: RefSectionProps) {
   const [refs, setRefs] = useState<NovelEntityRef[]>([]);
+  const [refsRevision, setRefsRevision] = useState<number>();
   const [refsLoading, setRefsLoading] = useState(false);
   const [refsError, setRefsError] = useState<string | null>(null);
 
@@ -69,6 +70,7 @@ export function RefSection({
   const [appearance, setAppearance] = useState<AppearanceType>("on_stage");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const writingRef = useRef(false);
 
   const mountedRef = useRef(true);
   /** 当前界面真正对应的范围；异步结果回来时必须逐项比对。 */
@@ -140,6 +142,7 @@ export function RefSection({
     const token = ++refsSeqRef.current;
     if (!scope.entityId) {
       setRefs([]);
+      setRefsRevision(undefined);
       setRefsError(null);
       setRefsLoading(false);
       onRefsChangeRef.current?.([]);
@@ -157,11 +160,16 @@ export function RefSection({
       ) {
         return;
       }
-      setRefs(result.refs ?? []);
-      setRefsError(null);
+      if (!result || !Array.isArray(result.refs)) throw new Error("章节引用响应不完整");
+      setRefs(result.refs);
+      const version = result.refsRevision;
+      const valid = Number.isSafeInteger(version) && version >= 0;
+      setRefsRevision(valid ? version : undefined);
+      setRefsError(valid ? null : "引用版本缺失，请重新读取后再修改");
       onRefsChangeRef.current?.(result.refs ?? []);
     } catch (error) {
       if (!mountedRef.current || token !== refsSeqRef.current) return;
+      setRefsRevision(undefined);
       setRefsError(errorText(error));
     } finally {
       if (mountedRef.current && token === refsSeqRef.current) setRefsLoading(false);
@@ -198,23 +206,31 @@ export function RefSection({
     label: chapter.label,
   }));
   const selectedChapterAvailable = chapters.some((chapter) => chapter.id === selectedChapterId);
+  const versionUnavailable = refsLoading || refsRevision === undefined;
+  const currentScope = (target: typeof scopeRef.current) => mountedRef.current
+    && target.projectId === scopeRef.current.projectId && target.entityType === scopeRef.current.entityType
+    && target.entityId === scopeRef.current.entityId;
 
   async function addRef() {
-    if (!entityId || disabled || busy || chaptersLoading || chaptersError) return;
+    if (!entityId || disabled || busy || writingRef.current || versionUnavailable || chaptersLoading || chaptersError) return;
     if (!selectedChapterAvailable) {
       onNotice("error", "请先选择要关联的章节");
       return;
     }
+    const target = scopeRef.current;
+    writingRef.current = true;
     setBusy(true);
     try {
       await novelEntityRefAdd({
         projectId,
         entityType,
         entityId,
+        expectedRevision: refsRevision,
         chapterId: selectedChapterId,
         note: note.trim() || null,
         appearanceType: isCharacter ? appearance : null,
       });
+      if (!currentScope(target)) return;
       onNotice("ok", isCharacter ? "已加入本章出场记录" : "已关联章节");
       setSelectedChapterId("");
       setNote("");
@@ -222,6 +238,7 @@ export function RefSection({
       // 只刷新引用列表；章节候选没有变化，不重复读取。
       await loadRefs();
     } catch (error) {
+      if (!currentScope(target)) return;
       const message = errorText(error);
       onNotice(
         "error",
@@ -230,20 +247,26 @@ export function RefSection({
           : `关联失败：${message}`,
       );
     } finally {
+      writingRef.current = false;
       if (mountedRef.current) setBusy(false);
     }
   }
 
   async function removeRef(ref: NovelEntityRef) {
-    if (disabled || busy) return;
+    if (disabled || busy || writingRef.current || versionUnavailable) return;
+    const target = scopeRef.current;
+    writingRef.current = true;
     setBusy(true);
     try {
-      await novelEntityRefDelete(ref.id);
+      await novelEntityRefDelete(ref.id, refsRevision);
+      if (!currentScope(target)) return;
       onNotice("ok", "已解除章节关联；人物/设定与章节本身均保留");
       await loadRefs();
     } catch (error) {
+      if (!currentScope(target)) return;
       onNotice("error", `解绑失败：${errorText(error)}`);
     } finally {
+      writingRef.current = false;
       if (mountedRef.current) setBusy(false);
     }
   }
@@ -301,7 +324,7 @@ export function RefSection({
           <button
             type="button"
             className="novel-btn"
-            disabled={busy || chaptersLoading || !!chaptersError || !selectedChapterAvailable}
+            disabled={busy || versionUnavailable || chaptersLoading || !!chaptersError || !selectedChapterAvailable}
             onClick={() => void addRef()}
           >
             {busy ? "保存中…" : "关联章节"}
@@ -353,7 +376,7 @@ export function RefSection({
               <button
                 type="button"
                 className="novel-btn-ghost"
-                disabled={disabled || busy}
+                disabled={disabled || busy || versionUnavailable}
                 onClick={() => void removeRef(ref)}
                 aria-label={`解除与「${refChapterLabel(ref)}」的关联`}
               >

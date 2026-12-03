@@ -33,18 +33,38 @@ beforeEach(() => {
   useAgentOperationsStore.setState({ recent: [] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
   api.novelVolumeList.mockResolvedValue({ volumes: [volume] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [reference] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [reference] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+it("缺失引用版本时保留读取结果并禁止关联和解绑", async () => {
+  api.novelEntityRefList.mockResolvedValue({ refs: [reference] });
+  render(<RefSection {...props()} />);
+  await screen.findByText("旧引用备注");
+  expect(screen.getByText(/引用版本缺失/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /解除与/ }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /解除与/ }));
+  expect(api.novelEntityRefDelete).not.toHaveBeenCalled();
+});
+
+it("CLI引用提交刷新版本，解绑传递最新读取基线", async () => {
+  render(<RefSection {...props()} />);
+  await screen.findByText("旧引用备注");
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 4, refs: [{ ...reference, note: "CLI新备注" }] });
+  publish("novel.entity_refs");
+  await screen.findByText("CLI新备注");
+  fireEvent.click(screen.getByRole("button", { name: /解除与/ }));
+  await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1", 4));
+});
+
 it.each(["character", "worldview"] as const)("外部删卷后刷新 %s 引用、父级指标和章节候选", async (entityType) => {
   const input = props(entityType);
-  api.novelEntityRefList.mockResolvedValue({ refs: [{ ...reference, entityType }] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [{ ...reference, entityType }] });
   render(<RefSection {...input} />);
   await screen.findByText("旧引用备注");
   api.novelChapterList.mockResolvedValue({ chapters: [] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [] });
   publish("novel.volume");
   await waitFor(() => expect(api.novelEntityRefList).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("旧引用备注")).toBeNull();
@@ -83,7 +103,7 @@ it("所选章节删除后取消失效选择，保留备注和出现类型，拒�
   fireEvent.click(await screen.findByRole("option", { name: /提及/ }));
   const appearance = screen.getByRole("combobox", { name: "人物出现类型" }).textContent;
   api.novelChapterList.mockResolvedValue({ chapters: [] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [] });
   publish();
   await waitFor(() => expect(input.onNotice).toHaveBeenCalledWith("info", expect.stringContaining("章节已不可用")));
   expect(screen.getByDisplayValue("尚未保存的备注")).toBeTruthy();
@@ -102,7 +122,7 @@ it("卷章改名后同时更新引用标签和候选，保留仍有效的选择�
   fireEvent.change(screen.getByLabelText("引用备注"), { target: { value: "编辑中" } });
   api.novelVolumeList.mockResolvedValue({ volumes: [{ ...volume, title: "新卷名" }] });
   api.novelChapterList.mockResolvedValue({ chapters: [{ ...chapter, title: "新章名" }] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [{ ...reference, volumeTitle: "新卷名", chapterTitle: "新章名" }] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [{ ...reference, volumeTitle: "新卷名", chapterTitle: "新章名" }] });
   publish();
   await waitFor(() => expect(api.novelEntityRefList).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("第一卷 / 第一章")).toBeNull();
@@ -128,7 +148,7 @@ it("页面隐藏时暂停读取，恢复后补齐卷章提交", async () => {
   await screen.findByText("旧引用备注");
   visibility.visible = false;
   view.rerender(<RefSection {...input} />);
-  api.novelEntityRefList.mockResolvedValue({ refs: [] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [] });
   publish();
   expect(api.novelEntityRefList).toHaveBeenCalledTimes(1);
   visibility.visible = true;

@@ -81,6 +81,8 @@ export const WORLDVIEW_KIND_LABELS: Record<WorldviewKind, string> = {
 export type EntityType = "character" | "worldview";
 
 export interface NovelCharacter {
+  /** 与行数据同一读取快照，旧适配器缺失时禁止覆盖写入。 */
+  revision?: number;
   id: string;
   projectId: string;
   name: string;
@@ -113,6 +115,8 @@ export interface NovelCharacterRelation {
 }
 
 export interface NovelWorldviewEntry {
+  /** 与行数据同一读取快照，旧适配器缺失时禁止覆盖写入。 */
+  revision?: number;
   id: string;
   projectId: string;
   kind: WorldviewKind;
@@ -125,6 +129,8 @@ export interface NovelWorldviewEntry {
 }
 
 export interface NovelEntityRef {
+  /** 与行数据同一读取快照，旧适配器缺失时禁止覆盖写入。 */
+  revision?: number;
   id: string;
   projectId: string;
   entityType: EntityType;

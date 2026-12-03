@@ -225,6 +225,7 @@ fn normalize_list_window(limit: Option<u32>, offset: Option<u32>) -> (u32, u32) 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelCharacter {
+    pub revision:i64,
     pub id: String,
     pub project_id: String,
     pub name: String,
@@ -261,6 +262,7 @@ pub struct NovelCharacterRelation {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelWorldviewEntry {
+    pub revision:i64,
     pub id: String,
     pub project_id: String,
     pub kind: String,
@@ -275,6 +277,7 @@ pub struct NovelWorldviewEntry {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelEntityRef {
+    pub revision:i64,
     pub id: String,
     pub project_id: String,
     pub entity_type: String,
@@ -580,6 +583,7 @@ fn next_sort_order(conn: &Connection, table: &str, project_id: &str) -> AppResul
 fn row_to_character(row: &rusqlite::Row) -> rusqlite::Result<NovelCharacter> {
     let tags: String = row.get("tags")?;
     Ok(NovelCharacter {
+        revision: crate::agent_access::store::effective_revision(row.get("revision_counter")?, &row.get::<_,String>("revision_at")?, &row.get::<_,String>("updated_at")?),
         id: row.get("id")?,
         project_id: row.get("project_id")?,
         name: row.get("name")?,
@@ -601,6 +605,8 @@ fn row_to_character(row: &rusqlite::Row) -> rusqlite::Result<NovelCharacter> {
 const CHARACTER_SELECT: &str = "
     SELECT id, project_id, name, aliases, intro, appearance, background, motivation,
            faction, status, notes, tags, sort_order, created_at, updated_at
+    , COALESCE((SELECT revision FROM agent_resource_revisions WHERE resource_kind='novel.character' AND resource_id=novel_characters.id),0) AS revision_counter
+    , COALESCE((SELECT updated_at FROM agent_resource_revisions WHERE resource_kind='novel.character' AND resource_id=novel_characters.id),'') AS revision_at
     FROM novel_characters";
 
 fn like_pattern(raw: &str) -> String {
@@ -777,6 +783,27 @@ pub fn novel_character_save_impl(
     tags: Vec<String>,
     sort_order: Option<i64>,
 ) -> AppResult<NovelCharacter> {
+    novel_character_save_checked_impl(db,id,project_id,name,aliases,intro,appearance,background,motivation,faction,status,notes,tags,sort_order,None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn novel_character_save_checked_impl(
+    db: &Db,
+    id: Option<String>,
+    project_id: String,
+    name: String,
+    aliases: String,
+    intro: String,
+    appearance: String,
+    background: String,
+    motivation: String,
+    faction: String,
+    status: String,
+    notes: String,
+    tags: Vec<String>,
+    sort_order: Option<i64>,
+    expected_revision: Option<i64>,
+) -> AppResult<NovelCharacter> {
     db.with_transaction(|conn| {
         let before = id.as_deref().filter(|id| !id.trim().is_empty()).map(|id| {
             conn.query_row(
@@ -784,13 +811,15 @@ pub fn novel_character_save_impl(
                 params![id.trim()], |row| row.get::<_, String>(0),
             ).optional()
         }).transpose()?.flatten().unwrap_or_default();
-        let saved = novel_character_save_in_conn(
+        check_entity_save_expected(conn,"novel.character",id.as_deref(),&before,expected_revision)?;
+        let mut saved = novel_character_save_in_conn(
             conn, id, project_id, name, aliases, intro, appearance, background,
             motivation, faction, status, notes, tags, sort_order,
         )?;
         crate::agent_access::domains::revision::note_ui_write(
             conn, "novel.character", &saved.id, &before, &saved.updated_at,
         )?;
+        saved.revision=crate::agent_access::domains::revision::read_revision_snapshot(conn,"novel.character",&saved.id,&saved.updated_at)?.revision;
         Ok(saved)
     })
 }
@@ -898,40 +927,9 @@ pub(crate) fn novel_character_save_in_conn(
     .map_err(AppError::from)
 }
 pub fn novel_character_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        let project_id = owner_of_character(conn, id)?;
-        ensure_novel_project(conn, &project_id, true)?;
-        // 关联清理分三类，避免误删证据或遗漏残留：
-        // - 显式清理（多态 entity_id 无外键，不会级联）：人物关系、章节出场引用、
-        //   时间线事件参与、场景出场；均按 project_id 限定，先于主行删除。
-        // - 外键级联：`novel_character_arcs` 经复合外键 ON DELETE CASCADE 自动清理，
-        //   这里不重复删除。
-        // - 故意保留：`novel_story_thread_links` 是弱引用，目标删除后保留行作为证据，
-        //   由剧情线快照标记 invalid 并给出提醒，不静默丢证据。
-        conn.execute(
-            "DELETE FROM novel_character_relations
-             WHERE from_character_id = ?1 OR to_character_id = ?1",
-            params![id],
-        )?;
-        conn.execute(
-            "DELETE FROM novel_entity_refs
-             WHERE entity_type = 'character' AND entity_id = ?1",
-            params![id],
-        )?;
-        conn.execute(
-            "DELETE FROM novel_timeline_event_links
-             WHERE project_id = ?2 AND entity_type = 'character' AND entity_id = ?1",
-            params![id, project_id],
-        )?;
-        conn.execute(
-            "DELETE FROM novel_scene_links
-             WHERE project_id = ?2 AND entity_type = 'character' AND entity_id = ?1",
-            params![id, project_id],
-        )?;
-        conn.execute("DELETE FROM novel_characters WHERE id = ?1", params![id])?;
-        Ok(())
-    })
+ db.with_transaction(|conn| {let project=owner_of_character(conn,id)?; entity_delete_in_conn(conn,&project,NovelEntityKind::Character,id,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)).map(|_| ())})
 }
+
 
 mod relations;
 pub use relations::{novel_character_relation_list_impl, novel_character_relation_save_impl, novel_character_relation_save_checked_impl, novel_character_relation_delete_impl, novel_character_relation_delete_checked_impl, novel_character_relation_save_in_conn, read_relation_in_project, relation_list_page_in_conn, delete_relation_in_project};
@@ -941,6 +939,7 @@ pub use relations::{novel_character_relation_list_impl, novel_character_relation
 fn row_to_worldview(row: &rusqlite::Row) -> rusqlite::Result<NovelWorldviewEntry> {
     let tags: String = row.get("tags")?;
     Ok(NovelWorldviewEntry {
+        revision: crate::agent_access::store::effective_revision(row.get("revision_counter")?, &row.get::<_,String>("revision_at")?, &row.get::<_,String>("updated_at")?),
         id: row.get("id")?,
         project_id: row.get("project_id")?,
         kind: row.get("kind")?,
@@ -955,6 +954,8 @@ fn row_to_worldview(row: &rusqlite::Row) -> rusqlite::Result<NovelWorldviewEntry
 
 const WORLDVIEW_SELECT: &str = "
     SELECT id, project_id, kind, name, description, tags, sort_order, created_at, updated_at
+    , COALESCE((SELECT revision FROM agent_resource_revisions WHERE resource_kind='novel.worldview' AND resource_id=novel_worldview_entries.id),0) AS revision_counter
+    , COALESCE((SELECT updated_at FROM agent_resource_revisions WHERE resource_kind='novel.worldview' AND resource_id=novel_worldview_entries.id),'') AS revision_at
     FROM novel_worldview_entries";
 
 
@@ -1135,6 +1136,21 @@ pub fn novel_worldview_save_impl(
     tags: Vec<String>,
     sort_order: Option<i64>,
 ) -> AppResult<NovelWorldviewEntry> {
+    novel_worldview_save_checked_impl(db,id,project_id,kind,name,description,tags,sort_order,None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn novel_worldview_save_checked_impl(
+    db: &Db,
+    id: Option<String>,
+    project_id: String,
+    kind: String,
+    name: String,
+    description: String,
+    tags: Vec<String>,
+    sort_order: Option<i64>,
+    expected_revision: Option<i64>,
+) -> AppResult<NovelWorldviewEntry> {
     db.with_transaction(|conn| {
         let before = id.as_deref().filter(|id| !id.trim().is_empty()).map(|id| {
             conn.query_row(
@@ -1142,12 +1158,15 @@ pub fn novel_worldview_save_impl(
                 params![id.trim()], |row| row.get::<_, String>(0),
             ).optional()
         }).transpose()?.flatten().unwrap_or_default();
-        let saved = novel_worldview_save_in_conn(
+        check_entity_save_expected(conn,"novel.worldview",id.as_deref(),&before,expected_revision)?;
+        let mut saved = novel_worldview_save_with_actor_in_conn(
             conn, id, project_id, kind, name, description, tags, sort_order,
+            &crate::agent_access::Principal::local(crate::agent_access::Source::Ui),
         )?;
         crate::agent_access::domains::revision::note_ui_write(
             conn, "novel.worldview", &saved.id, &before, &saved.updated_at,
         )?;
+        saved.revision=crate::agent_access::domains::revision::read_revision_snapshot(conn,"novel.worldview",&saved.id,&saved.updated_at)?.revision;
         Ok(saved)
     })
 }
@@ -1207,6 +1226,7 @@ pub(crate) fn novel_worldview_save_in_conn(
                 if owner != project_id {
                     return Err(AppError::Validation("设定不属于当前项目".into()));
                 }
+                validate_worldview_kind_change(conn,&project_id,&id,&kind)?;
                 let order = match sort_order {
                     Some(value) => value,
                     None => conn.query_row(
@@ -1235,39 +1255,15 @@ pub(crate) fn novel_worldview_save_in_conn(
     .map_err(AppError::from)
 }
 pub fn novel_worldview_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        let project_id = owner_of_worldview(conn, id)?;
-        ensure_novel_project(conn, &project_id, true)?;
-        // 关联清理分三类：
-        // - 显式清理（多态 entity_id 无外键，不会级联）：章节出场引用、时间线事件参与；
-        //   按 project_id 限定，先于主行删除。`novel_scene_links` 的 entity_type 不含
-        //   worldview，无需清理。
-        // - 外键置空：`novel_scene_plans.location_id` / `novel_timeline_events.location_id`
-        //   经外键 ON DELETE SET NULL 自动置空，这里不重复处理。
-        // - 故意保留：`novel_story_thread_links` 是弱引用，目标删除后保留行作为证据，
-        //   由剧情线快照标记 invalid 并给出提醒，不静默丢证据。
-        conn.execute(
-            "DELETE FROM novel_entity_refs
-             WHERE entity_type = 'worldview' AND entity_id = ?1",
-            params![id],
-        )?;
-        conn.execute(
-            "DELETE FROM novel_timeline_event_links
-             WHERE project_id = ?2 AND entity_type = 'worldview' AND entity_id = ?1",
-            params![id, project_id],
-        )?;
-        conn.execute(
-            "DELETE FROM novel_worldview_entries WHERE id = ?1",
-            params![id],
-        )?;
-        Ok(())
-    })
+ db.with_transaction(|conn| {let project=owner_of_worldview(conn,id)?; entity_delete_in_conn(conn,&project,NovelEntityKind::Worldview,id,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)).map(|_| ())})
 }
+
 
 // ── 章节引用 ─────────────────────────────────────────────────────────
 
 fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
     Ok(NovelEntityRef {
+        revision:row.get("refs_revision")?,
         id: row.get("id")?,
         project_id: row.get("project_id")?,
         entity_type: row.get("entity_type")?,
@@ -1295,7 +1291,7 @@ fn row_to_ref(row: &rusqlite::Row) -> rusqlite::Result<NovelEntityRef> {
 }
 
 const REF_SELECT: &str = "
-    SELECT r.id, r.project_id, r.entity_type, r.entity_id, r.chapter_id, r.note, r.created_at,
+    SELECT COALESCE((SELECT revision FROM agent_resource_revisions WHERE resource_kind='novel.entity_refs' AND resource_id=r.project_id),0) AS refs_revision, r.id, r.project_id, r.entity_type, r.entity_id, r.chapter_id, r.note, r.created_at,
            r.appearance_type, r.sort_order,
            c.title AS chapter_title,
            v.title AS volume_title,
@@ -1359,14 +1355,14 @@ fn next_ref_sort_order(
         // 世界观引用：kind 存在 novel_worldview_entries，不在引用行上冗余存储。
         Some(kind) => conn.query_row(
             "SELECT COALESCE(MAX(r.sort_order), -1) FROM novel_entity_refs r
-             JOIN novel_worldview_entries w ON w.id = r.entity_id
-             WHERE r.chapter_id = ?1 AND r.entity_type = ?2 AND w.kind = ?3",
+             JOIN novel_worldview_entries w ON w.id = r.entity_id AND w.project_id = r.project_id
+             WHERE r.project_id = (SELECT project_id FROM novel_chapters WHERE id = ?1) AND r.chapter_id = ?1 AND r.entity_type = ?2 AND w.kind = ?3",
             params![chapter_id, entity_type, kind],
             |row| row.get(0),
         )?,
         None => conn.query_row(
             "SELECT COALESCE(MAX(sort_order), -1) FROM novel_entity_refs
-             WHERE chapter_id = ?1 AND entity_type = ?2",
+             WHERE project_id = (SELECT project_id FROM novel_chapters WHERE id = ?1) AND chapter_id = ?1 AND entity_type = ?2",
             params![chapter_id, entity_type],
             |row| row.get(0),
         )?,
@@ -1404,34 +1400,9 @@ pub fn novel_entity_ref_list_impl(
     entity_id: Option<&str>,
     chapter_id: Option<&str>,
 ) -> AppResult<Vec<NovelEntityRef>> {
-    db.with_read(|conn| {
-        ensure_novel_project(conn, project_id, false)?;
-        // 只按章节筛选时也要校验章节归属：不能借他人章节 ID 读出本项目的「空列表」
-        // 或（更糟）把他项目章节的引用当成自己的。
-        let chapter_id = chapter_id
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
-        if let Some(chapter_id) = &chapter_id {
-            let owner = owner_of_chapter(conn, chapter_id)?;
-            if owner != project_id {
-                return Err(AppError::Validation("章节不属于当前项目".into()));
-            }
-        }
-        let (mut sql, mut values) = novel_ref_query(project_id, entity_type, entity_id)?;
-        if let Some(cid) = &chapter_id {
-            values.push(cid.clone());
-            let idx = values.len();
-            sql.push_str(&format!(" AND r.chapter_id = ?{idx}"));
-        }
-        // 章节内按「资料组 → 章节内顺序」排列；跨章节查询保持时间顺序。
-        if chapter_id.is_some() {
-            sql.push_str(" ORDER BY r.entity_type, r.sort_order, r.created_at, r.id");
-        } else {
-            sql.push_str(" ORDER BY r.created_at, r.id");
-        }
-        novel_list_rows(conn, &sql, &values, row_to_ref)
-    })
+ db.with_read(|conn| entity_ref_list_in_conn(conn,project_id,entity_type,entity_id,chapter_id))
 }
+
 
 fn novel_ref_query(
     project_id: &str,
@@ -1481,95 +1452,9 @@ pub fn novel_entity_ref_add_impl(
     appearance_type: Option<String>,
     sort_order: Option<i64>,
 ) -> AppResult<NovelEntityRef> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let entity_type = validate_enum(&entity_type, "实体类型", ENTITY_TYPES)?;
-    let entity_id = entity_id.trim().to_string();
-    let chapter_id = chapter_id.trim().to_string();
-    if entity_id.is_empty() {
-        return Err(AppError::Validation("引用实体不能为空".into()));
-    }
-    if chapter_id.is_empty() {
-        return Err(AppError::Validation("章节不能为空".into()));
-    }
-    let note = validate_text(note.as_deref().unwrap_or(""), "引用备注", MAX_REF_NOTE_CHARS, true)?;
-    let appearance_type = normalize_appearance_type(&entity_type, appearance_type.as_deref())?;
-    let requested_order = sort_order.map(validate_ref_sort_order).transpose()?;
-
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let chapter_owner = owner_of_chapter(conn, &chapter_id)?;
-        if chapter_owner != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        match entity_type.as_str() {
-            "character" => {
-                let owner = owner_of_character(conn, &entity_id)?;
-                if owner != project_id {
-                    return Err(AppError::Validation("人物不属于当前项目".into()));
-                }
-            }
-            "worldview" => {
-                let owner = owner_of_worldview(conn, &entity_id)?;
-                if owner != project_id {
-                    return Err(AppError::Validation("设定不属于当前项目".into()));
-                }
-            }
-            _ => unreachable!("实体类型已由白名单校验"),
-        }
-        let exists: Option<i64> = conn
-            .query_row(
-                "SELECT 1 FROM novel_entity_refs
-                 WHERE project_id = ?1 AND entity_type = ?2 AND entity_id = ?3 AND chapter_id = ?4",
-                params![project_id, entity_type, entity_id, chapter_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if exists.is_some() {
-            return Err(AppError::Conflict("该章节引用已存在".into()));
-        }
-        // 排序分组必须在写入时就确定：世界观条目按 kind 分组，人物按 entity_type 分组。
-        let sort_kind = match entity_type.as_str() {
-            "worldview" => Some(kind_of_worldview(conn, &entity_id)?),
-            _ => None,
-        };
-        let order = match requested_order {
-            Some(value) => value,
-            None => next_ref_sort_order(conn, &chapter_id, &entity_type, sort_kind.as_deref())?,
-        };
-        let id = uuid::Uuid::new_v4().to_string();
-        let now = now_iso();
-        conn.execute(
-            "INSERT INTO novel_entity_refs
-             (id, project_id, entity_type, entity_id, chapter_id, note,
-              appearance_type, sort_order, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                id,
-                project_id,
-                entity_type,
-                entity_id,
-                chapter_id,
-                note,
-                appearance_type,
-                order,
-                now
-            ],
-        )?;
-        Ok::<String, AppError>(id)
-    })?;
-
-    db.with_read(|conn| {
-        conn.query_row(
-            &format!("{REF_SELECT} WHERE r.id = ?1"),
-            params![saved_id],
-            row_to_ref,
-        )
-        .map_err(AppError::from)
-    })
+ db.with_transaction(|conn| entity_ref_add_in_conn(conn,project_id,entity_type,entity_id,chapter_id,note,appearance_type,sort_order,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 /// 修改引用行：章节专属备注 / 人物出现类型 / 章节内排序。
 ///
@@ -1584,99 +1469,14 @@ pub fn novel_entity_ref_update_impl(
     appearance_type: Option<String>,
     sort_order: Option<i64>,
 ) -> AppResult<NovelEntityRef> {
-    let id = id.trim();
-    if id.is_empty() {
-        return Err(AppError::Validation("引用 ID 不能为空".into()));
-    }
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    if note.is_none() && appearance_type.is_none() && sort_order.is_none() {
-        return Err(AppError::Validation("没有需要更新的字段".into()));
-    }
-
-    db.with_transaction(|conn| {
-        let (owner, entity_type, entity_id, chapter_id) = ref_scope(conn, id)?;
-        if owner != project_id {
-            return Err(AppError::Validation("引用不属于当前项目".into()));
-        }
-        ensure_novel_project(conn, &project_id, true)?;
-        // 归属复检：章节/实体被移动到别的项目（理论不可达）时不允许继续写入。
-        if owner_of_chapter(conn, &chapter_id)? != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-        match entity_type.as_str() {
-            "character" => {
-                if owner_of_character(conn, &entity_id)? != project_id {
-                    return Err(AppError::Validation("人物不属于当前项目".into()));
-                }
-            }
-            "worldview" => {
-                if owner_of_worldview(conn, &entity_id)? != project_id {
-                    return Err(AppError::Validation("设定不属于当前项目".into()));
-                }
-            }
-            _ => {
-                return Err(AppError::Validation("引用实体类型非法".into()));
-            }
-        }
-
-        let current: (String, String, i64) = conn.query_row(
-            "SELECT note, appearance_type, sort_order FROM novel_entity_refs WHERE id = ?1",
-            params![id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )?;
-        let (current_note, current_appearance, current_order) = current;
-        let next_note = match note {
-            Some(value) => validate_text(&value, "引用备注", MAX_REF_NOTE_CHARS, true)?,
-            None => current_note,
-        };
-        let next_appearance = match appearance_type {
-            Some(value) => normalize_appearance_type(&entity_type, Some(&value))?,
-            None => current_appearance,
-        };
-        let next_order = match sort_order {
-            Some(value) => validate_ref_sort_order(value)?,
-            None => current_order,
-        };
-        conn.execute(
-            "UPDATE novel_entity_refs
-             SET note = ?2, appearance_type = ?3, sort_order = ?4
-             WHERE id = ?1 AND project_id = ?5",
-            params![id, next_note, next_appearance, next_order, project_id],
-        )?;
-        Ok::<(), AppError>(())
-    })?;
-
-    db.with_read(|conn| {
-        conn.query_row(
-            &format!("{REF_SELECT} WHERE r.id = ?1"),
-            params![id],
-            row_to_ref,
-        )
-        .map_err(AppError::from)
-    })
+ db.with_transaction(|conn| entity_ref_update_in_conn(conn,id,project_id,note,appearance_type,sort_order,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 pub fn novel_entity_ref_delete_impl(db: &Db, id: &str) -> AppResult<()> {
-    db.with_transaction(|conn| {
-        let project_id: Option<String> = conn
-            .query_row(
-                "SELECT project_id FROM novel_entity_refs WHERE id = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(project_id) = project_id else {
-            return Err(AppError::NotFound("引用不存在或已被删除".into()));
-        };
-        ensure_novel_project(conn, &project_id, true)?;
-        // 解绑：只删除引用行，人物/设定/章节全部保留。
-        conn.execute("DELETE FROM novel_entity_refs WHERE id = ?1", params![id])?;
-        Ok(())
-    })
+ db.with_transaction(|conn| {let project=ref_scope(conn,id)?.0; entity_ref_delete_in_conn(conn,&project,id,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))})
 }
+
 
 /// 读取某个排序分组内的全部引用（按 sort_order 升序）。
 ///
@@ -1703,7 +1503,7 @@ fn read_ref_group(
         let idx = values.len();
         sql.push_str(&format!(
             " AND EXISTS (SELECT 1 FROM novel_worldview_entries w
-                 WHERE w.id = r.entity_id AND w.kind = ?{idx})"
+                 WHERE w.id = r.entity_id AND w.project_id = r.project_id AND w.kind = ?{idx})"
         ));
     }
     sql.push_str(" ORDER BY r.sort_order, r.created_at, r.id");
@@ -1756,156 +1556,9 @@ pub fn novel_entity_ref_reorder_impl(
     entity_kind: Option<&str>,
     ordered_ref_ids: &[String],
 ) -> AppResult<Vec<NovelEntityRef>> {
-    let project_id = project_id.trim().to_string();
-    let chapter_id = chapter_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    if chapter_id.is_empty() {
-        return Err(AppError::Validation("章节不能为空".into()));
-    }
-    let entity_type = validate_enum(entity_type, "实体类型", ENTITY_TYPES)?;
-    let entity_kind = match entity_type.as_str() {
-        "worldview" => {
-            let raw = entity_kind.map(|v| v.trim()).unwrap_or("");
-            if raw.is_empty() {
-                return Err(AppError::Validation(
-                    "世界观引用重排必须指定设定类型".into(),
-                ));
-            }
-            Some(validate_enum(raw, "世界观设定类型", WORLDVIEW_KINDS)?)
-        }
-        _ => {
-            // 人物组不接受 kind：传了就说明调用方把分组口径理解错了，宁可直接拒绝。
-            if entity_kind.map(|v| !v.trim().is_empty()).unwrap_or(false) {
-                return Err(AppError::Validation("人物引用重排不使用设定类型".into()));
-            }
-            None
-        }
-    };
-
-    let mut ids: Vec<String> = Vec::with_capacity(ordered_ref_ids.len());
-    for raw in ordered_ref_ids {
-        let id = raw.trim().to_string();
-        if id.is_empty() {
-            return Err(AppError::Validation("排序列表包含空引用 ID".into()));
-        }
-        if ids.contains(&id) {
-            return Err(AppError::Validation("排序列表包含重复引用 ID".into()));
-        }
-        ids.push(id);
-    }
-    if ids.is_empty() {
-        return Err(AppError::Validation("排序列表不能为空".into()));
-    }
-    if ids.len() > MAX_REF_GROUP {
-        return Err(AppError::Validation(format!(
-            "单个排序分组最多 {MAX_REF_GROUP} 条引用"
-        )));
-    }
-
-    let group_label = ref_group_label(&entity_type, entity_kind.as_deref());
-
-    let saved = db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        if owner_of_chapter(conn, &chapter_id)? != project_id {
-            return Err(AppError::Validation("章节不属于当前项目".into()));
-        }
-
-        // 以数据库为唯一事实：先读出该分组现有成员，再与请求逐项比对。
-        let existing = read_ref_group(
-            conn,
-            &project_id,
-            &chapter_id,
-            &entity_type,
-            entity_kind.as_deref(),
-        )?;
-        if existing.len() != ids.len() {
-            return Err(AppError::Validation(format!(
-                "{group_label}排序请求缺少或多出成员（当前 {} 条，请求 {} 条）",
-                existing.len(),
-                ids.len()
-            )));
-        }
-        for id in &ids {
-            if !existing.iter().any(|row| &row.id == id) {
-                return Err(AppError::Validation(format!(
-                    "引用不属于{group_label}，排序请求被拒绝"
-                )));
-            }
-        }
-
-        // 逐行复核归属：防止历史脏数据/伪造 ID 绕过上面的集合比对。
-        for (index, id) in ids.iter().enumerate() {
-            let scope: Option<(String, String, String, String)> = conn
-                .query_row(
-                    "SELECT project_id, chapter_id, entity_type, entity_id
-                     FROM novel_entity_refs WHERE id = ?1",
-                    params![id],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-                )
-                .optional()?;
-            let Some((ref_project, ref_chapter, ref_type, ref_entity)) = scope else {
-                return Err(AppError::NotFound("引用不存在或已被删除".into()));
-            };
-            if ref_project != project_id {
-                return Err(AppError::Validation("引用不属于当前项目".into()));
-            }
-            if ref_chapter != chapter_id {
-                return Err(AppError::Validation("引用不属于当前章节".into()));
-            }
-            if ref_type != entity_type {
-                return Err(AppError::Validation("引用实体类型不一致".into()));
-            }
-            if let Some(kind) = entity_kind.as_deref() {
-                let actual = kind_of_worldview(conn, &ref_entity)?;
-                if actual != kind {
-                    return Err(AppError::Validation(format!(
-                        "引用设定类型与{group_label}不一致"
-                    )));
-                }
-            }
-            // 引用行与实体归属必须完全一致：项目 A 的引用不能指向项目 B 的人物/设定，
-            // 否则重排会成功写入一批“悬空且跨项目”的引用，破坏项目数据边界。
-            // 这里逐行复核实体存在性与 owner，和上面的 kind 校验互补。
-            match ref_type.as_str() {
-                "character" => {
-                    let owner = owner_of_character(conn, &ref_entity)?;
-                    if owner != project_id {
-                        return Err(AppError::Validation(format!(
-                            "引用指向的人物属于其他项目，{group_label}排序请求被拒绝"
-                        )));
-                    }
-                }
-                "worldview" => {
-                    let owner = owner_of_worldview(conn, &ref_entity)?;
-                    if owner != project_id {
-                        return Err(AppError::Validation(format!(
-                            "引用指向的设定属于其他项目，{group_label}排序请求被拒绝"
-                        )));
-                    }
-                }
-                _ => {
-                    return Err(AppError::Validation("引用实体类型不一致".into()));
-                }
-            }
-            // 连续排序值：0..n-1，不留空洞，供前端按组直接展示。
-            conn.execute(
-                "UPDATE novel_entity_refs SET sort_order = ?2 WHERE id = ?1 AND project_id = ?3",
-                params![id, index as i64, project_id],
-            )?;
-        }
-        // 事务内读回：返回值就是提交后的真实顺序，前端不需要再发一次读取请求。
-        read_ref_group(
-            conn,
-            &project_id,
-            &chapter_id,
-            &entity_type,
-            entity_kind.as_deref(),
-        )
-    })?;
-    Ok(saved)
+ db.with_transaction(|conn| entity_ref_reorder_in_conn(conn,project_id,chapter_id,entity_type,entity_kind,ordered_ref_ids,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 mod overview;
 pub use overview::{novel_overview_stats_impl, novel_overview_stats_in_conn,
@@ -1935,10 +1588,12 @@ pub fn novel_character_list(
 }
 
 #[tauri::command]
-pub fn novel_character_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelCharacterGot> {
-    Ok(NovelCharacterGot {
-        character: novel_character_get_impl(&db, &id)?,
-    })
+pub fn novel_character_get(db:State<'_,Arc<Db>>,id:String,project_id:Option<String>,delete_preview:Option<bool>)->AppResult<serde_json::Value>{
+    if delete_preview.unwrap_or(false) {
+        let project=project_id.ok_or_else(||AppError::Validation("删除预览必须指定项目".into()))?;
+        return entity_delete_preview_impl(&db,&project,"character",&id);
+    }
+    Ok(serde_json::json!({"character":novel_character_get_impl(&db,&id)?}))
 }
 
 #[tauri::command]
@@ -1958,9 +1613,10 @@ pub fn novel_character_save(
     notes: String,
     tags: Vec<String>,
     sort_order: Option<i64>,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelCharacterSaved> {
     Ok(NovelCharacterSaved {
-        character: novel_character_save_impl(
+        character: novel_character_save_checked_impl(
             &db,
             id,
             project_id,
@@ -1974,14 +1630,14 @@ pub fn novel_character_save(
             status,
             notes,
             tags,
-            sort_order,
+            sort_order, expected_revision,
         )?,
     })
 }
 
 #[tauri::command]
-pub fn novel_character_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelOk> {
-    novel_character_delete_impl(&db, &id)?;
+pub fn novel_character_delete(db: State<'_, Arc<Db>>, id: String, expected_revision:Option<i64>, preview_hash:Option<String>) -> AppResult<NovelOk> {
+    entity_delete_checked_impl(&db,NovelEntityKind::Character,&id,expected_revision,preview_hash.as_deref())?;
     Ok(NovelOk { ok: true })
 }
 
@@ -2055,10 +1711,12 @@ pub fn novel_worldview_list(
 }
 
 #[tauri::command]
-pub fn novel_worldview_get(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelWorldviewGot> {
-    Ok(NovelWorldviewGot {
-        entry: novel_worldview_get_impl(&db, &id)?,
-    })
+pub fn novel_worldview_get(db:State<'_,Arc<Db>>,id:String,project_id:Option<String>,delete_preview:Option<bool>)->AppResult<serde_json::Value>{
+    if delete_preview.unwrap_or(false) {
+        let project=project_id.ok_or_else(||AppError::Validation("删除预览必须指定项目".into()))?;
+        return entity_delete_preview_impl(&db,&project,"worldview",&id);
+    }
+    Ok(serde_json::json!({"entry":novel_worldview_get_impl(&db,&id)?}))
 }
 
 #[tauri::command]
@@ -2071,9 +1729,10 @@ pub fn novel_worldview_save(
     description: String,
     tags: Vec<String>,
     sort_order: Option<i64>,
+    expected_revision: Option<i64>,
 ) -> AppResult<NovelWorldviewSaved> {
     Ok(NovelWorldviewSaved {
-        entry: novel_worldview_save_impl(
+        entry: novel_worldview_save_checked_impl(
             &db,
             id,
             project_id,
@@ -2081,14 +1740,14 @@ pub fn novel_worldview_save(
             name,
             description,
             tags,
-            sort_order,
+            sort_order, expected_revision,
         )?,
     })
 }
 
 #[tauri::command]
-pub fn novel_worldview_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelOk> {
-    novel_worldview_delete_impl(&db, &id)?;
+pub fn novel_worldview_delete(db: State<'_, Arc<Db>>, id: String, expected_revision:Option<i64>, preview_hash:Option<String>) -> AppResult<NovelOk> {
+    entity_delete_checked_impl(&db,NovelEntityKind::Worldview,&id,expected_revision,preview_hash.as_deref())?;
     Ok(NovelOk { ok: true })
 }
 
@@ -2099,16 +1758,8 @@ pub fn novel_entity_ref_list(
     entity_type: Option<String>,
     entity_id: Option<String>,
     chapter_id: Option<String>,
-) -> AppResult<NovelRefsList> {
-    Ok(NovelRefsList {
-        refs: novel_entity_ref_list_impl(
-            &db,
-            &project_id,
-            entity_type.as_deref(),
-            entity_id.as_deref(),
-            chapter_id.as_deref(),
-        )?,
-    })
+) -> AppResult<serde_json::Value> {
+crate::agent_access::domains::policy::read_snapshot(&db,|conn|entity_refs_snapshot_in_conn(conn,&project_id,entity_type.as_deref(),entity_id.as_deref(),chapter_id.as_deref()))
 }
 
 #[tauri::command]
@@ -2121,19 +1772,8 @@ pub fn novel_entity_ref_add(
     note: Option<String>,
     appearance_type: Option<String>,
     sort_order: Option<i64>,
-) -> AppResult<NovelRefSaved> {
-    Ok(NovelRefSaved {
-        reference: novel_entity_ref_add_impl(
-            &db,
-            project_id,
-            entity_type,
-            entity_id,
-            chapter_id,
-            note,
-            appearance_type,
-            sort_order,
-        )?,
-    })
+ expected_revision:Option<i64>,) -> AppResult<NovelRefSaved> {
+db.with_transaction(|conn|Ok(NovelRefSaved {reference:entity_ref_add_in_conn(conn,project_id,entity_type,entity_id,chapter_id,note,appearance_type,sort_order,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?}))
 }
 
 #[tauri::command]
@@ -2144,23 +1784,13 @@ pub fn novel_entity_ref_update(
     note: Option<String>,
     appearance_type: Option<String>,
     sort_order: Option<i64>,
-) -> AppResult<NovelRefSaved> {
-    Ok(NovelRefSaved {
-        reference: novel_entity_ref_update_impl(
-            &db,
-            &id,
-            &project_id,
-            note,
-            appearance_type,
-            sort_order,
-        )?,
-    })
+ expected_revision:Option<i64>,) -> AppResult<NovelRefSaved> {
+db.with_transaction(|conn|Ok(NovelRefSaved {reference:entity_ref_update_in_conn(conn,&id,&project_id,note,appearance_type,sort_order,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?}))
 }
 
 #[tauri::command]
-pub fn novel_entity_ref_delete(db: State<'_, Arc<Db>>, id: String) -> AppResult<NovelOk> {
-    novel_entity_ref_delete_impl(&db, &id)?;
-    Ok(NovelOk { ok: true })
+pub fn novel_entity_ref_delete(db: State<'_, Arc<Db>>, id: String, expected_revision:Option<i64>, preview_hash:Option<String>,) -> AppResult<NovelOk> {
+db.with_transaction(|conn| {let project=ref_scope(conn,&id)?.0;entity_ref_delete_checked_in_conn(conn,&project,&id,expected_revision,preview_hash.as_deref(),&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?;Ok(NovelOk{ok:true})})
 }
 
 /// 章节资料整组重排：单事务提交，返回提交后的真实顺序。
@@ -2172,17 +1802,8 @@ pub fn novel_entity_ref_reorder(
     entity_type: String,
     entity_kind: Option<String>,
     ordered_ref_ids: Vec<String>,
-) -> AppResult<NovelRefsList> {
-    Ok(NovelRefsList {
-        refs: novel_entity_ref_reorder_impl(
-            &db,
-            &project_id,
-            &chapter_id,
-            &entity_type,
-            entity_kind.as_deref(),
-            &ordered_ref_ids,
-        )?,
-    })
+ expected_revision:Option<i64>,) -> AppResult<serde_json::Value> {
+db.with_transaction(|conn|{let refs=entity_ref_reorder_in_conn(conn,&project_id,&chapter_id,&entity_type,entity_kind.as_deref(),&ordered_ref_ids,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?;Ok(serde_json::json!({"refs":refs,"refsRevision":entity_refs_revision_in_conn(conn,&project_id)?}))})
 }
 
 /// 小说项目概览统计（分卷 / 章节 / 总字数 / 人物 / 地点 / 世界观 / 最近编辑 / 目标）。
@@ -4773,3 +4394,26 @@ mod tests {
         assert!(snapshot.warnings.iter().any(|w| w.kind == "invalid_link"));
     }
 }
+
+mod entity_ref_data;
+mod entity_ref_order_data;
+mod entity_ref_writes;
+use entity_ref_data::*;
+use entity_ref_order_data::*;
+pub use entity_ref_writes::*;
+
+mod entity_ref_reads;
+pub use entity_ref_reads::*;
+
+mod entity_delete_data;
+mod entity_deletion;
+mod entity_delete_reads;
+use entity_delete_data::*;
+pub use entity_deletion::*;
+pub use entity_delete_reads::*;
+
+mod worldview_references;
+pub use worldview_references::*;
+
+mod entity_native;
+pub use entity_native::*;

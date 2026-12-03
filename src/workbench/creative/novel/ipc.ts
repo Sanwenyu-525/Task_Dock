@@ -4,6 +4,8 @@
 //! 命令名必须与 `lib.rs` `generate_handler!` 登记一致（注册由集成负责人完成）。
 
 import { creativeInvoke } from "../ipc";
+import type { EntityDeleteConfirmation } from "./entityIpc";
+export { novelEntityDeleteImpact } from "./entityIpc";
 import type {
   AppearanceType,
   CharacterDraft,
@@ -69,6 +71,7 @@ export function novelCharacterSave(
   projectId: string,
   draft: CharacterDraft,
   id?: string | null,
+  expectedRevision?: number,
 ) {
   return creativeInvoke<{ character: NovelCharacter }>("novel_character_save", {
     id: id ?? null,
@@ -84,11 +87,12 @@ export function novelCharacterSave(
     notes: draft.notes,
     tags: draft.tags,
     sortOrder: null,
+    expectedRevision: expectedRevision ?? null,
   });
 }
 
-export function novelCharacterDelete(id: string) {
-  return creativeInvoke<{ ok: true }>("novel_character_delete", { id });
+export function novelCharacterDelete(id: string, confirmation?: EntityDeleteConfirmation) {
+  return creativeInvoke<{ ok: true }>("novel_character_delete", { id, expectedRevision: confirmation?.expectedRevision ?? null, previewHash: confirmation?.previewHash ?? null });
 }
 
 // ── 人物关系 ──────────────────────────────────────────────────────────
@@ -166,6 +170,7 @@ export function novelWorldviewSave(
   projectId: string,
   draft: WorldviewDraft,
   id?: string | null,
+  expectedRevision?: number,
 ) {
   return creativeInvoke<{ entry: NovelWorldviewEntry }>("novel_worldview_save", {
     id: id ?? null,
@@ -175,11 +180,12 @@ export function novelWorldviewSave(
     description: draft.description,
     tags: draft.tags,
     sortOrder: null,
+    expectedRevision: expectedRevision ?? null,
   });
 }
 
-export function novelWorldviewDelete(id: string) {
-  return creativeInvoke<{ ok: true }>("novel_worldview_delete", { id });
+export function novelWorldviewDelete(id: string, confirmation?: EntityDeleteConfirmation) {
+  return creativeInvoke<{ ok: true }>("novel_worldview_delete", { id, expectedRevision: confirmation?.expectedRevision ?? null, previewHash: confirmation?.previewHash ?? null });
 }
 
 // ── 章节引用 ──────────────────────────────────────────────────────────
@@ -196,7 +202,7 @@ export function novelEntityRefList(
   entityId?: string | null,
   chapterId?: string | null,
 ) {
-  return creativeInvoke<{ refs: NovelEntityRef[] }>("novel_entity_ref_list", {
+  return creativeInvoke<{ refs: NovelEntityRef[]; refsRevision: number }>("novel_entity_ref_list", {
     projectId,
     entityType: entityType ?? null,
     entityId: entityId ?? null,
@@ -206,6 +212,7 @@ export function novelEntityRefList(
 
 export function novelEntityRefAdd(input: {
   projectId: string;
+  expectedRevision?: number;
   entityType: "character" | "worldview";
   entityId: string;
   chapterId: string;
@@ -215,6 +222,7 @@ export function novelEntityRefAdd(input: {
 }) {
   return creativeInvoke<{ reference: NovelEntityRef }>("novel_entity_ref_add", {
     projectId: input.projectId,
+    expectedRevision: input.expectedRevision ?? null,
     entityType: input.entityType,
     entityId: input.entityId,
     chapterId: input.chapterId,
@@ -228,6 +236,7 @@ export function novelEntityRefAdd(input: {
 export function novelEntityRefUpdate(input: {
   id: string;
   projectId: string;
+  expectedRevision?: number;
   note?: string | null;
   appearanceType?: AppearanceType | null;
   sortOrder?: number | null;
@@ -235,14 +244,15 @@ export function novelEntityRefUpdate(input: {
   return creativeInvoke<{ reference: NovelEntityRef }>("novel_entity_ref_update", {
     id: input.id,
     projectId: input.projectId,
+    expectedRevision: input.expectedRevision ?? null,
     note: input.note ?? null,
     appearanceType: input.appearanceType ?? null,
     sortOrder: input.sortOrder ?? null,
   });
 }
 
-export function novelEntityRefDelete(id: string) {
-  return creativeInvoke<{ ok: true }>("novel_entity_ref_delete", { id });
+export function novelEntityRefDelete(id: string, expectedRevision?: number) {
+  return creativeInvoke<{ ok: true }>("novel_entity_ref_delete", { id, expectedRevision: expectedRevision ?? null, previewHash: null });
 }
 
 /**
@@ -254,14 +264,16 @@ export function novelEntityRefDelete(id: string) {
  */
 export function novelEntityRefReorder(input: {
   projectId: string;
+  expectedRevision?: number;
   chapterId: string;
   entityType: "character" | "worldview";
   /** 世界观分组必填（location / faction / …）；人物分组必须为 null。 */
   entityKind?: WorldviewKind | null;
   orderedRefIds: string[];
 }) {
-  return creativeInvoke<{ refs: NovelEntityRef[] }>("novel_entity_ref_reorder", {
+  return creativeInvoke<{ refs: NovelEntityRef[]; refsRevision: number }>("novel_entity_ref_reorder", {
     projectId: input.projectId,
+    expectedRevision: input.expectedRevision ?? null,
     chapterId: input.chapterId,
     entityType: input.entityType,
     entityKind: input.entityKind ?? null,

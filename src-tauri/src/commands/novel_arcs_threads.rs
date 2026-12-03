@@ -1386,6 +1386,6 @@ mod event_reference_versions;
 use event_reference_versions::ensure_timeline_event;
 pub use event_reference_versions::{capture_event_reference_versions,finish_event_reference_versions};
 
-mod scene_reference_versions;
+pub(crate) mod scene_reference_versions;
 use scene_reference_versions::ensure_scene;
 pub use scene_reference_versions::{capture_scene_reference_versions, finish_scene_reference_versions};

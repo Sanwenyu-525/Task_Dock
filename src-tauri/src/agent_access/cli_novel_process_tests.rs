@@ -1,6 +1,8 @@
 //! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
 use super::*;
 use std::process::Command;
+#[path="cli_novel_entity_process.rs"]
+mod entity_process;
 #[path = "cli_novel_scene_process.rs"]
 mod scene_process;
 #[path = "cli_novel_timeline_process.rs"]
@@ -219,6 +221,7 @@ fn registered_objects_through_real_cli_processes() {
     outline_process::verify_outline(&db, &invoke, &dir);
     timeline_process::verify_timeline(&db, &invoke, &dir);
     scene_process::verify_scenes(&db, &invoke, &dir);
+    entity_process::verify_entities(&db,&invoke);
     relation_process::verify_relations(&db, &invoke);
     arc_process::verify_arcs(&db, &invoke);
     thread_process::verify_threads(&db, &invoke, &dir);

@@ -247,7 +247,7 @@ pub fn save_worldview(
                 .kind
                 .or_else(|| before.as_ref().map(|r| r.kind.clone()))
                 .ok_or_else(|| AppError::Validation("创建设定必须提供 kind".into()))?;
-            let saved = business::novel_worldview_save_in_conn(
+            let saved = business::novel_worldview_save_with_actor_in_conn(
                 conn,
                 input.id,
                 project.clone(),
@@ -262,6 +262,7 @@ pub fn save_worldview(
                     .or_else(|| before.as_ref().map(|r| r.tags.clone()))
                     .unwrap_or_default(),
                 input.sort_order,
+                principal,
             )?;
             let revision = bump_revision_from(
                 conn,

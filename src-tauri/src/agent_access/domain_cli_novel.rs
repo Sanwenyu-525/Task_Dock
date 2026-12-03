@@ -1,5 +1,7 @@
 //! 小说 CLI 静态分发，复用统一参数解析与领域用例。
 use super::*;
+#[path = "domain_cli_novel_refs.rs"]
+mod refs_cli;
 #[path = "domain_cli_novel_scenes.rs"]
 mod scenes_cli;
 #[path = "domain_cli_novel_timeline.rs"]
@@ -32,6 +34,7 @@ pub(super) fn execute_novel(
 ) -> AppResult<(Value, Option<Page>)> {
     let action = take_action(args);
     let project = required_project(args)?;
+    if sub == "ref" && action != "list" {return refs_cli::execute(db,principal,&project,&action,args,request_id,guard);}
     if sub == "scene" && action != "snapshot" {return scenes_cli::execute(db,principal,&project,&action,args,request_id,guard);}
     if sub == "outline" {return outline_cli::execute(db,principal,&project,&action,args,request_id,guard);}
     if sub == "plotline" {
@@ -55,6 +58,14 @@ pub(super) fn execute_novel(
         }
     }
     if let Some(kind)=novel::TimelineResourceKind::from_cli(sub) {return timeline_cli::execute(db,principal,&project,kind,&action,args,request_id,guard);}
+    if let Some(kind) = crate::commands::novel_workspace::NovelEntityKind::from_cli(sub) {
+        if action == "delete-impact" {
+            return Ok((novel::preview_entity_deletion(db,principal,&project,kind,&required(args,kind.flag())?)?,None));
+        }
+        if action == "delete" {
+            return Ok((novel::delete_entity(db,principal,&project,kind,parse_payload(args,kind.delete_operation())?,request_id,guard)?,None));
+        }
+    }
     let mut page = None;
     let value = match (sub, action.as_str()) {
         ("brief", "get") => novel::get_brief(db, principal, &project)?,

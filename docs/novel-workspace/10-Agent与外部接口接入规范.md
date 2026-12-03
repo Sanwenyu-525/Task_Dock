@@ -1,5 +1,7 @@
 # 10｜Agent / CLI / MCP / REST 接入规范
 
+当前CLI业务覆盖：**79/79**，已通过自动化与真实CLI进程验证；运行时小说操作定义为**116项**，辅助详情/预览不重复计入业务。人物、世界观和本章资料界面整合、原生联动、辅助投影及章节移卷范围审计仍未完成，不代表整个工作空间已验收。
+
 ## 1. 架构原则
 
 小说 Agent 接入复用公共 Agent Access Layer，不创建第二套小说 Agent 身份、权限、会话或审计系统。领域适配器位于 `src-tauri/src/agent_access/domains/novel.rs`；MCP 定义在 `domain_mcp.rs`；导入路径在 `domain_import.rs`；底层复用 `novel_workspace.rs` 和 `project_workspace.rs` 的领域函数。
@@ -119,19 +121,19 @@
 | `novel_character_list` | 已有入口：`character list`（本轮未复验） |
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_character_save` | `character save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
-| `novel_character_delete` | 待接通 |
+| `novel_character_delete` | `character delete-impact/delete`，完整指纹/强关联清理/真实CLI进程通过；原生联动待验 |
 | `novel_character_relation_list` | `novel relation list/get`；真实 CLI 与隔离后端已验证 |
 | `novel_character_relation_save` | `novel relation save`；真实 CLI 与隔离后端已验证 |
 | `novel_character_relation_delete` | `novel relation delete-impact/delete`；真实 CLI 确认解除已验证 |
 | `novel_worldview_list` | 已有入口：`worldview list`（本轮未复验） |
 | `novel_worldview_get` | 新增 `worldview get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
 | `novel_worldview_save` | `worldview save --payload JSON`；创建/局部更新、版本/幂等/真实进程及组件刷新通过，原生联动待验 |
-| `novel_worldview_delete` | 待接通 |
+| `novel_worldview_delete` | `worldview delete-impact/delete`，地点解绑/弱证据保留/真实CLI进程通过；原生联动待验 |
 | `novel_entity_ref_list` | 已有入口：`ref list`（本轮未复验） |
-| `novel_entity_ref_add` | 待接通 |
-| `novel_entity_ref_update` | 待接通 |
-| `novel_entity_ref_delete` | 待接通 |
-| `novel_entity_ref_reorder` | 待接通 |
+| `novel_entity_ref_add` | `ref add`，聚合版本/回滚/真实CLI进程通过；原生待验 |
+| `novel_entity_ref_update` | `ref update`，草稿版本/回滚/真实CLI进程通过；原生待验 |
+| `novel_entity_ref_delete` | `ref delete-impact/delete`，保留实体和章节/冻结重放/真实CLI进程通过；原生待验 |
+| `novel_entity_ref_reorder` | `ref reorder`，完整分组/版本/回滚/真实CLI进程通过；原生待验 |
 | `novel_overview_stats` | `overview stats`；聚合/授权及真实 CLI 进程通过，原生联动待验 |
 | `novel_project_goal_save` | `goal save --payload JSON`；版本/清除/幂等/真实进程和组件草稿冲突保护通过，原生联动待验 |
 | `novel_volume_list` | 新增 `volume list` 分页/版本；注册 Agent、完整回归与真实进程通过，原生联动待验 |
@@ -427,3 +429,14 @@ Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links
 移章遵循[ADR-NOVEL-008](ADR-NOVEL-008-故事时间线、叙事呈现与场景规划模型.md)：呈现和当前弧光/关系阶段位置跟随，审校/连续性保留历史范围；失配由scopeValid/locationState或Finding.scopeValid提示重新绑定/重查，不改历史或作者状态。目标章满300时拒绝移入。UI稳定保存版本与草稿基线，外部更新/删除保留可复制内容，显式放弃后才换基线，删除先取后端预览。
 
 Breaking Change: No。旧impl兼容；IPC追加可选expectedRevision、保存links和删除previewHash，save结果追加revision/links，快照追加sceneRevision；只读快照可选sceneDeleteId返回删除预览。旧后端忽略参数仍只读取，前端拒绝用普通快照确认删除。连续性读取新增派生scopeValid。无迁移、新依赖或启动方式变化；实际验证与未覆盖项见[开发记录](../development/novel-story-planning-cli.md)。
+
+
+### 人物/设定删除与出场引用（2026-12-03，原生整合待验）
+
+新增CLI-only：`novel.character.delete_impact/delete`、`novel.worldview.delete_impact/delete`、`novel.ref.snapshot/get/delete_impact/add/update/delete/reorder`。业务累计79/79，操作定义116项；数字口径独立。后端定向11项、全小说254项、Agent Access530项、真实注册Agent进程专项1项通过；本机六类写入、12个旧读取正例及通用项目/事项/关联/元数据设置CLI联合通过，原生设置页不在此证据范围。
+
+- 引用使用项目聚合`novel.entity_refs/<projectId>`；`ref snapshot --chapter-id`返回完整本章资料与refsRevision，空集合也返回版本。增改/完整分组重排必须传expectedRevision。删除须传id、expectedRevision、previewHash和confirm=true；解绑保留实体和章节，人物出现类型与500码点备注限制保持原规则，单次重排最多500项。
+- 人物/设定删除预览分别使用`character delete-impact --character-id`和`worldview delete-impact --entry-id`；删除载荷与引用相同，expectedRevision取target.revision。指纹覆盖受影响完整行和资源版本。强引用清理、地点/POV置空、聚合版本及Operation/冻结响应同事务；弱证据保留。
+- 原IPC增加可选版本/删除指纹，默认调用兼容；人物/设定get可选projectId与deletePreview=true读取完整预览，旧后端普通响应不能用于确认。列表行带同查询revision；引用列表返回同快照refsRevision。kind变化造成分组变化也推进引用版本，地点/历史事件绑定须先解绑再改变类型。
+
+Breaking Change: No，无迁移。三个共享界面写入归属待确认，未整合部分不计为原生通过；全工作空间仍须完成辅助投影/上下文、章节移卷范围和原生联合验收。详细根因、证据与边界见[开发记录](../development/novel-story-planning-cli.md)。

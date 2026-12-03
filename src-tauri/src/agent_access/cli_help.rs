@@ -125,6 +125,12 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel revision delete --project-id ID --payload JSON
   taskdock novel thread snapshot --project-id ID
   taskdock novel timeline snapshot --project-id ID
+  taskdock novel character delete-impact --project-id ID --character-id ID
+  taskdock novel worldview delete-impact --project-id ID --entry-id ID
+  taskdock novel character|worldview delete --project-id ID --payload JSON
+  taskdock novel ref snapshot --project-id ID --chapter-id ID
+  taskdock novel ref get|delete-impact --project-id ID --ref-id ID
+  taskdock novel ref add|update|delete|reorder --project-id ID --payload JSON
   taskdock novel scene snapshot --project-id ID
   taskdock novel scene get|delete-impact --project-id ID --scene-id ID
   taskdock novel scene save|links-set|reorder|delete --project-id ID --payload JSON

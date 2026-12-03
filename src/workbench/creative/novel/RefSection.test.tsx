@@ -120,7 +120,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.novelChapterList.mockResolvedValue({ chapters });
   api.novelVolumeList.mockResolvedValue({ volumes: [volumeA, volumeB] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [refOnStage] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 3, refs: [refOnStage] });
   api.novelEntityRefAdd.mockResolvedValue({ reference: refMentioned });
   api.novelEntityRefUpdate.mockResolvedValue({ reference: refOnStage });
   api.novelEntityRefDelete.mockResolvedValue({ ok: true });
@@ -162,7 +162,7 @@ describe("RefSection · 并发与错误", () => {
   });
 
   it("章节先返回、引用后返回：章节不被丢弃", async () => {
-    const refCall = deferred<{ refs: NovelEntityRef[] }>();
+    const refCall = deferred<{ refsRevision: 3, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(refCall.promise);
     renderSection();
 
@@ -171,7 +171,7 @@ describe("RefSection · 并发与错误", () => {
         (screen.getByRole("combobox", { name: "选择关联章节" }) as HTMLButtonElement).disabled,
       ).toBe(false);
     });
-    refCall.resolve({ refs: [refOnStage] });
+    refCall.resolve({ refsRevision: 3, refs: [refOnStage] });
     expect(await screen.findByText("第一卷 / 第一章")).toBeTruthy();
   });
 
@@ -203,7 +203,7 @@ describe("RefSection · 并发与错误", () => {
   it("引用读取失败也独立重试，且不影响章节候选", async () => {
     api.novelEntityRefList
       .mockRejectedValueOnce(new Error("引用表忙"))
-      .mockResolvedValue({ refs: [refOnStage] });
+      .mockResolvedValue({ refsRevision: 3, refs: [refOnStage] });
 
     renderSection();
 
@@ -247,11 +247,11 @@ describe("RefSection · 切换隔离", () => {
   });
 
   it("切换项目后旧项目响应不能污染新项目", async () => {
-    const oldRefs = deferred<{ refs: NovelEntityRef[] }>();
+    const oldRefs = deferred<{ refsRevision: 3, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(oldRefs.promise);
     const { view } = renderSection({ projectId: "p1" });
 
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refMentioned] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 3, refs: [refMentioned] });
     view.rerender(
       <RefSection
         projectId="p2"
@@ -266,7 +266,7 @@ describe("RefSection · 切换隔离", () => {
     expect(await screen.findByText("第二卷 / 第一章")).toBeTruthy();
 
     // 旧项目结果最后返回：必须被项目/代次双重校验丢弃。
-    oldRefs.resolve({ refs: [refOnStage] });
+    oldRefs.resolve({ refsRevision: 3, refs: [refOnStage] });
     await waitFor(() => {
       expect(screen.queryByText("第一卷 / 第一章")).toBeNull();
     });
@@ -274,11 +274,11 @@ describe("RefSection · 切换隔离", () => {
   });
 
   it("人物切换后旧人物响应不能写入新人物", async () => {
-    const caRefs = deferred<{ refs: NovelEntityRef[] }>();
+    const caRefs = deferred<{ refsRevision: 3, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(caRefs.promise);
     const { view } = renderSection({ entityId: "ca" });
 
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refMentioned] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 3, refs: [refMentioned] });
     view.rerender(
       <RefSection
         projectId="p1"
@@ -291,7 +291,7 @@ describe("RefSection · 切换隔离", () => {
     );
 
     expect(await screen.findByText("第二卷 / 第一章")).toBeTruthy();
-    caRefs.resolve({ refs: [refOnStage] });
+    caRefs.resolve({ refsRevision: 3, refs: [refOnStage] });
     await waitFor(() => {
       expect(screen.queryByText("第一卷 / 第一章")).toBeNull();
     });
@@ -324,6 +324,7 @@ describe("RefSection · 增删与展示", () => {
         entityType: "character",
         entityId: "ca",
         chapterId: "c2",
+        expectedRevision: 3,
         note: "被提到",
         appearanceType: "on_stage",
       });
@@ -364,7 +365,7 @@ describe("RefSection · 增删与展示", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /解除与「第一卷 \/ 第一章」的关联/ }));
 
-    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1"));
+    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1", 3));
     expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("均保留"));
     // 引用列表被重新读取；章节列表不受影响。
     expect(api.novelEntityRefList.mock.calls.length).toBeGreaterThan(1);

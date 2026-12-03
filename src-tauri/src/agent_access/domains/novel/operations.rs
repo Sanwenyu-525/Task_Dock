@@ -36,6 +36,19 @@ const fn cli_write(
 
 /// 小说领域显式开放的操作；接口支持按每项声明，不默认扩大到所有入口。
 pub const OPERATIONS: &[DomainOperationDef] = &[
+    cli_read("novel.character.delete_impact","novel.character"),
+    cli_write("novel.character.delete","novel.character",256*1024),
+    cli_read("novel.worldview.delete_impact","novel.worldview"),
+    cli_write("novel.worldview.delete","novel.worldview",256*1024),
+
+    cli_read("novel.ref.snapshot","novel.entity_refs"),
+    cli_read("novel.ref.get","novel.entity_refs"),
+    cli_read("novel.ref.delete_impact","novel.entity_refs"),
+    cli_write("novel.ref.add","novel.entity_refs",256*1024),
+    cli_write("novel.ref.update","novel.entity_refs",256*1024),
+    cli_write("novel.ref.delete","novel.entity_refs",256*1024),
+    cli_write("novel.ref.reorder","novel.entity_refs",1024*1024),
+
     cli_read("novel.scene.get","novel.scene"),
     cli_read("novel.scene.delete_impact","novel.scene"),
     cli_write("novel.scene.save","novel.scene",256*1024),

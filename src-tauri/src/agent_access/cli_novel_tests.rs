@@ -189,3 +189,13 @@ fn novel_object_cli_rejects_unknown_payload_fields_and_archive_writes() {
     )
     .is_err());
 }
+
+#[path = "cli_novel_entity_ref_tests.rs"]
+mod entity_ref_tests;
+#[path = "cli_novel_entity_ref_safety_tests.rs"]
+mod entity_ref_safety_tests;
+#[path = "cli_novel_entity_delete_tests.rs"]
+mod entity_delete_tests;
+
+#[path="cli_novel_entity_native_tests.rs"]
+mod entity_native_tests;
