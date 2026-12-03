@@ -55,7 +55,7 @@
 ## 6. 完整 CLI 接通任务（2026-11-29 启动，进行中）
 
 目标：桌面现有小说业务全部具备可发现、可授权、可验证的 CLI 链路，不以部分基础读写作为完成条件。
-基准为当前 79 个已注册小说 IPC；下表用于逐项追踪业务覆盖，CLI 与 IPC 不要求一对一同名。
+基准固定为2026-11-29启动接通任务时的79项小说IPC业务；下表用于逐项追踪业务覆盖，CLI 与 IPC 不要求一对一同名。
 通用项目/事项/关联/设置复用已有公共 CLI，后续须共同验证；未实现的出版导出、写作日历、AI 辅助不伪装成现有能力。
 
 写入验收统一要求：项目授权与归属、归档只读、版本前置条件、requestId 幂等、Operation 与业务同事务、UI 修改后冲突检测、失败回滚；删除/恢复/覆盖还须明确确认与影响预览。
@@ -103,13 +103,13 @@
 | `novel_plotline_reorder` | `plotline reorder`；完整集合、聚合版本与冻结重放通过，原生待验 |
 | `novel_outline_node_plotlines_set` | `outline plotlines-set`；版本、隔离后端与真实 CLI 进程通过，原生待验 |
 | `novel_timeline_snapshot` | `timeline snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_timeline_event_save` | 待接通 |
-| `novel_timeline_event_delete` | 待接通 |
-| `novel_timeline_relation_save` | 待接通 |
-| `novel_timeline_relation_delete` | 待接通 |
-| `novel_timeline_event_links_set` | 待接通 |
-| `novel_event_presentation_save` | 待接通 |
-| `novel_event_presentation_delete` | 待接通 |
+| `novel_timeline_event_save` | `timeline-event save`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_event_delete` | `timeline-event delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_relation_save` | `timeline-relation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_relation_delete` | `timeline-relation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_timeline_event_links_set` | `timeline-event links-set`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_event_presentation_save` | `event-presentation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
+| `novel_event_presentation_delete` | `event-presentation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_scene_planning_snapshot` | `scene snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
 | `novel_scene_save` | 待接通 |
 | `novel_scene_delete` | 待接通 |
@@ -394,3 +394,21 @@ Breaking Change: No。默认IPC响应与旧impl保留；save/reorder增加可选
 Breaking Change: No。旧impl保持兼容，IPC增加可选版本/指纹参数，保存结果追加 `revision/plotlineIds`；只读快照增加可选 `outlineDeleteId` 定向预览，与 `plotlineDeleteId` 互斥，不传时仍返回规划快照。旧后端忽略新参数也只会读取，前端校验预览形状后才允许确认。无数据库迁移、新依赖或部署变化。验证边界见[开发记录](../development/novel-story-planning-cli.md)，取舍见 [ADR-NOVEL-007](ADR-NOVEL-007-大纲节点模型与章节弱引用.md)。
 
 本批验证：后端定向12项、隔离全小说220项、Agent Access496项、显式真实CLI进程专项1项、前端十一文件69项与独立TypeScript通过；当前工作树Rust检查通过。本机CLI补验五类写Operation的聚合指针、提交版本及只读拒绝无变更。全仓TypeScript仍受其他任务NavIcons测试未使用变量阻断；文档链接/命令严格检查通过，完整治理检查受迁移解析器阻断。原生、通用联合及旧读取补充尚未完成，证据见[开发记录](../development/novel-story-planning-cli.md)。
+
+## 时间线 CLI、共享版本与删除确认（2026-12-03）
+
+新增CLI-only `novel.timeline_event.get/save/links_set/delete_impact/delete`、`novel.timeline_relation.get/save/delete_impact/delete`、`novel.event_presentation.get/save/delete_impact/delete`。共13个Operation定义，覆盖七项既有写业务；累计 **69/79，仍有10项待接通**。运行时 `domain ops` 小说定义共99项，与79业务基准分开统计，不默认扩展MCP/REST/import。
+
+- `novel timeline snapshot --project-id ID` 增加项目级 `timelineRevision`；`novel timeline-event get --project-id ID --event-id ID` 返回单事件、完整links与同一 `revision`。关系get使用 `timeline-relation --relation-id`，呈现get使用 `event-presentation --presentation-id`，均为定向读取。
+- `novel timeline-event save --project-id ID --payload JSON` 输入 `{id?,expectedRevision,draft,links?}`。draft为现有完整时间事件字段；省略links保留原集合，数组完整替换，空数组清空。节点内容与角色/备注关联同事务，最多50条关联，不出现两次保存的半成功。
+- `novel timeline-relation save`、`novel event-presentation save` 输入 `{id?,expectedRevision,draft}`，字段沿用各自模型；前者更新时排除被替换的旧边再做硬环检测，后者验证同项目章节/场景归属，不改写事件世界时间。
+- `novel timeline-event links-set` 输入 `{id,expectedRevision,links}`。三类资源的save/delete与links-set都使用 `novel.timeline/<projectId>` 版本；所有写入需要requestId，载荷上限256 KiB，可用 `--payload-file` 提交Windows长载荷。
+- 三组资源均支持 `delete-impact`，分别使用 `--event-id/--relation-id/--presentation-id`，返回 `target.revision/previewHash/impact/blockedByAnchors`；`delete` 输入 `{id,expectedRevision,previewHash,confirm:true}`。事件有锚点依赖时拒绝删除；删除指纹绑定级联关系/呈现/事件关联、跨模块引用版本与将保留的弱关联，变化后必须重新预览。
+
+事件删除解除弧光节点、关系阶段和状态历史的位置引用，去重推进对应子/父资源版本，保留成长文字、变更原因与历史证据；场景/伏笔多态弱关联保留，目标可能失效。章节/卷删除呈现、场景删除解除呈现场景引用时，也推进时间线版本。所有业务、版本、Operation与完整响应缓存同事务，注册Agent跨进程重放返回原始完整响应；本机人类CLI沿用公共冲突语义，旧版本重试不提供冻结重放。Operation含正确的项目聚合指针与本次提交版本。
+
+四类UI表单维护草稿起始版本；外部刷新/删除保留可复制内容，显式放弃才换基线，统一模块守卫覆盖关联和子表单。未保存或写入中不能绕过内部页签、事件选择和新建保护。子表单提交后若刷新失败，其他表单也等待最新快照再写。确认框先取只读预览、列明影响；快照刷新关闭旧确认，旧后端忽略新预览参数仍只返回普通快照，前端校验失败即禁止删除。
+
+Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links参数，save结果追加revision，事件另含完整links；只读 `novel_timeline_snapshot` 增加可选 `deleteKind/deleteId`，不传仍为原快照加timelineRevision。无数据库迁移、新依赖或启动/部署变化。取舍见 [ADR-NOVEL-008](ADR-NOVEL-008-故事时间线、叙事呈现与场景规划模型.md)，实现与证据见[开发记录](../development/novel-story-planning-cli.md)。
+
+本批后端定向12项、全小说232项、Agent Access508项、真实CLI进程专项1项、隔离前端十文件75项与独立TypeScript通过；当前工作树Rust检查、三界面文件41项通过。本机CLI另验七类写入、八条Operation、只读拒绝无变更与99项能力发现。全仓TypeScript仍受其他任务NavIcons测试未使用变量阻断；文档链接/命令检查通过，完整治理仍受迁移解析器阻断。原生、通用联合、旧读取补充以及其余10项写入仍待完成。

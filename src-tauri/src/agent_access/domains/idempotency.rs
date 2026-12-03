@@ -180,7 +180,7 @@ where
             .with_read(|conn| crate::agent_access::permissions::resolve_project_root(conn, project_id))
             .ok()
             .flatten();
-        let target = if matches!(def.resource_kind, "novel.outline" | "novel.plotlines" | "novel.story_brief" | "novel.continuity" | "novel.project_goal") {
+        let target = if matches!(def.resource_kind, "novel.timeline" | "novel.outline" | "novel.plotlines" | "novel.story_brief" | "novel.continuity" | "novel.project_goal") {
             project_root.as_deref().or(Some(project_id))
         } else { match operation_id {
             "novel.chapter.content.update" => payload["chapterId"].as_str(),

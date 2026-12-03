@@ -7,7 +7,7 @@
 //! - 关系环、锚点链、项目归属由 Rust v103 事务校验；前端只做空值与组合提示。
 //! - 归档项目只读；不显示没有真实调用链的按钮。
 
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   CalendarClock,
   CalendarRange,
@@ -27,18 +27,16 @@ import {
   UsersRound,
 } from "lucide-react";
 import {
-  ConfirmDialog,
   EmptyState,
   SearchField,
   Select,
   WorkspaceState,
   type SelectOption,
 } from "../../../components/ui";
-import { novelCharacterList, novelTimelineEventDelete, novelTimelineEventLinksSet, novelTimelineEventSave, novelTimelineRelationDelete, novelTimelineRelationSave, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
+import { novelCharacterList, novelTimelineEventLinksSet, novelTimelineRelationDelete, novelTimelineRelationSave, novelEventPresentationDelete, novelEventPresentationSave, novelWorldviewList } from "./ipc";
 import type { CreativeModuleProps } from "../types";
 import type {
   EventLinkDraft,
-  EventPresentationDraft,
   EventStatus,
   NovelEventLink,
   NovelEventPresentation,
@@ -68,8 +66,6 @@ import {
   TIME_PRECISIONS,
   TIME_PRECISION_LABELS,
   anchorChain,
-  emptyEventDraft,
-  eventDraftFrom,
   eventTimeLabel,
   validateTimelineEventDraft,
   validateTimelineRelationDraft,
@@ -84,7 +80,13 @@ import {
 } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { Field, FormSection, LoadError, errorText } from "./shared";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useTimelineEditor } from "./useTimelineEditor";
+import { useTimelineDraft, type TimelineGuardState, type TimelineGuardChange } from "./useTimelineDraft";
+import { TimelineFormNotice } from "./TimelineFormNotice";
+import { TimelineDeleteConfirm } from "./TimelineDeleteConfirm";
+import { requireTimelinePreview } from "./timelinePreview";
+import type { TimelineDeleteImpact } from "./timelineIpc";
+import { novelTimelineDeleteImpact } from "./ipc";
 import {
   TIMELINE_REF_GROUP_LABELS,
   buildEventLinkNames,
@@ -103,23 +105,6 @@ import "./timeline.css";
 
 type ViewMode = "timeline" | "lanes" | "list";
 type DetailTab = "fields" | "relations" | "links" | "presentations";
-
-/** 草稿与基线是否一致：只用于「未保存修改」与模块级离开保护。 */
-function sameEventDraft(a: TimelineEventDraft, b: TimelineEventDraft): boolean {
-  return (
-    a.title === b.title &&
-    a.summary === b.summary &&
-    a.timeKind === b.timeKind &&
-    a.startValue === b.startValue &&
-    a.endValue === b.endValue &&
-    a.timePrecision === b.timePrecision &&
-    a.calendarRef === b.calendarRef &&
-    a.relativeAnchorEventId === b.relativeAnchorEventId &&
-    a.relativeOffset === b.relativeOffset &&
-    a.locationId === b.locationId &&
-    a.status === b.status
-  );
-}
 
 const TIME_KIND_OPTIONS: SelectOption<TimeKind>[] = TIME_KINDS.map((kind) => ({
   value: kind,
@@ -1055,6 +1040,7 @@ function TimelineFields({
             disabled={archived || saving}
             onChange={(event) => setDraft({ ...draft, summary: event.target.value })}
           />
+          {errors.summary && <span className="novel-field-error">{errors.summary}</span>}
           <p className="novel-tlx-field-hint">计划/事实摘要，不复制正文</p>
         </Field>
       </FormSection>
@@ -1151,6 +1137,7 @@ function TimelineFields({
                 disabled={archived || saving}
                 onChange={(event) => setDraft({ ...draft, calendarRef: event.target.value })}
               />
+          {errors.calendarRef && <span className="novel-field-error">{errors.calendarRef}</span>}
             </Field>
           )}
           <Field label="发生地点">
@@ -1350,12 +1337,15 @@ function TimelineLinks({
 function TimelineRelations({
   projectId,
   selected,
-  relations,
+  relations: incomingRows,
   events,
   archived,
   saving,
   refresh,
   onNotice,
+  revision,
+  readToken,
+  onGuardChange,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -1365,67 +1355,55 @@ function TimelineRelations({
   saving: boolean;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
+  revision: number | undefined;
+  readToken: TimelineSnapshot;
+  onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
-  const [target, setTarget] = useState("");
-  const [relationType, setRelationType] = useState<RelationType>("before");
-  const [hard, setHard] = useState(false);
-  const [note, setNote] = useState("");
+  const initialDraft = { target: "", relationType: "before" as RelationType, hard: false, note: "" };
+  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:relation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message) });
+  const { target, relationType, hard, note } = form.draft;
+  const setTarget = (target: string) => form.setDraft((s) => ({ ...s, target }));
+  const setRelationType = (relationType: RelationType) => form.setDraft((s) => ({ ...s, relationType }));
+  const setHard = (hard: boolean) => form.setDraft((s) => ({ ...s, hard }));
+  const setNote = (note: string) => form.setDraft((s) => ({ ...s, note }));
   const [errors, setErrors] = useState<TimelineFieldErrors>({});
-  const [localSaving, setLocalSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const localSaving = form.saving;
+  const error = form.error;
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
+  const relations = incomingRows.filter((row) => !deletedIds.has(row.id));
+  const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
+  const tokenRef = useRef(readToken); tokenRef.current = readToken;
+  useEffect(() => { setDeleteTarget(null); }, [readToken]);
   const relationEventOptions: SelectOption<string>[] = events
     .filter((event) => event.id !== selected?.id)
     .map((event) => ({ value: event.id, label: event.title }));
 
-  useEffect(() => {
-    setTarget("");
-    setNote("");
-    setErrors({});
-    setError(null);
-  }, [selected?.id]);
-
   async function addRelation() {
-    if (!selected) return;
-    const draft = {
-      fromEventId: selected.id,
-      toEventId: target,
-      relationType,
-      hardConstraint: hard,
-      note,
-    };
+    if (!selected || saving) return;
+    const draft = { fromEventId: selected.id, toEventId: target, relationType, hardConstraint: hard, note };
     const validation = validateTimelineRelationDraft(draft);
-    if (Object.keys(validation).length > 0) {
-      setErrors(validation);
-      return;
-    }
+    if (Object.keys(validation).length) { setErrors(validation); return; }
     setErrors({});
-    setLocalSaving(true);
-    setError(null);
-    try {
-      await novelTimelineRelationSave(projectId, draft);
-      setTarget("");
-      setNote("");
-      onNotice("ok", "事件关系已保存");
-      await refresh();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setLocalSaving(false);
-    }
+    await form.run((expected) => novelTimelineRelationSave(projectId, draft, null, expected), async (saved, accepted) => {
+      if (saved.revision !== accepted) throw new Error("未取得保存后的时间线版本，请重新读取");
+      form.acceptDraft(initialDraft, accepted); onNotice("ok", "事件关系已保存"); await refresh();
+    });
   }
-
   async function removeRelation(id: string) {
-    setLocalSaving(true);
-    setError(null);
-    try {
-      await novelTimelineRelationDelete(projectId, id);
-      onNotice("ok", "事件关系已删除");
-      await refresh();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setLocalSaving(false);
-    }
+    if (form.dirty || saving) return;
+    const token = readToken;
+    await form.run(() => novelTimelineDeleteImpact(projectId, "timeline-relation", id), (preview) => {
+      if (tokenRef.current !== token) throw new Error("时间线已更新，请重新预览");
+      requireTimelinePreview(preview, projectId, "timeline-relation", id, revision!); setDeleteTarget(preview);
+    }, false);
+  }
+  async function confirmDelete() {
+    if (!deleteTarget || form.dirty || saving) return;
+    const preview = deleteTarget; setDeleteTarget(null);
+    await form.run(() => novelTimelineRelationDelete(projectId, preview.target.id, preview.target.revision, preview.previewHash), async (_result, accepted) => {
+      setDeletedIds((before) => new Set([...before, preview.target.id])); form.acceptDraft(initialDraft, accepted);
+      onNotice("ok", "事件关系已删除"); await refresh();
+    });
   }
 
   if (!selected) {
@@ -1434,6 +1412,7 @@ function TimelineRelations({
 
   return (
     <div className="novel-timeline-relations">
+      <TimelineFormNotice {...form} onDiscard={form.discard} onReload={refresh} />
       <p className="novel-meta">
         关系有方向：本事件「早于」目标事件，或「晚于」目标事件。硬约束会参与循环校验；不确定时应使用软约束。
       </p>
@@ -1464,7 +1443,7 @@ function TimelineRelations({
                     className="novel-icon-btn"
                     aria-label="删除事件关系"
                     data-tip="删除事件关系"
-                    disabled={archived || saving || localSaving}
+                    disabled={archived || saving || localSaving || form.conflict || form.missingVersion}
                     onClick={() => void removeRelation(relation.id)}
                   >
                     <Trash2 size={12} />
@@ -1516,19 +1495,21 @@ function TimelineRelations({
               disabled={archived || saving || localSaving}
               onChange={(event) => setNote(event.target.value)}
             />
+            {errors.note && <span className="novel-field-error">{errors.note}</span>}
           </Field>
         </div>
         <div className="novel-form-actions">
           <button
             type="button"
             className="novel-btn novel-btn-primary"
-            disabled={archived || saving || localSaving || !target}
+            disabled={archived || saving || localSaving || form.conflict || form.missingVersion || !target}
             onClick={() => void addRelation()}
           >
             {localSaving ? "保存中…" : "添加关系"}
           </button>
         </div>
       </FormSection>
+      <TimelineDeleteConfirm preview={deleteTarget} group="timeline-relation" onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />
     </div>
   );
 }
@@ -1536,13 +1517,16 @@ function TimelineRelations({
 function TimelinePresentations({
   projectId,
   selected,
-  presentations,
+  presentations: incomingRows,
   chapters,
   scenes,
   archived,
   saving,
   refresh,
   onNotice,
+  revision,
+  readToken,
+  onGuardChange,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -1553,17 +1537,27 @@ function TimelinePresentations({
   saving: boolean;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
+  revision: number | undefined;
+  readToken: TimelineSnapshot;
+  onGuardChange: (guard: TimelineGuardState | null) => void;
 }) {
-  const defaultChapter = chapters[0]?.id ?? "";
-  const [chapterId, setChapterId] = useState(defaultChapter);
-  const [sceneId, setSceneId] = useState("");
-  const [order, setOrder] = useState(0);
-  const [mode, setMode] = useState<PresentationMode>("present");
-  const [disclosure, setDisclosure] = useState<DisclosureLevel>("full");
-  const [note, setNote] = useState("");
+  const initialDraft = { chapterId: chapters[0]?.id ?? "", sceneId: "", order: 0, mode: "present" as PresentationMode, disclosure: "full" as DisclosureLevel, note: "" };
+  const form = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:presentation`, initialDraft, revision, archived, onGuardChange, onError: (message) => onNotice("error", message) });
+  const { chapterId, sceneId, order, mode, disclosure, note } = form.draft;
+  const setChapterId = (chapterId: string) => form.setDraft((s) => ({ ...s, chapterId }));
+  const setSceneId = (sceneId: string) => form.setDraft((s) => ({ ...s, sceneId }));
+  const setOrder = (order: number) => form.setDraft((s) => ({ ...s, order }));
+  const setMode = (mode: PresentationMode) => form.setDraft((s) => ({ ...s, mode }));
+  const setDisclosure = (disclosure: DisclosureLevel) => form.setDraft((s) => ({ ...s, disclosure }));
+  const setNote = (note: string) => form.setDraft((s) => ({ ...s, note }));
   const [errors, setErrors] = useState<TimelineFieldErrors>({});
-  const [localSaving, setLocalSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const localSaving = form.saving;
+  const error = form.error;
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
+  const presentations = incomingRows.filter((row) => !deletedIds.has(row.id));
+  const [deleteTarget, setDeleteTarget] = useState<TimelineDeleteImpact | null>(null);
+  const tokenRef = useRef(readToken); tokenRef.current = readToken;
+  useEffect(() => { setDeleteTarget(null); }, [readToken]);
   const chapterOptions: SelectOption<string>[] = chapters.map((chapter) => ({
     value: chapter.id,
     label: chapter.title,
@@ -1572,60 +1566,32 @@ function TimelinePresentations({
     .filter((scene) => scene.chapterId === chapterId)
     .map((scene) => ({ value: scene.id, label: scene.title }));
 
-  useEffect(() => {
-    setChapterId(chapters[0]?.id ?? "");
-    setSceneId("");
-    setOrder(0);
-    setNote("");
-    setErrors({});
-    setError(null);
-    // 只在事件切换时重置；章节列表刷新不应覆盖用户当前选择。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
-
   async function addPresentation() {
-    if (!selected) return;
-    const draft: EventPresentationDraft = {
-      eventId: selected.id,
-      chapterId,
-      sceneId: sceneId || null,
-      presentationOrder: Number(order),
-      presentationMode: mode,
-      disclosureLevel: disclosure,
-      note,
-    };
+    if (!selected || saving) return;
+    const draft = { eventId: selected.id, chapterId, sceneId: sceneId || null, presentationOrder: Number(order), presentationMode: mode, disclosureLevel: disclosure, note };
     const validation = validatePresentationDraft(draft);
-    if (Object.keys(validation).length > 0) {
-      setErrors(validation);
-      return;
-    }
+    if (Object.keys(validation).length) { setErrors(validation); return; }
     setErrors({});
-    setLocalSaving(true);
-    setError(null);
-    try {
-      await novelEventPresentationSave(projectId, draft);
-      setNote("");
-      onNotice("ok", "叙事呈现已保存");
-      await refresh();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setLocalSaving(false);
-    }
+    await form.run((expected) => novelEventPresentationSave(projectId, draft, null, expected), async (saved, accepted) => {
+      if (saved.revision !== accepted) throw new Error("未取得保存后的时间线版本，请重新读取");
+      form.acceptDraft(initialDraft, accepted); onNotice("ok", "叙事呈现已保存"); await refresh();
+    });
   }
-
   async function removePresentation(id: string) {
-    setLocalSaving(true);
-    setError(null);
-    try {
-      await novelEventPresentationDelete(projectId, id);
-      onNotice("ok", "叙事呈现已删除");
-      await refresh();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setLocalSaving(false);
-    }
+    if (form.dirty || saving) return;
+    const token = readToken;
+    await form.run(() => novelTimelineDeleteImpact(projectId, "event-presentation", id), (preview) => {
+      if (tokenRef.current !== token) throw new Error("时间线已更新，请重新预览");
+      requireTimelinePreview(preview, projectId, "event-presentation", id, revision!); setDeleteTarget(preview);
+    }, false);
+  }
+  async function confirmDelete() {
+    if (!deleteTarget || form.dirty || saving) return;
+    const preview = deleteTarget; setDeleteTarget(null);
+    await form.run(() => novelEventPresentationDelete(projectId, preview.target.id, preview.target.revision, preview.previewHash), async (_result, accepted) => {
+      setDeletedIds((before) => new Set([...before, preview.target.id])); form.acceptDraft(initialDraft, accepted);
+      onNotice("ok", "叙事呈现已删除"); await refresh();
+    });
   }
 
   if (!selected) {
@@ -1634,6 +1600,7 @@ function TimelinePresentations({
 
   return (
     <div className="novel-timeline-presentations">
+      <TimelineFormNotice {...form} onDiscard={form.discard} onReload={refresh} />
       <p className="novel-meta">
         呈现顺序是读者接触顺序，独立于故事时间；同一事件可以顺叙、回忆、伏笔、转述、梦境或复述。
       </p>
@@ -1658,7 +1625,7 @@ function TimelinePresentations({
                   className="novel-icon-btn"
                   aria-label="删除叙事呈现"
                   data-tip="删除叙事呈现"
-                  disabled={archived || saving || localSaving}
+                  disabled={archived || saving || localSaving || form.conflict || form.missingVersion}
                   onClick={() => void removePresentation(presentation.id)}
                 >
                   <Trash2 size={12} />
@@ -1735,19 +1702,21 @@ function TimelinePresentations({
               disabled={archived || saving || localSaving}
               onChange={(event) => setNote(event.target.value)}
             />
+            {errors.note && <span className="novel-field-error">{errors.note}</span>}
           </Field>
         </div>
         <div className="novel-form-actions">
           <button
             type="button"
             className="novel-btn novel-btn-primary"
-            disabled={archived || saving || localSaving || chapters.length === 0}
+            disabled={archived || saving || localSaving || form.conflict || form.missingVersion || chapters.length === 0}
             onClick={() => void addPresentation()}
           >
             {localSaving ? "保存中…" : "添加呈现"}
           </button>
         </div>
       </FormSection>
+      <TimelineDeleteConfirm preview={deleteTarget} group="event-presentation" onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />
     </div>
   );
 }
@@ -1992,6 +1961,8 @@ function TimelineDetail({
   snapshot,
   refresh,
   onNotice,
+  editState,
+  onGuardChange,
 }: {
   projectId: string;
   selected: NovelTimelineEvent | null;
@@ -2015,28 +1986,20 @@ function TimelineDetail({
   snapshot: TimelineSnapshot;
   refresh: () => Promise<void>;
   onNotice: CreativeModuleProps["onNotice"];
+  editState: Pick<ReturnType<typeof useTimelineEditor>, "eventDirty" | "navigationLocked" | "conflict" | "missingVersion" | "behind" | "discardEventEdits">;
+  onGuardChange: TimelineGuardChange;
 }) {
   const [tab, setTab] = useState<DetailTab>("fields");
-  const [links, setLinks] = useState<EventLinkDraft[]>([]);
-  const [linksSaving, setLinksSaving] = useState(false);
-  const [linksError, setLinksError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLinks(
-      selected
-        ? snapshot.eventLinks
-            .filter((link) => link.eventId === selected.id)
-            .map((link) => ({
-              entityType: link.entityType,
-              entityId: link.entityId,
-              role: link.role,
-              note: link.note,
-            }))
-        : [],
-    );
-    setLinksError(null);
-    setTab("fields");
-  }, [selected?.id, snapshot.eventLinks]);
+  const linksGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("links", guard), [onGuardChange]);
+  const relationGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("relation", guard), [onGuardChange]);
+  const presentationGuard = useCallback((guard: TimelineGuardState | null) => onGuardChange("presentation", guard), [onGuardChange]);
+  const initialLinks = selected ? snapshot.eventLinks.filter((link) => link.eventId === selected.id).map(({ entityType, entityId, role, note }) => ({ entityType, entityId, role, note })) : [];
+  const linksForm = useTimelineDraft({ scopeKey: `${projectId}:${selected?.id ?? "new"}:links`, initialDraft: initialLinks, revision: snapshot.timelineRevision, archived, onGuardChange: linksGuard, onError: (message) => onNotice("error", message) });
+  const links = linksForm.draft;
+  const setLinks = (links: EventLinkDraft[]) => linksForm.setDraft(links);
+  const linksSaving = linksForm.saving;
+  const linksError = linksForm.error;
+  useEffect(() => { setTab("fields"); }, [selected?.id]);
 
   const selectedRelations = selected
     ? snapshot.relations.filter(
@@ -2049,18 +2012,11 @@ function TimelineDetail({
     : [];
 
   async function saveLinks() {
-    if (!selected) return;
-    setLinksSaving(true);
-    setLinksError(null);
-    try {
-      await novelTimelineEventLinksSet(projectId, selected.id, links);
-      onNotice("ok", "事件关联已保存");
-      await refresh();
-    } catch (error) {
-      setLinksError(errorText(error));
-    } finally {
-      setLinksSaving(false);
-    }
+    if (!selected || saving) return;
+    await linksForm.run((expected) => novelTimelineEventLinksSet(projectId, selected.id, links, expected), async (rows, accepted) => {
+      linksForm.acceptDraft(rows.map(({ entityType, entityId, role, note }) => ({ entityType, entityId, role, note })), accepted);
+      onNotice("ok", "事件关联已保存"); await refresh();
+    });
   }
 
   const detailTabs: Array<{ id: DetailTab; label: string; icon: TlxIcon }> = [
@@ -2092,7 +2048,7 @@ function TimelineDetail({
             className="novel-icon-btn"
             aria-label="删除时间线事件"
             data-tip="删除时间线事件"
-            disabled={archived || saving}
+            disabled={archived || saving || editState.navigationLocked || editState.conflict || editState.missingVersion}
             onClick={onDelete}
           >
             <Trash2 size={13} />
@@ -2119,6 +2075,7 @@ function TimelineDetail({
               role="tab"
               aria-selected={tab === item.id}
               className={`novel-tlx-detail-tab${tab === item.id ? " is-active" : ""}`}
+              disabled={editState.navigationLocked && item.id !== tab}
               onClick={() => setTab(item.id)}
             >
               <TabIcon size={14} aria-hidden />
@@ -2131,6 +2088,7 @@ function TimelineDetail({
       <div className="novel-tlx-detail-body">
         {tab === "fields" && (
           <>
+            <TimelineFormNotice {...editState} saving={saving} onDiscard={editState.discardEventEdits} onReload={refresh} />
             <TimelineFields
               projectId={projectId}
               draft={draft}
@@ -2146,7 +2104,7 @@ function TimelineDetail({
               <button
                 type="button"
                 className="novel-btn novel-btn-primary"
-                disabled={archived || saving}
+                disabled={archived || saving || editState.conflict || editState.missingVersion}
                 onClick={onSave}
               >
                 {saving ? "保存中…" : creating ? "创建事件" : "保存字段"}
@@ -2155,8 +2113,8 @@ function TimelineDetail({
                 <button
                   type="button"
                   className="novel-btn"
-                  disabled={archived || saving || linksSaving}
-                  onClick={() => setTab("links")}
+                  disabled={archived || saving || linksSaving || linksForm.conflict || linksForm.missingVersion || editState.navigationLocked}
+                  onClick={() => { if (!editState.navigationLocked) setTab("links"); }}
                 >
                   去维护参与方
                 </button>
@@ -2167,6 +2125,9 @@ function TimelineDetail({
 
         {tab === "relations" && (
           <TimelineRelations
+            revision={snapshot.timelineRevision}
+            readToken={snapshot}
+            onGuardChange={relationGuard}
             projectId={projectId}
             selected={selected}
             relations={selectedRelations}
@@ -2180,6 +2141,7 @@ function TimelineDetail({
 
         {tab === "links" && (
           <>
+            <TimelineFormNotice {...linksForm} onDiscard={linksForm.discard} onReload={refresh} />
             {linksError && (
               <div className="novel-banner novel-banner-error" role="alert">{linksError}</div>
             )}
@@ -2201,7 +2163,7 @@ function TimelineDetail({
                 <button
                   type="button"
                   className="novel-btn novel-btn-primary"
-                  disabled={archived || saving || linksSaving}
+                  disabled={archived || saving || linksSaving || linksForm.conflict || linksForm.missingVersion}
                   onClick={() => void saveLinks()}
                 >
                   {linksSaving ? "保存中…" : "保存关联"}
@@ -2213,6 +2175,9 @@ function TimelineDetail({
 
         {tab === "presentations" && (
           <TimelinePresentations
+            revision={snapshot.timelineRevision}
+            readToken={snapshot}
+            onGuardChange={presentationGuard}
             projectId={projectId}
             selected={selected}
             presentations={selectedPresentations}
@@ -2238,7 +2203,7 @@ function TimelineDetail({
             nodes={nodes}
             chapters={chapters}
             scenes={scenes}
-            onJump={setTab}
+            onJump={(next) => { if (editState.navigationLocked) onNotice("error", "请先保存或放弃当前修改"); else setTab(next); }}
           />
         )}
       </div>
@@ -2246,17 +2211,9 @@ function TimelineDetail({
   );
 }
 
-function countPresentationsForEvent(
-  snapshot: TimelineSnapshot,
-  eventId: string,
-): number {
-  return snapshot.presentations.filter((item) => item.eventId === eventId).length;
-}
-
-export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleProps) {
+function TimelinePanelSession({ projectId, archived, onNotice }: CreativeModuleProps) {
   const data = useTimelineData(projectId);
   const {
-    snapshot,
     chapters,
     characters,
     worldviews,
@@ -2268,121 +2225,10 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
     refErrors,
     refsLoading,
   } = data;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<TimelineEventDraft>(() => emptyEventDraft());
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelTimelineEvent | null>(null);
-  const locations = useMemo(
-    () => worldviews.filter((entry) => entry.kind === "location"),
-    [worldviews],
-  );
+  const editor = useTimelineEditor({ projectId, snapshot: data.snapshot, archived, refresh: data.reload, onNotice });
+  const { snapshot, selected, selectedId, creating, draft, setDraft, saving, saveError, deleteTarget, cancelDelete, selectEvent, startCreate, saveEvent, askDelete, deleteEvent } = editor;
+  const locations = useMemo(() => worldviews.filter((entry) => entry.kind === "location"), [worldviews]);
 
-  useEffect(() => {
-    if (creating) return;
-    const selected = snapshot.events.find((event) => event.id === selectedId) ?? null;
-    if (selected) {
-      setDraft(eventDraftFrom(selected));
-      return;
-    }
-    const first = snapshot.events[0] ?? null;
-    setSelectedId(first?.id ?? null);
-    setDraft(first ? eventDraftFrom(first) : emptyEventDraft());
-  }, [snapshot.events, selectedId, creating]);
-
-  function selectEvent(id: string) {
-    setCreating(false);
-    setSelectedId(id);
-    const event = snapshot.events.find((item) => item.id === id);
-    if (event) setDraft(eventDraftFrom(event));
-    setSaveError(null);
-  }
-
-  function startCreate() {
-    setCreating(true);
-    setSelectedId(null);
-    setDraft(emptyEventDraft());
-    setSaveError(null);
-  }
-
-  async function saveEvent() {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const saved = await novelTimelineEventSave(
-        projectId,
-        draft,
-        creating ? null : selectedId,
-      );
-      setCreating(false);
-      setSelectedId(saved.id);
-      setDraft(eventDraftFrom(saved));
-      onNotice("ok", creating ? "时间线事件已创建" : "时间线事件已保存");
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteEvent() {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelTimelineEventDelete(projectId, target.id);
-      onNotice("ok", `已删除事件「${target.title}」`);
-      if (selectedId === target.id) {
-        setSelectedId(null);
-        setCreating(false);
-        setDraft(emptyEventDraft());
-      }
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const selected =
-    snapshot.events.find((event) => event.id === selectedId) ?? null;
-
-  const baseEventDraft = selected ? eventDraftFrom(selected) : emptyEventDraft();
-  /** 新建事件只有在填过内容时才算未保存；编辑事件与已保存基线比较。 */
-  const eventDirty = creating
-    ? Boolean(
-        draft.title.trim() ||
-          draft.summary.trim() ||
-          draft.startValue.trim() ||
-          draft.endValue.trim() ||
-          draft.relativeOffset.trim(),
-      )
-    : selected !== null && !sameEventDraft(draft, baseEventDraft);
-
-  /** 放弃未保存修改：关闭新建并回到首个事件，或恢复当前事件的已保存字段。 */
-  function discardEventEdits() {
-    setSaveError(null);
-    if (creating) {
-      setCreating(false);
-      const first = snapshot.events[0] ?? null;
-      setSelectedId(first?.id ?? null);
-      setDraft(first ? eventDraftFrom(first) : emptyEventDraft());
-      return;
-    }
-    if (selected) setDraft(eventDraftFrom(selected));
-  }
-
-  useModuleGuard({
-    id: `novel-timeline:${projectId}`,
-    label: "时间线事件编辑",
-    dirty: eventDirty && !archived,
-    discard: discardEventEdits,
-  });
 
   /**
    * P1 状态分支：首次加载中 / 首次失败 / 已就绪（空或内容）。
@@ -2510,6 +2356,9 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
             />
             {(selected || creating) && (
               <TimelineDetail
+                key={projectId}
+                editState={editor}
+                onGuardChange={editor.onGuardChange}
                 projectId={projectId}
                 selected={selected}
                 creating={creating}
@@ -2519,7 +2368,7 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
                 saving={saving}
                 saveError={saveError}
                 onSave={() => void saveEvent()}
-                onDelete={() => setDeleteTarget(selected)}
+                onDelete={() => void askDelete()}
                 events={snapshot.events}
                 locations={locations}
                 chapters={chapters}
@@ -2546,21 +2395,9 @@ export function TimelinePanel({ projectId, archived, onNotice }: CreativeModuleP
           </div>
         </>
       )}
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title="删除时间线事件？"
-        danger
-        confirmLabel="删除事件"
-        detail={
-          deleteTarget
-            ? `“${deleteTarget.title}”的关联、关系与叙事呈现会一起删除；${
-                countPresentationsForEvent(snapshot, deleteTarget.id)
-              } 条呈现记录受影响。仍有事件以它为相对锚点时，后端会拒绝删除。`
-            : undefined
-        }
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => void deleteEvent()}
-      />
+      <TimelineDeleteConfirm preview={deleteTarget} group="timeline-event" onCancel={cancelDelete} onConfirm={() => void deleteEvent()} />
     </div>
   );
 }
+
+export function TimelinePanel(props: CreativeModuleProps) { return <TimelinePanelSession key={props.projectId} {...props} />; }

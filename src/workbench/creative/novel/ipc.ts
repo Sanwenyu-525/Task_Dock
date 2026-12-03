@@ -19,20 +19,13 @@ import type {
   NovelStoryPlanningSummary,
 } from "./storyPlanning";
 import type {
-  EventLinkDraft,
-  EventPresentationDraft,
-  NovelEventLink,
-  NovelEventPresentation,
   NovelSceneLink,
   NovelScenePlan,
   NovelScenePlanningSnapshot,
   NovelTimelineEvent,
-  NovelTimelineRelation,
   NovelTimelineSnapshot,
   SceneLinkDraft,
   ScenePlanDraft,
-  TimelineEventDraft,
-  TimelineRelationDraft,
 } from "./timelineScene";
 
 
@@ -349,65 +342,7 @@ export function novelTimelineRecentEvents(projectId: string, limit = 20) {
   });
 }
 
-export function novelTimelineEventSave(
-  projectId: string,
-  draft: TimelineEventDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelTimelineEvent>("novel_timeline_event_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelTimelineEventDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_timeline_event_delete", { projectId, id });
-}
-
-export function novelTimelineRelationSave(
-  projectId: string,
-  draft: TimelineRelationDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelTimelineRelation>("novel_timeline_relation_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelTimelineRelationDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_timeline_relation_delete", { projectId, id });
-}
-
-export function novelTimelineEventLinksSet(
-  projectId: string,
-  eventId: string,
-  links: EventLinkDraft[],
-) {
-  return creativeInvoke<NovelEventLink[]>("novel_timeline_event_links_set", {
-    projectId,
-    eventId,
-    links,
-  });
-}
-
-export function novelEventPresentationSave(
-  projectId: string,
-  draft: EventPresentationDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelEventPresentation>("novel_event_presentation_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelEventPresentationDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_event_presentation_delete", { projectId, id });
-}
+export { novelTimelineDeleteImpact, novelTimelineEventSave, novelTimelineEventDelete, novelTimelineRelationSave, novelTimelineRelationDelete, novelTimelineEventLinksSet, novelEventPresentationSave, novelEventPresentationDelete } from "./timelineIpc";
 
 /** 一次拉取全部场景规划与场景关联；章节列表复用 v58 `novelChapterList`。 */
 export function novelScenePlanningSnapshot(projectId: string) {

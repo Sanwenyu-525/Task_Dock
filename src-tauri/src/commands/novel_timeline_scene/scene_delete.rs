@@ -26,6 +26,7 @@ pub fn scene_delete_in_conn(
         project_id,
         crate::commands::novel_continuity::ContinuityReferenceTarget::Scene(id),
     )?;
+    note_timeline_reference_delete(conn,project_id,TimelineReferenceTarget::Scene(id),actor)?;
     let changed = conn.execute(
         "DELETE FROM novel_scene_plans WHERE id=?1 AND project_id=?2",
         params![id, project_id],

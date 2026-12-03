@@ -2,7 +2,7 @@
 use super::*;
 
 pub fn timeline_snapshot_impl(db: &Db, project_id: &str) -> AppResult<NovelTimelineSnapshot> {
-    db.with_conn(|conn| timeline_snapshot_in_conn(conn, project_id))
+    db.with_read(|conn| { let tx=conn.unchecked_transaction()?; let value=timeline_snapshot_in_conn(&tx,project_id)?; tx.commit()?; Ok(value) })
 }
 
 /// 概览最近编辑专用：只取最近更新事件的标题/时间，不加载关系、展示与事件关联。
@@ -48,6 +48,7 @@ pub fn timeline_snapshot_in_conn(
     let project_id = project_id.trim();
     ensure_novel_project(conn, project_id, false)?;
     Ok(NovelTimelineSnapshot {
+        timeline_revision: timeline_revision_in_conn(conn,project_id)?,
         events: read_events(conn, project_id)?,
         relations: read_relations(conn, project_id)?,
         presentations: read_presentations(conn, project_id)?,

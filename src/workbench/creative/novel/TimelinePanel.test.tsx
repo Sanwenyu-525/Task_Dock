@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   novelScenePlanningSnapshot: vi.fn(),
   novelStoryPlanningSnapshot: vi.fn(),
   novelTimelineEventDelete: vi.fn(),
+  novelTimelineDeleteImpact: vi.fn(),
   novelTimelineEventLinksSet: vi.fn(),
   novelTimelineEventSave: vi.fn(),
   novelTimelineRelationDelete: vi.fn(),
@@ -99,7 +100,14 @@ const manyLocations: NovelWorldviewEntry[] = Array.from({ length: 250 }, (_, ind
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.novelTimelineEventDelete.mockResolvedValue({ ok: true });
+  api.novelTimelineDeleteImpact.mockImplementation(async (projectId, group, id) => ({
+    projectId, kind: group === "timeline-event" ? "novel.timeline_event" : group === "timeline-relation" ? "novel.timeline_relation" : "novel.event_presentation",
+    target: { id, revision: 1 }, previewHash: "timeline-test-hash", blockedByAnchors: [],
+    impact: { eventsDeleted: 1, relationsDeleted: 0, presentationsDeleted: 0, eventLinksRemoved: 0, arcNodesDetached: 0, relationStagesDetached: 0, threadHistoryDetached: 0, arcParentsTouched: 0, relationParentsTouched: 0, threadsTouched: 0, weakSceneLinksPreserved: 0, weakThreadLinksPreserved: 0, chaptersDeleted: 0 },
+  }));
   api.novelTimelineSnapshot.mockResolvedValue({
+    timelineRevision: 1,
     events: [
       {
         id: "ev-1",
@@ -256,6 +264,7 @@ describe("TimelinePanel · 服务端候选搜索（250+ 数据）", () => {
   it("已选人物不在当前搜索结果里时仍以标签回显，不被清空", async () => {
     // 首屏基础列表为空；事件已关联一位人物，详情载入后该人物必须以已选标签回显。
     api.novelTimelineSnapshot.mockResolvedValue({
+      timelineRevision: 1,
       events: [
         {
           id: "ev-1",

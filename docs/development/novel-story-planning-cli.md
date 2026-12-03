@@ -67,3 +67,21 @@ CLI移动只回单节点、重排只回完整ID顺序，防止将大纲长摘要
 本批证据位于本地 `tmp/acceptance/novel-cli-completion/`：`outline-targeted-20261202.log`、`outline-agent-access-20261202.log`、`outline-novel-final-20261202.log`、`outline-real-cli-validated-20261202.log`、`outline-ui-validated-20261202.log`、`outline-typecheck-isolated-validated-20261202.log`、`outline-rust-worktree-20261202.log`、`outline-local-operation-validated-20261202.json`。冻结源与精确暂存文件记录于manifest/JSON，二进制SHA256见 `outline-final-binary-sha256.json`。首次真实进程用例错误预期未确认删除退出2，公共约定实际为4；仅修正测试断言后重编测试并重跑通过，未修改业务或沿用失败结论。
 
 文档影响检查：更新接入规范、既有ADR与本记录；无需求模型、数据库、依赖、部署或README启动方式变化。文档链接与npm命令的严格检查通过（`outline-docs-novel-links-20261202.log`、`outline-docs-development-links-20261202.log`）；完整治理检查被其他任务的迁移表拆分/解析器不匹配阻断（`database_fact_source_error: 未找到 MIGRATIONS 闭合`），未记为通过。全仓TypeScript只剩其他任务 `NavIcons.test.tsx:49` 未使用token（`outline-typecheck-worktree-validated-20261202.log`），本批独立检查通过。安装、原生交互、通用联合、旧读取补充及其余17项写入仍未完成。
+
+## 时间线七类写入接入（2026-12-02至2026-12-03）
+
+已实现时间事件、关系、呈现的get/save/delete-impact/delete，以及事件links-set，共13个CLI-only源码操作定义，对应七项既有业务。业务通过连接内核心复用，旧impl与IPC共享项目级时间线版本；事件支持内容与关联原子保存，省略关联保留原集合。授权、归档、冲突、业务、版本、Operation和完整响应缓存同事务，失败全部回滚。
+
+修复硬关系更新环检测未排除旧边的问题；事件删除预览覆盖锚点依赖、级联行、跨模块引用和保留弱关联。删除解除弧光/阶段/历史引用时推进对应子/父版本，文本和证据保留；删除章节/卷/场景导致呈现变化同步推进时间线版本。快照使用单读事务，只读入口提供定向删除预览。删除影响查询已收敛到目标事件，避免读取全项目关系与呈现。
+
+最终后端定向12项、隔离全小说232项、Agent Access508项及显式真实CLI进程专项1项通过；Windows长载荷文件包含50条1000码点备注关联，事件删除后仍可跨进程恢复创建时完整响应。前端四类表单全部接入起始版本、统一离开守卫、冲突保护与三类删除预览/确认，隔离十文件75项与独立TypeScript通过；当前工作树MSVC Rust检查及三界面文件41项通过。新增七项既有业务，累计69/79、剩余10项；运行时Operation定义99项，与业务基准分开计数。
+
+用户已确认另一任务的时间线后端拆分和TimelinePanel界面写入结束，允许整合；工作树保留其拆分和UI改动，后续精确暂存以HEAD布局的功能表示为准，不代提交其他任务改动。冻结后端继承大纲已验证源，清单为 `timeline-backend-source-files.json`；构建/测试运行期间不改冻结源。接口取舍更新既有ADR-NOVEL-008和接入清单，无数据库迁移、新依赖或README启动方式变化。
+
+UI原加载器丢弃timelineRevision、参与方刷新会重建草稿并跳回字段页、关系/呈现表单不参与全局离开保护。已将起始版本和草稿基线交给会话Hook，外部变化保留草稿，显式放弃后才采用新数据；选择、新建、内部页签及摘要快捷跳转都有保护。子表单已提交但刷新失败时，全模块等待新快照，防止从其他表单用旧版本写入。删除先读完整只读预览，刷新使旧确认失效；旧后端返回普通快照时拒绝确认。删除成功但刷新失败不复活旧行。
+
+前端补齐Unicode码点与Rust上限一致性：标题/时间短文160、简介4000、历法120、备注1000、叙事顺序0–1000000。规模门禁指出原timelineScene模型文件594→606行；已提取三类纯校验，公开导出兼容，最终50个源码无新增超限、跨阈值或旧大文件净增长。
+
+最终证据位于本地 `tmp/acceptance/novel-cli-completion/`：`timeline-targeted-final-20261202.log`、`timeline-agent-access-20261203.log`、`timeline-novel-20261203.log`、`timeline-real-cli-20261203.log`、`timeline-ui-final-20261203.log`、`timeline-ui-worktree-validated-20261203.log`、`timeline-typecheck-isolated-final-20261203.log`、`timeline-rust-worktree-20261203.log`、`timeline-local-operation-validated-20261203.json`。冻结清单/manifest及 `timeline-binary-sha256.json` 标明源码与二进制来源。隔离75项使用本任务HEAD表示；工作树41项额外保留另一任务的界面布局、空返回处理和对应测试，未代提交这些改动。
+
+文档影响检查：更新本记录、接入清单与既有ADR-NOVEL-008；无需求模型、数据库、依赖、部署或README启动方式变化。全仓TypeScript只剩其他任务NavIcons.test.tsx:49未使用token（`timeline-typecheck-worktree-validated-20261203.log`）；文档链接与npm命令严格检查通过，完整治理检查仍被迁移解析器阻断（`timeline-docs-governance-20261203.log`），两项均未记为通过。剩余场景4项、人物/设定删除2项、出场引用4项继续开发；旧读取补充、通用项目/事项/关联/设置联合验收、原生桌面及章/场景移动范围审计仍未完成。

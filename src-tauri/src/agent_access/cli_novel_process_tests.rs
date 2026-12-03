@@ -1,6 +1,8 @@
 //! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
 use super::*;
 use std::process::Command;
+#[path = "cli_novel_timeline_process.rs"]
+mod timeline_process;
 #[path = "cli_novel_outline_process.rs"]
 mod outline_process;
 #[path = "cli_novel_plotline_process.rs"]
@@ -213,6 +215,7 @@ fn registered_objects_through_real_cli_processes() {
     brief_process::verify_brief(&db, &invoke, &dir);
     plotline_process::verify_plotlines(&db, &invoke, &dir);
     outline_process::verify_outline(&db, &invoke, &dir);
+    timeline_process::verify_timeline(&db, &invoke, &dir);
     relation_process::verify_relations(&db, &invoke);
     arc_process::verify_arcs(&db, &invoke);
     thread_process::verify_threads(&db, &invoke, &dir);

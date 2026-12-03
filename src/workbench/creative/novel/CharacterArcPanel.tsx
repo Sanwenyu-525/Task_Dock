@@ -81,7 +81,7 @@ const STAGE_TYPE_OPTIONS: SelectOption<StageRelationType>[] = STAGE_RELATION_TYP
 import { useArcData, type ArcDataState } from "./useArcData";
 import { useArcWriteSession, requireArcRevision } from "./useArcWriteSession";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
-const ARC_OPERATION_KINDS = ["novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.character", "novel.chapter", "novel.volume", "novel.outline"];
+const ARC_OPERATION_KINDS = ["novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.character", "novel.chapter", "novel.volume", "novel.outline", "novel.timeline"];
 
 /** 人物候选单页条数：超过即提示继续输入关键词，不一次性铺开全量目录。 */
 const CHARACTER_CANDIDATE_LIMIT = 50;

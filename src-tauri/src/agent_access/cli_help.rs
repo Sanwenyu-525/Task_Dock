@@ -61,6 +61,19 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel worldview list|get|save --project-id ID [--worldview-id ID] [--kind KIND] [--query KW] [--payload JSON]
   taskdock novel ref list --project-id ID [--entity-type TYPE] [--entity-id ID]
   taskdock novel relation list|get|save|delete-impact|delete --project-id ID [--character-id ID] [--relation-id ID] [--payload JSON]
+  taskdock novel timeline-event get --project-id ID --event-id ID
+  taskdock novel timeline-event save --project-id ID --payload JSON
+  taskdock novel timeline-event delete-impact --project-id ID --event-id ID
+  taskdock novel timeline-event delete --project-id ID --payload JSON
+  taskdock novel timeline-event links-set --project-id ID --payload JSON
+  taskdock novel timeline-relation get --project-id ID --relation-id ID
+  taskdock novel timeline-relation save --project-id ID --payload JSON
+  taskdock novel timeline-relation delete-impact --project-id ID --relation-id ID
+  taskdock novel timeline-relation delete --project-id ID --payload JSON
+  taskdock novel event-presentation get --project-id ID --presentation-id ID
+  taskdock novel event-presentation save --project-id ID --payload JSON
+  taskdock novel event-presentation delete-impact --project-id ID --presentation-id ID
+  taskdock novel event-presentation delete --project-id ID --payload JSON
   taskdock novel outline get --project-id ID --node-id ID
   taskdock novel outline save --project-id ID --payload JSON
   taskdock novel outline move --project-id ID --payload JSON
@@ -198,7 +211,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("domain", "manifest|ops", "项目领域 Manifest 与操作清单"),
     (
         "novel",
-        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|scene|continuity|continuity-finding|review",
+        "volume|chapter|character|worldview|ref|revision|review-round|review-issue|relation|arc-node|relation-stage|overview|goal|planning|brief|plotline|outline|arc|thread|timeline|timeline-event|timeline-relation|event-presentation|scene|continuity|continuity-finding|review",
         "小说领域：卷/章节/人物/世界观/引用",
     ),
     (

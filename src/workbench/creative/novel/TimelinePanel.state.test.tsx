@@ -106,7 +106,7 @@ function snapshot(
   events: NovelTimelineEvent[],
   eventLinks: NovelEventLink[] = [],
 ) {
-  return { events, relations: [], presentations: [], eventLinks };
+  return { timelineRevision: 1, events, relations: [], presentations: [], eventLinks };
 }
 
 function deferred<T>() {
@@ -143,8 +143,8 @@ beforeEach(() => {
     nodePlotlines: [],
   });
   api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
-  api.novelTimelineEventSave.mockImplementation(async (_p: string, draft: { id?: string }) =>
-    event({ id: draft.id ?? "ev-1" }),
+  api.novelTimelineEventSave.mockImplementation(async (_p: string, draft: { id?: string }, id: string | null, expected: number) =>
+    ({ ...event({ id: id ?? draft.id ?? "ev-1" }), ...draft, revision: expected + 1, links: [] }),
   );
 });
 

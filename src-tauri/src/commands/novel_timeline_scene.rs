@@ -253,8 +253,8 @@ pub struct NovelTimelineEvent {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelTimelineEventDraft {
     pub title: String,
     pub summary: String,
@@ -283,8 +283,8 @@ pub struct NovelTimelineRelation {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelTimelineRelationDraft {
     pub from_event_id: String,
     pub to_event_id: String,
@@ -306,8 +306,8 @@ pub struct NovelEventLink {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelEventLinkDraft {
     pub entity_type: String,
     pub entity_id: String,
@@ -331,8 +331,8 @@ pub struct NovelEventPresentation {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelEventPresentationDraft {
     pub event_id: String,
     pub chapter_id: String,
@@ -346,6 +346,7 @@ pub struct NovelEventPresentationDraft {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelTimelineSnapshot {
+    pub timeline_revision: i64,
     pub events: Vec<NovelTimelineEvent>,
     pub relations: Vec<NovelTimelineRelation>,
     pub presentations: Vec<NovelEventPresentation>,
@@ -804,43 +805,7 @@ fn has_cycle(edges: &[(String, String)]) -> bool {
     false
 }
 
-fn ensure_relation_no_cycle(
-    conn: &Connection,
-    project_id: &str,
-    candidate: Option<(&str, &str, &str)>,
-) -> AppResult<()> {
-    let mut edges: Vec<(String, String)> = Vec::new();
-    let mut stmt = conn.prepare(
-        "SELECT from_event_id, to_event_id, relation_type
-         FROM novel_timeline_event_relations
-         WHERE project_id = ?1 AND hard_constraint = 1",
-    )?;
-    let rows = stmt.query_map(params![project_id], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-        ))
-    })?;
-    for row in rows {
-        let (from, to, kind) = row?;
-        if let Some(edge) = temporal_edge(&from, &to, &kind) {
-            edges.push(edge);
-        }
-    }
-    if let Some((from, to, kind)) = candidate {
-        if let Some(edge) = temporal_edge(from, to, kind) {
-            edges.push(edge);
-        }
-    }
-    if has_cycle(&edges) {
-        Err(AppError::Validation(
-            "硬时间关系形成循环；请改为软约束或调整关系方向".into(),
-        ))
-    } else {
-        Ok(())
-    }
-}
+
 
 // ── 读取 ────────────────────────────────────────────────────────────
 
@@ -986,113 +951,14 @@ pub fn timeline_event_save_impl(
     id: Option<String>,
     draft: NovelTimelineEventDraft,
 ) -> AppResult<NovelTimelineEvent> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let id = normalize_optional_id(id);
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        if let Some(existing) = id.as_deref() {
-            ensure_timeline_event(conn, &project_id, existing)?;
-        }
-        let (
-            title,
-            summary,
-            time_kind,
-            start_value,
-            end_value,
-            time_precision,
-            calendar_ref,
-            anchor,
-            relative_offset,
-            location,
-            status,
-        ) = validate_event_draft(conn, &project_id, id.as_deref(), &draft)?;
-        let now = now_iso();
-        if let Some(existing) = id {
-            let changed = conn.execute(
-                "UPDATE novel_timeline_events SET title = ?1, summary = ?2, time_kind = ?3,
-                    start_value = ?4, end_value = ?5, time_precision = ?6, calendar_ref = ?7,
-                    relative_anchor_event_id = ?8, relative_offset = ?9, location_id = ?10,
-                    status = ?11, updated_at = ?12
-                 WHERE id = ?13 AND project_id = ?14",
-                params![
-                    title,
-                    summary,
-                    time_kind,
-                    start_value,
-                    end_value,
-                    time_precision,
-                    calendar_ref,
-                    anchor,
-                    relative_offset,
-                    location,
-                    status,
-                    now,
-                    existing,
-                    project_id
-                ],
-            )?;
-            if changed == 0 {
-                return Err(AppError::NotFound("时间线事件不存在".into()));
-            }
-            Ok(existing)
-        } else {
-            let new_id = uuid::Uuid::new_v4().to_string();
-            conn.execute(
-                "INSERT INTO novel_timeline_events
-                    (id, project_id, title, summary, time_kind, start_value, end_value,
-                     time_precision, calendar_ref, relative_anchor_event_id, relative_offset,
-                     location_id, status, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)",
-                params![
-                    new_id,
-                    project_id,
-                    title,
-                    summary,
-                    time_kind,
-                    start_value,
-                    end_value,
-                    time_precision,
-                    calendar_ref,
-                    anchor,
-                    relative_offset,
-                    location,
-                    status,
-                    now
-                ],
-            )?;
-            Ok(new_id)
-        }
-    })?;
-    db.with_conn(|conn| read_event(conn, &project_id, &saved_id))
+ db.with_transaction(|conn| timeline_event_save_in_conn(conn,project_id,id,draft,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
+
 pub fn timeline_event_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    let project_id = project_id.trim();
-    let id = id.trim();
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        ensure_timeline_event(conn, project_id, id)?;
-        let dependents: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM novel_timeline_events
-             WHERE project_id = ?1 AND relative_anchor_event_id = ?2",
-            params![project_id, id],
-            |r| r.get(0),
-        )?;
-        if dependents > 0 {
-            return Err(AppError::Validation(format!(
-                "仍有 {dependents} 个相对时间事件以它为锚点；请先改锚点，不能直接删除"
-            )));
-        }
-        conn.execute(
-            "DELETE FROM novel_timeline_events WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        Ok(())
-    })
+ db.with_transaction(|conn| timeline_delete_in_conn(conn,project_id,TimelineResourceKind::Event,id,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 pub fn timeline_relation_save_impl(
     db: &Db,
@@ -1100,130 +966,14 @@ pub fn timeline_relation_save_impl(
     id: Option<String>,
     draft: NovelTimelineRelationDraft,
 ) -> AppResult<NovelTimelineRelation> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let id = normalize_optional_id(id);
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let from_event_id = draft.from_event_id.trim().to_string();
-        let to_event_id = draft.to_event_id.trim().to_string();
-        if from_event_id.is_empty() || to_event_id.is_empty() {
-            return Err(AppError::Validation("关系两端事件不能为空".into()));
-        }
-        if from_event_id == to_event_id {
-            return Err(AppError::Validation("事件不能与自己建立关系".into()));
-        }
-        ensure_timeline_event(conn, &project_id, &from_event_id)?;
-        ensure_timeline_event(conn, &project_id, &to_event_id)?;
-        let relation_type = validate_enum(&draft.relation_type, "关系类型", RELATION_TYPES)?;
-        let note = validate_text(&draft.note, "关系备注", MAX_NOTE_CHARS, true)?;
-        let duplicate: bool = conn.query_row(
-            "SELECT EXISTS(
-                SELECT 1 FROM novel_timeline_event_relations
-                WHERE project_id = ?1 AND from_event_id = ?2 AND to_event_id = ?3
-                  AND relation_type = ?4 AND id <> ?5
-             )",
-            params![
-                project_id,
-                from_event_id,
-                to_event_id,
-                relation_type,
-                id.clone().unwrap_or_default()
-            ],
-            |r| r.get(0),
-        )?;
-        if duplicate {
-            return Err(AppError::Validation("相同事件关系已存在".into()));
-        }
-        if draft.hard_constraint {
-            ensure_relation_no_cycle(
-                conn,
-                &project_id,
-                Some((&from_event_id, &to_event_id, &relation_type)),
-            )?;
-        }
-        let now = now_iso();
-        let saved_id = if let Some(existing) = id {
-            let changed = conn.execute(
-                "UPDATE novel_timeline_event_relations
-                 SET from_event_id = ?1, to_event_id = ?2, relation_type = ?3,
-                     hard_constraint = ?4, note = ?5, updated_at = ?6
-                 WHERE id = ?7 AND project_id = ?8",
-                params![
-                    from_event_id,
-                    to_event_id,
-                    relation_type,
-                    if draft.hard_constraint { 1 } else { 0 },
-                    note,
-                    now,
-                    existing,
-                    project_id
-                ],
-            )?;
-            if changed == 0 {
-                return Err(AppError::NotFound("事件关系不存在".into()));
-            }
-            existing
-        } else {
-            let new_id = uuid::Uuid::new_v4().to_string();
-            conn.execute(
-                "INSERT INTO novel_timeline_event_relations
-                    (id, project_id, from_event_id, to_event_id, relation_type,
-                     hard_constraint, note, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
-                params![
-                    new_id,
-                    project_id,
-                    from_event_id,
-                    to_event_id,
-                    relation_type,
-                    if draft.hard_constraint { 1 } else { 0 },
-                    note,
-                    now
-                ],
-            )?;
-            new_id
-        };
-        conn.query_row(
-            "SELECT id, project_id, from_event_id, to_event_id, relation_type,
-                    hard_constraint, note, created_at, updated_at
-             FROM novel_timeline_event_relations WHERE id = ?1",
-            params![saved_id],
-            |r| {
-                Ok(NovelTimelineRelation {
-                    id: r.get(0)?,
-                    project_id: r.get(1)?,
-                    from_event_id: r.get(2)?,
-                    to_event_id: r.get(3)?,
-                    relation_type: r.get(4)?,
-                    hard_constraint: r.get::<_, i64>(5)? != 0,
-                    note: r.get(6)?,
-                    created_at: r.get(7)?,
-                    updated_at: r.get(8)?,
-                })
-            },
-        )
-        .map_err(AppError::from)
-    })
+ db.with_transaction(|conn| timeline_relation_save_in_conn(conn,project_id,id,draft,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
+
 pub fn timeline_relation_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    let project_id = project_id.trim();
-    let id = id.trim();
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let changed = conn.execute(
-            "DELETE FROM novel_timeline_event_relations WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        if changed == 0 {
-            return Err(AppError::NotFound("事件关系不存在".into()));
-        }
-        Ok(())
-    })
+ db.with_transaction(|conn| timeline_delete_in_conn(conn,project_id,TimelineResourceKind::Relation,id,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 pub fn timeline_event_links_set_impl(
     db: &Db,
@@ -1231,88 +981,9 @@ pub fn timeline_event_links_set_impl(
     event_id: &str,
     links: Vec<NovelEventLinkDraft>,
 ) -> AppResult<Vec<NovelEventLink>> {
-    let project_id = project_id.trim().to_string();
-    let event_id = event_id.trim().to_string();
-    if links.len() > MAX_LINKS {
-        return Err(AppError::Validation(format!(
-            "单个事件最多关联 {MAX_LINKS} 个对象"
-        )));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_timeline_event(conn, &project_id, &event_id)?;
-        let mut normalized = Vec::new();
-        for draft in links {
-            let entity_type =
-                validate_enum(&draft.entity_type, "关联对象类型", EVENT_LINK_ENTITY_TYPES)?;
-            let entity_id = validate_text(&draft.entity_id, "关联对象", 120, false)?;
-            match entity_type.as_str() {
-                "character" => ensure_character(conn, &project_id, &entity_id)?,
-                "worldview" => {
-                    ensure_worldview(conn, &project_id, &entity_id)?;
-                    // worldview 保持通用关联：地点/势力/物品/能力/历史事件均可挂到事件上。
-                    // 仅当 role 经 trim 后精确等于 "worldview_history"（大小写敏感，不做
-                    // 大小写归一，因此 "WORLDVIEW_HISTORY" 等变体不命中本规则）时，才要求
-                    // 目标 kind='event'；其余 role（空串、其它字面量及历史旧值）一律按通用
-                    // 规则放行，本轮不新增禁止项。
-                    if draft.role.trim() == "worldview_history" {
-                        ensure_worldview_history_event(conn, &project_id, &entity_id)?;
-                    }
-                }
-                "plotline" => ensure_plotline(conn, &project_id, &entity_id)?,
-                "outline_node" => ensure_outline_node(conn, &project_id, &entity_id)?,
-                _ => unreachable!(),
-            }
-            let role = validate_text(&draft.role, "关联角色", MAX_SHORT_CHARS, true)?;
-            let note = validate_text(&draft.note, "关联备注", MAX_NOTE_CHARS, true)?;
-            normalized.push((entity_type, entity_id, role, note));
-        }
-        conn.execute(
-            "DELETE FROM novel_timeline_event_links WHERE project_id = ?1 AND event_id = ?2",
-            params![project_id, event_id],
-        )?;
-        let now = now_iso();
-        for (entity_type, entity_id, role, note) in normalized {
-            conn.execute(
-                "INSERT OR IGNORE INTO novel_timeline_event_links
-                    (id, project_id, event_id, entity_type, entity_id, role, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    event_id,
-                    entity_type,
-                    entity_id,
-                    role,
-                    note,
-                    now
-                ],
-            )?;
-        }
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, event_id, entity_type, entity_id, role, note, created_at
-             FROM novel_timeline_event_links WHERE project_id = ?1 AND event_id = ?2
-             ORDER BY created_at, id",
-        )?;
-        let rows = stmt.query_map(params![project_id, event_id], |r| {
-            Ok(NovelEventLink {
-                id: r.get(0)?,
-                project_id: r.get(1)?,
-                event_id: r.get(2)?,
-                entity_type: r.get(3)?,
-                entity_id: r.get(4)?,
-                role: r.get(5)?,
-                note: r.get(6)?,
-                created_at: r.get(7)?,
-            })
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
-        }
-        Ok(out)
-    })
+ db.with_transaction(|conn| timeline_event_links_set_in_conn(conn,project_id,event_id,links,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 pub fn event_presentation_save_impl(
     db: &Db,
@@ -1320,148 +991,14 @@ pub fn event_presentation_save_impl(
     id: Option<String>,
     draft: NovelEventPresentationDraft,
 ) -> AppResult<NovelEventPresentation> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let id = normalize_optional_id(id);
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let event_id = draft.event_id.trim().to_string();
-        let chapter_id = draft.chapter_id.trim().to_string();
-        if event_id.is_empty() || chapter_id.is_empty() {
-            return Err(AppError::Validation("叙事呈现必须指定事件与章节".into()));
-        }
-        ensure_timeline_event(conn, &project_id, &event_id)?;
-        ensure_chapter(conn, &project_id, &chapter_id)?;
-        if !(0..=MAX_SORT_ORDER).contains(&draft.presentation_order) {
-            return Err(AppError::Validation(format!(
-                "叙事顺序必须在 0 到 {MAX_SORT_ORDER} 之间"
-            )));
-        }
-        let mode = validate_enum(&draft.presentation_mode, "呈现方式", PRESENTATION_MODES)?;
-        let disclosure = validate_enum(&draft.disclosure_level, "披露程度", DISCLOSURE_LEVELS)?;
-        let note = validate_text(&draft.note, "呈现备注", MAX_NOTE_CHARS, true)?;
-        let scene_id = normalize_optional_id(draft.scene_id.clone());
-        if let Some(scene) = scene_id.as_deref() {
-            ensure_scene(conn, &project_id, scene)?;
-            let scene_chapter: String = conn.query_row(
-                "SELECT chapter_id FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2",
-                params![scene, project_id],
-                |r| r.get(0),
-            )?;
-            if scene_chapter != chapter_id {
-                return Err(AppError::Validation(
-                    "叙事呈现的场景必须属于所选章节".into(),
-                ));
-            }
-        }
-        let duplicate: bool = conn.query_row(
-            "SELECT EXISTS(
-                SELECT 1 FROM novel_event_presentations
-                WHERE project_id = ?1 AND event_id = ?2 AND chapter_id = ?3
-                  AND COALESCE(scene_id, '') = ?4 AND id <> ?5
-             )",
-            params![
-                project_id,
-                event_id,
-                chapter_id,
-                scene_id.clone().unwrap_or_default(),
-                id.clone().unwrap_or_default()
-            ],
-            |r| r.get(0),
-        )?;
-        if duplicate {
-            return Err(AppError::Validation(
-                "该事件在此章节/场景已有呈现记录".into(),
-            ));
-        }
-        let now = now_iso();
-        let saved_id = if let Some(existing) = id {
-            let changed = conn.execute(
-                "UPDATE novel_event_presentations
-                 SET event_id = ?1, chapter_id = ?2, scene_id = ?3, presentation_order = ?4,
-                     presentation_mode = ?5, disclosure_level = ?6, note = ?7, updated_at = ?8
-                 WHERE id = ?9 AND project_id = ?10",
-                params![
-                    event_id,
-                    chapter_id,
-                    scene_id,
-                    draft.presentation_order,
-                    mode,
-                    disclosure,
-                    note,
-                    now,
-                    existing,
-                    project_id
-                ],
-            )?;
-            if changed == 0 {
-                return Err(AppError::NotFound("叙事呈现记录不存在".into()));
-            }
-            existing
-        } else {
-            let new_id = uuid::Uuid::new_v4().to_string();
-            conn.execute(
-                "INSERT INTO novel_event_presentations
-                    (id, project_id, event_id, chapter_id, scene_id, presentation_order,
-                     presentation_mode, disclosure_level, note, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
-                params![
-                    new_id,
-                    project_id,
-                    event_id,
-                    chapter_id,
-                    scene_id,
-                    draft.presentation_order,
-                    mode,
-                    disclosure,
-                    note,
-                    now
-                ],
-            )?;
-            new_id
-        };
-        conn.query_row(
-            "SELECT id, project_id, event_id, chapter_id, scene_id, presentation_order,
-                    presentation_mode, disclosure_level, note, created_at, updated_at
-             FROM novel_event_presentations WHERE id = ?1",
-            params![saved_id],
-            |r| {
-                Ok(NovelEventPresentation {
-                    id: r.get(0)?,
-                    project_id: r.get(1)?,
-                    event_id: r.get(2)?,
-                    chapter_id: r.get(3)?,
-                    scene_id: r.get(4)?,
-                    presentation_order: r.get(5)?,
-                    presentation_mode: r.get(6)?,
-                    disclosure_level: r.get(7)?,
-                    note: r.get(8)?,
-                    created_at: r.get(9)?,
-                    updated_at: r.get(10)?,
-                })
-            },
-        )
-        .map_err(AppError::from)
-    })
+ db.with_transaction(|conn| event_presentation_save_in_conn(conn,project_id,id,draft,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
+
 pub fn event_presentation_delete_impl(db: &Db, project_id: &str, id: &str) -> AppResult<()> {
-    let project_id = project_id.trim();
-    let id = id.trim();
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, project_id, true)?;
-        let changed = conn.execute(
-            "DELETE FROM novel_event_presentations WHERE id = ?1 AND project_id = ?2",
-            params![id, project_id],
-        )?;
-        if changed == 0 {
-            return Err(AppError::NotFound("叙事呈现记录不存在".into()));
-        }
-        Ok(())
-    })
+ db.with_transaction(|conn| timeline_delete_in_conn(conn,project_id,TimelineResourceKind::Presentation,id,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 // ── 场景规划 ────────────────────────────────────────────────────────
 
@@ -1785,8 +1322,10 @@ pub fn scene_chapter_impact_impl(
 pub fn novel_timeline_snapshot(
     db: State<'_, Arc<Db>>,
     project_id: String,
-) -> AppResult<NovelTimelineSnapshot> {
-    timeline_snapshot_impl(&db, &project_id)
+    delete_kind: Option<String>,
+    delete_id: Option<String>,
+) -> AppResult<serde_json::Value> {
+    timeline_read_impl(&db,&project_id,delete_kind.as_deref(),delete_id.as_deref())
 }
 
 /// 概览轻量入口：只返回最近更新的事件，不读关系 / 展示 / 事件关联。
@@ -1805,8 +1344,13 @@ pub fn novel_timeline_event_save(
     project_id: String,
     id: Option<String>,
     draft: NovelTimelineEventDraft,
-) -> AppResult<NovelTimelineEvent> {
-    timeline_event_save_impl(&db, &project_id, id, draft)
+    expected_revision: Option<i64>,
+    links: Option<Vec<NovelEventLinkDraft>>,
+) -> AppResult<serde_json::Value> {
+    db.with_transaction(|conn| {
+        let saved=timeline_event_save_in_conn(conn,&project_id,id,draft,expected_revision,links,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?;
+        timeline_detail_in_conn(conn,&project_id,TimelineResourceKind::Event,&saved.id)
+    })
 }
 
 #[tauri::command]
@@ -1814,9 +1358,11 @@ pub fn novel_timeline_event_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelTimelineSceneOk> {
-    timeline_event_delete_impl(&db, &project_id, &id)?;
-    Ok(NovelTimelineSceneOk { ok: true })
+    db.with_transaction(|conn| timeline_delete_in_conn(conn,&project_id,TimelineResourceKind::Event,&id,expected_revision,preview_hash.as_deref(),&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))?;
+    Ok(NovelTimelineSceneOk {ok:true})
 }
 
 #[tauri::command]
@@ -1825,8 +1371,12 @@ pub fn novel_timeline_relation_save(
     project_id: String,
     id: Option<String>,
     draft: NovelTimelineRelationDraft,
-) -> AppResult<NovelTimelineRelation> {
-    timeline_relation_save_impl(&db, &project_id, id, draft)
+    expected_revision: Option<i64>,
+) -> AppResult<serde_json::Value> {
+    db.with_transaction(|conn| {
+        let saved=timeline_relation_save_in_conn(conn,&project_id,id,draft,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?;
+        timeline_detail_in_conn(conn,&project_id,TimelineResourceKind::Relation,&saved.id)
+    })
 }
 
 #[tauri::command]
@@ -1834,9 +1384,11 @@ pub fn novel_timeline_relation_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelTimelineSceneOk> {
-    timeline_relation_delete_impl(&db, &project_id, &id)?;
-    Ok(NovelTimelineSceneOk { ok: true })
+    db.with_transaction(|conn| timeline_delete_in_conn(conn,&project_id,TimelineResourceKind::Relation,&id,expected_revision,preview_hash.as_deref(),&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))?;
+    Ok(NovelTimelineSceneOk {ok:true})
 }
 
 #[tauri::command]
@@ -1845,8 +1397,9 @@ pub fn novel_timeline_event_links_set(
     project_id: String,
     event_id: String,
     links: Vec<NovelEventLinkDraft>,
+    expected_revision: Option<i64>,
 ) -> AppResult<Vec<NovelEventLink>> {
-    timeline_event_links_set_impl(&db, &project_id, &event_id, links)
+    db.with_transaction(|conn| timeline_event_links_set_in_conn(conn,&project_id,&event_id,links,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
 #[tauri::command]
@@ -1855,8 +1408,12 @@ pub fn novel_event_presentation_save(
     project_id: String,
     id: Option<String>,
     draft: NovelEventPresentationDraft,
-) -> AppResult<NovelEventPresentation> {
-    event_presentation_save_impl(&db, &project_id, id, draft)
+    expected_revision: Option<i64>,
+) -> AppResult<serde_json::Value> {
+    db.with_transaction(|conn| {
+        let saved=event_presentation_save_in_conn(conn,&project_id,id,draft,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?;
+        timeline_detail_in_conn(conn,&project_id,TimelineResourceKind::Presentation,&saved.id)
+    })
 }
 
 #[tauri::command]
@@ -1864,9 +1421,11 @@ pub fn novel_event_presentation_delete(
     db: State<'_, Arc<Db>>,
     project_id: String,
     id: String,
+    expected_revision: Option<i64>,
+    preview_hash: Option<String>,
 ) -> AppResult<NovelTimelineSceneOk> {
-    event_presentation_delete_impl(&db, &project_id, &id)?;
-    Ok(NovelTimelineSceneOk { ok: true })
+    db.with_transaction(|conn| timeline_delete_in_conn(conn,&project_id,TimelineResourceKind::Presentation,&id,expected_revision,preview_hash.as_deref(),&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))?;
+    Ok(NovelTimelineSceneOk {ok:true})
 }
 
 #[tauri::command]
@@ -2792,3 +2351,18 @@ pub use snapshots::{
     recent_timeline_events_impl, recent_timeline_events_in_conn, scene_planning_snapshot_impl,
     scene_planning_snapshot_in_conn, timeline_snapshot_impl, timeline_snapshot_in_conn,
 };
+
+mod timeline_versions;
+mod timeline_event_data;
+mod timeline_relation_data;
+mod timeline_presentation_data;
+mod timeline_writes;
+mod timeline_reads;
+mod timeline_deletion;
+pub use timeline_versions::*;
+use timeline_event_data::*;
+use timeline_relation_data::*;
+use timeline_presentation_data::*;
+pub use timeline_writes::*;
+pub use timeline_reads::*;
+pub use timeline_deletion::*;

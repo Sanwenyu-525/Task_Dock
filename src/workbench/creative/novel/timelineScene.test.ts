@@ -144,7 +144,7 @@ describe("事件关系与叙事呈现", () => {
       note: "",
     });
     expect(errors.chapter).toBe("请选择呈现章节");
-    expect(errors.presentationOrder).toBe("叙事顺序必须是非负整数");
+    expect(errors.presentationOrder).toBe("叙事顺序必须是0到1000000之间的整数");
   });
 
   it("故事时间与叙事呈现各自独立：呈现不改写事件时间标签", () => {

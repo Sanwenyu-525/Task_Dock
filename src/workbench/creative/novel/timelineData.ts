@@ -23,6 +23,7 @@
 //! - 项目切换清空核心与辅助全部旧数据及错误态；过期请求不回写；卸载后不更新状态。
 
 import { useEffect, useRef, useState } from "react";
+import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 
 import {
   novelChapterList,
@@ -46,9 +47,11 @@ import type {
 } from "./timelineScene";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import { errorText } from "./shared";
+const TIMELINE_OPERATION_KINDS = ["novel.timeline", "novel.chapter", "novel.volume", "novel.scene", "novel.character", "novel.worldview", "novel.outline", "novel.plotlines", "novel.character_arc", "novel.character_arc_node", "novel.relation_stage", "novel.character_relation", "novel.story_thread"] as const;
 
 /** 看板与详情共用的事件快照（只读）。 */
 export interface TimelineSnapshot {
+  timelineRevision?: number;
   events: NovelTimelineEvent[];
   relations: NovelTimelineRelation[];
   presentations: NovelEventPresentation[];
@@ -241,6 +244,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
 
   /** 核心数据：novelTimelineSnapshot，独立决定页面级 loading / error / ready。 */
   async function loadTimelineCore(targetProject: string, showSpinner: boolean) {
+    if (!mountedRef.current || projectRef.current !== targetProject) return;
     const seq = ++coreSeqRef.current;
     if (showSpinner) setLoading(true);
     setLoadError(null);
@@ -251,6 +255,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
         return;
       }
       setSnapshot({
+        timelineRevision: timeline.timelineRevision,
         events: timeline.events,
         relations: timeline.relations,
         presentations: timeline.presentations,
@@ -281,6 +286,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
    * 任一组失败不影响其他组，也不影响核心。
    */
   async function loadTimelineReferences(targetProject: string) {
+    if (!mountedRef.current || projectRef.current !== targetProject) return;
     const seq = ++refsSeqRef.current;
     setRefsLoading(true);
     const results = await Promise.allSettled([
@@ -375,6 +381,7 @@ export function useTimelineData(projectId: string): TimelineDataResult {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
+  useProjectOperationRefresh(projectId, TIMELINE_OPERATION_KINDS, () => { void Promise.allSettled([reloadTimelineCore(), reloadTimelineReferences()]); });
   return {
     snapshot,
     chapters,
