@@ -20,12 +20,17 @@ export default defineConfig({
   // + tab-hint.html（极简标签悬停提示：10px 窄窗内的浮层会被原生区域裁掉）
   // + widget.html（桌面微件独立窗口：轻量宿主，不挂载完整 App）
   // + toolbar.html（投屏控制栏独立窗口：只装载 ProjectionToolbar）
+  // 扫描解析 Worker（componentLibrary/scanWorkerClient）以 ES 模块产出：本配置是多入口
+  // 构建，必然产生 code-splitting，而 Rollup 不支持 iife worker + 多 chunk；
+  // Vite 默认 worker.format=iife 会直接让 vite build 失败，这里显式改为 es。
+  worker: {
+    format: "es",
+  },
   build: {
     // 多入口时共享 CSS 会被拆成独立 chunk，浏览器按 chunk 顺序加载会让
     // styles-themes.css 排在 styles.css 之前，覆盖关系反转。合并为单文件，
     // 保持 import 顺序（base → themes → ui）。
-    cssCodeSplit: false,
-    rollupOptions: {
+    cssCodeSplit: false,    rollupOptions: {
       // 2026-11-20：多入口 + 大量动态页面时，Rollup 默认会把「没有导出」的
       // 入口模块（src/main.tsx）并进共享 chunk；页面 import 触到该 chunk
       // 就会执行主窗的 createRoot，把 #root 覆盖成主窗 App（工作台窗口
