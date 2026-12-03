@@ -202,3 +202,6 @@ mod entity_native_tests;
 
 #[path="cli_novel_chapter_placement_tests.rs"]
 mod chapter_placement_tests;
+
+#[path="cli_novel_projection_tests.rs"]
+mod projection_tests;

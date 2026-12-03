@@ -1,6 +1,6 @@
 # 小说故事规划 CLI 接入
 
-最新进展（2026-12-03）：CLI业务覆盖79/79，原生联动与三个共享界面整合仍未完成；历史批次的数量保留在各节，当前状态以[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)为准。
+最新进展（2026-12-03）：CLI固定业务79/79、增量辅助读取3/3，覆盖当前82项已发布小说IPC；原生联动与三个共享界面整合仍未完成；历史批次的数量保留在各节，当前状态以[接入清单](../novel-workspace/10-Agent与外部接口接入规范.md)为准。
 
 ## 根因与修改
 
@@ -139,3 +139,16 @@ UI固定起始版本和草稿基线，外部刷新/删除保留可复制内容�
 
 
 本批证据仍在`tmp/acceptance/novel-cli-completion/`：`chapter-placement-targeted-final.log`、`chapter-placement-all-novel.log`、`chapter-placement-agent-access.log`、`chapter-placement-real-cli-final.log`、`chapter-volume-scope-after.json`、`chapter-placement-review-ui-isolated.log`、`chapter-placement-typecheck-isolated.log`、`chapter-placement-worktree-check.log`。14文件候选规模门禁通过；本批只增加审校组件用例，未改并行界面布局。先前失败分别为错误使用响应守卫、测试串测夹具round_no占位冲突，均修正后重跑；失败日志保留，不计为通过。正文、轮次范围、状态历史和数据模型不变，文档影响检查更新原记录、接入规范及ADR-NOVEL-010。
+
+
+## 三个增量辅助读取投影（2026-12-03）
+
+注册清单与固定业务基准对照发现：最近章节、规划摘要、最近时间线事件三个后续新增IPC没有CLI对应，不能以79/79宣称当前完整覆盖。现增加novel.chapter.recent、novel.story_planning.summary和novel.timeline.recent，复用既有连接内查询，不调用全量快照再截取。增量读取3/3，运行时操作定义119项；固定79项业务分母保持不变。
+
+CLI授权、计数、内容与资源版本来自同一SQLite读取快照。最近章节受限100条、最近事件50条，CLI继承公共limit默认50，原IPC默认20及形状不变。UI最近章节原计数/数据查询、规划摘要原计数/brief查询只持有本进程读锁，可能跨外部提交混合；现同样使用明确读事务。最近章节核心从巨型根模块提取，公开调用路径兼容，Root净减少，不靠拼行规避规模门禁。无迁移、依赖、启动变化，Breaking Change: No。
+
+验证：定向4项、全小说261项、Agent公共层537项、显式真实注册Agent进程专项1项通过；工作树MSVC编译通过。异常正文、窗口外事件、节点与剧情线字段BLOB夹具同时证明全量读取确实失败，而投影仍按预算返回；授权/归档/只读、空集合、排序、限额、元数据、撤权均覆盖。使用两个独立Db连接同时写入和读取同一个文件数据库，验证原UI与CLI的brief标题和节点计数始终来自同一提交。真实进程的新用例安排在原手工夹具之后，不重占旧固定轮次编号。
+
+本机CLI显式只读调用三投影并核对Project Manifest与domain ops一致，119项操作发现、100/50上限、章节正文不返回、资源版本与Operation数量不变通过。证据目录仍为`tmp/acceptance/novel-cli-completion/`：`projection-targeted.log`、`projection-all-novel.log`、`projection-agent-access.log`、`projection-real-cli.log`、`projection-local-validated.json`、`projection-worktree-check.log`。初次本机夹具缺少大纲parentId/sortOrder被正确拒绝，补齐契约后重跑；失败日志不计为通过。
+
+文档影响检查更新本记录和接入规范；无需求扩展、数据模型、发布或README启动变化。人物、设定、本章资料三个共享界面的写入归属仍待确认；已在独立副本准备编辑动作代次与删除影响文案，尚未写入这些实际目标文件，不算界面或原生通过。原生通用联合验收继续保留为未执行。

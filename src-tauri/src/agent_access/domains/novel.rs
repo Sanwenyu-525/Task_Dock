@@ -277,3 +277,6 @@ pub use entity_refs::*;
 
 mod entity_deletion;
 pub use entity_deletion::*;
+
+mod projections;
+pub use projections::*;

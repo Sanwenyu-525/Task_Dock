@@ -1,6 +1,8 @@
 //! 显式指定当前构建的 CLI 后，验证独立进程及持久数据库链路。
 use super::*;
 use std::process::Command;
+#[path="cli_novel_projection_process.rs"]
+mod projection_process;
 #[path="cli_novel_chapter_placement_process.rs"]
 mod chapter_placement_process;
 #[path="cli_novel_entity_process.rs"]
@@ -231,7 +233,9 @@ fn registered_objects_through_real_cli_processes() {
     review_process::verify_reviews(&db, &invoke);
     let continuity_finding = continuity_process::verify_continuity(&db, &invoke, &dir);
     chapter_placement_process::verify_chapter_placement(&invoke);
+    projection_process::verify_projections(&db,&invoke);
     mcp_auth::revoke_project(&db, &agent.info.id, "cli-novel").unwrap();
+    projection_process::verify_revoked(&invoke);
     invoke(vec!["novel".into(),"continuity-finding".into(),"get".into(),"--project-id".into(),"cli-novel".into(),"--finding-id".into(),continuity_finding],6);
     invoke(vec!["novel".into(),"continuity".into(),"ai-import".into(),"--project-id".into(),"cli-novel".into(),"--payload-file".into(),dir.join("continuity-ai.json").to_str().unwrap().into(),"--request-id".into(),"continuity-process-import".into()],6);
     invoke(vec!["novel".into(), "brief".into(), "save".into(), "--project-id".into(), "cli-novel".into(), "--payload-file".into(), dir.join("brief-large.json").to_str().unwrap().into(), "--request-id".into(), "brief-process-create".into()], 6);

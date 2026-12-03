@@ -68,6 +68,10 @@ pub(super) fn execute_novel(
     }
     let mut page = None;
     let value = match (sub, action.as_str()) {
+        ("chapter","recent") => novel::recent_chapters(db,principal,&project,limit)?,
+        ("planning","summary") => novel::planning_summary(db,principal,&project)?,
+        ("timeline","recent") => novel::recent_timeline_events(db,principal,&project,limit)?,
+
         ("brief", "get") => novel::get_brief(db, principal, &project)?,
         ("brief", "save") => {
             let input = parse_payload::<novel::SaveBriefInput>(args, "novel.story_brief.save")?;

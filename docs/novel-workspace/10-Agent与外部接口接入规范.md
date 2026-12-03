@@ -1,8 +1,8 @@
 # 10｜Agent / CLI / MCP / REST 接入规范
 
-当前CLI业务覆盖：**79/79**，已通过自动化与真实CLI进程验证；运行时小说操作定义为**116项**，辅助详情/预览不重复计入业务。章节移卷的审校范围缺陷已修复；人物、世界观和本章资料界面整合、原生联动及三个增量辅助读取仍未完成，不代表整个工作空间已验收。
+当前CLI覆盖固定业务基准**79/79**及增量辅助读取**3/3**，已通过自动化与真实CLI进程验证；运行时小说操作定义为**119项**，辅助详情/预览不重复计入业务。章节移卷的审校范围缺陷已修复；人物、世界观和本章资料界面整合及原生联动仍未完成，不代表整个工作空间已验收。
 
-当前工作树实际注册82项小说IPC：固定基准79项之外还有最近章节、规划摘要、最近时间线事件三个增量辅助读取，尚未接入CLI。它们须单独跟踪，不能用79项基准掩盖后续新增入口。
+当前工作树实际注册82项小说IPC：固定基准79项之外还有最近章节、规划摘要、最近时间线事件三个增量辅助读取，现均已接入CLI。增量读取单独跟踪，不能用79项基准掩盖后续新增入口。
 
 ## 1. 架构原则
 
@@ -449,3 +449,18 @@ Breaking Change: No，无迁移。三个共享界面写入归属待确认，未�
 移卷导致历史问题超出原轮次范围时，保留原roundId、章节/场景定位、证据、作者状态和历史，读取派生locationState=stale；轮次本身仍指向存在的卷时scopeValid保持true。问题及去重父轮次版本在卷章原事务推进；普通改名不推进范围版本，移回恢复派生有效状态，失败完整回滚。UI和CLI共用连接内核心，既有审校界面订阅章节Operation并显示定位失效。无新增操作、公共字段或迁移，Breaking Change: No。
 
 定向3项、全小说257项、Agent公共层533项、真实CLI进程专项1项、审校组件10项、隔离TypeScript和工作树MSVC检查通过；本机前后复现与实际历史表对比通过。详细证据及未覆盖原生边界见[开发记录](../development/novel-story-planning-cli.md)。此前“章节移卷范围待审计”的这条缺陷已解决，三个增量辅助读和共享界面/原生联合验收仍须继续。
+
+
+### 增量辅助读取投影（2026-12-03）
+
+固定基准79项之外的三个现有IPC已补齐CLI-only入口；运行时操作定义119项，已发布小说IPC覆盖82项，不改变79项历史统计分母。
+
+| 增量读取 | 既有IPC | CLI与边界 |
+|---|---|---|
+| 最近章节 | `novel_chapter_recent_list` | `novel chapter recent --project-id ID [--limit N]`，按updatedAt/createdAt/id稳定排序，上限100，返回chapters/limit/truncated及每章revision，不读正文 |
+| 规划摘要 | `novel_story_planning_summary` | `novel planning summary --project-id ID`，只读brief和大纲/剧情线计数，附briefRevision/outlineRevision/plotlineRevision，不加载节点、剧情线明细或关联 |
+| 最近事件 | `novel_timeline_recent_events` | `novel timeline recent --project-id ID [--limit N]`，上限50，返回events/limit/timelineRevision，不加载事件关系、呈现或全场景 |
+
+CLI使用公共limit入参（默认50），范围外值按各投影上限约束；原IPC默认20和响应形状保持不变。三个读取复用连接内核心和项目授权，归档/只读允许读取，未授权与撤权均拒绝；不新增写权限、MCP/REST/import承诺或数据表。多个SQL语句的计数/内容/版本共享读事务；原UI最近章节与规划摘要也补齐同快照读取。
+
+定向4项、全小说261项、Agent公共层537项、真实CLI进程专项1项及工作树MSVC编译通过。本机显式只读调用三投影、Project Manifest/119项能力发现、100/50限额、正文不返回与读取不改变资源版本/Operation数量通过。异常正文、非窗口事件、节点/剧情线明细用BLOB夹具验证投影不会退回全量加载；两个独立文件数据库连接验证原UI与CLI摘要的一致快照。证据及原生未覆盖项见[开发记录](../development/novel-story-planning-cli.md)。Breaking Change: No。

@@ -18,7 +18,12 @@ pub fn story_planning_summary_impl(
     db: &Db,
     project_id: &str,
 ) -> AppResult<NovelStoryPlanningSummary> {
-    db.with_read(|conn| story_planning_summary_in_conn(conn, project_id))
+    db.with_read(|conn| {
+        let tx=conn.unchecked_transaction()?;
+        let value=story_planning_summary_in_conn(&tx,project_id)?;
+        tx.commit()?;
+        Ok(value)
+    })
 }
 
 pub fn story_planning_summary_in_conn(
