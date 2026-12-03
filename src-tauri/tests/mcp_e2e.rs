@@ -373,6 +373,177 @@ async fn stdio_returns_unavailable_when_task_dock_not_running() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn resources_prompts_errors_are_uniform_and_revoked_token_is_rejected() {
+    let dir = std::env::temp_dir().join(format!("td-mcp-e2e-res-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = std::sync::Arc::new(task_dock_lib::db::Db::open(&dir.join("task-dock.db")).unwrap());
+    let bridge = task_dock_lib::mcp::bridge::start(db.clone(), std::sync::Arc::new(|_| {}))
+        .await
+        .unwrap();
+    task_dock_lib::mcp::write_transport_config(&dir, bridge.port, &bridge.token, true).unwrap();
+
+    let created = task_dock_lib::mcp::auth::create_agent(&db, "res-agent", "资源契约").unwrap();
+    let token = created.token.clone();
+    task_dock_lib::mcp::auth::set_agent_scope(&db, &created.info.id, "project_rw").unwrap();
+    task_dock_lib::mcp::permissions::grant(&db, &created.info.id, "projects.read", "").unwrap();
+    task_dock_lib::mcp::permissions::grant(&db, &created.info.id, "context.read", "").unwrap();
+
+    let secret_root = "C:\\secret\\taskdock-project";
+    db.with_conn(|c| {
+        c.execute(
+            "INSERT INTO workspace_projects
+               (id, name, kind, status, root_path, dev_project_id, note, created_at, updated_at,
+                active_plan_id)
+             VALUES ('proj-secret', '秘密项目', 'general', 'active', ?1, NULL, '',
+                     '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'proj-secret')",
+            rusqlite::params![secret_root],
+        )
+        .map_err(task_dock_lib::error::AppError::from)?;
+        c.execute(
+            "INSERT INTO planning_projects
+               (id, name, workspace_project_id, revision, created_at, updated_at)
+             VALUES ('proj-secret', '秘密项目', 'proj-secret', 1,
+                     '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .map_err(task_dock_lib::error::AppError::from)
+    })
+    .unwrap();
+
+    let mut s = StdioSession::spawn(&dir, Some(&token));
+    let init = s.request(
+        "initialize",
+        json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e-res","version":"0"}}),
+    );
+    assert!(init.get("result").is_some(), "{init}");
+    s.notify("notifications/initialized");
+
+    // 存在但未授权、完全不存在：Resources 与 Prompts 都必须返回同一外部错误。
+    let unauthorized = s.request(
+        "resources/read",
+        json!({"uri":"taskdock://projects/proj-secret"}),
+    );
+    let missing = s.request(
+        "resources/read",
+        json!({"uri":"taskdock://projects/proj-not-exist"}),
+    );
+    assert_eq!(unauthorized["error"]["code"], -32002, "{unauthorized}");
+    assert_eq!(missing["error"]["code"], -32002, "{missing}");
+    assert_eq!(
+        unauthorized["error"]["message"], missing["error"]["message"],
+        "存在性不得形成侧信道: {unauthorized} / {missing}"
+    );
+    assert_eq!(unauthorized["error"]["message"], "资源不存在或不可访问");
+
+    let prompt_unauthorized = s.request(
+        "prompts/get",
+        json!({"name":"understand_project","arguments":{"project_id":"proj-secret"}}),
+    );
+    let prompt_missing = s.request(
+        "prompts/get",
+        json!({"name":"understand_project","arguments":{"project_id":"proj-not-exist"}}),
+    );
+    assert_eq!(
+        prompt_unauthorized["error"]["code"], -32002,
+        "{prompt_unauthorized}"
+    );
+    assert_eq!(prompt_missing["error"]["code"], -32002, "{prompt_missing}");
+    assert_eq!(
+        prompt_unauthorized["error"]["message"], prompt_missing["error"]["message"],
+        "Prompt 存在性不得形成侧信道: {prompt_unauthorized} / {prompt_missing}"
+    );
+
+    let bad_params = s.request(
+        "prompts/get",
+        json!({"name":"understand_project","arguments":{}}),
+    );
+    assert_eq!(bad_params["error"]["code"], -32602, "{bad_params}");
+    assert_eq!(bad_params["error"]["message"], "请求参数无效");
+
+    // 授权后资源可读，但本机根目录不得进入 MCP 响应。
+    task_dock_lib::mcp::auth::grant_project(&db, &created.info.id, "proj-secret").unwrap();
+    let detail = s.request(
+        "resources/read",
+        json!({"uri":"taskdock://projects/proj-secret"}),
+    );
+    let body = detail["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("项目详情应为 JSON 文本: {detail}"));
+    assert!(!body.contains(secret_root), "项目详情泄露根路径: {body}");
+    let detail_value: Value = serde_json::from_str(body).unwrap();
+    assert!(detail_value.get("rootPath").is_none(), "{detail_value}");
+    assert!(
+        detail_value
+            .get("summary")
+            .and_then(|summary| summary.get("rootPath"))
+            .is_none(),
+        "{detail_value}"
+    );
+    assert!(
+        detail_value
+            .get("project")
+            .and_then(|project| project.get("rootPath"))
+            .is_none(),
+        "{detail_value}"
+    );
+
+    let list = s.request("resources/read", json!({"uri":"taskdock://projects"}));
+    let list_body = list["result"]["contents"][0]["text"]
+        .as_str()
+        .expect("项目列表应为 JSON 文本");
+    assert!(
+        !list_body.contains(secret_root),
+        "项目列表泄露根路径: {list_body}"
+    );
+    let list_value: Value = serde_json::from_str(list_body).unwrap();
+    assert!(
+        list_value
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|project| project.get("rootPath").is_none()),
+        "{list_value}"
+    );
+
+    let prompt = s.request(
+        "prompts/get",
+        json!({"name":"understand_project","arguments":{"project_id":"proj-secret"}}),
+    );
+    assert!(
+        prompt.get("result").is_some(),
+        "授权后 Prompt 应可读: {prompt}"
+    );
+    assert!(
+        !prompt.to_string().contains(secret_root),
+        "Prompt 不得泄露项目根路径: {prompt}"
+    );
+
+    // 撤销 Token：既有会话的后续请求必须认证阶段失效（-32001），
+    // 且 revoked 不得再进入正常 MCP 会话；新子进程重连同样 -32001。
+    task_dock_lib::mcp::auth::revoke_agent(&db, &created.info.id).unwrap();
+    let after_revoke = s.request(
+        "tools/call",
+        json!({"name":"taskdock_list_projects","arguments":{}}),
+    );
+    assert_eq!(after_revoke["error"]["code"], -32001, "{after_revoke}");
+    let mut reconnected = StdioSession::spawn(&dir, Some(&token));
+    let reconnected_init = reconnected.request(
+        "initialize",
+        json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e-revoked","version":"0"}}),
+    );
+    assert_eq!(
+        reconnected_init["error"]["code"], -32001,
+        "revoked Token 不得重新进入 MCP 会话: {reconnected_init}"
+    );
+    let _ = reconnected.close_and_wait();
+
+    let status = s.close_and_wait();
+    assert!(status.success() || status.code() == Some(0), "{status:?}");
+    let _ = bridge.stop().await;
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn disabled_agent_sees_empty_discovery_and_is_denied() {
     let dir = std::env::temp_dir().join(format!("td-mcp-e2e-disabled-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -390,7 +561,10 @@ async fn disabled_agent_sees_empty_discovery_and_is_denied() {
         "initialize",
         json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}),
     );
-    assert!(init.get("result").is_some(), "initialize 不应被 scope 阻断: {init}");
+    assert!(
+        init.get("result").is_some(),
+        "initialize 不应被 scope 阻断: {init}"
+    );
     s.notify("notifications/initialized");
 
     let tools = s.request("tools/list", json!({}));

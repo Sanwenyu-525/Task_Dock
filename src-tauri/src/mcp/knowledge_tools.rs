@@ -11,14 +11,14 @@
 //!     就变成全局库；
 //! - 知识库级授权（`resource_id = 知识库 id`）只放行该库，且与项目 Grant 相互独立；
 //! - `knowledge_links` 只是资源关联，不参与授权；
-//! - 返回内容带来源（知识库名、文档标题、来源路径）与分块偏移；
+//! - 返回内容带来源元数据（知识库名、文档标题、来源类型、分块偏移），
+//!   MCP 出口默认不返回本机文件绝对路径；
 //! - 只读，不提供任何写工具；不存在与无权访问使用同一文案，不泄露存在性。
 
-use rusqlite::{OptionalExtension, Connection};
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 use crate::error::AppError;
-use crate::mcp::auth::McpScope;
 use crate::mcp::permissions::{self, Capability};
 use crate::mcp::tools::{outcome, require_str, schema, CallOutcome, ToolCtx, ToolDef, ToolError};
 
@@ -61,7 +61,9 @@ pub(crate) fn defs() -> Vec<ToolDef> {
 
 fn global_read(ctx: &ToolCtx) -> Result<bool, ToolError> {
     ctx.db
-        .with_read(|conn| permissions::has_global(conn, &ctx.agent.row_id, Capability::KnowledgeRead))
+        .with_read(|conn| {
+            permissions::has_global(conn, &ctx.agent.row_id, Capability::KnowledgeRead)
+        })
         .map_err(ToolError::Failed)
 }
 
@@ -89,7 +91,11 @@ enum KbOwner<'a> {
     Orphaned,
 }
 
-fn kb_owner<'a>(kind: &str, project_id: Option<&'a str>, workspace_id: Option<&'a str>) -> KbOwner<'a> {
+fn kb_owner<'a>(
+    kind: &str,
+    project_id: Option<&'a str>,
+    workspace_id: Option<&'a str>,
+) -> KbOwner<'a> {
     let bound = project_id.or(workspace_id);
     match (kind, bound) {
         ("personal", None) => KbOwner::Global,
@@ -104,7 +110,11 @@ fn kb_owner<'a>(kind: &str, project_id: Option<&'a str>, workspace_id: Option<&'
 ///
 /// 不能用 `permissions::has()`：它把 `resource_id=''` 的全局授权也算命中，
 /// 会让全局授权被误判成「逐库授权」，从而绕过项目归属判定。
-fn has_kb_grant(conn: &Connection, agent_row_id: &str, kb_id: &str) -> crate::error::AppResult<bool> {
+fn has_kb_grant(
+    conn: &Connection,
+    agent_row_id: &str,
+    kb_id: &str,
+) -> crate::error::AppResult<bool> {
     let n: i64 = conn.query_row(
         "SELECT COUNT(*) FROM mcp_agent_capabilities \
          WHERE agent_row_id = ?1 AND capability = 'knowledge.read' AND resource_id = ?2",
@@ -154,9 +164,11 @@ pub(crate) fn kb_access<'a>(
 }
 
 fn kb_name(conn: &rusqlite::Connection, kb_id: &str) -> crate::error::AppResult<Option<String>> {
-    conn.query_row("SELECT name FROM knowledge_bases WHERE id=?1", [kb_id], |r| {
-        r.get::<_, String>(0)
-    })
+    conn.query_row(
+        "SELECT name FROM knowledge_bases WHERE id=?1",
+        [kb_id],
+        |r| r.get::<_, String>(0),
+    )
     .optional()
     .map_err(AppError::from)
 }
@@ -180,7 +192,16 @@ pub(crate) fn visible_kb_ids(ctx: &ToolCtx) -> Result<Vec<String>, ToolError> {
             let mut out = Vec::new();
             for row in rows {
                 let (id, kind, project, workspace) = row?;
-                if kb_access(conn, ctx, &id, &kind, project.as_deref(), workspace.as_deref())?.is_some() {
+                if kb_access(
+                    conn,
+                    ctx,
+                    &id,
+                    &kind,
+                    project.as_deref(),
+                    workspace.as_deref(),
+                )?
+                .is_some()
+                {
                     out.push(id);
                 }
             }
@@ -263,7 +284,11 @@ pub(crate) fn call(
         }
         "taskdock_search_knowledge" => {
             let query = require_str(args, "query")?;
-            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(6).clamp(1, 20) as u32;
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(6)
+                .clamp(1, 20) as u32;
             let requested: Vec<String> = args
                 .get("kb_ids")
                 .and_then(Value::as_array)
@@ -306,9 +331,7 @@ pub(crate) fn call(
                     .filter(|id| visible.iter().any(|v| v == id))
                     .collect();
                 if filtered.is_empty() {
-                    return Err(ToolError::Authz(
-                        "请求的知识库不在授权范围内".into(),
-                    ));
+                    return Err(ToolError::Authz("请求的知识库不在授权范围内".into()));
                 }
                 filtered
             };
@@ -330,7 +353,6 @@ pub(crate) fn call(
                         "knowledgeBase": hit.kb_name,
                         "title": hit.title,
                         "sourceKind": hit.source_kind,
-                        "sourcePath": hit.source_path,
                         "snippet": hit.snippet,
                         "offset": hit.chunk_offset,
                     })
@@ -364,7 +386,7 @@ pub(crate) fn call(
                 .with_read(|conn| {
                     conn.query_row(
                         "SELECT d.kb_id, kb.kind, kb.project_id, kb.workspace_id, \
-                                d.title, d.source_kind, d.source_path, d.content \
+                                d.title, d.source_kind, d.content \
                          FROM knowledge_documents d JOIN knowledge_bases kb ON kb.id = d.kb_id \
                          WHERE d.id=?1",
                         [&document_id],
@@ -376,8 +398,7 @@ pub(crate) fn call(
                                 r.get::<_, Option<String>>(3)?,
                                 r.get::<_, String>(4)?,
                                 r.get::<_, String>(5)?,
-                                r.get::<_, Option<String>>(6)?,
-                                r.get::<_, String>(7)?,
+                                r.get::<_, String>(6)?,
                             ))
                         },
                     )
@@ -385,8 +406,7 @@ pub(crate) fn call(
                     .map_err(AppError::from)
                 })
                 .map_err(ToolError::Failed)?;
-            let Some((kb_id, kind, kb_project, kb_workspace, title, source_kind, source_path, content)) =
-                row
+            let Some((kb_id, kind, kb_project, kb_workspace, title, source_kind, content)) = row
             else {
                 return Err(ToolError::Authz(UNAVAILABLE.into()));
             };
@@ -426,7 +446,6 @@ pub(crate) fn call(
                     "knowledgeBase": name,
                     "title": title,
                     "sourceKind": source_kind,
-                    "sourcePath": source_path,
                     "offset": offset,
                     "nextOffset": if end < chars.len() { Some(end) } else { None },
                     "truncated": end < chars.len(),

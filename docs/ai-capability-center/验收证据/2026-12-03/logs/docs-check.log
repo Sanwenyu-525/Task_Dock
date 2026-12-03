@@ -1,0 +1,105 @@
+
+> task-dock@0.5.0 docs:check
+> node scripts/docs-check.mjs
+
+Task Dock Documentation Check
+  root: D:/Develop/task_dock
+  docs: docs
+  Markdown files: 639
+  Local links: 1849 (anchor fragments not validated: 120)
+  Broken links: 17
+  Historical broken links: 34
+  npm commands: 953 (verified: 953)
+  npm scope pending: 0
+  Invalid npm commands: 0
+  Errors: 19
+  Warnings: 63
+  Governance checks: enabled
+    Core entries: 10/10
+    Metadata docs: 4/4
+    ADR index: 28/29 status matched, 1 registered exception(s) (rows 29)
+    Database facts: HEAD vundefined (undefined entries, missing none), worktree vundefined (undefined entries), mobile v12, backup 217
+    Prompt authorization markers: 10/10
+  [error] src-tauri/src/db/migrations.rs:1:1 database_fact_source_error: parse_error: 未找到 MIGRATIONS 闭合
+  [error] src-tauri/src/db/migrations.rs:1:1 database_fact_source_error: parse_error: 未找到 MIGRATIONS 闭合
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:6:54 broken_link: evidence-v31/
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:22:15 broken_link: evidence-v31/
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:55:4 broken_link: ../src/components/component-library/preview/registry.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:62:6 broken_link: ../src/components/component-library/preview/previewIdentity.test.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:71:33 broken_link: evidence-v31/logs/vitest-component-library.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:104:147 broken_link: evidence-v31/logs/scenario-smoke.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:158:4 broken_link: ../scripts/cl-v31-performance.mjs
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:176:6 broken_link: ../scripts/component-discovery.mjs
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:176:78 broken_link: ../src/lib/componentLibrary/scanner.ts
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:188:124 broken_link: evidence-v31/logs/manifest-check.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:202:4 broken_link: ../src/components/component-library/ComponentSourceDialog.test.tsx
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:207:4 broken_link: evidence-v31/logs/source-dialog-test.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:276:55 broken_link: evidence-v31/logs/tsc.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:277:130 broken_link: evidence-v31/logs/vitest-component-library.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:278:135 broken_link: evidence-v31/logs/scenario-smoke.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:281:103 broken_link: evidence-v31/logs/manifest-check.log
+  [error] docs/component-library/13-V3.1纠偏与验收报告.md:282:101 broken_link: evidence-v31/logs/cargo-test-component-library.log
+  [warn] docs/DEVELOPMENT.md:59 注释中的 npm 命令未执行验证: npm run tauri
+  [warn] docs/DEVELOPMENT.md:69 注释中的 npm 命令未执行验证: npm run cargo
+  [warn] docs/DEVELOPMENT.md:83 注释中的 npm 命令未执行验证: npm run tauri
+  [warn] docs/DEVELOPMENT.md:203 注释中的 npm 命令未执行验证: npm run dev:head
+  [warn] docs/DEVELOPMENT.md:227 注释中的 npm 命令未执行验证: npm run tauri
+  [warn] docs/TESTING.md:649 非执行性命令引用（未按可执行命令校验）: npm run lint
+  [warn] docs/TESTING.md:776 命令指向当前仓库之外的历史工作目录，未按当前作用域校验: .. / npm run build
+  [warn] docs/TESTING.md:777 命令指向当前仓库之外的历史工作目录，未按当前作用域校验: .. / npm run tauri
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:185 历史归档文档中的命令未按当前作用域校验: npm run build
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:231 历史归档文档中的命令未按当前作用域校验: npm run build
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:261 历史归档文档中的命令未按当前作用域校验: npm run build
+  [warn] docs/acceptance/files-workspace.md:564 非执行性命令引用（未按可执行命令校验）: npm run build
+  [warn] docs/agent-workspace/acceptance-report.md:353 命令指向当前仓库之外的历史工作目录，未按当前作用域校验: D:/Develop/task_dock-agent-snapshot / npm run tauri
+  [warn] docs/clipboard/08-testing-performance.md:599 非执行性命令引用（未按可执行命令校验）: npm run lint
+  [warn] docs/component-library/08-交互式预览规范.md:229 非执行性命令引用（未按可执行命令校验）: npm run storybook
+  [warn] docs/ui-themes/17-css-layer-and-style-architecture.md:303 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [待验证：首屏体积收益]
+  [warn] docs/ui-themes/17-css-layer-and-style-architecture.md:363 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [待验证：未做视觉走查]
+  [warn] docs/ui-themes/18-theme-token-and-webview-contract.md:130 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/18-theme-token-and-webview-contract.md:136 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/18-theme-token-and-webview-contract.md:160 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/18-theme-token-and-webview-contract.md:239 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/18-theme-token-and-webview-contract.md:276 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/19-ui-component-library.md:164 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/19-ui-component-library.md:171 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/19-ui-component-library.md:261 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/19-ui-component-library.md:275 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/20-overlay-and-interaction-infrastructure.md:130 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/20-overlay-and-interaction-infrastructure.md:190 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [测试]
+  [warn] docs/ui-themes/20-overlay-and-interaction-infrastructure.md:255 引用式链接没有对应定义，按普通文本处理（不阻断门禁）: [待验证]
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:70 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/gate.rs#L47 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:70 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/gate.rs#L87 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:71 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/gate.rs#L129 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:72 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1119 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:72 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1138 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:73 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1012 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:73 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1059 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:74 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1578 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:89 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L619 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:94 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L675 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:95 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L568 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:107 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L113 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:108 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L139 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:109 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L891 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:110 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L1090 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:110 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L1133 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:121 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:123 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts#L22 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:123 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts#L98 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:123 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts#L117 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:124 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts#L25 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:126 历史归档文档链接失效（不阻断当前门禁）: src/store/useClipboardStore.ts#L181 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:136 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/db/mod.rs#L1274 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:137 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L404 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:137 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/commands/settings.rs#L213 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:138 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/actions/mod.rs#L1049 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:139 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/clipboard/mod.rs#L181 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:139 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/clipboard/mod.rs#L301 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:139 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/clipboard/mod.rs#L311 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:139 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/clipboard/mod.rs#L349 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:139 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/commands/settings.rs#L222 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:142 历史归档文档链接失效（不阻断当前门禁）: src-tauri/src/workspace/mod.rs#L1535 (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:148 历史归档文档链接失效（不阻断当前门禁）: src/lib/subscriptions.ts (target_not_found)
+  [warn] docs/V05_ROUND2_ACCEPTANCE.md:148 历史归档文档链接失效（不阻断当前门禁）: src/App.tsx#L84 (target_not_found)
+  Result: ERRORS (report mode exit 0)

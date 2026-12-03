@@ -1,0 +1,907 @@
+warning: unused import: `crate::commands::novel_revisions as business`
+ --> src\agent_access\cli_novel_manuscript_tests.rs:4:5
+  |
+4 | use crate::commands::novel_revisions as business;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:22:5
+   |
+22 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:31:67
+   |
+31 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Mutex`
+ --> src\agent_access\tests_domain.rs:4:22
+  |
+4 | use std::sync::{Arc, Mutex};
+  |                      ^^^^^
+
+warning: unused import: `development`
+  --> src\agent_access\tests_domain.rs:18:29
+   |
+18 | use super::domains::{comic, development, manifest, novel, registry};
+   |                             ^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused imports: `CONTEXT_COLUMNS` and `read_context`
+  --> src\capability\context.rs:36:24
+   |
+36 | pub(crate) use store::{read_context, validate_config, CONTEXT_COLUMNS};
+   |                        ^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `crate::clipboard::CapturedImage`
+ --> src\clipboard\store\tests\mod.rs:4:5
+  |
+4 | use crate::clipboard::CapturedImage;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `json`
+ --> src\commands\novel_story_planning\outline_writes.rs:4:18
+  |
+4 | use serde_json::{json, Value};
+  |                  ^^^^
+
+warning: unused import: `super::*`
+ --> src\commands\novel_timeline_scene\schema.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window\mod.rs:36:56
+   |
+36 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused imports: `recover_pending_inner`, `rollback_outcome`, and `rollback_recovery`
+  --> src\commands\restore.rs:47:24
+   |
+47 | pub(crate) use entry::{recover_pending_inner, rollback_outcome, rollback_recovery};
+   |                        ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `BRIDGE`, `Bridge`, `collect_targets`, and `uninstall_registered`
+   --> src\dragdrop\windows_ole.rs:113:13
+    |
+113 |     bridge, collect_targets, install_slots, point_of, uninstall_registered, Bridge, Session,
+    |             ^^^^^^^^^^^^^^^                           ^^^^^^^^^^^^^^^^^^^^  ^^^^^^
+114 |     TargetSlot, BRIDGE, SESSION,
+    |                 ^^^^^^
+
+warning: unused imports: `WORKER` and `run_job`
+   --> src\dragdrop\windows_ole.rs:123:59
+    |
+123 |     enqueue, read_stream_to_file, report_install_partial, run_job, stage_pending, Pending,
+    |                                                           ^^^^^^^
+124 |     WorkerJob, WORKER,
+    |                ^^^^^^
+
+warning: unused imports: `set_shell_recycle_aborted`, `set_shell_recycle_mock`, and `shell_recycle_call_count`
+   --> src\file_workspace\move_ops.rs:388:29
+    |
+388 |     run_shell_recycle_mock, set_shell_recycle_aborted, set_shell_recycle_mock,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^
+389 |     shell_recycle_call_count, shell_recycle_call_count_bump, shell_recycle_mock_aborted,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `part_02::*`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+
+warning: unused import: `super::*`
+ --> src\magnetic\geometry.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+    --> src\mobile_sync\server.rs:1412:9
+     |
+1412 |     use std::path::PathBuf;
+     |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HWND`
+  --> src\navigation\window_manager\tests.rs:51:42
+   |
+51 |     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+   |                                          ^^^^
+
+warning: unused imports: `HWND`, `LPARAM`, and `WPARAM`
+   --> src\navigation\window_manager\tests.rs:269:42
+    |
+269 |     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    |                                          ^^^^  ^^^^^^  ^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:409:5
+    |
+409 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+410 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\agent_access\store.rs:337:13
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |             ----^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `clauses`
+   --> src\agent_access\store.rs:337:29
+    |
+337 |         let mut push_ids = |clauses: &mut Vec<String>,
+    |                             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_clauses`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `kind`
+    --> src\agent_access\store.rs:1926:45
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                             ^^^^ help: if this is intentional, prefix it with an underscore: `_kind`
+
+warning: unused variable: `id`
+    --> src\agent_access\store.rs:1926:51
+     |
+1926 |             Some((fp, text, state, code, _, kind, id, _)) if state == "done" => CacheClaim::Done {
+     |                                                   ^^ help: if this is intentional, prefix it with an underscore: `_id`
+
+warning: unused variable: `other`
+   --> src\clipboard\resolve.rs:771:13
+    |
+771 |             other => panic!("files 条目解析错误：{}", group.items[3].kind),
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: unused variable: `other`
+   --> src\clipboard\resolve.rs:920:13
+    |
+920 |             other => panic!("HTML 条目解析错误：{}", item.kind),
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_other`
+
+warning: value assigned to `report` is never read
+   --> src\clipboard\secure_migration.rs:211:17
+    |
+211 |                 report.leftovers = count_pending(db).unwrap_or(-1);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `scale`
+   --> src\commands\projection_layout.rs:240:9
+    |
+240 |     let scale = dpi_scale(dpi);
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_scale`
+
+warning: value assigned to `item_ref` is never read
+  --> src\commands\scenario\part_02.rs:72:40
+   |
+72 |     let mut item_ref: Option<String> = None;
+   |                                        ^^^^
+   |
+   = help: maybe it is overwritten before being read?
+
+warning: unnecessary `unsafe` block
+  --> src\mobile_sync\tests.rs:83:5
+   |
+83 |     unsafe {
+   |     ^^^^^^ unnecessary `unsafe` block
+   |
+   = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:713:13
+    |
+713 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\quick_capture\store.rs:860:13
+    |
+860 |         let mut sql = format!(
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:70:17
+   |
+70 |     fn fail_nth(mut self, n: usize, reason: &str) -> Self {
+   |                 ----^^^^
+   |                 |
+   |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:77:18
+   |
+77 |     fn panic_nth(mut self, n: usize) -> Self {
+   |                  ----^^^^
+   |                  |
+   |                  help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\workflows\engine\tests.rs:88:13
+   |
+88 |     fn hook(mut self, step_type: &str, f: impl Fn(&StepExecContext<'_>) + Send + 'static) -> Self {
+   |             ----^^^^
+   |             |
+   |             help: remove this `mut`
+
+warning: type `component_library::ScanTask` is more private than the item `component_library::prepare_scan_impl_with_task`
+   --> src\component_library\mod.rs:862:1
+    |
+862 | / pub fn prepare_scan_impl_with_task(
+863 | |     db: &Db,
+864 | |     source_id: &str,
+865 | |     project_id: Option<&str>,
+866 | |     scan_id: &str,
+867 | |     task: Option<&ScanTask>,
+868 | | ) -> AppResult<ScanPrepareResult> {
+    | |_________________________________^ function `component_library::prepare_scan_impl_with_task` is reachable at visibility `pub`
+    |
+note: but type `component_library::ScanTask` is only usable at visibility `pub(self)`
+   --> src\component_library\mod.rs:235:1
+    |
+235 | struct ScanTask {
+    | ^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_impl`
+   --> src\window_shape\apply.rs:138:1
+    |
+138 | / pub fn apply_impl<R: Runtime>(
+139 | |     win: &WebviewWindow<R>,
+140 | |     logical_radius: f64,
+141 | |     target: ShapeTarget,
+142 | |     exponent: f64,
+143 | | ) -> bool {
+    | |_________^ function `apply_impl` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: type `window_shape::ShapeTarget` is more private than the item `apply_pass`
+   --> src\window_shape\apply.rs:437:1
+    |
+437 | / pub fn apply_pass<R: Runtime>(
+438 | |     win: &WebviewWindow<R>,
+439 | |     hwnd: isize,
+440 | |     logical_radius: f64,
+441 | |     target: ShapeTarget,
+442 | |     exponent: f64,
+443 | | ) -> bool {
+    | |_________^ function `apply_pass` is reachable at visibility `pub(crate)`
+    |
+note: but type `window_shape::ShapeTarget` is only usable at visibility `pub(self)`
+   --> src\window_shape.rs:162:1
+    |
+162 | enum ShapeTarget {
+    | ^^^^^^^^^^^^^^^^
+
+warning: function `project_markdown` is never used
+   --> src\agent_access\projection.rs:112:4
+    |
+112 | fn project_markdown(db: &Db, id: &str, name: &str, kind: &str) -> AppResult<String> {
+    |    ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `port` is never read
+ --> src\agent_access\rest\lifecycle.rs:6:5
+  |
+5 | pub(crate) struct RunningRest {
+  |                   ----------- field in this struct
+6 |     port: u16,
+  |     ^^^^
+
+warning: field `port` is never read
+  --> src\agent_access\rest\state.rs:12:16
+   |
+10 | pub(crate) struct RestState {
+   |                   --------- field in this struct
+11 |     pub(crate) db: Arc<Db>,
+12 |     pub(crate) port: u16,
+   |                ^^^^
+
+warning: function `seq_ev` is never used
+   --> src\agents\tests\part_02.rs:570:4
+    |
+570 | fn seq_ev(source: &str, session: &str, run: Option<&str>, state: &str, seq: u64) -> AgentEvent {
+    |    ^^^^^^
+
+warning: field `removed_files` is never read
+  --> src\audio\voice_packs\part_01.rs:75:9
+   |
+74 | pub(crate) struct CleanupReport {
+   |                   ------------- field in this struct
+75 |     pub removed_files: u64,
+   |         ^^^^^^^^^^^^^
+   |
+   = note: `CleanupReport` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: field `source_kind` is never read
+   --> src\capability\skill_files.rs:372:9
+    |
+368 | struct InstallRow {
+    |        ---------- field in this struct
+...
+372 |     pub source_kind: String,
+    |         ^^^^^^^^^^^
+
+warning: constant `GRAPH_KINDS` is never used
+  --> src\collab\visual_resources\manifest.rs:22:7
+   |
+22 | const GRAPH_KINDS: &[&str] = &["flowchart", "architecture", "dataflow"];
+   |       ^^^^^^^^^^^
+
+warning: function `spilled_count` is never used
+   --> src\commands\backup\tests\mod.rs:115:4
+    |
+115 | fn spilled_count(db: &Db) -> i64 {
+    |    ^^^^^^^^^^^^^
+
+warning: function `memdb` is never used
+ --> src\commands\backup\tests\common.rs:5:15
+  |
+5 | pub(crate) fn memdb() -> Db {
+  |               ^^^^^
+
+warning: function `temp_dir` is never used
+ --> src\commands\backup\tests\common.rs:9:15
+  |
+9 | pub(crate) fn temp_dir(tag: &str) -> PathBuf {
+  |               ^^^^^^^^
+
+warning: function `seed_minimal` is never used
+  --> src\commands\backup\tests\common.rs:49:15
+   |
+49 | pub(crate) fn seed_minimal(db: &Db) {
+   |               ^^^^^^^^^^^^
+
+warning: function `write_then_read` is never used
+  --> src\commands\backup\tests\common.rs:65:15
+   |
+65 | pub(crate) fn write_then_read(db: &Db, kind: BackupKind) -> (PathBuf, ReadBackup, PathBuf) {
+   |               ^^^^^^^^^^^^^^^
+
+warning: function `spilled_rows` is never used
+  --> src\commands\backup\tests\common.rs:74:15
+   |
+74 | pub(crate) fn spilled_rows(read: &ReadBackup, table: &str) -> Vec<serde_json::Value> {
+   |               ^^^^^^^^^^^^
+
+warning: function `import_read` is never used
+  --> src\commands\backup\tests\common.rs:84:15
+   |
+84 | pub(crate) fn import_read(db: &Db, read: &ReadBackup) -> AppResult<()> {
+   |               ^^^^^^^^^^^
+
+warning: function `spilled_count` is never used
+  --> src\commands\backup\tests\common.rs:96:15
+   |
+96 | pub(crate) fn spilled_count(db: &Db) -> i64 {
+   |               ^^^^^^^^^^^^^
+
+warning: function `rewrite_lines` is never used
+   --> src\commands\backup\tests\common.rs:104:15
+    |
+104 | pub(crate) fn rewrite_lines(src: &Path, dst: &Path, mutate: impl Fn(&mut Vec<serde_json::Value>)) {
+    |               ^^^^^^^^^^^^^
+
+warning: function `sealed_bundle_restores_into_encrypted_target_with_local_reencryption` is never used
+ --> src\commands\backup\tests\part_05.rs:5:4
+  |
+5 | fn sealed_bundle_restores_into_encrypted_target_with_local_reencryption() {
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCALE_SOURCE` is never used
+   --> src\commands\backup\tests\part_05.rs:438:7
+    |
+438 | const SCALE_SOURCE: &str = "scale-agent";
+    |       ^^^^^^^^^^^^
+
+warning: constant `SCALE_EVENTS` is never used
+   --> src\commands\backup\tests\part_05.rs:439:7
+    |
+439 | const SCALE_EVENTS: i64 = 100_000;
+    |       ^^^^^^^^^^^^
+
+warning: constant `SCALE_NOTIFICATIONS` is never used
+   --> src\commands\backup\tests\part_05.rs:440:7
+    |
+440 | const SCALE_NOTIFICATIONS: i64 = 10_000;
+    |       ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `SCALE_CLIP_ITEMS` is never used
+   --> src\commands\backup\tests\part_05.rs:441:7
+    |
+441 | const SCALE_CLIP_ITEMS: i64 = 5_000;
+    |       ^^^^^^^^^^^^^^^^
+
+warning: constant `SCALE_IMAGES` is never used
+   --> src\commands\backup\tests\part_05.rs:442:7
+    |
+442 | const SCALE_IMAGES: usize = 250;
+    |       ^^^^^^^^^^^^
+
+warning: constant `SCALE_WORKSPACES` is never used
+   --> src\commands\backup\tests\part_05.rs:443:7
+    |
+443 | const SCALE_WORKSPACES: i64 = 100;
+    |       ^^^^^^^^^^^^^^^^
+
+warning: constant `SCALE_SECRET` is never used
+   --> src\commands\backup\tests\part_05.rs:444:7
+    |
+444 | const SCALE_SECRET: &str = "SCALE-SECRET-TOKEN-DO-NOT-EXPORT-7f3a";
+    |       ^^^^^^^^^^^^
+
+warning: constant `TARGET_LOCAL_TOKEN` is never used
+   --> src\commands\backup\tests\part_05.rs:445:7
+    |
+445 | const TARGET_LOCAL_TOKEN: &str = "TARGET-LOCAL-TOKEN-KEEP-ME";
+    |       ^^^^^^^^^^^^^^^^^^
+
+warning: struct `ScaleSeed` is never constructed
+   --> src\commands\backup\tests\part_05.rs:447:8
+    |
+447 | struct ScaleSeed {
+    |        ^^^^^^^^^
+
+warning: field `reason` is never read
+   --> src\commands\life\..\life_tests.rs:587:5
+    |
+580 | struct VectorCurrency {
+    |        -------------- field in this struct
+...
+587 |     reason: Option<String>,
+    |     ^^^^^^
+    |
+    = note: `VectorCurrency` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: field `reason` is never read
+   --> src\commands\life\..\life_tests.rs:600:5
+    |
+593 | struct VectorScale {
+    |        ----------- field in this struct
+...
+600 |     reason: Option<String>,
+    |     ^^^^^^
+    |
+    = note: `VectorScale` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: function `insert_link` is never used
+   --> src\commands\novel_continuity\tests.rs:142:4
+    |
+142 | fn insert_link(
+    |    ^^^^^^^^^^^
+
+warning: function `is_minimized` is never used
+   --> src\commands\projection_window\mod.rs:242:12
+    |
+242 |     pub fn is_minimized(hwnd: isize) -> bool {
+    |            ^^^^^^^^^^^^
+
+warning: function `parent_of` is never used
+   --> src\commands\projection_window\mod.rs:262:12
+    |
+262 |     pub fn parent_of(hwnd: isize) -> Option<isize> {
+    |            ^^^^^^^^^
+
+warning: function `get_projection_window_icon` is never used
+   --> src\commands\projection_window\mod.rs:628:12
+    |
+628 |     pub fn get_projection_window_icon() -> Option<(HICON, HICON)> {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `step` is never used
+   --> src\desktop_ops.rs:378:8
+    |
+378 |     fn step(run: &str) -> DesktopOp {
+    |        ^^^^
+
+warning: function `shell_recycle_call_count` is never used
+   --> src\file_workspace\move_ops.rs:353:19
+    |
+353 |     pub(crate) fn shell_recycle_call_count() -> usize {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_shell_recycle_mock` is never used
+   --> src\file_workspace\move_ops.rs:361:19
+    |
+361 |     pub(crate) fn set_shell_recycle_mock(mock: Option<Box<dyn FnMut(&[PathBuf]) -> u32>>) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `set_shell_recycle_aborted` is never used
+   --> src\file_workspace\move_ops.rs:369:19
+    |
+369 |     pub(crate) fn set_shell_recycle_aborted(aborted: bool) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `path_is_under` is never used
+  --> src\file_workspace\transfer.rs:88:8
+   |
+88 | pub fn path_is_under(path: &Path, root: &Path) -> bool {
+   |        ^^^^^^^^^^^^^
+
+warning: function `tmp_display_name` is never used
+   --> src\file_workspace\transfer.rs:277:15
+    |
+277 | pub(crate) fn tmp_display_name(tmp: &Path) -> String {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `count_pending` is never used
+   --> src\mcp\task_tools.rs:687:15
+    |
+687 | pub(crate) fn count_pending(conn: &Connection) -> Result<i64, AppError> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `optional_text` is never used
+   --> src\mobile_sync\life_sync.rs:606:4
+    |
+606 | fn optional_text(patch: &Map<String, Value>, key: &str, max: usize) -> AppResult<Option<String>> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `policy_of` is never used
+   --> src\project_hub\creation\replay.rs:337:8
+    |
+337 | pub fn policy_of(request: &CreateProjectRequest) -> AgentAccessPolicy {
+    |        ^^^^^^^^^
+
+warning: field `status` is never read
+   --> src\project_hub\service\plans.rs:164:16
+    |
+157 | pub struct PlanRow {
+    |            ------- field in this struct
+...
+164 |     pub(crate) status: String,
+    |                ^^^^^^
+
+warning: struct `TokenGuard` is never constructed
+    --> src\resource_cleanup\user_junk.rs:1247:8
+     |
+1247 | struct TokenGuard(windows_sys::Win32::Foundation::HANDLE);
+     |        ^^^^^^^^^^
+
+warning: function `current_user_sid` is never used
+    --> src\resource_cleanup\user_junk.rs:1258:4
+     |
+1258 | fn current_user_sid() -> Option<String> {
+     |    ^^^^^^^^^^^^^^^^
+
+warning: function `serve` is never used
+   --> src\shelf\url_file.rs:124:8
+    |
+124 |     fn serve(
+    |        ^^^^^
+
+warning: function `be32` is never used
+   --> src\shelf\url_image.rs:104:4
+    |
+104 | fn be32(bytes: &[u8], offset: usize) -> Option<u32> {
+    |    ^^^^
+
+warning: fields `label` and `size` are never read
+   --> src\transfer\execute.rs:114:5
+    |
+112 | struct PlannedPath {
+    |        ----------- fields in this struct
+113 |     item_id: String,
+114 |     label: String,
+    |     ^^^^^
+...
+117 |     size: u64,
+    |     ^^^^
+    |
+    = note: `PlannedPath` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: method `contains` is never used
+  --> src\window_shape\geometry.rs:21:19
+   |
+19 | impl CapsuleRegionRect {
+   | ---------------------- method in this implementation
+20 |     #[cfg(test)]
+21 |     pub(crate) fn contains(&self, px: i32, py: i32) -> bool {
+   |                   ^^^^^^^^
+
+warning: structure field `pendingBefore` should have a snake case name
+  --> src\clipboard\secure_migration.rs:76:9
+   |
+76 |     pub pendingBefore: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `pending_before`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `encryptedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:77:9
+   |
+77 |     pub encryptedItems: i64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `encrypted_items`
+
+warning: structure field `verifiedItems` should have a snake case name
+  --> src\clipboard\secure_migration.rs:78:9
+   |
+78 |     pub verifiedItems: i64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `verified_items`
+
+warning: structure field `walCheckpointed` should have a snake case name
+  --> src\clipboard\secure_migration.rs:80:9
+   |
+80 |     pub walCheckpointed: bool,
+   |         ^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `wal_checkpointed`
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:386:30
+    |
+386 |         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
+    |                              ^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+    = note: `#[warn(improper_ctypes)]` on by default
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:387:34
+    |
+387 |         fn TranslateMessage(msg: *const Msg) -> i32;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: `extern` block uses type `(i32, i32)`, which is not FFI-safe
+   --> src\commands\file_workspace.rs:388:34
+    |
+388 |         fn DispatchMessageW(msg: *const Msg) -> isize;
+    |                                  ^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider using a struct instead
+    = note: tuples have unspecified layout
+
+warning: function `浏览器图片拖拽按_HTML_而不是拖拽预览_DIB` should have a snake case name
+   --> src\dragdrop\classify.rs:400:8
+    |
+400 |     fn 浏览器图片拖拽按_HTML_而不是拖拽预览_DIB() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `浏览器图片拖拽按_html_而不是拖拽预览_dib`
+
+warning: function `无扩展名的图片_CDN_地址按_HTML_里的图片语义归类` should have a snake case name
+   --> src\dragdrop\classify.rs:424:8
+    |
+424 |     fn 无扩展名的图片_CDN_地址按_HTML_里的图片语义归类() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `无扩展名的图片_cdn_地址按_html_里的图片语义归类`
+
+warning: function `只有_URI_没有_HTML_的签名图片链接仍按图片` should have a snake case name
+   --> src\dragdrop\classify.rs:467:8
+    |
+467 |     fn 只有_URI_没有_HTML_的签名图片链接仍按图片() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_uri_没有_html_的签名图片链接仍按图片`
+
+warning: function `只有_HTML_没有正文但有图片时按图片链接` should have a snake case name
+   --> src\dragdrop\classify.rs:621:8
+    |
+621 |     fn 只有_HTML_没有正文但有图片时按图片链接() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_html_没有正文但有图片时按图片链接`
+
+warning: function `真实_PNG_字节优先于同批_DIB_预览` should have a snake case name
+   --> src\dragdrop\classify.rs:674:8
+    |
+674 |     fn 真实_PNG_字节优先于同批_DIB_预览() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `真实_png_字节优先于同批_dib_预览`
+
+warning: function `命名_PNG_格式才是图片字节` should have a snake case name
+   --> src\dragdrop\classify.rs:812:8
+    |
+812 |     fn 命名_PNG_格式才是图片字节() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `命名_png_格式才是图片字节`
+
+warning: function `只有_DIB_的截图工具仍能识别为图片` should have a snake case name
+   --> src\dragdrop\classify.rs:822:8
+    |
+822 |     fn 只有_DIB_的截图工具仍能识别为图片() {
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `只有_dib_的截图工具仍能识别为图片`
+
+warning: unused `windows_core::BOOL` that must be used
+   --> src\file_workspace\thumbnail.rs:170:14
+    |
+170 |     unsafe { DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)) };
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+170 |     unsafe { let _ = DeleteObject(windows::Win32::Graphics::Gdi::HGDIOBJ(hbmp.0)); };
+    |              +++++++                                                             +
+
+warning: `task-dock` (lib test) generated 107 warnings (run `cargo fix --lib -p task-dock --tests` to apply 34 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.45s
+     Running unittests src\lib.rs (src-tauri\target\debug\deps\task_dock_lib-bfcab5485cff9e31.exe)
+
+running 95 tests
+test agent_access::domain_mcp::tests::list_schemas_advertise_default_limit_window ... ok
+test agent_access::domain_mcp::tests::schemas_have_exact_required_fields_and_enums ... ok
+test agent_access::domain_mcp::tests::tools_match_registered_operations ... ok
+test agent_access::domain_mcp::tests::write_schemas_require_revision_and_camel_case_request_id ... ok
+test capability::external_mcp::tests::allow_high_risk_flag_does_not_bypass_policy ... ok
+test capability::external_mcp::tests::call_requires_confirmation_for_high_risk_tools ... ok
+test capability::external_mcp::tests::child_env_configured_overrides_whitelist ... ok
+test capability::external_mcp::tests::child_env_excludes_parent_secrets_and_keeps_whitelist ... ok
+test capability::external_mcp::tests::disabled_server_cannot_be_tested ... ok
+test capability::external_mcp::tests::disabled_server_rejected_by_test_and_call_entries ... ok
+test capability::external_mcp::tests::env_values_are_encrypted_and_masked ... ok
+test capability::external_mcp::tests::failed_medium_call_does_not_write_trust_record ... ok
+test capability::external_mcp::tests::high_risk_detection_covers_write_and_read ... ok
+test capability::external_mcp::tests::high_risk_rejects_invalid_and_reused_token ... ok
+test capability::external_mcp::tests::legacy_server_falls_back_to_initialize ... ok
+test capability::external_mcp::tests::missing_command_reports_failure_without_panicking ... ok
+test capability::external_mcp::tests::modern_discovery_and_pagination ... ok
+test capability::external_mcp::tests::pagination_limit_is_enforced ... ok
+test capability::external_mcp::tests::recipe_subject_shares_same_policy_as_direct ... ok
+test capability::external_mcp::tests::saved_args_survive_read_back ... ok
+test capability::external_mcp::tests::slow_tool_times_out_kills_and_reconnects ... ok
+test capability::external_mcp::tests::tool_call_confirmation_risk_and_errors ... ok
+test mcp::tests::part_01::disabled_scope_is_denied_for_reads_and_writes ... ok
+test mcp::tests::part_01::expected_revision_conflicts_are_per_aggregate ... ok
+test mcp::tests::part_01::grant_project_with_plan_id_stores_project_root ... ok
+test mcp::tests::part_01::grant_project_with_unknown_id_is_validation_error ... ok
+test mcp::tests::part_01::plan_tools_respect_grants_and_revocation ... ok
+test mcp::tests::part_01::plan_update_records_plan_resource_identity_and_event ... ok
+test mcp::tests::part_01::plan_update_rejects_project_root_fields ... ok
+test mcp::tests::part_01::project_isolation_between_agents ... ok
+test mcp::tests::part_01::project_rw_reads_are_limited_to_grants_and_revocation_is_immediate ... ok
+test mcp::tests::part_01::project_rw_without_grant_cannot_write_existing_project ... ok
+test mcp::tests::part_01::project_tools_expose_root_identity_and_plan_roundtrip ... ok
+test mcp::tests::part_01::readonly_scope_can_read_but_not_write ... ok
+test mcp::tests::part_01::revoke_project_with_plan_id_clears_root_grant ... ok
+test mcp::tests::part_01::tool_defs_are_complete_and_unique ... FAILED
+test mcp::tests::part_01::tools_list_over_protocol_exposes_all ... ok
+test mcp::tests::part_01::update_project_targets_root_and_update_plan_targets_plan ... ok
+test mcp::tests::part_02::concurrent_same_request_id_creates_one_project_and_one_success_audit ... ok
+test mcp::tests::part_02::deleting_project_root_cascades_grants ... ok
+test mcp::tests::part_02::failed_audit_insert_rolls_back_mcp_business_write ... ok
+test mcp::tests::part_02::feature_completed_is_user_only_and_submit_for_review_flow ... ok
+test mcp::tests::part_02::granted_agent_can_read_write_and_revocation_blocks_immediately ... ok
+test mcp::tests::part_02::multi_plan_project_grants_are_root_scoped ... ok
+test mcp::tests::part_02::replay_requires_current_scope_and_project_grant ... ok
+test mcp::tests::part_02::request_id_is_scoped_to_agent_and_action ... ok
+test mcp::tests::part_02::revocation_takes_effect_immediately ... ok
+test mcp::tests::part_02::same_request_id_replays_original_result_without_double_execute ... ok
+test mcp::tests::part_02::same_request_id_with_different_arguments_is_rejected ... ok
+test mcp::tests::part_02::step_tools_go_through_feature_revision ... ok
+test mcp::tests::part_02::update_project_requires_projects_write_capability ... ok
+test mcp::tests::part_02::write_tools_enforce_expected_revision_and_bump ... ok
+test mcp::tests::part_03::audit_page_is_bounded_and_excludes_operation_payloads ... ok
+test mcp::tests::part_03::audit_prune_clears_payload_before_metadata_and_keeps_retry_window ... ok
+test mcp::tests::part_03::audits_record_reads_writes_and_failures_without_secrets ... ok
+test mcp::tests::part_03::capability_grant_requires_known_capability_and_existing_resource ... ok
+test mcp::tests::part_03::knowledge_document_existence_is_not_leaked ... ok
+test mcp::tests::part_03::knowledge_global_read_covers_only_global_bases ... ok
+test mcp::tests::part_03::knowledge_project_grant_scoped_to_granted_project ... ok
+test mcp::tests::part_03::knowledge_tools_deny_without_read_grant ... ok
+test mcp::tests::part_03::link_unlink_roundtrip_and_filters ... ok
+test mcp::tests::part_03::notes_are_owned_by_creator_and_private_to_other_agents ... ok
+test mcp::tests::part_03::post_json_fails_clearly_without_transport_file ... ok
+test mcp::tests::part_03::post_json_fails_when_disabled ... ok
+test mcp::tests::part_03::revoking_a_project_grant_blocks_the_next_read ... ok
+test mcp::tests::part_03::scope_flags_are_consistent ... ok
+test mcp::tests::part_03::successful_writes_emit_planning_changed ... ok
+test mcp::tests::part_03::task_tools_are_denied_by_default_and_unlocked_by_capability ... ok
+test mcp::tests::part_03::task_write_requires_global_capability_and_rejects_stale_version ... ok
+test mcp::tests::part_03::token_hash_is_stable_and_agent_lookup_works ... ok
+test mcp::tests::part_03::token_rotation_invalidates_the_previous_token_and_returns_the_same_identity ... ok
+test mcp::tests::part_03::transport_config_roundtrip ... ok
+test mcp::tests::part_03::unknown_tool_is_rpc_invalid_params ... ok
+test mcp::tests::part_03::workspace_read_is_confined_to_granted_root ... ok
+test mcp::tests::part_04::knowledge_base_grant_is_independent_and_minimal ... ok
+test mcp::tests::part_04::knowledge_global_grant_does_not_lift_orphaned_base ... ok
+test mcp::tests::part_04::knowledge_readonly_requires_project_grant ... ok
+test mcp::tests::part_04::knowledge_search_never_expands_to_all_when_nothing_visible ... ok
+test mcp::tests::part_04::knowledge_workspace_base_uses_project_grant ... ok
+test mcp::tests::part_04::project_context_profile_rejects_cross_project_bindings ... ok
+test mcp::tests::part_04::skill_tools_filter_by_scope_project_and_agent ... ok
+test mcp::tests::part_04::task_context_never_picks_a_project_silently_when_multiple_links ... ok
+test mcp::tests::part_04::task_context_never_uses_orphaned_profile ... ok
+test mcp::tests::part_04::task_context_profile_project_id_reaches_assembly ... ok
+test mcp::tests::part_04::task_context_project_rw_requires_matching_project_grant ... ok
+test mcp::tests::part_04::task_context_readonly_also_requires_project_grant ... ok
+test mcp::tests::part_04::task_context_uses_project_binding_and_skills ... ok
+test mcp::tests::part_04::write_tool_conflict_marks_operation_conflict ... ok
+test mcp::tests::part_04::write_tool_records_single_operation_and_replay_creates_none ... ok
+test mcp::tests::part_05::manifest_paths_are_redacted_without_workspace_read ... ok
+test mcp::tests::part_05::mixed_authorization_reports_each_omitted_kind_once_and_keeps_allowed_resources ... ok
+test mcp::tests::part_05::project_resources_never_export_root_path_even_when_granted ... ok
+test mcp::tests::part_05::readonly_project_reads_require_project_grant_everywhere ... ok
+test mcp::tests::part_05::skill_knowledge_search_and_document_exports_do_not_include_local_paths ... ok
+test mcp::tests::part_05::task_context_capabilities_are_not_interchangeable_and_filter_sections ... ok
+
+failures:
+
+---- mcp::tests::part_01::tool_defs_are_complete_and_unique stdout ----
+
+thread 'mcp::tests::part_01::tool_defs_are_complete_and_unique' (149460) panicked at src\mcp\tests\part_01.rs:517:9:
+taskdock_collab_create_visual_from_template 缺少并发令牌要求
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mcp::tests::part_01::tool_defs_are_complete_and_unique
+
+test result: FAILED. 94 passed; 1 failed; 0 ignored; 0 measured; 3637 filtered out; finished in 67.60s
+
+error: test failed, to rerun pass `--lib`

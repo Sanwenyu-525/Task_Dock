@@ -1,0 +1,267 @@
+    Blocking waiting for file lock on artifact directory
+   Compiling task-dock v0.5.0 (D:\Develop\task_dock\src-tauri)
+warning: unused import: `crate::commands::novel_revisions as business`
+ --> src\agent_access\cli_novel_manuscript_tests.rs:4:5
+  |
+4 | use crate::commands::novel_revisions as business;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `list_projects_impl`
+  --> src\agent_access\projection.rs:14:75
+   |
+14 | use crate::commands::planning::{list_features_impl, list_milestones_impl, list_projects_impl};
+   |                                                                           ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `load_project_tx`
+  --> src\agent_access\service.rs:22:5
+   |
+22 |     load_project_tx, PlanningActivity, PlanningFeature, PlanningMilestone, PlanningProject,
+   |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `toggle_task_inner`
+  --> src\agent_access\service.rs:31:67
+   |
+31 |     create_task_tx, get_task, get_task_in_conn, list_tasks_inner, toggle_task_inner,
+   |                                                                   ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Mutex`
+ --> src\agent_access\tests_domain.rs:4:22
+  |
+4 | use std::sync::{Arc, Mutex};
+  |                      ^^^^^
+
+warning: unused import: `development`
+  --> src\agent_access\tests_domain.rs:18:29
+   |
+18 | use super::domains::{comic, development, manifest, novel, registry};
+   |                             ^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\audio\voice_packs.rs:79:9
+   |
+79 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused imports: `CONTEXT_COLUMNS` and `read_context`
+  --> src\capability\context.rs:36:24
+   |
+36 | pub(crate) use store::{read_context, validate_config, CONTEXT_COLUMNS};
+   |                        ^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\clipboard\store\mod.rs:73:9
+   |
+73 | pub use capture::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `crate::clipboard::CapturedImage`
+ --> src\clipboard\store\tests\mod.rs:4:5
+  |
+4 | use crate::clipboard::CapturedImage;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Datelike`
+  --> src\command_phrases.rs:10:24
+   |
+10 | use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Utc};
+   |                        ^^^^^^^^
+
+warning: unused import: `json`
+ --> src\commands\novel_story_planning\outline_writes.rs:4:18
+  |
+4 | use serde_json::{json, Value};
+  |                  ^^^^
+
+warning: unused import: `super::*`
+ --> src\commands\novel_timeline_scene\schema.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `dpi_scale`
+  --> src\commands\projection_window\mod.rs:36:56
+   |
+36 |     bottom_client_height, calculate_projection_layout, dpi_scale, should_use_bottom_layout,
+   |                                                        ^^^^^^^^^
+
+warning: unused imports: `recover_pending_inner`, `rollback_outcome`, and `rollback_recovery`
+  --> src\commands\restore.rs:47:24
+   |
+47 | pub(crate) use entry::{recover_pending_inner, rollback_outcome, rollback_recovery};
+   |                        ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `BRIDGE`, `Bridge`, `collect_targets`, and `uninstall_registered`
+   --> src\dragdrop\windows_ole.rs:113:13
+    |
+113 |     bridge, collect_targets, install_slots, point_of, uninstall_registered, Bridge, Session,
+    |             ^^^^^^^^^^^^^^^                           ^^^^^^^^^^^^^^^^^^^^  ^^^^^^
+114 |     TargetSlot, BRIDGE, SESSION,
+    |                 ^^^^^^
+
+warning: unused imports: `WORKER` and `run_job`
+   --> src\dragdrop\windows_ole.rs:123:59
+    |
+123 |     enqueue, read_stream_to_file, report_install_partial, run_job, stage_pending, Pending,
+    |                                                           ^^^^^^^
+124 |     WorkerJob, WORKER,
+    |                ^^^^^^
+
+warning: unused imports: `set_shell_recycle_aborted`, `set_shell_recycle_mock`, and `shell_recycle_call_count`
+   --> src\file_workspace\move_ops.rs:388:29
+    |
+388 |     run_shell_recycle_mock, set_shell_recycle_aborted, set_shell_recycle_mock,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^
+389 |     shell_recycle_call_count, shell_recycle_call_count_bump, shell_recycle_mock_aborted,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: glob import doesn't reexport anything with visibility `pub` because no imported item is public enough
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   |
+note: the most public imported item is `pub(crate)`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+   = help: reduce the glob import's visibility or increase visibility of imported items
+
+warning: unused import: `part_02::*`
+  --> src\hotkeys\mod.rs:48:9
+   |
+48 | pub use part_02::*;
+   |         ^^^^^^^^^^
+
+warning: unused import: `super::*`
+ --> src\magnetic\geometry.rs:3:5
+  |
+3 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+    --> src\mobile_sync\server.rs:1412:9
+     |
+1412 |     use std::path::PathBuf;
+     |         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `HWND`
+  --> src\navigation\window_manager\tests.rs:51:42
+   |
+51 |     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+   |                                          ^^^^
+
+warning: unused imports: `HWND`, `LPARAM`, and `WPARAM`
+   --> src\navigation\window_manager\tests.rs:269:42
+    |
+269 |     use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    |                                          ^^^^  ^^^^^^  ^^^^^^
+
+warning: unused doc comment
+   --> src\workflows\engine.rs:409:5
+    |
+409 |     /// 回执丢失 / 落库异常的运行级备注（收尾并入 error，不静默丢回执）。
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+410 |     let mut persist_notes: Vec<String> = Vec::new();
+    |     ------------------------------------------------ rustdoc does not generate documentation for statements
+    |
+    = help: use `//` for a plain comment
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Arc`
+  --> src\workflows\store.rs:11:5
+   |
+11 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+memory allocation of 1179648 bytes failed
+stack backtrace:
+   0:     0x7fff0fd93d70 - std::backtrace_rs::backtrace::win64::trace
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\..\..\backtrace\src\backtrace\win64.rs:85
+   1:     0x7fff0fd93d70 - std::backtrace_rs::backtrace::trace_unsynchronized
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\..\..\backtrace\src\backtrace\mod.rs:66
+   2:     0x7fff0fd93d70 - std::sys::backtrace::_print_fmt
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:74
+   3:     0x7fff0fd93d70 - std::sys::backtrace::impl$0::print::impl$0::fmt
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:44
+   4:     0x7fff0fdbbc61 - core::fmt::write
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\core\src\fmt\mod.rs:0
+   5:     0x7fff0fda40e4 - std::io::default_write_fmt
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\io\mod.rs:639
+   6:     0x7fff0fda40e4 - std::io::Write::write_fmt<std::sys::stdio::windows::Stderr>
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\io\mod.rs:1994
+   7:     0x7fff0fd86f22 - std::sys::backtrace::BacktraceLock::print
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:47
+   8:     0x7fff0fd86f22 - std::alloc::default_alloc_error_hook
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:397
+   9:     0x7fff0fd6ca8c - std::alloc::rust_oom::closure$0
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:428
+  10:     0x7fff0fd6a14f - std::sys::backtrace::__rust_end_short_backtrace<std::alloc::rust_oom::closure_env$0,never$>
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\backtrace.rs:182
+  11:     0x7fff0fd86fbb - std::alloc::rust_oom
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:424
+  12:     0x7fff0fd6d9e8 - std::alloc::_::__rust_alloc_error_handler
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\alloc.rs:423
+  13:     0x7fff14024a69 - alloc::alloc::handle_alloc_error::rt_error
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\alloc.rs:531
+  14:     0x7fff14024a69 - alloc::alloc::handle_alloc_error
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\alloc\src\alloc.rs:537
+  15:     0x7fff1327662e - <rustc_data_structures[8d4bf3aefba2cb89]::vec_cache::SlotIndex>::initialize_bucket::<rustc_middle[508bed62f7e3701]::query::erase::ErasedData<[u8; 32usize]>>
+  16:     0x7fff10b6af90 - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  17:     0x7fff10c28a73 - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  18:     0x7fff10835f93 - rustc_const_eval[b0cf9864e0718151]::const_eval::eval_queries::eval_to_allocation_raw_provider
+  19:     0x7fff10c302d7 - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  20:     0x7fff0f78cbf2 - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  21:     0x7fff0f899f25 - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  22:     0x7fff0f640bb5 - rustc_const_eval[b0cf9864e0718151]::const_eval::valtrees::eval_to_valtree
+  23:     0x7fff0d1334bb - rustc_interface[f424b11e141aa742]::interface::parse_cfg
+  24:     0x7fff0f88ce87 - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  25:     0x7fff0f788d0a - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  26:     0x7fff0f88cd32 - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  27:     0x7fff1135c04d - <rustc_middle[508bed62f7e3701]::ty::context::TyCtxt>::const_eval_resolve_for_typeck
+  28:     0x7fff10e7aab4 - rustc_trait_selection[1efb29698e4eb8c6]::traits::evaluate_const
+  29:     0x7fff10f01e44 - <rustc_trait_selection[1efb29698e4eb8c6]::traits::normalize::AssocTypeNormalizer as rustc_type_ir[b983a86ba3b65ef9]::fold::TypeFolder<rustc_middle[508bed62f7e3701]::ty::context::TyCtxt>>::fold_const
+  30:     0x7fff10f03eaf - <rustc_trait_selection[1efb29698e4eb8c6]::traits::normalize::AssocTypeNormalizer as rustc_type_ir[b983a86ba3b65ef9]::fold::TypeFolder<rustc_middle[508bed62f7e3701]::ty::context::TyCtxt>>::fold_ty
+  31:     0x7fff100baa82 - <hashbrown[43bd7235cf0a4df]::raw::RawTable<(&usize, ())>>::reserve_rehash::<hashbrown[43bd7235cf0a4df]::map::make_hasher<&usize, (), rustc_hash[3a2e7738a48613c0]::FxBuildHasher>::{closure#0}>
+  32:     0x7fff10147abe - rustc_hir_analysis[d4eaa6b33fb65806]::hir_ty_lowering::generics::check_generic_arg_count_for_call
+  33:     0x7fff1017c150 - rustc_hir_analysis[d4eaa6b33fb65806]::check::check::check_abi
+  34:     0x7fff10c2bffb - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  35:     0x7fff10b3cc24 - RINvMs6_NtCsmxeZUtwRFb_9hashbrown3rawINtB6_8RawTableTINtNtCsfVugF0hdaZx_13rustc_type_ir14predicate_kind13PredicateKindNtNtNtCsqNoC513Zhl_12rustc_middle2ty7context6TyCtxtEjEE14reserve_rehashNCINvNtB8_3map11make_hasherBP_jNtCs4ZHkamydDb0_10rustc_hash13FxBuil
+  36:     0x7fff10c2bf0c - rustc_query_impl[92b76e72f256e1cb]::plumbing::query_key_hash_verify_all
+  37:     0x7fff10175c9c - rustc_hir_analysis[d4eaa6b33fb65806]::check::check::check_abi
+  38:     0x7fff0f887feb - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  39:     0x7fff0f7757d8 - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  40:     0x7fff0f887f0a - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  41:     0x7fff100e70d3 - rustc_hir_analysis[d4eaa6b33fb65806]::check_crate
+  42:     0x7fff0fdecdd6 - rustc_interface[f424b11e141aa742]::passes::analysis
+  43:     0x7fff0f8a7f9a - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  44:     0x7fff0f76bda2 - <<rustc_ty_utils[6b5c08bf4099cddc]::opaque_types::OpaqueTypeCollector>::collect_taits_declared_in_body::TaitInBodyFinder as rustc_hir[2574b6166bceac22]::intravisit::Visitor>::visit_nested_item
+  45:     0x7fff0f8a7ecf - rustc_query_impl[92b76e72f256e1cb]::plumbing::encode_all_query_results
+  46:     0x7fff0d0aada7 - std[d99d321fffadf0e]::sys::backtrace::__rust_begin_short_backtrace::<std[d99d321fffadf0e]::thread::lifecycle::spawn_unchecked<ctrlc[8d4ba2a38fd62187]::set_handler_inner<rustc_driver_impl[ec820b8c445af180]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  47:     0x7fff0d0a4cb1 - RINvNtNtCs1aoCESei0z2_3std3sys9backtrace28___rust_begin_short_backtraceNCNCINvNtCskXzi1fhPsgo_15rustc_interface4util26run_in_thread_with_globalsNCINvB1e_31run_in_thread_pool_with_globalsNCINvNtB1g_9interface12run_compileruNCNvCskiVrmKtmSOG_17rustc_driver_i
+  48:     0x7fff0d0afc1a - std[d99d321fffadf0e]::sys::backtrace::__rust_begin_short_backtrace::<std[d99d321fffadf0e]::thread::lifecycle::spawn_unchecked<ctrlc[8d4ba2a38fd62187]::set_handler_inner<rustc_driver_impl[ec820b8c445af180]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  49:     0x7fff0fd9109c - std::sys::thread::windows::impl$0::new::thread_start
+                               at /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library\std\src\sys\thread\windows.rs:58
+  50:     0x7ffffaaf259d - BaseThreadInitThunk
+  51:     0x7ffffae6af58 - RtlUserThreadStart
+warning: `task-dock` (lib test) generated 26 warnings (run `cargo fix --lib -p task-dock --tests` to apply 22 suggestions)
+error: could not compile `task-dock` (lib test); 26 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `C:\Users\ASUS\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\rustc.exe --crate-name task_dock_lib --edition=2021 src\lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=line-tables-only --test --check-cfg cfg(docsrs,test) --check-cfg "cfg(feature, values())" -C metadata=5dc89b13c6734de6 -C extra-filename=-bfcab5485cff9e31 --out-dir D:\Develop\task_dock\src-tauri\target\debug\deps -C incremental=D:\Develop\task_dock\src-tauri\target\debug\incremental -L dependency=D:\Develop\task_dock\src-tauri\target\debug\deps --extern aes_gcm=D:\Develop\task_dock\src-tauri\target\debug\deps\libaes_gcm-8764b20fafd712cd.rlib --extern argon2=D:\Develop\task_dock\src-tauri\target\debug\deps\libargon2-5b96b4aa595e5df7.rlib --extern base32=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase32-e36a87781fdd0f15.rlib --extern base64=D:\Develop\task_dock\src-tauri\target\debug\deps\libbase64-310fcf894b4fa0e9.rlib --extern bytes=D:\Develop\task_dock\src-tauri\target\debug\deps\libbytes-0e2de250d6907bc0.rlib --extern chrono=D:\Develop\task_dock\src-tauri\target\debug\deps\libchrono-3fca7b342cc987df.rlib --extern ed25519_dalek=D:\Develop\task_dock\src-tauri\target\debug\deps\libed25519_dalek-5ac7a2b5db38c941.rlib --extern hkdf=D:\Develop\task_dock\src-tauri\target\debug\deps\libhkdf-0ea08a2c94d94569.rlib --extern hmac=D:\Develop\task_dock\src-tauri\target\debug\deps\libhmac-7906225d811140e2.rlib --extern http_body_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhttp_body_util-5ce4f2caecda0cdc.rlib --extern hyper=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper-d31693d0443c08aa.rlib --extern hyper_util=D:\Develop\task_dock\src-tauri\target\debug\deps\libhyper_util-c172ad4ac7633b68.rlib --extern lnk=D:\Develop\task_dock\src-tauri\target\debug\deps\liblnk-9e87b06276e639a1.rlib --extern native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libnative_tls-f425d6aae3835ea9.rlib --extern parking_lot=D:\Develop\task_dock\src-tauri\target\debug\deps\libparking_lot-3ed0d7471b7c64c3.rlib --extern percent_encoding=D:\Develop\task_dock\src-tauri\target\debug\deps\libpercent_encoding-95cdb10e8c797c51.rlib --extern png=D:\Develop\task_dock\src-tauri\target\debug\deps\libpng-70c4c8b57fad6cbd.rlib --extern rand=D:\Develop\task_dock\src-tauri\target\debug\deps\librand-1b63dc34514e56d4.rlib --extern regex=D:\Develop\task_dock\src-tauri\target\debug\deps\libregex-06d2c8251be9134e.rlib --extern reqwest=D:\Develop\task_dock\src-tauri\target\debug\deps\libreqwest-fd6fd1fb24860850.rlib --extern rsa=D:\Develop\task_dock\src-tauri\target\debug\deps\librsa-86913e44b42969de.rlib --extern rusqlite=D:\Develop\task_dock\src-tauri\target\debug\deps\librusqlite-09f4f926a3373270.rlib --extern serde=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde-9da6290f347b6f57.rlib --extern serde_json=D:\Develop\task_dock\src-tauri\target\debug\deps\libserde_json-7865f278770ee68c.rlib --extern sha2=D:\Develop\task_dock\src-tauri\target\debug\deps\libsha2-cf63a0cf1268b7eb.rlib --extern symphonia=D:\Develop\task_dock\src-tauri\target\debug\deps\libsymphonia-afde275552a50013.rlib --extern tauri=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri-b0cf7a58888f0999.rlib --extern tauri_plugin_autostart=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_autostart-06ec504e903c32fb.rlib --extern tauri_plugin_dialog=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_dialog-e91f775f90fa728c.rlib --extern tauri_plugin_global_shortcut=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_global_shortcut-1500a2bee1097efe.rlib --extern tauri_plugin_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_notification-b1fd3e7ed8107462.rlib --extern tauri_plugin_opener=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_opener-6be378b94155f41b.rlib --extern tauri_plugin_single_instance=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_plugin_single_instance-a4652cb2c9f24a22.rlib --extern tauri_winrt_notification=D:\Develop\task_dock\src-tauri\target\debug\deps\libtauri_winrt_notification-6bd8b2e62f4b03f7.rlib --extern thiserror=D:\Develop\task_dock\src-tauri\target\debug\deps\libthiserror-e6b0e42766c4c0dc.rlib --extern tiny_http=D:\Develop\task_dock\src-tauri\target\debug\deps\libtiny_http-5aff63fe1aaa0221.rlib --extern tokio=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio-80ccfea43086d0a4.rlib --extern tokio_native_tls=D:\Develop\task_dock\src-tauri\target\debug\deps\libtokio_native_tls-7a77973581e3faf9.rlib --extern tracing=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing-e554ccbc079b89ab.rlib --extern tracing_subscriber=D:\Develop\task_dock\src-tauri\target\debug\deps\libtracing_subscriber-c87585da14b8a695.rlib --extern unicode_normalization=D:\Develop\task_dock\src-tauri\target\debug\deps\libunicode_normalization-94a4144a6f47d003.rlib --extern uuid=D:\Develop\task_dock\src-tauri\target\debug\deps\libuuid-2179599cd9ee83a9.rlib --extern window_vibrancy=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindow_vibrancy-18983b07dd53e41c.rlib --extern windows=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows-5a413a795a10bc45.rlib --extern windows_core=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_core-c11ee2b85cc73b6f.rlib --extern windows_future=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_future-b02306c3c1ef7925.rlib --extern windows_sys=D:\Develop\task_dock\src-tauri\target\debug\deps\libwindows_sys-25d651855b9cefa8.rlib --extern winreg=D:\Develop\task_dock\src-tauri\target\debug\deps\libwinreg-9a3b60fe3f13112f.rlib --extern x509_cert=D:\Develop\task_dock\src-tauri\target\debug\deps\libx509_cert-72a6e00430bfdeeb.rlib --extern xsalsa20poly1305=D:\Develop\task_dock\src-tauri\target\debug\deps\libxsalsa20poly1305-2c7d471b99d68032.rlib --extern zeroize=D:\Develop\task_dock\src-tauri\target\debug\deps\libzeroize-a4967b4ccffe1745.rlib -L native=D:\Develop\task_dock\src-tauri\target\debug\build\libsqlite3-sys-79a80ea8a533d45d\out -L native=D:\Develop\task_dock\src-tauri\target\debug\build\webview2-com-sys-f8c8b68c11eea8f4\out\x64 -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.53.1\lib -L native=C:\Users\ASUS\.cargo\registry\src\rsproxy.cn-e3de039b2554c837\windows_x86_64_msvc-0.52.6\lib -C link-arg=/NODEFAULTLIB:libvcruntimed.lib -C link-arg=/NODEFAULTLIB:vcruntime.lib -C link-arg=/NODEFAULTLIB:vcruntimed.lib -C link-arg=/NODEFAULTLIB:libcmtd.lib -C link-arg=/NODEFAULTLIB:msvcrt.lib -C link-arg=/NODEFAULTLIB:msvcrtd.lib -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/NODEFAULTLIB:libucrtd.lib -C link-arg=/DEFAULTLIB:libcmt.lib -C link-arg=/DEFAULTLIB:libvcruntime.lib -C link-arg=/DEFAULTLIB:ucrt.lib --cfg desktop --cfg dev --check-cfg cfg(desktop) --check-cfg cfg(mobile) --check-cfg cfg(dev)` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)

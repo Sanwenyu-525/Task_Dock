@@ -180,15 +180,16 @@ Bridge 当前绑定 `127.0.0.1`，不应被描述为远程 HTTP MCP
 
 ### 2.4 Skill 数据现状
 
-Skill 扫描实现位于 `src-tauri/src/capability/skills.rs`。当前
-`capability_skills.source_path` 保存 Skill 目录路径，扫描结果包含 Skill
-正文和目录元数据。
+Skill 扫描实现位于 `src-tauri/src/capability/skills.rs`。`capability_skills.source_path`
+仍保存 Skill 目录路径，供桌面端管理、重扫与本地引用使用；它是本机内部字段，**不是**
+MCP 出口字段。
 
-入站 MCP 的 `taskdock_list_skills`、`taskdock_get_skill`
-提供元数据和正文，不代表完整 Skill 包已暴露。脚本、references、assets
-等目录内容尚无独立、最小权限的 MCP 文件读取契约。
+入站 MCP 的 `taskdock_list_skills`、`taskdock_get_skill` 提供元数据和正文，
+`taskdock_get_skill` 只查询 `content` 并返回名称、描述、正文，不返回 `source_path` /
+`sourcePath`。脚本、references、assets 等目录内容尚无独立、最小权限的 MCP 文件读取契约。
 
-**严禁用宽泛的 `workspace.read` 自动替代 Skill 包专属授权。**
+**严禁用宽泛的 `workspace.read` 自动替代 Skill 包专属授权；也不得因为持有
+`skills.read` 就自动获得 Skill 目录或任意本机路径。**
 
 ## 3. 身份、Scope 与授权模型
 
@@ -203,9 +204,12 @@ Skill 扫描实现位于 `src-tauri/src/capability/skills.rs`。当前
 5.  若资源属于项目私有数据，满足项目 Grant
     或被规范明确允许的精确资源级授权。
 6.  若访问文件，路径解析后的真实路径仍位于授权根目录。
-7.  业务服务再次执行必要的版本、状态和输入校验。
+7.  业务服务再次执行必要的版本、状态和输入校验；MCP 出口再做一次路径安全投影。
 
-任何一层失败都必须 fail-closed，不得静默降级为全局访问或扩大结果集合。
+任何一层失败都必须 fail-closed，不得静默降级为全局访问或扩大结果集合。MCP 默认不返回
+任何本机绝对路径；只有 `workspace.read` + 对应根目录授权同时成立且路径位于授权根内时，
+才可按最小必要原则返回路径。`knowledge.read` / `skills.read` / 项目 Grant 都不自动授予
+文件系统路径权限。
 
 ### 3.2 Scope 语义
 
@@ -222,20 +226,15 @@ Skill 扫描实现位于 `src-tauri/src/capability/skills.rs`。当前
 
 **核心原则：readonly 只描述操作类型，不扩大资源范围。**
 
-项目私有数据必须保持项目隔离。当前源码中的 `ensure_project_grant` 对
-readonly 存在免逐项目 Grant 的行为，且
-`task_context_readonly_keeps_global_read_semantics`
-测试固定了跨项目只读行为；与此同时，《全局与项目数据作用域架构》§9.6 和
-`knowledge_tools::kb_access` 明确要求 readonly
-访问项目私有知识库仍需项目 Grant。
+项目私有数据必须保持项目隔离。**历史问题（第一轮整改前）**：`ensure_project_grant`
+曾对 readonly 存在免逐项目 Grant 的行为，旧测试
+`task_context_readonly_keeps_global_read_semantics` 还固定了跨项目只读行为；这与
+《全局与项目数据作用域架构》§9.6 和 `knowledge_tools::kb_access` 的项目隔离要求冲突。
+第一轮整改已统一为：readonly 访问项目私有数据仍需项目 Grant，相关服务、测试和 UI
+文案按严格项目隔离执行；旧行为仅作为历史记录保留，不再是当前契约。
 
-这是当前实现与规范之间的真实契约冲突。本文目标规则采用严格项目隔离，后续实施必须：
-
--   先确认该策略是产品目标；
--   将 readonly 定义统一为"授权范围内只读"；
--   统一相关服务、测试、UI 文案和文档；
--   不得只删除旧测试或只改变
-    `ensure_project_grant`，而不检查所有调用方。
+后续任何改动都必须保持“授权范围内只读”，不得只修改 `ensure_project_grant` 而不检查
+所有调用方，也不得删除现有项目隔离测试来换取通过。
 
 ### 3.3 Capability 与项目授权相互独立
 
@@ -320,16 +319,15 @@ Skill 内容、脚本和参考资料均视为不可信用户数据。Task Dock
 `ContextRead` 不能代替具体资源读取能力；任何资源能力也不能代替
 ContextRead 入口能力。
 
-### 4.2 `taskdock_get_task_context` 的目标规则
+### 4.2 `taskdock_get_task_context` 的规则与历史问题
 
-当前 `src-tauri/src/mcp/capability_tools.rs` 的
-`taskdock_get_task_context` 仅检查全局
-`knowledge.read`，随后读取任务、选择项目、读取 Context Profile，并调用
-`capability::context::assemble_impl`。该装配层按 Profile 中的
-`kb_ids`、`skill_ids` 组合数据，但不会自动替代 MCP 入口的全部 Agent
-权限判断。
+**历史问题（第一轮整改前）**：`taskdock_get_task_context` 曾只检查全局
+`knowledge.read`，随后读取任务、选择项目、读取 Context Profile 并调用
+`capability::context::assemble_impl`；Profile 中的 `kb_ids`、`skill_ids`
+可能绕过项目隔离，`omittedKinds` 也只在“过滤后为空”时记录，部分授权会被漏报。
+该行为已作为历史问题记录，不再是当前契约。
 
-目标规则：
+当前规则（已落地）：
 
 1.  检查 `context.read`。
 2.  读取目标任务前检查 `tasks.read`，并验证任务真实归属。
@@ -339,13 +337,13 @@ ContextRead 入口能力。
 6.  Skill 段落独立检查 `skills.read`、Skill Scope、项目授权和 Agent
     归属。
 7.  Profile 只是装配配置，不能授予任何资源访问权。
-8.  未授权资源不能进入 `bundle`、`skills`、`sources`、日志或错误详情。
-9.  对部分授权场景，应按既有 Context Engine
-    的部分结果语义返回授权内容，并明确列出被省略的资源类型；显式请求无权资源时应拒绝。
-10. 资源不存在与资源无权访问应使用一致错误，避免存在性泄露。
+8.  未授权资源的 ID、名称、路径不得进入 MCP 响应的 `bundle`、`skills`、
+    `sources` 或错误详情；内部日志只保留最小必要的真实原因，不向外部回传。
+9.  部分授权场景按 Context Engine 的部分结果语义返回授权内容，并用
+    `omittedKinds` 明确列出被省略的资源类型；同类型只记录一次。
+10. 资源不存在与资源无权访问使用一致错误，避免存在性泄露。
 
-实现时应复用知识库和 Skill
-的既有授权逻辑，不得在上下文模块复制另一套权限规则。
+实现必须复用知识库和 Skill 的既有授权逻辑，不得在上下文模块复制另一套权限规则。
 
 ### 4.3 两套上下文系统的关系
 
@@ -376,11 +374,32 @@ ContextRead 入口能力。
 其中 `tools/list` 直接读取工具注册表；`resources/list`、`prompts/list`
 返回静态描述；`taskdock://manifest` 读取工作空间 Manifest。
 
+**第三轮已实现的外部出口边界**：
+
+- `disabled`：Token 有效，但 `tools/list` / `resources/list` / `prompts/list`
+  返回空集；`resources/read`、`prompts/get` 与业务工具统一返回 `-32002`。
+- `revoked`：Token 在认证阶段失效，不进入正常 MCP 会话，统一返回 `-32001`；
+  不能返回空发现结果或 `-32002` 掩盖撤销状态。
+- Resources / Prompts 错误固定映射：权限拒绝与受保护资源不存在 → `-32002`；
+  参数错误 → `-32602`；数据库/IO/序列化等内部错误 → `-32603`。响应只含通用文案，
+  内部原因写日志，不向外部返回 SQL、文件路径、Token 或资源名称。
+- 项目/计划工具与 Resources/Prompts 的「不存在」和「存在但无权」使用同一外部文案，
+  防止存在性侧信道；内部日志保留真实原因，Project Grant 不放宽。
+- Skill、知识搜索/文档、Context Bundle、Project Resources 的 MCP 出口统一剔除
+  `sourcePath` / `rootPath` / `path` 等本机路径。共享 DTO 不改语义；只有
+  `workspace.read` + 根目录授权且路径位于授权根内时，manifest 才按需返回路径。
+- `omittedKinds` 按规范化请求集合与授权集合比较：部分资源被过滤时仍记录对应类型，
+  同类型只记录一次，不泄露被拒资源的 ID/名称/路径；过滤后的有效资源正常装配。
+
 ### 5.2 目标行为
 
--   `disabled`：仅允许必要的协议初始化与健康检查；不得枚举业务工具、Resources
-    或 Prompts，不得读取 Manifest，不得调用业务工具。
--   `readonly`：可发现和调用其已授权的读取能力；所有写调用必须拒绝。
+-   `disabled`：Token 有效，但仅允许必要的协议初始化与健康检查；不得枚举业务工具、
+    Resources 或 Prompts，不得读取 Manifest，不得调用业务工具。发现接口返回空集，
+    业务读取/执行统一 `-32002`。
+-   `revoked`：认证阶段即失效并返回 `-32001`，不建立正常 MCP 会话；不得以空发现或
+    `-32002` 掩盖撤销。
+-   `readonly`：可发现和调用其已授权的读取能力；所有写调用必须拒绝，且项目私有数据
+    仍需 Project Grant。
 -   `project_rw`：按 Capability、Project Grant 和资源范围决定读写。
 -   `tools/list` 不得仅依赖 `ToolDef.write`
     做权限过滤，因为当前部分写工具注册时
@@ -424,7 +443,8 @@ ContextRead 入口能力。
 安全要求：
 
 -   先验证 `skills.read` 与 Skill Scope / 项目 / Agent 归属。
--   以数据库中已扫描 Skill 的 `source_path` 为包根目录。
+-   以数据库中已扫描 Skill 的 `source_path` 为包根目录（仅内部使用，不得作为 MCP
+    响应字段返回）。
 -   只接受相对路径；拒绝绝对路径、`..`、空路径和非法分隔符。
 -   对最终文件执行 `canonicalize`，确保真实路径仍位于 Skill 根目录内。
 -   拒绝通过软链接或 Junction 越出 Skill 根目录。
@@ -562,14 +582,21 @@ Agent 页面可以保留 Agent
                     代理                                     
 
   G                 远程 Agent 接入        Future            独立网络安全和身份体系设计
+
+  H（第三轮）       MCP 路径安全投影、    P1                路径出口测试、Resources/Prompts
+                    错误码/存在性语义、                      错误矩阵、混合授权、真实子进程、
+                    omittedKinds、                              文档与验收报告
+                    revoked/disabled 契约
   ---------------------------------------------------------------------------------------------
 
 ## 12. 验收标准
 
 ### 12.1 权限正确性
 
--   disabled Token 无法列举或调用业务工具、Resources、Prompts，Manifest
-    不可读。
+-   `disabled` Token 的 `tools/list`、`resources/list`、`prompts/list` 返回空集；
+    `resources/read`、`prompts/get` 与业务工具统一返回 `-32002`，Manifest 不可读。
+-   `revoked` Token 在认证阶段返回 `-32001`，不能建立新会话；撤销后的既有会话请求
+    立即失败。
 -   readonly 不能写入任何业务资源。
 -   readonly 访问项目私有资源必须遵守项目 Grant。
 -   project_rw 没有项目 Grant 时不得读取或写入项目私有资源。
@@ -580,9 +607,10 @@ Agent 页面可以保留 Agent
     元数据和正文。
 -   project/workspace Skill 必须满足项目授权；agent Skill 必须匹配当前
     Agent。
--   Context Profile 不能扩大 Agent 权限。
+-   Context Profile 不能扩大 Agent 权限；部分授权时 `omittedKinds` 必须记录
+    每个被过滤的资源类型且同类型只出现一次。
 -   任务关联多个项目时必须明确选择授权项目。
--   资源不存在与无权访问不得形成可利用的存在性差异。
+-   项目/计划/资源/提示的“不存在”与“存在但无权”不得形成可利用的存在性差异。
 
 ### 12.2 文件安全
 
@@ -590,6 +618,9 @@ Agent 页面可以保留 Agent
 -   `..`、绝对路径注入、UNC、符号链接/Junction 越界均拒绝。
 -   Skill 文件读取不得逃出 Skill 根目录。
 -   超大文件、二进制文件、凭据文件按策略拒绝。
+-   MCP 的 Skill 正文、知识搜索/文档、Context Bundle、Project Resources
+    不返回本机绝对路径；路径字段按统一投影删除。
+-   即使持有 `workspace.read`，Manifest 也只能返回授权根内路径。
 -   不存在任何 Skill 脚本执行入口。
 
 ### 12.3 凭证安全
@@ -604,9 +635,13 @@ Agent 页面可以保留 Agent
 ### 12.4 测试和交付
 
 -   权限单元测试覆盖允许、拒绝、跨项目、资源级授权、撤销和边界输入。
--   MCP stdio
-    真实子进程端到端测试覆盖初始化、发现、读取、拒绝、审计、重连和 Token
-    失效。
+-   MCP stdio 真实子进程端到端测试覆盖初始化、发现、读取、拒绝、审计、重连、
+   Token 撤销、Resources/Prompts 错误码与项目路径脱敏。
+-   路径安全测试必须覆盖 Skill、知识搜索/文档、Context Bundle、Project Resources
+   的直接读取、有无 `workspace.read`、有无根目录授权和嵌套字段；不得只用 mock
+   证明脱敏。
+-   `omittedKinds` 必须覆盖“两个资源允许一个、拒绝一个”的混合授权，不能只测
+   全部允许或全部拒绝。
 -   现有知识库、Skill、Context、文件工作区和领域 MCP 测试全部回归。
 -   测试报告区分"源码实现""存在测试""本轮实际通过""未验证"。
 -   更新本目录 README、05 安全规范、08 集成契约、09

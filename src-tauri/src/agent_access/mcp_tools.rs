@@ -14,7 +14,11 @@ use crate::mcp::tools::{arg_str, outcome, schema, CallOutcome, ToolCtx, ToolDef,
 use super::{context, handoff, service, store, workspace, Principal, Source};
 
 fn principal_of(ctx: &ToolCtx) -> Principal {
-    Principal::agent(ctx.agent.row_id.clone(), ctx.agent.agent_id.clone(), Source::Mcp)
+    Principal::agent(
+        ctx.agent.row_id.clone(),
+        ctx.agent.agent_id.clone(),
+        Source::Mcp,
+    )
 }
 
 /// 必填字符串参数（统一转成 `AppError`，与 service 的错误码体系一致）。
@@ -400,8 +404,7 @@ pub(crate) fn call(
                 let project = arg_str(args, "project_id");
                 let limit = int_arg(args, "limit").unwrap_or(50).clamp(1, 200) as u32;
                 let offset = int_arg(args, "offset").unwrap_or(0).max(0) as u32;
-                let (plans, page) =
-                    service::list_plans(db, &principal, project, limit, offset)?;
+                let (plans, page) = service::list_plans(db, &principal, project, limit, offset)?;
                 Ok((
                     json!({ "items": plans, "page": page }),
                     "plan",
@@ -560,7 +563,8 @@ pub(crate) fn call(
                 let status = arg_str(args, "status");
                 let project = arg_str(args, "project_id");
                 let limit = int_arg(args, "limit").unwrap_or(50).clamp(1, 200) as u32;
-                let (items, page) = handoff::list_handoffs(db, &principal, status, project, limit, 0)?;
+                let (items, page) =
+                    handoff::list_handoffs(db, &principal, status, project, limit, 0)?;
                 Ok((
                     json!({ "items": items, "page": page }),
                     "handoff",
@@ -584,12 +588,22 @@ pub(crate) fn call(
             }
             "taskdock_list_work_reports" => {
                 let limit = int_arg(args, "limit").unwrap_or(20).clamp(1, 200) as u32;
-                let offset = int_arg(args, "offset").unwrap_or(0).clamp(0, u32::MAX.into()) as u32;
+                let offset = int_arg(args, "offset")
+                    .unwrap_or(0)
+                    .clamp(0, u32::MAX.into()) as u32;
                 let (items, page) = handoff::list_reports(
-                    db, &principal, arg_str(args, "agent_id"), arg_str(args, "handoff_id"),
-                    limit, offset,
+                    db,
+                    &principal,
+                    arg_str(args, "agent_id"),
+                    arg_str(args, "handoff_id"),
+                    limit,
+                    offset,
                 )?;
-                Ok((json!({ "items": items, "page": page }), "report", String::new()))
+                Ok((
+                    json!({ "items": items, "page": page }),
+                    "report",
+                    String::new(),
+                ))
             }
             "taskdock_get_work_report" => {
                 let id = need(args, "report_id")?;
@@ -691,10 +705,16 @@ pub fn is_resource_uri(uri: &str) -> bool {
 
 /// 资源按需读取：单个 URI 只装配该资源，不加载全部数据。
 pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Value> {
-    let text = |mime: &str, body: String| {
-        json!({ "contents": [ { "uri": uri, "mimeType": mime, "text": body } ] })
+    let text = |mime: &str, body: String| json!({ "contents": [ { "uri": uri, "mimeType": mime, "text": body } ] });
+    // MCP 所有 JSON Resource 默认走路径安全投影；共享业务 DTO 保持原样。
+    let json_text = |value: Value| -> AppResult<String> {
+        let mut value = value;
+        crate::mcp::redaction::redact_local_paths(&mut value);
+        Ok(serde_json::to_string_pretty(&value)?)
     };
-    let json_text = |value: Value| -> AppResult<String> { Ok(serde_json::to_string_pretty(&value)?) };
+    // Manifest 是唯一按 workspace.read 显式放行路径的入口，保持原有投影语义。
+    let json_text_raw =
+        |value: Value| -> AppResult<String> { Ok(serde_json::to_string_pretty(&value)?) };
     match uri {
         "taskdock://manifest" => {
             // manifest 本身是发现入口，不要求 workspace.read；但本机绝对路径只在
@@ -711,7 +731,8 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
                 "",
             ) {
                 Ok(()) => true,
-                Err(crate::error::AppError::Agent(_)) | Err(crate::error::AppError::Forbidden(_)) => false,
+                Err(crate::error::AppError::Agent(_))
+                | Err(crate::error::AppError::Forbidden(_)) => false,
                 Err(err) => return Err(err),
             };
             let value = if can_read_paths {
@@ -719,11 +740,14 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
             } else {
                 workspace::manifest_value_redacted(db, &row)?
             };
-            Ok(text("application/json", json_text(value)?))
+            Ok(text("application/json", json_text_raw(value)?))
         }
         "taskdock://projects" => {
             let (items, _) = service::list_projects(db, principal, None, None, 200, 0)?;
-            Ok(text("application/json", json_text(serde_json::to_value(items)?)?))
+            Ok(text(
+                "application/json",
+                json_text(serde_json::to_value(items)?)?,
+            ))
         }
         "taskdock://tasks" => {
             let filter = crate::commands::tasks::TaskFilter {
@@ -732,11 +756,17 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
                 ..Default::default()
             };
             let (items, _) = service::list_tasks(db, principal, filter, 200, 0)?;
-            Ok(text("application/json", json_text(serde_json::to_value(items)?)?))
+            Ok(text(
+                "application/json",
+                json_text(serde_json::to_value(items)?)?,
+            ))
         }
         "taskdock://plans/current" => {
             let plan = service::current_plan(db, principal)?;
-            Ok(text("application/json", json_text(serde_json::to_value(plan)?)?))
+            Ok(text(
+                "application/json",
+                json_text(serde_json::to_value(plan)?)?,
+            ))
         }
         "taskdock://knowledge/index" => {
             let value = service::knowledge_index_authorized(db, principal)?;
@@ -744,11 +774,17 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
         }
         "taskdock://decisions" => {
             let (items, _) = service::list_decisions_authorized(db, principal, None, None, 200, 0)?;
-            Ok(text("application/json", json_text(serde_json::to_value(items)?)?))
+            Ok(text(
+                "application/json",
+                json_text(serde_json::to_value(items)?)?,
+            ))
         }
         "taskdock://agents/sessions" => {
             let items = handoff::list_agents(db, principal)?;
-            Ok(text("application/json", json_text(serde_json::to_value(items)?)?))
+            Ok(text(
+                "application/json",
+                json_text(serde_json::to_value(items)?)?,
+            ))
         }
         "taskdock://context/current" => {
             let ctx = context::build(
@@ -783,7 +819,10 @@ pub fn read_resource(db: &Db, principal: &Principal, uri: &str) -> AppResult<Val
                     Ok(text("text/markdown", ctx.markdown))
                 } else {
                     let detail = service::get_project(db, principal, id)?;
-                    Ok(text("application/json", json_text(serde_json::to_value(detail)?)?))
+                    Ok(text(
+                        "application/json",
+                        json_text(serde_json::to_value(detail)?)?,
+                    ))
                 }
             } else {
                 Err(AppError::NotFound(format!("未知资源 {other}")))
@@ -915,10 +954,8 @@ pub fn build_prompt(db: &Db, principal: &Principal, name: &str, args: &Value) ->
         "submit_work_handoff" => {
             let to = arg("to_agent_id")?;
             let summary = arg("summary")?;
-            vec![
-                json!({ "role": "user", "content": { "type": "text", "text":
-                    format!("请为交接给 {to} 准备结构化内容（completed_items / pending_items / files_changed / risks / next_steps），摘要：{summary}。确认后调用 taskdock_create_handoff 写入，而不是只输出文本。") } }),
-            ]
+            vec![json!({ "role": "user", "content": { "type": "text", "text":
+                    format!("请为交接给 {to} 准备结构化内容（completed_items / pending_items / files_changed / risks / next_steps），摘要：{summary}。确认后调用 taskdock_create_handoff 写入，而不是只输出文本。") } })]
         }
         other => return Err(AppError::NotFound(format!("未知 prompt {other}"))),
     };
@@ -928,10 +965,7 @@ pub fn build_prompt(db: &Db, principal: &Principal, name: &str, args: &Value) ->
 /// 工具 schema 的公共片段（供文档一致性与测试使用）。
 pub fn schema_fingerprint() -> String {
     let defs = defs();
-    defs.iter()
-        .map(|d| d.name)
-        .collect::<Vec<_>>()
-        .join(",")
+    defs.iter().map(|d| d.name).collect::<Vec<_>>().join(",")
 }
 
 /// 预先检查：所有登记的工具都在 NAMES 中（防注册与分发漂移）。
@@ -965,5 +999,3 @@ mod tests {
         }
     }
 }
-
-

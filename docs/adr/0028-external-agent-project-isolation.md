@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 状态 | Accepted（2026-12-01，代码整改同步实施；验证状态见 09 台账） |
-| 日期 | 2026-12-01 |
-| 决策范围 | MCP Server 入站身份、scope 四态、Capability/Project Grant、任务上下文、Skill 权限、manifest 路径、Token 配置提示、权限管理 UI |
+| 状态 | Accepted（2026-12-01；2026-12-03 第三轮补充 MCP 路径安全投影、错误码与 revoked/disabled 契约；验证状态见 09 台账） |
+| 日期 | 2026-12-01（第三轮修订 2026-12-03） |
+| 决策范围 | MCP Server 入站身份、scope 四态、Capability/Project Grant、任务上下文、Skill 权限、manifest 路径、MCP 路径出口、Resources/Prompts 错误码、Token 配置提示、权限管理 UI |
 | 关联决策 | [0008](0008-unified-project-identity-and-creation.md)（统一项目身份）、[0011](0011-project-plan-dual-aggregate.md)（Project Root / Plan 双聚合）、[0027](0027-project-workspace-single-lifecycle-entry.md)（项目工作空间单一入口） |
 | 上游规范 | `docs/ai-capability-center/TaskDock_AI能力中心工程文档体系/12-外部Agent访问体系与能力中心集成治理规范.md` v1.0 |
 | 当前实现状态 | 后端权限收口与 UI 统一已实现；测试与验收证据以 09 §9 为准，不因本 ADR 宣称原生验收通过 |
@@ -54,12 +54,15 @@
 - 知识候选逐个过 `kb_access`，Skill 候选需 `skills.read` + 作用域/项目 Grant，
   Profile 中越权的 `kb_ids` / `skill_ids` / `task_ids` 在装配前剔除；
 - 被剔除的段落写入 `omittedKinds`，不得回退成「全部知识库」或「全部 Skill」；
+  `omittedKinds` 按规范化请求集合与授权集合比较，部分授权也记录，同类型只记一次；
 - 任务不存在与无权访问使用同一文案。
 
 ### 2.3 发现边界与业务权限边界分离
 
-- `disabled` / `revoked`：`tools/list`、`resources/list`、`prompts/list` 返回空集；
-  `resources/read`、`prompts/get` 与业务工具统一 `-32002`（认证失败仍 `-32001`）。
+- `disabled`：Token 有效，但 `tools/list`、`resources/list`、`prompts/list` 返回空集；
+  `resources/read`、`prompts/get` 与业务工具统一 `-32002`。
+- `revoked`：Token 在认证阶段失效，不建立正常 MCP 会话，统一 `-32001`；不得用空发现
+  或 `-32002` 掩盖撤销。
 - `readonly` / `project_rw`：`tools/list` 可返回完整注册表，但执行时服务层统一授权；
   `tools/list` 不得宣称未授权能力可用。
 - 无 `workspace.read` 时 manifest 返回剔除 `root_path` / `import_dirs` 的版本。
@@ -73,7 +76,22 @@
   不得覆盖新 Agent 状态。
 - 配置片段默认推荐用户级/本机级；项目级共享配置必须显示 Token 泄露风险。
 
-### 2.5 Skill 文件访问
+### 2.5 MCP 路径安全投影
+
+- 共享业务 DTO（`WorkspaceProject`、`ProjectSummary`、`ProjectDetail`、`ContextBundle`）
+  不改变公共语义，桌面预览、REST、CLI 继续保留原有路径字段。
+- MCP 出口新增统一投影：Skill 正文、知识搜索/文档、Context Bundle、Project Resources
+  默认删除 `sourcePath` / `rootPath` / `path` 等本机路径，保留 ID、标题、类型、片段、
+  偏移等业务引用信息。
+- `project_rw` / 项目 Grant / `knowledge.read` / `skills.read` 不自动授予文件系统路径权限；
+  只有 `workspace.read` + 对应根目录授权且路径位于授权根内时，manifest 才按需返回路径。
+- Resources/Prompts 错误码统一：权限拒绝与受保护资源不存在 `-32002`，参数错误
+  `-32602`，数据库/IO/序列化等内部错误 `-32603` 且只返回通用文案。
+- 项目/计划工具及 Resources/Prompts 对“不存在”与“存在但无权”使用同一外部文案，
+  内部日志保留真实原因。
+- `omittedKinds` 按规范化请求集合与授权集合比较；部分资源被过滤时仍记录，同类型只记一次。
+
+### 2.6 Skill 文件访问
 
 本轮不新增通用 Skill 文件读取接口。`taskdock_get_skill` 只返回已登记 `content`，
 不含 `source_path`，并要求 `skills.read` + 作用域/项目 Grant。
@@ -106,15 +124,18 @@ Skill 附属文件包如未来需要开放，必须另立契约并按逐文件�
 
 必须分别记录「已实现 / 已测试 / 已验证 / 未验证」：
 
-1. `disabled`：tools/resources/prompts 列表为空，read 与业务工具拒绝。
-2. `revoked`：token 立即失效。
+1. `disabled`：tools/resources/prompts 列表为空，read 与业务工具拒绝 `-32002`。
+2. `revoked`：认证阶段 `-32001`，既有会话后续请求立即失败，不能重连。
 3. `readonly`：无 Grant 拒绝项目/任务/知识/Skill/上下文；有 Grant 可读不可写。
 4. `project_rw`：读写均受 Grant 限制。
 5. 任务上下文缺 `context.read` 或 `tasks.read` 拒绝；未授权知识/Skill 被剔除并记入
-   `omittedKinds`。
+   `omittedKinds`；混合授权只记录一次对应类型。
 6. 无 `workspace.read` 的 manifest 不含 `root_path` / `import_dirs`。
-7. 权限 UI 加载失败不显示空授权；唯一编辑入口可达。
-8. `cargo test` 定向模块、`mcp_e2e`、前端 Vitest 与 `npm run typecheck` 实际执行并留证。
+7. Skill、知识、Context、Project Resources 的 MCP 响应不含 `sourcePath` / `rootPath`；
+   项目/计划/资源/提示的“不存在”与“无权”外部不可区分。
+8. 权限 UI 加载失败不显示空授权；唯一编辑入口可达。
+9. `cargo check --lib`、`cargo test` 定向模块、`mcp_e2e`、前端 Vitest 与
+   `npm run typecheck` 实际执行并留证。
 
 ## 6. 回滚
 

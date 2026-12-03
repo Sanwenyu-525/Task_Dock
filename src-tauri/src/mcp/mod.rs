@@ -35,6 +35,7 @@ pub mod knowledge_tools;
 pub mod note_tools;
 pub mod permissions;
 pub mod protocol;
+pub mod redaction;
 pub mod schema;
 pub mod task_tools;
 pub mod tools;

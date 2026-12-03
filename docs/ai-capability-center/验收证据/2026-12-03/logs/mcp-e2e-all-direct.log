@@ -1,0 +1,10 @@
+
+running 5 tests
+test disabled_agent_sees_empty_discovery_and_is_denied ... ok
+test resources_prompts_errors_are_uniform_and_revoked_token_is_rejected ... ok
+test stdio_end_to_end_handshake_read_write_conflict_audit_reconnect ... ok
+test stdio_returns_unavailable_when_task_dock_not_running ... ok
+test stdio_without_agent_token_reports_authorization_error ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.59s
+

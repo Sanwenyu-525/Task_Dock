@@ -1,0 +1,36 @@
+
+> task-dock@0.5.0 size:guard
+> node scripts/architecture/size-guard.mjs
+
+
+TaskDock 代码规模检查 · stage=report · source=worktree · baseline=eb3c576
+扫描 3211 个手写源码文件（.ts / .tsx / .rs / .css，含测试源码）
+分布：≤400 行 2336 · 401–500 行 229 · >500 行 646（历史 453 / 新增 182 / 跨阈值 11 / 净增长 192） · >800 行 313
+有效违规 385 · 例外 0
+
+需处理 / 例外：
+  [error] src/lib/componentLibrary/builtinManifest.generated.ts 84592 行 — 基线未记录且 84592 行，超过 500 行上限（新增或单次大幅增长）
+  [error] src/styles.css 20054 行（基线 20006） — 历史文件 20006 → 20054 行（+48），超限文件不得净增长
+  [error] src/components/files/files.css 4880 行（基线 3929） — 历史文件 3929 → 4880 行（+951），超限文件不得净增长
+  [error] src/components/shelf/ShelfWorkspace.tsx 3933 行（基线 3306） — 历史文件 3306 → 3933 行（+627），超限文件不得净增长
+  [error] src/components/files/FilesWorkspacePanel.tsx 3886 行（基线 3429） — 历史文件 3429 → 3886 行（+457），超限文件不得净增长
+  [error] src/workbench/WorkbenchShell.tsx 3845 行（基线 3507） — 历史文件 3507 → 3845 行（+338），超限文件不得净增长
+  [error] src/lib/bridge.ts 3589 行（基线 3205） — 历史文件 3205 → 3589 行（+384），超限文件不得净增长
+  [error] src/workbench/workbench.css 3402 行（基线 3311） — 历史文件 3311 → 3402 行（+91），超限文件不得净增长
+  [error] src/components/files/FilePane.tsx 3394 行（基线 2533） — 历史文件 2533 → 3394 行（+861），超限文件不得净增长
+  [error] src-tauri/src/lib.rs 3339 行（基线 3241） — 历史文件 3241 → 3339 行（+98），超限文件不得净增长
+  [error] src/workbench/NovelManuscriptPanel.tsx 2703 行（基线 1564） — 历史文件 1564 → 2703 行（+1139），超限文件不得净增长
+  [error] src/workbench/creative/comic/comic.css 2666 行（基线 2656） — 历史文件 2656 → 2666 行（+10），超限文件不得净增长
+  [error] src/workbench/creative/novel/TimelinePanel.tsx 2435 行（基线 2373） — 历史文件 2373 → 2435 行（+62），超限文件不得净增长
+  [error] src-tauri/src/commands/clipboard.rs 2356 行（基线 1744） — 历史文件 1744 → 2356 行（+612），超限文件不得净增长
+  [error] src-tauri/src/agent_access/tests_v82_rest.rs 2245 行（基线 2210） — 历史文件 2210 → 2245 行（+35），超限文件不得净增长
+  [error] src/workbench/ProjectWorkspacePanel.nav.test.tsx 2218 行（基线 1189） — 历史文件 1189 → 2218 行（+1029），超限文件不得净增长
+  [error] src-tauri/src/collab/tests.rs 2181 行（基线 1752） — 历史文件 1752 → 2181 行（+429），超限文件不得净增长
+  [error] src-tauri/src/notes/store.rs 2152 行（基线 960） — 历史文件 960 → 2152 行（+1192），超限文件不得净增长
+  [error] src-tauri/src/capability/external_mcp.rs 2132 行（基线 1607） — 历史文件 1607 → 2132 行（+525），超限文件不得净增长
+  [error] src-tauri/src/navigation/target_resolver.rs 2120 行（基线 2032） — 历史文件 2032 → 2120 行（+88），超限文件不得净增长
+  ... 另有 365 条
+
+另有 229 个文件处于 401–500 行预警区，详见 --json。
+
+报告模式：不阻断构建（阶段 A，未接入提交前/CI 门禁）。

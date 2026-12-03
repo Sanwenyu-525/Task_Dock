@@ -50,6 +50,49 @@ pub struct ToolRpcError {
     pub data: Value,
 }
 
+/// Resources / Prompts 的统一外部错误投影。
+///
+/// 内部 `AppError` 的真实原因只写内部日志，不进入 JSON-RPC 响应：
+/// - 身份/权限拒绝与受保护资源不存在统一为 `-32002`，外部无法据此判断
+///   资源是否存在；
+/// - 参数校验失败为 `-32602`；
+/// - 数据库/IO/序列化等内部错误为 `-32603`，只返回稳定通用文案。
+///
+/// `resources/read` 与 `prompts/get` 共用该投影，禁止把 SQL 错误、文件路径、
+/// Token 或内部资源名称直接透传给外部 Agent。
+fn resource_rpc_error(error: crate::error::AppError) -> ToolRpcError {
+    use crate::error::AppError;
+    use crate::mcp::protocol::{ERR_FORBIDDEN, INTERNAL_ERROR, INVALID_PARAMS};
+
+    tracing::warn!(error = %error, "MCP Resource/Prompt 请求失败（仅内部日志）");
+    match error {
+        AppError::Agent(_) | AppError::Forbidden(_) | AppError::PermissionRequired(_) => {
+            ToolRpcError {
+                code: ERR_FORBIDDEN,
+                message: "资源不存在或不可访问".into(),
+                data: Value::Null,
+            }
+        }
+        // 受保护资源不存在与无权访问使用同一外部错误，避免存在性侧信道。
+        AppError::NotFound(_) => ToolRpcError {
+            code: ERR_FORBIDDEN,
+            message: "资源不存在或不可访问".into(),
+            data: Value::Null,
+        },
+        AppError::Validation(_) => ToolRpcError {
+            code: INVALID_PARAMS,
+            message: "请求参数无效".into(),
+            data: Value::Null,
+        },
+        // Db / Io / Json 等可能携带 SQL、绝对路径或内部细节，一律不返回原文。
+        _ => ToolRpcError {
+            code: INTERNAL_ERROR,
+            message: "内部错误".into(),
+            data: Value::Null,
+        },
+    }
+}
+
 /// stdio 侧传输失败分类（统一映射为 -32000，绝不挂死）。
 #[derive(Debug)]
 pub enum TransportFailure {
@@ -301,20 +344,17 @@ async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Respons
         &value,
         &|name, args| run_tool_call(&ctx, name, args),
         Some(&|method: &str, params: &Value| {
-            use crate::mcp::protocol::{INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND};
             use crate::agent_access::{Principal, Source};
+            use crate::mcp::protocol::{INVALID_PARAMS, METHOD_NOT_FOUND};
             let invalid = |msg: &str| crate::mcp::bridge::ToolRpcError {
                 code: INVALID_PARAMS,
                 message: msg.to_string(),
                 data: Value::Null,
             };
-            let failed = |e: crate::error::AppError| crate::mcp::bridge::ToolRpcError {
-                code: INTERNAL_ERROR,
-                message: format!("{e}"),
-                data: Value::Null,
-            };
-            // disabled/revoked 身份的发现边界：列表返回空集（不暴露工具/资源/提示词
-            // 名称），读取类方法统一拒绝。discovery 与业务执行边界分开表达。
+            let failed = |e: crate::error::AppError| resource_rpc_error(e);
+            // disabled 身份的发现边界：列表返回空集（不暴露工具/资源/提示词
+            // 名称），读取类方法统一 `-32002`。revoked 在认证阶段已失效并返回
+            // `-32001`，不会进入本分支；两者不能共用“空发现”语义。
             if ctx.agent.scope == auth::McpScope::Disabled {
                 return match method {
                     "tools/list" => Ok(json!({ "tools": [] })),
@@ -322,7 +362,7 @@ async fn handle_mcp_post(state: &BridgeState, req: Request<Incoming>) -> Respons
                     "prompts/list" => Ok(json!({ "prompts": [] })),
                     _ => Err(crate::mcp::bridge::ToolRpcError {
                         code: crate::mcp::protocol::ERR_FORBIDDEN,
-                        message: "Agent 已被禁用或撤销".into(),
+                        message: "Agent 已被禁用".into(),
                         data: Value::Null,
                     }),
                 };
@@ -724,7 +764,9 @@ fn make_emitter(app: &tauri::AppHandle) -> ChangeEmitter {
 
 #[cfg(test)]
 mod tests {
-    use super::header_safe_token;
+    use super::{header_safe_token, resource_rpc_error};
+    use crate::error::AppError;
+    use crate::mcp::protocol::{ERR_FORBIDDEN, INTERNAL_ERROR, INVALID_PARAMS};
 
     #[test]
     fn header_tokens_reject_control_characters() {
@@ -733,5 +775,32 @@ mod tests {
         assert!(!header_safe_token("token\r\nX-Injected: 1"));
         assert!(!header_safe_token("token\n"));
         assert!(!header_safe_token("token with space"));
+    }
+
+    #[test]
+    fn resource_errors_are_projected_without_internal_details() {
+        let denied = resource_rpc_error(AppError::Agent("未授权项目: D:\\secret".into()));
+        assert_eq!(denied.code, ERR_FORBIDDEN);
+        assert_eq!(denied.message, "资源不存在或不可访问");
+        assert!(denied.data.is_null());
+
+        let missing = resource_rpc_error(AppError::NotFound("未知资源 D:\\secret".into()));
+        assert_eq!(missing.code, ERR_FORBIDDEN);
+        assert_eq!(missing.message, "资源不存在或不可访问");
+
+        let invalid = resource_rpc_error(AppError::Validation(
+            "目录不可读: D:\\secret\\file.md".into(),
+        ));
+        assert_eq!(invalid.code, INVALID_PARAMS);
+        assert_eq!(invalid.message, "请求参数无效");
+        assert!(!invalid.message.contains("D:\\"));
+
+        let internal = resource_rpc_error(AppError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "D:\\secret\\file.md: access denied",
+        )));
+        assert_eq!(internal.code, INTERNAL_ERROR);
+        assert_eq!(internal.message, "内部错误");
+        assert!(!internal.message.contains("D:\\"));
     }
 }
