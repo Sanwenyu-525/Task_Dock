@@ -85,3 +85,23 @@ UI原加载器丢弃timelineRevision、参与方刷新会重建草稿并跳回�
 最终证据位于本地 `tmp/acceptance/novel-cli-completion/`：`timeline-targeted-final-20261202.log`、`timeline-agent-access-20261203.log`、`timeline-novel-20261203.log`、`timeline-real-cli-20261203.log`、`timeline-ui-final-20261203.log`、`timeline-ui-worktree-validated-20261203.log`、`timeline-typecheck-isolated-final-20261203.log`、`timeline-rust-worktree-20261203.log`、`timeline-local-operation-validated-20261203.json`。冻结清单/manifest及 `timeline-binary-sha256.json` 标明源码与二进制来源。隔离75项使用本任务HEAD表示；工作树41项额外保留另一任务的界面布局、空返回处理和对应测试，未代提交这些改动。
 
 文档影响检查：更新本记录、接入清单与既有ADR-NOVEL-008；无需求模型、数据库、依赖、部署或README启动方式变化。全仓TypeScript只剩其他任务NavIcons.test.tsx:49未使用token（`timeline-typecheck-worktree-validated-20261203.log`）；文档链接与npm命令严格检查通过，完整治理检查仍被迁移解析器阻断（`timeline-docs-governance-20261203.log`），两项均未记为通过。剩余场景4项、人物/设定删除2项、出场引用4项继续开发；旧读取补充、通用项目/事项/关联/设置联合验收、原生桌面及章/场景移动范围审计仍未完成。
+
+## 场景四类写入与移章范围（2026-12-03）
+
+新增六个场景CLI定义，对应四项既有业务；Operation定义105项，业务基准累计73/79，剩余6项。内容、关联、排序共用项目版本；一次保存字段与关联，省略links保留。授权、归档、业务、引用调整、所有版本、Operation和完整响应缓存同事务。接口和移章取舍分别维护在接入规范与既有ADR-NOVEL-008，不新增重复手册。
+
+修复两个根因：重排只校验长度和成员存在，`[A,A]`可冒充`[A,B]`，现要求完整唯一同章集合；已有场景移章绕过新建分支的300上限，现进入目标章时统一检查，同章满额仍可编辑。旧后端提交后另读结果、前端新建后又单独保存关联会半成功，现改为同事务业务与响应、UI单次原子保存。
+
+用户确认呈现随场景移章，审校和连续性保留原范围，失配提示重新绑定/重查，不改文字、作者状态及历史。当前弧光/关系阶段位置跟随，线索状态历史保留；所有受影响版本同事务推进。审校原读取忽略场景父章，现返回定位stale；连续性新增派生scopeValid，旧快照和定向读取共用实现。删除场景保留引用文字并推进版本，章/卷级联场景也推进集合版本。
+
+UI固定起始版本和草稿基线，外部刷新/删除保留可复制内容；字段和关联页签共用会话，切场景/章节、新建、排序及删除不能丢稿。已提交但刷新失败时不使用旧快照再次写入，也不复活已删行。项目换key和卸载门闩隔离晚到响应；删除预览必须完整，刷新或失败后旧确认失效。
+
+证据位于本地 `tmp/acceptance/novel-cli-completion/`：后端定向11项（`scene-targeted-final.log`）、全小说243项（`scene-all-novel-tests.log`）、Agent Access519项（`scene-agent-access-final.log`）、真实CLI进程专项1项（`scene-real-cli-final.log`）通过。独立进程覆盖Windows长载荷、50条1000码点备注关联、删除后完整重放及旧版本冲突；最终本机CLI四类写入、项目Operation指针、105项能力发现和只读拒绝无变更通过（`scene-local-operation-validated-20261203.json`）。隔离前端9文件69项（`scene-ui-isolated-final.log`）、收尾3文件24项（`scene-ui-reread-final.log`）、当前工作树6文件53项（`scene-ui-worktree-final.log`）、独立TypeScript（`scene-typecheck-isolated-reread-final.log`）和工作树MSVC Rust检查（`scene-rust-worktree-final.log`）通过。
+
+冻结后端清单为`scene-backend-source-files.json`，二进制来源见`scene-binary-sha256.json`；独立UI源与当前界面分别验证。共享树保留另一任务的场景UI/空返回处理与后端拆分，不代提交。工作树另有统一Rust格式化，24个非共享文件经rustfmt输出比较与冻结源一致（`scene-format-equivalence.json`），未把纯格式化当作功能修改。无迁移、新依赖或启动变化，Breaking Change: No。文档影响检查更新本记录、接入规范及既有ADR；原生、通用联合、旧读取补充、章节移卷范围审计及其余6项仍待完成。
+
+收尾补齐连续性弱目标、证据和场景范围历史运行的保留计数及删除指纹，新用例验证它们不会被删除或改写。确认框区分“解除定位”与“保留但目标失效”。核心场景/关联集合形状异常时作为读取失败处理；保存冲突或缺版本提供显式重读入口，重读保留草稿，只有放弃才采用当前基线。尚需在后续批次审计章/卷级联删除的弧光、阶段及线索历史版本传播，以及人物/设定删除的场景、时间线和出场引用版本；不将本批场景回归当作这些链路已完成。
+
+本批48个源码的暂存区规模门禁通过（`scene-size-staged-final.log`），无新增超限、跨阈值或旧大文件净增长。文档链接/npm命令严格检查通过；完整治理仍被迁移表解析器阻断（`scene-docs-governance.log`）。全仓TypeScript仍只报其他任务的`NavIcons.test.tsx:49`未使用token（`scene-typecheck-worktree-final.log`），未记为通过。未执行安装、原生桌面或通用联合验收；文档影响检查完成，仅更新接入规范、既有ADR和本记录，未新增重复手册。
+
+提交前复核将可见场景集合按快照/删除集合缓存，避免字段输入反复重建列表派生值；提交已成功但读取滞后时，详情标题与内容统一采用刚保存的响应。补充断言后的会话/界面2文件12项通过（`scene-ui-session-final.log`），独立TypeScript重新通过。

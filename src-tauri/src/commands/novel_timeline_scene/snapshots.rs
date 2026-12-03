@@ -60,7 +60,7 @@ pub fn scene_planning_snapshot_impl(
     db: &Db,
     project_id: &str,
 ) -> AppResult<NovelScenePlanningSnapshot> {
-    db.with_conn(|conn| scene_planning_snapshot_in_conn(conn, project_id))
+    db.with_read(|conn| { let tx=conn.unchecked_transaction()?; let value=scene_planning_snapshot_in_conn(&tx,project_id)?; tx.commit()?; Ok(value) })
 }
 
 pub fn scene_planning_snapshot_in_conn(
@@ -103,5 +103,5 @@ pub fn scene_planning_snapshot_in_conn(
     for row in links_rows {
         links.push(row?);
     }
-    Ok(NovelScenePlanningSnapshot { scenes, links })
+    Ok(NovelScenePlanningSnapshot { scene_revision: scene_revision_in_conn(conn,project_id)?, scenes, links })
 }

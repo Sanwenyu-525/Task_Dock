@@ -95,6 +95,22 @@ pub fn finish_review_reference_changes(
     before: ReviewReferenceBaseline,
     actor: &Principal,
 ) -> AppResult<()> {
+    finish_review_context_changes(conn, before, actor, false)
+}
+/// 场景换章保留历史范围值，但其有效性变化也必须推进版本。
+pub fn finish_review_scene_parent_change(
+    conn: &Connection,
+    before: ReviewReferenceBaseline,
+    actor: &Principal,
+) -> AppResult<()> {
+    finish_review_context_changes(conn, before, actor, true)
+}
+fn finish_review_context_changes(
+    conn: &Connection,
+    before: ReviewReferenceBaseline,
+    actor: &Principal,
+    context_changed: bool,
+) -> AppResult<()> {
     let project = &before.project;
     let now = now_iso();
     let mut changed_rounds = HashSet::new();
@@ -107,7 +123,7 @@ pub fn finish_review_reference_changes(
         let after:Option<(Option<String>,Option<String>,Option<String>)>=conn.query_row(
             "SELECT chapter_id,scene_id,revision_id FROM novel_review_issues WHERE project_id=?1 AND id=?2",
             params![project,row.0],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-        if after.is_some_and(|after| after != (row.3, row.4, row.5)) {
+        if after.is_some_and(|after| context_changed || after != (row.3, row.4, row.5)) {
             conn.execute(
                 "UPDATE novel_review_issues SET updated_at=?1 WHERE project_id=?2 AND id=?3",
                 params![now, project, row.0],
@@ -128,7 +144,7 @@ pub fn finish_review_reference_changes(
         let after:Option<(Option<String>,Option<String>,Option<String>)>=conn.query_row(
             "SELECT scope_volume_id,scope_chapter_id,scope_scene_id FROM novel_review_rounds WHERE project_id=?1 AND id=?2",
             params![project,row.0],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-        if after.is_some_and(|after| after != (row.2, row.3, row.4)) {
+        if after.is_some_and(|after| context_changed || after != (row.2, row.3, row.4)) {
             conn.execute(
                 "UPDATE novel_review_rounds SET updated_at=?1 WHERE project_id=?2 AND id=?3",
                 params![now, project, row.0],

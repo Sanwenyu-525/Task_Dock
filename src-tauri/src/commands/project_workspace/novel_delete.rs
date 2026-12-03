@@ -41,6 +41,7 @@ pub(crate) fn novel_volume_delete_in_conn(
         )?;
         crate::commands::novel_story_planning::note_outline_reference_delete(conn,&owner,crate::commands::novel_story_planning::OutlineReferenceTarget::Volume(id),actor)?;
         crate::commands::novel_timeline_scene::note_timeline_reference_delete(conn,&owner,crate::commands::novel_timeline_scene::TimelineReferenceTarget::Volume(id),actor)?;
+        crate::commands::novel_timeline_scene::note_scene_parent_delete(conn,&owner,crate::commands::novel_timeline_scene::TimelineReferenceTarget::Volume(id),actor)?;
         conn.execute("DELETE FROM novel_volumes WHERE id = ?1", params![id])?;
         crate::commands::novel_continuity::finish_continuity_reference_changes(
             conn,
@@ -86,6 +87,7 @@ pub(crate) fn novel_chapter_delete_in_conn(
         )?;
         crate::commands::novel_story_planning::note_outline_reference_delete(conn,&project_id,crate::commands::novel_story_planning::OutlineReferenceTarget::Chapter(id),actor)?;
         crate::commands::novel_timeline_scene::note_timeline_reference_delete(conn,&project_id,crate::commands::novel_timeline_scene::TimelineReferenceTarget::Chapter(id),actor)?;
+        crate::commands::novel_timeline_scene::note_scene_parent_delete(conn,&project_id,crate::commands::novel_timeline_scene::TimelineReferenceTarget::Chapter(id),actor)?;
         conn.execute("DELETE FROM novel_chapters WHERE id = ?1", params![id])?;
         crate::commands::novel_continuity::finish_continuity_reference_changes(
             conn,

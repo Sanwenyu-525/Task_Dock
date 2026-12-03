@@ -107,5 +107,6 @@ describe("continuity model", () => {
     );
     expect(locationLabel(finding({ scopeChapterTitle: "第一章" }))).toBe("章节 · 第一章");
     expect(locationLabel(finding())).toBe("全书");
+    expect(locationLabel(finding({ scopeSceneTitle: "北门夜战", scopeValid: false }))).toBe("历史范围已失效，请重新检查");
   });
 });

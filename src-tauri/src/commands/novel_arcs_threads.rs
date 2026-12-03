@@ -591,18 +591,6 @@ fn ensure_chapter(conn: &Connection, project_id: &str, id: &str) -> AppResult<()
     }
 }
 
-fn ensure_scene(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM novel_scene_plans WHERE id = ?1 AND project_id = ?2)",
-        params![id, project_id],
-        |r| r.get(0),
-    )?;
-    if exists {
-        Ok(())
-    } else {
-        Err(AppError::Validation("场景不属于当前小说项目".into()))
-    }
-}
 
 fn ensure_plotline(conn: &Connection, project_id: &str, id: &str) -> AppResult<()> {
     let exists: bool = conn.query_row(
@@ -1397,3 +1385,7 @@ pub use arc_outline_references::{capture_arc_outline_references, finish_arc_outl
 mod event_reference_versions;
 use event_reference_versions::ensure_timeline_event;
 pub use event_reference_versions::{capture_event_reference_versions,finish_event_reference_versions};
+
+mod scene_reference_versions;
+use scene_reference_versions::ensure_scene;
+pub use scene_reference_versions::{capture_scene_reference_versions, finish_scene_reference_versions};

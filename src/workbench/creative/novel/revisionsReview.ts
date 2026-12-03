@@ -274,9 +274,9 @@ export function issueDraftFrom(issue: NovelReviewIssue): NovelReviewIssueDraft {
   };
 }
 
-/** 轮次范围的可读描述；范围对象已被删除时明确标记失效，而不是猜测标题。 */
+/** 范围对象删除或父级变化时明确标记失效，不猜测或改写历史定位。 */
 export function roundScopeText(round: NovelReviewRound): string {
-  if (!round.scopeValid) return "范围对象已删除";
+  if (!round.scopeValid) return "历史范围已失效，请重新绑定";
   switch (round.scopeKind) {
     case "book":
       return "全书";

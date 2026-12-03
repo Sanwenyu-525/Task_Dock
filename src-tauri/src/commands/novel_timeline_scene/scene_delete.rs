@@ -16,6 +16,8 @@ pub fn scene_delete_in_conn(
     actor: &Principal,
 ) -> AppResult<()> {
     ensure_novel_project(conn, project_id, true)?;
+    read_scene(conn, project_id, id)?;
+    let versions = crate::commands::novel_arcs_threads::capture_scene_reference_versions(conn, project_id, id)?;
     let before = crate::commands::novel_revisions::capture_review_references(
         conn,
         project_id,
@@ -35,10 +37,12 @@ pub fn scene_delete_in_conn(
         return Err(AppError::NotFound("场景不存在".into()));
     }
     crate::commands::novel_revisions::finish_review_reference_changes(conn, before, actor)?;
+    crate::commands::novel_arcs_threads::finish_scene_reference_versions(conn, versions, actor)?;
     crate::commands::novel_continuity::finish_continuity_reference_changes(
         conn,
         continuity_before,
         actor,
     )?;
+    touch_scene(conn, project_id, actor)?;
     Ok(())
 }

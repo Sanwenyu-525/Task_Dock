@@ -135,9 +135,15 @@ pub fn read_issues(
 
 pub(super) fn issue_location_state(
     issue: &NovelReviewIssue,
+    scenes: &HashMap<String, (String, String)>,
     current_hash_by_chapter: &HashMap<String, String>,
     revision_map: &HashMap<String, (String, i64, String)>,
 ) -> String {
+    if let Some(scene) = issue.scene_id.as_deref() {
+        if !scenes.get(scene).is_some_and(|(chapter, _)| issue.chapter_id.as_deref() == Some(chapter)) {
+            return "stale".into();
+        }
+    }
     let Some(chapter_id) = issue.chapter_id.as_deref() else {
         return "none".into();
     };

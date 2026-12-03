@@ -266,6 +266,8 @@ mod arc_deletion;
 pub use arc_deletion::{preview_arc_resource_deletion, delete_arc_resource};
 
 mod timeline;
+mod scenes;
+pub use scenes::*;
 pub use timeline::{TimelineResourceKind,SaveTimelineInput,SaveTimelineEventInput,SetTimelineLinksInput,get_timeline_resource,save_timeline_event,save_timeline_relation,save_event_presentation,set_timeline_event_links};
 mod timeline_deletion;
 pub use timeline_deletion::{DeleteTimelineInput,preview_timeline_deletion,delete_timeline_resource};

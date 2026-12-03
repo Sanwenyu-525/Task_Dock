@@ -32,19 +32,7 @@ import {
   type SelectOption,
 } from "../../../components/ui";
 import type { CreativeModuleProps } from "../types";
-import {
-  novelChapterList,
-  novelCharacterList,
-  novelSceneDelete,
-  novelSceneLinksSet,
-  novelScenePlanningSnapshot,
-  novelSceneReorder,
-  novelSceneSave,
-  novelStoryPlanningSnapshot,
-  novelTimelineSnapshot,
-  novelVolumeList,
-  novelWorldviewList,
-} from "./ipc";
+import { novelCharacterList, novelWorldviewList } from "./ipc";
 import {
   WORLDVIEW_KIND_LABELS,
   type NovelChapterSummary,
@@ -54,7 +42,6 @@ import {
 } from "./types";
 import type { NovelOutlineNode, NovelPlotline } from "./storyPlanning";
 import type {
-  NovelSceneLink,
   NovelScenePlan,
   NovelTimelineEvent,
   SceneLinkDraft,
@@ -66,13 +53,12 @@ import {
   SCENE_LINK_ENTITY_LABELS,
   SCENE_STATUSES,
   SCENE_STATUS_LABELS,
-  emptySceneDraft,
   sceneChapterScenes,
-  sceneDraftFrom,
   validateSceneDraft,
 } from "./timelineScene";
 import { Field, FormSection, LoadError, errorText } from "./shared";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { useSceneEditor } from "./useSceneEditor";
+import { useSceneData, SCENE_AUX_GROUPS, SCENE_AUX_GROUP_LABELS, type SceneVolume } from "./useSceneData";
 import "./sceneBoard.css";
 
 const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((status) => ({
@@ -80,12 +66,7 @@ const SCENE_STATUS_OPTIONS: SelectOption<SceneStatus>[] = SCENE_STATUSES.map((st
   label: SCENE_STATUS_LABELS[status],
 }));
 
-interface SceneVolume {
-  id: string;
-  projectId: string;
-  title: string;
-  sortOrder: number;
-}
+
 
 function ArchivedSceneBanner() {
   return (
@@ -95,258 +76,6 @@ function ArchivedSceneBanner() {
   );
 }
 
-type SceneData = {
-  scenes: NovelScenePlan[];
-  links: NovelSceneLink[];
-  chapters: NovelChapterSummary[];
-  characters: NovelCharacter[];
-  worldviews: NovelWorldviewEntry[];
-  plotlines: NovelPlotline[];
-  nodes: NovelOutlineNode[];
-  events: NovelTimelineEvent[];
-  volumes: SceneVolume[];
-};
-
-/**
- * 辅助数据故障组：与后端请求一一对应（剧情线与大纲节点来自同一请求）。
- * 核心快照 `novelScenePlanningSnapshot` 不在此列——它一旦失败，页面没有场景可渲染。
- */
-type SceneAuxGroup =
-  | "chapters"
-  | "characters"
-  | "worldviews"
-  | "storyPlanning"
-  | "timeline"
-  | "volumes";
-
-type SceneAuxErrors = Record<SceneAuxGroup, string | null>;
-
-const SCENE_AUX_GROUP_LABELS: Record<SceneAuxGroup, string> = {
-  chapters: "章节",
-  characters: "人物",
-  worldviews: "世界观",
-  storyPlanning: "剧情线 / 大纲",
-  timeline: "时间线",
-  volumes: "分卷",
-};
-
-const SCENE_AUX_GROUPS: readonly SceneAuxGroup[] = [
-  "chapters",
-  "characters",
-  "worldviews",
-  "storyPlanning",
-  "timeline",
-  "volumes",
-];
-
-function buildEmptySceneData(): SceneData {
-  return {
-    scenes: [],
-    links: [],
-    chapters: [],
-    characters: [],
-    worldviews: [],
-    plotlines: [],
-    nodes: [],
-    events: [],
-    volumes: [],
-  };
-}
-
-function buildEmptyAuxErrors(): SceneAuxErrors {
-  return {
-    chapters: null,
-    characters: null,
-    worldviews: null,
-    storyPlanning: null,
-    timeline: null,
-    volumes: null,
-  };
-}
-
-/**
- * 场景规划数据加载：核心快照与辅助数据彼此隔离（与 timelineData 同一模式）。
- *
- * - 核心 = `novelScenePlanningSnapshot`：独立代次，单独决定页面级 loading / error；
- *   刷新失败保留旧快照并标记 stale，不清空、不降级成空态。
- * - 辅助 = 章节 / 人物 / 世界观 / 故事规划 / 时间线 / 分卷六组：`Promise.allSettled`
- *   逐组结算；失败只写该组错误并保留最后一次成功数据，不让整页不可用。
- * - 切项目清空全部旧数据与错误态；过期响应不回写；卸载后不更新状态。
- */
-function useSceneData(projectId: string) {
-  const [data, setData] = useState<SceneData>(buildEmptySceneData);
-  const [coreLoading, setCoreLoading] = useState(true);
-  const [coreError, setCoreError] = useState<string | null>(null);
-  const [coreLoaded, setCoreLoaded] = useState(false);
-  const [auxLoading, setAuxLoading] = useState(true);
-  const [auxLoaded, setAuxLoaded] = useState(false);
-  const [auxErrors, setAuxErrors] = useState<SceneAuxErrors>(buildEmptyAuxErrors);
-  // 首屏只是部分缓存：total 用于「已加载 N / 共 M」口径，truncated 表示仍有未加载条目。
-  const [characterTotal, setCharacterTotal] = useState<number | null>(null);
-  const [characterTruncated, setCharacterTruncated] = useState(false);
-  const [worldviewTotal, setWorldviewTotal] = useState<number | null>(null);
-  const [worldviewTruncated, setWorldviewTruncated] = useState(false);
-  const coreSeqRef = useRef(0);
-  const auxSeqRef = useRef(0);
-  const coreLoadedRef = useRef(false);
-  const projectRef = useRef(projectId);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      coreSeqRef.current += 1;
-      auxSeqRef.current += 1;
-    };
-  }, []);
-
-  /** 核心快照：决定页面级加载/错误；已有数据时刷新失败保留旧快照。 */
-  async function loadCore(targetProject: string, showSpinner: boolean) {
-    const seq = ++coreSeqRef.current;
-    if (showSpinner) setCoreLoading(true);
-    setCoreError(null);
-    try {
-      const sceneResult = await novelScenePlanningSnapshot(targetProject);
-      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
-        return;
-      }
-      setData((prev) => ({ ...prev, scenes: sceneResult.scenes, links: sceneResult.links }));
-      coreLoadedRef.current = true;
-      setCoreLoaded(true);
-      setCoreError(null);
-    } catch (error) {
-      if (!mountedRef.current || seq !== coreSeqRef.current || projectRef.current !== targetProject) {
-        return;
-      }
-      setCoreError(errorText(error));
-    } finally {
-      if (mountedRef.current && seq === coreSeqRef.current) setCoreLoading(false);
-    }
-  }
-
-  function reloadCore() {
-    return loadCore(projectId, !coreLoadedRef.current);
-  }
-
-  /** 辅助数据：六组 allSettled 逐组结算；成功组覆写，失败组保留旧数据并记录错误。 */
-  async function loadAux(targetProject: string) {
-    const seq = ++auxSeqRef.current;
-    setAuxLoading(true);
-    const results = await Promise.allSettled([
-      novelChapterList(targetProject),
-      novelCharacterList(targetProject),
-      novelWorldviewList(targetProject, null, null, { includeKindCounts: false }),
-      novelStoryPlanningSnapshot(targetProject),
-      novelTimelineSnapshot(targetProject),
-      novelVolumeList(targetProject),
-    ]);
-    if (!mountedRef.current || seq !== auxSeqRef.current || projectRef.current !== targetProject) {
-      return;
-    }
-    const [chapterResult, characterResult, worldviewResult, planning, timeline, volumeResult] =
-      results;
-    const nextErrors = buildEmptyAuxErrors();
-
-    if (chapterResult.status === "fulfilled") {
-      setData((prev) => ({ ...prev, chapters: chapterResult.value.chapters }));
-    } else {
-      nextErrors.chapters = errorText(chapterResult.reason);
-    }
-
-    if (characterResult.status === "fulfilled") {
-      setData((prev) => ({ ...prev, characters: characterResult.value.characters }));
-      setCharacterTotal(
-        typeof characterResult.value.total === "number" ? characterResult.value.total : null,
-      );
-      setCharacterTruncated(Boolean(characterResult.value.truncated));
-    } else {
-      nextErrors.characters = errorText(characterResult.reason);
-    }
-
-    if (worldviewResult.status === "fulfilled") {
-      setData((prev) => ({ ...prev, worldviews: worldviewResult.value.entries }));
-      setWorldviewTotal(
-        typeof worldviewResult.value.total === "number" ? worldviewResult.value.total : null,
-      );
-      setWorldviewTruncated(Boolean(worldviewResult.value.truncated));
-    } else {
-      nextErrors.worldviews = errorText(worldviewResult.reason);
-    }
-
-    if (planning.status === "fulfilled") {
-      setData((prev) => ({
-        ...prev,
-        plotlines: planning.value.plotlines,
-        nodes: planning.value.nodes,
-      }));
-    } else {
-      nextErrors.storyPlanning = errorText(planning.reason);
-    }
-
-    if (timeline.status === "fulfilled") {
-      setData((prev) => ({ ...prev, events: timeline.value.events }));
-    } else {
-      nextErrors.timeline = errorText(timeline.reason);
-    }
-
-    if (volumeResult.status === "fulfilled") {
-      setData((prev) => ({ ...prev, volumes: volumeResult.value.volumes }));
-    } else {
-      nextErrors.volumes = errorText(volumeResult.reason);
-    }
-
-    setAuxErrors(nextErrors);
-    setAuxLoaded(true);
-    setAuxLoading(false);
-  }
-
-  function reloadAux() {
-    return loadAux(projectId);
-  }
-
-  useEffect(() => {
-    projectRef.current = projectId;
-    // 切项目：作废旧项目在途请求，立即清空旧项目核心 + 辅助数据与错误态。
-    coreSeqRef.current += 1;
-    auxSeqRef.current += 1;
-    coreLoadedRef.current = false;
-    setCoreLoaded(false);
-    setCoreError(null);
-    setCoreLoading(true);
-    setAuxLoaded(false);
-    setAuxErrors(buildEmptyAuxErrors());
-    setAuxLoading(true);
-    setData(buildEmptySceneData());
-    setCharacterTotal(null);
-    setCharacterTruncated(false);
-    setWorldviewTotal(null);
-    setWorldviewTruncated(false);
-    void loadCore(projectId, true);
-    void loadAux(projectId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  return {
-    ...data,
-    characterTotal,
-    characterTruncated,
-    worldviewTotal,
-    worldviewTruncated,
-    coreLoading,
-    coreError,
-    coreLoaded,
-    auxLoading,
-    auxLoaded,
-    auxErrors,
-    reload: async () => {
-      // 保存 / 删除后的统一刷新：核心与辅助互不阻塞，任一失败由各自状态表达。
-      await Promise.allSettled([reloadCore(), reloadAux()]);
-    },
-    reloadCore,
-    reloadAux,
-  };
-}
 
 /** 场景状态徽章语气：已写/已修订=成功，已删除=错误，其余=中性。 */
 function statusTone(status: SceneStatus): "success" | "error" | "neutral" {
@@ -1495,269 +1224,34 @@ function SceneTree({
 
 /* ── 面板主体 ──────────────────────────────────────────────────────── */
 
-export function ScenePlanningPanel({
+export function ScenePlanningPanel(props: CreativeModuleProps) {
+  return <ScenePlanningContent key={props.projectId} {...props} />;
+}
+
+function ScenePlanningContent({
   projectId,
   archived,
   onNotice,
   switchModule,
 }: CreativeModuleProps) {
   const data = useSceneData(projectId);
-  const [chapterId, setChapterId] = useState<string>("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<ScenePlanDraft>(() => emptySceneDraft("", 0));
-  const [links, setLinks] = useState<SceneLinkDraft[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [linksSaving, setLinksSaving] = useState(false);
-  const [linksError, setLinksError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NovelScenePlan | null>(null);
+  const editor = useSceneEditor({ projectId, data, archived, refresh: data.reload, onNotice });
+  const { chapterId, selected, selectedId, creating, draft, links, setDraft, setLinks, saving, saveError,
+    deleteTarget, deleteScene, selectScene, selectChapter, startCreate, saveScene, saveSceneLinks, moveScene } = editor;
+  const linksSaving = saving;
+  const linksError = null;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"fields" | "links">("fields");
-
-  useEffect(() => {
-    if (data.chapters.length === 0) {
-      setChapterId("");
-      return;
-    }
-    if (!data.chapters.some((chapter) => chapter.id === chapterId)) {
-      setChapterId(data.chapters[0].id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.chapters]);
-
-  const chapterScenes = useMemo(
-    // 依赖必须落在稳定的数据字段上：useSceneData 每次 render 都会返回新对象，
-    // 直接依赖 `data` 会让 memo 失效、effect 每次都写 draft/links，形成更新死循环。
-    () => sceneChapterScenes({ scenes: data.scenes, links: data.links }, chapterId),
-    [data.scenes, data.links, chapterId],
-  );
-  const chapterOptions = useMemo(
-    () => data.chapters.map((item) => ({ value: item.id, label: item.title })),
-    [data.chapters],
-  );
+  const chapterScenes = useMemo(() => sceneChapterScenes({ scenes: editor.scenes, links: data.links }, chapterId), [editor.scenes, data.links, chapterId]);
+  const chapterOptions = useMemo(() => data.chapters.map((item) => ({ value: item.id, label: item.title })), [data.chapters]);
   const scenesByChapter = useMemo(() => {
     const map = new Map<string, NovelScenePlan[]>();
-    for (const scene of data.scenes) {
-      const arr = map.get(scene.chapterId) ?? [];
-      arr.push(scene);
-      map.set(scene.chapterId, arr);
-    }
-    for (const arr of map.values()) {
-      arr.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
-    }
+    for (const row of editor.scenes) map.set(row.chapterId, [...(map.get(row.chapterId) ?? []), row]);
+    for (const rows of map.values()) rows.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     return map;
-  }, [data.scenes]);
-
+  }, [editor.scenes]);
   const chapter = data.chapters.find((item) => item.id === chapterId) ?? null;
-  const selected = data.scenes.find((scene) => scene.id === selectedId) ?? null;
   const locations = data.worldviews.filter((entry) => entry.kind === "location");
-
-  useEffect(() => {
-    if (creating) return;
-    if (selected && selected.chapterId === chapterId) {
-      setDraft(sceneDraftFrom(selected));
-      setLinks(
-        data.links
-          .filter((link) => link.sceneId === selected.id)
-          .map((link) => ({
-            entityType: link.entityType,
-            entityId: link.entityId,
-            role: link.role,
-            note: link.note,
-          })),
-      );
-      return;
-    }
-    const first = chapterScenes[0] ?? null;
-    setSelectedId(first?.id ?? null);
-    setDraft(first ? sceneDraftFrom(first) : emptySceneDraft(chapterId, chapterScenes.length));
-    setLinks(
-      first
-        ? data.links
-            .filter((link) => link.sceneId === first.id)
-            .map((link) => ({
-              entityType: link.entityType,
-              entityId: link.entityId,
-              role: link.role,
-              note: link.note,
-            }))
-        : [],
-    );
-  }, [chapterId, chapterScenes, creating, data.links, selected]);
-
-  /**
-   * 未保存离开守卫：场景表单是显式保存，切模块 / 切项目会卸载草稿。
-   * 脏判定只比较「当前表单」与「已加载基线」，不引入额外状态；
-   * 放弃时恢复为已加载值（新建则关闭编辑器），不伪造保存。
-   */
-  const guardBaseline = useMemo(() => {
-    if (creating) {
-      return {
-        draft: emptySceneDraft(chapterId, chapterScenes.length),
-        links: [] as SceneLinkDraft[],
-      };
-    }
-    if (!selected) return null;
-    return {
-      draft: sceneDraftFrom(selected),
-      links: data.links
-        .filter((link) => link.sceneId === selected.id)
-        .map((link) => ({
-          entityType: link.entityType,
-          entityId: link.entityId,
-          role: link.role,
-          note: link.note,
-        })),
-    };
-  }, [creating, chapterId, chapterScenes.length, selected, data.links]);
-
-  const formDirty = useMemo(() => {
-    if (!guardBaseline) return false;
-    return (
-      JSON.stringify(draft) !== JSON.stringify(guardBaseline.draft) ||
-      JSON.stringify(links) !== JSON.stringify(guardBaseline.links)
-    );
-  }, [draft, links, guardBaseline]);
-
-  useModuleGuard({
-    id: `novel-scene:${projectId}`,
-    label: creating ? "新建场景" : "场景编辑",
-    dirty: formDirty,
-    discard: () => {
-      if (creating) {
-        setCreating(false);
-        setSelectedId(null);
-        setDraft(emptySceneDraft(chapterId, chapterScenes.length));
-        setLinks([]);
-        setSaveError(null);
-        setLinksError(null);
-        return;
-      }
-      if (!selected) return;
-      setDraft(sceneDraftFrom(selected));
-      setLinks(
-        data.links
-          .filter((link) => link.sceneId === selected.id)
-          .map((link) => ({
-            entityType: link.entityType,
-            entityId: link.entityId,
-            role: link.role,
-            note: link.note,
-          })),
-      );
-      setSaveError(null);
-      setLinksError(null);
-    },
-  });
-
-  function selectScene(scene: NovelScenePlan) {
-    setCreating(false);
-    setSelectedId(scene.id);
-    setDraft(sceneDraftFrom(scene));
-    setLinks(
-      data.links
-        .filter((link) => link.sceneId === scene.id)
-        .map((link) => ({
-          entityType: link.entityType,
-          entityId: link.entityId,
-          role: link.role,
-          note: link.note,
-        })),
-    );
-    setSaveError(null);
-    setLinksError(null);
-  }
-
-  function selectChapter(nextChapterId: string) {
-    setChapterId(nextChapterId);
-    setCreating(false);
-    setSelectedId(null);
-  }
-
-  function startCreate() {
-    if (!chapterId) return;
-    setCreating(true);
-    setSelectedId(null);
-    setDraft(emptySceneDraft(chapterId, chapterScenes.length));
-    setLinks([]);
-    setSaveError(null);
-    setLinksError(null);
-  }
-
-  async function saveScene() {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const saved = await novelSceneSave(projectId, draft, creating ? null : selectedId);
-      if (creating) {
-        await novelSceneLinksSet(projectId, saved.id, links);
-      }
-      setCreating(false);
-      setSelectedId(saved.id);
-      setDraft(sceneDraftFrom(saved));
-      onNotice("ok", creating ? "场景已创建" : "场景已保存");
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveSceneLinks() {
-    if (!selected) return;
-    setLinksSaving(true);
-    setLinksError(null);
-    try {
-      await novelSceneLinksSet(projectId, selected.id, links);
-      onNotice("ok", "场景关联已保存");
-      await data.reload();
-    } catch (error) {
-      setLinksError(errorText(error));
-    } finally {
-      setLinksSaving(false);
-    }
-  }
-
-  async function moveScene(scene: NovelScenePlan, direction: -1 | 1) {
-    const index = chapterScenes.findIndex((item) => item.id === scene.id);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= chapterScenes.length) return;
-    const ordered = chapterScenes.map((item) => item.id);
-    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelSceneReorder(projectId, chapterId, ordered);
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deleteScene() {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await novelSceneDelete(projectId, target.id);
-      onNotice("ok", `已删除场景「${target.title}」`);
-      if (selectedId === target.id) {
-        setSelectedId(null);
-        setCreating(false);
-      }
-      await data.reload();
-    } catch (error) {
-      setSaveError(errorText(error));
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const selectedIndex = chapterScenes.findIndex((scene) => scene.id === selectedId);
   const prevScene = selectedIndex > 0 ? chapterScenes[selectedIndex - 1] : null;
@@ -1794,6 +1288,11 @@ export function ScenePlanningPanel({
   return (
     <div className="novel-scb-root">
       {archived && <ArchivedSceneBanner />}
+      {data.coreLoaded && (editor.conflict || editor.missingVersion) && <div className="novel-banner novel-banner-error" role="alert">
+        {editor.missingVersion ? "未取得场景版本，请重新加载后编辑。" : "场景或关联已变化，草稿已保留；请复制所需内容，重新读取后再保存。"}
+        <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void data.reload()}>重新读取场景</button>
+        <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃草稿并读取当前场景</button>
+      </div>}
 
       {/* 核心快照失败：首次失败不得渲染空态；刷新失败保留旧场景并提示。 */}
       {coreStale && (
@@ -1852,7 +1351,7 @@ export function ScenePlanningPanel({
       )}
 
       {!coreFirstLoading && !coreFirstError && (
-        chaptersUnavailable ? (
+        chaptersUnavailable && !selected && !creating ? (
           <WorkspaceState
             kind={data.auxLoading ? "loading" : "error"}
             title={data.auxLoading ? "正在读取章节列表" : "章节列表暂不可用"}
@@ -1869,13 +1368,13 @@ export function ScenePlanningPanel({
               )
             }
           />
-        ) : chaptersPending ? (
+        ) : chaptersPending && !selected && !creating ? (
           <WorkspaceState
             kind="loading"
             title="正在读取章节列表"
             hint="场景快照已读取，章节列表加载完成后显示。"
           />
-        ) : data.chapters.length === 0 ? (
+        ) : data.chapters.length === 0 && !selected && !creating ? (
           <EmptyState
             size="lg"
             icon={<BookOpen size={22} />}
@@ -1903,7 +1402,7 @@ export function ScenePlanningPanel({
                 <button
                   type="button"
                   className="novel-btn"
-                  disabled={archived || saving || !chapterId}
+                  disabled={editor.blocked || saving || !chapterId}
                   onClick={startCreate}
                 >
                   <Plus size={13} /> 新建
@@ -1961,12 +1460,12 @@ export function ScenePlanningPanel({
                 onSelectScene={selectScene}
                 onClearQuery={() => setQuery("")}
                 onMove={(scene, direction) => void moveScene(scene, direction)}
-                onDelete={setDeleteTarget}
+                onDelete={(scene) => void editor.askDelete(scene)}
               />
             </aside>
 
             <section className="novel-scb-main" aria-label="场景详情">
-              {chapterScenes.length === 0 && !creating ? (
+              {!selected && !creating ? (
                 <EmptyState
                   size="lg"
                   icon={<FileText size={22} />}
@@ -1976,7 +1475,7 @@ export function ScenePlanningPanel({
                     <button
                       type="button"
                       className="novel-btn"
-                      disabled={archived || saving}
+                      disabled={editor.blocked || saving}
                       onClick={startCreate}
                     >
                       新建场景
@@ -2055,6 +1554,7 @@ export function ScenePlanningPanel({
                   {saveError && (
                     <div className="novel-banner novel-banner-error" role="alert">
                       {saveError}
+                      {!editor.conflict && !editor.missingVersion && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void data.reload()}>重新读取场景</button>}
                     </div>
                   )}
                   {linksError && (
@@ -2081,7 +1581,7 @@ export function ScenePlanningPanel({
                         <button
                           type="button"
                           className="novel-btn"
-                          disabled={archived || saving || !draft.chapterId}
+                          disabled={editor.blocked || saving || !draft.chapterId}
                           onClick={() => void saveScene()}
                         >
                           {saving ? "保存中…" : creating ? "创建场景" : "保存场景"}
@@ -2117,7 +1617,7 @@ export function ScenePlanningPanel({
                           <button
                             type="button"
                             className="novel-btn"
-                            disabled={archived || saving || linksSaving}
+                            disabled={editor.blocked || saving || linksSaving}
                             onClick={() => void saveSceneLinks()}
                           >
                             {linksSaving ? "保存中…" : "保存关联"}
@@ -2147,8 +1647,8 @@ export function ScenePlanningPanel({
                   <button
                     type="button"
                     className="novel-btn novel-btn-ghost is-danger"
-                    disabled={archived || saving}
-                    onClick={() => setDeleteTarget(selected)}
+                    disabled={editor.blocked || saving}
+                    onClick={() => void editor.askDelete(selected)}
                   >
                     <Trash2 size={13} /> 删除场景
                   </button>
@@ -2165,10 +1665,10 @@ export function ScenePlanningPanel({
         confirmLabel="删除场景"
         detail={
           deleteTarget
-            ? `“${deleteTarget.title}”的场景计划与关联会删除；正文、章节和故事时间线事件不受影响。删除章节时其场景会级联清理。`
+            ? `“${deleteTarget.target.title}”及 ${deleteTarget.impact.sceneLinksRemoved} 条关联会删除；${deleteTarget.impact.presentationsDetached} 条叙事呈现、${deleteTarget.impact.arcNodesDetached} 个弧光节点、${deleteTarget.impact.relationStagesDetached} 个关系阶段、${deleteTarget.impact.reviewIssuesDetached} 个审校问题、${deleteTarget.impact.findingsDetached} 个连续性结果将解除场景定位。另保留 ${deleteTarget.impact.weakThreadLinksPreserved} 条线索弱关联、${deleteTarget.impact.weakFindingsPreserved} 个连续性弱目标、${deleteTarget.impact.weakEvidencePreserved} 条证据和 ${deleteTarget.impact.weakRunsPreserved} 条历史运行，场景目标将失效。正文、事件和历史文字保留。`
             : undefined
         }
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={editor.cancelDelete}
         onConfirm={() => void deleteScene()}
       />
     </div>

@@ -302,6 +302,7 @@ export interface SceneLinkDraft {
 }
 
 export interface NovelScenePlanningSnapshot {
+  sceneRevision?: number;
   scenes: NovelScenePlan[];
   links: NovelSceneLink[];
 }
@@ -399,22 +400,7 @@ export function sceneDraftFrom(scene: NovelScenePlan): ScenePlanDraft {
 
 export { validateTimelineEventDraft, validateTimelineRelationDraft, validatePresentationDraft } from "./timelineValidation";
 
-export function validateSceneDraft(draft: ScenePlanDraft): TimelineFieldErrors {
-  const errors: TimelineFieldErrors = {};
-  if (!draft.chapterId) errors.chapter = "请选择章节";
-  if (!draft.title.trim()) errors.title = "场景标题不能为空";
-  if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0) {
-    errors.presentationOrder = "场景排序必须是非负整数";
-  }
-  if (
-    !Number.isInteger(draft.targetWordCount) ||
-    draft.targetWordCount < 0 ||
-    draft.targetWordCount > 100_000
-  ) {
-    errors.presentationOrder = "预计字数必须在 0 到 100000 之间";
-  }
-  return errors;
-}
+export { validateSceneDraft } from "./sceneValidation";
 
 /** 时间标签：不精确/未知时间只描述语义，不伪造日期刻度。 */
 export function eventTimeLabel(

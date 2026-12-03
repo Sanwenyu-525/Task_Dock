@@ -142,7 +142,7 @@ pub fn review_snapshot_filtered_in_conn(
             .revision_id
             .as_deref()
             .and_then(|id| revision_map.get(id).map(|(_, no, _)| *no));
-        issue.location_state = issue_location_state(issue, &current_hash_by_chapter, &revision_map);
+        issue.location_state = issue_location_state(issue, &scenes, &current_hash_by_chapter, &revision_map);
     }
 
     let history = read_issue_history(conn, project_id, round_filter, issue_filter)?;

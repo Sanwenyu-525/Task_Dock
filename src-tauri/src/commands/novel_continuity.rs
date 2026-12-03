@@ -314,6 +314,7 @@ pub struct NovelContinuityFinding {
     pub scope_scene_id: Option<String>,
     pub scope_chapter_title: String,
     pub scope_scene_title: String,
+    pub scope_valid: bool,
     pub status: String,
     pub fingerprint: String,
     pub first_seen_at: String,
@@ -1682,112 +1683,7 @@ fn read_runs(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelContinui
 }
 
 fn read_findings(conn: &Connection, project_id: &str) -> AppResult<Vec<NovelContinuityFinding>> {
-    let mut evidence_by_finding: HashMap<String, Vec<NovelContinuityEvidence>> = HashMap::new();
-    let mut stmt = conn.prepare(
-        "SELECT id, project_id, finding_id, ref_type, ref_id, role, label, excerpt, created_at
-         FROM novel_continuity_finding_evidence WHERE project_id = ?1
-         ORDER BY created_at, id",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        Ok(NovelContinuityEvidence {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            finding_id: row.get(2)?,
-            ref_type: row.get(3)?,
-            ref_id: row.get(4)?,
-            role: row.get(5)?,
-            label: row.get(6)?,
-            excerpt: row.get(7)?,
-            created_at: row.get(8)?,
-        })
-    })?;
-    for row in rows {
-        let item = row?;
-        evidence_by_finding
-            .entry(item.finding_id.clone())
-            .or_default()
-            .push(item);
-    }
-
-    let mut history_by_finding: HashMap<String, Vec<NovelContinuityHistoryEntry>> = HashMap::new();
-    let mut stmt = conn.prepare(
-        "SELECT id, project_id, finding_id, from_status, to_status, reason, changed_at
-         FROM novel_continuity_finding_history WHERE project_id = ?1
-         ORDER BY changed_at, id",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        Ok(NovelContinuityHistoryEntry {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            finding_id: row.get(2)?,
-            from_status: row.get(3)?,
-            to_status: row.get(4)?,
-            reason: row.get(5)?,
-            changed_at: row.get(6)?,
-        })
-    })?;
-    for row in rows {
-        let item = row?;
-        history_by_finding
-            .entry(item.finding_id.clone())
-            .or_default()
-            .push(item);
-    }
-
-    let mut stmt = conn.prepare(
-        "SELECT f.id, f.project_id, f.rule_id, f.rule_version, f.rule_title, f.source,
-                f.severity, f.confidence, f.title, f.explanation, f.target_type,
-                f.target_id, f.target_label, f.scope_chapter_id, f.scope_scene_id,
-                COALESCE(c.title, '') AS scope_chapter_title,
-                COALESCE(s.title, '') AS scope_scene_title,
-                f.status, f.fingerprint, f.first_seen_at, f.last_seen_at,
-                f.status_reason, f.created_at, f.updated_at
-         FROM novel_continuity_findings f
-         LEFT JOIN novel_chapters c ON c.id = f.scope_chapter_id
-         LEFT JOIN novel_scene_plans s ON s.id = f.scope_scene_id
-         WHERE f.project_id = ?1
-         ORDER BY CASE f.status
-             WHEN 'new' THEN 0 WHEN 'accepted' THEN 1 WHEN 'stale' THEN 2
-             WHEN 'fixed' THEN 3 ELSE 4 END,
-             CASE f.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
-             f.updated_at DESC",
-    )?;
-    let rows = stmt.query_map(params![project_id], |row| {
-        let id: String = row.get(0)?;
-        Ok(NovelContinuityFinding {
-            id: id.clone(),
-            project_id: row.get(1)?,
-            rule_id: row.get(2)?,
-            rule_version: row.get(3)?,
-            rule_title: row.get(4)?,
-            source: row.get(5)?,
-            severity: row.get(6)?,
-            confidence: row.get(7)?,
-            title: row.get(8)?,
-            explanation: row.get(9)?,
-            target_type: row.get(10)?,
-            target_id: row.get(11)?,
-            target_label: row.get(12)?,
-            scope_chapter_id: row.get(13)?,
-            scope_scene_id: row.get(14)?,
-            scope_chapter_title: row.get(15)?,
-            scope_scene_title: row.get(16)?,
-            status: row.get(17)?,
-            fingerprint: row.get(18)?,
-            first_seen_at: row.get(19)?,
-            last_seen_at: row.get(20)?,
-            status_reason: row.get(21)?,
-            created_at: row.get(22)?,
-            updated_at: row.get(23)?,
-            evidence: evidence_by_finding.remove(&id).unwrap_or_default(),
-            history: history_by_finding.remove(&id).unwrap_or_default(),
-        })
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row?);
-    }
-    Ok(out)
+    finding_reads::read_findings_filtered(conn, project_id, None)
 }
 
 fn summary(
@@ -1986,7 +1882,7 @@ fn ai_candidate_to_candidate(
 mod finding_reads;
 pub use finding_reads::{continuity_versioned_snapshot_impl, continuity_versioned_snapshot_in_conn, read_versioned_finding, VersionedContinuityFinding, VersionedContinuitySnapshot};
 mod references;
-pub use references::{capture_continuity_references, finish_continuity_reference_changes, ContinuityReferenceTarget};
+pub use references::{capture_continuity_references, finish_continuity_reference_changes, finish_continuity_scene_parent_change, ContinuityReferenceTarget};
 mod versions;
 use versions::*;
 pub use versions::continuity_revision_in_conn;

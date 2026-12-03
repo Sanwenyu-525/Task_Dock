@@ -80,7 +80,7 @@ function props(overrides: Partial<CreativeModuleProps> = {}): CreativeModuleProp
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [], links: [] });
+  api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [], links: [] });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
   api.novelCharacterList.mockResolvedValue({ characters: [] });
   api.novelWorldviewList.mockResolvedValue({ entries: [], total: 0 });
@@ -116,7 +116,7 @@ describe("ScenePlanningPanel", () => {
   });
 
   it("筛选无结果：回显关键词并可清除搜索", async () => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
@@ -129,7 +129,7 @@ describe("ScenePlanningPanel", () => {
   });
 
   it("辅助数据失败只降级对应选择器，场景详情仍可用", async () => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     api.novelCharacterList.mockRejectedValue(new Error("人物读取失败"));
     render(<ScenePlanningPanel {...props()} />);
 
@@ -142,7 +142,7 @@ describe("ScenePlanningPanel", () => {
   });
 
   it("编辑场景字段后注册未保存守卫，卸载即注销", async () => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     const { unmount } = render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");
 
@@ -156,7 +156,7 @@ describe("ScenePlanningPanel", () => {
   });
 
   it("新建场景进入计划字段，停止创建后回到列表", async () => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     render(<ScenePlanningPanel {...props()} />);
     expect(await screen.findByRole("heading", { name: "北门夜战" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "新建" }));
@@ -170,7 +170,7 @@ describe("ScenePlanningPanel", () => {
   });
 
   it("归档态的新建、删除与保存入口全部禁用", async () => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
     render(<ScenePlanningPanel {...props({ archived: true })} />);
     expect(await screen.findByText(/项目已归档，场景规划只读/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "新建" }).hasAttribute("disabled")).toBe(true);
@@ -232,7 +232,7 @@ function filterByName<T extends { name: string }>(rows: T[], query?: string): T[
 
 describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
   beforeEach(() => {
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [scene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [scene], links: [] });
   });
 
   it("第 250 个 POV 人物可被关键词搜到并选中，请求带 query 与 limit", async () => {
@@ -349,7 +349,7 @@ describe("ScenePlanningPanel · 服务端候选搜索（250+ 数据）", () => {
 
   it("已选 POV / 地点不在当前基础列表里时仍回显，不被静默清空", async () => {
     const hiddenScene = { ...scene, id: "s-hidden", povCharacterId: "char-hidden", locationId: "loc-hidden" };
-    api.novelScenePlanningSnapshot.mockResolvedValue({ scenes: [hiddenScene], links: [] });
+    api.novelScenePlanningSnapshot.mockResolvedValue({ sceneRevision: 1, scenes: [hiddenScene], links: [] });
 
     render(<ScenePlanningPanel {...props()} />);
     await screen.findAllByText("北门夜战");

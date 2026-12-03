@@ -19,13 +19,8 @@ import type {
   NovelStoryPlanningSummary,
 } from "./storyPlanning";
 import type {
-  NovelSceneLink,
-  NovelScenePlan,
-  NovelScenePlanningSnapshot,
   NovelTimelineEvent,
   NovelTimelineSnapshot,
-  SceneLinkDraft,
-  ScenePlanDraft,
 } from "./timelineScene";
 
 
@@ -344,52 +339,7 @@ export function novelTimelineRecentEvents(projectId: string, limit = 20) {
 
 export { novelTimelineDeleteImpact, novelTimelineEventSave, novelTimelineEventDelete, novelTimelineRelationSave, novelTimelineRelationDelete, novelTimelineEventLinksSet, novelEventPresentationSave, novelEventPresentationDelete } from "./timelineIpc";
 
-/** 一次拉取全部场景规划与场景关联；章节列表复用 v58 `novelChapterList`。 */
-export function novelScenePlanningSnapshot(projectId: string) {
-  return creativeInvoke<NovelScenePlanningSnapshot>("novel_scene_planning_snapshot", {
-    projectId,
-  });
-}
-
-export function novelSceneSave(
-  projectId: string,
-  draft: ScenePlanDraft,
-  id?: string | null,
-) {
-  return creativeInvoke<NovelScenePlan>("novel_scene_save", {
-    projectId,
-    id: id ?? null,
-    draft,
-  });
-}
-
-export function novelSceneDelete(projectId: string, id: string) {
-  return creativeInvoke<{ ok: true }>("novel_scene_delete", { projectId, id });
-}
-
-export function novelSceneReorder(
-  projectId: string,
-  chapterId: string,
-  orderedIds: string[],
-) {
-  return creativeInvoke<NovelScenePlan[]>("novel_scene_reorder", {
-    projectId,
-    chapterId,
-    orderedIds,
-  });
-}
-
-export function novelSceneLinksSet(
-  projectId: string,
-  sceneId: string,
-  links: SceneLinkDraft[],
-) {
-  return creativeInvoke<NovelSceneLink[]>("novel_scene_links_set", {
-    projectId,
-    sceneId,
-    links,
-  });
-}
+export { novelScenePlanningSnapshot, novelSceneSave, novelSceneDelete, novelSceneReorder, novelSceneLinksSet, novelSceneDeleteImpact } from "./sceneIpc";
 
 /** 章节删除前的级联影响：[场景数, 叙事呈现数]。 */
 export function novelSceneChapterImpact(projectId: string, chapterId: string) {

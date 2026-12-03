@@ -45,7 +45,7 @@ import { useThreadData, THREAD_REF_GROUP_LABELS, type ThreadRefGroup, type Threa
 import type { ThreadRefErrors } from "./useThreadData";
 import "./storyThread.css";
 
-const THREAD_OPERATION_KINDS = ["novel.plotlines", "novel.story_thread", "novel.chapter", "novel.volume", "novel.character", "novel.timeline"] as const;
+const THREAD_OPERATION_KINDS = ["novel.plotlines", "novel.story_thread", "novel.chapter", "novel.volume", "novel.character", "novel.timeline", "novel.scene"] as const;
 const THREAD_KIND_OPTIONS: SelectOption<ThreadKind>[] = THREAD_KINDS.map((kind) => ({
   value: kind,
   label: THREAD_KIND_LABELS[kind],

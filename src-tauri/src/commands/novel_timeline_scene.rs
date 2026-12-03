@@ -376,8 +376,8 @@ pub struct NovelScenePlan {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelScenePlanDraft {
     pub chapter_id: String,
     pub title: String,
@@ -408,8 +408,8 @@ pub struct NovelSceneLink {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NovelSceneLinkDraft {
     pub entity_type: String,
     pub entity_id: String,
@@ -420,6 +420,7 @@ pub struct NovelSceneLinkDraft {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NovelScenePlanningSnapshot {
+    pub scene_revision: i64,
     pub scenes: Vec<NovelScenePlan>,
     pub links: Vec<NovelSceneLink>,
 }
@@ -1046,126 +1047,9 @@ pub fn scene_save_impl(
     id: Option<String>,
     draft: NovelScenePlanDraft,
 ) -> AppResult<NovelScenePlan> {
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let id = normalize_optional_id(id);
-    let saved_id = db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        let chapter_id = validate_text(&draft.chapter_id, "章节", 120, false)?;
-        ensure_chapter(conn, &project_id, &chapter_id)?;
-        let title = validate_text(&draft.title, "场景标题", MAX_TITLE_CHARS, false)?;
-        let summary = validate_text(&draft.summary, "场景摘要", MAX_SUMMARY_CHARS, true)?;
-        let scene_goal = validate_text(&draft.scene_goal, "场景目的", MAX_LONG_TEXT_CHARS, true)?;
-        let conflict = validate_text(&draft.conflict, "冲突", MAX_LONG_TEXT_CHARS, true)?;
-        let outcome = validate_text(&draft.outcome, "结果", MAX_LONG_TEXT_CHARS, true)?;
-        let story_time_ref =
-            validate_text(&draft.story_time_ref, "故事时间说明", MAX_SHORT_CHARS, true)?;
-        let emotional_start =
-            validate_text(&draft.emotional_start, "起始情绪", MAX_EMOTION_CHARS, true)?;
-        let emotional_end =
-            validate_text(&draft.emotional_end, "结束情绪", MAX_EMOTION_CHARS, true)?;
-        let status = validate_enum(&draft.status, "场景状态", SCENE_STATUSES)?;
-        if !(0..=MAX_SORT_ORDER).contains(&draft.sort_order) {
-            return Err(AppError::Validation(format!(
-                "场景排序必须在 0 到 {MAX_SORT_ORDER} 之间"
-            )));
-        }
-        if !(0..=100_000).contains(&draft.target_word_count) {
-            return Err(AppError::Validation(
-                "预计字数必须在 0 到 100000 之间".into(),
-            ));
-        }
-        let pov = normalize_optional_id(draft.pov_character_id.clone());
-        if let Some(character) = pov.as_deref() {
-            ensure_character(conn, &project_id, character)?;
-        }
-        let location = normalize_optional_id(draft.location_id.clone());
-        if let Some(place) = location.as_deref() {
-            ensure_location(conn, &project_id, place)?;
-        }
-        if let Some(existing) = id.as_deref() {
-            ensure_scene(conn, &project_id, existing)?;
-        } else {
-            let count: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM novel_scene_plans WHERE project_id = ?1 AND chapter_id = ?2",
-                params![project_id, chapter_id],
-                |r| r.get(0),
-            )?;
-            if count >= MAX_SCENES_PER_CHAPTER as i64 {
-                return Err(AppError::Validation(format!(
-                    "单章场景规划最多 {MAX_SCENES_PER_CHAPTER} 个"
-                )));
-            }
-        }
-        let now = now_iso();
-        if let Some(existing) = id {
-            let changed = conn.execute(
-                "UPDATE novel_scene_plans SET chapter_id = ?1, title = ?2, summary = ?3,
-                    sort_order = ?4, scene_goal = ?5, conflict = ?6, outcome = ?7,
-                    pov_character_id = ?8, location_id = ?9, story_time_ref = ?10,
-                    target_word_count = ?11, emotional_start = ?12, emotional_end = ?13,
-                    status = ?14, updated_at = ?15
-                 WHERE id = ?16 AND project_id = ?17",
-                params![
-                    chapter_id,
-                    title,
-                    summary,
-                    draft.sort_order,
-                    scene_goal,
-                    conflict,
-                    outcome,
-                    pov,
-                    location,
-                    story_time_ref,
-                    draft.target_word_count,
-                    emotional_start,
-                    emotional_end,
-                    status,
-                    now,
-                    existing,
-                    project_id
-                ],
-            )?;
-            if changed == 0 {
-                return Err(AppError::NotFound("场景不存在".into()));
-            }
-            Ok(existing)
-        } else {
-            let new_id = uuid::Uuid::new_v4().to_string();
-            conn.execute(
-                "INSERT INTO novel_scene_plans
-                    (id, project_id, chapter_id, title, summary, sort_order, scene_goal,
-                     conflict, outcome, pov_character_id, location_id, story_time_ref,
-                     target_word_count, emotional_start, emotional_end, status,
-                     created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17)",
-                params![
-                    new_id,
-                    project_id,
-                    chapter_id,
-                    title,
-                    summary,
-                    draft.sort_order,
-                    scene_goal,
-                    conflict,
-                    outcome,
-                    pov,
-                    location,
-                    story_time_ref,
-                    draft.target_word_count,
-                    emotional_start,
-                    emotional_end,
-                    status,
-                    now
-                ],
-            )?;
-            Ok(new_id)
-        }
-    })?;
-    db.with_conn(|conn| read_scene(conn, &project_id, &saved_id))
+ db.with_transaction(|conn| scene_save_in_conn(conn,project_id,id,draft,None,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 mod scene_delete;
 pub use scene_delete::{scene_delete_impl, scene_delete_in_conn};
@@ -1176,49 +1060,9 @@ pub fn scene_reorder_impl(
     chapter_id: &str,
     ordered_ids: Vec<String>,
 ) -> AppResult<Vec<NovelScenePlan>> {
-    let project_id = project_id.trim().to_string();
-    let chapter_id = chapter_id.trim().to_string();
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_chapter(conn, &project_id, &chapter_id)?;
-        let mut current: Vec<String> = Vec::new();
-        let mut stmt = conn.prepare(
-            "SELECT id FROM novel_scene_plans WHERE project_id = ?1 AND chapter_id = ?2
-             ORDER BY sort_order, created_at, id",
-        )?;
-        let rows = stmt.query_map(params![project_id, chapter_id], |r| r.get(0))?;
-        for row in rows {
-            current.push(row?);
-        }
-        if ordered_ids.len() != current.len() || ordered_ids.iter().any(|id| !current.contains(id))
-        {
-            return Err(AppError::Validation(
-                "场景排序必须覆盖本章全部场景且不能跨章节".into(),
-            ));
-        }
-        for (index, id) in ordered_ids.iter().enumerate() {
-            conn.execute(
-                "UPDATE novel_scene_plans SET sort_order = ?1, updated_at = ?2
-                 WHERE id = ?3 AND project_id = ?4 AND chapter_id = ?5",
-                params![index as i64, now_iso(), id, project_id, chapter_id],
-            )?;
-        }
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, chapter_id, title, summary, sort_order, scene_goal,
-                    conflict, outcome, pov_character_id, location_id, story_time_ref,
-                    target_word_count, emotional_start, emotional_end, status,
-                    created_at, updated_at
-             FROM novel_scene_plans WHERE project_id = ?1 AND chapter_id = ?2
-             ORDER BY sort_order, created_at, id",
-        )?;
-        let rows = stmt.query_map(params![project_id, chapter_id], map_scene)?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
-        }
-        Ok(out)
-    })
+ db.with_transaction(|conn| scene_reorder_in_conn(conn,project_id,chapter_id,ordered_ids,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 pub fn scene_links_set_impl(
     db: &Db,
@@ -1226,78 +1070,9 @@ pub fn scene_links_set_impl(
     scene_id: &str,
     links: Vec<NovelSceneLinkDraft>,
 ) -> AppResult<Vec<NovelSceneLink>> {
-    let project_id = project_id.trim().to_string();
-    let scene_id = scene_id.trim().to_string();
-    if links.len() > MAX_LINKS {
-        return Err(AppError::Validation(format!(
-            "单个场景最多关联 {MAX_LINKS} 个对象"
-        )));
-    }
-    db.with_transaction(|conn| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_scene(conn, &project_id, &scene_id)?;
-        let mut normalized = Vec::new();
-        for draft in links {
-            let entity_type =
-                validate_enum(&draft.entity_type, "关联对象类型", SCENE_LINK_ENTITY_TYPES)?;
-            let entity_id = validate_text(&draft.entity_id, "关联对象", 120, false)?;
-            match entity_type.as_str() {
-                "character" => ensure_character(conn, &project_id, &entity_id)?,
-                "plotline" => ensure_plotline(conn, &project_id, &entity_id)?,
-                "outline_node" => ensure_outline_node(conn, &project_id, &entity_id)?,
-                "timeline_event" => ensure_timeline_event(conn, &project_id, &entity_id)?,
-                _ => unreachable!(),
-            }
-            let role = validate_text(&draft.role, "关联角色", MAX_SHORT_CHARS, true)?;
-            let note = validate_text(&draft.note, "关联备注", MAX_NOTE_CHARS, true)?;
-            normalized.push((entity_type, entity_id, role, note));
-        }
-        conn.execute(
-            "DELETE FROM novel_scene_links WHERE project_id = ?1 AND scene_id = ?2",
-            params![project_id, scene_id],
-        )?;
-        let now = now_iso();
-        for (entity_type, entity_id, role, note) in normalized {
-            conn.execute(
-                "INSERT OR IGNORE INTO novel_scene_links
-                    (id, project_id, scene_id, entity_type, entity_id, role, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    uuid::Uuid::new_v4().to_string(),
-                    project_id,
-                    scene_id,
-                    entity_type,
-                    entity_id,
-                    role,
-                    note,
-                    now
-                ],
-            )?;
-        }
-        let mut stmt = conn.prepare(
-            "SELECT id, project_id, scene_id, entity_type, entity_id, role, note, created_at
-             FROM novel_scene_links WHERE project_id = ?1 AND scene_id = ?2
-             ORDER BY created_at, id",
-        )?;
-        let rows = stmt.query_map(params![project_id, scene_id], |r| {
-            Ok(NovelSceneLink {
-                id: r.get(0)?,
-                project_id: r.get(1)?,
-                scene_id: r.get(2)?,
-                entity_type: r.get(3)?,
-                entity_id: r.get(4)?,
-                role: r.get(5)?,
-                note: r.get(6)?,
-                created_at: r.get(7)?,
-            })
-        })?;
-        let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
-        }
-        Ok(out)
-    })
+ db.with_transaction(|conn| scene_links_set_in_conn(conn,project_id,scene_id,links,None,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
+
 
 /// 章节删除前的场景影响统计：供正文删除确认展示级联范围。
 ///
@@ -1429,51 +1204,29 @@ pub fn novel_event_presentation_delete(
 }
 
 #[tauri::command]
-pub fn novel_scene_planning_snapshot(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-) -> AppResult<NovelScenePlanningSnapshot> {
-    scene_planning_snapshot_impl(&db, &project_id)
+pub fn novel_scene_planning_snapshot(db: State<'_, Arc<Db>>, project_id: String, scene_delete_id: Option<String>) -> AppResult<serde_json::Value> {
+    scene_read_impl(&db, &project_id, scene_delete_id.as_deref())
 }
 
 #[tauri::command]
-pub fn novel_scene_save(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    id: Option<String>,
-    draft: NovelScenePlanDraft,
-) -> AppResult<NovelScenePlan> {
-    scene_save_impl(&db, &project_id, id, draft)
+pub fn novel_scene_save(db: State<'_, Arc<Db>>, project_id: String, id: Option<String>, draft: NovelScenePlanDraft, expected_revision: Option<i64>, links: Option<Vec<NovelSceneLinkDraft>>) -> AppResult<serde_json::Value> {
+    db.with_transaction(|conn| {let saved=scene_save_in_conn(conn,&project_id,id,draft,expected_revision,links,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui))?; scene_detail_in_conn(conn,&project_id,&saved.id)})
 }
 
 #[tauri::command]
-pub fn novel_scene_delete(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    id: String,
-) -> AppResult<NovelTimelineSceneOk> {
-    scene_delete_impl(&db, &project_id, &id)?;
-    Ok(NovelTimelineSceneOk { ok: true })
+pub fn novel_scene_delete(db: State<'_, Arc<Db>>, project_id: String, id: String, expected_revision: Option<i64>, preview_hash: Option<String>) -> AppResult<NovelTimelineSceneOk> {
+    db.with_transaction(|conn| scene_delete_checked_in_conn(conn,&project_id,&id,expected_revision,preview_hash.as_deref(),&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))?;
+    Ok(NovelTimelineSceneOk {ok:true})
 }
 
 #[tauri::command]
-pub fn novel_scene_reorder(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    chapter_id: String,
-    ordered_ids: Vec<String>,
-) -> AppResult<Vec<NovelScenePlan>> {
-    scene_reorder_impl(&db, &project_id, &chapter_id, ordered_ids)
+pub fn novel_scene_reorder(db: State<'_, Arc<Db>>, project_id: String, chapter_id: String, ordered_ids: Vec<String>, expected_revision: Option<i64>) -> AppResult<Vec<NovelScenePlan>> {
+    db.with_transaction(|conn| scene_reorder_in_conn(conn,&project_id,&chapter_id,ordered_ids,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
 #[tauri::command]
-pub fn novel_scene_links_set(
-    db: State<'_, Arc<Db>>,
-    project_id: String,
-    scene_id: String,
-    links: Vec<NovelSceneLinkDraft>,
-) -> AppResult<Vec<NovelSceneLink>> {
-    scene_links_set_impl(&db, &project_id, &scene_id, links)
+pub fn novel_scene_links_set(db: State<'_, Arc<Db>>, project_id: String, scene_id: String, links: Vec<NovelSceneLinkDraft>, expected_revision: Option<i64>) -> AppResult<Vec<NovelSceneLink>> {
+    db.with_transaction(|conn| scene_links_set_in_conn(conn,&project_id,&scene_id,links,expected_revision,&crate::agent_access::Principal::local(crate::agent_access::Source::Ui)))
 }
 
 #[tauri::command]
@@ -2366,3 +2119,13 @@ use timeline_presentation_data::*;
 pub use timeline_writes::*;
 pub use timeline_reads::*;
 pub use timeline_deletion::*;
+
+mod scene_data;
+mod scene_versions;
+mod scene_writes;
+mod scene_parent_change;
+mod scene_reads;
+use scene_data::*;
+pub use scene_versions::*;
+pub use scene_writes::*;
+pub use scene_reads::*;

@@ -37,11 +37,27 @@ pub fn finish_continuity_reference_changes(
     before: ContinuityReferenceBaseline,
     actor: &Principal,
 ) -> AppResult<()> {
+    finish_continuity_context_changes(conn, before, actor, false)
+}
+/// 不改历史范围或作者状态；换章引起的定位变化仍推进Finding和检查集合版本。
+pub fn finish_continuity_scene_parent_change(
+    conn: &Connection,
+    before: ContinuityReferenceBaseline,
+    actor: &Principal,
+) -> AppResult<()> {
+    finish_continuity_context_changes(conn, before, actor, true)
+}
+fn finish_continuity_context_changes(
+    conn: &Connection,
+    before: ContinuityReferenceBaseline,
+    actor: &Principal,
+    context_changed: bool,
+) -> AppResult<()> {
     let now = now_iso();
     let mut changed = false;
     for (id, at, chapter, scene) in before.findings {
         let after:Option<(Option<String>,Option<String>)>=conn.query_row("SELECT scope_chapter_id,scope_scene_id FROM novel_continuity_findings WHERE project_id=?1 AND id=?2",params![before.project,id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-        if after.is_some_and(|after| after != (chapter, scene)) {
+        if after.is_some_and(|after| context_changed || after != (chapter, scene)) {
             conn.execute(
                 "UPDATE novel_continuity_findings SET updated_at=?1 WHERE project_id=?2 AND id=?3",
                 params![now, before.project, id],

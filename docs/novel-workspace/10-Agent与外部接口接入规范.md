@@ -111,10 +111,10 @@
 | `novel_event_presentation_save` | `event-presentation save`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_event_presentation_delete` | `event-presentation delete-impact/delete`；隔离后端、前端联动与真实CLI通过，原生待验 |
 | `novel_scene_planning_snapshot` | `scene snapshot`；授权/IPC 一致性及真实 CLI 进程通过，原生联动待验 |
-| `novel_scene_save` | 待接通 |
-| `novel_scene_delete` | 待接通 |
-| `novel_scene_reorder` | 待接通 |
-| `novel_scene_links_set` | 待接通 |
+| `novel_scene_save` | `scene save`；内容与关联原子保存、移章联动及真实 CLI 进程通过，原生待验 |
+| `novel_scene_delete` | `scene delete-impact/delete`；版本/指纹保护、引用版本联动及真实 CLI 进程通过，原生待验 |
+| `novel_scene_reorder` | `scene reorder`；完整无重复同章集合、共享版本及真实 CLI 进程通过，原生待验 |
+| `novel_scene_links_set` | `scene links-set`；完整替换、幂等/回滚及真实 CLI 进程通过，原生待验 |
 | `novel_scene_chapter_impact` | 复用 `chapter delete-impact` 的 impact.cascade.scenes / presentations；旧入口委托同一聚合核心，原生联动待验 |
 | `novel_character_list` | 已有入口：`character list`（本轮未复验） |
 | `novel_character_get` | 新增 `character get`；分发/项目隔离/注册 Agent 权限及真实外部进程回读通过 |
@@ -412,3 +412,18 @@ Breaking Change: No。旧impl保持兼容，IPC增加可选版本/指纹参数�
 Breaking Change: No。旧impl兼容，IPC增加可选版本/指纹与事件links参数，save结果追加revision，事件另含完整links；只读 `novel_timeline_snapshot` 增加可选 `deleteKind/deleteId`，不传仍为原快照加timelineRevision。无数据库迁移、新依赖或启动/部署变化。取舍见 [ADR-NOVEL-008](ADR-NOVEL-008-故事时间线、叙事呈现与场景规划模型.md)，实现与证据见[开发记录](../development/novel-story-planning-cli.md)。
 
 本批后端定向12项、全小说232项、Agent Access508项、真实CLI进程专项1项、隔离前端十文件75项与独立TypeScript通过；当前工作树Rust检查、三界面文件41项通过。本机CLI另验七类写入、八条Operation、只读拒绝无变更与99项能力发现。全仓TypeScript仍受其他任务NavIcons测试未使用变量阻断；文档链接/命令检查通过，完整治理仍受迁移解析器阻断。原生、通用联合、旧读取补充以及其余10项写入仍待完成。
+
+## 场景四类写入接入（2026-12-03）
+
+新增CLI-only `novel.scene.get/save/delete_impact/delete/reorder/links_set`，覆盖四项既有场景业务；累计 **73/79，剩余6项**：人物/设定删除2项、出场引用增改删及排序4项。运行时小说Operation定义105项，与业务基准分开计数；原生和联合验收仍未完成。
+
+- `novel scene snapshot --project-id ID` 返回scenes、links及sceneRevision；`scene get --scene-id ID` 返回完整目标、关联和同一项目版本revision，不读取正文。
+- `scene save` 输入 `{id?,expectedRevision,draft,links?}`，draft沿用完整场景字段；links省略保留、数组完整替换、空数组清空。字段和关联单次原子保存。独立 `scene links-set` 输入 `{id,expectedRevision,links}`。
+- `scene reorder` 输入 `{chapterId,expectedRevision,orderedIds}`，要求最多300项的完整、无重复同章集合；只返回项目、章节、顺序ID与版本。
+- `scene delete-impact --scene-id ID` 返回目标、影响及previewHash；`scene delete` 输入 `{id,expectedRevision,previewHash,confirm:true}`。引用变化后必须重新预览，只删计划及关联，保留正文与历史文字。
+
+四类写入共享 `novel.scene/<projectId>` 版本并要求requestId；reorder载荷上限1 MiB，其他256 KiB，支持 `--payload-file`。授权、归档、业务、跨模块引用调整、所有版本、Operation及完整响应缓存同事务。注册Agent删除后可跨进程恢复创建时完整响应；本机人类CLI沿用公共冲突语义，旧版本重试退出5，不提供冻结重放；只读模式拒绝写入且无业务变更。
+
+移章遵循[ADR-NOVEL-008](ADR-NOVEL-008-故事时间线、叙事呈现与场景规划模型.md)：呈现和当前弧光/关系阶段位置跟随，审校/连续性保留历史范围；失配由scopeValid/locationState或Finding.scopeValid提示重新绑定/重查，不改历史或作者状态。目标章满300时拒绝移入。UI稳定保存版本与草稿基线，外部更新/删除保留可复制内容，显式放弃后才换基线，删除先取后端预览。
+
+Breaking Change: No。旧impl兼容；IPC追加可选expectedRevision、保存links和删除previewHash，save结果追加revision/links，快照追加sceneRevision；只读快照可选sceneDeleteId返回删除预览。旧后端忽略参数仍只读取，前端拒绝用普通快照确认删除。连续性读取新增派生scopeValid。无迁移、新依赖或启动方式变化；实际验证与未覆盖项见[开发记录](../development/novel-story-planning-cli.md)。

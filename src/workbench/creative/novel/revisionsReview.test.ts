@@ -191,7 +191,7 @@ describe("轮次草稿与范围校验", () => {
       ),
     ).toBe("第一章 / 北门夜战");
     expect(roundScopeText(round({ scopeKind: "volume", scopeValid: false }))).toBe(
-      "范围对象已删除",
+      "历史范围已失效，请重新绑定",
     );
   });
 

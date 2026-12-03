@@ -111,6 +111,7 @@ export interface NovelContinuityFinding {
   scopeSceneId: string | null;
   scopeChapterTitle: string;
   scopeSceneTitle: string;
+  scopeValid?: boolean;
   status: ContinuityStatus;
   fingerprint: string;
   firstSeenAt: string;
@@ -245,6 +246,7 @@ export function filterFindings(
 }
 
 export function locationLabel(finding: NovelContinuityFinding): string {
+  if (finding.scopeValid === false) return "历史范围已失效，请重新检查";
   if (finding.scopeSceneTitle) return `场景 · ${finding.scopeSceneTitle}`;
   if (finding.scopeChapterTitle) return `章节 · ${finding.scopeChapterTitle}`;
   return "全书";

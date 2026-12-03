@@ -126,6 +126,8 @@ pub const USAGE: &str = r#"Task Dock Agent CLI
   taskdock novel thread snapshot --project-id ID
   taskdock novel timeline snapshot --project-id ID
   taskdock novel scene snapshot --project-id ID
+  taskdock novel scene get|delete-impact --project-id ID --scene-id ID
+  taskdock novel scene save|links-set|reorder|delete --project-id ID --payload JSON
   taskdock novel continuity snapshot --project-id ID
   taskdock novel continuity run --project-id ID --payload JSON
   taskdock novel continuity ai-import --project-id ID --payload JSON

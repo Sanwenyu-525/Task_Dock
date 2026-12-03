@@ -75,7 +75,7 @@ pub fn continuity_versioned_snapshot_impl(
     })
 }
 
-fn read_findings_filtered(
+pub(super) fn read_findings_filtered(
     conn: &Connection,
     project_id: &str,
     filter: Option<&str>,
@@ -139,7 +139,10 @@ fn read_findings_filtered(
                 COALESCE(c.title, '') AS scope_chapter_title,
                 COALESCE(s.title, '') AS scope_scene_title,
                 f.status, f.fingerprint, f.first_seen_at, f.last_seen_at,
-                f.status_reason, f.created_at, f.updated_at
+                f.status_reason, f.created_at, f.updated_at,
+                ((f.scope_chapter_id IS NULL OR c.id IS NOT NULL) AND
+                 (f.scope_scene_id IS NULL OR (s.id IS NOT NULL AND
+                  (f.scope_chapter_id IS NULL OR s.chapter_id=f.scope_chapter_id))))
          FROM novel_continuity_findings f
          LEFT JOIN novel_chapters c ON c.id = f.scope_chapter_id AND c.project_id=f.project_id
          LEFT JOIN novel_scene_plans s ON s.id = f.scope_scene_id AND s.project_id=f.project_id
@@ -170,6 +173,7 @@ fn read_findings_filtered(
             scope_scene_id: row.get(14)?,
             scope_chapter_title: row.get(15)?,
             scope_scene_title: row.get(16)?,
+            scope_valid: row.get(24)?,
             status: row.get(17)?,
             fingerprint: row.get(18)?,
             first_seen_at: row.get(19)?,
