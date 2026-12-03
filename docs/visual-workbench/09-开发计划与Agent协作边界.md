@@ -122,6 +122,21 @@
 尚未实施：资源持久化（自定义 global/project）、`resource_refs_json` 迁移、Renderer Token 执行、资源库 UI、MCP list/get。下一步按 05 的资源优先级继续，不先做页面。
 
 
+### 5.5 Renderer Token 与 SVG 样式执行（2026-12-03）
+
+- 新增 `visual_resources/style_tokens.rs`：读取文档 `stylePreset` 的固定版本，把样式预设的受控 token 转成 SVG 背景、节点、连线、字体与圆角；hex 颜色、字体族、数值范围均白名单/夹取。
+- `normalize_graph` 保留并校验 `stylePreset`，显式版本不存在返回 `RESOURCE_VERSION_NOT_FOUND`，不静默换最新。
+- `render_svg` 拆到 `collab/visual_render.rs`，`visual.rs` 保持 `pub use` 兼容旧调用；无样式引用时使用旧默认，未知/非法引用直接失败，不白屏。
+- 本轮只执行文档内嵌的样式引用；`VisualDocument` 独立资源引用字段与版本快照仍属后续迁移。
+
+验证：
+
+- `cargo check --lib` exit 0（`%TEMP%\td-p1-token-check5.log`，拆分后）。
+- `cargo test --lib collab::visual_resources:: -- --nocapture` → 12/12 通过（`%TEMP%\td-p1-token-test-all3.log`，拆分前）。
+- `cargo test --test visual_style_tokens -- --nocapture` → 3/3 通过（`%TEMP%\td-p1-token-it3.log`，拆分前）。
+- 拆分后单测复跑受共享 `target` 目录锁阻塞，未执行；不以拆分前结果冒充。
+
+本轮未涉及：资源引用落库与版本快照、自定义 global/project 资源、模板输出 DSL、样式应用 UI。
 ## 6. Agent 文件所有权
 
 ### Agent A：Rust 数据模型、项目作用域与关联
