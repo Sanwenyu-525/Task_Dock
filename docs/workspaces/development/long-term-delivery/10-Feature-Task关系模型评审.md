@@ -11,6 +11,7 @@
 > 事实依据：`db/migrations.rs`、`db/migrations/part_01.rs`、`db/migrations/part_02.rs`、`db/migrations/part_03.rs`、`project_hub/schema.rs`、`project_hub/service/projects.rs`、`commands/planning/features.rs`、`commands/project_workspace/items.rs`、`commands/tasks/*.rs`、`collab/visual_links.rs`、`collab/schema.rs`、`commands/backup/schema.rs`、`commands/backup/tests/part_04.rs`
 > 替代关系：无；本文评审 [02-领域模型与数据关系.md](02-领域模型与数据关系.md) §5 的 Proposed 表结构，不改变其 `Proposed` 状态
 > 说明：本文只做源码核对与方案评审，未修改业务代码、未新增迁移、未执行测试。
+> 实施状态（2026-12-04）：P1 后端已落地（提交 `c997a26`，迁移 v124）；定向测试首次运行 6/7 通过，归档用例因夹具限制失败后已修正，重跑受构建锁与磁盘空间限制未完成；全量验收未执行。
 
 ---
 
@@ -172,6 +173,8 @@ rule!(
 | D3 | `planning_projects.archived=1` 时是否也禁止新增关系 | 建议禁止写入、允许读取，与项目根归档口径一致 |
 | D4 | 第一期是否同时提供 Feature 级执行/验收聚合 API | 建议不做；先落关系与双向查询，聚合放 P3，避免第一期把 DWS、构建、验收三条链一起改 |
 
+2026-12-04 已确认：D1=A（Planning 持有），D2=拒绝隐式补建项目关联，D3=计划归档同样禁止写入，D4=第一期限关系与双向查询、不做聚合。
+
 ## 12. 测试矩阵
 
 Rust（建议新建 `commands/planning/tests/feature_task_links.rs`）：
@@ -204,3 +207,17 @@ Vitest（建议挂在现有 Feature 详情测试旁）：
 - 不在第一期引入 `blocks`、`depends_on` 或任务依赖图。
 - 不自动由 Task 状态或 Agent 完成推导 Feature 状态。
 - 不在备份恢复中跳过本表，也不以“表为空”为由不登记。
+
+## 14. 实施记录（2026-12-04）
+
+| 项 | 落地内容 |
+|---|---|
+| 迁移 | `commands/planning/schema.rs` 导出 `MIGRATION_124`，注册进 `db/migrations/part_03.rs`；三列外键均 CASCADE |
+| 服务 | `commands/planning/feature_task_links.rs`：项目作用域、项目/计划归档只读、任务须先属于项目、关系类型校验、幂等建立、按 Feature / 按 Task 双向查询 |
+| 命令 | `planning_add_feature_task_link`、`planning_remove_feature_task_link`、`planning_list_feature_task_links`、`planning_list_task_feature_links`，已在 `lib.rs` 注册 |
+| 备份 | `BACKUP_TABLES` 登记 `planning_feature_task_links`（planning 类、order 278、依赖 features + tasks）；`EXTENDED_TABLES` 同步 |
+| 测试 | `commands/planning/tests/feature_task_links.rs` 7 个用例：幂等、跨项目、未关联任务、项目/计划归档、解除、双向级联删除、按任务查询 |
+| 验证 | `cargo check --lib` 通过（11m04s）；定向测试首次 6/7 通过，归档用例因“单计划归档需继任计划”的既有约束失败，已改为直接置 `archived` 标志，重跑因构建锁与 D 盘写满未完成 |
+| 提交 | `c997a26`，同时接管工作树在途的规划模块拆分、v123 收集序号与 lib/backup 格式整理 |
+
+尚未完成：Feature 详情与任务详情的 UI 接线；全量 Rust / Vitest / 备份恢复验收；真实库迁移回放。以上均不得记为通过。
