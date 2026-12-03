@@ -8,45 +8,45 @@ pub mod alloc_stats;
 pub mod audio;
 #[global_allocator]
 static GLOBAL_ALLOCATOR: alloc_stats::TrackingAllocator = alloc_stats::TrackingAllocator;
+pub mod capability;
 pub mod clipboard;
+pub mod collab;
 pub mod command_phrases;
 pub mod commands;
+pub mod component_library;
 pub mod context_menu;
 pub mod db;
 pub mod desktop_ops;
 pub mod devwork;
 pub mod diagnostics;
-mod exit_handshake;
-pub mod dragdrop;
 mod drag_signal;
 mod drag_watch;
+pub mod dragdrop;
 pub mod error;
+mod exit_handshake;
 pub mod file_workspace;
 pub mod focus;
-pub mod fsops;
 mod fs_safety;
+pub mod fsops;
 pub mod global_search;
 pub mod hotkeys;
 pub mod lifecycle;
 mod magnetic;
 pub mod mcp;
-pub mod capability;
-pub mod collab;
-pub mod component_library;
 pub mod mobile_sync;
 pub mod navigation;
 pub mod nlp;
 mod notes;
 pub mod notification_window;
 pub mod project_hub;
+mod project_workspace_window;
 pub mod quick_capture;
 pub mod recurrence;
-mod project_workspace_window;
 pub mod recycle;
 pub mod resource_cleanup;
 pub mod scheduler;
-pub mod security_audit;
 pub mod secure_vault;
+pub mod security_audit;
 pub mod shelf;
 pub mod tab_hint;
 pub mod tab_popups;
@@ -62,7 +62,7 @@ mod winproc;
 pub mod workflows;
 pub mod workspace;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crate::error::AppError;
@@ -441,7 +441,11 @@ fn restore_window(app: &AppHandle, db: &Db) {
                 .try_state::<std::sync::Arc<Db>>()
                 .map(|db| commands::settings::window_close_behavior_is_quit(db.inner()))
                 .unwrap_or(false);
-            let behavior = if quit_on_close { "quit_app" } else { "close_window" };
+            let behavior = if quit_on_close {
+                "quit_app"
+            } else {
+                "close_window"
+            };
             tracing::info!(source = "native", behavior, "MAIN_CLOSE_REQUESTED");
             if quit_on_close {
                 tracing::info!("MAIN_QUIT_REDIRECTED");
@@ -551,10 +555,7 @@ fn instance_identifier_for(base: &str, data_dir: Option<&std::ffi::OsStr>) -> St
 ///
 /// 放在正式版数据目录的**子目录**而不是仓库里：不污染工作树、不需要额外忽略规则，
 /// 同时与正式版（`<RoamingAppData>/<应用标识>`）严格分开，互为父子但互不覆盖。
-fn dev_data_dir_for(
-    base: &str,
-    appdata: Option<&std::ffi::OsStr>,
-) -> Option<std::path::PathBuf> {
+fn dev_data_dir_for(base: &str, appdata: Option<&std::ffi::OsStr>) -> Option<std::path::PathBuf> {
     let appdata = appdata.filter(|value| !value.is_empty())?;
     Some(
         std::path::PathBuf::from(appdata)
@@ -1490,6 +1491,19 @@ pub fn run() {
             commands::notes::notes_templates,
             commands::notes::notes_search,
             commands::notes::notes_convert_capture,
+            commands::notes::notes_categories,
+            commands::notes::notes_category_create,
+            commands::notes::notes_category_update,
+            commands::notes::notes_category_delete,
+            commands::notes::notes_category_reorder,
+            commands::notes::notes_set_category,
+            commands::notes::notes_tags,
+            commands::notes::notes_set_tags,
+            commands::notes::notes_append_captures,
+            commands::notes::notes_capture_sources,
+            commands::notes::notes_shelf_links,
+            commands::notes::notes_link_shelf,
+            commands::notes::notes_unlink_shelf,
             // Agent
             commands::agents::agent_snapshot,
             // Agent 历史分页（P1-02）：实时快照之外的历史会话/轮次按需查询
@@ -1674,6 +1688,7 @@ pub fn run() {
             commands::navigation::nav_save_window_target,
             commands::navigation::nav_update_target,
             commands::navigation::nav_delete_target,
+            commands::navigation::nav_website_favicon,
             commands::navigation::nav_save_agent_session_target,
             commands::navigation::nav_window_memory,
             commands::navigation::nav_forget_window,
@@ -1710,6 +1725,10 @@ pub fn run() {
             commands::planning::planning_update_feature,
             commands::planning::planning_delete_feature,
             commands::planning::planning_reorder_features,
+            commands::planning::planning_add_feature_task_link,
+            commands::planning::planning_remove_feature_task_link,
+            commands::planning::planning_list_feature_task_links,
+            commands::planning::planning_list_task_feature_links,
             commands::planning::planning_add_step,
             commands::planning::planning_update_step,
             commands::planning::planning_delete_step,
@@ -1760,6 +1779,7 @@ pub fn run() {
             capability::commands::capability_kb_set_favorite,
             capability::commands::capability_document_list,
             capability::commands::capability_document_get,
+            capability::commands::capability_document_chunks,
             capability::commands::capability_document_import_file,
             capability::commands::capability_document_import_folder,
             capability::commands::capability_document_import_note,
@@ -1933,6 +1953,11 @@ pub fn run() {
             quick_capture::quick_capture_submit,
             quick_capture::quick_capture_list,
             quick_capture::quick_capture_get,
+            quick_capture::quick_capture_focus_page,
+            quick_capture::quick_capture_batch_mark_handled,
+            quick_capture::quick_capture_batch_convert_to_task,
+            quick_capture::quick_capture_batch_deliver,
+            quick_capture::quick_capture_shelf_deliver,
             quick_capture::quick_capture_mark_handled,
             quick_capture::quick_capture_delete,
             quick_capture::quick_capture_convert_to_task,
@@ -1957,6 +1982,13 @@ pub fn run() {
             commands::shelf::shelf_group_create,
             commands::shelf::shelf_group_rename,
             commands::shelf::shelf_group_delete,
+            commands::shelf::shelf_group_update_appearance,
+            commands::shelf::shelf_group_reorder,
+            commands::shelf::shelf_group_assign_many,
+            // 分区级投递（V2 第二轮）：目标只由 target_id 解析，前端不传绝对路径
+            commands::shelf::shelf_ungrouped_stats,
+            commands::shelf::shelf_group_delivery_preview,
+            commands::shelf::shelf_group_deliver,
             commands::shelf::shelf_add_paths,
             commands::shelf::shelf_add_link,
             commands::shelf::shelf_add_text,
@@ -2030,6 +2062,9 @@ pub fn run() {
             commands::file_workspace::fs_list_dir,
             commands::file_workspace::fs_dir_signature,
             commands::file_workspace::fs_places,
+            commands::file_workspace::fs_known_folders_list,
+            commands::file_workspace::fs_volume_catalog_get,
+            commands::file_workspace::fs_volume_catalog_refresh,
             commands::file_workspace::fs_create_dir,
             commands::file_workspace::fs_create_file,
             commands::file_workspace::fs_rename,
@@ -2489,7 +2524,8 @@ pub fn run() {
             collab::commands::collab_asset_read,
             collab::commands::collab_renderers,
             collab::visual_resources::commands::collab_visual_resources_list,
-            collab::visual_resources::commands::collab_visual_resource_get, collab::visual_resources::commands::collab_visual_apply_style,
+            collab::visual_resources::commands::collab_visual_resource_get,
+            collab::visual_resources::commands::collab_visual_workspace_create_from_template, collab::visual_resources::commands::collab_visual_apply_style,
             collab::commands::collab_prototype_state,
             collab::commands::collab_prototype_dispatch,
             collab::commands::collab_prototype_patch,
@@ -2544,8 +2580,11 @@ pub fn run() {
             // 组件库（v117）：本地项目组件源 + 只读扫描 + 索引查询
             component_library::component_library_source_list,
             component_library::component_library_source_add,
+            component_library::component_library_probe_framework,
             component_library::component_library_source_remove,
             component_library::component_library_scan_prepare,
+            component_library::component_library_scan_cancel,
+            component_library::component_library_scan_finish,
             component_library::component_library_scan_commit,
             component_library::component_library_component_list,
             component_library::component_library_token_list,
@@ -2571,6 +2610,8 @@ pub fn run() {
                 if let Some(drag) = app_handle.try_state::<Arc<dragdrop::DragDropState>>() {
                     drag.clear();
                 }
+                // 组件库扫描任务只存在于内存：退出时显式清空，避免遗留未完成状态。
+                component_library::shutdown_scan_tasks();
                 // scrcpy 子进程已加入 Job Object；这里再显式优雅关闭一次，
                 // 让虚拟屏在正常退出路径上也由 scrcpy 自行销毁（最多等 1.5s/会话）。
                 commands::virtual_display::shutdown_all();
@@ -2758,15 +2799,10 @@ pub fn request_exit(app: &AppHandle) {
         // 诊断日志最后收尾：刷出队列尾部与聚合摘要，再结束写线程。
         // 失败不影响退出（写线程内部已降级）。
         if let Some(diag) = app.try_state::<Arc<diagnostics::Diagnostics>>() {
-            diagnostics::event(
-                diagnostics::DiagLevel::Info,
-                "system",
-                "shutdown",
-                "exit",
-            )
-            .status(diagnostics::DiagStatus::Success)
-            .message("应用正常退出")
-            .emit();
+            diagnostics::event(diagnostics::DiagLevel::Info, "system", "shutdown", "exit")
+                .status(diagnostics::DiagStatus::Success)
+                .message("应用正常退出")
+                .emit();
             diag.shutdown();
         }
         EXIT_READY.store(true, Ordering::SeqCst);
@@ -3226,13 +3262,16 @@ mod tests {
         assert_eq!(event.duration_ms, Some(10_000));
         let message = event.message.as_deref().unwrap_or_default();
         assert!(message.contains("10000ms"), "message 必须带阈值：{message}");
-        assert!(message.contains("mode=full"), "message 必须带模式：{message}");
-        assert!(message.contains("500x700"), "message 必须带窗口尺寸：{message}");
-        let metadata = event.metadata.as_ref().expect("必须有结构化元数据");
-        assert_eq!(
-            metadata.get("mode").and_then(|v| v.as_str()),
-            Some("full")
+        assert!(
+            message.contains("mode=full"),
+            "message 必须带模式：{message}"
         );
+        assert!(
+            message.contains("500x700"),
+            "message 必须带窗口尺寸：{message}"
+        );
+        let metadata = event.metadata.as_ref().expect("必须有结构化元数据");
+        assert_eq!(metadata.get("mode").and_then(|v| v.as_str()), Some("full"));
         assert_eq!(
             metadata.get("reason").and_then(|v| v.as_str()),
             Some("frontend_not_ready")
@@ -3255,10 +3294,7 @@ mod tests {
 
     #[test]
     fn autostart_and_send_to_do_not_steal_the_workbench_screen() {
-        let autostart = vec![
-            "task-dock.exe".to_string(),
-            "--autostart".to_string(),
-        ];
+        let autostart = vec!["task-dock.exe".to_string(), "--autostart".to_string()];
         assert_eq!(
             startup_intent_from_args(&autostart),
             StartupIntent::Autostart

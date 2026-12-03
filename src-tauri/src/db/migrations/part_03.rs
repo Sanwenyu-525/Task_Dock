@@ -1,4 +1,4 @@
-use super::MIGRATION_121;
+use super::{MIGRATION_121, MIGRATION_123};
 
 pub(crate) const MIGRATIONS_PART_03: &[(i64, &'static str)] = &[
     (
@@ -653,4 +653,10 @@ CREATE INDEX idx_component_scan_runs_source
     // 可视化跨工作空间 P0（v122，2026-12-02）：资产补项目根并回填、文档显式业务关联。
     // 纯追加列/表，不删用户数据。
     crate::collab::schema::MIGRATION_122,
+    // 收集与暂存 V2 第二轮（v123，2026-12-03）：收集箱入库序号（不可复用会话
+    // 快照）与单调计数器；纯追加，历史行按 rowid 回填，不删用户数据。
+    (123, MIGRATION_123),
+    // 长期研发需求闭环（v124，2026-12-03）：功能需求 ↔ 全局任务最小关系；
+    // 三列外键均级联，纯追加建表，不删用户数据。
+    (124, crate::commands::planning::schema::MIGRATION_124),
 ];

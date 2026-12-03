@@ -92,6 +92,7 @@ pub const EXTENDED_TABLES: &[&str] = &[
     "planning_milestones",
     "planning_features",
     "planning_feature_steps",
+    "planning_feature_task_links",
     "planning_activity",
     // 文件暂存架（v0.8）：分组 → 条目 → 任务关联（外键依赖序）。
     "shelf_groups",
@@ -590,6 +591,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     rule!(
+        "planning_feature_task_links",
+        "planning",
+        "all",
+        278,
+        &["planning_features", "tasks"],
+        true
+    ),
+    rule!(
         "planning_activity",
         "planning",
         "all",
@@ -675,14 +684,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     // 笔记分类（v121）：用户配置，必须先于 notes 恢复，供 category_id 解析。
-    rule!(
-        "note_categories",
-        "core",
-        "all",
-        338,
-        &[],
-        true
-    ),
+    rule!("note_categories", "core", "all", 338, &[], true),
     // 快速笔记（v0.9）：用户长期内容，快速备份也全量保存；
     // 与任务 / 工作现场为弱关联，恢复顺序晚于 tasks 与 workspace_snapshots。
     rule!(
@@ -696,14 +698,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 笔记标签 / 来源关系 / 暂存弱引用（v121）：恢复晚于 notes；
     // 暂存弱引用在 shelf_items 之后，来源关系不依赖 quick_capture_items（可保留失效来源）。
     rule!("note_tags", "core", "all", 341, &["notes"], true),
-    rule!(
-        "note_capture_sources",
-        "core",
-        "all",
-        342,
-        &["notes"],
-        true
-    ),
+    rule!("note_capture_sources", "core", "all", 342, &["notes"], true),
     rule!(
         "note_shelf_links",
         "core",
@@ -828,11 +823,25 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 只删除本地元数据。恢复顺序：项目 → 实例/事项 → 任务关联。
     rule!("workspace_projects", "core", "all", 435, &[], true),
     // 幂等请求归属（v92）：随项目根一起备份/恢复，保证备份往返后创建重试仍幂等。
-    rule!("project_create_requests", "core", "all", 436, &["workspace_projects"], true),
+    rule!(
+        "project_create_requests",
+        "core",
+        "all",
+        436,
+        &["workspace_projects"],
+        true
+    ),
     // 目录注册表（v111）：用户级目录与项目级绑定分表。
     // file_workspace_folders 无外键，先恢复；project_folders 依赖 workspace_projects。
     rule!("file_workspace_folders", "core", "all", 437, &[], true),
-    rule!("project_folders", "core", "all", 438, &["workspace_projects"], true),
+    rule!(
+        "project_folders",
+        "core",
+        "all",
+        438,
+        &["workspace_projects"],
+        true
+    ),
     rule!(
         "workspace_instances",
         "core",
@@ -876,7 +885,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     // 项目级资源弱关联（v69）：目标仍由原模块/外部目录持有，恢复只依赖项目。
-    rule!("workspace_resource_links", "core", "all", 451, &["workspace_projects"], true),
+    rule!(
+        "workspace_resource_links",
+        "core",
+        "all",
+        451,
+        &["workspace_projects"],
+        true
+    ),
     // 暂存条目 ↔ 项目关联（v51）：恢复必须晚于 workspace_projects 与 shelf_items。
     rule!(
         "shelf_project_links",
@@ -924,7 +940,11 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "core",
         "all",
         618,
-        &["novel_characters", "novel_worldview_entries", "novel_chapters"],
+        &[
+            "novel_characters",
+            "novel_worldview_entries",
+            "novel_chapters"
+        ],
         true
     ),
     // 小说项目级设置（v97）：目前只存「全书目标字数」，属于用户创作目标，quick 也保存。
@@ -1172,11 +1192,7 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "core",
         "all",
         686,
-        &[
-            "workspace_projects",
-            "novel_chapters",
-            "novel_scene_plans"
-        ],
+        &["workspace_projects", "novel_chapters", "novel_scene_plans"],
         true
     ),
     rule!(
@@ -1494,7 +1510,12 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         "core",
         "all",
         660,
-        &["comic_shots", "comic_characters", "comic_scenes", "comic_generation_runs"],
+        &[
+            "comic_shots",
+            "comic_characters",
+            "comic_scenes",
+            "comic_generation_runs"
+        ],
         true
     ),
     // 漫剧第三阶段（v96）：每集形象覆盖、提示词版本、Skill 快照、外部生成记录。
@@ -1575,7 +1596,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 回收站索引（v68）：本机缓存，可从真实回收站重建；登记以满足 schema 覆盖，
     // 导出时按 is_local_transient_table 只写空 section，不进入任何备份。
     rule!("recycle_index", "cache", "none", 9000, &[], true),
-    rule!("recycle_restored_metadata", "cache", "none", 9002, &[], true),
+    rule!(
+        "recycle_restored_metadata",
+        "cache",
+        "none",
+        9002,
+        &[],
+        true
+    ),
     rule!(
         "recycle_volume_state",
         "cache",
@@ -1705,7 +1733,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["agent_workspaces"],
         true
     ),
-    rule!("agent_context_access_logs", "core", "recent", 758, &[], true),
+    rule!(
+        "agent_context_access_logs",
+        "core",
+        "recent",
+        758,
+        &[],
+        true
+    ),
     rule!("agent_request_cache", "core", "recent", 760, &[], true),
     // 导入幂等认领（v82）：随工作空间走 recent 策略（过程状态，无需全量历史）。
     rule!(
@@ -1735,15 +1770,64 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         true
     ),
     // 协作中心（v77）：需求/Bug/方案/可视化/证据/审计。
-    rule!("collab_issues", "core", "all", 770, &["planning_projects"], true),
-    rule!("collab_issue_links", "core", "all", 772, &["collab_issues"], true),
+    rule!(
+        "collab_issues",
+        "core",
+        "all",
+        770,
+        &["planning_projects"],
+        true
+    ),
+    rule!(
+        "collab_issue_links",
+        "core",
+        "all",
+        772,
+        &["collab_issues"],
+        true
+    ),
     rule!("collab_plans", "core", "all", 774, &["collab_issues"], true),
-    rule!("collab_plan_links", "core", "all", 776, &["collab_plans"], true),
-    rule!("collab_visual_docs", "core", "all", 778, &["collab_plans"], true),
-    rule!("collab_visual_versions", "core", "all", 780, &["collab_visual_docs"], true),
-    rule!("collab_visual_assets", "core", "all", 781, &["collab_visual_docs"], true),
+    rule!(
+        "collab_plan_links",
+        "core",
+        "all",
+        776,
+        &["collab_plans"],
+        true
+    ),
+    rule!(
+        "collab_visual_docs",
+        "core",
+        "all",
+        778,
+        &["collab_plans"],
+        true
+    ),
+    rule!(
+        "collab_visual_versions",
+        "core",
+        "all",
+        780,
+        &["collab_visual_docs"],
+        true
+    ),
+    rule!(
+        "collab_visual_assets",
+        "core",
+        "all",
+        781,
+        &["collab_visual_docs"],
+        true
+    ),
     rule!("collab_evidence", "core", "all", 782, &[], true),
-    rule!("collab_ai_jobs", "core", "recent", 784, &["collab_plans", "collab_visual_docs"], true),
+    rule!(
+        "collab_ai_jobs",
+        "core",
+        "recent",
+        784,
+        &["collab_plans", "collab_visual_docs"],
+        true
+    ),
     rule!("collab_audit", "core", "recent", 786, &[], true),
     rule!(
         "collab_visual_links",
@@ -1756,7 +1840,14 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 项目中枢（v78）：能力库全局，其余均以 workspace_projects 为项目根。
     // 恢复顺序：能力库 → 项目子表 → 任务关联；阶段/计划 ID 均为弱引用，不阻塞恢复。
     rule!("project_capabilities", "core", "all", 790, &[], true),
-    rule!("project_goals", "core", "all", 791, &["workspace_projects"], true),
+    rule!(
+        "project_goals",
+        "core",
+        "all",
+        791,
+        &["workspace_projects"],
+        true
+    ),
     rule!(
         "project_capability_requirements",
         "core",
@@ -1781,13 +1872,41 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
         &["workspace_projects", "project_capabilities"],
         true
     ),
-    rule!("project_deliverables", "core", "all", 795, &["workspace_projects"], true),
-    rule!("plan_versions", "core", "all", 796, &["workspace_projects"], true),
-    rule!("project_events", "core", "all", 797, &["workspace_projects"], true),
+    rule!(
+        "project_deliverables",
+        "core",
+        "all",
+        795,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "plan_versions",
+        "core",
+        "all",
+        796,
+        &["workspace_projects"],
+        true
+    ),
+    rule!(
+        "project_events",
+        "core",
+        "all",
+        797,
+        &["workspace_projects"],
+        true
+    ),
     // Agent 操作生命周期（v86）：短期运行状态，跨机恢复无意义（租约/进程绑定本机）。
     // 导出为空 section、恢复时忽略；恢复后不会留下永远无法收敛的 running 行。
     rule!("agent_operations", "cache", "none", 9012, &[], true),
-    rule!("plan_dependencies", "core", "all", 798, &["workspace_projects"], true),
+    rule!(
+        "plan_dependencies",
+        "core",
+        "all",
+        798,
+        &["workspace_projects"],
+        true
+    ),
     rule!(
         "task_plan_links",
         "core",
@@ -1807,8 +1926,22 @@ pub const BACKUP_TABLES: &[BackupTableRule] = &[
     // 全局跨 Tab 联动（v79）：工作篮是临时内容，备份恢复后仍可用；
     // 批次是近期发送历史（quick 截断），实体关联是弱引用、不阻塞恢复。
     rule!("transfer_contents", "core", "all", 802, &[], true),
-    rule!("transfer_items", "core", "all", 803, &["transfer_contents"], true),
-    rule!("transfer_batches", "core", "recent", 804, &["transfer_items"], true),
+    rule!(
+        "transfer_items",
+        "core",
+        "all",
+        803,
+        &["transfer_contents"],
+        true
+    ),
+    rule!(
+        "transfer_batches",
+        "core",
+        "recent",
+        804,
+        &["transfer_items"],
+        true
+    ),
     rule!("entity_links", "core", "all", 805, &[], true),
 ];
 

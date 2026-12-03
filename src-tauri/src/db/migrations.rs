@@ -84,6 +84,44 @@ CREATE INDEX idx_capture_shelf_deliveries_group
   ON capture_shelf_deliveries(group_id, updated_at DESC);
 "#;
 
+/// v123：收集箱会话快照改用不可复用的入库序号。
+///
+/// `rowid` 会在「删除当前最大 rowid 行」后被下一次插入复用，用它当专注会话
+/// 的高水位，会让新捕获落进旧会话。这里引入独立单调序号：
+///
+/// - 历史行按 `rowid` 顺序回填 `ingest_seq`；
+/// - `capture_ingest_counter` 只增不减，删除记录不会导致序号复用；
+/// - AFTER INSERT 触发器在插入语句所在事务内分配下一个序号，
+///   覆盖快速捕获、笔记转换夹具、移动端同步等全部写入路径，
+///   不依赖调用方自觉传值；
+/// - `ingest_seq` 唯一索引保证同一序号不会出现两次。
+///
+/// 纯追加，不删、不改写用户正文与时间戳。
+const MIGRATION_123: &str = r#"
+ALTER TABLE quick_capture_items ADD COLUMN ingest_seq INTEGER;
+UPDATE quick_capture_items SET ingest_seq = rowid;
+CREATE UNIQUE INDEX idx_quick_capture_ingest_seq ON quick_capture_items(ingest_seq);
+
+CREATE TABLE capture_ingest_counter (
+  id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+  next_seq INTEGER NOT NULL CHECK (next_seq >= 1)
+);
+INSERT INTO capture_ingest_counter (id, next_seq)
+SELECT 1, COALESCE(MAX(ingest_seq), 0) + 1 FROM quick_capture_items;
+
+CREATE TRIGGER trg_quick_capture_ingest_seq
+AFTER INSERT ON quick_capture_items
+WHEN NEW.ingest_seq IS NULL
+BEGIN
+  UPDATE quick_capture_items
+     SET ingest_seq = (SELECT next_seq FROM capture_ingest_counter WHERE id = 1)
+   WHERE id = NEW.id;
+  UPDATE capture_ingest_counter
+     SET next_seq = next_seq + 1
+   WHERE id = 1;
+END;
+"#;
+
 /// 迁移列表：按顺序应用，版本号 = PRAGMA user_version。
 mod part_01;
 mod part_02;
