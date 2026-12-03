@@ -1,0 +1,206 @@
+# 10 · Feature-Task 关系模型评审（迁移归属与删除语义）
+
+> 文档生命周期：Proposed
+> 文档类型：Contract / Architecture Review
+> 责任模块：Planning / Project Workspace
+> 维护角色：Architecture Governance Maintainer
+> 最后更新：2026-12-03
+> 最后源码核对：2026-12-03
+> 核对基准：`main@269c269`（工作树含其他并行任务未提交改动，迁移版本上限等事实以工作树核对为准）
+> 适用范围：Desktop / Shared / Agent
+> 事实依据：`db/migrations.rs`、`db/migrations/part_01.rs`、`db/migrations/part_02.rs`、`db/migrations/part_03.rs`、`project_hub/schema.rs`、`project_hub/service/projects.rs`、`commands/planning/features.rs`、`commands/project_workspace/items.rs`、`commands/tasks/*.rs`、`collab/visual_links.rs`、`collab/schema.rs`、`commands/backup/schema.rs`、`commands/backup/tests/part_04.rs`
+> 替代关系：无；本文评审 [02-领域模型与数据关系.md](02-领域模型与数据关系.md) §5 的 Proposed 表结构，不改变其 `Proposed` 状态
+> 说明：本文只做源码核对与方案评审，未修改业务代码、未新增迁移、未执行测试。
+
+---
+
+## 1. 结论摘要
+
+`planning_feature_task_links` 的方向成立：当前确实不存在任何 Feature ↔ Task 正式关系，现有三张任务关联表都不能替代。建议按以下口径进入实施评审：
+
+1. **归属 Planning**：表和读写服务由 Planning 域持有，理由是 Feature 是关系的一端，且 `feature_agent_links` 已由 Planning 迁移与命令维护；Project Hub 只提供项目根与计划容器的查询事实，不接管关系语义。
+2. **迁移编号 v124**：新增迁移常量并注册到 `MIGRATIONS_PART_03`。核对时最大版本为 v123；如果并行任务先占用 v124，实施前必须重新取号，不能抢号或复用。
+3. **三列外键全部 `ON DELETE CASCADE`**：`feature_id`、`task_id`、`workspace_project_id` 都建立真实外键，删除语义由数据库兜底，服务层仍要按 §6 的矩阵写测试。
+4. **不复制任务到项目**：任务必须先通过 `workspace_task_links` 或 `task_plan_links` 属于该项目，才允许建立 Feature 关系；不允许“顺手建项目关联”的隐式副作用（若产品确认要一键完成，见 §11 决策 2）。
+5. **归档必须显式拒绝**：`ensure_project_exists` 只校验存在性，不带归档门禁；新命令必须在事务内读 `workspace_projects.status`，`archived` 时拒绝写入。不能因为复用现有 helper 就默认“已禁止”。
+
+## 2. 已核对事实
+
+| 事实 | 核对结果 | 源码位置 |
+|---|---|---|
+| 最大迁移版本 | v123；`MIGRATIONS` 由 part_01/02/03 顺序拼接 | `db/migrations.rs`、`part_03.rs` |
+| `planning_features` 主键/外键 | `project_id` 指向 `planning_projects.id`，不是项目根 | `part_01.rs` v19 段 |
+| `planning_projects.workspace_project_id` | 普通 TEXT 列，**无外键**；项目根删除时由应用层先删计划容器 | `project_hub/schema.rs`、`project_hub/service/projects.rs` |
+| 全局任务删除 | `DELETE FROM tasks WHERE id`；依赖 FK 级联 | `commands/tasks/mod.rs` |
+| `workspace_task_links` | PK `(project_id, task_id)`，双向 FK 均 CASCADE；写入用 `INSERT OR IGNORE`，只校验项目存在与任务存在 | `part_02.rs`、`commands/project_workspace/items.rs` |
+| `ensure_project_exists` | 只查 `workspace_projects` 是否存在，**不看 status** | `commands/project_workspace/validation.rs` |
+| 归档门禁的既有写法 | `workspace_resources.rs` 对 `status='archived'` 且写入时返回校验错误 | `commands/workspace_resources.rs` |
+| `dws_task_links.task_id` | 弱引用，无外键；删除任务后证据行保留 | `commands/development_workspace.rs` |
+| Feature 级 Agent 关系 | `feature_agent_links` 已存在，FK 指向 `planning_features` 并 CASCADE，无项目作用域列 | `part_02.rs` |
+| 跨项目校验的既有实现 | `collab_visual_links` 对 `planning_feature` 目标按 `planning_projects.workspace_project_id` 校验 | `collab/visual_links.rs` |
+| 备份表登记 | 新增用户数据表必须在 `BACKUP_TABLES` 登记，`backup/tests/part_04.rs` 有强制断言 | `commands/backup/schema.rs` |
+| 备份恢复顺序 | `planning_features` = 270，`planning_feature_steps` = 275，`planning_activity` = 280；`tasks` = 30 | `commands/backup/schema.rs` |
+
+结论：文档包 02 §5.1 的缺口判断成立；02 §5.2 的 DDL 草案方向正确，但缺项目根外键、归档门禁、任务项目归属前置条件和备份登记，本文补齐。
+
+## 3. 迁移归属方案对比
+
+| 方案 | 表定义位置 | 服务/命令位置 | 优点 | 风险 |
+|---|---|---|---|---|
+| A（推荐） | 新增 `commands/planning/schema.rs` 导出 `MIGRATION_124`，注册进 `part_03.rs` | `commands/planning/feature_task_links.rs` | 与 `feature_agent_links` 同域；Feature 语义、删除语义集中；Planning 已拥有 Feature 生命周期 | `commands/planning` 目前没有 schema 子模块，需要新建文件 |
+| B | `project_hub/schema.rs` 导出 `MIGRATION_124` | `project_hub/service/feature_task_links.rs` | 与项目根、`task_plan_links` 同域，项目作用域校验集中 | 把 Feature 关系语义塞进项目中枢，Planning 仍是 Feature 所有者，容易双层维护 |
+| C | 直接写在 `db/migrations/part_03.rs` 的 SQL 块里 | 命令仍放 Planning | 改动最少，不新增文件 | 与当前“schema 常量归模块所有”的惯例不一致；后续迁移难以定位表归属 |
+
+推荐 A。Project Hub 负责项目根、计划容器和项目级能力，Planning 负责 Feature 与 Feature 级关系；跨项目校验只是查询事实，不改变所有权。
+
+## 4. 表结构评审
+
+在 02 §5.2 草案基础上建议如下修订：
+
+```sql
+CREATE TABLE planning_feature_task_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  workspace_project_id TEXT NOT NULL
+    REFERENCES workspace_projects(id) ON DELETE CASCADE,
+  feature_id TEXT NOT NULL
+    REFERENCES planning_features(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL
+    REFERENCES tasks(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL
+    CHECK (relation IN ('implements','tests','supports')),
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE (feature_id, task_id, relation)
+);
+CREATE INDEX idx_pftl_project_feature
+  ON planning_feature_task_links(workspace_project_id, feature_id);
+CREATE INDEX idx_pftl_project_task
+  ON planning_feature_task_links(workspace_project_id, task_id);
+```
+
+修订说明：
+
+1. `workspace_project_id` 补真实外键。它是冗余作用域列，但必须有 FK 兜底删除；写入值只能由服务层从 Feature 所属计划推导，不接受前端直接传值作为信任源。
+2. 三个外键全部 CASCADE。Feature、Task、项目根任一删除都不应留下悬挂关系行。
+3. 不引入 `updated_at` 和软删除状态。关系只有存在/不存在两态；`feature_agent_links` 的 `linked/unlinked` 是 Agent 会话生命周期需要，不适用于 Task 关系。
+4. 不加 `sort_order`。关系列表按 `created_at, id` 稳定排序，避免引入第二个排序权威。
+5. 若未来需要“任务被删除但保留关系痕迹”的审计语义，另立决策并扩展 `planning_activity` 的事件类型，不在这张表上做软删除。
+
+## 5. 写入事务与校验顺序
+
+`add` 必须在单一写事务内完成以下顺序，任一步失败都不得落行：
+
+1. 校验 `workspace_project_id` 非空，读 `workspace_projects.status`；不存在返回 `NotFound`，`archived` 返回 `Validation("归档项目的需求关系为只读")`。
+2. 解析 Feature 归属：`planning_features JOIN planning_projects` 取 `workspace_project_id`；Feature 不存在返回 `NotFound`，作用域不等于入参返回 `Forbidden`。
+3. 校验 Task 存在；不存在返回 `NotFound`。
+4. 校验 Task 已属于该项目：`EXISTS(workspace_task_links WHERE project_id=? AND task_id=?)` 或 `EXISTS(task_plan_links WHERE project_id=? AND task_id=?)`。两者都不满足时返回可读校验错误，提示先建立项目任务关联；默认不自动补建（见 §11 决策 2）。
+5. `INSERT OR IGNORE`；受影响行数为 0 时按 `(feature_id, task_id, relation)` 查回既有行并原样返回，保持幂等。
+6. 提交事务。
+
+`remove` 同样要求项目作用域与归档门禁；按 `(feature_id, task_id, relation)` 或 `id` 删除一条，未命中返回 `NotFound`，不得静默成功。
+
+读取接口（按 Feature、按 Task、计数）必须携带 `workspace_project_id`，并先校验 Feature/Task 作用域，再返回数据；不能只凭全局唯一 ID 暴露跨项目关系。
+
+## 6. 删除语义矩阵
+
+| 触发动作 | 关系行 | Feature | Task | 其他既有数据 | 验证要点 |
+|---|---|---|---|---|---|
+| 删除单条关系 | 删除 1 行 | 保留 | 保留 | 不变 | 未命中返回 `NotFound` |
+| 删除 Feature | FK 级联删除 | 删除 | 保留 | 步骤、进度历史、`feature_agent_links` 同样级联 | 关系不残留；任务仍可在任务系统查询 |
+| 删除 Task | FK 级联删除 | 保留 | 删除 | `task_plan_links`、`workspace_task_links` 级联；`dws_task_links` 弱引用保留 | 关系不残留；DWS 证据行的既有悬挂语义不得当作本表缺陷 |
+| 删除 planning project | 随 Feature 级联删除 | 删除 | 保留 | 阶段、步骤、历史一并删除 | 计划删除路径已由现有 FK 覆盖 |
+| 删除 workspace project | 随 Feature 级联删除 | 删除 | 保留（只解除关联） | `delete_project_tx` 先删计划容器再删项目根 | 不允许出现“项目已删、Feature 仍在”的孤儿 |
+| 归档 workspace project | 不删除 | 保留 | 保留 | 不变 | 读写分离：读允许，写拒绝 |
+
+明确不在本表修复：`dws_task_links` 的 `task_id` 是弱引用，删除任务后历史证据行会保留。这是既有设计（证据不因任务删除丢失），读取方必须显示“任务已不存在”，不能显示成空关系或 0。
+
+## 7. 归档与权限门禁
+
+- 写入（新增、解除关系）要求 `workspace_projects.status='active'`。
+- 读取允许归档项目，但 UI 必须进入只读态：隐藏新增/解除入口，同时后端仍拒绝绕过请求。
+- `planning_projects.archived` 是计划自身标记，与项目根归档独立。建议计划 `archived=1` 时同样拒绝新增关系（见 §11 决策 3），读取不变。
+- 不要复用 `ensure_project_exists` 作为唯一门禁；它不看 status。可在 Planning 内新增 `ensure_project_active(conn, project_id)`，把“存在 + active”一次查完，避免两次查询之间状态变化。
+
+## 8. 幂等与错误语义
+
+| 场景 | 返回 |
+|---|---|
+| 首次建立关系 | 关系 DTO（新 id） |
+| 重复同一 `(feature, task, relation)` | 既有关系 DTO，不新增行 |
+| 同 Feature/Task 但不同 relation | 允许，关系类型不同语义不同 |
+| 跨项目 Feature 或 Task | `Forbidden`，不回显目标是否存在 |
+| Feature/Task 不存在 | `NotFound` |
+| Task 未关联项目 | `Validation`，文案说明需要先关联项目 |
+| 归档项目写入 | `Validation`（或按现有归档文案统一） |
+
+前端不得把 `Forbidden` 显示成空列表，也不得在失败后保留“已关联”的乐观状态。
+
+## 9. 备份与恢复登记
+
+新增表必须登记到 `BACKUP_TABLES`，否则 `backup/tests/part_04.rs` 的“新增用户数据表必须声明备份策略”断言会失败。建议规则：
+
+```rust
+rule!(
+    "planning_feature_task_links",
+    "planning",
+    "all",
+    278,
+    &["planning_features", "tasks"],
+    true
+),
+```
+
+- `class="planning"`：与 `planning_features`、`planning_feature_steps`、`planning_activity` 同族，快速备份全量。
+- `restore_order=278`：在 `planning_feature_steps`(275) 之后、`planning_activity`(280) 之前；依赖 `planning_features` 与 `tasks` 均已恢复。
+- `extended=true`：与同族规划表一致。
+- 恢复验证必须包含：旧备份（无此表）可恢复；新备份恢复后关系行完整；关系行指向的 Feature/Task 均存在。
+
+## 10. 迁移与回滚
+
+1. 迁移为纯追加建表，无回填、无数据改写；空库与历史库行为一致。
+2. 迁移失败由现有 `apply` 的 `BEGIN IMMEDIATE` + `ROLLBACK` 回滚，`user_version` 不前进。
+3. 不提供降级脚本；回退方式是恢复迁移前备份。迁移前必须单独备份并用副本验证恢复。
+4. 并行任务可能占用 v124；实施前重新检查最大版本号，取下一个空闲号，不复用、不抢号。
+5. 备份/恢复、schema 文档、测试必须在同一批交付中更新，不能只上迁移。
+
+## 11. 待决策项
+
+| 编号 | 决策点 | 建议 |
+|---|---|---|
+| D1 | 迁移与服务的域归属选 A 还是 B | A：Planning 持有表与服务 |
+| D2 | Task 尚未关联项目时，是否在同一事务内自动建立 `workspace_task_links` | 默认拒绝，UI 提供“先关联到项目”动作；若产品要求一键完成，必须把两个写入放进同一事务并在返回中说明已建立项目关联 |
+| D3 | `planning_projects.archived=1` 时是否也禁止新增关系 | 建议禁止写入、允许读取，与项目根归档口径一致 |
+| D4 | 第一期是否同时提供 Feature 级执行/验收聚合 API | 建议不做；先落关系与双向查询，聚合放 P3，避免第一期把 DWS、构建、验收三条链一起改 |
+
+## 12. 测试矩阵
+
+Rust（建议新建 `commands/planning/tests/feature_task_links.rs`）：
+
+1. 同项目合法新增，返回 1 行。
+2. 重复新增，仍 1 行且返回既有关系。
+3. 跨项目 Feature、跨项目 Task 分别拒绝，均不落行。
+4. Feature/Task 不存在返回 `NotFound`。
+5. Task 未关联项目时拒绝，不落行。
+6. 归档项目新增/解除被拒绝；读取仍返回既有关系。
+7. 删除关系后 Task、Feature 均保留。
+8. 删除 Feature 后关系消失、Task 保留。
+9. 删除 Task 后关系消失、Feature 保留。
+10. 删除计划/项目根后关系消失，无孤儿。
+11. 按 Feature、按 Task 查询结果一致且限定项目。
+12. 备份导出/恢复后关系行与依赖完整。
+
+Vitest（建议挂在现有 Feature 详情测试旁）：
+
+1. 关系按 `implements/tests/supports` 分组展示。
+2. 无关系、读取失败、保存失败、归档只读四种状态可区分。
+3. 项目切换后不残留上一项目关系。
+4. 新增/解除有真实 IPC 调用，不是本地乐观写入。
+
+## 13. 不做什么
+
+- 不新建第二套 Task 表或 Feature 表。
+- 不把 `planning_feature_steps` 扩展成 Task。
+- 不用 `task_plan_links`、`workspace_task_links`、`dws_task_links` 冒充本关系。
+- 不在第一期引入 `blocks`、`depends_on` 或任务依赖图。
+- 不自动由 Task 状态或 Agent 完成推导 Feature 状态。
+- 不在备份恢复中跳过本表，也不以“表为空”为由不登记。
