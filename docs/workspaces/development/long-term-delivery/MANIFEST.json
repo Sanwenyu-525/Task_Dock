@@ -1,0 +1,20 @@
+{
+  "package": "Task Dock 长期研发需求管理与交付闭环",
+  "generated_on": "2026-12-03",
+  "source_baseline": "main@0e83188",
+  "document_lifecycle": "Proposed",
+  "business_code_modified": false,
+  "tests_executed": false,
+  "files": [
+    "README.md",
+    "01-产品定位与生命周期.md",
+    "02-领域模型与数据关系.md",
+    "03-需求分层与追溯契约.md",
+    "04-交互与UIUX规范.md",
+    "05-质量门禁与验收矩阵.md",
+    "06-分阶段实施计划.md",
+    "07-Agent执行提示词.md",
+    "08-Windows需求清单接入示例.md",
+    "09-源码核对与文档治理清单.md"
+  ]
+}
