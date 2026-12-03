@@ -6,46 +6,15 @@
 //! - 地点与其他设定来自 `novel_worldview_entries`，不为章节重复创建地点档案。
 //! - 解绑只删除引用行；人物/地点/章节本身保留（后端事务保证）。
 //!
-//! ## 异步纪律（第三轮重写：页面作用域）
-//!
-//! 面板的每次渲染都先解析出一个**作用域** `{ projectId, chapterId, version }`：
-//! `version` 只在 projectId 或 chapterId 真正变化时 +1。所有状态都按作用域键存放，
-//! 因此即便某个回调没被拦截，也不可能把旧章节的数据写进新章节：
-//!
-//! 1. 可见数据必须满足 `data.key === currentScope.key`——切章节后、effect 执行前的那一帧
-//!    也不会闪出旧章节的人名（旧数据的 key 不匹配，直接视为「加载中」）；
-//! 2. 每条请求链各有独立序号（`refsSeqRef` / `catalogSeqRef`），响应必须同时通过
-//!    「序号未过期」和 `isCurrentScope(target)` 两道校验；
-//! 3. `chapterId` 为空时**也**递增序号：让仍在飞的旧章节请求立即失效；
-//! 4. 写操作（添加/修改/解绑/重排）在开始时记录作用域，写入用开始时的章节 ID，
-//!    完成后只有在作用域未变时才刷新界面与清理表单；旧作用域的 finally 不会释放
-//!    新章节的写锁；
-//! 5. 计数只按「当前作用域已成功加载的引用」计算，切换章节立即归零；
-//! 6. 加载失败显示错误 + 重试，刷新失败保留最后一次有效数据，绝不把失败渲染成空列表；
-//! 7. 重排一次提交整个分组顺序（`novel_entity_ref_reorder` 单事务），不再用两次
-//!    `update` 模拟交换；
-//! 8. 写锁放在模块级协调器 `chapterRefOps`（`projectId + chapterId` 分桶），
-//!    不随组件卸载消失：切模块/切章节再回来时，仍在途的写操作依然可见且不可重复提交；
-//! 9. 候选改**服务端搜索**（`novelCharacterList` / `novelWorldviewList` 的 query），
-//!    不再把整本书的人物与世界观（原上限 200 条）加载到正文组件。
+//! 引用快照、备注版本和跨卸载写锁见 useChapterRefEditor；候选搜索仍按页面作用域隔离。
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from "lucide-react";
 
 import { LoadError, errorText } from "./shared";
-import {
-  acquireChapterRefOp,
-  listChapterRefOps,
-  releaseChapterRefOp,
-  subscribeChapterRefOps,
-} from "./chapterRefOps";
+import { useChapterRefEditor, type ChapterRefAddInput } from "./useChapterRefEditor";
 import {
   novelCharacterList,
-  novelEntityRefAdd,
-  novelEntityRefDelete,
-  novelEntityRefList,
-  novelEntityRefReorder,
-  novelEntityRefUpdate,
   novelWorldviewList,
 } from "./ipc";
 import {
@@ -80,12 +49,9 @@ const OTHER_KIND_OPTIONS: SelectOption<WorldviewKind>[] = OTHER_KINDS.map((value
 }));
 
 /** 稳定的空数组：避免每次渲染都生成新引用，把计数 effect 打成死循环。 */
-const EMPTY_REFS: NovelEntityRef[] = [];
 const EMPTY_CHARACTERS: NovelCharacter[] = [];
 const EMPTY_WORLDVIEW: NovelWorldviewEntry[] = [];
-const EMPTY_DRAFTS: Record<string, string> = {};
 
-type LoadStatus = "idle" | "loading" | "ready" | "error";
 
 /**
  * 页面作用域：`key = projectId + chapterId` 的唯一标识 + 单调递增版本号。
@@ -102,18 +68,6 @@ interface PanelScope {
 
 function scopeKeyOf(projectId: string, chapterId: string | null): string {
   return `${projectId}\u0001${chapterId ?? ""}`;
-}
-
-interface ScopedRefs {
-  key: string;
-  refs: NovelEntityRef[];
-  status: LoadStatus;
-  error: string | null;
-}
-
-interface ScopedNotes {
-  key: string;
-  drafts: Record<string, string>;
 }
 
 /**
@@ -179,16 +133,6 @@ function defaultForm(key: string): ScopedForm {
   };
 }
 
-/** 与服务端 `ORDER BY r.entity_type, r.sort_order, r.created_at, r.id` 对齐。 */
-function sortRefs(rows: NovelEntityRef[]): NovelEntityRef[] {
-  return [...rows].sort((a, b) => {
-    if (a.entityType !== b.entityType) return a.entityType < b.entityType ? -1 : 1;
-    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-}
-
 function truncate(text: string, max = 40): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
@@ -233,12 +177,6 @@ export function ChapterContextPanel({
   }
   const scope = scopeRef.current;
 
-  const [refsState, setRefsState] = useState<ScopedRefs>({
-    key: "",
-    refs: EMPTY_REFS,
-    status: "idle",
-    error: null,
-  });
   const [charSearchState, setCharSearchState] = useState<CandidateSearch<NovelCharacter>>(
     emptySearch("", EMPTY_CHARACTERS),
   );
@@ -248,26 +186,14 @@ export function ChapterContextPanel({
   const [otherSearchState, setOtherSearchState] = useState<CandidateSearch<NovelWorldviewEntry>>(
     emptySearch("", EMPTY_WORLDVIEW),
   );
-  const [notesState, setNotesState] = useState<ScopedNotes>({ key: "", drafts: {} });
   const [formState, setFormState] = useState<ScopedForm>(() => defaultForm(scope.key));
 
   const mountedRef = useRef(true);
-  const refsSeqRef = useRef(0);
   const charSeqRef = useRef(0);
   const locationSeqRef = useRef(0);
   const otherSeqRef = useRef(0);
   const onCountsRef = useRef(onCountsChange);
   onCountsRef.current = onCountsChange;
-
-  /**
-   * 写锁来自模块级协调器：不再存在组件里，因此卸载后重新挂载仍能读到同一章节的在途写操作。
-   * 快照按 key 缓存，配置正确的项目/章节变化后立刻返回新桶。
-   */
-  const activeOps = useSyncExternalStore(
-    subscribeChapterRefOps,
-    () => listChapterRefOps(scope.projectId, scope.chapterId),
-    () => listChapterRefOps(scope.projectId, scope.chapterId),
-  );
 
   /** 当前页面是否仍是 `target`：异步响应必须过这一关。 */
   const isCurrentScope = useCallback((target: PanelScope) => {
@@ -281,7 +207,6 @@ export function ChapterContextPanel({
       mountedRef.current = false;
       // 卸载即作废全部请求链：在途结果不得再触发任何状态更新。
       // 注意：这里**不释放**写锁——已提交的写请求仍在后端执行，锁必须等到 Promise 真正结束。
-      refsSeqRef.current += 1;
       charSeqRef.current += 1;
       locationSeqRef.current += 1;
       otherSeqRef.current += 1;
@@ -289,81 +214,9 @@ export function ChapterContextPanel({
   }, []);
 
 
-  const loadRefs = useCallback(
-    async (target: PanelScope, mode: "reset" | "refresh") => {
-      // 每次调用都先生成新序号：目标章节为空时也要让更早的请求失效。
-      const token = ++refsSeqRef.current;
-      const hasChapter = Boolean(target.chapterId);
-      const pending = (prev: ScopedRefs): ScopedRefs =>
-        prev.key === target.key
-          ? {
-              ...prev,
-              // 已有有效数据时保持 ready（刷新期间不清空、不闪空列表）。
-              status: prev.status === "ready" ? "ready" : hasChapter ? "loading" : "ready",
-              error: null,
-            }
-          : {
-              key: target.key,
-              refs: EMPTY_REFS,
-              status: hasChapter ? "loading" : "ready",
-              error: null,
-            };
-
-      if (mode === "reset") {
-        // 切章节必须立刻清空：旧章节的引用绝不能出现在新章节里。
-        setRefsState({
-          key: target.key,
-          refs: EMPTY_REFS,
-          status: hasChapter ? "loading" : "ready",
-          error: null,
-        });
-        setNotesState((prev) => (prev.key === target.key ? prev : { key: target.key, drafts: {} }));
-      } else {
-        setRefsState(pending);
-      }
-      if (!hasChapter) return;
-
-      try {
-        const result = await novelEntityRefList(target.projectId, null, null, target.chapterId);
-        if (!mountedRef.current || token !== refsSeqRef.current || !isCurrentScope(target)) {
-          return;
-        }
-        setRefsState({
-          key: target.key,
-          refs: result.refs ?? [],
-          status: "ready",
-          error: null,
-        });
-      } catch (error) {
-        if (!mountedRef.current || token !== refsSeqRef.current || !isCurrentScope(target)) {
-          return;
-        }
-        const message = errorText(error);
-        setRefsState((prev) =>
-          // 刷新失败保留最后一次有效数据（用户可见内容不能因为一次读失败而消失）。
-          prev.key === target.key && prev.status === "ready"
-            ? { ...prev, error: message }
-            : { key: target.key, refs: EMPTY_REFS, status: "error", error: message },
-        );
-      }
-    },
-    [isCurrentScope],
-  );
-
-  // ── 可见状态全部按作用域门禁 ───────────────────────────────────────
-  const refsReady = refsState.key === scope.key && refsState.status === "ready";
-  const refs = refsReady ? refsState.refs : EMPTY_REFS;
-  const refsError = refsState.key === scope.key ? refsState.error : null;
-  const refsFailed = refsState.key === scope.key && refsState.status === "error";
-  const refsLoading = scope.chapterId
-    ? refsState.key !== scope.key || refsState.status === "loading"
-    : false;
-
+  const refEditor = useChapterRefEditor({ projectId, chapterId, chapterLabel, archived, onNotice });
+  const { refs, refsFailed, refsLoading, refsError, writable, busy, noteValue, updateRef, commitNote, removeRef, moveRef } = refEditor;
   const form = formState.key === scope.key ? formState : defaultForm(scope.key);
-  const noteDrafts = notesState.key === scope.key ? notesState.drafts : EMPTY_DRAFTS;
-  /** 当前章节仍在途的写操作 ID（来自模块级协调器，跨卸载保留）。 */
-  const busy = activeOps.length > 0;
-  const writable = !archived && Boolean(scope.chapterId) && !refsFailed;
 
   /**
    * 服务端候选搜索：三组各自独立序号，响应必须同时通过「序号未过期」与「作用域未变」。
@@ -463,10 +316,6 @@ export function ChapterContextPanel({
     [isCurrentScope],
   );
 
-  useEffect(() => {
-    void loadRefs(scopeRef.current, "reset");
-  }, [loadRefs, nextKey]);
-
   // 三组候选的搜索调度：防抖 + 面板未展开/只读/空关键词时不发请求。
   useEffect(() => {
     const keyword = form.charSearch.trim();
@@ -508,31 +357,6 @@ export function ChapterContextPanel({
     return () => clearTimeout(timer);
   }, [form.otherAddOpen, form.otherSearch, form.otherKind, scope, searchWorldview, writable]);
 
-  /**
-   * 旧作用域的写操作可能由**已经卸载**的组件发起（例如切到概览再切回正文）。
-   * 它完成时只会释放模块级锁，不会有人替它刷新界面；因此当前挂载的面板观察到
-   * 「同一章节从忙变为空闲」时主动重读一次，避免界面停留在旧备注上。
-   */
-  const busyWatchRef = useRef({ key: scope.key, busy: activeOps.length > 0 });
-  /**
-   * 本组件自己发起的写操作结束后不额外重读：成功路径已经就地更新了行数据，
-   * 失败路径后端事务已回滚，重读只会制造无意义的 IPC 与“闪一下”。
-   * 只有“锁的释放来自别处”（例如已被卸载的旧组件）才需要补一次刷新。
-   */
-  const selfReleaseRef = useRef<string | null>(null);
-  useEffect(() => {
-    const previous = busyWatchRef.current;
-    const nextBusy = activeOps.length > 0;
-    busyWatchRef.current = { key: scope.key, busy: nextBusy };
-    if (previous.key === scope.key && previous.busy && !nextBusy) {
-      if (selfReleaseRef.current) {
-        selfReleaseRef.current = null;
-      } else {
-        void loadRefs(scopeRef.current, "refresh");
-      }
-    }
-  }, [activeOps, loadRefs, scope.key]);
-
   /** 表单补丁只作用于指定作用域：旧作用域的收尾不会清空新章节的草稿。 */
   const patchForm = useCallback((targetKey: string, patch: Partial<ScopedForm>) => {
     setFormState((prev) => {
@@ -542,17 +366,6 @@ export function ChapterContextPanel({
       return { ...base, ...patch, key: targetKey };
     });
   }, []);
-
-  const patchNotes = useCallback(
-    (targetKey: string, update: (drafts: Record<string, string>) => Record<string, string>) => {
-      setNotesState((prev) =>
-        prev.key === targetKey
-          ? { ...prev, drafts: update(prev.drafts) }
-          : { key: targetKey, drafts: update({}) },
-      );
-    },
-    [],
-  );
 
   // 计数：只用「当前作用域已成功加载」的引用计算，切章立即归零。
   const counts = useMemo<ChapterRefCounts>(() => {
@@ -638,180 +451,8 @@ export function ChapterContextPanel({
     [refs],
   );
 
-  const notesById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const ref of refs) map.set(ref.id, ref.note);
-    return map;
-  }, [refs]);
-
-  function noteValue(ref: NovelEntityRef): string {
-    return noteDrafts[ref.id] ?? notesById.get(ref.id) ?? "";
-  }
-
-  /**
-   * 卸载后的旧请求仍会走收尾逻辑，但不能再向界面抛 Toast（组件已经不存在）。
-   * 写操作本身不会被取消，数据库仍会正常完成。
-   */
-  function notify(kind: CreativeNoticeKind, text: string) {
-    if (!mountedRef.current) return;
-    onNotice(kind, text);
-  }
-
-  // ── 写操作：作用域在开始时确定，写完再判断界面是否还属于它 ───────────
-  // 锁由 chapterRefOps 统一管理：同一章节只允许一个写操作在途，
-  // 不同章节互不影响；锁在 Promise 真正结束后才释放（组件卸载不释放）。
-  async function addRef(input: {
-    entityType: "character" | "worldview";
-    entityId: string;
-    name: string;
-    appearanceType: AppearanceType | null;
-    note: string;
-    busyKey: string;
-    formField: "charNote" | "locationNote" | "otherNote";
-  }) {
-    const opScope = scopeRef.current;
-    const opLabel = chapterLabel;
-    if (!opScope.chapterId || !writable || busy) return;
-    if (!acquireChapterRefOp(opScope.projectId, opScope.chapterId, input.busyKey)) return;
-    const noun = input.entityType === "character" ? "人物" : "地点/设定";
-    try {
-      await novelEntityRefAdd({
-        projectId: opScope.projectId,
-        entityType: input.entityType,
-        entityId: input.entityId,
-        // 写入用操作开始时的章节 ID：用户切走后也只会作用于原章节。
-        chapterId: opScope.chapterId,
-        note: input.note.trim() || null,
-        appearanceType: input.appearanceType,
-      });
-      if (!isCurrentScope(opScope)) {
-        // 旧作用域：写操作正常完成，但界面已经属于别的章节，不刷新、不清草稿。
-        notify("ok", `已在「${opLabel}」添加${noun}「${input.name}」（当前已切换到其他章节）`);
-        return;
-      }
-      notify("ok", `已在「${opLabel}」添加${noun}「${input.name}」`);
-      patchForm(opScope.key, { [input.formField]: "" } as Partial<ScopedForm>);
-      await loadRefs(opScope, "refresh");
-    } catch (error) {
-      const message = errorText(error);
-      notify(
-        "error",
-        message.includes("已存在")
-          ? `「${input.name}」已经在本章资料里，无需重复添加`
-          : `添加失败：${message}`,
-      );
-    } finally {
-      releaseChapterRefOp(opScope.projectId, opScope.chapterId, input.busyKey);
-      selfReleaseRef.current = input.busyKey;
-    }
-  }
-
-  async function updateRef(
-    ref: NovelEntityRef,
-    patch: { note?: string; appearanceType?: AppearanceType; sortOrder?: number },
-    busyKey: string,
-  ) {
-    const opScope = scopeRef.current;
-    if (!opScope.chapterId || !writable || busy) return;
-    if (!acquireChapterRefOp(opScope.projectId, opScope.chapterId, busyKey)) return;
-    try {
-      const result = await novelEntityRefUpdate({
-        id: ref.id,
-        projectId: opScope.projectId,
-        note: patch.note ?? null,
-        appearanceType: patch.appearanceType ?? null,
-        sortOrder: patch.sortOrder ?? null,
-      });
-      if (!mountedRef.current || !isCurrentScope(opScope)) return;
-      const saved = result.reference;
-      setRefsState((prev) =>
-        prev.key === opScope.key && prev.status === "ready"
-          ? { ...prev, refs: prev.refs.map((row) => (row.id === saved.id ? saved : row)) }
-          : prev,
-      );
-      patchNotes(opScope.key, (drafts) => {
-        const next = { ...drafts };
-        delete next[saved.id];
-        return next;
-      });
-    } catch (error) {
-      notify("error", `更新失败：${errorText(error)}`);
-    } finally {
-      releaseChapterRefOp(opScope.projectId, opScope.chapterId, busyKey);
-      selfReleaseRef.current = busyKey;
-    }
-  }
-
-  async function commitNote(ref: NovelEntityRef) {
-    const draft = noteDrafts[ref.id];
-    if (draft === undefined || draft === ref.note) return;
-    // 本章仍有写操作在途时直接拒绝：不排队、不合并，避免两个请求逆序完成时旧值覆盖新值。
-    await updateRef(ref, { note: draft }, `note-${ref.id}`);
-  }
-
-  async function removeRef(ref: NovelEntityRef) {
-    const opScope = scopeRef.current;
-    const opLabel = chapterLabel;
-    if (!opScope.chapterId || !writable || busy) return;
-    const opId = `delete-${ref.id}`;
-    if (!acquireChapterRefOp(opScope.projectId, opScope.chapterId, opId)) return;
-    try {
-      // 解绑按引用 ID 删除，不依赖当前章节：第一章的关联仍会被正确删除。
-      await novelEntityRefDelete(ref.id);
-      if (!isCurrentScope(opScope)) {
-        notify(
-          "ok",
-          `已在「${opLabel}」解除「${ref.entityName}」的关联（当前已切换到其他章节）`,
-        );
-        return;
-      }
-      notify("ok", `已在「${opLabel}」解除「${ref.entityName}」的关联；档案与章节均保留`);
-      await loadRefs(opScope, "refresh");
-    } catch (error) {
-      notify("error", `解除失败：${errorText(error)}`);
-    } finally {
-      releaseChapterRefOp(opScope.projectId, opScope.chapterId, opId);
-      selfReleaseRef.current = opId;
-    }
-  }
-
-  async function moveRef(group: NovelEntityRef[], ref: NovelEntityRef, delta: number) {
-    const opScope = scopeRef.current;
-    if (!opScope.chapterId || !writable || busy) return;
-    const index = group.findIndex((row) => row.id === ref.id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= group.length) return;
-    const ordered = group.map((row) => row.id);
-    const [moved] = ordered.splice(index, 1);
-    ordered.splice(target, 0, moved);
-    const entityType = ref.entityType;
-    const entityKind =
-      ref.entityType === "worldview" ? (ref.entityKind as WorldviewKind) : null;
-    const opId = `move-${ref.id}`;
-    if (!acquireChapterRefOp(opScope.projectId, opScope.chapterId, opId)) return;
-    try {
-      // 一次提交整组顺序：后端单事务写入连续 sort_order，失败整体回滚。
-      const result = await novelEntityRefReorder({
-        projectId: opScope.projectId,
-        chapterId: opScope.chapterId,
-        entityType,
-        entityKind,
-        orderedRefIds: ordered,
-      });
-      if (!mountedRef.current || !isCurrentScope(opScope)) return;
-      const incoming = new Map(result.refs.map((row) => [row.id, row]));
-      setRefsState((prev) =>
-        prev.key === opScope.key && prev.status === "ready"
-          ? { ...prev, refs: sortRefs(prev.refs.map((row) => incoming.get(row.id) ?? row)) }
-          : prev,
-      );
-    } catch (error) {
-      // 事务回滚 ⇒ 服务端顺序等于提交前顺序，本地顺序本来就是它对，无需重读。
-      notify("error", `调整顺序失败（顺序未改变）：${errorText(error)}`);
-    } finally {
-      releaseChapterRefOp(opScope.projectId, opScope.chapterId, opId);
-      selfReleaseRef.current = opId;
-    }
+  async function addRef(input: ChapterRefAddInput & { formField: "charNote" | "locationNote" | "otherNote" }) {
+    if (await refEditor.addRef(input)) patchForm(scope.key, { [input.formField]: "" } as Partial<ScopedForm>);
   }
 
   // ── 渲染 ──────────────────────────────────────────────────────────
@@ -908,6 +549,8 @@ export function ChapterContextPanel({
         </button>
         {expanded && (
           <div className="chapter-context-note-body">
+            {refEditor.noteConflict(ref) && <p className="novel-inline-error" role="alert">备注基于旧版本，草稿仍保留；请重新读取核对，放弃修改后采用最新备注。</p>}
+            {refEditor.hasNoteDraft(ref.id) && <button type="button" className="novel-btn-ghost" disabled={rowBusy} onMouseDown={(event) => event.preventDefault()} onClick={() => refEditor.discardNote(ref.id)}>放弃「{ref.entityName}」的备注修改</button>}
             {isCharacter && (
               <Select
                 value={(ref.appearanceType || "on_stage") as AppearanceType}
@@ -932,13 +575,11 @@ export function ChapterContextPanel({
               }
               aria-label={`「${ref.entityName}」本章备注`}
               onChange={(event) =>
-                patchNotes(scopeRef.current.key, (drafts) => ({
-                  ...drafts,
-                  [ref.id]: event.target.value,
-                }))
+                refEditor.setNote(ref, event.target.value)
               }
               onBlur={() => void commitNote(ref)}
               onKeyDown={(event) => {
+                if (event.key === "Escape") { event.preventDefault(); refEditor.discardNote(ref.id); }
                 if (event.key === "Enter") {
                   event.preventDefault();
                   void commitNote(ref);
@@ -1088,9 +729,17 @@ export function ChapterContextPanel({
               ? `本章资料读取失败：${refsError}`
               : `刷新失败，仍显示上次读取结果：${refsError}`
           }
-          onRetry={() => void loadRefs(scopeRef.current, "reset")}
+          onRetry={() => void refEditor.load()}
         />
       )}
+
+      {refEditor.writeError && <p className="novel-inline-error" role="alert">{refEditor.writeError}</p>}
+      <button type="button" className="novel-btn-ghost" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => void refEditor.load()}>重新读取本章资料</button>
+      {refEditor.orphanNotes.map(([id, note]) => <div key={id} role="status">
+        <p>「{note.name}」的引用已被移除，未保存备注仍保留，可复制后放弃。</p>
+        <textarea readOnly aria-label={`已移除引用「${note.name}」的备注草稿`} value={note.value} />
+        <button type="button" className="novel-btn-ghost" disabled={busy} onClick={() => refEditor.discardNote(id)}>放弃已移除引用的备注</button>
+      </div>)}
 
       {/* A. 人物 */}
       <section className="chapter-context-group" aria-label="本章人物">

@@ -13,27 +13,26 @@ import {
   Shield,
   Sparkles,
 } from "lucide-react";
-import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
   novelCharacterList,
-  novelWorldviewDelete,
   novelWorldviewList,
-  novelWorldviewSave,
 } from "./ipc";
 import {
   WORLDVIEW_KIND_LABELS,
   type NovelCharacter,
   type NovelEntityRef,
   type NovelWorldviewEntry,
-  type WorldviewDraft,
   type WorldviewKind,
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
+import { useNovelEntityEditor } from "./useNovelEntityEditor";
+import { worldviewEditorAdapter } from "./entityEditorAdapters";
+import { entityDeleteText } from "./entityDeleteText";
 import type { SettingDetailProps } from "./settingDetailProps";
 import { FactionDetailView } from "./FactionDetailView";
 import { ItemDetailView } from "./ItemDetailView";
@@ -49,34 +48,6 @@ import {
 } from "./EntityDetailLayout";
 import "./worldviewOverview.css";
 import "./locationDetail.css";
-
-const EMPTY_DRAFT: WorldviewDraft = {
-  kind: "location",
-  name: "",
-  description: "",
-  tags: [],
-};
-
-/** 条目 → 表单草稿：选中/放弃修改时共用同一份映射，避免两处字段顺序漂移。 */
-function entryToDraft(entry: NovelWorldviewEntry): WorldviewDraft {
-  return {
-    kind: entry.kind,
-    name: entry.name,
-    description: entry.description,
-    tags: entry.tags,
-  };
-}
-
-/** 表单是否与已加载值不同：用于模块级未保存离开守卫。 */
-function sameWorldviewDraft(a: WorldviewDraft, b: WorldviewDraft): boolean {
-  return (
-    a.kind === b.kind &&
-    a.name === b.name &&
-    a.description === b.description &&
-    a.tags.length === b.tags.length &&
-    a.tags.every((tag, index) => tag === b.tags[index])
-  );
-}
 
 const KIND_OPTIONS: SelectOption<WorldviewKind>[] = (
   Object.keys(WORLDVIEW_KIND_LABELS) as WorldviewKind[]
@@ -154,16 +125,19 @@ export function WorldviewPanel({
   const [kindFilter, setKindFilter] = useState<KindFilter>(fixedKind ?? "all");
   const [search, setSearch] = useState("");
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  /** 地点语境下：选中条目先展示只读详情骨架，点「编辑」才进入表单。 */
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<WorldviewDraft>(EMPTY_DRAFT);
-  /** 进入编辑/新建时的基线草稿：脏判定与放弃修改都以它为事实源。 */
-  const [baseDraft, setBaseDraft] = useState<WorldviewDraft>(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteArmed, setDeleteArmed] = useState(false);
+  const editor = useNovelEntityEditor({
+    projectId, scopeKey: `${projectId}\0${fixedKind ?? "all"}`, archived, noun: ctxNoun,
+    rows: entries, adapter: worldviewEditorAdapter, onNotice, onDiscard: () => setEditing(false),
+    refresh: () => Promise.all([loadEntries(), loadCounts()]),
+    onRow: (row) => {
+      setEntries((old) => old.map((item) => item.id === row.id ? row : item));
+      setDetailEntries((old) => old.map((item) => item.id === row.id ? row : item));
+    },
+  });
+  const { selectedId, creating, draft, setDraft, busy: saving, error: saveError, deleteTarget } = editor;
+  useEffect(() => { setEditing(false); }, [projectId, fixedKind]);
+
   const [entryRefs, setEntryRefs] = useState<NovelEntityRef[]>([]);
   /** 顶部类型统计来自独立的统计专用请求（limit=0 + includeKindCounts），不随筛选变化。 */
   const [kindCounts, setKindCounts] = useState<Record<WorldviewKind, number> | null>(null);
@@ -328,6 +302,7 @@ export function WorldviewPanel({
     countsSeqRef.current += 1;
     factionSeqRef.current += 1;
     siblingSeqRef.current += 1;
+    setEntries([]);
     setKindCounts(null);
     setTotalAll(null);
     setCountsError(null);
@@ -353,7 +328,7 @@ export function WorldviewPanel({
       factionSeqRef.current += 1;
       siblingSeqRef.current += 1;
     };
-  }, [projectId]);
+  }, [projectId, fixedKind]);
 
   useEffect(() => {
     void loadEntries();
@@ -364,92 +339,31 @@ export function WorldviewPanel({
   }, [loadCounts]);
 
   function selectEntry(entry: NovelWorldviewEntry) {
-    setCreating(false);
-    setEditing(false);
-    setSelectedId(entry.id);
-    setDraft(entryToDraft(entry));
-    setBaseDraft(entryToDraft(entry));
-    setSaveError(null);
-    setDeleteArmed(false);
-    setEntryRefs([]);
-  }
-
-  function resetDetail(openForCreate: boolean) {
-    setSelectedId(null);
-    setEditing(false);
-    setCreating(openForCreate);
-    setDraft(EMPTY_DRAFT);
-    setBaseDraft(EMPTY_DRAFT);
-    setSaveError(null);
-    setDeleteArmed(false);
-    setEntryRefs([]);
+    if (editor.select(entry)) setEditing(false);
   }
 
   function startNew() {
-    resetDetail(true);
+    if (editor.startNew({ ...worldviewEditorAdapter.empty, kind: fixedKind ?? "location" })) setEditing(false);
   }
+  useEffect(() => { setEntryRefs([]); }, [selectedId, creating]);
 
-  // 选中条目先展示只读详情；点「编辑」才进表单。统一页与 kindContext 入口同一套口径，
-  // 不再出现「选中即进表单」。
+  // 选中条目先展示只读详情，编辑时保留独立的起始版本与草稿。
   const detailOpen = selectedId !== null && !creating && !editing;
   const editorOpen = creating || editing;
-
-  const currentEntry = entries.find((entry) => entry.id === selectedId) ?? null;
-  // 搜索筛选把当前条目过滤掉时，详情仍按草稿回显，不闪回空态。
-  const detailEntry: NovelWorldviewEntry | null =
-    currentEntry ??
-    (selectedId
-      ? {
-          id: selectedId,
-          projectId,
-          kind: draft.kind,
-          name: draft.name,
-          description: draft.description,
-          tags: draft.tags,
-          sortOrder: 0,
-          createdAt: "",
-          updatedAt: "",
-        }
-      : null);
-
+  const detailEntry = editor.row;
   const effectiveKind: KindFilter = fixedKind ?? kindFilter;
-
-  /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
-  const worldviewDirty = editorOpen && !sameWorldviewDraft(draft, baseDraft);
+  const worldviewDirty = editor.dirty;
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
-    void loadEntries();
-    void loadCounts();
-  }, editorOpen || saving);
+    void loadEntries(); void loadCounts();
+  }, worldviewDirty || saving || creating);
 
   function startEditing() {
-    if (!detailEntry) return;
-    // CLI 刷新后详情已更新，编辑基线也必须取当前条目，不能回到最初选中时的旧草稿。
-    setDraft(entryToDraft(detailEntry));
-    setBaseDraft(entryToDraft(detailEntry));
-    setEditing(true);
+    if (editor.beginEdit()) setEditing(true);
   }
-
-  /**
-   * 用户明确放弃未保存修改：新建直接关闭编辑态；编辑恢复基线草稿并回到只读详情。
-   * 由 `useModuleGuard` 在模块/项目切换确认后调用。
-   */
   function discardWorldviewEdits() {
-    setDraft(baseDraft);
-    setSaveError(null);
-    setDeleteArmed(false);
-    if (creating) {
-      resetDetail(false);
-      return;
-    }
-    setEditing(false);
+    if (saving) return;
+    editor.discard(); setEditing(false);
   }
-
-  useModuleGuard({
-    id: `novel-worldview:${projectId}`,
-    label: `${ctxNoun}条目编辑`,
-    dirty: worldviewDirty,
-    discard: discardWorldviewEdits,
-  });
 
   /**
    * 势力成员：仅 faction 详情按 `faction = entry.name.trim()` 精确过滤单独请求；
@@ -812,46 +726,11 @@ export function WorldviewPanel({
             : "empty";
 
   async function saveEntry() {
-    if (archived || saving) return;
-    if (!draft.name.trim()) {
-      setSaveError(`${ctxNoun}名称不能为空`);
-      return;
-    }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const result = await novelWorldviewSave(projectId, draft, selectedId);
-      onNotice("ok", selectedId ? `${ctxNoun}已更新` : `已新建${ctxNoun}「${result.entry.name}」`);
-      await loadEntries();
-      await loadCounts();
-      selectEntry(result.entry);
-    } catch (error) {
-      setSaveError(errorText(error));
-      onNotice("error", `保存${ctxNoun}失败：${errorText(error)}`);
-    } finally {
-      setSaving(false);
-    }
+    if (await editor.save()) setEditing(false);
   }
-
+  const requestDelete = editor.requestDelete;
   async function removeEntry() {
-    if (!selectedId || archived || saving) return;
-    if (!deleteArmed) {
-      setDeleteArmed(true);
-      return;
-    }
-    setSaving(true);
-    try {
-      await novelWorldviewDelete(selectedId);
-      onNotice("ok", `${ctxNoun}已删除`);
-      resetDetail(false);
-      await loadEntries();
-      await loadCounts();
-    } catch (error) {
-      onNotice("error", `删除${ctxNoun}失败：${errorText(error)}`);
-    } finally {
-      setSaving(false);
-      setDeleteArmed(false);
-    }
+    if (await editor.remove()) setEditing(false);
   }
 
   // 详情区占位文案：只说明当前详情状态与下一步，不复制左侧集合空态 / 创建入口 / 错误 alert。
@@ -1265,6 +1144,7 @@ export function WorldviewPanel({
                 </Field>
               </FormSection>
 
+              {editor.problem && <p className="novel-inline-error" role="alert">{editor.problem}</p>}
               {saveError && (
                 <p className="novel-inline-error" role="alert">
                   {saveError}
@@ -1272,21 +1152,23 @@ export function WorldviewPanel({
               )}
 
               <div className="novel-form-actions">
+                {(saveError || editor.problem) && selectedId && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void editor.reread()}>重新读取{ctxNoun}</button>}
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={discardWorldviewEdits}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn"
-                  disabled={archived || saving}
+                  disabled={!editor.canSave}
                   onClick={() => void saveEntry()}
                 >
                   {saving ? "保存中…" : `保存${ctxNoun}`}
                 </button>
                 <button
                   type="button"
-                  className={`novel-btn-ghost${deleteArmed ? " is-danger" : ""}`}
-                  disabled={archived || saving || !selectedId}
-                  onClick={() => void removeEntry()}
+                  className="novel-btn-ghost is-danger"
+                  disabled={archived || saving || worldviewDirty || !selectedId}
+                  onClick={() => void requestDelete()}
                 >
-                  {deleteArmed ? "再次点击确认删除" : `删除${ctxNoun}`}
+                  {`删除${ctxNoun}`}
                 </button>
               </div>
             </div>
@@ -1307,6 +1189,17 @@ export function WorldviewPanel({
         </div>
       </WorkspaceSplit>
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={`删除${ctxNoun}？`}
+        danger
+        confirmLabel={`删除${ctxNoun}`}
+        busy={saving}
+        detail={deleteTarget ? entityDeleteText(deleteTarget, ctxNoun) : undefined}
+        onCancel={editor.cancelDelete}
+        onConfirm={() => void removeEntry()}
+      />
     </div>
   );
 }

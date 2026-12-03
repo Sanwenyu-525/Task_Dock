@@ -4,7 +4,8 @@ vi.mock("../ipc", () => ({ creativeInvoke: invoke }));
 import { novelEntityDeleteImpact, validEntityDeletePreview, type EntityDeletePreview } from "./entityIpc";
 import { novelCharacterDelete, novelWorldviewDelete, novelEntityRefAdd, novelEntityRefUpdate, novelEntityRefReorder, novelEntityRefDelete } from "./ipc";
 
-const preview = (): EntityDeletePreview => ({ projectId: "p", target: { id: "id", projectId: "p", name: "对象", revision: 0 }, previewHash: "hash", impact: { charactersDeleted: 1, worldviewsDeleted: 0, chaptersDeleted: 0, manuscriptsDeleted: 0, entityRefsDeleted: 1 } });
+import { entityDeletePreview } from "./entityDeleteFixtures";
+const preview = () => entityDeletePreview("p", "id", "对象", "character", 0);
 beforeEach(() => invoke.mockReset());
 describe("人物设定删除契约", () => {
   it("预览绑定项目、类型和对象", async () => {
@@ -19,6 +20,8 @@ describe("人物设定删除契约", () => {
       (v: EntityDeletePreview) => { v.target.revision = Number.NaN; },
       (v: EntityDeletePreview) => { v.previewHash = ""; },
       (v: EntityDeletePreview) => { v.impact = {}; },
+      (v: EntityDeletePreview) => { delete v.impact.arcNodesDeleted; },
+      (v: EntityDeletePreview) => { v.impact.manuscriptsDeleted = 1; },
       (v: EntityDeletePreview) => { v.impact.entityRefsDeleted = -1; },
       (v: EntityDeletePreview) => { v.target.projectId = "foreign"; },
     ]) { const v = preview(); mutate(v); expect(validEntityDeletePreview(v, "p", "id")).toBe(false); }

@@ -1,5 +1,6 @@
 //! 关系交互测试使用的稳定记录，不由生产入口导入。
 export const charA = {
+  revision: 1,
   id: "ca",
   projectId: "p1",
   name: "林雷",

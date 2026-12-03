@@ -1,0 +1,13 @@
+import type { EntityDeletePreview } from "./entityIpc";
+const LABELS: Record<string, string> = {
+  relationsDeleted: "人物关系", arcsDeleted: "人物弧光", arcNodesDeleted: "弧光节点",
+  relationStagesDeleted: "关系阶段", entityRefsDeleted: "章节出场引用", timelineLinksRemoved: "时间线参与关联",
+  sceneLinksRemoved: "场景参与关联", scenePovDetached: "场景视角绑定", sceneLocationsDetached: "场景地点绑定",
+  eventLocationsDetached: "事件地点绑定", weakThreadLinksPreserved: "保留的剧情线弱引用",
+  weakContinuityEvidencePreserved: "保留的连续性证据",
+};
+export function entityDeleteText(preview: EntityDeletePreview, noun: string): string {
+  const counts = Object.entries(LABELS).filter(([key]) => preview.impact[key] > 0)
+    .map(([key, label]) => `${label} ${preview.impact[key]} 项`).join("；");
+  return `删除“${preview.target.name}”的${noun}档案。${counts ? `影响：${counts}。` : "当前没有其他关联。"}章节与正文保留，弱引用证据保留；删除无法撤销。`;
+}

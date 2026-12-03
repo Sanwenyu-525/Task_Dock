@@ -5,7 +5,7 @@ import { charA, charB, relation } from "./characterRelationFixtures";
 //! 小说人物模块（B2）前端测试：列表渲染、空状态五态、归档只读、保存失败可见。
 //! 只 mock 本目录 IPC 包装层，不 mock React/DOM。
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -27,6 +27,9 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("./entityIpc", async (original) => ({ ...await original<typeof import("./entityIpc")>(), novelEntityDeleteImpact: vi.fn() }));
+import { novelEntityDeleteImpact } from "./entityIpc";
+import { entityDeletePreview } from "./entityDeleteFixtures";
 
 import { CharactersPanel } from "./CharactersPanel";
 import { useAgentOperationsStore } from "../../../store/useAgentOperationsStore";
@@ -111,9 +114,10 @@ function createEntries() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(novelEntityDeleteImpact).mockResolvedValue(entityDeletePreview("p1", "ca", "林雷", "character"));
   api.novelCharacterList.mockResolvedValue({ characters: [charA, charB] });
   api.novelCharacterRelationList.mockResolvedValue({ relations: [relation] });
-  api.novelEntityRefList.mockResolvedValue({ refs: [ref] });
+  api.novelEntityRefList.mockResolvedValue({ refs: [ref], refsRevision: 1 });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelCharacterSave.mockResolvedValue({ character: charA });
@@ -148,7 +152,7 @@ describe("CharactersPanel", () => {
     render(<CharactersPanel {...base} archived={false} onNotice={vi.fn()} />);
     fireEvent.click(await screen.findByText("林雷"));
     await screen.findByDisplayValue("林雷");
-    api.novelCharacterList.mockResolvedValue({ characters: [{ ...charA, name: "CLI 新名字" }, charB] });
+    api.novelCharacterList.mockResolvedValue({ characters: [{ ...charA, name: "CLI 新名字", revision: 2 }, charB] });
     act(() => useAgentOperationsStore.setState({ recent: [{ id: "external-clean", projectId: "p1",
       resourceKind: "novel.character", status: "committed" } as AgentOperation] }));
     await screen.findByDisplayValue("CLI 新名字");
@@ -208,11 +212,7 @@ describe("CharactersPanel", () => {
     screen.getByRole("button", { name: "保存人物" }).click();
 
     await waitFor(() => {
-      expect(api.novelCharacterSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ name: "新人物" }),
-        null,
-      );
+      expect(api.novelCharacterSave).toHaveBeenCalledWith("p1", expect.objectContaining({ name: "新人物" }), null, 0);
     });
     await waitFor(() => {
       expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("新人物"));
@@ -541,12 +541,10 @@ describe("CharactersPanel", () => {
     await screen.findByDisplayValue("林雷");
 
     screen.getByRole("button", { name: "删除人物" }).click();
-    const confirm = await screen.findByRole("button", { name: "再次点击确认删除" });
+    const confirm = within(await screen.findByRole("dialog", { name: "删除人物？" })).getByRole("button", { name: "删除人物" });
     confirm.click();
-
-    await waitFor(() => {
-      expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS);
-    });
+    await waitFor(() => expect(api.novelCharacterDelete).toHaveBeenCalledWith("ca", { expectedRevision: 1, previewHash: "preview-original" }));
+    await waitFor(() => expect(api.novelCharacterList).toHaveBeenLastCalledWith("p1", "林", FIRST_PAGE_OPTIONS));
   });
 
   // ── 分页、全量总数与失败降级 ────────────────────────────────────────────

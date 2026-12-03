@@ -25,6 +25,9 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("./ipc", () => api);
+vi.mock("./entityIpc", async (original) => ({ ...await original<typeof import("./entityIpc")>(), novelEntityDeleteImpact: vi.fn() }));
+import { novelEntityDeleteImpact } from "./entityIpc";
+import { entityDeletePreview } from "./entityDeleteFixtures";
 
 import { WorldviewPanel } from "./WorldviewPanel";
 import { activeModuleGuard, dirtyModuleGuard } from "../../../lib/moduleGuard";
@@ -54,6 +57,7 @@ function makeCharacter(id: string, name: string, faction: string): NovelCharacte
     background: "",
     motivation: "",
     faction,
+    revision: 1,
     status: "unknown",
     notes: "",
     tags: [],
@@ -74,6 +78,7 @@ const base = {
 };
 
 const kingdom = {
+  revision: 1,
   id: "w1",
   projectId: "p1",
   kind: "faction" as const,
@@ -126,6 +131,7 @@ const custom = {
   tags: ["资料"],
 };
 const school = {
+  revision: 1,
   id: "w3",
   projectId: "p1",
   kind: "location" as const,
@@ -184,8 +190,9 @@ function worldviewResult(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(novelEntityDeleteImpact).mockResolvedValue(entityDeletePreview("p1", "w1", "艾尔王国", "worldview"));
   api.novelWorldviewList.mockResolvedValue(worldviewResult([kingdom, sword]));
-  api.novelEntityRefList.mockResolvedValue({ refs: [ref] });
+  api.novelEntityRefList.mockResolvedValue({ refs: [ref], refsRevision: 1 });
   api.novelChapterList.mockResolvedValue({ chapters: [chapter] });
   api.novelVolumeList.mockResolvedValue({ volumes: [] });
   api.novelWorldviewSave.mockResolvedValue({ entry: kingdom });
@@ -203,7 +210,7 @@ describe("WorldviewPanel", () => {
     render(<WorldviewPanel {...base} archived={false} onNotice={vi.fn()} />);
     fireEvent.click(await screen.findByText("艾尔王国"));
     await screen.findByText("北部强权", { selector: ".novel-entity-desc" });
-    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, name: "CLI 王国", description: "新说明" }, sword]));
+    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, name: "CLI 王国", description: "新说明", revision: 2 }, sword]));
     act(() => useAgentOperationsStore.setState({ recent: [{ id: "worldview-external", projectId: "p1",
       resourceKind: "novel.worldview", status: "committed" } as AgentOperation] }));
     await screen.findByText("新说明", { selector: ".novel-entity-desc" });
@@ -262,11 +269,7 @@ describe("WorldviewPanel", () => {
     screen.getByRole("button", { name: "保存设定" }).click();
 
     await waitFor(() => {
-      expect(api.novelWorldviewSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ name: "新设定" }),
-        null,
-      );
+      expect(api.novelWorldviewSave).toHaveBeenCalledWith("p1", expect.objectContaining({ name: "新设定" }), null, 0);
     });
     await waitFor(() => {
       expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("新设定"));
@@ -498,11 +501,7 @@ describe("WorldviewPanel · 地点语境（locationContext）", () => {
 
     screen.getByRole("button", { name: "保存地点" }).click();
     await waitFor(() => {
-      expect(api.novelWorldviewSave).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ kind: "location", name: "江城一中" }),
-        "w3",
-      );
+      expect(api.novelWorldviewSave).toHaveBeenCalledWith("p1", expect.objectContaining({ kind: "location", name: "江城一中" }), "w3", 1);
     });
 
     // 保存后回到只读骨架，表单输入不再保留。
@@ -794,9 +793,9 @@ describe("WorldviewPanel · 势力成员按势力精确分页（P1-3）", () => 
     // 先等 p1 的势力成员请求真正发出，再切项目，模拟在途响应晚到。
     await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(1));
 
-    rerender(
-      <WorldviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />,
-    );
+    api.novelWorldviewList.mockResolvedValue(worldviewResult([{ ...kingdom, projectId: "p2", name: "新项目王国" }]));
+    rerender(<WorldviewPanel {...base} projectId="p2" archived={false} onNotice={vi.fn()} />);
+    (await screen.findByText("新项目王国")).click();
     dOld.resolve(charResult(oldMembers, 1, false));
 
     await waitFor(() => expect(api.novelCharacterList).toHaveBeenCalledTimes(2));

@@ -41,101 +41,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function character(id: string, name: string, aliases = "", tags: string[] = []): NovelCharacter {
-  return {
-    id,
-    projectId: "p1",
-    name,
-    aliases,
-    tags,
-    intro: "",
-    appearance: "",
-    background: "",
-    motivation: "",
-    faction: "",
-    status: "active",
-    notes: "",
-    sortOrder: 0,
-    createdAt: "2026-11-23T09:00:00+00:00",
-    updatedAt: "2026-11-23T09:00:00+00:00",
-  };
-}
-
-function worldview(
-  id: string,
-  kind: NovelWorldviewEntry["kind"],
-  name: string,
-  description = "",
-): NovelWorldviewEntry {
-  return {
-    id,
-    projectId: "p1",
-    kind,
-    name,
-    description: description || `${name}的描述`,
-    tags: [],
-    sortOrder: 0,
-    createdAt: "2026-11-23T09:00:00+00:00",
-    updatedAt: "2026-11-23T09:00:00+00:00",
-  };
-}
-
-const hero = character("ca", "林雷", "雷子", ["主角"]);
-const ally = character("cb", "艾米");
-const gate = worldview("w1", "location", "青云宗山门");
-const backhill = worldview("w2", "location", "后山禁地");
-const sect = worldview("w3", "faction", "青云宗");
-
-function ref(
-  input: Partial<NovelEntityRef> & Pick<NovelEntityRef, "id" | "entityId" | "entityType">,
-): NovelEntityRef {
-  return {
-    projectId: "p1",
-    entityName: "",
-    entityKind: "",
-    chapterId: "c1",
-    chapterTitle: "第一章",
-    volumeTitle: "第一卷",
-    appearanceType: "",
-    sortOrder: 0,
-    note: "",
-    createdAt: "2026-11-23T09:00:00+00:00",
-    ...input,
-  } as NovelEntityRef;
-}
-
-const refHero = ref({
-  id: "r1",
-  entityType: "character",
-  entityId: "ca",
-  entityName: "林雷",
-  appearanceType: "on_stage",
-  note: "初登场",
-  sortOrder: 0,
-});
-const refAlly = ref({
-  id: "r2",
-  entityType: "character",
-  entityId: "cb",
-  entityName: "艾米",
-  appearanceType: "mentioned",
-  sortOrder: 1,
-});
-const refGate = ref({
-  id: "r3",
-  entityType: "worldview",
-  entityId: "w1",
-  entityName: "青云宗山门",
-  entityKind: "location",
-  note: "开场",
-});
-const refSect = ref({
-  id: "r4",
-  entityType: "worldview",
-  entityId: "w3",
-  entityName: "青云宗",
-  entityKind: "faction",
-});
+import { character, worldview, hero, ally, gate, backhill, sect, refHero, refAlly, refGate, refSect } from "./chapterContextFixtures";
 
 interface PanelProps {
   projectId?: string;
@@ -239,11 +145,11 @@ beforeEach(() => {
       return { entries, total: entries.length };
     },
   );
-  api.novelEntityRefList.mockResolvedValue({ refs: [refHero, refAlly, refGate, refSect] });
+  api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refHero, refAlly, refGate, refSect] });
   api.novelEntityRefAdd.mockResolvedValue({ reference: refHero });
-  api.novelEntityRefUpdate.mockResolvedValue({ reference: refHero });
+  api.novelEntityRefUpdate.mockImplementation(async (patch) => ({ reference: { ...refHero, note: patch.note ?? refHero.note, appearanceType: patch.appearanceType ?? refHero.appearanceType, revision: 2 } }));
   api.novelEntityRefDelete.mockResolvedValue({ ok: true });
-  api.novelEntityRefReorder.mockResolvedValue({ refs: [refAlly, refHero] });
+  api.novelEntityRefReorder.mockResolvedValue({ refsRevision: 1, refs: [refAlly, refHero] });
 });
 
 afterEach(() => {
@@ -280,7 +186,7 @@ describe("ChapterContextPanel · 读取与计数", () => {
   it("引用读取失败显示错误与重试，且不渲染空列表文案", async () => {
     api.novelEntityRefList
       .mockRejectedValueOnce(new Error("引用表忙"))
-      .mockResolvedValue({ refs: [refHero] });
+      .mockResolvedValue({ refsRevision: 1, refs: [refHero] });
     renderPanel();
 
     await waitFor(() => {
@@ -295,7 +201,7 @@ describe("ChapterContextPanel · 读取与计数", () => {
   });
 
   it("刷新失败保留最后一次有效列表，只提示错误", async () => {
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero] });
     renderPanel();
     await screen.findByText("林雷");
 
@@ -320,7 +226,7 @@ describe("ChapterContextPanel · 读取与计数", () => {
 
   it("切换章节瞬间计数清零，不用旧章节数字冒充新章节", async () => {
     const counts = vi.fn();
-    const nextChapter = deferred<{ refs: NovelEntityRef[] }>();
+    const nextChapter = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();
     const { rerender } = renderPanel({ chapterId: "c1", onCountsChange: counts });
     await screen.findByText("林雷");
     await waitFor(() => expect(counts).toHaveBeenLastCalledWith(expect.objectContaining({ characters: 2 })));
@@ -340,7 +246,7 @@ describe("ChapterContextPanel · 读取与计数", () => {
     // 旧章节的人名立即消失（新章节数据还没回来）。
     expect(screen.queryByLabelText("「林雷」本章备注")).toBeNull();
 
-    nextChapter.resolve({ refs: [refAlly] });
+    nextChapter.resolve({ refsRevision: 1, refs: [refAlly] });
     await waitFor(() => expect(counts).toHaveBeenLastCalledWith(expect.objectContaining({ characters: 1 })));
   });
 });
@@ -348,7 +254,7 @@ describe("ChapterContextPanel · 读取与计数", () => {
 describe("ChapterContextPanel · 人物", () => {
   it("搜索后点候选即可添加人物，带出现类型与本章备注", async () => {
     const onNotice = vi.fn();
-    api.novelEntityRefList.mockResolvedValue({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refHero] });
     renderPanel({ onNotice });
     await screen.findByText("林雷");
 
@@ -371,7 +277,7 @@ describe("ChapterContextPanel · 人物", () => {
         entityId: "cb",
         chapterId: "c1",
         note: "只在对话里被提到",
-        appearanceType: "on_stage",
+        appearanceType: "on_stage", expectedRevision: 1,
       });
     });
     expect(onNotice).toHaveBeenCalledWith("ok", expect.stringContaining("艾米"));
@@ -379,7 +285,7 @@ describe("ChapterContextPanel · 人物", () => {
   });
 
   it("姓名以外的别名与标签也能搜到候选", async () => {
-    api.novelEntityRefList.mockResolvedValue({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refAlly] });
     renderPanel();
     await screen.findByText("艾米");
     await openAddPanel("添加人物");
@@ -414,7 +320,7 @@ describe("ChapterContextPanel · 人物", () => {
         projectId: "p1",
         note: null,
         appearanceType: "mentioned",
-        sortOrder: null,
+        sortOrder: null, expectedRevision: 1,
       });
     });
 
@@ -428,14 +334,14 @@ describe("ChapterContextPanel · 人物", () => {
         projectId: "p1",
         note: "改为回忆中的登场",
         appearanceType: null,
-        sortOrder: null,
+        sortOrder: null, expectedRevision: 2,
       });
     });
   });
 
   it("重复添加得到明确反馈", async () => {
     const onNotice = vi.fn();
-    api.novelEntityRefList.mockResolvedValue({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refHero] });
     api.novelEntityRefAdd.mockRejectedValueOnce(new Error("该章节引用已存在"));
     renderPanel({ onNotice });
     await screen.findByText("林雷");
@@ -453,14 +359,14 @@ describe("ChapterContextPanel · 人物", () => {
   it("解绑只删引用：人物仍可从全局候选再次添加", async () => {
     const onNotice = vi.fn();
     api.novelEntityRefList
-      .mockResolvedValueOnce({ refs: [refHero] })
-      .mockResolvedValue({ refs: [] });
+      .mockResolvedValueOnce({ refsRevision: 1, refs: [refHero] })
+      .mockResolvedValue({ refsRevision: 1, refs: [] });
     renderPanel({ onNotice });
     await screen.findByText("林雷");
 
     fireEvent.click(screen.getByRole("button", { name: "解除「林雷」在本章的关联" }));
 
-    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1"));
+    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1", 1));
     await openAddPanel("添加人物", "林");
     // 解绑后人物档案仍在（重新出现在候选里），说明没有删除实体。
     expect(await screen.findByRole("button", { name: "添加「林雷」" })).toBeTruthy();
@@ -469,7 +375,7 @@ describe("ChapterContextPanel · 人物", () => {
 
 describe("ChapterContextPanel · 地点与其他设定", () => {
   it("地点候选只包含 location 类型，并可搜索", async () => {
-    api.novelEntityRefList.mockResolvedValue({ refs: [refGate] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refGate] });
     renderPanel();
     await screen.findByText("青云宗山门");
 
@@ -489,7 +395,7 @@ describe("ChapterContextPanel · 地点与其他设定", () => {
   });
 
   it("添加地点写入 worldview 引用且不带人物出现类型", async () => {
-    api.novelEntityRefList.mockResolvedValue({ refs: [refGate] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [refGate] });
     renderPanel();
     await screen.findByText("青云宗山门");
 
@@ -506,7 +412,7 @@ describe("ChapterContextPanel · 地点与其他设定", () => {
         entityId: "w2",
         chapterId: "c1",
         note: "第一章场景",
-        appearanceType: null,
+        appearanceType: null, expectedRevision: 1,
       });
     });
   });
@@ -531,15 +437,15 @@ describe("ChapterContextPanel · 地点与其他设定", () => {
 
 describe("ChapterContextPanel · 切换与归档", () => {
   it("切换章节立即清空旧引用，旧章节响应不能写入新章节", async () => {
-    const oldRefs = deferred<{ refs: NovelEntityRef[] }>();
+    const oldRefs = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(oldRefs.promise);
     const { rerender } = renderPanel({ chapterId: "c1" });
     // 旧章节还在加载时切到第二章。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
 
     expect(await screen.findByText("艾米")).toBeTruthy();
-    oldRefs.resolve({ refs: [refHero] });
+    oldRefs.resolve({ refsRevision: 1, refs: [refHero] });
     await waitFor(() => {
       // 旧章节的「林雷」关联行不得出现在新章节（候选按钮不算）。
       expect(screen.queryByLabelText("「林雷」本章备注")).toBeNull();
@@ -547,17 +453,17 @@ describe("ChapterContextPanel · 切换与归档", () => {
   });
 
   it("切换项目后旧项目资料不污染新项目", async () => {
-    const p1Refs = deferred<{ refs: NovelEntityRef[] }>();
+    const p1Refs = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(p1Refs.promise);
     const { rerender } = renderPanel({ projectId: "p1" });
 
     api.novelCharacterList.mockResolvedValueOnce({ characters: [ally] });
     api.novelWorldviewList.mockResolvedValueOnce({ entries: [], total: 0 });
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ projectId: "p2", chapterId: "c1" });
 
     expect(await screen.findByText("艾米")).toBeTruthy();
-    p1Refs.resolve({ refs: [refHero] });
+    p1Refs.resolve({ refsRevision: 1, refs: [refHero] });
     await waitFor(() => {
       expect(screen.queryByText("林雷")).toBeNull();
     });
@@ -589,7 +495,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
   it("A. 添加请求在途时切章节：新章节数据不被旧刷新覆盖，草稿不丢、计数不污染", async () => {
     const addRequest = deferred<{ reference: NovelEntityRef }>();
     api.novelEntityRefAdd.mockReturnValueOnce(addRequest.promise);
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero] });
     const counts = vi.fn();
     const onNotice = vi.fn();
     const { rerender } = renderPanel({ chapterId: "c1", onCountsChange: counts, onNotice });
@@ -600,7 +506,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
     await waitFor(() => expect(api.novelEntityRefAdd).toHaveBeenCalledTimes(1));
 
     // 添加还没返回就切到第二章。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
     expect(await screen.findByText("艾米")).toBeTruthy();
 
@@ -633,15 +539,15 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
   it("B. 删除请求在途时切章节：新章节不被旧刷新覆盖，旧 finally 不释放新章节 busy", async () => {
     const deleteRequest = deferred<{ ok: true }>();
     api.novelEntityRefDelete.mockReturnValueOnce(deleteRequest.promise);
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero] });
     const onNotice = vi.fn();
     const { rerender } = renderPanel({ chapterId: "c1", onNotice });
     await screen.findByText("林雷");
 
     fireEvent.click(screen.getByRole("button", { name: "解除「林雷」在本章的关联" }));
-    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1"));
+    await waitFor(() => expect(api.novelEntityRefDelete).toHaveBeenCalledWith("r1", 1));
 
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
     expect(await screen.findByText("艾米")).toBeTruthy();
 
@@ -666,7 +572,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
     ).toBe(true);
 
     // 第二章自己的请求完成后才恢复可用。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     addRequest.resolve({ reference: refAlly });
     await waitFor(() =>
       expect(
@@ -692,7 +598,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
     // 切到项目 B：人物档案与引用都换成 B 的。
     api.novelCharacterList.mockResolvedValueOnce({ characters: [ally] });
     api.novelWorldviewList.mockResolvedValueOnce({ entries: [], total: 0 });
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ projectId: "p2", chapterId: "c1" });
     expect(await screen.findByText("艾米")).toBeTruthy();
     expandRow("艾米");
@@ -707,9 +613,9 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
   });
 
   it("D. 调整顺序期间切换章节：旧章节的排序结果不覆盖新章节", async () => {
-    const reorderRequest = deferred<{ refs: NovelEntityRef[] }>();
+    const reorderRequest = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();
     api.novelEntityRefReorder.mockReturnValueOnce(reorderRequest.promise);
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero, refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero, refAlly] });
     const onNotice = vi.fn();
     const { rerender } = renderPanel({ chapterId: "c1", onNotice });
     await screen.findByText("林雷");
@@ -721,21 +627,21 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
         chapterId: "c1",
         entityType: "character",
         entityKind: null,
-        orderedRefIds: ["r2", "r1"],
+        orderedRefIds: ["r2", "r1"], expectedRevision: 1,
       });
     });
 
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
     expect(await screen.findByText("艾米")).toBeTruthy();
 
-    reorderRequest.resolve({ refs: [refAlly, refHero] });
+    reorderRequest.resolve({ refsRevision: 1, refs: [refAlly, refHero] });
     await waitFor(() => expect(screen.queryByText("林雷")).toBeNull());
     expect(screen.getByText("艾米")).toBeTruthy();
   });
 
   it("E. chapterId 变成 null：在途的旧章节请求不能重新填充列表（含回到同章）", async () => {
-    const pending = deferred<{ refs: NovelEntityRef[] }>();
+    const pending = deferred<{ refsRevision: 1, refs: NovelEntityRef[] }>();
     api.novelEntityRefList.mockReturnValueOnce(pending.promise);
     const counts = vi.fn();
     const { rerender } = renderPanel({ chapterId: "c1", onCountsChange: counts });
@@ -755,11 +661,11 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
     );
 
     // 再回到同一章：key 相同但属于新一代，旧请求仍然必须作废。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c1", chapterLabel: "第一卷 / 第一章" });
     expect(await screen.findByText("艾米")).toBeTruthy();
 
-    pending.resolve({ refs: [refHero] });
+    pending.resolve({ refsRevision: 1, refs: [refHero] });
     await waitFor(() => expect(screen.queryByText("林雷")).toBeNull());
     expect(screen.getByText("艾米")).toBeTruthy();
     expect(counts).toHaveBeenLastCalledWith({
@@ -773,7 +679,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
 
   it("F. 重排被后端拒绝：显示错误且本地顺序保持不变（事务已回滚）", async () => {
     const onNotice = vi.fn();
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero, refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero, refAlly] });
     api.novelEntityRefReorder.mockRejectedValueOnce(new Error("引用不属于本章人物"));
     renderPanel({ chapterId: "c1", onNotice });
     await screen.findByText("林雷");
@@ -799,7 +705,7 @@ describe("ChapterContextPanel · 异步并发（第三轮回归）", () => {
   });
 
   it("重排一次提交整组顺序，不再用两次 update 模拟交换", async () => {
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero, refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero, refAlly] });
     renderPanel({ chapterId: "c1" });
     await screen.findByText("林雷");
 
@@ -828,7 +734,7 @@ describe("ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载）",
 
     // 第二章另起一个在途写入。
     const secondAdd = deferred<{ reference: NovelEntityRef }>();
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     api.novelEntityRefAdd.mockReturnValueOnce(secondAdd.promise);
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
     await screen.findByText("艾米");
@@ -837,7 +743,7 @@ describe("ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载）",
     await waitFor(() => expect(api.novelEntityRefAdd).toHaveBeenCalledTimes(1));
 
     // 回到第一章：原请求仍未完成，锁必须还在。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refHero] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refHero] });
     rerender({ chapterId: "c1", chapterLabel: "第一卷 / 第一章" });
     await screen.findByText("林雷");
     expect(screen.getByText(/正在写入本章资料/)).toBeTruthy();
@@ -897,7 +803,7 @@ describe("ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载）",
 
     updateRequest.resolve({ reference: { ...refHero, note: "切模块前的修改" } });
     // 释放锁后，仍在挂载的面板主动重读一次（写操作由已卸载的旧组件发起）。
-    api.novelEntityRefList.mockResolvedValueOnce({
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1,
       refs: [{ ...refHero, note: "切模块前的修改" }, refAlly, refGate, refSect],
     });
     await waitFor(() => expect(screen.queryByText(/正在写入本章资料/)).toBeNull());
@@ -925,7 +831,7 @@ describe("ChapterContextPanel · 第四轮操作锁（跨章节 / 跨卸载）",
     await waitFor(() => expect(api.novelEntityRefUpdate).toHaveBeenCalledTimes(1));
 
     // 第二章应当可以独立操作：添加人物立即发出请求。
-    api.novelEntityRefList.mockResolvedValueOnce({ refs: [refAlly] });
+    api.novelEntityRefList.mockResolvedValueOnce({ refsRevision: 1, refs: [refAlly] });
     rerender({ chapterId: "c2", chapterLabel: "第一卷 / 第二章" });
     await screen.findByText("艾米");
     expect(screen.queryByText(/正在写入本章资料/)).toBeNull();
@@ -1008,7 +914,7 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
         return { entries: rows, total: rows.length, filteredTotal: rows.length, limit: 50, offset: 0, truncated: false };
       },
     );
-    api.novelEntityRefList.mockResolvedValue({ refs: [] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [] });
     renderPanel({ chapterId: "c1" });
     await screen.findByText(/本章还没有人物/);
 
@@ -1046,7 +952,7 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
       const page = rows.slice(0, 50);
       return { characters: page, total: rows.length, limit: 50, offset: 0, truncated: rows.length > 50 };
     });
-    api.novelEntityRefList.mockResolvedValue({ refs: [] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [] });
     renderPanel({ chapterId: "c1" });
     await screen.findByText(/本章还没有人物/);
 
@@ -1066,7 +972,7 @@ describe("ChapterContextPanel · 服务端候选搜索（250+ 数据）", () => 
     api.novelCharacterList
       .mockReturnValueOnce(oldQuery.promise)
       .mockResolvedValue({ characters: [newCharacter], total: 1, limit: 50, offset: 0, truncated: false });
-    api.novelEntityRefList.mockResolvedValue({ refs: [] });
+    api.novelEntityRefList.mockResolvedValue({ refsRevision: 1, refs: [] });
     renderPanel({ chapterId: "c1" });
     await screen.findByText(/本章还没有人物/);
 

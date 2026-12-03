@@ -5,20 +5,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Users } from "lucide-react";
-import { EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
-import { useModuleGuard } from "../../../lib/moduleGuard";
+import { ConfirmDialog, EmptyState, Select, WorkspaceState, type SelectOption } from "../../../components/ui";
 import { useProjectOperationRefresh } from "../../../hooks/useProjectOperationRefresh";
 import WorkspaceSplit from "../../WorkspaceSplit";
 import type { CreativeModuleProps } from "../types";
 import {
-  novelCharacterDelete,
   novelCharacterList,
-  novelCharacterSave,
 } from "./ipc";
 import {
   CHARACTER_STATUS_LABELS,
   RELATION_TYPE_LABELS,
-  type CharacterDraft,
   type CharacterStatus,
   type NovelCharacter,
   type NovelEntityRef,
@@ -26,55 +22,12 @@ import {
 } from "./types";
 import { ArchivedBanner, errorText, Field, FormSection, LoadError, TagEditor } from "./shared";
 import { RefSection } from "./RefSection";
+import { useNovelEntityEditor } from "./useNovelEntityEditor";
+import { characterEditorAdapter } from "./entityEditorAdapters";
+import { entityDeleteText } from "./entityDeleteText";
 import { useCharacterRelations } from "./useCharacterRelations";
 import { refChapterLabel } from "./chapterLabels";
 import "./charactersProfile.css";
-
-const EMPTY_DRAFT: CharacterDraft = {
-  name: "",
-  aliases: "",
-  intro: "",
-  appearance: "",
-  background: "",
-  motivation: "",
-  faction: "",
-  status: "unknown",
-  notes: "",
-  tags: [],
-};
-
-/** 人物实体 → 表单草稿：选中、保存后回填与放弃修改共用同一份映射。 */
-function characterToDraft(character: NovelCharacter): CharacterDraft {
-  return {
-    name: character.name,
-    aliases: character.aliases,
-    intro: character.intro,
-    appearance: character.appearance,
-    background: character.background,
-    motivation: character.motivation,
-    faction: character.faction,
-    status: character.status,
-    notes: character.notes,
-    tags: character.tags,
-  };
-}
-
-/** 表单是否与已加载值不同：用于模块级未保存离开守卫。 */
-function sameCharacterDraft(a: CharacterDraft, b: CharacterDraft): boolean {
-  return (
-    a.name === b.name &&
-    a.aliases === b.aliases &&
-    a.intro === b.intro &&
-    a.appearance === b.appearance &&
-    a.background === b.background &&
-    a.motivation === b.motivation &&
-    a.faction === b.faction &&
-    a.status === b.status &&
-    a.notes === b.notes &&
-    a.tags.length === b.tags.length &&
-    a.tags.every((tag, index) => tag === b.tags[index])
-  );
-}
 
 const STATUS_OPTIONS: SelectOption<CharacterStatus>[] = (
   Object.keys(CHARACTER_STATUS_LABELS) as CharacterStatus[]
@@ -99,17 +52,15 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<CharacterDraft>(EMPTY_DRAFT);
-  /** 进入编辑/新建时的基线草稿：脏判定与放弃修改都以它为事实源。 */
-  const [baseDraft, setBaseDraft] = useState<CharacterDraft>(EMPTY_DRAFT);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [deleteArmed, setDeleteArmed] = useState(false);
+  const editor = useNovelEntityEditor({
+    projectId, archived, noun: "人物", rows: characters, adapter: characterEditorAdapter, onNotice,
+    refresh: () => loadCurrentCharacters(),
+    onRow: (row) => setCharacters((old) => old.map((item) => item.id === row.id ? row : item)),
+  });
+  const { selectedId, creating, draft, setDraft, busy: saving, error: saveError, deleteTarget } = editor;
 
   const [entityRefs, setEntityRefs] = useState<NovelEntityRef[]>([]);
-  const relationCharacterId = characters.find((row) => row.id === selectedId && row.projectId === projectId)?.id ?? null;
+  const relationCharacterId = editor.row?.id ?? null;
   const { relations, relationError, relationLoading, relationTarget, setRelationTarget,
     relationType, setRelationType, relationDesc, setRelationDesc, relationBusy,
     loadRelations, addRelation, removeRelation } = useCharacterRelations({
@@ -123,8 +74,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
   // 「加载更多」独立代次：首屏刷新/切项目时作废旧分页在途响应。
   const moreSeqRef = useRef(0);
   const detailRef = useRef<HTMLDivElement>(null);
-  const externalDetailRef = useRef({ selectedId, draft, baseDraft, creating, saving });
-  externalDetailRef.current = { selectedId, draft, baseDraft, creating, saving };
 
   // 卸载保护 effect 必须最先声明。
   useEffect(() => {
@@ -148,13 +97,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     moreSeqRef.current += 1;
     setCharacters([]);
     setEntityRefs([]);
-    setSelectedId(null);
-    setCreating(false);
-    setDraft(EMPTY_DRAFT);
-    setBaseDraft(EMPTY_DRAFT);
     setLoadError(null);
-    setSaveError(null);
-    setDeleteArmed(false);
     setTotal(null);
     setTruncated(false);
     setLoadingMore(false);
@@ -164,7 +107,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
 
   // 统一搜索刷新路径：关键词只从 search 派生，不接收参数，任何调用点都带当前筛选。
   // 首屏/搜索重置：offset 归零，替换已加载列表；total/truncated 以服务端响应为准。
-  const loadCurrentCharacters = useCallback(async (syncCleanDetail = false) => {
+  const loadCurrentCharacters = useCallback(async () => {
     const keyword = search.trim() || null;
     const token = ++characterListSeqRef.current;
     // 首屏刷新作废在途的分页请求，避免旧分页响应把新筛选结果覆盖；
@@ -181,15 +124,6 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
       if (!mountedRef.current || token !== characterListSeqRef.current) return;
       const rows = result.characters ?? [];
       setCharacters(rows);
-      const detail = externalDetailRef.current;
-      if (syncCleanDetail && !detail.creating && !detail.saving &&
-          sameCharacterDraft(detail.draft, detail.baseDraft)) {
-        const current = rows.find((row) => row.id === detail.selectedId);
-        if (current) {
-          setDraft(characterToDraft(current));
-          setBaseDraft(characterToDraft(current));
-        }
-      }
       setTotal(typeof result.total === "number" ? result.total : null);
       setTruncated(Boolean(result.truncated));
       setLoadError(null);
@@ -236,66 +170,23 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
     void loadCurrentCharacters();
   }, [loadCurrentCharacters]);
 
-  // 重新加载（筛选/搜索/切项目）后选中项已不在列表：安全降级为未选中，不残留旧表单、不崩溃。
-  useEffect(() => {
-    if (creating) return;
-    if (selectedId !== null && !characters.some((item) => item.id === selectedId)) {
-      resetDetail(false);
-    }
-  }, [characters, selectedId, creating]);
-
   function selectCharacter(character: NovelCharacter) {
-    setCreating(false);
-    setSelectedId(character.id);
-    setDraft(characterToDraft(character));
-    setBaseDraft(characterToDraft(character));
-    setSaveError(null);
-    setDeleteArmed(false);
-    setEntityRefs([]);
-  }
-
-  function resetDetail(openForCreate: boolean) {
-    setSelectedId(null);
-    setCreating(openForCreate);
-    setDraft(EMPTY_DRAFT);
-    setBaseDraft(EMPTY_DRAFT);
-    setEntityRefs([]);
-    setSaveError(null);
-    setDeleteArmed(false);
+    if (!relationBusy) editor.select(character);
   }
 
   function startNew() {
-    resetDetail(true);
+    if (!relationBusy) editor.startNew();
   }
+
+  useEffect(() => { setEntityRefs([]); }, [selectedId, creating]);
 
   // 已选中/正在新建时不依赖列表里是否还能找到该条：搜索过滤掉当前编辑项不应关闭表单。
   const editorOpen = creating || selectedId !== null;
 
-  /** 表单是否与进入编辑 / 新建时的基线不同：只用于模块级未保存离开保护。 */
-  const characterDirty = editorOpen && !sameCharacterDraft(draft, baseDraft);
+  const characterDirty = editor.dirty;
   useProjectOperationRefresh(projectId, EXTERNAL_KINDS, () => {
-    void loadCurrentCharacters(true);
+    void loadCurrentCharacters();
   }, characterDirty || saving || creating || relationBusy);
-
-  /**
-   * 用户明确放弃未保存修改：新建直接关闭编辑态；编辑恢复基线草稿（已加载人物）并保留档案。
-   * 由 `useModuleGuard` 在模块/项目切换确认后调用。
-   */
-  function discardCharacterEdits() {
-    setDraft(baseDraft);
-    setSaveError(null);
-    setDeleteArmed(false);
-    if (creating) {
-      resetDetail(false);
-    }
-  }
-
-  useModuleGuard({
-    id: `novel-characters:${projectId}`,
-    label: "人物档案编辑",
-    dirty: characterDirty,
-    discard: discardCharacterEdits,
-  });
 
   const selectedIndex = selectedId
     ? characters.findIndex((character) => character.id === selectedId)
@@ -343,46 +234,9 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         ? "读取失败"
         : `已加载 ${characters.length} 人`;
 
-  async function saveCharacter() {
-    if (archived || saving) return;
-    if (!draft.name.trim()) {
-      setSaveError("人物姓名不能为空");
-      return;
-    }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const result = await novelCharacterSave(projectId, draft, selectedId);
-      onNotice("ok", selectedId ? "人物已更新" : `已新建人物「${result.character.name}」`);
-      await loadCurrentCharacters();
-      selectCharacter(result.character);
-    } catch (error) {
-      setSaveError(errorText(error));
-      onNotice("error", `保存人物失败：${errorText(error)}`);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function removeCharacter() {
-    if (!selectedId || archived || saving) return;
-    if (!deleteArmed) {
-      setDeleteArmed(true);
-      return;
-    }
-    setSaving(true);
-    try {
-      await novelCharacterDelete(selectedId);
-      onNotice("ok", "人物已删除");
-      resetDetail(false);
-      await loadCurrentCharacters();
-    } catch (error) {
-      onNotice("error", `删除人物失败：${errorText(error)}`);
-    } finally {
-      setSaving(false);
-      setDeleteArmed(false);
-    }
-  }
+  const saveCharacter = editor.save;
+  const requestDeleteCharacter = editor.requestDelete;
+  const removeCharacter = editor.remove;
 
   const relationTargetOptions: SelectOption<string>[] = characters
     .filter((character) => character.id !== selectedId)
@@ -546,6 +400,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         <div className="novel-detail" ref={detailRef}>
         {archived && <ArchivedBanner />}
 
+        {!editorOpen && saveError && <p className="novel-inline-error" role="alert">{saveError}</p>}
         {/*
           右侧只负责「当前人物详情」状态。集合为空 / 搜索无结果 / 列表失败
           一律由左侧表达；初始未创建时给一次完整创建引导，其余情况用紧凑占位
@@ -784,6 +639,7 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
                 </FormSection>
               </div>
 
+              {editor.problem && <p className="novel-inline-error" role="alert">{editor.problem}</p>}
               {saveError && (
                 <p className="novel-inline-error" role="alert">
                   {saveError}
@@ -791,21 +647,23 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
               )}
 
               <div className="novel-form-actions">
+                {(saveError || editor.problem) && selectedId && <button type="button" className="novel-btn-ghost" disabled={saving} onClick={() => void editor.reread()}>重新读取人物</button>}
+                <button type="button" className="novel-btn-ghost" disabled={saving} onClick={editor.discard}>放弃修改</button>
                 <button
                   type="button"
                   className="novel-btn"
-                  disabled={archived || saving}
+                  disabled={!editor.canSave}
                   onClick={() => void saveCharacter()}
                 >
                   {saving ? "保存中…" : "保存人物"}
                 </button>
                 <button
                   type="button"
-                  className={`novel-btn-ghost${deleteArmed ? " is-danger" : ""}`}
-                  disabled={archived || saving || !selectedId}
-                  onClick={() => void removeCharacter()}
+                  className="novel-btn-ghost is-danger"
+                  disabled={archived || saving || characterDirty || !selectedId || relationBusy}
+                  onClick={() => void requestDeleteCharacter()}
                 >
-                  {deleteArmed ? "再次点击确认删除" : "删除人物"}
+                  删除人物
                 </button>
               </div>
             </div>
@@ -923,6 +781,17 @@ export function CharactersPanel({ projectId, archived, onNotice }: CreativeModul
         )}
         </div>
       </WorkspaceSplit>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="删除人物？"
+        danger
+        confirmLabel="删除人物"
+        busy={saving}
+        detail={deleteTarget ? entityDeleteText(deleteTarget, "人物") : undefined}
+        onCancel={editor.cancelDelete}
+        onConfirm={() => void removeCharacter()}
+      />
     </div>
   );
 }
