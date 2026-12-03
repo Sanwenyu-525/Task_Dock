@@ -211,13 +211,14 @@ pub fn save_chapter(
                 business::read_volume_in_project(conn, &project, id)
                     .map_err(hide_missing_resource)?;
             }
-            let saved = business::novel_chapter_save_in_conn(
+            let saved = business::novel_chapter_save_with_actor_in_conn(
                 conn,
                 input.id,
                 project,
                 volume,
                 title,
                 input.sort_order,
+                p,
             )?;
             let revision = bump_revision_from(
                 conn,

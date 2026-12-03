@@ -1541,74 +1541,7 @@ pub fn novel_chapter_save_impl(
     })
 }
 
-pub(crate) fn novel_chapter_save_in_conn(
-    conn: &Connection,
-    id: Option<String>,
-    project_id: String,
-    volume_id: Option<String>,
-    title: String,
-    sort_order: Option<i64>,
-) -> AppResult<NovelChapterSummary> {
-    let title = validate_text(&title, "章节标题", MAX_NOVEL_TITLE_CHARS, false)?;
-    let project_id = project_id.trim().to_string();
-    if project_id.is_empty() {
-        return Err(AppError::Validation("项目 ID 不能为空".into()));
-    }
-    let volume_id = normalize_optional_id(volume_id, "所属卷")?;
-    let id = id
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
 
-    let saved_id = (|| {
-        ensure_novel_project(conn, &project_id, true)?;
-        ensure_volume_belongs(conn, &project_id, volume_id.as_deref())?;
-        let now = now_iso();
-        match id {
-            None => {
-                let order = match sort_order {
-                    Some(value) => validate_sort_order(value)?,
-                    None => next_chapter_sort(conn, &project_id, volume_id.as_deref())?,
-                };
-                let id = uuid::Uuid::new_v4().to_string();
-                conn.execute(
-                    "INSERT INTO novel_chapters
-                     (id, project_id, volume_id, title, content, word_count, content_sha256,
-                      sort_order, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, '', 0, ?5, ?6, ?7, ?7)",
-                    params![id, project_id, volume_id, title, content_sha256(""), order, now],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-            Some(id) => {
-                let existing: Option<(String, i64)> = conn
-                    .query_row(
-                        "SELECT project_id, sort_order FROM novel_chapters WHERE id = ?1",
-                        params![id],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .optional()?;
-                let Some((owner, current_order)) = existing else {
-                    return Err(AppError::NotFound("章节不存在或已被删除".into()));
-                };
-                if owner != project_id {
-                    return Err(AppError::Validation("章节不属于当前项目".into()));
-                }
-                let order = match sort_order {
-                    Some(value) => validate_sort_order(value)?,
-                    None => current_order,
-                };
-                conn.execute(
-                    "UPDATE novel_chapters
-                     SET volume_id = ?2, title = ?3, sort_order = ?4, updated_at = ?5
-                     WHERE id = ?1 AND project_id = ?6",
-                    params![id, volume_id, title, order, now, project_id],
-                )?;
-                Ok::<String, AppError>(id)
-            }
-        }
-    })()?;
-    read_chapter_summary(conn, &saved_id)
-}
 
 /// 正文自动保存：只更新 content / word_count / content_sha256 / updated_at。
 ///
@@ -2854,3 +2787,6 @@ mod tests {
         assert_eq!(violations, 0);
     }
 }
+
+mod chapter_placement;
+pub use chapter_placement::*;

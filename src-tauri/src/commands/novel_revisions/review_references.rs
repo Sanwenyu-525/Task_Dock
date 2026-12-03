@@ -169,3 +169,8 @@ fn finish_review_context_changes(
     }
     Ok(())
 }
+
+/// 章节移卷保留问题位置，但原轮次范围失配与上下文版本必须可观察。
+pub fn finish_review_chapter_volume_change(conn:&Connection,before:ReviewReferenceBaseline,actor:&Principal)->AppResult<()> {
+    finish_review_context_changes(conn,before,actor,true)
+}

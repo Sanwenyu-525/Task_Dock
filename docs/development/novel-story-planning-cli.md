@@ -126,4 +126,16 @@ UI固定起始版本和草稿基线，外部刷新/删除保留可复制内容�
 
 收尾当前工作树MSVC检查通过（`final-worktree-rust-check.log`）；全树TypeScript仍只报其他任务`NavIcons.test.tsx:49`的未使用token（`final-worktree-typecheck.log`），未记为通过。候选41文件规模检查无新增超限、跨阈值或旧大文件净增长。专题及开发记录的链接/命令严格检查通过，完整治理的迁移解析器阻断仍按原证据保留。
 
-继续审计已在隔离库复现：章节从卷A移到卷B后，同一卷A审校轮次的新问题被拒绝，但旧问题仍标chapter而非stale，旧问题及父轮次版本未推进。证据为`chapter-volume-scope-before.json`、`chapter-volume-probe.log`；此问题尚未修复，将作为下一批处理，不以本批254项小说回归替代该新用例。
+继续审计已在隔离库复现：章节从卷A移到卷B后，同一卷A审校轮次的新问题被拒绝，但旧问题仍标chapter而非stale，旧问题及父轮次版本未推进。证据为`chapter-volume-scope-before.json`、`chapter-volume-probe.log`；此问题随后在下节移卷批次修复并单独复验；初始复现证据保留，不以本批254项小说回归替代新用例。
+
+
+## 章节移卷后的审校历史范围（2026-12-03，自动化与CLI已验证）
+
+已复现移卷后新问题被拒绝、旧问题仍有效且版本不推进的不一致。提取卷章保存连接内核心，统一UI/CLI actor，并在真正更换所属卷时同事务推进受影响问题与去重父轮次版本。读取同时核对轮次范围与章节当前所属卷，派生stale，保留原轮次、位置、证据、状态和实际历史表记录。普通改名不推进范围版本；移回、未分卷与事务收尾失败纳入回归。无迁移、新公共字段、依赖或启动变化，Breaking Change: No。
+
+最终定向三项、完整小说257项、Agent公共层533项、显式真实注册Agent进程专项1项、审校组件10项及隔离TypeScript通过；工作树MSVC编译通过。真实移卷/移回、旧问题草稿冲突、重复请求、未分卷、失败回滚、普通改名、同轮次父版本去重与实际history集合不变均有证据。本机复现脚本同样确认旧问题派生stale、问题及轮次版本推进，实际历史表行数与内容保持不变。未执行原生交互。
+
+注册清单另发现当前82项小说IPC比固定79项基准多三个辅助读取：novel_chapter_recent_list、novel_story_planning_summary、novel_timeline_recent_events；现有CLI没有对应入口。辅助读取单独计数，后续继续接通；不把出版导出、写作日历或AI规划功能扩大为本任务已存在能力。
+
+
+本批证据仍在`tmp/acceptance/novel-cli-completion/`：`chapter-placement-targeted-final.log`、`chapter-placement-all-novel.log`、`chapter-placement-agent-access.log`、`chapter-placement-real-cli-final.log`、`chapter-volume-scope-after.json`、`chapter-placement-review-ui-isolated.log`、`chapter-placement-typecheck-isolated.log`、`chapter-placement-worktree-check.log`。14文件候选规模门禁通过；本批只增加审校组件用例，未改并行界面布局。先前失败分别为错误使用响应守卫、测试串测夹具round_no占位冲突，均修正后重跑；失败日志保留，不计为通过。正文、轮次范围、状态历史和数据模型不变，文档影响检查更新原记录、接入规范及ADR-NOVEL-010。

@@ -30,6 +30,22 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("章节移卷提交后显示原审校问题定位失效，保留作者状态和证据", async () => {
+  const original = issue();
+  const volumeRound = { ...round, scopeKind: "volume" as const, scopeVolumeId: "v-a", scopeChapterId: null, scopeVolumeTitle: "卷A", scopeChapterTitle: "", issueCount: 1 };
+  api.novelVolumeList.mockResolvedValue({ volumes: [{ id: "v-a", title: "卷A" }, { id: "v-b", title: "卷B" }] });
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([volumeRound], [original]));
+  render(<ReviewPanel {...props()} />); await loaded();
+  expect(screen.queryByText("定位失效")).toBeNull();
+  api.novelChapterList.mockResolvedValue({ chapters: [{ id: "ch1", title: "移卷章节", volumeId: "v-b" }] });
+  api.novelReviewSnapshot.mockResolvedValue(snapshotOf([{ ...volumeRound, revision: 2 }], [{ ...original, locationState: "stale", revision: 2 }]));
+  publish("chapter-moved", "novel.chapter");
+  await screen.findByText("定位失效");
+  expect(api.novelReviewSnapshot).toHaveBeenCalledTimes(2);
+  expect(api.novelReviewIssueSave).not.toHaveBeenCalled();
+  expect(screen.getAllByText(original.evidence).length).toBeGreaterThan(0);
+});
+
 it("外部更新保留轮次草稿，提交仍使用编辑时版本并显示冲突", async () => {
   render(<ReviewPanel {...props()} />); await loaded();
   fireEvent.click(screen.getByRole("button", { name: "编辑轮次" })); change("#review-round-name", "本地草稿");

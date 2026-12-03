@@ -199,3 +199,6 @@ mod entity_delete_tests;
 
 #[path="cli_novel_entity_native_tests.rs"]
 mod entity_native_tests;
+
+#[path="cli_novel_chapter_placement_tests.rs"]
+mod chapter_placement_tests;
